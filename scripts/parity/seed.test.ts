@@ -94,6 +94,30 @@ describe.skipIf(!stack)("parity seed (local stack)", () => {
     expect(tasks).toBe(PARITY_FIXTURE.tasks.filter((t) => !t.deleted).length);
   }, 120_000);
 
+  // The fixture's dates sit around its frozen "now" (Oct 2026), long before the wall clock, so
+  // the server's 15-minute roll-over (tasks__roll_over, pg_cron) would move every open repeat
+  // to today's occurrence mid-run: one app captures the seeded day, the other the rolled one.
+  it("the server's roll-over leaves the seeded repeats alone", async () => {
+    const { workspaceId } = await seedParity({ force: true });
+    const before = parityFingerprint(workspaceId, { content: true });
+    const rolled = psql(
+      stack!.DB_URL,
+      `begin;
+       select count(*) from public.tasks__roll_over('${workspaceId}', now(), 1000, interval '30 seconds');
+       rollback;`,
+    );
+    expect(Number(rolled)).toBe(0);
+    // Months on, too: the wall clock keeps moving past every seeded occurrence.
+    const later = psql(
+      stack!.DB_URL,
+      `begin;
+       select count(*) from public.tasks__roll_over('${workspaceId}', now() + interval '400 days', 1000, interval '30 seconds');
+       rollback;`,
+    );
+    expect(Number(later)).toBe(0);
+    expect(parityFingerprint(workspaceId, { content: true })).toBe(before);
+  }, 120_000);
+
   it("it touches only its own person", async () => {
     const s = stack!;
     const service = s.SERVICE_ROLE_KEY ?? s.SECRET_KEY ?? "";

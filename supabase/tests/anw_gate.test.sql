@@ -194,6 +194,8 @@ BEGIN
      AND p.proname LIKE 'anw\_%'
      AND p.proname NOT LIKE 'anw\_\_%'
      AND p.proname <> 'anw_workspace_enabled'
+     -- A person's own data export works whether or not ANW is on (ANW-14).
+     AND p.proname <> 'anw_export'
      AND p.prosrc NOT LIKE '%anw\_\_guard(%';
   PERFORM test.ok(v_missing IS NULL, 'every anw_* function calls anw__guard', v_missing);
 END;

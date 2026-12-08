@@ -43,8 +43,10 @@ import type {
   SoundspaceInput,
 } from "../../features/live/live-words";
 import { useLiveMeeting } from "../../features/live/use-live-meeting";
+import { useWaitedLong } from "../../features/live/use-waited-long";
 import { voiceCount } from "../../features/soundspace/model";
 import { type PlaybackSnapshot, useSoundspacePlayback } from "../../features/soundspace/store";
+import { useMarkBottomBarSurface } from "../../lib/bottom-bar-presence";
 import { ENTITY_OPEN_EVENT } from "../../lib/entity-open";
 import { useStoreSnapshot, useWorkspaceStore } from "../../lib/sync/react";
 import { cn } from "../../lib/utils";
@@ -193,6 +195,8 @@ export function LiveCapsuleRow({
   open: LiveKind | null;
   onOpenChange: (kind: LiveKind | null) => void;
 }) {
+  // A card opens upward into the toasts' spot: they step under it while it's open.
+  useMarkBottomBarSurface(open !== null && items.length > 0);
   if (items.length === 0) return null;
   return (
     <fieldset
@@ -343,8 +347,10 @@ export function LiveCapsules({ compact = false }: { compact?: boolean }) {
         })
       : null;
 
+  // No store: the empty snapshot, nothing pending.
+  const waitedLong = useWaitedLong(snap.pending);
   const offline: OfflineInput | null = store
-    ? { offline: snap.offline, pending: snap.pending, syncError: snap.syncError }
+    ? { offline: snap.offline, pending: snap.pending, syncError: snap.syncError, waitedLong }
     : null;
   const away = awayAskedThere ? null : timer.away;
   const capsules = liveCapsules({

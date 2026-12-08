@@ -8,6 +8,8 @@
  * `mail::send` types (`DraftDoc`, `DraftRow`, `SendHandle`, `OutboxItem`).
  */
 
+import type { MailOutboxState } from "@contracts/mail";
+
 export type MailOutAttachment = {
   filename: string;
   contentType: string;
@@ -63,7 +65,10 @@ export type MailOutboxItem = {
   draftId: string | null;
   subject: string;
   to: string[];
-  state: string;
+  /** `scheduled` (Mail v4 Send later, MV4-7) comes only from an engine with
+   *  `scheduleSend`; it joins `MAIL_OUTBOX_STATES` (and the Rust mirror) when the
+   *  engine lane adds it (specs/mail-v4.md, Engine and server lane). */
+  state: MailOutboxState | "scheduled";
   attempts: number;
   lastError: string | null;
   notBeforeMs: number;
@@ -94,6 +99,10 @@ export type MailComposeEngine = {
   /** Inside the window: cancels and returns the draft id to reopen (Edit). */
   undoSend(outboxId: string): Promise<{ draftId: string | null }>;
   listOutbox(accountId?: string | null): Promise<MailOutboxItem[]>;
+  /** An `unconfirmed` send goes out again (the user's call); false when it isn't unconfirmed. */
+  resendUnconfirmed(outboxId: string): Promise<boolean>;
+  /** Drops an `unconfirmed` send and its draft; nothing is sent. */
+  discardUnconfirmed(outboxId: string): Promise<{ draftId: string | null }>;
   /** Recipient autocomplete source: correspondents with how often you mailed them. */
   correspondents(input: {
     prefix: string;

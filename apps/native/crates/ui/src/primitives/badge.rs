@@ -84,7 +84,7 @@ impl RenderOnce for Badge {
             .text_color(theme::color(cx, fg))
             .when_some(fill, |el, fill| el.bg(theme::color(cx, fill)))
             .whitespace_nowrap()
-            .child(self.text);
+            .child(text::Label::new(self.text));
         text::font(el, Family::Sans, Token::TextXs, Token::FontWeightMedium, cx)
     }
 }

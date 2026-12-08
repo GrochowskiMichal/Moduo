@@ -4,17 +4,18 @@
 use jiff::Timestamp;
 use moduo_contracts::model::Task;
 use moduo_tasks_core::change::TaskChange;
-use moduo_tasks_core::{is_drifted, is_late};
+use moduo_tasks_core::is_late;
 use moduo_ui::primitives::MenuModel;
 
 use super::{at_local, day_after, due_change, item};
 use crate::edit::OnEdit;
 use crate::words::Clock;
 
-/// Whether a row is late (its due day passed) or drifted (its scheduled time passed).
+/// Whether a row shows its fixes: its due day passed, as the web row's `isLate` reads it. A
+/// drifted row (its scheduled time passed) shows none: drift has its own triage.
 pub fn is_late_row(t: &Task, clock: &Clock) -> bool {
     let today = clock.now.date().to_string();
-    is_late(t, &today, clock.now.time_zone()) || is_drifted(t, clock.now.timestamp())
+    is_late(t, &today, clock.now.time_zone())
 }
 
 fn moved(t: &Task, days: i64, clock: &Clock) -> TaskChange {

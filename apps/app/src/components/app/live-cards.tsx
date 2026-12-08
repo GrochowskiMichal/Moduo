@@ -256,9 +256,19 @@ function linkedTasks(n: number): string {
   return n === 1 ? "1 linked task" : `${n} linked tasks`;
 }
 
+/** "N linked tasks" opens the one task, or the event, where several are listed. */
+export function linkedTasksTarget(
+  taskIds: readonly string[],
+  eventId: string,
+): { type: "task" | "event"; id: string } {
+  const only = taskIds.length === 1 ? taskIds[0] : undefined;
+  return only ? { type: "task", id: only } : { type: "event", id: eventId };
+}
+
 /**
  * The Meeting card (round 5, frame 2). Soon: the title, "10:00 to 10:30, in 8
- * min"; Join (with a link), its note (the agenda), linked tasks, the people.
+ * min"; Join (with a link), its note (the agenda), linked tasks (one opens
+ * itself, more open the event), the people.
  * On: the title, "ends 10:30"; its note (or "Start a note for <title>"),
  * linked tasks, the Join link.
  */
@@ -285,7 +295,7 @@ export function MeetingLiveCard({
   people: readonly string[];
   onJoin: () => void;
   onOpenNote: (noteId: string) => void;
-  /** Opens the event, where its linked tasks are. */
+  /** Opens the one linked task, or the event, where several are listed. */
   onOpenTasks: () => void;
   /** Absent without Notes' edit access. */
   onStartNote?: () => void;
@@ -414,7 +424,8 @@ export function MeetingCardLive({
       }}
       onOpenTasks={() => {
         close();
-        openEntity("event", event.id);
+        const target = linkedTasksTarget(taskIds, event.id);
+        openEntity(target.type, target.id);
       }}
       onStartNote={startNote}
     />

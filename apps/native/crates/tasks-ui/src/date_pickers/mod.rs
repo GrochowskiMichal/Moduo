@@ -12,7 +12,7 @@ mod late;
 mod schedule;
 mod sessions;
 
-pub use due::{due_menu, due_time_menu};
+pub use due::{due_menu, due_panel, due_time_menu, presets_rounding};
 pub use estimate::estimate_menu;
 pub use late::{is_late_row, move_menu};
 pub use schedule::schedule_menu;

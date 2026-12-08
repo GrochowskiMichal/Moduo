@@ -200,14 +200,16 @@ impl Render for SaveTemplateDialog {
                     .flex()
                     .flex_col()
                     .gap(sp(1.5))
-                    .child(div().text_color(muted).child("Name"))
+                    .child(
+                        div()
+                            .text_color(muted)
+                            .child(moduo_ui::text::Text::new("Name")),
+                    )
                     .child(self.name.clone()),
             )
-            .child(
-                div()
-                    .text_color(muted)
-                    .child("Only you can use it until you share it with the workspace."),
-            )
+            .child(div().text_color(muted).child(moduo_ui::text::Text::new(
+                "Only you can use it until you share it with the workspace.",
+            )))
             .child(
                 div().flex().gap(sp(2.)).child(close).child(
                     Button::new("template-save", "Save template")
@@ -401,11 +403,11 @@ impl Render for ProjectCopyDialog {
                     "No project templates yet. Save one from a project's ⋯ → Save as template.",
                 ));
             } else {
-                let mut list = div()
-                    .flex()
-                    .flex_col()
-                    .gap(sp(1.))
-                    .child(div().text_color(muted).child("Template"));
+                let mut list = div().flex().flex_col().gap(sp(1.)).child(
+                    div()
+                        .text_color(muted)
+                        .child(moduo_ui::text::Text::new("Template")),
+                );
                 for t in &self.templates {
                     let (m, id) = (me.clone(), t.id.clone());
                     list = list.child(
@@ -427,7 +429,11 @@ impl Render for ProjectCopyDialog {
                 .flex()
                 .flex_col()
                 .gap(sp(1.5))
-                .child(div().text_color(muted).child("Name"))
+                .child(
+                    div()
+                        .text_color(muted)
+                        .child(moduo_ui::text::Text::new("Name")),
+                )
                 .child(self.name.clone()),
         );
         if self.dated {
@@ -436,13 +442,15 @@ impl Render for ProjectCopyDialog {
                     .flex()
                     .flex_col()
                     .gap(sp(1.5))
-                    .child(div().text_color(muted).child("Starts on"))
-                    .child(findable(div().id("project-copy-start")).child(self.start.clone()))
                     .child(
                         div()
                             .text_color(muted)
-                            .child("Every date moves with the start."),
-                    ),
+                            .child(moduo_ui::text::Text::new("Starts on")),
+                    )
+                    .child(findable(div().id("project-copy-start")).child(self.start.clone()))
+                    .child(div().text_color(muted).child(moduo_ui::text::Text::new(
+                        "Every date moves with the start.",
+                    ))),
             );
         }
         if self.people {
@@ -463,7 +471,11 @@ impl Render for ProjectCopyDialog {
                             },
                         ),
                     )
-                    .child(div().text_color(fg).child("Keep who's assigned")),
+                    .child(
+                        div()
+                            .text_color(fg)
+                            .child(moduo_ui::text::Text::new("Keep who's assigned")),
+                    ),
             );
         }
         let ready = !self.name.read(cx).value(cx).trim().is_empty()
@@ -561,11 +573,11 @@ impl Render for TaskFromTemplateDialog {
         let muted = theme::color(cx, Token::MutedForeground);
         let me = cx.entity().downgrade();
         let from_due = self.template.facts.anchor.as_deref() == Some("due");
-        let mut places = div()
-            .flex()
-            .flex_col()
-            .gap(sp(1.))
-            .child(div().text_color(muted).child("Project"));
+        let mut places = div().flex().flex_col().gap(sp(1.)).child(
+            div()
+                .text_color(muted)
+                .child(moduo_ui::text::Text::new("Project")),
+        );
         let inbox = std::iter::once((None, "Inbox".to_string())).chain(
             self.projects
                 .iter()
@@ -606,7 +618,11 @@ impl Render for TaskFromTemplateDialog {
                     .flex()
                     .flex_col()
                     .gap(sp(1.5))
-                    .child(div().text_color(muted).child("Title"))
+                    .child(
+                        div()
+                            .text_color(muted)
+                            .child(moduo_ui::text::Text::new("Title")),
+                    )
                     .child(self.title.clone()),
             )
             .child(places);
@@ -622,11 +638,9 @@ impl Render for TaskFromTemplateDialog {
                         "Starts on"
                     }))
                     .child(findable(div().id("template-apply-date")).child(self.date.clone()))
-                    .child(
-                        div()
-                            .text_color(muted)
-                            .child("Its subtasks' dates count from this one."),
-                    ),
+                    .child(div().text_color(muted).child(moduo_ui::text::Text::new(
+                        "Its subtasks' dates count from this one.",
+                    ))),
             );
         }
         let m = me.clone();

@@ -8,9 +8,14 @@
  */
 
 export type {
+  MyConnection,
+  MyConnectionWorkspace,
+  WorkspaceAgentConnection,
   AuthChangeEvent,
   AuthListener,
   AuthMnemonic,
+  EmailPrefs,
+  EmailPrefsPatch,
   LocalAuthState,
   ModuoRuntime,
   OtpSendError,

@@ -159,7 +159,9 @@ fn a_choice_applies_at_once_and_is_remembered_per_place(cx: &mut TestAppContext)
     s.buckets = Arc::new(vec![bucket("b1", "Acme rebrand"), bucket("b2", "Website")]);
     let (h, host) = mount(cx, Arc::new(s));
     let list = list_of(cx, &host);
-    pick(cx, h, "display-menu-trigger", "display-group-priority");
+    // The Display panel (NV-16): Group by is a select in it.
+    act(cx, h, |w, cx| w.click("display-menu-trigger", cx));
+    pick(cx, h, "display-group", "display-group-priority");
     assert_eq!(
         list.read_with(cx, |l, _| l.effective_group_by()),
         GroupBy::Priority,
@@ -185,7 +187,8 @@ fn the_sorted_line_offers_back_to_manual(cx: &mut TestAppContext) {
     let list = list_of(cx, &host);
     list.update(cx, |l, cx| l.set_place("b1", cx));
     assert_eq!(label(cx, h, "sorted-line"), None, "manual order: no line");
-    pick(cx, h, "display-menu-trigger", "display-order-due");
+    act(cx, h, |w, cx| w.click("display-menu-trigger", cx));
+    pick(cx, h, "display-order", "display-order-due");
     assert_eq!(
         label(cx, h, "sorted-line").as_deref(),
         Some("Sorted by due date")

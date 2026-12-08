@@ -44,7 +44,7 @@ describe("email drift guards", () => {
   it("email_settings_items.kind CHECK lists the canonical settings kinds (MR-7, MV4-4)", () => {
     // The newest migration that restates the CHECK (Mail v4 added template and grouped_sender).
     const sql = readFileSync(
-      resolve(MIGRATIONS_DIR, "20261201090000_email_settings_template_grouped_sender.sql"),
+      resolve(MIGRATIONS_DIR, "20261208130000_email_settings_template_grouped_sender.sql"),
       "utf8",
     );
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");

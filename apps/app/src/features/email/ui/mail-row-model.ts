@@ -206,7 +206,15 @@ function stateFlags(row: MailThreadRow, ctx: MailRowFlagContext): MailRowFlag[] 
   const out: MailRowFlag[] = [];
   if (ctx.notSent)
     out.push({ id: "not_sent", label: "Not sent", text: "Not sent", tone: "destructive" });
-  if (row.outboxState) {
+  if (row.outboxState === "unconfirmed") {
+    // The server may already have it: never resent on its own (Outbox: Resend or Discard).
+    out.push({
+      id: "outbox",
+      label: "Not confirmed: check Sent, then Resend or Discard in Outbox",
+      text: "Not confirmed",
+      tone: "warning",
+    });
+  } else if (row.outboxState) {
     const text = ctx.offline ? "Waiting for connection" : "Sending…";
     out.push({ id: "outbox", label: text, text });
   }

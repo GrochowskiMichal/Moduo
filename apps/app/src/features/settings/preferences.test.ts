@@ -53,6 +53,7 @@ describe("DEFAULT_PREFERENCES", () => {
       tasksSidebar: { hidden: [], pinned: {}, projectOrder: {} },
       tasksInbox: { snoozed: {} },
       tasksOnboarding: {
+        madeFor: null,
         role: null,
         roleAt: null,
         welcomeSeenAt: null,
@@ -60,6 +61,8 @@ describe("DEFAULT_PREFERENCES", () => {
         viewsSeeded: {},
       },
       tasksFolds: {},
+      hiddenModules: [],
+      firstVisit: {},
       lastSeenVersion: null,
       keyPreset: "moduo",
     });
@@ -115,6 +118,7 @@ describe("sanitizePreferences", () => {
       tasksSidebar: { hidden: [], pinned: {}, projectOrder: {} },
       tasksInbox: { snoozed: {} },
       tasksOnboarding: {
+        madeFor: null,
         role: null,
         roleAt: null,
         welcomeSeenAt: null,
@@ -122,6 +126,8 @@ describe("sanitizePreferences", () => {
         viewsSeeded: {},
       },
       tasksFolds: {},
+      hiddenModules: [],
+      firstVisit: {},
       lastSeenVersion: null,
       keyPreset: "moduo",
     });
@@ -249,6 +255,7 @@ describe("sanitizePreferences", () => {
     expect(
       sanitizePreferences({
         tasksOnboarding: {
+          madeFor: "duo",
           role: "developer",
           roleAt: "2026-10-13T09:00:00.000Z",
           welcomeSeenAt: "2026-10-13T09:00:01.000Z",
@@ -257,6 +264,7 @@ describe("sanitizePreferences", () => {
         },
       }).tasksOnboarding,
     ).toEqual({
+      madeFor: "duo",
       role: "developer",
       roleAt: "2026-10-13T09:00:00.000Z",
       welcomeSeenAt: "2026-10-13T09:00:01.000Z",
@@ -265,9 +273,27 @@ describe("sanitizePreferences", () => {
     });
     expect(
       sanitizePreferences({
-        tasksOnboarding: { role: "astronaut", roleAt: "yesterday", welcomeSeenAt: 1 },
+        tasksOnboarding: {
+          madeFor: "crowd",
+          role: "astronaut",
+          roleAt: "yesterday",
+          welcomeSeenAt: 1,
+        },
       }).tasksOnboarding,
-    ).toEqual({ role: null, roleAt: null, welcomeSeenAt: null, seeded: {}, viewsSeeded: {} });
+    ).toEqual({
+      madeFor: null,
+      role: null,
+      roleAt: null,
+      welcomeSeenAt: null,
+      seeded: {},
+      viewsSeeded: {},
+    });
+    // "pm" (Projects for a team) folded into the company answer (AO-5, call 28a).
+    expect(
+      sanitizePreferences({
+        tasksOnboarding: { ...DEFAULT_PREFERENCES.tasksOnboarding, role: "pm" },
+      }).tasksOnboarding.role,
+    ).toBe("founder");
     expect(sanitizePreferences({ tasksOnboarding: "nope" }).tasksOnboarding).toEqual(
       DEFAULT_PREFERENCES.tasksOnboarding,
     );
@@ -329,9 +355,17 @@ describe("mergeFoldsForward (TV-U8: each List's newest folds win)", () => {
 });
 
 describe("mergeOnboardingForward (TV-U17: onboarding only moves forward)", () => {
-  const none = { role: null, roleAt: null, welcomeSeenAt: null, seeded: {}, viewsSeeded: {} };
+  const none = {
+    madeFor: null,
+    role: null,
+    roleAt: null,
+    welcomeSeenAt: null,
+    seeded: {},
+    viewsSeeded: {},
+  };
   const seenHere = {
-    role: "pm" as const,
+    madeFor: "team" as const,
+    role: "founder" as const,
     roleAt: "2026-10-13T09:00:00.000Z",
     welcomeSeenAt: "2026-10-13T09:00:00.000Z",
     seeded: { ws1: "2026-10-13T09:00:00.000Z" },
@@ -344,6 +378,7 @@ describe("mergeOnboardingForward (TV-U17: onboarding only moves forward)", () =>
 
   it("takes the cloud's answer and seen stamp when it has them, adding up seeded workspaces", () => {
     const cloud = {
+      madeFor: "duo" as const,
       role: "creator" as const,
       roleAt: "2026-10-14T09:00:00.000Z",
       welcomeSeenAt: "2026-10-14T09:00:00.000Z",
@@ -351,6 +386,7 @@ describe("mergeOnboardingForward (TV-U17: onboarding only moves forward)", () =>
       viewsSeeded: { ws2: "2026-10-14T09:01:00.000Z" },
     };
     expect(mergeOnboardingForward(seenHere, cloud)).toEqual({
+      madeFor: "duo",
       role: "creator",
       roleAt: "2026-10-14T09:00:00.000Z",
       welcomeSeenAt: "2026-10-14T09:00:00.000Z",

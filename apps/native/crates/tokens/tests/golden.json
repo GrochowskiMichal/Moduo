@@ -181,6 +181,26 @@
         "text": "oklch(0.85 0.16 75)",
         "color": [1.04312, 0.740142, 0.243151, 1]
       },
+      "auth-card-top": {
+        "text": "9.5rem",
+        "px": 152
+      },
+      "auth-card-w": {
+        "text": "25rem",
+        "px": 400
+      },
+      "auth-card-w-lg": {
+        "text": "30rem",
+        "px": 480
+      },
+      "auth-card-w-md": {
+        "text": "27.5rem",
+        "px": 440
+      },
+      "auth-ctrl-h": {
+        "text": "2.25rem",
+        "px": 36
+      },
       "avatar-feed": {
         "text": "2rem",
         "px": 32
@@ -220,6 +240,10 @@
       "border": {
         "text": "oklch(calc(0.25 + 0 * (0.325 - 0.25)) calc(0 * 1 * 1.2) 0)",
         "color": [0.131476, 0.131509, 0.131512, 1]
+      },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.24]
       },
       "bp-2xl": {
         "text": "1536px",
@@ -273,6 +297,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "code-slot-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
       "code-string": {
         "text": "oklch(0.74 0.16 145)",
         "color": [0.381548, 0.770857, 0.406845, 1]
@@ -298,6 +326,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
         "color": [0.193146, 0.193189, 0.193193, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -314,6 +346,10 @@
         "text": "1.5rem",
         "px": 24
       },
+      "ctx-tile": {
+        "text": "1.75rem",
+        "px": 28
+      },
       "danger": {
         "text": "oklch(0.66 0.22 25)",
         "color": [0.989777, 0.268537, 0.27788, 1]
@@ -321,6 +357,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -357,6 +397,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -467,6 +511,10 @@
       "input": {
         "text": "oklch(0.205 calc(0 * 1 * 1.05) 0)",
         "color": [0.0905095, 0.0905347, 0.090537, 1]
+      },
+      "inset-media": {
+        "text": "0.375rem",
+        "px": 6
       },
       "label": {
         "text": "oklch(0.72  0 0)",
@@ -656,6 +704,18 @@
         "text": "2.25rem",
         "px": 36
       },
+      "pad-auth-card": {
+        "text": "1.5rem",
+        "px": 24
+      },
+      "pad-ctx": {
+        "text": "0.75rem",
+        "px": 12
+      },
+      "pad-media-body": {
+        "text": "calc(1.5rem - 0.375rem)",
+        "px": 18
+      },
       "pad-x": {
         "text": "1rem",
         "px": 16
@@ -736,6 +796,10 @@
         "text": "0.5rem",
         "px": 8
       },
+      "radius-ctx-tile": {
+        "text": "calc(1rem - 0.75rem)",
+        "px": 4
+      },
       "radius-full": {
         "text": "9999px",
         "px": 9999
@@ -747,6 +811,10 @@
       "radius-md": {
         "text": "0.5rem",
         "px": 8
+      },
+      "radius-media": {
+        "text": "calc(1rem - 0.375rem)",
+        "px": 10
       },
       "radius-sm": {
         "text": "0.25rem",
@@ -889,6 +957,14 @@
       "shadow-xs": {
         "text": "0 1px 0 rgb(0 0 0 / 0.30)",
         "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+      },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
       },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -1105,6 +1181,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -1161,6 +1241,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -1222,6 +1306,26 @@
         "text": "oklch(0.85 0.16 75)",
         "color": [1.04312, 0.740142, 0.243151, 1]
       },
+      "auth-card-top": {
+        "text": "9.5rem",
+        "px": 152
+      },
+      "auth-card-w": {
+        "text": "25rem",
+        "px": 400
+      },
+      "auth-card-w-lg": {
+        "text": "30rem",
+        "px": 480
+      },
+      "auth-card-w-md": {
+        "text": "27.5rem",
+        "px": 440
+      },
+      "auth-ctrl-h": {
+        "text": "2.25rem",
+        "px": 36
+      },
       "avatar-feed": {
         "text": "2rem",
         "px": 32
@@ -1261,6 +1365,10 @@
       "border": {
         "text": "oklch(calc(0.915 + 0 * (0.825 - 0.915)) calc(0 * 0.35 * 1.2) 0)",
         "color": [0.889008, 0.889171, 0.889186, 1]
+      },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 24%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.24]
       },
       "bp-2xl": {
         "text": "1536px",
@@ -1314,6 +1422,10 @@
         "text": "oklch(0.51 0.10 75)",
         "color": [0.529738, 0.362789, 0.076225, 1]
       },
+      "code-slot-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
       "code-string": {
         "text": "oklch(0.49 0.15 145)",
         "color": [0.0373353, 0.45864, 0.124183, 1]
@@ -1339,6 +1451,10 @@
         "text": "oklch(1 calc(0 * 0.35 * 0 * 1) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 50%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.5]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -1355,6 +1471,10 @@
         "text": "1.5rem",
         "px": 24
       },
+      "ctx-tile": {
+        "text": "1.75rem",
+        "px": 28
+      },
       "danger": {
         "text": "oklch(0.52 0.21 25)",
         "color": [0.773876, 0.00833863, 0.123818, 1]
@@ -1362,6 +1482,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.49 0.199 25)",
+        "color": [0.716104, -0.00307868, 0.108543, 1]
       },
       "destructive": {
         "text": "oklch(0.52 0.21 25)",
@@ -1398,6 +1522,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -1509,6 +1637,10 @@
         "text": "oklch(0.975 calc(0 * 0.35 * 1.05) 0)",
         "color": [0.96701, 0.967186, 0.967203, 1]
       },
+      "inset-media": {
+        "text": "0.375rem",
+        "px": 6
+      },
       "label": {
         "text": "oklch(0.72  0 0)",
         "color": [0.644624, 0.644745, 0.644756, 1]
@@ -1566,8 +1698,8 @@
         "color": [0.902892, 0.903057, 0.903073, 1]
       },
       "mail-row-bg-selected": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 18%, oklch(0.965 calc(0 * 0.35 * 0.77) 0))",
-        "color": [0.772772, 0.772915, 0.772928, 1]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 16%, oklch(0.965 calc(0 * 0.35 * 0.77) 0))",
+        "color": [0.79254, 0.792687, 0.792701, 1]
       },
       "mail-row-compact": {
         "text": "2rem",
@@ -1697,6 +1829,18 @@
         "text": "2.25rem",
         "px": 36
       },
+      "pad-auth-card": {
+        "text": "1.5rem",
+        "px": 24
+      },
+      "pad-ctx": {
+        "text": "0.75rem",
+        "px": 12
+      },
+      "pad-media-body": {
+        "text": "calc(1.5rem - 0.375rem)",
+        "px": 18
+      },
       "pad-x": {
         "text": "1rem",
         "px": 16
@@ -1777,6 +1921,10 @@
         "text": "0.5rem",
         "px": 8
       },
+      "radius-ctx-tile": {
+        "text": "calc(1rem - 0.75rem)",
+        "px": 4
+      },
       "radius-full": {
         "text": "9999px",
         "px": 9999
@@ -1788,6 +1936,10 @@
       "radius-md": {
         "text": "0.5rem",
         "px": 8
+      },
+      "radius-media": {
+        "text": "calc(1rem - 0.375rem)",
+        "px": 10
       },
       "radius-sm": {
         "text": "0.25rem",
@@ -1930,6 +2082,14 @@
         "text": "0 1px 0 rgb(0 0 0 / 0.05)",
         "shadow": "rgba(0, 0, 0, 0.05) 0px 1px 0px 0px"
       },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
+      },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.18  0 0) 9%, transparent)",
         "color": [0.0686772, 0.0686986, 0.0687006, 0.09]
@@ -1943,8 +2103,8 @@
         "color": [0.0686772, 0.0686986, 0.0687006, 0.05]
       },
       "state-selected": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 18%, transparent)",
-        "color": [0.0686772, 0.0686986, 0.0687006, 0.18]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 16%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.16]
       },
       "state-selected-edge": {
         "text": "color-mix(in oklab, oklch(0.18 0 0) 32%, transparent)",
@@ -2145,6 +2305,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.48 0.10 75)",
+        "color": [0.494057, 0.329153, 0.012545, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -2201,6 +2365,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -2260,6 +2428,26 @@
         "text": "oklch(0.85 0.16 75)",
         "color": [1.04312, 0.740142, 0.243151, 1]
       },
+      "auth-card-top": {
+        "text": "9.5rem",
+        "px": 152
+      },
+      "auth-card-w": {
+        "text": "25rem",
+        "px": 400
+      },
+      "auth-card-w-lg": {
+        "text": "30rem",
+        "px": 480
+      },
+      "auth-card-w-md": {
+        "text": "27.5rem",
+        "px": 440
+      },
+      "auth-ctrl-h": {
+        "text": "2.25rem",
+        "px": 36
+      },
       "avatar-feed": {
         "text": "2rem",
         "px": 32
@@ -2299,6 +2487,10 @@
       "border": {
         "text": "oklch(calc(0.25 + 0 * (0.325 - 0.25)) calc(0.0204 * 1 * 1.2) 70)",
         "color": [0.161875, 0.124066, 0.080938, 1]
+      },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.24]
       },
       "bp-2xl": {
         "text": "1536px",
@@ -2352,6 +2544,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "code-slot-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
       "code-string": {
         "text": "oklch(0.74 0.16 145)",
         "color": [0.381548, 0.770857, 0.406845, 1]
@@ -2377,6 +2573,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0.0204 * 1 * 1.05) 70))",
         "color": [0.217883, 0.187783, 0.154327, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -2393,6 +2593,10 @@
         "text": "1.5rem",
         "px": 24
       },
+      "ctx-tile": {
+        "text": "1.75rem",
+        "px": 28
+      },
       "danger": {
         "text": "oklch(0.66 0.22 25)",
         "color": [0.989777, 0.268537, 0.27788, 1]
@@ -2400,6 +2604,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -2436,6 +2644,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -2546,6 +2758,10 @@
       "input": {
         "text": "oklch(0.205 calc(0.0204 * 1 * 1.05) 70)",
         "color": [0.115736, 0.0842447, 0.048117, 1]
+      },
+      "inset-media": {
+        "text": "0.375rem",
+        "px": 6
       },
       "label": {
         "text": "oklch(0.72  0 0)",
@@ -2735,6 +2951,18 @@
         "text": "2.25rem",
         "px": 36
       },
+      "pad-auth-card": {
+        "text": "1.5rem",
+        "px": 24
+      },
+      "pad-ctx": {
+        "text": "0.75rem",
+        "px": 12
+      },
+      "pad-media-body": {
+        "text": "calc(1.5rem - 0.375rem)",
+        "px": 18
+      },
       "pad-x": {
         "text": "1rem",
         "px": 16
@@ -2815,6 +3043,10 @@
         "text": "0.5rem",
         "px": 8
       },
+      "radius-ctx-tile": {
+        "text": "calc(1rem - 0.75rem)",
+        "px": 4
+      },
       "radius-full": {
         "text": "9999px",
         "px": 9999
@@ -2826,6 +3058,10 @@
       "radius-md": {
         "text": "0.5rem",
         "px": 8
+      },
+      "radius-media": {
+        "text": "calc(1rem - 0.375rem)",
+        "px": 10
       },
       "radius-sm": {
         "text": "0.25rem",
@@ -2968,6 +3204,14 @@
       "shadow-xs": {
         "text": "0 1px 0 rgb(0 0 0 / 0.30)",
         "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+      },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
       },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -3182,6 +3426,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -3238,6 +3486,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -3299,6 +3551,26 @@
         "text": "oklch(0.85 0.16 75)",
         "color": [1.04312, 0.740142, 0.243151, 1]
       },
+      "auth-card-top": {
+        "text": "9.5rem",
+        "px": 152
+      },
+      "auth-card-w": {
+        "text": "25rem",
+        "px": 400
+      },
+      "auth-card-w-lg": {
+        "text": "30rem",
+        "px": 480
+      },
+      "auth-card-w-md": {
+        "text": "27.5rem",
+        "px": 440
+      },
+      "auth-ctrl-h": {
+        "text": "2.25rem",
+        "px": 36
+      },
       "avatar-feed": {
         "text": "1.5rem",
         "px": 24
@@ -3339,6 +3611,10 @@
       "border": {
         "text": "oklch(calc(0.25 + 0 * (0.325 - 0.25)) calc(0 * 1 * 1.2) 0)",
         "color": [0.131476, 0.131509, 0.131512, 1]
+      },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.24]
       },
       "bp-2xl": {
         "text": "1536px",
@@ -3392,6 +3668,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "code-slot-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
       "code-string": {
         "text": "oklch(0.74 0.16 145)",
         "color": [0.381548, 0.770857, 0.406845, 1]
@@ -3417,6 +3697,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
         "color": [0.193146, 0.193189, 0.193193, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "1.625rem",
         "px": 26
@@ -3433,6 +3717,10 @@
         "text": "1.25rem",
         "px": 20
       },
+      "ctx-tile": {
+        "text": "1.75rem",
+        "px": 28
+      },
       "danger": {
         "text": "oklch(0.66 0.22 25)",
         "color": [0.989777, 0.268537, 0.27788, 1]
@@ -3440,6 +3728,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -3476,6 +3768,10 @@
       "feed-person-gap": {
         "text": "0.625rem",
         "px": 10
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -3586,6 +3882,10 @@
       "input": {
         "text": "oklch(0.205 calc(0 * 1 * 1.05) 0)",
         "color": [0.0905095, 0.0905347, 0.090537, 1]
+      },
+      "inset-media": {
+        "text": "0.375rem",
+        "px": 6
       },
       "label": {
         "text": "oklch(0.72  0 0)",
@@ -3775,6 +4075,18 @@
         "text": "2.25rem",
         "px": 36
       },
+      "pad-auth-card": {
+        "text": "1.5rem",
+        "px": 24
+      },
+      "pad-ctx": {
+        "text": "0.75rem",
+        "px": 12
+      },
+      "pad-media-body": {
+        "text": "calc(1.5rem - 0.375rem)",
+        "px": 18
+      },
       "pad-x": {
         "text": "0.75rem",
         "px": 12
@@ -3856,6 +4168,9 @@
         "px": 0,
         "number": 0
       },
+      "radius-ctx-tile": {
+        "text": "calc(0 - 0.75rem)"
+      },
       "radius-full": {
         "text": "9999px",
         "px": 9999
@@ -3869,6 +4184,9 @@
         "text": "0",
         "px": 0,
         "number": 0
+      },
+      "radius-media": {
+        "text": "calc(0 - 0.375rem)"
       },
       "radius-sm": {
         "text": "0",
@@ -4013,6 +4331,14 @@
       "shadow-xs": {
         "text": "0 1px 0 rgb(0 0 0 / 0.30)",
         "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+      },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
       },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -4229,6 +4555,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -4285,6 +4615,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -4344,6 +4678,26 @@
         "text": "oklch(0.85 0.16 75)",
         "color": [1.04312, 0.740142, 0.243151, 1]
       },
+      "auth-card-top": {
+        "text": "9.5rem",
+        "px": 152
+      },
+      "auth-card-w": {
+        "text": "25rem",
+        "px": 400
+      },
+      "auth-card-w-lg": {
+        "text": "30rem",
+        "px": 480
+      },
+      "auth-card-w-md": {
+        "text": "27.5rem",
+        "px": 440
+      },
+      "auth-ctrl-h": {
+        "text": "2.25rem",
+        "px": 36
+      },
       "avatar-feed": {
         "text": "2rem",
         "px": 32
@@ -4383,6 +4737,10 @@
       "border": {
         "text": "oklch(calc(0.915 + 0 * (0.825 - 0.915)) calc(0 * 0.35 * 1.2) 0)",
         "color": [0.889008, 0.889171, 0.889186, 1]
+      },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 24%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.24]
       },
       "bp-2xl": {
         "text": "1536px",
@@ -4436,6 +4794,10 @@
         "text": "oklch(0.51 0.10 75)",
         "color": [0.529738, 0.362789, 0.076225, 1]
       },
+      "code-slot-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
       "code-string": {
         "text": "oklch(0.49 0.15 145)",
         "color": [0.0373353, 0.45864, 0.124183, 1]
@@ -4461,6 +4823,10 @@
         "text": "oklch(1 calc(0 * 0.35 * 0 * 1) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 50%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.5]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -4477,6 +4843,10 @@
         "text": "1.5rem",
         "px": 24
       },
+      "ctx-tile": {
+        "text": "1.75rem",
+        "px": 28
+      },
       "danger": {
         "text": "oklch(0.52 0.21 25)",
         "color": [0.773876, 0.00833863, 0.123818, 1]
@@ -4484,6 +4854,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.49 0.199 25)",
+        "color": [0.716104, -0.00307868, 0.108543, 1]
       },
       "destructive": {
         "text": "oklch(0.52 0.21 25)",
@@ -4520,6 +4894,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -4630,6 +5008,10 @@
       "input": {
         "text": "oklch(0.975 calc(0 * 0.35 * 1.05) 0)",
         "color": [0.96701, 0.967186, 0.967203, 1]
+      },
+      "inset-media": {
+        "text": "0.375rem",
+        "px": 6
       },
       "label": {
         "text": "oklch(0.72  0 0)",
@@ -4819,6 +5201,18 @@
         "text": "2.25rem",
         "px": 36
       },
+      "pad-auth-card": {
+        "text": "1.5rem",
+        "px": 24
+      },
+      "pad-ctx": {
+        "text": "0.75rem",
+        "px": 12
+      },
+      "pad-media-body": {
+        "text": "calc(1.5rem - 0.375rem)",
+        "px": 18
+      },
       "pad-x": {
         "text": "1rem",
         "px": 16
@@ -4899,6 +5293,10 @@
         "text": "0.5rem",
         "px": 8
       },
+      "radius-ctx-tile": {
+        "text": "calc(1rem - 0.75rem)",
+        "px": 4
+      },
       "radius-full": {
         "text": "9999px",
         "px": 9999
@@ -4910,6 +5308,10 @@
       "radius-md": {
         "text": "0.5rem",
         "px": 8
+      },
+      "radius-media": {
+        "text": "calc(1rem - 0.375rem)",
+        "px": 10
       },
       "radius-sm": {
         "text": "0.25rem",
@@ -5051,6 +5453,14 @@
       "shadow-xs": {
         "text": "0 1px 0 rgb(0 0 0 / 0.05)",
         "shadow": "rgba(0, 0, 0, 0.05) 0px 1px 0px 0px"
+      },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
       },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.18  0 0) 9%, transparent)",
@@ -5267,6 +5677,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.48 0.10 75)",
+        "color": [0.494057, 0.329153, 0.012545, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -5323,6 +5737,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -5384,6 +5802,26 @@
         "text": "oklch(0.85 0.16 75)",
         "color": [1.04312, 0.740142, 0.243151, 1]
       },
+      "auth-card-top": {
+        "text": "9.5rem",
+        "px": 152
+      },
+      "auth-card-w": {
+        "text": "25rem",
+        "px": 400
+      },
+      "auth-card-w-lg": {
+        "text": "30rem",
+        "px": 480
+      },
+      "auth-card-w-md": {
+        "text": "27.5rem",
+        "px": 440
+      },
+      "auth-ctrl-h": {
+        "text": "2.25rem",
+        "px": 36
+      },
       "avatar-feed": {
         "text": "2rem",
         "px": 32
@@ -5423,6 +5861,10 @@
       "border": {
         "text": "oklch(calc(0.25 + 0 * (0.325 - 0.25)) calc(0 * 1 * 1.2) 0)",
         "color": [0.131476, 0.131509, 0.131512, 1]
+      },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.24]
       },
       "bp-2xl": {
         "text": "1536px",
@@ -5476,6 +5918,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "code-slot-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
       "code-string": {
         "text": "oklch(0.74 0.16 145)",
         "color": [0.381548, 0.770857, 0.406845, 1]
@@ -5501,6 +5947,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
         "color": [0.193146, 0.193189, 0.193193, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -5517,6 +5967,10 @@
         "text": "1.5rem",
         "px": 24
       },
+      "ctx-tile": {
+        "text": "1.75rem",
+        "px": 28
+      },
       "danger": {
         "text": "oklch(0.66 0.22 25)",
         "color": [0.989777, 0.268537, 0.27788, 1]
@@ -5524,6 +5978,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -5560,6 +6018,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -5670,6 +6132,10 @@
       "input": {
         "text": "oklch(0.205 calc(0 * 1 * 1.05) 0)",
         "color": [0.0905095, 0.0905347, 0.090537, 1]
+      },
+      "inset-media": {
+        "text": "0.375rem",
+        "px": 6
       },
       "label": {
         "text": "oklch(0.72  0 0)",
@@ -5860,6 +6326,18 @@
         "text": "2.25rem",
         "px": 36
       },
+      "pad-auth-card": {
+        "text": "1.5rem",
+        "px": 24
+      },
+      "pad-ctx": {
+        "text": "0.75rem",
+        "px": 12
+      },
+      "pad-media-body": {
+        "text": "calc(1.5rem - 0.375rem)",
+        "px": 18
+      },
       "pad-x": {
         "text": "1rem",
         "px": 16
@@ -5940,6 +6418,10 @@
         "text": "0.5rem",
         "px": 8
       },
+      "radius-ctx-tile": {
+        "text": "calc(1rem - 0.75rem)",
+        "px": 4
+      },
       "radius-full": {
         "text": "9999px",
         "px": 9999
@@ -5951,6 +6433,10 @@
       "radius-md": {
         "text": "0.5rem",
         "px": 8
+      },
+      "radius-media": {
+        "text": "calc(1rem - 0.375rem)",
+        "px": 10
       },
       "radius-sm": {
         "text": "0.25rem",
@@ -6093,6 +6579,14 @@
       "shadow-xs": {
         "text": "0 1px 0 rgb(0 0 0 / 0.30)",
         "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+      },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
       },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -6309,6 +6803,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -6365,6 +6863,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -6426,6 +6928,26 @@
         "text": "oklch(0.85 0.16 75)",
         "color": [1.04312, 0.740142, 0.243151, 1]
       },
+      "auth-card-top": {
+        "text": "9.5rem",
+        "px": 152
+      },
+      "auth-card-w": {
+        "text": "25rem",
+        "px": 400
+      },
+      "auth-card-w-lg": {
+        "text": "30rem",
+        "px": 480
+      },
+      "auth-card-w-md": {
+        "text": "27.5rem",
+        "px": 440
+      },
+      "auth-ctrl-h": {
+        "text": "2.25rem",
+        "px": 36
+      },
       "avatar-feed": {
         "text": "2rem",
         "px": 32
@@ -6465,6 +6987,10 @@
       "border": {
         "text": "oklch(calc(0.285 + 0 * (0.36 - 0.285)) calc(0 * 1 * 1.2) 0)",
         "color": [0.164662, 0.1647, 0.164704, 1]
+      },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.24]
       },
       "bp-2xl": {
         "text": "1536px",
@@ -6518,6 +7044,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "code-slot-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
       "code-string": {
         "text": "oklch(0.74 0.16 145)",
         "color": [0.381548, 0.770857, 0.406845, 1]
@@ -6543,6 +7073,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.24 calc(0 * 1 * 1.05) 0))",
         "color": [0.223209, 0.223257, 0.223261, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -6559,6 +7093,10 @@
         "text": "1.5rem",
         "px": 24
       },
+      "ctx-tile": {
+        "text": "1.75rem",
+        "px": 28
+      },
       "danger": {
         "text": "oklch(0.66 0.22 25)",
         "color": [0.989777, 0.268537, 0.27788, 1]
@@ -6566,6 +7104,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -6602,6 +7144,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -6712,6 +7258,10 @@
       "input": {
         "text": "oklch(0.24 calc(0 * 1 * 1.05) 0)",
         "color": [0.1222, 0.12223, 0.122233, 1]
+      },
+      "inset-media": {
+        "text": "0.375rem",
+        "px": 6
       },
       "label": {
         "text": "oklch(0.72  0 0)",
@@ -6901,6 +7451,18 @@
         "text": "2.25rem",
         "px": 36
       },
+      "pad-auth-card": {
+        "text": "1.5rem",
+        "px": 24
+      },
+      "pad-ctx": {
+        "text": "0.75rem",
+        "px": 12
+      },
+      "pad-media-body": {
+        "text": "calc(1.5rem - 0.375rem)",
+        "px": 18
+      },
       "pad-x": {
         "text": "1rem",
         "px": 16
@@ -6981,6 +7543,10 @@
         "text": "0.5rem",
         "px": 8
       },
+      "radius-ctx-tile": {
+        "text": "calc(1rem - 0.75rem)",
+        "px": 4
+      },
       "radius-full": {
         "text": "9999px",
         "px": 9999
@@ -6992,6 +7558,10 @@
       "radius-md": {
         "text": "0.5rem",
         "px": 8
+      },
+      "radius-media": {
+        "text": "calc(1rem - 0.375rem)",
+        "px": 10
       },
       "radius-sm": {
         "text": "0.25rem",
@@ -7132,6 +7702,14 @@
       "shadow-xs": {
         "text": "0 1px 0 rgb(0 0 0 / 0.30)",
         "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+      },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
       },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -7348,6 +7926,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -7404,6 +7986,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -7465,6 +8051,26 @@
         "text": "oklch(0.85 0.16 75)",
         "color": [1.04312, 0.740142, 0.243151, 1]
       },
+      "auth-card-top": {
+        "text": "9.5rem",
+        "px": 152
+      },
+      "auth-card-w": {
+        "text": "25rem",
+        "px": 400
+      },
+      "auth-card-w-lg": {
+        "text": "30rem",
+        "px": 480
+      },
+      "auth-card-w-md": {
+        "text": "27.5rem",
+        "px": 440
+      },
+      "auth-ctrl-h": {
+        "text": "2.25rem",
+        "px": 36
+      },
       "avatar-feed": {
         "text": "2rem",
         "px": 32
@@ -7504,6 +8110,10 @@
       "border": {
         "text": "oklch(calc(0.25 + 0 * (0.325 - 0.25)) calc(0.0204 * 1 * 1.2) 70)",
         "color": [0.161875, 0.124066, 0.080938, 1]
+      },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.24]
       },
       "bp-2xl": {
         "text": "1536px",
@@ -7557,6 +8167,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "code-slot-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
       "code-string": {
         "text": "oklch(0.74 0.16 145)",
         "color": [0.381548, 0.770857, 0.406845, 1]
@@ -7582,6 +8196,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0.0204 * 1 * 1.05) 70))",
         "color": [0.217883, 0.187783, 0.154327, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -7598,6 +8216,10 @@
         "text": "1.5rem",
         "px": 24
       },
+      "ctx-tile": {
+        "text": "1.75rem",
+        "px": 28
+      },
       "danger": {
         "text": "oklch(0.66 0.22 25)",
         "color": [0.989777, 0.268537, 0.27788, 1]
@@ -7605,6 +8227,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -7641,6 +8267,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -7751,6 +8381,10 @@
       "input": {
         "text": "oklch(0.205 calc(0.0204 * 1 * 1.05) 70)",
         "color": [0.115736, 0.0842447, 0.048117, 1]
+      },
+      "inset-media": {
+        "text": "0.375rem",
+        "px": 6
       },
       "label": {
         "text": "oklch(0.72  0 0)",
@@ -7940,6 +8574,18 @@
         "text": "2.25rem",
         "px": 36
       },
+      "pad-auth-card": {
+        "text": "1.5rem",
+        "px": 24
+      },
+      "pad-ctx": {
+        "text": "0.75rem",
+        "px": 12
+      },
+      "pad-media-body": {
+        "text": "calc(1.5rem - 0.375rem)",
+        "px": 18
+      },
       "pad-x": {
         "text": "1rem",
         "px": 16
@@ -8020,6 +8666,10 @@
         "text": "0.5rem",
         "px": 8
       },
+      "radius-ctx-tile": {
+        "text": "calc(1rem - 0.75rem)",
+        "px": 4
+      },
       "radius-full": {
         "text": "9999px",
         "px": 9999
@@ -8031,6 +8681,10 @@
       "radius-md": {
         "text": "0.5rem",
         "px": 8
+      },
+      "radius-media": {
+        "text": "calc(1rem - 0.375rem)",
+        "px": 10
       },
       "radius-sm": {
         "text": "0.25rem",
@@ -8173,6 +8827,14 @@
       "shadow-xs": {
         "text": "0 1px 0 rgb(0 0 0 / 0.30)",
         "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+      },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
       },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -8387,6 +9049,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -8443,6 +9109,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -8504,6 +9174,26 @@
         "text": "oklch(0.85 0.16 75)",
         "color": [1.04312, 0.740142, 0.243151, 1]
       },
+      "auth-card-top": {
+        "text": "9.5rem",
+        "px": 152
+      },
+      "auth-card-w": {
+        "text": "25rem",
+        "px": 400
+      },
+      "auth-card-w-lg": {
+        "text": "30rem",
+        "px": 480
+      },
+      "auth-card-w-md": {
+        "text": "27.5rem",
+        "px": 440
+      },
+      "auth-ctrl-h": {
+        "text": "2.25rem",
+        "px": 36
+      },
       "avatar-feed": {
         "text": "2rem",
         "px": 32
@@ -8543,6 +9233,10 @@
       "border": {
         "text": "oklch(calc(0.285 + 1 * (0.36 - 0.285)) calc(0.0187 * 1 * 1.2) 195)",
         "color": [0.185926, 0.254796, 0.253726, 1]
+      },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.24]
       },
       "bp-2xl": {
         "text": "1536px",
@@ -8596,6 +9290,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "code-slot-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
       "code-string": {
         "text": "oklch(0.74 0.16 145)",
         "color": [0.381548, 0.770857, 0.406845, 1]
@@ -8620,6 +9318,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.24 calc(0.0187 * 1 * 1.05) 195))",
         "color": [0.184645, 0.235002, 0.234075, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -8636,6 +9338,10 @@
         "text": "1.5rem",
         "px": 24
       },
+      "ctx-tile": {
+        "text": "1.75rem",
+        "px": 28
+      },
       "danger": {
         "text": "oklch(0.66 0.22 25)",
         "color": [0.989777, 0.268537, 0.27788, 1]
@@ -8643,6 +9349,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -8679,6 +9389,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -8789,6 +9503,10 @@
       "input": {
         "text": "oklch(0.24 calc(0.0187 * 1 * 1.05) 195)",
         "color": [0.0781961, 0.134339, 0.13369, 1]
+      },
+      "inset-media": {
+        "text": "0.375rem",
+        "px": 6
       },
       "label": {
         "text": "oklch(0.72  0 0)",
@@ -8978,6 +9696,18 @@
         "text": "2.25rem",
         "px": 36
       },
+      "pad-auth-card": {
+        "text": "1.5rem",
+        "px": 24
+      },
+      "pad-ctx": {
+        "text": "0.75rem",
+        "px": 12
+      },
+      "pad-media-body": {
+        "text": "calc(1.5rem - 0.375rem)",
+        "px": 18
+      },
       "pad-x": {
         "text": "1rem",
         "px": 16
@@ -9058,6 +9788,10 @@
         "text": "0.5rem",
         "px": 8
       },
+      "radius-ctx-tile": {
+        "text": "calc(1rem - 0.75rem)",
+        "px": 4
+      },
       "radius-full": {
         "text": "9999px",
         "px": 9999
@@ -9069,6 +9803,10 @@
       "radius-md": {
         "text": "0.5rem",
         "px": 8
+      },
+      "radius-media": {
+        "text": "calc(1rem - 0.375rem)",
+        "px": 10
       },
       "radius-sm": {
         "text": "0.25rem",
@@ -9209,6 +9947,14 @@
       "shadow-xs": {
         "text": "0 1px 0 rgb(0 0 0 / 0.30)",
         "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+      },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
       },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -9423,6 +10169,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -9479,6 +10229,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -9580,6 +10334,10 @@
         "text": "oklch(calc(0.915 + 1 * (0.825 - 0.915)) calc(0.0204 * 0.35 * 1.2) 320)",
         "color": [0.784892, 0.76832, 0.788801, 1]
       },
+      "border-pencil": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 24%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.24]
+      },
       "bp-2xl": {
         "text": "1536px",
         "px": 1536
@@ -9656,6 +10414,10 @@
         "text": "oklch(1 calc(0.0204 * 0.35 * 0 * 1) 320)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 50%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.5]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -9679,6 +10441,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.49 0.199 25)",
+        "color": [0.716104, -0.00307868, 0.108543, 1]
       },
       "destructive": {
         "text": "oklch(0.52 0.21 25)",
@@ -9883,8 +10649,8 @@
         "color": [0.90949, 0.899166, 0.912023, 1]
       },
       "mail-row-bg-selected": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 18%, oklch(0.965 calc(0.0204 * 0.35 * 0.77) 320))",
-        "color": [0.778304, 0.769653, 0.780432, 1]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 16%, oklch(0.965 calc(0.0204 * 0.35 * 0.77) 320))",
+        "color": [0.798234, 0.78933, 0.800424, 1]
       },
       "mail-row-compact": {
         "text": "2rem",
@@ -10247,6 +11013,14 @@
         "text": "0 1px 0 rgb(0 0 0 / 0.05)",
         "shadow": "rgba(0, 0, 0, 0.05) 0px 1px 0px 0px"
       },
+      "sheet-w": {
+        "text": "24rem",
+        "px": 384
+      },
+      "sheet-w-lg": {
+        "text": "42rem",
+        "px": 672
+      },
       "state-active": {
         "text": "color-mix(in oklab, oklch(0.18  0 0) 9%, transparent)",
         "color": [0.0686772, 0.0686986, 0.0687006, 0.09]
@@ -10260,8 +11034,8 @@
         "color": [0.0686772, 0.0686986, 0.0687006, 0.05]
       },
       "state-selected": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 18%, transparent)",
-        "color": [0.0686772, 0.0686986, 0.0687006, 0.18]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 16%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.16]
       },
       "state-selected-edge": {
         "text": "color-mix(in oklab, oklch(0.18 0 0) 32%, transparent)",
@@ -10460,6 +11234,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.48 0.10 75)",
+        "color": [0.494057, 0.329153, 0.012545, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -10516,6 +11294,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -10630,6 +11412,26 @@
           "text": "oklch(0.85 0.16 75)",
           "color": [1.04312, 0.740142, 0.243151, 1]
         },
+        "auth-card-top": {
+          "text": "9.5rem",
+          "px": 152
+        },
+        "auth-card-w": {
+          "text": "25rem",
+          "px": 400
+        },
+        "auth-card-w-lg": {
+          "text": "30rem",
+          "px": 480
+        },
+        "auth-card-w-md": {
+          "text": "27.5rem",
+          "px": 440
+        },
+        "auth-ctrl-h": {
+          "text": "2.25rem",
+          "px": 36
+        },
         "avatar-feed": {
           "text": "2rem",
           "px": 32
@@ -10669,6 +11471,10 @@
         "border": {
           "text": "oklch(calc(0.25 + 0 * (0.325 - 0.25)) calc(0 * 1 * 1.2) 0)",
           "color": [0.131476, 0.131509, 0.131512, 1]
+        },
+        "border-pencil": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.24]
         },
         "bp-2xl": {
           "text": "1536px",
@@ -10722,6 +11528,10 @@
           "text": "oklch(0.82 0.15 75)",
           "color": [0.988912, 0.707733, 0.257336, 1]
         },
+        "code-slot-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
         "code-string": {
           "text": "oklch(0.74 0.16 145)",
           "color": [0.381548, 0.770857, 0.406845, 1]
@@ -10747,6 +11557,10 @@
           "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
           "color": [0.193146, 0.193189, 0.193193, 1]
         },
+        "control-track": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.4]
+        },
         "ctrl-h": {
           "text": "2rem",
           "px": 32
@@ -10763,6 +11577,10 @@
           "text": "1.5rem",
           "px": 24
         },
+        "ctx-tile": {
+          "text": "1.75rem",
+          "px": 28
+        },
         "danger": {
           "text": "oklch(0.66 0.22 25)",
           "color": [0.989777, 0.268537, 0.27788, 1]
@@ -10770,6 +11588,10 @@
         "danger-foreground": {
           "text": "oklch(0.97 0 0)",
           "color": [0.960462, 0.960638, 0.960654, 1]
+        },
+        "danger-text": {
+          "text": "oklch(0.70 0.191 25)",
+          "color": [1.00018, 0.389441, 0.371511, 1]
         },
         "destructive": {
           "text": "oklch(0.66 0.22 25)",
@@ -10806,6 +11628,10 @@
         "feed-person-gap": {
           "text": "1.125rem",
           "px": 18
+        },
+        "first-visit-media-h": {
+          "text": "13.75rem",
+          "px": 220
         },
         "font-body": {
           "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -10916,6 +11742,10 @@
         "input": {
           "text": "oklch(0.205 calc(0 * 1 * 1.05) 0)",
           "color": [0.0905095, 0.0905347, 0.090537, 1]
+        },
+        "inset-media": {
+          "text": "0.375rem",
+          "px": 6
         },
         "label": {
           "text": "oklch(0.72  0 0)",
@@ -11106,6 +11936,18 @@
           "text": "2.25rem",
           "px": 36
         },
+        "pad-auth-card": {
+          "text": "1.5rem",
+          "px": 24
+        },
+        "pad-ctx": {
+          "text": "0.75rem",
+          "px": 12
+        },
+        "pad-media-body": {
+          "text": "calc(1.5rem - 0.375rem)",
+          "px": 18
+        },
         "pad-x": {
           "text": "1rem",
           "px": 16
@@ -11186,6 +12028,10 @@
           "text": "0.5rem",
           "px": 8
         },
+        "radius-ctx-tile": {
+          "text": "calc(1rem - 0.75rem)",
+          "px": 4
+        },
         "radius-full": {
           "text": "9999px",
           "px": 9999
@@ -11197,6 +12043,10 @@
         "radius-md": {
           "text": "0.5rem",
           "px": 8
+        },
+        "radius-media": {
+          "text": "calc(1rem - 0.375rem)",
+          "px": 10
         },
         "radius-sm": {
           "text": "0.25rem",
@@ -11339,6 +12189,14 @@
         "shadow-xs": {
           "text": "0 1px 0 rgb(0 0 0 / 0.30)",
           "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+        },
+        "sheet-w": {
+          "text": "24rem",
+          "px": 384
+        },
+        "sheet-w-lg": {
+          "text": "42rem",
+          "px": 672
         },
         "state-active": {
           "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -11555,6 +12413,10 @@
           "text": "oklch(0.12 0 0)",
           "color": [0.0223192, 0.0223284, 0.0223293, 1]
         },
+        "warning-text": {
+          "text": "oklch(0.82 0.15 75)",
+          "color": [0.988912, 0.707733, 0.257336, 1]
+        },
         "width-content-max": {
           "text": "65rem",
           "px": 1040
@@ -11611,6 +12473,10 @@
         "z-toast": {
           "text": "90",
           "number": 90
+        },
+        "z-toast-under-bar": {
+          "text": "65",
+          "number": 65
         },
         "z-tooltip": {
           "text": "80",
@@ -11672,6 +12538,26 @@
           "text": "oklch(0.85 0.16 75)",
           "color": [1.04312, 0.740142, 0.243151, 1]
         },
+        "auth-card-top": {
+          "text": "9.5rem",
+          "px": 152
+        },
+        "auth-card-w": {
+          "text": "25rem",
+          "px": 400
+        },
+        "auth-card-w-lg": {
+          "text": "30rem",
+          "px": 480
+        },
+        "auth-card-w-md": {
+          "text": "27.5rem",
+          "px": 440
+        },
+        "auth-ctrl-h": {
+          "text": "2.25rem",
+          "px": 36
+        },
         "avatar-feed": {
           "text": "2rem",
           "px": 32
@@ -11711,6 +12597,10 @@
         "border": {
           "text": "oklch(calc(0.25 + 0 * (0.325 - 0.25)) calc(0 * 1 * 1.2) 0)",
           "color": [0.131476, 0.131509, 0.131512, 1]
+        },
+        "border-pencil": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.24]
         },
         "bp-2xl": {
           "text": "1536px",
@@ -11764,6 +12654,10 @@
           "text": "oklch(0.82 0.15 75)",
           "color": [0.988912, 0.707733, 0.257336, 1]
         },
+        "code-slot-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
         "code-string": {
           "text": "oklch(0.74 0.16 145)",
           "color": [0.381548, 0.770857, 0.406845, 1]
@@ -11789,6 +12683,10 @@
           "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
           "color": [0.193146, 0.193189, 0.193193, 1]
         },
+        "control-track": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.4]
+        },
         "ctrl-h": {
           "text": "2rem",
           "px": 32
@@ -11805,6 +12703,10 @@
           "text": "1.5rem",
           "px": 24
         },
+        "ctx-tile": {
+          "text": "1.75rem",
+          "px": 28
+        },
         "danger": {
           "text": "oklch(0.66 0.22 25)",
           "color": [0.989777, 0.268537, 0.27788, 1]
@@ -11812,6 +12714,10 @@
         "danger-foreground": {
           "text": "oklch(0.97 0 0)",
           "color": [0.960462, 0.960638, 0.960654, 1]
+        },
+        "danger-text": {
+          "text": "oklch(0.70 0.191 25)",
+          "color": [1.00018, 0.389441, 0.371511, 1]
         },
         "destructive": {
           "text": "oklch(0.66 0.22 25)",
@@ -11848,6 +12754,10 @@
         "feed-person-gap": {
           "text": "1.125rem",
           "px": 18
+        },
+        "first-visit-media-h": {
+          "text": "13.75rem",
+          "px": 220
         },
         "font-body": {
           "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -11958,6 +12868,10 @@
         "input": {
           "text": "oklch(0.205 calc(0 * 1 * 1.05) 0)",
           "color": [0.0905095, 0.0905347, 0.090537, 1]
+        },
+        "inset-media": {
+          "text": "0.375rem",
+          "px": 6
         },
         "label": {
           "text": "oklch(0.72  0 0)",
@@ -12146,6 +13060,18 @@
           "text": "2.25rem",
           "px": 36
         },
+        "pad-auth-card": {
+          "text": "1.5rem",
+          "px": 24
+        },
+        "pad-ctx": {
+          "text": "0.75rem",
+          "px": 12
+        },
+        "pad-media-body": {
+          "text": "calc(1.5rem - 0.375rem)",
+          "px": 18
+        },
         "pad-x": {
           "text": "1rem",
           "px": 16
@@ -12226,6 +13152,10 @@
           "text": "0.5rem",
           "px": 8
         },
+        "radius-ctx-tile": {
+          "text": "calc(1rem - 0.75rem)",
+          "px": 4
+        },
         "radius-full": {
           "text": "9999px",
           "px": 9999
@@ -12237,6 +13167,10 @@
         "radius-md": {
           "text": "0.5rem",
           "px": 8
+        },
+        "radius-media": {
+          "text": "calc(1rem - 0.375rem)",
+          "px": 10
         },
         "radius-sm": {
           "text": "0.25rem",
@@ -12379,6 +13313,14 @@
         "shadow-xs": {
           "text": "0 1px 0 rgb(0 0 0 / 0.30)",
           "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+        },
+        "sheet-w": {
+          "text": "24rem",
+          "px": 384
+        },
+        "sheet-w-lg": {
+          "text": "42rem",
+          "px": 672
         },
         "state-active": {
           "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -12595,6 +13537,10 @@
           "text": "oklch(0.12 0 0)",
           "color": [0.0223192, 0.0223284, 0.0223293, 1]
         },
+        "warning-text": {
+          "text": "oklch(0.82 0.15 75)",
+          "color": [0.988912, 0.707733, 0.257336, 1]
+        },
         "width-content-max": {
           "text": "65rem",
           "px": 1040
@@ -12651,6 +13597,10 @@
         "z-toast": {
           "text": "90",
           "number": 90
+        },
+        "z-toast-under-bar": {
+          "text": "65",
+          "number": 65
         },
         "z-tooltip": {
           "text": "80",
@@ -12712,6 +13662,26 @@
           "text": "oklch(0.85 0.16 75)",
           "color": [1.04312, 0.740142, 0.243151, 1]
         },
+        "auth-card-top": {
+          "text": "9.5rem",
+          "px": 152
+        },
+        "auth-card-w": {
+          "text": "25rem",
+          "px": 400
+        },
+        "auth-card-w-lg": {
+          "text": "30rem",
+          "px": 480
+        },
+        "auth-card-w-md": {
+          "text": "27.5rem",
+          "px": 440
+        },
+        "auth-ctrl-h": {
+          "text": "2.25rem",
+          "px": 36
+        },
         "avatar-feed": {
           "text": "2rem",
           "px": 32
@@ -12751,6 +13721,10 @@
         "border": {
           "text": "oklch(calc(0.25 + 0 * (0.325 - 0.25)) calc(0 * 1 * 1.2) 0)",
           "color": [0.131476, 0.131509, 0.131512, 1]
+        },
+        "border-pencil": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 24%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.24]
         },
         "bp-2xl": {
           "text": "1536px",
@@ -12804,6 +13778,10 @@
           "text": "oklch(0.82 0.15 75)",
           "color": [0.988912, 0.707733, 0.257336, 1]
         },
+        "code-slot-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
         "code-string": {
           "text": "oklch(0.74 0.16 145)",
           "color": [0.381548, 0.770857, 0.406845, 1]
@@ -12829,6 +13807,10 @@
           "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
           "color": [0.193146, 0.193189, 0.193193, 1]
         },
+        "control-track": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.4]
+        },
         "ctrl-h": {
           "text": "2rem",
           "px": 32
@@ -12845,6 +13827,10 @@
           "text": "1.5rem",
           "px": 24
         },
+        "ctx-tile": {
+          "text": "1.75rem",
+          "px": 28
+        },
         "danger": {
           "text": "oklch(0.66 0.22 25)",
           "color": [0.989777, 0.268537, 0.27788, 1]
@@ -12852,6 +13838,10 @@
         "danger-foreground": {
           "text": "oklch(0.97 0 0)",
           "color": [0.960462, 0.960638, 0.960654, 1]
+        },
+        "danger-text": {
+          "text": "oklch(0.70 0.191 25)",
+          "color": [1.00018, 0.389441, 0.371511, 1]
         },
         "destructive": {
           "text": "oklch(0.66 0.22 25)",
@@ -12888,6 +13878,10 @@
         "feed-person-gap": {
           "text": "1.125rem",
           "px": 18
+        },
+        "first-visit-media-h": {
+          "text": "13.75rem",
+          "px": 220
         },
         "font-body": {
           "text": "\"Inter\", \"Geist\", system-ui, -apple-system, sans-serif"
@@ -12998,6 +13992,10 @@
         "input": {
           "text": "oklch(0.205 calc(0 * 1 * 1.05) 0)",
           "color": [0.0905095, 0.0905347, 0.090537, 1]
+        },
+        "inset-media": {
+          "text": "0.375rem",
+          "px": 6
         },
         "label": {
           "text": "oklch(0.72  0 0)",
@@ -13187,6 +14185,18 @@
           "text": "2.25rem",
           "px": 36
         },
+        "pad-auth-card": {
+          "text": "1.5rem",
+          "px": 24
+        },
+        "pad-ctx": {
+          "text": "0.75rem",
+          "px": 12
+        },
+        "pad-media-body": {
+          "text": "calc(1.5rem - 0.375rem)",
+          "px": 18
+        },
         "pad-x": {
           "text": "1rem",
           "px": 16
@@ -13267,6 +14277,10 @@
           "text": "0.5rem",
           "px": 8
         },
+        "radius-ctx-tile": {
+          "text": "calc(1rem - 0.75rem)",
+          "px": 4
+        },
         "radius-full": {
           "text": "9999px",
           "px": 9999
@@ -13278,6 +14292,10 @@
         "radius-md": {
           "text": "0.5rem",
           "px": 8
+        },
+        "radius-media": {
+          "text": "calc(1rem - 0.375rem)",
+          "px": 10
         },
         "radius-sm": {
           "text": "0.25rem",
@@ -13420,6 +14438,14 @@
         "shadow-xs": {
           "text": "0 1px 0 rgb(0 0 0 / 0.30)",
           "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 0px 0px"
+        },
+        "sheet-w": {
+          "text": "24rem",
+          "px": 384
+        },
+        "sheet-w-lg": {
+          "text": "42rem",
+          "px": 672
         },
         "state-active": {
           "text": "color-mix(in oklab, oklch(0.985 0 0) 9%, transparent)",
@@ -13636,6 +14662,10 @@
           "text": "oklch(0.12 0 0)",
           "color": [0.0223192, 0.0223284, 0.0223293, 1]
         },
+        "warning-text": {
+          "text": "oklch(0.82 0.15 75)",
+          "color": [0.988912, 0.707733, 0.257336, 1]
+        },
         "width-content-max": {
           "text": "65rem",
           "px": 1040
@@ -13692,6 +14722,10 @@
         "z-toast": {
           "text": "90",
           "number": 90
+        },
+        "z-toast-under-bar": {
+          "text": "65",
+          "number": 65
         },
         "z-tooltip": {
           "text": "80",

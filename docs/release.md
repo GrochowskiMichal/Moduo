@@ -81,7 +81,7 @@ Every PR that touches the app or the landing also gets a preview URL comment on 
 2. `supabase` applies the pending migrations and deploys the changed functions, after a founder approves the `supabase-production` environment (§2–3). Skipped, with no approval asked, when the release changes neither; `web`, `mcp` and `desktop` wait for it either way.
 3. `web` rebuilds the commit with the production version (`VERSION`, no `-rc`), ships the app as a **canary** and then the landing (`_deploy-web.yml`), keeps the previous 3 builds' files and smoke-tests both hosts. A canary that rolls back fails `web`, so the landing, desktop and the notes don't ship.
 4. `desktop` builds the production desktop app from the tag's commit (§5) alongside `web` and publishes it only after both `web` jobs succeeded (a Mac that never starts is cancelled only once web is done), but only when `apps/app`, `apps/desktop`, `packages`, `supabase/functions/_shared`, `assets`, `bun.lock`, `package.json`, `tsconfig.base.json` or `.bun-version` changed since the tag of the version production desktop runs now (`updates.moduo.app/desktop/production/latest.json`). Otherwise the summary says "Desktop: skipped" and why. With no tag for that version (the first tag release), it always builds.
-5. `notes` creates the GitHub release `vX.Y.Z` on **GrochowskiMichal/moduo-releases** with that version's notes from `releases.json`.
+5. `notes` creates the GitHub release `vX.Y.Z` in **this repo**, on the tag that shipped, with that version's notes from `releases.json` (the job's own token; no extra secret).
 
 `/release` (§1) makes the release PR, merges it and pushes the tag. Releases run one at a time (`release-production`); GitHub keeps only one waiting, so a third tag cancels the waiting one, and `/release` refuses to start while a release runs.
 
@@ -142,7 +142,7 @@ The desktop app has two layers: the native shell and the UI. The shell is built,
 - **Desktop Release (production)** (`desktop-release-prod.yml`, manual, owner only) builds a tag again: a release whose desktop job failed, or one that skipped desktop. It takes `tag` and runs the same check as the release.
 - **Download links:** Settings → About's "Download for Mac/Windows" open `updates.moduo.app/download/desktop/<channel>/latest/Moduo_universal.dmg` (or `Moduo_x64-setup.exe`), which redirects to that file in the version `latest.json` names (or, when that version has no Windows installer, the newest earlier one that does). The rollout share and the kill switch don't apply to downloads. **To stop handing out a bad build**, point the channel back at the previous version's sealed manifest: `npx wrangler@4.147.0 r2 object get moduo-releases/desktop/production/<previous>/latest.json --remote --file prev.json`, then `npx wrangler@4.147.0 r2 object put moduo-releases/desktop/production/latest.json --remote --file prev.json --content-type application/json --cache-control no-store`. Staging is the same with `desktop/staging/`. That also stops the updater offering the bad version; the next release moves the pointer forward again.
 - **Notarization:** `build-mac` waits up to 20 minutes for Apple and staples. `notarize-mac` runs only when Apple was slower; "skipped" is normal when `build-mac`'s log says the staple worked (the 2026-10-16 run). A skipped `notarize-mac` with no staple in `build-mac` is a problem.
-- **Not the source of truth:** the main repo's own `prod-latest` release (last published 2026-10-05) is stale; don't judge what's live from it.
+- **Not the source of truth:** this repo's old `prod-latest` release (last published 2026-10-05) is stale; don't judge what's live from it. Release notes are `vX.Y.Z` releases here from the first release after 2026-12-07; earlier ones (v1.9.3 and before) stay in the archived `moduo-releases` repo.
 - **Bump `VERSION` first.** Production ships the `VERSION` file as is (staging adds `-rc.<run>`), and the updater only installs a higher version, so a production run on an unchanged `VERSION` fails in its `version` job before any build starts. The release PR bumps it. After a run has published, use **Re-run failed jobs**, not "Re-run all jobs": a full re-run asks for the same version again and the check refuses it.
 
 ## 6. Verify what's live
@@ -150,32 +150,21 @@ The desktop app has two layers: the native shell and the UI. The shell is built,
 - **Web:** `curl -s https://app.moduo.app/config.json | jq -r .build` is the short commit production serves (staging: app.staging.moduo.app). After a Cloudflare rollback it is older than the newest tag.
 - **Database:** `select version, name from supabase_migrations.schema_migrations order by version desc limit 20;`
 - **Functions:** `supabase functions list` (version and updated time per function); call one new tool through the connector.
-- **Desktop:** `curl -s https://updates.moduo.app/desktop/production/latest.json | jq '.version,.notes'` (staging: `/desktop/staging/`). The notes are the release's Markdown notes from `releases.json` (since REL-2; 1.1.0's note still names a commit, `37bb493`, while it was built from `0670dbe`); the build is in About. The GitHub `prod-latest` manifest is frozen at the bridge release (1.1.0), so it no longer shows what's live.
+- **Desktop:** `curl -s https://updates.moduo.app/desktop/production/latest.json | jq '.version,.notes'` (staging: `/desktop/staging/`). The notes are the release's Markdown notes from `releases.json` (since REL-2; 1.1.0's note still names a commit, `37bb493`, while it was built from `0670dbe`); the build is in About. The archived `moduo-releases` repo's `prod-latest` manifest is frozen at the bridge release (1.1.0), so it doesn't show what's live.
 
-## 7. Updater trust: the releases token, signing keys and the GitHub bridge
+## 7. Updater trust: who writes the manifests, signing keys and the GitHub bridge
 
 An installed desktop app takes an update when the manifest it fetches offers a higher version whose bundle carries a valid minisign signature for the one public key built into it (`plugins.updater.pubkey`). The manifest's `version`, `url` and `notes` are not signed. So whoever can write a manifest an install reads, and holds a bundle signed with that key, decides what the install runs. MOD-552 (2026-10-24) narrows both.
-
-**Setting it up (once, in this order, or the next release's `notes` job goes red):**
-
-1. Settings → Environments → create `releases-production` with deployment rule *Selected branches and tags* → add a **tag** rule `v*` (not a branch rule). Create `releases-staging` with branch rules `develop` and `mike`.
-2. Add `RELEASES_REPO_TOKEN` (fine-grained PAT, Contents read/write on `moduo-releases` only) to both environments.
-3. Only then delete the repo-level `RELEASES_REPO_TOKEN`.
-4. Settings → Rules → Rulesets → a tag ruleset on `v*`: restrict creations, updates and deletions, block force pushes, bypass list = the two founders.
-5. Confirm on the next tag release that `notes` ran in `releases-production` and published the notes.
 
 **Who can write the manifests.**
 
 | Manifest | Read by | Written with | Who can reach it |
 | --- | --- | --- | --- |
 | R2 `desktop/<channel>/latest.json` (updates.moduo.app) | every build since PLAT-6 (first) | `CLOUDFLARE_API_TOKEN` | environment `cloudflare-deploy` (develop, mike, `v*`) |
-| GitHub `moduo-releases/prod-latest/latest.json` | production builds before 1.1.0 (only endpoint); 1.1.0 up to MOD-552 (third endpoint) | `RELEASES_REPO_TOKEN` | environment `releases-production` (`v*` tags only) |
-| GitHub `moduo-releases/staging-latest/latest.json` | staging builds before rc.43; rc.43 up to MOD-552 | `RELEASES_REPO_TOKEN` | environment `releases-staging` (develop, mike) |
+| GitHub `moduo-releases/prod-latest/latest.json` | production builds before 1.1.0 (only endpoint); 1.1.0 up to MOD-552 (third endpoint) | nothing: the repo is archived (read-only) | nobody |
+| GitHub `moduo-releases/staging-latest/latest.json` | staging builds before rc.43; rc.43 up to MOD-552 | nothing: the repo is archived (read-only) | nobody |
 
-- `RELEASES_REPO_TOKEN` is read in two places: `_desktop-release.yml`'s `publish-github` job (environment chosen by channel; it runs only until the channel's bridge is frozen, so today it is always skipped) and `release.yml`'s `notes` job (`releases-production`). A fine-grained PAT can't be narrower than one repository, so the staging copy could still write `prod-latest`; that is acceptable because only the founders can push `develop` and `mike`. A separate token (or a separate releases repo) for staging closes it fully.
-- **Desktop Release (production)** dispatched from a branch can't use `releases-production`. That's fine while the production bridge is frozen (its `publish-github` is skipped); if a bridge ever has to be re-issued, start it from the tag (*Use workflow from* → Tags → `vX.Y.Z`, a tag cut after MOD-552: an older tag's workflow reads the token in `publish`, where it is empty once the repo secret is gone).
-- **Builds made after their channel's bridge no longer list GitHub as an endpoint** (MOD-552). The frozen manifest never offered them anything newer, so the third endpoint was only a route around the update server's rollout and kill switch. Builds still list it while their channel has no frozen bridge (the build may become it).
-- **The tag is the gate.** `releases-production`, `desktop-signing` and `cloudflare-deploy` all trust any `v*` tag, and a tag push runs the tagged commit's own workflow file. A tag ruleset on `v*` (create and update limited to the founders, no deletion, no force-update) keeps that to `/release`.
+- **The tag is the gate.** `desktop-signing` and `cloudflare-deploy` trust any `v*` tag, and a tag push runs the tagged commit's own workflow file. A tag ruleset on `v*` (create and update limited to the founders, no deletion, no force-update) keeps that to `/release`.
 
 **Signing keys: one per channel.** Today staging and production share one minisign keypair (public key id `A61FF79D41AB1E26`, `TAURI_SIGNING_PRIVATE_KEY` in `desktop-signing`), so every staging rc is a validly signed update for production installs, and a rewritten manifest could hand one to them. The change:
 
@@ -184,15 +173,8 @@ An installed desktop app takes an update when the manifest it fetches offers a h
 3. **The workflow change** (a follow-up once the keys exist): `_desktop-release.yml` writes `plugins.updater.pubkey` from the repo variable `TAURI_UPDATER_PUBKEY_STAGING` into the staging CI config, and staging's build steps read `TAURI_SIGNING_PRIVATE_KEY_STAGING` (+ `_PASSWORD`), failing if either is missing. To keep the production private key away from branch builds too, move it into a `v*`-only environment (`desktop-signing-production`, holding copies of the Apple secrets) and pick the build jobs' environment by channel.
 4. **Staging installs reinstall once.** The first staging build signed with the new key fails the old staging installs' check; download the staging `.dmg` (Settings → About on app.staging.moduo.app) and install it over the old one. Only the founders run staging.
 
-**Retiring the GitHub bridge.** The bridge exists for installs older than PLAT-6 (production before 1.1.0, staging before rc.43), which know only GitHub.
+**The GitHub bridge (retired 2026-12-07).** Installs older than PLAT-6 (production before 1.1.0, staging before rc.43) know only GitHub. Each channel's last GitHub manifest (`"bridge": true`: prod 1.1.0, staging 1.1.0-rc.43) offers them one update, to a build that checks the update server. Nothing writes to `GrochowskiMichal/moduo-releases` any more: release builds list only the update server (the GitHub URL left in the checked-in `tauri.conf.json` is a local-build default that CI replaces; removing it would force a `NATIVE_API` bump), the workflows publish only to R2, release notes are GitHub releases in this repo, and the repo is archived, so its files stay downloadable and can't change.
 
-1. **Check whether anyone still reads it.** Every update check that reaches GitHub downloads `latest.json`, and GitHub counts asset downloads. Note the count, wait a week, compare:
-
-   ```bash
-   gh api repos/GrochowskiMichal/moduo-releases/releases/tags/prod-latest --jq '.assets[] | select(.name == "latest.json") | .download_count'
-   ```
-
-   (13 on 2026-10-24; a browser opening the file counts too.) A count that stays flat for two weeks means no production install still checks GitHub. Cross-check in Cloudflare → Workers → `moduo-update-server` → Logs: every check carries its `current_version` in the path (`/desktop/production/<target>/<arch>/<current_version>`), so the versions that check in there are the PLAT-6-or-later installs. Anyone you know runs an older build: ask them to download the current `.dmg` once.
-2. **Remove the code:** the `publish-github` job, the `bridge-manifest` upload and the GitHub endpoint in both *Write CI Tauri config* steps of `_desktop-release.yml`, the GitHub part of the `version` job's check (keep the update server's), and the GitHub endpoint in `apps/desktop/src-tauri/tauri.conf.json`. The `notes` job still needs `RELEASES_REPO_TOKEN` in `releases-production` (or point it at a token for the release-notes repo only).
-3. **Then delete the manifest:** remove `latest.json` from `prod-latest` and `staging-latest` on `moduo-releases` (keep the `.dmg` for old links). Never delete it before step 2: the `version` job reads a missing manifest as "no bridge yet" and the next release would publish a new bridge, and its builds would list GitHub again.
-4. Delete `releases-staging` once nothing reads it.
+- **Never delete the two `latest.json` files or the repo.** Old installs still fetch them (download counts on 2026-12-07: prod 29, staging 83): `gh api repos/GrochowskiMichal/moduo-releases/releases/tags/prod-latest --jq '.assets[] | select(.name == "latest.json") | .download_count'`.
+- **Re-issuing a bridge** (a broken bridge build) means unarchiving the repo and uploading a new `latest.json` by hand, signed bundle included. Ask both founders first: it is the one write that bypasses the kill switch.
+- Left over after the retirement, in repo settings: the `RELEASES_REPO_TOKEN` secrets and the `releases-production` and `releases-staging` environments are unused and can be deleted; revoke the PAT itself on GitHub. After that, *Re-run failed jobs* on a release from a tag cut before the retirement fails in `notes` (its old workflow names `releases-production`, which a re-run silently recreates with no rules): re-run `notes` only from a later tag. This repo's old `prod-latest` and `staging-latest` releases can go in the same cleanup.

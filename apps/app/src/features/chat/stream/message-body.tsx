@@ -17,6 +17,7 @@ import { InlineCustomEmoji } from "../emoji/context";
 import {
   type Block,
   BOLD,
+  DI_TYPE,
   type Inline,
   ITALIC,
   type Marks,
@@ -32,6 +33,8 @@ export type BodyContext = {
   selfId: string | null;
   personOf: (id: string) => ChatPerson | undefined;
   onPersonClick?: (userId: string) => void;
+  /** A D.I.'s name ("D.I. Nora") for its mention (ANW-15); absent while ANW is off. */
+  diName?: (id: string) => string | undefined;
 };
 
 function withMarks(node: ReactNode, m: Marks, key: string): ReactNode {
@@ -146,6 +149,9 @@ function renderLine(line: readonly Inline[], ctx: BodyContext, key: string): Rea
           );
         }
         if (leaf.type === TEAM_TYPE) return <Mention key={k} label="@team" />;
+        if (leaf.type === DI_TYPE) {
+          return <Mention key={k} label={`@${ctx.diName?.(leaf.id) ?? "D.I."}`} />;
+        }
         const card =
           leaf.type !== "tag" && aloneOnLine(line, leaf) && canShowAsCard(referenceKind(leaf.type));
         return (

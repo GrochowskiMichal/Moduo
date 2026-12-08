@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
+import { useDiNames } from "@/features/anw/di-names";
 import { dispatchLayoutPanelsSet, readFeaturePanelState } from "@/features/layout/panel-events";
 import { NOTICES_OFF_LINE, useBrowserNoticesOff } from "@/lib/notices/chat-ask";
 import { heldLine, useHeldForFocus } from "@/lib/notices/held";
@@ -32,7 +33,7 @@ import { undoToast } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 
 import { useAppHotkeys, useHotkeyScope } from "../../../lib/hotkeys";
-import { messageTree, toExcerptText } from "../markup-v2";
+import { DI_TYPE, messageTree, toExcerptText } from "../markup-v2";
 import type {
   ChatCatchupItem,
   ChatChannel,
@@ -157,6 +158,8 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
   // CV-18: what a running Focus holds ("3 held until Focus ends").
   const held = heldLine(useHeldForFocus());
   const region = useTimeRegion();
+  // ANW-15: a D.I. mention reads as its name.
+  const diName = useDiNames();
 
   const authorOf = useCallback(
     (item: ChatCatchupItem) => {
@@ -357,7 +360,7 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
                 run: () => run("done-all"),
               },
             ],
-            note: `${count} left · Esc`,
+            note: `${count} left, Esc leaves`,
           }
         : null,
     [active, count, run, selectedOpens],
@@ -374,7 +377,9 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
             ? `@${personOf(id)?.name ?? "former member"}`
             : type === "team"
               ? "@team"
-              : "a linked item",
+              : type === DI_TYPE
+                ? `@${diName(id) ?? "D.I."}`
+                : "a linked item",
         )
       : "";
 

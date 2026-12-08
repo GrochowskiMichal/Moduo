@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
 import { act, cleanup, render, screen } from "@testing-library/react";
 
+import { resetZoomForTest } from "../../lib/zoom";
 import { dispatchOpenShortcuts, GlobalShortcutsDialog } from "./global-shortcuts-dialog";
 
 beforeEach(() => {
@@ -13,6 +14,7 @@ afterEach(() => {
   cleanup();
   // Drop the own property so the prototype's real `platform` shows through again.
   Reflect.deleteProperty(window.navigator, "platform");
+  resetZoomForTest();
 });
 
 describe("GlobalShortcutsDialog", () => {
@@ -44,5 +46,19 @@ describe("GlobalShortcutsDialog", () => {
     expect(edit?.textContent).toBe("↑");
     const catchup = screen.getByText("Reply · Done · task · Later · open").previousElementSibling;
     expect(catchup?.textContent).toBe("RSpaceTH⏎");
+  });
+
+  it("lists the zoom keys only in the desktop app (themes call 25)", () => {
+    resetZoomForTest({ enabled: () => false, storage: () => null });
+    const { unmount } = render(<GlobalShortcutsDialog />);
+    act(() => dispatchOpenShortcuts());
+    expect(screen.queryByText("Zoom in or out")).toBeNull();
+    unmount();
+
+    resetZoomForTest({ enabled: () => true, apply: async () => {}, storage: () => null });
+    render(<GlobalShortcutsDialog />);
+    act(() => dispatchOpenShortcuts());
+    expect(screen.getByText("Zoom in or out").previousElementSibling?.textContent).toBe("⌘+⌘−");
+    expect(screen.getByText("Actual size").previousElementSibling?.textContent).toBe("⌘0");
   });
 });

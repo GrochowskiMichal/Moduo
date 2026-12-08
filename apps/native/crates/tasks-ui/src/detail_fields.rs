@@ -4,8 +4,11 @@
 
 use std::rc::Rc;
 
-use moduo_ui::gpui::{prelude::*, App, Context, Window};
+use moduo_tokens::Token;
+use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, Window};
 use moduo_ui::primitives::{TextField, TextFieldEvent};
+use moduo_ui::space::sp;
+use moduo_ui::theme;
 
 use super::TaskDetail;
 use crate::edit::TaskEdit;
@@ -17,7 +20,11 @@ impl TaskDetail {
             return;
         }
         let field = cx.new(|cx| {
-            TextField::single_line("detail-tag-field", window, cx).placeholder("Add tag")
+            // Reads as the web's quiet "+ Add tag" value until it takes focus.
+            TextField::single_line("detail-tag-field", window, cx)
+                .placeholder("Add tag")
+                .variant(moduo_ui::primitives::FieldVariant::Bare)
+                .size(moduo_ui::primitives::FieldSize::Sm)
         });
         let sub = cx.subscribe_in(&field, window, |d, f, e: &TextFieldEvent, w, cx| {
             if let TextFieldEvent::Commit(name) = e {
@@ -128,27 +135,123 @@ impl TaskDetail {
             return;
         }
         let field = cx.new(|cx| {
-            TextField::single_line("feed-composer", window, cx).placeholder("Write a comment…")
+            TextField::single_line("feed-composer", window, cx)
+                .placeholder("Leave a comment…")
+                .variant(moduo_ui::primitives::FieldVariant::Bare)
+                .size(moduo_ui::primitives::FieldSize::Sm)
+                .text_size(Token::TextSm)
         });
-        let sub = cx.subscribe_in(&field, window, |d, f, e: &TextFieldEvent, w, cx| {
-            if let TextFieldEvent::Commit(body) = e {
-                let body = body.trim().to_string();
-                f.update(cx, |f, cx| f.set_value("", w, cx));
-                let editing = d.editing_comment.take();
-                let (Some(id), Some(on)) = (d.task_id.clone(), d.on_edit.clone()) else {
-                    return;
-                };
-                if body.is_empty() {
-                    return;
-                }
-                let edit = match editing {
-                    Some(comment_id) => TaskEdit::EditComment { comment_id, body },
-                    None => TaskEdit::PostComment { id, body },
-                };
-                on(edit, w, cx);
+        let sub = cx.subscribe_in(&field, window, |d, _, e: &TextFieldEvent, w, cx| {
+            match e {
+                TextFieldEvent::Commit(body) => d.post_composer(body.to_string(), w, cx),
+                // The send arrow wakes once there is something to send.
+                TextFieldEvent::Change(_) => cx.notify(),
+                TextFieldEvent::Cancel => {}
             }
         });
         self.composer = Some((field, sub));
+    }
+
+    /// The composer's text, posted (or saved over the comment it edits); the box empties.
+    fn post_composer(&mut self, body: String, w: &mut Window, cx: &mut Context<Self>) {
+        let body = body.trim().to_string();
+        if let Some((f, _)) = self.composer.as_ref() {
+            f.clone().update(cx, |f, cx| f.set_value("", w, cx));
+        }
+        let editing = self.editing_comment.take();
+        let (Some(id), Some(on)) = (self.task_id.clone(), self.on_edit.clone()) else {
+            return;
+        };
+        if body.is_empty() {
+            return;
+        }
+        let edit = match editing {
+            Some(comment_id) => TaskEdit::EditComment { comment_id, body },
+            None => TaskEdit::PostComment { id, body },
+        };
+        on(edit, w, cx);
+    }
+
+    /// The comment box pinned under the pane (`CommentComposer` in `FeedComposer`): the text, then
+    /// @ and send.
+    pub(super) fn composer_box(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use moduo_ui::icon::IconName;
+        use moduo_ui::primitives::{IconButton, IconButtonSize};
+        let (field, _) = self.composer.as_ref()?;
+        let field = field.clone();
+        let (me, me2) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let (f1, f2) = (field.clone(), field.clone());
+        // `canPost`: send waits, dimmed, for something to send.
+        let empty = field.read(cx).value(cx).trim().is_empty();
+        Some(
+            div()
+                .flex()
+                .items_end()
+                .gap(sp(1.))
+                .py(sp(1.))
+                .pr(sp(1.))
+                .pl(sp(3.))
+                .rounded(theme::px(cx, Token::RadiusLg))
+                .border_1()
+                .border_color(theme::color(cx, Token::Hairline))
+                // A press in the box stays the box's (the pane's own press would blur it).
+                .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
+                    cx.stop_propagation()
+                })
+                // A bare field has no inset of its own: the box's 12 px is the text's inset.
+                .child(div().flex_1().min_w_0().self_center().child(field))
+                .child(
+                    IconButton::new("feed-composer-mention", IconName::AtSign, "Mention someone")
+                        .size(IconButtonSize::Sm)
+                        .on_click(move |w, cx| {
+                            let f = f1.clone();
+                            me.update(cx, |_, cx| {
+                                let v = f.read(cx).value(cx).to_string();
+                                let at = if v.is_empty() || v.ends_with(' ') {
+                                    "@"
+                                } else {
+                                    " @"
+                                };
+                                f.update(cx, |f, cx| f.set_value(format!("{v}{at}"), w, cx));
+                                let h = f.read(cx).focus_handle(cx);
+                                h.focus(w, cx);
+                            })
+                            .ok();
+                        }),
+                )
+                .child(
+                    IconButton::new("feed-composer-send", IconName::ArrowUp, "Comment")
+                        .size(IconButtonSize::Sm)
+                        .disabled(empty)
+                        .on_click(move |w, cx| {
+                            let v = f2.read(cx).value(cx).to_string();
+                            me2.update(cx, |d, cx| d.post_composer(v, w, cx)).ok();
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// The open task's thread and the workspace's people have been read (or no task is open):
+    /// what a parity capture waits for.
+    pub fn thread_ready(&self) -> bool {
+        match self.task_id.as_deref() {
+            None => true,
+            Some(id) => self.feed.as_ref().is_some_and(|(f, _)| f == id) && !self.people.is_empty(),
+        }
+    }
+
+    /// The reactions on the open task's comments, as read.
+    pub fn set_reactions(
+        &mut self,
+        task_id: &str,
+        reactions: Vec<crate::feed::Reaction>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.task_id.as_deref() == Some(task_id) {
+            self.reactions = reactions;
+            cx.notify();
+        }
     }
 
     pub(super) fn feed_press(

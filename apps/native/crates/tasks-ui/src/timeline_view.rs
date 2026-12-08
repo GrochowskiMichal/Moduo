@@ -101,6 +101,16 @@ pub struct TimelineItem {
     pub folded: bool,
     /// Whose dates the band is, when a drag may edit them.
     pub target: Option<SpanTarget>,
+    /// A project's hue (its dot, its bar's cap).
+    pub hue: Option<moduo_ui::primitives::AvatarHue>,
+    /// A task's assignee (the face beside its title).
+    pub assignee: Option<String>,
+    /// A closed task (its title muted).
+    pub closed: bool,
+    /// A project bar with both dates set by a person.
+    pub solid: bool,
+    /// A project's share of done work (its bar's progress line).
+    pub progress: f32,
 }
 
 impl TimelineItem {
@@ -117,6 +127,11 @@ impl TimelineItem {
             foldable: false,
             folded: false,
             target: None,
+            hue: None,
+            assignee: None,
+            closed: false,
+            solid: false,
+            progress: 0.,
         };
         match row {
             TimelineRow::Area { label, .. } => item.label = label.clone(),
@@ -132,9 +147,17 @@ impl TimelineItem {
                 bar,
                 expandable,
                 expanded,
+                progress,
                 ..
             } => {
                 item.kind = TimelineItemKind::Project;
+                item.hue = Some(crate::rail::label_hue(
+                    moduo_tasks_core::sidebar::bucket_dot_color(project.color.as_deref()),
+                ));
+                item.solid = bar.as_ref().is_some_and(|b| b.solid);
+                if progress.total > 0 {
+                    item.progress = progress.done as f32 / progress.total as f32;
+                }
                 item.label = project.name.clone();
                 item.depth = *depth;
                 item.band = bar.as_ref().map(|b| DaySpan {
@@ -179,6 +202,8 @@ impl TimelineItem {
                 item.task_id = Some(task.id.clone());
                 item.point = *point;
                 item.band = *band;
+                item.assignee = task.assignee_id.clone();
+                item.closed = task.category().is_closed();
             }
         }
         item
@@ -219,6 +244,10 @@ pub struct TimelineView {
     /// The due picker d opened (NT-53): its tasks and its open request.
     pub(crate) date_picker: Option<(Vec<String>, Rc<Cell<bool>>)>,
     pub(crate) on_edit: Option<crate::edit::OnEdit>,
+    /// The workspace's people (id → name): the faces beside the titles (NV-14).
+    pub(crate) people: HashMap<String, String>,
+    /// The page's selected task (the one the details show): its row and point stand out.
+    pub(crate) selected_task: Option<String>,
 }
 
 impl TimelineView {
@@ -255,6 +284,8 @@ impl TimelineView {
             mark_rects: Rc::default(),
             date_picker: None,
             on_edit: None,
+            people: HashMap::new(),
+            selected_task: None,
         };
         v.rebuild();
         v
@@ -276,6 +307,23 @@ impl TimelineView {
         self.rebuild();
         self.pending_today = true;
         cx.notify();
+    }
+
+    /// The workspace's people: user id and display name (`listMembers`).
+    pub fn set_people(&mut self, people: Vec<(String, String)>, cx: &mut Context<Self>) {
+        let next: HashMap<String, String> = people.into_iter().collect();
+        if next != self.people {
+            self.people = next;
+            cx.notify();
+        }
+    }
+
+    /// The page's selected task (the details' task), drawn selected on its row.
+    pub fn set_selected_task(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        if id != self.selected_task {
+            self.selected_task = id;
+            cx.notify();
+        }
     }
 
     pub fn clock(&self) -> &Clock {
@@ -437,7 +485,7 @@ impl TimelineView {
 
     pub(crate) fn name_width(&self) -> Pixels {
         if self.names_shown {
-            sp(60.)
+            sp(70.)
         } else {
             Pixels::ZERO
         }
@@ -468,8 +516,9 @@ impl TimelineView {
 
     /// Today a quarter of the way across.
     pub(crate) fn scroll_to_today(&mut self, track_w: f64) {
+        // Whole pixels, as a browser's scrollLeft: today's line and pill land where React's do.
         self.scroll_left =
-            scroll_left_for(self.range, self.day_width(), self.today(), track_w, 0.25);
+            scroll_left_for(self.range, self.day_width(), self.today(), track_w, 0.25).round();
     }
 
     /// A new zoom, holding Today (or the middle) still.
@@ -604,7 +653,6 @@ impl Render for TimelineView {
             self.pending_today = self.track_width.get() <= 0.0;
         }
         let focus = self.focus_handle(cx);
-        let bg = theme::color(cx, Token::Background);
         let toolbar = self.toolbar(cx);
         let header = self.header(track_w, cx);
         let body = self.body(track_w, cx);
@@ -614,7 +662,6 @@ impl Render for TimelineView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(bg)
             .key_context(KEY_CONTEXT)
             .on_mouse_move(cx.listener(|v, e, _, cx| v.drag_move(e, cx)))
             .on_mouse_up(
@@ -631,6 +678,10 @@ impl Render for TimelineView {
                     .min_h_0()
                     .flex()
                     .flex_col()
+                    // Out to the centre's edges, under a hairline (`-mx-(--panel-inset) border-t`).
+                    .mx(-theme::px(cx, Token::PanelInset))
+                    .border_t_1()
+                    .border_color(theme::color(cx, Token::Hairline))
                     .child(header)
                     .child(body),
             )

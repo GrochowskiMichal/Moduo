@@ -76,7 +76,7 @@ import {
   ProjectStateValue,
 } from "./project-overview-parts";
 import { TaskStatusIcon } from "./status-icon";
-import { TimeReportSheet } from "./time-report-sheet";
+import { LazyTimeReportSheet } from "./time-report-sheet-lazy";
 import { useProjectEditable, useProjectFiles, useProjectTime } from "./use-project-overview-data";
 
 export { projectFacts } from "../project-overview";
@@ -659,7 +659,7 @@ function ProjectOverview({
           ) : null}
         </div>
       </Divided>
-      <TimeReportSheet
+      <LazyTimeReportSheet
         open={reportOpen}
         onOpenChange={setReportOpen}
         workspaceId={project.workspaceId}

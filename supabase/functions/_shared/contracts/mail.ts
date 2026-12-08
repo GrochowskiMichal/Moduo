@@ -105,6 +105,16 @@ export function isMailOpState(input: unknown): input is MailOpState {
   return mailOpStateSchema.safeParse(input).success;
 }
 
+/** Where a queued send stands. `unconfirmed`: the provider may have taken it
+ *  (the connection died after the body went out, or the app did); it is looked
+ *  up in Sent, never resent on its own, and Resend or Discard is the user's call. */
+export const MAIL_OUTBOX_STATES = ["pending", "in_flight", "unconfirmed"] as const;
+export type MailOutboxState = (typeof MAIL_OUTBOX_STATES)[number];
+export const mailOutboxStateSchema = z.enum(MAIL_OUTBOX_STATES);
+export function isMailOutboxState(input: unknown): input is MailOutboxState {
+  return mailOutboxStateSchema.safeParse(input).success;
+}
+
 /** Rule conditions (X3). */
 export const MAIL_RULE_CONDITIONS = [
   "from",
@@ -203,6 +213,7 @@ export const MAIL_LOCAL_CONTRACT = {
   classify_order: MAIL_CLASSIFY_ORDER,
   op_kinds: MAIL_OP_KINDS,
   op_states: MAIL_OP_STATES,
+  outbox_states: MAIL_OUTBOX_STATES,
   rule_conditions: MAIL_RULE_CONDITIONS,
   rule_actions: MAIL_RULE_ACTIONS,
   rule_exclusive_actions: MAIL_RULE_EXCLUSIVE_ACTIONS,

@@ -239,7 +239,7 @@ export function V4SearchHead({
   return (
     <V4HeaderRow>
       <div data-mail-search className="relative min-w-0 flex-1">
-        <div className="flex h-(--ctrl-h) min-w-0 items-center gap-1.5 rounded-md border border-border bg-input px-2 text-sm text-foreground focus-within:border-ring/50">
+        <div className="flex h-(--ctrl-h) min-w-0 items-center gap-1.5 rounded-md border border-border bg-input px-2 text-sm text-foreground focus-within:border-ring">
           <Search aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
           {search.editing ? (
             <input

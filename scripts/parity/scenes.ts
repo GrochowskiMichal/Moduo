@@ -12,10 +12,12 @@
 //   fold    { group: <label> }: fold a list group
 //   open    { surface, task? }: a menu, picker, dialog or page (row-menu, filter-menu,
 //           display-menu, status-picker, date-picker, new-project, templates,
-//           time-report, full-page, quick-add)
+//           time-report, import-tasks, full-page, quick-add)
 //   hover   { target }: the pointer over one element (otherwise none is)
 //   module  { module }: a top-bar module tab
 //   scroll  { region, to }: scroll a region to a named part
+//   hold    {} first: the scene stays mid-load (web: the Tasks reads never answer; native:
+//           the Tasks frame never takes the store's data), so the picture is the loading state
 // Names (projects, views, handles) are the seed's (scripts/parity/seed.ts); a
 // web path names them as {project:<name>}, {view:<name>} and {task:<handle>}.
 
@@ -26,7 +28,7 @@ import { fileURLToPath } from "node:url";
 // ./fixture, not ./seed: Playwright (NV-2) loads this under Node, and seed.ts is Bun-only.
 import { PARITY_FIXTURE, parityId } from "./fixture";
 
-export const REGIONS = ["topbar", "rail", "centre", "detail", "bottombar"] as const;
+export const REGIONS = ["topbar", "rail", "centre", "detail", "bottombar", "header"] as const;
 export type Region = (typeof REGIONS)[number];
 
 export const STEP_KINDS = [
@@ -38,6 +40,7 @@ export const STEP_KINDS = [
   "hover",
   "module",
   "scroll",
+  "hold",
 ] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 
@@ -71,6 +74,8 @@ export type Scene = {
   look: string;
   /** The regions the diff judges (NV-4). */
   regions: Region[];
+  /** A window of its own (logical px) instead of the file's, e.g. a narrow centre (NV-9). */
+  window?: { width: number; height: number };
   web: { path: string; steps: Step[] };
   native: { steps: Step[] };
 };
@@ -81,9 +86,29 @@ export type ScenesFile = {
   now: string;
   timezone: string;
   regions: Region[];
-  looks: Record<string, { theme: string; density: string; radius: string }>;
+  looks: Record<string, Look>;
   scenes: Scene[];
 };
+
+/** One look of the sweep (NV-19): shade and accent default to the app's (black, mono). */
+export type Look = {
+  theme: string;
+  density: string;
+  radius: string;
+  shade?: string;
+  accent?: string;
+};
+
+/** A look as the app's own appearance keys (lib/appearance.ts): "default" radius is "soft". */
+export function appearanceOf(look: Look) {
+  return {
+    theme: look.theme,
+    shade: look.shade ?? "black",
+    accent: look.accent ?? "mono",
+    density: look.density,
+    radius: look.radius === "default" ? "soft" : look.radius,
+  };
+}
 
 export const SCENES_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)),

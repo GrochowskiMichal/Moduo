@@ -504,24 +504,47 @@ export function accentProperties(
 // ─── Readability (AC6) ──────────────────────────────────────────────────────
 
 /**
- * The §5b state layer: hover 5%, pressed 9%, selected 13% (18% on Light, TH-3),
- * and hovering a selected item 18% (24% on Light). tokens.test.ts ties the CSS to these.
+ * The §5b state layer: hover 5%, pressed 9%, selected 13% (18% on Light, TH-3;
+ * 16% for Mono on Light, themes call 32), and hovering a selected item 18% (24% on
+ * Light). tokens.test.ts ties the CSS to these.
  */
 export const STATE_ALPHA = {
   hover: 0.05,
   pressed: 0.09,
   selectedDark: 0.13,
   selectedLight: 0.18,
+  selectedLightMono: 0.16,
   selectedHoverDark: 0.18,
   selectedHoverLight: 0.24,
 };
+
+/**
+ * The selected tint's strength for an accent on a surface. Mono on Light is
+ * near-black, which read heavy at 18% (themes call 32); 16% keeps it as far from
+ * "pressed" as AC6 asks (ΔE 0.049 against the 0.024 floor). Mono is the one
+ * accent without chroma: a Custom accent is a hue at a preset's chroma.
+ */
+export function selectedAlpha(mode: ThemeMode, accent: ResolvedAccent): number {
+  if (mode === "dark") return STATE_ALPHA.selectedDark;
+  return accent.fill.c === 0 ? STATE_ALPHA.selectedLightMono : STATE_ALPHA.selectedLight;
+}
 /** The tertiary text level: secondary text at 86% (`--subtle-foreground`). */
 export const TERTIARY_ALPHA = 0.86;
+
+/**
+ * An off control's track (`--control-track`: the Switch when off): the text
+ * colour at this strength, so the track's edge reads at 3:1 against whatever
+ * it sits on and the thumb (the text colour) at 3:1 against the track (WCAG
+ * 1.4.11; themes call 16). The well it used before measured 1.07–1.10:1.
+ */
+export const CONTROL_TRACK_ALPHA: Record<ThemeMode, number> = { dark: 0.4, light: 0.5 };
 
 export const AC6 = {
   text: 4.5,
   button: 4.5,
   ring: 3,
+  /** A control's boundary and its thumb (WCAG 1.4.11). */
+  track: 3,
   selectedDeltaE: 0.024,
 } as const;
 
@@ -533,25 +556,38 @@ export interface Readability {
   /** Button text on the accent fill. */
   button: number;
   /**
-   * The focus ring (the accent at full strength, as every component draws it
+   * The focus colour (the accent at full strength, as every component draws it
    * since TH-2: Maciej's call, 2026-11-29; components/focus-ring.test.ts
-   * keeps a faded ring out) against the panel.
+   * keeps a faded ring out) against the lowest of the canvas, panels, menus
+   * and wells: the 2 px ring on controls, and since themes call 21 the 1 px
+   * focus edge a field draws on its well (field-shell.ts).
    */
   ring: number;
   /** Smallest OKLab distance between "selected" and "hover" or "pressed". */
   selectedApart: number;
+  /** An off control's track against the same four grounds (call 16). */
+  track: number;
+  /** The thumb (the text colour) against that track. */
+  thumb: number;
 }
 
 export function readability(surface: ResolvedSurface, accent: ResolvedAccent): Readability {
   const fg = oklchToRgb(surface.foreground);
   const muted = oklchToRgb(surface.mutedForeground);
   const fill = oklchToRgb(accent.fill);
-  const selected = surface.mode === "light" ? STATE_ALPHA.selectedLight : STATE_ALPHA.selectedDark;
+  const selected = selectedAlpha(surface.mode, accent);
   const grounds = [surface.background, surface.card, surface.popover, surface.well].map(oklchToRgb);
   let secondary = Infinity;
   let tertiary = Infinity;
   let selectedApart = Infinity;
+  let ring = Infinity;
+  let track = Infinity;
+  let thumb = Infinity;
   for (const ground of grounds) {
+    ring = Math.min(ring, contrastRatio(fill, ground));
+    const trackRgb = over(fg, CONTROL_TRACK_ALPHA[surface.mode], ground);
+    track = Math.min(track, contrastRatio(trackRgb, ground));
+    thumb = Math.min(thumb, contrastRatio(fg, trackRgb));
     secondary = Math.min(secondary, contrastRatio(muted, ground));
     tertiary = Math.min(tertiary, contrastRatio(over(muted, TERTIARY_ALPHA, ground), ground));
     const sel = over(fill, selected, ground);
@@ -565,8 +601,10 @@ export function readability(surface: ResolvedSurface, accent: ResolvedAccent): R
     secondary,
     tertiary,
     button: contrastRatio(oklchToRgb(accent.on), fill),
-    ring: contrastRatio(fill, oklchToRgb(surface.card)),
+    ring,
     selectedApart,
+    track,
+    thumb,
   };
 }
 
@@ -578,6 +616,8 @@ export function readabilityFailures(r: Readability): string[] {
   if (r.button < AC6.button) out.push(`button ${r.button.toFixed(2)}`);
   if (r.ring < AC6.ring) out.push(`ring ${r.ring.toFixed(2)}`);
   if (r.selectedApart < AC6.selectedDeltaE) out.push(`selected ΔE ${r.selectedApart.toFixed(4)}`);
+  if (r.track < AC6.track) out.push(`track ${r.track.toFixed(2)}`);
+  if (r.thumb < AC6.track) out.push(`thumb ${r.thumb.toFixed(2)}`);
   return out;
 }
 
@@ -618,6 +658,8 @@ export function sweep(o: SweepOptions): SweepResult {
     button: Infinity,
     ring: Infinity,
     selectedApart: Infinity,
+    track: Infinity,
+    thumb: Infinity,
   };
   const keys = Object.keys(worst) as (keyof Readability)[];
   const accents = {

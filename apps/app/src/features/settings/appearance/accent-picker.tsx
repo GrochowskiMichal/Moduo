@@ -79,9 +79,11 @@ export function AccentPicker({ appearance, effective, onChange, onPreview }: Pro
                       : undefined
                   }
                   onClick={() => onChange(pickPatch(appearance, accent))}
-                  // A neutral ring: inside its own accent scope, --ring is the swatch's own colour.
+                  // A neutral ring: inside its own accent scope, --ring is the swatch's own
+                  // colour. The inner gap in the panel colour keeps it apart from a fill
+                  // close to the text colour (Mono), as on every filled control (themes call 24).
                   className={cn(
-                    "grid size-10 place-items-center rounded-full border text-primary-foreground outline-none transition-transform focus-visible:ring-2 focus-visible:ring-foreground",
+                    "grid size-10 place-items-center rounded-full border text-primary-foreground outline-none transition-transform focus-visible:ring-2 focus-visible:ring-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-card",
                     spectrum ? "bg-(image:--hue-track)" : "bg-primary",
                     checked ? "border-foreground/30" : "border-border hover:scale-105",
                   )}

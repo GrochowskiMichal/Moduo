@@ -440,11 +440,19 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.calendar-live-web]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.calendar-google-web]
 verify_jwt = false
 import_map = "./functions/deno.json"
 
 [functions.calendar-microsoft-web]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.calendar-sync]
 verify_jwt = false
 import_map = "./functions/deno.json"
 
@@ -457,6 +465,12 @@ verify_jwt = false
 import_map = "./functions/deno.json"
 
 [functions.delete-account]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# ANW-18: called by the anw-cloud-wake cron (x-anw-wake-secret) and by Settings,
+# whose JWT the handler verifies itself (verifiedPerson).
+[functions.anw-wake]
 verify_jwt = false
 import_map = "./functions/deno.json"
 
@@ -505,6 +519,14 @@ verify_jwt = false
 import_map = "./functions/deno.json"
 
 [functions.waitlist-join]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.waitlist-bump]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.workspace-invite-preview]
 verify_jwt = false
 import_map = "./functions/deno.json"
 
