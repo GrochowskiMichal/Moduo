@@ -1,4 +1,4 @@
--- Chat CF-7 link previews (supabase/migrations/20261208140000_chat_link_previews.sql):
+-- Chat CF-7 link previews (supabase/migrations/20261208204000_chat_link_previews.sql):
 -- who may have a message previewed (chat_link_preview__targets), the
 -- sender's removal (chat_op_remove_link_preview), "Show link previews for my
 -- messages" (direct messages only), the fetch cap, and that the cache, the
