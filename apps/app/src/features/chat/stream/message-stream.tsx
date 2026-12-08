@@ -63,6 +63,7 @@ import {
   type StreamRow,
   TARGET_MS,
 } from "./estimate";
+import { justArrived, type LiveState, liveState, liveStep, notePill } from "./live-arrivals";
 import {
   hoverFromMove,
   HoverToolbar,
@@ -194,15 +195,34 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // One rows array per change of the window: the virtualizer's measurement
     // memo is keyed on `estimateSize` / `getItemKey`, which are keyed on it.
     const hasIntro = !win.hasOlder && !!intro;
+    // What landed while on screen: no pill for it at the end (call 3), a fade (call 5).
+    const liveRef = useRef<LiveState>(liveState());
+    const atEndRef = useRef(true);
     const rows: Row[] = useMemo(() => {
-      const items = buildStream(win.rows, {
-        hasOlder: win.hasOlder,
-        newAfter: win.newAfter,
-        selfId,
-        hidden,
+      const newAfter = liveStep(liveRef.current, {
+        conv: conversationId,
+        loaded: win.loaded,
+        rows: win.rows,
+        storeMark: win.newAfter,
+        atEnd: atEndRef.current,
+        now: Date.now(),
       });
+      const items = buildStream(win.rows, { hasOlder: win.hasOlder, newAfter, selfId, hidden });
+      notePill(
+        liveRef.current,
+        items.some((i) => i.type === "new"),
+      );
       return hasIntro ? [{ type: "intro", key: "intro" }, ...items] : items;
-    }, [win.rows, win.hasOlder, win.newAfter, selfId, hidden, hasIntro]);
+    }, [
+      conversationId,
+      win.loaded,
+      win.rows,
+      win.hasOlder,
+      win.newAfter,
+      selfId,
+      hidden,
+      hasIntro,
+    ]);
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
     const freshKey = freshKeyOf(rows);
@@ -409,7 +429,6 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
 
     // ── where the reader is: the end, the edges, the read mark ──────────────
     const [atEnd, setAtEnd] = useState(true);
-    const atEndRef = useRef(true);
     const newestId = (() => {
       for (let i = win.rows.length - 1; i >= 0; i--) {
         const m = win.rows[i]!;
@@ -945,6 +964,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               fresh={row.key === freshKey}
               quoteStub
               inRun={row.inRun}
+              arriving={justArrived(liveRef.current, m.id, Date.now())}
               onClick={(e) => {
                 // A click inside something portaled out of the row (a picker) isn't the row's.
                 if (!e.currentTarget.contains(e.target as Node)) return;

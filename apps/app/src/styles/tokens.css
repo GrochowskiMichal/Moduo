@@ -1186,6 +1186,12 @@
   --motion-shift:   0.5rem; /* a panel slides in from this far */
   --motion-grow:    0.96;   /* a popover grows from this scale at its origin */
 
+  /* A message landing in a chat feed (chat final, call 5): it fades up this
+     long from this far below, and your send fades from grey on confirm. Both
+     zero under reduced motion: "off", not the short fade the rest keep. */
+  --motion-arrive:  120ms;
+  --motion-rise:    0.375rem;
+
   --ease-out:     cubic-bezier(0.16, 1, 0.3, 1);    /* drift-in */
   --ease-in-out:  cubic-bezier(0.65, 0, 0.35, 1);
   --ease-in:      cubic-bezier(0.7, 0, 0.84, 0);
@@ -1209,6 +1215,8 @@
   --motion-fade:    80ms;
   --motion-shift:   0;
   --motion-grow:    1;
+  --motion-arrive:  0ms;
+  --motion-rise:    0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1221,6 +1229,8 @@
     --motion-fade:    80ms;
     --motion-shift:   0;
     --motion-grow:    1;
+    --motion-arrive:  0ms;
+    --motion-rise:    0;
   }
 }
 

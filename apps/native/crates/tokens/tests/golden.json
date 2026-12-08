@@ -580,6 +580,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "120ms",
+        "ms": 120
+      },
       "motion-base": {
         "text": "180ms",
         "ms": 180
@@ -599,6 +603,10 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0.375rem",
+        "px": 6
       },
       "motion-shift": {
         "text": "0.5rem",
@@ -1661,6 +1669,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "120ms",
+        "ms": 120
+      },
       "motion-base": {
         "text": "180ms",
         "ms": 180
@@ -1680,6 +1692,10 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0.375rem",
+        "px": 6
       },
       "motion-shift": {
         "text": "0.5rem",
@@ -2739,6 +2755,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "120ms",
+        "ms": 120
+      },
       "motion-base": {
         "text": "180ms",
         "ms": 180
@@ -2758,6 +2778,10 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0.375rem",
+        "px": 6
       },
       "motion-shift": {
         "text": "0.5rem",
@@ -3819,6 +3843,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "120ms",
+        "ms": 120
+      },
       "motion-base": {
         "text": "180ms",
         "ms": 180
@@ -3838,6 +3866,10 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0.375rem",
+        "px": 6
       },
       "motion-shift": {
         "text": "0.5rem",
@@ -4903,6 +4935,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "120ms",
+        "ms": 120
+      },
       "motion-base": {
         "text": "180ms",
         "ms": 180
@@ -4922,6 +4958,10 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0.375rem",
+        "px": 6
       },
       "motion-shift": {
         "text": "0.5rem",
@@ -5983,6 +6023,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "0ms",
+        "ms": 0
+      },
       "motion-base": {
         "text": "0ms",
         "ms": 0
@@ -6002,6 +6046,11 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0",
+        "px": 0,
+        "number": 0
       },
       "motion-shift": {
         "text": "0",
@@ -7065,6 +7114,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "120ms",
+        "ms": 120
+      },
       "motion-base": {
         "text": "180ms",
         "ms": 180
@@ -7084,6 +7137,10 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0.375rem",
+        "px": 6
       },
       "motion-shift": {
         "text": "0.5rem",
@@ -8144,6 +8201,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "120ms",
+        "ms": 120
+      },
       "motion-base": {
         "text": "180ms",
         "ms": 180
@@ -8163,6 +8224,10 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0.375rem",
+        "px": 6
       },
       "motion-shift": {
         "text": "0.5rem",
@@ -9222,6 +9287,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "120ms",
+        "ms": 120
+      },
       "motion-base": {
         "text": "180ms",
         "ms": 180
@@ -9241,6 +9310,10 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0.375rem",
+        "px": 6
       },
       "motion-shift": {
         "text": "0.5rem",
@@ -10298,6 +10371,10 @@
         "text": "oklch(1.00 0 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "motion-arrive": {
+        "text": "120ms",
+        "ms": 120
+      },
       "motion-base": {
         "text": "180ms",
         "ms": 180
@@ -10317,6 +10394,10 @@
       "motion-instant": {
         "text": "0ms",
         "ms": 0
+      },
+      "motion-rise": {
+        "text": "0.375rem",
+        "px": 6
       },
       "motion-shift": {
         "text": "0.5rem",
@@ -11429,6 +11510,10 @@
           "text": "oklch(1.00 0 0)",
           "color": [0.999871, 1.00005, 1.00007, 1]
         },
+        "motion-arrive": {
+          "text": "0ms",
+          "ms": 0
+        },
         "motion-base": {
           "text": "0ms",
           "ms": 0
@@ -11448,6 +11533,11 @@
         "motion-instant": {
           "text": "0ms",
           "ms": 0
+        },
+        "motion-rise": {
+          "text": "0",
+          "px": 0,
+          "number": 0
         },
         "motion-shift": {
           "text": "0",
@@ -12510,6 +12600,10 @@
           "text": "oklch(1.00 0 0)",
           "color": [0.999871, 1.00005, 1.00007, 1]
         },
+        "motion-arrive": {
+          "text": "120ms",
+          "ms": 120
+        },
         "motion-base": {
           "text": "180ms",
           "ms": 180
@@ -12529,6 +12623,10 @@
         "motion-instant": {
           "text": "0ms",
           "ms": 0
+        },
+        "motion-rise": {
+          "text": "0.375rem",
+          "px": 6
         },
         "motion-shift": {
           "text": "0.5rem",
@@ -13591,6 +13689,10 @@
           "text": "oklch(1.00 0 0)",
           "color": [0.999871, 1.00005, 1.00007, 1]
         },
+        "motion-arrive": {
+          "text": "120ms",
+          "ms": 120
+        },
         "motion-base": {
           "text": "180ms",
           "ms": 180
@@ -13610,6 +13712,10 @@
         "motion-instant": {
           "text": "0ms",
           "ms": 0
+        },
+        "motion-rise": {
+          "text": "0.375rem",
+          "px": 6
         },
         "motion-shift": {
           "text": "0.5rem",

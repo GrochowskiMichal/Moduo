@@ -169,6 +169,32 @@ describe("the four motion patterns (global.css)", () => {
   });
 });
 
+describe("a message landing in a feed (chat final, call 5)", () => {
+  it("fades up over 120 ms with ease-out, on its own tokens", async () => {
+    const tokens = cssBlocks(await read("src/styles/tokens.css"));
+    const root = tokens.filter((b) => b.prelude === ":root" && b.parents.length === 0);
+    const decls = new Map(root.flatMap((b) => [...declarations(b)]));
+    expect(decls.get("--motion-arrive")).toBe("120ms");
+    expect(decls.get("--motion-rise")).toBe("0.375rem");
+    const blocks = cssBlocks(await read("src/global.css"));
+    const anims = animations(declarations(only(blocks, ".motion-arrive")).get("animation") ?? "");
+    expect(anims.map((a) => a.name)).toEqual(["motion-fade-in", "motion-rise-in"]);
+    for (const anim of anims) {
+      expect(anim.duration).toBe("var(--motion-arrive)");
+      expect(anim.easing).toBe("var(--ease-out)");
+    }
+  });
+
+  it("is off under reduced motion on both paths: no fade, no travel", async () => {
+    const blocks = cssBlocks(await read("src/styles/tokens.css"));
+    for (const block of [only(blocks, REDUCED), only(blocks, OS_REDUCED, [OS_REDUCE_MEDIA])]) {
+      const decls = declarations(block);
+      expect(decls.get("--motion-arrive"), block.prelude).toBe("0ms");
+      expect(decls.get("--motion-rise"), block.prelude).toBe("0");
+    }
+  });
+});
+
 describe("no blur (call 81)", () => {
   it("motion uses no filter and the old blur veil is gone", async () => {
     const tokens = await read("src/styles/tokens.css");

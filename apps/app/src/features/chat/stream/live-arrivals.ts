@@ -1,0 +1,109 @@
+// What landed while the stream was on screen (chat final, calls 3 and 5).
+//
+// - Call 3: messages that land while you're at the end get no "New" pill.
+//   The store's mark (`ChatWindow.newAfter`, set when the conversation
+//   opened) is raised past them here, for the eye only; a pill already drawn
+//   (unread when you opened, or something that landed while you were scrolled
+//   up) stays where it is.
+// - Call 5: a message that just landed fades up (`motion-arrive`); the first
+//   paint, an older page and your send turning confirmed never do.
+//
+// One state per stream, read and moved by each build of its rows (a pure step
+// the stream calls inside its rows memo, so the pill never draws for a frame).
+
+import type { ChatKey, ChatMessage } from "../model";
+import { compareKeys, keyOf } from "../store/keys";
+
+/** A message that landed this recently is drawn with its fade (a remount right after keeps it). */
+export const ARRIVAL_MS = 1_000;
+
+export type LiveState = {
+  conv: string | null;
+  /** The window had loaded at the last build: only then does a new row count as landing. */
+  loaded: boolean;
+  /** The newest row (sent or not) at the last build. */
+  newest: ChatKey | null;
+  /** Every id drawn so far in this conversation. */
+  seen: Set<string>;
+  /** The pill may not sit before this (what landed while you were at the end). */
+  floor: ChatKey | null;
+  /** The last build drew a pill. */
+  pill: boolean;
+  /** When each message landed (ms). */
+  arrived: Map<string, number>;
+};
+
+export function liveState(): LiveState {
+  return {
+    conv: null,
+    loaded: false,
+    newest: null,
+    seen: new Set(),
+    floor: null,
+    pill: false,
+    arrived: new Map(),
+  };
+}
+
+function newestOf(rows: readonly ChatMessage[]): ChatKey | null {
+  let out: ChatKey | null = null;
+  for (const m of rows) {
+    const k = keyOf(m);
+    if (!out || compareKeys(k, out) > 0) out = k;
+  }
+  return out;
+}
+
+/**
+ * One build's step: notes what landed since the last build and returns the
+ * mark the pill goes after (the store's, or the floor past what landed while
+ * you were at the end). Call `notePill` with the build's answer after.
+ */
+export function liveStep(
+  state: LiveState,
+  input: {
+    conv: string;
+    loaded: boolean;
+    rows: readonly ChatMessage[];
+    storeMark: ChatKey | null;
+    atEnd: boolean;
+    now: number;
+  },
+): ChatKey | null {
+  const { conv, loaded, rows, storeMark, atEnd, now } = input;
+  if (state.conv !== conv) {
+    Object.assign(state, liveState(), { conv });
+  }
+  for (const [id, at] of state.arrived) if (now - at >= ARRIVAL_MS) state.arrived.delete(id);
+  const newest = newestOf(rows);
+  const landing = state.loaded && loaded && !!state.newest;
+  let landed = false;
+  for (const m of rows) {
+    if (state.seen.has(m.id)) continue;
+    state.seen.add(m.id);
+    // Only past the newest drawn: an older page isn't an arrival.
+    if (landing && compareKeys(keyOf(m), state.newest!) > 0) {
+      state.arrived.set(m.id, now);
+      landed = true;
+    }
+  }
+  if (landed && atEnd && !state.pill) {
+    // Server rows only: your unsent send never moves the mark.
+    const server = newestOf(rows.filter((m) => !m.sendState));
+    if (server) state.floor = server;
+  }
+  state.loaded = loaded;
+  if (newest) state.newest = newest;
+  const floor = state.floor;
+  return floor && (!storeMark || compareKeys(floor, storeMark) > 0) ? floor : storeMark;
+}
+
+export function notePill(state: LiveState, pill: boolean): void {
+  state.pill = pill;
+}
+
+/** Whether `id` just landed (its row fades up). */
+export function justArrived(state: LiveState, id: string, now: number): boolean {
+  const at = state.arrived.get(id);
+  return at !== undefined && now - at < ARRIVAL_MS;
+}

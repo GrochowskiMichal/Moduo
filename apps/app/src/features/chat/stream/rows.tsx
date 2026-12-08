@@ -564,9 +564,12 @@ export function MessageRow({
   fresh = false,
   quoteStub = false,
   inRun = false,
+  arriving = false,
 }: {
   message: ChatMessage;
   first: boolean;
+  /** It just landed on screen: it fades up (call 5, `motion-arrive`). */
+  arriving?: boolean;
   /** A later reply in a run to the same message: "↳ Name" after the time, no quote (call 6). */
   inRun?: boolean;
   person: ChatPerson | undefined;
@@ -617,6 +620,7 @@ export function MessageRow({
         data-picked={picked ? "" : undefined}
         data-target={target ? "" : undefined}
         data-editing={editor ? "" : undefined}
+        data-arriving={arriving ? "" : undefined}
         onPointerEnter={onPointerEnter}
         onContextMenu={onContextMenu}
         onClick={onClick}
@@ -626,6 +630,7 @@ export function MessageRow({
           "data-[selected]:bg-state-selected data-[target]:bg-state-active",
           // Editing in place: its own steady tint, apart from the hover fill.
           "data-[editing]:bg-feed-editing data-[editing]:hover:bg-feed-editing",
+          arriving && "motion-arrive",
         )}
       >
         {first ? (
@@ -754,7 +759,17 @@ function MessageContent({
       />
     );
   }
-  return <MessageBody message={message} ctx={ctx} className={pending ? "opacity-60" : undefined} />;
+  // Your send fades from grey to full on confirm (call 5; instant under reduced motion).
+  return (
+    <MessageBody
+      message={message}
+      ctx={ctx}
+      className={cn(
+        "transition-opacity duration-(--motion-arrive) ease-(--ease-out)",
+        pending && "opacity-60",
+      )}
+    />
+  );
 }
 
 /** "Ask", "Handoff": a D.I.'s typed message (ANW-7, `di_act`). */
