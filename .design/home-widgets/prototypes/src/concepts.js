@@ -17,7 +17,9 @@ const ICON = (k) => `<span style="width:15px;height:15px;color:var(--muted);flex
 const row2 = (lead, t, s, tail = "") => `<div class="row">${lead}<div class="tx"><span class="t">${esc(t)}</span><span class="s">${s}</span></div>${tail}</div>`;
 const chip = (label) => `<span class="btnx" style="height:24px;padding:0 8px;font-size:12px">${esc(label)}</span>`;
 const primary = (label) => `<span class="btnx" style="background:var(--fg);color:var(--bg)">${esc(label)}</span>`;
-const tight = (rows) => hpx(rows) < 160; /* A3: below this height the title row gives way first */
+const tight = (rows) => hpx(rows) < 160;
+/* H46 (b): a list shows as many rows as fit its tile, at any window. pad = inner padding, title row + gap, then what's reserved below */
+const fitN = (rows, rowH, reserve = 0, hasTitle = true) => Math.max(1, Math.floor((hpx(rows) - 30 - (hasTitle ? 30 : 0) - reserve) / rowH)); /* A3: below this height the title row gives way first */
 const kick = (t) => `<span class="lab" style="font-size:12px">${esc(t)}</span>`;
 const sp = (t) => `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${esc(t)}</span>`;
 const first = (t) => `<span style="flex:none">${esc(t)}</span>`; /* A3: the date or time keeps its width and comes first */
@@ -38,8 +40,8 @@ function dayCloseW(cols, rows, opts = {}) {
     const head = tight(1) ? "" : title("Close the day");
     return `<div class="w-in">${head}<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;min-height:0"><div style="display:flex;align-items:baseline;gap:8px;min-width:0">${big(4, tight(1) ? 32 : 40)}<span class="lab" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">loose ends</span></div><div style="display:flex;gap:8px;align-items:center;min-width:0"><span class="lab" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">2 replies, 1 meeting, 1 task</span>${primary("Close the day")}</div></div></div>`;
   }
-  const list = CLOSE.map((x) => row2(ICON(x.ic), x.t, x.s.join(""), chip(x.a))).join("");
-  return `<div class="w-in">${title("Close the day", "4 left")}<div class="lst">${list}</div><div style="display:flex;align-items:center;gap:10px;min-width:0"><span class="lab" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Tomorrow: Standup at 09:30</span>${primary("Close the day")}</div></div>`;
+  const n = fitN(rows, 44, 38), list = CLOSE.slice(0, n).map((x) => row2(ICON(x.ic), x.t, x.s.join(""), chip(x.a))).join("");
+  return `<div class="w-in">${title("Close the day", `${CLOSE.length} left`)}<div class="lst">${list}</div><div style="display:flex;align-items:center;gap:10px;min-width:0"><span class="lab" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Tomorrow: Standup at 09:30</span>${primary("Close the day")}</div></div>`;
 }
 
 /* ---------- W54 At risk ---------- */
@@ -58,7 +60,8 @@ function riskItem(r) {
 }
 function atRiskW(cols, rows, list = RISK) {
   if (rows === 1) return `<div class="w-in">${tight(1) ? "" : title("At risk", list.length)}<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;min-height:0">${riskItem(list[0]).replace("border-top:1px solid var(--hairline);", "")}</div></div>`;
-  return `<div class="w-in">${title("At risk", list.length)}<div class="lst" style="gap:2px">${list.map(riskItem).join("")}</div><div style="display:flex;justify-content:flex-end">${chip("Make room in Calendar")}</div></div>`;
+  const n = fitN(rows, 66, 34);
+  return `<div class="w-in">${title("At risk", list.length)}<div class="lst" style="gap:2px">${list.slice(0, n).map(riskItem).join("")}</div><div style="display:flex;justify-content:flex-end">${chip("Make room in Calendar")}</div></div>`;
 }
 
 /* ---------- W55 My promises ---------- */
@@ -68,7 +71,7 @@ const PROMISES = [
   { q: "I'll review Ana's v3 tomorrow morning.", s: [first("14:10"), sp("Chat with Ana Ruiz")], a: "Add for Wed" },
 ];
 function promisesW(cols, rows, list = PROMISES) {
-  const items = list.map((x) => `<div class="row">${ICON(x.s[1].includes("Mail") ? "mail" : "chat")}<div class="tx"><span class="t" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35">${esc("“" + x.q + "”")}</span><span class="s">${x.s.join("")}</span></div>${chip(x.a)}</div>`).join("");
+  const n = fitN(rows, 56), items = list.slice(0, n).map((x) => `<div class="row">${ICON(x.s[1].includes("Mail") ? "mail" : "chat")}<div class="tx"><span class="t" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35">${esc("“" + x.q + "”")}</span><span class="s">${x.s.join("")}</span></div>${chip(x.a)}</div>`).join("");
   return `<div class="w-in">${title("You said you would", list.length)}<div class="lst">${items}</div></div>`;
 }
 
@@ -83,7 +86,7 @@ function pulseW(cols, rows) {
   if (cols >= 4) {
     const C = [["Northwind", 11, -1, "2 days ago"], ["Kowal Studio", 23, 21, "5 weeks quiet"], ["Lisbon Coffee Co.", 31, -1, "Today"], ["Hala Partners", 41, -1, "6 days ago"], ["Ruiz Design", 52, -1, "Yesterday"], ["Wydawnictwo Żółta Łódź", 61, 24, "2 weeks quiet"]];
     const W = 26, cell = Math.max(6, Math.min(14, Math.floor((wpx(cols) - 36 - 150 - 110 - 20) / W) - 3));
-    const rowsHtml = C.map(([n, seed, q, last]) => { const wk = touches(seed, W, q).map((c) => Math.min(4, Math.round(c.reduce((a, b) => a + b, 0) / 2))); return `<div class="row" style="align-items:center;padding-top:0;min-height:calc(var(--row-h,36px) + 2px)"><span class="t" style="flex:none;width:150px">${esc(n)}</span><span style="display:flex;gap:3px;flex:1;min-width:0">${wk.map((v) => `<i style="width:${cell}px;height:${cell}px;border-radius:3px;background:${shade(v)};flex:none"></i>`).join("")}</span><span class="lab num" style="flex:none;width:110px;text-align:right;${last.includes("quiet") ? "color:var(--fg)" : ""}">${esc(last)}</span></div>`; }).join("");
+    const rowsHtml = C.slice(0, fitN(rows, 38)).map(([n, seed, q, last]) => { const wk = touches(seed, W, q).map((c) => Math.min(4, Math.round(c.reduce((a, b) => a + b, 0) / 2))); return `<div class="row" style="align-items:center;padding-top:0;min-height:calc(var(--row-h,36px) + 2px)"><span class="t" style="flex:none;width:150px">${esc(n)}</span><span style="display:flex;gap:3px;flex:1;min-width:0">${wk.map((v) => `<i style="width:${cell}px;height:${cell}px;border-radius:3px;background:${shade(v)};flex:none"></i>`).join("")}</span><span class="lab num" style="flex:none;width:110px;text-align:right;${last.includes("quiet") ? "color:var(--fg)" : ""}">${esc(last)}</span></div>`; }).join("");
     return `<div class="w-in">${title("Clients", "Last 26 weeks")}<div class="lst" style="justify-content:space-between">${rowsHtml}</div></div>`;
   }
   const W = 26, grid = touches(11, W), avail = wpx(cols) - 36, cell = Math.max(5, Math.floor(avail / W) - 3);
@@ -100,37 +103,37 @@ const PICK = [
   { ic: "list", t: "Onboarding email", s: [first("3 of 5"), sp("Checklist")] },
 ];
 function pickUpW(cols, rows) {
-  const n = rows === 1 ? (tight(1) ? 1 : 2) : 4;
+  const n = Math.min(PICK.length, fitN(rows, 44, 0, !tight(rows)));
   return `<div class="w-in">${tight(rows) ? "" : title("Pick up")}<div class="lst">${PICK.slice(0, n).map((x) => row2(ICON(x.ic), x.t, x.s.join(""))).join("")}</div></div>`;
 }
 
 /* ---------- W58 On this day ---------- */
-function onThisDayW() {
+function onThisDayW(rows = 2) {
   const L = [
     { ic: "person", t: "You first met Jonas Weber", s: [first("Intro call"), sp("Northwind")] },
     { ic: "check", t: "You started Website relaunch", s: [first("Project"), sp("62% done now")] },
     { ic: "chat", t: "Decided: the brochure in two languages", s: [first("#marketing"), sp("Ana Ruiz marked it")] },
     { ic: "list", t: "You finished 14 tasks", s: [first("Busiest day"), sp("of December 2025")] },
   ];
-  return `<div class="w-in">${title("A year ago today", "8 Dec 2025")}<div class="lst">${L.map((x) => row2(ICON(x.ic), x.t, x.s.join(""))).join("")}</div></div>`;
+  return `<div class="w-in">${title("A year ago today", "1 Dec 2025")}<div class="lst">${L.slice(0, fitN(rows, 44)).map((x) => row2(ICON(x.ic), x.t, x.s.join(""))).join("")}</div></div>`;
 }
 
 /* ---------- W59 Agent output pin ---------- */
 function agentPinW(cols, rows, o = { name: "Morning mail sort", ran: "Ran 06:00", n: 4, what: "need you today", items: ["Jonas Weber: invoice question", "Printer: quote for the brochures", "Ana Ruiz: logo files", "Sam Kowal: signed contract"] }) {
   const t = tight(rows);
   if (rows === 1) return `<div class="w-in">${t ? "" : title(o.name, o.ran)}<div style="flex:1;display:flex;gap:16px;align-items:flex-end;min-height:0;min-width:0"><div style="flex:none">${big(o.n, t ? 36 : 48)}<div class="lab" style="white-space:nowrap">${esc(o.what)}</div></div><div class="lst" style="justify-content:flex-end;gap:4px;min-width:0">${o.items.slice(0, t ? 2 : 3).map((x) => `<span class="lab" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)">${esc(x)}</span>`).join("")}</div></div></div>`;
-  return `<div class="w-in">${title(o.name, o.ran)}<div style="display:flex;align-items:baseline;gap:10px">${big(o.n, 64)}<span class="lab">${esc(o.what)}</span></div><div class="lst">${o.items.map((x) => `<div class="row" style="min-height:0;padding:6px 0;border-top:1px solid var(--hairline)"><span class="t">${esc(x)}</span></div>`).join("")}</div><div style="display:flex;justify-content:flex-end">${chip("Run again")}</div></div>`;
+  return `<div class="w-in">${title(o.name, o.ran)}<div style="display:flex;align-items:baseline;gap:10px">${big(o.n, hpx(rows) < 300 ? 44 : 64)}<span class="lab">${esc(o.what)}</span></div><div class="lst">${o.items.slice(0, fitN(rows, 30, 64 + 10 + 34)).map((x) => `<div class="row" style="min-height:0;padding:6px 0;border-top:1px solid var(--hairline)"><span class="t">${esc(x)}</span></div>`).join("")}</div><div style="display:flex;justify-content:flex-end">${chip("Run again")}</div></div>`;
 }
 
 /* ---------- W60 People who matter ---------- */
-function peopleW() {
+function peopleW(rows = 2) {
   const P = [
     { who: "JW", n: "Jonas Weber", s: [first("Mail 09:12"), sp("The revised scope looks good")], k: "2 tasks" },
     { who: "AR", n: "Ana Ruiz", s: [first("Chat 14:10"), sp("Can you look at v3?")], k: "1 task" },
     { who: "SK", n: "Sam Kowal", s: [first("Thu 11:00"), sp("Meeting: contract review")], k: "" },
     { who: "MŻ", n: "Małgorzata Żółkiewska", s: [first("Mail Mon"), sp("Final logo files in every format")], k: "1 task" },
   ];
-  return `<div class="w-in">${title("People who matter", 4)}<div class="lst">${P.map((p) => row2(`<span class="av" style="width:26px;height:26px;font-size:11px">${esc(p.who)}</span>`, p.n, p.s.join(""), p.k ? `<span class="lab num" style="flex:none;padding-top:2px">${esc(p.k)}</span>` : "")).join("")}</div></div>`;
+  return `<div class="w-in">${title("People who matter", 4)}<div class="lst">${P.slice(0, fitN(rows, 44)).map((p) => row2(`<span class="av" style="width:26px;height:26px;font-size:11px">${esc(p.who)}</span>`, p.n, p.s.join(""), p.k ? `<span class="lab num" style="flex:none;padding-top:2px">${esc(p.k)}</span>` : "")).join("")}</div></div>`;
 }
 
 /* ---------- faces for widgets you already have ---------- */
@@ -225,6 +228,8 @@ const FACES = [
 const SMALL = [
   ["W53", 2, 1, () => dayCloseW(2, 1)], ["W54", 2, 1, () => atRiskW(2, 1)], ["W56", 2, 1, () => pulseW(2, 1)], ["W57", 2, 1, () => pickUpW(2, 1)], ["W59", 2, 1, () => agentPinW(2, 1)],
   ["W08 face", 2, 1, () => rangeFaceW(2, 1)], ["W25 face", 2, 1, () => timeDoneFaceW(2, 1)], ["W07 face", 1, 1, () => nextGapFaceW()], ["W46 face", 1, 1, () => sinceFaceW()],
+  ["W53", 2, 2, () => dayCloseW(2, 2)], ["W54", 2, 2, () => atRiskW(2, 2)], ["W55", 2, 2, () => promisesW(2, 2)], ["W57", 2, 2, () => pickUpW(2, 2)], ["W58", 2, 2, () => onThisDayW(2)],
+  ["W59", 2, 2, () => agentPinW(2, 2)], ["W60", 2, 2, () => peopleW(2)], ["W37 face", 2, 2, () => matrixFaceW()], ["W56 face", 4, 2, () => pulseW(4, 2)],
 ];
 function galleryHtml(list, W, H) {
   setGeom(W, H);

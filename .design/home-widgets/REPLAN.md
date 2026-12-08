@@ -2,7 +2,7 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-09, overnight pass):** the research-pass calls are answered except H34 (§6). §9 is the command-centre pass (calls H34, H36–H43, still open). §10 is the overnight pass: A1 (a day on Home), A2 (command-centre references), A3 (the configuration test sheet), idea scouting, eight new widget concepts (W53–W60) and five new faces, all drawn, and calls H44–H48. Everything in §10 is the agent's proposal. All of it awaits Maciej.
+- **Now (2026-12-08, overnight pass):** the research-pass calls are answered except H34 (§6). §9 is the command-centre pass (calls H34, H36–H43, still open). §10 is the overnight pass: A1 (a day on Home), A2 (command-centre references), A3 (the configuration test sheet), idea scouting, eight new widget concepts (W53–W60) and five new faces, all drawn, and calls H44–H48. Everything in §10 is the agent's proposal. All of it awaits Maciej.
 - **History:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). On 2026-12-01 he also answered H26 (a) and round 2 (H4 b, H7 b, H16 as proposed, H17 b, H18 by module, H19 ok). New calls H27–H29 and a proposed research pass are in §7. Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4, H7 and H16–H19 (§7), answered 2026-12-01.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
@@ -968,7 +968,7 @@ Home Assistant, the Android widget guides, Fantastical, Sunsama, Amie and Notion
 3. **Long content breaks 1440×900 too.** A second line is cut off mid-word with no ellipsis, and a long project name can push the due date out of sight.
 4. **The approved drawing is over 30% empty at 1440×900 and larger.** That's Today 4×2, Hub 4×2 and Waiting on 2×2, in 52 of 52 setups, because the lists show a fixed number of rows.
 5. **Some text is under 11 px.** The Waiting on avatar initials are 9 px; tokens allow 9 only on icon-size avatars. The weather and day-clock labels are 10 px.
-6. **Contrast passes everywhere.** The third text level on Light is 5.2:1 at its lowest.
+6. **The theme's text colours pass contrast everywhere.** The third text level on Light is 5.2:1 at its lowest. Not measured: one-off fades such as past events drawn at 55%, and Light amber, whose value is a guess.
 7. **The sheet can't see two things.** It doesn't see rounded corners cutting into content, and Pilat (a local-only font) may have fallen back. So radius and the content font stay matters of taste (H44, H45).
 
 **The agent's kit rules from this (no call needed, revisitable):**
@@ -977,7 +977,7 @@ Home Assistant, the Android widget guides, Fantastical, Sunsama, Amie and Notion
 - In a second line, the date or the time keeps its full width and comes first, and the rest truncates with an ellipsis.
 - Each widget picks its layout by its size in pixels, not cells.
 
-The concepts prototype already follows these rules and passes at 1024×700.
+The concepts prototype follows these rules. At 1024×700, every concept and face at every size drawn (1×1 to 4×2) passes: nothing is cut off and no text is under 11 px. Lists there show fewer rows (H46 b).
 
 ### 10.4 Scouting: ideas from Product Hunt and widget apps (`research/widget-ideas-scouting.md`)
 
@@ -1028,11 +1028,11 @@ Every concept reads two or more modules. They're listed in `round-2-catalogue.md
 - **(a)** Everything in a widget follows the font picker.
 - **(b)** Widget text follows the picker, but big numbers stay in Geist (or a face's own font, H38).
 
-**Recommendation: (b).** Big light numbers are a face's look, which H30 already gave its own fonts. Row text should still read like the rest of the app. A3 found no difference in fit between the two; this is about looks only.
+**Recommendation: (b).** Big light numbers are a face's look, which H30 already gave its own fonts. Row text should still read like the rest of the app. In A3, switching big numbers to Geist changed nothing about what fits (rechecked after the check was tightened), so this is about looks only.
 
 **H46 ★ A bigger widget shows more** (from A3 finding 4)
 - **(a)** As drawn: a list shows a fixed number of rows, and the rest of the tile stays empty.
-- **(b)** A list shows as many rows as fit the tile's height. When the list runs out, the space stays empty.
+- **(b)** A list shows as many rows as fit the tile's height: more on a big window, fewer on a small one, never a row cut in half. When the list runs out, the space stays empty.
 - **(c)** (b), plus a widget's settings offer only sizes that add content, never ones that only add space (Android's rule).
 
 **Recommendation: (b).** At 1440×900 and larger, Today, the Hub and Waiting on are over 30% empty in every setup; at 2560 they're mostly empty. (c) would remove sizes people have already placed, so it's left for round 3's per-widget sizes.
@@ -1041,7 +1041,7 @@ Every concept reads two or more modules. They're listed in `round-2-catalogue.md
 - **(a)** The title row always shows as you set it (H17 b), and the content is cut to fit.
 - **(b)** Below about 160 px of tile height (in practice 1×1 and 2×1 at windows near 1024×700), the title row hides itself and the widget's first line carries its name where needed. Your setting still applies everywhere else.
 
-**Recommendation: (b).** At 1024×700, with title rows on, every setup had widgets cut off; the title row is the cheapest thing to give up. The concepts prototype's small-window strip shows it.
+**Recommendation: (b).** At 1024×700, with title rows on, every setup had widgets cut off; the title row is the cheapest thing to give up. Taller tiles at that size (2×2 and up) keep their title row and show fewer rows instead (H46 b). The concepts prototype's small-window strip shows both.
 
 **H48 Which concepts join the catalogue** (§10.5; pick any)
 
