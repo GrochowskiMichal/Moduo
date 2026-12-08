@@ -496,7 +496,18 @@ export class ChatStore {
   }
 
   /** Stop for good. `persist: false` (another person, sign-out) writes nothing more. */
+  /** What was made for this store (its scheduled messages, CF-8) goes with it. */
+  private disposers = new Set<() => void>();
+  onDispose(fn: () => void): () => void {
+    this.disposers.add(fn);
+    return () => {
+      this.disposers.delete(fn);
+    };
+  }
+
   dispose(opts: { persist: boolean }): void {
+    for (const fn of [...this.disposers]) fn();
+    this.disposers.clear();
     if (!opts.persist) {
       // Nothing more reaches the device, not even a write already on its way.
       this.wiped = true;

@@ -7,7 +7,7 @@ import { describe, expect, it, rs } from "@rstest/core";
 import type { ChatScheduledMessage } from "../model";
 import type { ChatStore } from "../store/store";
 import { saveScheduledEdit } from "./scheduled-here";
-import { ScheduledStore } from "./scheduled-store";
+import { ScheduledStore, scheduledStoreFor } from "./scheduled-store";
 
 const C = "00000000-0000-4000-8000-0000000000c1";
 const row = (id: string): ChatScheduledMessage => ({
@@ -98,5 +98,45 @@ describe("an in-place edit of a scheduled message", () => {
     await Promise.resolve();
     expect(here.setEditingId).not.toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
+describe("the scheduled list's lifetime and order", () => {
+  it("a read answered after a newer schedule doesn't overwrite it", async () => {
+    let answerRead: (v: unknown) => void = () => {};
+    const store = {
+      onLiveMessage: () => () => {},
+      transport: {
+        scheduled: () => new Promise((r) => (answerRead = r)),
+        schedule: async ({ id }: { id: string }) => ({ data: row(id), error: null }),
+      },
+    } as unknown as ChatStore;
+    const scheduled = new ScheduledStore(store);
+    const read = scheduled.load(C);
+    await scheduled.schedule({ channelId: C, body: "Monday plan", sendAt: "2030-01-07T09:00:00Z" });
+    expect(scheduled.list(C)).toHaveLength(1);
+    // The read started before the schedule: its (empty) answer is stale.
+    answerRead({ data: [], error: null });
+    await read;
+    expect(scheduled.list(C)).toHaveLength(1);
+    scheduled.dispose();
+  });
+
+  it("goes with its chat store: the live subscription and timers end", () => {
+    const stop = rs.fn();
+    let disposeHook: (() => void) | null = null;
+    const store = {
+      onLiveMessage: () => stop,
+      onDispose: (fn: () => void) => {
+        disposeHook = fn;
+        return () => {};
+      },
+    } as unknown as ChatStore;
+    const first = scheduledStoreFor(store);
+    expect(disposeHook).not.toBeNull();
+    disposeHook!();
+    expect(stop).toHaveBeenCalledTimes(1);
+    // A later ask (a new session on the same store object) gets a fresh one.
+    expect(scheduledStoreFor(store)).not.toBe(first);
   });
 });

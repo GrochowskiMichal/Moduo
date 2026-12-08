@@ -59,7 +59,11 @@ export class ScheduledStore {
     return this.lists.get(channelId) ?? NONE;
   }
 
+  /** Each conversation's list changes count up: a read answered after a newer change is stale. */
+  private versions = new Map<string, number>();
+
   private set(channelId: string, rows: readonly ChatScheduledMessage[]): void {
+    this.versions.set(channelId, (this.versions.get(channelId) ?? 0) + 1);
     const sorted = [...rows].sort(bySendAt);
     this.lists.set(channelId, sorted.length ? sorted : NONE);
     this.armTimer(channelId);
@@ -81,8 +85,11 @@ export class ScheduledStore {
 
   /** Read a conversation's list from the server. */
   async load(channelId: string): Promise<void> {
+    const asked = this.versions.get(channelId) ?? 0;
     const res = await this.store.transport.scheduled(channelId);
     if (res.error) return;
+    // A schedule, an edit or a cancel landed while this read was out: it wins.
+    if ((this.versions.get(channelId) ?? 0) !== asked) return;
     this.set(channelId, res.data);
   }
 
@@ -178,8 +185,14 @@ const stores = new WeakMap<ChatStore, ScheduledStore>();
 export function scheduledStoreFor(store: ChatStore): ScheduledStore {
   let found = stores.get(store);
   if (!found) {
-    found = new ScheduledStore(store);
-    stores.set(store, found);
+    const made = new ScheduledStore(store);
+    found = made;
+    stores.set(store, made);
+    // Its timers and live subscription go when the chat store does.
+    store.onDispose(() => {
+      made.dispose();
+      stores.delete(store);
+    });
   }
   return found;
 }
