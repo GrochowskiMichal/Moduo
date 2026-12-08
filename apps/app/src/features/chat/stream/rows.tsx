@@ -490,6 +490,53 @@ function AuthorName({
   );
 }
 
+/** The line over a person's first message: their name, how it was posted, the time. */
+function AuthorLine({
+  message,
+  person,
+  name,
+  handlers,
+}: {
+  message: ChatMessage;
+  person: ChatPerson | undefined;
+  name: string;
+  handlers: RowHandlers;
+}) {
+  return (
+    <div className="flex min-w-0 items-baseline gap-2 leading-normal">
+      <AuthorName
+        name={viaKey(message) ? (person?.name ?? "Former member") : name}
+        userId={message.authorId}
+        handlers={handlers}
+      />
+      {/* A named delegate (§14): the person, then the key, no badge. */}
+      {viaKey(message) ? (
+        <span data-slot="via-key" className="text-xs text-muted-foreground">
+          via {message.authorLabel ?? "an app"}
+        </span>
+      ) : message.authorKind === "api_key" && !viaDi(message) ? (
+        <span className="text-xs text-muted-foreground">app</span>
+      ) : null}
+      <ActTag message={message} />
+      {/* Someone who left keeps their name, with a quiet label (AC6.5). */}
+      {(message.authorKind !== "api_key" || viaKey(message)) &&
+      !viaDi(message) &&
+      person?.former ? (
+        <span data-slot="former-member" className="text-xs text-muted-foreground">
+          former member
+        </span>
+      ) : null}
+      <time
+        dateTime={message.createdAt}
+        title={formatStamp(message.createdAt)}
+        className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground tabular-nums"
+      >
+        {formatTime(message.createdAt)}
+      </time>
+    </div>
+  );
+}
+
 export function MessageRow({
   message,
   first,
@@ -596,37 +643,7 @@ export function MessageRow({
         )}
         <div className="min-w-0">
           {first ? (
-            <div className="flex min-w-0 items-baseline gap-2 leading-normal">
-              <AuthorName
-                name={viaKey(message) ? (person?.name ?? "Former member") : name}
-                userId={message.authorId}
-                handlers={handlers}
-              />
-              {/* A named delegate (§14): the person, then the key, no badge. */}
-              {viaKey(message) ? (
-                <span data-slot="via-key" className="text-xs text-muted-foreground">
-                  via {message.authorLabel ?? "an app"}
-                </span>
-              ) : message.authorKind === "api_key" && !viaDi(message) ? (
-                <span className="text-xs text-muted-foreground">app</span>
-              ) : null}
-              <ActTag message={message} />
-              {/* Someone who left keeps their name, with a quiet label (AC6.5). */}
-              {(message.authorKind !== "api_key" || viaKey(message)) &&
-              !viaDi(message) &&
-              person?.former ? (
-                <span data-slot="former-member" className="text-xs text-muted-foreground">
-                  former member
-                </span>
-              ) : null}
-              <time
-                dateTime={message.createdAt}
-                title={formatStamp(message.createdAt)}
-                className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground tabular-nums"
-              >
-                {formatTime(message.createdAt)}
-              </time>
-            </div>
+            <AuthorLine message={message} person={person} name={name} handlers={handlers} />
           ) : null}
           {quoted && message.replyToId ? (
             <QuoteLine
