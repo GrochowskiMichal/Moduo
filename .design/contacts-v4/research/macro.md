@@ -241,6 +241,8 @@ Read: early users wanted manual control (create, import, search, people without 
 
 ## 6. Gap read
 
+> **Erratum (2026-12-08, from `journeys-and-gaps.md` §3A):** five Moduo facts below are wrong. Moduo imports CSV only (vCard is export only); birthdays show a countdown but nothing reminds; `contact_merge` exists in the database but nothing calls it and it moves no links; new contacts are private with no share control, and follow-ups have no date, so nothing is ever overdue; one company per person is enforced in the database. `current-state.md` and the REPLAN follow the code.
+
 Moduo facts below come from the Moduo repo on this branch (`apps/app/src/features/contacts/*`, `supabase/functions/moduo-mcp/modules/contacts.ts`), read tonight.
 
 ### Table: Macro vs Moduo Contacts today

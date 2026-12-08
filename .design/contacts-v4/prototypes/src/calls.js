@@ -75,14 +75,15 @@ const GROUPS = [
         { k: "b", l: "Any mail either way, any meeting, any edit" },
         { k: "c", l: "Only what someone adds by hand" },
       ], rec: "a",
-      why: "Evidence: code audit, vendor docs. Today an edit counts as a touch and an email doesn't (audit T1), and the page and Home disagree (S5). Dex counts talk in either direction; Attio counts mail and meetings." }] },
+      why: "Evidence: code audit, vendor docs. Today an edit counts as a touch and an email doesn't (audit T1), and the page and Home disagree (S5). Dex counts talk in either direction; Attio counts mail and meetings. The Team side comes from the shared lines in K10 a; with K10 b it counts only meetings, lines and chat, because a teammate's mail stays on their computer." }] },
     { id: "K10", star: true, t: "Mail and meetings link themselves", cut: "Alpha", parts: [{ k: "q", q: "When does mail or an event join a contact's timeline without you doing anything?",
       opts: [
-        { k: "a", l: "When it carries a contact's exact address, it links itself (you can remove it). Anything less certain stays a suggestion" },
-        { k: "b", l: "Never: everything stays a suggestion (the June rule, “suggest links, never auto-link”)" },
-        { k: "c", l: "Always, and unknown addresses become contacts too (Macro, Attio)" },
+        { k: "a", l: "Mail on your computer links any conversation with a contact's exact address as it syncs, and Moduo keeps one small line per conversation (who, when, the subject, never the body) so last talked and your teammates know you talked. Meetings with a contact link the same way. You can remove any link; anything less certain stays a suggestion", see: "2a" },
+        { k: "b", l: "The links stay on your computer: the page shows that mail only to you, teammates see nothing of it, and the web app shows only conversations you linked by hand. Keeps the brief's promise word for word" },
+        { k: "c", l: "Never: everything stays a suggestion (the June rule, “suggest links, never auto-link”)" },
+        { k: "d", l: "Always, and unknown addresses become contacts too (Macro, Attio)" },
       ], rec: "a",
-      why: "Evidence: code audit, user voice. The page only fills itself if the links happen; today Mail doesn't link on sync and Calendar guests aren't matched (audit C3, C4). Logging by hand is the top reason CRMs die (8 sources). Changes the June rule for exact matches only." }] },
+      why: "Evidence: product brief, code audit, user voice. Mail lives on each person's computer and the cloud keeps a reference only to conversations someone acts on (brief, Email row), so linking can only happen in the desktop app, for your own accounts, while it runs; a teammate who uses only the web adds no mail. Option a bends that promise: Moduo would keep a line, with no body, for every conversation with a contact. Without it the page doesn't fill itself for teammates, and logging by hand is the top reason CRMs die (8 sources). Today Mail doesn't link on sync and Calendar guests aren't matched (audit C3, C4). Changes the June rule for exact matches only." }] },
     { id: "K11", star: true, t: "One composer for lines, notes and discussion", cut: "Alpha", parts: [{ k: "q", q: "How do you jot down “Called Eirik, quote by Friday”?",
       opts: [
         { k: "a", l: "One composer on the timeline: write a line and it's dated and signed. @mention a teammate and it notifies them. Any line can become a task or open as a full note", see: "2a" },
@@ -214,7 +215,7 @@ const GROUPS = [
         { k: "b", l: "14 days without talking (today's Needs attention)" },
         { k: "c", l: "You set it per client" },
       ], rec: "a",
-      why: "Judgment. Two weeks of quiet is normal mid-project; a next step means someone has it in hand. Editable later if it proves wrong." }] },
+      why: "Judgment. Two weeks of quiet is normal mid-project; a next step means someone has it in hand. Editable later if it proves wrong. “Anyone” means anyone whose talk Moduo can see: with K10 b, a teammate's mail doesn't count." }] },
     { id: "K29", t: "What Needs you never does", cut: "Alpha", parts: [{ k: "q", q: "How loud is it?",
       opts: [
         { k: "a", l: "No red, no count on the module tab, no streaks. A late reach-out stays quietly in the list until you act or snooze", see: "5a" },
@@ -273,11 +274,11 @@ const GROUPS = [
       why: "Evidence: code audit (W4: two ways in, two behaviours), user voice (Cardhop's “smart parsing” praised; entry must take seconds). Reverses the v3 fix pack's call (c), which you ratified." }] },
     { id: "K37", star: true, t: "People you've only emailed", cut: "Alpha", parts: [{ k: "q", q: "Who becomes a contact on their own?",
       opts: [
-        { k: "a", l: "Nobody. Moduo knows everyone you exchange mail or meetings with (for matching and autocomplete), but they stay out of Contacts until you add them. “People you talk to” suggests the ones you write to often, with the reason", see: "7b" },
+        { k: "a", l: "Nobody. Your Mail and Calendar know everyone you exchange mail or meetings with (for matching and autocomplete), but they stay out of Contacts until you add them. “People you talk to” suggests the ones you write to often, with the reason. Only you see your suggestions", see: "7b" },
         { k: "b", l: "Everyone you write to becomes a contact (Macro, Attio)" },
         { k: "c", l: "Only people you add by hand; no suggestions" },
       ], rec: "a",
-      why: "Evidence: vendor docs (Google's “Other contacts” split), user voice (auto-import that floods the list made people quit; auto-capture can drag doctors and family into a work workspace)." }] },
+      why: "Evidence: vendor docs (Google's “Other contacts” split), user voice (auto-import that floods the list made people quit; auto-capture can drag doctors and family into a work workspace). The suggestions come from your own mail on your computer, so each teammate sees their own." }] },
     { id: "K38", t: "Bookings and unknown guests", cut: "Alpha", parts: [{ k: "q", q: "What happens when someone new books you?",
       opts: [
         { k: "a", l: "Keep today's behaviour (a booking makes or matches a contact), and a new one lands in To review so you can label or dismiss it" },
@@ -341,7 +342,7 @@ const GROUPS = [
         { k: "b", l: "Nothing (today: mail links are visible only to their owner)" },
         { k: "c", l: "Everything" },
       ], rec: "a",
-      why: "Evidence: user voice (“Seeing all emails from all employees related to a single client”, S8, against privacy, 12 sources), vendor docs (Twenty's three levels: metadata, subject, everything). Mail v4 decides how a thread is shared; this only sets what the contact page shows." }] },
+      why: "Evidence: user voice (“Seeing all emails from all employees related to a single client”, S8, against privacy, 12 sources), vendor docs (Twenty's three levels: metadata, subject, everything). Mail v4 decides how a thread is shared; this only sets what the contact page shows. Needs K10 a: a mail link is visible only to its owner (PERM-0), so the who, when and subject come from the shared line, not the link (Mike-side)." }] },
     { id: "K47", star: true, t: "Private notes on a shared contact", cut: "Alpha", parts: [{ k: "q", q: "Ola, your friend, becomes a client. What happens to your notes about his kids?",
       opts: [
         { k: "a", l: "Any contact can hold lines and notes marked Only you next to shared ones. When a Friend gets a work label, Moduo asks to share the contact and keeps every earlier note private", see: "6c" },
@@ -354,6 +355,27 @@ const GROUPS = [
         { k: "b", l: "At alpha, with a people picker" },
       ], rec: "a",
       why: "Judgment: two levels cover the first user; a people picker adds a second sharing model next to Lists." }] },
+    { id: "K62", t: "When a teammate leaves", cut: "Alpha", parts: [{ k: "q", q: "Tom leaves Fieldwork Studio. What happens to the contacts he made?",
+      opts: [
+        { k: "a", l: "Shared contacts stay. Work contacts he kept to himself pass to the owner, still private, to share or delete. His personal contacts (Friend, Family) and his Only you lines leave with him and are never handed over" },
+        { k: "b", l: "Everything he made passes to the owner, as his notes and buckets do today" },
+        { k: "c", l: "Everything only he could see leaves with him; before removing him, the owner is told how many work contacts that is" },
+      ], rec: "a",
+      why: "Evidence: code audit (read from the code, not run): removing a member hands their private notes and buckets to the owner but not their contacts, so contacts only they could see reach nobody. Client relationships belong to the business; friends and Only you lines never do (K45, K47)." }] },
+    { id: "K63", star: true, t: "Where friends live if you work in a team", cut: "Alpha", parts: [{ k: "q", q: "Ada works in Fieldwork Studio. Where does she keep Mara, her friend?",
+      opts: [
+        { k: "a", l: "In the same workspace, Only you (the lock), as drawn", see: "6a" },
+        { k: "b", l: "In a personal workspace of her own; Fieldwork Studio holds work contacts only. A friend who is also a client is two records", see: "6b" },
+        { k: "c", l: "Either: the first time she adds a Friend in a team workspace, Contacts offers a personal workspace once" },
+      ], rec: "a",
+      why: "Evidence: judgment, code audit (contacts and links belong to one workspace; two workspaces never share a record). No research lane weighed this (audit blind spot 4). a keeps one place and one record per person but asks people to trust the lock; b makes the privacy line a wall, but splits a friend who is also a client (audit journey 1f) and needs a second workspace." }] },
+    { id: "K65", t: "When the first teammate joins", cut: "Alpha", parts: [{ k: "q", q: "Ada has used Moduo alone for months and invites Tom. What does he see?",
+      opts: [
+        { k: "a", l: "The invite says it before it's sent: “Tom will see your 140 work contacts. Your 86 personal contacts stay yours”, with Review to change any" },
+        { k: "b", l: "Nothing until Ada shares, contact by contact or in bulk" },
+        { k: "c", l: "Every work contact, with no word about it" },
+      ], rec: "a",
+      why: "Evidence: judgment, Mike's v4 (no lock while solo). With K45 a, work contacts already belong to the workspace, so the second member sees them at once; saying so at the invite keeps it from being a surprise." }] },
   ] },
 
   { id: "g10", f: 10, sub: "Contacts outside Contacts: one person card in every module, Calendar prep, Home.", calls: [
@@ -365,7 +387,7 @@ const GROUPS = [
       why: "Evidence: code audit (W6: Contacts offers no view, so Mail built its own), Mail v4 (Contact is Mail's default view)." }] },
     { id: "K50", t: "Meeting prep", cut: "Alpha", parts: [{ k: "q", q: "What does Calendar's “Before this meeting” take from Contacts?",
       opts: [
-        { k: "a", l: "For each guest who is a contact: Next time, last talked, open work, the latest thread", see: "10b" },
+        { k: "a", l: "For each guest who is a contact: Next time, last talked, open work, and your latest thread with them", see: "10b" },
         { k: "b", l: "Last talked only" },
       ], rec: "a",
       why: "Evidence: internal seam (Calendar C26 asks for last met, next meeting and the latest thread), K13." }] },
@@ -381,6 +403,13 @@ const GROUPS = [
         { k: "b", l: "Today's card: role, company, email" },
       ], rec: "a",
       why: "Evidence: internal seam (Tasks call 55 asked for this card)." }] },
+    { id: "K64", t: "Mail's own people lists", cut: "Alpha", parts: [{ k: "q", q: "Mail keeps its own lists of people (Priority, Screener decisions, blocked senders). How do they meet Contacts?",
+      opts: [
+        { k: "a", l: "Mail keeps them. A person's page shows “Priority in Mail” or “Blocked in Mail” and lets you switch it there: one list, Mail's" },
+        { k: "b", l: "Priority becomes a Contacts list that Mail reads" },
+        { k: "c", l: "Separate, as today: nothing on the person" },
+      ], rec: "a",
+      why: "Evidence: internal seam (Mail v4 keeps these lists in its settings, call 12, and they hold senders who aren't contacts), audit blind spot 5. Two lists of who matters would drift; moving Mail's list into Contacts reopens a ratified Mail spec." }] },
   ] },
 
   { id: "rest", n: "Agents, alerts, keys, pictures", sub: "Cross-cutting calls with no frame of their own.", calls: [
@@ -429,5 +458,11 @@ const GROUPS = [
         { k: "b", l: "Yes, as Mike's v4 proposed: every member is a Teammate contact automatically" },
       ], rec: "a",
       why: "Evidence: internal seam (Tasks: “a person assigns, a contact links”), judgment: two records for one teammate would drift apart." }] },
+    { id: "K66", t: "Contacts and the plans", cut: "Alpha", parts: [{ k: "q", q: "Which parts of Contacts depend on the plan?",
+      opts: [
+        { k: "a", l: "None. Everything in Contacts is on every plan, Free included; sharing words appear only once a second person joins" },
+        { k: "b", l: "Pipelines (Lists with stages) and Google import on paid plans only" },
+      ], rec: "a",
+      why: "Evidence: product brief §5 (“you pay for the people you have”; Free is a real tier). Pricing is yours; this only keeps Contacts out of the plan table unless you want it there." }] },
   ] },
 ];

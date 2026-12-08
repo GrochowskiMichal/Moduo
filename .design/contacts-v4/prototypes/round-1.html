@@ -991,15 +991,15 @@ const CO = {
 // last = the last real touch; next = the next step (a task, an event or a check-in).
 const PPL = {
   eirik: { n: "Eirik Dahl", i: "ED", hue: "teal", title: "Head of Brand", co: "halden", rel: ["Client"], email: "eirik@halden.no", phone: "+47 912 44 018", last: ["mail", "Emailed today", 0], next: ["task", "Send logotype files", "Fri"], warm: "recent", tags: ["Decision maker"], fav: true, city: "Oslo", tz: "Oslo" },
-  sofie: { n: "Sofie Lund", i: "SL", hue: "violet", title: "Marketing Manager", co: "halden", rel: ["Client"], email: "sofie@halden.no", phone: "+47 977 10 553", last: ["meet", "Met on Mon", 3], next: ["event", "Halden brand review", "Today 10:15 AM"], warm: "recent", tags: [], city: "Oslo" },
+  sofie: { n: "Sofie Lund", i: "SL", hue: "violet", title: "Marketing Manager", co: "halden", rel: ["Client"], email: "sofie@halden.no", phone: "+47 977 10 553", last: ["meet", "Met yesterday", 1], next: ["event", "Halden brand review", "Today 10:15 AM"], warm: "recent", tags: [], city: "Oslo" },
   ana: { n: "Ana Moreno", i: "AM", hue: "green", title: "Product Lead", co: "nordlys", rel: ["Client"], email: "ana@nordlys.io", phone: "", last: ["mail", "Emailed 23 days ago", 23], next: ["none", "No next step", ""], warm: "quiet", tags: [], city: "Bergen" },
   lars: { n: "Lars Holm", i: "LH", hue: "blue", title: "COO", co: "fjordline", rel: ["Lead"], email: "lars.holm@fjordline.com", phone: "+47 400 12 909", last: ["mail", "Emailed 9 days ago", 9], next: ["none", "No next step", ""], warm: "quiet", tags: ["Inbound"], city: "Stavanger" },
   ingrid: { n: "Ingrid Sæther", i: "IS", hue: "amber", title: "Digital Director", co: "harbour", rel: ["Lead"], email: "ingrid.saether@harbourbank.no", phone: "", last: ["meet", "Met 3 weeks ago", 21], next: ["task", "Follow up on the pitch", "Overdue 2 days"], warm: "quiet", tags: ["Referral"], city: "Oslo", via: "mara" },
   ola: { n: "Ola Brekke", i: "OB", hue: "amber", title: "Founder", co: "kiln", rel: ["Past client", "Friend"], email: "ola@kilncoffee.no", phone: "+47 455 77 120", last: ["mail", "Emailed 2 months ago", 64], next: ["check", "Check in, every 3 months", "Due now"], warm: "silent", tags: [], city: "Oslo" },
   nina: { n: "Nina Vik", i: "NV", hue: "gray", title: "Print Manager", co: "print", rel: ["Supplier"], email: "nina@trykk.no", phone: "+47 22 33 44 55", last: ["mail", "Emailed last week", 6], next: ["none", "", ""], warm: "recent", tags: [], city: "Oslo" },
   johan: { n: "Johan Ek", i: "JE", hue: "violet", title: "Partner", co: "lumen", rel: ["Investor"], email: "johan@lumen.vc", phone: "", last: ["meet", "Met in October", 47], next: ["check", "Check in, every 3 months", "In 6 weeks"], warm: "quiet", tags: [], city: "Stockholm" },
-  mara: { n: "Mara Quist", i: "MQ", hue: "green", title: "Illustrator", co: "", rel: ["Friend"], email: "mara@quist.studio", phone: "+47 930 11 274", last: ["meet", "Lunch on Tue", 2], next: ["date", "Birthday", "Dec 14"], warm: "recent", tags: [], city: "Oslo", bday: "Dec 14", met: "Design school, 2014", priv: false },
-  kasia: { n: "Kasia Lind", i: "KL", hue: "blue", title: "", co: "", rel: ["Family"], email: "kasia.lind@gmail.com", phone: "+48 601 220 118", last: ["call", "Called on Sunday", 4], next: ["date", "Birthday", "Jan 9"], warm: "recent", tags: [], city: "Kraków", bday: "Jan 9", priv: true, note: "Sister" },
+  mara: { n: "Mara Quist", i: "MQ", hue: "green", title: "Illustrator", co: "", rel: ["Friend"], email: "mara@quist.studio", phone: "+47 930 11 274", last: ["meet", "Lunch on Sunday", 2], next: ["date", "Birthday", "Dec 14"], warm: "recent", tags: [], city: "Oslo", bday: "Dec 14", met: "Design school, 2014", priv: false },
+  kasia: { n: "Kasia Lind", i: "KL", hue: "blue", title: "", co: "", rel: ["Family"], email: "kasia.lind@gmail.com", phone: "+48 601 220 118", last: ["call", "Called on Friday", 4], next: ["date", "Birthday", "Jan 9"], warm: "recent", tags: [], city: "Kraków", bday: "Jan 9", priv: true, note: "Sister" },
   ben: { n: "Ben Okafor", i: "BO", hue: "teal", title: "Designer", co: "", rel: ["Friend"], email: "ben.okafor@hey.com", phone: "", last: ["mail", "Emailed in August", 120], next: ["check", "Check in, every 2 months", "Overdue 2 months"], warm: "silent", tags: [], city: "London", bday: "Mar 3", met: "Config 2023", priv: true },
   ruth: { n: "Ruth Tan", i: "RT", hue: "amber", title: "Podcast host", co: "", rel: ["Inspiration"], email: "", phone: "", link: "ruthtan.fm", last: ["none", "Saved 3 weeks ago", 21], next: ["none", "", ""], warm: "silent", tags: ["Podcast idea"], city: "" },
 };
@@ -1194,7 +1194,7 @@ function personDetails(k, o = {}) {
   if (p.city) h += prop("Lives in", esc(p.city), p.city === "Kraków" ? "11:40 AM there, same as you" : p.city === "London" ? "10:40 AM there, an hour behind" : "");
   if (p.bday) h += prop("Birthday", esc(p.bday), k === "mara" ? "Mon, in 6 days" : "");
   if (p.met) h += prop("Met", esc(p.met));
-  if (KNOWS[k]) h += prop("Knows", KNOWS[k].map((x) => esc(x[0])).join(", "), `${KNOWS[k].length} people`);
+  if (KNOWS[k]) h += prop("Knows", KNOWS[k].map((x) => esc(x[0])).join(", "), `${KNOWS[k].length} ${KNOWS[k].length === 1 ? "person" : "people"}`);
   if (!isPriv(k) && !o.solo) h += prop("Lists", k === "eirik" ? "Sales: Halden website, Halden retainer" : k === "ingrid" ? "Sales: Harbour Bank app pitch" : "Newsletter friends");
   if (isPriv(k) && !o.solo) h += prop("Lists", "Holiday cards", "Only you");
   h += `</div>`;
@@ -1212,7 +1212,7 @@ function personPage(k, o = {}) {
   h += nextCard(k);
   if (o.withNext) h += nextTime(k, false);
   const offline = o.hard === "offline";
-  h += `<div class="cmpz">${ic("pen", "xs")}<span class="grow">${offline ? "You're offline. Lines you write here wait until you're back." : `Add a line about ${esc(p.n.split(" ")[0])}. @ to mention a teammate`}</span>${pers || o.solo ? "" : `<button class="btn">${ic("lock", "xs")}Only you</button>`}<button class="btn" ${offline ? "disabled" : ""}>Add ${kbd("↵")}</button></div>`;
+  h += `<div class="cmpz">${ic("pen", "xs")}<span class="grow">${offline ? "You're offline. Adding a line needs a connection; what you type stays here." : `Add a line about ${esc(p.n.split(" ")[0])}. @ to mention a teammate`}</span>${pers || o.solo ? "" : `<button class="btn">${ic("lock", "xs")}Only you</button>`}<button class="btn" ${offline ? "disabled" : ""}>Add ${kbd("↵")}</button></div>`;
   h += `<div class="fchips">${[["All", ""], ["Lines", 7], ["Mail", 12], ["Meetings", 4], ["Tasks", 6], ["Notes", 3], ["Chat", 5]].map(([n, ct], i) => `<button class="chip" aria-pressed="${i === 0}">${n}${ct !== "" ? ` <span class="t3 num">${ct}</span>` : ""}</button>`).join("")}</div>`;
   h += timeline(o.tl || TL_E, o);
   return h + `</div>`;
@@ -1238,9 +1238,9 @@ const FR = {
     note: { a: "⌘N in Contacts, or ⌘⇧K anywhere, opens capture on the Contact tab. The sentence becomes fields you check; the domain finds Fjordline, so the Lead label is offered.", b: "Under Needs you, To review: people you write to often but haven't added, each with the reason. Newsletters, receipts and no-reply senders never show.", c: "An unknown sender in Mail: the Person view says Not in your contacts, and Add as contact opens the same capture, filled in." } },
   8: { n: "Import and merge", calls: "K40 to K44", v: { a: "Import from Google", b: "Merge", c: "Possible duplicates" },
     note: { a: "Pick the Google labels you want; people you only emailed stay out. The preview says what's new, what merges and what looks doubled. Nothing is written back.", b: "Pick which value wins per field. Everything linked moves to the one you keep. Undo right after, or restore from Deleted for 30 days.", c: "Duplicates show only when there are some, each pair with the reason, and Not the same person." } },
-  9: { n: "Sharing and privacy", calls: "K45 to K48", v: { a: "Tom opens a shared client", b: "The share control", c: "Settings" },
+  9: { n: "Sharing and privacy", calls: "K45 to K48, K62, K63, K65", v: { a: "Tom opens a shared client", b: "The share control", c: "Settings" },
     note: { a: "Tom's view of Eirik. Ada's thread shows who, when and the subject; the body stays hers until she shares it. Ada's Only you lines aren't there at all.", b: "Every contact has a share control. Work contacts start shared, personal ones start private.", c: "The defaults live in Settings, Contacts, and include what agents can read." } },
-  10: { n: "Elsewhere", calls: "K49 to K52", v: { a: "In Mail", b: "Calendar prep", c: "On Home" },
+  10: { n: "Elsewhere", calls: "K49 to K52, K64", v: { a: "In Mail", b: "Calendar prep", c: "On Home" },
     note: { a: "Mail's right panel shows the Person view from Contacts (Contact ⌥1): the same card, the same next step.", b: "Before this meeting: each guest's Next time, last talk and open work, from Contacts.", c: "Home widgets from Contacts: People to reach, Pipeline, Dates, Clients." } },
 };
 
@@ -1386,7 +1386,7 @@ function reviewCard() {
 
 /* ── Frame 6: personal ── */
 const TL_M = [
-  ["This week", [["event", "Lunch at Fuglen", "With Mara, Tue 12:30 PM", "Tue"], ["line", "She's moving the studio to Grünerløkka in January.", "You, a line", "Tue", "ada"]]],
+  ["This week", [["event", "Lunch at Fuglen", "With Mara, Sun 12:30 PM", "Sun"], ["line", "She's moving the studio to Grünerløkka in January.", "You, a line", "Sun", "ada"]]],
   ["November", [["chat", "Mara: photos from the zine fair", "Direct message, 8 photos", "Nov 22"], ["mail", "Re: Zoe's drawing for the card", "Mara to you", "Nov 3"]]],
 ];
 function personalPage(k, c) {
@@ -1394,7 +1394,7 @@ function personalPage(k, c) {
   let h = `<div class="crumb"><button class="back">${ic("left", "xs")}People</button></div><div class="page">`;
   h += personHead(k, { solo: c.solo });
   h += `<div class="pacts"><button class="btn">${ic("mail", "xs")}Write ${kbd("W")}</button><button class="btn">${ic("pen", "xs")}Add a line ${kbd("L")}</button><button class="btn">${ic("task", "xs")}Remind me ${kbd("N")}</button><button class="btn icon" aria-label="More">${ic("more", "xs")}</button></div>`;
-  h += `<div class="card2"><div class="sect-h">Coming up</div><div class="nstep">${ic("gift", "xs")}<span class="grow">Birthday, turns 34</span><span class="t2 sm">Mon Dec 14, in 6 days</span></div><div class="nstep">${ic("repeat", "xs")}<span class="grow">Keep in touch every 3 weeks</span><span class="t2 sm">Talked Tue, next around Dec 29</span></div></div>`;
+  h += `<div class="card2"><div class="sect-h">Coming up</div><div class="nstep">${ic("gift", "xs")}<span class="grow">Birthday, turns 34</span><span class="t2 sm">Mon Dec 14, in 6 days</span></div><div class="nstep">${ic("repeat", "xs")}<span class="grow">Keep in touch every 3 weeks</span><span class="t2 sm">Talked Sun, next around Dec 27</span></div></div>`;
   h += nextTime(k, false);
   h += `<div class="card2"><div class="sect-h">Knows<button class="btn icon" aria-label="Link a person">${ic("plus", "xs")}</button></div>${KNOWS[k].map(([n, r, i, hue]) => `<button class="trow">${avaI(i, hue)}<span class="tx"><span>${esc(n)}</span><span class="s">${esc(r)}</span></span></button>`).join("")}</div>`;
   h += `<div class="cmpz">${ic("pen", "xs")}<span class="grow">Add a line about Mara</span><button class="btn">Add ${kbd("↵")}</button></div>`;
@@ -1421,7 +1421,7 @@ function suggestions() {
   const rows = [["JS", "gray", "Jakob Strand", "jakob@harbourbank.no", "You wrote 6 times this month and he replied to 4. Harbour Bank is a Lead.", "Lead"], ["AR", "violet", "Anne Rønning", "anne@nordlys.io", "In 3 meetings with Nordlys since November.", "Client"], ["PT", "teal", "Petter Tveit", "petter.tveit@gmail.com", "You wrote 3 times in November.", ""], ["LE", "amber", "Lise Eng", "lise@trykk.no", "Copied on 5 threads with Nina Vik.", "Supplier"]];
   let h = chead("People you talk to", "", `<span class="t2 sm">Not in Contacts yet</span>`) + `<div class="cbody">`;
   h += rows.map(([i, hue, n, e, why, l], x) => `<div role="button" tabindex="-1" class="nyrow"${x === 0 ? " data-selected" : ""}>${avaI(i, hue)}<span class="tx"><span>${esc(n)} <span class="t3">${esc(e)}</span></span><span class="s">${esc(why)}</span></span><span class="acts" style="opacity:1">${l ? lbl(l) : ""}<button class="btn">Add</button><button class="btn">Not a contact</button></span></div>`).join("");
-  return h + `<div class="line" style="margin-top:var(--pad-y)"><span class="t3 xs">Never suggested: newsletters, receipts, no-reply senders, and anyone you've only received mail from. 1,834 addresses are known to Moduo for matching and stay out of Contacts.</span></div></div>`;
+  return h + `<div class="line" style="margin-top:var(--pad-y)"><span class="t3 xs">Never suggested: newsletters, receipts, no-reply senders, and anyone you've only received mail from. Your Mail on this computer knows 1,834 addresses for matching; they stay out of Contacts, and only you see these suggestions.</span></div></div>`;
 }
 function mailReader(o = {}) {
   const from = o.unknown ? ["JS", "gray", "Jakob Strand", "jakob@harbourbank.no"] : ["ED", "teal", "Eirik Dahl", "eirik@halden.no"];
@@ -1466,7 +1466,7 @@ function settingsDlg() {
 
 /* ── Frame 10: elsewhere ── */
 function calPrep() {
-  const g = (k) => `<div class="card2" style="margin:0"><div class="nstep">${ava(k)}<span class="grow"><b>${esc(PPL[k].n)}</b> <span class="t2 xs">${esc(PPL[k].title)}</span></span><span class="t3 xs">Last talked ${esc(ago(PPL[k].last[2]))}</span></div>${(NEXTT[k] || []).map((t) => `<div class="nt" style="padding:0 var(--pad-x-sm)"><span class="tick"></span><span>${esc(t)}</span></div>`).join("")}<div class="nstep"><span class="t2 xs">Open work: ${k === "sofie" ? "2 tasks, 1 waiting on her" : "3 tasks, next due Fri"}. Latest thread: ${k === "sofie" ? "Brand guide print run, Mon" : "Re: Logotype files, today"}</span></div></div>`;
+  const g = (k) => `<div class="card2" style="margin:0"><div class="nstep">${ava(k)}<span class="grow"><b>${esc(PPL[k].n)}</b> <span class="t2 xs">${esc(PPL[k].title)}</span></span><span class="t3 xs">Last talked ${esc(ago(PPL[k].last[2]))}</span></div>${(NEXTT[k] || []).map((t) => `<div class="nt" style="padding:0 var(--pad-x-sm)"><span class="tick"></span><span>${esc(t)}</span></div>`).join("")}<div class="nstep"><span class="t2 xs">Open work: ${k === "sofie" ? "2 tasks, 1 waiting on her" : "3 tasks, next due Fri"}. Your latest thread: ${k === "sofie" ? "Brand guide print run, Mon" : "Re: Logotype files, today"}</span></div></div>`;
   return `<div class="sect"><div class="sect-h">Before this meeting</div><div style="display:flex;flex-direction:column;gap:var(--pad-y-sm)">${g("sofie")}${g("eirik")}</div></div>`;
 }
 function calEvent() {
@@ -1620,14 +1620,15 @@ const GROUPS = [
         { k: "b", l: "Any mail either way, any meeting, any edit" },
         { k: "c", l: "Only what someone adds by hand" },
       ], rec: "a",
-      why: "Evidence: code audit, vendor docs. Today an edit counts as a touch and an email doesn't (audit T1), and the page and Home disagree (S5). Dex counts talk in either direction; Attio counts mail and meetings." }] },
+      why: "Evidence: code audit, vendor docs. Today an edit counts as a touch and an email doesn't (audit T1), and the page and Home disagree (S5). Dex counts talk in either direction; Attio counts mail and meetings. The Team side comes from the shared lines in K10 a; with K10 b it counts only meetings, lines and chat, because a teammate's mail stays on their computer." }] },
     { id: "K10", star: true, t: "Mail and meetings link themselves", cut: "Alpha", parts: [{ k: "q", q: "When does mail or an event join a contact's timeline without you doing anything?",
       opts: [
-        { k: "a", l: "When it carries a contact's exact address, it links itself (you can remove it). Anything less certain stays a suggestion" },
-        { k: "b", l: "Never: everything stays a suggestion (the June rule, “suggest links, never auto-link”)" },
-        { k: "c", l: "Always, and unknown addresses become contacts too (Macro, Attio)" },
+        { k: "a", l: "Mail on your computer links any conversation with a contact's exact address as it syncs, and Moduo keeps one small line per conversation (who, when, the subject, never the body) so last talked and your teammates know you talked. Meetings with a contact link the same way. You can remove any link; anything less certain stays a suggestion", see: "2a" },
+        { k: "b", l: "The links stay on your computer: the page shows that mail only to you, teammates see nothing of it, and the web app shows only conversations you linked by hand. Keeps the brief's promise word for word" },
+        { k: "c", l: "Never: everything stays a suggestion (the June rule, “suggest links, never auto-link”)" },
+        { k: "d", l: "Always, and unknown addresses become contacts too (Macro, Attio)" },
       ], rec: "a",
-      why: "Evidence: code audit, user voice. The page only fills itself if the links happen; today Mail doesn't link on sync and Calendar guests aren't matched (audit C3, C4). Logging by hand is the top reason CRMs die (8 sources). Changes the June rule for exact matches only." }] },
+      why: "Evidence: product brief, code audit, user voice. Mail lives on each person's computer and the cloud keeps a reference only to conversations someone acts on (brief, Email row), so linking can only happen in the desktop app, for your own accounts, while it runs; a teammate who uses only the web adds no mail. Option a bends that promise: Moduo would keep a line, with no body, for every conversation with a contact. Without it the page doesn't fill itself for teammates, and logging by hand is the top reason CRMs die (8 sources). Today Mail doesn't link on sync and Calendar guests aren't matched (audit C3, C4). Changes the June rule for exact matches only." }] },
     { id: "K11", star: true, t: "One composer for lines, notes and discussion", cut: "Alpha", parts: [{ k: "q", q: "How do you jot down “Called Eirik, quote by Friday”?",
       opts: [
         { k: "a", l: "One composer on the timeline: write a line and it's dated and signed. @mention a teammate and it notifies them. Any line can become a task or open as a full note", see: "2a" },
@@ -1759,7 +1760,7 @@ const GROUPS = [
         { k: "b", l: "14 days without talking (today's Needs attention)" },
         { k: "c", l: "You set it per client" },
       ], rec: "a",
-      why: "Judgment. Two weeks of quiet is normal mid-project; a next step means someone has it in hand. Editable later if it proves wrong." }] },
+      why: "Judgment. Two weeks of quiet is normal mid-project; a next step means someone has it in hand. Editable later if it proves wrong. “Anyone” means anyone whose talk Moduo can see: with K10 b, a teammate's mail doesn't count." }] },
     { id: "K29", t: "What Needs you never does", cut: "Alpha", parts: [{ k: "q", q: "How loud is it?",
       opts: [
         { k: "a", l: "No red, no count on the module tab, no streaks. A late reach-out stays quietly in the list until you act or snooze", see: "5a" },
@@ -1818,11 +1819,11 @@ const GROUPS = [
       why: "Evidence: code audit (W4: two ways in, two behaviours), user voice (Cardhop's “smart parsing” praised; entry must take seconds). Reverses the v3 fix pack's call (c), which you ratified." }] },
     { id: "K37", star: true, t: "People you've only emailed", cut: "Alpha", parts: [{ k: "q", q: "Who becomes a contact on their own?",
       opts: [
-        { k: "a", l: "Nobody. Moduo knows everyone you exchange mail or meetings with (for matching and autocomplete), but they stay out of Contacts until you add them. “People you talk to” suggests the ones you write to often, with the reason", see: "7b" },
+        { k: "a", l: "Nobody. Your Mail and Calendar know everyone you exchange mail or meetings with (for matching and autocomplete), but they stay out of Contacts until you add them. “People you talk to” suggests the ones you write to often, with the reason. Only you see your suggestions", see: "7b" },
         { k: "b", l: "Everyone you write to becomes a contact (Macro, Attio)" },
         { k: "c", l: "Only people you add by hand; no suggestions" },
       ], rec: "a",
-      why: "Evidence: vendor docs (Google's “Other contacts” split), user voice (auto-import that floods the list made people quit; auto-capture can drag doctors and family into a work workspace)." }] },
+      why: "Evidence: vendor docs (Google's “Other contacts” split), user voice (auto-import that floods the list made people quit; auto-capture can drag doctors and family into a work workspace). The suggestions come from your own mail on your computer, so each teammate sees their own." }] },
     { id: "K38", t: "Bookings and unknown guests", cut: "Alpha", parts: [{ k: "q", q: "What happens when someone new books you?",
       opts: [
         { k: "a", l: "Keep today's behaviour (a booking makes or matches a contact), and a new one lands in To review so you can label or dismiss it" },
@@ -1886,7 +1887,7 @@ const GROUPS = [
         { k: "b", l: "Nothing (today: mail links are visible only to their owner)" },
         { k: "c", l: "Everything" },
       ], rec: "a",
-      why: "Evidence: user voice (“Seeing all emails from all employees related to a single client”, S8, against privacy, 12 sources), vendor docs (Twenty's three levels: metadata, subject, everything). Mail v4 decides how a thread is shared; this only sets what the contact page shows." }] },
+      why: "Evidence: user voice (“Seeing all emails from all employees related to a single client”, S8, against privacy, 12 sources), vendor docs (Twenty's three levels: metadata, subject, everything). Mail v4 decides how a thread is shared; this only sets what the contact page shows. Needs K10 a: a mail link is visible only to its owner (PERM-0), so the who, when and subject come from the shared line, not the link (Mike-side)." }] },
     { id: "K47", star: true, t: "Private notes on a shared contact", cut: "Alpha", parts: [{ k: "q", q: "Ola, your friend, becomes a client. What happens to your notes about his kids?",
       opts: [
         { k: "a", l: "Any contact can hold lines and notes marked Only you next to shared ones. When a Friend gets a work label, Moduo asks to share the contact and keeps every earlier note private", see: "6c" },
@@ -1899,6 +1900,27 @@ const GROUPS = [
         { k: "b", l: "At alpha, with a people picker" },
       ], rec: "a",
       why: "Judgment: two levels cover the first user; a people picker adds a second sharing model next to Lists." }] },
+    { id: "K62", t: "When a teammate leaves", cut: "Alpha", parts: [{ k: "q", q: "Tom leaves Fieldwork Studio. What happens to the contacts he made?",
+      opts: [
+        { k: "a", l: "Shared contacts stay. Work contacts he kept to himself pass to the owner, still private, to share or delete. His personal contacts (Friend, Family) and his Only you lines leave with him and are never handed over" },
+        { k: "b", l: "Everything he made passes to the owner, as his notes and buckets do today" },
+        { k: "c", l: "Everything only he could see leaves with him; before removing him, the owner is told how many work contacts that is" },
+      ], rec: "a",
+      why: "Evidence: code audit (read from the code, not run): removing a member hands their private notes and buckets to the owner but not their contacts, so contacts only they could see reach nobody. Client relationships belong to the business; friends and Only you lines never do (K45, K47)." }] },
+    { id: "K63", star: true, t: "Where friends live if you work in a team", cut: "Alpha", parts: [{ k: "q", q: "Ada works in Fieldwork Studio. Where does she keep Mara, her friend?",
+      opts: [
+        { k: "a", l: "In the same workspace, Only you (the lock), as drawn", see: "6a" },
+        { k: "b", l: "In a personal workspace of her own; Fieldwork Studio holds work contacts only. A friend who is also a client is two records", see: "6b" },
+        { k: "c", l: "Either: the first time she adds a Friend in a team workspace, Contacts offers a personal workspace once" },
+      ], rec: "a",
+      why: "Evidence: judgment, code audit (contacts and links belong to one workspace; two workspaces never share a record). No research lane weighed this (audit blind spot 4). a keeps one place and one record per person but asks people to trust the lock; b makes the privacy line a wall, but splits a friend who is also a client (audit journey 1f) and needs a second workspace." }] },
+    { id: "K65", t: "When the first teammate joins", cut: "Alpha", parts: [{ k: "q", q: "Ada has used Moduo alone for months and invites Tom. What does he see?",
+      opts: [
+        { k: "a", l: "The invite says it before it's sent: “Tom will see your 140 work contacts. Your 86 personal contacts stay yours”, with Review to change any" },
+        { k: "b", l: "Nothing until Ada shares, contact by contact or in bulk" },
+        { k: "c", l: "Every work contact, with no word about it" },
+      ], rec: "a",
+      why: "Evidence: judgment, Mike's v4 (no lock while solo). With K45 a, work contacts already belong to the workspace, so the second member sees them at once; saying so at the invite keeps it from being a surprise." }] },
   ] },
 
   { id: "g10", f: 10, sub: "Contacts outside Contacts: one person card in every module, Calendar prep, Home.", calls: [
@@ -1910,7 +1932,7 @@ const GROUPS = [
       why: "Evidence: code audit (W6: Contacts offers no view, so Mail built its own), Mail v4 (Contact is Mail's default view)." }] },
     { id: "K50", t: "Meeting prep", cut: "Alpha", parts: [{ k: "q", q: "What does Calendar's “Before this meeting” take from Contacts?",
       opts: [
-        { k: "a", l: "For each guest who is a contact: Next time, last talked, open work, the latest thread", see: "10b" },
+        { k: "a", l: "For each guest who is a contact: Next time, last talked, open work, and your latest thread with them", see: "10b" },
         { k: "b", l: "Last talked only" },
       ], rec: "a",
       why: "Evidence: internal seam (Calendar C26 asks for last met, next meeting and the latest thread), K13." }] },
@@ -1926,6 +1948,13 @@ const GROUPS = [
         { k: "b", l: "Today's card: role, company, email" },
       ], rec: "a",
       why: "Evidence: internal seam (Tasks call 55 asked for this card)." }] },
+    { id: "K64", t: "Mail's own people lists", cut: "Alpha", parts: [{ k: "q", q: "Mail keeps its own lists of people (Priority, Screener decisions, blocked senders). How do they meet Contacts?",
+      opts: [
+        { k: "a", l: "Mail keeps them. A person's page shows “Priority in Mail” or “Blocked in Mail” and lets you switch it there: one list, Mail's" },
+        { k: "b", l: "Priority becomes a Contacts list that Mail reads" },
+        { k: "c", l: "Separate, as today: nothing on the person" },
+      ], rec: "a",
+      why: "Evidence: internal seam (Mail v4 keeps these lists in its settings, call 12, and they hold senders who aren't contacts), audit blind spot 5. Two lists of who matters would drift; moving Mail's list into Contacts reopens a ratified Mail spec." }] },
   ] },
 
   { id: "rest", n: "Agents, alerts, keys, pictures", sub: "Cross-cutting calls with no frame of their own.", calls: [
@@ -1974,6 +2003,12 @@ const GROUPS = [
         { k: "b", l: "Yes, as Mike's v4 proposed: every member is a Teammate contact automatically" },
       ], rec: "a",
       why: "Evidence: internal seam (Tasks: “a person assigns, a contact links”), judgment: two records for one teammate would drift apart." }] },
+    { id: "K66", t: "Contacts and the plans", cut: "Alpha", parts: [{ k: "q", q: "Which parts of Contacts depend on the plan?",
+      opts: [
+        { k: "a", l: "None. Everything in Contacts is on every plan, Free included; sharing words appear only once a second person joins" },
+        { k: "b", l: "Pipelines (Lists with stages) and Google import on paid plans only" },
+      ], rec: "a",
+      why: "Evidence: product brief §5 (“you pay for the people you have”; Free is a real tier). Pricing is yours; this only keeps Contacts out of the plan table unless you want it there." }] },
   ] },
 ];
 render();

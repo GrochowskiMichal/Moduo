@@ -141,7 +141,7 @@ function personDetails(k, o = {}) {
   if (p.city) h += prop("Lives in", esc(p.city), p.city === "Kraków" ? "11:40 AM there, same as you" : p.city === "London" ? "10:40 AM there, an hour behind" : "");
   if (p.bday) h += prop("Birthday", esc(p.bday), k === "mara" ? "Mon, in 6 days" : "");
   if (p.met) h += prop("Met", esc(p.met));
-  if (KNOWS[k]) h += prop("Knows", KNOWS[k].map((x) => esc(x[0])).join(", "), `${KNOWS[k].length} people`);
+  if (KNOWS[k]) h += prop("Knows", KNOWS[k].map((x) => esc(x[0])).join(", "), `${KNOWS[k].length} ${KNOWS[k].length === 1 ? "person" : "people"}`);
   if (!isPriv(k) && !o.solo) h += prop("Lists", k === "eirik" ? "Sales: Halden website, Halden retainer" : k === "ingrid" ? "Sales: Harbour Bank app pitch" : "Newsletter friends");
   if (isPriv(k) && !o.solo) h += prop("Lists", "Holiday cards", "Only you");
   h += `</div>`;
@@ -159,7 +159,7 @@ function personPage(k, o = {}) {
   h += nextCard(k);
   if (o.withNext) h += nextTime(k, false);
   const offline = o.hard === "offline";
-  h += `<div class="cmpz">${ic("pen", "xs")}<span class="grow">${offline ? "You're offline. Lines you write here wait until you're back." : `Add a line about ${esc(p.n.split(" ")[0])}. @ to mention a teammate`}</span>${pers || o.solo ? "" : `<button class="btn">${ic("lock", "xs")}Only you</button>`}<button class="btn" ${offline ? "disabled" : ""}>Add ${kbd("↵")}</button></div>`;
+  h += `<div class="cmpz">${ic("pen", "xs")}<span class="grow">${offline ? "You're offline. Adding a line needs a connection; what you type stays here." : `Add a line about ${esc(p.n.split(" ")[0])}. @ to mention a teammate`}</span>${pers || o.solo ? "" : `<button class="btn">${ic("lock", "xs")}Only you</button>`}<button class="btn" ${offline ? "disabled" : ""}>Add ${kbd("↵")}</button></div>`;
   h += `<div class="fchips">${[["All", ""], ["Lines", 7], ["Mail", 12], ["Meetings", 4], ["Tasks", 6], ["Notes", 3], ["Chat", 5]].map(([n, ct], i) => `<button class="chip" aria-pressed="${i === 0}">${n}${ct !== "" ? ` <span class="t3 num">${ct}</span>` : ""}</button>`).join("")}</div>`;
   h += timeline(o.tl || TL_E, o);
   return h + `</div>`;

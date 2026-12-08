@@ -2,10 +2,11 @@
 
 > **Status (2026-12-08): round 1 is ready for your morning pass. Phase 1 (design, with Maciej). No product code, no migrations.**
 > - **Open the prototype** (link in the session's final message and in §9). It has 10 frames with variants, hard states, light and dark, three densities, and a calls panel that saves your answers as you go. Press ? for keys.
-> - **61 calls, K1 to K61**, 24 marked ★. Answer the ★ ones first; the rest follow from them. Every call is also written out in §8 with its evidence.
-> - **Research** is in `research/` (7 lanes, all committed): Macro, light CRMs, personal CRMs, client-work tools, user voice from forums and reviews, user voice where Reddit was meant to be, the code audit, the visual audit. Reddit itself was unreachable from every tool tonight (§3).
+> - **66 calls, K1 to K66**, 25 marked ★. Answer the ★ ones first; the rest follow from them. Every call is also written out in §8 with its evidence.
+> - **Research** is in `research/` (8 lanes, all committed): Macro, light CRMs, personal CRMs, client-work tools, user voice from forums and reviews, user voice where Reddit was meant to be, the code audit, the visual audit. Reddit itself was unreachable from every tool tonight (§3).
 > - Branch `t/maciej/contacts-replan` (from `origin/maciej` @ f7fa8a4fd), worktree `.claude/worktrees/contacts-replan`.
 > - Your ask (2026-12-08): revamp Contacts into something closer to a real CRM built on Moduo's modules, serving client work and personal contacts, informed by competitors (Macro first), user research and a gap analysis including visual coherence. "I want this pass to be the last one before we release an alpha version."
+> - **Since the first draft:** an eighth lane (`research/journeys-and-gaps.md`) walked six people through a normal week. It corrected one technical decision: mail stays on each person's computer, so linking happens there, and K10 now carries the option that keeps the brief's promise word for word. It added K62 to K66; its 25 gaps, 17 lane disagreements and 44 edge cases are mapped in §8.1 and §8.3. Its member-removal finding was read from code, not run.
 > - Absorbs Mike's unratified **Contacts v4 direction (2026-10-16)**: each element is a call here (coverage table, §8.1), so your answer is the record.
 > - **Re-entry point for a fresh session:** this status block, then §8 (the calls) and §9 (what happens next).
 
@@ -20,7 +21,7 @@
 | §5 | What only Moduo can do |
 | §6 | Technical decisions the agent takes (never asked), and agent's choices you can overturn |
 | §7 | For Mike, and the seams with other modules |
-| §8 | The calls (K1 to K61) and the coverage table |
+| §8 | The calls (K1 to K66), the coverage tables, and the edge cases (§8.3) |
 | §9 | What happens next |
 
 **Who decides:** you decide product (features, UX, UI, copy, keys, feel). Mike owns systems. Choices the agent made are marked "agent's choice" and stay revisitable.
@@ -45,7 +46,7 @@ Every later round bolted depth onto that record one field at a time, without eve
 2. **The record shape:** labelled multi-value emails, phones, addresses, links and dates; custom fields; avatars. iOS-grade.
 3. **The linking machinery:** typed links, suggestions that never apply themselves, drag to link, `@` and `/contact`, the company roll-up with "via".
 4. **Search and deep links:** on the global search with access checks and typo tolerance.
-5. **Tested helpers:** vCard, CSV import with a dedupe preview, paste-to-parse, the duplicate finder. 18 unit test files, 6 end-to-end specs.
+5. **Tested helpers:** vCard export, CSV import with a dedupe preview, paste-to-parse, the duplicate finder. 18 unit test files, 6 end-to-end specs.
 6. **The quiet tone:** no red, no "log activity" button, duplicates warn but never block.
 
 ### 1.4 What's broken, by kind
@@ -82,14 +83,14 @@ Full tables: `research/macro.md`, `crm-light.md` (13-column matrix), `crm-person
 | Floor item | Moduo today | v4 (calls) |
 | --- | --- | --- |
 | People, companies, a stage board | People and companies; no board | Lists with stages (K20) |
-| Mail and calendar captured onto the record | Not automatic | Exact-address links (K10), last talked (K9) |
+| Mail and calendar captured onto the record | Not automatic | Exact-address links, made by Mail on each person's computer (K10); last talked (K9) |
 | Tasks on records with dates | A dateless follow-up | Next step with a date (K12) |
 | Send from the record | Opens the OS mail app | Moduo's composer (§6.2) |
 | Duplicate prevention and merge | Warns, can't merge | Merge with undo (K42, K43) |
 | Saved views with filters | None | Tasks' views and Display menu (§6.2) |
 | An MCP server | 10 tools | The full set (K53) |
 | Mobile app | Out of scope | Out of scope; MCP from a phone assistant is the bridge |
-| Free or cheap for 2 to 3 people | Pricing v2 | Not a Contacts call |
+| Free or cheap for 2 to 3 people | Pricing v2 | Everything in Contacts on every plan (K66) |
 
 ## 3. What people want, and why they quit
 
@@ -152,7 +153,7 @@ Sources: `research/voice-forums.md` (27 HN threads, 11 Product Hunt sources, 10 
 
 ### 4.2 The layout (3×3)
 
-- **Left:** navigation. Needs you, People, Companies, then pipelines and lists, then saved views. SidebarFooter with Archived and Deleted. Sections appear when used (K7).
+- **Left:** navigation. Needs you, People, Companies, then pipelines and lists, then saved views. SidebarFooter with Import and Deleted. Sections appear when used (K7).
 - **Centre:** the list (kit Rows, density-aware, Display menu) or a board for a list with stages; or a person's or company's full page.
 - **Right:** the Person view (Details, Prep, Company, Linked, Notes) switched from the title dropdown, with the "← item" stack. The same Person view appears in Mail, Calendar, Chat and Tasks (K49).
 - **Bottom bar:** panel toggles at the ends; selection mode for bulk actions; Review mode (K27).
@@ -175,9 +176,9 @@ Email sequences and bulk sending, forecasting, lead scoring, enrichment from dat
 
 Every competitor either owns mail and bolts on a CRM (Macro, Streak), or owns a CRM and syncs mail in (Attio, folk). Moduo owns mail, calendar, tasks, notes and chat and links them. That makes five things native:
 
-1. **The record fills itself without a model.** Exact-address mail and meeting links (K10), task links, note @mentions and chat links make the timeline. "Last talked" is computed, not typed (K9). The AI-native CRMs spend their effort on exactly this capture.
+1. **The record fills itself without a model.** Exact-address mail and meeting links (K10; Mail makes them on each person's computer, because mail never leaves it), task links, note @mentions and chat links make the timeline. "Last talked" is computed, not typed (K9). The AI-native CRMs spend their effort on exactly this capture.
 2. **Sales hands over to delivery in one place.** A won entry starts a Tasks project carrying its notes, files and people (K24); the company page shows open work, waiting on them vs on us, and hours (K17). "CRM and project management in one" is the agency ask.
-3. **Meeting prep writes itself.** Calendar's "Before this meeting" shows each guest's Next time, last talk, open work and latest thread (K50).
+3. **Meeting prep writes itself.** Calendar's "Before this meeting" shows each guest's Next time, last talk, open work and your latest thread with them (K50).
 4. **One person card everywhere.** Mail, Calendar, Chat and Tasks show the same Person view (K49).
 5. **Agents get a complete CRM over MCP**, not a chat box: lines, next steps, lists, merge, Needs you, export (K53), with every agent write signed and undoable (K54).
 
@@ -191,16 +192,19 @@ Each: what, why, and the alternative turned down. Mike may revisit any of them.
 | --- | --- | --- |
 | Labels are a workspace vocabulary (default set plus your own, each with a circle) stored on people and companies as a list of ids. | Several per person; renaming a label renames it everywhere. | A free-text status string (today), which can't carry a circle. |
 | Lists build on the existing `contact_groups` tables: add optional stages, an entry table (person or company, optional name, stage, value, close date, owner), and the existing grants for sharing. | Reuses PERM-6b's sharing work; one concept for groups and pipelines. | A separate deals table next to groups (two ideas for one job). |
-| "Last talked" is computed in the database from linked mail, events, lines and chat, per member and per team, refreshed on link writes. | One definition for the page, Home and Needs you (fixes T1 and S5). | `updated_at` (today's widgets). |
-| Mail and calendar link by exact address at sync time, in the database, recorded with origin `auto` so they can be removed and never come back. | The page has to fill itself; removable keeps trust. | Client-side matching in Mail (today, loads the whole directory). |
+| "Last talked" is computed in the database from the shared conversation lines (next row), meetings, lines and chat, per member and per team, refreshed on writes. | One definition for the page, Home and Needs you (fixes T1 and S5). | `updated_at` (today's widgets). |
+| **Capture happens where the data lives.** Mail's engine on your computer matches each conversation's addresses against the contacts you can see as it syncs, and links exact matches for your own accounts. Calendar events sync in the cloud and are matched there. Both links stay owner-only, as today (PERM-0). What teammates and "last talked" see comes from a separate **shared conversation line**: one row per conversation or meeting with a contact (who, when, the kind, and the subject if K46 a), never a body. Links carry origin `auto`, so a removed one never comes back. K10 decides whether the shared line exists at all. | Mail never leaves the device (brief, Email row and §11); email and calendar refs are owner-only since PERM-0; the shared line is the smallest thing that lets a teammate see that you talked. A web-only member adds no mail. | Uploading a ref for every matched conversation and opening refs to teammates (breaks the brief's promise and PERM-0); matching in the browser against the whole directory (today). |
 | A by-address read serves Mail and Calendar: `{company, companyKind, openWork, nextMeeting, lastTalked}`. Calendar's "last and next meeting" read stays Calendar's; Contacts composes it. | Settles the audit's seam conflict 2. | Contacts computing its own meeting reads. |
-| "People you talk to" comes from an address index built from mail and events, never shown as contacts. | Google's "Other contacts" split (K37). | Auto-creating contacts. |
+| "People you talk to" is built on your computer by Mail from your own mail, plus your calendar guests, and is shown only to you. | Google's "Other contacts" split (K37); mail stays on the device. | Auto-creating contacts; a workspace-wide address index. |
 | Merge moves links, activity, list entries, labels and private notes to the kept record, rewrites the entity registry so old links resolve, and keeps the merged copy in Deleted for 30 days. | MOD-363; undo (K42). | Today's soft delete that leaves links behind. |
 | "Only you" lines and notes use the existing private-notes table, extended to timeline lines. | It already exists (C11). | Per-line access rules on shared rows. |
 | Default sharing follows the circle (K45) through the existing share-defaults setting, per circle instead of per module. | Reuses PERM-2b. | A second permission system. |
 | Next steps are ordinary Tasks tasks with a `next-step` link kind. | One reminder system (Tasks). | A next-step field on the contact. |
 | Contacts stays online-only at alpha; a read-only device cache comes with the native port. | MOD-45 and MOD-227 are paused; the native port changes the storage story anyway. | Building offline writes now. |
 | Company logos are fetched by our own server from the company's website and cached; nothing leaves for an enrichment provider. | Privacy (K57). | A third-party logo service called from the browser. |
+| The duplicate check compares only contacts you can see; it never tells you a teammate holds a private copy. A shared copy that matches one of yours offers a merge. | No leak through dedupe (audit edge case 10); PERM-3 to 8 already decided the merge offer. | A workspace-wide check that hints at private contacts. |
+| Erasure: emptying a contact from Deleted erases its details, lines and labels everywhere; mentions and links read "Deleted contact". | A third party can ask to be forgotten (audit edge case 43). | Keeping a tombstone with the name. |
+| Performance: the list is virtualized; Needs you and Home's widgets read small aggregates, never every contact; a page with hundreds of links pages its timeline. The budget is the brief's 200 ms to open or switch. | Today the widgets read everything and the list isn't virtualized (audit T10). | Loading the whole directory, as today. |
 
 ### 6.2 Agent's choices you can overturn
 
@@ -215,6 +219,10 @@ These come from the agent's own earlier calls (marked "A" in the audit) or are p
 | **Saved views work like Tasks' views** (filters plus Display, private or shared). | Same pattern everywhere. | Contacts-only saved filters. |
 | **Bulk actions** (add to list, set label, share, export, merge, delete) use the bottom-bar selection mode. | Pattern 82b. | A toolbar above the list. |
 | **"Contacts by status" on Home becomes "by label" or "pipeline by stage"** if K2 b is chosen. | Follows K2. | |
+| **Deleted** holds contacts and companies for 30 days with their links, restorable from the SidebarFooter; a deleted contact's references read "Deleted contact" to its owner. | Today Undo lives only in the toast and a company delete can't be undone (audit gap 23). | Undo in the toast only. |
+| **Any email, phone or field can be Only you**, like a line; a "Gift ideas" field on a friend is Only you by default. | A friend who is also a client keeps their personal address and gift ideas to you (audit journey 1f). | Workspace-wide custom fields (today). |
+| **Time zone comes from Lives in** and shows as their local time. | No extra field to fill. | A separate time-zone field. |
+| **Two workspaces never share a record at alpha**: a friend in your personal workspace and the agency's is two records. | Links and contacts belong to one workspace. | Linking records across workspaces. |
 
 ## 7. For Mike, and the seams
 
@@ -222,7 +230,7 @@ These come from the agent's own earlier calls (marked "A" in the audit) or are p
 
 | Module | Gets | Calls | Replaces |
 | --- | --- | --- | --- |
-| Mail v4 | The Person view (its default Contact ⌥1); the by-address read; Lists as recipients ("Halden team (3)"); "Add as contact" through capture; exact-address links at sync. | K49, K21, K36, K10 | Mail's own Contact view; the fixture `v4ContactWorld`; Mail call 16's "groups from tags" |
+| Mail v4 | The Person view (its default Contact ⌥1); the by-address read; Lists as recipients ("Halden team (3)"); "Add as contact" through capture; exact-address links made by its own engine on sync, plus the shared conversation line; Priority and blocked shown on the person. | K49, K21, K36, K10, K46, K64 | Mail's own Contact view; the fixture `v4ContactWorld`; Mail call 16's "groups from tags" |
 | Calendar v2 | Guests matched by address (C7); Next time, last talked and open work for "Before this meeting" (C26); dates for birthdays (C18); "Book again" on a contact (C67c). | K10, K13, K50 | |
 | Chat v2 | The Person view in a direct message; a client's channel hangs off the company; decisions and "Mentioned in" on the timeline. | K49, K8 | |
 | Tasks v3 | Next step = a task with a `next-step` link; the client label (K16) next to `client_contact_id` / `client_company_id`; the hover card (Tasks call 55); "Start a project" from a won entry. | K12, K16, K52, K24 | The dateless follow-up |
@@ -239,7 +247,11 @@ These come from the agent's own earlier calls (marked "A" in the audit) or are p
 
 ### 7.3 Mike-side items (to file as tasks once the calls land)
 
-- The data model in §6.1 (labels, lists with stages and entries, last-talked computation, exact-address linking at sync, the address index, merge with registry rewrite, private lines, circle-based share defaults).
+- The data model in §6.1 (labels, lists with stages and entries, last-talked computation, merge with registry rewrite, private lines, circle-based share defaults).
+- The shared conversation line (if K10 a): written by Mail's engine on each computer and by Calendar sync, one row per conversation or meeting with a contact; readable per K46. `email_refs` and `calendar_events` stay owner-only.
+- Exact-address linking inside Mail's engine (desktop, for the person's own accounts) and in Calendar sync.
+- Member removal per K62 (today the removal hands over notes and buckets, not contacts; read from code, not run).
+- A restore for deleted companies (today's company delete drops its links with no restore).
 - MCP tools for K53, and signing agent writes (K54).
 - Google Contacts import (OAuth scope for contacts read-only).
 - Apple contact notes need the `com.apple.developer.contacts.notes` entitlement before any iCloud sync (K41, later).
@@ -271,7 +283,7 @@ How to answer: in the prototype's calls panel (it saves as you go), or reply in 
 | Winning suggests Client and a project | K24 | Keep |
 | Needs you adapts | K26 to K29 | Keep, as the front page |
 | Company page as the account view | K17 | Keep, with hours |
-| CSV and vCard import with merge preview | K40 | Keep, add Google |
+| CSV import with merge preview (vCard is export only today) | K40 | Keep, add vCard and Google |
 | Not in v4 (sequences, forms, scoring, enrichment, invoices, graph) | K1, K57 | Keep |
 | Peek on click, ⌘↩ for the page | K4 | Keep |
 | Contacts-only ⌘K palette | K36 | Reverse: ⌘K stays the app's search |
@@ -302,9 +314,63 @@ How to answer: in the prototype's calls panel (it saves as you go), or reply in 
 
 **Seam conflicts** (`research/current-state.md` §3.7): groups (K21, K22), last and next meeting (§6.1), status (K2), client (K16).
 
+**The journeys and gaps audit** (`research/journeys-and-gaps.md` §2, an eighth lane written after the first draft): each of its 25 alpha gaps maps to a call or to the agent's choices.
+
+| # | Gap (audit severity) | Answered by |
+| --- | --- | --- |
+| 1 | A contact can't be shared; a leaver's private contacts reach nobody (blocks) | K45, K62, K65 |
+| 2 | The page doesn't fill itself (blocks) | K10, K9, §6.1 capture row |
+| 3 | "Last touch" is wrong twice; Home's widgets gate on Tasks (blocks) | K9, K59, K51, §7.3 |
+| 4 | No merge (blocks) | K42, K43 |
+| 5 | A follow-up has no date (blocks) | K12 |
+| 6 | Copy promises what won't ship; middle dots; ISO dates (blocks, cheap) | K15, §6.2 kit and date grammar |
+| 7 | Layout breaks the 3×3 rule (blocks) | K4 |
+| 8 | One right-panel view; linked items leave Contacts (blocks) | K14, K49 |
+| 9 | No client concept | K16, K2 |
+| 10 | No pipeline or stage view | K20, K23 |
+| 11 | No personal layer on a shared contact | K47, §6.2 (personal favourites, Only you fields) |
+| 12 | Page-wide Edit mode | §6.2 edit in place |
+| 13 | No kit, no density | §6.2 kit |
+| 14 | Two ways to create a contact | K36 |
+| 15 | Email opens the computer's mail app | §6.2 composer |
+| 16 | The company page is thinner than the person's | K17, K18 |
+| 17 | No groups or lists | K20, K21, K22 |
+| 18 | Status can't be renamed; agents make everyone a Lead; sales words on friends | K2, K33, §7.3 |
+| 19 | No birthday or date reminders | K31 |
+| 20 | No keep-in-touch; Reconnect fills with imported strangers | K30 |
+| 21 | CSV-only import, no bulk export | K40, K44 |
+| 22 | No typed relations between people | K32 |
+| 23 | No multi-select, no Recently deleted | §6.2 bulk actions and Deleted |
+| 24 | MCP and scale gaps | K53, K54, §6.1 performance row |
+| 25 | Polish and power use | K56, §6.2 |
+
+**Where the research lanes disagree** (audit §3B), and the call that settles each:
+
+| # | Question | Settled by |
+| --- | --- | --- |
+| B1 | What carries the sales stage | K20 |
+| B2 | What status is for | K2 |
+| B3 | Whether the client is the company or the person | K16 |
+| B4 | One company per person or several | K19 |
+| B5 | Whether mail and calendar create contacts | K10 links existing contacts; K37 never creates |
+| B6 | Keep in touch per person or per circle | K30 |
+| B7 | How loud overdue is | K29, K25, K55 (no red) |
+| B8 | The record's shape | K8, K4 |
+| B9 | How to log a conversation | K11 |
+| B10 | Scores and "knows them best" | K61, K59 |
+| B11 | Address book sync | K41 |
+| B12 | Enrichment | K57 |
+| B13 | Teammates' mail on a client | K46, K10 |
+| B14 | Whether the client page is the agency feature | §7.1: the client page belongs to Projects; no first-person evidence either way |
+| B15 | Custom fields | K7, K61 |
+| B16 | Agent writes: suggested or applied | K54 |
+| B17 | The word "circle" means three things | K3; the word stays internal and never appears in the app |
+
+**Corrections the audit made** (audit §3A): `research/macro.md` §6 is wrong about Moduo on five facts (vCard import, birthday reminders, a merge flow, workspace-wide records, two companies per person); `current-state.md` and this plan follow the code. The research's assumption that Moduo holds everyone's mail in the cloud was wrong too: mail stays on each person's computer, which reshaped K10, K9, K28, K37 and K46 and the capture row in §6.1.
+
 ### 8.2 The calls, by frame
 
-_61 calls, 24 marked ★ (load-bearing). Generated from `prototypes/src/calls.js`; answers are recorded below each call in your words._
+_66 calls, 25 marked ★ (load-bearing). Generated from `prototypes/src/calls.js`; answers are recorded below each call in your words._
 
 #### The shape (read first)
 
@@ -432,7 +498,7 @@ What moves “last talked”?
 - **b** Any mail either way, any meeting, any edit
 - **c** Only what someone adds by hand
 
-Why: Evidence: code audit, vendor docs. Today an edit counts as a touch and an email doesn't (audit T1), and the page and Home disagree (S5). Dex counts talk in either direction; Attio counts mail and meetings.
+Why: Evidence: code audit, vendor docs. Today an edit counts as a touch and an email doesn't (audit T1), and the page and Home disagree (S5). Dex counts talk in either direction; Attio counts mail and meetings. The Team side comes from the shared lines in K10 a; with K10 b it counts only meetings, lines and chat, because a teammate's mail stays on their computer.
 
 **Answer:** _waiting_
 
@@ -440,11 +506,12 @@ Why: Evidence: code audit, vendor docs. Today an edit counts as a touch and an e
 
 When does mail or an event join a contact's timeline without you doing anything?
 
-- **a** When it carries a contact's exact address, it links itself (you can remove it). Anything less certain stays a suggestion **(recommended)**
-- **b** Never: everything stays a suggestion (the June rule, “suggest links, never auto-link”)
-- **c** Always, and unknown addresses become contacts too (Macro, Attio)
+- **a** Mail on your computer links any conversation with a contact's exact address as it syncs, and Moduo keeps one small line per conversation (who, when, the subject, never the body) so last talked and your teammates know you talked. Meetings with a contact link the same way. You can remove any link; anything less certain stays a suggestion **(recommended)** (frame 2A)
+- **b** The links stay on your computer: the page shows that mail only to you, teammates see nothing of it, and the web app shows only conversations you linked by hand. Keeps the brief's promise word for word
+- **c** Never: everything stays a suggestion (the June rule, “suggest links, never auto-link”)
+- **d** Always, and unknown addresses become contacts too (Macro, Attio)
 
-Why: Evidence: code audit, user voice. The page only fills itself if the links happen; today Mail doesn't link on sync and Calendar guests aren't matched (audit C3, C4). Logging by hand is the top reason CRMs die (8 sources). Changes the June rule for exact matches only.
+Why: Evidence: product brief, code audit, user voice. Mail lives on each person's computer and the cloud keeps a reference only to conversations someone acts on (brief, Email row), so linking can only happen in the desktop app, for your own accounts, while it runs; a teammate who uses only the web adds no mail. Option a bends that promise: Moduo would keep a line, with no body, for every conversation with a contact. Without it the page doesn't fill itself for teammates, and logging by hand is the top reason CRMs die (8 sources). Today Mail doesn't link on sync and Calendar guests aren't matched (audit C3, C4). Changes the June rule for exact matches only.
 
 **Answer:** _waiting_
 
@@ -674,7 +741,7 @@ When does a client show under Quiet clients?
 - **b** 14 days without talking (today's Needs attention)
 - **c** You set it per client
 
-Why: Judgment. Two weeks of quiet is normal mid-project; a next step means someone has it in hand. Editable later if it proves wrong.
+Why: Judgment. Two weeks of quiet is normal mid-project; a next step means someone has it in hand. Editable later if it proves wrong. “Anyone” means anyone whose talk Moduo can see: with K10 b, a teammate's mail doesn't count.
 
 **Answer:** _waiting_
 
@@ -780,11 +847,11 @@ Why: Evidence: code audit (W4: two ways in, two behaviours), user voice (Cardhop
 
 Who becomes a contact on their own?
 
-- **a** Nobody. Moduo knows everyone you exchange mail or meetings with (for matching and autocomplete), but they stay out of Contacts until you add them. “People you talk to” suggests the ones you write to often, with the reason **(recommended)** (frame 7B)
+- **a** Nobody. Your Mail and Calendar know everyone you exchange mail or meetings with (for matching and autocomplete), but they stay out of Contacts until you add them. “People you talk to” suggests the ones you write to often, with the reason. Only you see your suggestions **(recommended)** (frame 7B)
 - **b** Everyone you write to becomes a contact (Macro, Attio)
 - **c** Only people you add by hand; no suggestions
 
-Why: Evidence: vendor docs (Google's “Other contacts” split), user voice (auto-import that floods the list made people quit; auto-capture can drag doctors and family into a work workspace).
+Why: Evidence: vendor docs (Google's “Other contacts” split), user voice (auto-import that floods the list made people quit; auto-capture can drag doctors and family into a work workspace). The suggestions come from your own mail on your computer, so each teammate sees their own.
 
 **Answer:** _waiting_
 
@@ -895,7 +962,7 @@ Tom opens Eirik. What of Ada's mail with Eirik does he see?
 - **b** Nothing (today: mail links are visible only to their owner)
 - **c** Everything
 
-Why: Evidence: user voice (“Seeing all emails from all employees related to a single client”, S8, against privacy, 12 sources), vendor docs (Twenty's three levels: metadata, subject, everything). Mail v4 decides how a thread is shared; this only sets what the contact page shows.
+Why: Evidence: user voice (“Seeing all emails from all employees related to a single client”, S8, against privacy, 12 sources), vendor docs (Twenty's three levels: metadata, subject, everything). Mail v4 decides how a thread is shared; this only sets what the contact page shows. Needs K10 a: a mail link is visible only to its owner (PERM-0), so the who, when and subject come from the shared line, not the link (Mike-side).
 
 **Answer:** _waiting_
 
@@ -921,7 +988,43 @@ Why: Judgment: two levels cover the first user; a people picker adds a second sh
 
 **Answer:** _waiting_
 
-#### Frame 0: Elsewhere in Moduo
+##### K62. When a teammate leaves (Alpha)
+
+Tom leaves Fieldwork Studio. What happens to the contacts he made?
+
+- **a** Shared contacts stay. Work contacts he kept to himself pass to the owner, still private, to share or delete. His personal contacts (Friend, Family) and his Only you lines leave with him and are never handed over **(recommended)**
+- **b** Everything he made passes to the owner, as his notes and buckets do today
+- **c** Everything only he could see leaves with him; before removing him, the owner is told how many work contacts that is
+
+Why: Evidence: code audit (read from the code, not run): removing a member hands their private notes and buckets to the owner but not their contacts, so contacts only they could see reach nobody. Client relationships belong to the business; friends and Only you lines never do (K45, K47).
+
+**Answer:** _waiting_
+
+##### ★ K63. Where friends live if you work in a team (Alpha)
+
+Ada works in Fieldwork Studio. Where does she keep Mara, her friend?
+
+- **a** In the same workspace, Only you (the lock), as drawn **(recommended)** (frame 6A)
+- **b** In a personal workspace of her own; Fieldwork Studio holds work contacts only. A friend who is also a client is two records (frame 6B)
+- **c** Either: the first time she adds a Friend in a team workspace, Contacts offers a personal workspace once
+
+Why: Evidence: judgment, code audit (contacts and links belong to one workspace; two workspaces never share a record). No research lane weighed this (audit blind spot 4). a keeps one place and one record per person but asks people to trust the lock; b makes the privacy line a wall, but splits a friend who is also a client (audit journey 1f) and needs a second workspace.
+
+**Answer:** _waiting_
+
+##### K65. When the first teammate joins (Alpha)
+
+Ada has used Moduo alone for months and invites Tom. What does he see?
+
+- **a** The invite says it before it's sent: “Tom will see your 140 work contacts. Your 86 personal contacts stay yours”, with Review to change any **(recommended)**
+- **b** Nothing until Ada shares, contact by contact or in bulk
+- **c** Every work contact, with no word about it
+
+Why: Evidence: judgment, Mike's v4 (no lock while solo). With K45 a, work contacts already belong to the workspace, so the second member sees them at once; saying so at the invite keeps it from being a surprise.
+
+**Answer:** _waiting_
+
+#### Frame 10: Elsewhere in Moduo
 
 _Contacts outside Contacts: one person card in every module, Calendar prep, Home._
 
@@ -929,7 +1032,7 @@ _Contacts outside Contacts: one person card in every module, Calendar prep, Home
 
 Who builds the person card Mail, Calendar, Chat and Tasks show?
 
-- **a** Contacts ships one Person view; Mail (Contact ⌥1), Calendar (a guest), Chat (a direct message) and Tasks (a client) show it in their right panel. Mail's own Contact view retires **(recommended)** (frame 0A)
+- **a** Contacts ships one Person view; Mail (Contact ⌥1), Calendar (a guest), Chat (a direct message) and Tasks (a client) show it in their right panel. Mail's own Contact view retires **(recommended)** (frame 10A)
 - **b** Each module keeps its own
 
 Why: Evidence: code audit (W6: Contacts offers no view, so Mail built its own), Mail v4 (Contact is Mail's default view).
@@ -940,7 +1043,7 @@ Why: Evidence: code audit (W6: Contacts offers no view, so Mail built its own), 
 
 What does Calendar's “Before this meeting” take from Contacts?
 
-- **a** For each guest who is a contact: Next time, last talked, open work, the latest thread **(recommended)** (frame 0B)
+- **a** For each guest who is a contact: Next time, last talked, open work, and your latest thread with them **(recommended)** (frame 10B)
 - **b** Last talked only
 
 Why: Evidence: internal seam (Calendar C26 asks for last met, next meeting and the latest thread), K13.
@@ -951,7 +1054,7 @@ Why: Evidence: internal seam (Calendar C26 asks for last met, next meeting and t
 
 Which widgets does Contacts ship?
 
-- **a** People to reach (the merged Needs attention and Reconnect), Pipeline, Dates, Clients (Home's Portfolio) **(recommended)** (frame 0C)
+- **a** People to reach (the merged Needs attention and Reconnect), Pipeline, Dates, Clients (Home's Portfolio) **(recommended)** (frame 10C)
 - **b** People to reach only
 
 Why: Evidence: internal seams (Home H11, W20, W24).
@@ -966,6 +1069,18 @@ What does hovering @Eirik show anywhere?
 - **b** Today's card: role, company, email
 
 Why: Evidence: internal seam (Tasks call 55 asked for this card).
+
+**Answer:** _waiting_
+
+##### K64. Mail's own people lists (Alpha)
+
+Mail keeps its own lists of people (Priority, Screener decisions, blocked senders). How do they meet Contacts?
+
+- **a** Mail keeps them. A person's page shows “Priority in Mail” or “Blocked in Mail” and lets you switch it there: one list, Mail's **(recommended)**
+- **b** Priority becomes a Contacts list that Mail reads
+- **c** Separate, as today: nothing on the person
+
+Why: Evidence: internal seam (Mail v4 keeps these lists in its settings, call 12, and they hold senders who aren't contacts), audit blind spot 5. Two lists of who matters would drift; moving Mail's list into Contacts reopens a ratified Mail spec.
 
 **Answer:** _waiting_
 
@@ -1053,9 +1168,91 @@ Why: Evidence: internal seam (Tasks: “a person assigns, a contact links”), j
 
 **Answer:** _waiting_
 
+##### K66. Contacts and the plans (Alpha)
+
+Which parts of Contacts depend on the plan?
+
+- **a** None. Everything in Contacts is on every plan, Free included; sharing words appear only once a second person joins **(recommended)**
+- **b** Pipelines (Lists with stages) and Google import on paid plans only
+
+Why: Evidence: product brief §5 (“you pay for the people you have”; Free is a real tier). Pricing is yours; this only keeps Contacts out of the plan table unless you want it there.
+
+**Answer:** _waiting_
+
+### 8.3 Edge cases and how the plan answers them
+
+From the audit's §5. Each line names the call that answers it, an agent's choice (§6), or says it's open for round 2. "Read from code, not run" marks what the audit inferred without a live check.
+
+**People and companies**
+
+1. **A person at two companies** (a board seat, a contractor for two clients): K19 a, one current company plus "Previously at"; a second company is a plain link, not a second employer.
+2. **A contact moves to another company:** K19 a. The old company keeps them under Previously at, with the work linked while they were there (agent's choice: the works-at link becomes a past link instead of being deleted).
+3. **A company with two open opportunities:** K20 a, two named entries (frame 4A has Halden twice).
+4. **An existing client starts a new pitch:** K16 and K20. The company stays Client; the pitch is an entry in Sales.
+5. **Personal email domains never imply a company:** K39; agent's choice: Mail and Contacts share one free-mail list.
+6. **A company with several domains, or a team on Gmail:** K39; agent's choice: a company can hold several domains, and a person outside them is linked by hand once.
+
+**Teams and sharing**
+
+7. **A teammate leaves:** K62. Their mail never showed to others, so the page has nothing to explain.
+8. **A removed teammate rejoins:** agent's choice: shared contacts are still there; what left with them doesn't come back.
+9. **A workspace grows from one person to two:** K65.
+10. **Two teammates each hold a private copy of one client:** K45 a makes work contacts shared, so new copies get rare. Agent's choice: the duplicate check compares only contacts you can see and never reveals a private one; once a copy is shared, the shared one offers a merge (PERM-3 to 8). That Mail's sender match reads only visible contacts is read from code, not run.
+11. **A shared client whose mail sits in one inbox:** K46 and K10. Last talked's Team side says "Ada, 2 days ago" from the shared line, without the mail.
+12. **A teammate who only uses the web app:** K10. They add no mail; their meetings, lines and chat still count.
+13. **Favourites:** §6.2, one star per person.
+14. **A role without Contacts access opens a task with a client:** open for round 2 with Mike; the access rule already holds in the database (the module permission applies), the question is only what the chip shows.
+15. **A viewer who wants to keep friends:** follows the role (viewers create nothing); K63 b would give them their own workspace.
+
+**Duplicates, merge, delete**
+
+16. **Merge after both copies gathered links:** K42 a and §6.1. Everything moves; old links point to the kept record; Undo, then Deleted for 30 days.
+17. **Two birthdays, two companies:** K42 a, pick per field (frame 8B); the losing email stays as a second email.
+18. **Two different people with the same name:** K43, "Not the same person", remembered.
+19. **A deleted contact still linked everywhere:** §6.2 Deleted. Its references read "Deleted contact" to its owner, restorable for 30 days.
+20. **A deleted company:** §6.2 Deleted, restorable with its links (Mike-side: today's company delete has no restore, §7.3).
+21. **A deleted contact that is a project's client:** not checked in code; open for round 2. Proposed: the project shows "Deleted contact" until restored or changed.
+
+**Import and capture**
+
+22. **Importing 2,000 phone contacts:** K40 a (pick labels), K30 (keep in touch is opt-in, so nobody imported gets nudged), §6.1 performance row.
+23. **Re-importing an updated CSV:** K40 a. Matches gain missing values; nothing is overwritten (frame 8A).
+24. **A contact with no email:** agent's choice: matched by phone or name; Mail and booking simply can't match them.
+25. **A work and a personal address on one person:** §6.2, any email, phone or field can be Only you.
+26. **A booking from an unknown person:** K38.
+27. **An automated sender or vendor:** K37 never suggests them; agent's choice: Calendar and booking follow Mail's rule.
+28. **An agent creates 50 contacts:** K53 (find by email before writing), K54 (signed, undoable), §7.3 (no Lead default, no silent 500 cap).
+
+**Personal and client at once**
+
+29. **A friend becomes a client:** frame 6C. Labels add, never replace; earlier lines stay Only you; sharing asks once (K45, K47).
+30. **A client stays a friend:** K2 (Past client and Friend together); keep in touch carries on if it was on (K30).
+31. **The same friend in two workspaces:** K63; agent's choice: two records, no link at alpha.
+32. **Work talk hides a quiet friendship:** open for round 2. Under K30 a, any talk counts, so a friend who is also a client isn't nudged while you work together.
+33. **A household:** K32, Knows links (partner, child); no household record at alpha.
+34. **A contact who is also a member:** K60.
+35. **A client who later joins the workspace:** K60. The contact stays and the member is separate; round 2 draws the link between them.
+
+**Dates, reminders, quiet**
+
+36. **Birthdays with no year, 29 February, someone who died:** K31; agent's choice: no year shows no age, 29 February reminds on the 28th in other years, and Stop reminders keeps the history.
+37. **A relationship that ended:** Stop reminders on the person (K30, K31); history stays.
+38. **A contact in another time zone:** §6.2, derived from Lives in and shown as their local time (frame 2A).
+39. **An old contact:** K2. No archived state; everyone stays in @, search and Mail.
+
+**Client page, Mail, scale**
+
+40. **A client person leaves the client company:** open; belongs to the client page (Projects). Proposed: access follows the company link.
+41. **A lookalike sender:** Mail v4 call 164 owns it; Contacts matches exact addresses only.
+42. **300 emails and 40 open tasks:** K8; agent's choice: the timeline pages, and Open work shows five with "Show all 40", as Mail does.
+43. **A person asks to be forgotten:** §6.1 erasure row.
+44. **Offline:** §6.1. Contacts needs a connection at alpha and says so (frame 2A, Offline).
+
 ## 9. What happens next
 
 1. **Your pass on round 1.** Answer the ★ calls first in the prototype (or in chat). Words of your own beat letters.
 2. **Round 2** draws what your answers open: the chosen pipeline shape in full (board, entry page, win flow), the timeline composer's states, the Person view inside Mail and Calendar at real size, import of 2,000 contacts, merge edge cases, the keys sheet, and empty and error copy. A critic pass runs on every frame before it reaches you.
 3. **The spec:** `specs/contacts-v4.md` with blocks for Mike's data work (§7.3) and the UI blocks, each citing a frame.
 4. **Reddit:** if you add Firecrawl, a Reddit reading pass joins round 2 and §3 gets updated with what it finds.
+5. **Open edge cases for round 2** (§8.3): what a no-Contacts role sees on a task's client (14), a deleted contact who is a project's client (21), work talk hiding a quiet friendship (32), a client who joins the workspace (35), client-page access when a person leaves the client (40).
+6. **Live checks the audit couldn't run:** a teammate opening a task whose client is the owner's private contact, a sender match against a teammate's private copy (audit journey 1b steps 1, 3, 6; edge cases 10, 21). They change nothing in round 1, because K45 a removes the private-by-default case.

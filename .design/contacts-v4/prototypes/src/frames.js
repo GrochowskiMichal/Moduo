@@ -19,9 +19,9 @@ const FR = {
     note: { a: "⌘N in Contacts, or ⌘⇧K anywhere, opens capture on the Contact tab. The sentence becomes fields you check; the domain finds Fjordline, so the Lead label is offered.", b: "Under Needs you, To review: people you write to often but haven't added, each with the reason. Newsletters, receipts and no-reply senders never show.", c: "An unknown sender in Mail: the Person view says Not in your contacts, and Add as contact opens the same capture, filled in." } },
   8: { n: "Import and merge", calls: "K40 to K44", v: { a: "Import from Google", b: "Merge", c: "Possible duplicates" },
     note: { a: "Pick the Google labels you want; people you only emailed stay out. The preview says what's new, what merges and what looks doubled. Nothing is written back.", b: "Pick which value wins per field. Everything linked moves to the one you keep. Undo right after, or restore from Deleted for 30 days.", c: "Duplicates show only when there are some, each pair with the reason, and Not the same person." } },
-  9: { n: "Sharing and privacy", calls: "K45 to K48", v: { a: "Tom opens a shared client", b: "The share control", c: "Settings" },
+  9: { n: "Sharing and privacy", calls: "K45 to K48, K62, K63, K65", v: { a: "Tom opens a shared client", b: "The share control", c: "Settings" },
     note: { a: "Tom's view of Eirik. Ada's thread shows who, when and the subject; the body stays hers until she shares it. Ada's Only you lines aren't there at all.", b: "Every contact has a share control. Work contacts start shared, personal ones start private.", c: "The defaults live in Settings, Contacts, and include what agents can read." } },
-  10: { n: "Elsewhere", calls: "K49 to K52", v: { a: "In Mail", b: "Calendar prep", c: "On Home" },
+  10: { n: "Elsewhere", calls: "K49 to K52, K64", v: { a: "In Mail", b: "Calendar prep", c: "On Home" },
     note: { a: "Mail's right panel shows the Person view from Contacts (Contact ⌥1): the same card, the same next step.", b: "Before this meeting: each guest's Next time, last talk and open work, from Contacts.", c: "Home widgets from Contacts: People to reach, Pipeline, Dates, Clients." } },
 };
 
@@ -167,7 +167,7 @@ function reviewCard() {
 
 /* ── Frame 6: personal ── */
 const TL_M = [
-  ["This week", [["event", "Lunch at Fuglen", "With Mara, Tue 12:30 PM", "Tue"], ["line", "She's moving the studio to Grünerløkka in January.", "You, a line", "Tue", "ada"]]],
+  ["This week", [["event", "Lunch at Fuglen", "With Mara, Sun 12:30 PM", "Sun"], ["line", "She's moving the studio to Grünerløkka in January.", "You, a line", "Sun", "ada"]]],
   ["November", [["chat", "Mara: photos from the zine fair", "Direct message, 8 photos", "Nov 22"], ["mail", "Re: Zoe's drawing for the card", "Mara to you", "Nov 3"]]],
 ];
 function personalPage(k, c) {
@@ -175,7 +175,7 @@ function personalPage(k, c) {
   let h = `<div class="crumb"><button class="back">${ic("left", "xs")}People</button></div><div class="page">`;
   h += personHead(k, { solo: c.solo });
   h += `<div class="pacts"><button class="btn">${ic("mail", "xs")}Write ${kbd("W")}</button><button class="btn">${ic("pen", "xs")}Add a line ${kbd("L")}</button><button class="btn">${ic("task", "xs")}Remind me ${kbd("N")}</button><button class="btn icon" aria-label="More">${ic("more", "xs")}</button></div>`;
-  h += `<div class="card2"><div class="sect-h">Coming up</div><div class="nstep">${ic("gift", "xs")}<span class="grow">Birthday, turns 34</span><span class="t2 sm">Mon Dec 14, in 6 days</span></div><div class="nstep">${ic("repeat", "xs")}<span class="grow">Keep in touch every 3 weeks</span><span class="t2 sm">Talked Tue, next around Dec 29</span></div></div>`;
+  h += `<div class="card2"><div class="sect-h">Coming up</div><div class="nstep">${ic("gift", "xs")}<span class="grow">Birthday, turns 34</span><span class="t2 sm">Mon Dec 14, in 6 days</span></div><div class="nstep">${ic("repeat", "xs")}<span class="grow">Keep in touch every 3 weeks</span><span class="t2 sm">Talked Sun, next around Dec 27</span></div></div>`;
   h += nextTime(k, false);
   h += `<div class="card2"><div class="sect-h">Knows<button class="btn icon" aria-label="Link a person">${ic("plus", "xs")}</button></div>${KNOWS[k].map(([n, r, i, hue]) => `<button class="trow">${avaI(i, hue)}<span class="tx"><span>${esc(n)}</span><span class="s">${esc(r)}</span></span></button>`).join("")}</div>`;
   h += `<div class="cmpz">${ic("pen", "xs")}<span class="grow">Add a line about Mara</span><button class="btn">Add ${kbd("↵")}</button></div>`;
@@ -202,7 +202,7 @@ function suggestions() {
   const rows = [["JS", "gray", "Jakob Strand", "jakob@harbourbank.no", "You wrote 6 times this month and he replied to 4. Harbour Bank is a Lead.", "Lead"], ["AR", "violet", "Anne Rønning", "anne@nordlys.io", "In 3 meetings with Nordlys since November.", "Client"], ["PT", "teal", "Petter Tveit", "petter.tveit@gmail.com", "You wrote 3 times in November.", ""], ["LE", "amber", "Lise Eng", "lise@trykk.no", "Copied on 5 threads with Nina Vik.", "Supplier"]];
   let h = chead("People you talk to", "", `<span class="t2 sm">Not in Contacts yet</span>`) + `<div class="cbody">`;
   h += rows.map(([i, hue, n, e, why, l], x) => `<div role="button" tabindex="-1" class="nyrow"${x === 0 ? " data-selected" : ""}>${avaI(i, hue)}<span class="tx"><span>${esc(n)} <span class="t3">${esc(e)}</span></span><span class="s">${esc(why)}</span></span><span class="acts" style="opacity:1">${l ? lbl(l) : ""}<button class="btn">Add</button><button class="btn">Not a contact</button></span></div>`).join("");
-  return h + `<div class="line" style="margin-top:var(--pad-y)"><span class="t3 xs">Never suggested: newsletters, receipts, no-reply senders, and anyone you've only received mail from. 1,834 addresses are known to Moduo for matching and stay out of Contacts.</span></div></div>`;
+  return h + `<div class="line" style="margin-top:var(--pad-y)"><span class="t3 xs">Never suggested: newsletters, receipts, no-reply senders, and anyone you've only received mail from. Your Mail on this computer knows 1,834 addresses for matching; they stay out of Contacts, and only you see these suggestions.</span></div></div>`;
 }
 function mailReader(o = {}) {
   const from = o.unknown ? ["JS", "gray", "Jakob Strand", "jakob@harbourbank.no"] : ["ED", "teal", "Eirik Dahl", "eirik@halden.no"];
@@ -247,7 +247,7 @@ function settingsDlg() {
 
 /* ── Frame 10: elsewhere ── */
 function calPrep() {
-  const g = (k) => `<div class="card2" style="margin:0"><div class="nstep">${ava(k)}<span class="grow"><b>${esc(PPL[k].n)}</b> <span class="t2 xs">${esc(PPL[k].title)}</span></span><span class="t3 xs">Last talked ${esc(ago(PPL[k].last[2]))}</span></div>${(NEXTT[k] || []).map((t) => `<div class="nt" style="padding:0 var(--pad-x-sm)"><span class="tick"></span><span>${esc(t)}</span></div>`).join("")}<div class="nstep"><span class="t2 xs">Open work: ${k === "sofie" ? "2 tasks, 1 waiting on her" : "3 tasks, next due Fri"}. Latest thread: ${k === "sofie" ? "Brand guide print run, Mon" : "Re: Logotype files, today"}</span></div></div>`;
+  const g = (k) => `<div class="card2" style="margin:0"><div class="nstep">${ava(k)}<span class="grow"><b>${esc(PPL[k].n)}</b> <span class="t2 xs">${esc(PPL[k].title)}</span></span><span class="t3 xs">Last talked ${esc(ago(PPL[k].last[2]))}</span></div>${(NEXTT[k] || []).map((t) => `<div class="nt" style="padding:0 var(--pad-x-sm)"><span class="tick"></span><span>${esc(t)}</span></div>`).join("")}<div class="nstep"><span class="t2 xs">Open work: ${k === "sofie" ? "2 tasks, 1 waiting on her" : "3 tasks, next due Fri"}. Your latest thread: ${k === "sofie" ? "Brand guide print run, Mon" : "Re: Logotype files, today"}</span></div></div>`;
   return `<div class="sect"><div class="sect-h">Before this meeting</div><div style="display:flex;flex-direction:column;gap:var(--pad-y-sm)">${g("sofie")}${g("eirik")}</div></div>`;
 }
 function calEvent() {
