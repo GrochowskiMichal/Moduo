@@ -19,7 +19,7 @@ pub use schedule::schedule_menu;
 pub use sessions::{add_session_menu, is_paused, reminder_label, reminder_menu, session_menu};
 
 use crate::choices::Choice;
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
 use moduo_contracts::task_rows::{due_on_to_local_instant, iso_string};
 use moduo_tasks_core::change::TaskChange;
 
@@ -61,8 +61,11 @@ pub(crate) fn due_change(day: Date, clock: &Clock) -> TaskChange {
 
 /// A local clock time on a day, as the instant the server stores.
 pub(crate) fn at_local(day: Date, hour: i8, minute: i8, clock: &Clock) -> Option<String> {
+    // `Date::at` panics on a time past the day (a 22:xx "later today" slot ends at 24:00):
+    // a slot that doesn't fit the day is no choice at all.
+    let time = Time::new(hour, minute, 0, 0).ok()?;
     let z = day
-        .at(hour, minute, 0, 0)
+        .to_datetime(time)
         .to_zoned_datetime(clock.now.time_zone().clone())
         .ok()?;
     Some(iso_string(z.timestamp()))
