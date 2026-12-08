@@ -255,6 +255,8 @@ pub(crate) struct Inner {
     lists: lists::Lists,
     /// The last snapshot built's number.
     rev: u64,
+    /// This store's number (`Snapshot::store`).
+    store: u64,
     /// What changed since the last snapshot published.
     pending: Changes,
 }
@@ -304,8 +306,10 @@ impl<S: TasksServer> Store<S> {
         let stop_wanted = Rc::new(Cell::new(false));
         let (open, stop) = (open_wanted.clone(), stop_wanted.clone());
         let holds = refcount(move || open.set(true), move || stop.set(true));
+        static STORES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut inner = Inner {
             persist: Throttle::new(opts.timing.persist_ms),
+            store: STORES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             ..Inner::default()
         };
         for t in &SYNC_TABLES {

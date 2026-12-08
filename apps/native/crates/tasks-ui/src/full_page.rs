@@ -124,6 +124,12 @@ impl PageState {
 impl Surface for PageState {
     /// Another selection, or the page's task gone from the workspace (deleted, out of reach),
     /// closes the page (`use-plan-panel-state.tsx`, the app's `check_page`).
+    fn stale(&self, ctx: &Ctx) -> bool {
+        self.task.as_deref().is_some_and(|id| {
+            (ctx.snapshot.loaded && ctx.task(id).is_none()) || ctx.selection != self.selection
+        })
+    }
+
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         let Some(id) = self.task.as_deref() else {
             return;

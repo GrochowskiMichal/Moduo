@@ -116,7 +116,12 @@ impl ListState {
     /// A saved view's Filter put on the page (opening it, Reset).
     pub fn set_filters_json(&mut self, filters: &[serde_json::Value], ctx: &Ctx) {
         let raw = serde_json::Value::Array(filters.to_vec());
-        *self.filters = moduo_tasks_core::filters::sanitize_task_filters(&raw);
+        let next = moduo_tasks_core::filters::sanitize_task_filters(&raw);
+        // A view handing over the Filter the List already has (every pick does) changes nothing.
+        if *self.filters == next {
+            return;
+        }
+        *self.filters = next;
         self.rebuild(ctx);
     }
 

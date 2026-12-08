@@ -131,6 +131,7 @@ impl<S: TasksServer> Store<S> {
         let mut snap = i.lists.build(&mut i.tables, &self.tz, base, &mut i.pending);
         i.rev += 1;
         snap.rev = i.rev;
+        snap.store = i.store;
         snap.changes = Arc::new(i.pending.clone());
         drop(guard);
         *self.built.borrow_mut() = Arc::new(snap);
@@ -149,7 +150,7 @@ impl<S: TasksServer> Store<S> {
         }
         let snap = self.built.borrow().clone();
         if let Ok(mut i) = self.inner.try_borrow_mut() {
-            i.pending = Changes::since(snap.rev, false);
+            i.pending = Changes::after_publish(snap.rev, &snap.changes);
         }
         self.published_at.set(self.now());
         self.tx.send_replace(snap);

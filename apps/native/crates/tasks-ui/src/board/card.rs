@@ -28,7 +28,7 @@ use crate::words::DateKind;
 /// What every card of a view pass shares (captured by a column's lazy rows).
 #[derive(Clone)]
 pub struct CardCx {
-    pub facts: Rc<HashMap<String, RowFacts>>,
+    pub facts: Rc<HashMap<String, Rc<RowFacts>>>,
     pub cursor: Option<String>,
     /// Solo workspaces and My tasks leave the avatar out (D4-4).
     pub show_assignee: bool,

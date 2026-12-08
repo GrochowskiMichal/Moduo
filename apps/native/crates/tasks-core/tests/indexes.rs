@@ -208,8 +208,15 @@ fn reads_match(ix: &TaskIndexes, t: &Tables, tags: &Table<Tag>, step: usize) {
             .map(|r| (**r).clone())
             .collect::<Vec<_>>(),
     );
+    let progress = moduo_tasks_core::derived::TasksSelectors::default()
+        .subtask_progress_by_task_of(&Arc::new(live.clone()));
     for n in 0..10 {
         let tid = format!("t{n}");
+        assert_eq!(
+            ix.subtask_progress_of(&tid, t.tasks),
+            progress.get(&tid).copied(),
+            "step {step}: progress of {tid}"
+        );
         let names: Vec<String> = t
             .tag_links
             .iter()

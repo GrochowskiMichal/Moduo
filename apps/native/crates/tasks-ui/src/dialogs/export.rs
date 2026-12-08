@@ -36,6 +36,11 @@ pub struct ExportState {
 }
 
 impl Surface for ExportState {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        let (title, report) = Self::read(ctx);
+        title != self.title || report != self.time_report
+    }
+
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         self.title = place_title(&ctx.selection, &ctx.place, &ctx.snapshot);
         self.time_report = ctx
@@ -44,6 +49,20 @@ impl Surface for ExportState {
             .iter()
             .any(|b| b.id == *ctx.place && !b.is_system)
             .then(|| (*ctx.place).clone());
+    }
+}
+
+impl ExportState {
+    /// The title and the Time report's project, as the place reads now.
+    fn read(ctx: &Ctx) -> (String, Option<String>) {
+        (
+            place_title(&ctx.selection, &ctx.place, &ctx.snapshot),
+            ctx.snapshot
+                .buckets
+                .iter()
+                .any(|b| b.id == *ctx.place && !b.is_system)
+                .then(|| (*ctx.place).clone()),
+        )
     }
 }
 

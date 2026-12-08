@@ -344,6 +344,14 @@ impl DetailState {
 }
 
 impl Surface for DetailState {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        !self.pending.is_empty()
+            || self
+                .task_id
+                .as_deref()
+                .is_some_and(|id| Self::counts(id, ctx) != self.seen_counts)
+    }
+
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
         // A comment or file of this task changed (a post, an edit, a delete, live): read again.
         if let Some(id) = self.task_id.clone() {

@@ -16,12 +16,13 @@ use moduo_contracts::model::{
 };
 use moduo_contracts::vocab::TaskStatus;
 
-use crate::memo::Memo;
+use crate::memo::{Lazy, Memo};
 use crate::queue::{claims_by_task, open_queue_count, queue_entries_of, queue_tasks};
 use crate::statuses::status_set_for;
 use crate::subtasks::{
     blocked_task_ids, frontier_tasks, subtask_progress, subtasks_by_parent, SubtaskProgress,
 };
+use crate::table::Table;
 
 type Rows<T> = Arc<Vec<T>>;
 
@@ -84,10 +85,14 @@ pub struct TasksTables {
 }
 
 /// Everything the Tasks views show and their commands read, from one snapshot (`TasksData`).
+///
+/// The maps the views don't read on every change (counts, subtasks, blockers, the queue's tasks)
+/// are [`Lazy`]: worked out on their first read, so a change of one task costs nothing for them.
+/// The views read a task's children, blockers and counts from the snapshot's indexes instead.
 #[derive(Clone, Debug)]
 pub struct TasksData {
     pub all_buckets: Rows<Bucket>,
-    pub all_tasks: Rows<Arc<Task>>,
+    pub all_tasks: Lazy<TaskList>,
     pub live_buckets: Rows<Bucket>,
     pub inbox: Arc<Option<Bucket>>,
     pub live_tasks: Rows<Arc<Task>>,
@@ -98,19 +103,19 @@ pub struct TasksData {
     pub areas: Rows<Area>,
     pub statuses: Rows<ProjectStatus>,
     pub status_by_id: Arc<HashMap<String, ProjectStatus>>,
-    pub open_task_count_by_bucket: Arc<HashMap<String, usize>>,
-    pub task_count_by_bucket: Arc<HashMap<String, usize>>,
-    pub subtasks_by_parent: Arc<HashMap<String, Vec<Arc<Task>>>>,
-    pub subtask_progress_by_task: Arc<HashMap<String, SubtaskProgress>>,
-    pub blocked_ids: Arc<HashSet<String>>,
-    pub blockers_by_task: Arc<HashMap<String, Vec<Arc<Task>>>>,
-    pub dependents_by_task: Arc<HashMap<String, Vec<Arc<Task>>>>,
+    pub open_task_count_by_bucket: Lazy<HashMap<String, usize>>,
+    pub task_count_by_bucket: Lazy<HashMap<String, usize>>,
+    pub subtasks_by_parent: Lazy<TasksBy>,
+    pub subtask_progress_by_task: Lazy<HashMap<String, SubtaskProgress>>,
+    pub blocked_ids: Lazy<HashSet<String>>,
+    pub blockers_by_task: Lazy<TasksBy>,
+    pub dependents_by_task: Lazy<TasksBy>,
     pub all_queue_rows: Rows<TaskQueueEntry>,
     pub my_queue_entries: Rows<TaskQueueEntry>,
     pub queued_task_ids: Arc<HashSet<String>>,
     pub queue_claims: Arc<HashMap<String, Vec<String>>>,
-    pub queued_tasks: Rows<Arc<Task>>,
-    pub queue_count: Arc<usize>,
+    pub queued_tasks: Lazy<TaskList>,
+    pub queue_count: Lazy<usize>,
     pub reminders: Rows<TaskReminder>,
     pub offline: bool,
 }
@@ -458,38 +463,142 @@ impl TasksSelectors {
         self.tasks_data
             .get(tables, (user_id.clone(), workspace_id.clone()), || {
                 let live_tasks = self.live_tasks_of(&tables.tasks);
-                let queue_rows = self.workspace_queue_rows_of(&tables.queue, workspace_id);
-                let my_queue_entries = self.my_queue_entries_of(&queue_rows, user_id);
-                let kept = self.workspace_queue_rows_of(&tables.kept, workspace_id);
-                let queued_tasks = self.queued_tasks_of(&my_queue_entries, &kept, &live_tasks);
-                TasksData {
-                    all_buckets: self.all_buckets_of(&tables.buckets, &tables.archived_buckets),
-                    all_tasks: self.all_tasks_of(&tables.tasks, &tables.archived_tasks),
-                    live_buckets: self.live_buckets_of(&tables.buckets),
-                    inbox: self.inbox_of(&tables.buckets, user_id),
-                    archived_buckets: self.archived_buckets_of(&tables.archived_buckets),
-                    archived_tasks: self.archived_tasks_of(&tables.archived_tasks),
-                    buckets: self.user_buckets_of(&tables.buckets),
-                    areas: self.areas_of(&tables.areas),
-                    statuses: tables.statuses.clone(),
-                    status_by_id: self.status_by_id_of(&tables.statuses),
-                    open_task_count_by_bucket: self.open_task_count_by_bucket_of(&live_tasks),
-                    task_count_by_bucket: self.task_count_by_bucket_of(&live_tasks),
-                    subtasks_by_parent: self.subtasks_by_parent_of(&live_tasks),
-                    subtask_progress_by_task: self.subtask_progress_by_task_of(&live_tasks),
-                    blocked_ids: self.blocked_task_ids_of(&live_tasks, &tables.relations),
-                    blockers_by_task: self.blockers_by_task_of(&live_tasks, &tables.relations),
-                    dependents_by_task: self.dependents_by_task_of(&live_tasks, &tables.relations),
-                    all_queue_rows: tables.queue.clone(),
-                    queued_task_ids: self.queued_task_ids_of(&my_queue_entries),
-                    queue_claims: self.queue_claims_of(&queue_rows, user_id),
-                    queue_count: self.queue_count_of(&queued_tasks),
-                    my_queue_entries,
-                    queued_tasks,
-                    live_tasks,
-                    reminders: tables.reminders.clone(),
-                    offline: tables.offline,
-                }
+                let archived_tasks = self.archived_tasks_of(&tables.archived_tasks);
+                self.assemble(tables, live_tasks, archived_tasks, user_id, workspace_id)
             })
     }
+
+    /// `tasks_data_of` for a snapshot one build after `prev`'s: the live tasks are caught up per
+    /// changed id (`crate::live_order`) instead of filtered and sorted whole. `before` and `after`
+    /// are the tasks tables (live projects', archived projects') `prev` and this one were read
+    /// from; `changed` names every task id that build changed. Equal to `tasks_data_of` (tested in
+    /// `tests/derived_after.rs`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn tasks_data_after(
+        &self,
+        prev: &TasksData,
+        before: (&Table<Task>, &Table<Task>),
+        after: (&Table<Task>, &Table<Task>),
+        changed: &HashSet<String>,
+        tables: &Arc<TasksTables>,
+        user_id: &Uid,
+        workspace_id: &Uid,
+    ) -> Arc<TasksData> {
+        let live = |prev: &Rows<Arc<Task>>, b: &Table<Task>, a: &Table<Task>| {
+            if b.ptr_eq(a) {
+                prev.clone()
+            } else {
+                Arc::new(crate::live_order::patch_live(prev, b, a, changed))
+            }
+        };
+        let live_tasks = live(&prev.live_tasks, before.0, after.0);
+        let archived_tasks = live(&prev.archived_tasks, before.1, after.1);
+        Arc::new(self.assemble(tables, live_tasks, archived_tasks, user_id, workspace_id))
+    }
+
+    fn assemble(
+        &self,
+        tables: &Arc<TasksTables>,
+        live_tasks: Rows<Arc<Task>>,
+        archived_tasks: Rows<Arc<Task>>,
+        user_id: &Uid,
+        workspace_id: &Uid,
+    ) -> TasksData {
+        let queue_rows = self.workspace_queue_rows_of(&tables.queue, workspace_id);
+        let my_queue_entries = self.my_queue_entries_of(&queue_rows, user_id);
+        let kept = self.workspace_queue_rows_of(&tables.kept, workspace_id);
+        let (live, rels) = (live_tasks.clone(), tables.relations.clone());
+        let subtasks = {
+            let live = live.clone();
+            Lazy::new(move || {
+                let kept: TaskList = live
+                    .iter()
+                    .filter(|t| t.status != TaskStatus::Archived)
+                    .cloned()
+                    .collect();
+                subtasks_by_parent(&kept)
+            })
+        };
+        let queued_tasks = {
+            let (mine, kept, live) = (my_queue_entries.clone(), kept, live.clone());
+            Lazy::new(move || queue_tasks(&mine, &kept, &live))
+        };
+        TasksData {
+            all_buckets: self.all_buckets_of(&tables.buckets, &tables.archived_buckets),
+            all_tasks: {
+                let (rows, archived) = (tables.tasks.clone(), tables.archived_tasks.clone());
+                Lazy::new(move || rows.iter().chain(archived.iter()).cloned().collect())
+            },
+            live_buckets: self.live_buckets_of(&tables.buckets),
+            inbox: self.inbox_of(&tables.buckets, user_id),
+            archived_buckets: self.archived_buckets_of(&tables.archived_buckets),
+            archived_tasks,
+            buckets: self.user_buckets_of(&tables.buckets),
+            areas: self.areas_of(&tables.areas),
+            statuses: tables.statuses.clone(),
+            status_by_id: self.status_by_id_of(&tables.statuses),
+            open_task_count_by_bucket: {
+                let live = live.clone();
+                Lazy::new(move || count_by(&live, |t| t.category().is_open()))
+            },
+            task_count_by_bucket: {
+                let live = live.clone();
+                Lazy::new(move || count_by(&live, |t| t.status != TaskStatus::Archived))
+            },
+            subtask_progress_by_task: {
+                let subtasks = subtasks.clone();
+                Lazy::new(move || {
+                    subtasks
+                        .iter()
+                        .map(|(id, children)| (id.clone(), subtask_progress(children)))
+                        .collect()
+                })
+            },
+            subtasks_by_parent: subtasks,
+            blocked_ids: {
+                let (live, rels) = (live.clone(), rels.clone());
+                Lazy::new(move || blocked_task_ids(&live, &rels))
+            },
+            blockers_by_task: {
+                let (live, rels) = (live.clone(), rels.clone());
+                Lazy::new(move || {
+                    let by_id = by_id_of(&live);
+                    edges_by(
+                        &by_id,
+                        &rels,
+                        |r| &r.blocked_task_id,
+                        |r| &r.blocker_task_id,
+                    )
+                })
+            },
+            dependents_by_task: {
+                let (live, rels) = (live.clone(), rels);
+                Lazy::new(move || {
+                    let by_id = by_id_of(&live);
+                    edges_by(
+                        &by_id,
+                        &rels,
+                        |r| &r.blocker_task_id,
+                        |r| &r.blocked_task_id,
+                    )
+                })
+            },
+            all_queue_rows: tables.queue.clone(),
+            queued_task_ids: self.queued_task_ids_of(&my_queue_entries),
+            queue_claims: self.queue_claims_of(&queue_rows, user_id),
+            queue_count: {
+                let queued = queued_tasks.clone();
+                Lazy::new(move || open_queue_count(&queued))
+            },
+            queued_tasks,
+            my_queue_entries,
+            live_tasks,
+            reminders: tables.reminders.clone(),
+            offline: tables.offline,
+        }
+    }
+}
+
+fn by_id_of(rows: &[Arc<Task>]) -> HashMap<String, Arc<Task>> {
+    rows.iter().map(|t| (t.id.clone(), t.clone())).collect()
 }

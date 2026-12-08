@@ -7,7 +7,7 @@ use moduo_tasks_core::GroupBy;
 
 use super::ListState;
 use crate::intent::TasksIntent;
-use crate::layout::{layout, Item, LayoutInput};
+use crate::layout::{layout, reveal_of, Item, LayoutInput, Reveal, RevealInput};
 use crate::ui::{Ctx, Out};
 use moduo_ui::rune::Tracked;
 
@@ -65,7 +65,26 @@ impl ListState {
         out.push(TasksIntent::LoadFolds { key });
     }
 
+    /// What the cursor opens in the layout (`layout::reveal_of`).
+    pub(crate) fn reveal_for(&self, cursor: Option<&str>) -> Reveal {
+        let kept = &self.kept;
+        reveal_of(
+            cursor,
+            &RevealInput {
+                groups: &self.groups,
+                status_grouping: self.effective_group_by() == GroupBy::Status,
+                statuses: &self.statuses,
+                children: &self.children,
+                folds: &self.folds,
+                expanded: &self.expanded,
+                open_backlogs: &self.open_backlogs,
+                task: &|id: &str| kept.get(id).map(|k| k.task.clone()),
+            },
+        )
+    }
+
     pub(crate) fn relayout(&mut self, ctx: &Ctx) {
+        self.reveal = self.reveal_for(ctx.cursor.as_deref());
         let kept = &self.kept;
         let facts = |id: &str| kept.get(id).map(|k| k.facts.clone());
         let by = self.effective_group_by();
@@ -89,11 +108,20 @@ impl ListState {
             folds: &self.folds,
             expanded: &self.expanded,
             open_backlogs: &self.open_backlogs,
-            cursor: ctx.cursor.as_deref(),
+            reveal: &self.reveal,
             // A project grouped by section (its default, sections or not) ends with "+ Add section".
             add_section: adds_section,
             completed: (self.hidden_done, self.done_shown),
         });
+        let ids = items.iter().filter_map(Item::task_id);
+        if !ids.eq(self.order_ids.iter().map(String::as_str)) {
+            self.order_ids = Rc::new(
+                items
+                    .iter()
+                    .filter_map(|i| i.task_id().map(str::to_string))
+                    .collect(),
+            );
+        }
         self.items = Rc::new(items);
         self.adds_section = adds_section;
         self.index_rows(ctx);

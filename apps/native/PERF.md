@@ -18,11 +18,15 @@ The native module first ported the web's TypeScript design: one big snapshot reb
 - Differential tests: `tasks-core/tests/indexes.rs` (random change runs: `apply == rebuild`, and every read equals the scan it replaced) and `tasks-store/tests/pool.rs` (end to end through the store, against a snapshot built from scratch).
 - The indexes ride in the snapshot (`Snapshot::indexes`). The UI never builds them: the List's tags, waiting, blocked marks, subtask nesting and counts, the Board's marks, the rail's counts and the detail pane's subtasks read them. A snapshot made by hand gets them with `Snapshot::indexed`.
 
-## 3. Query models (pull, not push)
-- There is no `apply() -> sync_all()` over every surface. A surface computes its model only when read, keyed on the table revisions, the place, the filters and the display settings.
-- **List model:** `{ rows: Arc<[RowKey]>, groups, rev }`. When only the data changed, membership is re-checked for the changed ids only, and each is placed with a binary search. A full recompute happens only when the query itself changes.
-- The cursor is **not** an input to the list model.
-- The pure `tasks-core` functions, which are ports of the web's logic, stay as the reference that incremental code is tested against, so behaviour stays equal to the web's.
+## 3. Query models (caught up per change) ✅
+- **What a snapshot changed** (`tasks-ui/src/step.rs`): the task ids, and whether anything besides the tasks moved (every other table compared by identity, never by value). A snapshot counts its changes from the last one its store published (`changes.base`) and carries that publish's own changes (`changes.before`), so a window that read a later snapshot, or missed one publish, still follows; `Snapshot::store` keeps revs from two stores apart. Anything else reads whole.
+- **TasksData** stays on the UI thread, caught up per id (`TasksSelectors::tasks_data_after`, `live_order.rs`): the live tasks are `(position, seq)`-ordered, so a changed row leaves and re-enters by binary search. The maps nobody reads per change (counts, subtasks, blockers, the queue's tasks) are `Lazy`; the views read progress, blocked marks and children from the indexes. Moving it to the store thread was rejected: the store would build it for every reader of every table, and its cost per change is now a pointer copy of the list.
+- **List** (`list/catch_up.rs`): when the query is the same (place, selection, filters, search, Display, folds' grouping, snoozes, people, edit rights, the clock's epoch), each task a change can touch (the changed ones, their parents and children, both cursors' rows) is read against the old and the new snapshot: in the place or not, past filters and Completed, its group and its sort key. A row that left is taken out of the rows and its group by binary search, one that came is put in; the group order is kept unless a group came, went or its first row moved (then `group_tasks` over the rows). Counts move by deltas; only touched rows' facts are read again. Upcoming, a saved view's counts and a server search's extra rows rebuild whole. `rebuild.rs` stays the reference.
+- **Facts cache** (`list/facts_env.rs`): every row's facts, any place's, kept while its task is the same row and nothing else it reads moved; a step drops the changed tasks', their parents' (progress) and dependents' (blocked). A place opened again reads no facts.
+- **The cursor is no input to the items** (`layout::Reveal`): only the folded group, closed Backlog line or parent it opens is. An arrow key lays nothing out.
+- **Surfaces pull** (`Surface::stale`): `sync_all` syncs a surface only when it has something to do, read untracked, so hidden ones (Board behind the List, Timeline, Focus, Trash, Templates, Import, closed dialogs) do no work and a surface whose inputs didn't move isn't written (its regions don't build). The rail compares its model; the Board keeps its columns while its rows and context are the very same rows, and reads only changed cards' facts.
+- **The clock's epoch** (`Ctx::clock_epoch`): bumped when the clock crosses something a fact reads (midnight, an edge); everything kept per row is kept within one epoch. The Board's facts are dropped with the List's then (a card read "Today" after midnight before).
+- Differential tests: `tasks-core/tests/derived_after.rs`, `tasks-ui/tests/list_catch_up.rs` (random runs of store-like snapshots, with publishes, missed snapshots, places, cursors, Displays, filters, searches, folds and clock moves: a caught-up List and Board equal a whole rebuild after every step), `tests/board_clock.rs`.
 
 ## 4. UI (`tasks-ui`, `ui`)
 - Tasks state lives in `Tracked` cells, with one Rune `region` per surface (rail, view header, centre, detail).
@@ -49,8 +53,13 @@ The native module first ported the web's TypeScript design: one big snapshot reb
 0. Harness ✅
 1. UI isolation ✅
 2a. Store pool, journal and publishing ✅
-5a. Clock and prefs
+5a. Clock and prefs ✅
 2b. Shared `Arc<Task>` rows and imbl tables ✅
 3. Incremental indexes ✅
-4. Pull models and the incremental list
+4. Pull models and the incremental list ✅
 5. Cleanup
+
+## Where the time goes now (10k tasks)
+- An edit: the List catches up in ~1 ms; the rest of the ~6 ms is Rune's commit (the centre and the detail pane rebuild, the commit lays out ~2.4k elements).
+- An arrow key: the handler is ~0.2 ms. The ~5 ms is Rune's: the commit, paint and motion over ~2.4k elements, about 2 ms of it the detail pane building the new task. Getting under 1.5 ms needs fewer elements per commit (a lighter detail pane, less overscan) or a cheaper Rune commit, not model work.
+- A place switch: the List's rebuild for All is ~5 ms (rows, groups, layout; no facts with the cache warm); the frame that builds the new rows is ~10 ms of Rune's.

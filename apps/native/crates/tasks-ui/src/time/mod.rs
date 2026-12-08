@@ -385,6 +385,12 @@ impl TimeState {
 }
 
 impl Surface for TimeState {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        self.open
+            .as_deref()
+            .is_some_and(|id| ctx.task(id).is_none())
+    }
+
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         // A task that went: its entries close.
         if self

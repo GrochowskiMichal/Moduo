@@ -265,6 +265,31 @@ impl TaskIndexes {
         self.children.of(parent_id).filter(|t| is_live(t))
     }
 
+    /// A task's subtasks done of all (`subtask_progress_by_task`): for a live task of `tasks` that
+    /// isn't Won't do, over its live children that aren't Won't do; None without any.
+    pub fn subtask_progress_of(
+        &self,
+        task_id: &str,
+        tasks: &Table<Task>,
+    ) -> Option<crate::subtasks::SubtaskProgress> {
+        use moduo_contracts::vocab::TaskStatus;
+        let parent = tasks.get(task_id)?;
+        if !is_live(parent) || parent.status == TaskStatus::Archived {
+            return None;
+        }
+        let mut p = crate::subtasks::SubtaskProgress::default();
+        for c in self.live_children_of(task_id) {
+            if c.status == TaskStatus::Archived {
+                continue;
+            }
+            p.total += 1;
+            if c.status == TaskStatus::Done {
+                p.done += 1;
+            }
+        }
+        (p.total > 0).then_some(p)
+    }
+
     /// A project's live open tasks (the rail's count).
     pub fn open_in(&self, bucket_id: &str) -> usize {
         self.open_by_bucket.len_of(bucket_id)

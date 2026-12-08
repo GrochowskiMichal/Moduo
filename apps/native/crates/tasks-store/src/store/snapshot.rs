@@ -72,6 +72,9 @@ pub struct Snapshot {
     pub indexes: TaskIndexes,
     /// This snapshot's number: one more for every snapshot the store builds.
     pub rev: u64,
+    /// Which store built it (a number per store, 0 for one made by hand): revs and changes count
+    /// within one store only.
+    pub store: u64,
     /// What changed since the snapshot `changes.base`, per table.
     pub changes: Arc<Changes>,
 }
@@ -110,6 +113,9 @@ pub struct Changes {
     /// Everything may have changed (the first snapshot): rebuild.
     pub full: bool,
     pub tables: HashMap<SyncTable, TableChanges>,
+    /// What the snapshot published at `base` had changed since its own base (without its own
+    /// `before`): a reader one publish behind follows both (native perf plan, step 4).
+    pub before: Option<Arc<Changes>>,
 }
 
 impl Default for Changes {
@@ -125,6 +131,19 @@ impl Changes {
             base,
             full,
             tables: HashMap::new(),
+            before: None,
+        }
+    }
+
+    /// The changes after publishing a snapshot with `published` changes at `rev`: none yet,
+    /// and the published ones kept as `before`.
+    pub(super) fn after_publish(rev: u64, published: &Changes) -> Self {
+        Self {
+            before: Some(Arc::new(Changes {
+                before: None,
+                ..published.clone()
+            })),
+            ..Self::since(rev, false)
         }
     }
 

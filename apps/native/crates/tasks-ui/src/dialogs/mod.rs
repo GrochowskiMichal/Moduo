@@ -75,6 +75,11 @@ impl Dialogs {
 }
 
 impl Surface for Dialogs {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        // A closed dialog reads nothing; the export menu's words follow the place.
+        self.any_open() || self.export.stale(ctx)
+    }
+
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
         self.statuses.sync(ctx, out);
         self.archive.sync(ctx, out);

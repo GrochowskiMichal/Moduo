@@ -4,20 +4,20 @@
 use std::sync::Arc;
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 
 use moduo_contracts::model::Task;
 use moduo_tasks_core::grouping::{group_tasks, GroupContext};
 
-use super::{rows_of, Kept, ListState};
+use super::facts_env::FactsEnv;
+use super::{rows_of, ListState};
 use crate::columns::{row_columns, RowColumnsContext, RowPreset, DEFAULT_ROW_PROPERTIES};
-use crate::facts::{row_facts, FactsInput};
 use crate::ui::{view_name_of, Ctx};
 
 impl ListState {
     /// The place's rows, narrowed by filters and search, sorted, their facts kept per task,
     /// grouped and laid out.
     pub(crate) fn rebuild(&mut self, ctx: &Ctx) {
+        self.follow_facts(ctx);
         let data = (*ctx.data).clone();
         let s = (*ctx.snapshot).clone();
         let clock = (*ctx.clock).clone();
@@ -29,12 +29,7 @@ impl ListState {
             .iter()
             .map(|b| (b.id.as_str(), b.name.as_str()))
             .collect();
-        let sections: HashMap<&str, &str> = s
-            .sections
-            .iter()
-            .map(|x| (x.id.as_str(), x.name.as_str()))
-            .collect();
-        let mut shown = rows_of(&data, &self.place, ctx.user());
+        let mut shown = rows_of(&data, &s.tasks, &self.place, ctx.user());
         if self.place == "inbox" {
             shown = self.without_snoozed(shown, &clock);
         }
@@ -75,6 +70,7 @@ impl ListState {
                     .count()
             });
         }
+        let scope_n = shown.len();
         // Filters and search narrow the place's rows; a server search adds what the copy lacks.
         if !self.filters.is_empty() || !self.query.trim().is_empty() {
             let before = shown.len();
@@ -100,6 +96,7 @@ impl ListState {
         } else {
             self.hidden_by_filters = 0;
         }
+        let filtered_n = shown.len();
         // Display → Completed (Hidden by default) keeps done tasks out of the groups, behind the
         // list's one end line; the cursor's, and a parent with open subtasks, stay (MOD-148).
         let mode = self
@@ -204,95 +201,13 @@ impl ListState {
                 subtasks.push(t.clone());
             }
         }
-        // The agent marks (NT-55), grouped by task once.
-        let mut agents: HashMap<&str, Vec<&moduo_contracts::model::AgentSession>> = HashMap::new();
-        for a in s.agent_sessions.iter() {
-            agents.entry(a.task_id.as_str()).or_default().push(a);
-        }
-        let tags_of = |id: &str| s.indexes.tag_names(id, &s.tags);
-        let inbox_id = data.inbox.as_ref().as_ref().map(|b| b.id.clone());
-        // The project shows where the scope doesn't imply it (`showBucket`): across projects.
-        // Grouped by project, the header already says it (`showBucketPill`).
-        let spans = matches!(self.place.as_str(), "all" | "mine" | "upcoming" | "today")
-            && self.effective_group_by() != moduo_tasks_core::GroupBy::Bucket;
-        let me = ctx.user().map(str::to_string);
-        let people = &ctx.people;
+        let env = FactsEnv::new(self, ctx, &s, &data, &clock);
         let mut kept = HashMap::with_capacity(shown.len() + subtasks.len());
         for task in shown.iter().chain(subtasks.iter()) {
-            let section = task
-                .section_id
-                .clone()
-                .flatten()
-                .and_then(|id| sections.get(id.as_str()).map(|n| n.to_string()));
-            let is_inbox = inbox_id.as_deref() == Some(task.bucket_id.as_str());
-            let input = FactsInput {
-                task_key: None,
-                project: if !spans {
-                    None
-                } else if is_inbox {
-                    Some("Inbox".to_string())
-                } else {
-                    projects
-                        .get(task.bucket_id.as_str())
-                        .map(|p| crate::words::project_label(p, section.as_deref()))
-                },
-                status_name: task
-                    .status_id
-                    .as_ref()
-                    .and_then(|id| data.status_by_id.get(id))
-                    .map(|st| st.name.clone()),
-                progress: data
-                    .subtask_progress_by_task
-                    .get(&task.id)
-                    .map(|p| (p.done, p.total)),
-                comments: s.comment_counts.get(&task.id).copied().unwrap_or(0),
-                attachments: s.attachment_counts.get(&task.id).copied().unwrap_or(0),
-                blocked: s.indexes.is_blocked(&task.id, &s.tasks),
-                agent: agents.get(task.id.as_str()).and_then(|v| {
-                    moduo_tasks_core::agent_mark::agent_row_mark(v, Some(task), |a| {
-                        moduo_tasks_core::agent_mark::agent_who(a, Some(&s.user_id), |_| None)
-                    })
-                }),
-                tags: tags_of(&task.id),
-                waiting: s.indexes.is_waiting(&task.id),
-                queued: data.queued_task_ids.contains(&task.id),
-                source: (self.place == "inbox")
-                    .then(|| {
-                        moduo_tasks_core::inbox::inbox_source_label(
-                            task,
-                            me.as_deref(),
-                            &|id| people.get(id).and_then(|n| super::people::first_name(n)),
-                            None,
-                        )
-                    })
-                    .flatten(),
-                assignee: task
-                    .assignee_id
-                    .as_ref()
-                    .map(|id| (id.clone(), people.get(id).cloned().unwrap_or_default())),
-                inbox: is_inbox,
-                when: upcoming
-                    .then(|| moduo_tasks_core::upcoming::upcoming_when(task, &clock.now))
-                    .flatten(),
-            };
-            let facts = match self.kept.remove(&task.id) {
-                Some(k) if (Arc::ptr_eq(&k.task, task) || k.task == *task) && k.input == input => {
-                    k.facts
-                }
-                _ => {
-                    self.facts_built += 1;
-                    Rc::new(row_facts(task, &input, &clock))
-                }
-            };
-            kept.insert(
-                task.id.clone(),
-                Kept {
-                    task: task.clone(),
-                    input,
-                    facts,
-                },
-            );
+            let prev = self.kept.remove(&task.id);
+            kept.insert(task.id.clone(), self.facts_for(prev, task, &env));
         }
+        drop(env);
         self.kept = kept;
         self.children = children;
         self.statuses = s
@@ -302,7 +217,44 @@ impl ListState {
             .cloned()
             .collect();
         let by = self.effective_group_by();
-        let gctx = GroupContext {
+        let gctx = self.group_cx(&data, &s, &clock);
+        self.group_subs.clear();
+        self.groups = if upcoming {
+            self.upcoming_groups(&shown, &clock)
+        } else {
+            group_tasks(&shown, by, &gctx)
+        };
+        if self.place == "all" && by == moduo_tasks_core::GroupBy::Bucket {
+            // A project's header names its area and an On hold or Done state (`allGroupSub`).
+            for b in data.all_buckets.iter() {
+                if let Some(sub) = moduo_tasks_core::place::all_group_sub(b, &data.areas) {
+                    self.group_subs.insert(b.id.clone(), sub);
+                }
+            }
+        }
+        self.relayout(ctx);
+        if self
+            .editing
+            .as_ref()
+            .is_some_and(|(id, _)| !self.kept.contains_key(id))
+        {
+            self.editing = None;
+        }
+        self.columns = self.columns_for(&shown, &data, ctx);
+        self.date_chars = self.date_chars_of();
+        // What a later snapshot catches up from (`catch_up.rs`).
+        self.rows = shown;
+        self.built = self.built_now(ctx, &s, &data, cursor, scope_n, filtered_n);
+    }
+
+    /// How the place groups (`group_tasks`'s context), from the snapshot's tables.
+    pub(super) fn group_cx(
+        &self,
+        data: &moduo_tasks_core::derived::TasksData,
+        s: &moduo_tasks_store::store::Snapshot,
+        clock: &crate::words::Clock,
+    ) -> GroupContext {
+        GroupContext {
             bucket_names: data
                 .all_buckets
                 .iter()
@@ -336,29 +288,16 @@ impl ListState {
             assignees: Vec::new(),
             statuses: self.statuses.clone(),
             now: Some(clock.now.clone()),
-        };
-        self.group_subs.clear();
-        self.groups = if upcoming {
-            self.upcoming_groups(&shown, &clock)
-        } else {
-            group_tasks(&shown, by, &gctx)
-        };
-        if self.place == "all" && by == moduo_tasks_core::GroupBy::Bucket {
-            // A project's header names its area and an On hold or Done state (`allGroupSub`).
-            for b in data.all_buckets.iter() {
-                if let Some(sub) = moduo_tasks_core::place::all_group_sub(b, &data.areas) {
-                    self.group_subs.insert(b.id.clone(), sub);
-                }
-            }
         }
-        self.relayout(ctx);
-        if self
-            .editing
-            .as_ref()
-            .is_some_and(|(id, _)| !self.kept.contains_key(id))
-        {
-            self.editing = None;
-        }
+    }
+
+    /// The columns the rows show (`row_columns` over the place's top-level rows).
+    pub(super) fn columns_for(
+        &self,
+        rows: &[Arc<Task>],
+        data: &moduo_tasks_core::derived::TasksData,
+        ctx: &Ctx,
+    ) -> crate::columns::RowColumns {
         let queued: HashSet<String> = (*data.queued_task_ids).clone();
         let claims = data.queue_claims.clone();
         let cctx = RowColumnsContext {
@@ -377,14 +316,17 @@ impl ListState {
             is_waiting: None,
             has_when: None,
         };
-        self.columns = row_columns(&shown, &cctx);
-        self.date_chars = self
-            .kept
+        row_columns(rows, &cctx)
+    }
+
+    /// The date column's widest label, in characters.
+    pub(super) fn date_chars_of(&self) -> usize {
+        self.kept
             .values()
             .filter_map(|k| k.facts.date.as_ref())
             .map(|d| d.label.chars().count())
             .max()
-            .unwrap_or(0);
+            .unwrap_or(0)
     }
 
     /// Upcoming's rows (NT-36): your dated work and unassigned work, in Upcoming's order.

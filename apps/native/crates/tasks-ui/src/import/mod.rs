@@ -506,6 +506,10 @@ pub fn limits_line() -> String {
 pub const PICK_LINE: &str = "Drop an export file here, or click to choose";
 
 impl Surface for ImportState {
+    fn stale(&self, _ctx: &Ctx) -> bool {
+        self.open
+    }
+
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         if self.open {
             self.context = context_of(&ctx.snapshot);

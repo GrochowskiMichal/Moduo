@@ -2,6 +2,7 @@
 //! header, a folded column, an empty cell and a lane cell say, a card's facts, and the place's
 //! tasks. The drawing only lays these out.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use std::collections::{HashMap, HashSet};
@@ -34,8 +35,14 @@ pub(super) fn inbox_of(s: &Snapshot) -> Option<String> {
 /// lists at the top; Focus, Upcoming and the passing places bring their own content.
 pub fn place_tasks(ctx: &Ctx, place: &str) -> Vec<Arc<Task>> {
     let data = &ctx.data;
-    let live: HashSet<&str> = data.live_tasks.iter().map(|t| t.id.as_str()).collect();
-    let top = |t: &&Arc<Task>| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
+    // The live tasks are the table's undeleted rows (`derived::live_tasks_of`).
+    let tasks = &ctx.snapshot.tasks;
+    let live = |p: &str| {
+        tasks
+            .get(p)
+            .is_some_and(|t| moduo_tasks_core::index::is_live(t))
+    };
+    let top = |t: &&Arc<Task>| t.parent_id.as_deref().is_none_or(|p| !live(p));
     let inbox = data.inbox.as_ref().as_ref().map(|b| b.id.as_str());
     match place {
         "all" => {
@@ -226,13 +233,19 @@ impl BoardState {
     }
 }
 
-/// Every listed card's facts, kept per task while its inputs hold (as the List does).
+/// A card's task, the inputs its facts were read from, and the facts.
+pub(super) type Card = (Arc<Task>, Rc<FactsInput>, Rc<RowFacts>);
+
+/// Every listed card's facts, kept per task while its inputs hold (as the List does). With
+/// `only` (a catch-up, `BoardState::rebuild`), a card whose task is the very same row and isn't
+/// named there keeps its facts without reading its inputs again.
 pub(super) fn build_facts(
-    mut kept: HashMap<String, (Arc<Task>, FactsInput, RowFacts)>,
+    mut kept: HashMap<String, Card>,
     tasks: &[Arc<Task>],
     place: &str,
     ctx: &Ctx,
-) -> HashMap<String, (Arc<Task>, FactsInput, RowFacts)> {
+    only: Option<&HashSet<String>>,
+) -> HashMap<String, Card> {
     let s = &ctx.snapshot;
     let data = &ctx.data;
     let mut next = HashMap::with_capacity(tasks.len());
@@ -244,6 +257,14 @@ pub(super) fn build_facts(
         .map(|b| (b.id.as_str(), b.name.as_str()))
         .collect();
     for task in tasks {
+        if let Some(refresh) = only {
+            if !refresh.contains(&task.id) {
+                if let Some(k) = kept.remove(&task.id).filter(|k| Arc::ptr_eq(&k.0, task)) {
+                    next.insert(task.id.clone(), k);
+                    continue;
+                }
+            }
+        }
         let is_inbox = inbox_id.as_deref() == Some(task.bucket_id.as_str());
         let tags = s.indexes.tag_names(&task.id, &s.tags);
         let input = FactsInput {
@@ -260,9 +281,9 @@ pub(super) fn build_facts(
                 .as_ref()
                 .and_then(|id| data.status_by_id.get(id))
                 .map(|st| st.name.clone()),
-            progress: data
-                .subtask_progress_by_task
-                .get(&task.id)
+            progress: s
+                .indexes
+                .subtask_progress_of(&task.id, &s.tasks)
                 .map(|p| (p.done, p.total)),
             comments: s.comment_counts.get(&task.id).copied().unwrap_or(0),
             attachments: s.attachment_counts.get(&task.id).copied().unwrap_or(0),
@@ -280,10 +301,10 @@ pub(super) fn build_facts(
             when: None,
         };
         let entry = match kept.remove(&task.id) {
-            Some((k, i, f)) if (Arc::ptr_eq(&k, task) || k == *task) && i == input => (k, i, f),
+            Some((k, i, f)) if (Arc::ptr_eq(&k, task) || k == *task) && *i == input => (k, i, f),
             _ => {
                 let f = row_facts(task, &input, &ctx.clock);
-                (task.clone(), input, f)
+                (task.clone(), Rc::new(input), Rc::new(f))
             }
         };
         next.insert(task.id.clone(), entry);

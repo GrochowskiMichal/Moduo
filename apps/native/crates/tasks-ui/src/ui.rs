@@ -11,6 +11,7 @@
 //! host. The `on::<S>` helper flushes after every handler; tests call [`TasksUi::act`].
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use moduo_tasks_core::derived::{TasksData, TasksSelectors, TasksTables};
@@ -56,6 +57,10 @@ pub struct Ctx {
     /// The clock to the day (written at midnight, a new zone or hour cycle, never by a minute): a
     /// view that reads only the day records this, through [`Ctx::day_clock`].
     pub day: Tracked<DayKey>,
+    /// Bumped whenever the clock moves past something a fact reads (a new day, an instant a fact
+    /// compares with: `TasksUi::set_clock`); a quiet minute leaves it. What is kept per row
+    /// (the List's catch-up, its facts cache, the Board's facts) is kept within one epoch.
+    pub clock_epoch: Tracked<u64>,
     /// Edit rights to Tasks in this workspace: without them no key or menu item writes.
     pub can_edit: Tracked<bool>,
     /// The rail's selection: a place, or `view:<id>`.
@@ -100,6 +105,7 @@ impl Ctx {
             data: Tracked::new(data),
             day: Tracked::new(clock.day_key()),
             clock: Tracked::new(clock),
+            clock_epoch: Tracked::new(0),
             can_edit: Tracked::new(true),
             selection: Tracked::new("all".into()),
             place: Tracked::new("all".into()),
@@ -198,6 +204,13 @@ impl Out {
 
 /// What every sub-state answers to. Defaults do nothing, so a surface implements what it needs.
 pub trait Surface {
+    /// Whether `sync` has anything to do now (read without tracking; native perf plan, step 4).
+    /// A surface that isn't shown, or whose inputs are as it last saw them, answers false and is
+    /// neither synced nor written, so the regions that read it don't build again. The default is
+    /// always: a surface that can't tell syncs every time.
+    fn stale(&self, _ctx: &Ctx) -> bool {
+        true
+    }
     /// The snapshot, the place, the clock or the rights changed: work out what it draws from.
     fn sync(&mut self, _ctx: &Ctx, _out: &mut Out) {}
     /// The cursor moved (the owner's copy is in `ctx.cursor`).
@@ -205,6 +218,14 @@ pub trait Surface {
     /// A key routed here by `TasksUi::key`; answers whether it was handled (false: it bubbles).
     fn key(&mut self, _key: TaskKey, _ctx: &Ctx, _out: &mut Out) -> bool {
         false
+    }
+}
+
+/// Syncs one surface when it has anything to do (`Surface::stale`, read untracked): a surface
+/// written for nothing would build every region that reads it again.
+fn sync_one<T: Surface>(cell: &mut Tracked<T>, ctx: &Ctx, out: &mut Out) {
+    if Tracked::untracked(cell).stale(ctx) {
+        cell.sync(ctx, out);
     }
 }
 
@@ -242,9 +263,11 @@ pub struct TasksUi {
     outbox: Vec<TasksIntent>,
     /// The element key focus should move to (taken by a `_tx` handler, `take_focus`).
     focus_request: Option<String>,
-    /// The List's rows when the cursor was last settled, and the place and load state then.
-    settled_rows: Vec<String>,
+    /// The List's rows when the cursor was last settled, and the place and load state then, and
+    /// the cursor it settled on with the backstop it had.
+    settled_rows: Rc<Vec<String>>,
     settled_key: (String, bool),
+    settled_with: (Option<String>, bool),
     /// The instants a minute may cross (`set_clock`); never drawn.
     edges: crate::clock_edges::ClockEdges,
     /// The derived tables' caches, kept for the workspace's life so an unchanged list is never
@@ -286,8 +309,9 @@ impl TasksUi {
             out: Out::default(),
             outbox: Vec::new(),
             focus_request: None,
-            settled_rows: Vec::new(),
+            settled_rows: Rc::default(),
             settled_key: (String::new(), false),
+            settled_with: (None, false),
             edges: Default::default(),
             selectors: TasksSelectors::default(),
         };
@@ -326,6 +350,7 @@ impl TasksUi {
                     UiRequest::Pick(place) => self.pick(&place),
                     UiRequest::Focus(key) => self.focus_request = Some(key),
                     UiRequest::OpenPage(id) => {
+                        self.page.set_order(self.list.page_order());
                         self.page.open(&id, &self.ctx);
                         self.select(Some(id));
                     }
@@ -365,7 +390,19 @@ impl TasksUi {
         let mut inputs = inputs_of(&snapshot);
         inputs.hold_default = hold;
         put(&mut self.inputs, inputs);
-        *self.ctx.data = data_of(&self.selectors, &snapshot);
+        *self.ctx.data = {
+            let prev = Tracked::untracked(&self.ctx.snapshot);
+            match crate::step::step(prev, &snapshot) {
+                Some(step) => data_after(
+                    &self.selectors,
+                    prev,
+                    Tracked::untracked(&self.ctx.data).as_ref(),
+                    &snapshot,
+                    &step.tasks,
+                ),
+                None => data_of(&self.selectors, &snapshot),
+            }
+        };
         *self.ctx.snapshot = snapshot;
         self.apply();
     }
@@ -393,8 +430,10 @@ impl TasksUi {
         *self.ctx.clock = clock;
         put(&mut self.ctx.day, day);
         if !quiet {
-            // The kept row facts read the old clock.
+            // The kept row facts read the old clock: the List's and the Board's (shown or not).
+            *self.ctx.clock_epoch += 1;
             self.list.forget_facts();
+            self.board.forget_facts();
             self.sync_all();
         }
         true
@@ -482,6 +521,10 @@ impl TasksUi {
         self.detail.take_requests(&mut self.out);
     }
 
+    /// Every surface caught up with `ctx`: the List (worked out per change, `list::catch_up`),
+    /// then each other surface only when it says it is stale (`Surface::stale`): one that isn't
+    /// shown, or whose inputs are as it last saw them, does no work and isn't written, so the
+    /// regions that read it don't build again.
     fn sync_all(&mut self) {
         self.list.sync(&self.ctx, &mut self.out);
         put(&mut self.ctx.display, self.list.display());
@@ -491,22 +534,25 @@ impl TasksUi {
             self.views.filters = filters;
         }
         let (ctx, out) = (&self.ctx, &mut self.out);
-        self.board.sync(ctx, out);
-        self.timeline.sync(ctx, out);
-        self.detail.sync(ctx, out);
-        // The page walks the List's order as it is now (`pageOrder`, NV-20).
-        self.page.set_order(self.list.page_order());
-        self.page.sync(ctx, out);
-        self.project.sync(ctx, out);
-        self.rail.sync(ctx, out);
-        self.capture.sync(ctx, out);
-        self.focus.sync(ctx, out);
-        self.time.sync(ctx, out);
-        self.templates.sync(ctx, out);
-        self.import.sync(ctx, out);
-        self.views.sync(ctx, out);
-        self.trash.sync(ctx, out);
-        self.dialogs.sync(ctx, out);
+        sync_one(&mut self.board, ctx, out);
+        sync_one(&mut self.timeline, ctx, out);
+        sync_one(&mut self.detail, ctx, out);
+        // The page walks the List's order as it is now (`pageOrder`, NV-20): handed over while it
+        // is open, and when it opens (`UiRequest::OpenPage`).
+        if Tracked::untracked(&self.page).is_open() {
+            self.page.set_order(self.list.page_order());
+        }
+        sync_one(&mut self.page, ctx, out);
+        sync_one(&mut self.project, ctx, out);
+        sync_one(&mut self.rail, ctx, out);
+        sync_one(&mut self.capture, ctx, out);
+        sync_one(&mut self.focus, ctx, out);
+        sync_one(&mut self.time, ctx, out);
+        sync_one(&mut self.templates, ctx, out);
+        sync_one(&mut self.import, ctx, out);
+        sync_one(&mut self.views, ctx, out);
+        sync_one(&mut self.trash, ctx, out);
+        sync_one(&mut self.dialogs, ctx, out);
     }
 
     /// After any change of inputs: settle the place, rebuild every surface, settle the cursor.
@@ -524,12 +570,22 @@ impl TasksUi {
         put(&mut self.ctx.place, place);
         put(&mut self.ctx.selection, selection);
         self.sync_all();
-        let rows = self.list.order();
+        let rows = Tracked::untracked(&self.list).order_ids();
         let key = ((*self.ctx.place).clone(), self.ctx.snapshot.loaded);
         let fresh = key != self.settled_key;
         if self.ctx.snapshot.loaded {
             // The full page holds its task: no backstop under it (`listInCentre`).
             let backstop = has_backstop(&self.ctx.place) && !self.page.is_open();
+            // The very rows, cursor and backstop the last settle saw: settling again moves
+            // nothing (a change that kept every row in place, an edit's).
+            let cursor = Tracked::untracked(&self.plan).cursor().map(str::to_string);
+            let settled = (Rc::ptr_eq(&rows, &self.settled_rows) && !fresh)
+                .then_some((cursor, backstop))
+                .filter(|now| *now == self.settled_with && *self.ctx.place != "today");
+            if settled.is_some() {
+                self.push_cursor();
+                return;
+            }
             // Focus: opening it shows Now in Details, unless the open task is lined up here
             // (`focus-view.tsx`, "The panel follows Now").
             let queued: Vec<String> = if *self.ctx.place == "today" && fresh {
@@ -543,6 +599,7 @@ impl TasksUi {
                 backstop.then_some(rows.as_slice())
             };
             self.plan.settle_cursor(&self.settled_rows, list, fresh);
+            self.settled_with = (self.plan.cursor().map(str::to_string), backstop);
             self.settled_rows = rows;
             self.settled_key = key;
         }
@@ -658,6 +715,34 @@ pub fn view_name_of(selection: &str, snap: &Snapshot) -> Option<String> {
 
 /// The derived tables of a snapshot.
 pub fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
+    let (tables, user, workspace) = tables_of(s);
+    selectors.tasks_data_of(&tables, &user, &workspace)
+}
+
+/// The derived tables of `s`, one build after `prev` (whose tables were `prev_data`): the live
+/// tasks caught up per changed id (`TasksSelectors::tasks_data_after`), equal to `data_of`.
+fn data_after(
+    selectors: &TasksSelectors,
+    prev: &Snapshot,
+    prev_data: &TasksData,
+    s: &Snapshot,
+    changed: &std::collections::HashSet<String>,
+) -> Arc<TasksData> {
+    let (tables, user, workspace) = tables_of(s);
+    selectors.tasks_data_after(
+        prev_data,
+        (&prev.tasks, &prev.archived_tasks),
+        (&s.tasks, &s.archived_tasks),
+        changed,
+        &tables,
+        &user,
+        &workspace,
+    )
+}
+
+type Ids = (Arc<TasksTables>, Option<String>, Option<String>);
+
+fn tables_of(s: &Snapshot) -> Ids {
     let tables = Arc::new(TasksTables {
         tasks: s.tasks.rows().clone(),
         buckets: s.buckets.clone(),
@@ -673,5 +758,5 @@ pub fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
     });
     let user = Some(s.user_id.clone()).filter(|u| !u.is_empty());
     let workspace = Some(s.workspace_id.clone()).filter(|w| !w.is_empty());
-    selectors.tasks_data_of(&tables, &user, &workspace)
+    (tables, user, workspace)
 }

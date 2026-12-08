@@ -8,8 +8,9 @@
 //! ```text
 //! tasks-store Store ──(stores' thread)──▶ Arc<Snapshot> ──app poll──▶ TasksUi::set_snapshot
 //!   TasksUi::apply: PlanState settles the place ─▶ Ctx { snapshot, data, clock, place, cursor, .. }
-//!   ─▶ every surface's Surface::sync(&Ctx, &mut Out): facts (facts.rs, columns.rs, layout.rs),
-//!      worked out once per change, kept in the surface's state (ListState keeps RowFacts per task)
+//!   ─▶ the List caught up per changed task (list/catch_up.rs; step.rs says what changed), then
+//!      each surface whose Surface::stale says it has work: Surface::sync(&Ctx, &mut Out) works
+//!      its facts out (facts.rs, columns.rs, layout.rs), kept in its state per task
 //!   ─▶ PlanState::settle_cursor over the List's rows ─▶ Surface::cursor_changed on every surface
 //! views: fn x_view<S: TasksHost>(t: &TasksUi, ..) -> El   read facts only, never the store
 //! input: handler = on::<S>(|t: &mut TasksUi| t.list.step(1, &t.ctx, &mut t.out))
@@ -134,6 +135,7 @@ pub mod reply;
 pub mod row;
 pub mod saved_views;
 pub mod states;
+pub mod step;
 pub mod templates;
 pub mod time;
 pub mod timeline;

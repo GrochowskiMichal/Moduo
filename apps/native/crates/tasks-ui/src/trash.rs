@@ -121,6 +121,12 @@ impl TrashState {
 }
 
 impl Surface for TrashState {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        // Away from Recently deleted, its rows wait (a fresh open reads them again).
+        let here = *ctx.place == "trash";
+        here || here != self.here || self.confirming.is_some()
+    }
+
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
         let here = *ctx.place == "trash";
         if here && !self.here {

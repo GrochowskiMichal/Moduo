@@ -397,6 +397,11 @@ impl FocusState {
 }
 
 impl Surface for FocusState {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        // Focus is its place's own: elsewhere nothing reads its queue.
+        *ctx.place == "today"
+    }
+
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         self.queue = queue_of(ctx);
         self.today = if self.queue.is_empty() {

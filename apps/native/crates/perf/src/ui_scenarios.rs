@@ -110,7 +110,12 @@ pub fn arrows(rt: &mut Rt, size: usize, plan: &Plan) -> Row {
     let at = |c: &Option<String>| order.iter().position(|id| Some(id) == c.as_ref());
     let runs = view_runs(rt);
     let mut keys = Samples::default();
-    for _ in 0..KEYS {
+    // MODUO_PERF_RUNS: more keys for a profiler (never for budgets).
+    let n = std::env::var("MODUO_PERF_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(KEYS);
+    for _ in 0..n {
         let ((), ms) = time(|| {
             rt.key(down.clone());
             rt.frame(DT);
@@ -123,7 +128,7 @@ pub fn arrows(rt: &mut Rt, size: usize, plan: &Plan) -> Row {
         (Some(a), Some(b)) => b.saturating_sub(a),
         _ => 0,
     };
-    assert_eq!(moved, KEYS, "every ↓ moved the cursor one row");
+    assert_eq!(moved, n, "every ↓ moved the cursor one row");
     Row::new(size, "arrow_down")
         .timing("key_ms", keys)
         .count("view_runs", runs as f64)

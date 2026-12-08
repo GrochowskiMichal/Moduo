@@ -43,11 +43,13 @@ use crate::layout::Item;
 use crate::ui::{data_of, Ctx, Out, Surface, UiRequest};
 
 mod capture;
+mod catch_up;
 mod display;
 mod drag;
 mod draw;
 mod drop;
 mod edits;
+mod facts_env;
 mod filters;
 mod groups;
 mod header;
@@ -92,9 +94,10 @@ pub const TRIAGE_ANCHOR: &str = "inbox-triage-menu-anchor";
 pub const BULK_ANCHOR: &str = "bulk-status-menu-anchor";
 
 /// A task the List shows, the inputs its facts were read from, and the facts.
+#[derive(Clone)]
 pub(crate) struct Kept {
     pub task: Arc<Task>,
-    pub input: FactsInput,
+    pub input: Rc<FactsInput>,
     pub facts: Rc<RowFacts>,
 }
 
@@ -132,6 +135,15 @@ pub struct ListState {
     /// The place the rows are of (the last synced `ctx.place`).
     place: String,
     pub(crate) kept: HashMap<String, Kept>,
+    /// The place's top-level rows in order (every group's), and what the last build read: a new
+    /// snapshot is caught up from them per changed task (`catch_up.rs`).
+    rows: Vec<Arc<Task>>,
+    built: Option<catch_up::Built>,
+    /// Snapshots caught up per change rather than rebuilt whole (the perf harness and tests read it).
+    catch_ups: usize,
+    /// Every row's facts worked out lately, any place's (`facts_env::FactsCache`): a place opened
+    /// again reads none of them again.
+    facts_cache: facts_env::FactsCache,
     /// What is drawn, in order.
     items: Rc<Vec<Item>>,
     /// What the virtual list reads beside the items, worked out with them (`index_rows`), never
@@ -151,6 +163,10 @@ pub struct ListState {
     fold_key: String,
     expanded: HashSet<String>,
     open_backlogs: HashSet<String>,
+    /// What the cursor opens in the layout as it stands (the cursor itself is no input to it).
+    reveal: crate::layout::Reveal,
+    /// The rows' task ids in order (`order_ids`).
+    order_ids: Rc<Vec<String>>,
     /// One project's statuses (Status grouping inside it).
     statuses: Vec<ProjectStatus>,
     /// The place is a project with sections (its default grouping is Section).
@@ -242,6 +258,12 @@ pub struct ListMenus {
 }
 
 impl ListState {
+    /// The task ids of the rows, in order, shared: the same `Rc` while the ids are the same
+    /// (`relayout` keeps it; a change that only swaps facts never touches it).
+    pub fn order_ids(&self) -> Rc<Vec<String>> {
+        self.order_ids.clone()
+    }
+
     /// The task ids of the rows, in order.
     pub fn order(&self) -> Vec<String> {
         self.items
@@ -276,6 +298,86 @@ impl ListState {
     /// The task a row shows, as the List read it.
     pub fn task_of(&self, task_id: &str) -> Option<&Arc<Task>> {
         self.kept.get(task_id).map(|k| &k.task)
+    }
+
+    /// Everything the List worked out from the snapshot (rows, groups, items, facts, counts,
+    /// columns), as text: the catch-up's differential test compares it with a whole rebuild's.
+    #[doc(hidden)]
+    pub fn model_dump(&self) -> String {
+        use std::fmt::Write;
+        let mut s = String::new();
+        let _ = writeln!(
+            s,
+            "place {} title {:?} view {:?}",
+            self.place, self.title, self.view_name
+        );
+        let _ = writeln!(
+            s,
+            "open {} hidden {} done {} chars {} slot {} cols {:?}",
+            self.open_total,
+            self.hidden_by_filters,
+            self.hidden_done,
+            self.date_chars,
+            self.expand_slot,
+            self.columns
+        );
+        for g in &self.groups {
+            let ids: Vec<&str> = g.tasks.iter().map(|t| t.id.as_str()).collect();
+            let _ = writeln!(s, "group {} {:?} {:?}", g.key, g.label, ids);
+        }
+        let mut kids: Vec<_> = self.children.iter().collect();
+        kids.sort();
+        let _ = writeln!(s, "children {kids:?}");
+        for i in self.items.iter() {
+            let _ = match i {
+                Item::Header {
+                    key,
+                    label,
+                    count,
+                    folded,
+                } => {
+                    writeln!(s, "  header {key} {label:?} {count} {folded}")
+                }
+                Item::Task {
+                    facts,
+                    depth,
+                    parent,
+                } => {
+                    writeln!(s, "  task {} {depth} {parent:?} {facts:?}", facts.id)
+                }
+                Item::Backlog { key, count, shown } => {
+                    writeln!(s, "  backlog {key} {count} {shown}")
+                }
+                Item::End { key } => writeln!(s, "  end {key}"),
+                Item::AddSection => writeln!(s, "  add-section"),
+                Item::Completed { count, shown } => writeln!(s, "  completed {count} {shown}"),
+            };
+        }
+        let mut kept: Vec<_> = self.kept.iter().collect();
+        kept.sort_by(|a, b| a.0.cmp(b.0));
+        for (id, k) in kept {
+            let _ = writeln!(s, "kept {id} {:?}", k.facts);
+        }
+        let _ = writeln!(
+            s,
+            "editing {:?} sticky {:?} version {}",
+            self.editing_id(),
+            self.sticky,
+            self.rows_version
+        );
+        s
+    }
+
+    /// Lays the rows out again from scratch (tests: a cursor move that skipped it must leave the
+    /// same items).
+    #[doc(hidden)]
+    pub fn force_relayout(&mut self, ctx: &Ctx) {
+        self.relayout(ctx);
+    }
+
+    /// Snapshots the List caught up per changed task instead of rebuilding.
+    pub fn catch_ups(&self) -> usize {
+        self.catch_ups
     }
 
     /// Facts worked out since the List was made.
@@ -416,6 +518,7 @@ impl ListState {
     /// writer of `ctx.clock`), so the next sync works every row's out again.
     pub(crate) fn forget_facts(&mut self) {
         self.kept.clear();
+        self.facts_cache.clear();
     }
 
     /// The place's Display shows Completed → Last 7 days (its rows read the instant).
@@ -453,7 +556,9 @@ impl Surface for ListState {
             self.editing = None;
             self.capture = None;
         }
-        self.rebuild(ctx);
+        if place_changed || !self.catch_up(ctx) {
+            self.rebuild(ctx);
+        }
         self.check_fold_key(ctx, out);
         self.prune_selection(ctx, out);
     }
@@ -471,7 +576,9 @@ impl Surface for ListState {
             .is_some_and(|c| !self.kept.contains_key(c))
         {
             self.rebuild(ctx);
-        } else {
+        } else if self.reveal_for(ctx.cursor.as_deref()) != self.reveal {
+            // Only a move into or out of a folded group, a closed Backlog or a parent's subtasks
+            // lays the rows out again: the cursor is no input to the items otherwise.
             self.relayout(ctx);
         }
     }
@@ -482,10 +589,20 @@ impl Surface for ListState {
 }
 
 /// The top-level tasks a place lists.
-pub(crate) fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<Arc<Task>> {
+pub(crate) fn rows_of(
+    data: &TasksData,
+    tasks: &moduo_tasks_core::table::Table<Task>,
+    place: &str,
+    user: Option<&str>,
+) -> Vec<Arc<Task>> {
     // A subtask whose parent isn't there (deleted, or out of reach) lists at the top: never hidden.
-    let live: HashSet<&str> = data.live_tasks.iter().map(|t| t.id.as_str()).collect();
-    let top = |t: &&Arc<Task>| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
+    // The live tasks are the table's undeleted rows (`derived::live_tasks_of`).
+    let live = |p: &str| {
+        tasks
+            .get(p)
+            .is_some_and(|t| moduo_tasks_core::index::is_live(t))
+    };
+    let top = |t: &&Arc<Task>| t.parent_id.as_deref().is_none_or(|p| !live(p));
     let inbox = data.inbox.as_ref().as_ref().map(|b| b.id.as_str());
     match place {
         "all" => {
@@ -526,7 +643,7 @@ pub(crate) fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<
 pub fn place_tasks(snapshot: &Snapshot, place: &str) -> Vec<Arc<Task>> {
     let data = data_of(&Default::default(), snapshot);
     let user = Some(snapshot.user_id.as_str()).filter(|u| !u.is_empty());
-    rows_of(&data, place, user)
+    rows_of(&data, &snapshot.tasks, place, user)
 }
 
 /// A cross-surface request the List makes (kept here so a test reads one name).

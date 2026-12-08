@@ -47,6 +47,14 @@ fn plan(size: usize) -> Plan {
         5_000..=19_999 => (1, 3, 10_000.0),
         _ => (0, 3, 5_000.0),
     };
+    // MODUO_PERF_RUNS: many more runs, uncapped, for a profiler to sample (never for budgets).
+    let (runs, cap_ms) = match std::env::var("MODUO_PERF_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        Some(n) => (n, f64::INFINITY),
+        None => (runs, cap_ms),
+    };
     Plan {
         warm,
         runs,

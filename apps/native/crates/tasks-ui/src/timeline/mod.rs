@@ -600,6 +600,10 @@ fn fan_out(c: &mut Choice, ids: &[String]) {
 
 impl Surface for TimelineState {
     /// The old app's `sync_timeline`: only while the place's Display is a Timeline (never Focus).
+    fn stale(&self, ctx: &Ctx) -> bool {
+        ctx.display.layout == TaskLayout::Timeline && *ctx.place != "today"
+    }
+
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         if ctx.display.layout != TaskLayout::Timeline || *ctx.place == "today" {
             return;

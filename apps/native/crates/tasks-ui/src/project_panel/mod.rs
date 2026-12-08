@@ -422,6 +422,17 @@ impl ProjectPanelState {
 
 impl Surface for ProjectPanelState {
     /// The place's project, when the place is one (`sync_project`); another closes the fields.
+    fn stale(&self, ctx: &Ctx) -> bool {
+        // Only a project's place shows the panel; leaving one clears it once.
+        let s = &ctx.snapshot;
+        self.project_id.is_some()
+            || self.read_for.is_some()
+            || s.buckets
+                .iter()
+                .chain(s.archived_buckets.iter())
+                .any(|b| b.id == *ctx.place)
+    }
+
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
         let s = &ctx.snapshot;
         let id = s

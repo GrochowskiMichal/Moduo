@@ -34,6 +34,12 @@ fn seconds(s: Option<&str>) -> Option<i64> {
 /// My tasks' own order (`orderMyTasks`): by the row's date (earliest first, none last), then
 /// priority (high to none); a task waiting on someone sinks to the end. Stable.
 pub fn order_my_tasks(tasks: &mut [Arc<Task>], waiting: &dyn Fn(&str) -> bool) {
+    tasks.sort_by_key(|t| my_tasks_key(t, waiting));
+}
+
+/// Where a task sorts in My tasks without a Display (`order_my_tasks` sorts by it, stable):
+/// waiting last, then the sooner of its day and due, then priority.
+pub fn my_tasks_key(t: &Task, waiting: &dyn Fn(&str) -> bool) -> (bool, i64, u8) {
     use moduo_contracts::vocab::PriorityLevel;
     let at = |t: &Task| {
         let s = seconds(t.scheduled_at.as_deref());
@@ -50,7 +56,7 @@ pub fn order_my_tasks(tasks: &mut [Arc<Task>], waiting: &dyn Fn(&str) -> bool) {
         Some(PriorityLevel::Low) => 2,
         None => 3,
     };
-    tasks.sort_by_key(|t| (waiting(&t.id), at(t), rank(t)));
+    (waiting(&t.id), at(t), rank(t))
 }
 
 impl ListState {

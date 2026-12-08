@@ -299,6 +299,10 @@ impl ViewsState {
 }
 
 impl Surface for ViewsState {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        *ctx.selection != self.last_selection || views_of(&ctx.snapshot) != self.views
+    }
+
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
         self.views = views_of(&ctx.snapshot);
         if let Some(Naming::Rename(id, _)) = &self.naming {

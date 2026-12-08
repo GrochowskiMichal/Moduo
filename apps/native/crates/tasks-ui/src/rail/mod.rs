@@ -390,6 +390,18 @@ impl RailState {
 }
 
 impl Surface for RailState {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        // The rail draws its model: a snapshot that moves no count, name or order leaves it be.
+        let renamed_away = self.renaming.as_ref().is_some_and(|r| match r.area() {
+            Some(a) => !ctx.snapshot.areas.iter().any(|x| x.id == a),
+            None => !ctx.snapshot.buckets.iter().any(|b| b.id == r.id),
+        });
+        renamed_away
+            || (!*ctx.can_edit && (self.creating.is_some() || self.renaming.is_some()))
+            || RailModel::of_ordered(&ctx.snapshot, &self.order, ctx.clock.now.timestamp())
+                != self.model
+    }
+
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         self.rebuild(ctx);
         if !*ctx.can_edit {

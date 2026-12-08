@@ -43,7 +43,7 @@ pub use parts::{
 };
 pub use view::*;
 
-use crate::facts::{FactsInput, RowFacts};
+use crate::facts::RowFacts;
 use crate::intent::{ListIntent, TasksIntent};
 use crate::keys::TaskKey;
 use crate::ui::{Ctx, Out, Surface, UiRequest};
@@ -90,7 +90,13 @@ pub struct BoardState {
     /// move, so a wheel scroll afterwards is never pulled back (NT-58).
     scroll_seq: u64,
     /// Each card's facts, kept per task while its task and inputs hold.
-    facts: HashMap<String, (Arc<Task>, FactsInput, RowFacts)>,
+    facts: HashMap<String, parts::Card>,
+    /// What the last rebuild read (the snapshot, the place, the people, the clock's epoch), its
+    /// rows and its context: a new snapshot that changed only tasks off the board keeps the
+    /// columns, and reads only the changed cards' facts again (native perf plan, step 4).
+    built: Option<(Arc<moduo_tasks_store::store::Snapshot>, BuiltKey)>,
+    built_rows: Vec<Arc<Task>>,
+    built_cx: Option<(BoardContext, BoardLanes)>,
     /// Solo workspaces and My tasks leave the avatar out (D4-4).
     show_assignee: bool,
     /// Lane cells showing every card ("+ n more" pressed).
@@ -101,12 +107,15 @@ pub struct BoardState {
     rects: HashMap<String, Bounds>,
     /// What the drawing captures into its lazy rows: each card's facts and each column's card
     /// ids, shared, rebuilt per change.
-    cards: Rc<HashMap<String, RowFacts>>,
+    cards: Rc<HashMap<String, Rc<RowFacts>>>,
     column_ids: HashMap<String, Rc<Vec<String>>>,
     /// The column headers' ⋯ menu: one state, for the column `menu_for` names.
     pub col_menu: MenuState,
     menu_for: Option<String>,
 }
+
+/// The place, the people and the clock's epoch a rebuild read.
+type BuiltKey = (String, HashMap<String, String>, u64);
 
 impl Default for BoardState {
     fn default() -> Self {
@@ -121,6 +130,9 @@ impl Default for BoardState {
             fold_key: String::new(),
             scroll_seq: 0,
             facts: HashMap::new(),
+            built: None,
+            built_rows: Vec::new(),
+            built_cx: None,
             show_assignee: false,
             more: HashSet::new(),
             press: None,
@@ -158,9 +170,45 @@ impl BoardState {
         &self.fold_key
     }
 
+    /// Drops the kept facts: they read a clock that has moved on (`TasksUi::set_clock`), so the
+    /// next sync works every card out again.
+    pub(crate) fn forget_facts(&mut self) {
+        self.facts.clear();
+        self.built = None;
+    }
+
+    /// The columns, lanes, card ids and every card's facts, as text: the catch-up's differential
+    /// test compares it with a whole rebuild's.
+    #[doc(hidden)]
+    pub fn model_dump(&self) -> String {
+        use std::fmt::Write;
+        let mut s = String::new();
+        for c in &self.columns {
+            let ids: Vec<&str> = c.tasks.iter().map(|t| t.id.as_str()).collect();
+            let _ = writeln!(
+                s,
+                "column {} {:?} {:?} {:?}",
+                c.key,
+                c.label,
+                ids,
+                self.column_ids(&c.key)
+            );
+        }
+        for l in &self.lane_list {
+            let ids: Vec<&str> = l.tasks.iter().map(|t| t.id.as_str()).collect();
+            let _ = writeln!(s, "lane {} {ids:?}", l.key);
+        }
+        let mut cards: Vec<_> = self.cards.iter().collect();
+        cards.sort_by(|a, b| a.0.cmp(b.0));
+        for (id, f) in cards {
+            let _ = writeln!(s, "card {id} {f:?}");
+        }
+        s
+    }
+
     /// A card's facts.
     pub fn facts(&self, id: &str) -> Option<&RowFacts> {
-        self.facts.get(id).map(|(_, _, f)| f)
+        self.facts.get(id).map(|(_, _, f)| &**f)
     }
 
     pub fn show_assignee(&self) -> bool {
@@ -194,7 +242,7 @@ impl BoardState {
     }
 
     /// Every card's facts, shared (the drawing's lazy rows capture it).
-    pub fn cards(&self) -> Rc<HashMap<String, RowFacts>> {
+    pub fn cards(&self) -> Rc<HashMap<String, Rc<RowFacts>>> {
         self.cards.clone()
     }
 
@@ -423,6 +471,35 @@ impl BoardState {
         }
     }
 
+    /// The cards whose facts a new snapshot may have moved (a changed task, its parents and its
+    /// dependents), when it follows the last rebuild's with the same place, people and clock;
+    /// None: read every card again.
+    fn refresh_set(&self, ctx: &Ctx) -> Option<HashSet<String>> {
+        let (old, key) = self.built.as_ref()?;
+        let s = &*ctx.snapshot;
+        if key.0 != self.place || key.1 != *ctx.people || key.2 != *ctx.clock_epoch {
+            return None;
+        }
+        if Arc::ptr_eq(old, s) {
+            return Some(HashSet::new());
+        }
+        let step = crate::step::step(old, s).filter(|st| st.tasks_only)?;
+        let mut out = HashSet::new();
+        for c in &step.tasks {
+            out.insert(c.clone());
+            for snap in [&**old, s] {
+                let row = snap.tasks.get(c).or_else(|| snap.archived_tasks.get(c));
+                out.extend(row.and_then(|t| t.parent_id.clone()));
+                out.extend(
+                    snap.indexes
+                        .dependents_of(c, &snap.tasks)
+                        .map(|t| t.id.clone()),
+                );
+            }
+        }
+        Some(out)
+    }
+
     fn rebuild(&mut self, ctx: &Ctx) {
         let mut tasks: Vec<Arc<Task>> = place_tasks(ctx, &self.place);
         // A subtask whose parent is on the board rides its parent's card, not one of its own
@@ -434,10 +511,46 @@ impl BoardState {
         });
         tasks.sort_by(|a, b| a.position.cmp(&b.position));
         let bctx = self.context(ctx);
-        self.columns = build_board_columns(&tasks, &bctx);
+        // The very same rows and context as the last rebuild: the columns and lanes stand.
         let lanes = effective_lanes(self.lanes, &self.place);
-        self.lane_list = build_board_lanes(&tasks, lanes, &bctx);
-        self.facts = parts::build_facts(std::mem::take(&mut self.facts), &tasks, &self.place, ctx);
+        let same = self
+            .built_cx
+            .as_ref()
+            .is_some_and(|(c, l)| *c == bctx && *l == lanes)
+            && self.built_rows.len() == tasks.len()
+            && self
+                .built_rows
+                .iter()
+                .zip(&tasks)
+                .all(|(a, b)| Arc::ptr_eq(a, b));
+        if !same {
+            self.columns = build_board_columns(&tasks, &bctx);
+            self.lane_list = build_board_lanes(&tasks, lanes, &bctx);
+        }
+        let only = self.refresh_set(ctx);
+        self.facts = parts::build_facts(
+            std::mem::take(&mut self.facts),
+            &tasks,
+            &self.place,
+            ctx,
+            only.as_ref(),
+        );
+        self.built = Some((
+            (*ctx.snapshot).clone(),
+            (self.place.clone(), (*ctx.people).clone(), *ctx.clock_epoch),
+        ));
+        self.built_rows = tasks;
+        self.built_cx = Some((bctx, lanes));
+        if same && only.is_some() {
+            // The cards' facts moved at most: the columns' ids stand.
+            self.cards = Rc::new(
+                self.facts
+                    .iter()
+                    .map(|(id, (_, _, f))| (id.clone(), f.clone()))
+                    .collect(),
+            );
+            return;
+        }
         self.cards = Rc::new(
             self.facts
                 .iter()
@@ -457,6 +570,11 @@ impl BoardState {
 
 impl Surface for BoardState {
     /// The old app's `sync_board`: only while the place's Display is a Board.
+    fn stale(&self, ctx: &Ctx) -> bool {
+        // Hidden behind the List or the Timeline: nothing to work out until it shows.
+        ctx.display.layout == TaskLayout::Board
+    }
+
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
         let d = &ctx.display;
         if d.layout != TaskLayout::Board {

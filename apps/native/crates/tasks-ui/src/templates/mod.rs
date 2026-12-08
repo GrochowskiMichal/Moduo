@@ -437,6 +437,13 @@ fn share_intent(t: &Template, shared: bool) -> TasksIntent {
 }
 
 impl Surface for TemplatesState {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        let here = *ctx.place == "templates";
+        here != self.here
+            || (!here
+                && (self.editor.is_some() || self.menu_open.is_some() || self.confirming.is_some()))
+    }
+
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
         let here = *ctx.place == "templates";
         if here && !self.here {

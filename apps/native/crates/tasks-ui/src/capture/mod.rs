@@ -210,6 +210,10 @@ impl CaptureState {
 }
 
 impl Surface for CaptureState {
+    fn stale(&self, ctx: &Ctx) -> bool {
+        !*ctx.can_edit
+    }
+
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         // Without edit rights nothing is captured: an open capture closes.
         if !*ctx.can_edit {
