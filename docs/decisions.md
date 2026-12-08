@@ -664,7 +664,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 - 2026-12-08 · Mindmap code and the `/mindmap` route are deleted; old mindmap embeds in notes keep loading
 - 2026-12-08 · Auth and onboarding before alpha: the open calls on invites (AO-6) and the invite path (AO-7) are settled as recommended, with a warning on I1 when the address changes (8b).
-- 2026-10-21 · Mindmap removed from the product
+- 2026-10-21 · Mindmap removed from the product *(partly superseded)*
 - 2026-10-15 · TX-9a: the welcome is remembered on the profile, a waiting welcome follows the trial, and "no-card" means no card anywhere in the Stripe mirror
 - 2026-10-15 · TX-7: workspace emails are queued by the database, the inviter is whoever is signed in, and the daily cap counts queued emails
 - 2026-10-14 · TX-6: reminders and the host's cancel are queued by Postgres triggers from an email context saved on the booking

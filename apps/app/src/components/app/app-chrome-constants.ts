@@ -64,7 +64,7 @@ export function moduleHiddenByFlag(
 // Routes that are intentionally reachable but NOT shown in the nav — kept wired
 // for later work but hidden from the alpha. The app-chrome "bounce unknown
 // routes home" guard must exempt these, or a direct visit gets redirected to the
-// first nav tab. Empty since Mindmap was removed (2026-12).
+// first nav tab. Empty today.
 // Never list a flagged module here: its URL must redirect while the flag is off (SF-8).
 export const hiddenReachableRoutes: readonly string[] = [];
 
