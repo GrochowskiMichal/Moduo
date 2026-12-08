@@ -37,6 +37,7 @@ import { excerptOf } from "../chains";
 import { LazyChatEmojiPicker } from "../composer/emoji-picker-lazy";
 import { customGlyph, useCustomEmoji } from "../emoji/context";
 import type { ChatMessage, ChatPerson } from "../model";
+import { MessageLinkPreview } from "../previews/message-link-preview";
 import { authorName, firstName, viaDi, viaKey } from "./author";
 import { MadeFromLine } from "./made-from";
 import { type BodyContext, MessageBody } from "./message-body";
@@ -683,6 +684,7 @@ export function MessageRow({
           )}
           {first ? null : <ActTag message={message} className="mb-0.5" />}
           {editor ?? <MessageContent message={message} ctx={ctx} pending={pending} />}
+          {editor ? null : <MessageLinkPreview message={message} selfId={ctx.selfId} />}
           {(message.fileCount ?? 0) > 0 ? handlers.renderFiles?.(message) : null}
           <SendState
             message={message}

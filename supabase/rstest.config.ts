@@ -38,6 +38,7 @@ export default defineConfig({
     "functions/booking-public/*.test.ts",
     "functions/calendar-google-web/*.test.ts",
     "functions/calendar-live-web/*.test.ts",
+    "functions/chat-link-preview/*.test.ts",
     "functions/manage-integration/*.test.ts",
     "functions/notes-public/*.test.ts",
     "functions/push-send/*.test.ts",

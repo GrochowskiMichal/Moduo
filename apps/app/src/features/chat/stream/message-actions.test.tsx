@@ -228,3 +228,17 @@ describe("any emoji from the toolbar (item 10)", () => {
     expect(onAnyEmoji).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("⋯ → Remove preview (CF-7)", () => {
+  it("shows only when the stream offers it (the sender's message with a card) and calls it", async () => {
+    const onRemovePreview = rs.fn();
+    render(<Toolbar v={verbs({ onRemovePreview })} />);
+    await settle();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove preview" }));
+    expect(onRemovePreview).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(<Toolbar v={verbs()} />);
+    await settle();
+    expect(screen.queryByRole("menuitem", { name: "Remove preview" })).toBeNull();
+  });
+});

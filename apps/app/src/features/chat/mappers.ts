@@ -179,6 +179,7 @@ export function mapMessage(raw: unknown): ChatMessage | null {
     pinnedBy: str(r.pinned_by),
     decisionAt: str(r.decision_at),
     decisionBy: str(r.decision_by),
+    linkPreviewHiddenAt: str(r.link_preview_hidden_at),
     editedAt: str(r.edited_at),
     deletedAt: str(r.deleted_at),
     clientId: str(r.client_id),

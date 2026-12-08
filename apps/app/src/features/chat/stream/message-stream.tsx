@@ -49,6 +49,7 @@ import { quickRowUsable } from "../emoji/model";
 import { usePrefetchFiles } from "../files/read-cache";
 import { fileHintsVersion, subscribeFileHints } from "../files/shape-hints";
 import type { ChatMessage, ChatPerson } from "../model";
+import { removePreviewVerb } from "../previews/message-link-preview";
 import { isMarkUnreadClick } from "../shell/escape-keys";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
@@ -712,6 +713,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       messageVerbs(m, live.current, {
         selfId,
         canWrite,
+        // Link previews: the sender can remove the preview (call 13).
+        onRemovePreview: removePreviewVerb(m.id, canWrite, own(m)),
         onAnyEmoji: () => {
           setMenu(null);
           setPicker(m.id);

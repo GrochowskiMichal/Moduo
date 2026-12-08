@@ -44,7 +44,13 @@ function writeVerbs(m: ChatMessage, p: VerbHandlers, decide: boolean, mine: bool
 export function messageVerbs(
   m: ChatMessage,
   p: VerbHandlers,
-  ctx: { selfId: string | null; canWrite: boolean; onAnyEmoji?: () => void },
+  ctx: {
+    selfId: string | null;
+    canWrite: boolean;
+    onAnyEmoji?: () => void;
+    /** Link previews (call 13): Remove preview, for the sender (absent: no item). */
+    onRemovePreview?: () => void;
+  },
 ): MessageVerbs {
   const { selfId, canWrite } = ctx;
   const own = !!selfId && m.authorId === selfId && m.authorKind === "user";
@@ -82,5 +88,6 @@ export function messageVerbs(
     onMarkUnread: () => p.onMarkUnread(m),
     onCustomize: () => dispatchOpenSettings({ section: "chat" }),
     onAnyEmoji: ctx.onAnyEmoji,
+    onRemovePreview: ctx.onRemovePreview,
   };
 }

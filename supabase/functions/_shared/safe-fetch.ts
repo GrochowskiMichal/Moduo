@@ -38,6 +38,10 @@ export type SafeFetchOptions = {
   timeoutMs?: number;
   /** A further check on every hop after the first (a redirect target). */
   allowHop?: (url: URL) => boolean;
+  /** Also fetch plain http (link previews read public pages and send nothing secret). Default: https only. */
+  allowHttp?: boolean;
+  /** Past maxBytes, keep the first maxBytes instead of throwing (a page's head is at its start). */
+  truncate?: boolean;
 };
 
 /**
@@ -52,6 +56,7 @@ export function safeErrorCode(err: unknown, fallback: string): string {
 }
 
 export type SafeResponse = { status: number; headers: Headers; text: string; url: URL };
+export type SafeBytesResponse = { status: number; headers: Headers; bytes: Uint8Array; url: URL };
 
 const MAX_REDIRECTS = 3;
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -111,6 +116,9 @@ function privateIpv6(g: number[]): boolean {
   if (g.slice(0, 6).every((x) => x === 0)) return privateIpv4(embedded()); // ::a.b.c.d (deprecated)
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return privateIpv4(embedded()); // NAT64
   if ((g[0] & 0xfe00) === 0xfc00) return true; // unique-local fc00::/7
+  if ((g[0] & 0xffc0) === 0xfec0) return true; // site-local fec0::/10 (deprecated)
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true; // local-use NAT64 64:ff9b:1::/48
+  if (g[0] === 0x2002) return privateIpv4([g[1] >> 8, g[1] & 0xff, g[2] >> 8, g[2] & 0xff]); // 6to4
   if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
   if ((g[0] & 0xff00) === 0xff00) return true; // multicast
   return false;
@@ -138,9 +146,11 @@ export const denoResolve: Resolver = async (host) => {
   return [...a, ...aaaa];
 };
 
-/** Throws UnsafeDestination unless the URL is https to a host whose every address is public. */
-export async function checkDestination(url: URL, resolve: Resolver): Promise<void> {
-  if (url.protocol !== "https:") throw new UnsafeDestination("not_https");
+/** Throws UnsafeDestination unless the URL is https (or http, when allowed) to a host whose every address is public. */
+export async function checkDestination(url: URL, resolve: Resolver, allowHttp = false): Promise<void> {
+  if (url.protocol !== "https:" && !(allowHttp && url.protocol === "http:")) {
+    throw new UnsafeDestination("not_https");
+  }
   if (url.username || url.password) throw new UnsafeDestination("credentials_in_url");
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (!host || host === "localhost" || host.endsWith(".localhost")) throw new UnsafeDestination("local_name");
@@ -153,21 +163,25 @@ export async function checkDestination(url: URL, resolve: Resolver): Promise<voi
   if (addresses.some(isPrivateAddress)) throw new UnsafeDestination("private_address");
 }
 
-async function readCapped(res: Response, maxBytes: number): Promise<string> {
+
+async function readCapped(res: Response, maxBytes: number, truncate = false): Promise<Uint8Array> {
   const declared = Number(res.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > maxBytes) throw new ResponseTooLarge();
-  if (!res.body) return "";
+  if (!truncate && Number.isFinite(declared) && declared > maxBytes) throw new ResponseTooLarge();
+  if (!res.body) return new Uint8Array(0);
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
+    if (total + value.byteLength > maxBytes) {
       await reader.cancel().catch(() => {});
-      throw new ResponseTooLarge();
+      if (!truncate) throw new ResponseTooLarge();
+      chunks.push(value.subarray(0, maxBytes - total));
+      total = maxBytes;
+      break;
     }
+    total += value.byteLength;
     chunks.push(value);
   }
   const all = new Uint8Array(total);
@@ -176,7 +190,7 @@ async function readCapped(res: Response, maxBytes: number): Promise<string> {
     all.set(chunk, at);
     at += chunk.byteLength;
   }
-  return new TextDecoder().decode(all);
+  return all;
 }
 
 function nextHop(from: URL, location: string | null, opts: SafeFetchOptions): URL {
@@ -191,12 +205,24 @@ function nextHop(from: URL, location: string | null, opts: SafeFetchOptions): UR
   return target;
 }
 
+type SafeInit = { method?: string; headers?: HeadersInit; body?: string; signal?: AbortSignal };
+
 /** fetch() for a person-supplied URL; see the file comment. Throws on any refusal. */
 export async function safeFetch(
   input: string | URL,
-  init: { method?: string; headers?: HeadersInit; body?: string; signal?: AbortSignal },
+  init: SafeInit,
   opts: SafeFetchOptions = {},
 ): Promise<SafeResponse> {
+  const { bytes, ...rest } = await safeFetchBytes(input, init, opts);
+  return { ...rest, text: new TextDecoder().decode(bytes) };
+}
+
+/** safeFetch, with the answer's bytes (an image, or a page in another charset). */
+export async function safeFetchBytes(
+  input: string | URL,
+  init: SafeInit,
+  opts: SafeFetchOptions = {},
+): Promise<SafeBytesResponse> {
   const doFetch = opts.fetch ?? fetch;
   const resolve = opts.resolve ?? denoResolve;
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
@@ -209,7 +235,7 @@ export async function safeFetch(
   }
   let request = { method: init.method ?? "GET", body: init.body };
   for (let hop = 0; ; hop++) {
-    await checkDestination(url, resolve);
+    await checkDestination(url, resolve, opts.allowHttp);
     // A transport error's message names the URL: only a fixed code leaves here.
     const res = await doFetch(url.href, { ...request, headers: init.headers, redirect: "manual", signal }).catch(
       () => {
@@ -217,11 +243,11 @@ export async function safeFetch(
       },
     );
     if (!isRedirect(res.status)) {
-      const text = await readCapped(res, opts.maxBytes ?? MAX_BYTES).catch((err: unknown) => {
+      const bytes = await readCapped(res, opts.maxBytes ?? MAX_BYTES, opts.truncate).catch((err: unknown) => {
         if (err instanceof ResponseTooLarge) throw err;
         throw new Error(signal.aborted ? "fetch_timeout" : "fetch_failed");
       });
-      return { status: res.status, headers: res.headers, text, url };
+      return { status: res.status, headers: res.headers, bytes, url };
     }
     await res.body?.cancel().catch(() => {});
     if (hop >= (opts.maxRedirects ?? MAX_REDIRECTS)) throw new Error("too_many_redirects");
@@ -230,6 +256,7 @@ export async function safeFetch(
     if (res.status === 303) request = { method: "GET", body: undefined };
   }
 }
+
 
 function isRedirect(status: number): boolean {
   return status >= 300 && status < 400 && status !== 304;
