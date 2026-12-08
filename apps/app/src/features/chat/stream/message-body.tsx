@@ -25,6 +25,7 @@ import {
   PERSON_TYPE,
   STRIKE,
   TEAM_TYPE,
+  urlHref,
 } from "../markup-v2";
 import type { ChatMessage, ChatPerson } from "../model";
 import { isEmojiOnlyText } from "../timeline";
@@ -95,7 +96,7 @@ function renderLine(line: readonly Inline[], ctx: BodyContext, key: string): Rea
       case "url":
         return withMarks(
           <a
-            href={leaf.v}
+            href={urlHref(leaf.v)}
             target="_blank"
             rel="noopener noreferrer"
             className="break-all text-foreground underline decoration-muted-foreground underline-offset-2 hover:decoration-foreground"
@@ -192,13 +193,18 @@ function renderBlock(block: Block, ctx: BodyContext, key: string, suffix?: React
       );
     case "quote":
       return (
-        <blockquote key={key} className="border-l-2 border-hairline pl-3 text-muted-foreground">
+        <blockquote
+          key={key}
+          className="border-l-2 border-feed-quote-bar pl-3 whitespace-pre-wrap text-muted-foreground"
+        >
           {renderInlines(block.c, ctx, key)}
         </blockquote>
       );
     case "list": {
       const items = block.items.map((item, i) => (
-        <li key={`${key}.${i}`}>{renderInlines(item, ctx, `${key}.${i}`)}</li>
+        <li key={`${key}.${i}`} className="whitespace-pre-wrap">
+          {renderInlines(item, ctx, `${key}.${i}`)}
+        </li>
       ));
       return block.ordered ? (
         <ol key={key} start={block.start} className="list-decimal pl-6">
@@ -212,7 +218,8 @@ function renderBlock(block: Block, ctx: BodyContext, key: string, suffix?: React
     }
     default:
       return (
-        <p key={key}>
+        // Repeated spaces and indents stay as typed (lines break at their `br`s).
+        <p key={key} className="whitespace-pre-wrap">
           {renderInlines(block.c, ctx, key)}
           {suffix}
         </p>

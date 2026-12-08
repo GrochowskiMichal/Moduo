@@ -3,60 +3,27 @@
 // split them out of text leaves with this one function, so the two always
 // agree on where a token starts and ends.
 
+import { findUrlSpans, urlHref } from "@contracts/chat-urls";
+
 import type { ChannelLeaf, EmojiLeaf, Inline, Marks, TextLeaf, UrlLeaf } from "./types";
+
+/** A bare URL's link target (shared with chat-link-preview). */
+export { urlHref };
 
 /** A custom emoji name: 2–32 of `a-z 0-9 _ + -` with at least one letter. */
 export const EMOJI_NAME_RE = /^(?=[a-z0-9_+-]*[a-z])[a-z0-9_+-]{2,32}$/;
 
-const URL_START = /https?:\/\//gi;
-/** Characters a bare URL can't hold: whitespace, angle brackets, a backslash. */
-const URL_STOP = /[\s<>\\]/;
-/** Punctuation trimmed off a bare URL's end ("see https://x.com/a." → no dot). */
-const URL_TRAILING = /[.,:;!?"'*_~]/;
-
 const isAsciiAlnum = (ch: string | undefined) => ch !== undefined && /[A-Za-z0-9]/.test(ch);
-
-/** Where the bare URL starting at `start` ends (exclusive), or -1 when there's none. */
-function urlEnd(text: string, start: number): number {
-  let end = start;
-  while (end < text.length && !URL_STOP.test(text[end] as string)) end += 1;
-  // Trim trailing punctuation, and closing brackets the URL doesn't open (GFM).
-  for (;;) {
-    const last = text[end - 1] as string;
-    if (URL_TRAILING.test(last)) {
-      end -= 1;
-      continue;
-    }
-    const pair = last === ")" ? "(" : last === "]" ? "[" : last === "}" ? "{" : null;
-    if (pair) {
-      const body = text.slice(start, end);
-      const opens = body.split(pair).length - 1;
-      const closes = body.split(last).length - 1;
-      if (closes > opens) {
-        end -= 1;
-        continue;
-      }
-    }
-    break;
-  }
-  const scheme = text.slice(start, end).indexOf("//") + 2;
-  return end - start > scheme ? end : -1;
-}
 
 type Found = { start: number; end: number; leaf: UrlLeaf | ChannelLeaf | EmojiLeaf };
 
-/** The URLs in `text`: start of text or after a non-alphanumeric. */
+/** The URLs in `text` (the shared tokenizer, @contracts/chat-urls): start of text or after a non-alphanumeric. */
 function findUrls(text: string, m: Marks): Found[] {
-  const out: Found[] = [];
-  URL_START.lastIndex = 0;
-  for (let hit = URL_START.exec(text); hit; hit = URL_START.exec(text)) {
-    if (isAsciiAlnum(text[hit.index - 1])) continue;
-    const end = urlEnd(text, hit.index);
-    if (end < 0) continue;
-    out.push({ start: hit.index, end, leaf: { t: "url", v: text.slice(hit.index, end), m } });
-    URL_START.lastIndex = end;
-  }
-  return out;
+  return findUrlSpans(text).map(({ start, end }) => ({
+    start,
+    end,
+    leaf: { t: "url", v: text.slice(start, end), m },
+  }));
 }
 
 /** `@channel` at a token start (spine/grammar.ts: line start or after whitespace), as a whole word. */
@@ -103,7 +70,7 @@ export function splitTextTokens(
   leaf: TextLeaf,
 ): Array<TextLeaf | UrlLeaf | ChannelLeaf | EmojiLeaf> {
   const { v: text, m } = leaf;
-  if (!/https?:|@channel|:[a-z0-9_+-]{2,32}:/i.test(text)) return [leaf];
+  if (!/https?:|www\.|@channel|:[a-z0-9_+-]{2,32}:/i.test(text)) return [leaf];
   const urls = findUrls(text, m);
   const found: Found[] = [...urls];
   let from = 0;

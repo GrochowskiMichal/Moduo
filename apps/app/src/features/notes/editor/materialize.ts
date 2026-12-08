@@ -78,7 +78,18 @@ export function buildDocStateFromMarkdown(
   markdown: string,
 ): MaterializedDoc | null {
   if (!markdown.trim()) return null;
+  return buildDocState(noteId, () => {
+    $convertFromMarkdownString(markdown, NOTES_TRANSFORMERS);
+  });
+}
 
+/**
+ * Build a note's CRDT doc by filling the root of a headless Notes editor
+ * (`populate` runs inside its update, with the Notes node set). For content
+ * that is already a tree, such as Chat's "Make a note" (CF-11), so nothing
+ * goes through Markdown and its escapes. Null when the result is empty.
+ */
+export function buildDocState(noteId: string, populate: () => void): MaterializedDoc | null {
   const doc = new Y.Doc();
   // Deterministic identity BEFORE any content — the clock starts at 0 either
   // way, but the struct ids are (clientID, clock), so this must be set first.
@@ -124,12 +135,7 @@ export function buildDocStateFromMarkdown(
     // `discrete` forces the update to commit synchronously — a headless editor
     // has no host to flush a deferred one, so without it the listener above
     // never runs and the doc comes back empty.
-    editor.update(
-      () => {
-        $convertFromMarkdownString(markdown, NOTES_TRANSFORMERS);
-      },
-      { discrete: true },
-    );
+    editor.update(populate, { discrete: true });
 
     const error = takeError();
     if (error) throw error;

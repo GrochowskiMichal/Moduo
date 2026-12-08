@@ -91,7 +91,7 @@ export function ConversationToolbar({
           </h1>
           {isChannel && channel.managersOnly ? (
             <p className="truncate text-xs text-muted-foreground">
-              Announcements · only managers post
+              Announcements, only managers post
             </p>
           ) : statusText ? (
             <p data-slot="person-status" className="truncate text-xs text-muted-foreground">

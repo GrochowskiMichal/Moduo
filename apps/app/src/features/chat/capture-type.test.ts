@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "@rstest/core";
 
-import { messageBody, messageDestinations } from "./capture-type";
+import { destinationLabel, messageBody, messageDestinations } from "./capture-type";
 import type { ChatChannel, ChatPerson } from "./model";
 import { becameLabel, groupMadeFrom } from "./stream/made-from";
 
@@ -60,6 +60,16 @@ describe("the Message capture's picker", () => {
     const list = messageDestinations(channels, people, "me", "bo", mine);
     expect(list).toHaveLength(1);
     expect(list[0]?.kind).toBe("person");
+  });
+});
+
+describe("the Message capture's destination", () => {
+  it("reads a channel's name as typed, no '#' (call 33)", () => {
+    const c = channel({ name: "Kestrel launch" });
+    expect(destinationLabel({ kind: "conversation", channel: c, title: "Kestrel launch" })).toBe(
+      "Kestrel launch",
+    );
+    expect(destinationLabel({ kind: "person", person: person("u2", "Bożena") })).toBe("Bożena");
   });
 });
 

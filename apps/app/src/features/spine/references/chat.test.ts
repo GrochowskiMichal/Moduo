@@ -134,13 +134,13 @@ describe("a message reference", () => {
     const { store } = makeStore();
     show(store, "chat_message", MSG, "link");
     const link = await screen.findByRole("button", { name: /Sofia Reyes · Can you send/ });
-    expect(link.textContent).not.toContain("#acme");
+    expect(link.textContent).not.toContain("acme");
   });
 
   it("a card has the author, the conversation, the time and two lines", async () => {
     const { store } = makeStore();
     const { container } = show(store, "chat_message", MSG, "card");
-    await waitFor(() => expect(container.textContent).toContain("Sofia Reyes · #acme"));
+    await waitFor(() => expect(container.textContent).toContain("Sofia Reyes · acme"));
     expect(container.textContent).toContain("Oct 12");
     expect(container.textContent).toContain("Can you send the logo SVGs before Friday?");
   });
@@ -152,7 +152,7 @@ describe("a message reference", () => {
     act(() => {
       fireEvent.focus(chip);
     });
-    await waitFor(() => expect(screen.getByText(/Sofia Reyes · #acme/)).toBeTruthy(), {
+    await waitFor(() => expect(screen.getByText(/Sofia Reyes · acme/)).toBeTruthy(), {
       timeout: 2000,
     });
     expect(messageRefs).toHaveBeenCalled();
@@ -231,13 +231,13 @@ describe("a D.I.'s message reference (ANW-3)", () => {
     const row = messageRef({ authorKind: "api_key", authorLabel: "D.I. Sofia", diId: "di-1" });
     const personOf = (id: string) =>
       id === "u2" ? { name: "Sofia Ortiz", id: "u2", avatarUrl: "https://x/sofia.png" } : null;
-    const facts = messageFacts(row, { personOf, now: () => NOW }, "card", "#acme");
+    const facts = messageFacts(row, { personOf, now: () => NOW }, "card", "acme");
     expect(facts.title).toBe("D.I. Sofia · Can you send the logo SVGs before Friday?");
     expect(facts.lead).toEqual({
       kind: "person",
       person: { name: "D.I. Sofia", id: "u2", avatarUrl: null, di: true },
     });
-    expect(facts.card?.overline?.text).toBe("D.I. Sofia · #acme");
+    expect(facts.card?.overline?.text).toBe("D.I. Sofia · acme");
   });
 });
 
@@ -247,10 +247,10 @@ describe("the words", () => {
     expect(firstWords("x".repeat(60))).toHaveLength(48);
   });
 
-  it("a channel is #name; a direct message is its other people", () => {
+  it("a channel is its name as typed, no '#' (call 33); a direct message is its other people", () => {
     const personOf = (id: string) => ({ name: id.toUpperCase(), id, avatarUrl: null });
     expect(conversationName({ kind: "channel", name: "acme", dmKey: null }, personOf, "u1")).toBe(
-      "#acme",
+      "acme",
     );
     expect(conversationName({ kind: "dm", name: null, dmKey: "u1,u2" }, personOf, "u1")).toBe("U2");
   });

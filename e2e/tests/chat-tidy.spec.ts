@@ -14,8 +14,8 @@ import { rest, rpc, runTag, signInPage } from "./support/local-stack";
  * this"); both conversations get a quiet line naming who moved them; Undo
  * within 8 s puts them back.
  *
- * "Make a note" (AC8.9) waits on Notes' op (Notes' call N19), which isn't on
- * this branch: the action is hidden and its test is a documented skip.
+ * "Make a note" (AC8.9, call 22): Note on the mode row makes one note in
+ * the Notes Inbox quoting the picked messages, linked from the first.
  */
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -134,10 +134,76 @@ test.describe("Move to…", () => {
 });
 
 test.describe("Make a note", () => {
-  test("three messages become one note in the Notes Inbox, quoted with authors and times", async () => {
-    test.skip(
-      true,
-      "Notes' op for Make a note (Notes' call N19) isn't on this branch; the action stays hidden until it exists (CV-16 record).",
+  test("three messages become one note in the Notes Inbox, quoted with authors and times", async ({
+    page,
+  }) => {
+    const first = await sendAs(room.owner, privateId, `Venue shortlist ${tag}`);
+    await sendAs(room.owner, privateId, `Budget is 4k ${tag}`);
+    await sendAs(room.owner, privateId, `Decide by Friday ${tag}`);
+
+    await signInPage(page, room.owner, room.ws);
+    await page.goto(`/chat?c=${privateId}`);
+    await expect(row(page, `Decide by Friday ${tag}`)).toBeVisible({ timeout: 20_000 });
+
+    // ⌘-click the three; the mode row offers Note.
+    const mod = process.platform === "darwin" ? "Meta" : "Control";
+    for (const words of [
+      `Venue shortlist ${tag}`,
+      `Budget is 4k ${tag}`,
+      `Decide by Friday ${tag}`,
+    ]) {
+      await row(page, words).click({ modifiers: [mod] });
+    }
+    await expect(modeRow(page)).toContainText("3 selected, Esc clears");
+    await modeRow(page).getByRole("button", { name: /Note/ }).click();
+
+    // Captured quietly: a toast with Open, and the first message reads "Became a note".
+    await expect(page.getByText("Note made")).toBeVisible({ timeout: 15_000 });
+    await expect(
+      row(page, `Venue shortlist ${tag}`).locator('[data-slot="made-from"]'),
+    ).toContainText("Became a note");
+
+    // One note, the owner's, in the Inbox, private (the channel is private).
+    const notes = await rest<
+      Array<{ id: string; title: string; in_inbox: boolean; workspace_shared: boolean }>
+    >(
+      "service",
+      `notes?workspace_id=eq.${room.ws}&created_by=eq.${room.owner.user.id}&select=id,title,in_inbox,workspace_shared`,
     );
+    expect(notes).toHaveLength(1);
+    const note = notes[0]!;
+    expect(note.title.startsWith(`tidy-${tag.toLowerCase()}, `)).toBe(true);
+    expect(note.in_inbox).toBe(true);
+    expect(note.workspace_shared).toBe(false);
+    const bodies = await rest<Array<{ body_md: string }>>(
+      "service",
+      `note_bodies?note_id=eq.${note.id}&select=body_md`,
+    );
+    const md = bodies[0]?.body_md ?? "";
+    expect(md.startsWith(`From [conversation](moduo://chat_channel/${privateId})`)).toBe(true);
+    expect(md).toContain(`**${OWNER.name}**`);
+    const order = [`Venue shortlist ${tag}`, `Budget is 4k ${tag}`, `Decide by Friday ${tag}`].map(
+      (w) => md.indexOf(w),
+    );
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // The backlink: note → first message.
+    const links = await rest<Array<{ target_id: string }>>(
+      "service",
+      `entity_links?source_type=eq.note&source_id=eq.${note.id}&target_type=eq.chat_message&relation_kind=eq.spawned-from&deleted_at=is.null&select=target_id`,
+    );
+    expect(links.map((l) => l.target_id)).toEqual([first]);
+    // The member can't read it.
+    expect(await rest<unknown[]>(room.member, `notes?id=eq.${note.id}&select=id`)).toHaveLength(0);
+
+    // Open lands on the note, its quoted words drawn from the stored doc.
+    await page.getByRole("button", { name: "Open" }).click();
+    await expect(page).toHaveURL(/\/notes/, { timeout: 15_000 });
+    const editor = page
+      .locator('[contenteditable="true"]')
+      .filter({ hasText: `Budget is 4k ${tag}` });
+    await expect(editor).toBeVisible({ timeout: 20_000 });
+    await expect(editor).toContainText(OWNER.name);
+    await expect(editor).toContainText(`Decide by Friday ${tag}`);
   });
 });

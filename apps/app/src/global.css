@@ -370,6 +370,21 @@ body {
   }
 }
 
+/* 6 · A message that just landed in a feed (chat final, call 5): it fades up
+   from --motion-rise below over --motion-arrive. Both are zero under reduced
+   motion, so then nothing moves or fades. */
+@keyframes motion-rise-in {
+  from {
+    transform: translateY(var(--motion-rise));
+  }
+}
+
+.motion-arrive {
+  animation:
+    motion-fade-in var(--motion-arrive) var(--ease-out),
+    motion-rise-in var(--motion-arrive) var(--ease-out);
+}
+
 /* 5 · A change a key made (Mail's list after an action, the reader swap, a panel or
    sheet opening, specs/mail-improve.md §7): opacity only, on --motion-fast, once on
    first appearance. --motion-fast is zero under reduced motion, so nothing fades. */
@@ -936,9 +951,24 @@ body {
   contain: layout style;
 }
 
+/* The row drawing the hover toolbar sits over its neighbours, so a toolbar
+   that reaches past its row (U9, a short row at the top) is never covered
+   by the next one. Under the stuck day pill (z-index 1), which it never meets. */
+.chat-stream-item:has([role="toolbar"]) {
+  z-index: 1;
+}
+
+/* The day separator that's stuck at the top draws as a backed pill
+   (DaySeparator's `stuck`), pinned just under the top fade. Its band lets the
+   pointer through to the row beneath (the hover toolbar). */
 .chat-stream-item[data-sticky] {
   position: sticky;
   z-index: 1;
+}
+
+.chat-stream-item[data-sticky][data-stuck] {
+  top: var(--stream-day-stuck-top);
+  pointer-events: none;
 }
 
 /* ═══ Dashboard grid glide (DB-3) ═══

@@ -118,7 +118,17 @@ export function buildTimeline(
 export type StreamItem =
   | { type: "day"; key: string; at: string }
   | { type: "new"; key: "new" }
-  | { type: "message"; key: string; message: ChatMessage; first: boolean }
+  | {
+      type: "message";
+      key: string;
+      message: ChatMessage;
+      first: boolean;
+      /**
+       * A reply in a run of replies to the same message (call 6): only the
+       * run's first draws the quote; this one draws a small "↳ Name" link.
+       */
+      inRun?: boolean;
+    }
   | { type: "deleted"; key: string; message: ChatMessage; first: boolean }
   | { type: "event"; key: string; message: ChatMessage };
 
@@ -134,6 +144,32 @@ function sameAuthor(a: ChatMessage, b: ChatMessage): boolean {
   return (
     a.authorId === b.authorId && a.authorKind === b.authorKind && a.authorLabel === b.authorLabel
   );
+}
+
+/**
+ * Call 1: a person's rows group while each comes within 5 minutes of the
+ * last; an event line, a reply, or a message with replies starts a new group
+ * (a new day and the "New" pill do too, in the caller). The row after a root
+ * may still group with it: wrapping a chain up hides its replies, and the
+ * rows below must keep their shape (the stream mustn't jump).
+ */
+function startsGroup(prev: ChatMessage | null, m: ChatMessage): boolean {
+  if (!prev) return true;
+  return (
+    prev.kind === "event" ||
+    !!prev.deletedAt ||
+    !!m.deletedAt ||
+    !!m.replyToId ||
+    m.replyCount > 0 ||
+    !sameAuthor(prev, m) ||
+    Date.parse(m.createdAt) - Date.parse(prev.createdAt) >= GROUP_WINDOW_MS
+  );
+}
+
+function streamRow(m: ChatMessage, first: boolean, inRun: boolean): StreamItem {
+  if (m.deletedAt) return { type: "deleted", key: m.id, message: m, first: true };
+  if (inRun) return { type: "message", key: m.id, message: m, first, inRun };
+  return { type: "message", key: m.id, message: m, first };
 }
 
 /**
@@ -159,6 +195,8 @@ export function buildStream(
   const seen = new Set<string>();
   let prev: ChatMessage | null = null;
   let newPlaced = !opts.newAfter;
+  // The message the last drawn reply answered: a reply to the same one continues its run.
+  let runTo: string | null = null;
   const start = opts.hasOlder && rows.length > 0 ? 1 : 0;
   if (start === 1) prev = rows[0] ?? null;
   if (prev) seen.add(prev.id);
@@ -193,24 +231,14 @@ export function buildStream(
     if (m.kind === "event") {
       out.push({ type: "event", key: m.id, message: m });
       prev = m;
+      runTo = null;
       continue;
     }
 
-    const first =
-      !prev ||
-      newDay ||
-      afterPill ||
-      prev.kind === "event" ||
-      !!prev.deletedAt ||
-      !!m.deletedAt ||
-      !sameAuthor(prev, m) ||
-      Date.parse(m.createdAt) - Date.parse(prev.createdAt) >= GROUP_WINDOW_MS;
-
-    out.push(
-      m.deletedAt
-        ? { type: "deleted", key: m.id, message: m, first: true }
-        : { type: "message", key: m.id, message: m, first },
-    );
+    const first = newDay || afterPill || startsGroup(prev, m);
+    const inRun = !!m.replyToId && !m.deletedAt && !newDay && m.replyToId === runTo;
+    runTo = m.deletedAt ? null : m.replyToId;
+    out.push(streamRow(m, first, inRun));
     prev = m;
   }
   return out;

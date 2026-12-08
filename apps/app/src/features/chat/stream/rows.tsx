@@ -6,81 +6,93 @@
 // before a new person (`--feed-person-gap` + the line's 3 px), 6 px between
 // one person's lines; one left edge for text, reactions and the reply line.
 
+import { canonicalReactionKey } from "@contracts/vocabularies";
 import {
   AlertCircle,
   ArrowRightLeft,
   Check,
   ChevronRight,
   Clock,
-  CornerDownRight,
   Flag,
   MessageSquare,
+  SmilePlus,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { chipClasses } from "@/components/ui/chip";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Reactions } from "@/components/ui/reactions";
 import { LazyApprovalMessage, LazyQuestionCard } from "@/features/anw/lazy";
 import { RunWatchLine } from "@/features/anw/runner/watch-line";
 import { Reference } from "@/features/spine/references/ui/reference";
-import { formatPastDay, formatStamp, formatTime } from "@/lib/time-format";
+import { formatPastDay, formatShortTime, formatStamp, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 import { groupMessageReactions, reactedBy, reactionName } from "../../spine/reactions";
 import { excerptOf } from "../chains";
+import { LazyChatEmojiPicker } from "../composer/emoji-picker-lazy";
 import { customGlyph, useCustomEmoji } from "../emoji/context";
 import type { ChatMessage, ChatPerson } from "../model";
+import { MessageLinkPreview } from "../previews/message-link-preview";
+import { authorName, firstName, viaDi, viaKey } from "./author";
 import { MadeFromLine } from "./made-from";
 import { type BodyContext, MessageBody } from "./message-body";
+import { ReplyQuote, ReplyRunLink } from "./quote-line";
 
-/**
- * A post through a key (CV-21) is its creator's: "Alex · via CI key". Not one
- * through a key bound to a D.I. (`viaDi`): that one is the D.I.'s.
- */
-export function viaKey(m: Pick<ChatMessage, "authorKind" | "authorId" | "diId">): boolean {
-  return m.authorKind === "api_key" && !!m.authorId && !m.diId;
-}
-
-/**
- * A post through a key bound to a D.I. (ANW-3): it reads as the D.I.
- * ("D.I. Mike", its `authorLabel`) with the round "D.I." avatar, never as the
- * person.
- */
-export function viaDi(m: Pick<ChatMessage, "diId">): boolean {
-  return !!m.diId;
-}
-
-export function authorName(m: ChatMessage, person: ChatPerson | undefined): string {
-  if (viaDi(m)) return m.authorLabel ?? "A D.I.";
-  if (viaKey(m)) return `${person?.name ?? "Former member"} · via ${m.authorLabel ?? "an app"}`;
-  // v1's app posts have no person: the app's name alone.
-  if (m.authorKind === "api_key") return m.authorLabel ?? "An app";
-  return person?.name ?? "Former member";
-}
+export { authorName, firstName, viaDi, viaKey } from "./author";
 
 /** A centred day separator on a hairline: Today · Yesterday · Mon · Oct 9 · Oct 9, 2025. */
-export function DaySeparator({ at }: { at: string }) {
+export function DaySeparator({ at, stuck = false }: { at: string; stuck?: boolean }) {
+  // Stuck at the top of the stream it is a backed pill alone (no hairlines, no
+  // band): the same box, so the row's measured height never changes.
+  // Drawn for the eye only: a feed holds only its articles (axe, CF-12), and
+  // each message's own name says its day.
   return (
-    <div className="pt-3.5">
+    <div
+      aria-hidden
+      className="pt-3.5"
+      data-slot="day-separator"
+      data-stuck={stuck ? "" : undefined}
+    >
       <div
         // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a separator that names its day can't be an <hr>
         role="separator"
         aria-label={formatPastDay(at)}
-        className="flex h-(--row-h-sm) items-center gap-2.5 bg-card px-3 text-xs font-medium text-muted-foreground before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline"
+        className={cn(
+          "flex h-(--row-h-sm) items-center gap-2.5 px-3 text-xs font-medium text-muted-foreground",
+          stuck
+            ? "justify-center"
+            : "bg-card before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline",
+        )}
       >
-        <span aria-hidden>{formatPastDay(at)}</span>
+        <span
+          aria-hidden
+          className={
+            stuck
+              ? "inline-flex h-5 items-center rounded-full border border-hairline bg-card px-2.5 shadow-sm"
+              : undefined
+          }
+        >
+          {formatPastDay(at)}
+        </span>
       </div>
     </div>
   );
 }
 
-/** "New" since you last looked: a small pill centred on a hairline at the read mark (CH29d). */
+/**
+ * "New" since you last looked: a small pill centred on a hairline at the read
+ * mark (CH29d). For the eye only (a feed holds only its articles): the first
+ * new message's own name starts with "New".
+ */
 export function NewPill() {
   return (
     <div
+      aria-hidden
       // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- the pill is drawn inside the separator
       role="separator"
       aria-label="New messages"
@@ -143,6 +155,27 @@ export function EventLine({ message, actor }: { message: ChatMessage; actor?: st
   const Icon = line?.icon ?? Clock;
   const text = eventLineText(message, actor ?? "Someone");
   const where = line ? eventConversationId(message.event, line.refKey) : null;
+  // An article of the feed (which holds only articles, CF-12), holding the note;
+  // read by its words and the conversation it names.
+  return (
+    // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a feed's items are articles
+    <div role="article">
+      <EventNote message={message} text={text} where={where} Icon={Icon} />
+    </div>
+  );
+}
+
+function EventNote({
+  message,
+  text,
+  where,
+  Icon,
+}: {
+  message: ChatMessage;
+  text: string | null;
+  where: string | null;
+  Icon: typeof ArrowRightLeft;
+}) {
   return (
     <div
       role="note"
@@ -153,8 +186,8 @@ export function EventLine({ message, actor }: { message: ChatMessage; actor?: st
         <span>{text ?? "Something changed in this conversation"}</span>
         {where ? <Reference type="chat_channel" id={where} display="chip" /> : null}
       </span>
-      <time className="text-subtle-foreground tabular-nums" dateTime={message.createdAt}>
-        · {formatTime(message.createdAt)}
+      <time className="ms-1 text-subtle-foreground tabular-nums" dateTime={message.createdAt}>
+        {formatTime(message.createdAt)}
       </time>
     </div>
   );
@@ -182,7 +215,8 @@ function SendState({
     return (
       <div className="mt-1 flex items-center gap-2 text-sm text-foreground">
         <AlertCircle aria-hidden className="size-icon-sm text-muted-foreground" />
-        <span>Not sent · {message.sendError}</span>
+        <span className="shrink-0">Not sent</span>
+        <span className="min-w-0 truncate text-muted-foreground">{message.sendError}</span>
         <Button size="sm" variant="ghost" onClick={onDiscard}>
           Delete
         </Button>
@@ -206,17 +240,62 @@ function SendState({
   return null;
 }
 
+/** An "Add reaction" picker's open state, when its owner (the stream) holds it. */
+type PickerState = { open: boolean; onOpenChange: (open: boolean) => void };
+
+/**
+ * "Add reaction": the full emoji picker (the composer's), from a reactions
+ * row's end. The stream holds its open state (`state`), so the row stays
+ * drawn and selected while it's open; elsewhere (the chain panel) it's local.
+ */
+function AddReaction({ onPick, state }: { onPick: (emoji: string) => void; state?: PickerState }) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = state ? state.open : localOpen;
+  const setOpen = state ? state.onOpenChange : setLocalOpen;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        {/* A chip's size, so the reactions row keeps its height. */}
+        <button
+          type="button"
+          aria-label="Add reaction"
+          title="Add reaction"
+          data-slot="add-reaction"
+          className={cn(
+            chipClasses({ size: "xs", shape: "full", interactive: true }),
+            "hit-min text-muted-foreground opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+          )}
+        >
+          <SmilePlus aria-hidden className="size-icon-xs" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-auto p-0">
+        <LazyChatEmojiPicker
+          onPick={(emoji) => {
+            setOpen(false);
+            onPick(emoji);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** The kit's reaction chips (CV-7c): yours on the active fill, who on hover. */
 function MessageReactions({
   message,
   selfId,
   personOf,
   onReact,
+  picker,
 }: {
   message: ChatMessage;
   selfId: string | null;
   personOf: (id: string) => ChatPerson | undefined;
-  onReact?: (key: string, on: boolean) => void;
+  /** Absent: nobody may react here (the chips only say who did). */
+  onReact?: (m: ChatMessage, key: string, on: boolean) => void;
+  /** The "Add reaction" picker's state, held by the stream (absent: local). */
+  picker?: PickerState;
 }) {
   const groups = groupMessageReactions(
     message.reactions,
@@ -228,7 +307,23 @@ function MessageReactions({
   return (
     <Reactions
       className="mt-1.5"
-      onToggle={onReact}
+      onToggle={onReact ? (key, on) => onReact(message, key, on) : undefined}
+      // Nobody may react here (no `onReact`): the chips only say who did.
+      disabled={!onReact}
+      // CH29b's "any emoji", at the end of a row that has reactions: shown on
+      // the row's hover (or while its picker is open).
+      trailing={
+        onReact ? (
+          <AddReaction
+            onPick={(picked) => {
+              const key = canonicalReactionKey(picked);
+              const mine = !!selfId && (message.reactions[key] ?? []).includes(selfId);
+              onReact(message, key, !mine);
+            }}
+            state={picker}
+          />
+        ) : undefined
+      }
       glyph={customGlyph(emoji)}
       items={groups.map((g) => ({
         key: g.key,
@@ -239,18 +334,6 @@ function MessageReactions({
       }))}
     />
   );
-}
-
-/** A person's first name ("You" for yourself), for the chain lines. */
-export function firstName(
-  id: string | null,
-  selfId: string | null,
-  personOf: (id: string) => ChatPerson | undefined,
-): string {
-  if (!id) return "Someone";
-  if (id === selfId) return "You";
-  const name = personOf(id)?.name ?? "Former member";
-  return name.split(/\s+/)[0] || name;
 }
 
 const repliesText = (n: number) => (n === 1 ? "1 reply" : `${n} replies`);
@@ -294,7 +377,7 @@ export function ChainLine({
             {name(settled.authorId)} “{excerptOf(settled, 80)}”
           </span>
         ) : null}
-        <span className="shrink-0">· {repliesText(message.replyCount)} ›</span>
+        <span className="ms-1 shrink-0">{repliesText(message.replyCount)} ›</span>
       </button>
     );
   }
@@ -334,34 +417,11 @@ export function ChainLine({
         </span>
       ) : null}
       {message.reopenedAt && message.reopenedBy ? (
-        <span data-slot="chain-reopened" className="shrink-0 text-muted-foreground">
-          · Reopened by {message.reopenedBy === ctx.selfId ? "you" : name(message.reopenedBy)}
+        <span data-slot="chain-reopened" className="ms-1 shrink-0 text-muted-foreground">
+          Reopened by {message.reopenedBy === ctx.selfId ? "you" : name(message.reopenedBy)}
         </span>
       ) : null}
       <ChevronRight aria-hidden className="size-icon-xs shrink-0 text-subtle-foreground" />
-    </button>
-  );
-}
-
-function QuoteLine({
-  quoted,
-  name,
-  onClick,
-}: {
-  quoted: ChatMessage;
-  name: string;
-  onClick?: () => void;
-}) {
-  const text = excerptOf(quoted);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="-ml-0.5 flex h-5 max-w-full items-center gap-1.5 overflow-hidden rounded-sm px-1 text-sm text-muted-foreground hover:bg-state-hover"
-    >
-      <CornerDownRight aria-hidden className="size-icon-xs shrink-0 text-subtle-foreground" />
-      <span className="shrink-0 font-medium text-foreground">{name}</span>
-      <span className="min-w-0 truncate">{text}</span>
     </button>
   );
 }
@@ -380,7 +440,17 @@ export type RowHandlers = {
   renderFiles?: (m: ChatMessage) => ReactNode;
   /** CV-14: "Unmark" beside a decision's label (the chain panel, which has no ⋯ menu). */
   onUnmarkDecision?: (m: ChatMessage) => void;
+  /** The stream holds each row's "Add reaction" picker (absent: the picker keeps its own). */
+  reactionPickerOpen?: (m: ChatMessage) => boolean;
+  onReactionPickerOpenChange?: (m: ChatMessage, open: boolean) => void;
 };
+
+/** A row's "Add reaction" picker state from its handlers, when the stream holds it. */
+function pickerStateOf(m: ChatMessage, handlers: RowHandlers): PickerState | undefined {
+  const { reactionPickerOpen: isOpen, onReactionPickerOpenChange: change } = handlers;
+  if (!isOpen || !change) return undefined;
+  return { open: isOpen(m), onOpenChange: (open) => change(m, open) };
+}
 
 /** An author's name: opens their card on click, previews it on hover (CV-8b). */
 function AuthorName({
@@ -420,6 +490,57 @@ function AuthorName({
   );
 }
 
+/** The line over a person's first message: their name, how it was posted, the time. */
+function AuthorLine({
+  message,
+  person,
+  name,
+  handlers,
+  after,
+}: {
+  message: ChatMessage;
+  person: ChatPerson | undefined;
+  name: string;
+  handlers: RowHandlers;
+  /** After the time: a run's "↳ Name" (call 6). */
+  after?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-baseline gap-2 leading-normal">
+      <AuthorName
+        name={viaKey(message) ? (person?.name ?? "Former member") : name}
+        userId={message.authorId}
+        handlers={handlers}
+      />
+      {/* A named delegate (§14): the person, then the key, no badge. */}
+      {viaKey(message) ? (
+        <span data-slot="via-key" className="text-xs text-muted-foreground">
+          via {message.authorLabel ?? "an app"}
+        </span>
+      ) : message.authorKind === "api_key" && !viaDi(message) ? (
+        <span className="text-xs text-muted-foreground">app</span>
+      ) : null}
+      <ActTag message={message} />
+      {/* Someone who left keeps their name, with a quiet label (AC6.5). */}
+      {(message.authorKind !== "api_key" || viaKey(message)) &&
+      !viaDi(message) &&
+      person?.former ? (
+        <span data-slot="former-member" className="text-xs text-muted-foreground">
+          former member
+        </span>
+      ) : null}
+      <time
+        dateTime={message.createdAt}
+        title={formatStamp(message.createdAt)}
+        className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground tabular-nums"
+      >
+        {formatTime(message.createdAt)}
+      </time>
+      {after}
+    </div>
+  );
+}
+
 export function MessageRow({
   message,
   first,
@@ -441,9 +562,17 @@ export function MessageRow({
   onClick,
   picked = false,
   hideChainLine = false,
+  fresh = false,
+  quoteStub = false,
+  inRun = false,
+  arriving = false,
 }: {
   message: ChatMessage;
   first: boolean;
+  /** It just landed on screen: it fades up (call 5, `motion-arrive`). */
+  arriving?: boolean;
+  /** A later reply in a run to the same message: "↳ Name" after the time, no quote (call 6). */
+  inRun?: boolean;
   person: ChatPerson | undefined;
   quoted?: ChatMessage;
   quotedName?: string;
@@ -470,6 +599,10 @@ export function MessageRow({
   picked?: boolean;
   /** The chain item draws its root without "N replies ›". */
   hideChainLine?: boolean;
+  /** The first message after the "New" pill: its name starts with "New". */
+  fresh?: boolean;
+  /** A reply whose message isn't here draws a stub of its quote (the stream; U17). */
+  quoteStub?: boolean;
 }) {
   const name = authorName(message, person);
   const pending = message.sendState === "sending" || message.sendState === "waiting";
@@ -482,11 +615,13 @@ export function MessageRow({
         id={domId}
         aria-posinset={position}
         aria-setsize={setSize}
-        aria-label={`${name}, ${formatTime(message.createdAt)}`}
+        aria-label={`${fresh ? "New, " : ""}${name}, ${formatPastDay(message.createdAt)} ${formatTime(message.createdAt)}`}
         data-message-id={message.id}
         data-selected={selected || picked ? "" : undefined}
         data-picked={picked ? "" : undefined}
         data-target={target ? "" : undefined}
+        data-editing={editor ? "" : undefined}
+        data-arriving={arriving ? "" : undefined}
         onPointerEnter={onPointerEnter}
         onContextMenu={onContextMenu}
         onClick={onClick}
@@ -494,6 +629,9 @@ export function MessageRow({
           "group/msg relative grid grid-cols-[var(--avatar-feed)_minmax(0,1fr)] gap-x-(--pad-x-sm) rounded-md px-(--pad-x-sm) py-0.75",
           "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover",
           "data-[selected]:bg-state-selected data-[target]:bg-state-active",
+          // Editing in place: its own steady tint, apart from the hover fill.
+          "data-[editing]:bg-feed-editing data-[editing]:hover:bg-feed-editing",
+          arriving && "motion-arrive",
         )}
       >
         {first ? (
@@ -506,58 +644,47 @@ export function MessageRow({
             className="mt-0.5"
           />
         ) : (
-          <span className="text-right text-md leading-normal" aria-hidden>
-            <time
-              dateTime={message.createdAt}
-              className="align-middle text-2xs whitespace-nowrap text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100"
-            >
-              {formatTime(message.createdAt)}
-            </time>
+          // The hover time: centred on the first line, its right edge on the
+          // gutter's (a wider time hangs left, into the row's padding, never
+          // into the words), short ("10:30"); the full stamp in its tooltip.
+          <span data-slot="gutter-time" className="flex min-w-0 justify-end" aria-hidden>
+            <span className="text-md leading-normal whitespace-nowrap">
+              <time
+                dateTime={message.createdAt}
+                title={formatStamp(message.createdAt)}
+                className="align-middle text-2xs text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100"
+              >
+                {formatShortTime(message.createdAt)}
+              </time>
+            </span>
           </span>
         )}
         <div className="min-w-0">
           {first ? (
-            <div className="flex min-w-0 items-baseline gap-2 leading-normal">
-              <AuthorName
-                name={viaKey(message) ? (person?.name ?? "Former member") : name}
-                userId={message.authorId}
-                handlers={handlers}
-              />
-              {/* A named delegate (§14): the person, then the key, no badge. */}
-              {viaKey(message) ? (
-                <span data-slot="via-key" className="text-xs text-muted-foreground">
-                  via {message.authorLabel ?? "an app"}
-                </span>
-              ) : message.authorKind === "api_key" && !viaDi(message) ? (
-                <span className="text-xs text-muted-foreground">app</span>
-              ) : null}
-              <ActTag message={message} />
-              {/* Someone who left keeps their name, with a quiet label (AC6.5). */}
-              {(message.authorKind !== "api_key" || viaKey(message)) &&
-              !viaDi(message) &&
-              person?.former ? (
-                <span data-slot="former-member" className="text-xs text-muted-foreground">
-                  former member
-                </span>
-              ) : null}
-              <time
-                dateTime={message.createdAt}
-                title={formatStamp(message.createdAt)}
-                className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground tabular-nums"
-              >
-                {formatTime(message.createdAt)}
-              </time>
-            </div>
-          ) : null}
-          {quoted && message.replyToId ? (
-            <QuoteLine
-              quoted={quoted}
-              name={quotedName ?? "Someone"}
-              onClick={() => handlers.onJumpTo?.(quoted)}
+            <AuthorLine
+              message={message}
+              person={person}
+              name={name}
+              handlers={handlers}
+              after={
+                inRun ? (
+                  <ReplyRunLink quoted={quoted} name={quotedName} onJumpTo={handlers.onJumpTo} />
+                ) : null
+              }
             />
           ) : null}
+          {inRun && first ? null : (
+            <ReplyQuote
+              message={message}
+              quoted={quoted}
+              name={quotedName}
+              stub={quoteStub}
+              onJumpTo={handlers.onJumpTo}
+            />
+          )}
           {first ? null : <ActTag message={message} className="mb-0.5" />}
           {editor ?? <MessageContent message={message} ctx={ctx} pending={pending} />}
+          {editor ? null : <MessageLinkPreview message={message} selfId={ctx.selfId} />}
           {(message.fileCount ?? 0) > 0 ? handlers.renderFiles?.(message) : null}
           <SendState
             message={message}
@@ -568,7 +695,8 @@ export function MessageRow({
             message={message}
             selfId={ctx.selfId}
             personOf={ctx.personOf}
-            onReact={(key, on) => handlers.onReact?.(message, key, on)}
+            onReact={handlers.onReact}
+            picker={pickerStateOf(message, handlers)}
           />
           {hideChainLine ? null : (
             <ChainLine
@@ -633,7 +761,17 @@ function MessageContent({
       />
     );
   }
-  return <MessageBody message={message} ctx={ctx} className={pending ? "opacity-60" : undefined} />;
+  // Your send fades from grey to full on confirm (call 5; instant under reduced motion).
+  return (
+    <MessageBody
+      message={message}
+      ctx={ctx}
+      className={cn(
+        "transition-opacity duration-(--motion-arrive) ease-(--ease-out)",
+        pending && "opacity-60",
+      )}
+    />
+  );
 }
 
 /** "Ask", "Handoff": a D.I.'s typed message (ANW-7, `di_act`). */
@@ -678,12 +816,11 @@ export function DecisionLabel({ onUnmark }: { onUnmark?: () => void }) {
       Decision
       {onUnmark ? (
         <>
-          <span aria-hidden>·</span>
           <button
             type="button"
             data-slot="message-decision-unmark"
             aria-label="Unmark decision"
-            className="rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="ms-1.5 rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={onUnmark}
           >
             Unmark

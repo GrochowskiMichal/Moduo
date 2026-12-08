@@ -77,6 +77,33 @@ describe("bottom bar (AC7)", () => {
     expect(screen.queryByRole("toolbar", { name: "Triage" })).toBeNull();
   });
 
+  it("a mode can keep its rarer actions under More even with room for six (Chat's Catch up, call 9)", async () => {
+    const { setBottomBarMode, clearBottomBarMode } = await import("./bottom-bar-mode");
+    act(() =>
+      setBottomBarMode({
+        id: "short",
+        label: "Catch up",
+        actions: ["Reply", "Done", "Later", "Open"].map((label) => ({
+          id: label,
+          label,
+          run: () => {},
+        })),
+        // The rarer ones always under More ▾ (`more`, the field Mail v4 added).
+        more: ["Task", "Go to conversation"].map((label) => ({ id: label, label, run: () => {} })),
+      }),
+    );
+    render(
+      <TooltipProvider>
+        <GlobalBottomBar />
+      </TooltipProvider>,
+    );
+    const row = screen.getByRole("toolbar", { name: "Catch up" });
+    expect(row.querySelector('[data-mode-action="Task"]')).toBeNull();
+    expect(row.querySelector('[data-mode-action="Open"]')).not.toBeNull();
+    screen.getByRole("button", { name: /More/ });
+    act(() => clearBottomBarMode("short"));
+  });
+
   it("a mode's actions are divided by hairlines, never a middle dot", async () => {
     const { setBottomBarMode, clearBottomBarMode } = await import("./bottom-bar-mode");
     act(() =>

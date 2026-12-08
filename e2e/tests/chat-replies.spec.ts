@@ -254,12 +254,11 @@ test.describe("stream quotes, chain panel, Reply chains", () => {
     await page.goto(`/chat?c=${room.general}`);
     await expect(row(page, `Geist, I think ${tag}`)).toBeVisible({ timeout: 20_000 });
 
-    // Details' section: both chains, open first.
+    // Details no longer lists chains (call 8): they're the Reply chains view's.
     const details = page.locator('[data-slot="chat-details"]');
-    const compact = details.locator('[data-slot="details-chains"] button');
-    await expect(compact).toHaveCount(2, { timeout: 15_000 });
-    await expect(compact.first()).toContainText(`Which font for the deck ${tag}`);
-    await expect(compact.nth(1)).toContainText(`Logo SVGs from Anna ${tag}`);
+    await expect(details.getByRole("region", { name: "People" })).toBeVisible({ timeout: 15_000 });
+    await expect(details.locator('[data-slot="details-chains"]')).toHaveCount(0);
+    await expect(details.getByRole("region", { name: "Reply chains" })).toHaveCount(0);
 
     // AC8.4: the Reply chains view (the panel's switcher shows it now).
     await panel(page).getByRole("button", { name: "Panel view: Details" }).click();

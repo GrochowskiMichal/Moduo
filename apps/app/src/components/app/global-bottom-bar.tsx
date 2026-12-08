@@ -106,7 +106,7 @@ function useModeRowFit(
   const focusMore = useRef(false);
   const [fit, setFit] = useState<number | null>(null);
   const cap = Math.min(BOTTOM_BAR_MODE_CAP, mode.actions.length);
-  const count = room === null || fit === null ? cap : fit;
+  const count = room === null || fit === null ? cap : Math.min(fit, cap);
   useLayoutEffect(() => {
     const row = rowRef.current;
     if (!row) return;
@@ -116,11 +116,11 @@ function useModeRowFit(
       more.focus();
     }
     if (room === null) return;
-    const next = modeRowFit(measureRow(row, mode, widths.current, moreWidth), room);
+    const next = modeRowFit(measureRow(row, mode, widths.current, moreWidth), room, cap);
     if (next === count) return;
     if (next < count && focusLeaves(row, mode, next)) focusMore.current = true;
     setFit(next);
-  }, [mode, room, count]);
+  }, [mode, room, count, cap]);
   return { rowRef, count };
 }
 

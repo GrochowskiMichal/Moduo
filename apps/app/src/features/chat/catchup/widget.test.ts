@@ -81,7 +81,7 @@ describe("Catch up widget (AC11.6, AC15.2)", () => {
     expect(view.rows.map((r) => [r.who, r.line])).toEqual([
       ["Sofia", "sent you a message"],
       ["Sofia", "added you to acme"],
-      ["Sofia", "mentioned you · acme"],
+      ["Sofia", "mentioned you, acme"],
     ]);
     expect(view.rows[0]!.whoId).toBe(SOFIA);
     // Quiet lines are listed, never counted.
@@ -113,7 +113,7 @@ describe("Catch up widget (AC11.6, AC15.2)", () => {
       selfId: ME,
       limit: 5,
     });
-    expect(view.rows[0]).toMatchObject({ who: null, whoId: null, line: "mentioned you · acme" });
+    expect(view.rows[0]).toMatchObject({ who: null, whoId: null, line: "mentioned you, acme" });
   });
 
   it("is empty when nothing waits", () => {

@@ -107,10 +107,17 @@ test("the mode row and keys", async ({ page }) => {
   await expect(item(page, `can you check the logo ${tag}`)).toBeVisible();
   await expect(item(page, `and Fraunces for titles ${tag}`)).toHaveCount(1);
   await expect(item(page, `Inter for body ${tag}`)).toHaveCount(0);
-  await expect(item(page, `Busy ${tag} · 3 new`)).toHaveCount(1);
+  await expect(item(page, `Busy ${tag}, 3 new`)).toHaveCount(1);
   await expect(item(page, `Quick one about the tagline ${tag}`)).toBeVisible();
   await expect(list(page).locator(`[data-catchup-group="${room.general}"]`)).toBeVisible();
   await expect(modeRow(page)).toContainText("5 left, Esc leaves");
+  // Call 9: Reply, Done, Later and Open inline; Task and Go to conversation under More.
+  for (const name of ["Reply", "Done", "Later", "Open"]) {
+    await expect(modeRow(page).getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
+  }
+  await expect(modeRow(page).getByRole("button", { name: /^Task/ })).toHaveCount(0);
+  await expect(modeRow(page).getByRole("button", { name: "Go to conversation" })).toHaveCount(0);
+  await expect(page.locator('[data-slot="catchup-notices-off"]')).toHaveCount(0);
 
   // Space clears (and Undo would bring it back).
   await item(page, `and the tagline ${tag}`).click();
@@ -138,13 +145,18 @@ test("the mode row and keys", async ({ page }) => {
   await expect(item(page, `can you check the logo ${tag}`)).toHaveCount(0);
   await expect.poll(async () => (await ownerItem(m1))?.later_until ?? null).not.toBeNull();
 
-  // "Done all in this conversation" (More ▾) with Undo.
-  await item(page, `Busy ${tag} · 3 new`).click();
+  // "Done all in this conversation" (More ▾) with Undo. Its toast comes once
+  // the server answers: let the earlier ones (Done's Undo, Later's) go first,
+  // or "Undo" finds the first Done's toast and brings the tagline back instead.
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
+  await item(page, `Busy ${tag}, 3 new`).click();
   await modeRow(page).getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menuitem", { name: /^Task/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Go to conversation" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Done all in this conversation" }).click();
-  await expect(item(page, `Busy ${tag} · 3 new`)).toHaveCount(0);
+  await expect(item(page, `Busy ${tag}, 3 new`)).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(item(page, `Busy ${tag} · 3 new`)).toHaveCount(1, { timeout: 15_000 });
+  await expect(item(page, `Busy ${tag}, 3 new`)).toHaveCount(1, { timeout: 15_000 });
 
   // The toaster hands focus back when its last toast leaves: let them go first.
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
@@ -167,10 +179,15 @@ test("the mode row and keys", async ({ page }) => {
   // The direct message, then the line: all done → the zero state.
   await item(page, `Quick one about the tagline ${tag}`).click();
   await page.keyboard.press(" ");
-  await item(page, `Busy ${tag} · 3 new`).click();
+  await item(page, `Busy ${tag}, 3 new`).click();
   await page.keyboard.press(" ");
   await expect(page.getByText("You're caught up.")).toBeVisible();
   await expect.poll(async () => (await ownerItem(d1))?.done_at ?? null).not.toBeNull();
+  // …and the left panel agrees: Done closed the direct message and the Busy
+  // line without reading them, so they stay bold but no row says "N for you".
+  await expect(
+    page.getByRole("navigation", { name: "Conversations" }).getByText(/^, \d+ for you$/),
+  ).toHaveCount(0, { timeout: 15_000 });
 
   // Esc leaves Catch up for the conversation.
   await page.keyboard.press("Escape");
