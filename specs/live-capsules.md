@@ -26,7 +26,7 @@ The things that are live (the next meeting, Focus, agents, Soundspace, sync trou
   - **Agents:** grouped Needs you, Failed, Ready, Working; one row per session (task, agent, its note); a row opens the task in the right panel; the arrow opens the agent's own link when it posted one.
   - **Soundspace:** the mix; Pause, Next mix.
 - **A mode holds the centre** (Inbox triage, multi-select; DI3.5): the capsules tuck to the right of the mode row in compact form (icon plus number or clock, no words) and still open their cards.
-- **Narrow windows:** at 1024 px all five fit (measured 704 px of 880). Narrower than that, words shorten first (titles truncate), then capsules fold into compact form from the right.
+- **Narrow windows:** at 1024 px all five fit (measured 704 px of 880). Narrower than that, words shorten first (titles truncate), then capsules fold into compact form from the right. Beside a mode, the capsules keep their width and the mode row yields: when the centre is too short for its six actions, the last ones join More ▾, at least one stays, and they come back as the window widens (call 3 b, 2026-12-08; at 1024 px the Tasks bulk row keeps four).
 - **Home** keeps its page dots (left) and Edit (right) in the bottom bar's corners; the capsules sit between them; an open card covers the grid only while it's open.
 
 **The top bar's right group** (DI3.1 to DI3.3; round 3): in order **New (+), Search, Report a bug, the bell, you**.
@@ -49,7 +49,7 @@ The things that are live (the next meeting, Focus, agents, Soundspace, sync trou
 - **Agents with no access to Tasks, or none reporting:** no Agents capsule.
 - **Offline with nothing waiting:** "Offline"; Try now still there.
 - **Calendar unreadable (no access, offline):** no Meeting capsule, nothing else breaks.
-- **A mode and five capsules at 1024 px:** compact capsules fit beside the mode row; the mode row never shrinks.
+- **A mode and five capsules at 1024 px:** compact capsules fit beside the mode row; the row never squeezes its buttons, it moves its last actions under More ▾ (`modeRowFit`).
 - **Reduce motion:** capsules and cards appear without movement (R6).
 
 ## Acceptance criteria
@@ -75,6 +75,8 @@ The things that are live (the next meeting, Focus, agents, Soundspace, sync trou
 | `apps/app/src/features/live/live-meeting.test.ts` · "words before and during" | AC2, AC3 | "in 8 min" from 10 minutes before, "12 min left" during, gone at the end. |
 | `apps/app/src/components/app/live-capsules.test.tsx` · "a capsule opens its card" | AC4 | Clicking each capsule opens its card upward with its rows; Escape closes it. |
 | `apps/app/src/components/app/live-capsules.test.tsx` · "compact beside a mode" | AC5 | With a mode active, capsules render compact next to the mode row and still open. |
+| `apps/app/src/components/app/mode-row-fit.test.ts` · "modeRowFit" | AC5 | The most actions that fit, at most six and at least one; More's width is reserved once anything overflows; an unmeasured width counts as fitting. |
+| `apps/app/src/components/app/global-bottom-bar.test.tsx` · "a mode too long for the centre" | AC5 | A short centre moves the last actions under More, in order, and a wider one brings them back; the side slots and Live count against the room; a focused action that leaves hands focus to More; an unmeasured bar keeps six. |
 | `apps/app/src/components/app/app-chrome.test.tsx` · "right group order" | AC6 | The top bar's right group renders New, Search, Report a bug, bell, you, and no live chips. |
 | `apps/app/src/components/app/status-menu.test.tsx` · "Help is a submenu above Settings" | AC6 | Your menu has Help above Settings with today's Help items. |
 | `apps/app/src/components/app/global-bottom-bar.test.tsx` · "no search, new or capture buttons" | AC7 | The bar has no Search, New or Quick capture buttons; their keys still fire. |

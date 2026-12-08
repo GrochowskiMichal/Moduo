@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -12,6 +13,7 @@ import type {
   SoundspaceInput,
 } from "../../features/live/live-words";
 import type { AgentSession } from "../../features/spine/agent-session";
+import { IconButton } from "../ui/icon-button";
 import { Toaster } from "../ui/sonner";
 import { type BottomBarMode, useBottomBarModeOwner } from "./bottom-bar-mode";
 import { GlobalBottomBar } from "./global-bottom-bar";
@@ -245,13 +247,30 @@ export const SoundspaceCard: Story = {
 
 // A selection mode with more than six actions (so More ▾ shows), Live compact
 // beside it, and two toasts over the bar: what a toast covers when More opens.
+/** The Tasks bulk row (tasks-v3 block 16): six with keys, six more under More. */
 const SELECTION: BottomBarMode = {
   id: "story-selection",
   label: "Selection",
-  actions: ["Done", "Today", "Later", "Move", "Tag", "Assign", "Duplicate", "Delete"].map(
-    (label, i) => ({ id: label.toLowerCase(), label, keyHint: String(i + 1), run: noop }),
-  ),
-  note: "3 selected",
+  actions: [
+    ["Complete", "Space"],
+    ["Focus", "Q"],
+    ["Assign", "@"],
+    ["Tag", "#"],
+    ["Date", "D"],
+    ["Delete", "⌫"],
+    ["Move", "B"],
+    ["Status", "⇧S"],
+    ["Section", undefined],
+    ["Priority", "P"],
+    ["Waiting", undefined],
+    ["Team", undefined],
+  ].map(([label, keyHint]) => ({
+    id: String(label).toLowerCase(),
+    label: String(label),
+    keyHint,
+    run: noop,
+  })),
+  note: "4 selected, Esc clears",
 };
 
 function ShellBottom() {
@@ -267,7 +286,11 @@ function ShellBottom() {
   return (
     <div className="flex h-screen flex-col bg-background">
       <div className="flex-1" />
-      <div className="flex h-(--bar-h) items-center justify-center px-4">
+      {/* The shell's bar (app-chrome.tsx): two side slots around the centre. */}
+      <div className="relative flex h-(--bar-h) flex-row items-center bg-background px-4">
+        <div className="flex flex-1 flex-row items-center justify-start gap-2">
+          <IconButton icon={ChevronsLeft} label="Collapse left panel" size="md" />
+        </div>
         <GlobalBottomBar
           live={(compact) => (
             <LiveCapsuleRow
@@ -278,6 +301,9 @@ function ShellBottom() {
             />
           )}
         />
+        <div className="flex flex-1 flex-row items-center justify-end">
+          <IconButton icon={ChevronsRight} label="Collapse right panel" size="md" />
+        </div>
       </div>
       <Toaster />
     </div>
