@@ -67,6 +67,8 @@ $$;
 CREATE FUNCTION test.notices(p_who text, p_msg text) RETURNS int LANGUAGE sql VOLATILE AS $$
   SELECT count(*)::int FROM public.notice_deliveries d
    WHERE d.user_id = test.id(p_who) AND d.kind = 'chat_reminder' AND d.message_id = test.mid(p_msg)
+     -- not one a delete holds for its Undo (20261208120000): nobody gets it
+     AND d.push_after IS DISTINCT FROM 'infinity'::timestamptz
 $$;
 CREATE FUNCTION test.catchup(p_who text, p_conv text) RETURNS text LANGUAGE sql VOLATILE AS $$
   SELECT test.value_as(p_who, format(
