@@ -138,7 +138,10 @@ test("the mode row and keys", async ({ page }) => {
   await expect(item(page, `can you check the logo ${tag}`)).toHaveCount(0);
   await expect.poll(async () => (await ownerItem(m1))?.later_until ?? null).not.toBeNull();
 
-  // "Done all in this conversation" (More ▾) with Undo.
+  // "Done all in this conversation" (More ▾) with Undo. Its toast comes once
+  // the server answers: let the earlier ones (Done's Undo, Later's) go first,
+  // or "Undo" finds the first Done's toast and brings the tagline back instead.
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
   await item(page, `Busy ${tag}, 3 new`).click();
   await modeRow(page).getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Done all in this conversation" }).click();
@@ -171,6 +174,11 @@ test("the mode row and keys", async ({ page }) => {
   await page.keyboard.press(" ");
   await expect(page.getByText("You're caught up.")).toBeVisible();
   await expect.poll(async () => (await ownerItem(d1))?.done_at ?? null).not.toBeNull();
+  // …and the left panel agrees: Done closed the direct message and the Busy
+  // line without reading them, so they stay bold but no row says "N for you".
+  await expect(
+    page.getByRole("navigation", { name: "Conversations" }).getByText(/^, \d+ for you$/),
+  ).toHaveCount(0, { timeout: 15_000 });
 
   // Esc leaves Catch up for the conversation.
   await page.keyboard.press("Escape");

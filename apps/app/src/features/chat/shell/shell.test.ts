@@ -108,6 +108,24 @@ describe("the left panel (spec §2)", () => {
     expect(model.catchup).toBe(5);
   });
 
+  it("drops a conversation's number once Catch up holds nothing of it (Done or Later), still bold", () => {
+    // Done and Later close items without moving the read mark: the server
+    // still counts the messages addressed to you, Catch up lists none.
+    const handled = {
+      Acme: { ...counts("Acme", 3, 3), catchup: 0 },
+      dmNew: { ...counts("dmNew", 2, 2), catchup: 0 },
+    };
+    const after = buildChatSidebar({ channels, mine, unread: handled, selfId: ME, personOf });
+    const by = (id: string) => [...after.channels, ...after.dms].find((r) => r.channel.id === id);
+    expect(by("Acme")).toMatchObject({ unread: true, count: 0 });
+    expect(by("dmNew")).toMatchObject({ unread: true, count: 0 });
+    expect(after.catchup).toBe(0);
+    // An Every-message line is one item, and its number stays every message.
+    const line = { Acme: { ...counts("Acme", 12, 12), catchup: 1 } };
+    const busy = buildChatSidebar({ channels, mine, unread: line, selfId: ME, personOf });
+    expect(busy.channels.find((r) => r.channel.id === "Acme")).toMatchObject({ count: 12 });
+  });
+
   it("steps through the open sections only", () => {
     expect(sidebarOrder(model, new Set(["channels"])).map((r) => r.channel.id)).toEqual([
       "pinned",

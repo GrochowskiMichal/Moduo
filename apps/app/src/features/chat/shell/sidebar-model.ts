@@ -4,8 +4,9 @@
 // Unread is weight; a number shows only for what is addressed to you (a direct
 // message's unread, your mentions and replies in a channel, every message in a
 // channel set to "Every message"); a conversation on "Nothing" still turns
-// bold and never counts. Archived channels aren't rows: they open from the
-// panel's ⋯.
+// bold and never counts. The number goes when Catch up holds nothing of the
+// conversation (Done, Later): Catch up and the bell are one state. Archived
+// channels aren't rows: they open from the panel's ⋯.
 
 import type { ChatChannel, ChatMember, ChatPerson, ChatUnread } from "../model";
 import { catchupCount } from "./chat-tab";
@@ -78,7 +79,11 @@ export function buildChatSidebar(input: {
       channel,
       title: conversationTitle(channel, selfId, personOf),
       unread: !!member && (counts?.unread ?? 0) > 0,
-      count: member && !muted ? (counts?.addressed ?? 0) : 0,
+      // The number lasts while Catch up holds something of the conversation:
+      // Done and Later close its items without reading it, so `addressed`
+      // (past the read mark) alone would outlive them (Catch up empty, the
+      // row still "N for you").
+      count: member && !muted && (counts?.catchup ?? 0) > 0 ? (counts?.addressed ?? 0) : 0,
       muted,
       people: channel.kind === "dm" ? dmPeople(channel, selfId) : [],
     };

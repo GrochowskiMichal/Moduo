@@ -112,11 +112,15 @@ test("⌘K finds messages and conversations, and See all opens Chat's Search", a
   await page.keyboard.press("ControlOrMeta+k");
   const input = palette(page).getByRole("combobox");
   await input.fill(`zolw ${tag}`);
+  // GS-3/GS-6: the newest hit is the Top result (never repeated in its
+  // group), the older one is under Messages; the typed word marked as written.
+  const top = palette(page).getByRole("group", { name: "Top result" });
   const messages = palette(page).getByRole("group", { name: "Messages" });
-  await expect(messages.getByRole("option")).toHaveCount(2, { timeout: 15_000 });
-  // Newest first, the typed word marked as written.
-  await expect(messages.getByRole("option").first()).toContainText(`Mamy żółw ${tag}`);
-  await expect(messages.locator("mark").first()).toHaveText("żółw");
+  await expect(top.getByRole("option")).toHaveCount(1, { timeout: 15_000 });
+  await expect(top.getByRole("option")).toContainText(`Mamy żółw ${tag}`);
+  await expect(top.locator("mark").first()).toHaveText("żółw");
+  await expect(messages.getByRole("option")).toHaveCount(1);
+  await expect(messages.getByRole("option")).toContainText(`Stary żółw ${tag}`);
   await expect(palette(page).getByText("Tajny")).toHaveCount(0);
 
   await input.fill(`plans-${tag}`);
@@ -127,23 +131,27 @@ test("⌘K finds messages and conversations, and See all opens Chat's Search", a
     },
   );
 
-  // Without diacritics: "zrodla" finds "źródła-…".
+  // Without diacritics: "zrodla" finds "źródła-…" (the only hit, so the Top result).
   await input.fill(`zrodla ${tag}`);
-  await expect(conversations.locator(`[data-chat-conversation="${sourcesId}"]`)).toBeVisible({
-    timeout: 15_000,
-  });
+  await expect(
+    palette(page).getByRole("option", { name: new RegExp(`źródła-${tag}`) }),
+  ).toBeVisible({ timeout: 15_000 });
 
-  // A failed message search says so; "No results." never shows meanwhile.
-  await page.route("**/rest/v1/rpc/chat_search", (route) =>
+  // A failed search says so (⌘K reads search_all since GS-6); "No matches"
+  // never shows meanwhile.
+  await page.route("**/rest/v1/rpc/search_all", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: '{"message":"boom"}' }),
   );
   await input.fill(`zolw ${tag} boom`);
-  await expect(palette(page).getByText("Search isn't available")).toBeVisible({ timeout: 15_000 });
-  await expect(palette(page).getByText("No results.")).toHaveCount(0);
-  await page.unroute("**/rest/v1/rpc/chat_search");
+  await expect(palette(page).getByText("Search needs a connection")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(palette(page).getByText("No matches for")).toHaveCount(0);
+  await page.unroute("**/rest/v1/rpc/search_all");
 
   await input.fill(`zolw ${tag}`);
-  await expect(messages.getByRole("option")).toHaveCount(2, { timeout: 15_000 });
+  await expect(top.getByRole("option")).toHaveCount(1, { timeout: 15_000 });
+  await expect(messages.getByRole("option")).toHaveCount(1);
   await palette(page).getByRole("option", { name: "See all in Chat" }).click();
   await expect(page).toHaveURL(/view=search/);
   await expect(view(page).getByLabel("Search messages")).toHaveValue(`zolw ${tag}`);
