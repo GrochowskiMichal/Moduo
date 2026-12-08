@@ -154,7 +154,7 @@ CREATE OR REPLACE FUNCTION public.chat_op_remove_link_preview(p_message_id uuid)
  RETURNS public.chat_messages
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO ''
 AS $function$
 DECLARE
   v_me uuid := auth.uid();

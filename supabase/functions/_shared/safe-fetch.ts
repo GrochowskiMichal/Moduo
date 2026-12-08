@@ -116,6 +116,9 @@ function privateIpv6(g: number[]): boolean {
   if (g.slice(0, 6).every((x) => x === 0)) return privateIpv4(embedded()); // ::a.b.c.d (deprecated)
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return privateIpv4(embedded()); // NAT64
   if ((g[0] & 0xfe00) === 0xfc00) return true; // unique-local fc00::/7
+  if ((g[0] & 0xffc0) === 0xfec0) return true; // site-local fec0::/10 (deprecated)
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true; // local-use NAT64 64:ff9b:1::/48
+  if (g[0] === 0x2002) return privateIpv4([g[1] >> 8, g[1] & 0xff, g[2] >> 8, g[2] & 0xff]); // 6to4
   if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
   if ((g[0] & 0xff00) === 0xff00) return true; // multicast
   return false;

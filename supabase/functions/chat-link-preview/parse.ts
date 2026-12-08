@@ -121,14 +121,48 @@ function isOEmbedLink(attrs: Record<string, string>): boolean {
   );
 }
 
+/**
+ * The `<meta …>` and `<link …>` tags, in one pass: a tag ends at the first `>`
+ * outside quotes, and the scan goes on after it. A tag that never closes ends
+ * the scan, so a page of unclosed tags costs one read, not one per tag.
+ */
+function* tagsOf(head: string): Generator<{ name: "meta" | "link"; body: string }> {
+  const lower = head.toLowerCase();
+  let at = 0;
+  for (;;) {
+    const open = lower.indexOf("<", at);
+    if (open < 0) return;
+    const name = lower.startsWith("<meta", open) ? "meta" : lower.startsWith("<link", open) ? "link" : null;
+    if (!name || !/[\s/>]/.test(lower[open + 5] ?? "")) {
+      at = open + 1;
+      continue;
+    }
+    let quote = "";
+    let end = -1;
+    for (let i = open + 5; i < head.length; i++) {
+      const c = head[i];
+      if (quote) {
+        if (c === quote) quote = "";
+      } else if (c === '"' || c === "'") {
+        quote = c;
+      } else if (c === ">") {
+        end = i;
+        break;
+      }
+    }
+    if (end < 0) return;
+    yield { name, body: head.slice(open + 5, end) };
+    at = end + 1;
+  }
+}
+
 /** Every <meta> by its property or name (the first of each), and the oEmbed link. */
 function headTags(head: string, base: URL): { meta: Map<string, string>; oembed?: string } {
   const meta = new Map<string, string>();
   let oembed: string | undefined;
-  // A quoted attribute may hold ">": take quoted runs whole.
-  for (const m of head.matchAll(/<(meta|link)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
-    const attrs = attributes(m[2]);
-    if (m[1].toLowerCase() === "link") {
+  for (const tag of tagsOf(head)) {
+    const attrs = attributes(tag.body);
+    if (tag.name === "link") {
       if (!oembed && isOEmbedLink(attrs)) oembed = httpUrl(attrs.href, base);
       continue;
     }
@@ -136,6 +170,17 @@ function headTags(head: string, base: URL): { meta: Map<string, string>; oembed?
     if (key && attrs.content !== undefined && !meta.has(key)) meta.set(key, attrs.content);
   }
   return { meta, oembed };
+}
+
+/** The first <title>'s text, found with plain searches (no backtracking). */
+function titleOf(text: string): string | undefined {
+  const lower = text.toLowerCase();
+  const open = lower.indexOf("<title");
+  if (open < 0) return undefined;
+  const start = lower.indexOf(">", open);
+  if (start < 0) return undefined;
+  const end = lower.indexOf("</title", start);
+  return end < 0 ? undefined : text.slice(start + 1, end);
 }
 
 /** The object without its undefined fields. */
@@ -146,7 +191,7 @@ function defined<T extends object>(value: T): T {
 export function parsePage(html: string, base: URL): PageMeta {
   const text = html.slice(0, SCAN_MAX);
   const { meta, oembed } = headTags(headOf(text), base);
-  const pageTitle = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(text.replace(/<!--[\s\S]*?(-->|$)/g, " "))?.[1];
+  const pageTitle = titleOf(headOf(text) || text);
   const first = (...keys: string[]) => keys.map((k) => meta.get(k)).find((v) => v !== undefined && v.trim() !== "");
   return defined<PageMeta>({
     title: clean(first("og:title", "twitter:title") ?? pageTitle, TITLE_MAX),

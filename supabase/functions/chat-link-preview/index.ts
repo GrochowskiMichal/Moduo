@@ -24,7 +24,7 @@ import { parseSecretKeys } from "../_shared/secret-keys.ts";
 import { type CacheRow, createPreviewHandler, type Deps } from "./handler.ts";
 import { sniffImage } from "./parse.ts";
 import { type Reader, readPreview } from "./preview.ts";
-import { FETCH_OPTIONS } from "./url.ts";
+import { FETCH_OPTIONS, hopAllowed } from "./url.ts";
 
 const BUCKET = "chat-link-previews";
 /** Signed image URLs last this long; the app reads previews again on its next visit. */
@@ -38,6 +38,12 @@ const USER_AGENT = "Mozilla/5.0 (compatible; ModuoLinkPreview/1.0; +https://modu
 
 type Env = (name: string) => string | undefined;
 
+/** A first hop a page named (its image, its oEmbed) passes the same rules as a redirect. */
+function firstHop(url: URL): URL {
+  if (!hopAllowed(url)) throw new Error("hop_refused");
+  return url;
+}
+
 /** The guarded reads: pages truncated at the cap, JSON and images refused past theirs. */
 export function guardedReader(fetchImpl: typeof fetch = fetch): Reader {
   const base = { ...FETCH_OPTIONS, fetch: fetchImpl, timeoutMs: READ_TIMEOUT_MS };
@@ -45,21 +51,21 @@ export function guardedReader(fetchImpl: typeof fetch = fetch): Reader {
   return {
     async page(url) {
       const res = await safeFetchBytes(
-        url,
+        firstHop(url),
         { headers: headers("text/html,application/xhtml+xml;q=0.9,*/*;q=0.1") },
         { ...base, maxBytes: PAGE_MAX_BYTES, truncate: true },
       );
       return { status: res.status, url: res.url, contentType: res.headers.get("content-type"), bytes: res.bytes };
     },
     async json(url) {
-      const res = await safeFetchBytes(url, { headers: headers("application/json") }, { ...base, maxBytes: JSON_MAX_BYTES });
+      const res = await safeFetchBytes(firstHop(url), { headers: headers("application/json") }, { ...base, maxBytes: JSON_MAX_BYTES });
       if (res.status < 200 || res.status >= 300) throw new Error(`oembed_status:${res.status}`);
       return JSON.parse(new TextDecoder().decode(res.bytes));
     },
     async image(url) {
       try {
         const res = await safeFetchBytes(
-          url,
+          firstHop(url),
           { headers: headers("image/png,image/jpeg,image/gif,image/webp;q=0.9") },
           { ...base, maxBytes: IMAGE_MAX_BYTES },
         );

@@ -54,6 +54,14 @@ describe("parsePage", () => {
     );
   });
 
+  it("reads a page of unclosed tags in linear time", () => {
+    const started = performance.now();
+    parsePage("<meta ".repeat(87_000), BASE);
+    parsePage("<title>".repeat(70_000), BASE);
+    parsePage(`<meta content="${"x".repeat(400_000)}`, BASE);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it("caps long text, drops a non-http image and keeps markup as plain text", () => {
     const meta = parsePage(HOSTILE_PAGE, BASE);
     expect(meta.title?.length).toBeLessThanOrEqual(200);

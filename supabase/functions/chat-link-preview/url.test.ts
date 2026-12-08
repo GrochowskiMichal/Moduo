@@ -104,6 +104,9 @@ describe("no read reaches a private address", () => {
     ["::1", "IPv6 loopback"],
     ["fd00::1", "unique-local"],
     ["::ffff:127.0.0.1", "IPv4-mapped loopback"],
+    ["fec0::1", "site-local"],
+    ["2002:7f00:1::", "6to4 of a loopback"],
+    ["64:ff9b:1::a00:1", "local-use NAT64"],
   ])("refuses a name that resolves to %s (%s)", async (address) => {
     const { outcome, reached } = await attempt("https://sneaky.example/", { "sneaky.example": [address] }, () => page(200));
     expect(outcome).toBe(new UnsafeDestination("private_address").message);
