@@ -71,7 +71,7 @@ import { FindBar } from "../find/find-bar";
 import type { SearchParams } from "../find/model";
 import { inFilterConversations, rememberSearch, reopenSearch } from "../find/model";
 import { captureDestination, useLinkFilesHere } from "../linking";
-import { mentionsOf, messageTree, parseStored, toBodyText } from "../markup-v2";
+import { mentionsOf, parseStored } from "../markup-v2";
 import type {
   ChatChannel,
   ChatMessage,
@@ -107,6 +107,7 @@ import { composerLine, newestPost } from "./composer-state";
 import { ComposerLineView, ConversationStart, HoldLine, OfflineLine } from "./conversation-states";
 import { ConversationToolbar } from "./conversation-toolbar";
 import { buildChatSidebar, conversationTitle, dmPeople, sidebarOrder } from "./sidebar-model";
+import { wordsOf, wordsOfMany } from "./task-words";
 import {
   managesChannel,
   mergePeople,
@@ -150,13 +151,6 @@ function typingLine(names: string[]): string | null {
 function webOrigin(): string {
   const configured = publicConfig().webOrigin.replace(/\/+$/, "");
   return configured || window.location.origin;
-}
-
-/** A message's words on one line (a task's title from it). */
-function wordsOf(m: ChatMessage): string {
-  return toBodyText(messageTree(m.id, m.updatedAt, m.body))
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 /** How long "Moved to …" offers Undo (the op accepts it for 10 s). */
@@ -929,7 +923,7 @@ export function ChatScreen({
   const makeTaskFromMany = useCallback(
     (ms: ChatMessage[]) => {
       const first = ms[0];
-      if (first) makeTaskWith(first, ms.map(wordsOf).filter(Boolean).join(" · "));
+      if (first) makeTaskWith(first, wordsOfMany(ms));
     },
     [makeTaskWith],
   );
