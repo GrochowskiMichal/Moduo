@@ -126,33 +126,40 @@ function isOEmbedLink(attrs: Record<string, string>): boolean {
  * outside quotes, and the scan goes on after it. A tag that never closes ends
  * the scan, so a page of unclosed tags costs one read, not one per tag.
  */
+function tagNameAt(lower: string, open: number): "meta" | "link" | null {
+  const name = lower.startsWith("<meta", open) ? "meta" : lower.startsWith("<link", open) ? "link" : null;
+  return name && /[\s/>]/.test(lower[open + 5] ?? "") ? name : null;
+}
+
+/** The index of the `>` that closes a tag, outside quotes; -1 when it never closes. */
+function tagEnd(head: string, from: number): number {
+  let quote = "";
+  for (let i = from; i < head.length; i++) {
+    const c = head[i];
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === ">") {
+      return i;
+    }
+  }
+  return -1;
+}
+
 function* tagsOf(head: string): Generator<{ name: "meta" | "link"; body: string }> {
   const lower = head.toLowerCase();
-  let at = 0;
-  for (;;) {
-    const open = lower.indexOf("<", at);
-    if (open < 0) return;
-    const name = lower.startsWith("<meta", open) ? "meta" : lower.startsWith("<link", open) ? "link" : null;
-    if (!name || !/[\s/>]/.test(lower[open + 5] ?? "")) {
-      at = open + 1;
+  let open = lower.indexOf("<");
+  while (open >= 0) {
+    const name = tagNameAt(lower, open);
+    if (!name) {
+      open = lower.indexOf("<", open + 1);
       continue;
     }
-    let quote = "";
-    let end = -1;
-    for (let i = open + 5; i < head.length; i++) {
-      const c = head[i];
-      if (quote) {
-        if (c === quote) quote = "";
-      } else if (c === '"' || c === "'") {
-        quote = c;
-      } else if (c === ">") {
-        end = i;
-        break;
-      }
-    }
+    const end = tagEnd(head, open + 5);
     if (end < 0) return;
     yield { name, body: head.slice(open + 5, end) };
-    at = end + 1;
+    open = lower.indexOf("<", end + 1);
   }
 }
 

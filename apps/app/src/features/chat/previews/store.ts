@@ -32,9 +32,11 @@ type Answer = { previews: Record<string, unknown>; limited?: boolean };
 export type PreviewTransport = (items: Item[]) => Promise<Answer>;
 
 /** Loading, then the card or null (no preview). */
-type Entry = { state: "loading" } | { state: "done"; preview: LinkPreview | null };
+type Entry = { state: "loading" } | { state: "done"; preview: LinkPreview | null; at: number };
 
 const BATCH = 20;
+/** Signed picture paths last 6 h: an answer older than this is asked again when its card mounts. */
+const KEEP_MS = 5 * 3_600_000;
 const GATHER_MS = 40;
 /** After the server says "too many reads", wait this long before asking again. */
 const LIMITED_WAIT_MS = 60_000;
@@ -143,6 +145,7 @@ async function flush(): Promise<void> {
     entries.set(keyOf(item.message_id, item.url), {
       state: "done",
       preview: readPreview(raw, supabaseUrl),
+      at: Date.now(),
     });
   }
   notify();
@@ -161,7 +164,8 @@ function schedule(delay = GATHER_MS): void {
 
 function request(messageId: string, url: string): void {
   const key = keyOf(messageId, url);
-  if (entries.has(key)) return;
+  const entry = entries.get(key);
+  if (entry && (entry.state === "loading" || Date.now() - entry.at < KEEP_MS)) return;
   entries.set(key, { state: "loading" });
   queue.push({ message_id: messageId, url });
   schedule();

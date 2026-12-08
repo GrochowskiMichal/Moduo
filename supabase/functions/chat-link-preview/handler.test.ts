@@ -165,7 +165,9 @@ describe("reading, caching and capping", () => {
     expect(w.rateCalls).toBe(1);
     expect(w.reads).toEqual([LINK]);
     expect(w.stored).toEqual([hash]);
-    expect(w.cache.get(hash)).toMatchObject({ ok: true, image_path: hash, preview: PREVIEW });
+    const { url: _url, ...stored } = PREVIEW;
+    expect(w.cache.get(hash)).toMatchObject({ ok: true, image_path: hash, preview: stored });
+    expect(JSON.stringify(w.cache.get(hash))).not.toContain("acmecorp.com/brand");
     expect(Date.parse(w.cache.get(hash)!.expires_at)).toBe(NOW + SUCCESS_TTL_MS);
     expect(json.previews).toEqual({
       [M1]: { ...PREVIEW, image: `/storage/v1/object/sign/chat-link-previews/${hash}?token=t` },

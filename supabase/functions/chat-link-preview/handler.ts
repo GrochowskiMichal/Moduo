@@ -158,7 +158,8 @@ async function readAndCache(deps: Deps, hash: string, url: URL, now: number): Pr
   let imagePath: string | null = null;
   try {
     const read = await deps.readPreview(url);
-    preview = read.preview;
+    // The cache holds the page's text, never the link itself.
+    preview = read.preview ? withoutUrl(read.preview) : null;
     if (preview && read.image && (await deps.storeImage(hash, read.image.bytes, read.image.type))) {
       imagePath = hash;
     }
@@ -188,13 +189,18 @@ async function answers(
 ): Promise<void> {
   const paths = [...new Set([...rows.values()].filter((r) => r.ok && r.image_path).map((r) => r.image_path!))];
   const signed = paths.length > 0 ? await deps.signImages(paths).catch(() => new Map<string, string>()) : new Map();
-  for (const [hash, { messages }] of wanted) {
+  for (const [hash, { url, messages }] of wanted) {
     const row = rows.get(hash);
     if (!row?.ok || !row.preview) continue;
     const image = row.image_path ? signed.get(row.image_path) : undefined;
-    const out: PreviewOut = image ? { ...row.preview, image } : { ...row.preview };
+    const out: PreviewOut = { ...row.preview, url: url.href, ...(image ? { image } : {}) };
     for (const id of messages) previews[id] = out;
   }
+}
+
+function withoutUrl(preview: LinkPreview): LinkPreview {
+  const { url: _url, ...rest } = preview;
+  return rest as LinkPreview;
 }
 
 async function readBody(req: Request): Promise<Item[] | null> {

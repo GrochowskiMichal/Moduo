@@ -152,7 +152,7 @@ export function LinkPreviewsGroup() {
     >
       <PrefRow
         title="Show link previews for my messages"
-        description="In direct messages. Off: links you send there show without a card, the ones already sent too."
+        description="In direct messages. Off: links you send there show without a card."
       >
         <Switch
           checked={prefs?.linkPreviews ?? true}

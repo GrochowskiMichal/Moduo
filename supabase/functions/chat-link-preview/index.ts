@@ -146,16 +146,20 @@ export function liveDeps(env: Env, fetchImpl: typeof fetch = fetch): Deps {
         .limit(50);
       const rows = (data ?? []) as Array<{ url_hash: string; image_path: string | null }>;
       if (rows.length === 0) return;
-      const images = rows.map((r) => r.image_path).filter((p): p is string => !!p);
-      if (images.length > 0) await client.storage.from(BUCKET).remove(images);
-      await client
+      // Rows first, still expired at delete time: a row read again meanwhile keeps its picture.
+      const { data: gone } = await client
         .from("chat_link_previews")
         .delete()
         .in(
           "url_hash",
           rows.map((r) => r.url_hash),
         )
-        .lt("expires_at", cutoff);
+        .lt("expires_at", cutoff)
+        .select("image_path");
+      const images = ((gone ?? []) as Array<{ image_path: string | null }>)
+        .map((r) => r.image_path)
+        .filter((p): p is string => !!p);
+      if (images.length > 0) await client.storage.from(BUCKET).remove(images);
     },
   };
 }
