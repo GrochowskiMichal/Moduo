@@ -49,8 +49,8 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
       { label: "Reply all", ids: ["email.reply-all"] },
       { label: "Forward", ids: ["email.forward"] },
       {
-        label: "Invite: Accept, Maybe, Decline",
-        ids: ["email.allow", "email.maybe", "email.decline"],
+        label: "Invite: Yes, No, Maybe",
+        ids: ["email.allow", "email.decline", "email.maybe"],
       },
       { label: "New senders: Allow, Block", ids: ["email.allow", "email.block"] },
     ],

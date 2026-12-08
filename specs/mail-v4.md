@@ -80,7 +80,7 @@ Visuals, copy and every state are in the frames; this section states the rules a
 - **Nothing open** (Split): "Nothing open" with j k move, ↵ open. **Body pending:** headers now, body skeleton. **Couldn't download:** "Couldn't download this email. Google's server timed out." Retry. **Not on this computer:** "This email's text isn't on this computer yet. It comes in when you're online." with the snippet.
 - **Read ahead** (40 a): the next and previous bodies are fetched ahead, so j never shows a loading body.
 - **A teammate finished** (58 a): "Tomasz finished this at 14:20: “Answer Dana's two questions”" with **Also mark the email as Done** (e) and Open task.
-- **Invites** (31 a): a bar under the subject with the date, time, place and people ("Google Meet with Priya Raman and 3 others"), the clash ("overlaps Harbour Bank review") and Accept y, Maybe ⇧Y, Decline ⇧N. The right panel switches to Today on that date, titled by it ("Thu 27 Nov"), the invite dashed and "Not answered", the clashing event marked "overlaps the invite". Variants: no calendar ("Connect a calendar to answer here", the panel stays Contact); answer failed ("Your answer couldn't be sent to Priya. Google said: try again later." Retry); offline ("Accepted. Sends to Priya when you're back online"); recurring ("Accept which?" Only Thu 27 Nov ↵, Every Thursday); answered ("Accepted", Change); updated ("Priya moved it one hour later", "Was accepted" plus the buttons); cancelled ("Priya cancelled this event", Remove from calendar); past ("This was last week", no buttons). Answers go through Calendar's RSVP and show a reply already given there.
+- **Invites** (31 a): a bar under the subject with the date, time, place and people ("Google Meet with Priya Raman and 3 others"), the clash ("overlaps Harbour Bank review") and Yes y, No ⇧N, Maybe ⇧Y (the app's one set of answer words, in that order, Calendar C54 a). The right panel switches to Today on that date, titled by it ("Thu 27 Nov"), the invite dashed and "Not answered", the clashing event marked "overlaps the invite". Variants: no calendar ("Connect a calendar to answer here", the panel stays Contact); answer failed ("Your answer couldn't be sent to Priya. Google said: try again later." Retry); offline ("Yes", "Sends to Priya when you're back online"); recurring, asked once ("Yes to which?" Only Thu 27 Nov ↵, Every Thursday); answered ("You said yes on Mon 24 Nov", "Yes", Change); updated ("Priya moved it one hour later", "You said yes" plus the buttons); cancelled ("Priya cancelled this event", Remove from calendar); past ("This was last week", no buttons). Answers go through Calendar's RSVP and show a reply already given there.
 
 ### 4. Composer (13 a, 14 a, 15 b, 16 b, 30 b, 53 a) *(#reply, #send-later, #templates, #snippets, #book, #new-email, #send-failed, #undo-send, 2a:composer-long, 2a:composer-uploading, 2a:composer-offline, 2a:composer-from)*
 
@@ -176,7 +176,7 @@ Only when an agent did something since you last looked, a line tops the inbox: "
 | p, w | Pin, Remind if no reply | | `;;`, ⌘; | Snippet, template picker (not ⌘⇧T: the Notes editor's "make a task") |
 | t, n, l | Task, Note, Link to… | | `/book` | Booking link (in the composer) |
 | @ | Assign to a teammate | | ⇧C, ⇧D, ⌘P | Schedule, Discuss in chat, Print |
-| r, a, f | Reply, Reply all, Forward | | y, ⇧Y, ⇧N | Invite: Accept, Maybe, Decline (y and b are Allow and Block only in New senders) |
+| r, a, f | Reply, Reply all, Forward | | y, ⇧N, ⇧Y | Invite: Yes, No, Maybe (y and b are Allow and Block only in New senders) |
 | c, ⌘N | New email | | ⌥1…⌥5, ⌥0 | Contact, Today, Task, Details, Note; show or hide the panel |
 | x | Select | | g h, g r | Go to Set aside, Recently seen (beside today's g chords) |
 | [ ] | Previous / next tab (or section) | | / | Mail's search |
@@ -203,7 +203,7 @@ Only when an agent did something since you last looked, a line tops the inbox: "
 - **Template with an unfilled blank at Send:** the blank stays highlighted and Send asks "Send with 1 blank unfilled?" (A, not drawn).
 - **/book with no booking link:** the offer reads "No booking link yet" with Open Calendar (A, not drawn).
 - **Group recipient with a member without an address:** the member is left out and named under the field (A, not drawn).
-- **Recurring invite:** asks "Accept which?" before answering.
+- **Recurring invite:** asks "Yes to which?" (or "No to which?", "Maybe to which?") once before answering: Only <date> or Every <weekday>.
 - **Invite with no calendar connected:** no buttons; Connect a calendar.
 - **Dropping on a chat channel:** always the sheet; nothing posts by itself (61 a).
 - **Discuss in chat with no excerpt:** the card posts subject and sender only (A).
@@ -460,6 +460,15 @@ Maciej's go-ahead (2026-12-07): build the recommendations once cross-checked aga
 - **Settled by Live capsules (LC-1…4):** 147 a, 148 a (§11 above).
 - **Built:** 152 a first-visit screen ("e marks an email Done", "⇧S sets it aside for later", "? shows every key"; once per person on this computer) · 155 a · 157 Remind me if no reply back in the composer's ⋯ (⌘⇧H, replies only; Superhuman, Spark and Boomerang users value it), Instant intro dropped · 158 a Set aside's icon is a bookmark · 159 a the right panel follows the keyboard cursor's row (150 ms debounce; hover doesn't count; the To person while writing; Today one switch away), as Superhuman's contact pane does · 160 a the unread dot hangs left of the name · 162 a "Done everything older than…" in the Inbox's ⋯ and once after a first sync over 500 emails, one batch, one Undo · 163 a Suggested follow-ups below your reminders ("You wrote last, no reply in 3 days"), each with Remind me and Not needed, and a "Suggest follow-ups" switch (Gmail's and Apple Mail's versions draw complaints, so both are one click) · 164 a "This may not be who it says it's from" above a flagged message · 169 a "Link to {project}" under the person when the sender's domain is already linked to a project; never free-mail or your own domain; × Not now; `l` then ↵.
 - **Recorded, not built:** 161 b (Full stays the default) · 167 a (engine lane) · 168 a (with the command bar round) · 170 b (a forward-to address would land bodies on the server) · 171 a (Manage subscriptions through ⌘K once 168 lands) · 131 a (places proposed in §14).
+
+### Calendar's answers that touch Mail (2026-12-08)
+
+Maciej's answers in the Calendar re-plan, relayed by that session.
+
+- **C54 a, built:** invitation answers read Yes, No, Maybe everywhere, in that order; a series asks once, Only <date> or Every <weekday>. Mail's invite bar, today's invite card, the keys sheet and the registry's labels follow (§3, §16). Why: one set of answer words across Mail and Calendar. Rejected: Accept, Maybe, Decline (Mail's earlier words, call 31 a).
+- **C74 a, already true:** "on your computer" and "conversation" app-wide; Mail follows it (§0 rule 8).
+- **C60 a, already true:** below 1200 px the right panel hides; Mail opts in (Assumption 5).
+- **C72 a, dependency:** Mail's Today panel switches to Calendar's shared day list once Calendar builds it, and drops its own (`panels/today-panel.tsx`) then. Until then Mail keeps its own drawing of the day.
 
 ### Dashboard widget (module contract; proposed, call 153)
 

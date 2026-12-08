@@ -1,8 +1,8 @@
 // The invite bar under the subject (specs/mail-v4.md §3, 31 a; #invite, 2a:invite-*):
-// the date, time, place and people, the clash, and Accept y, Maybe ⇧Y, Decline ⇧N.
-// A repeating event asks "Accept which?" first. Variants: no calendar (Connect a
+// the date, time, place and people, the clash, and Yes y, No ⇧N, Maybe ⇧Y (the app's one
+// set of answer words, Calendar C54 a). A repeating event asks "Yes to which?" first. Variants: no calendar (Connect a
 // calendar), the answer failed (Retry), offline (it sends when you're back), answered
-// (Change), updated ("Was accepted" and the buttons), cancelled (Remove from calendar,
+// (Change), updated ("You said yes" and the buttons), cancelled (Remove from calendar,
 // once something can remove the event) and past (no buttons). One answer at a time. Answers go through the engine's RSVP (the iTIP reply).
 
 import { AlertCircle, Check, WifiOff } from "lucide-react";
@@ -32,7 +32,7 @@ import {
 export type V4InviteApi = { answer(a: MailRsvp): boolean };
 
 const STATUS = { accept: "ACCEPTED", maybe: "TENTATIVE", decline: "DECLINED" } as const;
-const VERB = { accept: "Accept", maybe: "Maybe", decline: "Decline" } as const;
+const VERB = { accept: "Yes", maybe: "Maybe", decline: "No" } as const;
 
 function Chip({ children, hot }: { children: React.ReactNode; hot?: boolean }) {
   return (
@@ -319,12 +319,12 @@ function InviteActions({
     return (
       <>
         {state === "updated" && info.myStatus ? (
-          <Chip>Was {ANSWER_CHIP[info.myStatus].toLowerCase()}</Chip>
+          <Chip>You said {ANSWER_CHIP[info.myStatus].toLowerCase()}</Chip>
         ) : null}
         <Popover open={asking !== null} onOpenChange={(o) => (o ? null : setAsking(null))}>
           <PopoverAnchor asChild>
             <Button size="sm" disabled={sending} onClick={() => answer("accept")}>
-              Accept <Kbd>y</Kbd>
+              Yes <Kbd>y</Kbd>
             </Button>
           </PopoverAnchor>
           <PopoverContent
@@ -333,7 +333,7 @@ function InviteActions({
             aria-label="This one or all"
           >
             <p className="px-2 pb-1 text-sm font-semibold text-foreground">
-              {VERB[asking ?? "accept"]} which?
+              {VERB[asking ?? "accept"]} to which?
             </p>
             <Button
               autoFocus
@@ -357,11 +357,11 @@ function InviteActions({
             </Button>
           </PopoverContent>
         </Popover>
+        <Button size="sm" variant="secondary" disabled={sending} onClick={() => answer("decline")}>
+          No <Kbd>{keyText("⇧N")}</Kbd>
+        </Button>
         <Button size="sm" variant="secondary" disabled={sending} onClick={() => answer("maybe")}>
           Maybe <Kbd>{keyText("⇧Y")}</Kbd>
-        </Button>
-        <Button size="sm" variant="secondary" disabled={sending} onClick={() => answer("decline")}>
-          Decline <Kbd>{keyText("⇧N")}</Kbd>
         </Button>
       </>
     );

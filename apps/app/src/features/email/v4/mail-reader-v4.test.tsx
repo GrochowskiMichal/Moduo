@@ -370,7 +370,7 @@ describe("the v4 invite bar", () => {
         apiRef={api}
       />,
     );
-    const accept = screen.getByRole("button", { name: /^Accept/ });
+    const accept = screen.getByRole("button", { name: /^Yes/ });
     fireEvent.click(accept);
     fireEvent.click(accept);
     act(() => {
@@ -609,7 +609,7 @@ describe("Mail v4's reader", () => {
     key("y");
     await settle();
     expect(bar.getAttribute("data-invite-state")).toBe("answered");
-    expect(bar.textContent).toContain("Accepted");
+    expect(bar.textContent).toContain("Yes");
     // ⌥2 (or any view asked for) ends the invite's day.
     act(() => showMailPanel(store, "contact"));
     await settle();
@@ -620,7 +620,7 @@ describe("Mail v4's reader", () => {
 
   it("answering an updated invite answers the new time", async () => {
     await mountV4(["inviteUpdated"], "v4:t3");
-    fireEvent.click(screen.getByRole("button", { name: /^Accept/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Yes/ }));
     await settle();
     expect(
       screen.getByRole("region", { name: "Invitation" }).getAttribute("data-invite-state"),
@@ -630,8 +630,8 @@ describe("Mail v4's reader", () => {
   const VARIANTS: [MailFixtureScenario[], string, RegExp][] = [
     [["inviteNoCal"], "nocal", /Connect a calendar to answer here/],
     [["inviteRecurring"], "recurring", /Every Thursday from 27 Nov/],
-    [["inviteAnswered"], "answered", /You accepted on Mon 24 Nov.*Accepted.*Change/],
-    [["inviteUpdated"], "updated", /Priya moved it one hour later.*Was accepted/],
+    [["inviteAnswered"], "answered", /You said yes on Mon 24 Nov.*Yes.*Change/],
+    [["inviteUpdated"], "updated", /Priya moved it one hour later.*You said yes/],
     [["inviteCancelled"], "cancelled", /Priya cancelled this event/],
     [["invitePast"], "past", /This was last week/],
   ];
@@ -650,16 +650,16 @@ describe("Mail v4's reader", () => {
 
   it("a recurring invite asks which first; a failed answer says so; offline it waits (AC26)", async () => {
     await mountV4(["inviteRecurring"], "v4:t3");
-    fireEvent.click(screen.getByRole("button", { name: /^Accept/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Yes/ }));
     await settle();
-    expect(screen.getByText("Accept which?")).toBeTruthy();
+    expect(screen.getByText("Yes to which?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Only Thu 27 Nov/ }));
     await settle();
-    expect(screen.getByRole("region", { name: "Invitation" }).textContent).toContain("Accepted");
+    expect(screen.getByRole("region", { name: "Invitation" }).textContent).toContain("Yes");
     cleanup();
 
     await mountV4(["rsvpFails"], "v4:t3");
-    fireEvent.click(screen.getByRole("button", { name: /^Accept/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Yes/ }));
     await settle();
     expect(screen.getByRole("alert").textContent).toContain(
       "Your answer couldn't be sent to Priya. Google said: try again later.",
@@ -667,7 +667,7 @@ describe("Mail v4's reader", () => {
     cleanup();
 
     await mountV4(["offline"], "v4:t3");
-    fireEvent.click(screen.getByRole("button", { name: /^Accept/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Yes/ }));
     await settle();
     expect(screen.getByRole("region", { name: "Invitation" }).textContent).toContain(
       "Sends to Priya when you're back online",

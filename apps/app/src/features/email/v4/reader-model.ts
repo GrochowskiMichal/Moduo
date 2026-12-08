@@ -192,7 +192,7 @@ function pastText(startMs: number, nowMs: number): string {
   return `This was on ${formatDate(startMs, new Date(nowMs))}`;
 }
 
-const ANSWER_WORD = { ACCEPTED: "accepted", TENTATIVE: "said maybe", DECLINED: "declined" };
+const ANSWER_WORD = { ACCEPTED: "said yes", TENTATIVE: "said maybe", DECLINED: "said no" };
 
 /** The bar's second line under the people (the clash, the change, the answer). */
 export function inviteNote(
@@ -214,8 +214,8 @@ export function inviteNote(
   return ctx.clash ? `overlaps ${ctx.clash}` : null;
 }
 
-/** The chip an answered invite shows: "Accepted". */
-export const ANSWER_CHIP = { ACCEPTED: "Accepted", TENTATIVE: "Maybe", DECLINED: "Declined" };
+/** The chip an answered invite shows: "Yes" (one set of answer words, Calendar C54 a). */
+export const ANSWER_CHIP = { ACCEPTED: "Yes", TENTATIVE: "Maybe", DECLINED: "No" };
 
 /** The organizer's first name, for "Sends to Priya…" and the error line. */
 export const organizerFirst = (info: MailInviteInfo) =>
