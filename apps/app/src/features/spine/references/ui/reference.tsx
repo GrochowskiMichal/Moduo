@@ -466,25 +466,11 @@ export function ArchivedReference({
   bare?: boolean;
   className?: string;
 }) {
+  // A static chip: nothing here is worth the compiler's memo cache (first-load size).
+  "use no memo";
   const Icon = resolveEntityIcon(type);
-  const name = title.trim();
-  const body = (
-    <>
-      <Icon aria-hidden className="size-icon-xs shrink-0" />
-      <span className="min-w-0 max-w-56 truncate">{name || referenceNoun(kind)}</span>
-      <span className="shrink-0 text-xs text-subtle-foreground">Archived</span>
-    </>
-  );
-  if (display === "card" && !bare) {
-    return (
-      <CardFrame className={cn("text-muted-foreground", className)}>
-        <span data-slot="reference-archived" className="flex min-w-0 items-center gap-2">
-          {body}
-        </span>
-      </CardFrame>
-    );
-  }
-  return (
+  const card = display === "card" && !bare;
+  const chip = (
     <span
       data-slot="reference-archived"
       title={archivedLabel(kind, title)}
@@ -493,12 +479,15 @@ export function ArchivedReference({
           ? chipClasses({ size: "xs" })
           : "inline-flex items-center gap-1",
         "mx-px align-baseline text-muted-foreground",
-        className,
+        !card && className,
       )}
     >
-      {body}
+      <Icon aria-hidden className="size-icon-xs shrink-0" />
+      <span className="min-w-0 max-w-56 truncate">{title.trim() || referenceNoun(kind)}</span>
+      <span className="shrink-0 text-xs text-subtle-foreground">Archived</span>
     </span>
   );
+  return card ? <CardFrame className={className}>{chip}</CardFrame> : chip;
 }
 
 /** "Deleted task": tertiary words, no title (call 55; default u: never struck through). */
