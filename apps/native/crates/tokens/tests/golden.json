@@ -954,6 +954,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
+      },
       "stream-fade-bottom": {
         "text": "1.25rem",
         "px": 20
@@ -2022,6 +2026,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
+      },
       "stream-fade-bottom": {
         "text": "1.25rem",
         "px": 20
@@ -3088,6 +3096,10 @@
       "status-warning": {
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
+      },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
       },
       "stream-fade-bottom": {
         "text": "1.25rem",
@@ -4162,6 +4174,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
+      },
       "stream-fade-bottom": {
         "text": "1.25rem",
         "px": 20
@@ -5227,6 +5243,10 @@
       "status-warning": {
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
+      },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
       },
       "stream-fade-bottom": {
         "text": "1.25rem",
@@ -6298,6 +6318,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
+      },
       "stream-fade-bottom": {
         "text": "1.25rem",
         "px": 20
@@ -7364,6 +7388,10 @@
       "status-warning": {
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
+      },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
       },
       "stream-fade-bottom": {
         "text": "1.25rem",
@@ -8434,6 +8462,10 @@
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
       },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
+      },
       "stream-fade-bottom": {
         "text": "1.25rem",
         "px": 20
@@ -9497,6 +9529,10 @@
       "status-warning": {
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
+      },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
       },
       "stream-fade-bottom": {
         "text": "1.25rem",
@@ -10562,6 +10598,10 @@
       "status-warning": {
         "text": "oklch(0.82 0.15 75)",
         "color": [0.988912, 0.707733, 0.257336, 1]
+      },
+      "stream-day-stuck-top": {
+        "text": "calc(1.75rem - 0.875rem)",
+        "px": 14
       },
       "stream-fade-bottom": {
         "text": "1.25rem",
@@ -11684,6 +11724,10 @@
           "text": "oklch(0.82 0.15 75)",
           "color": [0.988912, 0.707733, 0.257336, 1]
         },
+        "stream-day-stuck-top": {
+          "text": "calc(1.75rem - 0.875rem)",
+          "px": 14
+        },
         "stream-fade-bottom": {
           "text": "1.25rem",
           "px": 20
@@ -12751,6 +12795,10 @@
         "status-warning": {
           "text": "oklch(0.82 0.15 75)",
           "color": [0.988912, 0.707733, 0.257336, 1]
+        },
+        "stream-day-stuck-top": {
+          "text": "calc(1.75rem - 0.875rem)",
+          "px": 14
         },
         "stream-fade-bottom": {
           "text": "1.25rem",
@@ -13820,6 +13868,10 @@
         "status-warning": {
           "text": "oklch(0.82 0.15 75)",
           "color": [0.988912, 0.707733, 0.257336, 1]
+        },
+        "stream-day-stuck-top": {
+          "text": "calc(1.75rem - 0.875rem)",
+          "px": 14
         },
         "stream-fade-bottom": {
           "text": "1.25rem",
