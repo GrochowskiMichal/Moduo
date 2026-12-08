@@ -1709,8 +1709,6 @@ export function ChatScreen({
             canPost={rights.canPost}
             paused={snap.paused}
             people={people}
-            chains={chainList}
-            onOpenChain={(root) => openChain(root.id)}
             onOpenPerson={openPerson}
             onOpenMessage={openMessageInPanel}
             onGone={() => onOpen(null, { replace: true })}
