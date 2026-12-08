@@ -108,11 +108,17 @@ describe("who may ask", () => {
   it.each([
     ["no items", {}],
     ["too many items", { items: Array.from({ length: 21 }, () => ({ message_id: M1, url: LINK })) }],
-    ["a bad id", { items: [{ message_id: "nope", url: LINK }] }],
-    ["a URL that isn't text", { items: [{ message_id: M1, url: 7 }] }],
-    ["a URL far too long", { items: [{ message_id: M1, url: `https://a.com/${"x".repeat(3000)}` }] }],
   ])("refuses %s", async (_label, body) => {
     expect((await call(world(), body)).status).toBe(400);
+  });
+  it.each([
+    ["a bad id", { message_id: "nope", url: LINK }],
+    ["a URL that isn't text", { message_id: M2, url: 7 }],
+    ["a URL far too long", { message_id: M2, url: `https://a.com/${"x".repeat(3000)}` }],
+  ])("drops %s and answers the rest of the batch", async (_label, bad) => {
+    const { status, json } = await call(world(), { items: [bad, { message_id: M1, url: LINK }] });
+    expect(status).toBe(200);
+    expect(json.previews).toEqual({ [M1]: { ...PREVIEW, image: expect.any(String) } });
   });
 });
 
@@ -136,6 +142,30 @@ describe("what it previews", () => {
     const { json } = await call(w, { items: [{ message_id: M1, url: "https://elsewhere.example/" }] });
     expect(json.previews).toEqual({ [M1]: null });
     expect(w.reads).toEqual([]);
+  });
+
+  it("a piece of a longer link in the message doesn't count (the app's tokenizer, whole links)", async () => {
+    const w = world({ messages: { [M1]: { body: "see https://acmecorp.com/brand-new-guide", show: true } } });
+    const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(json.previews).toEqual({ [M1]: null });
+    expect(w.reads).toEqual([]);
+  });
+
+  it("a link written in Markdown, [label](url), matches; one inside code doesn't", async () => {
+    const w = world({
+      messages: {
+        [M1]: { body: `the [brand guide](${LINK}) is up`, show: true },
+        [M2]: { body: `run \`curl ${LINK}\``, show: true },
+      },
+    });
+    const { json } = await call(w, {
+      items: [
+        { message_id: M1, url: LINK },
+        { message_id: M2, url: LINK },
+      ],
+    });
+    expect((json.previews as Record<string, unknown>)[M1]).not.toBeNull();
+    expect((json.previews as Record<string, unknown>)[M2]).toBeNull();
   });
 
   it("a www. link written without a scheme, and one with Markdown escapes, still match", async () => {
@@ -259,7 +289,7 @@ describe("reading, caching and capping", () => {
   it("over the cap: nothing read, nothing cached, and the answer says to come back later", async () => {
     const w = world({ rate: "rate_limited" });
     const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
-    expect(json).toEqual({ previews: { [M1]: null }, limited: true });
+    expect(json).toEqual({ previews: { [M1]: null }, limited: [M1] });
     expect(w.reads).toEqual([]);
     expect(w.cache.size).toBe(0);
   });
@@ -273,8 +303,23 @@ describe("reading, caching and capping", () => {
   it("over the workspace's cap: nothing read, and the answer says to come back later", async () => {
     const w = world({ rate: "workspace_busy" });
     const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
-    expect(json).toEqual({ previews: { [M1]: null }, limited: true });
+    expect(json).toEqual({ previews: { [M1]: null }, limited: [M1] });
     expect(w.reads).toEqual([]);
+  });
+
+  it("names only the messages the cap skipped, not the ones it read", async () => {
+    const other = "https://other.example/x";
+    const w = world({
+      messages: { [M1]: { body: LINK, show: true }, [M2]: { body: other, show: true } },
+    });
+    const d = deps(w);
+    let n = 0;
+    d.rateCheck = async () => (++n === 1 ? "ok" : "rate_limited");
+    const res = await createPreviewHandler(d)(
+      post({ items: [{ message_id: M1, url: LINK }, { message_id: M2, url: other }] }),
+    );
+    const json = (await res.json()) as { limited?: string[] };
+    expect(json.limited).toEqual([M2]);
   });
 
   it("a failing cap check reads nothing (fails closed)", async () => {
@@ -284,7 +329,7 @@ describe("reading, caching and capping", () => {
       throw new Error("db down");
     };
     const res = await createPreviewHandler(d)(post({ items: [{ message_id: M1, url: LINK }] }));
-    expect(await res.json()).toEqual({ previews: { [M1]: null }, limited: true });
+    expect(await res.json()).toEqual({ previews: { [M1]: null }, limited: [M1] });
     expect(w.reads).toEqual([]);
   });
 

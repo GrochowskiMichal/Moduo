@@ -4,7 +4,10 @@
  *
  * Request: POST `{ items: [{ message_id, url }] }`, up to 20, from the app,
  * for the first outside link of each message on screen.
- * Answer: `{ previews: { [message_id]: Preview | null }, limited?: true }`.
+ * Answer: `{ previews: { [message_id]: Preview | null }, limited?: [message_id] }`:
+ * `limited` names the messages whose page wasn't read because a cap said no
+ * (the app asks again for those only, later). A malformed item is dropped,
+ * never the whole batch.
  *
  * For each item, in order:
  *  1. the caller must be able to read the message (`targets`, the same rule
@@ -24,6 +27,7 @@
 import { APP_TOKEN_REFUSAL } from "../_shared/app-token.ts";
 import { withAppCors } from "../_shared/cors.ts";
 import type { LinkPreview, StoredImage } from "./preview.ts";
+import { linksInStoredBody } from "../_shared/contracts/chat-urls.ts";
 import { looksSecret } from "./secret.ts";
 import { MAX_URL_LENGTH, normalizeUrl, previewTarget, urlHash } from "./url.ts";
 
@@ -78,26 +82,23 @@ function readItems(body: unknown): Item[] | null {
   if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS) return null;
   const out: Item[] = [];
   for (const raw of items) {
-    if (raw === null || typeof raw !== "object") return null;
+    // A malformed item is dropped; the rest of the batch still gets its answers.
+    if (raw === null || typeof raw !== "object") continue;
     const { message_id, url } = raw as { message_id?: unknown; url?: unknown };
-    if (typeof message_id !== "string" || !UUID.test(message_id)) return null;
-    if (typeof url !== "string" || url.length === 0 || url.length > MAX_URL_LENGTH) return null;
+    if (typeof message_id !== "string" || !UUID.test(message_id)) continue;
+    if (typeof url !== "string" || url.length === 0 || url.length > MAX_URL_LENGTH) continue;
     out.push({ messageId: message_id.toLowerCase(), url });
   }
   return out;
 }
 
-/** Markdown's backslash escapes, removed: the stored text writes `snake\_case`. */
-function unescaped(body: string): string {
-  return body.replace(/\\([!-/:-@[-`{-~])/g, "$1");
-}
-
-/** The link is in the message as written (bare `www.` links get https:// in the app). */
+/**
+ * The link is one the message holds, found by the app's own tokenizer
+ * (`_shared/contracts/chat-urls.ts`, which a message's first link is read
+ * with): a whole link, never a piece of a longer one.
+ */
 export function linkInBody(url: string, body: string): boolean {
-  const text = unescaped(body);
-  if (body.includes(url) || text.includes(url)) return true;
-  const bare = /^https:\/\/(www\..*)$/i.exec(url)?.[1];
-  return !!bare && (body.includes(bare) || text.includes(bare));
+  return linksInStoredBody(body).has(url);
 }
 
 function fresh(row: CacheRow | undefined, now: number): row is CacheRow {
@@ -158,15 +159,18 @@ async function allowedReads(
   userId: string,
   misses: string[],
   wanted: Wanted,
-): Promise<{ allowed: string[]; limited: boolean }> {
+): Promise<{ allowed: string[]; limited: string[] }> {
   const allowed: string[] = [];
-  for (const hash of misses) {
+  for (const [i, hash] of misses.entries()) {
     const workspaceId = wanted.get(hash)!.workspaceId;
     const verdict = await deps.rateCheck(userId, workspaceId).catch(() => "rate_limited" as const);
-    if (verdict !== "ok") return { allowed, limited: true };
+    if (verdict !== "ok") {
+      // This one and every miss after it: the messages to ask again for, later.
+      return { allowed, limited: misses.slice(i).flatMap((h) => wanted.get(h)!.messages) };
+    }
     allowed.push(hash);
   }
-  return { allowed, limited: false };
+  return { allowed, limited: [] };
 }
 
 /** Step 4's read: the page, its image stored, the result (a failure too) cached. */
@@ -262,6 +266,6 @@ export function createPreviewHandler(deps: Deps) {
     if (deps.prune && Math.random() < 0.02) {
       deps.prune().catch((error) => console.warn("[chat-link-preview] prune failed", String(error)));
     }
-    return Response.json(limited ? { previews, limited: true } : { previews });
+    return Response.json(limited.length > 0 ? { previews, limited } : { previews });
   });
 }

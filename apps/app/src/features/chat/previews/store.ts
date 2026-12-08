@@ -28,7 +28,8 @@ export type LinkPreview = {
 };
 
 type Item = { message_id: string; url: string };
-type Answer = { previews: Record<string, unknown>; limited?: boolean };
+/** `limited`: the messages a cap skipped, asked for again later (only those). */
+type Answer = { previews: Record<string, unknown>; limited?: readonly string[] };
 export type PreviewTransport = (items: Item[]) => Promise<Answer>;
 
 /** Loading, then the card or null (no preview). */
@@ -48,7 +49,13 @@ const entries = new Map<string, Entry>();
 const removed = new Set<string>();
 const listeners = new Set<() => void>();
 let queue: Item[] = [];
+/** What a cap skipped, waiting for the retry timer. */
+let waiting: Item[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** The wait before asking again for what a cap skipped (cleared with the rest). */
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+/** A link longer than this is never asked about (the function's own limit). */
+export const MAX_PREVIEW_URL = 2048;
 let transport: PreviewTransport | null = null;
 let remover: ((messageId: string) => Promise<void>) | null = null;
 let supabaseUrl = "";
@@ -135,10 +142,11 @@ async function flush(): Promise<void> {
     return;
   }
   const previews = answer?.previews ?? {};
+  const limited = new Set(answer?.limited ?? []);
   const retry: Item[] = [];
   for (const item of batch) {
     const raw = previews[item.message_id];
-    if (raw === null && answer.limited) {
+    if (!raw && limited.has(item.message_id)) {
       retry.push(item);
       continue;
     }
@@ -150,8 +158,13 @@ async function flush(): Promise<void> {
   }
   notify();
   if (retry.length > 0) {
-    setTimeout(() => {
-      queue.push(...retry);
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    const later = [...waiting, ...retry];
+    waiting = later;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      queue.push(...waiting);
+      waiting = [];
       schedule(0);
     }, LIMITED_WAIT_MS);
   }
@@ -163,6 +176,8 @@ function schedule(delay = GATHER_MS): void {
 }
 
 function request(messageId: string, url: string): void {
+  // Longer than the function takes: no card, and nothing asked.
+  if (url.length > MAX_PREVIEW_URL) return;
   const key = keyOf(messageId, url);
   const entry = entries.get(key);
   if (entry && (entry.state === "loading" || Date.now() - entry.at < KEEP_MS)) return;
@@ -248,7 +263,10 @@ export function resetLinkPreviews(): void {
   entries.clear();
   removed.clear();
   queue = [];
+  waiting = [];
   if (timer !== null) clearTimeout(timer);
   timer = null;
+  if (retryTimer !== null) clearTimeout(retryTimer);
+  retryTimer = null;
   notify();
 }

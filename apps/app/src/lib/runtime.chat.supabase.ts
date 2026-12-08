@@ -962,10 +962,13 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
         body: { items: items.map((i) => ({ message_id: i.messageId, url: i.url })) },
       });
       if (error) throw new Error(error.message);
-      const answer = (data ?? {}) as { previews?: Record<string, unknown>; limited?: boolean };
+      const answer = (data ?? {}) as { previews?: Record<string, unknown>; limited?: unknown };
       return {
         previews: answer.previews ?? {},
-        limited: answer.limited === true,
+        // The messages a cap skipped (the function names them).
+        limited: Array.isArray(answer.limited)
+          ? answer.limited.filter((id): id is string => typeof id === "string")
+          : [],
         base: SUPABASE_URL,
       };
     },

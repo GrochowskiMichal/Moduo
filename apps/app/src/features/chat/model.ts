@@ -650,7 +650,7 @@ export type ChatRuntime = {
    *  `base` is the Supabase URL the answer's signed image paths go after. */
   linkPreviews(
     items: readonly { messageId: string; url: string }[],
-  ): Promise<{ previews: Record<string, unknown>; limited: boolean; base: string }>;
+  ): Promise<{ previews: Record<string, unknown>; limited: string[]; base: string }>;
   /** Removes your own message's preview, for everyone. */
   removeLinkPreview(messageId: string): Promise<void>;
   /**

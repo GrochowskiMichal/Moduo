@@ -14,6 +14,8 @@
 // tried first and mis-pairs runs the composer can produce (`**a***b**c***`).
 // See docs/build/chat-v2/CV-0-S4.md §Constructs.
 
+import { parseLinkDestination } from "@contracts/chat-urls";
+
 import { isAllowedHref } from "./canonical";
 import { tokenizeLeaves } from "./tokens";
 import {
@@ -222,49 +224,6 @@ function atomsToLeaves(atoms: Atom[], extra: Marks = 0): Inline[] {
   return out;
 }
 
-/** A link destination right after `](`: `<…>` or a run without spaces, balanced parens. */
-function parseDestination(src: string, from: number): { href: string; end: number } | null {
-  let i = from;
-  let href = "";
-  if (src[i] === "<") {
-    i += 1;
-    while (i < src.length && src[i] !== ">") {
-      const ch = src[i] as string;
-      if (ch === "\n" || ch === "<") return null;
-      if (ch === "\\" && ASCII_PUNCT.test(src[i + 1] ?? "")) {
-        href += src[i + 1];
-        i += 2;
-        continue;
-      }
-      href += ch;
-      i += 1;
-    }
-    if (src[i] !== ">") return null;
-    i += 1;
-  } else {
-    let depth = 0;
-    while (i < src.length) {
-      const ch = src[i] as string;
-      if (WS.test(ch) || ch.charCodeAt(0) < 0x20) break;
-      if (ch === "\\" && ASCII_PUNCT.test(src[i + 1] ?? "")) {
-        href += src[i + 1];
-        i += 2;
-        continue;
-      }
-      if (ch === "(") depth += 1;
-      if (ch === ")") {
-        if (depth === 0) break;
-        depth -= 1;
-      }
-      href += ch;
-      i += 1;
-    }
-    if (depth !== 0) return null;
-  }
-  if (src[i] !== ")") return null;
-  return { href, end: i + 1 };
-}
-
 /** Inline content (one paragraph, quote or item; "\n" is a line break). */
 export function parseInline(src: string): Inline[] {
   const atoms: Atom[] = [];
@@ -352,7 +311,7 @@ export function parseInline(src: string): Inline[] {
           break;
         }
       }
-      const dest = lb >= 0 && src[i + 1] === "(" ? parseDestination(src, i + 2) : null;
+      const dest = lb >= 0 && src[i + 1] === "(" ? parseLinkDestination(src, i + 2) : null;
       const label = lb >= 0 ? atoms.slice(lb + 1) : [];
       const plainLabel = label.every((a) => a.k === "text" || a.k === "delim" || a.k === "code");
       if (dest && plainLabel && label.length > 0) {
