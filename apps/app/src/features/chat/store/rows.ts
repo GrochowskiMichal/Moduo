@@ -1,7 +1,7 @@
 // Small reads over a conversation's held rows (moved out of store.ts, which
 // sits at its size ratchet).
 
-import type { ChatKey, ChatMessage } from "../model";
+import type { ChatChannel, ChatKey, ChatMessage, ChatNotifyLevel } from "../model";
 import { compareKeys, keyOf } from "./keys";
 
 /**
@@ -13,6 +13,29 @@ export const isMoveLine = (row: ChatMessage) =>
   Array.isArray(row.event?.ids) &&
   ((row.event?.type === "moved_out" && !row.deletedAt) ||
     (row.event?.type === "moved_in" && !!row.deletedAt));
+
+/**
+ * How a new message from someone else counts for you: whether it mentions you
+ * and whether it's addressed to you. The D.I. room keeps @everyone and chain
+ * replies quiet unless you follow everything in it (the server's rule).
+ */
+export function arrivalWeight(
+  row: ChatMessage,
+  you: {
+    userId: string;
+    level: ChatNotifyLevel;
+    channel: ChatChannel | undefined;
+    inMyChain: () => boolean;
+  },
+): { mentioned: boolean; addressed: boolean } {
+  const { level, channel } = you;
+  const quiet = !!channel?.anwRoom && level !== "all";
+  const mentioned = row.mentionedUserIds.includes(you.userId) || (!quiet && row.mentionsEveryone);
+  const chained = !quiet && you.inMyChain();
+  const addressed =
+    level !== "none" && (channel?.kind === "dm" || level === "all" || mentioned || chained);
+  return { mentioned, addressed };
+}
 
 /** The newest row's key. */
 export function newestKey(rows: Iterable<ChatMessage>): ChatKey | null {

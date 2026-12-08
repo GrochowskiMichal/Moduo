@@ -89,7 +89,7 @@ import { flushChatExit } from "./exit";
 import { compareKeys, compareRows, isNewerRow, keyOf, laterStamp } from "./keys";
 import { fillMissing, keepHeld, laterMark, mergeDrafts } from "./merge";
 import { classifyChatError, isSendLimit, newMessageId } from "./outbox";
-import { isMoveLine, newestKey, unreadFrom } from "./rows";
+import { arrivalWeight, isMoveLine, newestKey, unreadFrom } from "./rows";
 import { unsentMessage } from "./unsent";
 
 // ── Shapes ──────────────────────────────────────────────────────────────────
@@ -1568,6 +1568,8 @@ export class ChatStore {
         this.schedulePersist();
         this.notify();
         void this.checkAccess();
+        // Its open Catch up items still count.
+        this.countsSoon();
         return;
       case "catchup":
         // Your rows moved (a message wrote one, Done closed one): the counts
@@ -1624,6 +1626,13 @@ export class ChatStore {
     return row.authorKind === "user" || !row.apiKeyId || this.keyRepliesOn(row.apiKeyId);
   }
 
+  /** A reply in a chain you're in. Your own key's reply is new to you, never addressed to you (CV-21). */
+  private inMyChain(row: ChatMessage): boolean {
+    if (row.authorId === this.userId || row.parentId === null) return false;
+    const at = (id: string | null) => id !== null && this.bringsMeIn(this.rowById(id));
+    return at(row.parentId) || at(row.replyToId);
+  }
+
   /** A new message from someone else moves the badge slice (the server recounts at the next gap fill). */
   private countArrival(row: ChatMessage): boolean {
     if (row.kind !== "message" || row.deletedAt || this.ownWriting(row)) return false;
@@ -1635,17 +1644,12 @@ export class ChatStore {
     if (!member) return channel !== undefined;
     if (micros(row.createdAt) <= micros(member.lastReadAt)) return true;
     const counts = this.unread.get(row.channelId) ?? ZERO(row.channelId);
-    const mentioned = row.mentionedUserIds.includes(this.userId) || row.mentionsEveryone;
-    const level: ChatNotifyLevel = member.notifyLevel;
-    // Your own key's reply is new to you, never a reply addressed to you (CV-21).
-    const viaMyKey = row.authorId === this.userId;
-    const inMyChain =
-      !viaMyKey &&
-      row.parentId !== null &&
-      (this.bringsMeIn(this.rowById(row.parentId)) ||
-        (row.replyToId !== null && this.bringsMeIn(this.rowById(row.replyToId))));
-    const addressed =
-      level !== "none" && (channel?.kind === "dm" || level === "all" || mentioned || inMyChain);
+    const { mentioned, addressed } = arrivalWeight(row, {
+      userId: this.userId,
+      level: member.notifyLevel,
+      channel,
+      inMyChain: () => this.inMyChain(row),
+    });
     this.unread.set(row.channelId, {
       ...counts,
       unread: counts.unread + 1,
@@ -2188,6 +2192,7 @@ export class ChatStore {
     this.metaDirty = true;
     this.notify();
     void this.checkAccess();
+    this.countsSoon();
   }
 
   async updateChannel(channelId: string, patch: { name?: string; topic?: string }): Promise<void> {

@@ -415,3 +415,65 @@ describe("#5 closing the tab right after typing or reading", () => {
     expect(server.marks).toEqual([{ channelId: C, messageId: rows[2]!.id }]);
   });
 });
+
+describe("the D.I. room's quiet rule in the badge", () => {
+  const ROOM = uuid(9201);
+
+  async function room(level: "mentions" | "all") {
+    const env = setup();
+    env.server.addChannel(ROOM, { isDefault: true, anwRoom: true });
+    env.server.memberOf.set(ROOM, member(ROOM, { notifyLevel: level }));
+    env.store.acquire();
+    await env.store.ready();
+    await env.store.open(ROOM);
+    const mine = env.server.post(uuid(1), ROOM, { authorId: ME });
+    env.live.emit({ type: "message", row: mine, insert: true });
+    env.live.emit({
+      type: "message",
+      row: env.server.post(uuid(2), ROOM, { mentionsEveryone: true }),
+      insert: true,
+    });
+    env.live.emit({
+      type: "message",
+      row: env.server.post(uuid(3), ROOM, { parentId: mine.id, replyToId: mine.id }),
+      insert: true,
+    });
+    env.live.emit({
+      type: "message",
+      row: env.server.post(uuid(4), ROOM, { mentionedUserIds: [ME] }),
+      insert: true,
+    });
+    return env.store.getSnapshot().unread[ROOM]!;
+  }
+
+  it("@everyone and chain replies stay quiet below All; a direct @mention still counts", async () => {
+    expect(await room("mentions")).toMatchObject({ unread: 3, mentions: 1, addressed: 1 });
+  });
+
+  it("on All every message is addressed and @everyone is a mention", async () => {
+    expect(await room("all")).toMatchObject({ unread: 3, mentions: 2, addressed: 3 });
+  });
+});
+
+describe("leaving a conversation", () => {
+  const recount = () => new Promise((r) => setTimeout(r, 450));
+  const openItem = { channelId: C, unread: 0, mentions: 0, addressed: 0, catchup: 1 };
+
+  it("recounts, so its open Catch up items stay in the badge (live)", async () => {
+    const { server, store, live } = await opened();
+    server.counts = [openItem];
+    live.emit({ type: "member-left", channelId: C });
+    expect(store.getSnapshot().unread[C]).toBeUndefined();
+    await recount();
+    expect(store.getSnapshot().unread[C]?.catchup).toBe(1);
+  });
+
+  it("recounts after Leave here too", async () => {
+    const { server, store } = await opened();
+    (store.transport as ChatRuntime).leave = async () => undefined;
+    server.counts = [openItem];
+    await store.leave(C);
+    await recount();
+    expect(store.getSnapshot().unread[C]?.catchup).toBe(1);
+  });
+});
