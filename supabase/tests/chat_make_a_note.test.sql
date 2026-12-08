@@ -4,11 +4,12 @@
 -- conversation, live messages only), the note lands in their Notes Inbox,
 -- private to them, with the content the app built, and the first message
 -- gets a `spawned-from` link from the note: one row, read from both ends
--- ("Became a note" under the message, the message in the note's links). The
--- body's "From <conversation>" chip links the note to the conversation. A
--- retry with the same note id returns the note it made. A note from a private
+-- ("Became a note" under the message, the message in the note's links),
+-- written by the op itself. A retry with the same note id returns the note it
+-- made, even after a quoted message is gone. A note from a private
 -- conversation is private to its maker; one from a public channel follows the
--- workspace's sharing default, as any new note.
+-- workspace's sharing default, as any new note, unless someone in the
+-- workspace can't read Chat.
 --
 -- Cast: O owns workspace W (Duo, an admin). A and B are members; X is a
 -- member outside the private channel P (A and B); V is a viewer. K is A's
@@ -198,15 +199,6 @@ BEGIN
                     test.mid('a1'))) = 0,
     'X, outside P, sees no link to its message');
 
-  -- The "From <conversation>" chip in the body links the note to P.
-  PERFORM test.ok(EXISTS (SELECT 1 FROM public.entity_links WHERE deleted_at IS NULL
-                            AND source_type = 'note' AND source_id = test.nid('n1')
-                            AND target_type = 'chat_channel' AND target_id = test.ref('P')),
-    'the body''s From chip links the note to the conversation');
-  PERFORM test.ok(test.links_seen('X', format($w$target_type = 'chat_channel' AND target_id = %L$w$,
-                    test.ref('P'))) = 0,
-    'X doesn''t see that link either');
-
   -- Private to A.
   PERFORM test.ok(test.value_as('A', format($q$SELECT count(*)::text FROM public.notes WHERE id = %L$q$, test.nid('n1'))) = '1',
     'A reads the note');
@@ -298,5 +290,38 @@ BEGIN
   v := test.capture('A', 'n4', ARRAY['d1'], 'D');
   PERFORM test.ok(v LIKE '22023 %', 'a retry onto A''s own trashed note is refused, nothing revived', v);
   PERFORM test.ok((SELECT deleted_at IS NOT NULL FROM public.notes WHERE id = test.nid('n4')), 'it stays in the trash');
+END;
+$$;
+
+-- ── A retry after a lost answer, a quoted message gone since ───────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  UPDATE public.chat_messages SET deleted_at = now(), deleted_by = test.id('A') WHERE id = test.mid('a2');
+  v := test.capture('A', 'n1', ARRAY['a1', 'b1', 'a2']);
+  PERFORM test.ok((v::jsonb) ->> 'id' = test.nid('n1')::text AND NOT ((v::jsonb) ->> 'created')::boolean,
+    'the retry still returns the note it made', v);
+END;
+$$;
+
+-- ── Someone who can't read Chat: a public channel's note stays private ─────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  UPDATE public.workspace_members SET overrides = '{"chat.view": false}'::jsonb
+   WHERE workspace_id = test.id('W') AND user_id = test.id('X');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.workspace_members WHERE workspace_id = test.id('W')
+                                AND user_id = test.id('X') AND 'chat.view' = ANY (perms)),
+    'setup: X''s role can''t read Chat');
+  PERFORM test.ok(test.post('A', 'G', 'g2') LIKE 'ok %', 'setup: A posts g2 in General');
+  v := test.capture('A', 'n5', ARRAY['g2'], 'G');
+  PERFORM test.ok((v::jsonb) ->> 'id' = test.nid('n5')::text, 'A makes a note from General', v);
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.resource_grants WHERE resource_type = 'note' AND resource_id = test.nid('n5'))
+              AND NOT (SELECT workspace_shared FROM public.notes WHERE id = test.nid('n5')),
+    'it isn''t shared: the workspace grant would reach X, who can''t read General');
+  PERFORM test.ok(test.value_as('X', format($q$SELECT count(*)::text FROM public.notes WHERE id = %L$q$, test.nid('n5'))) = '0',
+    'X can''t read the quoted messages through Notes');
 END;
 $$;

@@ -23,9 +23,12 @@ type Made = { type: string; id: string };
 
 /** The picked messages a note quotes: sent, live messages, oldest first. */
 export function noteMessages(picked: readonly ChatMessage[]): ChatMessage[] {
-  return picked
-    .filter((m) => m.kind === "message" && !m.sendState && !m.deletedAt)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return (
+    picked
+      .filter((m) => m.kind === "message" && !m.sendState && !m.deletedAt)
+      // The server links the first by (created_at, id): the same tie-break.
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+  );
 }
 
 /**
@@ -50,7 +53,11 @@ export function useMakeNote(
     async (picked: ChatMessage[]) => {
       const ms = noteMessages(picked);
       const first = ms[0];
-      if (!chat || !first || busy.current) return;
+      if (!chat || !first) return;
+      if (busy.current) {
+        toast("Still making the last note.");
+        return;
+      }
       busy.current = true;
       try {
         const where = channels[first.channelId];

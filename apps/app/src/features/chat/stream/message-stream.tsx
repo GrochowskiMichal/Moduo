@@ -694,7 +694,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // ⋯ → Make a note (CF-11): one message, as the mode row's Note does a pick.
     const noteFor = (m: ChatMessage) => {
       const p = live.current;
-      return p.onNoteMany && canUseTools && !m.sendState ? () => p.onNoteMany?.([m]) : undefined;
+      return p.onNoteMany && canUseTools && pickable(m) ? () => p.onNoteMany?.([m]) : undefined;
     };
     const verbsFor = (m: ChatMessage): MessageVerbs => {
       const p = live.current;

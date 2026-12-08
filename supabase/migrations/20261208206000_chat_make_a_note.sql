@@ -6,9 +6,11 @@
 -- (the doc as notes_op_import stores it: a version-0 snapshot plus its text
 -- and markdown), and links it `spawned-from` the earliest of them, so the
 -- message reads "Became a note" and the note lists the message. One link row
--- serves both ends (pair_key). The body's "From <conversation>" chip is a
--- `moduo://chat_channel/…` reference, so note_bodies__sync_refs links the note
--- to the conversation as it does for any chip.
+-- serves both ends (pair_key). It is written here, not through
+-- links_op_create, whose Links lane follows the Tasks permission: someone who
+-- may add notes and read the conversation needs nothing more. The body's
+-- "From <conversation>" line is a live `moduo://chat_channel/…` chip; any
+-- link it makes is the chip sync's (note_bodies__sync_refs), as for any chip.
 --
 -- Access:
 -- - The caller reads the conversation (chat_op__reader: a signed-in member
@@ -17,13 +19,17 @@
 --   conversation. A message the caller can't read answers as a missing one
 --   (P0002), so a non-reader learns nothing about it.
 -- - The caller may add notes (notes__require_module 'create').
--- - The note is a custom-shared Inbox root. From a public channel it gets
---   the workspace's default share, as any new note does; from a private
---   channel or a direct message it gets no grant at all: private to its
---   maker. Readers of the message see the link, and a note they can't open
---   only as "Private item".
--- - A retry with the same note id returns that note (`created: false`); an id
---   that belongs to anything else is refused.
+-- - The note is a custom-shared Inbox root. It keeps the workspace's
+--   default share (share_note_after), as any new note, only when everyone in
+--   the workspace can read the source: a public channel that isn't a D.I.
+--   room, in a workspace whose every member holds chat.view. Otherwise (a
+--   private channel, a direct message, a D.I. room, or someone who can't read
+--   Chat) it gets no grant at all: private to its maker. Readers of the
+--   message see the link, and a note they can't open only as "Private item".
+-- - A retry with the same note id returns that note (`created: false`)
+--   before anything else is checked again, so a retry after a lost answer
+--   finds it even if a quoted message has gone since; an id that belongs to
+--   anything else (someone else's note, your own trashed one) is refused.
 --
 -- The workspace comes from the messages, never from the caller.
 
@@ -67,6 +73,17 @@ BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'Sign in to make a note from messages.' USING ERRCODE = '42501';
   END IF;
+
+  -- A retry (the answer was lost) gets the note it made.
+  SELECT * INTO v_existing FROM public.notes WHERE id = p_note_id;
+  IF v_existing.id IS NOT NULL THEN
+    IF v_existing.created_by = auth.uid() AND v_existing.deleted_at IS NULL THEN
+      RETURN jsonb_build_object('id', v_existing.id, 'created', false,
+                                'workspace_id', v_existing.workspace_id, 'title', v_existing.title);
+    END IF;
+    RAISE EXCEPTION 'That note id is taken.' USING ERRCODE = '22023';
+  END IF;
+
   -- Only messages in conversations the caller reads count as found, so a
   -- missing message and an unreadable one get the same answer. (At most 100
   -- ids, almost always one conversation: one check per distinct channel.)
@@ -101,29 +118,20 @@ BEGIN
   PERFORM public.notes__require_module(v_channel.workspace_id, 'create');
   v_actor := public.perm_actor_id();
 
-  -- A retry (the answer was lost) gets the note it made.
-  SELECT * INTO v_existing FROM public.notes WHERE id = p_note_id;
-  IF v_existing.id IS NOT NULL THEN
-    IF v_existing.workspace_id = v_channel.workspace_id
-       AND v_existing.created_by = v_actor
-       AND v_existing.deleted_at IS NULL THEN
-      RETURN jsonb_build_object('id', v_existing.id, 'created', false,
-                                'workspace_id', v_existing.workspace_id, 'title', v_existing.title);
-    END IF;
-    RAISE EXCEPTION 'That note id is taken.' USING ERRCODE = '22023';
-  END IF;
-
   SELECT * INTO v_first FROM public.chat_messages m
    WHERE m.id = ANY (v_ids) ORDER BY m.created_at, m.id LIMIT 1;
 
   -- An Inbox root, custom-shared. share_note_after gives it the workspace's
-  -- default grant, as any new note; from a private channel or a direct
-  -- message it keeps none, so only its maker reads it.
+  -- default grant, as any new note; it keeps it only when everyone that
+  -- grant reaches can read the source conversation.
   INSERT INTO public.notes
     (id, workspace_id, created_by, parent_id, title, position, in_inbox, share_mode)
   VALUES
     (p_note_id, v_channel.workspace_id, v_actor, NULL, v_title, '', true, 'custom');
-  IF v_channel.kind = 'dm' OR v_channel.is_private THEN
+  IF v_channel.kind = 'dm' OR v_channel.is_private OR v_channel.anw_room
+     OR EXISTS (SELECT 1 FROM public.workspace_members wm
+                 WHERE wm.workspace_id = v_channel.workspace_id
+                   AND NOT ('chat.view' = ANY (wm.perms))) THEN
     -- share_sync_note_flag clears workspace_shared with the grant.
     DELETE FROM public.resource_grants WHERE resource_type = 'note' AND resource_id = p_note_id;
   END IF;
@@ -138,10 +146,18 @@ BEGIN
   PERFORM public.entities_op_upsert(
     v_channel.workspace_id, 'note', p_note_id, coalesce(nullif(v_title, ''), 'Untitled'), 'note');
 
-  -- The backlink: note → its first message, read from both ends.
-  PERFORM public.links_op_create(
-    v_channel.workspace_id, 'note', p_note_id, 'chat_message', v_first.id,
-    'spawned-from', 'manual', coalesce(nullif(v_title, ''), 'Untitled'), 'note', NULL, NULL);
+  -- The backlink: note → its first message, one row read from both ends.
+  -- The message's registry row (no label, as chat_op_register_message makes it).
+  INSERT INTO public.entities (workspace_id, entity_type, entity_id, label, icon)
+  VALUES (v_channel.workspace_id, 'chat_message', v_first.id, '', NULL)
+  ON CONFLICT (workspace_id, entity_type, entity_id) DO NOTHING;
+  INSERT INTO public.entity_links
+    (workspace_id, source_type, source_id, target_type, target_id, relation_kind, origin, created_by)
+  VALUES
+    (v_channel.workspace_id, 'note', p_note_id, 'chat_message', v_first.id,
+     'spawned-from', 'manual', v_actor)
+  ON CONFLICT (workspace_id, pair_key, relation_kind) WHERE deleted_at IS NULL
+  DO NOTHING;
 
   PERFORM public.module_activity_log(
     v_channel.workspace_id, 'notes', 'note', p_note_id, 'notes.capture_from_chat',
