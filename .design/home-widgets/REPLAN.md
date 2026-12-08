@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-08, overnight pass):** the research-pass calls are answered except H34 (§6). §9 is the command-centre pass (calls H34, H36–H43, still open). §10 is the overnight pass: A1 (a day on Home), A2 (command-centre references), A3 (the configuration test sheet), idea scouting, eight new widget concepts (W53–W60) and five new faces, all drawn, and calls H44–H48. Everything in §10 is the agent's proposal. All of it awaits Maciej.
+- **Now (2026-12-08, evening):** one decision sheet replaces the scattered calls: `prototypes/decision-sheet.html`, published at https://claude.ai/artifact/ShS9uAfoNrC5TmWiA4htVQ. Maciej's answers save into its database (collection `answers`, one document per call; read with `db_list`). It holds what he settled today (corners follow the app, H44; widgets responsive at every size, H46/H47), the agent's responsive rule with a live demo (§11), seven calls that need him (H43, H36, H37, H39, H41, H38, H48) and four that go ahead on the recommendation unless he objects (H34, H45, H40, H42).
+- **Before that (overnight pass):** A1 (a day on Home), A2 (command-centre references), A3 (the configuration test sheet), idea scouting, eight new widget concepts (W53–W60) and five new faces, all drawn (§10).
 - **History:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). On 2026-12-01 he also answered H26 (a) and round 2 (H4 b, H7 b, H16 as proposed, H17 b, H18 by module, H19 ok). New calls H27–H29 and a proposed research pass are in §7. Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4, H7 and H16–H19 (§7), answered 2026-12-01.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
@@ -15,6 +16,7 @@
   - `research/day-on-home.md` (A1), `research/command-centre-references.md` (A2) and `research/widget-ideas-scouting.md` (41 ideas from Product Hunt and widget apps): the overnight pass, 2026-12-08.
   - Prototype: `prototypes/contact-sheet.html` (A3), published at https://claude.ai/artifact/CHkdFpyHJMNoi6XTM1Ak2c. Built by `prototypes/src/build-contact-sheet.py`; the widget code shared with the directions prototype is in `prototypes/src/kit.py`.
   - Prototype: `prototypes/widget-concepts.html`, published at https://claude.ai/artifact/JqVi81PWthScuZVPqY8WwW: W53–W60 and five new faces on a client page, an evening page, at each size and at 1024×700. Built by `prototypes/src/build-concepts.py`.
+  - Prototype: `prototypes/decision-sheet.html`, published at https://claude.ai/artifact/ShS9uAfoNrC5TmWiA4htVQ: the single decision sheet with the responsive rule's live demo (§11).
   - `round-2-catalogue.md`: 51 widget ideas (W01–W51) and the audit of the 20 shipped widgets. Built into `prototypes/round-2-catalogue.html` (published at https://claude.ai/artifact/HwZUjTsKAkfvC65SB7dPuL), which shows the wave-1 sketches, the catalogue with filters, the H7 page-name demo, the H4 scrolling demo and the audit.
 - **What this plan owns** in the Moduo mini-projects hub:
   - widget renderers;
@@ -27,7 +29,7 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers H34, H36–H43 (§9) and H44–H48 (§10). A1–A3 are done (§10).
+  1. Maciej answers on the decision sheet (§11). Read his answers from its database before anything else.
   2. Step 3: the widget kit prototype and its rules as calls, run through the pairwise contact sheet (§9.2).
   3. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
   4. The spec.
@@ -490,6 +492,13 @@ Research-pass calls answered 2026-12-08:
 - H32: "ok" → (b): sky faces carry a quiet day, dusk and night hue, dropped in monochrome.
 - H35: "ok" → (a): a display step in the type tokens (64, 88, 120) and Geist 200 and 300, for widget numbers only.
 - H34: not answered → still open (Clock gains 2×2).
+
+Answered 2026-12-08, evening (after the overnight pass):
+
+- H44: "I don't want to change the corners for this specifically, home should follow the corner rules that are used everywhere else." → no Home-specific radius. A tile takes the shell panels' corner, `--radius-xl` (sharp 0, soft 16, round 24). A box inside a tile takes `--radius-md` and sits concentric, the same rule the panels use (`--panel-pad` = radius-xl − radius-md). Paper's 18 px goes.
+- H46 and H47: "we should figure out a responsive way to make the widgets look good on any size. I can imagine that some people will use moduo as a very large widow on high resolutions, and some will have a small window on small resolutions. Each widget has to look perfect on each setting and resolution." → direction settled: widgets are responsive to their size in pixels at every window. The agent drafts the rule (§11) and shows it working. H46 and H47 are folded into that rule rather than asked again.
+- "I can't see the nice fonts on the new artifacts anymore." → the new pages drew faces only in Geist, and the concepts page never loaded Fraunces. The decision sheet shows real face-font specimens (H38).
+- "It's a bit too chaotic to go through everything now and I'm not sure what you're expecting me to decide on." → one decision sheet (§11) with only the calls that need him; the rest go ahead on the recommendation unless he objects.
 
 ## 7. Round 2: open calls
 
@@ -1049,3 +1058,27 @@ Every concept reads two or more modules. They're listed in `round-2-catalogue.md
 - Close the day, At risk, Pulse (with its Portfolio face), Pick up and On this day go into wave 2, along with all five faces.
 - My promises and the agent pin wait for H41.
 - People who matter waits until Portfolio and Inbox are redrawn, because it overlaps both.
+
+## 11. The decision sheet and the responsive rule (2026-12-08, evening)
+
+Maciej found the open calls too scattered ("I'm not sure what you're expecting me to decide on") and asked for one sheet. He also settled the corners (H44, §6) and asked that every widget look perfect at every setting and window (H46, H47, §6). The sheet is `prototypes/decision-sheet.html` (https://claude.ai/artifact/ShS9uAfoNrC5TmWiA4htVQ). His picks and notes save into its database, collection `answers`, one document per call id.
+
+### 11.1 The responsive rule (agent's proposal, shown working on the sheet)
+
+It builds on H2 (c), H4 (b) and H35. In short:
+
+1. A widget picks its layout from its size in pixels, not cells.
+2. Bigger shows more: first more items, then more about each item. A list uses the richest row that fits all its items (one line; then a date line; then a detail line). If even one-line rows can't fit them all, it shows whole rows and a "more" line. A row is never cut in half.
+3. Past about 600 px wide, a list widget splits: its first item large on the left (the next task with Start, the next event with Join), the rest on the right. Inbox goes to two columns.
+4. Text never scales with the window; row text follows density. Only big numbers scale, snapping to 32, 48, 64, 88 or 120 px.
+5. Below 160 px tall the title row hides, and the "more" line carries the name ("Focus, 7 more").
+6. Nothing under 11 px; in a second line the date or time comes first and keeps its width.
+7. Room left over goes first to the widget's key number above the rows (4 waiting, 62% done), then to slightly wider row spacing (up to 40% of a row). Never filler, never stretched text.
+
+**Tested:** a composed 8×4 Home (Focus 4×2, Waiting on 2×2, Countdown, Clock, Next meeting, Today 2×2, Northwind 2×2, Inbox 4×2) at seven windows (1024×700 to 5120×1440), both cell modes (H43 a and b), both densities and title rows on and off: 56 runs. Nothing was cut off and no text was under 11 px in any run. The emptiest list is Today 2×2 at 2560 and wider, about half empty below its last row, because only four events follow the split. That's a known gap, left for round 3's Today drawing. Not tested: Light and Black surfaces, other app fonts, worst-case content, the dense density.
+
+**Cell shape (H43):** up to 2560×1440 cells are already near square (0.85 to 1.0 wide to tall), so (a) and (b) only differ at ultrawide windows. At 3440×1440 a cell is 1.30 wide to tall; at 5120×1440 it's 1.95.
+
+### 11.2 Fonts
+
+On the live artifacts, Geist loads (its 1 has the base stroke). The "nice fonts" missing from the overnight pages were the face fonts: the concepts page drew faces only in Geist and never loaded Fraunces. The sheet shows six face-font specimens for H38 (Geist 200, Fraunces italic, Big Shoulders Display, Nunito, Doto, Geist Mono), and a footer line confirms with `document.fonts.check` that all six loaded in the published page.

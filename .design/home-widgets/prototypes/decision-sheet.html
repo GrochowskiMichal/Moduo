@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home widgets decisions</title>
+<meta name="claude:search" content="One decision sheet for Moduo's Home dashboard widgets. It shows what is already settled, a responsive rule for widgets with a live demo across window sizes from a small laptop to an ultrawide monitor, and the open calls, each with options to pick and a note field. Dark tiles drawn at true size, face font specimens.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@200..700&family=Geist+Mono:wght@300..500&family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Big+Shoulders+Display:wght@300..600&family=Nunito:wght@300..700&family=Doto:wght@400..800&display=swap">
+<style>
+/* VOICE: a designer's working sheet. Quiet, exact, nothing to read twice.
+   IDEA: a call sheet on a desk: what's settled, the one rule to check, then the open calls with boxes to tick.
+   PICTURE: the live Home at any window, drawn true size and scaled, with its checks.
+   COLOUR and TYPE: Moduo Dark surfaces, Geist; one light ink for picks. Faces show their own fonts.
+   LAYOUT: one column up to 1100, calls as cards, demo full width of the column. */
+:root {
+  color-scheme: dark;
+  --bg: oklch(0.12 0 0); --card: oklch(0.17 0 0); --card2: oklch(0.205 0 0); --line: oklch(0.27 0 0);
+  --fg: oklch(0.97 0 0); --muted: oklch(0.74 0 0); --subtle: oklch(0.6 0 0);
+  --ink: oklch(0.97 0 0); --ink-fg: oklch(0.14 0 0);
+  --ok: oklch(0.78 0.12 150); --warn: oklch(0.8 0.13 75);
+  --t-blue: oklch(0.68 0.13 250); --t-amber: oklch(0.78 0.13 75); --t-green: oklch(0.72 0.13 150); --t-teal: oklch(0.72 0.1 195); --t-violet: oklch(0.66 0.13 295);
+  --r-xl: 16px; --r-md: 8px;
+  --ui: "Geist", "Inter", system-ui, sans-serif;
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--ui); overflow-x: clip;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 80px; }
+.wrap { max-width: 1100px; margin: 0 auto; display: grid; gap: 44px; }
+h1 { font-size: 34px; line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.2; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.01em; text-wrap: balance; }
+h3 { font-size: 16px; font-weight: 600; margin: 0; }
+p { margin: 0; max-width: 72ch; }
+.lead { color: var(--muted); font-size: 16px; margin-top: 10px; }
+.muted { color: var(--muted); } .subtle { color: var(--subtle); font-size: 13px; }
+b { font-weight: 600; color: var(--fg); }
+code { font-family: "Geist Mono", ui-monospace, monospace; font-size: 13px; color: var(--muted); }
+.tally { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--muted); background: var(--card); }
+.chip b { color: var(--fg); }
+.sec { display: grid; gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: grid; gap: 14px; }
+.settled { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.quote { color: var(--muted); font-style: italic; border-left: 2px solid var(--line); padding-left: 12px; }
+.tag { font-size: 12px; color: var(--subtle); }
+.rules { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 80ch; }
+.rules li::marker { color: var(--subtle); }
+/* controls */
+.ctrls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; background: var(--bg); flex-wrap: wrap; }
+.seg button { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; border-radius: 7px; padding: 6px 10px; cursor: pointer; min-height: 32px; }
+.seg button[aria-pressed="true"] { background: var(--card2); color: var(--fg); }
+.seg button:focus-visible, .opt:focus-visible, .btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.lab { font-size: 12px; color: var(--subtle); margin-right: 6px; }
+/* stage */
+.stageBox { width: 100%; overflow: hidden; border-radius: 12px; border: 1px solid var(--line); background: #0b0b0b; position: relative; }
+.stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; background: oklch(0.12 0 0); }
+.bar { position: absolute; left: 0; right: 0; height: 48px; display: flex; align-items: center; padding: 0 16px; gap: 10px; color: var(--subtle); font-size: 13px; }
+.bar .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line); } .bar .dot.on { background: var(--muted); }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+.checks .ok { color: var(--ok); } .checks .bad { color: var(--warn); }
+/* widget tiles: Paper, Dark */
+.tile { position: absolute; background: oklch(0.18 0 0); border-radius: var(--r-xl); overflow: hidden; color: var(--fg); font-family: var(--ui); display: flex; flex-direction: column; }
+.tile .tt { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; height: 30px; flex: none; }
+.tile .tt span { color: var(--subtle); font-weight: 500; font-variant-numeric: tabular-nums; }
+.tile .body { flex: 1; display: flex; gap: 16px; min-height: 0; }
+.tile .pane { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.row { display: flex; gap: 10px; align-items: flex-start; flex: none; }
+.row .ck { width: 14px; height: 14px; border: 1.5px solid var(--subtle); border-radius: 50%; flex: none; margin-top: 2px; }
+.row .av { width: 18px; height: 18px; border-radius: var(--r-md); background: var(--card2); color: var(--muted); font-size: 11px; display: grid; place-items: center; flex: none; font-weight: 600; }
+.row .tm { font-variant-numeric: tabular-nums; color: var(--muted); flex: none; width: 42px; }
+.row .tx { flex: 1; min-width: 0; }
+.row .l1, .row .l2, .row .l3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .l2, .row .l3 { color: var(--subtle); }
+.row .l2 i { font-style: normal; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin: 0 6px 0 7px; vertical-align: 0.05em; }
+.more { color: var(--subtle); flex: none; display: flex; align-items: center; }
+.hero { font-weight: 250; letter-spacing: -0.04em; line-height: 0.95; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inner { background: oklch(0.215 0 0); border-radius: var(--r-md); }
+.btnS { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-md); background: var(--fg); color: oklch(0.14 0 0); font-weight: 600; padding: 0 12px; height: 28px; font-size: 13px; white-space: nowrap; }
+.flag { outline: 2px solid var(--warn); outline-offset: -2px; }
+.lbl { position: absolute; font: 600 11px/1 var(--ui); color: var(--warn); background: oklch(0.12 0 0); padding: 3px 5px; border-radius: 4px; }
+/* calls */
+.call { display: grid; gap: 14px; }
+.callHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.callHead .id { font: 500 13px "Geist Mono", monospace; color: var(--subtle); }
+.q { font-size: 17px; font-weight: 500; max-width: 70ch; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.opt { text-align: left; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; display: grid; gap: 4px; align-content: start; min-height: 44px; }
+.opt .ol { font-weight: 600; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.opt .od { color: var(--muted); font-size: 14px; }
+.opt .pick { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; }
+.opt[aria-pressed="true"] { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
+.opt[aria-pressed="true"] .od { color: oklch(0.32 0 0); }
+.opt[aria-pressed="true"] .pick { color: oklch(0.3 0 0); border-color: oklch(0.55 0 0); }
+.why { font-size: 14px; color: var(--muted); max-width: 80ch; }
+.note { width: 100%; font: inherit; font-size: 16px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px; resize: vertical; }
+.note:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.saved { font-size: 12px; color: var(--subtle); min-height: 16px; }
+.pic { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 16px; overflow-x: auto; }
+.btn { font: inherit; font-size: 14px; color: var(--fg); background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; cursor: pointer; min-height: 40px; }
+/* specimens */
+.spec { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.sp { background: oklch(0.18 0 0); border-radius: var(--r-xl); padding: 14px; display: grid; gap: 6px; }
+.sp .n { font-size: clamp(38px, 5vw, 52px); line-height: 1; white-space: nowrap; overflow: hidden; }
+.sp .k { font-size: 12px; color: var(--subtle); }
+.mini { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+.mp { width: 150px; height: 96px; border-radius: 10px; background: oklch(0.12 0 0); border: 1px solid var(--line); padding: 8px; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr); gap: 4px; position: relative; }
+.mp i { background: oklch(0.2 0 0); border-radius: 4px; }
+.mp i.w2 { grid-column: span 2; } .mp i.h2 { grid-row: span 2; }
+.cap { font-size: 12px; color: var(--muted); margin-top: 6px; max-width: 150px; }
+.radii { display: flex; gap: 12px; flex-wrap: wrap; }
+.rd { width: 150px; height: 110px; background: oklch(0.18 0 0); padding: 8px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+.rd .inner { height: 34px; }
+.cb { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; min-height: 44px; }
+.cb input { width: 18px; height: 18px; margin-top: 2px; accent-color: oklch(0.97 0 0); flex: none; }
+.pickS { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
+.cbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+footer { color: var(--subtle); font-size: 12px; display: grid; gap: 4px; }
+@media (max-width: 600px) { h1 { font-size: 28px; } .card { padding: 16px; } }
+@media (prefers-reduced-motion: no-preference) { .opt { transition: background .12s, color .12s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Home widgets: what I need from you</h1>
+  <p class="lead">Seven calls need you. Four more go ahead on my pick unless you say otherwise. Everything else from the last rounds is either settled or folded into the responsive rule below. Pick an option on each card; it saves as you click, and I read it from here.</p>
+  <div class="tally" id="tally"></div>
+</header>
+
+<section class="sec">
+  <h2>Settled today, in your words</h2>
+  <div class="settled">
+    <div class="card">
+      <h3>Corners follow the app (was H44)</h3>
+      <p class="quote">"home should follow the corner rules that are used everywhere else"</p>
+      <p class="muted">A tile takes the same corner as the shell's panels. A box inside it takes the smaller corner and sits concentric, as a row fill does inside a panel. Paper's own 18 px goes.</p>
+      <div class="radii" id="radii"></div>
+    </div>
+    <div class="card">
+      <h3>Perfect at every size and window (H46, H47)</h3>
+      <p class="quote">"Each widget has to look perfect on each setting and resolution."</p>
+      <p class="muted">So widgets respond to their real size in pixels, at every window from a small laptop to an ultrawide. The rule I'd use is next. It replaces my H46 and H47; tell me if any line of it is wrong.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>The responsive rule (my proposal)</h2>
+  <p class="muted">It builds on what you already chose: lists keep the app's text size and show more (H2 c), tiles never scroll (H4 b), big numbers snap to the display steps (H35).</p>
+  <ol class="rules">
+    <li><b>A widget picks its layout from its size in pixels, not cells.</b> The same 2×2 is a different drawing at 1024×700 and at 2560×1440.</li>
+    <li><b>Bigger shows more: first more items, then more about each item.</b> A list uses the richest row that fits all its items: one line, then a date line, then a detail line (subtasks, last comment). If even one-line rows can't fit them all, it shows whole rows and a "more" line. A row is never cut in half.</li>
+    <li><b>Wide tiles split in two.</b> Past about 600 px wide, a list widget puts its first item large on the left (the next task with Start, the next event with Join) and the rest on the right.</li>
+    <li><b>Text never scales with the window.</b> Row text follows density. Only a big number scales, snapping to 32, 48, 64, 88 or 120 px, whichever is the largest that fits.</li>
+    <li><b>Short tiles drop the title row.</b> Below 160 px tall, the title row hides and the "more" line carries the name ("Focus, 7 more"). Your title setting holds everywhere else.</li>
+    <li><b>Nothing under 11 px, and the date comes first.</b> In a second line the date or time keeps its full width and the rest ends in an ellipsis.</li>
+    <li><b>Room left over goes to the key number, then to air.</b> When every item fits in its richest row, a short list shows its one number above the rows (4 waiting, 62% done) and then spaces its rows a little wider. Never filler, never stretched text.</li>
+  </ol>
+
+  <div class="card">
+    <div class="ctrls">
+      <span><span class="lab">Window</span><span class="seg" id="segWin"></span></span>
+      <span><span class="lab">Cells (H43)</span><span class="seg" id="segCell"></span></span>
+      <span><span class="lab">Density</span><span class="seg" id="segDen"></span></span>
+      <span><span class="lab">Title rows</span><span class="seg" id="segTitle"></span></span>
+      <span><span class="lab">Corners</span><span class="seg" id="segRad"></span></span>
+    </div>
+    <div class="stageBox" id="stageBox"><div class="stage" id="stage"></div></div>
+    <div class="checks" id="checks"></div>
+    <p class="subtle" id="stageNote"></p>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>Needs you</h2>
+  <div id="needs" class="sec"></div>
+</section>
+
+<section class="sec">
+  <h2>Going ahead on my pick unless you object</h2>
+  <p class="muted">Click a different option only if you disagree.</p>
+  <div id="defaults" class="sec"></div>
+</section>
+
+<footer>
+  <span id="fontNote"></span>
+  <span>Drawn by the agent, 8 December 2026. Sample content throughout. Every recommendation is the agent's proposal; the record is REPLAN.md §6 and §11.</span>
+</footer>
+</div>
+
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ---------- settled: corners ---------- */
+const RAD = { sharp: [0, 0], soft: [16, 8], round: [24, 16] };
+$("#radii").innerHTML = Object.entries(RAD).map(([k, [xl, md]]) =>
+  `<div><div class="rd" style="border-radius:${xl}px"><div class="inner" style="border-radius:${md}px"></div></div><div class="cap">${k[0].toUpperCase() + k.slice(1)}: tile ${xl}, inside ${md}</div></div>`).join("");
+
+/* ---------- demo data ---------- */
+const TASKS = [
+  ["Send Northwind the revised scope", "Today", "Northwind", "t-blue", "2 of 4 subtasks done"],
+  ["Review the Q1 hiring plan", "Today", "Operations", "t-amber", "Ana commented an hour ago"],
+  ["Draft the onboarding email", "Tomorrow", "Growth", "t-green", "Waiting for the final copy"],
+  ["Book flights to Lisbon", "Fri", "Personal", "t-teal", "Prices checked on Monday"],
+  ["Prepare the board update", "Fri", "Operations", "t-amber", "Slides 1 to 6 drafted"],
+  ["Sort the photo shoot brief", "Mon", "Growth", "t-green", "Linked to 3 notes"],
+  ["Renew the domain", "9 Dec", "Operations", "t-amber", "Reminder set"],
+  ["Plan the January offsite", "12 Dec", "Operations", "t-amber", "4 people invited"],
+  ["Wiadomość do Łukasza Wiśniewskiego w sprawie zaległych faktur", "15 Dec", "Northwind Holdings International", "t-blue", "From a mail on 2 Dec"],
+];
+const NW = [
+  ["Send Northwind the revised scope", "Today", "Northwind", "t-blue", "2 of 4 subtasks done"],
+  ["Check the launch copy with Jonas", "Thu", "Northwind", "t-blue", "Jonas replied in chat"],
+  ["Invoice for November", "Fri", "Northwind", "t-blue", "Draft saved"],
+];
+const WAIT = [
+  ["JS", "Signed contract", "3 days", "Jonas Schmidt", "Asked again on Monday"],
+  ["AN", "Q1 budget figures", "Yesterday", "Ana Nowak", "Promised by Friday"],
+  ["MK", "Logo files", "5 days", "Marta Kowalczyk", "From the 2 Dec call"],
+  ["LH", "Booking confirmation", "Today", "Lisbon Hotel", "Sent from the website"],
+];
+const AGENDA = [
+  ["09:30", "Standup", "Team room", "15 min"],
+  ["11:00", "Design review with Ana", "Zoom", "45 min"],
+  ["13:00", "Lunch with Marta", "Hala Koszyki", "1 h"],
+  ["15:30", "Northwind weekly", "Google Meet", "30 min"],
+  ["17:00", "Gym", "Calypso", "1 h"],
+];
+const INBOX = [
+  ["Jonas Schmidt", "Re: Revised scope, two small notes", "10:12"],
+  ["Ana Nowak", "Q1 hiring plan comments", "09:58"],
+  ["Stripe", "Your November invoice is ready", "09:31"],
+  ["Marta Kowalczyk", "Logo files, round two", "Yesterday"],
+  ["Lisbon Hotel", "Your booking request", "Yesterday"],
+  ["Tomasz Lewandowski", "Coffee next week?", "Mon"],
+  ["Figma", "3 new comments on Home widgets", "Mon"],
+  ["Northwind Holdings", "Kick-off agenda for January", "Sun"],
+  ["Łukasz Wiśniewski", "Faktury za październik i listopad", "Sat"],
+  ["Cloudflare", "Domain renewal in 30 days", "Fri"],
+];
+
+/* ---------- state ---------- */
+const WINS = [[1024, 700], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [5120, 1440]];
+const S = { win: 2, cell: "stretch", den: "comfortable", title: "on", rad: "soft" };
+const DEN = { comfortable: { fs: 14, ms: 12, h: [28, 44, 62], more: 24 }, compact: { fs: 13, ms: 12, h: [26, 40, 56], more: 22 } };
+
+/* layout: 8x4, shell bars 48, page padding 16, gaps 8 */
+const LAYOUT = [
+  { id: "focus", name: "Focus", kind: "list", items: TASKS, x: 0, y: 0, w: 4, h: 2, hero: "task" },
+  { id: "wait", name: "Waiting on", kind: "list", items: WAIT, sum: ["4", "waiting on others", "Oldest: 5 days"], x: 4, y: 0, w: 2, h: 2, row: "wait" },
+  { id: "count", name: "Countdown", kind: "count", x: 6, y: 0, w: 1, h: 1 },
+  { id: "clock", name: "Clock", kind: "clock", x: 7, y: 0, w: 1, h: 1 },
+  { id: "next", name: "Next meeting", kind: "next", x: 6, y: 1, w: 2, h: 1 },
+  { id: "today", name: "Today", kind: "list", items: AGENDA, sum: ["5", "events today", "Free after 18:00"], x: 0, y: 2, w: 2, h: 2, row: "event", hero: "event" },
+  { id: "nw", name: "Northwind", kind: "list", items: NW, sum: ["62%", "of the project done", "8 of 13 tasks"], x: 2, y: 2, w: 2, h: 2 },
+  { id: "inbox", name: "Inbox", kind: "list", items: INBOX, sum: ["10", "unread", "3 from clients"], x: 4, y: 2, w: 4, h: 2, row: "mail", cols: true },
+];
+
+function geometry(W, H) {
+  let CW = (W - 88) / 8, CH = (H - 152) / 4, ox = 16;
+  if (S.cell === "keep") {
+    const lo = 0.8, hi = 1.15, r = CW / CH;
+    if (r > hi) { const nw = hi * CH; ox = 16 + (CW - nw) * 4; CW = nw; }
+    else if (r < lo) { CH = CW / lo; }
+  }
+  return { CW, CH, ox, oy: 64 };
+}
+
+/* ---------- row renderers ---------- */
+function rowHTML(kind, it, v, d) {
+  const lh = `line-height:${d.fs + 6}px;font-size:${d.fs}px`, ls = `line-height:${d.ms + 5}px;font-size:${d.ms}px`;
+  const H = d.h[v - 1];
+  if (kind === "wait") {
+    const [ini, t, since, who, det] = it;
+    return `<div class="row" style="height:${H}px"><span class="av">${esc(ini)}</span><div class="tx"><div class="l1" style="${lh}">${esc(t)}</div>${v > 1 ? `<div class="l2" style="${ls}">${esc(since)}, ${esc(who)}</div>` : ""}${v > 2 ? `<div class="l3" style="${ls}">${esc(det)}</div>` : ""}</div></div>`;
+  }
+  if (kind === "event") {
+    const [tm, t, where, dur] = it;
+    return `<div class="row" style="height:${H}px"><span class="tm" style="${lh}">${esc(tm)}</span><div class="tx"><div class="l1" style="${lh}">${esc(t)}</div>${v > 1 ? `<div class="l2" style="${ls}">${esc(dur)}, ${esc(where)}</div>` : ""}${v > 2 ? `<div class="l3" style="${ls}">${tm === "11:00" ? "Join opens 5 min before" : "No notes yet"}</div>` : ""}</div></div>`;
+  }
+  if (kind === "mail") {
+    const [from, subj, tm] = it;
+    return `<div class="row" style="height:${H}px"><div class="tx"><div class="l1" style="${lh};display:flex;gap:8px"><span style="flex:none;font-variant-numeric:tabular-nums;color:var(--subtle);font-size:${d.ms}px">${esc(tm)}</span><span style="overflow:hidden;text-overflow:ellipsis">${esc(from)}</span></div>${v > 1 ? `<div class="l2" style="${ls}">${esc(subj)}</div>` : ""}${v > 2 ? `<div class="l3" style="${ls}">Opened in Mail, not replied</div>` : ""}</div></div>`;
+  }
+  const [t, due, proj, col, det] = it;
+  return `<div class="row" style="height:${H}px"><span class="ck"></span><div class="tx"><div class="l1" style="${lh}">${esc(t)}</div>${v > 1 ? `<div class="l2" style="${ls}"><span style="color:var(--muted)">${esc(due)}</span><i style="background:var(--${col})"></i>${esc(proj)}</div>` : ""}${v > 2 ? `<div class="l3" style="${ls}">${esc(det)}</div>` : ""}</div></div>`;
+}
+
+/* rule 2: the richest row that fits every item, else whole rows plus "more" */
+function fitList(items, ph, d, cols = 1, nameIfHidden = "") {
+  for (const v of [3, 2, 1]) if (Math.ceil(items.length / cols) * d.h[v - 1] <= ph) return { v, n: items.length, more: 0 };
+  const v = Math.floor((ph - d.more) / d.h[1]) >= 2 ? 2 : 1;
+  const per = Math.max(1, Math.floor((ph - d.more) / d.h[v - 1]));
+  const n = Math.min(items.length, per * cols);
+  return { v, n, more: items.length - n, name: nameIfHidden };
+}
+
+function heroStep(maxH, maxW, chars) {
+  const steps = [120, 88, 64, 48, 32];
+  for (const s of steps) if (s <= maxH && chars * 0.56 * s <= maxW) return s;
+  return 32;
+}
+
+function renderTile(w, px) {
+  const d = DEN[S.den];
+  const pad = px.h < 160 || px.w < 160 ? 12 : 16;
+  const showTitle = S.title === "on" && px.h >= 160;
+  const innerH = px.h - pad * 2 - (showTitle ? 30 : 0), innerW = px.w - pad * 2;
+  const count = w.items ? w.items.length : "";
+  let head = showTitle ? `<div class="tt">${esc(w.name)}<span>${w.kind === "list" ? count : ""}</span></div>` : "";
+  let body = "";
+  const kind = w.row || "task";
+  if (w.kind === "list") {
+    let items = w.items, heroHTML = "";
+    const split = w.hero && px.w >= 600;
+    let listW = innerW;
+    if (split) {
+      const first = items[0]; items = items.slice(1);
+      const hw = Math.round((innerW - 16) * 0.42); listW = innerW - 16 - hw;
+      if (w.hero === "task") {
+        heroHTML = `<div class="pane inner" style="flex:none;width:${hw}px;padding:14px;justify-content:space-between"><div style="display:grid;gap:6px"><div style="font-size:12px;color:var(--subtle)">Next up</div><div style="font-size:${innerH > 260 ? 20 : 16}px;line-height:1.25;font-weight:550;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${esc(first[0])}</div><div style="font-size:12px;color:var(--muted)">${esc(first[1])}, ${esc(first[2])}</div>${innerH > 200 ? `<div style="font-size:12px;color:var(--subtle)">${esc(first[4])}</div>` : ""}</div><div style="display:flex;gap:8px"><span class="btnS">Start focus</span></div></div>`;
+      } else {
+        heroHTML = `<div class="pane inner" style="flex:none;width:${hw}px;padding:14px;justify-content:space-between"><div style="display:grid;gap:4px"><div style="font-size:12px;color:var(--subtle)">Next</div><div class="hero" style="font-size:${heroStep(innerH * 0.4, hw - 28, 5)}px">${esc(first[0])}</div><div style="font-size:15px;font-weight:550;margin-top:6px">${esc(first[1])}</div><div style="font-size:12px;color:var(--muted)">${esc(first[3])}, ${esc(first[2])}</div></div></div>`;
+      }
+    }
+    const cols = w.cols && listW >= 560 ? 2 : 1;
+    let f = fitList(items, innerH, d, cols);
+    /* rule 7: room left after the richest rows goes to the key number, then to calmer spacing */
+    let sumHTML = "", gap = 0;
+    if (!f.more) {
+      const perCol = Math.ceil(items.length / cols), rh = d.h[f.v - 1];
+      let left = innerH - perCol * rh;
+      if (w.sum && !split && left >= 110) {
+        const hs = heroStep(Math.min(left - 64, 88), listW * 0.6, w.sum[0].length);
+        const hh = Math.round(hs * 0.95) + 44 + 16;
+        if (hh <= left) {
+          sumHTML = `<div style="flex:none;height:${hh}px;display:flex;flex-direction:column;justify-content:flex-start"><div class="hero" style="font-size:${hs}px">${esc(w.sum[0])}</div><div style="font-size:13px;color:var(--muted);margin-top:6px;white-space:nowrap">${esc(w.sum[1])}</div><div style="font-size:12px;color:var(--subtle);white-space:nowrap">${esc(w.sum[2])}</div></div>`;
+          left -= hh;
+        }
+      }
+      gap = Math.max(0, Math.min(Math.floor(left / perCol), Math.round(rh * 0.4)));
+    }
+    const shown = items.slice(0, f.n);
+    const colW = cols === 2 ? (listW - 16) / 2 : listW;
+    let rows = "";
+    if (cols === 2) {
+      const per = Math.ceil(shown.length / 2);
+      rows = `<div style="display:flex;gap:16px">${[shown.slice(0, per), shown.slice(per)].map((c) => `<div style="width:${colW}px;display:flex;flex-direction:column">${c.map((it) => rowHTML(kind, it, f.v, d)).join("")}</div>`).join("")}</div>`;
+    } else rows = shown.map((it) => rowHTML(kind, it, f.v, d)).join("");
+    if (gap) rows = rows.replaceAll('class="row" style="', `class="row" style="margin-bottom:${gap}px;`);
+    const moreTxt = f.more ? (showTitle ? `${f.more} more` : `${w.name}, ${f.more} more`) : (!showTitle && S.title === "on" ? "" : "");
+    const moreHTML = f.more ? `<div class="more" style="height:${d.more}px;font-size:${d.ms}px">${esc(moreTxt)}</div>` : "";
+    body = `<div class="body">${heroHTML}<div class="pane" style="width:${listW}px;flex:none">${sumHTML}${rows}${moreHTML}</div></div>`;
+  } else if (w.kind === "count") {
+    const lines = innerH > 150 ? 2 : 1;
+    const s = heroStep(innerH - (innerH > 110 ? 20 : 0) - 24 - (lines > 1 ? 20 : 0) - 6, innerW, 2);
+    body = `<div class="body" style="flex-direction:column;justify-content:space-between">${innerH > 110 ? `<div style="font-size:12px;color:var(--muted)">Lisbon trip</div>` : ""}<div><div class="hero" style="font-size:${s}px">12</div><div style="font-size:12px;color:var(--subtle);margin-top:4px;white-space:nowrap">days${innerH <= 110 ? " to Lisbon" : ""}</div>${lines > 1 ? `<div style="font-size:12px;color:var(--subtle);white-space:nowrap">Sun 20 Dec</div>` : ""}</div></div>`;
+  } else if (w.kind === "clock") {
+    const stacked = innerW / innerH < 1.25;
+    const s = stacked ? heroStep((innerH - 20) / 2, innerW, 2) : heroStep(innerH - 22, innerW, 5);
+    body = `<div class="body" style="flex-direction:column;justify-content:flex-end"><div class="hero" style="font-size:${s}px">${stacked ? "10<br>37" : "10:37"}</div><div style="font-size:12px;color:var(--subtle);margin-top:6px;white-space:nowrap">Tue 8 Dec</div></div>`;
+  } else if (w.kind === "next") {
+    const big = innerH >= 120 && innerW >= 280;
+    const s = big ? heroStep(innerH - 44 - 30 - 10, innerW * 0.5, 5) : 0;
+    body = `<div class="body" style="flex-direction:column;justify-content:space-between"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0"><div style="font-size:12px;color:var(--muted);white-space:nowrap">11:00, in 23 min</div><div style="font-size:${d.fs + 1}px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Design review with Ana</div></div>${innerH < 120 ? "" : ""}</div>${big ? `<div class="hero" style="font-size:${s}px">11:00</div>` : ""}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:12px;color:var(--subtle);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Zoom, 45 min</span><span class="btnS">Join</span></div></div>`;
+  }
+  return `<div class="tile" data-id="${w.id}" style="left:${px.x}px;top:${px.y}px;width:${px.w}px;height:${px.h}px;padding:${pad}px">${head}${body}</div>`;
+}
+
+function drawStage() {
+  const [W, H] = WINS[S.win];
+  const g = geometry(W, H);
+  const stage = $("#stage"), box = $("#stageBox");
+  const r = { sharp: [0, 0], soft: [16, 8], round: [24, 16] }[S.rad];
+  stage.style.setProperty("--r-xl", r[0] + "px"); stage.style.setProperty("--r-md", r[1] + "px");
+  stage.style.width = W + "px"; stage.style.height = H + "px";
+  const gridW = 8 * g.CW + 56;
+  let html = `<div class="bar" style="top:0"><span style="color:var(--muted)">Home</span><span style="flex:1"></span><span>${W}×${H}</span></div>`;
+  for (const w of LAYOUT) {
+    const px = { x: Math.round(g.ox + w.x * (g.CW + 8)), y: Math.round(g.oy + w.y * (g.CH + 8)), w: Math.round(w.w * g.CW + (w.w - 1) * 8), h: Math.round(w.h * g.CH + (w.h - 1) * 8) };
+    html += renderTile(w, px);
+  }
+  html += `<div class="bar" style="bottom:0;justify-content:center"><span class="dot on"></span><span class="dot"></span><span class="dot"></span></div>`;
+  stage.innerHTML = html;
+  const k = box.clientWidth / W;
+  stage.style.transform = `scale(${k})`;
+  box.style.height = Math.round(H * k) + "px";
+  const cellNote = S.cell === "keep" && g.ox > 16 ? ` Cells kept near square: ${Math.round(g.ox - 16)} px of margin each side.` : "";
+  $("#stageNote").textContent = `Drawn at ${W}×${H} and scaled to ${Math.round(k * 100)}% to fit. One cell is ${Math.round(g.CW)}×${Math.round(g.CH)} px.${cellNote}`;
+  check(k);
+}
+
+/* the same checks as the test sheet: cut off, text under 11 px, empty space */
+function check(k) {
+  let cut = 0, small = 0; const empty = [];
+  for (const t of document.querySelectorAll("#stage .tile")) {
+    t.classList.remove("flag");
+    const tr = t.getBoundingClientRect(), pad = parseFloat(t.style.padding);
+    let bottom = 0, bad = false;
+    for (const el of t.querySelectorAll("*")) {
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+      if (el.children.length === 0 || el.classList.contains("hero")) {
+        if ((r.bottom - tr.bottom) / k > 1 || (r.right - tr.right) / k > 1) bad = true;
+        bottom = Math.max(bottom, (r.bottom - tr.top) / k);
+        const fs = parseFloat(getComputedStyle(el).fontSize); if (el.textContent.trim() && fs < 11) small++;
+      }
+    }
+    if (bad) { cut++; t.classList.add("flag"); }
+    const id = t.dataset.id, w = LAYOUT.find((x) => x.id === id);
+    if (w.kind === "list") { const ih = tr.height / k - pad; const e = 1 - (bottom - pad) / (ih - pad); empty.push([w.name, w.w + "×" + w.h, Math.max(0, Math.round(e * 100))]); }
+  }
+  empty.sort((a, b) => b[2] - a[2]);
+  const top = empty[0];
+  $("#checks").innerHTML = `<span class="${cut ? "bad" : "ok"}">${cut ? cut + " tiles cut off" : "Nothing cut off"}</span><span class="${small ? "bad" : "ok"}">${small ? small + " texts under 11 px" : "No text under 11 px"}</span><span>Emptiest list: ${esc(top[0])} ${esc(top[1])}, ${top[2]}% empty</span>`;
+  window.__demo = window.__demo || {}; window.__demo[WINS[S.win].join("x") + "/" + S.cell + "/" + S.den + "/" + S.title] = { cut, small, empty };
+}
+
+function seg(el, key, opts, onChange) {
+  const draw = () => { el.innerHTML = opts.map(([v, l]) => `<button type="button" aria-pressed="${S[key] === v}" data-v="${v}">${esc(l)}</button>`).join(""); };
+  el.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; let v = b.dataset.v; if (key === "win") v = +v; S[key] = v; draw(); onChange(); });
+  draw();
+}
+seg($("#segWin"), "win", WINS.map((w, i) => [i, `${w[0]}×${w[1]}`]), drawStage);
+seg($("#segCell"), "cell", [["stretch", "Stretch (a)"], ["keep", "Keep shape (b)"]], drawStage);
+seg($("#segDen"), "den", [["comfortable", "Comfortable"], ["compact", "Compact"]], drawStage);
+seg($("#segTitle"), "title", [["on", "On"], ["off", "Off"]], drawStage);
+seg($("#segRad"), "rad", [["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]], drawStage);
+const ro = new ResizeObserver(() => drawStage()); ro.observe($("#stageBox"));
+
+/* ---------- calls ---------- */
+const mp = (cells, extra = "") => `<div class="mp" style="${extra}">${cells}</div>`;
+const CALLS = [
+  { id: "H43", star: 1, group: "needs", title: "Very wide windows",
+    q: "On an ultrawide, should a 1×1 stretch into a wide strip, or keep its shape with margins around the grid?",
+    opts: [["a", "Stretch", "As today: cells take any shape the window gives."], ["b", "Keep shape", "Cells stay near square (0.8 to 1.15 wide to tall); past that, even margins of surface grow at the sides. Same layout at every window."], ["c", "More columns", "Wide windows get more columns. Breaks the fixed 8×4 layout."]],
+    rec: "b", why: "Try it above at 3440 and 5120: with Stretch, Clock and Countdown become wide strips. Up to 2560 nothing changes either way, since cells are already near square there. Reopens the 2026-07-08 rule that cells stretch with the window." },
+  { id: "H36", star: 1, group: "needs", title: "Pages that follow the day",
+    q: "Should Home open on the page that fits the time of day, or always on the page you left?",
+    opts: [["a", "The page you left", "Pages are places; nothing chooses for you."], ["b", "A page can have a \"when\"", "Weekday mornings, evenings, focusing, in a meeting. Home opens on the matching page; it never switches while you're looking."], ["c", "(b) plus reordering", "Widgets also rearrange themselves by relevance."]],
+    rec: "b", why: "A morning Plan page and a Friday Review page make Home follow the day without anything moving under you. Self-moving widgets break the spatial memory the grid is for.",
+    pic: () => `<div class="mini">${[["Plan", "Weekday mornings"], ["Work", "Always"], ["Review", "Fridays after 15:00"]].map(([n, w]) => `<div>${mp('<i class="w2 h2"></i><i></i><i></i><i class="w2"></i>')}<div class="cap"><b>${n}</b>, ${w}</div></div>`).join("")}</div>` },
+  { id: "H37", star: 1, group: "needs", title: "Home without the mouse",
+    q: "Should you be able to run Home fully from the keyboard?",
+    opts: [["a", "As today", "Arrow keys turn pages, Esc leaves edit mode, one key joins the meeting."], ["b", "Full keyboard", "Move between widgets and rows, one key checks off, Enter expands, ⌘Enter opens in the module."]],
+    rec: "b", why: "A command centre is where your hands rest. One ⌘K list shows every action for the focused thing with its key beside it. The actual keys come from the command bar project." },
+  { id: "H39", star: 1, group: "needs", title: "A backdrop for Home",
+    q: "Can Home sit on a backdrop of your choosing, with the widgets as opaque cards on top?",
+    opts: [["a", "No", "Home sits on the surface colour."], ["b", "Yes, off by default", "A quiet tint gradient, a small curated set of images, or your own picture. No blur."], ["c", "(b) that follows the time", "The backdrop shifts from day to dusk to night."]],
+    rec: "b", why: "It's the biggest \"this is my place\" lever, and cards stay opaque so content never fights it. The themes project owns the setting.",
+    pic: () => `<div class="mini"><div>${mp('<i class="w2 h2"></i><i></i><i></i><i class="w2"></i>')}<div class="cap">(a) surface</div></div><div>${mp('<i class="w2 h2"></i><i></i><i></i><i class="w2"></i>', "background:linear-gradient(160deg,oklch(0.3 0.06 230),oklch(0.16 0.03 280))")}<div class="cap">(b) tint backdrop</div></div><div>${mp('<i class="w2 h2"></i><i></i><i></i><i class="w2"></i>', "background:radial-gradient(circle at 70% 20%,oklch(0.55 0.1 60),oklch(0.25 0.06 30) 55%,oklch(0.14 0.02 260))")}<div class="cap">(b) a picture</div></div></div>` },
+  { id: "H41", star: 0, group: "needs", title: "Agents on Home",
+    q: "How should agents show up on Home?",
+    opts: [["a", "Board widget redesigned", "Mike's Board widget gets the same design pass; agents' rows look like people's rows."], ["b", "(a) plus proposals in place", "An agent's proposed change shows dashed inside the widget that shows that item, as Calendar draws it."], ["c", "Leave the Board as built", ""]],
+    rec: "b", why: "Proposals belong where the work is. No AI colour or badge either way. Agents are on only in the team workspace today.",
+    pic: () => `<div style="max-width:340px;display:grid;gap:8px;font-size:14px"><div class="row"><span class="ck"></span><div class="tx"><div>Prepare the board update</div><div class="subtle">Fri, Operations</div></div></div><div class="row" style="border:1.5px dashed var(--subtle);border-radius:8px;padding:6px 8px"><span class="ck" style="border-style:dashed"></span><div class="tx"><div>Move to Thursday 14:00</div><div class="subtle">Proposed by Planner. Accept or dismiss.</div></div></div></div>` },
+  { id: "H38", star: 0, group: "needs", title: "Fonts for the faces",
+    q: "Which fonts may the clock, weather and countdown faces use? Content never uses them.",
+    opts: [["a", "A set made for faces", "About four families picked for numerals, loaded only when a face uses one. Pick favourites below in your note."], ["b", "Only what the app ships", "Fraunces and Geist Mono, already bundled for the font picker."]],
+    rec: "a", why: "It's what you described in H30: widget fonts that aren't the app's fonts. Each costs one small download, only when used.",
+    pic: () => `<div class="spec">${[["Geist", "Geist, weight 200", "font-family:Geist;font-weight:200;letter-spacing:-0.04em"], ["Fraunces", "Fraunces italic, a display serif", "font-family:Fraunces;font-style:italic;font-weight:300;letter-spacing:-0.03em"], ["Big Shoulders", "Big Shoulders, condensed", "font-family:'Big Shoulders Display';font-weight:400"], ["Nunito", "Nunito, rounded", "font-family:Nunito;font-weight:300"], ["Doto", "Doto, dot matrix", "font-family:Doto;font-weight:700"], ["Geist Mono", "Geist Mono, digital", "font-family:'Geist Mono';font-weight:300;letter-spacing:-0.04em"]].map(([n, k, st]) => `<div class="sp"><div class="n" style="${st}">10:37</div><div class="k">${k}</div></div>`).join("")}</div>` },
+  { id: "H48", star: 0, group: "needs", multi: true, title: "Which new widgets join the catalogue",
+    q: "Tick the ones you want in wave 2. Each reads two or more modules.",
+    opts: [["W53", "Close the day", "In the evening: what's still open across modules, each with its one-step action."], ["W54", "At risk", "Tasks whose estimate won't fit your free time before the due date."], ["W56", "Pulse", "Every touchpoint with one client as a grid of days; also a Portfolio face."], ["W57", "Pick up", "Where you left off: an unsent draft, a paused Focus run, a half-written note."], ["W58", "On this day", "A year ago today, across modules."], ["faces", "The five new faces", "Week ahead, project progress, day load, since, by urgency."], ["W55", "My promises", "Things you said you'd do in sent mail and chat, offered as tasks. Needs agents (H41)."], ["W59", "Agent output pin", "One agent's latest result. Needs agents (H41)."], ["W60", "People who matter", "Chosen people's latest mail or chat and their open tasks. Overlaps Portfolio and Inbox."]],
+    rec: ["W53", "W54", "W56", "W57", "W58", "faces"], why: "My picks are the first six. The rest wait for H41 or for the Portfolio and Inbox redraws. All are drawn on the concepts page." },
+
+  { id: "H34", group: "def", title: "Clock gains a 2×2", q: "Can the clock take a 2×2 for an analog dial?",
+    opts: [["a", "Yes", "Dial, stacked numerals or four time zones."], ["b", "No", "It stays 1×1 and 2×1."]], rec: "a", why: "An analog dial needs a square; at 2×1 it's a small circle in a wide box." },
+  { id: "H45", group: "def", title: "Big numbers and the font picker", q: "If you pick another app font, do widget numbers change too?",
+    opts: [["a", "Everything follows the picker", ""], ["b", "Numbers stay in Geist", "Row text follows the picker; big numbers stay Geist or the face's own font."]], rec: "b", why: "Big light numbers are a face's look. Tested: it changes nothing about what fits." },
+  { id: "H40", group: "def", title: "Display mode", q: "Later, a full-screen mode for one page on a second monitor?",
+    opts: [["a", "No", ""], ["b", "Yes, after wave 1", "No app chrome; faces and Up next drawn large. Any key leaves."], ["c", "(b) in its own window", "Mike's call on cost."]], rec: "b", why: "It turns the faces into a desk object, like StandBy." },
+  { id: "H42", group: "def", title: "Real usage for the design", q: "Should real use feed the design?",
+    opts: [["a", "Judgment and research only", ""], ["b", "A one-week Home diary", "From you, and Mike if you ask him."], ["c", "(b) plus usage counts", "Opt-in counts, once analytics keys are set."]], rec: "c", why: "A week of two founders' real use catches more than another reference board. Starting with (b)." },
+];
+
+const ANS = {};
+let db = null;
+function optHTML(c, o) {
+  const [v, l, d] = o; const isRec = c.multi ? c.rec.includes(v) : c.rec === v;
+  if (c.multi) {
+    const on = (ANS[c.id]?.choice || []).includes(v);
+    return `<label class="cb"><input type="checkbox" data-call="${c.id}" data-v="${v}" ${on ? "checked" : ""}><span><span style="font-weight:600">${esc(l)}</span>${isRec ? ' <span class="pickS">My pick</span>' : ""}<br><span class="muted" style="font-size:14px">${esc(d)}</span></span></label>`;
+  }
+  const chosen = ANS[c.id] ? ANS[c.id].choice === v : false;
+  return `<button type="button" class="opt" data-call="${c.id}" data-v="${v}" aria-pressed="${chosen}"><span class="ol">(${v}) ${esc(l)}${isRec ? '<span class="pick">My pick</span>' : ""}</span>${d ? `<span class="od">${esc(d)}</span>` : ""}</button>`;
+}
+function callHTML(c) {
+  const a = ANS[c.id];
+  return `<div class="card call" id="c-${c.id}">
+    <div class="callHead"><h3>${c.star ? "★ " : ""}${esc(c.title)}</h3><span class="id">${c.id}</span></div>
+    <p class="q">${esc(c.q)}</p>
+    ${c.pic ? `<div class="pic">${c.pic()}</div>` : ""}
+    <div class="${c.multi ? "cbs" : "opts"}">${c.opts.map((o) => optHTML(c, o)).join("")}</div>
+    <p class="why"><b>Why my pick:</b> ${esc(c.why)}</p>
+    ${c.multi ? `<div><button type="button" class="btn" data-take="${c.id}">Take my picks</button></div>` : ""}
+    <textarea class="note" rows="1" data-note="${c.id}" placeholder="A note, if you want one">${esc(a?.note || "")}</textarea>
+    <div class="saved" data-saved="${c.id}">${a?.at ? "Saved" : ""}</div>
+  </div>`;
+}
+function drawCalls() {
+  $("#needs").innerHTML = CALLS.filter((c) => c.group === "needs").map(callHTML).join("");
+  $("#defaults").innerHTML = CALLS.filter((c) => c.group === "def").map(callHTML).join("");
+  tally();
+}
+function tally() {
+  const needs = CALLS.filter((c) => c.group === "needs"), done = needs.filter((c) => ANS[c.id]?.choice && (!c.multi || ANS[c.id].choice.length)).length;
+  $("#tally").innerHTML = `<span class="chip"><b>${done} of ${needs.length}</b> answered</span><span class="chip">4 on my pick unless you object</span><span class="chip">${db ? "Answers save here" : "Answers can't save in this view; tell me in chat"}</span>`;
+}
+async function save(id, patch) {
+  ANS[id] = { ...(ANS[id] || {}), ...patch, at: new Date().toISOString() };
+  const el = document.querySelector(`[data-saved="${id}"]`);
+  if (!db) { if (el) el.textContent = "Not saved in this view"; tally(); return; }
+  try { if (el) el.textContent = "Saving"; await db.doc("answers/" + id).set(ANS[id]); if (el) el.textContent = "Saved"; }
+  catch (e) { if (el) el.textContent = "Couldn't save. Tell me in chat."; }
+  tally();
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".opt[data-call]");
+  if (b) { const id = b.dataset.call; save(id, { choice: b.dataset.v }); for (const o of document.querySelectorAll(`.opt[data-call="${id}"]`)) o.setAttribute("aria-pressed", o === b ? "true" : "false"); return; }
+  const t = e.target.closest("[data-take]");
+  if (t) { const c = CALLS.find((x) => x.id === t.dataset.take); save(c.id, { choice: [...c.rec] }); for (const i of document.querySelectorAll(`input[data-call="${c.id}"]`)) i.checked = c.rec.includes(i.dataset.v); }
+});
+document.addEventListener("change", (e) => {
+  const i = e.target.closest("input[data-call]"); if (!i) return;
+  const id = i.dataset.call; const choice = [...document.querySelectorAll(`input[data-call="${id}"]:checked`)].map((x) => x.dataset.v);
+  save(id, { choice });
+});
+let noteT = {};
+document.addEventListener("input", (e) => {
+  const n = e.target.closest("[data-note]"); if (!n) return;
+  const id = n.dataset.note; clearTimeout(noteT[id]); noteT[id] = setTimeout(() => save(id, { note: n.value }), 700);
+});
+drawCalls();
+
+/* answers: read once, then live */
+(async () => {
+  try {
+    if (!window.claude || !window.claude.use) return;
+    const d = await window.claude.use("db"); if (!d) return;
+    db = d; tally();
+    let loaded = false; const timer = setTimeout(() => { if (!loaded) tally(); }, 10000);
+    const unsub = db.collection("answers").onSnapshot((snap) => {
+      loaded = true; clearTimeout(timer);
+      if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return;
+      for (const doc of snap.docs) { const v = doc.data(); if (!document.activeElement || document.activeElement.dataset?.note !== doc.id) ANS[doc.id] = { ...v }; }
+      const active = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.note : null;
+      if (!active) drawCalls(); else tally();
+    }, () => { clearTimeout(timer); });
+    window.__unsub = unsub;
+  } catch (e) { /* page works without saving */ }
+})();
+
+/* fonts: prove the face fonts loaded */
+const FONTS = [["Geist", "200"], ["Fraunces", "italic 300"], ["Big Shoulders Display", "400"], ["Nunito", "300"], ["Doto", "700"], ["Geist Mono", "300"]];
+document.fonts.ready.then(() => {
+  const ok = FONTS.filter(([f, w]) => document.fonts.check(`${w} 20px "${f}"`)).map(([f]) => f);
+  const miss = FONTS.filter(([f]) => !ok.includes(f)).map(([f]) => f);
+  $("#fontNote").textContent = miss.length ? `Fonts not loaded in this view: ${miss.join(", ")}. The specimens fall back to the system font.` : `All six specimen fonts loaded.`;
+  drawStage();
+});
+drawStage();
+}
+</script>
+</body>
+</html>
