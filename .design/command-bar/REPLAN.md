@@ -2,17 +2,24 @@
 
 ## Status (re-entry point)
 
-- **Round:** 1b, sent 2026-12-01. Round 1 (calls 1–18, 2026-11-29) was never answered; on 2026-12-01 Maciej asked
-  for an overnight pass over every angle and the sibling sessions' decisions. Calls 1–18 keep their numbers and
-  carry a dated "Changed" line where a sibling decision moved them; new calls start at 19. None answered yet.
-- **Load-bearing calls (★), answer these first:** 2, 3, 6, 8, 10, 22. Then 1, 4, 16, 19. The rest follow from them:
-  2 → 10, 21, 26, 27 · 3 → 22, 24 · 4 → 5, 7 · 6 → 23, 24 · 16 → 18, 31.
-- **No answer needed** (settled by sibling decisions, listed so the numbers stay): 15 (DI11 b + DI38), 17 (DI3).
-- **Branch:** `t/maciej/command-bar-replan`, origin/maciej 42c03cba6 merged in on 2026-12-01.
-- **Files:** [research/references.md](research/references.md) (other apps, feasibility),
-  [research/interaction-analysis.md](research/interaction-analysis.md) (every angle: jobs, objects, states,
-  timing, edge cases), prototype `prototypes/round-1b.html` (https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t).
-- **Next:** record his answers under each call → round 2 on what he questioned → spec with frames → blocks.
+- **Round:** 2, the pre-alpha pass, sent 2026-12-08. Maciej asked (8 Dec) for a full competitor, design and
+  community analysis before answering: "This will be the last pass before an alpha release for this feature."
+  Nothing answered yet; calls 1–33 keep their numbers, 34–43 are new.
+- **Decision page:** https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu (source `decisions/`). Answers he picks there
+  are saved in the page's database (collection `answers`, one document per call: `answers/c<n>` with pick, note,
+  at); read them with the artifacts `db_list` tool, then record them under each call below in his words.
+- **Prototype:** https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t (`prototypes/round-1b.html`, updated 8 Dec to match
+  the sheet: no opening animation, offered links, module tabs, ⌘↵ right panel, Link mode, ↑ recall; 16 scenes).
+- **Research (8 Dec):** `research/competitors-launchers.md` (Spotlight 26/27, Raycast 2, Alfred 6, LaunchBar,
+  PowerToys, Flow), `research/competitors-in-app.md` (Linear, GitHub, Todoist, Things, Akiflow, Notion, Slack,
+  Superhuman, Fantastical and more; parsing grammars; Polish), `research/community.md` (35 themes from Reddit, HN and
+  forums), `research/design-patterns.md` (numbers, motion, navigation, accessibility, 30 details, 12 anti-patterns).
+  Round 1b's `references.md` was from memory; these replace it.
+- **Load-bearing (★), answer first:** 3, 1, 8, 20, 10, 13, 4, 6, 22, 34, 19, 16.
+- **Settled by his own words elsewhere (recorded, not re-asked):** 2 (Calendar C37, C55 a), 15 (DI11 b, DI38),
+  17 (DI3), 43 (direction 21 Oct). Call 33's recommendation flipped to his Mail 32 a.
+- **Branch:** `t/maciej/command-bar-replan`, origin/maciej merged in on 2026-12-08.
+- **Next:** read his answers from the page → record them here → spec with frames → blocks.
 
 ## 0. What the sibling sessions changed (2026-11-29 → 2026-12-01)
 
@@ -36,6 +43,15 @@
 | Mail 59 b: on the web, New hides | email-v4 | Call 14. |
 | Mail 64 a: no "·" in bar rows, app-wide | email-v4 | The prototype uses none. |
 | **Open elsewhere, not decided here:** Notes N11 (⌘N in Notes opens the editor, no window; ⌘⇧N = capture as Note), Calendar C5 (search shows as the List view), C10 (the Event capture type *is* the composer) | notes-v2, calendar-v2 | Seams: calls 6, 7, 10 are drawn so either answer of theirs still fits. |
+
+
+**8 Dec additions (his words in other plans):** Calendar C37 ("Search at the bottom bar is global and always will
+be. We have tabs inside it that can filter modules if needed. By default it should open filtering by calendar."),
+C55 a ("/ follows the app"), C27 (make ⌘K "great for all kinds of potential links"), C10 a (the Event type is the
+composer), C38 ("could change" with this work); Mail 32 a ("Yes, but as an offer…"), Mail 147 a, 149 and 168 (open,
+waiting on this round); TX-9a welcome copy ("Press ⌘K to find anything, or ⌘N to add anything."); Chat's final plan
+(open) proposes H for "put off" everywhere and ⌘N = New message. Built since 1 Dec: LC-3 (New and Search in the top
+bar), TH-6 (⌘+ ⌘− ⌘0 zoom), AO-9 (hide a tab, numbers kept).
 
 ## 1. What exists today
 
@@ -162,317 +178,542 @@ task. Nothing per verb to edit.
 - Rejected: per-workspace keymaps (keys belong to hands, not workspaces).
 - Rejected: a function for the positional default (it can't cross into Rust); `{ positional }` is data.
 
-## 5. Calls
-
-★ = load-bearing. Each call records Maciej's answer underneath, in his words, once given.
-
-### ★1. The Home / "all" key
-
-*Changed 2026-12-01: option (b) ⌘0 is gone; TH-6 made ⌘+ ⌘− ⌘0 the desktop zoom keys.*
-
-You asked for ⌘~ as Home and ⌘K ⌘~ as "search all". ⌘` is the macOS system key for "next window of this app" (apps
-report they can't take it over), a browser keeps it, and on European ISO Mac keyboards the key left of 1 is `§`,
-with `` ` `` down by the left Shift; on French layouts ⌘` types the character. ⌘~ is ⌘⇧`, the same key plus Shift.
-- **a) Home stays ⌘1, and ⌘1 inside the bar means "everything".** No renumbering, every keyboard. Home is already
-  the page about all modules, so "1 = all" reads naturally.
-- **b) ⌘` as you asked, in Moduo Native only,** if a check shows the app receives it, with ⌘1 still working.
-- **Recommendation: a.** (b) can be your own binding anyway once keys can change (call 16).
-- Also: which key sits left of 1 on your keyboard, `§` or `` ` ``?
-
-### ★2. What ⌘K alone searches
-
-*Changed 2026-12-01: quotes Mail 49 a; the one Search is now the top bar's (DI3).*
-
-Mail 49 a (yours, 2026-11-26): "Search · Quick capture · New in every module, each about the module you're in;
-⌘K stays app-wide." Your new grammar ("⌘K then ⌘~ = search all") reads either way.
-- **a) Here first, one meaning.** ⌘K, the top bar's Search and `/` all open the search on the module you're in (on
-  Home, everything). ⌘1 widens to everything, another number switches module. When "here" finds nothing, one row
-  offers "Search everything". Amends 49 a's "⌘K stays app-wide".
-- **b) Keep 49 a.** The Search button and `/` search here; ⌘K searches everything; ⌘K then a number narrows.
-- **c) Everything first everywhere** (today's ⌘K), numbers narrow.
-- **Recommendation: a.** With (b) the same act, "search", means two things depending on whether you clicked or
-  typed; you'd have to remember which. Most searches are about where you are, and ⌘K ⌘1 is two keys to
-  everything. The risk (someone in Tasks looking for a note sees tasks first) is covered by the "Search
-  everything" row and the first results arriving from every module when "here" has none.
-
-### ★3. One bar or two
-
-- **a) One bar, two verbs.** ⌘K opens it in Find, ⌘N in Create; pressing the other verb while it's open switches,
-  and what you typed stays ("acme invoice": nothing found → ⌘N → it's the new task's title). Pressing the verb
-  that's already open closes it.
-- **b) Two surfaces** (search and capture, as today) that share the module row and numbers.
-- **Recommendation: a.** One place to learn; search-then-create without retyping is what Linear and Raycast make
-  easy, and it's where Contacts v4's "⌘K parses a sentence into a new person" idea fits (call 22).
-
-### ★4. Retire Quick capture
-
-*Changed 2026-12-01: LC-3 already removes its button (DI3.3); your words: "remove it or drop its button, whichever
-is better … decided in the rethink session".*
-
-- **a) Retire the ⌘⇧K key too.** ⌘N ⌘1 does its job (call 5); "New in Inbox" stays a command anyone can give a
-  key in Settings.
-- **b) Keep ⌘⇧K as a key with no button**, meaning "a task in my Inbox, from anywhere".
-- **c) Keep it as today.**
-- **Recommendation: a.** One door per job, and the verbs already cover it. It overturns: DF-20 (a), tasks-v3
-  call 90's key (the Inbox default survives in call 5), Mail 49 a's three buttons and 59 b, Mail spec line 143,
-  Notes' open N11 use of ⌘⇧N, and the Getting started copy (#3 reads the key from the registry either way).
-
-### 5. What "create in everything" makes (⌘N then ⌘1, or ⌘N on an unscoped Home page)
-
-- **a) A task in your Inbox** (Quick capture's job today), with the type chip on top so another number still
-  switches.
-- **b) Guess the type from the words** ("lunch with Ana fri 1pm" → event), shown on the type chip, one key to
-  change it. Rules only, no AI.
-- **c) A short type list** to pick from first.
-- **Recommendation: a.** A known default beats a guess. Instead of guessing, the Task body can *suggest*: when
-  the words contain a time and a person, a quiet "Make it an event ⌘4" appears under the line (prototype scene 10).
-
-### ★6. What ⌘N "here" does in each module
-
-*Changed 2026-12-01: drawn against Tasks 90 a (⌘N here), Calendar's built composer, Mail's centre composer and
-Notes' open N11 (⌘N opens the editor with no window). Home is settled (H14 a).*
-
-- **a) Always the bar.** Every type opens in the bar, in the place you're looking at. Note and Email are written
-  in their own editors, so ⌘N ↵ opens a blank note or email there (one extra key); typing a title first works
-  too. Calendar's Event body in the bar *is* its composer (C10's recommendation).
-- **b) The module's own create for "here".** ⌘N in Notes opens the editor (N11), in Mail the composer, in
-  Calendar the composer, in Chat a new conversation; the bar only for ⌘N plus a number.
-- **c) Tap or hold.** Tap ⌘N: "here" at once, as (b) (Notes opens the editor, Tasks the bar on Task). Keep ⌘
-  held after N for a moment: the module numbers appear, press one while holding. Like ⌘Tab. Release without a
-  number does "here".
-- **Recommendation: c, if it feels right in the prototype (scene 12); otherwise a.** (c) costs nothing extra for
-  the most common create and keeps the grammar. The cost: in Notes and Mail, ⌘N then a number only works with ⌘
-  still held; let go first and the blank note has opened, and the number then goes to that module. Feasible:
-  browsers report ⌘'s key-up and GPUI reports modifier changes. The prototype waits 350 ms (a normal ⌘N is
-  released sooner); only your hands can settle that number, and I tested it with timed key events, not by hand.
+## 5. Decisions (round 2, 8 Dec)
 
-### 7. Retire ⌘⇧N "new note"
+Generated from `decisions/calls.js`, which the decision page renders; edit there and regenerate. ★ = load-bearing.
 
-*Changed 2026-12-01: Notes' open N11 proposes ⌘⇧N = capture set to Note.*
+### The grammar
 
-- **a) Retire it;** ⌘N ⌘2 replaces it and works the same everywhere.
-- **b) Keep it** for the most common non-task create.
-- **Recommendation: a.** Seam: Notes N11 then drops its ⌘⇧N line.
+Two verbs and one row of numbers. Answer these first: everything else hangs on them.
 
-### ★8. Numbers when a tab is hidden
+#### 2. What ⌘K alone searches (changed 8 Dec, settled)
 
-*Changed 2026-12-01: was "follow the tabs or fixed". AO-9 (spec and PR #1086) keeps a hidden tab's number;
-#3's seam note and Chat CH4 say numbers follow the visible tabs. They conflict.*
+One search for the whole app, opening on the module you're in.
 
-- **a) A hidden tab keeps its number** (AO-9 as built): numbers count the modules you may use, so they only move
-  when your permissions change. The bar shows a hidden module with its number.
-- **b) Renumber the visible tabs** (CH4): ⌘3 is always the third tab you see.
-- **Recommendation: a.** Muscle memory survives hiding a tab; the numbers on screen (bar, tooltips) tell the truth
-  either way.
+**Settled.** Your Calendar C37 (29 Nov): “Search at the bottom bar is global and always will be. We have tabs inside it that can filter modules if needed. By default it should open filtering by calendar.” So ⌘K, the top bar's Search and `/` (your C55 a) all open the one search on the module you're in; on Home it searches everything; ⌘1 widens. This replaces Mail 49 a's “⌘K stays app-wide”.
 
-### 9. One module order everywhere
+Evidence: Apple does the same split inside Spotlight: ⌘1–⌘4 narrow it, and typing an app's name then Tab searches inside that app ([Apple guide](https://support.apple.com/guide/mac-help/spotlight-keyboard-shortcuts-mh26783/mac)).
 
-The search chips run Tasks, Notes, Contacts, Events, Chat, Email (Q2, Q14); the tabs run Home, Notes, Tasks,
-Calendar, Email, Contacts, Chat.
-- **a) The bar's modules and result groups follow the tab order,** with numbers.
-- **b) Keep search's own order.**
-- **Recommendation: a.** The number you press must sit where you see it. Amends Q2 and Q14.
+#### 3. One bar or two (★)
 
-### ★10. One search, a lens per module
+⌘K and ⌘N could open one bar in two modes (Find and New) that you switch between without losing what you typed, or two separate surfaces as today.
 
-*Changed 2026-12-01: Mail 49 a, Notes (2026-11-26) and Chat CV-19 give each module its own search; Calendar C5
-(open) shows search as the List view.*
+- **a)** **One bar, two verbs.** ⌘K opens Find, ⌘N opens New. The other verb while it's open switches and keeps your words; the same verb again closes it.
+- **b)** **Two surfaces** (Search and capture) that share the module row and numbers.
 
-- **a) The bar is every search; a module adds its lens.** In a module, Find shows that module's results with its
-  own filters (Mail's dates and `has:pdf`, Mail 22 a; Chat's people and channels; Calendar's dates). "Show all
-  in Mail" (⌘↵) puts the search into the module's centre list as a results view, where its keys work (triage
-  Mail results, Calendar's List view, Chat's Search view, Notes' results). `/` opens Find here in every module.
-- **b) Search in a module jumps straight to its own search view** (Notes and Chat today, Mail's spec); the bar is
-  for everything else.
-- **c) Results only in the bar;** no module results views.
-- **Recommendation: a.** One place, instant, the same everywhere; the module's own view is one key away when you
-  need to work through many results. One sub-question: Tasks' `/` filters the list in place today. Under (a) it
-  opens Find; filtering by words moves into Tasks' Filter (F). Say if you'd rather Tasks keep `/`.
+**Recommendation: a.** Search, then make it if it isn't there, is a daily job, and retyping is the friction people name. Separate search and command surfaces are a known anti-pattern (Retool and Superhuman both merged theirs).
 
-### 11. What the bar shows before you type
+Evidence: No product pairs ⌘K/⌘N on one bar; the closest are Akiflow (one bar, Enter makes a task) and Obsidian (Enter creates when nothing matches). [In-app research §0](research/competitors-in-app.md), [design §8b](research/design-patterns.md).
 
-- **a) What you're on first:** with an item open or selected, its actions (Done, Snooze, Link, Copy link…), then
-  its linked items, then Recent for the scope, then places, then commands.
-- **b) Recent, then commands** (today).
-- **Recommendation: a.** Linear's ⌘K is about the selection; Moduo's links are its point. With nothing selected
-  it's Recent first, as today.
+Maciej: _(open)_
 
-### 12. Commands inside the bar
+#### 1. The Home / everything key (★, changed 8 Dec)
 
-*Changed 2026-12-01: themes decided no theme commands outside Settings.*
+You asked for ⌘~ as Home. ⌘` is the Mac's own “next window” key and apps can't take it over; on European Mac keyboards the key left of 1 is § and ` sits by the left Shift; ⌘0 is now zoom (TH-6).
 
-- **a) Typing `/` first lists commands only,** matching `@ # /` where `/` runs commands (Tasks 33, Chat CH14,
-  Notes N5, Mail `/book`); commands still appear under results without it (Q4). Every command row shows its key.
-- **b) Commands only mixed into results** (today).
-- **Recommendation: a.** One prefix that already means "command" everywhere. Amends Q10.
+- **a)** **Home stays ⌘1, and ⌘1 inside the bar means everything.** Nothing renumbers; works on every keyboard.
+- **b)** **⌘` as well**, in Moduo Native only, if a check shows the app receives it.
 
-### 13. Acting on a result without opening it
+**Recommendation: a.** Same grammar, no fight with the system. Spotlight also uses ⌘1 for its first category (Applications), so “1 = the first place” is familiar. You can bind ⌘` yourself once keys can change (16). Also tell me: is the key left of your 1 § or `?
 
-- **a) Tab opens the highlighted result's actions** (open in the panel, open full page, copy link, link to
-  what's open, Done, Snooze…); Esc goes back. Modules move to numbers, so Tab is free (Q14's chip-hopping goes).
-- **b) No result actions;** ↵ opens.
-- **Recommendation: a.** Raycast's action panel; "link this to what I'm looking at" becomes two keys.
+Evidence: [Feasibility notes](research/references.md).
 
-### 14. The web build's keys
+Maciej: _(open)_
 
-*Changed 2026-12-01: Mail 59 b hides New on the web. Inside the bar ⌥1–7 are free (the panel's ⌥ keys sleep
-behind it).*
+#### 8. Numbers when a tab is hidden (★, changed 8 Dec)
 
-- **a) Desktop first:** the web gets the grammar where the browser allows it: ⌥N for New (as today), ⌥1–7 for
-  modules inside the bar, clicks elsewhere. I settle the exact keys after a one-minute test in Chrome and Safari.
-- **b) Full parity on the web** with a second key set.
-- **Recommendation: a.**
+Onboarding's AO-9 (built) keeps a hidden tab's ⌘ number; Chat's CH4 said numbers follow the visible tabs. They conflict.
 
-### 15. Capture from outside Moduo — no answer needed
+- **a)** **A hidden tab keeps its number**, as AO-9 built it. Numbers only move when your permissions change. The bar still lists the hidden module with its number.
+- **b)** **Renumber the visible tabs**: ⌘3 is always the third tab you see.
 
-Settled by DI11 b (yes, without autofill) and DI38 (built in Moduo Native). It opens the same Create bar. The
-key is call 32.
+**Recommendation: a.** The loudest launcher complaint is muscle memory broken under people (Slack's ⌘K change, Launchpad's removal). Hiding a tab shouldn't move every key after it.
 
-### ★16. Which keys people can change
+Evidence: [Community P4](research/community.md).
 
-*Changed 2026-12-01: Mail 21 a chose presets only, with single keys "a later, app-wide settings project"; the
-hub lists Settings v2 "(+ editable shortcuts)".*
+Maciej: _(open)_
 
-- **a) Presets plus any single key,** app-wide, in Settings → Keyboard. Not changeable: Esc, ↵, the macOS menu
-  keys, zoom, and text-formatting keys inside editors. Verbs and module keys included; the grammar follows.
-- **b) Presets only** (Mail 21 a as is).
-- **c) Single keys only,** no presets.
-- **Recommendation: a.** It's the app-wide project 21 a deferred to, and editable shortcuts are already in
-  Settings v2's brief.
+#### 9. One module order everywhere
 
-### 17. The bottom bar's centre — no answer needed
+Search's type chips run Tasks, Notes, Contacts, Events, Chat, Email; the tabs run Home, Notes, Tasks, Calendar, Email, Contacts, Chat.
 
-Settled by DI3: New and Search sit in the top bar's right group, New first; the bottom bar's centre is live
-capsules.
+- **a)** **The bar's modules and its result groups follow the tab order**, with numbers.
+- **b)** **Search keeps its own order.**
 
-### 18. Shortcut sheet (`?`)
+**Recommendation: a.** The number you press must sit where you see it. Amends search decisions Q2 and Q14.
 
-- **a) The `?` sheet lists your keys as they are** (preset and changes included), grouped as Settings groups them,
-  with "Change in Settings → Keyboard" (Mail 21 a).
-- **b) Unchanged.**
-- **Recommendation: a.** One source; it only lists keys that are bound (CV22-7).
+Maciej: _(open)_
 
-### ★19. Where the bar opens
+#### 20. How the modules show inside the bar (★, changed 8 Dec)
 
-- **a) Top centre of the window,** its top edge fixed so the input never moves as results grow or shrink; the same
-  place and width for Find and Create.
-- **b) Dropping from the top bar's New and Search** buttons on the right.
-- **c) The middle of the window,** like a dialog.
-- **Recommendation: a.** Eyes go to the centre; a fixed top edge means the line you type in never jumps; the
-  buttons are one way in, the keys are the main one (prototype switch “Where it opens”).
+You said “we have tabs inside it that can filter modules” (C37). Round 1b proposed hiding them behind a held ⌘.
 
-### 20. How the module shows inside the bar
+- **a)** **A module token at the start of the line**; the numbered row appears only while you hold ⌘.
+- **b)** **A row of module tabs under the line, always visible**, the current one marked; holding ⌘ shows their numbers in place. Like Spotlight, typing a module's name and pressing Tab also switches to it.
 
-- **a) A module token at the start of the line** ("Tasks"), Backspace on an empty line removes it and searches
-  everything; the numbered module row appears only while you hold ⌘.
-- **b) A row of numbered modules always under the line** (today's chips, renumbered).
-- **Recommendation: a.** Quiet by default, and holding ⌘ teaches the numbers when you need them (scene 2). They
-  float over the results, so nothing under them moves, and a quick ⌘K never shows them.
+**Recommendation: b.** Your words describe visible tabs, and the research backs you: Apple's HIG says people won't know which tokens exist unless they're shown, and GitHub nearly deleted its palette because nobody found its features. Numbers appear on hold without moving anything (Spotlight reveals a result's path the same way).
 
-### 21. What "here" means
+Evidence: [Design §1, §5](research/design-patterns.md), [community P9](research/community.md).
 
-- **a) Find here = the module; Create here = the exact place** you're looking at (the project, folder, channel,
-  selected day), shown as the destination chip you can change (TV-U14). On a scoped Home page (H6 b), here = the
-  page's scope for both: Find searches everything about Acme, Create files into Acme.
-- **b) Find here = the exact place too** (search only this project).
-- **Recommendation: a.** Search wants breadth, create wants precision; results from the place you're in rank first.
+Maciej: _(open)_
 
-### ★22. From search to create in one key
+#### 30. Same numbers in the island and system New
 
-- **a) While you type in Find, the last row is always "New task 'acme invoice'"** (the scope's main type); ↵ on it,
-  or ⌘N, makes it. In Contacts it's "New person 'Ana Kowalska ana@x.com'", parsed.
-- **b) Only when nothing matches.**
-- **c) Never;** use ⌘N.
-- **Recommendation: a.** Search first, then create, is the pleasant order: it also stops duplicates. Linear does
-  this; it's where Contacts v4's sentence-to-person lives.
+The dock plan's New field shows ⌘1 Task, ⌘2 Note, ⌘3 Event; the app uses Notes 2, Tasks 3, Calendar 4.
 
-### 23. Several kinds of thing in one module
+- **a)** **One numbering everywhere**: ⌘3 Task, ⌘2 Note, ⌘4 Event in the app, the island's New and New from any app.
+- **b)** **The island keeps its own 1–3.**
 
-- **a) The module's number picks its main type; pressing it again cycles its other types.** Tasks: Task →
-  Project. Contacts: Person → Company. Chat: Message → Channel. Calendar: Event → Booking link. Notes: Note.
-  Mail: Email. The type chip lists them.
-- **b) Other types through `/` in Create** ("/project", "/company").
-- **c) Only main types in the bar;** others from their module.
-- **Recommendation: a.** One rule, no words to remember; module plans confirm their lists.
+**Recommendation: a.** The same key must make the same thing wherever you are.
 
-### 24. Enter in Create
+Maciej: _(open)_
 
-- **a) Tasks 91 everywhere:** ↵ creates and closes, ⌘↵ creates and keeps the bar open for the next, ⇧↵ adds a
-  description line; the toast's Open opens what you made. Note and Email open their editor on ↵.
-- **b) ⌘↵ creates and opens it;** "keep open" becomes a toggle.
-- **Recommendation: a.** It's decided for Tasks and in code; one meaning app-wide.
+### Search
 
-### 25. Duplicate guard in Create
+What ⌘K, the top bar's Search and `/` find, and what you can do with a result.
 
-- **a) For people, companies, projects and channels, existing matches show under the line** as you type; ↵ on one
-  opens it instead. Never for tasks, events, notes or messages (repeats are normal there).
-- **b) Never.**
-- **c) For every type.**
-- **Recommendation: a.**
+#### 10. One search, a lens per module (★, changed 8 Dec)
 
-### 26. What Find can find
+C37 settled that results stay in the bar. Mail and Chat also have full search pages (Mail's with dates and has:pdf, Chat's with From and In).
 
-- **a) Places and filters too:** views (Tasks › Upcoming, a Mail tab), Home pages by name (H7 b), Settings
-  sections; `@ana` filters to things with Ana, `#acme` to things tagged acme, per the `@ # /` grammar (amends Q10).
-- **b) Items and commands only** (today, Q10).
-- **Recommendation: a.** Half of "search" is going somewhere, not finding an item.
+- **a)** **Results always come up in the bar**, with the module's own filters when you're scoped to it. Mail and Chat add a last row, “See all in Mail”, that opens their full search page on the same query and the same engine.
+- **b)** **In Mail and Chat, Search goes straight to their own search page**; the bar is for everything else.
 
-### 27. Reopening Find
+**Recommendation: a.** One place to search, the same everywhere, with nowhere for two engines to disagree. People blame the app when “jump to” and “search” give different answers (Slack, Obsidian). The full page is one row away when you need to work through many results (triage Mail, read a long Chat history).
 
-- **a) Find reopens with your last search selected for two minutes,** so typing replaces it and → keeps it; after
-  that it opens fresh. Create always keeps its draft until made (today).
-- **b) Always fresh** (Q16c).
-- **Recommendation: a.** "I closed it too soon" is the most common search mistake; Spotlight and Raycast keep the
-  last query.
+Evidence: [Community P11, L3](research/community.md).
 
-### 28. Key hints in the bar
+Maciej: _(open)_
 
-- **a) No hint line;** keys show in rows, tooltips and while ⌘ is held. Mail's "Show shortcut hints" becomes
-  app-wide and adds a quiet hint line to the bar for people who want it.
-- **b) A hint line by default** (Raycast's action bar).
-- **Recommendation: a.** Quiet by default (your rule); teaching comes from holding ⌘.
+#### 11. What the bar shows before you type
 
-### 29. Moduo Native's menu bar
+Before you type, the bar can show something useful or nothing.
 
-- **a) The macOS menus carry the grammar:** File › New ▸ (each type with its key), Edit › Find… ⌘K, Go › Home ⌘1 …
-  Chat ⌘7, and each module's actions under its own menu, so macOS Help → search finds every command.
-- **b) Minimal menus** (today's Tauri: Quit, Edit, Window).
-- **Recommendation: a.** Mac users look for commands in menus; the table generates them (Mike's shell).
+- **a)** **What you're on first**: with an item open or selected, its actions, then its linked items, then Recent for this module, then places.
+- **b)** **Recent, then commands**, as today.
 
-### 30. Same numbers in the island and system capture
+**Recommendation: a.** Linear's ⌘K is about the selection, and links are Moduo's point. With nothing selected it's Recent first, as Notion and Superhuman do: never a blank list.
 
-The dock's New field shows ⌘1 Task, ⌘2 Note, ⌘3 Event; the app uses Notes 2, Tasks 3, Calendar 4.
-- **a) One numbering everywhere:** ⌘3 Task, ⌘2 Note, ⌘4 Event in the app, the island's New and system capture.
-- **b) The island keeps its own 1–3.**
-- **Recommendation: a.** The same key must make the same thing wherever you are.
+Evidence: [In-app §2.2, §2.14](research/competitors-in-app.md).
 
-### 31. One action list per kind of item
+Maciej: _(open)_
 
-- **a) Each action (Done, Snooze, Link, Move…) is defined once per kind of item, with one name and one key,** and
-  right-click menus, the bottom bar's mode rows, the bar and native menus all read it. Where modules disagree one
-  wins; the first case is Snooze: **H** (Tasks' Inbox, Chat's Catch up, Superhuman) or **S** (Mail today).
-- **b) Keep per-module lists.**
-- **Recommendation: a, with H for Snooze.** Superhuman, Mail's keyboard benchmark, uses H too; Mail's Moduo preset moves from S to H.
+#### 12. Commands inside the bar
 
-### 32. Keys from outside Moduo (Moduo Native)
+Typed `/` already means “run a command” in Moduo's editors and composers.
 
-A system-wide key wins over whatever app is in front, so it must avoid keys other apps and popular tools use.
-Checked: Rectangle (the common window tool) takes ⌃⌥ with U I J K D F G E T C and the arrows; Things uses ⌃Space
-and ⌃⌥Space; OmniFocus ⌃⌥Space; Raycast, Alfred and ChatGPT often hold ⌥Space; macOS uses ⌃Space to switch input
-languages.
-- **a) ⌃⌥N New from anywhere, ⌃⌥S Search from anywhere, ⌃⌥M the island** (letters none of those use).
-- **b) ⌃Space for New,** like Things (clashes with Things itself and with switching input languages).
-- **c) ⌥Space for New** (clashes with Raycast, Alfred, ChatGPT on many Macs).
-- **Recommendation: a.** N stays "new"; S reads as search where K would clash with Rectangle. All three can be
-  changed in Settings.
+- **a)** `/` as the first character lists commands only; commands also appear under results. Every command row shows its key and finds old names (Mail 168: “archive” finds Done).
+- **b)** **Commands only mixed into results.**
 
-### 33. Linking what you made to what's open
+**Recommendation: a.** One prefix that means the same thing everywhere in Moduo; Spotlight also uses `/` inside its bar (for filters). No theme commands (themes decided).
 
-Mail 32 a *offers* "Link to: <subject>" as one click; Tasks 93 *links by default*.
-- **a) Linked by default,** shown as a chip with ×.
-- **b) Offered as one click,** never automatic.
-- **Recommendation: a.** "Connections are the product. Link by default and make the link easy to remove" (designer
-  brief). Overturns Mail 32 a.
+Evidence: [Apple guide](https://support.apple.com/guide/mac-help/spotlight-keyboard-shortcuts-mh26783/mac), [in-app §0.2](research/competitors-in-app.md).
+
+Maciej: _(open)_
+
+#### 13. Acting on a result without opening it (★, changed 8 Dec)
+
+Three conventions exist for “show this result's actions”.
+
+- **a)** **Tab**, as Spotlight in macOS 27 does. ↵ opens, ⌘↵ opens in the right panel, Esc goes back.
+- **b)** **→**, as Alfred and Flow Launcher do.
+- **c)** **⌘K again**, as Raycast does (then the same verb can't close the bar).
+
+**Recommendation: a.** Apple's own guide: “select a result and press Tab” for Quick Actions. → is needed for moving in the text, and ⌘K again would break “the open verb closes”. Each action shows its own key, so the bar teaches it.
+
+Evidence: [Apple guide](https://support.apple.com/guide/mac-help/find-what-you-need-with-spotlight-mchlp1008/mac), [launchers §2](research/competitors-launchers.md).
+
+Maciej: _(open)_
+
+#### 21. What “here” means
+
+Search and New can read “here” differently.
+
+- **a)** **Search here = the whole module; New here = the exact place** you're looking at (project, folder, channel, selected day), shown as a destination you can change. On a scoped Home page (H6 b) here is the page's subject for both.
+- **b)** **Search here = the exact place too** (only this project).
+
+**Recommendation: a.** Search wants breadth and New wants precision; results from where you are rank first anyway.
+
+Maciej: _(open)_
+
+#### 26. What Search can find
+
+Half of searching is going somewhere, not finding an item.
+
+- **a)** **Places and filters too**: views (Tasks › Upcoming, a Mail tab), Home pages by name, Settings sections; in Calendar a typed date goes to that day; `@ana` filters to things with Ana and becomes a chip.
+- **b)** **Items and commands only** (today; search decision Q10).
+
+**Recommendation: a.** People's top Spotlight complaint is a flat list that can't tell an app from a file; places as their own group fix the “go to” job. Typed filters turn into the same chips as clicked ones (Gmail).
+
+Evidence: [Community P2, W1](research/community.md), [in-app §2.5](research/competitors-in-app.md).
+
+Maciej: _(open)_
+
+#### 41. What `#` means (new 8 Dec)
+
+Moduo's grammar says `#` is a tag. Slack and Discord users read it as a channel, Todoist users as a project, and Moduo has channels.
+
+- **a)** **Tags only**, as the grammar says; channels are found by name.
+- **b)** **Tags, and in Chat also channels**: in Chat's search and when writing a message, `#de` offers channels and tags together, and the chip says which.
+
+**Recommendation: b.** The research calls `#` the most overloaded character there is; Slack habits are strong exactly where Moduo has channels. Showing the kind on the chip keeps one meaning per chip.
+
+Evidence: [In-app §0.3](research/competitors-in-app.md).
+
+Maciej: _(open)_
+
+#### 27. Reopening Search (changed 8 Dec)
+
+Search could reopen fresh or with your last search.
+
+- **a)** **Last search selected for two minutes**, then fresh.
+- **b)** **Always fresh** (search decision Q16c).
+- **c)** **Always fresh, and ↑ in the empty line brings back earlier searches**, as Spotlight does.
+
+**Recommendation: c.** Keeps your Q16c and still saves “I closed it too soon” with one key everyone on a Mac already knows.
+
+Evidence: [Apple guide](https://support.apple.com/guide/mac-help/spotlight-keyboard-shortcuts-mh26783/mac).
+
+Maciej: _(open)_
+
+#### 36. The bar learns what you pick (new 8 Dec)
+
+Raycast, LaunchBar and Spotlight rank what you chose for a query higher next time.
+
+- **a)** **Yes, visibly and reversibly**: exact titles still come first; what you picked for “ac” rises; Settings has “Reset what the bar learned”.
+- **b)** **Recency only**, no learning.
+
+**Recommendation: a.** Title-first plus learning is what people love about Obsidian's switcher and miss in the new Spotlight. Rows never reorder while you're choosing.
+
+Evidence: [Community L4, P2, W2](research/community.md).
+
+Maciej: _(open)_
+
+#### 43. AI in the bar (new 8 Dec, settled)
+
+**Settled.** Moduo has no built-in model (direction, 21 Oct): agents work through MCP. The research backs it: Notion and Raycast users are angry that AI pushed out plain search and came with upsells. The bar is keyword search, always.
+
+### New
+
+What ⌘N and the top bar's New make, where it goes, and how a typed sentence becomes a thing.
+
+#### 4. Retire Quick capture (★, changed 8 Dec)
+
+Its button already left (DI3, built). You said “remove it or drop its button, whichever is better”. Your welcome email now says “Press ⌘K to find anything, or ⌘N to add anything.”
+
+- **a)** **Retire ⌘⇧K too.** ⌘N on Home, or ⌘N ⌘1 anywhere, does its job; “New in Inbox” stays a command you can give a key in Settings.
+- **b)** **Keep ⌘⇧K as a key** for a task in your Inbox from anywhere, with no button.
+- **c)** **Keep it as today.**
+
+**Recommendation: a.** One door per job, and your own email copy already promises it. Overturns DF-20 (a), tasks-v3 call 90's key, Mail 49 a's three buttons and the old onboarding copy; the Getting started card reads the key from the registry either way.
+
+Maciej: _(open)_
+
+#### 5. What New makes when you're not in a module
+
+⌘N on an unscoped Home page, or ⌘N ⌘1 anywhere.
+
+- **a)** **A task in your Inbox**, with the type chip on top; if the words hold a time and a person, a quiet “Make it an event ⌘4” appears.
+- **b)** **Guess the type from the words.**
+- **c)** **A list of types to pick from first.**
+
+**Recommendation: a.** A known default beats a guess, and your tasks-v3 90b chose “one way per job” (typed words don't switch the type). The suggestion never acts on its own.
+
+Maciej: _(open)_
+
+#### 6. ⌘N in each module (★, changed 8 Dec)
+
+Today ⌘N means something different per module (Calendar's composer, Mail's composer, Chat's new conversation). Notes' open N11 proposes the editor with no bar.
+
+- **a)** **Always the bar, on this module's type**, in the place you're looking at. Note and Email are written in their own editors, so ⌘N ↵ opens a blank one there (one extra key); typing a title first works too. Calendar's Event body in the bar is its composer (your C10 a).
+- **b)** **Each module keeps its own ⌘N**; the bar is only for ⌘N plus a number.
+- **c)** **Tap or hold.** Tap ⌘N: here at once (Notes opens the editor). Keep ⌘ held a moment: the numbers show; pick one while holding.
+
+**Recommendation: a.** The research is clear that power users want the same key to do the same thing every time; (a) is the only option where ⌘N always opens the same bar. (c) saves one key but makes the result depend on how long you hold; feel it in the prototype (scene 12) before choosing it.
+
+Evidence: [Community L2, P4](research/community.md).
+
+Maciej: _(open)_
+
+#### 7. Retire ⌘⇧N “new note”
+
+⌘N ⌘2 makes a note from anywhere.
+
+- **a)** **Retire it.**
+- **b)** **Keep it** for the most common non-task create.
+
+**Recommendation: a.** It's ⌘N ⌘2 with a different key, and browsers keep ⌘⇧N anyway. You can bind it back in Settings.
+
+Maciej: _(open)_
+
+#### 22. From search to New in one key (★)
+
+You searched for something that isn't there.
+
+- **a)** **The last row is always “New task ‘…’”** (the module's main type). ↵ on it, or ⌘N, takes your words into New; `⇧↵` makes it at once without opening New.
+- **b)** **Only when nothing matches.**
+- **c)** **Never**; use ⌘N.
+
+**Recommendation: a.** Search first, then make, also stops duplicates. Obsidian's ⇧↵ (“create even if something similar exists”) is the most-loved version of this.
+
+Evidence: [In-app §2.1](research/competitors-in-app.md).
+
+Maciej: _(open)_
+
+#### 23. Several kinds of thing in one module
+
+Tasks has tasks and projects, Contacts people and companies, Chat messages and channels, Calendar events and booking links.
+
+- **a)** **The module's number picks its main type; pressing it again gives the second**: Task → Project, Person → Company, Message → Channel, Event → Booking link.
+- **b)** Other types through `/project` and similar.
+- **c)** **Only main types in the bar**; others from their module.
+
+**Recommendation: a.** One rule, nothing to remember, and it respects 90b (typing doesn't switch types). Linear's in-composer team picker is the nearest precedent.
+
+Maciej: _(open)_
+
+#### 24. Enter in New
+
+Tasks 91 decided ↵ creates and ⌘↵ creates more.
+
+- **a)** **91 everywhere**: ↵ adds and closes, ⌘↵ adds and keeps the bar for the next one (project and tags carry over), ⇧↵ adds a description line; the toast's Open opens it.
+- **b)** **⌘↵ adds and opens**; “keep going” becomes a toggle.
+
+**Recommendation: a.** Already decided for Tasks and in code; Linear carries the same fields over on “create more”.
+
+Maciej: _(open)_
+
+#### 25. Duplicate guard
+
+Making a person, company, project or channel that already exists.
+
+- **a)** **Existing matches show under the line** for people, companies, projects and channels; ↓ ↵ opens one instead. Never for tasks, events, notes, messages.
+- **b)** **Never.**
+- **c)** **For every type.**
+
+**Recommendation: a.** Contacts duplicates are a classic CRM mess; repeated tasks are normal.
+
+Maciej: _(open)_
+
+#### 33. Linking what you make to what's open (changed 8 Dec)
+
+Mail 32 a, your words: “Yes, but as an offer. Better to make the user click once than automatically link something unrelated.” Tasks 93 (an agent's choice) links by default.
+
+- **a)** **Linked by default**, with an ×.
+- **b)** **Offered as one click**: a quiet “Link to: Brief for the relaunch” under the line; it links only if you take it. Actions that say “from this” (Make a task from this email) always link.
+
+**Recommendation: b.** Your Mail 32 a, applied everywhere; Tasks 93 was an agent's choice, so yours wins. Explicit “from this” actions stay linked because you asked for the link.
+
+Maciej: _(open)_
+
+#### 34. Linking anything through the bar (★, new 8 Dec)
+
+Your Calendar C27 note: “Maybe we should work on the cmd+k popup to make it great for all kinds of potential links, not force something unique here?” Today Mail (`L`), Calendar (`L`), Tasks and Notes each have their own link picker.
+
+- **a)** **One picker for every link**: Link to… anywhere (each module's `L`, a result's Tab actions, a drop on the right panel) opens the bar in a Link mode titled “Link Reply to Anna to…”; search anything, ↵ links, ⌘↵ links and stays for the next.
+- **b)** **Keep each module's picker.**
+
+**Recommendation: a.** Connections are the product; one way to make one, the same search, the same keys. No product does this well, which makes it Moduo's own.
+
+Evidence: Prototype scene 15.
+
+Maciej: _(open)_
+
+#### 37. Polish and English dates together (new 8 Dec)
+
+No product checked parses Polish and English in the same sentence. Todoist reads Polish only when the whole app is set to Polish; Things, Fantastical and chrono-node have no Polish.
+
+- **a)** **Both, always, 24-hour first**: jutro/tomorrow, pt/fri, “w piątek”, “do piątku”, “o 15”, 1530, 25.12. (next one), “za 3 dni”; a bare time means its next occurrence; after midnight “tomorrow” means the coming day.
+- **b)** **Follow the app language** (Todoist).
+- **c)** **English only for alpha.**
+
+**Recommendation: a.** It's what your first users type, it's a real edge over every competitor, and the parse is shown before ↵ (38) so a wrong guess costs one key.
+
+Evidence: [In-app §3.8](research/competitors-in-app.md), [community P7](research/community.md).
+
+Maciej: _(open)_
+
+#### 38. Undoing a parse, and text from elsewhere (new 8 Dec)
+
+Parsers eat title words (“electric bill is due tomorrow” became “electric bill is”).
+
+- **a)** **Every recognised part is a pill you can undo** (click it, or ⌫ right after it, and the words come back as text); quotes keep words literal; text that came from an email, message or the clipboard is never parsed unless you accept a suggestion.
+- **b)** **Parse everything, edit fields afterwards.**
+
+**Recommendation: a.** Todoist's click-to-unparse, Fantastical's quotes and Akiflow's Esc are the escapes users rely on; parsing pasted Slack text was a top Todoist complaint.
+
+Evidence: [Community P7](research/community.md).
+
+Maciej: _(open)_
+
+### How it feels
+
+Where the bar sits, how it opens, what it shows before you type, how it teaches.
+
+#### 19. Where the bar opens (★)
+
+New and Search now sit at the top right (DI3).
+
+- **a)** **Top centre**, 640 wide, its top edge fixed so the line you type in never moves; the same place and width for Search and New.
+- **b)** **Dropping from the top bar's buttons.**
+- **c)** **The middle of the window.**
+
+**Recommendation: a.** The norm (VS Code caps at 600, cmdk at 640); the list grows downward only. The buttons are one way in; the keys are the main one.
+
+Evidence: [Design §0, §2](research/design-patterns.md).
+
+Maciej: _(open)_
+
+#### 39. How it opens (new 8 Dec)
+
+The 1b prototype faded and scaled in over 110 ms.
+
+- **a)** **No opening animation**: it's there on the next frame, already drawn; the highlight moves instantly; it closes with a quick fade.
+- **b)** **A short fade and scale** (under 120 ms).
+
+**Recommendation: a.** Designers who build these (Rauno Freiberg, Emil Kowalski) found any entrance animation on a surface opened hundreds of times a day feels slow within days; Raycast has none and keeps its window ready. Speed is the first thing users judge.
+
+Evidence: [Design §3](research/design-patterns.md), [community L1, L2, P1](research/community.md).
+
+Maciej: _(open)_
+
+#### 40. Compact until you type? (new 8 Dec)
+
+Raycast and Windows' Command Palette can open as just the input and grow once you type.
+
+- **a)** **Open with content**: the module tabs, then what you're on and Recent (11).
+- **b)** **Open as just the line and tabs**; results appear when you type or press ↓.
+
+**Recommendation: a.** Recent and the selection's actions are most of the value before typing, and the bar is never blank (design rule 16). (b) is quieter; it could be a Settings choice later.
+
+Maciej: _(open)_
+
+#### 28. Teaching the keys (changed 8 Dec)
+
+Tab for actions has no precedent in in-app palettes, and people don't find features they can't see (GitHub nearly removed its palette for low use).
+
+- **a)** **No hint line**; keys only on rows and in tooltips.
+- **b)** **A hint line always**, like Raycast's action bar.
+- **c)** **A quiet hint line until you've used each key a few times**, then it goes; Settings → Keyboard keeps it on (Mail's “show shortcut hints”, made app-wide).
+
+**Recommendation: c.** Quiet by default for you, but the first weeks teach Tab, ⌘↵ and ⌘N. Spotlight teaches quick keys the same way (suggested after one use).
+
+Evidence: [Community L6, P9](research/community.md).
+
+Maciej: _(open)_
+
+#### 17. Where the New and Search buttons live (settled)
+
+**Settled.** DI3 (built, LC-3): the top bar's right group, New first, then Search.
+
+### Keys and your own setup
+
+Changing keys, presets, the shortcut sheet, one action list, the web.
+
+#### 16. Which keys people can change (★, changed 8 Dec)
+
+Mail 21 a chose presets, with single keys “a later, app-wide settings project”. Settings v2's brief includes editable shortcuts.
+
+- **a)** **Presets plus any single key**, app-wide, in Settings → Keyboard, with conflicts shown. Fixed: Esc, ↵, the Mac's menu keys, zoom, text formatting inside editors. Changing a module's key changes it inside the bar too.
+- **b)** **Presets only.**
+- **c)** **Single keys only.**
+
+**Recommendation: a.** Rebinding is a top request from keyboard people (and Spotlight users ask Apple for exactly this); presets bring Superhuman, Spark and Apple Mail habits along.
+
+Evidence: [Community W1, W5](research/community.md).
+
+Maciej: _(open)_
+
+#### 42. ⌘K inside text (new 8 Dec)
+
+In Notes, Mail's composer and Chat's composer, ⌘K with words selected adds a link, as everywhere on the Mac.
+
+- **a)** **With words selected, the first ⌘K adds a link; a second ⌘K opens Search** (Superhuman's fix). With nothing selected, ⌘K is Search.
+- **b)** **⌘K is always Search**; links move to another key.
+
+**Recommendation: a.** Keeps a habit every writer has, without losing Search.
+
+Maciej: _(open)_
+
+#### 31. One action list per kind of item
+
+The same action has different keys in different modules: Snooze is S in Mail, H in Tasks' Inbox and Chat's Catch up.
+
+- **a)** **Each action is defined once per kind of item**, one name, one key, used by right-click menus, mode rows, the bar and native menus. Snooze becomes **H**.
+- **b)** **Keep per-module lists.**
+
+**Recommendation: a.** Superhuman, Mail's keyboard benchmark, uses H (“Remind me”); Chat's final plan proposes the same. Mail's Moduo preset moves from S to H; its Superhuman preset already is H.
+
+Maciej: _(open)_
+
+#### 18. The `?` shortcut sheet
+
+Today it's partly hand-written.
+
+- **a)** **It lists your keys as they are** (preset and changes), grouped as Settings groups them, with “Change in Settings → Keyboard”.
+- **b)** **Unchanged.**
+
+**Recommendation: a.** One source, never wrong; your Mail 21 a asked for the link.
+
+Maciej: _(open)_
+
+#### 14. The web build's keys (changed 8 Dec)
+
+Browsers keep ⌘N; ⌘1–⌘9 are probably theirs too. Mail 59 b hides New on the web.
+
+- **a)** **Desktop first**: the web gets ⌥N for New and ⌥1–7 inside the bar, clicks elsewhere. I settle the exact keys after a one-minute test in Chrome and Safari.
+- **b)** **Full keyboard parity on the web** with a second set.
+
+**Recommendation: a.** Moduo is desktop-first; a second key set is more to learn. No ⌥ + letter shortcuts while typing (they type Polish letters).
+
+Maciej: _(open)_
+
+### Moduo Native and other apps
+
+The Mac app's menus, keys that work from any app, Spotlight and Raycast.
+
+#### 29. Moduo Native's menu bar
+
+A Mac app is expected to list its commands in menus.
+
+- **a)** **The menus carry the grammar**: File › New ▸ each type with its key; Edit › Search ⌘K; Go › Home ⌘1 … Chat ⌘7; each module's actions under its own menu. The Help menu's search then finds every command.
+- **b)** **Minimal menus**, as today.
+
+**Recommendation: a.** Never the only path: the bar is an accelerator, and menus are how Mac people discover keys. Mike's shell; one key table feeds both.
+
+Maciej: _(open)_
+
+#### 32. Keys that work from any app (changed 8 Dec)
+
+Settled: New from any app exists, without autofill (DI11 b), in Moduo Native (DI38). Taken elsewhere: ⌘Space, ⌥Space, ⌃Space (input languages), ⌃⌥Space (Things, OmniFocus), ⌃⌥K and ⌃⌥I (Rectangle).
+
+- **a)** **On from the start**: ⌃⌥N New, ⌃⌥S Search, ⌃⌥M the island; Moduo warns if another app already holds one.
+- **b)** **Offered, not on**: Getting started and Settings offer the same three keys with a conflict check; off until you accept.
+- **c)** **⌃Space or ⌥Space for New**.
+
+**Recommendation: b.** A key that works from any app takes it away from every other app, so people should choose it; launchers that grabbed common keys drew conflicts. Mac only: on Windows ⌃⌥+letter types Polish letters, so Windows will need other keys.
+
+Evidence: [Launchers §8](research/competitors-launchers.md), [community P8](research/community.md).
+
+Maciej: _(open)_
+
+#### 35. Spotlight and Raycast (new 8 Dec)
+
+Spotlight now runs other apps' actions inline (App Intents) and searches inside them; every serious Raycast productivity extension ships search, create and quick add.
+
+- **a)** **Feed them**: Moduo Native gives Spotlight New task, note, event and message actions, an Open action, and indexes your items so ⌘Space finds Moduo things; a Raycast extension on Moduo's MCP comes after alpha.
+- **b)** **Spotlight only.**
+- **c)** **Neither**: Moduo's own keys only.
+
+**Recommendation: a.** People already live in ⌘Space and Raycast; meeting them there brings Moduo to them (the “Goodbye Raycast” thread's real value was acting on Linear and Notion without opening them). Built with Mike's native port; nothing for web alpha.
+
+Evidence: [Launchers §1, §2, §11](research/competitors-launchers.md).
+
+Maciej: _(open)_
+
+#### 15. New from any app (settled)
+
+**Settled.** DI11 b (yes, without autofill) and DI38 (built in Moduo Native). Its keys are call 32.
 
 ## 6. Agent's choices (technical or small mechanics, revisitable; shown in the prototype)
 
@@ -489,6 +730,13 @@ Mail 32 a *offers* "Link to: <subject>" as one click; Tasks 93 *links by default
   else on the Mac; otherwise it's Find.
 - **Esc** closes the bar, keeps Create's draft, and puts focus back where it was.
 - **View-only modules** show in Create greyed, with "View only in Calendar"; Find still works.
+- **Speed contract (from the design research):** the bar is mounted once and revealed (no rebuild per open); keys
+  typed before it draws go into the line; rows select on pointer move, not pointer enter; the highlighted row never
+  moves when late results arrive (they go below it); the busy line shows only after 800 ms; exact titles rank first.
+- **No ⌥ + letter keys anywhere in the bar** (they type Polish letters); keys are ignored while an input method is
+  composing.
+- **Screen readers:** combobox and listbox, a result count announced after a pause, tested with VoiceOver in the
+  desktop app's WebKit (known bugs there), focus returned on close.
 - **Offline:** Find searches this device ("Showing what's on this device", Q21); Create works for types that
   queue offline (tasks), and says "Needs a connection" for the rest.
 
@@ -505,6 +753,7 @@ Mail 32 a *offers* "Link to: <subject>" as one click; Tasks 93 *links by default
 
 ## 8. Prototype
 
-`prototypes/round-1b.html`, published at https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t. Fourteen scenes (each
+`prototypes/round-1b.html`, published at https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t (updated 8 Dec). Decision page:
+https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu. Fourteen scenes (each
 names its calls) and switches for calls 6, 19, 20, 22 and 28, the three surfaces, offline, view-only Calendar and a
 hidden Contacts tab. Keys work in it; ⌃ stands for ⌘ where the browser keeps ⌘.

@@ -1,4 +1,9 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Search and New</title>
+<meta name="claude:search" content="A working prototype of Moduo's one bar for Search (⌘K) and New (⌘N), drawn inside the app's dark three-panel shell. Pick one of sixteen scenes or press the keys to search, switch modules with numbers, make tasks, events and people from a typed sentence, and link items. A command palette, quick capture and launcher prototype.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -141,7 +146,8 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--sheet-b
 .scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 90ms ease-out; }
 .scrim.on { opacity: 1; pointer-events: auto; }
 .bar { position: absolute; width: 640px; left: 320px; top: 96px; background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: 0 16px 48px oklch(0 0 0 / 0.35); display: none; flex-direction: column; overflow: hidden; max-height: 480px; }
-.bar.on { display: flex; animation: barIn 110ms ease-out; }
+.bar.on { display: flex; }
+.bar.on.anim { animation: barIn 110ms ease-out; }
 @keyframes barIn { from { opacity: 0; transform: translateY(-4px) scale(0.99); } }
 .bar.pos-drop { left: auto; right: 20px; top: 46px; }
 .bar.pos-mid { top: 50%; transform: translateY(-50%); animation: none; }
@@ -160,6 +166,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--sheet-b
 .numchip kbd { border-color: var(--border); color: var(--subtle-foreground); }
 .numchip.on { background: var(--state-active); color: var(--foreground); border-color: transparent; }
 .numchip.dim { opacity: 0.5; }
+.numrow:not(.holding) .numchip kbd { display: none; }
 .pills { display: flex; gap: 6px; padding: 0 12px 10px 12px; flex-wrap: wrap; }
 .pill { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 99px; font-size: 12.5px; background: var(--state-hover); border: 1px solid var(--border); color: var(--foreground); }
 .pill .icon { color: var(--muted-foreground); }
@@ -198,17 +205,19 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--sheet-b
   <header class="intro">
     <h1>Search and New, round 1b</h1>
     <p>Moduo's shell as decided (New and Search top right, live capsules below), with one bar for finding (⌘K) and making (⌘N). Pick a scene, or drive it yourself. Call numbers match <code>.design/command-bar/REPLAN.md</code>.</p>
-    <p>In this browser, <b>⌃ (Control) stands for ⌘</b>: the browser keeps ⌘N and ⌘1–7 for itself. <kbd>⌘K</kbd> or <kbd>⌃K</kbd> Search, <kbd>⌃N</kbd> New, <kbd>⌃1</kbd>–<kbd>⌃7</kbd> go to a module (or pick one while the bar is open). Hold <kbd>⌃</kbd> with the bar open to see the numbers.</p>
+    <p>Updated 8 Dec for the decision sheet: no opening animation, links offered, module tabs visible, ⌘↵ opens in the right panel, Link mode. In this browser, <b>⌃ (Control) stands for ⌘</b>: the browser keeps ⌘N and ⌘1–7 for itself. <kbd>⌘K</kbd> or <kbd>⌃K</kbd> Search, <kbd>⌃N</kbd> New, <kbd>⌃1</kbd>–<kbd>⌃7</kbd> go to a module (or pick one while the bar is open). Hold <kbd>⌃</kbd> with the bar open to see the numbers.</p>
   </header>
 
   <div class="controls" role="group" aria-label="Prototype controls">
     <div class="scenes" id="scenes"></div>
     <div class="ctlrow">
-      <div class="ctl"><span>⌘N here (6)</span><div class="seg" data-k="v6"><button data-v="c">c Tap or hold</button><button data-v="a">a Always the bar</button><button data-v="b">b Module's own</button></div></div>
+      <div class="ctl"><span>⌘N here (6)</span><div class="seg" data-k="v6"><button data-v="a">a Always the bar</button><button data-v="c">c Tap or hold</button><button data-v="b">b Module's own</button></div></div>
       <div class="ctl"><span>Where it opens (19)</span><div class="seg" data-k="pos"><button data-v="top">a Top centre</button><button data-v="drop">b From the buttons</button><button data-v="mid">c Middle</button></div></div>
-      <div class="ctl"><span>Modules in the bar (20)</span><div class="seg" data-k="v20"><button data-v="a">a Token, numbers on hold</button><button data-v="b">b Always a row</button></div></div>
+      <div class="ctl"><span>Modules in the bar (20)</span><div class="seg" data-k="v20"><button data-v="b">b Tabs, numbers on hold</button><button data-v="a">a Token, row on hold</button></div></div>
       <div class="ctl"><span>Search to create (22)</span><div class="seg" data-k="v22"><button data-v="a">a Always last row</button><button data-v="b">b Only if nothing</button><button data-v="c">c Never</button></div></div>
-      <div class="ctl"><span>Hint line (28)</span><div class="seg" data-k="v28"><button data-v="a">a None</button><button data-v="b">b Shown</button></div></div>
+      <div class="ctl"><span>Hint line (28)</span><div class="seg" data-k="v28"><button data-v="c">c Until learned</button><button data-v="a">a None</button><button data-v="b">b Always</button></div></div>
+      <div class="ctl"><span>Opening (39)</span><div class="seg" data-k="v39"><button data-v="a">a Instant</button><button data-v="b">b Short fade</button></div></div>
+      <div class="ctl"><span>Linking what you make (33)</span><div class="seg" data-k="v33"><button data-v="b">b Offered</button><button data-v="a">a Linked</button></div></div>
     </div>
     <div class="ctlrow">
       <div class="ctl"><span>Surface</span><div class="seg" data-k="surface"><button data-v="dark">Dark</button><button data-v="black">Black</button><button data-v="light">Light</button></div></div>
@@ -241,7 +250,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--sheet-b
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 <script>
 // ---------- settings ----------
-const S = { v6: "c", pos: "top", v20: "a", v22: "a", v28: "a", surface: "dark", net: "on", cal: "edit", hid: "shown", fit: "fit" };
+const S = { v6: "a", pos: "top", v20: "b", v22: "a", v28: "c", v39: "a", v33: "b", surface: "dark", net: "on", cal: "edit", hid: "shown", fit: "fit" };
 
 // ---------- the modules (tab order = numbers; AO-9: a hidden tab keeps its number) ----------
 const MODS = [
@@ -313,7 +322,7 @@ const SEL_ACTIONS = [
   { t: "Assign", icon: "at-sign", k: ["@"] },
   { t: "Move to project", icon: "folder-input", k: ["B"] },
   { t: "Add to Focus", icon: "target", k: ["Q"] },
-  { t: "Link to…", icon: "link", k: [] },
+  { t: "Link to…", icon: "link", k: ["L"] },
   { t: "Copy link", icon: "copy", k: [] },
 ];
 const LINKED = [
@@ -331,8 +340,8 @@ const RECENT = {
 };
 const RESULT_ACTIONS = [
   { t: "Open", icon: "arrow-up-right", k: ["↵"] },
-  { t: "Open in the right panel", icon: "panel-right", k: ["⇧↵"] },
-  { t: "Link to what's open", icon: "link", k: [] },
+  { t: "Open in the right panel", icon: "panel-right", k: ["⌘↵"] },
+  { t: "Link to…", icon: "link", k: ["L"] },
   { t: "Copy link", icon: "copy", k: [] },
   { t: "Mark done", icon: "circle-check", k: [] },
 ];
@@ -448,6 +457,8 @@ function openBar(verb, opts = {}) {
 }
 function closeBar() {
   if (st.verb === "create") st.draft = st.text;
+  if (st.verb === "find" && st.text.trim() && !st.link) st.lastQuery = st.text;
+  st.link = false;
   st.open = false; st.holding = false; renderBar(); renderShell();
 }
 function setScope(n) {
@@ -461,6 +472,8 @@ function setScope(n) {
 }
 
 function tokenHtml() {
+  if (st.verb === "find" && S.v20 === "b" && !st.link) return "";
+  if (st.verb === "find" && st.link) return `<button class="token" id="tok">${I("link", "sm")}Link to</button>`;
   if (st.verb === "find") {
     if (st.scope === "acme") return `<button class="token" id="tok">${I("layout-grid", "sm")}Acme</button>`;
     const m = M[st.scope] || M.home;
@@ -511,10 +524,17 @@ function findBody() {
   const inScope = (mod, it) => scope === "home" || mod === scope || (scope === "acme" && it && /acme|anna|celina/i.test(it.t + " " + (it.ctx || "") + " " + (it.people || []).join(" ")));
   if (st.actionsFor) {
     html += `<div class="actionsHead">${I("corner-down-right", "sm")}<b>${esc(st.actionsFor)}</b></div>`;
-    RESULT_ACTIONS.forEach(a => html += push({ ...a, run: () => toast(`${a.t}: ${st.actionsFor}`) }));
+    RESULT_ACTIONS.forEach(a => html += push({ ...a, run: a.t === "Link to…" ? () => openLink(st.actionsFor) : () => toast(`${a.t}: ${st.actionsFor}`) }));
     return html;
   }
   if (S.net === "off") html += `<div class="quiet offline-note">Showing what's on this device</div>`;
+  if (st.link) {
+    html += `<div class="actionsHead">${I("link", "sm")}<span>Link</span><b>${esc(st.link)}</b><span>to…</span></div>`;
+    const q2 = st.text.trim().toLowerCase();
+    const pool = ITEMS.filter(it => it.t !== st.link && (!q2 || it.t.toLowerCase().includes(q2) || (it.ctx || "").toLowerCase().includes(q2)));
+    MODS.forEach(m => { const g = pool.filter(it => it.mod === m.id).slice(0, 3); if (!g.length) return; html += `<div class="ghead">${m.label}</div>`; g.forEach(it => html += push({ icon: (st.linkedTo || []).includes(it.t) ? "check" : it.icon, html: hi(it.t, q2), t: it.t, ctx: it.ctx, run: () => linkTo(it.t, false) })); });
+    return html;
+  }
   if (q.startsWith("/")) {
     const c = q.slice(1).toLowerCase();
     html += `<div class="ghead">Commands</div>`;
@@ -524,7 +544,7 @@ function findBody() {
   if (!q) {
     if (st.selected && st.here === "tasks" && scope === "tasks") {
       html += `<div class="ghead">${esc(SELECTED.t)}</div>`;
-      SEL_ACTIONS.forEach(a => html += push({ ...a, run: () => toast(`${a.t}: ${SELECTED.t}`) }));
+      SEL_ACTIONS.forEach(a => html += push({ ...a, run: a.t === "Link to…" ? () => openLink(SELECTED.t) : () => toast(`${a.t}: ${SELECTED.t}`) }));
       html += `<div class="ghead">Linked</div>`;
       LINKED.forEach(a => html += push({ ...a, run: () => toast(`Opened ${a.t}`) }));
     }
@@ -564,7 +584,7 @@ function findBody() {
       });
     } else {
       found.forEach(it => html += push({ icon: it.icon, html: hi(it.t, words), t: it.t, ctx: it.ctx, side: it.side, run: () => openItem(it) }));
-      if (found.length) html += push({ icon: "list", t: `Show all in ${M[scope].label}`, k: ["⌘↵"], cls: "all", run: () => toast(`${M[scope].label} shows the results as a list`) });
+      if (found.length && (scope === "email" || scope === "chat")) html += push({ icon: "list", t: `See all in ${M[scope].label}`, cls: "all", run: () => { closeBar(); toast(`${M[scope].label}\u2019s search page, on the same query`); } });
     }
     if (placesF.length) { html += `<div class="ghead">Places</div>`; placesF.forEach(p => html += push({ ...p, run: () => toast(`Went to ${p.t}`) })); }
   }
@@ -596,14 +616,14 @@ function createBody(parsed) {
 
 function renderBar() {
   const bar = document.getElementById("bar");
-  bar.className = "bar" + (st.open ? " on" : "") + (S.pos === "drop" ? " pos-drop" : S.pos === "mid" ? " pos-mid" : "");
+  bar.className = "bar" + (st.open ? " on" : "") + (st.open && S.v39 === "b" ? " anim" : "") + (S.pos === "drop" ? " pos-drop" : S.pos === "mid" ? " pos-mid" : "");
   document.getElementById("scrim").className = "scrim" + (st.open ? " on" : "");
   if (!st.open) return;
   const ph = st.verb === "find"
     ? (st.scope === "home" ? "Search everything" : st.scope === "acme" ? "Search everything about Acme" : `Search ${M[st.scope].label.toLowerCase()}`)
     : TYPES[st.type].ph;
   const parsed = st.verb === "create" ? parse(st.text, st.type) : { pills: [] };
-  const linkedChip = st.verb === "create" && st.here === "tasks" && st.selected && st.linked ? `<span class="pill">${I("link", "sm")}${esc(SELECTED.t)}<span class="x" id="unlink">${I("x", "xs")}</span></span>` : "";
+  const linkedChip = linkChip(st.verb === "create");
   document.getElementById("line").innerHTML = `${tokenHtml()}<textarea class="field" id="field" rows="1" placeholder="${esc(ph)}" aria-label="${st.verb === "find" ? "Search" : "New"}" spellcheck="false">${esc(st.text)}</textarea>${st.verb === "create" ? `<span class="dest">${I("corner-down-right", "xs")}${esc(destination())}</span>` : ""}`;
   const nr = document.getElementById("numrow");
   nr.innerHTML = numRowHtml();
@@ -612,35 +632,43 @@ function renderBar() {
   document.getElementById("pills").style.display = parsed.pills.length || linkedChip ? "flex" : "none";
   document.getElementById("body").innerHTML = st.verb === "find" ? findBody() : createBody(parsed);
   const foot = document.getElementById("foot");
-  foot.className = "foot" + (S.v28 === "b" ? "" : " hide");
-  foot.innerHTML = st.verb === "find" ? `<span>${K(["↵"])} Open</span><span>${K(["Tab"])} Actions</span><span>${K(["⌘N"])} New instead</span><span>${K(["esc"])} Close</span>`
+  foot.className = "foot" + (S.v28 === "b" || (S.v28 === "c" && (st.learned || 0) < 4) ? "" : " hide");
+  foot.innerHTML = st.verb === "find" ? (st.link ? `<span>${K(["↵"])} Link</span><span>${K(["⌘↵"])} Link and keep going</span><span>${K(["esc"])} Back</span>` : `<span>${K(["↵"])} Open</span><span>${K(["⌘↵"])} In the right panel</span><span>${K(["Tab"])} Actions</span><span>${K(["⇧↵"])} New from this</span><span>${K(["esc"])} Close</span>`)
     : `<span>${K(["↵"])} ${TYPES[st.type].editor ? "Open the editor" : "Add"}</span><span>${K(["⌘↵"])} Add and keep going</span><span>${K(["⌘K"])} Search instead</span><span>${K(["esc"])} Keep as draft</span>`;
   const f = document.getElementById("field");
   f.oninput = () => { st.text = f.value; st.hl = 0; st.actionsFor = null; renderBodyOnly(); };
-  document.getElementById("tok").onclick = () => { st.holding = !st.holding; setHoldRow(); focusField(); };
+  const tok = document.getElementById("tok"); if (tok) tok.onclick = () => { st.holding = !st.holding; setHoldRow(); focusField(); };
   nr.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { setScope(+b.dataset.n); focusField(); });
+  const ol = document.getElementById("offerlink"); if (ol) ol.onclick = () => { st.linked = true; renderBar(); focusField(); };
   const ul = document.getElementById("unlink"); if (ul) ul.onclick = () => { st.linked = false; renderBar(); focusField(); };
   wireRows();
   autosize(f);
   draw();
 }
+function linkChip(on) {
+  if (!on || st.here !== "tasks" || !st.selected) return "";
+  if (st.linked) return `<span class="pill">${I("link", "sm")}${esc(SELECTED.t)}<span class="x" id="unlink">${I("x", "xs")}</span></span>`;
+  return `<span class="pill" id="offerlink" style="cursor:pointer;color:var(--muted-foreground);border-style:dashed">${I("plus", "sm")}Link to: ${esc(SELECTED.t)}</span>`;
+}
 function setHoldRow() {
   const nr = document.getElementById("numrow"), line = document.getElementById("line");
-  const show = S.v20 === "b" || st.holding;
+  const show = (S.v20 === "b" && !st.link) || st.holding;
+  nr.classList.toggle("holding", st.holding);
   nr.classList.toggle("hide", !show);
   nr.classList.toggle("float", S.v20 !== "b");
   nr.style.top = S.v20 !== "b" ? line.offsetHeight + "px" : "";
 }
-function showHold() { if (!st.open || S.v20 === "b") return; st.holding = true; setHoldRow(); }
+function showHold() { if (!st.open) return; st.holding = true; setHoldRow(); }
 function hideHold() { if (!st.holding) return; st.holding = false; setHoldRow(); }
 function renderBodyOnly() {
   const parsed = st.verb === "create" ? parse(st.text, st.type) : { pills: [] };
   if (st.verb === "create") {
-    const linkedChip = st.here === "tasks" && st.selected && st.linked ? `<span class="pill">${I("link", "sm")}${esc(SELECTED.t)}<span class="x" id="unlink">${I("x", "xs")}</span></span>` : "";
+    const linkedChip = linkChip(true);
     const pl = document.getElementById("pills");
     pl.innerHTML = parsed.pills.map(p => `<span class="pill">${I(p.icon, "sm")}${esc(p.t)}</span>`).join("") + linkedChip;
     pl.style.display = parsed.pills.length || linkedChip ? "flex" : "none";
-    const ul = document.getElementById("unlink"); if (ul) ul.onclick = () => { st.linked = false; renderBar(); focusField(); };
+    const ol = document.getElementById("offerlink"); if (ol) ol.onclick = () => { st.linked = true; renderBar(); focusField(); };
+  const ul = document.getElementById("unlink"); if (ul) ul.onclick = () => { st.linked = false; renderBar(); focusField(); };
   }
   document.getElementById("body").innerHTML = st.verb === "find" ? findBody() : createBody(parsed);
   wireRows(); autosize(document.getElementById("field")); draw();
@@ -656,6 +684,13 @@ function markHl() { document.querySelectorAll("#body .r").forEach(r => r.classLi
 function autosize(f) { if (!f) return; f.style.height = "auto"; f.style.height = Math.min(f.scrollHeight, 76) + "px"; }
 function focusField() { const f = document.getElementById("field"); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }
 
+function linkTo(t, stay) {
+  st.linkedTo = st.linkedTo || [];
+  if (!st.linkedTo.includes(t)) st.linkedTo.push(t);
+  if (stay) { toast(`Linked ${st.link} to ${t}`); renderBodyOnly(); focusField(); return; }
+  const from = st.link; closeBar(); toast(`Linked ${from} to ${t}`, true);
+}
+function openLink(from) { st.open = true; st.verb = "find"; st.link = from; st.linkedTo = []; st.scope = "home"; st.text = ""; st.hl = 0; st.actionsFor = null; renderBar(); renderShell(); focusField(); }
 function openItem(it) { closeBar(); toast(`Opened ${it.t}`); }
 function create(more) {
   const why = typeAllowed(st.type); if (why) return;
@@ -669,7 +704,7 @@ function create(more) {
   }
   if (!q) return;
   const dest = destination();
-  st.draft = ""; st.text = ""; st.linked = true;
+  st.draft = ""; st.text = ""; st.linked = S.v33 === "a";
   if (more) { renderBar(); focusField(); toast(`${t.label} added to ${dest}`); return; }
   st.open = false; renderBar(); renderShell();
   toast(`${t.label} added to ${dest}`, true);
@@ -725,16 +760,24 @@ document.addEventListener("keydown", (e) => {
   if (!st.open) return;
   if (e.key === "Escape") { e.preventDefault(); if (st.actionsFor) { st.actionsFor = null; st.hl = 0; renderBodyOnly(); } else closeBar(); return; }
   if (e.key === "ArrowDown") { e.preventDefault(); st.hl = Math.min(rows.length - 1, st.hl + 1); markHl(); return; }
+  if (e.key === "ArrowUp" && st.verb === "find" && st.text === "" && st.lastQuery) { e.preventDefault(); st.text = st.lastQuery; renderBar(); focusField(); return; }
   if (e.key === "ArrowUp") { e.preventDefault(); st.hl = Math.max(st.verb === "create" ? -1 : 0, st.hl - 1); markHl(); return; }
-  if (e.key === "Tab" && st.verb === "find" && !st.actionsFor) {
+  if (e.key === "Tab" && st.verb === "find" && !st.actionsFor && !st.link) {
+    const named = MODS.find(m => m.label.toLowerCase() === st.text.trim().toLowerCase());
+    if (named) { e.preventDefault(); st.text = ""; setScope(named.n); focusField(); return; }
+    st.learned = (st.learned || 0) + 1;
     e.preventDefault(); const o = rows[st.hl]; if (o && !o.cls && o.t && !o.k) { st.actionsFor = o.t; st.hl = 0; renderBodyOnly(); } return;
   }
   if (e.key === "Backspace" && st.verb === "find" && st.text === "" && st.scope !== "home") { e.preventDefault(); st.scope = "home"; st.hl = 0; renderBar(); renderShell(); focusField(); return; }
   if (e.key === "Enter") {
     e.preventDefault();
     if (st.verb === "find") {
-      if (isMod(e) && st.scope !== "home" && M[st.scope]) { closeBar(); toast(`${M[st.scope].label} shows “${st.text}” as a list`); return; }
-      const o = rows[st.hl]; if (o && o.run) o.run();
+      st.learned = (st.learned || 0) + 1;
+      const o = rows[st.hl];
+      if (st.link) { if (o && o.t && !o.cls) { linkTo(o.t, isMod(e)); } return; }
+      if (e.shiftKey && st.text.trim() && !st.text.startsWith("/")) { st.verb = "create"; st.type = (st.scope === "home" || st.scope === "acme") ? "task" : M[st.scope].types[0]; create(false); return; }
+      if (isMod(e) && o && o.t && !o.cls && !o.k) { closeBar(); toast(`Opened ${o.t} in the right panel`); return; }
+      if (o && o.run) o.run();
     } else {
       const o = st.hl >= 0 ? rows[st.hl] : null;
       if (o && o.run) { o.run(); return; }
@@ -759,21 +802,23 @@ function goNotesEditor() { st.here = "notes"; st.notesEditor = true; renderShell
 // ---------- scenes ----------
 const SCENES = [
   { id: "s1", t: "1 Find here, a task selected", c: "11", note: "<b>Call 11.</b> ⌘K in Tasks with a task selected: its actions first, with today's Tasks keys, then what it's linked to, then Recent and places. Tab on a result shows its actions (13).", run: () => { reset("tasks"); openBar("find"); } },
-  { id: "s2", t: "2 Hold ⌘ for the numbers", c: "20", note: "<b>Call 20.</b> The line shows one module token. Holding ⌘ (⌃ here) for a moment shows the numbered modules over the results; press one while holding. A quick ⌘K never shows them. Contacts keeps ⌘6 even when its tab is hidden (8).", run: () => { reset("tasks"); openBar("find"); st.holding = true; setHoldRow(); } },
-  { id: "s3", t: "3 “acme” here in Tasks", c: "2, 10", note: "<b>Calls 2 and 10.</b> ⌘K searches the module you're in. ⌘↵ shows all of them as Tasks' own list, where its keys work. The last row makes a task from what you typed (22).", run: () => { reset("tasks"); openBar("find", { text: "acme" }); } },
+  { id: "s2", t: "2 Hold ⌘ for the numbers", c: "20", note: "<b>Call 20.</b> The module tabs sit under the line (your C37 “tabs inside it”). Holding ⌘ (⌃ here) shows their numbers in place; press one while holding. Like Spotlight, typing a module's name and pressing Tab also switches. Contacts keeps ⌘6 even when its tab is hidden (8). Switch “Modules in the bar” to compare the hidden row.", run: () => { reset("tasks"); openBar("find"); st.holding = true; setHoldRow(); } },
+  { id: "s3", t: "3 “acme” here in Tasks", c: "2, 10", note: "<b>Calls 2, 10, 13, 22.</b> ⌘K searches the module you're in; results stay in the bar (C37). ↵ opens, ⌘↵ opens in the right panel, Tab shows a result's actions. The last row makes a task from your words; ⇧↵ makes it at once.", run: () => { reset("tasks"); openBar("find", { text: "acme" }); } },
   { id: "s4", t: "4 ⌘1: everywhere", c: "1, 2, 9", note: "<b>Calls 1, 2, 9.</b> ⌘1 inside the bar widens to everything (Backspace on an empty line does too). Groups follow the tab order and show their number; “Show all” switches to that module.", run: () => { reset("tasks"); openBar("find", { text: "acme", scope: "home" }); } },
   { id: "s5", t: "5 Nothing here", c: "2", note: "<b>Call 2's safety net.</b> Nothing in Notes matches; the first results from everywhere appear under it, one ⌘1 away.", run: () => { reset("notes"); openBar("find", { text: "invoice" }); } },
   { id: "s6", t: "6 Commands with /", c: "12", note: "<b>Call 12.</b> “/” first lists only commands, each with its key, so the bar teaches the keyboard. “New in Inbox” is Quick capture's job as a command you can give a key (4).", run: () => { reset("tasks"); openBar("find", { text: "/" }); } },
   { id: "s7", t: "7 @ana: a filter", c: "26", note: "<b>Call 26.</b> @person and #tag filter the search, as they mean people and tags everywhere else in Moduo.", run: () => { reset("home"); openBar("find", { text: "@ana" }); } },
-  { id: "s8", t: "8 New here, parsed", c: "6, 21, 24, 33", note: "<b>Calls 6, 21, 24, 33.</b> ⌘N in a project: a task, filed into this project (the chip on the right), linked to the selected task (× removes it). Dates, @people and #tags become pills. ↵ adds and closes, ⌘↵ adds and keeps the bar.", run: () => { reset("tasks"); openBar("create", { text: "Send Acme the revised quote fri @celina #billing" }); } },
-  { id: "s9", t: "9 Search, then make it", c: "3, 22", note: "<b>Calls 3 and 22.</b> Typed in Find, nothing fits; ⌘N switches to New and keeps the words. Try it: press ⌃N now.", run: () => { reset("tasks"); openBar("find", { text: "order new business cards" }); } },
+  { id: "s8", t: "8 New here, parsed", c: "6, 21, 24, 33", note: "<b>Calls 6, 21, 24, 33, 38.</b> ⌘N in a project: a task, filed into this project (the chip on the right). The selected task is <i>offered</i> as a link (your Mail 32 a); click it to link. Dates, @people and #tags become pills. ↵ adds and closes, ⌘↵ adds and keeps the bar.", run: () => { reset("tasks"); openBar("create", { text: "Send Acme the revised quote fri @celina #billing" }); } },
+  { id: "s9", t: "9 Search, then make it", c: "3, 22", note: "<b>Calls 3 and 22.</b> Typed in Search, nothing fits; ⌃N switches to New and keeps the words, or ⇧↵ makes the task at once. ⌃K switches back.", run: () => { reset("tasks"); openBar("find", { text: "order new business cards" }); } },
   { id: "s10", t: "10 A task that wants to be an event", c: "5, 23", note: "<b>Calls 5 and 23.</b> No guessing: the Task line notices a time and a person and offers ⌘4. ⌘4 keeps the words and the Event body parses them. Pressing ⌘4 again gives a Booking link.", run: () => { reset("tasks"); st.selected = false; openBar("create", { text: "Lunch with @anna thu 1pm" }); } },
   { id: "s11", t: "11 New person, duplicate guard", c: "23, 25", note: "<b>Calls 23 and 25.</b> ⌘N ⌘6: a person. Anna already exists, so she shows under the line; ↓ then ↵ opens her instead, ↵ alone still adds. ⌘6 again switches to Company.", run: () => { reset("tasks"); st.selected = false; openBar("create", { type: "person", text: "Anna Kowalska anna.k@acme.com" }); } },
-  { id: "s12", t: "12 ⌘N in Notes: tap or hold", c: "6 c", note: "<b>Call 6 c.</b> In Notes, tap ⌃N: a blank note opens at once, no bar. Keep ⌃ held after N: the bar opens with the numbers; press 3 while still holding for a task instead. The cost: if you let go of ⌃ before the number, the blank note has already opened, and ⌃3 then goes to Tasks. Switch “⌘N here” above to compare (a) and (b).", run: () => { reset("notes"); } },
+  { id: "s12", t: "12 ⌘N in Notes: tap or hold", c: "6 c", note: "<b>Call 6 c (to feel; a is recommended).</b> Set “⌘N here” to c first. In Notes, tap ⌃N: a blank note opens at once, no bar. Keep ⌃ held after N: the bar opens with the numbers; press 3 while still holding for a task instead. The cost: if you let go of ⌃ before the number, the blank note has already opened, and ⌃3 then goes to Tasks. Switch “⌘N here” above to compare (a) and (b).", run: () => { reset("notes"); } },
   { id: "s13", t: "13 A scoped Home page", c: "21", note: "<b>Call 21.</b> On the Acme page of Home, ⌘K searches everything about Acme and ⌘N files into Acme.", run: () => { reset("home"); st.homePage = "acme"; renderShell(); openBar("find"); } },
+  { id: "s15", t: "15 Link anything", c: "34", note: "<b>Call 34 (your C27).</b> One picker for every link. From the selected task, Link to… (L) opens the bar in Link mode: search anything, ↵ links and closes, ⌘↵ links and stays for the next. The same mode opens from a result's Tab actions.", run: () => { reset("tasks"); openLink(SELECTED.t); } },
+  { id: "s16", t: "16 ↑ brings back a search", c: "27", note: "<b>Call 27 c.</b> Search always opens fresh (your Q16c), and ↑ in the empty line brings back the last search, as on the Mac. Type something, Esc, ⌃K, then ↑.", run: () => { reset("tasks"); st.lastQuery = "acme invoice"; openBar("find"); } },
   { id: "s14", t: "14 Offline, view only", c: "states", note: "<b>States.</b> Offline: search says it's showing this device; Task still works, others say they need a connection. Set Calendar to View only and press ⌃4.", run: () => { reset("tasks"); S.net = "off"; syncSeg(); openBar("create", { type: "event", text: "Design review mon 10am" }); } },
 ];
-function reset(here) { st.here = here; st.homePage = "main"; st.selected = here === "tasks"; st.notesEditor = false; st.linked = true; st.draft = ""; st.holding = false; st.open = false; S.net = "on"; syncSeg(); renderShell(); renderBar(); }
+function reset(here) { st.here = here; st.homePage = "main"; st.selected = here === "tasks"; st.notesEditor = false; st.linked = S.v33 === "a"; st.draft = ""; st.link = false; st.learned = 0; st.holding = false; st.open = false; S.net = "on"; syncSeg(); renderShell(); renderBar(); }
 function renderScenes(active) {
   document.getElementById("scenes").innerHTML = SCENES.map(s => `<button class="scene" data-s="${s.id}" aria-pressed="${s.id === active}"><b>${s.t}</b><small>Call ${s.c}</small></button>`).join("");
   document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const s = SCENES.find(x => x.id === b.dataset.s); s.run(); renderScenes(s.id); document.getElementById("scenenote").innerHTML = s.note; focusField(); });

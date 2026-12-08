@@ -78,6 +78,7 @@ td.f{white-space:nowrap}
 .dot.full{background:var(--ink);border-color:var(--ink)}
 .dot.half{background:linear-gradient(90deg,var(--ink) 50%,transparent 50%);border-color:var(--ink)}
 .dot.none{border-color:var(--line2)}
+.unk{font:500 13px/1 var(--m);color:var(--ink3)}
 th.moduo,td.moduo{background:var(--sel)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--ink2);margin-top:10px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
@@ -145,7 +146,7 @@ details summary{cursor:pointer;color:var(--ink2)}
 
 <section class="band" id="features"><div class="wrap"><div class="sec-h"><h2>Feature gaps</h2><p class="muted" id="featNote"></p></div>
 <div class="scroll"><table class="mx" id="matrix"></table></div>
-<div class="legend"><span><i class="dot full"></i> has it</span><span><i class="dot half"></i> partly</span><span><i class="dot none"></i> no</span><span>Shaded columns are Moduo today and Moduo as recommended.</span></div></div></section>
+<div class="legend"><span><i class="dot full"></i> has it</span><span><i class="dot half"></i> partly</span><span><i class="dot none"></i> no</span><span><span class="unk">?</span> not checked</span><span>Shaded columns are Moduo today and Moduo as recommended.</span></div></div></section>
 
 <section class="band" id="design"><div class="wrap"><div class="sec-h"><h2>Design gaps</h2><p class="muted">The details that make the best bars feel fast, against Moduo today and the recommendation.</p></div>
 <div class="scroll"><table id="designTable" class="stack"></table></div></div></section>
@@ -168,6 +169,9 @@ details summary{cursor:pointer;color:var(--ink2)}
 
 <div class="status" role="status"><div class="wrap"><span id="answerCount"></span><span id="saveMode"></span><button class="btn" id="copyBtn" type="button">Copy my answers</button></div></div>
 
+<script src="calls.js"></script>
+<script src="parts-static.js"></script>
+<script src="sources.js"></script>
 <script src="data.js"></script>
 <script>
 {
@@ -192,7 +196,7 @@ $("findingCards").innerHTML = (D.findings || []).map((f) => `<article class="car
 // feature matrix
 const MX = D.matrix || { cols: [], rows: [] };
 $("featNote").innerHTML = T(MX.note);
-const dot = (v) => `<i class="dot ${v === 2 ? "full" : v === 1 ? "half" : "none"}" aria-label="${v === 2 ? "has it" : v === 1 ? "partly" : "no"}"></i>`;
+const dot = (v) => v === -1 ? `<span class="unk" aria-label="not checked">?</span>` : `<i class="dot ${v === 2 ? "full" : v === 1 ? "half" : "none"}" aria-label="${v === 2 ? "has it" : v === 1 ? "partly" : "no"}"></i>`;
 $("matrix").innerHTML = `<thead><tr><th>Feature</th>${MX.cols.map((c) => `<th class="${c.moduo ? "moduo" : ""}">${esc(c.n)}</th>`).join("")}<th>Moduo needs it?</th></tr></thead><tbody>` +
   MX.rows.map((r) => `<tr><td class="f">${esc(r.f)}</td>${r.v.map((v, i) => `<td class="v ${MX.cols[i]?.moduo ? "moduo" : ""}">${dot(v)}</td>`).join("")}<td class="small">${T(r.need)}</td></tr>`).join("") + "</tbody>";
 
