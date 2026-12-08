@@ -142,7 +142,7 @@ describe("keys on Windows (AC67)", () => {
     fireEvent.keyDown(more, { key: "Enter" });
     await settle();
     const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items).toContain("ScheduleShift C");
+    expect(items).toContain("ScheduleShift M");
     expect(items).toContain("Print or Save as PDFCtrl P");
     expect(macGlyphs()).toEqual([]);
     press("Escape");

@@ -39,7 +39,7 @@ export function useV4SelectionMode(count: number, verbs: V4SelectionVerbs, mac: 
       lead: `${count} selected`,
       actions: [
         { id: "done", label: "Done", keyHint: keyText("e", mac), run: verbs.done, primary: true },
-        { id: "snooze", label: "Snooze", keyHint: keyText("s", mac), run: verbs.snooze },
+        { id: "snooze", label: "Snooze", keyHint: keyText("h", mac), run: verbs.snooze },
         ...(verbs.setAside
           ? [{ id: "aside", label: "Set aside", keyHint: keyText("⇧S", mac), run: verbs.setAside }]
           : []),

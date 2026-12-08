@@ -61,7 +61,7 @@ describe("mail keys (AC42)", () => {
     expect(formatMailKey("Mod+A")).toBe("⌘A");
     expect(formatMailKey("Shift+J")).toBe("⇧J");
     expect(formatMailKey("E")).toBe("e");
-    expect(mailKeyHint("email.snooze")).toBe("s");
+    expect(mailKeyHint("email.snooze")).toBe("h");
     expect(formatMailKey(["G", "I"])).toBe("gi");
     expect(formatMailKey("Backspace")).toBe("⌫");
   });

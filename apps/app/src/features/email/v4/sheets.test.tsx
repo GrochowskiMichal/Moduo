@@ -1,5 +1,5 @@
 // MV4-10: Mail v4's sheets and drag on the v4 fixture world (specs/mail-v4.md §9;
-// AC49–AC52): @ and ⇧D open their sheets, Assign makes the teammate's task and the row
+// AC49–AC52): @ and ⇧C open their sheets, Assign makes the teammate's task and the row
 // says so, nothing posts without Post, a failed post keeps the message and Retry posts
 // it, a card without an excerpt carries subject and sender only, a drag shows its count
 // and lit targets, a drop links with an Undo that unlinks, a drop on a channel only opens
@@ -148,7 +148,7 @@ describe("an HTML email's selection (excerpts from the sandboxed frame)", () => 
     );
     fireEvent.click(within(sheet("assign") as HTMLElement).getByRole("button", { name: "Cancel" }));
     await settle();
-    key("D", "KeyD", true);
+    key("C", "KeyC", true);
     await settle();
     expect(sheet("chat")?.querySelector("[data-sheet-excerpt]")?.textContent).toBe(
       "“Name the person who signs off, by name.”",
@@ -251,7 +251,7 @@ describe("the sheets' words", () => {
     expect(targets.map((t) => `${t.kind}:${t.label}`)).toEqual([
       "task:Hero photos",
       "project:Spring",
-      "chat:#fjordline",
+      "chat:fjordline",
       "contact:Ana Ruiz",
     ]);
   });
@@ -345,14 +345,14 @@ describe("Assign (@, AC49)", () => {
   });
 });
 
-describe("Discuss in chat (⇧D, AC50)", () => {
+describe("Discuss in chat (⇧C, AC50)", () => {
   it("opens on the client's channel with the card, and nothing posts without Post", async () => {
     await mountV4([], "v4:t1");
-    key("D", "KeyD", true);
+    key("C", "KeyC", true);
     await settle();
     const s = sheet("chat") as HTMLElement;
     expect(s.textContent).toContain("Discuss in chat");
-    expect(s.textContent).toContain("#fjordline");
+    expect(s.textContent).toContain("fjordline");
     expect(s.querySelector("[data-chat-card]")?.textContent).toContain("Ana Ruiz");
     expect(s.textContent).toContain("No excerpt yet. Select text in the email to add one.");
     expect(s.textContent).toContain(
@@ -365,12 +365,12 @@ describe("Discuss in chat (⇧D, AC50)", () => {
     await settle();
     expect(v4WorkLog().posts).toHaveLength(0);
 
-    key("D", "KeyD", true);
+    key("C", "KeyC", true);
     await settle();
     fireEvent.click(within(sheet("chat") as HTMLElement).getByRole("button", { name: /Post/ }));
     await settle();
     const post = v4WorkLog().posts[0];
-    expect(post?.to).toBe("#fjordline");
+    expect(post?.to).toBe("fjordline");
     // No excerpt: subject and sender only, nothing quoted, never the email's text.
     expect(post?.body).toBe(
       "Email from Ana Ruiz: Spring campaign: hero photos and the launch date\nmoduo://email_thread/fixture-ref-v4:t1",
@@ -380,7 +380,7 @@ describe("Discuss in chat (⇧D, AC50)", () => {
   it("a failed post keeps the message and Retry posts it once", async () => {
     await mountV4(["postFails"], "v4:t1");
     select("Legal also needs the final copy");
-    key("D", "KeyD", true);
+    key("C", "KeyC", true);
     await settle();
     const s = sheet("chat") as HTMLElement;
     expect(s.querySelector("[data-sheet-excerpt]")?.textContent).toBe(
@@ -391,7 +391,7 @@ describe("Discuss in chat (⇧D, AC50)", () => {
     });
     fireEvent.click(within(s).getByRole("button", { name: /Post/ }));
     await settle();
-    expect(s.textContent).toContain("Couldn't post to #fjordline. Your message is kept.");
+    expect(s.textContent).toContain("Couldn't post to fjordline. Your message is kept.");
     expect((within(s).getByLabelText("Your message") as HTMLInputElement).value).toBe(
       "Which crop?",
     );
@@ -466,7 +466,7 @@ describe("drag (AC51)", () => {
     await settle();
     const s = sheet("chat") as HTMLElement;
     expect(s).toBeTruthy();
-    expect(s.textContent).toContain("#fjordline");
+    expect(s.textContent).toContain("fjordline");
     expect(v4WorkLog().posts).toHaveLength(0);
     expect(v4WorkLog().links).toHaveLength(0);
   });

@@ -245,7 +245,7 @@ export const HOTKEYS = {
   "email.pin": { scope: "email", label: "Pin", keys: ["P"] },
   "email.delete": { scope: "email", label: "Delete", keys: ["Shift+3", "Backspace"] },
   "email.move": { scope: "email", label: "Move", keys: ["M"] },
-  "email.snooze": { scope: "email", label: "Snooze", keys: ["S"] },
+  "email.snooze": { scope: "email", label: "Snooze", keys: ["H"] },
   // Mail v4 (specs/mail-v4.md §16, MV4-6): Set aside, or back to the Inbox on its page.
   "email.set-aside": { scope: "email", label: "Set aside", keys: ["Shift+S"] },
   "email.convert": { scope: "email", label: "Make a task", keys: ["T"] },
@@ -316,11 +316,11 @@ export const HOTKEYS = {
   "email.allow": { scope: "email", label: "Allow this new sender", keys: ["Y"] },
   "email.block": { scope: "email", label: "Block this new sender", keys: ["B"] },
   // Mail v4's reader (specs/mail-v4.md §16, MV4-3): y above answers an invite outside New
-  // senders; ⇧N No, ⇧Y Maybe; ⇧C Schedule, ⇧D Discuss in chat, @ Assign, ⌘P Print.
+  // senders; ⇧N No, ⇧Y Maybe; ⇧M Schedule, ⇧C Discuss in chat, @ Assign, ⌘P Print.
   "email.maybe": { scope: "email", label: "Invite: Maybe", keys: ["Shift+Y"] },
   "email.decline": { scope: "email", label: "Invite: No", keys: ["Shift+N"] },
-  "email.schedule": { scope: "email", label: "Schedule", keys: ["Shift+C"] },
-  "email.discuss": { scope: "email", label: "Discuss in chat", keys: ["Shift+D"] },
+  "email.schedule": { scope: "email", label: "Schedule", keys: ["Shift+M"] },
+  "email.discuss": { scope: "email", label: "Discuss in chat", keys: ["Shift+C"] },
   "email.assign": { scope: "email", label: "Assign to a teammate", keys: ["Shift+2"] },
   "email.print": { scope: "email", label: "Print or Save as PDF", keys: ["Mod+P"] },
 } as const satisfies Record<string, HotkeyDef>;

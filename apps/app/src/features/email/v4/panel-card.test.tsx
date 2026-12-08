@@ -315,7 +315,7 @@ describe("the panel's reads", () => {
     );
   });
 
-  it("proposes ⇧C's guests: the newest message's people checked, outside ones marked, ten shown", () => {
+  it("proposes ⇧M's guests: the newest message's people checked, outside ones marked, ten shown", () => {
     const p = (name: string, email: string) => ({ name, email });
     const many = Array.from({ length: 12 }, (_, i) => p(`Guest ${i}`, `g${i}@kestrel.example`));
     const thread = {
@@ -607,7 +607,7 @@ describe("Today, Task, Details (AC43, AC44, AC46)", () => {
     expect(section("Event")).toContain("Fjordline weekly");
     expect(section("Event")).toContain("Thu 10:00");
     expect(section("Note")).toContain("Spring campaign brief");
-    expect(section("Chat")).toContain("#fjordline: “warmer crop for print?”");
+    expect(section("Chat")).toContain("fjordline: “warmer crop for print?”");
     expect(section("History")).toContain("Claude linked it to Fjordline, Spring");
     const note = within(p).getByRole("textbox", { name: "Your note on this email" });
     expect((note as HTMLTextAreaElement).value).toBe("Ana prefers a call before 11:00.");
@@ -644,10 +644,10 @@ describe("Today, Task, Details (AC43, AC44, AC46)", () => {
 });
 
 describe("Schedule asks who gets invited (AC48)", () => {
-  it("⇧C alone makes nothing and invites no one; confirming invites only the checked guests", async () => {
+  it("⇧M alone makes nothing and invites no one; confirming invites only the checked guests", async () => {
     const log: string[] = [];
     await mountV4([], "v4:t1", { spine: fakeSpine(log) });
-    press("C", { shiftKey: true });
+    press("M", { shiftKey: true });
     await settle();
     const ask = screen.getByRole("dialog", { name: "Schedule" });
     expect(log.filter((l) => l.startsWith("event"))).toEqual([]);
@@ -662,7 +662,7 @@ describe("Schedule asks who gets invited (AC48)", () => {
   it("Create without guests invites no one", async () => {
     const log: string[] = [];
     await mountV4([], "v4:t1", { spine: fakeSpine(log) });
-    press("C", { shiftKey: true });
+    press("M", { shiftKey: true });
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Create without guests" }));
     await settle();

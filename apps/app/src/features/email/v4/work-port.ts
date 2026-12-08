@@ -1,5 +1,5 @@
 // Mail v4's links to the work that reach other people (specs/mail-v4.md §9, MV4-10):
-// Assign (@), Discuss in chat (⇧D), a drop on the right panel's targets and Quick
+// Assign (@), Discuss in chat (⇧C), a drop on the right panel's targets and Quick
 // capture's offer. One port, two backends: the real one over Tasks' assign op, Chat's
 // send and the spine (below), and the v4 fixture's stand-in (`testing/v4-work-world.ts`,
 // loaded on demand). Only the excerpt you pick leaves Mail: refs are bare (subject and
@@ -177,7 +177,7 @@ export function dropTargetsFrom(input: {
   const ids = new Set([...out.values()].map((x) => x.entity.id));
   const ch = input.channels.find((x) => x.link && ids.has(x.link.id) && x.name);
   if (ch?.name) {
-    const place: V4ChatPlace = { id: ch.id, name: `#${ch.name}`, kind: "channel" };
+    const place: V4ChatPlace = { id: ch.id, name: ch.name, kind: "channel" };
     put({
       kind: "chat",
       entity: { type: "chat_channel", id: ch.id },
@@ -220,7 +220,7 @@ export function createRuntimeWork(d: {
       const list = await loadChannels();
       const named = list
         .filter((c) => c.kind === "channel" && !c.archivedAt && c.name)
-        .map((c): V4ChatPlace => ({ id: c.id, name: `#${c.name}`, kind: "channel" }));
+        .map((c): V4ChatPlace => ({ id: c.id, name: c.name ?? "", kind: "channel" }));
       const people = (d.people ?? d.teammates).map((t): V4ChatPlace => ({
         id: t.id,
         name: t.name,

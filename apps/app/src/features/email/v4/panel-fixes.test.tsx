@@ -4,7 +4,7 @@
 // teammates says so (P12), a drag leaves the remembered view alone and ends even when
 // its row went away (P13, E15), Discuss's Retry to a new place is a new message (P15),
 // `t` on an email that has a task opens it (P16), the Task view's check (P17), the
-// refusal copy (P20) and ⇧C's time (P3).
+// refusal copy (P20) and ⇧M's time (P3).
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -330,8 +330,8 @@ describe("P15: Discuss's Retry after switching the place", () => {
     render(
       <V4DiscussSheet
         places={[
-          { id: "c1", name: "#kestrel", kind: "channel" },
-          { id: "c2", name: "#design", kind: "channel" },
+          { id: "c1", name: "kestrel", kind: "channel" },
+          { id: "c2", name: "design", kind: "channel" },
         ]}
         place="c1"
         card={{ sender: "Dana", when: "9:12", title: "Proposal" }}
@@ -350,9 +350,9 @@ describe("P15: Discuss's Retry after switching the place", () => {
     await settle();
     const [a, b] = ids;
     expect(a).toBe(b);
-    // Switch to #design.
+    // Switch to design.
     fireEvent.click(screen.getByRole("combobox", { name: "Channel or person" }));
-    fireEvent.click(await screen.findByRole("option", { name: "#design" }));
+    fireEvent.click(await screen.findByRole("option", { name: "design" }));
     post();
     await settle();
     const c = ids[2] ?? "";
@@ -465,7 +465,7 @@ describe("P13 + E15: a drag and the panel", () => {
   });
 });
 
-describe("P3: ⇧C shows when, before anything is sent", () => {
+describe("P3: ⇧M shows when, before anything is sent", () => {
   it("starts at the next half hour for 30 minutes; the length you pick goes with it", async () => {
     const made: { guests: number; startMs: number; endMs: number }[] = [];
     render(

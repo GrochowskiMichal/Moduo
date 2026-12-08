@@ -133,7 +133,7 @@ describe("Mail's ? sheet (#keys-sheet)", () => {
       "↵",
       "e",
       "⇧E",
-      "s",
+      "h",
       "⇧S",
       "p",
       "w",
@@ -158,8 +158,8 @@ describe("Mail's ? sheet (#keys-sheet)", () => {
       ";;",
       "⌘;",
       "/book",
+      "⇧M",
       "⇧C",
-      "⇧D",
       "⌘P",
       "y",
       "⇧Y",
@@ -210,9 +210,9 @@ describe("Mail's ? sheet (#keys-sheet)", () => {
 
 describe("Mail's own key hints under a preset", () => {
   it("name the preset's key for a key it moved, and leave the others", () => {
-    expect(keyText("s", true)).toBe("s");
+    expect(keyText("h", true)).toBe("h");
     act(() => setKeyMap(presetMap("superhuman")));
-    expect(keyText("s", true)).toBe("h");
+    expect(keyText("h", true)).toBe("h");
     expect(keyText("p", true)).toBe("s");
     expect(keyText("e", true)).toBe("e");
     expect(keyText("⌘↵", true)).toBe("⌘↵");
@@ -227,7 +227,7 @@ describe("Mail's own key hints under a preset", () => {
     expect(keyAria("⌘↵", true)).toBe("Meta+Enter");
     expect(keyAria("⌘↵", false)).toBe("Control+Enter");
     act(() => setKeyMap(presetMap("superhuman")));
-    expect(keyAria("s", true)).toBe("h");
+    expect(keyAria("p", true)).toBe("s");
     expect(keyAria("e", true)).toBe("e");
     act(() => setKeyMap(presetMap("apple")));
     expect(keyAria("e", true)).toBe("Control+Meta+A");

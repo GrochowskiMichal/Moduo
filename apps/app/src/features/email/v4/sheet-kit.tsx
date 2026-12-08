@@ -90,7 +90,7 @@ export function V4Excerpt({ text }: { text: string }) {
   );
 }
 
-/** "Couldn't post to #kestrel. Your message is kept." with Retry (none for a refusal
+/** "Couldn't post to kestrel. Your message is kept." with Retry (none for a refusal
  *  that trying again won't change). */
 export function V4SheetFailed({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
