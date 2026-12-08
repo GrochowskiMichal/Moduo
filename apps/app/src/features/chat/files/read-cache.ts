@@ -19,6 +19,8 @@ type Cache = {
   timer: ReturnType<typeof setTimeout> | null;
   listeners: Set<() => void>;
   version: number;
+  /** The session's generation it was filled in (`fileHintsGeneration`): a new person empties it. */
+  generation: object;
   /** One per cache: a stable function keeps useSyncExternalStore from resubscribing each render. */
   subscribe: (fn: () => void) => () => void;
 };
@@ -29,6 +31,14 @@ const caches = new WeakMap<ChatRuntime, Cache>();
 
 function cacheFor(chat: ChatRuntime): Cache {
   let c = caches.get(chat);
+  const generation = fileHintsGeneration();
+  if (c && c.generation !== generation) {
+    // Signed out, or someone else signed in: the last person's files go (as the hints do).
+    c.files.clear();
+    c.wanted.clear();
+    c.generation = generation;
+    c.version += 1;
+  }
   if (!c) {
     const listeners = new Set<() => void>();
     c = {
@@ -37,6 +47,7 @@ function cacheFor(chat: ChatRuntime): Cache {
       timer: null,
       listeners,
       version: 0,
+      generation,
       subscribe: (fn) => {
         listeners.add(fn);
         return () => {
@@ -67,6 +78,8 @@ function request(chat: ChatRuntime, messageId: string) {
         }, RETRY_MS);
         return;
       }
+      // Asked for by the person before (signed out meanwhile): it doesn't land.
+      if (asked !== fileHintsGeneration() || c.generation !== asked) return;
       const byMessage = new Map<string, ChatFile[]>(ids.map((id) => [id, []]));
       for (const f of res.data) byMessage.get(f.messageId)?.push(f);
       for (const [id, files] of byMessage) c.files.set(id, files);
