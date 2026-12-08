@@ -15,6 +15,7 @@ pub mod perf;
 pub mod prefs;
 pub mod prefs_domain;
 pub mod prefs_sync;
+pub mod prefs_writer;
 pub mod runtime;
 pub mod scenes;
 pub mod session;
@@ -145,10 +146,13 @@ pub fn run() {
             traffic_lights: None,
             drag_regions: false,
         })
+        .on_close(window::on_quit)
+        .on_quit(window::on_quit)
         .standard_menus();
     if let Some(owner) = owner {
         let handle = app.handle();
         instance::listen(owner, move || handle.open());
     }
     app.run();
+    prefs_writer::flush();
 }

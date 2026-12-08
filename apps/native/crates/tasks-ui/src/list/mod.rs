@@ -39,7 +39,6 @@ use crate::facts::{FactsInput, RowFacts};
 use crate::keys::TaskKey;
 use crate::layout::Item;
 use crate::ui::{data_of, Ctx, Out, Surface, UiRequest};
-use crate::words::Clock;
 
 mod capture;
 mod display;
@@ -156,8 +155,6 @@ pub struct ListState {
     place_has_sections: bool,
     columns: RowColumns,
     facts_built: usize,
-    /// The clock the kept facts were read on.
-    clock: Option<Clock>,
     /// What the empty state and the header name.
     title: String,
     /// The open saved view's name.
@@ -408,6 +405,24 @@ impl ListState {
         }
     }
 
+    /// This person's snoozes here, as the List holds them (`Reply::Snoozed`).
+    pub fn snoozed(&self) -> &[(String, InboxSnooze)] {
+        &self.snoozed
+    }
+
+    /// Drops the kept facts: they read a clock that has moved on (`TasksUi::set_clock`, the only
+    /// writer of `ctx.clock`), so the next sync works every row's out again.
+    pub(crate) fn forget_facts(&mut self) {
+        self.kept.clear();
+    }
+
+    /// The place's Display shows Completed → Last 7 days (its rows read the instant).
+    pub(crate) fn completed_week(&self) -> bool {
+        self.displays
+            .get(&self.place)
+            .is_some_and(|d| d.completed == moduo_tasks_core::display::CompletedMode::Week)
+    }
+
     /// The Inbox's snoozes (synced preferences), answered by `Reply::Snoozed`.
     pub fn set_snoozed(&mut self, snoozed: Vec<(String, InboxSnooze)>, ctx: &Ctx) {
         if snoozed != self.snoozed {
@@ -431,10 +446,6 @@ impl Surface for ListState {
                     place: self.place.clone(),
                 });
             }
-        }
-        if self.clock.as_ref() != Some(&ctx.clock) {
-            self.clock = Some((*ctx.clock).clone());
-            self.kept.clear();
         }
         if !*ctx.can_edit {
             self.editing = None;

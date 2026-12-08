@@ -41,6 +41,9 @@ use crate::tasks_prefs::{
 use crate::tasks_slot::TasksSlot;
 use crate::window::{AppState, Signed};
 
+/// How long after a minute turns the window wakes for it (so `poll` reads the new minute).
+const MINUTE_SLACK_MS: u64 = 20;
+
 /// What waits for a `Tx`.
 enum Os {
     Copy(String),
@@ -452,11 +455,15 @@ fn ensure_open(s: &mut AppState) {
             TasksEngine::start_in(outboxes, s.tasks.data_dir.clone(), Arc::new(wake));
         s.tasks.engine = Some(engine);
         s.tasks.msgs = Some(msgs);
-        // The minute turns without anything else waking the window.
+        // The minute turns without anything else waking the window: wake just after each turn
+        // (`poll`'s minute check moves the clock), read off the wall clock each time so the
+        // wakes never drift.
         let wake = s.io.waker();
         s.io.detach(async move {
             loop {
-                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                let into = jiff::Timestamp::now().as_millisecond().rem_euclid(60_000);
+                let wait = (60_000 - into) as u64 + MINUTE_SLACK_MS;
+                tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
                 wake();
             }
         });
@@ -496,28 +503,28 @@ fn take_snapshot(s: &mut AppState) -> bool {
     true
 }
 
-/// On every snapshot: decide the welcome once per person here (NT-55).
+/// On every snapshot: decide the welcome once per person here (NT-55). Decided once, it returns
+/// before reading anything.
 fn check_welcome(s: &mut AppState) {
-    let Some(user) = s.user_id().map(str::to_string) else {
-        return;
-    };
-    let ready = s.synced.ready();
-    let value = s.synced.value().clone();
-    let Some(slot) = slot_of(&mut s.signed) else {
+    use moduo_tasks_core::onboarding::WelcomeDecision;
+    let (Some(user), Some(slot)) = (s.user_id(), slot_ref(s)) else {
         return;
     };
     if slot.welcome_decided {
         return;
     }
-    let decision = welcome(&value, ready, &slot.ui.ctx.snapshot, &user);
-    if decision == moduo_tasks_core::onboarding::WelcomeDecision::Wait {
+    let value = s.synced.value();
+    let decision = welcome(value, s.synced.ready(), &slot.ui.ctx.snapshot, user);
+    if decision == WelcomeDecision::Wait {
         return;
     }
+    let shown = (decision == WelcomeDecision::Show).then(|| role_answered(value));
+    let Some(slot) = slot_of(&mut s.signed) else {
+        return;
+    };
     slot.welcome_decided = true;
-    if decision == moduo_tasks_core::onboarding::WelcomeDecision::Show {
-        let d = moduo_tasks_ui::dialogs::OpenDialog::Welcome {
-            role_answered: role_answered(&value),
-        };
+    if let Some(role_answered) = shown {
+        let d = moduo_tasks_ui::dialogs::OpenDialog::Welcome { role_answered };
         slot.ui.out.request(UiRequest::OpenDialog(d));
     }
     if stamps_seen(decision) {
@@ -573,8 +580,8 @@ fn take_msgs(s: &mut AppState) -> bool {
         Some(rx) => rx.try_iter().collect(),
         None => Vec::new(),
     };
-    // Changed only when a message was used: one for someone signed out since, or a tick on the
-    // same clock, redraws nothing.
+    // Changed only when a message was used: one for someone signed out since redraws nothing.
+    // (The minute is `poll`'s own check, not a message.)
     let mut changed = false;
     let user = s.user_id().map(str::to_string);
     let ws = slot_ref(s).map(|x| x.workspace_id.clone());
@@ -646,7 +653,6 @@ fn take_msgs(s: &mut AppState) -> bool {
                 });
                 s.tasks().set_people(people) | first
             }
-            TasksMsg::Tick => s.tasks().set_clock(clock()),
             _ => false,
         };
     }
@@ -742,15 +748,24 @@ pub fn poll(s: &mut AppState, tx: &mut Tx) -> bool {
     changed
 }
 
-/// The synced prefs changed (another device, the first read): snoozes, order and folds again.
+/// The synced prefs changed (another device, the first read, a push settling): the order and the
+/// snoozes again, each only when it differs from what the views hold (a reply writes their state,
+/// so the rail or the List would draw again for nothing).
 pub fn prefs_changed(s: &mut AppState) {
     let Some(ws) = slot_ref(s).map(|x| x.workspace_id.clone()) else {
         return;
     };
     let order = project_order(s.synced.value(), &ws);
     let snoozed = snoozes_of(s.synced.value(), &ws);
-    reply(s, Reply::ProjectOrder(order));
-    reply(s, Reply::Snoozed(snoozed));
+    let t = s.tasks();
+    let new_order = t.rail.order != order;
+    let new_snoozed = t.list.snoozed() != snoozed.as_slice();
+    if new_order {
+        reply(s, Reply::ProjectOrder(order));
+    }
+    if new_snoozed {
+        reply(s, Reply::Snoozed(snoozed));
+    }
     check_welcome(s);
     drain_ui(s);
 }

@@ -184,6 +184,8 @@ impl AppState {
         self.ui = ChromeUi::default();
         self.sync = SyncInput::default();
         self.synced.signed_out();
+        // What the person changed reaches the disk now, not 300 ms later.
+        crate::prefs_writer::flush_soon();
         self.signin = match &self.conn {
             Some(c) => SignIn::new(c.auth.clone(), &self.io),
             None => SignIn::idle(signin::Screen::Email),
@@ -358,6 +360,11 @@ fn watch(io: &Io, inbox: &Inbox<SessionMsg>, s: &Arc<Session>) {
 /// `AppSpec::setup`: the waker results use to wake the window.
 pub fn setup(s: &mut AppState, waker: Waker) {
     s.io.set_waker(waker);
+}
+
+/// The window closes or the app quits: device files still waiting are written now.
+pub fn on_quit(_: &mut AppState, _: &mut Tx) {
+    crate::prefs_writer::flush();
 }
 
 /// `AppSpec::poll`: drains every inbox; true when something changed.

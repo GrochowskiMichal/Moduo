@@ -110,8 +110,6 @@ pub enum TasksMsg {
         workspace: String,
         rows: Vec<serde_json::Value>,
     },
-    /// The minute turned (the clock's ticker).
-    Tick,
 }
 
 /// How the stores' thread reaches the window: a message, then a wake.

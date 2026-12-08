@@ -112,6 +112,7 @@
 pub mod board;
 pub mod capture;
 pub mod choices;
+mod clock_edges;
 pub mod columns;
 pub mod date_pickers;
 pub mod detail;

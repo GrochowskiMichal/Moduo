@@ -80,8 +80,8 @@ impl Layouts {
         let mut l = self.get(module);
         f(&mut l);
         self.all.insert(module.to_string(), l);
-        if let Some(Err(e)) = self.store.as_ref().map(|s| s.save(&self.all)) {
-            tracing::warn!("panels.json not saved: {e}");
+        if let Some(s) = &self.store {
+            s.save_soon(&self.all);
         }
     }
 

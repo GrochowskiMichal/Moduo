@@ -2,7 +2,9 @@
 //! `preferences.json` and `panels.json` in the data folder. A load never fails: a missing or
 //! unreadable file reads as defaults (an unreadable one is moved aside), and one bad field falls
 //! back alone. A save writes a temporary file and renames it over the real one, so a crash
-//! mid-write leaves the last complete write. Cloud sync of the person's keys comes with Settings.
+//! mid-write leaves the last complete write; a change made on the UI thread saves through
+//! `save_soon`, written off that thread within 300 ms (`prefs_writer`), and a load reads what waits
+//! to be written. Cloud sync of the person's keys comes with Settings.
 
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
@@ -11,6 +13,8 @@ use moduo_ui::tokens::Appearance;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use crate::prefs_writer;
 
 /// One JSON file of device state.
 pub struct DeviceStore<T> {
@@ -30,8 +34,11 @@ impl<T: Serialize + DeserializeOwned + Default> DeviceStore<T> {
         &self.path
     }
 
-    /// The saved value, or the defaults.
+    /// The saved value (or the one waiting to be written), or the defaults.
     pub fn load(&self) -> T {
+        if let Some(bytes) = prefs_writer::pending(&self.path) {
+            return serde_json::from_slice(&bytes).unwrap_or_default();
+        }
         let Ok(text) = std::fs::read_to_string(&self.path) else {
             return T::default();
         };
@@ -44,17 +51,19 @@ impl<T: Serialize + DeserializeOwned + Default> DeviceStore<T> {
         }
     }
 
-    /// Writes the whole value atomically.
+    /// Writes the whole value atomically, now, and waits for it.
     pub fn save(&self, value: &T) -> std::io::Result<()> {
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir)?;
+        let bytes = serde_json::to_vec(value).map_err(std::io::Error::other)?;
+        prefs_writer::write_now(&self.path, bytes)
+    }
+
+    /// Writes the whole value atomically off this thread, within `prefs_writer::DEBOUNCE` (a
+    /// change on the UI thread; a quit or a sign-out flushes it).
+    pub fn save_soon(&self, value: &T) {
+        match serde_json::to_vec(value) {
+            Ok(bytes) => prefs_writer::write_later(&self.path, bytes),
+            Err(e) => tracing::warn!("{} not saved: {e}", self.path.display()),
         }
-        let tmp = self.path.with_extension("json.tmp");
-        std::fs::write(
-            &tmp,
-            serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?,
-        )?;
-        std::fs::rename(tmp, &self.path)
     }
 }
 

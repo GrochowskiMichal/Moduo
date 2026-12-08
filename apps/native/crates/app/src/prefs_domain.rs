@@ -120,11 +120,10 @@ impl SyncedPrefs {
         &self.local.value
     }
 
+    /// Saved on the device, off the UI thread (`DeviceStore::save_soon`).
     fn save(&self) {
         if let Some(store) = &self.store {
-            if let Err(e) = store.save(&self.local) {
-                tracing::warn!("preferences-sync.json not saved: {e}");
-            }
+            store.save_soon(&self.local);
         }
     }
 
@@ -169,13 +168,10 @@ impl SyncedPrefs {
     /// Change the value: shown at once, saved on the device, pushed to the account.
     pub fn update(&mut self, io: &Io, f: impl FnOnce(&mut Value)) {
         let at = now_iso();
-        let mut value = self.local.value.clone();
-        if !value.is_object() {
-            value = Value::Object(Map::new());
+        if !self.local.value.is_object() {
+            self.local.value = Value::Object(Map::new());
         }
-        f(&mut value);
-        let before = self.local.clone();
-        self.local.value = value.clone();
+        f(&mut self.local.value);
         self.local.meta.updated_at = Some(at.clone());
         self.local.meta.dirty = true;
         if self.user.is_some() {
@@ -189,10 +185,13 @@ impl SyncedPrefs {
             client,
             user_id: user.clone(),
         };
+        let value = self.local.value.clone();
         io.send_to(
             &self.inbox,
             async move {
-                let mut local = before;
+                // A push sets both the value and its metadata whatever the answer, so it starts
+                // from nothing (no copy of the device's state before the change).
+                let mut local = LocalPrefs::default();
                 push_local_change(&server, &mut local, Some(&user), value, &at).await;
                 (local, at)
             },

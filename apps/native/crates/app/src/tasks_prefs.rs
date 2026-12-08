@@ -59,9 +59,7 @@ impl TasksFiles {
         let mut all = store.load();
         if all.get(&key).map(String::as_str) != Some(place) {
             all.insert(key, place.to_string());
-            if let Err(e) = store.save(&all) {
-                tracing::warn!("tasks-places.json not saved: {e}");
-            }
+            store.save_soon(&all);
         }
     }
 
@@ -82,9 +80,7 @@ impl TasksFiles {
         let mut all = store.load();
         if let Ok(v) = serde_json::to_value(d) {
             all.insert(format!("{user}:{key}"), v);
-            if let Err(e) = store.save(&all) {
-                tracing::warn!("tasks-display.json not saved: {e}");
-            }
+            store.save_soon(&all);
         }
     }
 }

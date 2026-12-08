@@ -38,7 +38,7 @@ use crate::templates::TemplatesState;
 use crate::time::TimeState;
 use crate::timeline::TimelineState;
 use crate::trash::TrashState;
-use crate::words::Clock;
+use crate::words::{Clock, DayKey};
 
 /// The facts every surface reads, worked out once per change (snapshot, place, clock, rights,
 /// cursor). Surfaces never keep their own copy of these.
@@ -53,6 +53,9 @@ pub struct Ctx {
     /// The derived tables (live tasks, the Inbox, …), memoised on the snapshot.
     pub data: Tracked<Arc<TasksData>>,
     pub clock: Tracked<Clock>,
+    /// The clock to the day (written at midnight, a new zone or hour cycle, never by a minute): a
+    /// view that reads only the day records this, through [`Ctx::day_clock`].
+    pub day: Tracked<DayKey>,
     /// Edit rights to Tasks in this workspace: without them no key or menu item writes.
     pub can_edit: Tracked<bool>,
     /// The rail's selection: a place, or `view:<id>`.
@@ -95,6 +98,7 @@ impl Ctx {
         Self {
             snapshot: Tracked::new(snapshot),
             data: Tracked::new(data),
+            day: Tracked::new(clock.day_key()),
             clock: Tracked::new(clock),
             can_edit: Tracked::new(true),
             selection: Tracked::new("all".into()),
@@ -103,6 +107,13 @@ impl Ctx {
             people: Tracked::new(HashMap::new()),
             display: Tracked::new(tasks_display_base()),
         }
+    }
+
+    /// The clock, for a view that reads only its day (today, the zone, the hour cycle): its region
+    /// draws again at midnight, not every minute. Never read its time of day through this.
+    pub fn day_clock(&self) -> &Clock {
+        let _ = &*self.day;
+        Tracked::untracked(&self.clock)
     }
 
     /// The signed-in person, when the store knows them.
@@ -235,6 +246,8 @@ pub struct TasksUi {
     /// The List's rows when the cursor was last settled, and the place and load state then.
     settled_rows: Vec<String>,
     settled_key: (String, bool),
+    /// The instants a minute may cross (`set_clock`); never drawn.
+    edges: crate::clock_edges::ClockEdges,
 }
 
 impl TasksUi {
@@ -273,6 +286,7 @@ impl TasksUi {
             focus_request: None,
             settled_rows: Vec::new(),
             settled_key: (String::new(), false),
+            edges: Default::default(),
         };
         t.apply();
         t
@@ -353,13 +367,33 @@ impl TasksUi {
         self.apply();
     }
 
-    /// A new day or a new clock setting: every date reads again. Answers whether it changed.
+    /// The clock moved. Answers whether it changed.
+    ///
+    /// A new day, zone or hour cycle reads every date again (every surface syncs). A minute within
+    /// the day syncs nothing unless it crosses an instant a fact compares with (`clock_edges`):
+    /// writing the clock alone redraws only the views that read it.
     pub fn set_clock(&mut self, clock: Clock) -> bool {
-        if *Tracked::untracked(&self.ctx.clock) == clock {
+        let old = Tracked::untracked(&self.ctx.clock);
+        if *old == clock {
             return false;
         }
+        let day = clock.day_key();
+        let same_day = old.day_key() == day;
+        let quiet = same_day
+            && !self.edges.crossed(
+                Tracked::untracked(&self.ctx.snapshot),
+                Tracked::untracked(&self.trash).trash.as_ref(),
+                Tracked::untracked(&self.list).completed_week(),
+                old.now.timestamp(),
+                clock.now.timestamp(),
+            );
         *self.ctx.clock = clock;
-        self.sync_all();
+        put(&mut self.ctx.day, day);
+        if !quiet {
+            // The kept row facts read the old clock.
+            self.list.forget_facts();
+            self.sync_all();
+        }
         true
     }
 

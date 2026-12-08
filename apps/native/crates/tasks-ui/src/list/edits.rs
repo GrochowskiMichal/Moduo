@@ -172,11 +172,13 @@ impl ListState {
             return None;
         }
         let task = &self.kept.get(id)?.task;
-        if !crate::date_pickers::is_late_row(task, &ctx.clock) {
+        // The List's view asks on every pass: a day's read, so a minute doesn't draw the centre.
+        let clock = ctx.day_clock();
+        if !crate::date_pickers::is_late_row(task, clock) {
             return None;
         }
         Some(LateFixes {
-            move_choices: crate::date_pickers::move_menu(task, &ctx.clock),
+            move_choices: crate::date_pickers::move_menu(task, clock),
             wont_do: TaskEdit::Status {
                 id: id.to_string(),
                 target: StatusTarget::Category(TaskStatusCategory::WontDo),

@@ -39,6 +39,28 @@ fn a_write_is_atomic_and_survives_a_crash_mid_write() {
 }
 
 #[test]
+fn a_change_saves_off_the_ui_thread_and_reads_back_at_once() {
+    let d = dir("soon");
+    let path = d.join("nested").join("preferences.json");
+    let store: DeviceStore<Preferences> = DeviceStore::new(path.clone());
+    let mut v = Preferences::default();
+    for motion in ["reduced", "full"] {
+        v.motion = motion.into();
+        store.save_soon(&v);
+        // Read back before it is written: the waiting copy, never the file as it was.
+        assert_eq!(store.load(), v);
+    }
+    moduo_app::prefs_writer::flush();
+    let text = std::fs::read_to_string(&path).expect("written on flush, its folder made");
+    assert!(!text.contains('\n'), "compact JSON: {text}");
+    assert_eq!(
+        serde_json::from_str::<Preferences>(&text).unwrap(),
+        v,
+        "the newest won"
+    );
+}
+
+#[test]
 fn an_unreadable_file_falls_back_to_defaults() {
     let d = dir("unreadable");
     let path = d.join("appearance.json");

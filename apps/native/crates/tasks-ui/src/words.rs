@@ -19,6 +19,15 @@ pub struct Clock {
     pub hour12: bool,
 }
 
+/// The clock to the day: today, the zone and the hour cycle. It changes at midnight, never with a
+/// minute.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DayKey {
+    pub today: Date,
+    pub zone: jiff::tz::TimeZone,
+    pub hour12: bool,
+}
+
 /// The clock every view takes: one place, so a frozen clock reaches them all. It reads on the
 /// app's time region (`moduo_ui::region`: the saved hour cycle, else the device's).
 pub fn clock() -> Clock {
@@ -36,6 +45,15 @@ impl Clock {
 
     pub fn today(&self) -> Date {
         self.now.date()
+    }
+
+    /// What a fact that reads only the day sees of the clock (`Ctx::day_clock`).
+    pub fn day_key(&self) -> DayKey {
+        DayKey {
+            today: self.today(),
+            zone: self.now.time_zone().clone(),
+            hour12: self.hour12,
+        }
     }
 
     fn local(&self, iso: &str) -> Option<ZonedDateTime> {
