@@ -195,8 +195,10 @@ document.addEventListener("click", (ev) => {
 }, true);
 function fallbackCopy(txt) {
   const ta = document.createElement("textarea"); ta.value = txt; ta.className = "copybox"; document.body.appendChild(ta); ta.select();
-  try { document.execCommand("copy"); CS.copied = true; } catch (e) { /* leave it selected */ }
-  setTimeout(() => ta.remove(), 4000); callsPanel();
+  let ok = false;
+  try { ok = document.execCommand("copy"); CS.copied = ok; } catch (e) { /* leave it selected */ }
+  if (ok) ta.remove(); else setTimeout(() => ta.remove(), 4000);
+  callsPanel();
 }
 document.addEventListener("input", (ev) => { const id = ev.target.dataset && ev.target.dataset.cnote; if (!id) return; const a = (ANS[id] = ANS[id] || { picks: {}, note: "" }); a.note = ev.target.value; });
 document.addEventListener("change", (ev) => { const id = ev.target.dataset && ev.target.dataset.cnote; if (id) saveAnswer(id); });

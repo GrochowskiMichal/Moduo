@@ -1,7 +1,7 @@
 # Contacts v4: the rebuild plan
 
 > **Status (2026-12-08): round 1 is ready for your morning pass. Phase 1 (design, with Maciej). No product code, no migrations.**
-> - **Open the prototype** (link in the session's final message and in §9). It has 10 frames with variants, hard states, light and dark, three densities, and a calls panel that saves your answers as you go. Press ? for keys.
+> - **Open the prototype:** https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK (artifact `84af81cd-7c3f-444c-a08c-0af55eafd6d2`, private to you; answers save to its `answers1` collection, which only you can write). It has 10 frames with variants, hard states, light and dark, three densities, and a calls panel that saves your answers as you go. Press ? for keys.
 > - **66 calls, K1 to K66**, 25 marked ★. Answer the ★ ones first; the rest follow from them. Every call is also written out in §8 with its evidence.
 > - **Research** is in `research/` (8 lanes, all committed): Macro, light CRMs, personal CRMs, client-work tools, user voice from forums and reviews, user voice where Reddit was meant to be, the code audit, the visual audit. Reddit itself was unreachable from every tool tonight (§3).
 > - Branch `t/maciej/contacts-replan` (from `origin/maciej` @ f7fa8a4fd), worktree `.claude/worktrees/contacts-replan`.
@@ -1250,7 +1250,7 @@ From the audit's §5. Each line names the call that answers it, an agent's choic
 
 ## 9. What happens next
 
-1. **Your pass on round 1.** Answer the ★ calls first in the prototype (or in chat). Words of your own beat letters.
+1. **Your pass on round 1.** Answer the ★ calls first in the prototype (https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK) or in chat. Words of your own beat letters.
 2. **Round 2** draws what your answers open: the chosen pipeline shape in full (board, entry page, win flow), the timeline composer's states, the Person view inside Mail and Calendar at real size, import of 2,000 contacts, merge edge cases, the keys sheet, and empty and error copy. A critic pass runs on every frame before it reaches you.
 3. **The spec:** `specs/contacts-v4.md` with blocks for Mike's data work (§7.3) and the UI blocks, each citing a frame.
 4. **Reddit:** if you add Firecrawl, a Reddit reading pass joins round 2 and §3 gets updated with what it finds.
