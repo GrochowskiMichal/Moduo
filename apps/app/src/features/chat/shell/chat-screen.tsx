@@ -52,13 +52,7 @@ import {
 import { ChatComposer, type ChatComposerHandle } from "../composer/chat-composer";
 import { CHANNEL_REFUSED_COPY } from "../composer/grammar";
 import { ReplyToDialog, WrapUpDialog } from "../dialogs/chain-dialogs";
-import {
-  AddPeopleDialog,
-  ConfirmDialog,
-  EditChannelDialog,
-  makePrivateCopy,
-  RecentlyDeletedDialog,
-} from "../dialogs/channel-dialogs";
+import { RecentlyDeletedDialog } from "../dialogs/channel-dialogs";
 import { type MoveStep, moveTargets, MoveToDialog } from "../dialogs/move-dialog";
 import { NewConversationDialog } from "../dialogs/new-conversation-dialog";
 import { CustomEmojiProvider } from "../emoji/context";
@@ -80,9 +74,9 @@ import type {
   ChatSearchHit,
 } from "../model";
 import { ChainItem } from "../panel/chain-item";
+import { ChannelDetails } from "../panel/channel-details";
 import { detailsStamp } from "../panel/details-model";
-import { DetailsView } from "../panel/details-view";
-import { ChannelLinkSection, LinkChip } from "../panel/link-section";
+import { LinkChip } from "../panel/link-section";
 import { MessageInContext } from "../panel/message-in-context";
 import { PersonCard } from "../panel/person-card";
 import { ReplyChainsView } from "../panel/reply-chains-view";
@@ -539,12 +533,7 @@ export function ChatScreen({
   // ── New conversation (⌘N, the bottom bar's +, the left panel's row) ───────
   const [newOpen, setNewOpen] = useState(false);
   // ── A manager's dialogs (CV-15) ─────────────────────────────────────────────
-  const [lifecycleDialog, setLifecycleDialog] = useState<
-    "add" | "edit" | "private" | "delete" | "deleted" | null
-  >(null);
-  const closeLifecycle = (open: boolean) => {
-    if (!open) setLifecycleDialog(null);
-  };
+  const [deletedOpen, setDeletedOpen] = useState(false);
   const canStart = rights.canPost && !snap.paused;
   useEffect(
     () =>
@@ -1137,9 +1126,7 @@ export function ChatScreen({
       onBrowse={onBrowse}
       catchupCurrent={catchup}
       onOpenCatchup={() => onOpenCatchup?.()}
-      onRecentlyDeleted={
-        rights.canPost && !snap.paused ? () => setLifecycleDialog("deleted") : undefined
-      }
+      onRecentlyDeleted={rights.canPost && !snap.paused ? () => setDeletedOpen(true) : undefined}
     />
   );
 
@@ -1705,104 +1692,28 @@ export function ChatScreen({
       viewKeysInFields
       views={{
         details: () => (
-          <DetailsView
-            canBeManager={canBeManager}
+          <ChannelDetails
+            store={store}
+            runtime={runtime}
             channel={channel}
             member={member ?? null}
             selfId={selfId}
             personOf={personOf}
+            canBeManager={canBeManager}
             online={online}
             stateOf={stateOf}
             statusOf={statusOf}
-            members={details.members}
-            pinned={details.pinned}
-            decisions={details.decisions}
-            keyReaders={details.keyReaders}
-            history={details.history}
-            canArchive={
-              channel.kind === "channel" &&
-              canManage &&
-              !snap.paused &&
-              (!channel.isDefault || !!channel.archivedAt)
-            }
+            details={details}
             managers={managers}
-            canManage={canManage && !snap.paused}
-            canAddPeople={
-              !snap.paused &&
-              (channel.isPrivate ? canManage : rights.canPost && (canManage || !!member))
-            }
-            onAddPeople={() => setLifecycleDialog("add")}
-            onRemovePerson={(userId) =>
-              guarded(async () => {
-                await store?.removeMember(channel.id, userId);
-                toast(`Removed ${personOf(userId)?.name ?? "them"} from ${channelTitle}`);
-              }, "Couldn't remove them.")
-            }
-            onSetManager={(userId, on) =>
-              guarded(
-                () => store?.setManager(channel.id, userId, on) ?? Promise.resolve(),
-                "Couldn't change the managers.",
-              )
-            }
-            onSetAnnouncement={(on) =>
-              guarded(
-                () => store?.setAnnouncement(channel.id, on) ?? Promise.resolve(),
-                "Couldn't change who posts.",
-              )
-            }
-            onMakePrivate={() => setLifecycleDialog("private")}
-            onEditChannel={() => setLifecycleDialog("edit")}
-            onDelete={channel.isDefault ? undefined : () => setLifecycleDialog("delete")}
-            onNotify={(notifyLevel) =>
-              guarded(
-                () => store?.setPrefs(channel.id, { notifyLevel }) ?? Promise.resolve(),
-                "Couldn't save that setting.",
-              )
-            }
-            onPinToSidebar={(starred) =>
-              guarded(
-                () => store?.setPrefs(channel.id, { starred }) ?? Promise.resolve(),
-                "Couldn't pin it.",
-              )
-            }
-            onArchive={(archived) =>
-              guarded(
-                () => store?.archiveChannel(channel.id, archived) ?? Promise.resolve(),
-                "Couldn't archive the channel.",
-              )
-            }
-            onLeave={() =>
-              guarded(async () => {
-                await store?.leave(channel.id);
-                onOpen(null, { replace: true });
-              }, "Couldn't leave the channel.")
-            }
-            onOpenPerson={openPerson}
-            onOpenMessage={openMessageInPanel}
+            canManage={canManage}
+            canPost={rights.canPost}
+            paused={snap.paused}
+            people={people}
             chains={chainList}
             onOpenChain={(root) => openChain(root.id)}
-            linkSection={
-              <ChannelLinkSection
-                key={channel.id}
-                channel={channel}
-                runtime={runtime}
-                canLink={
-                  !!member &&
-                  rights.canPost &&
-                  (!channel.managersOnly || canManage) &&
-                  !channel.archivedAt &&
-                  !snap.paused
-                }
-                canAddPeople={
-                  !channel.archivedAt &&
-                  !snap.paused &&
-                  (channel.isPrivate ? canManage : rights.canPost)
-                }
-                memberIds={new Set((details.members ?? []).map((m) => m.userId))}
-                onLink={(link) => store?.linkChannel(channel.id, link) ?? Promise.resolve()}
-                onAddPeople={(ids) => store?.addMembers(channel.id, ids) ?? Promise.resolve()}
-              />
-            }
+            onOpenPerson={openPerson}
+            onOpenMessage={openMessageInPanel}
+            onGone={() => onOpen(null, { replace: true })}
           />
         ),
         chains: () => (
@@ -1933,78 +1844,9 @@ export function ChatScreen({
         onPick={(at) => remindFor && remind(remindFor, at)}
         onClose={() => setRemindFor(null)}
       />
-      {channel && channel.kind === "channel" ? (
-        <>
-          <AddPeopleDialog
-            open={lifecycleDialog === "add"}
-            onOpenChange={closeLifecycle}
-            channelName={channelTitle}
-            people={people.filter(
-              (p) => !(details.members ?? []).some((m) => m.userId === p.userId),
-            )}
-            onAdd={async (ids) => {
-              const added = (await store?.addMembers(channel.id, ids)) ?? 0;
-              // The server skips anyone already in it or no longer in the workspace,
-              // and (for someone who isn't a manager) anyone a manager removed.
-              if (added < ids.length) {
-                const why = canManage
-                  ? "the rest are already in it or have left the workspace."
-                  : "only a manager can add back someone who was removed.";
-                toast(
-                  added === 0
-                    ? `Nobody was added: ${why}`
-                    : `Added ${added} of ${ids.length}: ${why}`,
-                );
-              }
-            }}
-          />
-          <EditChannelDialog
-            open={lifecycleDialog === "edit"}
-            onOpenChange={closeLifecycle}
-            channel={channel}
-            canRename={canManage}
-            onSave={async (patch) => {
-              if (patch.name === undefined && patch.topic === undefined) return;
-              await store?.updateChannel(channel.id, patch);
-            }}
-          />
-          <ConfirmDialog
-            slot="make-private"
-            open={lifecycleDialog === "private"}
-            onOpenChange={closeLifecycle}
-            {...(() => {
-              const copy = makePrivateCopy(channelTitle, details.members?.length ?? 0);
-              return { title: copy.title, body: copy.body };
-            })()}
-            action="Make private"
-            onConfirm={() =>
-              guarded(
-                () => store?.makePrivate(channel.id) ?? Promise.resolve(),
-                "Couldn't make it private.",
-              )
-            }
-          />
-          <ConfirmDialog
-            slot="delete-channel"
-            open={lifecycleDialog === "delete"}
-            onOpenChange={closeLifecycle}
-            title={`Delete ${channelTitle}?`}
-            body="It goes to Recently deleted for 30 days, where its managers and admins can restore it. After that it's gone for good."
-            action="Delete"
-            destructive
-            onConfirm={() =>
-              guarded(async () => {
-                await store?.deleteChannel(channel.id);
-                onOpen(null, { replace: true });
-                toast(`Deleted ${channelTitle}`);
-              }, "Couldn't delete the channel.")
-            }
-          />
-        </>
-      ) : null}
       <RecentlyDeletedDialog
-        open={lifecycleDialog === "deleted"}
-        onOpenChange={closeLifecycle}
+        open={deletedOpen}
+        onOpenChange={setDeletedOpen}
         load={() => store?.recentlyDeleted() ?? Promise.resolve([])}
         onRestore={async (id) => {
           if (!store) return;
