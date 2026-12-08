@@ -977,6 +977,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               selected={selected === row.key}
               picked={picked.has(row.key)}
               onClick={(e) => {
+                // A click inside something portaled out of the row (a picker) isn't the row's.
+                if (!e.currentTarget.contains(e.target as Node)) return;
                 if (!(e.metaKey || e.ctrlKey) || m.sendState) return;
                 // ⌘-click on a link, chip or button inside keeps its own meaning.
                 const inner = (e.target as Element).closest(
@@ -993,6 +995,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               setSize={win.hasOlder || win.hasNewer ? -1 : positions.size}
               handlers={handlers}
               onContextMenu={(e) => {
+                if (!e.currentTarget.contains(e.target as Node)) return;
                 // No toolbar can draw here (editing, sending, an archived
                 // conversation), or the browser's menu is the useful one: keep it.
                 if (!canUseTools || editing || m.sendState || keepsNativeMenu(e.target)) return;

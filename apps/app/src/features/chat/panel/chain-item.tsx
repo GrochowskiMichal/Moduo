@@ -7,7 +7,15 @@
 // replies arrive while it's open.
 
 import { Check, RotateCcw } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 
 import { TitleActions } from "@/components/app/title-actions";
@@ -41,10 +49,81 @@ export type ChainItemProps = {
   onDiscard?: (m: ChatMessage) => void;
   /** A message's files (CV-9), drawn under its words as in the stream. */
   renderFiles?: (m: ChatMessage) => ReactNode;
+  /** The message the link or hit names: a reply here opens the chain at it. */
+  focusId?: string | null;
 };
 
 /** "At the end": within this of the list's bottom, a new reply keeps it there. */
 const END_PX = 48;
+
+/** What the chain list's scrolling reads. */
+type ChainScrollInput = {
+  rootId: string;
+  hasRoot: boolean;
+  replies: readonly ChatMessage[];
+  selfId: string;
+  focusId: string | null;
+};
+
+/**
+ * The chain list's scrolling (chat fixes A, item 4): it opens at its newest
+ * reply, or at the reply a hit or link names, and stays at the end while
+ * you're there: a reply arriving, yours going, a picture loading under one,
+ * the box below growing. Returns the list's scroll handler.
+ */
+function useChainScroll(
+  listRef: RefObject<HTMLDivElement | null>,
+  { rootId, hasRoot, replies, selfId, focusId }: ChainScrollInput,
+): () => void {
+  const atEnd = useRef(true);
+  const toEnd = useCallback(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [listRef]);
+  // A new chain (another root) opens at its end again.
+  useLayoutEffect(() => {
+    atEnd.current = true;
+  }, [rootId]);
+  const last = replies[replies.length - 1];
+  const lastId = last?.id ?? null;
+  const lastMine = !!last && last.authorId === selfId && !!last.sendState;
+  const focused = useRef<string | null>(null);
+  const focusTarget =
+    focusId && focusId !== rootId && replies.some((r) => r.id === focusId) ? focusId : null;
+  useLayoutEffect(() => {
+    if (!hasRoot) return;
+    // Sent here for one reply: open at it, once.
+    if (focusTarget && focused.current !== focusTarget) {
+      const list = listRef.current;
+      const el = list?.querySelector<HTMLElement>(`[data-message-id="${focusTarget}"]`);
+      if (list && el) {
+        focused.current = focusTarget;
+        atEnd.current = false;
+        list.scrollTop = Math.max(0, el.offsetTop - list.clientHeight / 3);
+        return;
+      }
+    }
+    // Your own reply going: always into view (you just sent it).
+    if (lastMine) atEnd.current = true;
+    if (atEnd.current) toEnd();
+  }, [hasRoot, lastId, lastMine, toEnd, focusTarget, listRef]);
+  useEffect(() => {
+    const list = listRef.current;
+    const content = list?.firstElementChild;
+    if (!hasRoot || !list || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atEnd.current) toEnd();
+    });
+    observer.observe(content);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [hasRoot, toEnd, listRef]);
+  return useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    atEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight <= END_PX;
+  }, [listRef]);
+}
 
 export function ChainItem({
   chat,
@@ -62,6 +141,7 @@ export function ChainItem({
   onRetry,
   onDiscard,
   renderFiles,
+  focusId = null,
 }: ChainItemProps) {
   useEffect(() => onLoad(rootId), [onLoad, rootId]);
 
@@ -107,46 +187,13 @@ export function ChainItem({
     if (list && el) list.scrollTop = Math.max(0, el.offsetTop - list.clientHeight / 3);
   };
 
-  // The chain opens at its newest reply, and stays there while you're at the
-  // end: a reply arriving, yours going, a picture loading under one.
-  const atEnd = useRef(true);
-  const toEnd = useCallback(() => {
-    const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, []);
-  const onListScroll = () => {
-    const list = listRef.current;
-    if (!list) return;
-    atEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight <= END_PX;
-  };
-  // A new chain (another root) opens at its end again.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- a switch of root is the trigger
-  useLayoutEffect(() => {
-    atEnd.current = true;
-  }, [rootId]);
-  const hasRoot = !!root;
-  const last = replies[replies.length - 1];
-  const lastId = last?.id ?? null;
-  const lastMine = !!last && last.authorId === selfId && !!last.sendState;
-  useLayoutEffect(() => {
-    if (!hasRoot) return;
-    // Your own reply going: always into view (you just sent it).
-    if (lastMine) atEnd.current = true;
-    if (atEnd.current) toEnd();
-  }, [hasRoot, lastId, lastMine, toEnd]);
-  // Late growth (pictures, a quote), or the list getting shorter (the box
-  // below grows), keeps the end in view while you're there.
-  useEffect(() => {
-    const list = listRef.current;
-    const content = list?.firstElementChild;
-    if (!hasRoot || !list || !content || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (atEnd.current) toEnd();
-    });
-    observer.observe(content);
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [hasRoot, toEnd]);
+  const onListScroll = useChainScroll(listRef, {
+    rootId,
+    hasRoot: !!root,
+    replies,
+    selfId,
+    focusId,
+  });
 
   if (!root) {
     return (

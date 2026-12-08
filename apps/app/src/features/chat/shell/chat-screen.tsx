@@ -343,6 +343,10 @@ export function ChatScreen({
   const pendingJump = useRef<{ id: string; from: string | null } | null>(null);
   const linkMessage = useRef(messageId);
   linkMessage.current = messageId;
+  const linkConversation = useRef(conversationId);
+  linkConversation.current = conversationId;
+  // `openChain` is declared further down; the landing reaches it through this.
+  const openChainLater = useRef<((rootId: string) => void) | null>(null);
   const bumpJump = useCallback((id: string) => {
     pendingJump.current = { id, from: linkMessage.current };
     bumpNonce();
@@ -427,12 +431,17 @@ export function ChatScreen({
     }
     // After the stream has laid out (and made its own first move to the end).
     requestAnimationFrame(() => {
+      // Moved on before the frame (another conversation or message): not ours.
+      if (linkConversation.current !== conversationId || linkMessage.current !== messageId) return;
       if (streamRef.current?.jumpTo(messageId)) return;
       // Held but not drawn: a wrapped chain's reply opens in its chain (the
-      // link's `t`); the row past the window's edge loads the window around it.
-      if (!held.parentId) load();
+      // link's `t` does that already); the row past the window's edge loads
+      // the window around it.
+      if (held.parentId) {
+        if (!chainId) openChainLater.current?.(held.parentId);
+      } else load();
     });
-  }, [store, ready, conversationId, messageId, streamWin, jumpNonce]);
+  }, [store, ready, conversationId, messageId, streamWin, jumpNonce, chainId]);
 
   // Who's typing: join the open conversation's topic only as a member (CV-1).
   useEffect(() => {
@@ -475,6 +484,7 @@ export function ChatScreen({
     (rootId: string) => openInPanel({ key: `chain:${rootId}`, type: "chain", id: rootId }),
     [openInPanel],
   );
+  openChainLater.current = openChain;
   const loadChain = useCallback((rootId: string) => void store?.openChain(rootId), [store]);
   const rowById = useCallback((id: string) => store?.rowById(id), [store]);
   // A link's chain (`t`) opens on the right once the conversation is there.
@@ -1615,6 +1625,7 @@ export function ChatScreen({
               // As in the stream: its files, reactions (in a live conversation
               // open here), and Retry / Delete on a reply that didn't go.
               renderFiles={renderFiles}
+              focusId={messageId}
               onReact={
                 channel && !channel.archivedAt && root?.channelId === channel.id
                   ? reactTo

@@ -270,7 +270,8 @@ function MessageReactions({
   message: ChatMessage;
   selfId: string | null;
   personOf: (id: string) => ChatPerson | undefined;
-  onReact?: (key: string, on: boolean) => void;
+  /** Absent: nobody may react here (the chips only say who did). */
+  onReact?: (m: ChatMessage, key: string, on: boolean) => void;
 }) {
   const groups = groupMessageReactions(
     message.reactions,
@@ -282,7 +283,7 @@ function MessageReactions({
   return (
     <Reactions
       className="mt-1.5"
-      onToggle={onReact}
+      onToggle={onReact ? (key, on) => onReact(message, key, on) : undefined}
       // Nobody may react here (no `onReact`): the chips only say who did.
       disabled={!onReact}
       // CH29b's "any emoji", at the end of a row that has reactions: shown on
@@ -293,7 +294,7 @@ function MessageReactions({
             onPick={(picked) => {
               const key = canonicalReactionKey(picked);
               const mine = !!selfId && (message.reactions[key] ?? []).includes(selfId);
-              onReact(key, !mine);
+              onReact(message, key, !mine);
             }}
           />
         ) : undefined
@@ -643,9 +644,7 @@ export function MessageRow({
             message={message}
             selfId={ctx.selfId}
             personOf={ctx.personOf}
-            onReact={
-              handlers.onReact ? (key, on) => handlers.onReact?.(message, key, on) : undefined
-            }
+            onReact={handlers.onReact}
           />
           {hideChainLine ? null : (
             <ChainLine

@@ -190,6 +190,12 @@ describe("ChainItem · scrolled to the newest reply (item 4)", () => {
     expect(list().scrollTop).toBe(100);
   });
 
+  it("sent here for one reply (a search hit), it opens at that reply, not the end", () => {
+    // jsdom lays nothing out (offsetTop 0): at the reply means the top here.
+    render(full({ focusId: decided.id }, [decided, plain]));
+    expect(list().scrollTop).toBe(0);
+  });
+
   it("your own reply going brings the end back, wherever you were", () => {
     const view = render(full({}, [decided, plain]));
     list().scrollTop = 100;
