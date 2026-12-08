@@ -147,6 +147,8 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "chat_sync_ids",
   "chat_unread_counts",
   "chat_catchup_open",
+  // The switcher's and the dock's Catch up counts for the other workspaces.
+  "chat_catchup_counts",
   "chat_workspace_enabled",
   // TX-8: the Email switches in Settings → Preferences.
   "email_prefs",
