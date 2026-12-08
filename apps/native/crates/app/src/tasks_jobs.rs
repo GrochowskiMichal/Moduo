@@ -32,7 +32,7 @@ use moduo_tasks_ui::intent::{
 };
 use moduo_tasks_ui::{Reply, TasksIntent};
 
-use crate::tasks_engine::{Job, StoreCx, StoreEvent, TasksMsg};
+use crate::tasks_engine::{Job, StoreCx, StoreEvent};
 
 /// What a job needs from the window that the intent doesn't carry.
 #[derive(Clone, Default)]
@@ -271,11 +271,15 @@ async fn comment(cx: &StoreCx, edit: TaskEdit) {
     };
     let done = crate::tasks_feed::comment_op(cx.client.clone(), cx.workspace.clone(), edit).await;
     if let Err(why) = done {
-        cx.sink.post(TasksMsg::Event(StoreEvent::Toast {
-            title: "Couldn’t save the comment.".into(),
-            description: Some(why),
-            error: true,
-        }));
+        cx.sink.event(
+            &cx.user,
+            &cx.workspace,
+            StoreEvent::Toast {
+                title: "Couldn’t save the comment.".into(),
+                description: Some(why),
+                error: true,
+            },
+        );
     }
     if let Some(id) = task {
         for r in crate::tasks_feed::read_all(cx.client.clone(), cx.workspace.clone(), id).await {

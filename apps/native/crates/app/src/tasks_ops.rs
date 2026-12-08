@@ -17,7 +17,7 @@ use moduo_tasks_commands::{ClientServer, Notifier, TaskCommands, Toast, Undo};
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_ui::intent::{BulkIntent, ListIntent, RailIntent};
 
-use crate::tasks_engine::{Sink, StoreEvent, TasksMsg};
+use crate::tasks_engine::{Sink, StoreEvent};
 
 /// The commands for one running store.
 pub type Commands = TaskCommands<Client, ClientServer>;
@@ -51,33 +51,47 @@ impl Undos {
 /// The commands' toasts, sent to the window.
 pub struct EngineNotifier {
     pub sink: Sink,
+    pub user: String,
+    pub workspace: String,
     pub undos: Rc<Undos>,
 }
 
 impl Notifier for EngineNotifier {
     fn toast(&self, toast: Toast) {
-        self.sink.post(TasksMsg::Event(StoreEvent::Toast {
-            title: toast.title,
-            description: toast.description,
-            error: toast.error,
-        }));
+        self.sink.event(
+            &self.user,
+            &self.workspace,
+            StoreEvent::Toast {
+                title: toast.title,
+                description: toast.description,
+                error: toast.error,
+            },
+        );
     }
 
     fn action_toast(&self, label: &str, action: &str, run: Undo) {
         let id = self.undos.keep(run);
-        self.sink.post(TasksMsg::Event(StoreEvent::Action {
-            id,
-            label: label.to_string(),
-            action: action.to_string(),
-        }));
+        self.sink.event(
+            &self.user,
+            &self.workspace,
+            StoreEvent::Action {
+                id,
+                label: label.to_string(),
+                action: action.to_string(),
+            },
+        );
     }
 
     fn undo_toast(&self, label: &str, undo: Undo) {
         let id = self.undos.keep(undo);
-        self.sink.post(TasksMsg::Event(StoreEvent::Undo {
-            id,
-            label: label.to_string(),
-        }));
+        self.sink.event(
+            &self.user,
+            &self.workspace,
+            StoreEvent::Undo {
+                id,
+                label: label.to_string(),
+            },
+        );
     }
 }
 

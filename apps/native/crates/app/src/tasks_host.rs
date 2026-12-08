@@ -330,8 +330,9 @@ fn send_asks(s: &AppState, asks: Asks) {
                         .resolve_handle(&cx.workspace, &handle)
                         .await
                         .map_err(|_| ());
-                    let workspace = cx.workspace.clone();
+                    let (user, workspace) = (cx.user.clone(), cx.workspace.clone());
                     cx.sink.post(TasksMsg::Handle {
+                        user,
                         workspace,
                         handle,
                         answer,
@@ -348,8 +349,12 @@ fn send_asks(s: &AppState, asks: Asks) {
                 async move {
                     let trash = cx.commands.list_trash().await;
                     if trash.is_some_and(|t| t.tasks.iter().any(|x| x.id == id)) {
-                        let workspace = cx.workspace.clone();
-                        cx.sink.post(TasksMsg::Deleted { workspace, id });
+                        let (user, workspace) = (cx.user.clone(), cx.workspace.clone());
+                        cx.sink.post(TasksMsg::Deleted {
+                            user,
+                            workspace,
+                            id,
+                        });
                     }
                 }
                 .boxed_local()
@@ -363,8 +368,8 @@ fn send_asks(s: &AppState, asks: Asks) {
                 async move {
                     let wait = moduo_tasks_core::deep_link::HANDLE_RETRY_MS as u64;
                     tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
-                    let workspace = cx.workspace.clone();
-                    cx.sink.post(TasksMsg::RetryLink { workspace });
+                    let (user, workspace) = (cx.user.clone(), cx.workspace.clone());
+                    cx.sink.post(TasksMsg::RetryLink { user, workspace });
                 }
                 .boxed_local()
             }),
@@ -567,35 +572,43 @@ fn take_msgs(s: &mut AppState) -> bool {
     let changed = !msgs.is_empty();
     let user = s.user_id().map(str::to_string);
     let ws = slot_ref(s).map(|x| x.workspace_id.clone());
-    let here = |u: Option<&str>, w: &str| {
-        ws.as_deref() == Some(w) && u.is_none_or(|u| user.as_deref() == Some(u))
-    };
+    // Every message names its person and workspace: one for someone signed out since is dropped.
+    let here = |u: &str, w: &str| ws.as_deref() == Some(w) && user.as_deref() == Some(u);
     for msg in msgs {
         match msg {
-            TasksMsg::Event(ev) => toast(s, ev),
+            TasksMsg::Event {
+                user: u,
+                workspace,
+                ev,
+            } if here(&u, &workspace) => toast(s, ev),
             TasksMsg::Reply {
                 user: u,
                 workspace,
                 reply: r,
-            } if here(Some(&u), &workspace) => reply(s, r),
+            } if here(&u, &workspace) => reply(s, r),
             TasksMsg::Pick {
                 user: u,
                 workspace,
                 place,
-            } if here(Some(&u), &workspace) => s.tasks().pick(&place),
+            } if here(&u, &workspace) => s.tasks().pick(&place),
             TasksMsg::Handle {
+                user: u,
                 workspace,
                 handle,
                 answer,
-            } if here(None, &workspace) => with_opener(s, |o, t, key, ask| {
+            } if here(&u, &workspace) => with_opener(s, |o, t, key, ask| {
                 o.handle_answer(t, &handle, answer, Some(key), ask)
             }),
-            TasksMsg::Deleted { workspace, id } if here(None, &workspace) => {
+            TasksMsg::Deleted {
+                user: u,
+                workspace,
+                id,
+            } if here(&u, &workspace) => {
                 if let Some(slot) = slot_of(&mut s.signed) {
                     slot.opener.deleted(&id);
                 }
             }
-            TasksMsg::RetryLink { workspace } if here(None, &workspace) => {
+            TasksMsg::RetryLink { user: u, workspace } if here(&u, &workspace) => {
                 with_opener(s, |o, t, key, ask| o.retry(t, Some(key), ask))
             }
             TasksMsg::Tick => s.tasks().set_clock(clock()),

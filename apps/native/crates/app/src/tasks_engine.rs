@@ -71,8 +71,12 @@ pub enum StoreEvent {
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
 pub enum TasksMsg {
-    /// A toast from a store or a command.
-    Event(StoreEvent),
+    /// A toast from one person's workspace's store or commands.
+    Event {
+        user: String,
+        workspace: String,
+        ev: StoreEvent,
+    },
     /// An answer for one person's workspace's views (`TasksUi::reply`).
     Reply {
         user: String,
@@ -87,14 +91,19 @@ pub enum TasksMsg {
     },
     /// A link's handle, asked of the server: the task it names (Err: couldn't ask).
     Handle {
+        user: String,
         workspace: String,
         handle: String,
         answer: Result<Option<String>, ()>,
     },
     /// Whether a followed link's id is in Recently deleted.
-    Deleted { workspace: String, id: String },
+    Deleted {
+        user: String,
+        workspace: String,
+        id: String,
+    },
     /// A link's failed lookup may be asked again.
-    RetryLink { workspace: String },
+    RetryLink { user: String, workspace: String },
     /// The minute turned (the clock's ticker).
     Tick,
 }
@@ -116,6 +125,15 @@ impl Sink {
         let sent = self.tx.send(msg).is_ok();
         (self.wake)();
         sent
+    }
+
+    /// A toast for this person's workspace; the window drops it once they have gone.
+    pub fn event(&self, user: &str, workspace: &str, ev: StoreEvent) -> bool {
+        self.post(TasksMsg::Event {
+            user: user.to_string(),
+            workspace: workspace.to_string(),
+            ev,
+        })
     }
 
     pub fn wake(&self) {
@@ -487,6 +505,8 @@ fn open(
         can_edit: true,
         notifier: Rc::new(EngineNotifier {
             sink: sink.clone(),
+            user: user.clone(),
+            workspace: workspace.clone(),
             undos: e.undos.clone(),
         }),
         tz: TimeZone::system(),
@@ -573,10 +593,14 @@ async fn drive(store: Rc<Store<Client>>, wake: Rc<Notify>, sink: Sink, live: Liv
         store.run().await;
         publish(&live, &store, &user, &workspace);
         for r in store.take_refusals() {
-            sink.post(TasksMsg::Event(StoreEvent::Refused {
-                title: r.title,
-                why: r.why,
-            }));
+            sink.event(
+                &user,
+                &workspace,
+                StoreEvent::Refused {
+                    title: r.title,
+                    why: r.why,
+                },
+            );
         }
         let retry = store.retry_in_ms();
         let persist = store
