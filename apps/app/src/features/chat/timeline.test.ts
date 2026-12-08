@@ -444,7 +444,7 @@ describe("grouping and reply runs (chat final, calls 1 and 6)", () => {
   const firsts = (items: ReturnType<typeof buildStream>) =>
     items.flatMap((i) => (i.type === "message" ? [[i.key, i.first]] : []));
 
-  it("a reply, a message with replies and the one after it each start a group", () => {
+  it("a reply and a message with replies each start a group; the row after a root may group", () => {
     const rows = [
       msg("a", T(0)),
       msg("root", T(1), { replyCount: 2 }),
@@ -455,7 +455,7 @@ describe("grouping and reply runs (chat final, calls 1 and 6)", () => {
     expect(firsts(buildStream(rows))).toEqual([
       ["a", true],
       ["root", true],
-      ["after-root", true],
+      ["after-root", false],
       ["reply", true],
       ["after-reply", false],
     ]);

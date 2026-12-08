@@ -74,6 +74,7 @@ import type { BodyContext } from "./message-body";
 import { useStreamOverlays } from "./overlays";
 import { useQuoted } from "./quoted";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
+import { useStayAtEnd } from "./stay-at-end";
 import { messageVerbs, type VerbHandlers } from "./verbs";
 
 type Row = StreamRow;
@@ -198,6 +199,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // What landed while on screen: no pill for it at the end (call 3), a fade (call 5).
     const liveRef = useRef<LiveState>(liveState());
     const atEndRef = useRef(true);
+    const pinEnd = useRef(false);
     const rows: Row[] = useMemo(() => {
       const newAfter = liveStep(liveRef.current, {
         conv: conversationId,
@@ -209,10 +211,16 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         now: Date.now(),
       });
       const items = buildStream(win.rows, { hasOlder: win.hasOlder, newAfter, selfId, hidden });
-      notePill(
-        liveRef.current,
-        items.some((i) => i.type === "new"),
-      );
+      // The pill left (you sent) while you were at the end: stay there.
+      if (
+        notePill(
+          liveRef.current,
+          items.some((i) => i.type === "new"),
+        ) &&
+        atEndRef.current
+      ) {
+        pinEnd.current = true;
+      }
       return hasIntro ? [{ type: "intro", key: "intro" }, ...items] : items;
     }, [
       conversationId,
@@ -422,6 +430,9 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       }
       hadNewer.current = win.hasNewer;
     });
+    // A wider or narrower stream (the panel beside it resized) keeps its end.
+    const toEnd = useCallback(() => virtualizer.scrollToEnd(), [virtualizer]);
+    useStayAtEnd(scrollRef, atEndRef, toEnd, pinEnd);
     useEffect(() => {
       if (!lit) return;
       const t = setTimeout(() => setLit(null), TARGET_MS);

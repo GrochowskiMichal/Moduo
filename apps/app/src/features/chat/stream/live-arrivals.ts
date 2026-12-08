@@ -110,8 +110,11 @@ function noteArrivals(
   return landed;
 }
 
-export function notePill(state: LiveState, pill: boolean): void {
+/** Notes whether this build drew a pill; true when one drawn before went away (you sent). */
+export function notePill(state: LiveState, pill: boolean): boolean {
+  const gone = state.pill && !pill;
   state.pill = pill;
+  return gone;
 }
 
 /** Whether `id` just landed (its row fades up). */

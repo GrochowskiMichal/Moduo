@@ -148,8 +148,10 @@ function sameAuthor(a: ChatMessage, b: ChatMessage): boolean {
 
 /**
  * Call 1: a person's rows group while each comes within 5 minutes of the
- * last; an event line, a reply, or a message with replies (and the one after
- * it) starts a new group (a new day and the "New" pill do too, in the caller).
+ * last; an event line, a reply, or a message with replies starts a new group
+ * (a new day and the "New" pill do too, in the caller). The row after a root
+ * may still group with it: wrapping a chain up hides its replies, and the
+ * rows below must keep their shape (the stream mustn't jump).
  */
 function startsGroup(prev: ChatMessage | null, m: ChatMessage): boolean {
   if (!prev) return true;
@@ -159,7 +161,6 @@ function startsGroup(prev: ChatMessage | null, m: ChatMessage): boolean {
     !!m.deletedAt ||
     !!m.replyToId ||
     m.replyCount > 0 ||
-    prev.replyCount > 0 ||
     !sameAuthor(prev, m) ||
     Date.parse(m.createdAt) - Date.parse(prev.createdAt) >= GROUP_WINDOW_MS
   );

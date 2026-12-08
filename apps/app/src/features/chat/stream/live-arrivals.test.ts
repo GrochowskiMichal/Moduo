@@ -82,6 +82,15 @@ describe("the New pill and what lands while you watch (call 3)", () => {
   });
 });
 
+describe("the pill leaving", () => {
+  it("says when a drawn pill went away (you sent), so the stream can keep its end", () => {
+    const state = liveState();
+    expect(notePill(state, true)).toBe(false);
+    expect(notePill(state, false)).toBe(true);
+    expect(notePill(state, false)).toBe(false);
+  });
+});
+
 describe("arrivals fade up (call 5)", () => {
   it("only rows past the newest, after the first load, for a moment", () => {
     const state = liveState();
