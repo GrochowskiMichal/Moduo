@@ -195,7 +195,7 @@ describe("any emoji from the toolbar (item 10)", () => {
     render(<WithReactions />);
     await settle();
     const inMenu = screen
-      .getAllByRole("button", { name: "Any emoji" })
+      .getAllByRole("menuitem", { name: "Any emoji" })
       .find((b) => b.closest('[role="menu"]'));
     expect(inMenu).toBeTruthy();
     fireEvent.click(inMenu!);

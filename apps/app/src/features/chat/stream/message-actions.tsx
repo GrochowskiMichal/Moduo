@@ -29,6 +29,7 @@ import { useRef } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
@@ -115,6 +116,38 @@ export function keepsNativeMenu(target: EventTarget | null): boolean {
 const toolButton =
   "inline-flex h-(--ctrl-h-sm) min-w-(--ctrl-h-sm) items-center justify-center gap-1.5 rounded-sm px-1.5 text-muted-foreground outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
+/** A quick reaction in the menu: a tool button's look, the menu's focus fill. */
+const reactionItem = "px-1.5 py-0 focus:bg-state-active focus:text-foreground";
+
+/**
+ * The menu's quick-reaction row as one stop (U8): ←→ walk it, ↑↓ leave it for
+ * the menu's items above or below (Radix would otherwise step through every
+ * emoji), Enter reacts (the item's own select).
+ */
+export function walkReactionRow(e: React.KeyboardEvent<HTMLElement>): void {
+  const row = e.currentTarget;
+  const items = Array.from(row.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+  const at = items.indexOf(e.target as HTMLElement);
+  if (at < 0) return;
+  let next: HTMLElement | null | undefined = null;
+  if (e.key === "ArrowRight") next = items[(at + 1) % items.length];
+  else if (e.key === "ArrowLeft") next = items[(at - 1 + items.length) % items.length];
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const menu = row.closest('[role="menu"]');
+    const all = Array.from(
+      menu?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])') ?? [],
+    ).filter((el) => !row.contains(el));
+    const after = all.filter(
+      (el) => row.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const before = all.filter((el) => !after.includes(el));
+    next = e.key === "ArrowDown" ? (after[0] ?? before[0]) : (before.at(-1) ?? after.at(-1));
+  } else return;
+  e.preventDefault();
+  e.stopPropagation();
+  next?.focus();
+}
+
 function ActionsMenu({
   message,
   verbs,
@@ -159,37 +192,37 @@ function ActionsMenu({
       >
         {withReactions ? (
           <>
-            <div className="flex items-center justify-between px-1 py-1">
+            {/* The quick reactions: one ↑↓ stop, walked with ←→ (U8). */}
+            <DropdownMenuGroup
+              aria-label="Quick reactions"
+              data-slot="menu-reactions"
+              onKeyDown={walkReactionRow}
+              className="flex items-center justify-between px-1 py-1"
+            >
               {quickRow.map((key) => (
-                <button
+                <DropdownMenuItem
                   key={key}
-                  type="button"
                   aria-label={`React ${key}`}
-                  onClick={() => {
-                    verbs.onReact(key);
-                    onOpenChange(false);
-                  }}
-                  className={cn(toolButton, "text-base")}
+                  onSelect={() => verbs.onReact(key)}
+                  className={cn(toolButton, reactionItem, "text-base")}
                 >
                   <ReactionKeyGlyph reactionKey={key} />
-                </button>
+                </DropdownMenuItem>
               ))}
               {verbs.onAnyEmoji ? (
-                <button
-                  type="button"
+                <DropdownMenuItem
                   aria-label="Any emoji"
-                  onClick={() => {
+                  onSelect={() => {
                     // The picker opens from the toolbar's ☺ once the menu is gone.
                     movesFocus.current = true;
-                    onOpenChange(false);
                     verbs.onAnyEmoji?.();
                   }}
-                  className={toolButton}
+                  className={cn(toolButton, reactionItem)}
                 >
                   <SmilePlus aria-hidden className="size-icon" />
-                </button>
+                </DropdownMenuItem>
               ) : null}
-            </div>
+            </DropdownMenuGroup>
             {verbs.onCustomize ? (
               <DropdownMenuItem onSelect={away(verbs.onCustomize)}>Customize…</DropdownMenuItem>
             ) : null}
