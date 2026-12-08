@@ -22,6 +22,7 @@ import { Ban, Check, Lock, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { LazyLeaseLine, LazyWatchedItemWaitingLine } from "@/features/anw/lazy";
 import {
   AttachmentsSection,
   useAttachmentsSection,
@@ -171,6 +172,9 @@ function DetailBody({
   // remounts on it, keyed above), so nothing asks the server about an id it
   // never heard of (a new person's teaching tasks open the panel at once).
   const readRuntime = isUnsavedTaskId(task.id) ? null : runtime;
+  // ANW-9: the waiting line re-reads when this task's proposal messages move.
+  const watchUserId = currentUserId ?? null;
+  const watchWorkspaceId = task.workspaceId || workspaceId || null;
 
   // ── attachments (AT-2): one self-contained section ─────────────────────────
   const files = useAttachmentsSection({
@@ -244,6 +248,16 @@ function DetailBody({
       />
       <TitleField task={task} canEdit={canEdit} size={layout === "page" ? "page" : "lead"} />
     </div>
+  );
+  // Who holds the task's lease and for how long (ANW-6), beside the agent line.
+  const leaseLine = (
+    <LazyLeaseLine
+      runtime={runtime}
+      workspaceId={task.workspaceId}
+      entityType="task"
+      entityId={task.id}
+      className="pl-6"
+    />
   );
   const closedLine =
     task.status === "archived" ? (
@@ -374,6 +388,16 @@ function DetailBody({
                   userId={currentUserId}
                   runtime={runtime}
                 />
+                {leaseLine}
+                {/* ANW-9: a pending proposal on this task opens its approval message. */}
+                <LazyWatchedItemWaitingLine
+                  workspaceId={task.workspaceId}
+                  entityType="task"
+                  entityId={task.id}
+                  runtime={readRuntime}
+                  userId={watchUserId}
+                  watchWorkspaceId={watchWorkspaceId}
+                />
                 {description}
               </div>
               {attachments}
@@ -427,6 +451,16 @@ function DetailBody({
               sessions={agentSessions}
               userId={currentUserId}
               runtime={runtime}
+            />
+            {leaseLine}
+            {/* ANW-9: a pending proposal on this task opens its approval message. */}
+            <LazyWatchedItemWaitingLine
+              workspaceId={task.workspaceId}
+              entityType="task"
+              entityId={task.id}
+              runtime={readRuntime}
+              userId={watchUserId}
+              watchWorkspaceId={watchWorkspaceId}
             />
             {description}
           </div>
@@ -509,8 +543,10 @@ function TitleField({
       className={cn(
         detailTitleVariants({ size }),
         size === "page" && "font-semibold leading-snug tracking-tight",
+        // Frameless, like every bare field: the caret is its focus mark (themes call 22).
+        // Read-only (no edit rights) draws no caret, so it keeps the keyboard's ring.
         "min-w-0 flex-1 resize-none overflow-hidden rounded-md bg-transparent outline-none",
-        "focus-visible:ring-2 focus-visible:ring-ring",
+        "read-only:focus-visible:ring-2 read-only:focus-visible:ring-ring",
         isClosedTask(task) && "text-muted-foreground",
       )}
     />

@@ -417,6 +417,9 @@ function errText(e: unknown): string {
 function friendlyError(msg: string): string {
   if (msg.includes("caldav_auth_failed")) return "Wrong username or password.";
   if (msg.includes("caldav_insecure_url")) return "Moduo only connects to calendars over https.";
+  if (msg.includes("caldav_discovery_off_domain"))
+    return "That server pointed to a different site, so Moduo stopped before sending your password.";
+  if (msg.includes("caldav_response_too_large")) return "That calendar is too large to load.";
   if (msg.includes("caldav_discovery_failed") || msg.includes("no_principal"))
     return "Couldn't find a calendar at that address — check the server URL.";
   if (msg.includes("caldav_url_invalid") || msg.includes("caldav_url_empty"))

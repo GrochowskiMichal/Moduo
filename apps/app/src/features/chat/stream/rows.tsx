@@ -27,6 +27,8 @@ import { chipClasses } from "@/components/ui/chip";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Reactions } from "@/components/ui/reactions";
+import { LazyApprovalMessage, LazyQuestionCard } from "@/features/anw/lazy";
+import { RunWatchLine } from "@/features/anw/runner/watch-line";
 import { Reference } from "@/features/spine/references/ui/reference";
 import { formatPastDay, formatShortTime, formatStamp, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -630,13 +632,7 @@ export function MessageRow({
             />
           ) : null}
           {first ? null : <ActTag message={message} className="mb-0.5" />}
-          {editor ?? (
-            <MessageBody
-              message={message}
-              ctx={ctx}
-              className={pending ? "opacity-60" : undefined}
-            />
-          )}
+          {editor ?? <MessageContent message={message} ctx={ctx} pending={pending} />}
           {(message.fileCount ?? 0) > 0 ? handlers.renderFiles?.(message) : null}
           <SendState
             message={message}
@@ -669,11 +665,52 @@ export function MessageRow({
             />
           ) : null}
           {editor ? null : <MadeFromLine messageId={message.id} />}
+          {/* A D.I. run's progress line, on the computer running it: Watch (ANW-17). */}
+          {viaDi(message) && !editor ? <RunWatchLine messageId={message.id} /> : null}
         </div>
         {toolbar}
       </div>
     </div>
   );
+}
+
+/** A message's words; a proposal draws as its approval card (ANW-9, decided by Reply), a D.I.'s question as its card (ANW-11). */
+function MessageContent({
+  message,
+  ctx,
+  pending,
+}: {
+  message: ChatMessage;
+  ctx: BodyContext;
+  pending: boolean;
+}) {
+  if (message.anwRefType === "proposal") {
+    return (
+      <LazyApprovalMessage
+        body={message.body}
+        state={message.anwState}
+        item={
+          message.topicType && message.topicId
+            ? { type: message.topicType, id: message.topicId }
+            : null
+        }
+        selfId={ctx.selfId}
+        personOf={ctx.personOf}
+      />
+    );
+  }
+  if (message.anwRefType === "question" && message.anwRefId) {
+    return (
+      <LazyQuestionCard
+        questionId={message.anwRefId}
+        version={message.updatedAt}
+        nameOf={(id) => ctx.personOf(id)?.name ?? "Former member"}
+        selfId={ctx.selfId}
+        fallback={<MessageBody message={message} ctx={ctx} />}
+      />
+    );
+  }
+  return <MessageBody message={message} ctx={ctx} className={pending ? "opacity-60" : undefined} />;
 }
 
 /** "Ask", "Handoff": a D.I.'s typed message (ANW-7, `di_act`). */

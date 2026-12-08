@@ -5,56 +5,89 @@
 
 use std::rc::Rc;
 
-use moduo_tasks_core::display::{tasks_display_base, TaskLayout, TasksDisplay, GROUP_BYS};
+use moduo_tasks_core::display::{tasks_display_base, TaskLayout, TasksDisplay};
 use moduo_tasks_core::order::{
     shows_sorted_note, sorted_by_label, TaskOrder, BACK_TO_MANUAL_ORDER,
 };
-use moduo_tasks_core::GroupBy;
 use moduo_tokens::Token;
 use moduo_ui::findable;
-use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, SharedString, Window};
-use moduo_ui::primitives::{DropdownMenu, MenuItem, MenuModel};
+use moduo_ui::gpui::{
+    canvas, div, prelude::*, AnyElement, AnyView, App, Context, ElementId, Pixels, SharedString,
+    Window,
+};
+use moduo_ui::icon::{Icon, IconName, IconSize};
+use moduo_ui::primitives::{
+    display_compact_below, Align, Button, ButtonSize, Popover, SegmentedControl, SegmentedSize,
+    ToolbarSeparator,
+};
 use moduo_ui::space::sp;
+use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
 
 use super::TaskList;
 
-const ORDERS: [(TaskOrder, &str); 9] = [
-    (TaskOrder::Manual, "Manual"),
-    (TaskOrder::Due, "Due date"),
-    (TaskOrder::Scheduled, "Scheduled"),
-    (TaskOrder::Priority, "Priority"),
-    (TaskOrder::Created, "Created"),
-    (TaskOrder::Updated, "Updated"),
-    (TaskOrder::Title, "Title"),
-    (TaskOrder::Status, "Status"),
-    (TaskOrder::Id, "ID"),
-];
-
 /// Where the view switch reports a choice.
 pub type OnLayout = Rc<dyn Fn(TaskLayout, &mut Window, &mut App)>;
 
-/// The view switch (List · Board · Timeline, `plan-view-header.tsx`): the List's header has it, and
-/// the app shows the same one over the Board and the Timeline.
-pub fn view_switch(current: TaskLayout, on: OnLayout, cx: &App) -> AnyElement {
-    let fg = theme::color(cx, Token::Foreground);
-    let muted = theme::color(cx, Token::MutedForeground);
-    let item = |id: &'static str, label: &'static str, layout: TaskLayout| {
-        let on = on.clone();
-        findable(div().id(id).aria_label(label))
-            .cursor_pointer()
-            .text_color(if layout == current { fg } else { muted })
-            .on_click(move |_, w, cx| on(layout, w, cx))
-            .child(label)
+/// The view switch (List · Board · Timeline, `plan-view-header.tsx` `ViewSwitcher`): the icon
+/// segmented control on the small rung. The List's header has it, and so does the header the app
+/// shows over the Board and the Timeline.
+pub fn view_switch(current: TaskLayout, on: OnLayout, _cx: &App) -> AnyElement {
+    let value = match current {
+        TaskLayout::List => "list",
+        TaskLayout::Board => "board",
+        TaskLayout::Timeline => "timeline",
     };
-    div()
-        .flex()
-        .items_center()
-        .gap(sp(1.))
-        .child(item("view-list", "List", TaskLayout::List))
-        .child(item("view-board", "Board", TaskLayout::Board))
-        .child(item("view-timeline", "Timeline", TaskLayout::Timeline))
+    SegmentedControl::new("view", value)
+        .size(SegmentedSize::Sm)
+        .icon_only(true)
+        .icon_item("list", IconName::List, "List")
+        .icon_item("board", IconName::Columns3, "Board")
+        .icon_item("timeline", IconName::ChartGantt, "Timeline")
+        .on_change(move |v, w, cx| {
+            let layout = match v {
+                "board" => TaskLayout::Board,
+                "timeline" => TaskLayout::Timeline,
+                _ => TaskLayout::List,
+            };
+            on(layout, w, cx)
+        })
         .into_any_element()
+}
+
+/// A ghost control on the small rung (`Button variant="ghost" size="sm"`) that a menu opens from:
+/// an icon and a word, or the icon alone (square) in a narrow header.
+pub(super) fn ghost_trigger(
+    id: &'static str,
+    icon: IconName,
+    word: SharedString,
+    name: SharedString,
+    compact: bool,
+    fg: Token,
+    cx: &App,
+) -> impl IntoElement + Styled + ParentElement + StatefulInteractiveElement {
+    let h = theme::px(cx, Token::CtrlHSm);
+    let hover = theme::color(cx, Token::StateHover);
+    text::font(
+        findable(div().id(id).aria_label(name))
+            .flex_none()
+            .h(h)
+            .flex()
+            .items_center()
+            .gap(sp(1.5))
+            .rounded(theme::px(cx, Token::RadiusMd))
+            .text_color(theme::color(cx, fg))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .when(compact, |el| el.w(h).justify_center())
+            .when(!compact, |el| el.px(sp(2.))),
+        Family::Display,
+        Token::TextBase,
+        Token::FontWeightMedium,
+        cx,
+    )
+    .child(Icon::new(icon).size(IconSize::Sm))
+    .when(!compact, |el| el.child(text::Label::new(word)))
 }
 
 impl TaskList {
@@ -82,7 +115,7 @@ impl TaskList {
         })
     }
 
-    fn choose(
+    pub(super) fn choose(
         &mut self,
         f: impl FnOnce(&mut TasksDisplay),
         window: &mut Window,
@@ -106,51 +139,67 @@ impl TaskList {
         }
     }
 
-    pub(super) fn view_header(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// Where the header's "More view options" (⋯) comes from (the app).
+    pub fn set_header_more(&mut self, more: Option<AnyView>) {
+        self.header_more = more;
+    }
+
+    /// Open tasks in the place, before Filter and search narrow it (`openCount`): the count after
+    /// the title.
+    pub fn open_count(&self) -> usize {
+        self.open_total
+    }
+
+    /// The view header (`plan-view-header.tsx`): title and count, then Search · Filter · Display ·
+    /// ⋯ | view switch | + New. Under a 576 px header Filter and Display are icons. The List draws it;
+    /// the app draws the same over the Board and the Timeline.
+    pub fn view_header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.ensure_search_field(window, cx);
         let muted = theme::color(cx, Token::MutedForeground);
         let d = self.display();
         let me = cx.entity().downgrade();
+        let width =
+            window.use_keyed_state(ElementId::Name("view-header-width".into()), cx, |_, _| {
+                None::<Pixels>
+            });
+        let compact = width.read(cx).is_some_and(|w| w < display_compact_below());
         let menu = {
             let me = me.clone();
-            let (group, order) = (d.group, d.order);
-            DropdownMenu::new(
+            Popover::new(
                 "display-menu",
-                findable(div().id("display-menu-trigger").aria_label("Display"))
-                    .text_color(muted)
-                    .child("Display"),
-                move |_, _| {
-                    let mut items = vec![MenuItem::label("Group by")];
-                    for g in GROUP_BYS {
-                        let me = me.clone();
-                        items.push(
-                            MenuItem::radio(
-                                format!("display-group-{}", g.as_str()),
-                                moduo_tasks_core::display::group_label(g),
-                                g == group,
-                            )
-                            .on_select(move |w, cx| {
-                                me.update(cx, |l, cx| l.choose(|d| d.group = g, w, cx)).ok();
-                            }),
-                        );
-                    }
-                    items.push(MenuItem::separator());
-                    items.push(MenuItem::label("Order by"));
-                    for (o, label) in ORDERS {
-                        let me = me.clone();
-                        items.push(
-                            MenuItem::radio(
-                                format!("display-order-{}", o.key()),
-                                label,
-                                o == order,
-                            )
-                            .on_select(move |w, cx| {
-                                me.update(cx, |l, cx| l.choose(|d| d.order = o, w, cx)).ok();
-                            }),
-                        );
-                    }
-                    MenuModel::new(items)
-                },
+                ghost_trigger(
+                    "display-menu-trigger",
+                    IconName::SlidersHorizontal,
+                    "Display".into(),
+                    "Display".into(),
+                    compact,
+                    Token::Foreground,
+                    cx,
+                ),
             )
+            .align(Align::End)
+            .padding(sp(1.5))
+            .fill_when_open()
+            // New's word is laid out a whole pixel wide (GPUI rounds a text box up): the web's
+            // Display ends that much further right.
+            .anchor_nudge(|window, cx| {
+                let w = text::line_width(
+                    window,
+                    Family::Display,
+                    Token::TextBase,
+                    Token::FontWeightMedium,
+                    "New",
+                    cx,
+                );
+                Pixels::from(w.ceil() - w)
+            })
+            .width(sp(80.))
+            .surface_id("display-menu-panel")
+            .content(move |_, cx| {
+                me.upgrade()
+                    .map(|l| l.update(cx, |l, cx| l.display_panel(cx)))
+                    .unwrap_or_else(|| div().into_any_element())
+            })
         };
         let switch = {
             let me = me.clone();
@@ -162,20 +211,98 @@ impl TaskList {
                 cx,
             )
         };
-        let header = div()
+        let new = {
+            let me = me.clone();
+            Button::new("view-new", "New")
+                .leading(IconName::Plus)
+                .size(ButtonSize::Sm)
+                .on_click(move |w, cx| {
+                    me.update(cx, |l, cx| l.open_capture(w, cx)).ok();
+                })
+        };
+        let count = self.open_count();
+        let title = text::font(
+            div()
+                .flex()
+                .min_w_0()
+                .flex_grow(1.)
+                .flex_basis(sp(40.))
+                .items_end()
+                .gap(sp(2.))
+                .child(
+                    findable(
+                        div()
+                            .id("view-title")
+                            .aria_label(SharedString::from(self.title.clone())),
+                    )
+                    .min_w_0()
+                    .flex()
+                    .text_color(theme::color(cx, Token::Foreground))
+                    // Exact advances and Chromium's baseline (`text::Label`, NV-20).
+                    .child(text::Label::new(self.title.clone()).truncate()),
+                ),
+            Family::Display,
+            Token::TextLg,
+            Token::FontWeightRegular,
+            cx,
+        )
+        .when(count > 0, |el| {
+            el.child(text::font(
+                findable(
+                    div()
+                        .id("view-count")
+                        .aria_label(SharedString::from(count.to_string())),
+                )
+                .flex_none()
+                // On the title's baseline (React's items-baseline; GPUI aligns boxes, not text).
+                .mb(sp(0.5))
+                .text_color(muted)
+                .child(text::tabular(div()).child(text::Label::new(count.to_string()))),
+                Family::Sans,
+                Token::TextSm,
+                Token::FontWeightRegular,
+                cx,
+            ))
+        });
+        let controls = div()
+            .ml_auto()
             .flex()
+            .flex_none()
             .items_center()
-            .gap(sp(3.))
-            .px(sp(2.))
-            .py(sp(1.))
-            .child(div().flex_1().min_w_0().truncate().child(format!(
-                "{} · {}",
-                self.title,
-                self.len()
-            )))
-            .children(self.filter_controls(cx))
+            .gap(sp(1.))
+            .children(self.search_control(cx))
+            .child(self.filter_trigger(compact, window, cx))
             .child(menu)
-            .child(switch);
+            .children(self.header_more.clone())
+            .child(ToolbarSeparator::new("view-header-sep-switch"))
+            .child(switch)
+            .child(ToolbarSeparator::new("view-header-sep-new"))
+            .child(new);
+        let measure = width.clone();
+        let header = findable(div().id("view-header").aria_label("View header"))
+            .relative()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(sp(1.))
+            .gap_y(sp(1.5))
+            .child(title)
+            .child(controls)
+            .child(
+                canvas(
+                    move |bounds, window, cx| {
+                        let w = Some(bounds.size.width);
+                        if *measure.read(cx) != w {
+                            measure.update(cx, |m, _| *m = w);
+                            window.refresh();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            );
         let sorted = (shows_sorted_note(&self.place, d.order))
             .then(|| sorted_by_label(d.order))
             .flatten()
@@ -208,10 +335,12 @@ impl TaskList {
                         }),
                     )
             });
-        let _ = GroupBy::None;
         div()
             .flex()
+            .flex_none()
             .flex_col()
+            .gap(sp(1.5))
+            .mb(sp(3.))
             .child(header)
             .children(sorted)
             .into_any_element()

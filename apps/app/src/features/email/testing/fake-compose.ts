@@ -1,6 +1,7 @@
 // An in-memory compose port (MR-11) for stories and tests: drafts, the send
-// outbox with its undo window, offline hold and failure back to Drafts, the
-// same rules the Rust `mail::send` store follows.
+// outbox with its undo window, offline hold, failure back to Drafts and the
+// unconfirmed send that waits for Resend or Discard, the same rules the Rust
+// `mail::send` store follows.
 
 import type {
   MailComposeEngine,
@@ -23,9 +24,16 @@ export type FakeComposeEngine = MailComposeEngine & {
   uploadDrafts(): void;
 };
 
-/** Compose lab states: a failed send back in Drafts, a queued send, and files over the
- *  provider's limit waiting in the attach picker. */
-export const FAKE_COMPOSE_SCENARIOS = ["sendFailed", "outbox", "tooBig", "sendFailedSize"] as const;
+/** Compose lab states: a failed send back in Drafts, a queued send, a send the server may
+ *  already have taken (unconfirmed), and files over the provider's limit waiting in the
+ *  attach picker. */
+export const FAKE_COMPOSE_SCENARIOS = [
+  "sendFailed",
+  "outbox",
+  "tooBig",
+  "sendFailedSize",
+  "unconfirmed",
+] as const;
 export type FakeComposeScenario = (typeof FAKE_COMPOSE_SCENARIOS)[number];
 
 export function isFakeComposeScenario(v: string): v is FakeComposeScenario {
@@ -121,6 +129,19 @@ export function createFakeCompose(
     async listOutbox(accountId) {
       return [...outbox.values()].filter((o) => !accountId || o.accountId === accountId);
     },
+    async resendUnconfirmed(outboxId) {
+      const item = outbox.get(outboxId);
+      if (!item || item.state !== "unconfirmed") return false;
+      outbox.set(outboxId, { ...item, state: "pending", lastError: null, notBeforeMs: now() });
+      return true;
+    },
+    async discardUnconfirmed(outboxId) {
+      const item = outbox.get(outboxId);
+      if (!item || item.state !== "unconfirmed") return { draftId: null };
+      outbox.delete(outboxId);
+      if (item.draftId) drafts.delete(item.draftId);
+      return { draftId: item.draftId };
+    },
     async correspondents({ prefix, limit }) {
       const q = prefix.toLowerCase();
       return (opts.correspondents ?? [])
@@ -139,7 +160,8 @@ export function createFakeCompose(
     drain() {
       if (!engine.online) return;
       for (const item of [...outbox.values()]) {
-        if (now() < item.notBeforeMs) continue;
+        // Never resent on its own: Resend or Discard is the user's call.
+        if (item.state === "unconfirmed" || now() < item.notBeforeMs) continue;
         const d = item.draftId ? drafts.get(item.draftId) : null;
         outbox.delete(item.id);
         if (!d) continue;
@@ -228,6 +250,35 @@ function applyComposeScenario(
         ],
         lastError: "552 5.3.4 Message size exceeds fixed limit (attachment over 25 MB)",
       },
+    });
+  }
+  if (scenario.has("unconfirmed")) {
+    drafts.set("draft-unconfirmed", {
+      id: "draft-unconfirmed",
+      accountId: "acc-gmail",
+      threadId: null,
+      updatedAtMs: now() - 600_000,
+      serverUid: null,
+      queued: true,
+      doc: {
+        ...base,
+        messageId: "<draft-unconfirmed@moduo.local>",
+        to: ["dana@northzone.tst"],
+        subject: "Invoice 0142",
+        text: "Hi Dana, the invoice is attached.",
+        lastError: null,
+      },
+    });
+    outbox.set("out-unconfirmed", {
+      id: "out-unconfirmed",
+      accountId: "acc-gmail",
+      draftId: "draft-unconfirmed",
+      subject: "Invoice 0142",
+      to: ["dana@northzone.tst"],
+      state: "unconfirmed",
+      attempts: 0,
+      lastError: "connection reset after the message body",
+      notBeforeMs: now(),
     });
   }
   if (scenario.has("outbox")) {

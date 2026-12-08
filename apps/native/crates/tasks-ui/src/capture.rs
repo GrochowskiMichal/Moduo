@@ -41,6 +41,33 @@ pub fn capture_edit(text: &str, place: &str, queue: bool, now: &jiff::ZonedDateT
     }
 }
 
+/// Quick add's title words as its dates and repeat (NT-28): returns the title to create. A date
+/// or time set by hand on a pill wins, and the words then stay words (`$tokensToText`).
+pub fn words_into(
+    text: &str,
+    change: &mut moduo_tasks_core::change::TaskChange,
+    now: &jiff::ZonedDateTime,
+) -> String {
+    let parsed = parse_capture(text, now, &CaptureParseOptions::default());
+    let by_hand = change.due_on.is_some() || change.scheduled_at.is_some();
+    if !parsed.matched || parsed.title.trim().is_empty() || by_hand {
+        return text.trim().to_string();
+    }
+    let iso = |z: &jiff::ZonedDateTime| moduo_contracts::task_rows::iso_string(z.timestamp());
+    if let Some(day) = parsed.due_date.as_ref().map(|d| d.date().to_string()) {
+        change.due_date = Some(moduo_contracts::task_rows::due_on_to_local_instant(
+            Some(&day),
+            now.time_zone(),
+        ));
+        change.due_on = Some(Some(day));
+    }
+    change.scheduled_at = parsed.scheduled_at.as_ref().map(|z| Some(iso(z)));
+    if let Some(rule) = parsed.recurrence.as_ref() {
+        change.recurrence = serde_json::to_value(rule.to_rule()).ok().map(Some);
+    }
+    parsed.title
+}
+
 type OnClose = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// The capture Focus opens (C, `onRequestCapture`, call 90): one field filed into my queue by

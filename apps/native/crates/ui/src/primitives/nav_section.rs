@@ -90,7 +90,7 @@ impl RenderOnce for NavSectionHeader {
             Token::FontWeightMedium,
             cx,
         )
-        .child(div().min_w_0().truncate().child(self.label.clone()))
+        .child(text::line(self.label.clone()))
         .when(self.on_toggle.is_some(), |el| {
             el.child(
                 Icon::new(if self.collapsed {

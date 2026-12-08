@@ -252,14 +252,17 @@ pub fn mount_timeline(
 
 /// Keep the Timeline on the frame's place, data and edit rights; the Timeline when it shows.
 pub fn sync_timeline(frame: &Entity<TasksFrame>, cx: &mut App) -> Option<Entity<TimelineView>> {
-    let (view, place, layout, snap, can_edit) = {
+    let (view, place, layout, snap, can_edit, cursor, people) = {
         let f = frame.read(cx);
+        let list = f.list().read(cx);
         (
             f.timeline().clone(),
             f.place(),
-            f.list().read(cx).display().layout,
+            list.display().layout,
             f.snapshot(),
             f.can_edit(),
+            list.cursor().map(str::to_string),
+            list.people(),
         )
     };
     if layout != TaskLayout::Timeline || place == "today" {
@@ -270,6 +273,8 @@ pub fn sync_timeline(frame: &Entity<TasksFrame>, cx: &mut App) -> Option<Entity<
             v.set_place(&place, cx);
         }
         v.set_snapshot(snap, cx);
+        v.set_people(people, cx);
+        v.set_selected_task(cursor, cx);
         if v.can_edit() != can_edit {
             v.set_can_edit(can_edit, cx);
         }

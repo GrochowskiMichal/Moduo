@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@rstest/core";
 
 import { cancelledNotice } from "./book-cancel-page";
-import { confirmationNotice } from "./book-page";
+import { confirmationNotice, noTimesNotice } from "./book-page";
 
 describe("book page · confirmation copy", () => {
   it("promises Google's invite when Google created the event", () => {
@@ -14,6 +14,24 @@ describe("book page · confirmation copy", () => {
     expect(confirmationNotice(false, "tom@becker.studio")).toBe(
       "A short email with the details and a calendar file is on its way to tom@becker.studio.",
     );
+  });
+});
+
+describe("book page · no times to offer", () => {
+  const base = { paused: false, calendarUnavailable: false };
+
+  it("says the host's calendar is unavailable instead of offering times", () => {
+    expect(noTimesNotice({ ...base, calendarUnavailable: true }, "Ana")).toEqual({
+      title: "Ana's calendar is unavailable right now.",
+      body: "We can't confirm their open times at the moment. Try again later, or reach out to them directly.",
+    });
+  });
+
+  it("keeps the paused and fully booked wording", () => {
+    expect(noTimesNotice({ ...base, paused: true }, "Ana")?.title).toBe(
+      "Ana isn't taking bookings on this link right now.",
+    );
+    expect(noTimesNotice(base, "Ana")?.title).toBe("Ana has no open times in the next few weeks.");
   });
 });
 

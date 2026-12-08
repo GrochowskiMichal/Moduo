@@ -46,7 +46,6 @@ use moduo_contracts::model::ProjectStatus;
 use moduo_tasks_core::folds::FoldChoices;
 use moduo_tasks_core::grouping::TaskGroup;
 use moduo_tasks_core::GroupBy;
-use moduo_ui::primitives::GroupHeader;
 use moduo_ui::space::sp;
 
 #[path = "list_actions.rs"]
@@ -64,11 +63,15 @@ mod capture_impl;
 mod drag_impl;
 #[path = "list_drop.rs"]
 mod drop_impl;
+#[path = "list_move_all.rs"]
+mod move_all_impl;
 #[path = "list_types.rs"]
 mod types;
 
 pub use drop_impl::{OnDropMany, OnRailDrop};
 pub use types::*;
+#[path = "list_display.rs"]
+mod display_impl;
 #[path = "list_edits.rs"]
 mod edits;
 #[path = "list_filters.rs"]
@@ -78,10 +81,15 @@ mod groups;
 #[path = "list_header.rs"]
 mod header;
 pub use header::{view_switch, OnLayout};
+#[path = "list_lines.rs"]
+mod lines;
+#[path = "list_people.rs"]
+mod people;
 #[path = "list_rebuild.rs"]
 mod rebuild_impl;
 #[path = "list_select.rs"]
 mod select_impl;
+pub use people::{OnAddSection, INBOX_NOTE};
 
 pub use drag_impl::{Drag, OnDrop, Rects};
 
@@ -125,6 +133,14 @@ pub struct TaskList {
     /// ⏎ on the cursor's row: open its full page (NT-49).
     on_open: Option<OnCursor>,
     accessory: Option<AnyView>,
+    header_more: Option<AnyView>,
+    search_open: bool,
+    open_total: usize,
+    /// A group's quiet line after its name, by key (Upcoming's "· Fri, Oct 9 · 2"); a group with
+    /// one shows no count.
+    group_subs: HashMap<String, String>,
+    /// The open saved view's name: the header's title, and its count is what the view shows.
+    view_name: Option<String>,
     on_intent: Option<OnIntent>,
     on_edit: Option<crate::edit::OnEdit>,
     /// A picker opened by key on the cursor's row (⇧S status, b project) and its open request.
@@ -144,6 +160,7 @@ pub struct TaskList {
     query: String,
     search_field: Option<(Entity<TextField>, Subscription)>,
     filter_open: Rc<Cell<bool>>,
+    filter_panel: Option<Entity<moduo_ui::primitives::FilterMenu>>,
     hidden_by_filters: usize,
     on_server_search: Option<OnServerSearch>,
     server_matches: (String, HashSet<String>),
@@ -174,6 +191,16 @@ pub struct TaskList {
     menu_target: MenuTarget,
     /// ⇧F: "Focus on this" (NT-57).
     on_focus_on: Option<OnCursorId>,
+    /// The workspace's people by user id (NV-10), Display's completed tasks shown here, how many
+    /// it hides, the date column's widest label in characters, and "+ Add section"'s owner.
+    people: HashMap<String, String>,
+    done_shown: bool,
+    hidden_done: usize,
+    date_chars: usize,
+    on_add_section: Option<OnAddSection>,
+    /// The place ends with "+ Add section" (a project grouped by section, editable).
+    adds_section: bool,
+    hovered: Option<String>,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -212,6 +239,11 @@ impl TaskList {
             on_cursor: None,
             on_open: None,
             accessory: None,
+            header_more: None,
+            search_open: false,
+            open_total: 0,
+            group_subs: HashMap::new(),
+            view_name: None,
             on_intent: None,
             on_edit: None,
             picker: None,
@@ -225,6 +257,7 @@ impl TaskList {
             query: String::new(),
             search_field: None,
             filter_open: Rc::new(Cell::new(false)),
+            filter_panel: None,
             hidden_by_filters: 0,
             on_server_search: None,
             server_matches: (String::new(), HashSet::new()),
@@ -246,6 +279,13 @@ impl TaskList {
             on_toggle_queue: None,
             menu_target: Rc::default(),
             on_focus_on: None,
+            people: HashMap::new(),
+            done_shown: false,
+            hidden_done: 0,
+            date_chars: 0,
+            on_add_section: None,
+            adds_section: false,
+            hovered: None,
         };
         list.rebuild();
         list
@@ -268,12 +308,22 @@ impl TaskList {
             return;
         }
         self.place = place.into();
+        self.done_shown = false;
         self.rebuild();
         cx.notify();
     }
 
     pub fn place(&self) -> &str {
         &self.place
+    }
+
+    /// A saved view's name while it is open (`scopeTitle`), None on a plain place.
+    pub fn set_view_name(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+        if name != self.view_name {
+            self.view_name = name;
+            self.rebuild();
+            cx.notify();
+        }
     }
 
     /// The clock the view reads dates on.
@@ -321,6 +371,7 @@ impl TaskList {
         if !can_edit {
             self.editing = None;
         }
+        self.rebuild();
         cx.notify();
     }
 
@@ -378,8 +429,17 @@ impl TaskList {
         }
         self.cursor = id;
         self.scroll_seq += 1;
-        // A folded group, a Backlog line or a parent holding the cursor opens for it.
-        self.relayout();
+        // A Won't do or completed task the cursor lands on stays in view (rows are rebuilt for it);
+        // a folded group, a Backlog line or a parent holding the cursor opens for it.
+        if self
+            .cursor
+            .as_ref()
+            .is_some_and(|c| !self.kept.contains_key(c))
+        {
+            self.rebuild();
+        } else {
+            self.relayout();
+        }
         cx.notify();
     }
 
@@ -398,6 +458,15 @@ impl TaskList {
         self.items
             .iter()
             .filter_map(|i| i.task_id().map(str::to_string))
+            .collect()
+    }
+
+    /// The full page's walk (`pageOrder`, `use-plan-panel-state.tsx`): every top-level task the
+    /// place lists, in group order, a folded group's too.
+    pub fn page_order(&self) -> Vec<String> {
+        self.groups
+            .iter()
+            .flat_map(|g| g.tasks.iter().map(|t| t.id.clone()))
             .collect()
     }
 
@@ -491,7 +560,10 @@ fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<Task> {
     let top = |t: &&Task| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
     let inbox = data.inbox.as_ref().as_ref().map(|b| b.id.as_str());
     match place {
-        "all" => data.live_tasks.iter().filter(top).cloned().collect(),
+        "all" => {
+            let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
+            moduo_tasks_core::place::all_scope(&top, inbox)
+        }
         "mine" => {
             let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
             my_tasks_scope(&top, user)
@@ -532,7 +604,7 @@ fn user_of(s: &Snapshot) -> Option<&str> {
     Some(s.user_id.as_str()).filter(|u| !u.is_empty())
 }
 
-fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
+pub(crate) fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
     let tables = Arc::new(TasksTables {
         tasks: s.tasks.clone(),
         buckets: s.buckets.clone(),
@@ -581,7 +653,7 @@ impl Render for TaskList {
             Rc::new(self.selected().into_iter().map(Into::into).collect());
         let picker = self.picker.clone();
         let clock = self.clock.clone();
-        // Late or drifted rows (their Move shows while selected).
+        // Late rows (their Move shows while selected).
         let late: Rc<HashMap<String, Task>> = Rc::new(
             self.cursor
                 .as_ref()
@@ -611,7 +683,21 @@ impl Render for TaskList {
                 },
             )
         } else if items.is_empty() {
-            states::empty_place(&self.title)
+            let (me, me2) = (cx.entity().downgrade(), cx.entity().downgrade());
+            states::empty_scope(
+                &self.title,
+                self.can_edit.then(|| {
+                    Box::new(move |w: &mut Window, cx: &mut App| {
+                        me.update(cx, |l, cx| l.open_capture(w, cx)).ok();
+                    }) as states::OnEmptyPress
+                }),
+                (self.adds_section && self.on_add_section.is_some()).then(|| {
+                    Box::new(move |w: &mut Window, cx: &mut App| {
+                        me2.update(cx, |l, cx| l.add_section(w, cx)).ok();
+                    }) as states::OnEmptyPress
+                }),
+                cx,
+            )
         } else {
             let rects = self.rects.clone();
             let menu_target = self.menu_target.clone();
@@ -619,39 +705,19 @@ impl Render for TaskList {
             let decor = Rc::new(std::cell::RefCell::new(self.drag_decor()));
             let pinned = self.drag_pinned();
             let scroll_by = self.drag.as_ref().map(|d| d.scroll);
+            let lines_ctx = self.lines_ctx(cx);
+            let row_ctx = self.row_ctx(window, cx);
             VirtualStack::new("task-list", items.len(), move |i, _, _, cx| {
-                let (f, depth) = match &items[i] {
-                    Item::Header {
-                        key,
-                        label,
-                        count,
-                        folded,
-                    } => {
-                        let (key, this) = (key.to_string(), this.clone());
-                        let measured = TaskList::measure(&rects, format!("h:{key}").into());
-                        return div()
-                            .relative()
-                            .child(
-                                GroupHeader::new(format!("group-{key}"), label.clone())
-                                    .count(count.to_string())
-                                    .collapsed(*folded)
-                                    .on_toggle(move |w, cx| {
-                                        let key = key.clone();
-                                        this.update(cx, |l, cx| l.toggle_fold(key, w, cx)).ok();
-                                    }),
-                            )
-                            .child(measured)
-                            .into_any_element();
-                    }
-                    Item::Backlog { key, count, shown } => {
-                        let (key, this) = (key.to_string(), this.clone());
-                        let id = key.clone();
-                        return states::backlog_line(&id, *count, *shown, cx, move |_, cx| {
-                            let key = key.clone();
-                            this.update(cx, |l, cx| l.toggle_backlog(key, cx)).ok();
-                        });
-                    }
-                    Item::Task { facts, depth, .. } => (facts, *depth),
+                if let Some(line) = lines::line(&items[i], &lines_ctx, cx) {
+                    return line;
+                }
+                let (f, depth, parent) = match &items[i] {
+                    Item::Task {
+                        facts,
+                        depth,
+                        parent,
+                    } => (facts, *depth, *parent),
+                    _ => return div().into_any_element(),
                 };
                 built.set(built.get() + 1);
                 let id_key = f.id.clone();
@@ -660,7 +726,17 @@ impl Render for TaskList {
                     return task_row_editing(f, field.clone(), selected, cx);
                 }
                 let (id, this) = (f.id.to_string(), this.clone());
-                let row = task_row(f, &columns, cx)
+                // A late row's fixes (`LateFixes`): Move · Won't do · Break down, while selected.
+                let fixes = late.get(f.id.as_ref()).filter(|_| selected).map(|task| {
+                    crate::row_extras::late_fixes(
+                        &f.id,
+                        task.clone(),
+                        clock.clone(),
+                        on_edit.clone(),
+                        cx,
+                    )
+                });
+                let row = task_row(f, &columns, &row_ctx, parent, fixes, cx)
                     .selected(selected)
                     .on_click({
                         let (id, this) = (id.clone(), this.clone());
@@ -676,7 +752,10 @@ impl Render for TaskList {
                             this.update(cx, |l, cx| l.start_edit(id, w, cx)).ok();
                         }
                     });
-                let row = match picker.as_ref().filter(|(_, pid, _)| *pid == id) {
+                let row = match picker
+                    .as_ref()
+                    .filter(|(k, pid, _)| *pid == id && !matches!(k, Picker::Status | Picker::Due))
+                {
                     Some((kind, _, request)) => crate::row_extras::with_picker(
                         row,
                         &id,
@@ -689,25 +768,21 @@ impl Render for TaskList {
                     ),
                     None => row,
                 };
-                // A late row's Move (`LateFixes`): Today or Tomorrow, while selected.
-                let row = match late.get(&id).filter(|_| selected) {
-                    Some(task) => crate::row_extras::with_move(
-                        row,
-                        &id,
-                        task.clone(),
-                        clock.clone(),
-                        on_edit.clone(),
-                    ),
-                    None => row,
-                };
                 let measured = TaskList::measure(&rects, id_key.clone());
                 let mark = decor.borrow_mut().remove(id_key.as_ref());
                 // A subtask sits one step in, under its parent.
                 let presser = this_press.clone();
                 let pressed = id_key.to_string();
                 let target = menu_target.clone();
+                let hoverer = this_press.clone();
+                let hover_id = id_key.to_string();
                 div()
+                    .id(SharedString::from(format!("row-hover-{id_key}")))
                     .relative()
+                    .on_hover(move |over, _, cx| {
+                        let id = hover_id.clone();
+                        hoverer.update(cx, |l, cx| l.hover_row(id, *over, cx)).ok();
+                    })
                     .on_mouse_down(moduo_ui::gpui::MouseButton::Left, move |e, w, cx| {
                         let id = pressed.clone();
                         presser.update(cx, |l, cx| l.press_row(id, e, w, cx)).ok();
@@ -724,6 +799,7 @@ impl Render for TaskList {
             .key(move |i| keys[i].key())
             .estimate(move |i| match heights[i] {
                 Item::Task { .. } => row_h,
+                Item::End { .. } => sp(1.),
                 _ => row_h_sm,
             })
             .sticky(sticky)
@@ -750,7 +826,8 @@ impl Render for TaskList {
             .children(self.drag_overlay())
             .children(self.drag_capture(window, cx))
             .children(self.inbox_triage(cx))
-            .child(self.view_header(cx))
+            .child(self.view_header(window, cx))
+            .children(self.note(cx))
             .children(self.bulk_menu(cx))
             .children(self.capture.as_ref().map(|(field, _, _)| {
                 let me = cx.entity().downgrade();
@@ -770,7 +847,7 @@ impl Render for TaskList {
                 )
             }))
             .children(states::truncation_strip(&self.snapshot.truncated, cx))
-            .child(div().flex_1().min_h_0().child(list_menu(
+            .child(div().flex_1().min_h_0().pt(sp(1.)).child(list_menu(
                 body,
                 &self.menu_target,
                 cx.entity().downgrade(),

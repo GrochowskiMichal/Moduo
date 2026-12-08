@@ -70,7 +70,7 @@ import {
   useRef,
 } from "react";
 
-import type { EntityRef } from "@/lib/entity-links";
+import { type EntityRef, textOwnsMentions } from "@/lib/entity-links";
 import { isTauriRuntime } from "@/lib/runtime";
 import type { ModuoRuntime } from "@/lib/runtime.types";
 import { cn } from "@/lib/utils";
@@ -586,6 +586,8 @@ export function EntityTextEditor({
   const linkTypedHandle = (taskId: string) => {
     if (!runtime || !workspaceId || !source) return;
     if (source.type === "task" && source.id === taskId) return;
+    // A description or a note links its references when it is saved.
+    if (textOwnsMentions(source.type)) return;
     void runtime.spine
       .createLink({
         workspaceId,

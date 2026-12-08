@@ -17,7 +17,7 @@ import { useTimeRegion } from "../../../lib/time-region";
 import { useAuth } from "../../../providers/auth-provider";
 import { clientRollup } from "../project-overview";
 import { bucketDotColor } from "../sidebar";
-import { TimeReportSheet } from "./time-report-sheet";
+import { LazyTimeReportSheet } from "./time-report-sheet-lazy";
 
 const ROW =
   "flex min-h-(--ctrl-h-sm) w-full items-center gap-2 rounded-md px-2 text-left font-sans text-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent";
@@ -134,7 +134,7 @@ export function ClientTimeReport({
           </Button>
         </div>
       </div>
-      <TimeReportSheet
+      <LazyTimeReportSheet
         open={open}
         onOpenChange={setOpen}
         workspaceId={workspaceId}

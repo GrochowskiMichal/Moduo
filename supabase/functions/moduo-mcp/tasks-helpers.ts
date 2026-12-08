@@ -10,7 +10,7 @@
  * see reads exactly like something that isn't there.
  */
 
-import { isClosedTask, isOpenTask, pickTagColor } from "../_shared/contracts/vocabularies.ts";
+import { isAnwProposableOp, isClosedTask, isOpenTask, pickTagColor } from "../_shared/contracts/vocabularies.ts";
 import {
   queueTaskIds,
   readAllPages,
@@ -444,12 +444,49 @@ export async function fetchProject(ctx: ToolContext, id: string): Promise<Row> {
 }
 
 /**
+ * ANW-8 (decision 11): a key bound to an active D.I. with Pencil for the op's
+ * module (Tasks; ANW-10: Calendar for a calendar_op_*) proposes a proposable
+ * op instead of calling it (ANW is on: `di` is loaded only then).
+ */
+export function proposesInstead(ctx: ToolContext, fn: string): boolean {
+  const di = ctx.key.di;
+  const module = fn.startsWith("calendar_op_") ? "calendar" : "tasks";
+  return di?.state === "active" && di.mandate?.[module] === "pencil" && isAnwProposableOp(fn);
+}
+
+/**
+ * Propose `fn` with its resolved arguments (anw_op_propose posts the message
+ * in the D.I. channel); answers with the proposal, not a task.
+ */
+export async function proposeOp(ctx: ToolContext, fn: string, args: Row, reason?: string | null): Promise<Row> {
+  const { data, error } = await ctx.db.rpc("anw_op_propose", {
+    p_workspace_id: ctx.key.workspaceId,
+    p_op_name: fn,
+    p_args: args,
+    p_reason: typeof reason === "string" && reason.trim() !== "" ? reason.trim() : null,
+  });
+  if (error) throw new Error(error.message);
+  const p = (data ?? {}) as Row;
+  const person = ctx.key.di?.person ?? "your person";
+  return {
+    proposed: true,
+    proposal_id: p.id ?? null,
+    state: p.state ?? "pending",
+    message_id: p.message_id ?? null,
+    note: fn.startsWith("calendar_op_")
+      ? `Proposed, not applied: ${person}, whose calendar it is, decides by replying in the D.I. channel; a new or moved event shows on their calendar as a dashed block until then. Check it with anw_proposal_status.`
+      : `Proposed, not applied: ${person} or someone who can edit it decides by replying in the D.I. channel. Check it with anw_proposal_status.`,
+  };
+}
+
+/**
  * Call a tasks_op_* RPC that answers with a task (or tasks), and shape it (the
  * first row only). Write the RPC name literally at each call (`callOp(ctx, "…"`):
  * api-keys.test.ts finds a tool's key lanes by that text, so a helper that takes
  * the name as an argument hides the call from it.
  */
 export async function callOp(ctx: ToolContext, fn: string, args: Row): Promise<Row> {
+  if (proposesInstead(ctx, fn)) return proposeOp(ctx, fn, args);
   const { data, error } = await ctx.db.rpc(fn, {
     p_workspace_id: ctx.key.workspaceId,
     ...args,

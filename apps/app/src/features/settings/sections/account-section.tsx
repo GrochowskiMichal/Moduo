@@ -566,7 +566,7 @@ export function AccountSection() {
                     />
                   </div>
                   {deleteError ? (
-                    <p className="text-xs text-destructive" role="alert">
+                    <p className="text-xs text-danger-text" role="alert">
                       {deleteError}
                     </p>
                   ) : null}

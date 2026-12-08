@@ -700,6 +700,8 @@ export const calendarAccountRowSchema = z.object({
   last_sync_at: optStr,
   status: calendarAccountStatusSchema.optional(),
   sync_token: optStr,
+  // The sync's change-feed cursor (macro-calendar-change-feed); absent before its migration.
+  provider_cursor: optStr,
   read_only: z.boolean().optional(),
   busy_default: z.boolean().optional(),
   last_error: optStr,

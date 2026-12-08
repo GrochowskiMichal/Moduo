@@ -42,6 +42,7 @@ import { FLOATING_SURFACE } from "@/components/ui/surface";
 import { formatPastDay } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
+import { useDiNames } from "../../anw/di-names";
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import { useQuickReactions } from "../../spine/hooks/use-quick-reactions";
 import { useCustomEmoji } from "../emoji/context";
@@ -214,6 +215,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // Handlers change identity every render; the effects read the latest.
     const live = useRef(props);
     live.current = props;
+    // ANW-15: a D.I. mention is drawn by its name.
+    const diName = useDiNames();
 
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const [density] = useState(currentDensity);
@@ -694,8 +697,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         id: `chat-select-${conversationId}`,
         label: "Selected messages",
         actions,
-        note: `${picked.size} selected`,
-        noteKey: "Esc",
+        note: `${picked.size} selected, Esc clears`,
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection (by its ids) and the rights are the triggers
     }, [
@@ -904,7 +906,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     };
 
     // ── drawing ─────────────────────────────────────────────────────────────
-    const ctx: BodyContext = { selfId, personOf, onPersonClick: props.onPersonClick };
+    const ctx: BodyContext = { selfId, personOf, onPersonClick: props.onPersonClick, diName };
     const handlers = {
       // Reacting is a message tool: none in an archived conversation (the
       // chips then only say who reacted, with no "Add reaction").

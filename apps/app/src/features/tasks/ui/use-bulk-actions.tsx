@@ -1,7 +1,7 @@
 // A selection's actions (tasks-v3 §4, calls 82b and e; TV-U12): the bottom
 // bar's multi-select row — Complete Space · Focus Q · Assign @ · Tag # ·
 // Date D · Delete ⌫ · More ▾ (Move · Status · Section · Priority · Waiting ·
-// Team) · "4 selected · Esc" — the same keys on the List and the Board, and
+// Team) · "4 selected, Esc clears" — the same keys on the List and the Board, and
 // the pickers they open. The bar is the shell's one mode mechanism
 // (`bottom-bar-mode.ts`, the Inbox's triage row is the other). Every change
 // goes through `planBulk` and the module's one-write bulk ops.
@@ -277,9 +277,8 @@ export function useBulkActions({
   const hasTeams = teams.length > 0;
   const mode = useMemo<BottomBarMode | null>(() => {
     if (!multi) return null;
-    const note = `${count} selected`;
-    const noteKey = "Esc";
-    if (!canEdit) return { id: "tasks:selection", label: "Selection", actions: [], note, noteKey };
+    const note = `${count} selected, Esc clears`;
+    if (!canEdit) return { id: "tasks:selection", label: "Selection", actions: [], note };
     return {
       id: "tasks:selection",
       label: `${count} tasks selected`,
@@ -308,7 +307,6 @@ export function useBulkActions({
         { id: "team", label: "Team", run: () => setPicker("team"), disabled: !hasTeams },
       ],
       note,
-      noteKey,
     };
   }, [multi, canEdit, count, allClosed, hasSections, hasTeams, complete, focus, remove, setPicker]);
   useBottomBarModeOwner(mode);

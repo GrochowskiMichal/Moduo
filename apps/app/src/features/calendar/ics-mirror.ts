@@ -11,8 +11,8 @@
 //    correctly, so a moved occurrence renders once at its moved time (better than
 //    the Graph best-effort), and the mirror needs no exception storage. This
 //    matches what Google already mirrors (its fetch uses `singleEvents=true`).
-//    The account-wide deletion diff tombstones rows that leave the window —
-//    identical to the Google path.
+//    The deletion diff infers a deletion only inside the window, and never for
+//    a one-off event still in the feed (mapIcsSnapshot's `keep`).
 //
 // 2. **Timezones never guess** (the Graph posture, extended): a TZID resolves
 //    from the resource's own VTIMEZONE; a bare TZID that is a valid IANA name
@@ -24,8 +24,9 @@
 
 import ICAL from "ical.js";
 
-import type { CalendarMirrorEventInput } from "./events";
-import type { RawProviderEvent } from "./mirror";
+import type { CalendarMirrorEventInput } from "./mirror-input.ts";
+// Extensions: the server-side sync loads this file under Deno.
+import type { RawProviderEvent } from "./mirror.ts";
 
 /** Hard caps so a pathological rule can't wedge a sync. */
 const MAX_ITERATIONS_PER_EVENT = 10_000;
@@ -116,6 +117,7 @@ export function wallTimeToInstant(
  */
 function zoneFallbackFor(
   vevent: ICAL.Component,
+  floatingZone: string | null = null,
 ): { ok: true; iana: string | null } | { ok: false } {
   for (const propName of ["dtstart", "dtend"] as const) {
     const prop = vevent.getFirstProperty(propName);
@@ -125,7 +127,8 @@ function zoneFallbackFor(
     if (isValidIanaZone(tzid)) return { ok: true, iana: tzid };
     return { ok: false };
   }
-  return { ok: true, iana: null };
+  // No TZID: a floating time, read in the given zone (else this runtime's).
+  return { ok: true, iana: floatingZone && isValidIanaZone(floatingZone) ? floatingZone : null };
 }
 
 /** ICAL.Time → ISO instant (or local-midnight ISO for date-only values). */
@@ -181,7 +184,12 @@ function isCancelled(comp: ICAL.Component): boolean {
   return typeof status === "string" && status.toUpperCase() === "CANCELLED";
 }
 
-type MapWindow = { timeMin: string; timeMax: string };
+/**
+ * The sync window, and the zone a floating time (no TZID, no Z) is read in.
+ * The app leaves it unset (the viewer's local wall time); the server sync and
+ * booking's live read pass the host's zone, since the server's runtime is UTC.
+ */
+type MapWindow = { timeMin: string; timeMax: string; floatingZone?: string | null };
 
 function overlapsWindow(startIso: string, endIso: string, win: MapWindow): boolean {
   return endIso >= win.timeMin && startIso <= win.timeMax;
@@ -226,8 +234,9 @@ function resolveTimes(
   comp: ICAL.Component,
   startDate: ICAL.Time | null,
   endDate: ICAL.Time | null,
+  floatingZone: string | null | undefined,
 ): { startIso: string; endIso: string; allDay: boolean; iana: string | null } | null {
-  const fallback = zoneFallbackFor(comp);
+  const fallback = zoneFallbackFor(comp, floatingZone ?? null);
   if (!fallback.ok) return null; // unresolvable TZID — drop, never shift
   const allDay = Boolean(startDate?.isDate);
   const startIso = startDate ? timeToIso(startDate, fallback.iana) : null;
@@ -246,6 +255,7 @@ function mapCalendarText(
   ics: string,
   win: MapWindow,
   calendarId: string | undefined,
+  keep: IcsKeep = { ids: new Set(), series: new Set() },
 ): CalendarMirrorEventInput[] {
   const vcal = new ICAL.Component(ICAL.parse(ics));
   if (vcal.name !== "vcalendar") {
@@ -263,7 +273,12 @@ function mapCalendarText(
       if (ev.recurrenceId) exceptions.push(ev);
       else masters.set(ev.uid, ev);
     } catch {
-      // one malformed VEVENT never wedges the resource
+      // one malformed VEVENT never wedges the resource, and is never read as deleted
+      const uid = str(comp.getFirstPropertyValue("uid"));
+      if (uid) {
+        keep.ids.add(uid);
+        keep.series.add(uid);
+      }
     }
   }
   for (const ex of exceptions) {
@@ -311,7 +326,15 @@ function mapCalendarText(
     if (isCancelled(master.component)) continue;
     try {
       if (!master.isRecurring()) {
-        const times = resolveTimes(master.component, master.startDate, master.endDate);
+        // Still in the feed: never inferred deleted, whether it left the window
+        // or its times can't be read.
+        keep.ids.add(master.uid);
+        const times = resolveTimes(
+          master.component,
+          master.startDate,
+          master.endDate,
+          win.floatingZone,
+        );
         if (times) emit(master.uid, master.component, times);
         continue;
       }
@@ -322,8 +345,10 @@ function mapCalendarText(
       let next: ICAL.Time | null;
       // Iterator-drain idiom (body uses continue/break)
       while ((next = iterator.next() ?? null)) {
-        if (++iterations > MAX_ITERATIONS_PER_EVENT) break;
-        if (emitted >= MAX_OCCURRENCES_PER_EVENT) break;
+        if (++iterations > MAX_ITERATIONS_PER_EVENT || emitted >= MAX_OCCURRENCES_PER_EVENT) {
+          keep.series.add(master.uid); // cut short: what's past the cap isn't gone
+          break;
+        }
         // Occurrence STARTS are monotonic, so once the original slot passes the
         // window the regular series is done. Backward-MOVED overrides (original
         // beyond the window, moved back into it) are caught by the pass below.
@@ -332,17 +357,27 @@ function mapCalendarText(
         try {
           occ = master.getOccurrenceDetails(next);
         } catch {
+          keep.series.add(master.uid);
           continue; // one bad occurrence never wedges the series
         }
         const item = occ.item?.component ?? master.component;
         if (isCancelled(item)) continue;
-        const times = resolveTimes(item, occ.startDate ?? null, occ.endDate ?? null);
-        if (!times) continue;
+        const times = resolveTimes(
+          item,
+          occ.startDate ?? null,
+          occ.endDate ?? null,
+          win.floatingZone,
+        );
+        if (!times) {
+          keep.series.add(master.uid);
+          continue;
+        }
         emit(`${master.uid}::${occurrenceKey(next)}`, item, times);
         emitted += 1;
       }
     } catch {
-      // one malformed series never wedges the resource
+      // one malformed series never wedges the resource, and is never read as deleted
+      keep.series.add(master.uid);
     }
   }
 
@@ -352,7 +387,7 @@ function mapCalendarText(
   // break, and for orphan overrides whose master isn't in the fetched set.
   for (const ex of exceptions) {
     if (isCancelled(ex.component) || !ex.recurrenceId) continue;
-    const times = resolveTimes(ex.component, ex.startDate, ex.endDate);
+    const times = resolveTimes(ex.component, ex.startDate, ex.endDate, win.floatingZone);
     if (times) emit(`${ex.uid}::${occurrenceKey(ex.recurrenceId)}`, ex.component, times);
   }
 
@@ -384,6 +419,25 @@ function isoToKey(iso: string): string {
  * last mirror, instead of diffing against `[]` and tombstoning every event.
  */
 export function mapIcsEvents(raws: RawProviderEvent[], win: MapWindow): CalendarMirrorEventInput[] {
+  return mapIcsSnapshot(raws, win).events;
+}
+
+/**
+ * What a sync must never infer deleted from an ICS snapshot (macro-calendar-change-feed):
+ * `ids` are one-off events still in the feed (outside the window, or unreadable),
+ * `series` are uids whose occurrences (`uid::…`) weren't all read.
+ */
+export type IcsKeep = { ids: Set<string>; series: Set<string> };
+
+/**
+ * {@link mapIcsEvents} plus what the deletion diff must keep. `complete` is false
+ * when a resource didn't parse: its events are unknown, so nothing is inferred deleted.
+ */
+export function mapIcsSnapshot(
+  raws: RawProviderEvent[],
+  win: MapWindow,
+): { events: CalendarMirrorEventInput[]; keep: IcsKeep; complete: boolean } {
+  const keep: IcsKeep = { ids: new Set(), series: new Set() };
   const out: CalendarMirrorEventInput[] = [];
   let nonEmptyResources = 0;
   let parsedResources = 0;
@@ -394,7 +448,7 @@ export function mapIcsEvents(raws: RawProviderEvent[], win: MapWindow): Calendar
       nonEmptyResources += 1;
       const calendarId = str(raw.calendarId) ?? undefined;
       try {
-        out.push(...mapCalendarText(ics, win, calendarId));
+        out.push(...mapCalendarText(ics, win, calendarId, keep));
         parsedResources += 1;
       } catch {
         // per-resource isolation
@@ -410,7 +464,7 @@ export function mapIcsEvents(raws: RawProviderEvent[], win: MapWindow): Calendar
     // worthy (bad body / captive portal). Don't let it read as "0 events".
     throw new Error("ics_fetch_unparseable");
   }
-  return out;
+  return { events: out, keep, complete: parsedResources === nonEmptyResources };
 }
 
 /** The feed's display name (X-WR-CALNAME), for the Add-ICS-feed default label. */

@@ -14,7 +14,7 @@ import {
 /**
  * Tasks v3 TV-U12 — "bottom-bar row and Mixed panel" (AC11.9, AC4.6): four
  * selected tasks turn the bottom bar into Complete · Focus · Assign · Tag ·
- * Date · Delete · More with "4 selected · Esc", the panel reads "4 tasks"
+ * Date · Delete · More with "4 selected, Esc clears", the panel reads "4 tasks"
  * with Mixed where they differ, and one change there is one Undo for all
  * four. (A read-only task named in "3 of 4 changed" is the module test's,
  * `use-tasks-module.bulk.test.tsx`.) Run it like the other Tasks specs:
@@ -98,8 +98,7 @@ test("bottom-bar row and Mixed panel: one Undo for the whole change", async ({ p
   for (const label of ["Complete", "Focus", "Assign", "Tag", "Date", "Delete", "More"]) {
     await expect(bar.getByRole("button", { name: new RegExp(`^${label}`) })).toBeVisible();
   }
-  await expect(bar.getByText("4 selected")).toBeVisible();
-  await expect(bar.locator("kbd", { hasText: "Esc" })).toBeVisible();
+  await expect(bar.getByText("4 selected, Esc clears")).toBeVisible();
 
   // The panel: "4 tasks", with Mixed where they differ.
   const expand = page.getByRole("button", { name: "Expand right panel" });

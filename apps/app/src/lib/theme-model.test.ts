@@ -192,6 +192,9 @@ describe("theme model (TH-1)", () => {
     expect(result.worst.button).toBeGreaterThanOrEqual(AC6.button);
     expect(result.worst.ring).toBeGreaterThanOrEqual(AC6.ring);
     expect(result.worst.selectedApart).toBeGreaterThanOrEqual(AC6.selectedDeltaE);
+    // Themes call 16: an off Switch's track and its thumb (WCAG 1.4.11).
+    expect(result.worst.track).toBeGreaterThanOrEqual(AC6.track);
+    expect(result.worst.thumb).toBeGreaterThanOrEqual(AC6.track);
   });
 
   it("every combination passes the readability rules (AC6, Light)", () => {
@@ -211,6 +214,9 @@ describe("theme model (TH-1)", () => {
     expect(result.worst.button).toBeGreaterThanOrEqual(AC6.button);
     expect(result.worst.ring).toBeGreaterThanOrEqual(AC6.ring);
     expect(result.worst.selectedApart).toBeGreaterThanOrEqual(AC6.selectedDeltaE);
+    // Themes call 16: an off Switch's track and its thumb (WCAG 1.4.11).
+    expect(result.worst.track).toBeGreaterThanOrEqual(AC6.track);
+    expect(result.worst.thumb).toBeGreaterThanOrEqual(AC6.track);
   });
 
   it("every tint preset passes with every accent the model makes", () => {

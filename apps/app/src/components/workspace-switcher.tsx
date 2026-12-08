@@ -466,7 +466,7 @@ export function WorkspaceSwitcher({ onOpenSettings }: Props) {
                           cancelDeleteIntent();
                         }}
                         disabled={!deleteMatches || deleteSubmittingWorkspaceId === workspace.id}
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                       >
                         Del
                       </Button>
