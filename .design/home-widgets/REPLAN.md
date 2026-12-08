@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). On 2026-12-01 he also answered H26 (a) and round 2 (H4 b, H7 b, H16 as proposed, H17 b, H18 by module, H19 ok). New calls H27–H29 and a proposed research pass are in §7. Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
+- **Now (2026-12-08):** the research-pass calls are answered except H34 (§6): Paper base, Instrument rows for dense lists, Glance numbers for faces; widget fonts; sweeping hand; sky hues; display numbers. §9 is the command-centre pass: what Home still lacks, what "every configuration" means, the designs owed, the analyses still possible (A1–A6), and calls H34 and H36–H43. They await Maciej.
+- **History:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). On 2026-12-01 he also answered H26 (a) and round 2 (H4 b, H7 b, H16 as proposed, H17 b, H18 by module, H19 ok). New calls H27–H29 and a proposed research pass are in §7. Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4, H7 and H16–H19 (§7), answered 2026-12-01.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
   - `research/code-inventory.md`: Home today.
@@ -23,9 +24,10 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers H30–H35 from the directions prototype (§7, "Research pass: calls"). Then step 3: the widget kit rules as calls.
-  2. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
-  3. The spec.
+  1. Maciej answers H34 and H36–H43 (§9). The analyses A1–A3 can start before that.
+  2. Step 3: the widget kit prototype and its rules as calls, run through the pairwise contact sheet (§9.2).
+  3. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
+  4. The spec.
 - **The history this builds on:**
   - `.design/dashboard/BRIEF.md` (June 2026) is the pre-rebuild brief. The 8×4 rebuild superseded it (masonry, fluid columns, finance tile), so it's history only.
   - The ratified rebuild spec (19 decisions, DB-1…DB-8) was deleted from `specs/` on 2026-11-26. Read it with `git show 2b6eeef9c^:specs/dashboard-rebuild.md`.
@@ -477,6 +479,15 @@ Answered 2026-12-01, later:
 - H29: "not sure about desk, extras or other works better for me." → the second category is "Extras" (agent's pick between his two, revisitable; rejected "Other" because it reads as leftovers). The multi-module category is "Across modules" (he didn't object to the recommendation).
 - He said "start the research pass." → started 2026-12-01.
 
+Research-pass calls answered 2026-12-08:
+
+- H33: "rec ok" → Paper is the base direction, with Instrument's ledger rows for dense lists (Focus at 4×2, Inbox, Team) and Glance's numbers for the ambient faces.
+- H30: "ok, we can have a selection of widget fonts that are not meant to be used across the app" → (b), widened: faces get their own small set of widget fonts, chosen per face and never used for content or anywhere else in the app. Fraunces and Geist Mono are the start; which others join is a kit call (H38).
+- H31: "ok" → (b): a sweeping second hand is a face setting, off by default, never under reduced motion.
+- H32: "ok" → (b): sky faces carry a quiet day, dusk and night hue, dropped in monochrome.
+- H35: "ok" → (a): a display step in the type tokens (64, 88, 120) and Geist 200 and 300, for widget numbers only.
+- H34: not answered → still open (Clock gains 2×2).
+
 ## 7. Round 2: open calls
 
 Answer by number. ★ = load-bearing.
@@ -765,3 +776,146 @@ A widget can grow, with an animation, into a larger view over Home. That view sc
 **Recommendation: (a).** It keeps H21 (b)'s point: you decide in the expanded view whether to visit the module. (b) is one click faster to the module, but makes a row and the tile around it do different things.
 
 **Next:** H20 (a) was chosen, so the prototype is built: `prototypes/expanded-widgets.html` (2026-11-30). It also draws Clock, so H22 shows a small widget next to a big one. Every widget's expanded view joins round 3's frames.
+
+## 9. Command centre: what makes Home the place you run your day from (2026-12-08)
+
+Maciej asked how to make Home "the center of the users' operations", "absolutely beautiful in every configuration", what's missing, and what can still be analysed. This section is the agent's answer. Each idea says whose it is; the calls are H36–H43, and H34 is asked again.
+
+### 9.1 What a command centre needs that Home doesn't have yet
+
+What's already decided covers *seeing* (widgets, faces, scoped pages) and *light acting* (one-step controls, the expanded view). A place you run your day from also needs these four:
+
+1. **It follows the day** (agent's idea). The work of a morning (plan), the middle of the day (do, join, reply) and the evening (close, review) are different. Today a page is the same at 9:00 and 18:00. Inside widgets, time already matters (W17 Meeting changes before, during and after; Today's line moves). Pages don't. Call H36.
+2. **It's quicker than the modules for the common moves** (agent's idea). A command centre is where hands rest. Today Home needs the mouse for everything except turning pages. Call H37.
+3. **It shows the whole team, people and agents** (agent's reading of what landed). Mike's Board widget (ANW-12, 1 Dec) lists the D.I.s at work, their leases, and the approvals and questions waiting for you, in ANW workspaces only. It's the 21st shipped widget and the first one about agents. It isn't in the round-2 audit yet. Call H41.
+4. **It looks like *your* place** (agent's idea; seam #6). Phone and Mac home screens feel like a place mostly because of the wallpaper and the faces on them. Home has faces now (H28), but no backdrop. Call H39.
+
+Already decided and still the core of the answer: scoped pages (H6 b, a page per client or project), role starter pages (H8 b), the expanded view (H20–H26), and the cross-module widgets in wave 1 (H16). These are what no other product can show.
+
+Ideas checked against standing rules and left out:
+- a digest or summary line on Home ("You have 3 meetings and 5 tasks"): no unrequested digest lines;
+- widgets that reorder themselves by relevance (the iOS Smart Stack): things moving on their own breaks spatial memory and the quiet rule;
+- a side rail or panel: no Home panels, 3×3;
+- stacks (H9) and shared team pages (H6 c): already "later", not asked again.
+
+### 9.2 "Beautiful in every configuration": what that actually means
+
+The directions prototype tested one window size (1440×900), one density and one font, with demo content. The real space is much larger. Each axis below comes from `tokens.css` on `origin/maciej` (TH-1…TH-7):
+
+| Axis | Values |
+| --- | --- |
+| Surface | Black, Dark, Light |
+| Tint | 10 (neutral, sand, rust, olive, forest, teal, slate, indigo, plum, custom) |
+| Contrast | standard, high |
+| Accent | 9 (mono by default, custom included) |
+| Density | comfortable, compact, dense (density is also the text-size axis since TH-4) |
+| Radius | sharp, soft, round |
+| App font | 7 (Geist, Inter, Pilat, Cal, Fraunces, serif, mono); faces keep their own (H30) |
+| Window | 1024×700 (a cell about 117×137) to 2560×1440 and wider |
+| Layout | any arrangement of about 30 widgets, at 2–4 sizes each |
+| Content | none, one, many; long and Polish names; 12/24 h; °C/°F; week start |
+| State | ok, empty, loading, stale, offline, error, no access, signed out |
+
+That's tens of thousands of theme combinations before layouts and content. Nobody can draw them all, so beauty has to come from rules that hold everywhere, proven on a sample. The agent's method (no call needed, revisitable):
+
+1. **Kit rules that make neighbours agree.** Every widget shares one title-row height and one inner padding. Big numbers snap to the display steps (H35), so two 1×1 numbers side by side are always the same size. Rows sit on a shared baseline grid, and radius, font and density come from the theme, never from a widget. Step 3 writes these as calls.
+2. **A pairwise contact sheet.** Instead of every combination, every *pair* of settings appears at least once. That takes about 90 setups to cover the seven theme axes. Each widget is drawn at each size through that sheet, at three window sizes (1024×700, 1440×900, 2560×1440), in its worst states. Each frame is checked for clipping, contrast and overflow.
+3. **A worst-case content set.** The longest real names, Polish diacritics, zero/one/many items, a 23:59 event, a task due in 400 days.
+4. **Layouts people will really make.** For example: three faces side by side, a page of only dense lists, half a page empty, the same widget twice. The starter pages (H8 b) are the composed defaults; the kit rules keep anything else from falling apart.
+5. **In code, later:** the same sheet becomes screenshot tests (`scripts/agent/e2e.sh`), so beauty can't regress silently.
+
+Two configuration problems need his call: very wide windows (H43) and the widget fonts (H38).
+
+### 9.3 What's still missing from the plan (designs owed, agent's list)
+
+Round 3 draws widgets. These page-level pieces aren't scheduled anywhere yet:
+
+- **Edit mode and arranging:** drag, resize, the gallery with live previews, and adding a page.
+- **Making a scoped page** (H6 b): pick a client or project, get a Hub-led page, rename it.
+- **The starter pages' contents** (H8 b): one per onboarding role (client work, founder, developer, creator, student, personal), and the first run with W51 Getting started. This is the open DF-15 task (MOD-173 and its four subtasks), which round 1 already pointed at. Onboarding's note says Maciej is lukewarm on today's first Home: "roll with it until I figure out something better". It's ours to replace.
+- **"All clear" states.** When nothing waits on you, a widget's empty state is the reward. These are design moments, not "No items".
+- **Home's motion:** how the page arrives on open and on return, page turns, and the grow into the expanded view (decision 53: arrive, then stop).
+- **Light, high contrast and the island:** Paper on Light, weight 200 numbers in high contrast, and the "on island" surface #2 asked for.
+- **The native frames** (H12 a): Small and Medium in the Mac's dimmed and tinted modes.
+
+### 9.4 What can still be analysed to get more to work with
+
+| # | Analysis | Gives us | Who | Cost |
+| --- | --- | --- | --- | --- |
+| A1 | **A day on Home**, hour by hour, for three people: an agency owner, a freelancer, a student. Which widget answers each moment, and which moment has none. | Gaps in the catalogue, and the starter pages' contents | agent | half a day |
+| A2 | **The references not opened yet:** Material You widgets, Home Assistant dashboards (the closest thing to tile + expand), Fantastical, Sunsama, Amie, Raycast, Arc, Notion Calendar, StandBy, Outlook's My Day, ClickUp Home. Plus the pages that failed to load last time. | Command-centre patterns, not just widget looks | agent | half a day |
+| A3 | **The pairwise contact sheet** (§9.2) on the directions prototype, before the kit rules are written. | Where the Paper mix breaks (small windows, sharp radius, Light, wide app fonts) | agent | a day |
+| A4 | **Your own use:** your current Home layout, and a one-week diary from you (and Mike, if you ask him): each time you open Home, what you came for and what you looked at; each time you went to a module for something Home could have shown. | Real behaviour instead of guesses | Maciej | 5 minutes a day |
+| A5 | **Usage counts:** which widgets get placed, kept, removed and expanded, and which rows get clicked. Counts only, no content, opt-in PostHog. | What alpha users actually rely on | needs the PostHog keys (PRIV-3) | later |
+| A6 | **Sibling plans landing:** Calendar's Home calls (C15, and C72 and C75, unpushed on its branch), themes' contrast proposal (TH-8), the command bar's registry (W38 Shortcuts runs commands by id). | No clashes in round 3 | agent | when they land |
+
+Reading other people's Home layouts through the admin connection is off the table (AGENTS.md rule 10). That's why A4 and A5 are opt-in.
+
+### Calls H36–H43 (and H34 again)
+
+**H34 Clock gains 2×2** (asked 2026-12-01, not answered).
+- (a) Yes: dial, stacked numerals, four zones.
+- (b) It stays 1×1 and 2×1.
+
+**Recommendation: (a).** An analog dial needs a square; at 2×1 it's a small circle in a wide box.
+
+**H36 ★ Pages that follow the day**
+- **(a)** Pages are places; Home opens on the page you left.
+- **(b)** A page can have a "when": a time window (weekday mornings, evenings) or a status (focusing, in a meeting). On opening Home, or returning to it, it lands on the page whose "when" matches. Swiping still works. It never switches pages while you're looking at it.
+- **(c)** (b), plus widgets reorder themselves within a page by what's relevant now.
+
+**Recommendation: (b).** A morning "Plan" page, a working page and a Friday "Review" page make Home follow the day without anything moving under you. Rejected (c): self-moving widgets break the spatial memory a bounded grid exists for. The iOS Focus filters for Home Screen pages are the precedent.
+
+**H37 ★ Home without the mouse** (seam #5, keys)
+- **(a)** As today: ←/→ turns pages, E for edit.
+- **(b)** Full keyboard. Arrows or 1–9 move between widgets; ↑/↓ move between rows; Space checks off; Enter expands; ⌘Enter opens the item in its module; Esc closes. Focus is shown with the theme's focus edge. All keys live in the shared registry, so they're rebindable.
+
+**Recommendation: (b).** A command centre is where your hands rest; Linear and Superhuman users expect it. #5 owns the key choices, and #8 owns what each key does on a widget.
+
+**H38 Which widget fonts** (follows H30: faces get their own small set of fonts, never used for content)
+- **(a)** Only display families the font picker already ships: Fraunces, Geist Mono and Cal Sans (`styles/fonts-picker.css`). No new downloads.
+- **(b)** (a), plus two or three families chosen for faces only (for example a condensed grotesk for big numerals and a rounded one for soft faces), loaded only when a face uses them.
+
+**Recommendation: (a) first.** Step 3's prototype shows each face in the three shipped families. New families come in only where that shows a real gap. Left out: Pilat Extended. The app only uses it when it's installed on the machine (`global.css`), so a face can't rely on it, and it's a brand face, so that would be your brand call anyway.
+
+**H39 ★ A backdrop for Home** (seam #6 themes)
+- **(a)** Home sits on the surface colour, as today.
+- **(b)** Home can have a backdrop: a quiet tint gradient, one of a small curated set of images, or your own picture. Widgets stay opaque cards on it. There's no blur (decision 53), and cards gain an edge where the backdrop is busy. Off by default.
+- **(c)** (b), plus a backdrop that follows the time of day, like the sky faces (H32).
+
+**Recommendation: (b).** It's the biggest single "this is my place" lever, and it's how every home screen people love works. It stays inside the rules because cards stay opaque. #6 would own the setting and Home the rendering. (c) can follow once (b) is proven.
+
+**H40 Display mode** (a later wave, designed in round 3)
+- **(a)** No.
+- **(b)** A full-screen Display mode for one page, with no app chrome and the faces, Up next and the timer drawn large. It's for a second monitor or a docked laptop. Any key leaves it.
+- **(c)** (b), plus Home in its own window in the desktop app (Mike's call on cost).
+
+**Recommendation: (b), after wave 1.** It turns the ambient faces into a desk object, a bit like the iPhone's StandBy, and it's a strong demo. (c) is Mike's systems call.
+
+**H41 Agents on Home**
+- **(a)** The Board widget (ANW-12) gets the same design pass as the other shipped widgets. It joins the catalogue as W52, under "Across modules". Agents' rows look like people's rows: no AI colour, badge or disc.
+- **(b)** (a), plus an agent's proposals (changes in pencil) show inside the widgets that already show that kind of item, dashed as Calendar draws them (ANW-10). For example, a proposed task move shows dashed on Today.
+- **(c)** Leave the Board as Mike built it.
+
+**Recommendation: (b).** Proposals belong where the work is, the way Calendar already shows them. ANW is Mike's, and it's on only in the Moduo team's workspace, so this changes only how its pieces look on Home.
+
+**H42 Usage data for the design** (§9.4 A4 and A5)
+- **(a)** Design on judgment and research alone.
+- **(b)** Your own layout, plus a one-week Home diary from you; Mike too if you ask him.
+- **(c)** (b), plus opt-in usage counts once PostHog's keys are set.
+
+**Recommendation: (c), starting with (b) this week.** Two founders' week of real use catches more than another reference board.
+
+**H43 Very wide and very large windows** (reopens part of the 2026-07-09 "cells stretch with the window" decision, `docs/decisions/dashboard.md`)
+- **(a)** As today: the 8×4 grid stretches to any window, so on an ultrawide a 1×1 becomes a wide strip.
+- **(b)** A cell keeps its shape within a set range (about 0.75 to 1.4 wide to tall). Past that, the grid centres with even margins of surface (or backdrop, H39) around it. The composition is still identical at any size; only the margins grow.
+- **(c)** More columns on wide screens.
+
+**Recommendation: (b).** "Drawn, never stretched" (P1) is impossible if a 1×1 can be any shape. (c) breaks the fixed composition the rebuild was built around.
+
+### Next, once these are answered
+
+1. **Step 3, the widget kit.** A new prototype draws the decided mix (Paper base, Instrument rows, Glance numbers) on one Home. It writes the kit rules as calls: number steps, row anatomy, title row, states, faces and motion. It runs them through the pairwise contact sheet (A3) at three window sizes, and shows the H38 font specimens.
+2. **A1 and A2** run alongside step 3 and feed round 3's list.
+3. **Round 3:** every widget at every size, with its states and its expanded view, plus the §9.3 page-level pieces.
+4. **The spec.**

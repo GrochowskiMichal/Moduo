@@ -223,3 +223,9 @@ This comes from a read-only code audit on 2026-11-29 (`origin/maciej` 26749c9cf)
 6. **Data only through the dashboard's sources.** Inbox, Catch up, Pomodoro, Team's presence line and Weather move off their own stores. That's the same step as the widget contracts (§5 of the REPLAN).
 7. **Design-system parts only:** no raw inputs, no emoji as icons, no hardcoded sizes.
 8. **Dead code:** the "coming soon" comments and the unused `SHIPPED_WIDGET_TYPES` go.
+
+## 4. Shipped since the audit (2026-12-08)
+
+| Widget | Where it comes from | What happens |
+| --- | --- | --- |
+| **W52 Board** (agents) | Mike's ANW-12, built 2026-12-01 (`W/board-widget.tsx`, `specs/anw-v1.md`). It lists D.I.s at work (marking those available now), leases held, and the approvals and questions waiting for you. It's offered only in workspaces with ANW switched on. | Pending call H41 (REPLAN §9). Recommended: it gets the same round-3 design pass as the other shipped widgets, listed under "Across modules", with agents' rows drawn like people's rows (no AI colour or badge). Agents' proposals show dashed inside the widgets that already show that kind of item. |
