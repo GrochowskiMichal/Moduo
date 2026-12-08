@@ -91,6 +91,13 @@ export class ScheduledStore {
     return { ok: false, offline: network, message: network ? "Offline" : error.message };
   }
 
+  /**
+   * The id each schedule went out under, until its answer: a retry after a
+   * lost answer goes under the same id, and the server answers with the row
+   * it already made (no second scheduled message).
+   */
+  private tries = new Map<string, string>();
+
   /** Schedule a message (online only: it never waits in the outbox). */
   async schedule(args: {
     channelId: string;
@@ -99,8 +106,16 @@ export class ScheduledStore {
     replyToId?: string | null;
   }): Promise<ScheduleResult> {
     if (browserOffline()) return { ok: false, offline: true, message: "Offline" };
-    const res = await this.store.transport.schedule({ id: newMessageId(), ...args });
-    if (res.error) return this.failed(res.error);
+    const key = [args.channelId, args.replyToId ?? "", args.sendAt, args.body].join("\u0000");
+    const id = this.tries.get(key) ?? newMessageId();
+    this.tries.set(key, id);
+    const res = await this.store.transport.schedule({ id, ...args });
+    if (res.error) {
+      // Only a lost answer keeps the id; a refusal is final for that try.
+      if (classifyChatError(res.error) !== "network") this.tries.delete(key);
+      return this.failed(res.error);
+    }
+    this.tries.delete(key);
     this.set(args.channelId, [
       ...this.list(args.channelId).filter((s) => s.id !== res.data.id),
       res.data,

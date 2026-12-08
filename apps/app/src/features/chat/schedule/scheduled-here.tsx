@@ -171,6 +171,25 @@ type TailProps = {
   onDone: () => void;
 };
 
+/**
+ * An in-place edit of a scheduled message (CF-8 review): the editor stays open
+ * with your words until the server confirms; a refusal says why and keeps
+ * them. Answers `false`, so the composer never clears on its own.
+ */
+export function saveScheduledEdit(
+  here: Pick<ScheduledHere, "scheduled" | "setEditingId">,
+  row: ChatScheduledMessage,
+  body: string,
+  onDone: () => void,
+): false {
+  void here.scheduled?.edit(row, body).then((res) => {
+    if (failed(res, "Couldn't save it.")) return;
+    here.setEditingId(null);
+    onDone();
+  });
+  return false;
+}
+
 /** The grey rows at the end of the stream, editing in place with the chat composer. */
 export function ScheduledTail({
   here,
@@ -204,11 +223,7 @@ export function ScheduledTail({
             here.setEditingId(null);
             onDone();
           }}
-          onSend={(body) => {
-            here.setEditingId(null);
-            onDone();
-            void here.scheduled?.edit(row, body).then((res) => failed(res, "Couldn't save it."));
-          }}
+          onSend={(body) => saveScheduledEdit(here, row, body, onDone)}
         />
       )}
       onSendNow={here.sendNow}

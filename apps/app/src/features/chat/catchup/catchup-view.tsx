@@ -45,6 +45,7 @@ import type {
   ChatUnread,
 } from "../model";
 import { MessageInContext } from "../panel/message-in-context";
+import { FailedScheduledText } from "../schedule/failed-text";
 import { conversationTitle, dmPeople } from "../shell/sidebar-model";
 import type { ChatStore } from "../store/store";
 import { authorName, viaDi } from "../stream/rows";
@@ -592,6 +593,7 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
           : undefined
       }
       reply={selectedMessage && renderReply ? renderReply(selectedMessage) : null}
+      failedIn={selected.item.reason === "send_failed" ? selected.item.channelId : null}
     />
   ) : null;
 
@@ -638,6 +640,7 @@ function CatchupContext({
   onPersonClick,
   onOpen,
   reply,
+  failedIn = null,
 }: {
   title: string;
   /** A quiet line or a conversation reminder: its sentence instead of a message. */
@@ -650,6 +653,8 @@ function CatchupContext({
   /** Absent: the conversation can't be opened (no button). */
   onOpen?: () => void;
   reply: ReactNode;
+  /** A scheduled message that couldn't go here: its saved words (CF-8). */
+  failedIn?: string | null;
 }) {
   return (
     <div className="flex h-full min-h-0 flex-col gap-2" data-slot="catchup-context">
@@ -673,7 +678,10 @@ function CatchupContext({
             onPersonClick={onPersonClick}
           />
         ) : (
-          <p className="px-2 text-sm text-muted-foreground">{line}</p>
+          <div className="flex flex-col gap-2">
+            <p className="px-2 text-sm text-muted-foreground">{line}</p>
+            {failedIn ? <FailedScheduledText chat={chat} channelId={failedIn} /> : null}
+          </div>
         )}
       </div>
       {reply ? (
