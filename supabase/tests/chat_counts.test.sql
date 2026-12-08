@@ -288,7 +288,7 @@ BEGIN
   v := test.as_key('K', format($q$SELECT * FROM public.chat_unread_counts(%L)$q$, test.id('W')));
   PERFORM test.ok(v LIKE '42501 %', 'a key: refused (counts are people''s)', v);
   v := test.as_user('B', format($q$SELECT public.chat_op_leave(%L)$q$, test.ref('L')));
-  -- 20261208120000: a public conversation you left keeps only its open Catch
+  -- 20261208200000: a public conversation you left keeps only its open Catch
   -- up items counted (Catch up still lists them); nothing else counts there.
   PERFORM test.ok(v = 'ok 1'
                   AND (test.counts('B', 'L') = 'none' OR test.counts('B', 'L') LIKE '0/0/0/%')

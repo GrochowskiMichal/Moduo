@@ -1,4 +1,4 @@
--- Chat final fixes, batch C (supabase/migrations/20261208120000_chat_final_fixes.sql):
+-- Chat final fixes, batch C (supabase/migrations/20261208200000_chat_final_fixes.sql):
 -- Done on a deleted newest message checks the item's own scope; Catch up's
 -- count covers conversations you read but aren't in; Later holds the waiting
 -- email; Undo keeps a held push; the D.I. channel's counts follow its quiet
