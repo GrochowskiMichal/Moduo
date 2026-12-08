@@ -2206,6 +2206,23 @@ name = "moduo-native-checks"
 version = "0.0.0"
 
 [[package]]
+name = "moduo-perf"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "moduo-app",
+ "moduo-contracts",
+ "moduo-sync-kernel",
+ "moduo-tasks-commands",
+ "moduo-tasks-core",
+ "moduo-tasks-store",
+ "moduo-tasks-ui",
+ "moduo-ui",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "moduo-realtime"
 version = "0.0.0"
 dependencies = [
