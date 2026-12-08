@@ -176,10 +176,11 @@ export function EventLine({ message, actor }: { message: ChatMessage; actor?: st
   const Icon = line?.icon ?? Clock;
   const text = eventLineText(message, actor ?? "Someone");
   const where = line ? eventConversationId(message.event, line.refKey) : null;
-  // An article of the feed (which holds only articles, CF-12), holding the note.
+  // An article of the feed (which holds only articles, CF-12), holding the note;
+  // read by its words and the conversation it names.
   return (
     // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a feed's items are articles
-    <div role="article" aria-label={`${text ?? "A change"}, ${formatTime(message.createdAt)}`}>
+    <div role="article">
       <EventNote message={message} text={text} where={where} Icon={Icon} />
     </div>
   );
