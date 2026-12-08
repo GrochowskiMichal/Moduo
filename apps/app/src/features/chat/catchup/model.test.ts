@@ -4,7 +4,15 @@ import { describe, expect, it } from "@rstest/core";
 
 import type { ChatCatchupItem, ChatPerson, ChatUnread } from "../model";
 import { channel, ME, member, uuid, YOU } from "../store/testing";
-import { buildCatchup, catchupWhy, flatRows, nextSelection, quietChannelsLine } from "./model";
+import { catchupMode } from "./mode";
+import {
+  buildCatchup,
+  catchupWhy,
+  flatRows,
+  nextSelection,
+  pingCount,
+  quietChannelsLine,
+} from "./model";
 
 const ACME = uuid(10);
 const DM = uuid(11);
@@ -173,5 +181,53 @@ describe("the zero state (§9)", () => {
     expect(quietChannelsLine({ [ACME]: unread(ACME, { unread: 4, catchup: 1 }) }, mine)).toBe(
       "Nothing is waiting for you.",
     );
+  });
+});
+
+describe("what Catch up counts (CF-6)", () => {
+  const QUIET = uuid(12);
+  const ARCHIVED = uuid(13);
+  const all = {
+    ...channels,
+    [QUIET]: channel(QUIET, { name: "random" }),
+    [ARCHIVED]: channel(ARCHIVED, { name: "old", archivedAt: "2026-10-01T00:00:00Z" }),
+  };
+  const mine = {
+    [ACME]: member(ACME),
+    [DM]: member(DM, { notifyLevel: "all" }),
+    [QUIET]: member(QUIET, { notifyLevel: "none" }),
+    [ARCHIVED]: member(ARCHIVED),
+  };
+
+  it("counts only items that can ping: no quiet lines, nothing on Nothing or archived", () => {
+    const items = [
+      item(1, ACME, "mention", 1),
+      item(2, DM, "dm", 2),
+      item(3, ACME, "added", 3, { messageId: null }),
+      item(4, QUIET, "mention", 4),
+      item(5, ARCHIVED, "reply", 5),
+      item(6, ACME, "reminder", 6),
+      // A mention in a public channel you're not in still pings.
+      item(7, uuid(14), "mention", 7),
+    ];
+    expect(pingCount(items, mine, all)).toBe(4);
+  });
+
+  it("the key bar is Reply, Done, Later, Open, then More with Task and Go to conversation (call 9)", () => {
+    const mode = catchupMode({ pings: 2, selectedOpens: true, run: () => {} });
+    expect(mode.actions.map((a) => a.label)).toEqual([
+      "Reply",
+      "Done",
+      "Later",
+      "Open",
+      "Task",
+      "Go to conversation",
+      "Done all in this conversation",
+    ]);
+    expect(mode.inline).toBe(4);
+    expect(mode.note).toBe("2 left, Esc leaves");
+    expect(catchupMode({ pings: 0, selectedOpens: false, run: () => {} })).toMatchObject({
+      note: "Esc leaves",
+    });
   });
 });

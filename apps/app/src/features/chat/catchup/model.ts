@@ -122,6 +122,27 @@ export function buildCatchup(input: {
   return [...groups.values()];
 }
 
+/**
+ * How many listed items can ping (CF-6): the header's number and "N left".
+ * A quiet line never does, and nothing in a conversation on Nothing or an
+ * archived one, as the sidebar's and the tab's counts read it
+ * (`chat__open_catchup_counts`), so the numbers agree.
+ */
+export function pingCount(
+  items: readonly ChatCatchupItem[],
+  mine: Readonly<Record<string, ChatMember>>,
+  channels: Readonly<Record<string, ChatChannel>>,
+): number {
+  let n = 0;
+  for (const item of items) {
+    if (QUIET_REASONS.has(item.reason)) continue;
+    if (mine[item.channelId]?.notifyLevel === "none") continue;
+    if (channels[item.channelId]?.archivedAt) continue;
+    n += 1;
+  }
+  return n;
+}
+
 /** The rows in the order the list draws them (↑↓ walk this). */
 export function flatRows(groups: readonly CatchupGroup[]): CatchupRow[] {
   return groups.flatMap((g) => g.rows);

@@ -339,6 +339,20 @@ describe("spineActivityLine", () => {
     ).toBe("replied in #plans: “ask …”");
   });
 
+  it("formats a date chip in a chat excerpt, never the stored day (CF-6)", () => {
+    // A day far enough away to read as a date in any year ("Mar 4, 2031").
+    const line = spineActivityLine(
+      entry("chat.mention", {
+        channel_name: "plans",
+        format_version: 2,
+        excerpt: "Ship it moduo://date/2031-03-04 please",
+      }),
+    );
+    expect(line).not.toContain("2031-03-04");
+    expect(line).not.toContain("moduo://");
+    expect(line).toMatch(/^mentioned you in #plans: “Ship it .*2031.* please”$/);
+  });
+
   it("never lies by omission — unknown ops fall back to the op name", () => {
     expect(spineActivityLine(entry("links.future_op"))).toBe("links.future_op");
   });

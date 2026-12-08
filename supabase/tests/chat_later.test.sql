@@ -393,3 +393,27 @@ BEGIN
     'Undo: the "removed you" line comes back to Catch up', v);
 END;
 $$;
+
+-- ── Reopening clears Later (CF-6) ────────────────────────────────────────────
+-- An item put off with Later and then cleared with Done comes back on Undo as
+-- an open item, never as one still put off until its old time.
+DO $$
+DECLARE
+  v text;
+  v_id uuid;
+BEGIN
+  v := test.send('A', 'L', 'm9', 'one more for you, ' || 'moduo://person/' || test.id('B'), 90);
+  PERFORM test.ok(v = 'ok 1', 'setup: A mentions B in L again', v);
+  v_id := test.listed_id('B', 'm9');
+  PERFORM test.ok(test.remind('B', 'm9', NULL, now() + interval '2 days') = 'ok 1'
+                  AND test.item('B', 'm9', 'mention') = 'later+bell-hidden',
+    'setup: B puts the mention off two days');
+  v := test.as_user('B', format($q$SELECT public.chat_op_catchup_done(ARRAY[%L]::uuid[])$q$, v_id));
+  PERFORM test.ok(v = 'ok 1' AND test.item('B', 'm9', 'mention') LIKE 'done:%',
+    'setup: B clears it with Done', v);
+  v := test.as_user('B', format($q$SELECT public.chat_op_catchup_reopen(ARRAY[%L]::uuid[])$q$, v_id));
+  PERFORM test.ok(v = 'ok 1' AND test.item('B', 'm9', 'mention') = 'open+bell'
+                  AND test.listed('B', 'm9') = 'mention',
+    'Undo: the item is open and listed again, its Later cleared', v);
+END;
+$$;

@@ -1,10 +1,11 @@
-// Catch up (specs/chat-v2.md §9, §16; round 5 frame 1): a mode of the Chat
-// page. The centre lists what's addressed to you, grouped by conversation
-// (newest first is a Display option); the bottom bar's centre becomes the
-// mode row (Reply R · Done Space · Task T · Later H · Open ⏎ · Go to
-// conversation, More ▾ with "Done all in this conversation", then "N left ·
-// Esc"); the selected item shows on the right as the message in context with
-// a reply box. Keys on a chain or an Every-message line act on its newest
+// Catch up (specs/chat-v2.md §9, §16; call 9, round 6 frame 6 "a"): a mode of
+// the Chat page. The centre lists what's addressed to you, grouped by
+// conversation (newest first is a Display option); the bottom bar's centre
+// becomes the mode row: Reply R, Done Space, Later H, Open ⏎, then More ▾ with
+// Task T, Go to conversation and "Done all in this conversation", then "N
+// left, Esc leaves". The header's number and "N left" count only what can
+// ping (CF-6). The selected item shows on the right as the message in context
+// with a reply box. Keys on a chain or an Every-message line act on its newest
 // message (the item names it). ↑↓ move, Esc leaves.
 
 import { Inbox, Loader2, MessageCircle, MoreHorizontal } from "lucide-react";
@@ -25,7 +26,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { useDiNames } from "@/features/anw/di-names";
 import { dispatchLayoutPanelsSet, readFeaturePanelState } from "@/features/layout/panel-events";
-import { NOTICES_OFF_LINE, useBrowserNoticesOff } from "@/lib/notices/chat-ask";
+import { dateChipLabel } from "@/features/spine/references/ui/date-chip";
 import { heldLine, useHeldForFocus } from "@/lib/notices/held";
 import { formatPastDay, formatTime } from "@/lib/time-format";
 import { useTimeRegion } from "@/lib/time-region";
@@ -50,6 +51,7 @@ import { authorName, viaDi } from "../stream/rows";
 import { useCatchup } from "./catchup-store";
 import { LaterDialog } from "./later-dialog";
 import { laterHint } from "./later-times";
+import { catchupMode } from "./mode";
 import {
   buildCatchup,
   type CatchupGroup,
@@ -57,6 +59,7 @@ import {
   type CatchupRow,
   flatRows,
   nextSelection,
+  pingCount,
   quietChannelsLine,
 } from "./model";
 
@@ -154,7 +157,6 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
   const [order, setOrder] = useState<CatchupOrder>(readOrder);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [later, setLater] = useState<CatchupRow | null>(null);
-  const noticesOff = useBrowserNoticesOff();
   // CV-18: what a running Focus holds ("3 held until Focus ends").
   const held = heldLine(useHeldForFocus());
   const region = useTimeRegion();
@@ -338,32 +340,14 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
 
   // ── the bottom bar's mode row ─────────────────────────────────────────────
   const count = rows.length;
+  const pings = useMemo(
+    () => pingCount(snapshot.items, mine, channels),
+    [snapshot.items, mine, channels],
+  );
   const selectedOpens = !selected || canOpen(channels, selected.item);
   const mode = useMemo<BottomBarMode | null>(
-    () =>
-      active && count > 0
-        ? {
-            id: "chat:catchup",
-            label: "Catch up",
-            actions: [
-              { id: "reply", label: "Reply", keyHint: "R", run: () => run("reply") },
-              { id: "done", label: "Done", keyHint: "Space", run: () => run("done") },
-              { id: "task", label: "Task", keyHint: "T", run: () => run("task") },
-              { id: "later", label: "Later", keyHint: "H", run: () => run("later") },
-              { id: "open", label: "Open", keyHint: "⏎", run: () => run("open") },
-              ...(selectedOpens
-                ? [{ id: "go", label: "Go to conversation", run: () => run("go") }]
-                : []),
-              {
-                id: "done-all",
-                label: "Done all in this conversation",
-                run: () => run("done-all"),
-              },
-            ],
-            note: `${count} left, Esc leaves`,
-          }
-        : null,
-    [active, count, run, selectedOpens],
+    () => (active && count > 0 ? catchupMode({ pings, selectedOpens, run }) : null),
+    [active, count, pings, run, selectedOpens],
   );
   useBottomBarModeOwner(mode);
 
@@ -372,14 +356,18 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
   // ── centre ────────────────────────────────────────────────────────────────
   const excerptOf = (m: ChatMessage | undefined) =>
     m
-      ? toExcerptText(messageTree(m.id, m.updatedAt, m.body), (type, id) =>
-          type === "person"
-            ? `@${personOf(id)?.name ?? "former member"}`
-            : type === "team"
-              ? "@team"
-              : type === DI_TYPE
-                ? `@${diName(id) ?? "D.I."}`
-                : "a linked item",
+      ? toExcerptText(
+          messageTree(m.id, m.updatedAt, m.body),
+          (type, id) =>
+            type === "person"
+              ? `@${personOf(id)?.name ?? "former member"}`
+              : type === "team"
+                ? "@team"
+                : type === DI_TYPE
+                  ? `@${diName(id) ?? "D.I."}`
+                  : "a linked item",
+          // A date chip reads as it does in the stream ("Tomorrow", "Dec 9"), never "2026-12-09".
+          (day) => dateChipLabel(day),
         )
       : "";
 
@@ -548,8 +536,10 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Inbox aria-hidden className="size-icon shrink-0 text-muted-foreground" />
           <h1 className="truncate font-display text-lg font-semibold text-foreground">Catch up</h1>
-          {rows.length > 0 ? (
-            <span className="text-sm text-subtle-foreground tabular-nums">{rows.length}</span>
+          {pings > 0 ? (
+            <span data-slot="catchup-count" className="text-sm text-subtle-foreground tabular-nums">
+              {pings}
+            </span>
           ) : null}
         </div>
         <DisplayMenu
@@ -574,14 +564,6 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
           align="end"
         />
       </header>
-      {noticesOff ? (
-        <p
-          data-slot="catchup-notices-off"
-          className="shrink-0 px-5 pb-2 text-xs text-muted-foreground"
-        >
-          {NOTICES_OFF_LINE}
-        </p>
-      ) : null}
       {held ? (
         <p data-slot="catchup-held" className="shrink-0 px-5 pb-2 text-xs text-muted-foreground">
           {held}

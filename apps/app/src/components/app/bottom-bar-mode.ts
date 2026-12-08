@@ -25,6 +25,12 @@ export type BottomBarMode = {
   actions: readonly BottomBarAction[];
   /** Quiet words after the actions ("4 selected, Esc clears"). */
   note?: string;
+  /**
+   * How many actions show before More ▾ when there's room (at most the cap of
+   * six): a mode whose rarer actions always belong under More (Chat's Catch up,
+   * call 9) sets it lower.
+   */
+  inline?: number;
 };
 
 /** How many actions show before More ▾ (82b's cap). */
