@@ -522,7 +522,7 @@ Migration `20261017112000_chat_v2_mention_rows.sql`; see [the record](../build/c
   - Why: the line itself is the signal and must only ever come from a chat send.
   - Rejected: guarding `links_op_*` only; a table trigger (Chat's own server paths, like CV-13's "conversation of" link, must still write).
 - **CV10fix-2 · A conversation picked with `@` in a note or task stays a chip with no link** → superseded (chat-final call 34)
-  - Who: Maciej, 2026-12-08 ("all as recommended"): saving the note or task writes a plain reference (references / mention, spine__sync_refs in 20261208130000), and the conversation's Details lists it under "Mentioned in" for readers who can open it. A message stays a chip with no link. Built on t/maciej/chat-cf-9x.
+  - Who: Maciej, 2026-12-08 ("all as recommended"): saving the note or task writes a plain reference (references / mention, spine__sync_refs in 20261208202000), and the conversation's Details lists it under "Mentioned in" for readers who can open it. A message stays a chip with no link. Built on t/maciej/chat-cf-9x.
   - Decision: the server refuses the mention, so the picker leaves a chip and writes nothing. Open: should `@conversation` write a plain reference link instead?
   - Why: the choice is a product call.
   - Rejected: quietly writing a plain reference.

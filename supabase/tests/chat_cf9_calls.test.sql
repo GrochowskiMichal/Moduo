@@ -1,5 +1,5 @@
 -- Chat final pass, calls 26, 33 and 34 (.design/chat-final/SPEC.md;
--- supabase/migrations/20261208130000_chat_cf9_calls.sql).
+-- supabase/migrations/20261208202000_chat_cf9_calls.sql).
 --
 --   Call 33: a conversation's reference in a notice's text reads its name as
 --   typed, with no "#" (the titles are checked in chat_notices / chat_later).

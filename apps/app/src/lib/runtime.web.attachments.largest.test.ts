@@ -1,5 +1,5 @@
 // Chat-final call 26: Settings → Storage's largest files include Chat's files.
-// `attachments_largest` (20261208130000) returns a chat row with its
+// `attachments_largest` (20261208202000) returns a chat row with its
 // conversation and message and no task; the mapper places each row.
 
 import { describe, expect, it, rs } from "@rstest/core";

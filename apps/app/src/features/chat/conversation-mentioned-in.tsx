@@ -1,6 +1,6 @@
 // A conversation's "Mentioned in" (chat-final call 34): the notes and tasks
 // whose text picks this conversation with @. Saving that text writes a plain
-// reference link (spine__sync_refs, 20261208130000); the list reads those
+// reference link (spine__sync_refs, 20261208202000); the list reads those
 // links and shows each item through the reference resolver, so an item the
 // reader can't open, or one that was deleted, never shows (the link row alone
 // says nothing about the item). Shown in Details under "Linked to".

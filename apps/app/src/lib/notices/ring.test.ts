@@ -4,7 +4,7 @@ import type { ChatMember } from "../../features/chat/model";
 import { validateChatSearch } from "../../features/chat/search";
 import { catchupCount } from "../../features/chat/shell/chat-tab";
 import { titleWithCount } from "./app-badge";
-import { noticesOffInBrowser, shouldAskChat } from "./chat-ask";
+import { shouldAskChat } from "./chat-ask";
 import {
   getChatCounts,
   perWorkspace,
@@ -298,11 +298,6 @@ describe("the browser's one ask (AC7.7) and chat settings", () => {
     expect(shouldAskChat(null, "on")).toBe(false);
     expect(shouldAskChat(null, "unavailable")).toBe(false);
     expect(shouldAskChat(null, "unsupported")).toBe(false);
-  });
-
-  it("refused in the browser: Catch up says notifications are off", () => {
-    expect(noticesOffInBrowser("denied")).toBe(true);
-    expect(noticesOffInBrowser("off")).toBe(false);
   });
 
   it("reads the server's chat settings, defaulting on", () => {

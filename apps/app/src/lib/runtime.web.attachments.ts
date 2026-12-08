@@ -51,7 +51,7 @@ function largestPlace(r: Record<string, unknown>): LargestAttachment["place"] {
   throw new Error("Malformed largest-files row");
 }
 
-/** One row of `attachments_largest` (AT-3, 20261013272000; chat files 20261208130000) → the model. */
+/** One row of `attachments_largest` (AT-3, 20261013272000; chat files 20261208202000) → the model. */
 export function mapLargestAttachmentRow(raw: unknown): LargestAttachment {
   const r = raw as Record<string, unknown> | null;
   if (!r || typeof r.id !== "string") throw new Error("Malformed largest-files row");
