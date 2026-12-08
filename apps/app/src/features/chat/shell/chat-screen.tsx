@@ -54,7 +54,8 @@ import { CHANNEL_REFUSED_COPY } from "../composer/grammar";
 import { ReplyToDialog, WrapUpDialog } from "../dialogs/chain-dialogs";
 import { RecentlyDeletedDialog } from "../dialogs/channel-dialogs";
 import { type MoveStep, moveTargets, MoveToDialog } from "../dialogs/move-dialog";
-import { NewConversationDialog } from "../dialogs/new-conversation-dialog";
+import { NewChannelDialog } from "../dialogs/new-channel-dialog";
+import { NewMessageDialog } from "../dialogs/new-message-dialog";
 import { CustomEmojiProvider } from "../emoji/context";
 import { useComposerFiles } from "../files/composer-files";
 import { FilesView } from "../files/files-view";
@@ -96,10 +97,11 @@ import { authorName, viaKey } from "../stream/rows";
 import { readThroughHidden, wrappedReplyIds } from "../timeline";
 import { hideAnwRoom } from "./anw-room";
 import { BrowseChannels } from "./browse-channels";
-import { ChatSidebar, useCollapsedSections } from "./chat-sidebar";
+import { ChatSidebar, useClosedConversations, useCollapsedSections } from "./chat-sidebar";
 import { composerLine, newestPost } from "./composer-state";
 import { ComposerLineView, ConversationStart, HoldLine, OfflineLine } from "./conversation-states";
 import { ConversationToolbar } from "./conversation-toolbar";
+import { sidebarRowHandlers } from "./sidebar-actions";
 import { buildChatSidebar, conversationTitle, dmPeople, sidebarOrder } from "./sidebar-model";
 import {
   managesChannel,
@@ -294,6 +296,7 @@ export function ChatScreen({
     [snap.channels, snap.mine, snap.unread, selfId, personOf],
   );
   const [collapsed, toggleSection] = useCollapsedSections();
+  const [closedDms, closeDm] = useClosedConversations(workspaceId, conversationId);
 
   // ── search (CV-19) ──────────────────────────────────────────────────────────
   // The bottom bar's Search opens Chat's Search while Chat is open (⌘K stays ⌘K),
@@ -360,7 +363,10 @@ export function ChatScreen({
   const [finding, setFinding] = useState(false);
   // A new conversation closes it.
   useEffect(() => setFinding(false), [conversationId]);
-  const ordered = useMemo(() => sidebarOrder(model, collapsed), [model, collapsed]);
+  const ordered = useMemo(
+    () => sidebarOrder(model, collapsed, conversationId, closedDms),
+    [model, collapsed, conversationId, closedDms],
+  );
 
   const channel = conversationId ? snap.channels[conversationId] : undefined;
   const member = conversationId ? snap.mine[conversationId] : undefined;
@@ -530,15 +536,17 @@ export function ChatScreen({
     ].join("|"),
   );
 
-  // ── New conversation (⌘N, the bottom bar's +, the left panel's row) ───────
-  const [newOpen, setNewOpen] = useState(false);
+  // ── Starting a conversation (call 11): New message (⌘N and the top bar's New,
+  // call 27) or New channel, from the left panel's row and Browse channels ───
+  const [starting, setStarting] = useState<"message" | "channel" | null>(null);
   // ── A manager's dialogs (CV-15) ─────────────────────────────────────────────
   const [deletedOpen, setDeletedOpen] = useState(false);
   const canStart = rights.canPost && !snap.paused;
+  const canCreate = canStart && (rights.createPublic || rights.createPrivate);
   useEffect(
     () =>
       onCreateNew(() => {
-        if (canStart) setNewOpen(true);
+        if (canStart) setStarting("message");
       }),
     [canStart],
   );
@@ -1122,11 +1130,18 @@ export function ChatScreen({
       collapsed={collapsed}
       onToggleSection={toggleSection}
       onOpen={(id) => onOpen(id)}
-      onNewConversation={canStart ? () => setNewOpen(true) : undefined}
+      onNewMessage={canStart ? () => setStarting("message") : undefined}
+      onNewChannel={canCreate ? () => setStarting("channel") : undefined}
       onBrowse={onBrowse}
       catchupCurrent={catchup}
       onOpenCatchup={() => onOpenCatchup?.()}
       onRecentlyDeleted={rights.canPost && !snap.paused ? () => setDeletedOpen(true) : undefined}
+      closed={closedDms}
+      rowHandlers={
+        store && !snap.paused
+          ? sidebarRowHandlers(store, closeDm, (err, fallback) => toast(errorText(err, fallback)))
+          : undefined
+      }
     />
   );
 
@@ -1186,11 +1201,7 @@ export function ChatScreen({
         channels={snap.channels}
         mine={snap.mine}
         canJoin={!snap.paused}
-        onNewChannel={
-          canStart && (rights.createPublic || rights.createPrivate)
-            ? () => setNewOpen(true)
-            : undefined
-        }
+        onNewChannel={canCreate ? () => setStarting("channel") : undefined}
         onOpen={(id) => onOpen(id)}
         onJoin={async (id) => {
           try {
@@ -1458,11 +1469,10 @@ export function ChatScreen({
               }
               onChoosePlan={() => dispatchOpenSettings({ section: "billing" })}
               onReplyPrivately={(() => {
-                // The newest post in view: Reply privately goes to its author with it in the draft (CH50).
+                // The newest post in view: Reply privately goes to its author with it in
+                // the draft (CH50, call 24); with nothing to answer, there's no button.
                 const post = newestPost(streamWin?.rows, selfId);
-                if (post) return () => replyPrivately(post);
-                const manager = managers?.find((id) => id !== selfId);
-                return manager ? () => openDmWith([manager]) : undefined;
+                return post ? () => replyPrivately(post) : undefined;
               })()}
               onJoin={() =>
                 guarded(
@@ -1683,7 +1693,6 @@ export function ChatScreen({
       ),
     };
   });
-  const channelTitle = channel ? conversationTitle(channel, selfId, personOf) : "";
   const right = catchup ? (
     (catchupUi.right ?? undefined)
   ) : channel ? (
@@ -1808,27 +1817,26 @@ export function ChatScreen({
           }
         }}
       />
-      <NewConversationDialog
-        open={newOpen}
-        onOpenChange={setNewOpen}
+      <NewMessageDialog
+        open={starting === "message"}
+        onOpenChange={(open) => setStarting(open ? "message" : null)}
         selfId={selfId}
         people={people}
-        canCreatePublic={rights.createPublic}
-        canCreatePrivate={rights.createPrivate}
-        onCreateChannel={async (input) => {
-          if (!store) return;
-          const created = await store.createChannel(input);
-          onOpen(created.id);
-        }}
         onOpenDm={async (userIds) => {
-          if (!store) return;
-          const dm = await store.openDm(userIds);
-          onOpen(dm.id);
+          const dm = await store?.openDm(userIds);
+          if (dm) onOpen(dm.id);
         }}
         onCaptureNote={() => dispatchOpenCapture({ type: "note" })}
-        onBrowse={() => onBrowse?.()}
-        runtime={runtime}
-        workspaceId={workspaceId}
+      />
+      <NewChannelDialog
+        open={starting === "channel"}
+        onOpenChange={(open) => setStarting(open ? "channel" : null)}
+        canCreatePublic={rights.createPublic}
+        canCreatePrivate={rights.createPrivate}
+        onCreate={async (input) => {
+          const created = await store?.createChannel(input);
+          if (created) onOpen(created.id);
+        }}
       />
       {catchupUi.dialogs}
       <LaterDialog

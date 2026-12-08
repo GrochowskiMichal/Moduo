@@ -27,7 +27,7 @@ import {
 import { formatDate } from "@/lib/time-format";
 
 import type { ChatDeletedChannel, ChatPerson } from "../model";
-import { PeoplePicker } from "./new-conversation-dialog";
+import { PeoplePicker } from "./people-picker";
 
 const errorText = (err: unknown) =>
   err instanceof Error && err.message ? err.message : "That didn't work. Try again.";
