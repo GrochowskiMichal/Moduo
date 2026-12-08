@@ -311,7 +311,26 @@ function ActionsMenu({
   );
 }
 
-/** The floating toolbar over a row's top edge. */
+/**
+ * How far below the stream's top a toolbar must start to be clear of the
+ * stuck day pill and the top fade (U9): about 48 px.
+ */
+export const TOOLBAR_CLEAR_PX = 48;
+/** The toolbar's usual lift above its row (`-top-4`). */
+const TOOLBAR_LIFT_PX = 16;
+
+/**
+ * Where a row's toolbar sits (U9), from the row's top in the stream (px below
+ * the scroller's top) and its height: null = over the row's top edge, as
+ * usual; a number = inside the row, that far down (Slack does this for the
+ * top message), clear of the stuck pill and the fade, never past the row.
+ */
+export function toolbarInset(rowTop: number, rowHeight: number): number | null {
+  if (rowTop - TOOLBAR_LIFT_PX >= TOOLBAR_CLEAR_PX) return null;
+  return Math.round(Math.max(4, Math.min(TOOLBAR_CLEAR_PX - rowTop, rowHeight)));
+}
+
+/** The floating toolbar over a row's top edge (inside it at the stream's top). */
 export function HoverToolbar({
   message,
   verbs,
@@ -321,7 +340,10 @@ export function HoverToolbar({
   quickRow,
   emojiOpen = false,
   onEmojiOpenChange,
+  inset = null,
 }: {
+  /** Inside the row, this far down (`toolbarInset`); null: over its top edge. */
+  inset?: number | null;
   message: ChatMessage;
   verbs: MessageVerbs;
   menuOpen: boolean;
@@ -338,9 +360,13 @@ export function HoverToolbar({
     <div
       role="toolbar"
       aria-label="Message actions"
+      data-placement={inset === null ? "above" : "inside"}
+      // Geometry from the stream's scroll position (runtime), not a design value.
+      style={inset === null ? undefined : { top: inset }}
       className={cn(
         FLOATING_SURFACE,
-        "absolute -top-4 right-(--pad-x-sm) z-10 flex items-center gap-px p-0.5 shadow-md",
+        "absolute right-(--pad-x-sm) z-10 flex items-center gap-px p-0.5 shadow-md",
+        inset === null && "-top-4",
       )}
     >
       {quickRow.slice(0, 3).map((key) => (

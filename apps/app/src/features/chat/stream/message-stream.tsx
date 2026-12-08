@@ -65,6 +65,7 @@ import {
   HoverToolbar,
   keepsNativeMenu,
   type MessageVerbs,
+  toolbarInset,
   toolbarRow,
 } from "./message-actions";
 import type { BodyContext } from "./message-body";
@@ -884,6 +885,16 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       renderFiles: props.renderFiles,
     };
 
+    // The one row whose toolbar shows, and where it sits (U9: inside the row at the top).
+    const toolsKey = toolbarRow({ menu: overlayKey, picker: null, hovered, selected });
+    const insetOf = (key: string): number | null => {
+      const item = virtualizer.measurementsCache[indexOfKey(key)];
+      const el = scrollRef.current;
+      if (!item || !el) return null;
+      // A short conversation sits at the bottom (`mt-auto`): its rows start lower.
+      const lead = Math.max(0, el.clientHeight - virtualizer.getTotalSize());
+      return toolbarInset(item.start + lead - (virtualizer.scrollOffset ?? 0), item.size);
+    };
     const draw = (row: Row, stuck = false): ReactNode => {
       switch (row.type) {
         case "intro":
@@ -922,11 +933,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
           const quoted = m.replyToId ? rowById(m.replyToId) : undefined;
           const quotedPerson = quoted?.authorId ? personOf(quoted.authorId) : undefined;
           const editing = editingId === m.id;
-          const showTools =
-            canUseTools &&
-            !editing &&
-            !m.sendState &&
-            toolbarRow({ menu: menu?.key ?? null, picker, hovered, selected }) === row.key;
+          const showTools = canUseTools && !editing && !m.sendState && toolsKey === row.key;
           return (
             <MessageRow
               message={m}
@@ -978,6 +985,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
                     }
                     emojiOpen={picker === row.key}
                     onEmojiOpenChange={(open) => setPicker(open ? row.key : null)}
+                    inset={insetOf(row.key)}
                   />
                 ) : undefined
               }
