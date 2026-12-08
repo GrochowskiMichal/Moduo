@@ -26,7 +26,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // ./fixture, not ./seed: Playwright (NV-2) loads this under Node, and seed.ts is Bun-only.
-import { LEGACY_SHADE_TINT, type LegacyShade } from "../../apps/app/src/lib/theme-model";
 import { PARITY_FIXTURE, parityId } from "./fixture";
 
 export const REGIONS = ["topbar", "rail", "centre", "detail", "bottombar", "header"] as const;
@@ -101,16 +100,10 @@ export type Look = {
 };
 
 /** A look as the app's own appearance keys (lib/appearance.ts): "default" radius is "soft". */
-/**
- * The stored appearance for a look, in the TH-4 shape (apps/app/src/lib/appearance-state.ts).
- * The native app still renders the legacy look (theme + shade "black" = Black), so a dark look
- * pins the Black surface rather than the web's Dark default.
- */
 export function appearanceOf(look: Look) {
   return {
-    surface: look.theme === "light" ? "light" : "black",
-    matchSystem: false,
-    tint: LEGACY_SHADE_TINT[(look.shade ?? "black") as LegacyShade] ?? "neutral",
+    theme: look.theme,
+    shade: look.shade ?? "black",
     accent: look.accent ?? "mono",
     density: look.density,
     radius: look.radius === "default" ? "soft" : look.radius,

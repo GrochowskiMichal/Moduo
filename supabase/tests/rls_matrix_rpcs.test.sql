@@ -77,6 +77,7 @@ INSERT INTO test.mx_unreached (fn) VALUES
   ('contacts_op_create'),
   ('contacts_op_restore'),
   ('contacts_op_update'),
+  ('email_build_updates_set'),
   ('email_op_account_upsert'),
   ('email_op_clear_follow_up'),
   ('email_op_follow_up'),

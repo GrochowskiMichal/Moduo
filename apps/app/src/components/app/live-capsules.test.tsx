@@ -206,9 +206,9 @@ describe("Live capsules (AC1, AC4)", () => {
     const modeRow = document.querySelector('[data-slot="global-bottom-bar"][data-mode]');
     expect(modeRow).not.toBeNull();
     const live = document.querySelector('[data-slot="live"]') as HTMLElement;
-    // Beside the mode row, after it, in the same centre.
-    expect(modeRow?.parentElement).toBe(live.parentElement);
-    expect(modeRow?.nextElementSibling).toBe(live);
+    // Beside the mode row, after it, in the same centre (in the box that keeps its width).
+    expect(modeRow?.nextElementSibling?.contains(live)).toBe(true);
+    expect(modeRow?.parentElement).toBe(live.parentElement?.parentElement);
 
     const focus = within(live).getByRole("button", { name: /^Focus on Write spec/ });
     expect(focus.getAttribute("data-compact")).toBe("true");

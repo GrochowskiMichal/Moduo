@@ -71,7 +71,13 @@ export async function captureScene(
   await page.setViewportSize(scene.window ?? file.window);
   const session = await signIn(PARITY_USER);
   await signInPage(page, session, PARITY_WORKSPACE_ID);
-  const appearance = appearanceOf(look);
+  // The native app still renders the legacy look (theme + shade "black" =
+  // Black), and a legacy blob now opens in Dark, so pin web to the same
+  // surface; the shade still migrates to its tint.
+  const appearance = {
+    ...appearanceOf(look),
+    surface: look.theme === "light" ? "light" : "black",
+  };
   // No analytics prompt over the scene: the parity person has answered it.
   await page.addInitScript(
     (key) => window.localStorage.setItem(key, "denied"),
