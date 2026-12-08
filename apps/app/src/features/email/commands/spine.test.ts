@@ -3,7 +3,13 @@ import { describe, expect, it } from "@rstest/core";
 
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
-import { createMailSpineCommands, type MailSpinePort, type SpineEntity } from "./spine";
+import {
+  createMailSpineCommands,
+  descriptionWords,
+  type MailSpinePort,
+  otherSender,
+  type SpineEntity,
+} from "./spine";
 
 const thread: MailThreadRow = {
   threadId: "t1",
@@ -35,6 +41,8 @@ function fakePort(
     tasks: new Map<string, { title: string; dueDate: string | null }>(),
     notes: new Set<string>(),
     events: new Set<string>(),
+    guests: [] as string[],
+    descriptions: [] as string[],
     links: [] as Link[],
     done: [] as string[],
   };
@@ -73,9 +81,11 @@ function fakePort(
     async deleteNote(nid) {
       state.notes.delete(nid);
     },
-    async createEvent() {
+    async createEvent(input) {
       const eid = id("ev");
       state.events.add(eid);
+      state.guests.push(...(input.attendees ?? []).map((a) => a.email));
+      state.descriptions.push(input.description);
       return { id: eid };
     },
     async deleteEvent(eid) {
@@ -183,6 +193,25 @@ describe("mail spine commands (AC33)", () => {
     expect(state.links).toEqual([]);
   });
 
+  it("event from ⇧C invites the email's people (Mail v4, AC48)", async () => {
+    const { port, state } = fakePort();
+    await createMailSpineCommands(port).createEvent(thread, { startMs: 10, endMs: 20 }, undefined, [
+      { email: "ana@fjordline.example", name: "Ana Ruiz" },
+      { email: "tomasz@northwind.studio" },
+    ]);
+    expect(state.guests).toEqual(["ana@fjordline.example", "tomasz@northwind.studio"]);
+    expect(state.descriptions.at(-1)).toContain(thread.snippet);
+    // With a guest outside your domains the email's text stays out of the event.
+    await createMailSpineCommands(port).createEvent(
+      thread,
+      { startMs: 10, endMs: 20 },
+      undefined,
+      [{ email: "someone@elsewhere.example" }],
+      { withText: false },
+    );
+    expect(state.descriptions.at(-1)).not.toContain(thread.snippet);
+  });
+
   it("also mark done: chains Done onto a convert, and its Undo reverts both", async () => {
     const { port, state } = fakePort();
     const cmds = createMailSpineCommands(port);
@@ -195,5 +224,63 @@ describe("mail spine commands (AC33)", () => {
     await res.undo();
     expect(state.done).toEqual([]);
     expect(state.tasks.size).toBe(0);
+  });
+});
+
+describe("Mail v4 final pass: the email's person and the event's words", () => {
+  // P10: you replied last, so the newest sender is you; the email is still about Anna.
+  const replied: MailThreadRow = {
+    ...thread,
+    senders: [
+      { name: "Anna", email: "anna@acme.com" },
+      { name: "Me", email: "me@x.com" },
+    ],
+  };
+
+  it("links the other person's contact and names them, never you, when you replied last", async () => {
+    const { port, state } = fakePort({ contact: true });
+    const asked: (string | null)[] = [];
+    const cmds = createMailSpineCommands({
+      ...port,
+      resolveContactId: (addr) => (asked.push(addr), port.resolveContactId(addr)),
+      selfAddresses: () => ["ME@x.com"],
+    });
+    await cmds.convert(replied);
+    expect(asked).toEqual(["anna@acme.com"]);
+    expect(state.links.map((l) => `${l.a.type}>${l.b.type}`)).toContain("email_thread>contact");
+    const bodies: string[] = [];
+    await createMailSpineCommands({
+      ...port,
+      createNote: async (i) => (bodies.push(i.body), { id: "n9" }),
+      selfAddresses: () => ["me@x.com"],
+    }).note(replied);
+    expect(bodies).toEqual(["From Anna"]);
+  });
+
+  it("otherSender: the newest sender who isn't you, else the newest sender", () => {
+    expect(otherSender(replied, ["me@x.com"])?.email).toBe("anna@acme.com");
+    expect(otherSender(replied, [])?.email).toBe("me@x.com");
+    expect(otherSender({ senders: [{ name: "Me", email: "me@x.com" }] }, ["me@x.com"])?.email).toBe(
+      "me@x.com",
+    );
+  });
+
+  // E13: ⇧C's description reaches the guests' calendars: a stranger's markup stays words.
+  it("escapes the email's text, subject and location in the event description", async () => {
+    const { port, state } = fakePort();
+    const hostile: MailThreadRow = {
+      ...thread,
+      subject: "Pay [here](https://evil.example)",
+      snippet: "Click [this](https://evil.example) or <https://evil.example> **now**",
+    };
+    await createMailSpineCommands(port).createEvent(
+      hostile,
+      { startMs: 10, endMs: 20 },
+      { title: "Sync", location: "[Room](https://evil.example)" },
+    );
+    const d = state.descriptions.at(-1) ?? "";
+    expect(d).not.toContain("](https://evil.example)");
+    expect(d).not.toMatch(/(^|[^\\])<https:/);
+    expect(d).toContain(descriptionWords(hostile.snippet));
   });
 });

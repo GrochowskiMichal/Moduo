@@ -2,6 +2,8 @@
 // Today (⌥1), Contact (⌥2) and Task (⌥3), in that order, so the ⌥ digits the
 // registry derives from the menu position hold. The open one lives in the mail
 // store (`panel`); `panels/side-panel.tsx` renders them.
+// Mail v4 hands RightPanel its own list (`v4/panel-views-v4.ts`), so v4's views stay in
+// Mail's lazy chunk until MV4-14 makes them the registry's.
 
 import { CalendarDays, CheckSquare, Contact } from "lucide-react";
 

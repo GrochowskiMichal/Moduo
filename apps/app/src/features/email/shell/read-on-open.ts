@@ -12,11 +12,30 @@ export const READ_FLUSH_MS = 600;
 
 const NONE: ReadonlySet<string> = new Set();
 
+export type ReadOnOpen = {
+  /** Opened just now: read on screen before the engine's write lands. */
+  readNow: ReadonlySet<string>;
+  /** Drops these from the reads waiting to go (`u` right after opening marks them unread). */
+  forget(ids: readonly string[]): void;
+};
+
+/** Whether the thread has the flag as the list shows it: one opened just now is read. */
+export function flagged(
+  rows: readonly MailThreadRow[],
+  id: string | undefined,
+  flag: "unread" | "pinned",
+  readNow: ReadonlySet<string>,
+): boolean {
+  const row = rows.find((r) => r.threadId === id);
+  if (!row) return false;
+  return flag === "unread" ? row.unread && !readNow.has(row.threadId) : row.pinned;
+}
+
 export function useReadOnOpen(
   engine: MailEngine | null,
   cursor: string | null,
   rows: readonly MailThreadRow[],
-): ReadonlySet<string> {
+): ReadOnOpen {
   const [readNow, setReadNow] = useState<ReadonlySet<string>>(NONE);
   const pending = useRef(new Set<string>());
   const last = useRef<string | null>(null);
@@ -65,5 +84,15 @@ export function useReadOnOpen(
     [],
   );
 
-  return readNow;
+  const forget = (ids: readonly string[]) => {
+    if (!ids.some((id) => pending.current.has(id) || readNow.has(id))) return;
+    for (const id of ids) pending.current.delete(id);
+    setReadNow((s) => {
+      const next = new Set(s);
+      for (const id of ids) next.delete(id);
+      return next.size ? next : NONE;
+    });
+  };
+
+  return { readNow, forget };
 }
