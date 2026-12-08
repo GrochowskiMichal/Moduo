@@ -62,6 +62,11 @@ impl Appearance {
         self
     }
 
+    /// The window's width and height in px.
+    pub(crate) fn size(&self) -> (f32, f32) {
+        (self.width, self.height)
+    }
+
     /// The system's "reduce motion".
     pub fn prefers_reduced_motion(mut self, on: bool) -> Self {
         self.reduced_motion = on;

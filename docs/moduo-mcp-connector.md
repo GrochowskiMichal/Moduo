@@ -73,6 +73,26 @@ How an app such as Claude connects with only the URL
    token, loads the live connection for `(sub, client_id)` with the key checks
    (revoked, expired, creator still a member), then runs as that key.
 
+**One connection, several workspaces (AO-S4).** A connection is one
+`workspace_api_keys` row per workspace it reaches, sharing `connection_id`;
+each row keeps its own module levels, capped by the person's access there.
+`workspace_api_keys_connect_oauth_grant(authorization_id, [{workspace_id,
+scopes, di_id?}], expires_in_days, include_private_chat, replace_ids)` is the
+multi-workspace Approve: the connection then covers exactly the listed
+workspaces (so "All workspaces" never grows by itself), with one expiry and
+one private-channel setting. The old one-workspace `connect_oauth` is a
+wrapper around it. Settings uses `workspace_api_keys_my_connections`,
+`_connection_set_workspace` (add a workspace or change its levels),
+`_connection_remove` and `_disconnect`.
+
+The connector looks the token up with `workspace_api_keys__app_connection`
+(live, unexpired rows in workspaces the person is still in; `grant.ts`). With
+one workspace, nothing changes. With several, every tool lists a required
+`workspace` argument (name or id), the tools listed are those any workspace
+allows, and each call runs with the named workspace's key. Any other
+workspace answers "Not connected to this workspace…" as a tool error (never
+a 401, which would reopen consent). A pasted key ignores `workspace`.
+
 Prod settings (Authentication in the Supabase dashboard): OAuth server on,
 authorization path `/oauth/consent`, Site URL `https://app.moduo.app`, dynamic
 registration on, **TOTP, phone and WebAuthn MFA off** (an MFA-verified token

@@ -48,6 +48,7 @@ import { accountDeletedFarewell } from "../_shared/email/account-deleted-send.ts
 import { postHogEraserFromEnv } from "../_shared/posthog-erasure.ts";
 import { withAppCors } from "../_shared/cors.ts";
 import { getDefaultSecretKey } from "../_shared/secret-keys.ts";
+import { waitlistBumpEmailHash } from "../_shared/waitlist-bump.ts";
 
 const CORS = { methods: "POST, OPTIONS", headers: "authorization, content-type" };
 
@@ -82,11 +83,15 @@ Deno.serve(withAppCors(CORS, async (req: Request) => {
 
     const posthog = postHogEraserFromEnv((name) => Deno.env.get(name));
 
+    // getDefaultSecretKey throws when the key is missing, so this is never null here.
+    const secretKey = getDefaultSecretKey();
+    const waitlistEmailHash = (email: string) => waitlistBumpEmailHash(secretKey, email);
+
     const resendKey = Deno.env.get("RESEND_API_KEY");
     const farewell = resendKey ? accountDeletedFarewell({ apiKey: resendKey, timeoutMs: 5_000 }) : null;
 
     const result = await deleteAccount(
-      { db, stripe, posthog, farewell },
+      { db, stripe, posthog, waitlistEmailHash, farewell },
       // An unconfirmed address may be someone else's: it must not delete their waitlist rows.
       { id: user.id, email: user.email_confirmed_at ? (user.email ?? null) : null },
     );

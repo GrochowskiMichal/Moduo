@@ -424,6 +424,10 @@ export function world() {
       { id: "found-1", email: MY_EMAIL },
       { id: "found-2", email: "other@example.com" },
     ],
+    waitlist_bumps: [
+      { id: "bump-me", email_hash: `hash:${MY_EMAIL}` },
+      { id: "bump-other", email_hash: "hash:other@example.com" },
+    ],
     user_preferences: [
       { user_id: ME, time_zone: "Asia/Tokyo" },
       { user_id: OTHER, time_zone: "Europe/Warsaw" },
@@ -477,7 +481,9 @@ export function world() {
 
   const posthog = new FakePostHog();
   const farewell = new FakeFarewell();
-  const deps: ErasureDeps = { db, stripe, posthog, farewell };
+  // Stands in for waitlist-bump's HMAC (_shared/waitlist-bump.ts).
+  const waitlistEmailHash = async (email: string) => `hash:${email}`;
+  const deps: ErasureDeps = { db, stripe, posthog, waitlistEmailHash, farewell };
   return { db, stripe, posthog, farewell, deps };
 }
 

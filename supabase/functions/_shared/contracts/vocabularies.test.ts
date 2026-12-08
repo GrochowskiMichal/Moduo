@@ -138,10 +138,11 @@ describe("vocabulary value sets", () => {
   });
 
   it("waitlist vocabularies pin the landing CTA sources and row statuses", () => {
-    expect(WAITLIST_SOURCES).toEqual(["nav", "hero", "close", "footer"]);
-    expect(WAITLIST_ROW_SOURCES).toEqual(["nav", "hero", "close", "footer", "manual"]);
+    expect(WAITLIST_SOURCES).toEqual(["nav", "hero", "close", "footer", "app"]);
+    expect(WAITLIST_ROW_SOURCES).toEqual(["nav", "hero", "close", "footer", "app", "manual"]);
     expect(WAITLIST_STATUSES).toEqual(["pending", "confirmed", "cancelled", "invited"]);
     expect(isWaitlistSource("hero")).toBe(true);
+    expect(isWaitlistSource("app")).toBe(true);
     // A manual invite is a row source only; the landing can't claim it.
     expect(isWaitlistSource("manual")).toBe(false);
     expect(isWaitlistSource("sidebar")).toBe(false);
@@ -773,14 +774,27 @@ describe("task status categories (TV-D9, REPLAN 53/53a)", () => {
 });
 
 describe("onboarding roles (TV-U17, MOD-111: kept in preferences JSON, no CHECK)", () => {
-  it("are the role question's six answers, in its order", async () => {
+  it("are the six answers of O3 (AO-5, call 34a), in the grid's order", async () => {
     const v = await import("./vocabularies.ts");
-    expect(v.TASKS_ROLES).toEqual(["student", "developer", "pm", "founder", "client_work", "creator"]);
+    expect(v.TASKS_ROLES).toEqual([
+      "client_work",
+      "founder",
+      "developer",
+      "creator",
+      "student",
+      "personal",
+    ]);
+  });
+
+  it("reads the retired pm answer as founder (call 28a)", async () => {
+    const v = await import("./vocabularies.ts");
+    expect(v.isTasksRole("pm")).toBe(false);
+    expect(v.normalizeTasksRole("pm")).toBe("founder");
   });
 
   it("parse strictly, normalize unknown to no answer, and guard", async () => {
     const v = await import("./vocabularies.ts");
-    expect(v.parseTasksRole("pm").success).toBe(true);
+    expect(v.parseTasksRole("personal").success).toBe(true);
     expect(v.parseTasksRole("designer").success).toBe(false);
     expect(v.normalizeTasksRole("founder")).toBe("founder");
     expect(v.normalizeTasksRole("designer")).toBeNull();

@@ -179,11 +179,12 @@ describe("the Views group", () => {
 
 describe("seeded views (TV-U17's role defaults, AC4.8)", () => {
   it("the role's views, then Done last week for everyone", () => {
-    expect(seedViewsFor("pm").map((s) => s.name)).toEqual([
-      "Waiting",
-      "Due this week",
+    expect(seedViewsFor("creator").map((s) => s.name)).toEqual([
+      "Pipeline",
+      "Publish dates",
       "Done last week",
     ]);
+    expect(seedViewsFor("personal").map((s) => s.name)).toEqual(["Today", "Done last week"]);
     expect(seedViewsFor(null).map((s) => s.name)).toEqual(["Done last week"]);
     // The sidebar already has Upcoming and My tasks: never seeded as views.
     expect(seedViewsFor("student").map((s) => s.name)).toEqual(["Today", "Done last week"]);

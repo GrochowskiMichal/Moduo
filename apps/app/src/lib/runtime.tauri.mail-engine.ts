@@ -45,7 +45,14 @@ export function createTauriMailEngine(
     attachmentFile: (threadId, attachmentId) =>
       call("mail_attachment_file", { threadId, attachmentId }),
     getInvite: (threadId, messageId) => call("mail_get_invite", { threadId, messageId }),
-    rsvp: (threadId, messageId, answer) => call("mail_rsvp", { threadId, messageId, answer }),
+    // The scope ("one" or "all" of a repeating event) goes along when asked (E12).
+    rsvp: (threadId, messageId, answer, opts) =>
+      call("mail_rsvp", {
+        threadId,
+        messageId,
+        answer,
+        ...(opts?.scope ? { scope: opts.scope } : {}),
+      }),
     unsubscribePlan: (threadId, messageId) =>
       call("mail_unsubscribe_plan", { threadId, messageId }),
     unsubscribe: (threadId, messageId, { allowMailto }) =>

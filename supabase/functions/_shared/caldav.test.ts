@@ -13,6 +13,7 @@ import {
   caldavCredentialKey,
   caldavResources,
   calendarBoundToServer,
+  parseCalendarData,
   readCaldavDescriptor,
   secureCaldavUrl,
 } from "./caldav.ts";
@@ -239,5 +240,52 @@ describe("caldavBusy · the live busy read", () => {
   it("throws when a resource doesn't parse: an unreadable calendar is never free", async () => {
     const server = fakeServer({ resources: [{ href: "/x.ics", ics: "<html>captive portal</html>" }] });
     await expect(caldavBusy(DESC, "s3cret", { ...RANGE, zone: "UTC" }, { fetch: server.fetch, resolve: PUBLIC })).rejects.toThrow();
+  });
+});
+
+describe("parseCalendarData · reading a multistatus", () => {
+  const BASE = new URL("https://dav.example.com/calendars/robin/work/");
+
+  it("reads every response, whatever the prefixes, CDATA or entities", () => {
+    const xml = `<?xml version="1.0"?>
+<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:response><D:href>a.ics</D:href><D:propstat><D:prop>
+    <C:calendar-data><![CDATA[BEGIN:VCALENDAR\r\nEND:VCALENDAR]]></C:calendar-data>
+  </D:prop></D:propstat></D:response>
+  <response xmlns="DAV:"><href>/calendars/robin/work/b%20c.ics</href><propstat><prop>
+    <calendar-data xmlns="urn:ietf:params:xml:ns:caldav">BEGIN:VCALENDAR&#13;&#10;X-A:1 &amp; 2&#13;&#10;END:VCALENDAR</calendar-data>
+  </prop></propstat></response>
+  <D:responsedescription>done</D:responsedescription>
+</D:multistatus>`;
+    expect(parseCalendarData(xml, BASE)).toEqual([
+      { url: "https://dav.example.com/calendars/robin/work/a.ics", ics: "BEGIN:VCALENDAR\r\nEND:VCALENDAR" },
+      { url: "https://dav.example.com/calendars/robin/work/b%20c.ics", ics: "BEGIN:VCALENDAR\r\nX-A:1 & 2\r\nEND:VCALENDAR" },
+    ]);
+  });
+
+  it("skips a response without calendar data or an href, and an unclosed one at the end", () => {
+    const xml = `<d:multistatus xmlns:d="DAV:">
+<d:response><d:href>x.ics</d:href><d:status>HTTP/1.1 404</d:status></d:response>
+<d:response><d:propstat><c:calendar-data>BEGIN:VCALENDAR</c:calendar-data></d:propstat></d:response>
+<d:response><d:href>y.ics</d:href><c:calendar-data>BEGIN:VCALENDAR</c:calendar-data></d:response>
+<d:response><d:href>z.ics</d:href><c:calendar-data>BEGIN:VCALENDAR</c:calendar-data>`;
+    expect(parseCalendarData(xml, BASE).map((r) => r.url)).toEqual(["https://dav.example.com/calendars/robin/work/y.ics"]);
+  });
+
+  it("throws past its resource cap, never a cut-off calendar", () => {
+    const one = "<d:response><d:href>e.ics</d:href><c:calendar-data>BEGIN:VCALENDAR</c:calendar-data></d:response>";
+    expect(parseCalendarData(`<d:multistatus>${one.repeat(5000)}</d:multistatus>`, BASE)).toHaveLength(5000);
+    expect(() => parseCalendarData(`<d:multistatus>${one.repeat(5001)}</d:multistatus>`, BASE)).toThrow(
+      "calendar_feed_too_large:caldav_resources",
+    );
+  });
+
+  it("reads a body of unclosed openers in linear time", () => {
+    const xml = `<d:multistatus>${"<d:response><d:href><c:calendar-data>".repeat(200_000)}`;
+    const started = performance.now();
+    expect(parseCalendarData(xml, BASE)).toEqual([]);
+    const closedOnce = `<d:multistatus><d:response>${"<d:href>".repeat(200_000)}</d:response>`;
+    expect(parseCalendarData(closedOnce, BASE)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });

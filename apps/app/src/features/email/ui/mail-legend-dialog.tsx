@@ -1,6 +1,6 @@
 // The `?` legend, generated from the hotkey registry (AC42).
 
-import { Fragment } from "react";
+import { Fragment, lazy, Suspense, useState } from "react";
 
 import {
   Dialog,
@@ -13,6 +13,12 @@ import { Kbd } from "@/components/ui/kbd";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 
 import { mailLegend, type MailLegendGroup } from "../keys";
+import { readMailV4 } from "../v4/flag";
+
+/** Mail v4's sheet (#keys-sheet, MV4-12b), its own chunk, fetched on the first `?`. */
+const MailKeysSheet = lazy(() =>
+  import("../v4/keys-sheet").then((m) => ({ default: m.MailKeysSheet })),
+);
 
 function LegendGroup({ group }: { group: MailLegendGroup }) {
   return (
@@ -37,15 +43,25 @@ function LegendGroup({ group }: { group: MailLegendGroup }) {
   );
 }
 
-/** The `?` sheet (specs/mail-v3.md §7): three columns, Move, Act and Connect. */
-export function MailLegendDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-}) {
-  const groups = mailLegend(isMacPlatform());
+type LegendProps = { open: boolean; onOpenChange: (o: boolean) => void };
+
+/** The `?` sheet: Mail v4's (#keys-sheet) with the flag on, else today's. */
+export function MailLegendDialog(props: LegendProps) {
+  // Fetched on the first `?`, then kept, so it closes as a dialog does.
+  const [asked, setAsked] = useState(false);
+  if (props.open && !asked) setAsked(true);
+  if (!readMailV4()) return <MailLegendToday {...props} />;
+  if (!asked && !props.open) return null;
+  return (
+    <Suspense fallback={null}>
+      <MailKeysSheet {...props} />
+    </Suspense>
+  );
+}
+
+/** Today's `?` sheet (specs/mail-v3.md §7): three columns, Move, Act and Connect. */
+function MailLegendToday({ open, onOpenChange }: LegendProps) {
+  const groups = mailLegend(isMacPlatform(), false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl">
