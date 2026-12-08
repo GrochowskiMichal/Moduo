@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use moduo_ui::primitives::{
-    Button, ButtonVariant, IconButton, Panel, PanelGroup, PanelGroupState, Press,
+    Button, ButtonSize, ButtonVariant, IconButton, Panel, PanelGroup, PanelGroupState, Press,
 };
 use moduo_ui::rune::{self, El, Tx};
 use moduo_ui::text;
@@ -182,6 +182,10 @@ pub struct Panes {
     pub mode: Option<BarMode>,
 }
 
+/// The pane's 1 px border. CSS puts padding inside the border; Rune's padding starts at the
+/// outer edge, so a padded pane adds this to keep its content where the web's sits.
+const PANE_BORDER: f32 = 1.0; // design-literal: the CSS border width (1px)
+
 fn pane(key: &'static str, label: &'static str, child: El) -> El {
     rune::col()
         .key(key)
@@ -192,7 +196,7 @@ fn pane(key: &'static str, label: &'static str, child: El) -> El {
         .min_w(0.0)
         .clip_rounded(theme::px(Token::RadiusXl))
         .radius(theme::px(Token::RadiusXl))
-        .border(1.0, theme::c(Token::Border))
+        .border(PANE_BORDER, theme::c(Token::Border))
         .fill(theme::c(Token::Card))
         .child(child)
 }
@@ -232,7 +236,10 @@ pub fn shell<S: PanelsHost>(
             .size(layout.left)
             .min(LEFT_MIN)
             .visible(layout.left_open)
-            .child(pane("panel-left", "Left panel", left).padding(theme::px(Token::PanelPad))),
+            .child(
+                pane("panel-left", "Left panel", left)
+                    .padding(theme::px(Token::PanelPad) + PANE_BORDER),
+            ),
     )
     // `main`, not `center`: the module's own centre is keyed `<module>-center`.
     .panel(Panel::new(panel_id(module, "main")).child(center))
@@ -241,7 +248,10 @@ pub fn shell<S: PanelsHost>(
             .size(layout.right)
             .min(RIGHT_MIN)
             .visible(layout.right_open)
-            .child(pane("panel-right", "Right panel", right).padding(theme::px(Token::PanelPad))),
+            .child(
+                pane("panel-right", "Right panel", right)
+                    .padding(theme::px(Token::PanelPad) + PANE_BORDER),
+            ),
     )
     .on_resize(move |s: &mut S, widths: &[f32]| {
         let cur = s.layouts().get(module);
@@ -328,6 +338,8 @@ fn tools<S: PanelsHost>() -> El {
                         .quiet(true)
                         .on_press_tx(move |s: &mut S, tx: &mut Tx| s.bar(action, tx))
                         .build()
+                        // `h-8 w-8`: the bar's tools are full control height.
+                        .size(theme::px(Token::CtrlH), theme::px(Token::CtrlH))
                 }),
         )
 }
@@ -356,6 +368,8 @@ fn mode_row(mode: BarMode) -> El {
             Button::new(action.label)
                 .key(format!("bar-mode-{}", action.id))
                 .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .quiet(true)
                 .kbd(action.key)
                 .press(action.press)
                 .build(),

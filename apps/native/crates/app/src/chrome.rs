@@ -1,8 +1,8 @@
 //! The signed-in window's chrome (`app-chrome.tsx`): the top bar (the workspace switcher left,
 //! the module tabs centred, the sync status, Help, the bell and the avatar menu right) over the
 //! active module's panels shell, all driven by one module table. A module is added by adding its
-//! row here: the tab, its ⌘N by position, its permission and its panels layout follow. Only
-//! native modules show a tab; today that is Tasks.
+//! row here: the tab, its ⌘N by position, its permission and its panels layout follow. A module
+//! not native yet still shows its tab and opens a quiet placeholder.
 
 use std::sync::Arc;
 
@@ -204,19 +204,25 @@ impl Chrome {
         MODULES.iter().find(|r| r.key == key)
     }
 
-    /// The tab the window opens on: the first visible.
+    /// The tab the window opens on: the first visible native module, else the first visible.
     fn first_tab(&self) -> Option<&'static str> {
-        self.visible().first().map(|r| r.key)
+        let visible = self.visible();
+        visible
+            .iter()
+            .find(|r| r.native)
+            .or(visible.first())
+            .map(|r| r.key)
     }
 
-    /// The tabs this person sees in the open workspace: native modules they may open.
+    /// The tabs this person sees in the open workspace: every module they may open; one not native
+    /// yet opens its placeholder.
     pub fn visible(&self) -> Vec<&'static ModuleRow> {
         let Some(ws) = self.state.selected.as_ref().or(self.state.list.first()) else {
             return Vec::new();
         };
         MODULES
             .iter()
-            .filter(|r| r.native && r.module.is_none_or(|m| ws.access(m) != Access::None))
+            .filter(|r| r.module.is_none_or(|m| ws.access(m) != Access::None))
             .collect()
     }
 

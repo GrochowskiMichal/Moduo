@@ -33,12 +33,15 @@ pub struct TasksSlot {
     pub opened_for: Option<String>,
     /// The welcome was decided for this person here (NT-55).
     pub welcome_decided: bool,
+    /// The workspace's people have been read (or their read failed).
+    pub people_read: bool,
 }
 
 impl TasksSlot {
     pub fn new(workspace_id: &str, task_key: TaskKey, can_edit: bool) -> Self {
         let mut ui = TasksUi::new(workspace_id, None, None, clock());
         ui.set_can_edit(can_edit);
+        ui.detail.set_task_key(task_key.key.clone());
         Self {
             workspace_id: workspace_id.to_string(),
             task_key,
@@ -48,6 +51,7 @@ impl TasksSlot {
             feed: None,
             opened_for: None,
             welcome_decided: false,
+            people_read: false,
         }
     }
 
@@ -57,6 +61,7 @@ impl TasksSlot {
             *self = Self::new(workspace_id, task_key, can_edit);
             return;
         }
+        self.ui.detail.set_task_key(task_key.key.clone());
         self.task_key = task_key;
         self.can_edit = can_edit;
         self.ui.set_can_edit(can_edit);
@@ -66,6 +71,9 @@ impl TasksSlot {
     pub fn start_for(&mut self, user: &str, remembered: Option<String>) {
         let mut ui = TasksUi::new(&self.workspace_id, remembered, None, clock());
         ui.set_can_edit(self.can_edit);
+        ui.detail.set_task_key(self.task_key.key.clone());
+        // The people may already be read for this workspace: they carry over.
+        ui.set_people(self.ui.ctx.people.clone());
         self.ui = ui;
         self.opener = Opener::default();
         self.opened_for = Some(user.to_string());

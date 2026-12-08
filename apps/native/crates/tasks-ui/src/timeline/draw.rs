@@ -69,6 +69,8 @@ pub fn timeline_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
                 // Out to the centre's edges, under a hairline (`-mx-(--panel-inset) border-t`).
                 .mx(-theme::px(Token::PanelInset))
                 .border_sides([hairline(), 0.0, 0.0, 0.0], theme::c(Token::Hairline))
+                // A CSS border takes its line of layout; Rune's draws over the box.
+                .pt(hairline())
                 .child(header_view::<S>(t))
                 .child(body_view::<S>(t)),
         )
@@ -153,6 +155,8 @@ pub fn body_view<S: TasksHost>(t: &TasksUi) -> El {
     )
     .heights(move |_, i| Some(row_height(&heights[i])), None)
     .reveal(reveal)
+    // The rows run to the centre's edge: the web's scroller reserves no gutter.
+    .overlay_bar()
     .build();
     let today = rune::el()
         .key("timeline-today")

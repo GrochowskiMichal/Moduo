@@ -17,7 +17,7 @@
 
 mod drag;
 mod draw;
-mod header;
+pub(crate) mod header;
 mod keys;
 mod marks;
 mod track;

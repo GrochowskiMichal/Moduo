@@ -132,8 +132,7 @@ fn ready(s: &mut AppState) -> Result<bool, String> {
         && !snap.from_cache
         && snap.pending == 0
         && slot.opener.settled()
-        // The people who wrote the thread are not read by this app yet (no `set_people`): the
-        // thread itself is what the capture waits for.
+        && slot.people_read
         && t.detail.feed_ready())
 }
 
@@ -160,6 +159,22 @@ fn play(rt: &mut Rt, run: &Run) -> Result<(), (String, i32)> {
     }
     rt.pointer_leave();
     for (n, step) in run.scene.native.steps.iter().enumerate() {
+        // A surface opens on what is drawn now: let the place and layout before it settle
+        // (a row menu opens at the pointer, over whichever row is there).
+        if matches!(step, Step::Open { .. }) {
+            let mut quiet = 0;
+            while quiet < QUIET_FRAMES {
+                tick(rt)?;
+                quiet = if ready_now(rt).map_err(|e| (e, 4))? {
+                    quiet + 1
+                } else {
+                    0
+                };
+            }
+            for _ in 0..STILL_FRAMES * 3 {
+                tick(rt)?;
+            }
+        }
         let mut tries = 0;
         loop {
             match step_once(rt, step) {
@@ -299,9 +314,15 @@ fn step_once(rt: &mut Rt, step: &Step) -> Result<bool, String> {
             };
             // The web scene loads its place's URL fresh: no selection carried in.
             let t = s.tasks();
+            // A view's link opens it as the rail does: its Filter and Display come with it.
+            let is_view = view.is_some() && place.is_none() && project.is_none();
             t.act(|t| {
                 t.select(None);
-                t.pick(&target);
+                if is_view {
+                    t.views.open(&target, &t.ctx, &mut t.out);
+                } else {
+                    t.pick(&target);
+                }
             });
             // A fresh load lands on the first row.
             if t.cursor().is_none() {

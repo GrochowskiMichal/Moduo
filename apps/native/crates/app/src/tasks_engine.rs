@@ -104,6 +104,12 @@ pub enum TasksMsg {
     },
     /// A link's failed lookup may be asked again.
     RetryLink { user: String, workspace: String },
+    /// The workspace's members (`workspace_members` rows; empty when the read failed).
+    People {
+        user: String,
+        workspace: String,
+        rows: Vec<serde_json::Value>,
+    },
     /// The minute turned (the clock's ticker).
     Tick,
 }
@@ -541,12 +547,18 @@ fn open(
     };
     // The timer is read now and once a minute while the store runs (NT-56).
     let timer = spawn_local(crate::tasks_time::keep_reading(cx.clone()));
+    let people = spawn_local(crate::tasks_people::read(
+        cx.client.clone(),
+        cx.user.clone(),
+        cx.workspace.clone(),
+        cx.sink.clone(),
+    ));
     e.stores.insert(
         key,
         Running {
             cx,
             wake,
-            tasks: vec![pump, driver, feeder, timer],
+            tasks: vec![pump, driver, feeder, timer, people],
             _hold: hold,
         },
     );

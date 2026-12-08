@@ -1,5 +1,5 @@
 //! NF-29 (AC10, AC11): the signed-in window's top bar. Tabs come from the one module table,
-//! filtered by permission and to native modules (today: Tasks); ⌘1 selects the first; the
+//! filtered by permission; ⌘N selects the n-th; the
 //! switcher (⌘⇧W) lists workspaces and switches; the right cluster keeps its place at the
 //! smallest window; the avatar menu logs out without a fetch.
 
@@ -10,13 +10,13 @@ use moduo_app::workspaces::Access;
 use support::*;
 
 #[test]
-fn only_native_tabs_show_and_cmd_1_selects_tasks() {
+fn every_module_tab_shows_and_cmd_3_selects_tasks() {
     let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
     assert_eq!(label(&rt, "module-tab-tasks").as_deref(), Some("Tasks"));
     for other in ["home", "notes", "calendar", "email", "contacts", "chat"] {
         assert!(
-            !shown(&rt, &format!("module-tab-{other}")),
-            "{other} is not native yet"
+            shown(&rt, &format!("module-tab-{other}")),
+            "{other} shows its tab"
         );
     }
     rt.state
@@ -28,7 +28,7 @@ fn only_native_tabs_show_and_cmd_1_selects_tasks() {
         .unwrap()
         .active = None;
     step(&mut rt);
-    chord(&mut rt, '1', false);
+    chord(&mut rt, '3', false);
     assert_eq!(rt.state.chrome_ref().unwrap().active, Some("tasks"));
     assert!(shown(&rt, "panel-center"), "the Tasks frame is open");
     assert!(shown(&rt, "tasks-center"));
@@ -36,18 +36,12 @@ fn only_native_tabs_show_and_cmd_1_selects_tasks() {
 
 #[test]
 fn a_module_with_permission_none_has_no_tab() {
-    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::None)], (1280.0, 840.0));
+    let rt = signed_in(vec![ws("w1", "Alpha", Access::None)], (1280.0, 840.0));
     assert!(!shown(&rt, "module-tab-tasks"));
-    assert_eq!(
-        label(&rt, "tasks-unavailable").as_deref(),
-        Some("Tasks unavailable")
-    );
-    chord(&mut rt, '1', false);
-    assert_eq!(
-        rt.state.chrome_ref().unwrap().active,
-        None,
-        "⌘1 points at no hidden module"
-    );
+    // Home and Email follow no permission: Home opens, as its placeholder.
+    assert!(shown(&rt, "module-tab-home"));
+    assert!(shown(&rt, "module-placeholder"));
+    assert_eq!(rt.state.chrome_ref().unwrap().active, Some("home"));
     assert!(
         rt.state.chrome_ref().unwrap().tasks.is_none(),
         "no Tasks slot opens"
@@ -78,7 +72,8 @@ fn the_switcher_lists_workspaces_and_switches() {
     assert_eq!(chrome.workspace().id, "w2");
     assert!(chrome.tasks.is_none(), "no Tasks in Beta: its slot goes");
     assert_eq!(label(&rt, "workspace-switcher").as_deref(), Some("Beta"));
-    assert!(shown(&rt, "tasks-unavailable"));
+    assert!(!shown(&rt, "module-tab-tasks"));
+    assert!(shown(&rt, "module-placeholder"));
 }
 
 #[test]

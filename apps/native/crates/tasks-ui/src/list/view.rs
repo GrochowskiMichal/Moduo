@@ -13,7 +13,7 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use moduo_tokens::Token;
-use moduo_ui::primitives::{DropdownMenu, MenuState, Overlays, Popover, VirtualStack};
+use moduo_ui::primitives::{Align, DropdownMenu, MenuState, Overlays, Popover, VirtualStack};
 use moduo_ui::rune::{self, El, KeyEvent, TextEdit, Tx};
 use moduo_ui::text::{self, Family};
 use moduo_ui::{sp, theme};
@@ -170,6 +170,7 @@ fn rows_view<S: TasksHost>(t: &TasksUi) -> El {
     .sticky(sticky)
     .reveal(reveal)
     .drag_auto_scroll(true)
+    .overlay_bar()
     .build()
 }
 
@@ -183,7 +184,8 @@ fn row_overlays<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
                 let _ = Popover::<S>::new(DUE_ANCHOR, rune::el())
                     .open(true)
                     .padding(0.0)
-                    .width(sp(64.))
+                    // `w-auto`, `align="end"` (task-row-cells.tsx): the month sets the width.
+                    .align(Align::End)
                     .surface_key("due-panel-surface")
                     .content(crate::date_pickers::due_panel_view::<S>(t, task))
                     .on_open_change(|s: &mut S, open| {
@@ -260,7 +262,15 @@ fn list_keys<S: TasksHost>() -> impl Fn(&mut S, &KeyEvent, &mut Tx) -> bool + 's
 /// row menu), and the drag overlay. Floating surfaces go to `ov`.
 pub fn list_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
     let l = &t.list;
-    let body = match l.body(&t.ctx) {
+    let body_kind = l.body(&t.ctx);
+    // A little room above the first row (`pt-1` around the rows only), so an insertion line on its
+    // top edge isn't clipped; the empty states start at the top.
+    let rows_pad = if matches!(body_kind, ListBody::Rows) {
+        sp(1.)
+    } else {
+        0.0
+    };
+    let body = match body_kind {
         ListBody::Skeleton => states::skeleton_view::<S>(t),
         ListBody::NoMatch { hidden, filters } => states::no_match_view::<S>(t, hidden, filters),
         ListBody::Empty {
@@ -312,7 +322,7 @@ pub fn list_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
-                .pt(sp(1.))
+                .pt(rows_pad)
                 .child(body),
             LIST_KEY.to_string(),
         ))

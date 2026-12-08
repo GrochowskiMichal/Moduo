@@ -454,7 +454,18 @@ impl TasksUi {
         if self.ctx.snapshot.loaded {
             // The full page holds its task: no backstop under it (`listInCentre`).
             let backstop = has_backstop(&self.ctx.place) && !self.page.is_open();
-            let list = backstop.then_some(rows.as_slice());
+            // Focus: opening it shows Now in Details, unless the open task is lined up here
+            // (`focus-view.tsx`, "The panel follows Now").
+            let queued: Vec<String> = if self.ctx.place == "today" && fresh {
+                self.focus.queue.iter().map(|t| t.id.clone()).collect()
+            } else {
+                Vec::new()
+            };
+            let list = if !queued.is_empty() {
+                Some(queued.as_slice())
+            } else {
+                backstop.then_some(rows.as_slice())
+            };
             self.plan.settle_cursor(&self.settled_rows, list, fresh);
             self.settled_rows = rows;
             self.settled_key = key;

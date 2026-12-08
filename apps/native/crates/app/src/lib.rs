@@ -27,6 +27,7 @@ pub mod tasks_host;
 pub mod tasks_jobs;
 pub mod tasks_open;
 pub mod tasks_ops;
+pub mod tasks_people;
 pub mod tasks_prefs;
 pub mod tasks_slot;
 pub mod tasks_time;

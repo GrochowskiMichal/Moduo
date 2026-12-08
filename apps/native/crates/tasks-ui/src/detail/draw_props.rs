@@ -37,14 +37,14 @@ fn lead_el(id: &str, lead: &Lead) -> El {
             .color(muted)
             .build(),
         Lead::Calendar => lead_icon("detail-due-icon", "Due date", IconName::CalendarDays),
-        Lead::Face(_) | Lead::Ring => {
+        Lead::Ring => lead_icon("detail-assignee-avatar", "Unassigned", IconName::UserRound),
+        Lead::Face(_) => {
             let mut a = AssigneeAvatar::new("detail-assignee-face").size(AssigneeSize::Icon);
             match lead {
                 Lead::Face(Some((uid, name))) if !name.is_empty() => {
                     a = a.person(uid.clone(), name.clone(), None)
                 }
-                Lead::Face(_) => a = a.unknown(),
-                _ => {}
+                _ => a = a.unknown(),
             }
             rune::row()
                 .key("detail-assignee-avatar")
@@ -190,8 +190,14 @@ fn quiet_line<S: TasksHost>(t: &TasksUi, top: &TopFacts, o: &mut Overlays) -> El
         return rune::el();
     };
     let style = font(Family::Sans, Token::TextSm, Token::FontWeightRegular);
-    let ch = ch_px(Family::Sans, Token::TextSm);
-    let width = t.detail.add_line_w;
+    // A letter of these words averages about 0.77 of the face's "0" (`ch`): the names are
+    // measured in letters, so the estimate follows the browser's line.
+    let ch = ch_px(Family::Sans, Token::TextSm) * 0.77; // design-literal: average letter / ch
+    let width = if t.detail.add_line_all {
+        f32::INFINITY
+    } else {
+        t.detail.add_line_w
+    };
     let shown = if width > 0.0 && width.is_finite() {
         let gap = sp(1.);
         let widths: Vec<f32> = top
@@ -208,7 +214,11 @@ fn quiet_line<S: TasksHost>(t: &TasksUi, top: &TopFacts, o: &mut Overlays) -> El
     };
     let subtle = theme::c(Token::SubtleForeground);
     let words = |s: &str| rune::text(s.to_string()).font(style).color(subtle);
-    let mut names = rune::row().items_center().min_w(0.0);
+    let mut names = rune::row()
+        .items_center()
+        .shrink()
+        .min_w(0.0)
+        .clip_soft(0.0);
     for (i, name) in top.quiet.iter().take(shown).enumerate() {
         if i > 0 {
             names = names.child(words("·").px(sp(1.)));
@@ -225,7 +235,6 @@ fn quiet_line<S: TasksHost>(t: &TasksUi, top: &TopFacts, o: &mut Overlays) -> El
         rune::row()
             .key("detail-add-more")
             .label(format!("+{rest}"))
-            .pl(sp(1.5))
             .child(words(&format!("+{rest}")))
             .on_press(on::<S>(|t| t.detail.show_every_property()))
     });

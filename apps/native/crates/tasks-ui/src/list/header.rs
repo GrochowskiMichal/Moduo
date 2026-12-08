@@ -100,6 +100,8 @@ pub fn ghost_trigger(key: &str, icon: IconName, word: &str, compact: bool) -> El
             .leading(icon)
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::Sm)
+            // `px-2` (FilterButton, DisplayMenu's trigger).
+            .compact(true)
     }
     .key(key)
     .build()
@@ -200,7 +202,8 @@ pub fn view_header_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
         .w_full()
         .flex_wrap()
         .items_center()
-        .gaps(sp(1.), sp(1.5))
+        // Rune's order is (row, column): `gap-y-1.5` between wrapped lines, `gap-1` across.
+        .gaps(sp(1.5), sp(1.))
         .on_layout(|s: &mut S, r: [f32; 4]| {
             let m = &mut s.tasks().list.menus;
             if m.header_w.is_none_or(|w| (w - r[2]).abs() > 0.5) {

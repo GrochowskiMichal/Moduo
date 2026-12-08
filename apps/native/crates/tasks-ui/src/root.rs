@@ -31,13 +31,15 @@ pub struct TasksPanes {
 /// edge, the title line `--panel-title-top` under it (`--panel-pad` plus half of what a
 /// `--row-h` row has over the 28 px header line).
 fn padded(body: El) -> El {
+    // The panel's 1px border sits outside the web's padding box (CSS border-box), inside Rune's.
+    let border = 1.0; // design-literal: the panel's hairline border width
     let title_top = theme::px(Token::PanelPad) + (theme::px(Token::RowH) - sp(7.)) / 2.;
     rune::col()
         .w_full()
         .h_full()
         .min_h(0.0)
-        .px(theme::px(Token::PanelInset))
-        .pt(title_top)
+        .px(theme::px(Token::PanelInset) + border)
+        .pt(title_top + border)
         .child(body.grow(1.0).min_h(0.0))
 }
 

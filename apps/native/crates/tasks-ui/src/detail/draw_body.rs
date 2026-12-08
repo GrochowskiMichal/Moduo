@@ -34,6 +34,9 @@ fn word(s: &str, weight: Token, color: moduo_ui::rune::Color) -> El {
 /// A block's words: one wrapping run when they are plain words and chips, else a word at a time
 /// in a wrapping row so bold, code and links keep their marks.
 fn pieces_el(block: &DescBlock, fg: moduo_ui::rune::Color) -> El {
+    if !block.pieces.iter().any(|p| matches!(p, Piece::Chip(_))) {
+        return marked_run(block, fg);
+    }
     let marked = block.pieces.iter().any(|p| {
         matches!(
             p,
@@ -108,7 +111,42 @@ fn pieces_el(block: &DescBlock, fg: moduo_ui::rune::Color) -> El {
     row
 }
 
-fn block_el(b: &DescBlock, last: bool, fg: moduo_ui::rune::Color) -> El {
+/// A block with marks and no chips as one wrapping run, the marks as spans (bold, a link's
+/// underline, inline code's mono face on a muted fill), the way the browser lays out a paragraph.
+fn marked_run(block: &DescBlock, fg: moduo_ui::rune::Color) -> El {
+    let mut s = String::new();
+    let mut spans = Vec::new();
+    let code_px = theme::px(Token::TextSm);
+    for p in &block.pieces {
+        let (piece, raw) = match p {
+            Piece::Inline { piece, .. } => (Some(piece), piece.plain().to_string()),
+            Piece::Raw(r) => (None, r.clone()),
+            Piece::Chip(c) => (None, c.clone()),
+        };
+        let start = s.len();
+        s.push_str(&raw);
+        let span = rune::Span::new(start, s.len());
+        match piece {
+            Some(Inline::Bold(_)) => spans.push(span.bold()),
+            Some(Inline::Link { .. }) => {
+                let primary = theme::c(Token::Primary);
+                spans.push(span.color(primary).underline(primary))
+            }
+            Some(Inline::Code(_)) => {
+                spans.push(span.mono().size(code_px).bg(theme::c(Token::Muted), sp(1.)))
+            }
+            _ => {}
+        }
+    }
+    rune::text(s)
+        .font(base(Token::TextBase, Token::FontWeightRegular))
+        .color(fg)
+        .wrap()
+        .spans(spans)
+        .min_w(0.0)
+}
+
+fn block_el(b: &DescBlock, next: Option<&DescBlock>, fg: moduo_ui::rune::Color) -> El {
     let subtle = theme::c(Token::SubtleForeground);
     let mut el = match &b.kind {
         Kind::Para => rune::col().child(pieces_el(b, fg)),
@@ -146,12 +184,18 @@ fn block_el(b: &DescBlock, last: bool, fg: moduo_ui::rune::Color) -> El {
         Kind::Code => rune::col()
             .w_full()
             .radius(theme::px(Token::RadiusMd))
-            .fill(theme::c(Token::Muted))
+            .border(1.0, theme::c(Token::Border)) // design-literal: the code block's 1px border
+            .fill(theme::c(Token::Card))
             .px(sp(3.))
             .py(sp(2.))
             .child(
                 rune::text(b.code.clone().unwrap_or_default())
-                    .font(font(Family::Mono, Token::TextSm, Token::FontWeightRegular))
+                    .font({
+                        let t = theme::tokens();
+                        let relaxed = t.number(Token::LeadingRelaxed).unwrap_or_default();
+                        font(Family::Mono, Token::TextSm, Token::FontWeightRegular)
+                            .lh(theme::px(Token::TextSm) * relaxed)
+                    })
                     .color(fg)
                     .wrap(),
             ),
@@ -159,8 +203,12 @@ fn block_el(b: &DescBlock, last: bool, fg: moduo_ui::rune::Color) -> El {
     if let Some(id) = &b.id {
         el = el.key(id.clone()).label(b.label.clone());
     }
-    if !last && !matches!(b.kind, Kind::Item { .. }) {
-        el = el.mb(sp(2.));
+    // `mb-2 last:mb-0` on a block and on a list; list items `0.125rem` apart.
+    let item = |k: &Kind| matches!(k, Kind::Item { .. });
+    match next {
+        Some(n) if item(&b.kind) && item(&n.kind) => el = el.mb(sp(0.5)),
+        Some(_) => el = el.mb(sp(2.)),
+        None => {}
     }
     el
 }
@@ -208,10 +256,9 @@ pub fn description_view<S: TasksHost>(t: &TasksUi, page: bool) -> El {
             .truncate(),
         );
     } else {
-        let n = f.blocks.len();
         let mut items: Vec<El> = Vec::new();
         for (i, b) in f.blocks.iter().enumerate() {
-            items.push(block_el(b, i + 1 == n, fg));
+            items.push(block_el(b, f.blocks.get(i + 1), fg));
         }
         body = body.children(items);
         if f.folded {
@@ -298,7 +345,7 @@ pub fn subtasks_view<S: TasksHost>(t: &TasksUi, o: &mut Overlays) -> El {
         let mut title = rune::text(r.title.clone())
             .font(base(Token::TextBase, Token::FontWeightRegular))
             .color(color)
-            .truncate();
+            .wrap();
         if r.closed {
             let n = r.title.len();
             title = title.strike(0, n, Some(color));
@@ -307,15 +354,20 @@ pub fn subtasks_view<S: TasksHost>(t: &TasksUi, o: &mut Overlays) -> El {
             .key(format!("subtask-{}", r.id))
             .label(r.title.clone())
             .py(sp(0.5))
+            .grow(1.0)
+            .shrink()
             .min_w(0.0)
-            .child(title);
+            .child(title.grow(1.0).shrink().min_w(0.0));
         let name = detail_menu::<S>(
             t,
             Some(DetailMenu::Subtask(r.id.clone())),
             &format!("subtask-{}", r.id),
             name,
             o,
-        );
+        )
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0);
         let due = r.due.as_ref().map(|d| {
             rune::text(d.clone())
                 .font(base(Token::TextXs, Token::FontWeightRegular).features("'tnum' 1"))

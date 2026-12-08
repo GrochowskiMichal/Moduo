@@ -171,7 +171,7 @@ fn prose(description: &str) -> Vec<El> {
                 }
                 Block::Code(_) => return None,
             };
-            Some(rune::el().w_full().mb(gap).child(el))
+            Some(rune::col().w_full().mb(gap).child(el))
         })
         .collect()
 }

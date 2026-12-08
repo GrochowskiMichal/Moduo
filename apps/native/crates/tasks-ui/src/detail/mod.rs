@@ -113,6 +113,9 @@ pub struct DetailState {
     /// The quiet "Add property" line's measured width (0 unmeasured, infinite once "+N" is
     /// pressed): the drawing sets it, `quiet_shown` reads it.
     pub add_line_w: f32,
+    /// "+N" pressed for this task: every name shows. The width stays measured: it's the pane's,
+    /// not the task's, and the drawing hears of it again only when the line resizes.
+    pub add_line_all: bool,
     /// The pane's one open menu (a value's, a crumb's, a subtask's, a comment's, ⋯) and which
     /// it is: the drawing opens at most one at a time.
     pub menu: MenuState,
@@ -163,7 +166,7 @@ impl DetailState {
         }
         self.task_id = id;
         self.desc_expanded = false;
-        self.add_line_w = 0.0;
+        self.add_line_all = false;
         self.desc_editing = None;
         self.feed_opened.clear();
         self.feed_all = false;
@@ -299,14 +302,12 @@ impl DetailState {
 
     /// The drawing measured the line's width.
     pub fn set_add_line_width(&mut self, w: f32) {
-        if self.add_line_w.is_finite() {
-            self.add_line_w = w;
-        }
+        self.add_line_w = w;
     }
 
     /// "+N" pressed: every name shows.
     pub fn show_every_property(&mut self) {
-        self.add_line_w = f32::INFINITY;
+        self.add_line_all = true;
     }
 
     // ── a task dropped on the pane, an occurrence moved (the List's and Timeline's drops) ──

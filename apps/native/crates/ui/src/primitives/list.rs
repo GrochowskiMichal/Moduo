@@ -81,6 +81,7 @@ pub struct Row<S> {
     title: String,
     inline: Vec<El>,
     meta: Option<El>,
+    meta_gives_way: bool,
     columns: Vec<El>,
     actions: Option<El>,
     on_press: Option<OnPress<S>>,
@@ -101,6 +102,7 @@ impl<S: 'static> Row<S> {
             title: String::new(),
             inline: Vec::new(),
             meta: None,
+            meta_gives_way: false,
             columns: Vec::new(),
             actions: None,
             on_press: None,
@@ -116,6 +118,13 @@ impl<S: 'static> Row<S> {
     /// Fades every slot but the lead and strikes the title through.
     pub fn done(mut self, v: bool) -> Self {
         self.done = v;
+        self
+    }
+
+    /// The meta gives way once the title is at its floor (a task row's counts, which drop
+    /// whole from their start), rather than keeping its width.
+    pub fn meta_gives_way(mut self, v: bool) -> Self {
+        self.meta_gives_way = v;
         self
     }
 
@@ -247,7 +256,7 @@ impl<S: 'static> Row<S> {
             self.quiet_title,
             self.done,
             self.inline,
-            self.meta,
+            self.meta.map(|m| (m, self.meta_gives_way)),
         ))
         .child(
             row()
@@ -277,7 +286,7 @@ fn title_cell(
     quiet: bool,
     done: bool,
     inline: Vec<El>,
-    meta: Option<El>,
+    meta: Option<(El, bool)>,
 ) -> El {
     let style = text::snug(text::font(
         Family::Sans,
@@ -311,15 +320,21 @@ fn title_cell(
         .child(t)
         .children(inline.into_iter().map(|i| el().opacity(fade).child(i)));
     // Nothing after the title: no gap after it either (React draws no details span).
-    if let Some(meta) = meta {
-        cell = cell.child(el().grow(1.0).min_w(0.0)).child(
-            row()
-                .key(format!("{id}-meta"))
-                .items_center()
-                .gap(sp(2.5))
-                .opacity(fade)
-                .child(meta),
-        );
+    if let Some((meta, gives_way)) = meta {
+        // `ms-auto`: a spacer pushes the meta to the line's end; its second gap is taken back,
+        // so a squeezed meta sits one gap after the title.
+        let mut m = row()
+            .key(format!("{id}-meta"))
+            .ml(-sp(2.5))
+            .items_center()
+            .gap(sp(2.5))
+            .opacity(fade)
+            .child(meta);
+        if gives_way {
+            // The title gives way to its floor first, then the meta.
+            m = m.shrink_by(0.001).min_w(0.0); // design-literal: a flex factor, next to nothing
+        }
+        cell = cell.child(el().grow(1.0).min_w(0.0)).child(m);
     }
     cell
 }

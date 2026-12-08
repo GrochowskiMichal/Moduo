@@ -27,6 +27,7 @@ pub fn capture_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
         Dialog::new("quick-add")
             .title("Capture")
             .bare(sp(144.), Some(0.12)) // design-literal: top-[12%]
+            .close_button(false)
             .content(body)
             .nested(nested)
             .on_close(on::<S>(|t| t.capture.close()))

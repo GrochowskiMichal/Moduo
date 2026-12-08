@@ -161,9 +161,12 @@ pub fn styled(content: impl Into<String>, style: TextStyle, color: Token) -> El 
 }
 
 /// One `ch` (the advance of "0") of a face at a size token, as CSS measures it: the List's sized
-/// columns are so many `ch` wide. Geist's and Geist Mono's figures are tabular at 0.6 em (Geist
-/// Sans "0" advances 600/1000 units; Mono every glyph 600/1000).
+/// columns are so many `ch` wide. Read from the fonts' `hmtx`: Geist's "0" advances 672 of 1000
+/// units, every Geist Mono glyph 600.
 pub fn ch_px(family: Family, size: Token) -> f32 {
-    let _ = family;
-    theme::px(size) * 0.6 // design-literal: Geist's "0" advance, 600 of 1000 units
+    let em = match family {
+        Family::Mono => 0.6, // design-literal: Geist Mono's advance, 600 of 1000 units
+        _ => 0.672,          // design-literal: Geist Regular's "0" advance, 672 of 1000 units
+    };
+    theme::px(size) * em
 }

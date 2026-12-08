@@ -30,6 +30,7 @@ use super::{
 use crate::host::{on, on_key, TasksHost};
 use crate::keys::BOARD_SCOPES;
 use crate::rail::menu_model::menu_model;
+use crate::timeline::header::hairline;
 use crate::ui::TasksUi;
 
 pub use super::card::{card_key, CardCx as BoardCardCx};
@@ -110,6 +111,8 @@ pub fn column_view<S: TasksHost>(t: &TasksUi, c: &BoardColumn, ov: &mut Overlays
             },
         )
         .reveal(reveal)
+        // The column's cards run to its edge: the web's column scroller reserves no gutter.
+        .overlay_bar()
         .build()
     };
     measured::<S>(
@@ -209,8 +212,9 @@ fn lane_view<S: TasksHost>(t: &TasksUi, lane: &BoardLane) -> El {
         rune::row()
             .gap(sp(3.0))
             .pt(sp(1.0))
-            .pb(sp(2.0))
-            .border_sides([0.0, 0.0, 1.0, 0.0], theme::c(Token::Hairline))
+            // `pb-2` plus the line of layout the CSS border takes (Rune's draws over the box).
+            .pb(sp(2.0) + hairline())
+            .border_sides([0.0, 0.0, hairline(), 0.0], theme::c(Token::Hairline))
             .children(cells)
     });
     rune::col()

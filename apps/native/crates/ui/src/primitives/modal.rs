@@ -81,6 +81,7 @@ pub fn dialog_heading(title: Option<&str>, description: Option<&str>) -> Option<
             text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular),
             Token::MutedForeground,
         )
+        .wrap()
     });
     Some(
         rune::col()

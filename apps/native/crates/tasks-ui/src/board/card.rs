@@ -140,9 +140,16 @@ fn meta(f: &RowFacts, id: &str, show_assignee: bool) -> Option<El> {
         );
     }
     if !end.is_empty() {
-        // `ml-auto`: the end group takes the rest of the line.
-        parts.push(rune::el().grow(1.0));
-        parts.push(rune::row().items_center().gap(sp(1.5)).children(end));
+        // `ms-auto`: the end group takes the rest of the line, its marks at the end (no spacer,
+        // which would add a gap of its own and wrap the line early).
+        parts.push(
+            rune::row()
+                .grow(1.0)
+                .justify_end()
+                .items_center()
+                .gap(sp(1.5))
+                .children(end),
+        );
     }
     (!parts.is_empty()).then(|| {
         rune::row()
@@ -150,7 +157,8 @@ fn meta(f: &RowFacts, id: &str, show_assignee: bool) -> Option<El> {
             .min_w(0.0)
             .flex_wrap()
             .items_center()
-            .gap(sp(2.5))
+            // `gap-x-2.5 gap-y-1`
+            .gaps(sp(1.0), sp(2.5))
             .children(parts)
     })
 }

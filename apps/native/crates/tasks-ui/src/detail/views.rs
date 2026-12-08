@@ -130,13 +130,13 @@ pub fn panel_view<S: TasksHost>(t: &TasksUi, page: bool, o: &mut Overlays) -> El
         return rune::el();
     };
     let editable = t.ctx.can_edit;
-    let toggle = rune::row().mt(sp(2.5)).ml(sp(1.)).child(
+    let toggle = rune::row().mt(sp(1.)).child(
         CompleteToggle::new("detail-complete", top.done)
             .disabled(!editable)
             .on_toggle(on::<S>(|t| t.detail.toggle_done(&t.ctx, &mut t.out)))
             .build(),
     );
-    let title = rune::row().items_start().gap(sp(3.)).child(toggle).child(
+    let title = rune::row().items_start().gap(sp(2.)).child(toggle).child(
         rune::row()
             .key("detail-title")
             .label(top.title.clone())
@@ -150,15 +150,24 @@ pub fn panel_view<S: TasksHost>(t: &TasksUi, page: bool, o: &mut Overlays) -> El
                     } else {
                         DetailTitleSize::Lead
                     })
-                    .build(),
+                    .build()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0),
             ),
     );
-    let mut desc = rune::col().pl(sp(4.)).w_full();
-    if !page {
-        desc = desc.mt(-sp(3.));
-    }
-    let desc = desc.child(super::description_view::<S>(t, page));
-    let files = attachments_view::<S>(t);
+    // `pl-4`, and the description's `-my-1` against its soft surface's padding.
+    let desc = rune::col()
+        .pl(sp(4.))
+        .w_full()
+        .my(-sp(1.))
+        .child(super::description_view::<S>(t, page));
+    // No files, no block: an empty child would still take the stack's gap.
+    let has_files = matches!(
+        (&t.detail.attachments, &t.detail.task_id),
+        (Some((id, f)), Some(open)) if id == open && !f.is_empty()
+    );
+    let files = has_files.then(|| attachments_view::<S>(t));
     let state = top.state_line.as_deref().map(state_line);
     let props = props_block::<S>(t, o);
     let collections = rune::col()
@@ -176,7 +185,7 @@ pub fn panel_view<S: TasksHost>(t: &TasksUi, page: bool, o: &mut Overlays) -> El
             .pt(sp(3.))
             .pb(sp(6.))
             .child(rune::col().gap(sp(1.5)).child(title).child(desc))
-            .child(files)
+            .children(files)
             .child(rune::col().gap(sp(3.)).children(state).child(props))
             .child(collections)
             .child(Separator::horizontal().build())
@@ -197,11 +206,9 @@ pub fn panel_view<S: TasksHost>(t: &TasksUi, page: bool, o: &mut Overlays) -> El
         .px(sp(1.))
         .pt(sp(1.875))
         .pb(sp(4.))
-        .child(title)
-        .children(state)
-        .child(desc)
-        .child(files)
-        .child(props)
+        .child(rune::col().gap(sp(1.5)).child(title).child(desc))
+        .children(files)
+        .child(rune::col().gap(sp(3.)).children(state).child(props))
         .child(collections)
         .child(Separator::horizontal().build())
         .child(feed);
@@ -211,7 +218,7 @@ pub fn panel_view<S: TasksHost>(t: &TasksUi, page: bool, o: &mut Overlays) -> El
         .h_full()
         .min_h(0.0)
         .gap(sp(2.))
-        .child(agent_session_view::<S>(t))
+        .children(agent_session_some::<S>(t))
         .child(title_row_view::<S>(t, o))
         .child(
             rune::col()
@@ -538,6 +545,11 @@ pub fn bulk_panel_view<S: TasksHost>(t: &TasksUi) -> El {
                 .children(f.more.map(|m| body(m, Token::MutedForeground))),
         )
         .child(props)
+}
+
+/// The agent lines, only when there are some (an empty child would still take the pane's gap).
+fn agent_session_some<S: TasksHost>(t: &TasksUi) -> Option<El> {
+    (!pane_agent_lines(&t.ctx).is_empty()).then(|| agent_session_view::<S>(t))
 }
 
 /// Draws `agent_session::pane_agent_lines` above the pane (old `agent_session.rs` `agent_session_lines`, app `tasks_open.rs` `agent_panel`).

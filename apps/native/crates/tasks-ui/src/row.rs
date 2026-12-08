@@ -205,10 +205,13 @@ pub fn details_view(f: &RowFacts, give_way: bool) -> Option<El> {
             .dir(rune::Direction::Rtl)
             .flex_wrap()
             .items_center()
+            .grow(1.0)
+            .shrink()
             .min_w(0.0)
             .h(sp(5.))
             .clip_soft(0.0)
-            .gaps(sp(2.5), sp(4.))
+            // Rune's order is (row, column): `gap-2.5` between marks, a wrapped line well apart.
+            .gaps(sp(4.), sp(2.5))
             .children(
                 marks
                     .iter()
@@ -341,6 +344,7 @@ pub fn task_row<S: TasksHost>(
         .selected(cx.selected.contains(&f.id))
         .done(f.done)
         .quiet_title(f.blocked)
+        .meta_gives_way(true)
         .lead(lead)
         .title(f.title.clone());
     if cx.expand_slot && depth == 0 {

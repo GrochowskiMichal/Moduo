@@ -440,7 +440,15 @@ fn name_input<S: TasksHost>(
         .grow(1.0)
         .min_w(0.0)
         .color(fg)
-        .caret(fg, theme::c(Token::TextSelection))
+        // A still capture (the parity harness) hides the caret, as the web capture does.
+        .caret(
+            if theme::caret_hidden() {
+                rune::Color::TRANSPARENT
+            } else {
+                fg
+            },
+            theme::c(Token::TextSelection),
+        )
         .on_edit(rune::edit_access(|s: &mut S| rail_edit(s.tasks())))
         .on_submit(move |s: &mut S, _: &mut Tx| submit(s))
         .on_input_key(move |s: &mut S, ev: &KeyEvent, _: &mut Tx| {

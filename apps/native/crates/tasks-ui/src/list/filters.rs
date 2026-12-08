@@ -283,12 +283,14 @@ pub fn search_view<S: TasksHost>(t: &TasksUi) -> El {
     }
     rune::row()
         .key("task-search")
-        .child(super::ghost_trigger(
-            "view-search",
-            IconName::Search,
-            "Search",
-            true,
-        ))
+        // `text-muted-foreground hover:text-foreground` (TaskSearchField).
+        .child(
+            Button::icon_only(IconName::Search, "Search")
+                .size(ButtonSize::IconSm)
+                .quiet(true)
+                .key("view-search")
+                .build(),
+        )
         .on_press_tx(lo_tx::<S>(|t| t.list.focus_search(&mut t.out)))
 }
 
@@ -308,6 +310,7 @@ pub fn filter_menu_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
             .leading(IconName::ListFilter)
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::Sm)
+            .compact(true)
             .name(l.filter_name())
     }
     .key("filter-trigger")

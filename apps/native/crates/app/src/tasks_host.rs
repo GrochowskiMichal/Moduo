@@ -615,6 +615,18 @@ fn take_msgs(s: &mut AppState) -> bool {
             TasksMsg::RetryLink { user: u, workspace } if here(&u, &workspace) => {
                 with_opener(s, |o, t, key, ask| o.retry(t, Some(key), ask))
             }
+            TasksMsg::People {
+                user: u,
+                workspace,
+                rows,
+            } if here(&u, &workspace) => {
+                let email = s.chrome_ref().and_then(|c| c.person.email.clone());
+                let people = crate::tasks_people::people_of(&rows, &u, email.as_deref());
+                if let Some(slot) = slot_of(&mut s.signed) {
+                    slot.people_read = true;
+                }
+                s.tasks().set_people(people);
+            }
             TasksMsg::Tick => s.tasks().set_clock(clock()),
             _ => {}
         }

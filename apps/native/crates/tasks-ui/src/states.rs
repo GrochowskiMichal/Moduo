@@ -188,10 +188,11 @@ pub fn empty_scope_view<S: TasksHost>(
         .build();
     let root = rune::col().key("task-list-empty").label(label).w_full();
     if !add_section {
-        return root.h_full().child(state);
+        // The web's `h-full` resolves against an auto-height scroller: the state sits at the top.
+        return root.child(state);
     }
-    // At the top: the rows' own 4 px start (`pt-1` on the list) is not the empty state's.
-    root.mt(-sp(1.)).child(state).child(
+    // The state in a box of its own height, so its `h-full` centring adds nothing above it.
+    root.child(rune::col().w_full().child(state)).child(
         // `AddSectionLine`: a row-h-sm line, 6 px in, the quiet "+ Add section".
         rune::row()
             .items_center()

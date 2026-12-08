@@ -51,6 +51,7 @@ pub struct VirtualStack<S> {
     reveal: Option<String>,
     overscan: Option<(f32, f32)>,
     auto_scroll: bool,
+    gutter: bool,
 }
 
 impl<S: 'static> VirtualStack<S> {
@@ -75,6 +76,7 @@ impl<S: 'static> VirtualStack<S> {
             reveal: None,
             overscan: None,
             auto_scroll: false,
+            gutter: true,
         }
     }
 
@@ -121,13 +123,20 @@ impl<S: 'static> VirtualStack<S> {
         self
     }
 
+    /// Rows run to the pane's end and the bar floats over them (macOS's overlay scroll bars,
+    /// where the web's `scrollbar-gutter: stable` reserves nothing).
+    pub fn overlay_bar(mut self) -> Self {
+        self.gutter = false;
+        self
+    }
+
     pub fn build(self) -> El {
         let key = self.key;
         let render = self.render;
         let mut rows = col()
             .key(format!("{}-rows", self.id))
             .w_full()
-            .pr(scroll_gutter())
+            .pr(if self.gutter { scroll_gutter() } else { 0.0 })
             .growth(GrowthSpec::default())
             .virtual_rows(
                 self.count,
