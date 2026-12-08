@@ -106,7 +106,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutEntry> = [
   },
   // Module shortcuts ⌘1..⌘7 navigate to the Nth visible module tab in the
   // top bar. The count matches the max number of visible tabs (7 with Chat;
-  // Mindmap hidden in DF-4 — keep this in sync with baseModulesNavItems so no tab
+  // keep this in sync with baseModulesNavItems so no tab
   // loses its ⌘N and no shortcut points past the list). On the dev:web build
   // these collide with the browser's built-in tab-switching shortcuts (most
   // browsers reserve Cmd/Ctrl+1..9 for tabs). moduo is Tauri-first, so we accept

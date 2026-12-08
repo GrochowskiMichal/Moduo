@@ -2,6 +2,13 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-08 · Mindmap code and the `/mindmap` route are deleted; old mindmap embeds in notes keep loading** → `apps/app/src/app/router/route-tree.tsx`, `apps/app/src/features/notes/editor/schema/embed-node.ts`
+  - status: current
+  - Who: Maciej, 2026-12-08, closing out the 2026-10-21 removal.
+  - Decision: the `features/mindmap` folder, its page, route, panel layout entry, CSS and the `@xyflow/react` dependency go. `/mindmap` now falls to the unknown-route redirect. The Notes `EmbedNode` keeps its `"mindmap"` kind and the `moduo://mindmap/<id>` markdown form, so notes that embed a map still load and show "Mindmap (unavailable)". Maps saved in device storage (`localStore`) are left as they are, unread.
+  - Why: the module was out of the product and hidden since DF-4; keeping the route cost a nav exception (`hiddenReachableRoutes`) and lint and ratchet exemptions for code nobody ships.
+  - Rejected: dropping the embed node (old notes would fail to load their content); deleting the device copies (a destructive migration for data nobody reads).
+
 - **2026-12-08 · Auth and onboarding before alpha: the open calls on invites (AO-6) and the invite path (AO-7) are settled as recommended, with a warning on I1 when the address changes (8b).** → `apps/app/src/features/onboarding/`, `apps/app/src/features/workspaces/join-copy.ts`, `apps/app/src/components/auth/sign-in-steps.tsx`; [specs/auth-onboarding.md](../../specs/auth-onboarding.md)
   - status: current
   - Who: Maciej, 2026-12-08 ("All recs"), on the 22 calls the AO builds left open. Each was the agent's recommendation; he took every one.

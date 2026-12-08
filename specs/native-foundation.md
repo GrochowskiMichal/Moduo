@@ -21,7 +21,7 @@ The whole port, in order. Each row is its own spec, written when the one before 
 | 7 | Email | the Rust mail engine moves into a shared crate; message HTML in a native web view pane |
 | 8 | Chat | |
 | 9 | Contacts, Home | |
-| 10 | Focus, Soundspace, Mindmap | |
+| 10 | Focus, Soundspace | |
 | 11 | Notes | the native editor, wire-compatible with what web Lexical writes |
 | 12 | Distribution | bundle, sign, notarize, updater, release workflow |
 | 13 | Cutover | move people over, retire `apps/desktop` |

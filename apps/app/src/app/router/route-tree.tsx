@@ -19,7 +19,7 @@ import { withHotkeyScope } from "../../lib/hotkeys";
 import { consumeLandingRedirect } from "../../lib/preferences";
 import { AuthProvider } from "../../providers/auth-provider";
 import { AppGate } from "../../routes/layouts/app-gate";
-// Only these three pages ship in the entry chunk. A heavy page (editors, XYFlow) loads via
+// Only these three pages ship in the entry chunk. A heavy page (editors) loads via
 // `lazyRouteComponent` like /notes below; a heavy dep inside an eager page undoes the split.
 import { HomePage } from "../../routes/pages/home-page";
 import { TasksPage } from "../../routes/pages/tasks-page";
@@ -249,12 +249,6 @@ const calendarRoute = createRoute({
   validateSearch: validateCalendarSearch,
 });
 
-const mindmapRoute = createRoute({
-  getParentRoute: () => appGateRoute,
-  path: "/mindmap",
-  component: lazyRouteComponent(() => import("../../routes/pages/mindmap-page"), "MindmapPage"),
-});
-
 const emailRoute = createRoute({
   getParentRoute: () => appGateRoute,
   path: "/email",
@@ -322,7 +316,6 @@ export const routeTree = rootRoute.addChildren([
     notesRoute,
     tasksRoute,
     calendarRoute,
-    mindmapRoute,
     emailRoute,
     contactsRoute,
     chatRoute,
