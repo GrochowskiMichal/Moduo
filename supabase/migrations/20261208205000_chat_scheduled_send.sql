@@ -17,11 +17,15 @@
 --     conversation's name is kept from when it was scheduled. Text only: files wait
 --     a day at most before the server drops them, so the app offers Send later
 --     only without files.
---   • chat__send_scheduled(), every minute: each due row goes through
+--   • chat__send_scheduled_run(), every minute (a procedure: one transaction
+--     per row, oldest time first, so same-time messages go in the order they
+--     were scheduled; 40 s at most a run): each due row goes through
 --     chat_op_send as its author (the request's claims set to them, as
 --     calendar_sync__write and anw__summary_thread do), so every permission,
 --     the sending limit, the plan and the normal fan-out, notices and Catch up
---     apply at that moment. The sending limit or a lock holds a row back to
+--     apply at that moment. The author's read mark and Catch up items there
+--     are put back after it (a message going on its own reads nothing for
+--     them). The sending limit or a lock holds a row back to
 --     the next minute (30 tries at most); any other refusal fails it, and its
 --     author gets one quiet Catch up line, `send_failed` ("Couldn't send your
 --     scheduled message to …"): listed, never counted, never a ping, and
@@ -327,7 +331,22 @@ DECLARE
   v_sub text := current_setting('request.jwt.claim.sub', true);
   v_state text;
   v_text text;
+  v_mark public.chat_members;
+  v_items uuid[];
+  v_twins uuid[];
 BEGIN
+  -- What the author had read here: a send reads the conversation up to it
+  -- for its sender, but a message that goes on its own at 9:00 Monday
+  -- mustn't read the weekend for them. Put back after the send.
+  SELECT m.* INTO v_mark FROM public.chat_members m
+   WHERE m.channel_id = p_row.channel_id AND m.user_id = p_row.author_id;
+  SELECT coalesce(array_agg(k.id), '{}'), coalesce(array_agg(k.activity_id) FILTER (
+           WHERE k.activity_id IS NOT NULL AND NOT EXISTS (
+             SELECT 1 FROM public.notification_state ns
+              WHERE ns.user_id = k.user_id AND ns.activity_id = k.activity_id AND ns.dismissed_at IS NOT NULL)), '{}')
+    INTO v_items, v_twins
+    FROM public.chat_catchup k
+   WHERE k.user_id = p_row.author_id AND k.channel_id = p_row.channel_id AND k.done_at IS NULL;
   BEGIN
     -- The app's own op, as the author (the cron has no caller of its own).
     PERFORM set_config('request.jwt.claims',
@@ -336,6 +355,15 @@ BEGIN
     PERFORM public.chat_op_send(p_row.id, p_row.channel_id, p_row.body, public.chat__scheduled_reply(p_row));
     PERFORM set_config('request.jwt.claims', coalesce(v_claims, ''), true);
     PERFORM set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+    IF v_mark.channel_id IS NOT NULL THEN
+      UPDATE public.chat_members m
+         SET last_read_id = v_mark.last_read_id, last_read_at = v_mark.last_read_at
+       WHERE m.channel_id = p_row.channel_id AND m.user_id = p_row.author_id;
+    END IF;
+    UPDATE public.chat_catchup k SET done_at = NULL, done_how = NULL
+     WHERE k.id = ANY (v_items) AND k.done_how = 'read';
+    UPDATE public.notification_state ns SET dismissed_at = NULL
+     WHERE ns.user_id = p_row.author_id AND ns.activity_id = ANY (v_twins) AND ns.dismissed_at IS NOT NULL;
     DELETE FROM public.chat_scheduled_messages s WHERE s.id = p_row.id;
     RETURN 'sent';
   EXCEPTION WHEN OTHERS THEN
@@ -390,7 +418,7 @@ BEGIN
   FOR r IN
     SELECT s.* FROM public.chat_scheduled_messages s
      WHERE s.failed_at IS NULL AND s.send_at <= p_now
-     ORDER BY s.send_at, s.id
+     ORDER BY s.send_at, s.created_at, s.id
      LIMIT greatest(least(coalesce(p_limit, 500), 5000), 1)
      FOR UPDATE OF s SKIP LOCKED
   LOOP
@@ -423,6 +451,38 @@ BEGIN
 END;
 $function$;
 
+-- The minute job: each due row in its own transaction, oldest time first
+-- (one sent message's created_at after the last's, so same-time messages go
+-- in the order they were scheduled), for at most p_budget_s seconds; a row
+-- the sending limit holds back waits for the next run. A procedure, so no
+-- SET clause and no SECURITY DEFINER (both forbid COMMIT): every name is
+-- qualified. chat__send_scheduled (one transaction) stays for tests and by hand.
+CREATE OR REPLACE PROCEDURE public.chat__send_scheduled_run(p_budget_s integer DEFAULT 40)
+LANGUAGE plpgsql
+AS $procedure$
+DECLARE
+  r public.chat_scheduled_messages;
+  v_until timestamptz := clock_timestamp() + make_interval(secs => greatest(least(coalesce(p_budget_s, 40), 50), 1));
+  v_held uuid[] := '{}';
+BEGIN
+  LOOP
+    EXIT WHEN clock_timestamp() >= v_until;
+    PERFORM set_config('lock_timeout', '5s', true);
+    r := NULL;
+    SELECT s.* INTO r FROM public.chat_scheduled_messages s
+     WHERE s.failed_at IS NULL AND s.send_at <= now() AND NOT (s.id = ANY (v_held))
+     ORDER BY s.send_at, s.created_at, s.id
+     LIMIT 1
+     FOR UPDATE OF s SKIP LOCKED;
+    EXIT WHEN r.id IS NULL;
+    IF public.chat__send_scheduled_one(r) = 'held' THEN
+      v_held := v_held || r.id;
+    END IF;
+    COMMIT;
+  END LOOP;
+END;
+$procedure$;
+
 -- ── 4b. Losing the conversation fails its waiting rows at once ─────────────
 
 -- The waiting rows in a conversation whose author can't read it any more
@@ -442,7 +502,8 @@ BEGIN
        SET failed_at = clock_timestamp(), failed_reason = p_reason, updated_at = clock_timestamp()
      WHERE s.channel_id = p_channel_id AND s.failed_at IS NULL
        AND (p_user IS NULL OR s.author_id = p_user)
-       AND NOT public.chat__can_read_channel_as(s.channel_id, s.author_id)
+       AND (NOT public.chat__can_read_channel_as(s.channel_id, s.author_id)
+            OR public.chat__was_removed(s.channel_id, s.author_id))
     RETURNING s.workspace_id, s.author_id, s.channel_id, s.channel_name, s.created_at
   ), firsts AS (
     SELECT DISTINCT ON (g.author_id) g.* FROM gone g ORDER BY g.author_id, g.created_at
@@ -666,6 +727,8 @@ BEGIN
   REVOKE ALL ON FUNCTION public.chat__scheduled_member_gone() FROM PUBLIC, anon, authenticated;
   REVOKE ALL ON FUNCTION public.chat__scheduled_channel_gone() FROM PUBLIC, anon, authenticated;
   REVOKE ALL ON FUNCTION public.chat__scheduled_left_workspace() FROM PUBLIC, anon, authenticated;
+  REVOKE ALL ON PROCEDURE public.chat__send_scheduled_run(integer) FROM PUBLIC, anon, authenticated;
+  GRANT EXECUTE ON PROCEDURE public.chat__send_scheduled_run(integer) TO service_role;
   REVOKE ALL ON FUNCTION public.chat__purge_scheduled(integer) FROM PUBLIC, anon, authenticated;
   GRANT EXECUTE ON FUNCTION public.chat__purge_scheduled(integer) TO service_role;
   REVOKE ALL ON FUNCTION public.chat__scheduled_reply(public.chat_scheduled_messages) FROM PUBLIC, anon, authenticated;
@@ -703,7 +766,8 @@ $$;
 SELECT cron.schedule(
   'chat-send-scheduled',
   '* * * * *',
-  $cron$SET statement_timeout = '50s'; SELECT public.chat__send_scheduled(now());$cron$
+  -- One statement: a procedure commits only when CALLed on its own.
+  $cron$CALL public.chat__send_scheduled_run(40)$cron$
 );
 
 DO $$

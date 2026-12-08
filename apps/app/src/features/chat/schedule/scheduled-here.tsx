@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import type { ModuoRuntime } from "@/lib/runtime.types";
 
 import { ChatComposer, type ChatComposerHandle } from "../composer/chat-composer";
+import { parseStored, toBodyText } from "../markup-v2";
 import type { ChatMessage, ChatPerson, ChatScheduledMessage } from "../model";
 import type { ChatStore, ChatWriteResult } from "../store/store";
 import type { BodyContext } from "../stream/message-body";
@@ -97,7 +98,15 @@ export function useScheduledHere(args: {
         toast("Send or clear what you're writing first.");
         return;
       }
-      composerRef.current?.restore(row.body);
+      // No composer here (archived, a viewer, announcements only): the row
+      // stays, and its words go to the clipboard instead.
+      if (!composerRef.current?.restore(row.body)) {
+        void navigator.clipboard
+          ?.writeText(toBodyText(parseStored(row.body)))
+          .then(() => toast("You can't write here now. The text is copied."))
+          .catch(() => toast("You can't write here now. The message stays here."));
+        return;
+      }
       void scheduled?.cancel(row).then((res) => failed(res, "Couldn't move it."));
     },
     [scheduled, store, composerRef],

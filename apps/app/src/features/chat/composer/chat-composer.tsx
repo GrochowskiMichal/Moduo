@@ -132,7 +132,7 @@ export type ChatComposerHandle = {
   /** Put text at the caret (the emoji button, "any emoji"). */
   insertText: (text: string) => void;
   /** Replace the text with a stored body (CF-8: a scheduled message back as a draft). */
-  restore: (stored: string) => void;
+  restore: (stored: string) => boolean;
 };
 
 export type ChatComposerProps = {
@@ -246,8 +246,8 @@ function CaretAfterChipPlugin({ pending }: { pending: React.RefObject<RangeSelec
 }
 
 /** Replace the text with a stored body, caret at the end. */
-function restoreStored(editor: LexicalEditor | null, stored: string): void {
-  if (!editor) return;
+function restoreStored(editor: LexicalEditor | null, stored: string): boolean {
+  if (!editor) return false;
   editor.update(
     () => {
       $getRoot().clear();
@@ -257,6 +257,7 @@ function restoreStored(editor: LexicalEditor | null, stored: string): void {
     { discrete: true },
   );
   focusAtEnd(editor);
+  return true;
 }
 
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function ChatComposer(

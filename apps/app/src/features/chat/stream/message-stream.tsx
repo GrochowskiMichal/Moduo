@@ -62,6 +62,7 @@ import {
   sizeCache,
   type StreamRow,
   TARGET_MS,
+  withEnds,
 } from "./estimate";
 import {
   hoverFromMove,
@@ -209,8 +210,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         selfId,
         hidden,
       });
-      const withIntro: Row[] = hasIntro ? [{ type: "intro", key: "intro" }, ...items] : items;
-      return hasTail ? [...withIntro, { type: "tail", key: "tail" }] : withIntro;
+      return withEnds(items, hasIntro, hasTail);
     }, [win.rows, win.hasOlder, win.newAfter, selfId, hidden, hasIntro, hasTail]);
     const rowsRef = useRef(rows);
     rowsRef.current = rows;

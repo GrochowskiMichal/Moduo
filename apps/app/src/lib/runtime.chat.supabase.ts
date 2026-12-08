@@ -430,6 +430,7 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
           .select(SCHEDULED_COLUMNS)
           .eq("channel_id", channelId)
           .order("send_at", { ascending: true })
+          .order("created_at", { ascending: true })
           .order("id", { ascending: true })
           .limit(200);
         if (error) return bad(chatError(error));

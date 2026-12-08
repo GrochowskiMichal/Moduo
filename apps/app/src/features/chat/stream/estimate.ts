@@ -6,7 +6,17 @@ import { fileHintsOf, filesHeight } from "../files/shape-hints";
 import type { StreamItem } from "../timeline";
 
 export type StreamRow =
-  StreamItem | { type: "intro"; key: "intro" } | { type: "tail"; key: "tail" };
+  StreamItem | { type: "intro"; key: "intro" } | { type: "tail"; key: `tail:${string}` };
+
+/**
+ * The rows with the intro before the oldest and the tail (CF-8's scheduled
+ * messages) after the newest. The tail's key names the row before it: the
+ * virtualizer follows an append only when the last row's key changes.
+ */
+export function withEnds(items: StreamItem[], intro: boolean, tail: boolean): StreamRow[] {
+  const rows: StreamRow[] = intro ? [{ type: "intro", key: "intro" }, ...items] : items;
+  return tail ? [...rows, { type: "tail", key: `tail:${rows.at(-1)?.key ?? ""}` }] : rows;
+}
 
 /** Measured heights per conversation and density (the measurement cache). */
 export const sizeCache = new Map<string, Map<string, number>>();

@@ -437,6 +437,63 @@ BEGIN
 END;
 $$;
 
+-- ── The job's send reads nothing for its author ─────────────────────────────
+DO $$
+DECLARE
+  v text;
+  v_mark uuid;
+  n int;
+BEGIN
+  -- Earlier sends here are minutes old (the sending limit counts them).
+  UPDATE public.chat_messages SET created_at = now() - interval '10 minutes'
+   WHERE workspace_id = test.id('W') AND created_at > now() - interval '1 minute';
+  v := test.schedule('B', 'rd1', 'D', 'Monday note', interval '1 hour');
+  PERFORM test.ok(v = 'ok 1', 'B schedules in D', v);
+  v := test.as_user('A', format($q$SELECT public.chat_op_send(%L, %L, 'Weekend news')$q$, test.id('msg:wk'), test.ref('D')));
+  PERFORM test.ok(v = 'ok 1', 'A writes to B in D meanwhile', v);
+  UPDATE public.chat_messages SET created_at = now() - interval '5 minutes' WHERE id = test.id('msg:wk');
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_catchup k
+                           WHERE k.user_id = test.id('B') AND k.message_id = test.id('msg:wk') AND k.done_at IS NULL),
+    'B has A''s message open in Catch up');
+  SELECT last_read_id INTO v_mark FROM public.chat_members WHERE channel_id = test.ref('D') AND user_id = test.id('B');
+  n := test.fire(interval '61 minutes');
+  PERFORM test.ok(test.sent('rd1') = 'B: Monday note', 'B''s message went', test.sent('rd1'));
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_catchup k
+                           WHERE k.user_id = test.id('B') AND k.message_id = test.id('msg:wk') AND k.done_at IS NULL),
+    'A''s message is still open for B');
+  PERFORM test.ok((SELECT last_read_id FROM public.chat_members WHERE channel_id = test.ref('D') AND user_id = test.id('B'))
+                  IS NOT DISTINCT FROM v_mark,
+    'and B''s read mark there didn''t move');
+END;
+$$;
+
+-- ── Removed from a public conversation fails waiting rows at once too ───────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.as_user('A', format($q$SELECT public.chat_op_create_channel(%L, 'Pub', '', false, ARRAY[%L]::uuid[])$q$,
+    test.id('W'), test.id('B')));
+  PERFORM test.ok(v = 'ok 1', 'setup: A makes the public channel V with B', v);
+  INSERT INTO test.ids SELECT 'V', id FROM public.chat_channels WHERE workspace_id = test.id('W') AND name = 'Pub';
+  PERFORM test.schedule('B', 'v1', 'V', 'In Pub', interval '1 hour');
+  v := test.as_user('A', format($q$SELECT public.chat_op_remove_member(%L::uuid, %L::uuid)$q$, test.ref('V'), test.id('B')));
+  PERFORM test.ok(v LIKE 'ok %', 'A removes B from the public V', v);
+  PERFORM test.settle();
+  PERFORM test.ok(test.state('v1') = 'failed: You were removed from this conversation.',
+    'B''s row there fails at once, though V stays readable', test.state('v1'));
+END;
+$$;
+
+-- ── The minute job commits message by message, oldest time first ──────────
+SELECT test.ok(EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.chat__send_scheduled_run(integer)'::regprocedure AND prokind = 'p'),
+  'the job is a procedure (it commits each message on its own)');
+SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-send-scheduled'
+                         AND command = 'CALL public.chat__send_scheduled_run(40)'),
+  'the cron CALLs it alone (a procedure commits only as its own statement)');
+SELECT test.ok(NOT has_function_privilege('authenticated', 'public.chat__send_scheduled_run(integer)', 'EXECUTE'),
+  'grants: the procedure is server-only');
+
 -- An account and a workspace with scheduled rows still delete.
 DO $$
 DECLARE

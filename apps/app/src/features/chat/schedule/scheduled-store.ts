@@ -22,7 +22,10 @@ const NONE: readonly ChatScheduledMessage[] = Object.freeze([]);
 const AFTER_DUE_MS = 65_000;
 
 function bySendAt(a: ChatScheduledMessage, b: ChatScheduledMessage): number {
-  return a.sendAt === b.sendAt ? (a.id < b.id ? -1 : 1) : a.sendAt < b.sendAt ? -1 : 1;
+  if (a.sendAt !== b.sendAt) return a.sendAt < b.sendAt ? -1 : 1;
+  // Same time: the order they were scheduled in, as the job sends them.
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+  return a.id < b.id ? -1 : 1;
 }
 
 export class ScheduledStore {
