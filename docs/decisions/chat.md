@@ -62,27 +62,27 @@ status: current
 
 Migration `20261017123000_chat_v2_agents.sql`; see [the record](../build/chat-v2/CV-21.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. CV21-1…CV21-5 are open calls for Maciej. The record holds the rest.
 
-- **CV21-1 · ❓ A key's reply switch lives in the person's preferences (Settings → Preferences → Chat), on by default** → ❓ Maciej
+- **CV21-1 · A key's reply switch lives in the person's preferences (Settings → Preferences → Chat), on by default** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: one switch per key of yours that reads chat, "Replies to posts by <key>", stored as `chatKeyReplies.<key id>`; off means a reply doesn't reach the creator at all (no Catch up item, bell or notice) unless it mentions them; on makes it an ordinary reply.
   - Why: it's the creator's own notification, and a column on the key would let any key manager change it; held items would still pile up CI chatter.
   - Rejected: a column on `workspace_api_keys`; a held Catch up item.
-- **CV21-2 · ❓ Only the key's creator turns "Include private channels I'm in" on; any key manager turns it off** → ❓ Maciej
+- **CV21-2 · Only the key's creator turns "Include private channels I'm in" on; any key manager turns it off** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: `workspace_api_keys_set_private_chat(key, on)` enforces it; a key reads a private channel only with the switch on while its creator is a member, and never a direct message; Details' People section names the apps that can read a private channel.
   - Why: the switch opens the creator's own channels.
   - Rejected: any manager turning it on.
-- **CV21-3 · ❓ An announcement channel refuses a key's post unless its creator manages the channel** → ❓ Maciej
+- **CV21-3 · An announcement channel refuses a key's post unless its creator manages the channel** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: an agent's `@channel` from a creator who may not use it is sent as plain text, but a post in an announcement channel can't be turned into plain text, so it is refused.
   - Why: the key posts with the creator's rights and no more.
   - Rejected: letting a key post where its creator can't.
-- **CV21-4 · ❓ A key creates a private channel only with its private switch on** → ❓ Maciej
+- **CV21-4 · A key creates a private channel only with its private switch on** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: a key without the switch checks name clashes against public channels only.
   - Why: otherwise it couldn't read what it made.
   - Rejected: creating channels the key then can't read.
-- **CV21-5 · ❓ The creator gets no reply item for their own agent's replies** → ❓ Maciej
+- **CV21-5 · The creator gets no reply item for their own agent's replies** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: orchestrator's call, revisitable (open call for Maciej).
   - Decision: a reply posted through the creator's own key gives them no Catch up "reply" item, bell row or notice, and doesn't count as addressed to them; it still counts as unread. Someone else's reply in that chain reaches them as usual.
   - Why: the creator shouldn't be told of their own agent's work.
@@ -275,7 +275,7 @@ Migration `20261017119000_chat_v2_quiet_hours.sql`; see [the record](../build/ch
   - Decision: `user_status_changes` counts sets and clears; past it, `PT429`.
   - Why: each change reaches every teammate live.
   - Rejected: a per-minute limit (presets clicked in a row).
-- **CV18-8 · ❓ "Back 9:00" is shown on the reader's clock; do not disturb's line wins over quiet hours'** → ❓ Maciej
+- **CV18-8 · "Back 9:00" is shown on the reader's clock; do not disturb's line wins over quiet hours'** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: "Sofia's quiet hours · back 9:00" reads on the reader's own clock.
   - Why: spec §15 draws the line with a time; the reader needs it in their own clock.
