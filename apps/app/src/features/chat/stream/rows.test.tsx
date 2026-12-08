@@ -92,14 +92,14 @@ describe("DaySeparator · stuck at the top (chat fixes A, item 7)", () => {
 
   it("in the flow: centred words on a hairline (CH29), unchanged", () => {
     render(<DaySeparator at={at} />);
-    const line = screen.getByRole("separator");
+    const line = screen.getByRole("separator", { hidden: true });
     expect(classes(line)).toContain("before:bg-hairline");
     expect(classes(line)).toContain("after:bg-hairline");
   });
 
   it("stuck: a backed pill alone, no hairline strip and no band behind it", () => {
     const { container } = render(<DaySeparator at={at} stuck />);
-    const line = screen.getByRole("separator");
+    const line = screen.getByRole("separator", { hidden: true });
     expect(classes(line)).not.toContain("before:bg-hairline");
     expect(classes(line)).not.toContain("bg-card");
     expect(classes(line)).toContain("justify-center");

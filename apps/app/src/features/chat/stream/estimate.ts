@@ -54,3 +54,9 @@ export function estimate(row: StreamRow | undefined): number {
     }
   }
 }
+
+/** The first message under the "New" pill (drawn for the eye only): its article's name says "New". */
+export function freshKeyOf(rows: readonly StreamRow[]): string | undefined {
+  const at = rows.findIndex((r) => r.type === "new");
+  return at >= 0 ? rows[at + 1]?.key : undefined;
+}

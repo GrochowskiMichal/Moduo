@@ -54,6 +54,7 @@ import {
   EDGE_PX,
   END_PX,
   estimate,
+  freshKeyOf,
   rememberSizes,
   sizeCache,
   type StreamRow,
@@ -199,6 +200,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     }, [win.rows, win.hasOlder, win.newAfter, selfId, hidden, hasIntro]);
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
+    const freshKey = freshKeyOf(rows);
 
     // ── sticky day separator ────────────────────────────────────────────────
     const activeSticky = useRef(-1);
@@ -936,6 +938,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               ctx={ctx}
               selected={selected === row.key}
               picked={picked.has(row.key)}
+              fresh={row.key === freshKey}
               onClick={(e) => {
                 // A click inside something portaled out of the row (a picker) isn't the row's.
                 if (!e.currentTarget.contains(e.target as Node)) return;

@@ -70,8 +70,15 @@ export function authorName(m: ChatMessage, person: ChatPerson | undefined): stri
 export function DaySeparator({ at, stuck = false }: { at: string; stuck?: boolean }) {
   // Stuck at the top of the stream it is a backed pill alone (no hairlines, no
   // band): the same box, so the row's measured height never changes.
+  // Drawn for the eye only: a feed holds only its articles (axe, CF-12), and
+  // each message's own name says its day.
   return (
-    <div className="pt-3.5" data-slot="day-separator" data-stuck={stuck ? "" : undefined}>
+    <div
+      aria-hidden
+      className="pt-3.5"
+      data-slot="day-separator"
+      data-stuck={stuck ? "" : undefined}
+    >
       <div
         // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a separator that names its day can't be an <hr>
         role="separator"
@@ -98,10 +105,15 @@ export function DaySeparator({ at, stuck = false }: { at: string; stuck?: boolea
   );
 }
 
-/** "New" since you last looked: a small pill centred on a hairline at the read mark (CH29d). */
+/**
+ * "New" since you last looked: a small pill centred on a hairline at the read
+ * mark (CH29d). For the eye only (a feed holds only its articles): the first
+ * new message's own name starts with "New".
+ */
 export function NewPill() {
   return (
     <div
+      aria-hidden
       // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- the pill is drawn inside the separator
       role="separator"
       aria-label="New messages"
@@ -164,6 +176,26 @@ export function EventLine({ message, actor }: { message: ChatMessage; actor?: st
   const Icon = line?.icon ?? Clock;
   const text = eventLineText(message, actor ?? "Someone");
   const where = line ? eventConversationId(message.event, line.refKey) : null;
+  // An article of the feed (which holds only articles, CF-12), holding the note.
+  return (
+    // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a feed's items are articles
+    <div role="article" aria-label={`${text ?? "A change"}, ${formatTime(message.createdAt)}`}>
+      <EventNote message={message} text={text} where={where} Icon={Icon} />
+    </div>
+  );
+}
+
+function EventNote({
+  message,
+  text,
+  where,
+  Icon,
+}: {
+  message: ChatMessage;
+  text: string | null;
+  where: string | null;
+  Icon: typeof ArrowRightLeft;
+}) {
   return (
     <div
       role="note"
@@ -558,6 +590,7 @@ export function MessageRow({
   onClick,
   picked = false,
   hideChainLine = false,
+  fresh = false,
 }: {
   message: ChatMessage;
   first: boolean;
@@ -587,6 +620,8 @@ export function MessageRow({
   picked?: boolean;
   /** The chain item draws its root without "N replies ›". */
   hideChainLine?: boolean;
+  /** The first message after the "New" pill: its name starts with "New". */
+  fresh?: boolean;
 }) {
   const name = authorName(message, person);
   const pending = message.sendState === "sending" || message.sendState === "waiting";
@@ -599,7 +634,7 @@ export function MessageRow({
         id={domId}
         aria-posinset={position}
         aria-setsize={setSize}
-        aria-label={`${name}, ${formatTime(message.createdAt)}`}
+        aria-label={`${fresh ? "New, " : ""}${name}, ${formatPastDay(message.createdAt)} ${formatTime(message.createdAt)}`}
         data-message-id={message.id}
         data-selected={selected || picked ? "" : undefined}
         data-picked={picked ? "" : undefined}

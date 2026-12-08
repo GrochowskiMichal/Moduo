@@ -227,7 +227,7 @@ test("the New pill sits at the read mark and never jumps", async ({ page }) => {
   await sendAs(room.member, room.general, `unread one ${tag}`);
   await sendAs(room.member, room.general, `unread two ${tag}`);
   await openGeneral(page);
-  const pill = page.getByRole("separator", { name: "New messages" });
+  const pill = page.getByRole("separator", { name: "New messages", includeHidden: true });
   await expect(pill).toBeVisible({ timeout: 15_000 });
   const order = await page
     .locator('[role="separator"][aria-label="New messages"], [role="article"]')
