@@ -63,6 +63,7 @@ import { cn } from "@/lib/utils";
 
 import { publicConfig } from "../../../lib/public-config";
 import { acquireBundleHold } from "../../updater/bundle-holds";
+import { noteSentEmoji } from "../emoji/frequent";
 import { ComposerFileChips } from "../files/composer-chips";
 import type { ComposerFilesApi } from "../files/composer-files";
 import { hasSendableFiles } from "../files/model";
@@ -428,6 +429,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     }
     // Nothing could be sent (no store yet): the text stays.
     if (onSend(stored) === false) return;
+    noteSentEmoji(selfId, stored);
     editor.update(
       () => {
         const root = $getRoot();

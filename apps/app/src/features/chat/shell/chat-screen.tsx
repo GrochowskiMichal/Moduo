@@ -62,6 +62,7 @@ import {
 import { type MoveStep, moveTargets, MoveToDialog } from "../dialogs/move-dialog";
 import { NewConversationDialog } from "../dialogs/new-conversation-dialog";
 import { CustomEmojiProvider } from "../emoji/context";
+import { noteEmojiUse } from "../emoji/frequent";
 import { useComposerFiles } from "../files/composer-files";
 import { FilesView } from "../files/files-view";
 import { MessageFiles } from "../files/message-files";
@@ -596,9 +597,10 @@ export function ChatScreen({
   const reactTo = useCallback(
     (m: ChatMessage, key: string, on: boolean) => {
       if (!store || m.sendState) return;
+      if (on) noteEmojiUse(selfId, [key]);
       void store.react(m.id, key, on).then((res) => failed(res, "Couldn't add the reaction."));
     },
-    [store],
+    [store, selfId],
   );
   const retrySend = useCallback((m: ChatMessage) => store?.retry(m.id), [store]);
   const discardSend = useCallback((m: ChatMessage) => store?.discard(m.id), [store]);
