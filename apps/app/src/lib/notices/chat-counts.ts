@@ -7,7 +7,7 @@
 // call, the same rule as the Chat tab (Later, muted chains, team mutes and
 // Nothing counted out), re-read a moment after your own Catch up rows change.
 // Until that RPC is on the server (it ships with migration
-// 20261208120000_chat_final_fixes), a failed call falls back to one
+// 20261208200000_chat_final_fixes), a failed call falls back to one
 // `chat_unread_counts(ws)` per workspace.
 
 import { useSyncExternalStore } from "react";
