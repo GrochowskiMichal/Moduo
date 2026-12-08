@@ -1,4 +1,4 @@
-// Schedule (⇧C) asks first (specs/mail-v4.md §9, AC48; a proposed call): the event's
+// Schedule (⇧M) asks first (specs/mail-v4.md §9, AC48; a proposed call): the event's
 // guests get Calendar's invitation the moment it's created (Google emails them at once),
 // so nothing is created until you see who is invited and when. The time starts at the
 // next half hour for 30 minutes and you can change the day, the time and the length.

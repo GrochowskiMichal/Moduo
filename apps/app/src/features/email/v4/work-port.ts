@@ -1,5 +1,5 @@
 // Mail v4's links to the work that reach other people (specs/mail-v4.md §9, MV4-10):
-// Assign (@), Discuss in chat (⇧D), a drop on the right panel's targets and Quick
+// Assign (@), Discuss in chat (⇧C), a drop on the right panel's targets and Quick
 // capture's offer. One port, two backends: the real one over Tasks' assign op, Chat's
 // send and the spine (below), and the v4 fixture's stand-in (`testing/v4-work-world.ts`,
 // loaded on demand). Only the excerpt you pick leaves Mail: refs are bare (subject and

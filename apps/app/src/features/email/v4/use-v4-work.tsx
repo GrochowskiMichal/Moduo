@@ -1,5 +1,5 @@
 // Mail v4's links that reach other people (specs/mail-v4.md §9, MV4-10; AC49–AC52):
-// Assign (@) and Discuss in chat (⇧D) open their sheets; a drag shows "Drop to link" in
+// Assign (@) and Discuss in chat (⇧C) open their sheets; a drag shows "Drop to link" in
 // the right panel and a drop links with Undo (a channel opens Discuss in chat instead);
 // and the focused email is offered to Quick capture ("Link to: …", linked only when
 // clicked). Runs inside the right card's hook (`panel-card.tsx`), so the page only places
@@ -429,7 +429,7 @@ export function useV4Work(a: UseV4WorkArgs) {
     run();
   };
 
-  /** ⇧D and @ (the keys, the toolbar's ⋯ and the bar); true when it took the key. */
+  /** ⇧C and @ (the keys, the toolbar's ⋯ and the bar); true when it took the key. */
   const onKey = (intent: MailKeyId, threadIds: string[]): boolean => {
     if (!a.enabled || !port || threadIds.length === 0) return false;
     if (intent === "email.assign" && threadIds[0]) {

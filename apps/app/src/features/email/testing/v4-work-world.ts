@@ -1,4 +1,4 @@
-// The v4 fixture's stand-in for Tasks and Chat behind Assign (@), Discuss in chat (⇧D)
+// The v4 fixture's stand-in for Tasks and Chat behind Assign (@), Discuss in chat (⇧C)
 // and a drop (specs/mail-v4.md §9, MV4-10; #assign, #chat, #drag, #drop-channel,
 // 2a:sheets-postfail). Loaded on demand by `v4/use-v4-work.tsx`, so it stays out of the
 // main bundle. Nothing leaves the page: assignments, posts and links are kept in memory

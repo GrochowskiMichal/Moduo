@@ -47,7 +47,7 @@ export type MailSpinePort = {
     description: string;
     startMs: number;
     endMs: number;
-    /** The email's people as guests (Mail v4's ⇧C, AC48); absent: no guests. */
+    /** The email's people as guests (Mail v4's ⇧M, AC48); absent: no guests. */
     attendees?: { email: string; name?: string }[];
   }): Promise<{ id: string }>;
   deleteEvent(eventId: string): Promise<void>;
@@ -359,7 +359,7 @@ export function createMailSpineCommands(port: MailSpinePort) {
       thread: MailThreadRow,
       at: { startMs: number; endMs: number },
       from?: { title: string; location: string | null },
-      /** Mail v4's ⇧C: the guests you checked (AC48). */
+      /** Mail v4's ⇧M: the guests you checked (AC48). */
       attendees?: { email: string; name?: string }[],
       /** Leave the email's text out of the description (a guest outside your domains). */
       opts: { withText?: boolean } = {},
