@@ -26,10 +26,11 @@ export function pendingJumpStep(
   pending: PendingJump | null,
   messageId: string,
   now: number,
-): "none" | "wait" | "clear" {
+): "none" | "wait" | "clear" | "dropped" {
   if (!pending) return "none";
-  if (pending.id !== messageId && pending.from === messageId && now - pending.at < JUMP_WAIT_MS) {
-    return "wait";
+  if (pending.id !== messageId && pending.from === messageId) {
+    // Never landed: the link still names where the jump started, which already landed.
+    return now - pending.at < JUMP_WAIT_MS ? "wait" : "dropped";
   }
   return "clear";
 }
@@ -75,8 +76,10 @@ export function useMessageLanding({
     if (!store || !ready || !conversationId || !messageId || !streamWin?.loaded) return;
     const step = pendingJumpStep(pendingJump.current, messageId, Date.now());
     if (step === "wait") return;
-    if (step === "clear") pendingJump.current = null;
+    if (step !== "none") pendingJump.current = null;
     const key = `${conversationId}|${messageId}|${jumpNonce}`;
+    // A dropped jump doesn't land the old link again (it would scroll you back there).
+    if (step === "dropped") landed.current = key;
     if (landed.current === key) return;
     landed.current = key;
     const load = () =>

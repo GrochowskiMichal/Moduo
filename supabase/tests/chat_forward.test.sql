@@ -79,3 +79,30 @@ BEGIN
   PERFORM test.ok(v = 'ERROR You can''t post in that conversation.', 'a viewer can''t forward', v);
 END;
 $$;
+
+-- Another workspace's conversation, even one A is in, answers as missing; an
+-- archived target can't be posted in; nobody signed out can call it.
+INSERT INTO public.workspaces (id, owner_id, name) VALUES (test.id('W2'), test.id('O'), 'Elsewhere');
+INSERT INTO public.workspace_members (workspace_id, user_id, role)
+VALUES (test.id('W2'), test.id('A'), 'member')
+ON CONFLICT (workspace_id, user_id) DO NOTHING;
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.as_user('A', format($q$SELECT public.chat_op_bootstrap(%L)$q$, test.id('W2')));
+  PERFORM test.ok(v LIKE 'ok %', 'setup: General exists in W2', v);
+  INSERT INTO test.ids SELECT 'G2', id FROM public.chat_channels WHERE workspace_id = test.id('W2') AND is_default;
+  v := test.fwd('A', 'f1', 'G2');
+  PERFORM test.ok(v = 'ERROR That conversation no longer exists.', 'another workspace''s conversation answers as missing', v);
+  UPDATE public.chat_channels SET archived_at = now() WHERE id = test.ref('P');
+  v := test.fwd('A', 'f1', 'P');
+  PERFORM test.ok(v = 'ERROR You can''t post in that conversation.', 'an archived target can''t be posted in', v);
+  PERFORM test.ok(
+    NOT has_function_privilege('anon', 'public.chat_forward_audience(uuid, uuid)', 'EXECUTE'),
+    'anon can''t call it', '');
+  PERFORM test.ok(
+    has_function_privilege('authenticated', 'public.chat_forward_audience(uuid, uuid)', 'EXECUTE'),
+    'a signed-in person can', '');
+END;
+$$;

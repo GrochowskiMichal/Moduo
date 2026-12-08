@@ -201,10 +201,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     const rows: Row[] = useMemo(() => {
       const newAfter = liveStep(liveRef.current, {
         conv: conversationId,
-        loaded: win.loaded,
+        // A jump window's newer pages aren't arrivals; a hidden tab sees nothing land.
+        loaded: win.loaded && !win.hasNewer,
         rows: win.rows,
         storeMark: win.newAfter,
-        atEnd: atEndRef.current,
+        atEnd: atEndRef.current && document.visibilityState !== "hidden",
         now: Date.now(),
       });
       const items = buildStream(win.rows, { hasOlder: win.hasOlder, newAfter, selfId, hidden });

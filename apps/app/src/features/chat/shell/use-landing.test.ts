@@ -17,7 +17,8 @@ describe("pendingJumpStep", () => {
   });
 
   it("a jump that never landed stops holding a later landing", () => {
-    expect(pendingJumpStep(jump, "old", 1_000 + JUMP_WAIT_MS)).toBe("clear");
+    // Dropped: it stops holding, and the old link (landed already) does not land again.
+    expect(pendingJumpStep(jump, "old", 1_000 + JUMP_WAIT_MS)).toBe("dropped");
   });
 
   it("nothing pending: land", () => {

@@ -98,6 +98,17 @@ describe("arrivals fade up (call 5)", () => {
     expect(justArrived(state, id(7), 2_000)).toBe(false);
   });
 
+  it("a jump window's newer page isn't an arrival", () => {
+    const state = liveState();
+    const step = (rows: ChatMessage[], loaded: boolean, now: number) =>
+      liveStep(state, { conv: C, loaded, rows, storeMark: null, atEnd: true, now });
+    step([row(1), row(2)], true, 0);
+    // Jumped away (loaded false: the window doesn't reach the newest), then back to the newest.
+    step([row(1), row(2)], false, 10);
+    step([row(1), row(2), row(3), row(4)], true, 20);
+    expect(justArrived(state, id(4), 20)).toBe(false);
+  });
+
   it("your send turning confirmed doesn't land again", () => {
     const state = liveState();
     build(state, [row(1)], { atEnd: true, storeMark: null, now: 0 });

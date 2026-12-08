@@ -71,8 +71,13 @@ export function messageVerbs(
     onRemind: p.onRemind && sent ? () => p.onRemind?.(m) : undefined,
     onPin: canWrite ? () => p.onPin(m) : undefined,
     onCopyLink: () => p.onCopyLink(m),
-    onCopyText: () =>
-      void copyMessageText(m).then((ok) => toast(ok ? "Text copied" : "Couldn't copy the text.")),
+    // A message of files only has no words to copy.
+    onCopyText: m.body.trim()
+      ? () =>
+          void copyMessageText(m).then((ok) =>
+            toast(ok ? "Text copied" : "Couldn't copy the text."),
+          )
+      : undefined,
     onForward: p.onForward && sent && !m.deletedAt ? () => p.onForward?.(m) : undefined,
     onMarkUnread: () => p.onMarkUnread(m),
     onCustomize: () => dispatchOpenSettings({ section: "chat" }),

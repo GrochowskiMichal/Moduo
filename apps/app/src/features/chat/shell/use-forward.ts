@@ -3,7 +3,7 @@
 // audience is asked first; when people in the target couldn't read the
 // source, the dialog shows Move's warning before anything is sent.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { ChatChannel, ChatMessage, ChatPerson } from "../model";
@@ -24,6 +24,9 @@ export function useForward({
   const [message, setMessage] = useState<ChatMessage | null>(null);
   const [step, setStep] = useState<ForwardStep>({ step: "pick" });
   const [busy, setBusy] = useState(false);
+  // The message the dialog is for now: an answer for one closed meanwhile sends nothing.
+  const current = useRef<ChatMessage | null>(null);
+  current.current = message;
   // Another conversation: the dialog closes.
   useEffect(() => setMessage(null), [conversationId]);
 
@@ -58,6 +61,7 @@ export function useForward({
       setBusy(true);
       const res = await store.forwardAudience(m.id, target.id);
       setBusy(false);
+      if (current.current !== m) return;
       if (!res.ok) {
         toast(res.offline ? "Offline" : res.message || "Couldn't forward it.");
         return;
@@ -74,7 +78,10 @@ export function useForward({
 
   return {
     open: !!message,
-    close: () => setMessage(null),
+    close: () => {
+      current.current = null;
+      setMessage(null);
+    },
     ask,
     step,
     busy,

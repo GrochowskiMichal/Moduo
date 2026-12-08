@@ -1430,7 +1430,8 @@ export class ChatStore {
     if (event.missing) row = fillMissing(row, this.rowById(row.id), event.missing);
     if (!row) {
       // Read again; a conversation not held isn't kept, but its listeners still hear.
-      void this.readBack(event.row.id, this.holds(event.row.channelId), true);
+      const held = this.holds(event.row.channelId);
+      if (held || this.messageListeners.size > 0) void this.readBack(event.row.id, held, true);
       return;
     }
     const isNew = event.insert && !this.where.has(row.id) && !this.outbox.has(row.id);
@@ -1659,13 +1660,22 @@ export class ChatStore {
     const conv = this.ensureConv(args.channelId);
     // Sending clears the "New" pill (call 3): everything held is behind you now.
     conv.newAfter = newestKey(conv.rows.values()) ?? conv.newAfter;
-    if (conv.hi) void this.jumpToLatest(args.channelId);
+    // From a jump window: the newest page lands first, then the pill clears past it.
+    if (conv.hi) void this.jumpToLatest(args.channelId).then(() => this.clearPill(args.channelId));
     this.touch(args.channelId);
     this.metaDirty = true;
     this.notify();
     void this.persistNow();
     void this.drain();
     return id;
+  }
+
+  private clearPill(channelId: string): void {
+    const conv = this.convs.get(channelId);
+    if (!conv) return;
+    conv.newAfter = newestKey(conv.rows.values()) ?? conv.newAfter;
+    this.touch(channelId);
+    this.notify();
   }
 
   /** "Not sent · Retry": send it again under the same id. */

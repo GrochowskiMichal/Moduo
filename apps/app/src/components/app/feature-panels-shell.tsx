@@ -305,12 +305,14 @@ export function FeaturePanelsShell({
     (layout: Layout) => {
       if (!resizable) return;
       // In a wider mode the width you drag is that mode's; the usual layout stays.
+      const left = layout[`${feature}-left`];
       if (wide.inMode()) {
         wide.remember();
+        // The rail's own width still counts; the usual layout stays as it was.
+        if (left !== undefined) writePersistedLayout(leftKey, { [`${feature}-left`]: left });
         return;
       }
       writePersistedLayout(layoutKey, layout);
-      const left = layout[`${feature}-left`];
       if (left !== undefined) writePersistedLayout(leftKey, { [`${feature}-left`]: left });
     },
     [layoutKey, leftKey, resizable, feature, wide],

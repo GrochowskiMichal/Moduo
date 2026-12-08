@@ -63,9 +63,11 @@ export function liveStep(
   state: LiveState,
   input: {
     conv: string;
+    /** The window loaded and reaching the newest message (not a jump window). */
     loaded: boolean;
     rows: readonly ChatMessage[];
     storeMark: ChatKey | null;
+    /** At the end of the stream and on screen (a hidden tab sees nothing land). */
     atEnd: boolean;
     now: number;
   },

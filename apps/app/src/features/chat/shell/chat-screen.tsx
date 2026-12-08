@@ -1608,6 +1608,7 @@ export function ChatScreen({
               // open here), and Retry / Delete on a reply that didn't go.
               renderFiles={renderFiles}
               focusId={chainFocus.focusFor(entry.id)}
+              hidden={hidden}
               verbsFor={
                 channel && !channel.archivedAt && root?.channelId === channel.id
                   ? (m) =>

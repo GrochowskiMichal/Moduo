@@ -93,6 +93,8 @@ export type ChainItemProps = {
    * Reply here goes to the chain's own box. Absent: no hover toolbar.
    */
   verbsFor?: (m: ChatMessage) => MessageVerbs;
+  /** Ids deleted on this screen and still inside their Undo time. */
+  hidden?: ReadonlySet<string>;
 };
 
 /** "At the end": within this of the list's bottom, a new reply keeps it there. */
@@ -185,12 +187,16 @@ export function ChainItem({
   renderFiles,
   focusId = null,
   verbsFor,
+  hidden,
 }: ChainItemProps) {
   useEffect(() => onLoad(rootId), [onLoad, rootId]);
   const tools = useChainTools(selfId, verbsFor);
 
   const root = chain?.root ?? null;
-  const replies = (chain?.replies ?? []).filter((r) => !r.deletedAt || r.replyCount > 0);
+  // Ids deleted here and still inside their Undo leave at once, as in the stream.
+  const replies = (chain?.replies ?? []).filter(
+    (r) => (!r.deletedAt || r.replyCount > 0) && !hidden?.has(r.id),
+  );
   const held = replies.filter((r) => !r.sendState).length;
 
   // Reading it here closes your Catch up items for it (on open, and as replies arrive).
