@@ -341,6 +341,18 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
         return answer ? ok(answer) : bad({ code: null, message: "Couldn't move the messages." });
       }),
 
+    forwardAudience: ({ messageId, targetId }) =>
+      attempt(async () => {
+        const { data, error } = await db().rpc("chat_forward_audience", {
+          p_message_id: messageId,
+          p_target_channel_id: targetId,
+        });
+        if (error) return bad(chatError(error));
+        return typeof data === "number"
+          ? ok(data)
+          : bad({ code: null, message: "Couldn't forward it." });
+      }),
+
     messages: (ids) =>
       attempt(async () => {
         // PostgREST puts the ids in the URL: 100 at a time, side by side.

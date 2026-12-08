@@ -14,7 +14,6 @@
 // without taking focus; ↑↓ step through messages and the message keys act on
 // the selected one.
 
-import { canonicalReactionKey } from "@contracts/vocabularies";
 import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown } from "lucide-react";
 import {
@@ -44,7 +43,6 @@ import { formatPastDay } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 import { useDiNames } from "../../anw/di-names";
-import { dispatchOpenSettings } from "../../settings/settings-events";
 import { useQuickReactions } from "../../spine/hooks/use-quick-reactions";
 import { useCustomEmoji } from "../emoji/context";
 import { quickRowUsable } from "../emoji/model";
@@ -76,6 +74,7 @@ import type { BodyContext } from "./message-body";
 import { useStreamOverlays } from "./overlays";
 import { useQuoted } from "./quoted";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
+import { messageVerbs, type VerbHandlers } from "./verbs";
 
 type Row = StreamRow;
 
@@ -93,7 +92,7 @@ export type MessageStreamHandle = {
   jumpTo: (messageId: string) => boolean;
 };
 
-export type MessageStreamProps = {
+export type MessageStreamProps = VerbHandlers & {
   conversationId: string;
   window: ChatWindow;
   selfId: string | null;
@@ -697,40 +696,15 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     ]);
     useBottomBarModeOwner(mode);
 
-    const verbsFor = (m: ChatMessage): MessageVerbs => {
-      const p = live.current;
-      return {
-        onReact: (picked) => {
-          const key = canonicalReactionKey(picked);
-          const mine = !!selfId && (m.reactions[key] ?? []).includes(selfId);
-          p.onReact(m, key, !mine);
-        },
-        onReply: () => p.onReply(m),
-        onReplyTo: p.replyToFor?.(m),
-        onWrapUp: p.wrapUpFor?.(m),
-        onMoveTo:
-          p.onMoveMany && canWrite && !m.sendState && (own(m) || p.canMoveOthers)
-            ? () => p.onMoveMany?.([m])
-            : undefined,
-        onReplyPrivately:
-          p.onReplyPrivately && m.authorId && m.authorKind === "user" && !own(m)
-            ? () => p.onReplyPrivately?.(m)
-            : undefined,
-        onTask: () => p.onTask(m),
-        onRemind: p.onRemind && !m.sendState ? () => p.onRemind?.(m) : undefined,
-        onEdit: canWrite && own(m) ? () => p.onStartEdit(m) : undefined,
-        onDelete: canWrite && own(m) ? () => p.onDelete(m) : undefined,
-        onPin: canWrite ? () => p.onPin(m) : undefined,
-        onDecision: p.onDecision && canWrite && !m.sendState ? () => p.onDecision?.(m) : undefined,
-        onCopyLink: () => p.onCopyLink(m),
-        onMarkUnread: () => p.onMarkUnread(m),
-        onCustomize: () => dispatchOpenSettings({ section: "chat" }),
+    const verbsFor = (m: ChatMessage): MessageVerbs =>
+      messageVerbs(m, live.current, {
+        selfId,
+        canWrite,
         onAnyEmoji: () => {
           setMenu(null);
           setPicker(m.id);
         },
-      };
-    };
+      });
 
     const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (e.target !== e.currentTarget) return; // a button, the edit box

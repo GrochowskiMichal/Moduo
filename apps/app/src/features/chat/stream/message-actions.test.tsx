@@ -87,6 +87,32 @@ describe("⋯ menu focus (item 8)", () => {
   });
 });
 
+describe("Copy text and Forward to… (call 10)", () => {
+  it("both sit in ⋯ and run their verbs", async () => {
+    const onCopyText = rs.fn();
+    const onForward = rs.fn();
+    render(<Toolbar v={verbs({ onCopyText, onForward })} />);
+    await settle();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Copy text/ }));
+    expect(onCopyText).toHaveBeenCalledTimes(1);
+  });
+
+  it("Forward to… opens its dialog", async () => {
+    const onForward = rs.fn();
+    render(<Toolbar v={verbs({ onForward })} />);
+    await settle();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Forward to…/ }));
+    expect(onForward).toHaveBeenCalledTimes(1);
+  });
+
+  it("no verb, no item", async () => {
+    render(<Toolbar v={verbs()} />);
+    await settle();
+    expect(screen.queryByRole("menuitem", { name: /Forward to…/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Copy text/ })).toBeNull();
+  });
+});
+
 describe("right-click keeps the browser's menu (item 13)", () => {
   const inside = (html: string, selector: string) => {
     const host = document.createElement("div");

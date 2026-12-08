@@ -13,8 +13,10 @@ import {
   AlarmClock,
   Check,
   CheckSquare,
+  Copy,
   CornerUpLeft,
   Flag,
+  Forward,
   Link2,
   MessageSquareLock,
   MoreHorizontal,
@@ -99,6 +101,10 @@ export type MessageVerbs = {
   /** Mark as decision / Unmark decision (CV-14, ⇧D): posters only; absent = no item. */
   onDecision?: () => void;
   onCopyLink: () => void;
+  /** Copy text (call 10): the words as drawn (absent: no item). */
+  onCopyText?: () => void;
+  /** "Forward to…" (call 10): a quoted card in another conversation (absent: no item). */
+  onForward?: () => void;
   onMarkUnread: () => void;
 };
 
@@ -286,12 +292,24 @@ function ActionsMenu({
           <Link2 aria-hidden />
           Copy link
         </DropdownMenuItem>
+        {verbs.onCopyText ? (
+          <DropdownMenuItem onSelect={verbs.onCopyText}>
+            <Copy aria-hidden />
+            Copy text
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={verbs.onMarkUnread}>Mark unread</DropdownMenuItem>
         {/* Frame 5: Move to… closes the second group, after Mark unread. */}
         {verbs.onMoveTo ? (
           <DropdownMenuItem onSelect={away(verbs.onMoveTo)}>
             Move to…
             <DropdownMenuShortcut>M</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        ) : null}
+        {verbs.onForward ? (
+          <DropdownMenuItem onSelect={away(verbs.onForward)}>
+            <Forward aria-hidden />
+            Forward to…
           </DropdownMenuItem>
         ) : null}
         {verbs.onEdit || verbs.onDelete ? <DropdownMenuSeparator /> : null}

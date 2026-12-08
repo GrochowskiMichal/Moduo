@@ -441,6 +441,11 @@ export type ChatRuntime = {
     confirm: boolean;
     undo?: boolean;
   }): Promise<ChatResult<ChatMoveAnswer>>;
+  /**
+   * "Forward to…" (chat final, call 10): how many people in `targetId` couldn't
+   * read the message's conversation (Move's audience warning shows first).
+   */
+  forwardAudience(args: { messageId: string; targetId: string }): Promise<ChatResult<number>>;
   /** Several messages by id (what you can read of them). */
   messages(ids: readonly string[]): Promise<ChatResult<ChatMessage[]>>;
   /** Catch up's open items in this workspace (CV-11). */

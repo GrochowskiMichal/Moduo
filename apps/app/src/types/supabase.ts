@@ -8241,6 +8241,10 @@ export type Database = {
           width: number
         }[]
       }
+      chat_forward_audience: {
+        Args: { p_message_id: string; p_target_channel_id: string }
+        Returns: number
+      }
       chat_find_conversations: {
         Args: { p_limit?: number | null; p_query: string | null; p_workspace_id: string | null }
         Returns: {

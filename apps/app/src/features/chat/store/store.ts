@@ -2062,6 +2062,21 @@ export class ChatStore {
     return { ok: true, answer };
   }
 
+  /** "Forward to…" (call 10): how many people in the target couldn't read the message. */
+  async forwardAudience(
+    messageId: string,
+    targetId: string,
+  ): Promise<{ ok: true; newly: number } | { ok: false; offline: boolean; message: string }> {
+    if (browserOffline()) return { ok: false, offline: true, message: "Offline" };
+    const res = await this.transport.forwardAudience({ messageId, targetId });
+    if (res.error) {
+      const failed = this.failed(res.error);
+      return failed.ok ? { ok: false, offline: false, message: res.error.message } : failed;
+    }
+    this.wentOnline();
+    return { ok: true, newly: res.data };
+  }
+
   // ── Conversation ops (they throw; the screens say why) ────────────────────
 
   async createChannel(args: {

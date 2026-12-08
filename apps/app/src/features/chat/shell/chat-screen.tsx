@@ -97,6 +97,7 @@ import {
   useChatTypingSnapshot,
 } from "../store/react";
 import type { ChatWindow, ChatWriteResult } from "../store/store";
+import { ForwardDialog } from "../stream/forward-dialog";
 import { MadeFromScope, useMadeFrom } from "../stream/made-from";
 import { MessageStream, type MessageStreamHandle } from "../stream/message-stream";
 import { authorName, viaKey } from "../stream/rows";
@@ -119,6 +120,7 @@ import {
   useChannelManagers,
   useChatCapsRows,
 } from "./use-chat-rights";
+import { useForward } from "./use-forward";
 import { useMessageLanding } from "./use-landing";
 
 /** "Deleted · Undo" stays this long; then the server deletes (§6 #10). */
@@ -732,6 +734,8 @@ export function ChatScreen({
       ),
     [snap.channels, snap.mine, people, selfId, conversationId],
   );
+  // Forward to… (call 10): the same picker; the audience warning first.
+  const forward = useForward({ store, conversationId, personOf });
   const askMove = useCallback((ms: ChatMessage[]) => {
     if (ms.length === 0) return;
     setMoveStep({ step: "pick" });
@@ -1406,6 +1410,7 @@ export function ChatScreen({
             onRetry={retrySend}
             onDiscard={discardSend}
             onMoveMany={channel.archivedAt ? undefined : askMove}
+            onForward={snap.paused ? undefined : forward.ask}
             canMoveOthers={canManage}
             onTaskMany={makeTaskFromMany}
             onDeleteMany={deleteManyWithUndo}
@@ -1867,6 +1872,16 @@ export function ChatScreen({
             void runMove(moveStep.target, moveStep.targetTitle, true);
           }
         }}
+      />
+      <ForwardDialog
+        open={forward.open}
+        onOpenChange={(open) => !open && forward.close()}
+        sourceTitle={channelTitle}
+        targets={moveTargetsFor}
+        step={forward.step}
+        busy={forward.busy}
+        onPick={forward.pick}
+        onConfirm={forward.confirm}
       />
       <NewConversationDialog
         open={newOpen}
