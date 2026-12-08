@@ -187,13 +187,49 @@ function decodeXml(text: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/** At most this many resources from one REPORT: a window never holds more on a real calendar. */
+const MAX_RESOURCES = 5000;
+
+/**
+ * The [start, end) spans of every `<x:name …>…</x:name>` element, in one pass:
+ * each opener pairs with the first closer after it, as a lazy regex would, but
+ * the openers and closers are each found once, so a body full of unclosed
+ * openers costs linear time, never quadratic.
+ */
+function elementSpans(xml: string, name: string, limit: number): [number, number][] {
+  const open = new RegExp(`<(?:[\\w-]{1,64}:)?${name}(?=[\\s>/])`, "g");
+  const close = new RegExp(`</(?:[\\w-]{1,64}:)?${name}\\s*>`, "g");
+  const spans: [number, number][] = [];
+  let closer = close.exec(xml);
+  for (let opener = open.exec(xml); opener && closer && spans.length < limit; opener = open.exec(xml)) {
+    while (closer && closer.index < opener.index) closer = close.exec(xml);
+    if (!closer) break;
+    const end = closer.index + closer[0].length;
+    spans.push([opener.index, end]);
+    open.lastIndex = end;
+    closer = close.exec(xml);
+  }
+  return spans;
+}
+
+/** The text inside the first `<x:name …>…</x:name>`; undefined when there is none. */
+function elementText(xml: string, name: string): string | undefined {
+  const span = elementSpans(xml, name, 1)[0];
+  if (!span) return undefined;
+  const element = xml.slice(span[0], span[1]);
+  const start = element.indexOf(">");
+  const end = element.lastIndexOf("<");
+  if (start < 0 || end <= start || element[start - 1] === "/") return undefined;
+  return element.slice(start + 1, end);
+}
+
 /** (href, ics) pairs from a calendar-query multistatus, whatever the namespace prefixes. */
 export function parseCalendarData(xml: string, base: URL): { url: string; ics: string }[] {
   const out: { url: string; ics: string }[] = [];
-  const responses = xml.match(/<(?:[\w-]+:)?response[\s>][\s\S]*?<\/(?:[\w-]+:)?response>/g) ?? [];
-  for (const response of responses) {
-    const href = /<(?:[\w-]+:)?href[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?href>/.exec(response)?.[1];
-    const data = /<(?:[\w-]+:)?calendar-data[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?calendar-data>/.exec(response)?.[1];
+  for (const [start, end] of elementSpans(xml, "response", MAX_RESOURCES)) {
+    const response = xml.slice(start, end);
+    const href = elementText(response, "href");
+    const data = elementText(response, "calendar-data");
     if (!href || data === undefined) continue;
     const ics = decodeXml(data);
     if (!ics.trim()) continue;
