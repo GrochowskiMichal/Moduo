@@ -15,7 +15,8 @@ export type VerbHandlers = {
   onReact: (m: ChatMessage, key: string, on: boolean) => void;
   onReply: (m: ChatMessage) => void;
   onTask: (m: ChatMessage) => void;
-  onStartEdit: (m: ChatMessage) => void;
+  /** Edit in place (absent: no Edit, the chain panel). */
+  onStartEdit?: (m: ChatMessage) => void;
   onDelete: (m: ChatMessage) => void;
   onPin: (m: ChatMessage) => void;
   onCopyLink: (m: ChatMessage) => void;
@@ -58,7 +59,7 @@ export function messageVerbs(
         : undefined,
     onTask: () => p.onTask(m),
     onRemind: p.onRemind && sent ? () => p.onRemind?.(m) : undefined,
-    onEdit: canWrite && own ? () => p.onStartEdit(m) : undefined,
+    onEdit: canWrite && own && p.onStartEdit ? () => p.onStartEdit?.(m) : undefined,
     onDelete: canWrite && own ? () => p.onDelete(m) : undefined,
     onPin: canWrite ? () => p.onPin(m) : undefined,
     onDecision: p.onDecision && canWrite && sent ? () => p.onDecision?.(m) : undefined,

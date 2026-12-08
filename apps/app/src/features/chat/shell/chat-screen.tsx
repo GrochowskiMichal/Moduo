@@ -101,6 +101,7 @@ import { ForwardDialog } from "../stream/forward-dialog";
 import { MadeFromScope, useMadeFrom } from "../stream/made-from";
 import { MessageStream, type MessageStreamHandle } from "../stream/message-stream";
 import { authorName, viaKey } from "../stream/rows";
+import { messageVerbs } from "../stream/verbs";
 import { readThroughHidden, wrappedReplyIds } from "../timeline";
 import { hideAnwRoom } from "./anw-room";
 import { BrowseChannels } from "./browse-channels";
@@ -1018,6 +1019,19 @@ export function ChatScreen({
       .catch(() => toast("Couldn't copy the link."));
   }, []);
 
+  const pinMessage = (m: ChatMessage) => {
+    const pinned = !m.pinnedAt;
+    void store?.pin(m.id, pinned).then((res) => {
+      if (!failed(res, "Couldn't update the pin.")) {
+        toast(pinned ? "Pinned to the conversation" : "Unpinned");
+      }
+    });
+  };
+  const markUnreadAt = (m: ChatMessage) =>
+    void store
+      ?.markUnread(m.channelId, m.id)
+      .then((res) => failed(res, "Couldn't mark as unread."));
+
   const openDmWith = useCallback(
     (ids: string[]) => {
       const others = ids.filter((id) => id !== selfId).slice(0, 8);
@@ -1359,15 +1373,7 @@ export function ChatScreen({
             )}
             onDelete={deleteWithUndo}
             onReact={reactTo}
-            onPin={(m) => {
-              if (!store) return;
-              const pinned = !m.pinnedAt;
-              void store.pin(m.id, pinned).then((res) => {
-                if (!failed(res, "Couldn't update the pin.")) {
-                  toast(pinned ? "Pinned to the conversation" : "Unpinned");
-                }
-              });
-            }}
+            onPin={pinMessage}
             onDecision={toggleDecision}
             onTask={makeTaskFrom}
             onRemind={(m) => setRemindFor({ messageId: m.id })}
@@ -1377,11 +1383,7 @@ export function ChatScreen({
                 : undefined
             }
             onCopyLink={copyLink}
-            onMarkUnread={(m) => {
-              void store
-                ?.markUnread(m.channelId, m.id)
-                .then((res) => failed(res, "Couldn't mark as unread."));
-            }}
+            onMarkUnread={markUnreadAt}
             onOpenChain={(m) => openChain(m.parentId ?? m.id)}
             onReply={(m) => {
               if (!canWrite) {
@@ -1603,6 +1605,29 @@ export function ChatScreen({
               // open here), and Retry / Delete on a reply that didn't go.
               renderFiles={renderFiles}
               focusId={chainFocus.focusFor(entry.id)}
+              verbsFor={
+                channel && !channel.archivedAt && root?.channelId === channel.id
+                  ? (m) =>
+                      messageVerbs(
+                        m,
+                        {
+                          onReact: reactTo,
+                          onReply: () => {},
+                          onTask: makeTaskFrom,
+                          onDelete: deleteWithUndo,
+                          onPin: pinMessage,
+                          onCopyLink: copyLink,
+                          onMarkUnread: markUnreadAt,
+                          onDecision: toggleDecision,
+                          onRemind: (x) => setRemindFor({ messageId: x.id }),
+                          onMoveMany: askMove,
+                          onForward: snap.paused ? undefined : forward.ask,
+                          canMoveOthers: canManage,
+                        },
+                        { selfId, canWrite: canWriteHere },
+                      )
+                  : undefined
+              }
               onReact={
                 channel && !channel.archivedAt && root?.channelId === channel.id
                   ? reactTo

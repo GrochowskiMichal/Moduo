@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { message } from "../store/testing";
-import { ChainItem, type ChainItemProps } from "./chain-item";
+import { chainGroupStarts, ChainItem, type ChainItemProps } from "./chain-item";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -202,5 +202,37 @@ describe("ChainItem · scrolled to the newest reply (item 4)", () => {
     fireEvent.scroll(list());
     view.rerender(full({}, [decided, plain, unsent]));
     expect(list().scrollTop).toBe(H);
+  });
+});
+
+describe("the chain panel groups one person's replies (call 7)", () => {
+  const at = (min: number) => `2026-10-16T11:${String(min).padStart(2, "0")}:00Z`;
+  const reply = (n: number, min: number, extra: Parameters<typeof message>[3] = {}) =>
+    message(`00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`, C, at(min), {
+      parentId: ROOT,
+      replyToId: ROOT,
+      ...extra,
+    });
+  const r1 = reply(1, 0, { authorId: ME });
+  const r2 = reply(2, 1, { authorId: ME });
+  const r3 = reply(3, 2);
+  const r4 = reply(4, 3);
+  const r5 = reply(5, 9);
+  const r6 = reply(6, 10, { replyToId: r5.id });
+
+  it("one person's replies group; a new person, 5 minutes or a quote start a group", () => {
+    expect(chainGroupStarts([r1, r2, r3, r4, r5, r6], root)).toEqual([
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  it("the reply after the settled one starts a group", () => {
+    const wrapped = { ...root, wrappedAt: at(20), settledId: r3.id };
+    expect(chainGroupStarts([r3, r4], wrapped)).toEqual([true, true]);
   });
 });

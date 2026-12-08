@@ -21,10 +21,47 @@ import { toast } from "sonner";
 import { TitleActions } from "@/components/app/title-actions";
 import { Button } from "@/components/ui/button";
 
+import { useQuickReactions } from "../../spine/hooks/use-quick-reactions";
+import { useCustomEmoji } from "../emoji/context";
+import { quickRowUsable } from "../emoji/model";
 import type { ChatMessage, ChatPerson, ChatRuntime } from "../model";
 import type { ChatChain } from "../store/store";
+import {
+  HoverToolbar,
+  keepsNativeMenu,
+  type MessageVerbs,
+  toolbarRow,
+} from "../stream/message-actions";
 import type { BodyContext } from "../stream/message-body";
 import { authorName, firstName, MessageRow } from "../stream/rows";
+import { GROUP_WINDOW_MS } from "../timeline";
+
+/**
+ * Which replies start a person's group in the chain (call 7): one person's
+ * replies group while each comes within 5 minutes of the last, as in the
+ * stream. A reply to another reply (it carries its quote), a deleted one, an
+ * unsent one and the reply after the settled one start their own.
+ */
+export function chainGroupStarts(
+  replies: readonly ChatMessage[],
+  root: Pick<ChatMessage, "id" | "settledId" | "wrappedAt">,
+): boolean[] {
+  return replies.map((r, i) => {
+    const prev = replies[i - 1];
+    if (!prev) return true;
+    return (
+      prev.authorId !== r.authorId ||
+      prev.authorKind !== r.authorKind ||
+      prev.authorLabel !== r.authorLabel ||
+      !!prev.deletedAt ||
+      !!r.deletedAt ||
+      !!r.sendState ||
+      (!!root.wrappedAt && root.settledId === prev.id) ||
+      (!!r.replyToId && r.replyToId !== root.id) ||
+      Date.parse(r.createdAt) - Date.parse(prev.createdAt) >= GROUP_WINDOW_MS
+    );
+  });
+}
 
 export type ChainItemProps = {
   chat: ChatRuntime | null;
@@ -51,6 +88,11 @@ export type ChainItemProps = {
   renderFiles?: (m: ChatMessage) => ReactNode;
   /** The message the link or hit names: a reply here opens the chain at it. */
   focusId?: string | null;
+  /**
+   * The full ⋯ menu, as in the stream (call 7: ⇧D, Remind me, Move to…);
+   * Reply here goes to the chain's own box. Absent: no hover toolbar.
+   */
+  verbsFor?: (m: ChatMessage) => MessageVerbs;
 };
 
 /** "At the end": within this of the list's bottom, a new reply keeps it there. */
@@ -142,8 +184,10 @@ export function ChainItem({
   onDiscard,
   renderFiles,
   focusId = null,
+  verbsFor,
 }: ChainItemProps) {
   useEffect(() => onLoad(rootId), [onLoad, rootId]);
+  const tools = useChainTools(selfId, verbsFor);
 
   const root = chain?.root ?? null;
   const replies = (chain?.replies ?? []).filter((r) => !r.deletedAt || r.replyCount > 0);
@@ -219,6 +263,7 @@ export function ChainItem({
   const names = people.map((id) => firstName(id, selfId, personOf));
   const byId = new Map(replies.map((r) => [r.id, r]));
   const count = root.replyCount || replies.length;
+  const starts = chainGroupStarts(replies, root);
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-slot="chain-item" data-root={root.id}>
@@ -269,6 +314,7 @@ export function ChainItem({
       <div
         ref={listRef}
         onScroll={onListScroll}
+        onPointerLeave={tools.clearHover}
         className="relative min-h-0 flex-1 overflow-y-auto px-1 pb-2"
       >
         <div data-slot="chain-list">
@@ -284,6 +330,7 @@ export function ChainItem({
               person={root.authorId ? personOf(root.authorId) : undefined}
               ctx={ctx}
               handlers={handlers}
+              {...tools.rowProps(root)}
             />
           )}
           <div
@@ -294,7 +341,7 @@ export function ChainItem({
           >
             <span aria-hidden>{count === 1 ? "1 reply" : `${count} replies`}</span>
           </div>
-          {replies.map((r) => {
+          {replies.map((r, i) => {
             // Inside the chain only a reply to another reply carries its quote.
             const quoted =
               r.replyToId && r.replyToId !== root.id ? byId.get(r.replyToId) : undefined;
@@ -304,12 +351,13 @@ export function ChainItem({
               <div key={r.id} data-settled={settled ? "" : undefined}>
                 <MessageRow
                   message={r}
-                  first
+                  first={starts[i] ?? true}
                   person={r.authorId ? personOf(r.authorId) : undefined}
                   quoted={quoted}
                   quotedName={quoted ? authorName(quoted, quotedPerson) : undefined}
                   ctx={ctx}
                   handlers={handlers}
+                  {...tools.rowProps(r)}
                 />
                 {settled ? (
                   <p
@@ -326,10 +374,67 @@ export function ChainItem({
         </div>
       </div>
       {renderComposer ? (
-        <div className="shrink-0 px-2 pb-2">
+        <div ref={tools.boxRef} className="shrink-0 px-2 pb-2">
           {renderComposer(`Reply to ${firstName(root.authorId, null, personOf)}`)}
         </div>
       ) : null}
     </div>
   );
+}
+
+/**
+ * The chain's hover toolbar and ⋯ menu (call 7): one row's at a time (an
+ * open menu's, else the row under the pointer); Reply goes to the chain's box.
+ */
+function useChainTools(selfId: string, verbsFor: ((m: ChatMessage) => MessageVerbs) | undefined) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ id: string; reactions: boolean } | null>(null);
+  const [picker, setPicker] = useState<string | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const customEmoji = useCustomEmoji();
+  const { row: quickRow } = useQuickReactions(selfId, quickRowUsable(customEmoji.byName));
+  const shown = toolbarRow({ menu: menu?.id ?? null, picker, hovered, selected: null });
+  const verbs = (m: ChatMessage): MessageVerbs | null => {
+    const v = verbsFor?.(m);
+    if (!v) return null;
+    return {
+      ...v,
+      onReply: () =>
+        boxRef.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus(),
+      onAnyEmoji: () => {
+        setMenu(null);
+        setPicker(m.id);
+      },
+    };
+  };
+  return {
+    boxRef,
+    clearHover: () => setHovered(null),
+    rowProps: (m: ChatMessage) => {
+      const v = !m.sendState && !m.deletedAt ? verbs(m) : null;
+      if (!v) return {};
+      return {
+        onPointerEnter: () => setHovered(m.id),
+        onContextMenu: (e: React.MouseEvent) => {
+          if (keepsNativeMenu(e.target)) return;
+          e.preventDefault();
+          setMenu({ id: m.id, reactions: true });
+        },
+        toolbar:
+          shown === m.id ? (
+            <HoverToolbar
+              message={m}
+              verbs={v}
+              inset={null}
+              menuOpen={menu?.id === m.id}
+              menuWithReactions={menu?.id === m.id && menu.reactions}
+              quickRow={quickRow}
+              onMenuOpenChange={(open) => setMenu(open ? { id: m.id, reactions: false } : null)}
+              emojiOpen={picker === m.id}
+              onEmojiOpenChange={(open) => setPicker(open ? m.id : null)}
+            />
+          ) : undefined,
+      };
+    },
+  };
 }
