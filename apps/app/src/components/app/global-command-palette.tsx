@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { usePaletteChatFilters } from "../../features/chat/find/use-palette-chat-filters";
 import { mailEngineEnabled } from "../../features/email/engine/behavior";
 import { usePaletteEngineMail } from "../../features/email/hooks/use-palette-engine-mail";
 import { mergeMailRows } from "../../features/email/search-palette";
@@ -82,8 +83,8 @@ function noticeFor(error: unknown): Exclude<PaletteNotice, null> {
 
 export function GlobalCommandPalette() {
   const navigate = useNavigate();
-  const { runtime } = useAuth();
-  const { selectedWorkspaceId, selectedWorkspace, modulePermissions } = useWorkspace();
+  const { runtime, userId } = useAuth();
+  const { selectedWorkspaceId, selectedWorkspace, modulePermissions, members } = useWorkspace();
   const flags = useFlags();
   const taskKey = selectedWorkspace?.taskKey ?? null;
   const [open, setOpen] = useState(false);
@@ -103,6 +104,17 @@ export function GlobalCommandPalette() {
   const chatOn = modulePermissions.chat !== "none";
   const trimmed = query.trim();
   const searchable = searchableQuery(trimmed);
+  // Chat's typed filters (CF-9): ⌘K's Messages come from Chat's own search.
+  const chatFilters = usePaletteChatFilters({
+    chat: runtime?.chat ?? null,
+    workspaceId: selectedWorkspaceId,
+    query: trimmed,
+    open,
+    enabled: chatOn,
+    members,
+    selfId: userId,
+  });
+  const chatFiltered = chatFilters.active;
 
   useEffect(() => onShortcut("palette", () => setOpen((prev) => !prev)), []);
 
@@ -169,7 +181,7 @@ export function GlobalCommandPalette() {
   useEffect(() => {
     if (!open) return;
     const reqId = ++reqRef.current;
-    if (!searchable || !runtime || !selectedWorkspaceId) {
+    if (!searchable || chatFiltered || !runtime || !selectedWorkspaceId) {
       setRows([]);
       setPending(false);
       setSlow(false);
@@ -220,7 +232,17 @@ export function GlobalCommandPalette() {
       clearTimeout(slowTimer);
       reqRef.current++;
     };
-  }, [open, searchable, trimmed, chip, typesKey, contextKey, runtime, selectedWorkspaceId]);
+  }, [
+    open,
+    searchable,
+    chatFiltered,
+    trimmed,
+    chip,
+    typesKey,
+    contextKey,
+    runtime,
+    selectedWorkspaceId,
+  ]);
 
   // A task's ID finds it (MOD-144): "MOD-99", "mod-99" or "mod 99", read in
   // the workspace's Tasks copy (open and archived tasks) with the handle rule
@@ -274,7 +296,14 @@ export function GlobalCommandPalette() {
   // Without the engine (web) the pulled-in threads search_all returned are all.
   const mail = engineMail ?? NO_LOCAL_MAIL;
   const merged = useMemo(() => mergeMailRows(rows, mail.rows), [rows, mail.rows]);
-  const view = useMemo(() => buildPaletteView(merged, { chip, lead }), [merged, chip, lead]);
+  // With Chat's filters typed, its messages alone, in full (as the Chat chip shows them).
+  const view = useMemo(
+    () =>
+      chatFilters.active
+        ? buildPaletteView(chatFilters.rows, { chip: "chat" })
+        : buildPaletteView(merged, { chip, lead }),
+    [chatFilters, merged, chip, lead],
+  );
   // Every task row says its ID, quieter, as the details header does
   // (MOD-144), read from the same copy (a task it doesn't hold shows none).
   const shownTaskIds = useMemo(() => {
@@ -560,6 +589,7 @@ export function GlobalCommandPalette() {
   const noResults =
     searchable &&
     !pending &&
+    !chatFilters.searching &&
     notice === null &&
     view.top === null &&
     view.groups.length === 0 &&
