@@ -8,6 +8,9 @@ pub mod hotkeys;
 pub mod instance;
 pub mod logging;
 pub mod panels;
+pub mod parity;
+#[cfg(feature = "parity")]
+pub mod parity_run;
 pub mod perf;
 pub mod prefs;
 pub mod prefs_domain;
@@ -31,9 +34,6 @@ pub mod tasks_timeline;
 pub mod time_region;
 pub mod window;
 pub mod workspaces;
-
-// TODO(rune-port): `parity.rs` (NV-3, the frozen-clock parity capture against the web app) is not
-// ported: it drove the GPUI Tasks frame, which arrives with tasks-ui.
 
 use std::sync::Arc;
 
@@ -65,6 +65,16 @@ pub fn run() {
         eprintln!("moduo: HOME is not set, so there is no data folder");
         std::process::exit(2);
     };
+    // A parity capture (NV-3): headless, against the local stack, then quit.
+    if std::env::var_os("MODUO_SCENE").is_some_and(|v| !v.is_empty()) {
+        #[cfg(feature = "parity")]
+        std::process::exit(parity_run::main(&backend, &data_dir));
+        #[cfg(not(feature = "parity"))]
+        {
+            eprintln!("moduo parity: MODUO_SCENE needs a parity build: cargo run -p moduo-app --features parity");
+            std::process::exit(2);
+        }
+    }
     let tooling = tooling_run();
     if !tooling {
         logging::init(&data_dir);

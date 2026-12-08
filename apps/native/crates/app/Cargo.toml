@@ -9,6 +9,10 @@ default-run = "moduo-app"
 [lints]
 workspace = true
 
+[features]
+# Dev-only: the headless parity capture (NV-3). Never in a release build.
+parity = []
+
 [dependencies]
 moduo-auth = { path = "../auth" }
 moduo-config = { path = "../config" }

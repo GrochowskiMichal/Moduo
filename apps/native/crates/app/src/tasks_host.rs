@@ -471,6 +471,10 @@ fn ensure_open(s: &mut AppState) {
 
 /// The store's new snapshot, its sync state for the top bar, and what waits on it.
 fn take_snapshot(s: &mut AppState) -> bool {
+    // A parity loading scene keeps the first, empty snapshot.
+    if crate::parity::holds() {
+        return false;
+    }
     let snap = slot_of(&mut s.signed).and_then(|slot| {
         let feed = slot.feed.as_mut()?;
         feed.has_changed()

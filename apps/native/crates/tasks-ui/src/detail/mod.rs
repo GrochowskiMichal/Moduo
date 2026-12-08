@@ -229,9 +229,14 @@ impl DetailState {
     /// The open task's thread and the workspace's people have been read (or no task is open):
     /// what a parity capture waits for.
     pub fn thread_ready(&self, ctx: &Ctx) -> bool {
+        self.feed_ready() && (self.task_id.is_none() || !ctx.people.is_empty())
+    }
+
+    /// The open task's thread has been read (or no task is open).
+    pub fn feed_ready(&self) -> bool {
         match self.task_id.as_deref() {
             None => true,
-            Some(id) => self.feed.as_ref().is_some_and(|(f, _)| f == id) && !ctx.people.is_empty(),
+            Some(id) => self.feed.as_ref().is_some_and(|(f, _)| f == id),
         }
     }
 
