@@ -156,3 +156,50 @@ describe("MessageRow · reactions row (chat fixes A, items 3 and 10)", () => {
     expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
   });
 });
+
+describe("MessageRow · a run of replies (call 6)", () => {
+  const ROOT = "00000000-0000-4000-8000-0000000000a1";
+  const root = message(ROOT, C, "2026-12-01T10:00:00Z", { body: "Who takes the bird?" });
+  const reply = message("00000000-0000-4000-8000-0000000000a2", C, "2026-12-01T10:02:00Z", {
+    parentId: ROOT,
+    replyToId: ROOT,
+    body: "Then I'll take the wordmark.",
+  });
+
+  it("the run's first reply draws the quote", () => {
+    const { container } = render(
+      <MessageRow
+        message={reply}
+        first
+        person={undefined}
+        quoted={root}
+        quotedName="Maya Chen"
+        ctx={ctx}
+        handlers={{}}
+      />,
+    );
+    expect(container.querySelector('[data-slot="reply-quote"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="reply-run-link"]')).toBeNull();
+  });
+
+  it("a later reply in the run draws '↳ Maya' after the time, not the quote", () => {
+    const { container } = render(
+      <MessageRow
+        message={reply}
+        first
+        inRun
+        person={undefined}
+        quoted={root}
+        quotedName="Maya Chen"
+        ctx={ctx}
+        handlers={{}}
+      />,
+    );
+    expect(container.querySelector('[data-slot="reply-quote"]')).toBeNull();
+    const link = container.querySelector('[data-slot="reply-run-link"]');
+    expect(link?.textContent).toBe("↳ Maya");
+    expect(link?.getAttribute("title")).toContain("Reply to Maya Chen");
+    const time = container.querySelector("time");
+    expect(time!.compareDocumentPosition(link!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

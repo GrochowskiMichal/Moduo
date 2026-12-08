@@ -32,6 +32,38 @@ function QuoteLine({
   );
 }
 
+/**
+ * A later reply in a run of replies to one message (call 6, round 6 frame 3a):
+ * a small "↳ Maya" after the time instead of the quote again; a click jumps
+ * to the message it answers, the tooltip says which.
+ */
+export function ReplyRunLink({
+  quoted,
+  name,
+  onJumpTo,
+}: {
+  quoted: ChatMessage | undefined;
+  name: string | undefined;
+  onJumpTo?: (m: ChatMessage) => void;
+}) {
+  const who = name ? firstWordOf(name) : "an earlier message";
+  return (
+    <button
+      type="button"
+      data-slot="reply-run-link"
+      title={quoted ? `Reply to ${name ?? "Someone"}: ${excerptOf(quoted)}` : undefined}
+      onClick={quoted ? () => onJumpTo?.(quoted) : undefined}
+      className="-ml-0.5 shrink-0 rounded-sm px-1 text-xs whitespace-nowrap text-subtle-foreground hover:bg-state-hover hover:text-foreground"
+    >
+      ↳ {who}
+    </button>
+  );
+}
+
+function firstWordOf(name: string): string {
+  return name.trim().split(/\s+/)[0] ?? name;
+}
+
 /** The quote's place while its message isn't here: the same box, quiet words. */
 function QuoteStub() {
   return (

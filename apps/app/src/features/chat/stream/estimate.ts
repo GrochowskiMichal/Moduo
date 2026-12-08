@@ -47,7 +47,7 @@ export function estimate(row: StreamRow | undefined): number {
       if (row.first) h += 18 + 23;
       if (Object.keys(m.reactions).length > 0) h += 30;
       if (m.replyCount > 0) h += 32;
-      if (m.replyToId) h += 20;
+      if (m.replyToId && !row.inRun) h += 20;
       // CV-9, U3: the files' own boxes when their shapes are known, else one media box.
       if ((m.fileCount ?? 0) > 0) h += filesHeight(fileHintsOf(m.id));
       if (m.sendState === "failed" || m.sendState === "waiting") h += 30;

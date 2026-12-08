@@ -944,6 +944,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               picked={picked.has(row.key)}
               fresh={row.key === freshKey}
               quoteStub
+              inRun={row.inRun}
               onClick={(e) => {
                 // A click inside something portaled out of the row (a picker) isn't the row's.
                 if (!e.currentTarget.contains(e.target as Node)) return;

@@ -40,7 +40,7 @@ import type { ChatMessage, ChatPerson } from "../model";
 import { authorName, firstName, viaDi, viaKey } from "./author";
 import { MadeFromLine } from "./made-from";
 import { type BodyContext, MessageBody } from "./message-body";
-import { ReplyQuote } from "./quote-line";
+import { ReplyQuote, ReplyRunLink } from "./quote-line";
 
 export { authorName, firstName, viaDi, viaKey } from "./author";
 
@@ -495,11 +495,14 @@ function AuthorLine({
   person,
   name,
   handlers,
+  after,
 }: {
   message: ChatMessage;
   person: ChatPerson | undefined;
   name: string;
   handlers: RowHandlers;
+  /** After the time: a run's "↳ Name" (call 6). */
+  after?: ReactNode;
 }) {
   return (
     <div className="flex min-w-0 items-baseline gap-2 leading-normal">
@@ -532,6 +535,7 @@ function AuthorLine({
       >
         {formatTime(message.createdAt)}
       </time>
+      {after}
     </div>
   );
 }
@@ -559,9 +563,12 @@ export function MessageRow({
   hideChainLine = false,
   fresh = false,
   quoteStub = false,
+  inRun = false,
 }: {
   message: ChatMessage;
   first: boolean;
+  /** A later reply in a run to the same message: "↳ Name" after the time, no quote (call 6). */
+  inRun?: boolean;
   person: ChatPerson | undefined;
   quoted?: ChatMessage;
   quotedName?: string;
@@ -648,15 +655,27 @@ export function MessageRow({
         )}
         <div className="min-w-0">
           {first ? (
-            <AuthorLine message={message} person={person} name={name} handlers={handlers} />
+            <AuthorLine
+              message={message}
+              person={person}
+              name={name}
+              handlers={handlers}
+              after={
+                inRun ? (
+                  <ReplyRunLink quoted={quoted} name={quotedName} onJumpTo={handlers.onJumpTo} />
+                ) : null
+              }
+            />
           ) : null}
-          <ReplyQuote
-            message={message}
-            quoted={quoted}
-            name={quotedName}
-            stub={quoteStub}
-            onJumpTo={handlers.onJumpTo}
-          />
+          {inRun && first ? null : (
+            <ReplyQuote
+              message={message}
+              quoted={quoted}
+              name={quotedName}
+              stub={quoteStub}
+              onJumpTo={handlers.onJumpTo}
+            />
+          )}
           {first ? null : <ActTag message={message} className="mb-0.5" />}
           {editor ?? <MessageContent message={message} ctx={ctx} pending={pending} />}
           {(message.fileCount ?? 0) > 0 ? handlers.renderFiles?.(message) : null}

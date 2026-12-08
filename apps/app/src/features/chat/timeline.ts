@@ -118,7 +118,17 @@ export function buildTimeline(
 export type StreamItem =
   | { type: "day"; key: string; at: string }
   | { type: "new"; key: "new" }
-  | { type: "message"; key: string; message: ChatMessage; first: boolean }
+  | {
+      type: "message";
+      key: string;
+      message: ChatMessage;
+      first: boolean;
+      /**
+       * A reply in a run of replies to the same message (call 6): only the
+       * run's first draws the quote; this one draws a small "↳ Name" link.
+       */
+      inRun?: boolean;
+    }
   | { type: "deleted"; key: string; message: ChatMessage; first: boolean }
   | { type: "event"; key: string; message: ChatMessage };
 
@@ -159,6 +169,8 @@ export function buildStream(
   const seen = new Set<string>();
   let prev: ChatMessage | null = null;
   let newPlaced = !opts.newAfter;
+  // The message the last drawn reply answered: a reply to the same one continues its run.
+  let runTo: string | null = null;
   const start = opts.hasOlder && rows.length > 0 ? 1 : 0;
   if (start === 1) prev = rows[0] ?? null;
   if (prev) seen.add(prev.id);
@@ -193,9 +205,13 @@ export function buildStream(
     if (m.kind === "event") {
       out.push({ type: "event", key: m.id, message: m });
       prev = m;
+      runTo = null;
       continue;
     }
 
+    // Call 1: a person's rows group while each comes within 5 minutes of the
+    // last; a new day, an event line, a reply, or a message with replies (and
+    // the one after it) starts a new group.
     const first =
       !prev ||
       newDay ||
@@ -203,14 +219,17 @@ export function buildStream(
       prev.kind === "event" ||
       !!prev.deletedAt ||
       !!m.deletedAt ||
+      !!m.replyToId ||
+      m.replyCount > 0 ||
+      prev.replyCount > 0 ||
       !sameAuthor(prev, m) ||
       Date.parse(m.createdAt) - Date.parse(prev.createdAt) >= GROUP_WINDOW_MS;
 
-    out.push(
-      m.deletedAt
-        ? { type: "deleted", key: m.id, message: m, first: true }
-        : { type: "message", key: m.id, message: m, first },
-    );
+    const inRun = !!m.replyToId && !m.deletedAt && !newDay && m.replyToId === runTo;
+    runTo = m.deletedAt ? null : m.replyToId;
+    if (m.deletedAt) out.push({ type: "deleted", key: m.id, message: m, first: true });
+    else if (inRun) out.push({ type: "message", key: m.id, message: m, first, inRun });
+    else out.push({ type: "message", key: m.id, message: m, first });
     prev = m;
   }
   return out;
