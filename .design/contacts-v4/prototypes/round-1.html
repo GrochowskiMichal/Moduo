@@ -711,7 +711,7 @@ html[data-narrow] .crow > .c-co { display: none; }
 .ami:hover { background: var(--state-hover); }
 .ami .ic { color: var(--muted-foreground); }
 .ami > .grow { white-space: nowrap; flex-shrink: 0; }
-.ami .s { font-size: var(--text-xs); color: var(--subtle-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ami .s { margin-left: auto; padding-left: 0.5rem; font-size: var(--text-xs); color: var(--subtle-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msep2 { height: 1px; margin: 0.25rem 0.5rem; background: var(--hairline); }
 .fld { display: flex; align-items: center; height: var(--ctrl-h); padding: 0 var(--pad-x-sm); border-radius: var(--radius-md); background: var(--muted); box-shadow: inset 0 0 0 1px var(--ring); font-size: var(--text-md); }
 .stgs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; padding-left: 1.375rem; }
@@ -950,7 +950,7 @@ document.addEventListener("click", (ev) => {
     if (g.f) { go(g.f); return; }
     CS.open = g.id; callsPanel(); return;
   }
-  if (t.dataset.csee) { const fg = GROUPS.find((x) => x.f === S.f); const cur = CS.open || (fg ? fg.id : GROUPS[0].id); const { f, v } = parseSee(t.dataset.csee); S.f = f; S.v = v; S.sel = null; S.dd = false; CS.open = cur; render(); return; }
+  if (t.dataset.csee) { const fg = GROUPS.find((x) => x.f === S.f); const cur = CS.open || (fg ? fg.id : GROUPS[0].id); const { f, v } = parseSee(t.dataset.csee); S.f = f; S.v = v; S.sel = null; S.dd = false; S.fv = 0; CS.open = cur; render(); return; }
   if (t.dataset.cpick) {
     const [id, pk, ok] = t.dataset.cpick.split("|");
     const a = (ANS[id] = ANS[id] || { picks: {}, note: "" });
@@ -1003,7 +1003,7 @@ document.addEventListener("keydown", (ev) => {
   if (k === "0" && FR[10]) { go(10); ev.preventDefault(); return; }
   if ((k === "d" || k === "D") && FR[11]) { go(11); ev.preventDefault(); return; }
   if (k === "?") { S.keys = !S.keys; render(); return; }
-  if (k === "v" || k === "V") { const ks = Object.keys(FR[S.f].v); S.v = ks[(ks.indexOf(S.v) + 1) % ks.length]; S.sel = null; render(); return; }
+  if (k === "v" || k === "V") { const ks = Object.keys(FR[S.f].v); S.v = ks[(ks.indexOf(S.v) + 1) % ks.length]; S.sel = null; S.fv = 0; render(); return; }
   if (k === "j" || k === "k" || k === "ArrowDown" || k === "ArrowUp") {
     const list = [...document.querySelectorAll("#centre [data-id]")]; if (!list.length) return;
     let i = list.findIndex((n) => n.dataset.id === S.sel); const fwd = k === "j" || k === "ArrowDown";
@@ -1606,7 +1606,7 @@ function simpleCard(k, o = {}) {
 }
 function addMenu(k) {
   const it = (icn, t, s = "") => `<button class="ami" role="menuitem">${ic(icn, "xs")}<span class="grow">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ""}</button>`;
-  return `<div class="amenu" role="menu" aria-label="Add details"><div class="sec-h">About ${esc(d1n(k).split(" ")[0])}</div>${it("building", "Works at", "Their company gets a page")}${it("pin", "Address")}${it("globe", "Website or social")}${it("heart", "How you met")}${it("gift", "Another date", "Anniversary, name day")}<div class="sec-h">Staying close</div>${it("repeat", "Keep in touch", "A nudge after a while")}${it("users", "Linked people", "Partner, kids, who introduced you")}${it("note", "Next time", "Things to bring up")}<div class="msep2"></div>${it("plus", "Your own field", "Sizes, allergies, gift ideas")}</div>`;
+  return `<div class="amenu" role="menu" aria-label="Add details"><div class="sec-h">About ${esc(d1n(k).split(" ")[0])}</div>${it("building", "Works at", "Their company gets a page")}${it("pin", "Address")}${it("globe", "Website or social")}${it("heart", "How you met")}${it("gift", "Another date", "Anniversary, name day")}<div class="sec-h">Staying close</div>${it("repeat", "Keep in touch", "A nudge after a while")}${it("users", "Linked people", "Partner, kids, introductions")}${it("note", "Next time", "Things to bring up")}<div class="msep2"></div>${it("plus", "Your own field", "Sizes, allergies, gift ideas")}</div>`;
 }
 function newListDlg() {
   return `<div class="scrim"></div><div class="dlg sm" role="dialog" aria-label="New list"><div class="dlg-h">New list<span class="grow"></span><button class="btn icon" aria-label="Close">${ic("x")}</button></div><div class="fld" role="textbox" aria-label="Name">Clients<span class="caret" aria-hidden="true"></span></div><div class="chk"><span class="cb2 on"></span><span class="grow">Track stages, like a sales pipeline</span></div><div class="stgs">${["Lead", "Talking", "Proposal", "Won", "Lost"].map((n) => `<span class="lbl plain">${n}</span>`).join("")}<button class="btn icon" aria-label="Add a stage">${ic("plus", "xs")}</button></div><div class="note2 ind">Rename, reorder or add stages any time. The list shows as a board.</div><div class="chk"><span class="cb2"></span><span class="grow">Track value and close date <span class="t3 xs">An amount and a date on each entry</span></span></div><div class="note2">Without stages, a list is a group of people, like Holiday cards or Book club. Stages can be added later.</div><div class="actrow" style="padding:0"><button class="btn primary">Create list ${kbd("↵")}</button><span class="grow"></span><button class="btn">Cancel ${kbd("esc")}</button></div></div>`;
