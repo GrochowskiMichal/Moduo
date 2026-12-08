@@ -135,11 +135,13 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             return Some(Vec::new());
         };
         let ctx = &self.0;
+        let moves = |t: &Task| t.bucket_id == id && t.parent_id.is_none() && t.category().is_open();
         let open: Vec<Task> = ctx
             .live_tasks()
-            .into_iter()
-            .chain(self.queued_creates_in(id))
-            .filter(|t| t.bucket_id == id && t.parent_id.is_none() && t.category().is_open())
+            .iter()
+            .filter(|t| moves(t))
+            .cloned()
+            .chain(self.queued_creates_in(id).into_iter().filter(|t| moves(t)))
             .collect();
         if open.iter().any(|t| ctx.still_saving(&t.id)) {
             ctx.say_error(STILL_SAVING);

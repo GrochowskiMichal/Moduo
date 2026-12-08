@@ -88,10 +88,12 @@ pub fn burst(l: &Loaded, rt: &mut Rt, size: usize, fixture: &Fixture, plan: &Pla
     let since = std::time::Instant::now();
     let mut run = 0;
     while plan.more(run, since) {
-        // The store's side: each upsert's publish time and snapshot.
+        // The store's side: each publish's time and snapshot (what the window is sent: the store
+        // coalesces changes to a frame, and its timer sends the last one when the frame is due).
         let mut published: Vec<(f64, Arc<Snapshot>)> = Vec::new();
-        let mut clock = 0.0;
-        let mut held = l.store.snapshot();
+        let (mut clock, mut work) = (0.0, 0.0);
+        let mut sent = l.store.subscribe();
+        sent.mark_unchanged();
         for k in 0..BURST {
             let id = task_id((k * fixture.tasks / BURST + run * 7) % fixture.tasks);
             let mut cols = Map::new();
@@ -102,13 +104,23 @@ pub fn burst(l: &Loaded, rt: &mut Rt, size: usize, fixture: &Fixture, plan: &Pla
                     .apply_live(SyncTable::Tasks, LiveChange::Upsert(row))
             });
             clock += s;
-            let snap = l.store.snapshot();
-            if !Arc::ptr_eq(&snap, &held) {
-                held = snap.clone();
-                published.push((clock, snap));
+            work += s;
+            if sent.has_changed().unwrap_or(false) {
+                published.push((clock, sent.borrow_and_update().clone()));
             }
         }
-        let store_total = clock;
+        if let Some(due) = l.store.publish_due_at() {
+            // The frame's timer: the rest goes when it is due, never before the burst's end.
+            let wait = (due - moduo_sync_kernel::landing::now_ms()).max(0) as f64;
+            let ((), s) = time(|| l.store.publish_pending());
+            work += s;
+            clock += wait + s;
+            if sent.has_changed().unwrap_or(false) {
+                published.push((clock, sent.borrow_and_update().clone()));
+            }
+        }
+        // The store's work (the upserts and the frame's publish), apart from the wait for it.
+        let store_total = work;
         // The window's side: free at `ui`, it wakes on the next frame after a publish.
         let (mut ui, mut shown, mut ui_work, mut n) = (0.0f64, 0usize, 0.0, 0usize);
         let before = view_runs(rt);

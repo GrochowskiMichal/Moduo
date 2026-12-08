@@ -12,6 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use jiff::Timestamp;
 use moduo_contracts::model::Task;
@@ -73,9 +74,9 @@ impl<S: TasksServer, C: CommandServer> Ctx<S, C> {
             .collect()
     }
 
-    /// The tasks of live projects, as shown now.
-    pub fn live_tasks(&self) -> Vec<Task> {
-        self.store.snapshot().tasks.as_ref().clone()
+    /// The tasks of live projects, as shown now (shared: never a copy of every task).
+    pub fn live_tasks(&self) -> Arc<Vec<Task>> {
+        self.store.snapshot().tasks.clone()
     }
 
     pub fn find(&self, id: &str) -> Option<Task> {

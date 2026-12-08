@@ -406,8 +406,9 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         // The children before the promotion: Undo re-attaches them.
         let children: Vec<Task> = ctx
             .live_tasks()
-            .into_iter()
+            .iter()
             .filter(|t| t.parent_id.as_deref() == Some(id))
+            .cloned()
             .collect();
         let lifted = TaskChange {
             parent_id: Some(None),

@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 futures = "0.3"
 futures-channel = "0.3"
+# Already in the lock (the kernel's held rows).
+indexmap = "2"
 jiff = "=1.0.3"
 moduo-config = { path = "../config" }
 moduo-sync-kernel = { path = "../sync-kernel" }

@@ -36,8 +36,25 @@ pub(super) enum Kind {
     Quiet,
 }
 
-fn rows_of(read: &CollectionRead<Value>) -> Vec<Row> {
-    read.rows.iter().cloned().map(Row).collect()
+/// One delta page; its rows are taken out when they land (never copied).
+struct Page {
+    rows: RefCell<Vec<Value>>,
+    deleted: Vec<String>,
+    max_updated_at: Option<String>,
+    truncated: Option<moduo_sync_kernel::collection::Truncation>,
+    whole: bool,
+}
+
+impl From<CollectionRead<Value>> for Page {
+    fn from(r: CollectionRead<Value>) -> Self {
+        Self {
+            rows: RefCell::new(r.rows),
+            deleted: r.deleted,
+            max_updated_at: r.max_updated_at,
+            truncated: r.truncated,
+            whole: r.whole,
+        }
+    }
 }
 
 impl<S: TasksServer> Store<S> {
@@ -118,11 +135,14 @@ impl<S: TasksServer> Store<S> {
             }
         };
         // Together (`store.ts`): the feed's read is sent first, so its start predates the tables'.
+        // A first load lands in bulk: its snapshots go out at most every `bulk_publish_ms`.
+        self.bulk.set(!delta);
         let read = if feed_first {
             join(self.read_access_feed(), tables).await.1
         } else {
             tables.await
         };
+        self.bulk.set(false);
         if let Err(e) = read {
             self.on_read_failed(e);
             return;
@@ -189,7 +209,7 @@ impl<S: TasksServer> Store<S> {
     fn land_whole(
         &self,
         table: SyncTable,
-        read: &CollectionRead<Value>,
+        read: CollectionRead<Value>,
         started: i64,
         cursor: bool,
     ) {
@@ -197,10 +217,11 @@ impl<S: TasksServer> Store<S> {
         let Some(t) = i.tables.get_mut(&table) else {
             return;
         };
-        t.apply_whole(&rows_of(read), started, read.truncated.clone());
+        let rows = read.rows.into_iter().map(Row).collect();
+        t.land_whole(rows, &[] as &[String], started, read.truncated);
         if cursor {
-            if let Some(max) = &read.max_updated_at {
-                t.cursor = Some(max.clone());
+            if let Some(max) = read.max_updated_at {
+                t.cursor = Some(max);
             }
         }
     }
@@ -224,20 +245,24 @@ impl<S: TasksServer> Store<S> {
         for (t, read) in phase1.iter().zip(reads) {
             answers.push((t, read?));
         }
-        for (t, read) in &answers {
+        for (t, read) in answers {
             if t.table == SyncTable::Tasks {
                 // The rest isn't read yet: keep the copy's other rows until it is.
                 let mut i = self.inner.borrow_mut();
                 if let Some(tasks) = i.tables.get_mut(&SyncTable::Tasks) {
-                    let rows = rows_of(read);
-                    open_ids = rows
+                    open_ids = read
+                        .rows
                         .iter()
-                        .map(|r| r.0["id"].as_str().unwrap_or("").to_string())
+                        .map(|r| r["id"].as_str().unwrap_or("").to_string())
                         .collect();
-                    tasks.apply_rows(&rows, LandingRule::Answer, Some(started));
                     tasks.truncated = read.truncated.clone();
+                    tasks.land(
+                        read.rows.into_iter().map(Row),
+                        LandingRule::Answer,
+                        Some(started),
+                    );
                 }
-                open_stamp = read.max_updated_at.clone();
+                open_stamp = read.max_updated_at;
                 continue;
             }
             self.land_whole(t.table, read, started, t.delta);
@@ -253,7 +278,7 @@ impl<S: TasksServer> Store<S> {
             join_all(phase2.iter().map(|t| self.server.read(self.input(t.table)))),
         )
         .await;
-        let rest = rest?;
+        let mut rest = rest?;
         // A counts or history table that fails (not the network) is read again by the next delta
         // and never holds the store in first-load mode.
         let mut landed = Vec::new();
@@ -267,27 +292,22 @@ impl<S: TasksServer> Store<S> {
         {
             let mut i = self.inner.borrow_mut();
             if let Some(tasks) = i.tables.get_mut(&SyncTable::Tasks) {
-                let mut all: Vec<Row> = open_ids
-                    .iter()
-                    .filter_map(|id| tasks.rows().get(id).cloned())
-                    .collect();
-                let mut at: HashMap<String, usize> = all
-                    .iter()
-                    .enumerate()
-                    .map(|(n, r)| (r.0["id"].as_str().unwrap_or("").to_string(), n))
-                    .collect();
-                for row in rows_of(&rest) {
-                    let id = row.0["id"].as_str().unwrap_or("").to_string();
+                // The whole is the open tasks (held already: not copied) and the rest; a row in
+                // both lands from the rest, once (the last of a repeated id wins).
+                let mut at: HashMap<String, usize> = HashMap::new();
+                let mut all: Vec<Row> = Vec::with_capacity(rest.rows.len());
+                for row in std::mem::take(&mut rest.rows) {
+                    let id = row["id"].as_str().unwrap_or("").to_string();
                     match at.get(&id) {
-                        Some(&n) => all[n] = row,
+                        Some(&n) => all[n] = Row(row),
                         None => {
                             at.insert(id, all.len());
-                            all.push(row);
+                            all.push(Row(row));
                         }
                     }
                 }
                 let truncated = tasks.truncated.clone().or(rest.truncated.clone());
-                tasks.apply_whole(&all, started, truncated);
+                tasks.land_whole(all, &open_ids, started, truncated);
                 // "": read, but empty: later reads take its live rows until it has a stamp.
                 tasks.cursor = Some(
                     newest_of(open_stamp.as_deref(), rest.max_updated_at.as_deref())
@@ -296,8 +316,8 @@ impl<S: TasksServer> Store<S> {
                 );
             }
         }
-        for (table, read) in &landed {
-            self.land_whole(*table, read, started, true);
+        for (table, read) in landed {
+            self.land_whole(table, read, started, true);
         }
         let mut i = self.inner.borrow_mut();
         i.rest_loaded = true;
@@ -319,7 +339,7 @@ impl<S: TasksServer> Store<S> {
                     .map(|b| b.rows().keys().cloned().collect())
                     .unwrap_or_default()
             });
-            self.land_whole(t.table, &read, started, false);
+            self.land_whole(t.table, read, started, false);
             if let Some(before) = before {
                 let mut i = self.inner.borrow_mut();
                 let after: HashSet<String> = i
@@ -350,7 +370,7 @@ impl<S: TasksServer> Store<S> {
         };
         let Some(cursor) = cursor else {
             let read = self.server.read(self.input(table)).await?;
-            self.land_whole(table, &read, started, true);
+            self.land_whole(table, read, started, true);
             return Ok(());
         };
         let error: RefCell<Option<ServerError>> = RefCell::new(None);
@@ -362,7 +382,7 @@ impl<S: TasksServer> Store<S> {
         };
         read_delta(
             spec,
-            |since, prev: Option<DeltaPage<CollectionRead<Value>>>| {
+            |since, prev: Option<DeltaPage<Page>>| {
                 // A delta past its ceiling reads on from where it stopped.
                 let from = match prev {
                     Some(prev) => prev.page.max_updated_at,
@@ -379,7 +399,7 @@ impl<S: TasksServer> Store<S> {
                             more: !res.whole
                                 && res.truncated.is_some()
                                 && res.max_updated_at.is_some(),
-                            page: res,
+                            page: Page::from(res),
                         }),
                         Err(e) => {
                             *error.borrow_mut() = Some(e);
@@ -388,16 +408,22 @@ impl<S: TasksServer> Store<S> {
                     }
                 }
             },
-            |res: &CollectionRead<Value>| {
+            |res: &Page| {
                 let mut i = self.inner.borrow_mut();
                 let Some(t) = i.tables.get_mut(&table) else {
                     return;
                 };
+                let rows = std::mem::take(&mut *res.rows.borrow_mut());
                 if res.whole {
-                    t.apply_whole(&rows_of(res), started, res.truncated.clone());
+                    let rows = rows.into_iter().map(Row).collect();
+                    t.land_whole(rows, &[] as &[String], started, res.truncated.clone());
                     return;
                 }
-                t.apply_rows(&rows_of(res), LandingRule::Answer, Some(started));
+                t.land(
+                    rows.into_iter().map(Row),
+                    LandingRule::Answer,
+                    Some(started),
+                );
                 t.forget(&res.deleted, Some(started));
             },
             |cursor| {

@@ -5,10 +5,10 @@
 //! \`Arc\` while its rows do (a task edit keeps both project lists; a project rename keeps both task
 //! lists unless the archived set changed). Rows that don't read are dropped, never shown half.
 
-use std::collections::HashMap;
-use std::rc::Rc;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use indexmap::IndexMap;
 use jiff::tz::TimeZone;
 use moduo_contracts::model::{
     AgentSession, Area, Bucket, ProjectStatus, Section, Tag, TagLink, Task, TaskCompletion,
@@ -18,8 +18,9 @@ use moduo_contracts::task_rows as rows;
 use moduo_sync_kernel::collection::Truncation;
 use serde_json::Value;
 
-use super::Row;
-use crate::reads::sort_queue_entries;
+use super::pool::{Convert, Pool, Synced};
+use super::Table;
+use crate::reads::{sort_queue_entries, SyncTable};
 
 /// One person's Tasks in one workspace, as shown. Shared until the next change: never mutated.
 #[derive(Clone, Debug, Default)]
@@ -67,25 +68,78 @@ pub struct Snapshot {
     pub comment_counts: Arc<HashMap<String, usize>>,
     /// Finished files per task.
     pub attachment_counts: Arc<HashMap<String, usize>>,
+    /// This snapshot's number: one more for every snapshot the store builds.
+    pub rev: u64,
+    /// What changed since the snapshot `changes.base`, per table.
+    pub changes: Arc<Changes>,
 }
 
-/// One table's rows as one typed list, kept while the collection's view is the same \`Rc\`, and
-/// while the mapped rows are equal.
-pub(super) struct Slot<T> {
-    src: Option<Rc<Vec<Row>>>,
-    out: Arc<Vec<T>>,
+/// What changed between two snapshots, per table (step 2 of the native perf plan). A reader that
+/// last saw snapshot `base` redoes only these ids; one that saw another, or finds `full`, rebuilds.
+/// Nothing is ever inferred: no table here means the table didn't change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Changes {
+    /// The snapshot these count from (its `rev`).
+    pub base: u64,
+    /// Everything may have changed (the first snapshot): rebuild.
+    pub full: bool,
+    pub tables: HashMap<SyncTable, TableChanges>,
 }
 
-impl<T> Default for Slot<T> {
+impl Default for Changes {
+    /// No base to count from: everything.
     fn default() -> Self {
-        Self {
-            src: None,
-            out: Arc::new(Vec::new()),
-        }
+        Self::since(0, true)
     }
 }
 
-/// \`next\` as an \`Arc\`, or \`old\` when it holds the same rows.
+/// One table's changes. Ids name rows by the table's `id` (the tasks' split into live and
+/// archived lists is the reader's).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TableChanges {
+    /// Read whole, or every row's place may have moved: rebuild what reads this table.
+    pub full: bool,
+    /// Rows shown new or changed.
+    pub upserted: HashSet<String>,
+    /// Rows no longer shown.
+    pub removed: HashSet<String>,
+}
+
+impl Changes {
+    pub(super) fn since(base: u64, full: bool) -> Self {
+        Self {
+            base,
+            full,
+            tables: HashMap::new(),
+        }
+    }
+
+    /// Whether `table` must be read again whole (the first snapshot, or it says so).
+    pub fn rebuild(&self, table: SyncTable) -> bool {
+        self.full || self.tables.get(&table).is_some_and(|t| t.full)
+    }
+
+    fn note(&mut self, table: SyncTable, synced: &Synced) {
+        let t = self.tables.entry(table).or_default();
+        if synced.full || synced.moved {
+            t.full = true;
+        }
+        for (id, _) in &synced.upserted {
+            t.removed.remove(id);
+            t.upserted.insert(id.clone());
+        }
+        for id in &synced.removed {
+            t.upserted.remove(id);
+            t.removed.insert(id.clone());
+        }
+    }
+
+    fn full_table(&mut self, table: SyncTable) {
+        self.tables.entry(table).or_default().full = true;
+    }
+}
+
+/// `next` as an `Arc`, or `old` when it holds the same rows.
 fn reuse<T: PartialEq>(old: &Arc<Vec<T>>, next: Vec<T>) -> Arc<Vec<T>> {
     if **old == next {
         old.clone()
@@ -94,79 +148,205 @@ fn reuse<T: PartialEq>(old: &Arc<Vec<T>>, next: Vec<T>) -> Arc<Vec<T>> {
     }
 }
 
-impl<T: PartialEq> Slot<T> {
-    fn get(&mut self, view: Rc<Vec<Row>>, map: impl Fn(&[Row]) -> Vec<T>) -> Arc<Vec<T>> {
-        if self.src.as_ref().is_some_and(|s| Rc::ptr_eq(s, &view)) {
-            return self.out.clone();
+static EMPTY: std::sync::LazyLock<IndexMap<String, super::Row>> =
+    std::sync::LazyLock::new(IndexMap::new);
+
+/// A table's held rows, in order (none once the tables went).
+fn rows_of(tables: &HashMap<SyncTable, Table>, t: SyncTable) -> &IndexMap<String, super::Row> {
+    tables.get(&t).map_or(&*EMPTY, |c| &c.landed.rows)
+}
+
+/// One table's pool and its list, kept while no shown row changed.
+struct Out<T> {
+    pool: Pool<T>,
+    list: Arc<Vec<T>>,
+}
+
+impl<T> Default for Out<T> {
+    fn default() -> Self {
+        Self {
+            pool: Pool::default(),
+            list: Arc::new(Vec::new()),
         }
-        self.out = reuse(&self.out, map(&view));
-        self.src = Some(view);
-        self.out.clone()
     }
 }
 
-fn each<T>(rows: &[Row], f: impl Fn(&Value) -> Result<T, rows::RowError>) -> Vec<T> {
-    rows.iter().filter_map(|r| f(&r.0).ok()).collect()
+impl<T: PartialEq + Clone> Out<T> {
+    /// The list after the table's changes (`shape` orders a built list).
+    fn get(
+        &mut self,
+        tables: &mut HashMap<SyncTable, Table>,
+        t: SyncTable,
+        convert: Convert<'_, T>,
+        changes: &mut Changes,
+        shape: impl FnOnce(Vec<T>) -> Vec<T>,
+    ) -> Arc<Vec<T>> {
+        let Some(synced) = self.pool.sync(tables.get_mut(&t), convert) else {
+            return self.list.clone();
+        };
+        if !synced.changed() {
+            return self.list.clone();
+        }
+        changes.note(t, &synced);
+        let next = shape(self.pool.list(rows_of(tables, t)));
+        // A row that changed makes a new list; a rebuild or a move may have changed nothing.
+        self.list = if synced.full || synced.moved {
+            reuse(&self.list, next)
+        } else {
+            Arc::new(next)
+        };
+        self.list.clone()
+    }
 }
 
-/// The typed lists, each kept while its table didn't change.
+fn same<T>(list: Vec<T>) -> Vec<T> {
+    list
+}
+
+fn ok<T, E>(r: Result<T, E>) -> Option<T> {
+    r.ok()
+}
+
+/// Projects and tasks, split into live and archived (TV-U6): the archived side is rebuilt only
+/// when an archived task changed or the archived projects did.
 #[derive(Default)]
-pub(super) struct Lists {
-    tasks: Slot<Task>,
-    buckets: Slot<Bucket>,
-    split: Option<Split>,
-    tags: Slot<Tag>,
-    tag_links: Slot<TagLink>,
-    relations: Slot<TaskRelation>,
-    statuses: Slot<ProjectStatus>,
-    areas: Slot<Area>,
-    sections: Slot<Section>,
-    teams: Slot<Team>,
-    team_members: Slot<TeamMember>,
-    queue: Slot<TaskQueueEntry>,
-    completions: Slot<TaskCompletion>,
-    sessions: Slot<TaskSession>,
-    reminders: Slot<TaskReminder>,
-    waiting: Slot<TaskWaitingEntry>,
-    agent_sessions: Slot<AgentSession>,
-    views: Slot<Value>,
-    comments: Slot<(String, bool)>,
-    comment_counts: Arc<HashMap<String, usize>>,
-    attachments: Slot<(String, bool)>,
-    attachment_counts: Arc<HashMap<String, usize>>,
-}
-
-/// The archived split of one (tasks, buckets) pair.
 struct Split {
-    tasks: Arc<Vec<Task>>,
-    buckets: Arc<Vec<Bucket>>,
+    tasks: Pool<Task>,
+    buckets: Out<Bucket>,
+    /// Archived projects (system ones never are).
+    archived: HashSet<String>,
+    /// Tasks in `archived_tasks`.
+    archived_ids: HashSet<String>,
     live_tasks: Arc<Vec<Task>>,
-    live_buckets: Arc<Vec<Bucket>>,
     archived_tasks: Arc<Vec<Task>>,
+    live_buckets: Arc<Vec<Bucket>>,
     archived_buckets: Arc<Vec<Bucket>>,
 }
 
-/// Each table's shown rows, by the name the snapshot needs.
-pub(super) struct Views {
-    pub tasks: Rc<Vec<Row>>,
-    pub buckets: Rc<Vec<Row>>,
-    pub tags: Rc<Vec<Row>>,
-    pub tag_links: Rc<Vec<Row>>,
-    pub relations: Rc<Vec<Row>>,
-    pub statuses: Rc<Vec<Row>>,
-    pub areas: Rc<Vec<Row>>,
-    pub sections: Rc<Vec<Row>>,
-    pub teams: Rc<Vec<Row>>,
-    pub team_members: Rc<Vec<Row>>,
-    pub queue: Rc<Vec<Row>>,
-    pub completions: Rc<Vec<Row>>,
-    pub comments: Rc<Vec<Row>>,
-    pub sessions: Rc<Vec<Row>>,
-    pub reminders: Rc<Vec<Row>>,
-    pub waiting: Rc<Vec<Row>>,
-    pub views: Rc<Vec<Row>>,
-    pub agent_sessions: Rc<Vec<Row>>,
-    pub attachments: Rc<Vec<Row>>,
+impl Split {
+    fn build(
+        &mut self,
+        tables: &mut HashMap<SyncTable, Table>,
+        tz: &TimeZone,
+        changes: &mut Changes,
+    ) {
+        let before = self.buckets.list.clone();
+        let buckets = self.buckets.get(
+            tables,
+            SyncTable::Buckets,
+            &|v| ok(rows::bucket_row_to_model(v)),
+            changes,
+            same,
+        );
+        let mut resplit = false;
+        if !Arc::ptr_eq(&before, &buckets) {
+            let archived: HashSet<String> = buckets
+                .iter()
+                .filter(|b| b.archived_at.is_some() && !b.is_system)
+                .map(|b| b.id.clone())
+                .collect();
+            resplit = archived != self.archived;
+            self.archived = archived;
+            let (ab, lb): (Vec<Bucket>, Vec<Bucket>) = buckets
+                .iter()
+                .cloned()
+                .partition(|b| self.archived.contains(&b.id));
+            self.live_buckets = reuse(&self.live_buckets, lb);
+            self.archived_buckets = reuse(&self.archived_buckets, ab);
+        }
+        let synced = self.tasks.sync(tables.get_mut(&SyncTable::Tasks), &|v| {
+            ok(rows::task_row_to_model(v, tz))
+        });
+        // Which side to build again, and whether it may come out the same.
+        let (mut live, mut archived, mut compare) = (false, false, false);
+        if resplit {
+            changes.full_table(SyncTable::Tasks);
+            (live, archived, compare) = (true, true, true);
+        }
+        if let Some(synced) = synced.filter(Synced::changed) {
+            changes.note(SyncTable::Tasks, &synced);
+            if synced.full || synced.moved {
+                (live, archived, compare) = (true, true, true);
+            } else {
+                let mut side = |was_archived: bool| {
+                    if was_archived {
+                        archived = true;
+                    } else {
+                        live = true;
+                    }
+                };
+                for (id, was) in &synced.upserted {
+                    if let Some(task) = self.tasks.get(id) {
+                        side(self.archived.contains(&task.bucket_id));
+                    }
+                    if *was {
+                        side(self.archived_ids.contains(id));
+                    }
+                }
+                for id in &synced.removed {
+                    side(self.archived_ids.contains(id));
+                }
+            }
+        }
+        if !live && !archived {
+            return;
+        }
+        let rows = rows_of(tables, SyncTable::Tasks);
+        let (mut lt, mut at) = (Vec::new(), Vec::new());
+        if live {
+            lt.reserve(self.live_tasks.len() + 1);
+        }
+        let mut ids = HashSet::new();
+        self.tasks.each(rows, |t| {
+            if self.archived.contains(&t.bucket_id) {
+                if archived {
+                    ids.insert(t.id.clone());
+                    at.push(Task::clone(t));
+                }
+            } else if live {
+                lt.push(Task::clone(t));
+            }
+        });
+        let fresh = |old: &Arc<Vec<Task>>, next: Vec<Task>| {
+            if compare {
+                reuse(old, next)
+            } else {
+                Arc::new(next)
+            }
+        };
+        if live {
+            self.live_tasks = fresh(&self.live_tasks, lt);
+        }
+        if archived {
+            self.archived_tasks = fresh(&self.archived_tasks, at);
+            self.archived_ids = ids;
+        }
+    }
+}
+
+/// The typed lists, each kept while its table's shown rows didn't change.
+#[derive(Default)]
+pub(super) struct Lists {
+    split: Split,
+    tags: Out<Tag>,
+    tag_links: Out<TagLink>,
+    relations: Out<TaskRelation>,
+    statuses: Out<ProjectStatus>,
+    areas: Out<Area>,
+    sections: Out<Section>,
+    teams: Out<Team>,
+    team_members: Out<TeamMember>,
+    queue: Out<TaskQueueEntry>,
+    completions: Out<TaskCompletion>,
+    sessions: Out<TaskSession>,
+    reminders: Out<TaskReminder>,
+    waiting: Out<TaskWaitingEntry>,
+    agent_sessions: Out<AgentSession>,
+    views: Out<Value>,
+    comments: Out<(String, bool)>,
+    comment_counts: Arc<HashMap<String, usize>>,
+    attachments: Out<(String, bool)>,
+    attachment_counts: Arc<HashMap<String, usize>>,
 }
 
 fn counts(marks: &[(String, bool)]) -> HashMap<String, usize> {
@@ -180,136 +360,153 @@ fn counts(marks: &[(String, bool)]) -> HashMap<String, usize> {
 }
 
 impl Lists {
-    fn split(&mut self, tasks: Arc<Vec<Task>>, buckets: Arc<Vec<Bucket>>) -> &Split {
-        let same = self
-            .split
-            .as_ref()
-            .is_some_and(|s| Arc::ptr_eq(&s.tasks, &tasks) && Arc::ptr_eq(&s.buckets, &buckets));
-        if !same {
-            let archived: std::collections::HashSet<&str> = buckets
-                .iter()
-                .filter(|b| b.archived_at.is_some() && !b.is_system)
-                .map(|b| b.id.as_str())
-                .collect();
-            let (mut lb, mut ab) = (Vec::new(), Vec::new());
-            for b in buckets.iter() {
-                if archived.contains(b.id.as_str()) {
-                    ab.push(b.clone())
-                } else {
-                    lb.push(b.clone())
-                }
-            }
-            let (mut lt, mut at) = (Vec::new(), Vec::new());
-            for t in tasks.iter() {
-                if archived.contains(t.bucket_id.as_str()) {
-                    at.push(t.clone())
-                } else {
-                    lt.push(t.clone())
-                }
-            }
-            let empty = Split {
-                tasks: Arc::default(),
-                buckets: Arc::default(),
-                live_tasks: Arc::default(),
-                live_buckets: Arc::default(),
-                archived_tasks: Arc::default(),
-                archived_buckets: Arc::default(),
-            };
-            let prev = self.split.take().unwrap_or(empty);
-            self.split = Some(Split {
-                live_tasks: reuse(&prev.live_tasks, lt),
-                live_buckets: reuse(&prev.live_buckets, lb),
-                archived_tasks: reuse(&prev.archived_tasks, at),
-                archived_buckets: reuse(&prev.archived_buckets, ab),
-                tasks,
-                buckets,
-            });
-        }
-        self.split.as_ref().expect("split was just set")
-    }
-
-    /// The lists for these views (the flags are the caller's).
-    pub(super) fn build(&mut self, v: Views, tz: &TimeZone, base: Snapshot) -> Snapshot {
-        let tasks = self
-            .tasks
-            .get(v.tasks, |r| each(r, |x| rows::task_row_to_model(x, tz)));
-        let buckets = self
-            .buckets
-            .get(v.buckets, |r| each(r, rows::bucket_row_to_model));
-        let split = self.split(tasks, buckets);
-        let (lt, lb, at, ab) = (
-            split.live_tasks.clone(),
-            split.live_buckets.clone(),
-            split.archived_tasks.clone(),
-            split.archived_buckets.clone(),
+    /// The lists after the tables' changes (the flags are the caller's); what changed goes into
+    /// `changes`.
+    pub(super) fn build(
+        &mut self,
+        tables: &mut HashMap<SyncTable, Table>,
+        tz: &TimeZone,
+        base: Snapshot,
+        changes: &mut Changes,
+    ) -> Snapshot {
+        self.split.build(tables, tz, changes);
+        let ch = changes;
+        let before = self.comments.list.clone();
+        let comments = self.comments.get(
+            tables,
+            SyncTable::Comments,
+            &|v| {
+                ok(rows::comment_mark_row_to_model(v)).map(|c| (c.task_id, c.deleted_at.is_none()))
+            },
+            ch,
+            same,
         );
-        let comments = self.comments.get(v.comments, |r| {
-            each(r, rows::comment_mark_row_to_model)
-                .into_iter()
-                .map(|c| (c.task_id, c.deleted_at.is_none()))
-                .collect()
-        });
-        let comment_counts = reuse_map(&self.comment_counts, counts(&comments));
-        self.comment_counts = comment_counts.clone();
-        let files = self.attachments.get(v.attachments, |r| {
-            each(r, rows::attachment_mark_row_to_model)
-                .into_iter()
-                .filter(|f| f.status == "ready")
-                .map(|f| (f.task_id, f.deleted_at.is_none()))
-                .collect()
-        });
-        let attachment_counts = reuse_map(&self.attachment_counts, counts(&files));
-        self.attachment_counts = attachment_counts.clone();
+        if !Arc::ptr_eq(&before, &comments) {
+            self.comment_counts = reuse_map(&self.comment_counts, counts(&comments));
+        }
+        let before = self.attachments.list.clone();
+        let files = self.attachments.get(
+            tables,
+            SyncTable::Attachments,
+            &|v| {
+                ok(rows::attachment_mark_row_to_model(v))
+                    .filter(|f| f.status == "ready")
+                    .map(|f| (f.task_id, f.deleted_at.is_none()))
+            },
+            ch,
+            same,
+        );
+        if !Arc::ptr_eq(&before, &files) {
+            self.attachment_counts = reuse_map(&self.attachment_counts, counts(&files));
+        }
         Snapshot {
-            tasks: lt,
-            buckets: lb,
-            archived_tasks: at,
-            archived_buckets: ab,
-            tags: self.tags.get(v.tags, |r| each(r, rows::tag_row_to_model)),
-            tag_links: self
-                .tag_links
-                .get(v.tag_links, |r| each(r, rows::tag_link_row_to_model)),
-            relations: self
-                .relations
-                .get(v.relations, |r| each(r, rows::task_relation_row_to_model)),
-            statuses: self
-                .statuses
-                .get(v.statuses, |r| each(r, rows::project_status_row_to_model)),
-            areas: self
-                .areas
-                .get(v.areas, |r| each(r, rows::area_row_to_model)),
-            sections: self
-                .sections
-                .get(v.sections, |r| each(r, rows::section_row_to_model)),
-            teams: self
-                .teams
-                .get(v.teams, |r| each(r, rows::team_row_to_model)),
-            team_members: self
-                .team_members
-                .get(v.team_members, |r| each(r, rows::team_member_row_to_model)),
-            queue: self.queue.get(v.queue, |r| {
-                sort_queue_entries(each(r, rows::task_queue_row_to_model))
-            }),
-            completions: self.completions.get(v.completions, |r| {
-                each(r, rows::task_completion_row_to_model)
-            }),
-            sessions: self
-                .sessions
-                .get(v.sessions, |r| each(r, rows::task_session_row_to_model)),
-            reminders: self
-                .reminders
-                .get(v.reminders, |r| each(r, rows::task_reminder_row_to_model)),
-            waiting: self
-                .waiting
-                .get(v.waiting, |r| each(r, rows::task_waiting_row_to_model)),
-            agent_sessions: self.agent_sessions.get(v.agent_sessions, |r| {
-                each(r, rows::agent_session_row_to_model)
-            }),
+            tasks: self.split.live_tasks.clone(),
+            buckets: self.split.live_buckets.clone(),
+            archived_tasks: self.split.archived_tasks.clone(),
+            archived_buckets: self.split.archived_buckets.clone(),
+            tags: self.tags.get(
+                tables,
+                SyncTable::Tags,
+                &|v| ok(rows::tag_row_to_model(v)),
+                ch,
+                same,
+            ),
+            tag_links: self.tag_links.get(
+                tables,
+                SyncTable::TagLinks,
+                &|v| ok(rows::tag_link_row_to_model(v)),
+                ch,
+                same,
+            ),
+            relations: self.relations.get(
+                tables,
+                SyncTable::Relations,
+                &|v| ok(rows::task_relation_row_to_model(v)),
+                ch,
+                same,
+            ),
+            statuses: self.statuses.get(
+                tables,
+                SyncTable::Statuses,
+                &|v| ok(rows::project_status_row_to_model(v)),
+                ch,
+                same,
+            ),
+            areas: self.areas.get(
+                tables,
+                SyncTable::Areas,
+                &|v| ok(rows::area_row_to_model(v)),
+                ch,
+                same,
+            ),
+            sections: self.sections.get(
+                tables,
+                SyncTable::Sections,
+                &|v| ok(rows::section_row_to_model(v)),
+                ch,
+                same,
+            ),
+            teams: self.teams.get(
+                tables,
+                SyncTable::Teams,
+                &|v| ok(rows::team_row_to_model(v)),
+                ch,
+                same,
+            ),
+            team_members: self.team_members.get(
+                tables,
+                SyncTable::TeamMembers,
+                &|v| ok(rows::team_member_row_to_model(v)),
+                ch,
+                same,
+            ),
+            queue: self.queue.get(
+                tables,
+                SyncTable::Queue,
+                &|v| ok(rows::task_queue_row_to_model(v)),
+                ch,
+                sort_queue_entries,
+            ),
+            completions: self.completions.get(
+                tables,
+                SyncTable::Completions,
+                &|v| ok(rows::task_completion_row_to_model(v)),
+                ch,
+                same,
+            ),
+            sessions: self.sessions.get(
+                tables,
+                SyncTable::Sessions,
+                &|v| ok(rows::task_session_row_to_model(v)),
+                ch,
+                same,
+            ),
+            reminders: self.reminders.get(
+                tables,
+                SyncTable::Reminders,
+                &|v| ok(rows::task_reminder_row_to_model(v)),
+                ch,
+                same,
+            ),
+            waiting: self.waiting.get(
+                tables,
+                SyncTable::Waiting,
+                &|v| ok(rows::task_waiting_row_to_model(v)),
+                ch,
+                same,
+            ),
+            agent_sessions: self.agent_sessions.get(
+                tables,
+                SyncTable::AgentSessions,
+                &|v| ok(rows::agent_session_row_to_model(v)),
+                ch,
+                same,
+            ),
             views: self
                 .views
-                .get(v.views, |r| r.iter().map(|x| x.0.clone()).collect()),
-            comment_counts,
-            attachment_counts,
+                .get(tables, SyncTable::Views, &|v| Some(v.clone()), ch, same),
+            comment_counts: self.comment_counts.clone(),
+            attachment_counts: self.attachment_counts.clone(),
             ..base
         }
     }

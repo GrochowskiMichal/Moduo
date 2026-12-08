@@ -497,7 +497,8 @@ fn open(
         &workspace,
         StoreOptions {
             copies: e.data_dir.clone().map(|d| Rc::new(DeviceCopies::open(d))),
-            timing: Timing::default(),
+            // Snapshots coalesced to a frame (250 ms while a first load lands): `publisher`.
+            timing: Timing::app(),
             tz: TimeZone::system(),
             clock: None,
         },
@@ -537,6 +538,7 @@ fn open(
         live.clone(),
     ));
     let feeder = spawn_local(forward(store.clone(), feed, live.clone(), sink.clone()));
+    let publisher = spawn_local(publish_frames(store.clone()));
     let cx = StoreCx {
         commands,
         store,
@@ -558,7 +560,7 @@ fn open(
         Running {
             cx,
             wake,
-            tasks: vec![pump, driver, feeder, timer, people],
+            tasks: vec![pump, driver, feeder, publisher, timer, people],
             _hold: hold,
         },
     );
@@ -585,6 +587,29 @@ async fn forward(
         sink.wake();
         if sub.changed().await.is_err() {
             return;
+        }
+    }
+}
+
+/// Sends a snapshot that waits for its frame once the frame is due (`Store::publish_due_at`):
+/// changes only mark the store, so a Realtime burst reaches the window once or twice, not per row.
+async fn publish_frames(store: Rc<Store<Client>>) {
+    let mut deferred = store.deferred();
+    loop {
+        if store.is_disposed() {
+            return;
+        }
+        match store.publish_due_at() {
+            Some(at) => {
+                let wait = u64::try_from((at - now_ms()).max(0)).unwrap_or(0);
+                tokio::time::sleep(Duration::from_millis(wait)).await;
+                store.publish_pending();
+            }
+            None => {
+                if deferred.changed().await.is_err() {
+                    return;
+                }
+            }
         }
     }
 }

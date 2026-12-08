@@ -16,7 +16,10 @@
 //! feed and search), `snapshot`, `server`, `writes` and `status_order`.
 
 mod access;
+mod copy;
 mod flush;
+mod pool;
+mod publish;
 mod server;
 mod snapshot;
 pub mod status_order;
@@ -29,9 +32,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
-use moduo_sync_kernel::collection::{
-    CollectionCopy, CollectionOptions, SyncedCollection, Touched, Truncation,
-};
+use moduo_sync_kernel::collection::{CollectionOptions, SyncedCollection, Truncation};
 use moduo_sync_kernel::landing::{now_ms, LandedRows, LandingRule, SyncRow};
 use moduo_sync_kernel::registry::{refcount, DisposeOpts, Hold, Holds, RegisteredStore};
 use moduo_sync_kernel::stamps::is_newer;
@@ -39,14 +40,12 @@ use serde_json::{Map, Value};
 use tokio::sync::watch;
 
 pub use server::{ServerError, StatusOp, TasksServer};
-pub use snapshot::Snapshot;
+pub use snapshot::{Changes, Snapshot, TableChanges};
 pub use writes::{
     new_entry_id, Answers, Created, OutboxEntry, Overlay, PendingWrite, Refusal, Sent, StatusInput,
 };
 
-use crate::device_copy::{
-    CopyMeta, CopyRow, CopyWrite, DeviceCopies, TableWrite, Throttle, COPY_VERSION,
-};
+use crate::device_copy::{CopyWrite, DeviceCopies, Throttle};
 use crate::live::TasksLiveEvent;
 use crate::reads::SyncTable;
 
@@ -72,6 +71,23 @@ pub struct Timing {
     /// Grant feed changes that arrive together are handled once, after this. The caller's timer
     /// (NT-7) waits it out before calling `run`; the store never sleeps.
     pub access_debounce_ms: i64,
+    /// A new snapshot goes to subscribers at most this often (a frame): a burst of changes
+    /// publishes once or twice, and the first change after a quiet spell goes at once. 0: every
+    /// change at once. The caller's timer sends what waits (`publish_due_at`).
+    pub publish_ms: i64,
+    /// The same while the store reads everything (a first load).
+    pub bulk_publish_ms: i64,
+}
+
+impl Timing {
+    /// The app's: snapshots coalesced to a frame, and to 250 ms while a first load lands.
+    pub fn app() -> Self {
+        Self {
+            publish_ms: 16,
+            bulk_publish_ms: 250,
+            ..Self::default()
+        }
+    }
 }
 
 impl Default for Timing {
@@ -85,6 +101,8 @@ impl Default for Timing {
             access_check_ms: 10 * 60_000,
             full_read_ms: 24 * 60 * 60_000,
             access_debounce_ms: 400,
+            publish_ms: 0,
+            bulk_publish_ms: 0,
         }
     }
 }
@@ -136,6 +154,10 @@ impl SyncRow for Row {
         if let Some(row) = self.0.as_object_mut() {
             row.extend(fields.iter().map(|(k, v)| (k.clone(), v.clone())));
         }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self == other
     }
 }
 
@@ -230,6 +252,10 @@ pub(crate) struct Inner {
     pub persist: Throttle,
     pub writes: Vec<CopyWrite>,
     lists: snapshot::Lists,
+    /// The last snapshot built's number.
+    rev: u64,
+    /// What changed since the last snapshot published.
+    pending: Changes,
 }
 
 pub struct Store<S> {
@@ -255,7 +281,20 @@ pub struct Store<S> {
     pub(crate) sync_done: watch::Sender<u64>,
     inner: RefCell<Inner>,
     writes: writes::Writes,
+    /// What subscribers got last.
     tx: watch::Sender<Arc<Snapshot>>,
+    /// The newest snapshot built (pulled by `snapshot`, maybe not published yet).
+    built: RefCell<Arc<Snapshot>>,
+    /// Something changed since `built`.
+    stale: Cell<bool>,
+    /// Something changed since the last publish.
+    unsent: Cell<bool>,
+    /// When the last snapshot was published (the store's clock).
+    published_at: Cell<i64>,
+    /// A first load is landing: publishes wait `bulk_publish_ms`.
+    bulk: Cell<bool>,
+    /// Bumped when a publish waits for its frame (the caller's timer wakes on it).
+    deferred: watch::Sender<u64>,
 }
 
 impl<S: TasksServer> Store<S> {
@@ -289,7 +328,8 @@ impl<S: TasksServer> Store<S> {
             user_id: user_id.into(),
             ..Snapshot::default()
         };
-        let (tx, _) = watch::channel(Arc::new(base));
+        let base = Arc::new(base);
+        let (tx, _) = watch::channel(base.clone());
         let store = Self {
             server,
             user_id: user_id.into(),
@@ -308,6 +348,12 @@ impl<S: TasksServer> Store<S> {
             inner: RefCell::new(inner),
             writes: writes::Writes::new(opts.timing.retry_ms),
             tx,
+            built: RefCell::new(base),
+            stale: Cell::new(true),
+            unsent: Cell::new(true),
+            published_at: Cell::new(i64::MIN),
+            bulk: Cell::new(false),
+            deferred: watch::channel(0).0,
         };
         store.changed();
         store
@@ -318,16 +364,6 @@ impl<S: TasksServer> Store<S> {
     }
 
     // ── Readers ───────────────────────────────────────────────────────────────
-
-    /// What every reader gets; the same `Arc` until the next change.
-    pub fn snapshot(&self) -> Arc<Snapshot> {
-        self.tx.borrow().clone()
-    }
-
-    /// Every new snapshot, as it is published.
-    pub fn subscribe(&self) -> watch::Receiver<Arc<Snapshot>> {
-        self.tx.subscribe()
-    }
 
     /// Resolves once the first answer is in (the device copy or the server), or the store stopped.
     pub async fn when_loaded(&self) {
@@ -443,58 +479,6 @@ impl<S: TasksServer> Store<S> {
         self.when_persisted().await;
     }
 
-    // ── Publishing ────────────────────────────────────────────────────────────
-
-    /// Something changed: build the snapshot and send it.
-    pub(crate) fn changed(&self) {
-        let snap = {
-            let mut guard = self.inner.borrow_mut();
-            let i = &mut *guard;
-            let mut view =
-                |t: SyncTable| i.tables.get_mut(&t).map(|c| c.view()).unwrap_or_default();
-            let views = snapshot::Views {
-                tasks: view(SyncTable::Tasks),
-                buckets: view(SyncTable::Buckets),
-                tags: view(SyncTable::Tags),
-                tag_links: view(SyncTable::TagLinks),
-                relations: view(SyncTable::Relations),
-                statuses: view(SyncTable::Statuses),
-                areas: view(SyncTable::Areas),
-                sections: view(SyncTable::Sections),
-                teams: view(SyncTable::Teams),
-                team_members: view(SyncTable::TeamMembers),
-                queue: view(SyncTable::Queue),
-                completions: view(SyncTable::Completions),
-                comments: view(SyncTable::Comments),
-                sessions: view(SyncTable::Sessions),
-                reminders: view(SyncTable::Reminders),
-                waiting: view(SyncTable::Waiting),
-                views: view(SyncTable::Views),
-                agent_sessions: view(SyncTable::AgentSessions),
-                attachments: view(SyncTable::Attachments),
-            };
-            let truncated = SYNC_TABLES
-                .iter()
-                .filter_map(|t| i.tables.get(&t.table).and_then(|c| c.truncated.clone()))
-                .collect();
-            let base = Snapshot {
-                workspace_id: self.workspace_id.clone(),
-                user_id: self.user_id.clone(),
-                loaded: i.loaded,
-                error: i.error.clone(),
-                sync_error: i.sync_error.clone(),
-                from_cache: i.from_cache,
-                rest_loaded: i.rest_loaded,
-                offline: i.offline,
-                pending: self.writes.outbox.borrow().len(),
-                truncated,
-                ..Snapshot::default()
-            };
-            i.lists.build(views, &self.tz, base)
-        };
-        self.tx.send_replace(Arc::new(snap));
-    }
-
     /// The copy is due to be written.
     pub(crate) fn mark_dirty(&self) {
         let now = self.now();
@@ -535,7 +519,9 @@ impl<S: TasksServer> Store<S> {
     /// A person has a task in their queue once (`mergeQueue`): a later-stamped row for the same
     /// person and task replaces the held one, whose delete may come later or not at all.
     fn replace_queue_row(&self, row: &Value) {
-        let field = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).map(str::to_string);
+        fn field<'a>(r: &'a Value, k: &str) -> Option<&'a str> {
+            r.get(k).and_then(Value::as_str)
+        }
         let (id, user, task) = (
             field(row, "id"),
             field(row, "user_id"),
@@ -550,10 +536,10 @@ impl<S: TasksServer> Store<S> {
             .rows()
             .values()
             .filter(|held| {
-                Some(held.id().to_string()) != id
+                Some(held.id()) != id
                     && field(&held.0, "user_id") == user
                     && field(&held.0, "task_id") == task
-                    && is_newer(stamp.as_deref(), held.updated_at())
+                    && is_newer(stamp, held.updated_at())
             })
             .map(|held| held.id().to_string())
             .collect();
@@ -570,7 +556,7 @@ impl<S: TasksServer> Store<S> {
                 return;
             };
             match change {
-                LiveChange::Upsert(row) => t.apply_rows(&[Row(row)], LandingRule::Live, None),
+                LiveChange::Upsert(row) => t.land([Row(row)], LandingRule::Live, None),
                 LiveChange::Delete(id) => t.forget(&[id], None),
             }
         }
@@ -586,192 +572,10 @@ impl<S: TasksServer> Store<S> {
             let Some(t) = i.tables.get_mut(&table) else {
                 return;
             };
-            let rows: Vec<Row> = rows.into_iter().map(Row).collect();
-            t.apply_rows(&rows, LandingRule::Answer, None);
+            t.land(rows.into_iter().map(Row), LandingRule::Answer, None);
         }
         self.changed();
         self.mark_dirty();
-    }
-
-    // ── The device copy ───────────────────────────────────────────────────────
-
-    /// Read the device copy into the tables, once. A copy from another version is read again
-    /// from the server (its outbox stays in the file for NT-8).
-    /// Every caller waits for the one read: a read racing it never lands before the copy.
-    pub async fn hydrate(&self) {
-        self.writes.hydrate_started.set(true);
-        self.hydrated.get_or_init(|| self.hydrate_once()).await;
-    }
-
-    async fn hydrate_once(&self) {
-        let copy = match &self.copies {
-            Some(copies) => match copies.read(&self.user_id, &self.workspace_id).await {
-                Ok(copy) => {
-                    self.writes.copy_read.set(true);
-                    copy
-                }
-                // Unreadable now: what it keeps waiting is merged in at every write until read.
-                Err(_) => None,
-            },
-            None => {
-                self.writes.copy_read.set(true);
-                None
-            }
-        };
-        if self.is_disposed() {
-            // Late writes handed over meanwhile go to the copy (or the next store).
-            let late = std::mem::take(&mut *self.writes.late.borrow_mut());
-            for entry in late {
-                self.hand_off(entry).await;
-            }
-            return;
-        }
-        let Some(copy) = copy else {
-            self.adopt_outbox(&[]);
-            return;
-        };
-        // Any version: what waited to sync still goes, first.
-        if copy.meta.version != COPY_VERSION {
-            self.adopt_outbox(&copy.outbox);
-            return;
-        }
-        {
-            let mut i = self.inner.borrow_mut();
-            let mut has_rows = false;
-            for t in &SYNC_TABLES {
-                let Some(stored) = copy.tables.get(t.table.source().table) else {
-                    continue;
-                };
-                let rows: Vec<Row> = stored
-                    .rows
-                    .iter()
-                    .filter_map(|r| serde_json::from_str(&r.json).ok().map(Row))
-                    .collect();
-                has_rows |= !rows.is_empty();
-                if let Some(table) = i.tables.get_mut(&t.table) {
-                    // A live change that landed first is newer than the copy: it stays.
-                    table.restore(CollectionCopy {
-                        rows,
-                        cursor: stored.cursor.clone(),
-                    });
-                }
-            }
-            i.rest_loaded = copy.meta.rest_loaded;
-            i.full_read_at = copy.meta.full_read_at.unwrap_or(0);
-            if has_rows {
-                i.from_cache = true;
-                i.loaded = true;
-            }
-        }
-        self.adopt_outbox(&copy.outbox);
-        self.changed();
-    }
-
-    /// Take what to write now (a dispose right after must not empty it); `when_persisted`
-    /// writes it. Only the rows each table touched since the last write.
-    pub fn persist_now(&self) {
-        let mut i = self.inner.borrow_mut();
-        if i.disposed || self.copies.is_none() {
-            return;
-        }
-        // The outbox goes only when it changed here (a copy's entries this build can't read stay).
-        let outbox = self.writes.dirty.replace(false).then(|| self.writes.rows());
-        // Nothing read yet: don't overwrite a copy with an empty one; what waits still goes.
-        if !i.loaded {
-            if outbox.is_some() {
-                i.writes.push(CopyWrite {
-                    outbox,
-                    ..CopyWrite::default()
-                });
-            }
-            return;
-        }
-        let mut tables = Vec::new();
-        for t in &SYNC_TABLES {
-            let Some(table) = i.tables.get_mut(&t.table) else {
-                continue;
-            };
-            let mut write = TableWrite {
-                cursor: Some(table.cursor.clone()),
-                ..TableWrite::default()
-            };
-            let copy_row = |r: &Row| CopyRow {
-                id: r.id().to_string(),
-                stamp: r.updated_at().map(str::to_string),
-                json: r.0.to_string(),
-            };
-            match table.take_touched() {
-                Some(Touched::All) => {
-                    write.replace = true;
-                    write.upserts = table.rows().values().map(copy_row).collect();
-                }
-                Some(Touched::Ids(ids)) => {
-                    for id in ids {
-                        match table.rows().get(&id) {
-                            Some(row) => write.upserts.push(copy_row(row)),
-                            None => write.deletes.push(id),
-                        }
-                    }
-                }
-                None => {}
-            }
-            tables.push((t.table.source().table.to_string(), write));
-        }
-        let meta = CopyMeta {
-            version: COPY_VERSION,
-            rest_loaded: i.rest_loaded,
-            full_read_at: Some(i.full_read_at),
-        };
-        i.writes.push(CopyWrite {
-            tables,
-            meta: Some(meta),
-            outbox,
-        });
-        // Written now: the throttle starts over.
-        if let Some(due) = i.persist.due_at() {
-            i.persist.take_due(due);
-        }
-    }
-
-    /// Resolves once every write of the device copy asked for so far has landed. A write that
-    /// fails (a full disk) is dropped: the next one carries the rows it touched again only if
-    /// they change again, so a failed write asks for a whole one.
-    pub async fn when_persisted(&self) {
-        let Some(copies) = self.copies.clone() else {
-            return;
-        };
-        loop {
-            let next = {
-                let mut i = self.inner.borrow_mut();
-                if i.wiped {
-                    i.writes.clear();
-                }
-                if i.writes.is_empty() {
-                    None
-                } else {
-                    Some(i.writes.remove(0))
-                }
-            };
-            let Some(mut write) = next else {
-                return;
-            };
-            if let Some(ours) = write.outbox.take() {
-                write.outbox = Some(self.merged_outbox(ours).await);
-            }
-            if copies
-                .write(&self.user_id, &self.workspace_id, write)
-                .await
-                .is_err()
-            {
-                let mut i = self.inner.borrow_mut();
-                for t in i.tables.values_mut() {
-                    t.replace_slice(|_| false, &[]);
-                }
-                drop(i);
-                // Due again: the next `run` writes it whole.
-                self.mark_dirty();
-            }
-        }
     }
 }
 
@@ -810,6 +614,6 @@ impl<S: TasksServer> RegisteredStore for Store<S> {
         self.writes.outbox.borrow_mut().clear();
         status_order::wake();
         // A view still holding it (closing after sign-out) reads nothing.
-        self.changed();
+        self.changed_now();
     }
 }

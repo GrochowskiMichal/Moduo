@@ -66,11 +66,12 @@ pub struct Loaded {
 }
 
 fn timing() -> Timing {
+    // The app's (`Timing::app`): snapshots coalesced to a frame.
     Timing {
         persist_ms: 0,
         throttle_ms: 0,
         retry_ms: 60_000,
-        ..Timing::default()
+        ..Timing::app()
     }
 }
 
