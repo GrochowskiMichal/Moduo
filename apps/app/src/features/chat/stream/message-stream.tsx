@@ -64,7 +64,7 @@ import {
   TARGET_MS,
   withEnds,
 } from "./estimate";
-import { justArrived, type LiveState, liveState, liveStep, notePill } from "./live-arrivals";
+import { justArrived, type LiveState, liveState, liveStream } from "./live-arrivals";
 import {
   hoverFromMove,
   HoverToolbar,
@@ -213,26 +213,15 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     const pinEnd = useRef(false);
     const hasTail = !win.hasNewer && !!tail;
     const rows: Row[] = useMemo(() => {
-      const newAfter = liveStep(liveRef.current, {
+      const { items, pinEnd: pin } = liveStream(liveRef.current, {
         conv: conversationId,
-        // A jump window's newer pages aren't arrivals; a hidden tab sees nothing land.
-        loaded: win.loaded && !win.hasNewer,
-        rows: win.rows,
-        storeMark: win.newAfter,
-        atEnd: atEndRef.current && document.visibilityState !== "hidden",
-        now: Date.now(),
+        win,
+        atEnd: atEndRef.current,
+        selfId,
+        hidden,
       });
-      const items = buildStream(win.rows, { hasOlder: win.hasOlder, newAfter, selfId, hidden });
       // The pill left (you sent) while you were at the end: stay there.
-      if (
-        notePill(
-          liveRef.current,
-          items.some((i) => i.type === "new"),
-        ) &&
-        atEndRef.current
-      ) {
-        pinEnd.current = true;
-      }
+      if (pin) pinEnd.current = true;
       return withEnds(items, hasIntro, hasTail);
     }, [
       conversationId,

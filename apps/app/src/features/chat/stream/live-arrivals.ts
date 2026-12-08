@@ -13,6 +13,8 @@
 
 import type { ChatKey, ChatMessage } from "../model";
 import { compareKeys, keyOf } from "../store/keys";
+import type { ChatWindow } from "../store/store";
+import { buildStream, type StreamItem } from "../timeline";
 
 /** A message that landed this recently is drawn with its fade (a remount right after keeps it). */
 export const ARRIVAL_MS = 1_000;
@@ -121,4 +123,42 @@ export function notePill(state: LiveState, pill: boolean): boolean {
 export function justArrived(state: LiveState, id: string, now: number): boolean {
   const at = state.arrived.get(id);
   return at !== undefined && now - at < ARRIVAL_MS;
+}
+
+/**
+ * One build of the stream's rows with the live rules (split out of
+ * `message-stream.tsx`): the pill's mark, the rows, and whether the pill just
+ * left under a reader at the end (`pinEnd`: the stream keeps its end).
+ */
+export function liveStream(
+  state: LiveState,
+  input: {
+    conv: string;
+    win: Pick<ChatWindow, "rows" | "loaded" | "hasNewer" | "hasOlder" | "newAfter">;
+    atEnd: boolean;
+    selfId: string | null;
+    hidden: ReadonlySet<string>;
+  },
+): { items: StreamItem[]; pinEnd: boolean } {
+  const { win, atEnd } = input;
+  const newAfter = liveStep(state, {
+    conv: input.conv,
+    // A jump window's newer pages aren't arrivals; a hidden tab sees nothing land.
+    loaded: win.loaded && !win.hasNewer,
+    rows: win.rows,
+    storeMark: win.newAfter,
+    atEnd: atEnd && globalThis.document?.visibilityState !== "hidden",
+    now: Date.now(),
+  });
+  const items = buildStream(win.rows, {
+    hasOlder: win.hasOlder,
+    newAfter,
+    selfId: input.selfId,
+    hidden: input.hidden,
+  });
+  const gone = notePill(
+    state,
+    items.some((i) => i.type === "new"),
+  );
+  return { items, pinEnd: gone && atEnd };
 }
