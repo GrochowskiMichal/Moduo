@@ -19,6 +19,8 @@ const GENERATION = "chat:quotes:generation";
 /** Bumped as each batch lands, so the stream redraws. */
 const VERSION = "chat:quotes:version";
 const rowKey = (id: string) => `chat:quote:${id}`;
+/** A failed batch is asked once more after this. */
+const RETRY_MS = 5_000;
 
 /** A fetched original, or null: asked for and not readable. */
 type Held = { row: ChatMessage | null };
@@ -39,7 +41,11 @@ function held(id: string): Held | undefined {
 }
 
 /** Ask for these originals in one request (the ones not held or on their way). */
-export function fetchQuoted(chat: ChatRuntime, ids: readonly string[]): Promise<void> {
+export function fetchQuoted(
+  chat: ChatRuntime,
+  ids: readonly string[],
+  retry = true,
+): Promise<void> {
   const gen = generation();
   const want = [...new Set(ids)].filter((id) => !held(id) && asking.get(id) !== gen);
   if (want.length === 0) return Promise.resolve();
@@ -48,8 +54,13 @@ export function fetchQuoted(chat: ChatRuntime, ids: readonly string[]): Promise<
     for (const id of want) if (asking.get(id) === gen) asking.delete(id);
     // The person changed while it was on its way: not theirs to see.
     if (sessionResources.peek<object>(GENERATION).data !== gen) return;
-    // A failed request leaves them unasked: the next window change asks again.
-    if (res.error) return;
+    // A failed request leaves them unasked: asked once more in a moment (then
+    // again on the next window change), never in a loop.
+    if (res.error) {
+      if (!retry) return;
+      setTimeout(() => void fetchQuoted(chat, want, false), RETRY_MS);
+      return;
+    }
     const got = new Map(res.data.map((m) => [m.id, m]));
     for (const id of want) sessionResources.set<Held>(rowKey(id), { row: got.get(id) ?? null });
     sessionResources.set(VERSION, {});

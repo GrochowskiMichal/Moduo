@@ -28,6 +28,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 
@@ -48,6 +49,7 @@ import { useQuickReactions } from "../../spine/hooks/use-quick-reactions";
 import { useCustomEmoji } from "../emoji/context";
 import { quickRowUsable } from "../emoji/model";
 import { usePrefetchFiles } from "../files/read-cache";
+import { fileHintsVersion, subscribeFileHints } from "../files/shape-hints";
 import type { ChatMessage, ChatPerson } from "../model";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
@@ -252,12 +254,15 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     });
 
     // Stable per rows: the virtualizer's measurement memo is keyed on them.
+    const hintsVersion = useSyncExternalStore(subscribeFileHints, fileHintsVersion);
     const estimateSize = useCallback(
       (index: number) => {
         const row = rows[index];
         return (row && sizes.current.get(row.key)) ?? estimate(row);
       },
-      [rows],
+      // A file shape that lands (U3) re-estimates the rows not measured yet.
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the hints' version is the trigger
+      [rows, hintsVersion],
     );
     const getItemKey = useCallback((index: number) => rows[index]?.key ?? index, [rows]);
 

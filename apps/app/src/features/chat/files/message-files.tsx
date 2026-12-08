@@ -392,7 +392,11 @@ function HintChip({
         <Icon className="size-icon-sm" aria-hidden />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate text-sm font-medium text-foreground">{hint.fileName}</span>
+        <span
+          className={cn("truncate font-medium text-foreground", moving ? "text-sm" : "text-md")}
+        >
+          {hint.fileName}
+        </span>
         {moving ? (
           <Progress value={moving.loaded} max={moving.total} label={`Uploading ${hint.fileName}`} />
         ) : null}
