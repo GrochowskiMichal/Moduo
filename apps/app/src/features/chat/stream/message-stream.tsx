@@ -160,6 +160,8 @@ export type MessageStreamProps = {
   /** Managers and admins may move other people's messages too (else your own only). */
   canMoveOthers?: boolean;
   onTaskMany?: (ms: ChatMessage[]) => void;
+  /** "Make a note" (CF-11): ⋯ on one message, Note on the mode row. Absent: no item. */
+  onNoteMany?: (ms: ChatMessage[]) => void;
   /** Your own picked messages only (absent: Delete isn't offered). */
   onDeleteMany?: (ms: ChatMessage[]) => void;
 };
@@ -621,6 +623,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
             ? () => p.onMoveMany?.(ms)
             : undefined,
         task: p.onTaskMany && canUseTools ? () => p.onTaskMany?.(ms) : undefined,
+        note: p.onNoteMany && canUseTools ? () => p.onNoteMany?.(ms) : undefined,
         remove: p.onDeleteMany && canWrite && allOwn ? () => p.onDeleteMany?.(ms) : undefined,
       };
     };
@@ -645,6 +648,15 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
           keyHint: "T",
           run: () => {
             manyVerbs().task?.();
+            after();
+          },
+        });
+      if (v.note)
+        actions.push({
+          id: "note",
+          label: "Note",
+          run: () => {
+            manyVerbs().note?.();
             after();
           },
         });
@@ -674,9 +686,16 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       !!props.onMoveMany,
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection (by its ids) and the rights are the triggers
       !!props.canMoveOthers,
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection (by its ids) and the rights are the triggers
+      !!props.onNoteMany,
     ]);
     useBottomBarModeOwner(mode);
 
+    // ⋯ → Make a note (CF-11): one message, as the mode row's Note does a pick.
+    const noteFor = (m: ChatMessage) => {
+      const p = live.current;
+      return p.onNoteMany && canUseTools && !m.sendState ? () => p.onNoteMany?.([m]) : undefined;
+    };
     const verbsFor = (m: ChatMessage): MessageVerbs => {
       const p = live.current;
       return {
@@ -697,6 +716,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
             ? () => p.onReplyPrivately?.(m)
             : undefined,
         onTask: () => p.onTask(m),
+        onNote: noteFor(m),
         onRemind: p.onRemind && !m.sendState ? () => p.onRemind?.(m) : undefined,
         onEdit: canWrite && own(m) ? () => p.onStartEdit(m) : undefined,
         onDelete: canWrite && own(m) ? () => p.onDelete(m) : undefined,

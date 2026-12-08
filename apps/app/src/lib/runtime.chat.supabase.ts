@@ -944,6 +944,24 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
         createdAt: String(r.created_at),
       }));
     },
+
+    async makeNote(input) {
+      const { data, error } = await db().rpc("notes_op_capture_from_chat", {
+        p_note_id: input.noteId,
+        p_message_ids: [...input.messageIds],
+        p_title: input.title,
+        p_doc_state_b64: input.docStateB64,
+        p_body_text: input.bodyText,
+        p_body_md: input.bodyMd,
+      });
+      fail(error);
+      const r = (data ?? {}) as Row;
+      return {
+        id: String(r.id),
+        workspaceId: String(r.workspace_id),
+        created: r.created === true,
+      };
+    },
   };
 }
 

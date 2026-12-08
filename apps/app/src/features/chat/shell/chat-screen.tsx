@@ -118,6 +118,7 @@ import {
   useChannelManagers,
   useChatCapsRows,
 } from "./use-chat-rights";
+import { useMakeNote } from "./use-make-note";
 
 /** "Deleted · Undo" stays this long; then the server deletes (§6 #10). */
 const DELETE_UNDO_MS = 8000;
@@ -936,6 +937,8 @@ export function ChatScreen({
     },
     [makeTaskWith],
   );
+  // "Make a note" (CF-11, call 22): ⋯ and the mode row's Note (./use-make-note.ts).
+  const noteMany = useMakeNote(runtime?.chat ?? null, snap.channels, selfId, personOf, addMadeFrom);
 
   // ── Remind me (CV-11): a message's ⋯ / H, and `/remind` for the conversation ──
   const [remindFor, setRemindFor] = useState<{ messageId: string } | { channelId: string } | null>(
@@ -1442,6 +1445,7 @@ export function ChatScreen({
             onMoveMany={channel.archivedAt ? undefined : askMove}
             canMoveOthers={canManage}
             onTaskMany={makeTaskFromMany}
+            onNoteMany={noteMany}
             onDeleteMany={deleteManyWithUndo}
             onPersonClick={openPerson}
             personPreview={(id) => (

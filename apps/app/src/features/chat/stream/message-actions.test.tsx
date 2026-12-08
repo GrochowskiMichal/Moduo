@@ -202,3 +202,23 @@ describe("any emoji from the toolbar (item 10)", () => {
     expect(onAnyEmoji).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Make a note (CF-11, call 22)", () => {
+  it("⋯ offers Make a note right after Make a task, and runs it", async () => {
+    const onNote = rs.fn();
+    render(<Toolbar v={verbs({ onNote })} />);
+    await settle();
+    const items = screen.getAllByRole("menuitem").map((el) => el.textContent ?? "");
+    const task = items.findIndex((t) => t.startsWith("Make a task"));
+    expect(items[task + 1]).toBe("Make a note");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Make a note" }));
+    await settle();
+    expect(onNote).toHaveBeenCalledTimes(1);
+  });
+
+  it("is absent where it can't run (an unsent message, no Notes)", async () => {
+    render(<Toolbar v={verbs()} />);
+    await settle();
+    expect(screen.queryByRole("menuitem", { name: "Make a note" })).toBeNull();
+  });
+});

@@ -4,7 +4,7 @@
 // today: Edit (own) · Delete (own) · Pin to conversation · Make a task ·
 // Mark as decision (CV-14, ⇧D) · Remind me… (CV-11, H) · Copy link · Mark
 // unread. Reply to… and Wrap up (a root with replies) came with CV-12; Move
-// to… came with CV-16 (Make a note waits on Notes' op).
+// to… came with CV-16; Make a note (after Make a task) with CF-11.
 // Right-click opens the same menu with your whole quick row on top and
 // "Customize…" (CV-7c, CH16a); "any emoji" shows once the picker passes
 // `onAnyEmoji` (CV-7b).
@@ -14,6 +14,7 @@ import {
   Check,
   CheckSquare,
   CornerUpLeft,
+  FileText,
   Flag,
   Link2,
   MessageSquareLock,
@@ -90,6 +91,8 @@ export type MessageVerbs = {
   /** "Move to…" another conversation (CV-16; absent: no item). */
   onMoveTo?: () => void;
   onTask: () => void;
+  /** "Make a note" (CF-11, call 22): a note in your Notes Inbox (absent: no item). */
+  onNote?: () => void;
   /** "Remind me…" (CV-11): the message comes back in Catch up at a time you pick (absent: no item). */
   onRemind?: () => void;
   onEdit?: () => void;
@@ -260,6 +263,12 @@ function ActionsMenu({
           Make a task
           <DropdownMenuShortcut>T</DropdownMenuShortcut>
         </DropdownMenuItem>
+        {verbs.onNote ? (
+          <DropdownMenuItem onSelect={verbs.onNote}>
+            <FileText aria-hidden />
+            Make a note
+          </DropdownMenuItem>
+        ) : null}
         {verbs.onDecision ? (
           <DropdownMenuItem onSelect={verbs.onDecision}>
             <Flag aria-hidden />
