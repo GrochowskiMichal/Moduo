@@ -33,12 +33,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 /** The unread badge is capped so a busy feed never renders a 3-digit count. */
 const BADGE_CAP = 99;
 
-/** "3 days ago" style relative time, falling back to a locale string. */
 // The bell's "Turn on desktop notices" row (chat-final call 9), loaded when the panel opens.
-const LazyDesktopNoticesRow = lazy(() =>
-  import("./desktop-notices-row").then((m) => ({ default: m.DesktopNoticesRow })),
-);
+const LazyDesktopNoticesRow = lazy(() => import("./desktop-notices-row"));
 
+/** "3 days ago" style relative time, falling back to a locale string. */
 function relativeTime(iso: string): string {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return "";
@@ -346,7 +344,7 @@ export function NotificationCenter() {
               Mark all read
             </button>
           </div>
-          <Suspense fallback={null}>
+          <Suspense>
             <LazyDesktopNoticesRow />
           </Suspense>
 

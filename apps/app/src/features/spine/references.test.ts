@@ -410,13 +410,12 @@ describe("an archived project (CV-13: a linked conversation's chip)", () => {
       );
       await screen.findByText("Website");
       const shown = container.querySelector('[data-slot="reference-archived"]');
-      expect(shown?.textContent).toBe("WebsiteArchived");
+      expect(shown?.textContent).toBe("Website Archived");
       // Not the tombstone: the name stays, with the item's glyph.
       expect(container.querySelector('[data-slot="reference-deleted"]')).toBeNull();
       expect(shown?.querySelector("svg")).toBeTruthy();
       if (display === "chip") {
         expect(shown?.className).toContain("text-muted-foreground");
-        expect(shown?.getAttribute("title")).toBe("Website, archived");
       }
       expect(screen.queryByRole("button", { name: /Website/ })).toBeNull();
       unmount();

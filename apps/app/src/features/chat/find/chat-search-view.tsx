@@ -165,7 +165,8 @@ export function ChatSearchView({
 
         {q.trim() ? (
           <MessagesSection
-            problem={read.problem}
+            // Filters alone (`from:sofia`) name no word to find: say so, never "Searching…".
+            problem={read.problem ?? (read.words ? null : `${NOTHING_TO_FIND}.`)}
             state={state}
             onRetry={retry}
             onMore={loadMore}

@@ -19,7 +19,7 @@ const DEBOUNCE_MS = 150;
 
 /** Whether a query holds a Chat filter token with a value (`from:x`, `in:x`, `has:x`). */
 export function hasChatFilterToken(query: string): boolean {
-  return /(^|\s)(from|in|has):("[^"]+|[^\s"]+)/i.test(query);
+  return /(^|\s)(from|in|has):\S/i.test(query);
 }
 
 export type PaletteChatFilters = {
@@ -59,6 +59,8 @@ export function usePaletteChatFilters(args: {
   members: readonly PaletteMember[];
   selfId: string | null;
 }): PaletteChatFilters {
+  // Plain values and one effect: no memo cache needed (⌘K is in the first load).
+  "use no memo";
   const { chat, workspaceId, query, open, enabled, members, selfId } = args;
   const mode = paletteChatMode(args.chip);
   const asked = open && enabled && mode !== "off" && hasChatFilterToken(query);
@@ -67,7 +69,7 @@ export function usePaletteChatFilters(args: {
   // A host without members (a test double) reads as nobody. The list may be a
   // new array each render: the search keys on the names, not the array.
   const list = members ?? [];
-  const peopleKey = JSON.stringify(list.map((m) => [m.userId, m.displayName, m.removedAt]));
+  const peopleKey = JSON.stringify(list);
   const peopleRef = useRef(list);
   peopleRef.current = list;
 

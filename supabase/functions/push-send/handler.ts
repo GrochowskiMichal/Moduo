@@ -79,7 +79,7 @@ function isChatKind(kind: string | null | undefined): boolean {
  */
 export function pushMessage(delivery: ClaimedDelivery): Record<string, unknown> {
   const url = delivery.url && /^\/(?!\/)/.test(delivery.url) ? delivery.url : "/";
-  // Chat (CV-6a): the server wrote "Sofia Ortiz · #plans · Acme" and the
+  // Chat (CV-6a): the server wrote "Sofia Ortiz · plans · Acme" and the
   // text (only while "Show message text" is on) for this person; a burst
   // shares its tag, so the browser replaces the last notice.
   if (isChatKind(delivery.kind)) {

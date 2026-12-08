@@ -65,3 +65,5 @@ export function DesktopNoticesRow() {
     </div>
   );
 }
+
+export default DesktopNoticesRow;

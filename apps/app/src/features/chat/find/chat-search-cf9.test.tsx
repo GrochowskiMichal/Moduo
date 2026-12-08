@@ -76,6 +76,14 @@ describe("Chat's Search, CF-9", () => {
     expect(calls).toHaveLength(0);
   });
 
+  test("filters alone ask for a word instead of searching forever", async () => {
+    const { chat, calls } = fakeChat();
+    view({ q: "from:sofia has:file" }, chat);
+    expect(await screen.findByText("Type a word to search for.")).toBeTruthy();
+    expect(screen.queryByText("Searching…")).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
   test("a change in the bar moves the typed filters into the link", () => {
     const { chat } = fakeChat();
     const seen: SearchParams[] = [];

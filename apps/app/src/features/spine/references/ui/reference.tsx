@@ -35,7 +35,6 @@ import { cn } from "../../../../lib/utils";
 import { resolveEntityIcon } from "../../icon-map";
 import { useCanEditTasks, useReference, useReferenceHost, useReferenceStore } from "../context";
 import {
-  archivedLabel,
   canShowAsCard,
   deletedLabel,
   PRIVATE_ITEM_LABEL,
@@ -469,38 +468,37 @@ export function ArchivedReference({
   // A static chip: nothing here is worth the compiler's memo cache (first-load size).
   "use no memo";
   const Icon = resolveEntityIcon(type);
-  const card = display === "card" && !bare;
-  const chip = (
-    <span
-      data-slot="reference-archived"
-      title={archivedLabel(kind, title)}
-      className={cn(
-        display === "chip" && !bare
-          ? chipClasses({ size: "xs" })
-          : "inline-flex items-center gap-1",
-        "mx-px align-baseline text-muted-foreground",
-        !card && className,
-      )}
-    >
-      <Icon aria-hidden className="size-icon-xs shrink-0" />
-      <span className="min-w-0 max-w-56 truncate">{title.trim() || referenceNoun(kind)}</span>
-      <span className="shrink-0 text-xs text-subtle-foreground">Archived</span>
-    </span>
+  return (
+    <DeletedReference
+      kind={kind}
+      slot="reference-archived"
+      display={display}
+      bare={bare}
+      className={cn("text-muted-foreground", className)}
+      label={
+        <>
+          <Icon aria-hidden className="size-icon-xs shrink-0" />
+          {title.trim() || referenceNoun(kind)}
+          <span className="text-xs text-subtle-foreground"> Archived</span>
+        </>
+      }
+    />
   );
-  return card ? <CardFrame className={className}>{chip}</CardFrame> : chip;
 }
 
 /** "Deleted task": tertiary words, no title (call 55; default u: never struck through). */
 export function DeletedReference({
   kind,
   label,
+  slot = "reference-deleted",
   display,
   bare = false,
   className,
 }: {
   kind: ReferenceKind;
-  /** The tombstone's words (an archived item's); "Deleted <kind>" when absent. */
-  label?: string;
+  /** The tombstone's words (an archived item's chip, call 34); "Deleted <kind>" when absent. */
+  label?: ReactNode;
+  slot?: string;
   display: ReferenceDisplay;
   bare?: boolean;
   className?: string;
@@ -508,13 +506,13 @@ export function DeletedReference({
   if (display === "card" && !bare) {
     return (
       <CardFrame className={cn("text-subtle-foreground", className)}>
-        <span data-slot="reference-deleted">{label ?? deletedLabel(kind)}</span>
+        <span data-slot={slot}>{label ?? deletedLabel(kind)}</span>
       </CardFrame>
     );
   }
   return (
     <span
-      data-slot="reference-deleted"
+      data-slot={slot}
       className={cn(
         display === "chip" && !bare ? chipClasses({ size: "xs" }) : "inline",
         "mx-px align-baseline text-subtle-foreground",

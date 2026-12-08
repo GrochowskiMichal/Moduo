@@ -303,7 +303,7 @@ export function GlobalCommandPalette() {
       chatFilters.active
         ? buildPaletteView(chatFilters.rows, { chip: "chat" })
         : buildPaletteView(merged, { chip, lead }),
-    [chatFilters, merged, chip, lead],
+    [chatFilters.active, chatFilters.rows, merged, chip, lead],
   );
   // Every task row says its ID, quieter, as the details header does
   // (MOD-144), read from the same copy (a task it doesn't hold shows none).

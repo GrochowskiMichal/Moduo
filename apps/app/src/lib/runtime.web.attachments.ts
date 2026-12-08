@@ -40,24 +40,15 @@ const ATTACHMENT_COLUMNS =
 
 /** Where a largest-files row lives: its task, or its conversation's message (call 26). */
 function largestPlace(r: Record<string, unknown>): LargestAttachment["place"] {
-  if (r.entity_type === "chat_message") {
-    if (typeof r.channel_id !== "string" || typeof r.message_id !== "string") {
-      throw new Error("Malformed largest-files row");
-    }
-    return {
-      type: "chat",
-      channelId: r.channel_id,
-      messageId: r.message_id,
-      chainId: typeof r.chain_id === "string" ? r.chain_id : null,
-      conversationName: typeof r.conversation_name === "string" ? r.conversation_name : "",
-    };
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  const [channelId, messageId, taskId] = [text(r.channel_id), text(r.message_id), text(r.task_id)];
+  const chat = r.entity_type === "chat_message";
+  if (chat && channelId && messageId) {
+    const conversationName = text(r.conversation_name) ?? "";
+    return { type: "chat", channelId, messageId, chainId: text(r.chain_id), conversationName };
   }
-  if (typeof r.task_id !== "string") throw new Error("Malformed largest-files row");
-  return {
-    type: "task",
-    taskId: r.task_id,
-    taskTitle: typeof r.task_title === "string" ? r.task_title : "",
-  };
+  if (!chat && taskId) return { type: "task", taskId, taskTitle: text(r.task_title) ?? "" };
+  throw new Error("Malformed largest-files row");
 }
 
 /** One row of `attachments_largest` (AT-3, 20261013272000; chat files 20261208130000) → the model. */
