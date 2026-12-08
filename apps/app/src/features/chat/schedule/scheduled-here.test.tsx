@@ -32,6 +32,7 @@ function setup(composer: ChatComposerHandle | null) {
   const scheduleCancel = rs.fn(async () => ({ data: true, error: null }));
   const store = {
     onLiveMessage: () => () => {},
+    onDispose: () => () => {},
     draft: () => "",
     transport: {
       scheduled: async () => ({ data: [failedRow], error: null }),

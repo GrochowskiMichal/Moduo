@@ -14,7 +14,7 @@
 // tried first and mis-pairs runs the composer can produce (`**a***b**c***`).
 // See docs/build/chat-v2/CV-0-S4.md §Constructs.
 
-import { parseLinkDestination } from "@contracts/chat-urls";
+import { parseDestination } from "@contracts/chat-urls";
 
 import { isAllowedHref } from "./canonical";
 import { tokenizeLeaves } from "./tokens";
@@ -311,7 +311,7 @@ export function parseInline(src: string): Inline[] {
           break;
         }
       }
-      const dest = lb >= 0 && src[i + 1] === "(" ? parseLinkDestination(src, i + 2) : null;
+      const dest = lb >= 0 && src[i + 1] === "(" ? parseDestination(src, i + 2) : null;
       const label = lb >= 0 ? atoms.slice(lb + 1) : [];
       const plainLabel = label.every((a) => a.k === "text" || a.k === "delim" || a.k === "code");
       if (dest && plainLabel && label.length > 0) {

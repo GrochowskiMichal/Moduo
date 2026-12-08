@@ -72,7 +72,7 @@ export function findUrlSpans(text: string): Array<{ start: number; end: number }
 }
 
 /** A link destination right after `](`: `<…>` or a run without spaces, balanced parens. */
-export function parseLinkDestination(src: string, from: number): { href: string; end: number } | null {
+export function parseDestination(src: string, from: number): { href: string; end: number } | null {
   let i = from;
   let href = "";
   if (src[i] === "<") {
@@ -142,7 +142,7 @@ export function linksInStoredBody(body: string): Set<string> {
   const text = withoutCode(body);
   const out = new Set<string>();
   for (let at = text.indexOf("]("); at >= 0; at = text.indexOf("](", at + 2)) {
-    const dest = parseLinkDestination(text, at + 2);
+    const dest = parseDestination(text, at + 2);
     if (dest) out.add(dest.href);
   }
   for (const source of [text, unescaped(text)]) {
