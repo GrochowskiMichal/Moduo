@@ -24,7 +24,7 @@ import {
   SmilePlus,
   Trash2,
 } from "lucide-react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import {
   DropdownMenu,
@@ -330,6 +330,27 @@ export function toolbarInset(rowTop: number, rowHeight: number): number | null {
   return Math.round(Math.max(4, Math.min(TOOLBAR_CLEAR_PX - rowTop, rowHeight)));
 }
 
+/**
+ * The toolbar's place in its row (U9), measured: the row's top against the
+ * feed's, again as the feed scrolls (a wheel under a still pointer too).
+ */
+function useRowInset(ref: React.RefObject<HTMLDivElement | null>): number | null {
+  const [inset, setInset] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const row = ref.current?.parentElement;
+    const feed = row?.closest<HTMLElement>('[role="feed"]');
+    if (!row || !feed) return;
+    const place = () => {
+      const top = row.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+      setInset(toolbarInset(top, row.offsetHeight));
+    };
+    place();
+    feed.addEventListener("scroll", place, { passive: true });
+    return () => feed.removeEventListener("scroll", place);
+  }, [ref]);
+  return inset;
+}
+
 /** The floating toolbar over a row's top edge (inside it at the stream's top). */
 export function HoverToolbar({
   message,
@@ -340,9 +361,12 @@ export function HoverToolbar({
   quickRow,
   emojiOpen = false,
   onEmojiOpenChange,
-  inset = null,
+  inset: insetOverride,
 }: {
-  /** Inside the row, this far down (`toolbarInset`); null: over its top edge. */
+  /**
+   * Inside the row, this far down (`toolbarInset`); null: over its top edge.
+   * Absent (the stream): the toolbar measures its row against the feed's top.
+   */
   inset?: number | null;
   message: ChatMessage;
   verbs: MessageVerbs;
@@ -356,8 +380,12 @@ export function HoverToolbar({
   emojiOpen?: boolean;
   onEmojiOpenChange?: (open: boolean) => void;
 }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const measured = useRowInset(ref);
+  const inset = insetOverride === undefined ? measured : insetOverride;
   return (
     <div
+      ref={ref}
       role="toolbar"
       aria-label="Message actions"
       data-placement={inset === null ? "above" : "inside"}

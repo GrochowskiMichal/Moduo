@@ -47,7 +47,7 @@ import { dispatchOpenSettings } from "../../settings/settings-events";
 import { useQuickReactions } from "../../spine/hooks/use-quick-reactions";
 import { useCustomEmoji } from "../emoji/context";
 import { quickRowUsable } from "../emoji/model";
-import { usePrefetchFiles } from "../files/message-files";
+import { usePrefetchFiles } from "../files/read-cache";
 import type { ChatMessage, ChatPerson } from "../model";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
@@ -66,7 +66,6 @@ import {
   HoverToolbar,
   keepsNativeMenu,
   type MessageVerbs,
-  toolbarInset,
   toolbarRow,
 } from "./message-actions";
 import type { BodyContext } from "./message-body";
@@ -886,16 +885,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       onReactionPickerOpenChange: (m: ChatMessage, open: boolean) => setChip(open ? m.id : null),
     };
 
-    // The one row whose toolbar shows, and where it sits (U9: inside the row at the top).
+    // The one row whose toolbar shows (it finds its own place: U9, message-actions).
     const toolsKey = toolbarRow({ menu: overlayKey, picker: null, hovered, selected });
-    const insetOf = (key: string): number | null => {
-      const item = virtualizer.measurementsCache[indexOfKey(key)];
-      const el = scrollRef.current;
-      if (!item || !el) return null;
-      // A short conversation sits at the bottom (`mt-auto`): its rows start lower.
-      const lead = Math.max(0, el.clientHeight - virtualizer.getTotalSize());
-      return toolbarInset(item.start + lead - (virtualizer.scrollOffset ?? 0), item.size);
-    };
     const draw = (row: Row, stuck = false): ReactNode => {
       switch (row.type) {
         case "intro":
@@ -987,7 +978,6 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
                     }
                     emojiOpen={picker === row.key}
                     onEmojiOpenChange={(open) => setPicker(open ? row.key : null)}
-                    inset={insetOf(row.key)}
                   />
                 ) : undefined
               }
