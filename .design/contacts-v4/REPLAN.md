@@ -1,25 +1,1061 @@
 # Contacts v4: the rebuild plan
 
-> **Status (2026-12-08, overnight): research lanes running. Phase 1 (design, with Maciej). No product code, no migrations.**
+> **Status (2026-12-08): round 1 is ready for your morning pass. Phase 1 (design, with Maciej). No product code, no migrations.**
+> - **Open the prototype** (link in the session's final message and in §9). It has 10 frames with variants, hard states, light and dark, three densities, and a calls panel that saves your answers as you go. Press ? for keys.
+> - **61 calls, K1 to K61**, 24 marked ★. Answer the ★ ones first; the rest follow from them. Every call is also written out in §8 with its evidence.
+> - **Research** is in `research/` (7 lanes, all committed): Macro, light CRMs, personal CRMs, client-work tools, user voice from forums and reviews, user voice where Reddit was meant to be, the code audit, the visual audit. Reddit itself was unreachable from every tool tonight (§3).
 > - Branch `t/maciej/contacts-replan` (from `origin/maciej` @ f7fa8a4fd), worktree `.claude/worktrees/contacts-replan`.
-> - Maciej's ask (2026-12-08, before sleeping): fully revamp Contacts into something closer to a real CRM that uses Moduo's modules, serving client work and personal contacts (friends, solo users), with competitors (Macro first), user research (Reddit, forums), gap analysis incl. visual coherence and UX, and mature decision artifacts for one morning pass. "This pass should be the last one before we release an alpha version."
-> - Absorbs Mike's unratified **Contacts v4 direction (2026-10-16)** from `docs/decisions/contacts.md`: each of its elements becomes a keep / adjust / reverse call here, so Maciej's answer is the record.
-> - **Re-entry point for a fresh session:** this status block, then §8 (the calls).
+> - Your ask (2026-12-08): revamp Contacts into something closer to a real CRM built on Moduo's modules, serving client work and personal contacts, informed by competitors (Macro first), user research and a gap analysis including visual coherence. "I want this pass to be the last one before we release an alpha version."
+> - Absorbs Mike's unratified **Contacts v4 direction (2026-10-16)**: each element is a call here (coverage table, §8.1), so your answer is the record.
+> - **Re-entry point for a fresh session:** this status block, then §8 (the calls) and §9 (what happens next).
 
 ## 0. How to read this
 
 | § | What it covers |
 | --- | --- |
-| §1 | Diagnosis: what Contacts is today, what's strong, what's missing |
-| §2 | The benchmark in one table (full tables in `research/`) |
-| §3 | What people want (user voice) |
+| §1 | Diagnosis: what Contacts is today, what's strong, what's broken |
+| §2 | The benchmark in one table |
+| §3 | What people want and why they quit |
 | §4 | The proposed shape of Contacts v4 |
-| §5 | What only Moduo can do: the links |
-| §6 | Technical decisions the agent takes (never asked) |
-| §7 | For Mike, and cross-module seams |
-| §8 | The calls, by round |
+| §5 | What only Moduo can do |
+| §6 | Technical decisions the agent takes (never asked), and agent's choices you can overturn |
+| §7 | For Mike, and the seams with other modules |
+| §8 | The calls (K1 to K61) and the coverage table |
 | §9 | What happens next |
 
-**Who decides:** Maciej decides product (features, UX, UI, copy, keys, feel). Mike owns systems. Agent's choices are marked as such.
+**Who decides:** you decide product (features, UX, UI, copy, keys, feel). Mike owns systems. Choices the agent made are marked "agent's choice" and stay revisitable.
 
-_Sections fill in as the research lanes land._
+**Evidence tags.** Every call says what its evidence is: **user voice** (people's own words on forums, reviews, GitHub), **vendor docs** (what competitors ship), **code audit** (what Moduo does today), **internal seam** (what another module's plan expects), or **judgment** (mine, with no outside proof). Where evidence is thin, the call says so. The thinnest areas: agencies (4 first-person sources, 2 of them from 2014 to 2016), client portals (none), and Macro's CRM (no user has reviewed it anywhere reachable).
+
+## 1. Diagnosis
+
+### 1.1 What Contacts is today
+
+A two-pane address book with a long record page. The left panel holds the whole list (People or Companies, search, filters, letter headers). The centre shows one contact as a single column: header, action row, details card, five always-shown linked sections, client work, activity. The right panel has one view (Notes) and nothing to switch to. Full inventory: `research/current-state.md` §1.
+
+### 1.2 Why it fell behind (root cause)
+
+Contacts was specified in June 2026 **for the spine, not for a person**: "the spine's proof of concept", about 90% roll-up, almost no depth of its own. Its one big moment, a page that fills itself, depends on other modules making links. They mostly don't: Mail doesn't link a contact as it syncs, Calendar guests aren't matched, and payments will never come. So a contact is usually a page of empty promises.
+
+Every later round bolted depth onto that record one field at a time, without ever deciding **what a person is to you** or **who can see them**: custom fields arrived, status became optional, the right panel was removed and a Notes view put back, sharing went private by default with no share control. Meanwhile the audience moved under it: solo operator (June), small agency first (October 21), and now friends and family too (your 12-08 ask). An optional sales status on a spine-first record can't serve "my clients", "my partner's clients" and "my sister" at once.
+
+### 1.3 What's strong (keep all of it)
+
+1. **The write layer:** every change is one checked operation with activity and a real Undo.
+2. **The record shape:** labelled multi-value emails, phones, addresses, links and dates; custom fields; avatars. iOS-grade.
+3. **The linking machinery:** typed links, suggestions that never apply themselves, drag to link, `@` and `/contact`, the company roll-up with "via".
+4. **Search and deep links:** on the global search with access checks and typo tolerance.
+5. **Tested helpers:** vCard, CSV import with a dedupe preview, paste-to-parse, the duplicate finder. 18 unit test files, 6 end-to-end specs.
+6. **The quiet tone:** no red, no "log activity" button, duplicates warn but never block.
+
+### 1.4 What's broken, by kind
+
+| Kind | The worst of it | Audit refs |
+| --- | --- | --- |
+| **Structure** | The left panel is the list, so there is no navigation. The record is one long column with a page-wide Edit mode. The right panel has one view. No idea of relationship, client or circle. | S1 to S7 |
+| **Trust bugs** | Editing a phone number counts as "talking"; emailing doesn't. Follow-ups have no date, so they never surface. Empty sections promise mail that won't link and payments that won't come. The duplicates banner can't merge. New contacts are private with no way to share, so two partners can't see each other's clients. Agents make everyone a Lead. Birthdays "drive reminders" that don't exist. | T1 to T10 |
+| **Missing** | Lists and groups (tables exist, no screen), merge that moves links, the by-address read Mail needs, calendar guest matching, hours on the company, relationship and keep-in-touch, vCard and Google import, bulk actions, private notes (table exists, no screen). | C1 to C12 |
+| **Visual seams** | None of the Tasks v3 kit: hand-rolled two-line rows that ignore density, own letter headers, own activity trail, grey initials instead of photos, "·" in copy, ISO dates, no bottom-bar mode, no SidebarFooter. | V1 to V6; `research/visual-audit.md` S1 to S22 |
+| **No way in** | Email opens the operating system's mail app. No module keys. "Who needs me" lives only on Home. ⌘N and ⌘⇧K open two different forms. Contacts offers no view to other modules, so Mail built its own. | W1 to W6 |
+
+### 1.5 Mike's 2026-10-16 direction
+
+Mike's unratified v4 direction (lenses per workspace, relationship labels, warmth, add in a sentence, Deals with one pipeline, Groups as lists with stages, peek, Review mode, keys, pinned facts) already aimed at the right gap: what a person is to you. The research agrees with most of it. Where it disagrees: lenses per workspace (can't serve an agency member's friends), a Contacts-only ⌘K (⌘K is the app's search), Deals next to Groups-with-stages (two ideas for one job). Every element maps to a call in §8.1.
+
+## 2. The benchmark
+
+Full tables: `research/macro.md`, `crm-light.md` (13-column matrix), `crm-personal.md`, `client-work.md`.
+
+| Product | What it is | Take | Avoid |
+| --- | --- | --- | --- |
+| **Macro** (closest competitor) | All-in-one with an email-built CRM, team only. Mail you send to outside domains creates people and companies; pipelines are full databases with stages, revenue and formulas; 18 MCP CRM tools. | Contacts made from mail you *sent*, never from mail you received; personal domains never make companies; a Projects column that ties a deal to project work; merge with link redirects. | No personal side at all, no phone field, merge can't be undone, pipelines are Notion-style databases. No user has reviewed its CRM; its users' loudest question is per-person permissions. |
+| **Attio** | Flexible CRM for small teams; free for 3. | Stage lives on list membership (one person, many lists); auto-create only people you've emailed or met; connection strength and "strongest teammate". | Learning curve ("isn't a plug-and-play solution"). |
+| **folk** | Light, people-first CRM. | Per-group fields; a duplicates view that exists only when needed; every task lives on a record. | Deals behind higher tiers. |
+| **Twenty** | Open-source CRM. | Three sharing levels for captured mail: metadata, subject, everything. Its users' top idea is WhatsApp sync; "quick log entries" is on the list. | Permissions complaints. |
+| **Pipedrive, HubSpot** | Sales-floor CRMs. | Days in stage and a stage changelog. | Rotting cards in red, seat traps, "way too complicated for a small business". |
+| **Dex, Mesh, Monica** | Personal CRMs. | Rhythm per group, due = last real talk + rhythm, remind once, relationships that link both ways ("Monica is Ross's sister"), opt-in tracking. | Morning digests, priority tiers, slow sync. Half the category shows signs of closing or pivoting. |
+| **Moxie, HoneyBook, Dubsado, Plutio** | Client tools for freelancers and small studios. | Client = a status of the company; a self-hiding "needs you" card; event-driven status moves; one client workspace page. | Metering clients, password portals, weeks of setup. Most skip a deal object. |
+| **Apple and Google Contacts** | The address book everyone already has. | Google's split between people you chose and "Other contacts" you only emailed; dates and relations on the card. | Relations are plain text, not links. |
+
+**The light-CRM floor in December 2026** (what a 2 to 5 person team now takes for granted, `crm-light.md` §2), against Moduo today and v4 as proposed:
+
+| Floor item | Moduo today | v4 (calls) |
+| --- | --- | --- |
+| People, companies, a stage board | People and companies; no board | Lists with stages (K20) |
+| Mail and calendar captured onto the record | Not automatic | Exact-address links (K10), last talked (K9) |
+| Tasks on records with dates | A dateless follow-up | Next step with a date (K12) |
+| Send from the record | Opens the OS mail app | Moduo's composer (§6.2) |
+| Duplicate prevention and merge | Warns, can't merge | Merge with undo (K42, K43) |
+| Saved views with filters | None | Tasks' views and Display menu (§6.2) |
+| An MCP server | 10 tools | The full set (K53) |
+| Mobile app | Out of scope | Out of scope; MCP from a phone assistant is the bridge |
+| Free or cheap for 2 to 3 people | Pricing v2 | Not a Contacts call |
+
+## 3. What people want, and why they quit
+
+Sources: `research/voice-forums.md` (27 HN threads, 11 Product Hunt sources, 10 App Store listings), `voice-reddit.md` (34 first-person sources from GitHub, Discourse forums, small-business forums, Lemmy), `crm-personal.md` §15 (701 HN comments). Counts are distinct sources, not people.
+
+**About Reddit.** Reddit was unreachable tonight from every tool: web search returns an error for the domain, the page fetcher is refused, and the app's built-in browser blocks the site. No mirrors or workarounds were used. Firecrawl is available as a plugin you can add (it needs your own Firecrawl account); if you add it, a Reddit pass can be folded into round 2. Until then the user voice rests on about 80 non-Reddit sources.
+
+### 3.1 The loudest themes
+
+| Theme | Sources | In their words |
+| --- | --- | --- |
+| Too complex, built for sales teams | 13 + 8 | "They need a CRM. Not a Platform-that-is-also-a-CRM." |
+| Privacy (friends' data, teammates seeing private things) | 12 + 6 | "I'm unwilling to give information about my relationship with friends and family" |
+| Keep-in-touch rhythm and "how long has it been" | 10 + 8 | "Friends, best friends, and family have different cadences" |
+| Logging is a second job | 9 + 8 | "the CRM becoming a graveyard because logging feels like a second job" |
+| Capture from mail, calendar, messages | 9 + 7 | "It logs your Outlook emails on its own, and that is the part everyone forgets" |
+| Import, dedupe and sync failures | 9 + 6 | "it nuked my phone's contacts" |
+| A next step and a date on every open contact | 7 | "Every open contact gets a next step and a date." |
+| Relationships between people (family, introduced by) | 6 + 11 | "The C in CRM for me is both parent and child." |
+| Export and lock-in | 6 + 6 | "easy to put in your data and hard or impossible to get out" |
+| The stigma of a "CRM for friends" | 4 | "it feels cold, cynical and controlling" |
+
+### 3.2 Why people quit
+
+1. Logging becomes a second job (8 sources).
+2. Too much tool for the job (8).
+3. It doesn't reach where conversations happen: mail, the phone's address book, WhatsApp (7).
+4. Per-seat jumps and price rises (6).
+5. Import makes a duplicate mess on day one (6).
+6. Fear of lock-in (6), more a reason not to start.
+7. No mobile capture (4). Out of scope for Moduo at alpha; name it as a known gap.
+
+### 3.3 What the segments need
+
+| Segment | Evidence | The core job |
+| --- | --- | --- |
+| Agency owner, 2 to 5 | Thin (4) | Pipeline plus a running record of each client, tied to delivery. "CRM & Project Management in one?" |
+| Founder-led sales | Strong (8) | Never let a lead go cold; every open contact has a next step. |
+| Freelancer, consultant | Some (7) | Rhythm with a network, lead source, light deals, meeting notes as the log. |
+| Personal (friends, family) | Strong (12 + 701 HN comments) | Dates, how long it's been, what you talked about, no typing; family links. |
+| ADHD, forgetful | Some (3) | Reminders that stay visible until handled; small touches. |
+
+**The one loop that serves both halves:** the record fills itself from Moduo's links, it knows when you last really talked, it shows what comes next (a task with a date, a date, a rhythm), and nothing nags.
+
+## 4. The proposed shape of Contacts v4
+
+**In one sentence:** an address book that fills itself from your mail, meetings, tasks, notes and chats; knows when you last talked; tells you who needs you; runs a light pipeline when you need one; and keeps friends private.
+
+### 4.1 The things
+
+| Thing | What it is | Calls |
+| --- | --- | --- |
+| **Person** | Name, photo, fields, labels, company, dates, Knows links, Next time, keep-in-touch rhythm. | K2, K13, K30 to K34 |
+| **Company** | The account: labels (Client, Lead, Supplier…), owner, people, open work, hours, pipeline entries. | K16 to K19 |
+| **Label** | What they are to you. Work: Client, Lead, Partner, Supplier, Investor. Personal: Friend, Family. Several per person. Replaces status. | K2, K3 |
+| **List** | A named set of people or companies. Private or shared. Used as Mail recipients. Can add stages, and then value and close date: that's a pipeline. | K20 to K25 |
+| **Timeline** | Everything linked to them, newest first, with a one-line composer. | K8 to K11 |
+| **Next step** | A task in Tasks with a date, linked to them. | K12 |
+| **Needs you** | Next steps due, reach-outs, quiet clients, dates, to review. Also Home's People to reach. | K26 to K29 |
+
+### 4.2 The layout (3×3)
+
+- **Left:** navigation. Needs you, People, Companies, then pipelines and lists, then saved views. SidebarFooter with Archived and Deleted. Sections appear when used (K7).
+- **Centre:** the list (kit Rows, density-aware, Display menu) or a board for a list with stages; or a person's or company's full page.
+- **Right:** the Person view (Details, Prep, Company, Linked, Notes) switched from the title dropdown, with the "← item" stack. The same Person view appears in Mail, Calendar, Chat and Tasks (K49).
+- **Bottom bar:** panel toggles at the ends; selection mode for bulk actions; Review mode (K27).
+- **Top bar:** Search ⌘K finds people like everything else; New ⌘N opens capture with the Contact type (K36).
+
+### 4.3 Six people, one week each
+
+1. **Ada (agency owner)** opens Contacts on Needs you: Fjordline's proposal has no next step, Halden went quiet 23 days ago. She writes to Eirik from his page (Moduo's composer), adds a line "Sent quote v2", sets a next step for Friday. The thread links itself.
+2. **Tom (teammate)** opens Eirik from a task: he sees that Ada wrote on Dec 3 (subject only), the open work, and Next time: "ask about the Bergen office". He adds a line after his call.
+3. **A freelancer** runs a "Leads" list with four stages and a "Past clients" list with a rhythm of every 3 months.
+4. **A founder** pastes 60 leads from a CSV into a Sales list; merge preview catches 4 duplicates; Review mode walks the 12 with no next step.
+5. **A solo person** imports from Google, picks "Family" and "Close friends", sets a rhythm on Close friends, and sees Mara's birthday a week ahead. Nothing about pipelines ever shows.
+6. **Ola (friend, then client):** adding the Client label asks to share him with the workspace; the notes about his kids stay "Only you".
+
+### 4.4 Not in v4
+
+Email sequences and bulk sending, forecasting, lead scoring, enrichment from data brokers, custom objects, automations, web forms, invoices and payments, a graph view, a mobile app, two-way phone sync (later, K41), sharing with specific people (later, K48), several companies per person (later, K19 b).
+
+## 5. What only Moduo can do
+
+Every competitor either owns mail and bolts on a CRM (Macro, Streak), or owns a CRM and syncs mail in (Attio, folk). Moduo owns mail, calendar, tasks, notes and chat and links them. That makes five things native:
+
+1. **The record fills itself without a model.** Exact-address mail and meeting links (K10), task links, note @mentions and chat links make the timeline. "Last talked" is computed, not typed (K9). The AI-native CRMs spend their effort on exactly this capture.
+2. **Sales hands over to delivery in one place.** A won entry starts a Tasks project carrying its notes, files and people (K24); the company page shows open work, waiting on them vs on us, and hours (K17). "CRM and project management in one" is the agency ask.
+3. **Meeting prep writes itself.** Calendar's "Before this meeting" shows each guest's Next time, last talk, open work and latest thread (K50).
+4. **One person card everywhere.** Mail, Calendar, Chat and Tasks show the same Person view (K49).
+5. **Agents get a complete CRM over MCP**, not a chat box: lines, next steps, lists, merge, Needs you, export (K53), with every agent write signed and undoable (K54).
+
+## 6. Technical decisions (agent's, never asked)
+
+Each: what, why, and the alternative turned down. Mike may revisit any of them.
+
+### 6.1 Data and systems
+
+| Decision | Why | Turned down |
+| --- | --- | --- |
+| Labels are a workspace vocabulary (default set plus your own, each with a circle) stored on people and companies as a list of ids. | Several per person; renaming a label renames it everywhere. | A free-text status string (today), which can't carry a circle. |
+| Lists build on the existing `contact_groups` tables: add optional stages, an entry table (person or company, optional name, stage, value, close date, owner), and the existing grants for sharing. | Reuses PERM-6b's sharing work; one concept for groups and pipelines. | A separate deals table next to groups (two ideas for one job). |
+| "Last talked" is computed in the database from linked mail, events, lines and chat, per member and per team, refreshed on link writes. | One definition for the page, Home and Needs you (fixes T1 and S5). | `updated_at` (today's widgets). |
+| Mail and calendar link by exact address at sync time, in the database, recorded with origin `auto` so they can be removed and never come back. | The page has to fill itself; removable keeps trust. | Client-side matching in Mail (today, loads the whole directory). |
+| A by-address read serves Mail and Calendar: `{company, companyKind, openWork, nextMeeting, lastTalked}`. Calendar's "last and next meeting" read stays Calendar's; Contacts composes it. | Settles the audit's seam conflict 2. | Contacts computing its own meeting reads. |
+| "People you talk to" comes from an address index built from mail and events, never shown as contacts. | Google's "Other contacts" split (K37). | Auto-creating contacts. |
+| Merge moves links, activity, list entries, labels and private notes to the kept record, rewrites the entity registry so old links resolve, and keeps the merged copy in Deleted for 30 days. | MOD-363; undo (K42). | Today's soft delete that leaves links behind. |
+| "Only you" lines and notes use the existing private-notes table, extended to timeline lines. | It already exists (C11). | Per-line access rules on shared rows. |
+| Default sharing follows the circle (K45) through the existing share-defaults setting, per circle instead of per module. | Reuses PERM-2b. | A second permission system. |
+| Next steps are ordinary Tasks tasks with a `next-step` link kind. | One reminder system (Tasks). | A next-step field on the contact. |
+| Contacts stays online-only at alpha; a read-only device cache comes with the native port. | MOD-45 and MOD-227 are paused; the native port changes the storage story anyway. | Building offline writes now. |
+| Company logos are fetched by our own server from the company's website and cached; nothing leaves for an enrichment provider. | Privacy (K57). | A third-party logo service called from the browser. |
+
+### 6.2 Agent's choices you can overturn
+
+These come from the agent's own earlier calls (marked "A" in the audit) or are plain fixes. They're decided for building; say so if you disagree.
+
+| Choice | Why | Turned down |
+| --- | --- | --- |
+| **Favourites are personal**, one star per member. | Today a teammate's star is everyone's star (S7). | A shared flag on the row. |
+| **Fields edit in place**, like Tasks. No page-wide Edit mode. | One interaction language (principle 39). | The Edit, Save, Cancel mode (V3). |
+| **Email opens Moduo's composer**, never the operating system's mail app. | W1. | `mailto:` |
+| **Rows, headers, chips, empty states, feeds and dates use the Tasks v3 kit**, so density, photos and the date grammar follow the app. | Visual audit S1 to S22. | Hand-rolled pieces. |
+| **Saved views work like Tasks' views** (filters plus Display, private or shared). | Same pattern everywhere. | Contacts-only saved filters. |
+| **Bulk actions** (add to list, set label, share, export, merge, delete) use the bottom-bar selection mode. | Pattern 82b. | A toolbar above the list. |
+| **"Contacts by status" on Home becomes "by label" or "pipeline by stage"** if K2 b is chosen. | Follows K2. | |
+
+## 7. For Mike, and the seams
+
+### 7.1 What other modules get from Contacts v4
+
+| Module | Gets | Calls | Replaces |
+| --- | --- | --- | --- |
+| Mail v4 | The Person view (its default Contact ⌥1); the by-address read; Lists as recipients ("Halden team (3)"); "Add as contact" through capture; exact-address links at sync. | K49, K21, K36, K10 | Mail's own Contact view; the fixture `v4ContactWorld`; Mail call 16's "groups from tags" |
+| Calendar v2 | Guests matched by address (C7); Next time, last talked and open work for "Before this meeting" (C26); dates for birthdays (C18); "Book again" on a contact (C67c). | K10, K13, K50 | |
+| Chat v2 | The Person view in a direct message; a client's channel hangs off the company; decisions and "Mentioned in" on the timeline. | K49, K8 | |
+| Tasks v3 | Next step = a task with a `next-step` link; the client label (K16) next to `client_contact_id` / `client_company_id`; the hover card (Tasks call 55); "Start a project" from a won entry. | K12, K16, K52, K24 | The dateless follow-up |
+| Home | People to reach (merged), Pipeline, Dates, Clients (Portfolio), gated on the Contacts permission (fixes T9). | K51 | Needs attention and Reconnect |
+| Client page (planned, per project) | Contacts shows the project's client page on the company and the people with access; the page itself belongs to Projects. | none in round 1 | |
+| Native port (step 9) | The spec this plan becomes; the React app stays the reference. | | |
+
+### 7.2 Conflicts between modules, settled here
+
+1. **Groups:** Mail call 16 says "from tags", the database plans `contact_groups`. Settled by K21 and K22: Lists, built on `contact_groups`; tags stay labels.
+2. **Last and next meeting:** Calendar owns the read; Contacts composes it into the by-address read (§6.1).
+3. **Status:** Home W22 and Tasks call 50 lean on statuses; K2 replaces them with labels plus list stages.
+4. **Client:** Tasks, Chat and Home each assume one; K16 makes it a label on the company, suggested from Tasks projects.
+
+### 7.3 Mike-side items (to file as tasks once the calls land)
+
+- The data model in §6.1 (labels, lists with stages and entries, last-talked computation, exact-address linking at sync, the address index, merge with registry rewrite, private lines, circle-based share defaults).
+- MCP tools for K53, and signing agent writes (K54).
+- Google Contacts import (OAuth scope for contacts read-only).
+- Apple contact notes need the `com.apple.developer.contacts.notes` entitlement before any iCloud sync (K41, later).
+- Home's contact widgets gate on the Tasks permission today (T9); move them to Contacts.
+- `contacts_create` over MCP defaults to Lead (T7); drop the default.
+
+## 8. The calls
+
+How to answer: in the prototype's calls panel (it saves as you go), or reply in chat with "K20 a, K21 a…" and any words of your own. Calls are numbered once and never renumbered; your answers get recorded under each call in your words.
+
+### 8.1 Coverage: every open question maps to a call
+
+**Mike's 2026-10-16 direction, element by element**
+
+| Element | Call | Recommendation in short |
+| --- | --- | --- |
+| Lenses per workspace (Personal, Network, Business presets) | K7 | Reverse: sections appear when used |
+| Relationship as the classifier, circles | K2, K3 | Keep, with two circles not three |
+| Manual status removed | K2 | Keep |
+| Warmth (Recent, Quiet, Silent) | K59, K9 | Adjust: a plain date, with an honest definition |
+| Members are Teammates automatically | K60 | Reverse |
+| Relationship suggestions with a visible reason | K16, K26 | Keep (Client and Past client suggestions; To review) |
+| Add in a sentence | K36 | Keep, moved into ⌘⇧K capture |
+| Personal circle only-you, with a lock; solo hides it | K45, K35, K47 | Keep, and bring back sharing |
+| Views per object (table, board, A to Z) | K6, §6.2 | Adjust: Tasks' views and Display menu |
+| Keep in touch rhythm | K30 | Keep, opt-in |
+| Also knows | K32 | Keep, as Knows links |
+| Deals and one pipeline | K20, K23 | Adjust: lists with stages, several allowed |
+| Winning suggests Client and a project | K24 | Keep |
+| Needs you adapts | K26 to K29 | Keep, as the front page |
+| Company page as the account view | K17 | Keep, with hours |
+| CSV and vCard import with merge preview | K40 | Keep, add Google |
+| Not in v4 (sequences, forms, scoring, enrichment, invoices, graph) | K1, K57 | Keep |
+| Peek on click, ⌘↩ for the page | K4 | Keep |
+| Contacts-only ⌘K palette | K36 | Reverse: ⌘K stays the app's search |
+| Review mode | K27 | Keep, in the bottom bar |
+| Groups as Attio-style lists with stages | K20, K21 | Keep the idea, named Lists |
+| Keys | K56 | Adjust to the app's conventions |
+| Pinned facts, "knows them best" | K61 | Not at alpha |
+| Bulk select | §6.2 | Keep, bottom-bar selection |
+| Hover cards | K52 | Keep, with last talked and open tasks |
+| Timeline filters | K8 | Keep, via the kit's Feed |
+
+**Your earlier calls that v4 would change** (from `research/current-state.md` §7; only these need your word, the agent's own earlier choices are in §6.2)
+
+| Your call (date) | v4 call | Change |
+| --- | --- | --- |
+| Depth ceiling "Folk-lite" (June) | K1 | Raise to a light CRM for 2 to 5 plus a personal address book |
+| No pipelines, deal stages or kanban (June) | K20 | Lists with stages |
+| Status field with renamable labels (June) | K2 | Relationship labels |
+| Suggest links, never auto-link (June) | K10 | Exact-address mail and meetings link themselves |
+| Follow-up = one ordinary linked task (June) | K12 | Kept, but it asks for a date |
+| CSV import as the adoption gate (June) | K40 | Add vCard and Google |
+| Tags plus saved filters (June) | K22, §6.2 | Tags stay; saved filters become Tasks-style views |
+| Person to person as a plain People section (v3 a) | K32 | Labelled Knows links |
+| Keep and upgrade the entry modal (v3 c) | K36 | Capture's Contact type replaces it |
+| Fixed linked sections always shown (v3) | K15 | Remove Payments; show only what exists |
+| Calm card, status in the subtitle (v3) | K8 | Timeline first; the card moves to Details |
+| Right context strip (June), then no right panel (v2) | K14 | Switchable right panel views |
+
+**Seam conflicts** (`research/current-state.md` §3.7): groups (K21, K22), last and next meeting (§6.1), status (K2), client (K16).
+
+### 8.2 The calls, by frame
+
+_61 calls, 24 marked ★ (load-bearing). Generated from `prototypes/src/calls.js`; answers are recorded below each call in your words._
+
+#### The shape (read first)
+
+_Three calls that set everything else. They have no frame of their own; frames 1, 2 and 4 show their consequences._
+
+##### ★ K1. How deep Contacts goes for alpha (Alpha)
+
+What is Contacts at alpha?
+
+- **a** Folk-lite: an address book that fills itself from the rest of Moduo (the June 2026 ceiling)
+- **b** A light CRM for teams of 2 to 5, plus a personal address book with memory: people and companies, pipelines, next steps, keep in touch, merge, import, sharing. No sequences, forecasting, scoring, enrichment, custom objects, automations or invoices **(recommended)**
+- **c** A full sales CRM: add email sequences, forecasting, lead scoring and automations
+
+Why: Evidence: your 12-08 ask, Tasks call 50 (the pipeline belongs to this re-plan), vendor docs, user voice. Every light CRM now has people, companies, a stage board, auto-captured mail and meetings, tasks on records, merge and an MCP server (crm-light §2). “Too complex” is the loudest complaint in the user voice (13 sources), so stop before sequences and forecasting. Raises the June ceiling you set.
+
+**Answer:** _waiting_
+
+##### ★ K2. What a person is to you: relationship labels instead of status (Alpha)
+
+How does a contact say who they are to you?
+
+- **a** Keep the status field (Lead, Active, Dormant, Archived), renamable in Settings (frame 1C)
+- **b** Relationship labels, several per person: Client, Lead, Partner, Supplier, Investor, Friend, Family, plus your own. Where a sale stands lives in a pipeline, not on the person **(recommended)** (frame 1A)
+- **c** Both: relationship labels and a status
+
+Why: Evidence: code audit, personal-CRM user voice, judgment. Status mixes who someone is with where a sale is, was never renamable in practice (audit T6) and reads as sales talk on a friend (“Customers, seriously?”). One person can be a client and a friend (Ola). Consequence: Home's planned “Contacts by status” widget (W22) becomes “by relationship” or “by stage”. Mike's v4 direction proposed labels.
+
+**Answer:** _waiting_
+
+##### K3. Two circles: Work and Personal (Alpha)
+
+Do labels fall into circles that set defaults?
+
+- **a** Two fixed circles. Work: Client, Lead, Partner, Supplier, Investor. Personal: Friend, Family. The circle sets who can see the contact and which words the record uses; your own labels pick a circle **(recommended)**
+- **b** No circles; each label carries its own settings
+- **c** Three circles, as in Mike's v4: Personal, Work, Network
+
+Why: Evidence: user voice. Two is the line people draw themselves (“personal ones, customers, clients”, S16). A “Network” circle blurs the privacy line, which is the biggest trust risk for personal users.
+
+**Answer:** _waiting_
+
+#### Frame 1: People
+
+_The directory. Navigation moves to the left panel; the list moves to the centre._
+
+##### ★ K4. Where the list and the record live (Alpha)
+
+How do the three panels split?
+
+- **a** Left: navigation (Needs you, People, Companies, pipelines, lists, saved views). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern) **(recommended)** (frame 1A)
+- **b** Same panels, but a click opens the full page; no right-panel peek (frame 1B)
+- **c** Today: the left panel is the list, the centre is the record (frame 1C)
+
+Why: Evidence: code audit (S1: the left panel is the list, so there is no navigation), the 3×3 rule, Tasks v3 (list, detail panel, full page, call 32). Mail's Contact view is the same card, so one view serves both.
+
+**Answer:** _waiting_
+
+##### K5. People and companies: one list or two (Alpha)
+
+How are people and companies listed?
+
+- **a** Separate People and Companies in the left panel, each with its own columns **(recommended)**
+- **b** One mixed list with a type filter
+- **c** Today's People and Companies toggle above one list
+
+Why: Evidence: vendor docs, judgment. Companies need their own columns (people, open work, owner); Attio, folk and Macro keep them apart.
+
+**Answer:** _waiting_
+
+##### K6. The list's default columns (Alpha)
+
+What does a person row show by default?
+
+- **a** Name, labels, company, last talked, next step. Everything else from Display **(recommended)** (frame 1A)
+- **b** Address-book columns: name, company, email, phone
+
+Why: Evidence: user voice. “Every open contact gets a next step and a date” (S7); “who haven't I talked to lately” is the most-asked personal question.
+
+**Answer:** _waiting_
+
+##### K7. Sections appear when you use them (Alpha)
+
+How does Contacts suit both an agency and a person keeping track of friends?
+
+- **a** Companies, pipelines and lists show in the left panel once you have one; a personal user sees Needs you, People and Lists. Customize sidebar can still hide or pin anything **(recommended)** (frame 6B)
+- **b** Mike's presets, picked per workspace at setup: Personal, Network, Business
+- **c** Everything always shown
+
+Why: Evidence: user voice, code audit. A preset per workspace can't serve an agency member's own friends in the same workspace. “Resist adding extra fields and automations until you actually miss them” (S7). Reverses Mike's v4 lenses.
+
+**Answer:** _waiting_
+
+##### K59. How “last talked” reads (Alpha)
+
+Do rows say how warm a relationship is?
+
+- **a** A plain date in the app's date grammar (“3 weeks ago”, “Nov 12”). No warmth words **(recommended)** (frame 1A)
+- **b** Mike's warmth words: Recent, Quiet, Silent
+
+Why: Evidence: personal-CRM lane (Monica's founder: the tool shouldn't decide how important someone is), your one-date-grammar principle. A word like “Silent” judges; a date doesn't.
+
+**Answer:** _waiting_
+
+#### Frame 2: Person page
+
+_The person's full page. Eirik Dahl, CTO at Halden, a client._
+
+##### ★ K8. The record's main column (Alpha)
+
+What fills the centre of a person's page?
+
+- **a** Timeline first: header, next step, a one-line composer, then everything that happened with them, newest first. Fields live in the right panel's Details view **(recommended)** (frame 2A)
+- **b** Tabs: Overview, Activity, Notes, Work (Attio, Twenty) (frame 2B)
+- **c** Card first: the details card on top, linked sections below (today) (frame 2C)
+
+Why: Evidence: user voice. The do-it-yourself CRM people actually keep is notes with @mentions and backlinks (5 sources); Macro's most concrete praise is “the email, doc, and follow up tasks in one view”. Tabs hide the story; fields are read rarely.
+
+**Answer:** _waiting_
+
+##### ★ K9. What counts as talking to someone (Alpha)
+
+What moves “last talked”?
+
+- **a** You or a teammate wrote to them, they wrote back, a meeting with them happened, or someone added a line. Newsletters, receipts, unanswered inbound mail and record edits never count. The page shows “You” and “Team” separately **(recommended)**
+- **b** Any mail either way, any meeting, any edit
+- **c** Only what someone adds by hand
+
+Why: Evidence: code audit, vendor docs. Today an edit counts as a touch and an email doesn't (audit T1), and the page and Home disagree (S5). Dex counts talk in either direction; Attio counts mail and meetings.
+
+**Answer:** _waiting_
+
+##### ★ K10. Mail and meetings link themselves (Alpha)
+
+When does mail or an event join a contact's timeline without you doing anything?
+
+- **a** When it carries a contact's exact address, it links itself (you can remove it). Anything less certain stays a suggestion **(recommended)**
+- **b** Never: everything stays a suggestion (the June rule, “suggest links, never auto-link”)
+- **c** Always, and unknown addresses become contacts too (Macro, Attio)
+
+Why: Evidence: code audit, user voice. The page only fills itself if the links happen; today Mail doesn't link on sync and Calendar guests aren't matched (audit C3, C4). Logging by hand is the top reason CRMs die (8 sources). Changes the June rule for exact matches only.
+
+**Answer:** _waiting_
+
+##### ★ K11. One composer for lines, notes and discussion (Alpha)
+
+How do you jot down “Called Eirik, quote by Friday”?
+
+- **a** One composer on the timeline: write a line and it's dated and signed. @mention a teammate and it notifies them. Any line can become a task or open as a full note **(recommended)** (frame 2A)
+- **b** Two things: a Log for your record and Comments for discussion (Macro's Discussion tab)
+- **c** Each log adds a linked note (Mike's v4)
+
+Why: Evidence: user voice. “Quick dated one-liners on a deal are the thing we reach for most” (S27, an agency); a note per update is “a lot of structure for a sentence”.
+
+**Answer:** _waiting_
+
+##### ★ K12. Next step (Alpha)
+
+What is a contact's next step?
+
+- **a** A task in Tasks linked to them, with a date. It sits on top of the record; “Add next step” always asks when. A client or open pipeline entry with no next step shows in Needs you **(recommended)**
+- **b** A free-text “next step” field on the record
+
+Why: Evidence: code audit, user voice, vendor docs. Today's “Follow up with X” has no date, so it never surfaces (audit T2). folk: every task lives on a record.
+
+**Answer:** _waiting_
+
+##### K13. “Next time”: things to raise when you next talk (Alpha, small)
+
+Should each person carry a short list of things to bring up?
+
+- **a** Yes. It shows in the Prep view and in Calendar's “Before this meeting”; tick lines off as you raise them **(recommended)** (frame 2A)
+- **b** No; use the timeline composer
+
+Why: Evidence: user voice, vendor docs. Remembering what you talked about and what to raise next is the third personal job (18 sources) and meeting prep is the ninth. Cheap, and it feeds Calendar's C26 prep.
+
+**Answer:** _waiting_
+
+##### K14. Right panel views on a person (Alpha)
+
+Which views does the right panel's title dropdown switch between?
+
+- **a** Details (fields), Prep (next meeting, open work, Next time), Company, Linked (by kind), Notes **(recommended)** (frame 2A)
+- **b** Details and Notes only
+
+Why: Evidence: 3×3 rule (the right panel switches views), Notes v2 N21 keeps the Notes view, Calendar C26.
+
+**Answer:** _waiting_
+
+##### K15. Payments and the always-shown sections (Alpha)
+
+What happens to the fixed Tasks, Notes, Emails, Events, Payments sections?
+
+- **a** Remove Payments and every “payment” and “unpaid” word (Finance is out). The timeline shows only what exists; a new contact says plainly what will fill it **(recommended)**
+- **b** Keep the sections, drop only Payments
+
+Why: Evidence: code audit (T3, V6): a new contact is a page of empty promises, including payments that will never come. Reverses the v3 fix pack's always-shown sections.
+
+**Answer:** _waiting_
+
+##### K61. Pinned facts in the header (Alpha)
+
+Can you pin a few facts to a person's header?
+
+- **a** No pinning at alpha. The header always shows labels, role and company, last talked and next step; everything else is in Details **(recommended)** (frame 2A)
+- **b** Pin up to six fields to the header, including “knows them best” (Mike's v4, Attio's highlights)
+
+Why: Judgment. A fixed header keeps every record readable the same way; “knows them best” needs per-member mail counts, which K46 keeps private.
+
+**Answer:** _waiting_
+
+#### Frame 3: Company
+
+_The company page as the account view. Halden, a client; Fjordline, a lead._
+
+##### ★ K16. Client is a label on the company (Alpha)
+
+What makes someone a client?
+
+- **a** The Client label on a company (or on a person with no company). Moduo suggests it when a Tasks project names them as the client, and suggests Past client after 6 months with no open work **(recommended)** (frame 3A)
+- **b** Nothing to set: anyone a Tasks project names as client is a client
+- **c** A separate Client record type
+
+Why: Evidence: vendor docs, internal seams. Tasks, Chat and Home each assume “a client” but Contacts has no flag (audit §3.7 conflict 4). Moxie, Accelo and Teamwork hang people off the organisation with a status; HoneyBook moves it on events. Here the moves are suggestions, never automatic.
+
+**Answer:** _waiting_
+
+##### K17. What the company page shows (Alpha)
+
+Which blocks make the account view?
+
+- **a** Header with labels and owner; a Needs you card that hides when empty; people with role and each one's last talk; open work (projects, waiting on them vs on us); pipeline entries; hours; one timeline for everyone with “via” **(recommended)** (frame 3A)
+- **b** Today's company page plus the missing hours report
+
+Why: Evidence: vendor docs (Moxie client workspace, Accelo company view, Dubsado's self-hiding card), code audit C5 (no hours on the company today).
+
+**Answer:** _waiting_
+
+##### K18. An owner per company (Alpha)
+
+Does a company have an owner?
+
+- **a** Yes, one teammate, shown in the header and used by “Your accounts” in Needs you. Work contacts without a company can have one too **(recommended)**
+- **b** No owner
+
+Why: Evidence: client-work lane S1 job 13 (who owns the account). Agency evidence is thin (4 sources), so this is judgment more than proof.
+
+**Answer:** _waiting_
+
+##### K19. A person who changes company (Alpha)
+
+How many companies can a person have?
+
+- **a** One current company plus “Previously at”. No company is fine **(recommended)**
+- **b** Several at once, each with a role (Accelo's affiliations)
+
+Why: Evidence: code audit (the database keeps one company per person since 2026-10-20), judgment. Job changes are common; working for two companies at once is rare for the first user.
+
+**Answer:** _waiting_
+
+#### Frame 4: Pipelines and lists
+
+_Pipelines and lists. The same four cases run through every option: Halden with two open opportunities, 50 cold leads, a personal user, no second kind of project, no drift into a database._
+
+##### ★ K20. How Contacts tracks a sale (and any other step-by-step process) (Alpha)
+
+Which shape?
+
+- **a** Lists that can have stages. One idea for groups and pipelines: any list can add stages and turn on value and close date. An entry is a person or company, optionally named, so a company can sit in a list twice **(recommended)** (frame 4A)
+- **b** Deals: a deal record in one Sales pipeline, plus plain lists for groups (Mike's v4) (frame 4B)
+- **c** No pipeline record: a stage on the company plus a pitch project in Tasks that becomes the delivery project (frame 4C)
+- **d** No pipeline at alpha; connect an outside CRM
+
+Why: Evidence: vendor docs, internal seams, judgment; the lanes disagree. Client tools for agencies skip deals (Plutio, Teamwork, Basecamp; Moxie: “You do not need an opportunity… for every engagement”), which points to c. Every light CRM has a stage board, and Attio and folk keep the stage on list membership, which points to a. Cases: two Halden opportunities: a, b and c all work. 50 cold leads without 50 projects: a and b work, c doesn't. Personal user never sees it: all work. No second kind of project: a and b work, c doesn't. No drift into a database: b and c are safe; a is safe only if lists keep a fixed set of fields. a also covers podcast guests, fundraising, hiring and Mail recipients with one word. Its weak spot: the word “deal” never appears. Agency evidence is thin (4 sources).
+
+**Answer:** _waiting_
+
+##### ★ K21. The word for a named set of people (Alpha)
+
+What do we call it?
+
+- **a** Lists **(recommended)** (frame 4D)
+- **b** Groups (the database's and Mail call 16's word)
+- **c** Segments
+
+Why: Evidence: internal seams. “Group” already means “Group by” in every Display menu and sits next to Teams. Mail call 16 said recipient groups come from Contacts' tags; this changes it: Mail's To field takes Lists.
+
+**Answer:** _waiting_
+
+##### K22. Tags once Lists exist (Alpha)
+
+What happens to tags on contacts?
+
+- **a** Tags stay as the app-wide labels you filter by; Lists are the sets you send to, share and give stages **(recommended)**
+- **b** Contacts drop tags; Lists only
+- **c** A list is a tag with its own page (one thing)
+
+Why: Evidence: code audit, judgment. Tags are shared with Tasks and Notes and people already filter by them; tags can't carry sharing or a recipient list.
+
+**Answer:** _waiting_
+
+##### K23. More than one pipeline (Alpha)
+
+How many lists with stages can a workspace have?
+
+- **a** As many as you like: Sales, Podcast guests, Hiring **(recommended)**
+- **b** One Sales pipeline per workspace at alpha (Mike's v4)
+
+Why: Evidence: user voice (multiple pipelines, 22 votes in Twenty), judgment: with K20 a, any list can have stages anyway.
+
+**Answer:** _waiting_
+
+##### K24. Winning and losing (Alpha)
+
+What happens when an entry reaches Won?
+
+- **a** Moduo asks once: “Make Halden a client?” and “Start a project for this?”, carrying the entry's notes, files and people into the project. Lost asks for a short reason **(recommended)** (frame 4A)
+- **b** Both happen automatically
+- **c** Nothing; you do both yourself
+
+Why: Evidence: vendor docs (Capsule and Copper hand a won sale to a delivery project), Mike's v4, the suggest-never-auto rule.
+
+**Answer:** _waiting_
+
+##### K25. Entries that sit too long (Alpha)
+
+How does a stuck entry show?
+
+- **a** A quiet “12 days in Proposal” on the card; an entry with no next step joins Needs you. No colour **(recommended)** (frame 4A)
+- **b** The card turns red after a set number of days per stage (Pipedrive's “rotting”)
+
+Why: Evidence: your design rules (no red as decoration); Needs you already carries the nudge.
+
+**Answer:** _waiting_
+
+#### Frame 5: Needs you
+
+_Needs you: the module's front page, and the same list Home's People to reach shows._
+
+##### ★ K26. Needs you is where Contacts opens (Alpha)
+
+What do you see when you open Contacts?
+
+- **a** Needs you: next steps due, reach out, quiet clients, dates this week, to review (new people, duplicates, suggested labels). Empty sections hide; the same list feeds Home's People to reach **(recommended)** (frame 5A)
+- **b** People; Needs you is one item in the left panel
+- **c** No Needs you in the module; Home only (today)
+
+Why: Evidence: code audit (W3: the module has no “who needs me” surface), vendor docs (Dubsado's card hides when there's nothing), Home H11 already merges the two widgets into People to reach.
+
+**Answer:** _waiting_
+
+##### K27. Review one card at a time (Alpha)
+
+Is there a way to go through Needs you quickly?
+
+- **a** Review in the bottom bar: one person at a time with keyed actions (Write, Add a line, Snooze, Stop tracking, Next) **(recommended)** (frame 5B)
+- **b** No; act from the list
+
+Why: Evidence: Mike's v4 Review mode, Mail's triage pattern (82b), the Obsidian plugin's one-at-a-time triage of untracked people.
+
+**Answer:** _waiting_
+
+##### K28. When a client counts as quiet (Alpha)
+
+When does a client show under Quiet clients?
+
+- **a** 21 days without anyone talking to them, and no next step **(recommended)**
+- **b** 14 days without talking (today's Needs attention)
+- **c** You set it per client
+
+Why: Judgment. Two weeks of quiet is normal mid-project; a next step means someone has it in hand. Editable later if it proves wrong.
+
+**Answer:** _waiting_
+
+##### K29. What Needs you never does (Alpha)
+
+How loud is it?
+
+- **a** No red, no count on the module tab, no streaks. A late reach-out stays quietly in the list until you act or snooze **(recommended)** (frame 5A)
+- **b** Late items turn red and count on the tab
+
+Why: Evidence: user voice (guilt and noise make people quit: “f it, who cares”; “No streaks, no guilt”), your quiet-notifications rule.
+
+**Answer:** _waiting_
+
+#### Frame 6: Personal
+
+_Friends and family. Mara (a friend), a solo workspace, and Ola: a friend who became a client._
+
+##### ★ K30. Keep in touch (Alpha)
+
+How does the reach-out rhythm work?
+
+- **a** Off until you set it on a person or a list (“Close friends: every 3 weeks”). Due = last real talk + rhythm; talking early resets it. It shows in Needs you, never as a push **(recommended)** (frame 6A)
+- **b** On by default per label (Friends every 6 weeks, Family every 4)
+- **c** Per person only, no lists
+
+Why: Evidence: user voice (10 sources praise cadences), vendor docs (Mesh rhythms per group, Dex resets on contact). Opting in avoids nudges about people you barely know (“Wish HB to <person I've never talked to>”).
+
+**Answer:** _waiting_
+
+##### ★ K31. Birthdays and other dates (Alpha)
+
+How do dates remind you?
+
+- **a** Birthdays and any dated field (anniversary, a child's birthday) show in Needs you a week ahead and on Calendar. A notification only if you ask for it on that person **(recommended)** (frame 6A)
+- **b** A notification on the day for every birthday
+
+Why: Evidence: user voice: “never forget a birthday” is the top personal job (19 sources). Today a birthday shows a countdown but nothing reminds (audit T8).
+
+**Answer:** _waiting_
+
+##### ★ K32. People linked to people (Alpha)
+
+How do you record Mara's partner and daughter?
+
+- **a** “Knows” links between two people with a label (partner, child, parent, sibling, friend, colleague, introduced by, reports to), shown on both. The other person can be a name only **(recommended)** (frame 6A)
+- **b** Plain text, as in Apple and Google Contacts
+- **c** Later
+
+Why: Evidence: user voice. The one wish of a Google Contacts convert: relations “hyperlinked with other contacts instead of being just text fields”. Relationships are Monica's most-asked feature after sync. Moduo's links do this natively.
+
+**Answer:** _waiting_
+
+##### K33. A personal record's words and order (Alpha)
+
+Does a friend's page look like a client's?
+
+- **a** No. Personal records never show pipeline, owner, account or lead words; Dates, Keep in touch, Next time, Knows and Notes come first **(recommended)** (frame 6A)
+- **b** One page layout for everyone
+
+Why: Evidence: user voice: a sales-style CRM for friends feels “cold, cynical and controlling” (4 sources on the stigma).
+
+**Answer:** _waiting_
+
+##### K34. How you met (Alpha, small)
+
+Is there a place for where and through whom you met?
+
+- **a** An optional Met field: where, when, through whom (the “through” links a person). For work contacts it doubles as the lead source **(recommended)**
+- **b** No field; write it as a line
+
+Why: Evidence: user voice (networkers and consultants, 4 sources; “record details such as whos reference that person was”), client-work lane (lead source).
+
+**Answer:** _waiting_
+
+##### K35. A workspace of one (Alpha)
+
+What changes when you're alone in the workspace?
+
+- **a** No lock, no sharing words, nothing about teammates or owners **(recommended)** (frame 6B)
+- **b** The same page as in a team
+
+Why: Evidence: Mike's v4, quiet UI rule.
+
+**Answer:** _waiting_
+
+#### Frame 7: Add and capture
+
+_Adding people: one capture, suggestions from the people you already talk to, Mail's Add as contact._
+
+##### ★ K36. One way to add a contact (Alpha)
+
+What happens on ⌘N in Contacts, or ⌘⇧K anywhere?
+
+- **a** Capture's Contact type reads a sentence (“Eirik Dahl, CTO at Halden, eirik@halden.no, met at Oslo Design Week”) into fields you check before saving. The old New contact dialog goes, and so does the Contacts-only ⌘K palette in Mike's v4 (⌘K stays the app's search) **(recommended)** (frame 7A)
+- **b** Keep the dialog and upgrade it (the v3 fix pack's choice)
+
+Why: Evidence: code audit (W4: two ways in, two behaviours), user voice (Cardhop's “smart parsing” praised; entry must take seconds). Reverses the v3 fix pack's call (c), which you ratified.
+
+**Answer:** _waiting_
+
+##### ★ K37. People you've only emailed (Alpha)
+
+Who becomes a contact on their own?
+
+- **a** Nobody. Moduo knows everyone you exchange mail or meetings with (for matching and autocomplete), but they stay out of Contacts until you add them. “People you talk to” suggests the ones you write to often, with the reason **(recommended)** (frame 7B)
+- **b** Everyone you write to becomes a contact (Macro, Attio)
+- **c** Only people you add by hand; no suggestions
+
+Why: Evidence: vendor docs (Google's “Other contacts” split), user voice (auto-import that floods the list made people quit; auto-capture can drag doctors and family into a work workspace).
+
+**Answer:** _waiting_
+
+##### K38. Bookings and unknown guests (Alpha)
+
+What happens when someone new books you?
+
+- **a** Keep today's behaviour (a booking makes or matches a contact), and a new one lands in To review so you can label or dismiss it **(recommended)**
+- **b** A booking only suggests a contact
+
+Why: Evidence: code audit (bookings already create contacts), client-work lane (the inquiry is the first touch).
+
+**Answer:** _waiting_
+
+##### K39. Companies from email domains (Alpha)
+
+When does adding a person add a company?
+
+- **a** A work address offers the company (found, or made from the domain); gmail-type addresses never make companies **(recommended)** (frame 7A)
+- **b** Always make one from the domain
+
+Why: Evidence: vendor docs (Attio and Macro skip personal domains), code audit (today's domain hint).
+
+**Answer:** _waiting_
+
+#### Frame 8: Import and merge
+
+_Import, merge and duplicates: the first five minutes of the module._
+
+##### ★ K40. Import at alpha (Alpha)
+
+Where can people come from?
+
+- **a** CSV, vCard (Apple Contacts exports it) and Google Contacts (pick which labels), each with a merge preview. Nothing ever writes back to your phone or Google **(recommended)** (frame 8A)
+- **b** CSV only (today)
+- **c** Ongoing two-way sync with Google and iCloud
+
+Why: Evidence: user voice: import, dedupe and sync failures draw the angriest reviews (9 sources: “nuked my phone's contacts”, “scrambled my existing list of more than 8,000 contacts”).
+
+**Answer:** _waiting_
+
+##### K41. Keeping in sync with your phone's address book (Later)
+
+After alpha, does Contacts stay in sync with Google or iCloud?
+
+- **a** Later: one-way from Google for chosen labels; writing back is a separate opt-in **(recommended)**
+- **b** Never; import only
+- **c** At alpha
+
+Why: Evidence: user voice (selective sync is wanted: “enough to identify callers… but not much more”). Apple contact notes need a permission Apple grants, so iCloud is the harder half.
+
+**Answer:** _waiting_
+
+##### ★ K42. Merge (Alpha)
+
+How do two Eiriks become one?
+
+- **a** Merge: pick which value wins per field; everything linked moves to the one you keep and old links point to it. Undo right away, and restore from Deleted for 30 days **(recommended)** (frame 8B)
+- **b** Macro's merge: final, no undo
+
+Why: Evidence: code audit (T4: the duplicates banner leads nowhere; MOD-363), user voice (Monica's merge request open since 2018: “this basic but key feature is still missing”).
+
+**Answer:** _waiting_
+
+##### K43. Where duplicates show up (Alpha)
+
+How are possible duplicates offered?
+
+- **a** In Needs you, under To review, only when there are some; each pair says why it was flagged, with Merge and “Not the same person” **(recommended)** (frame 8C)
+- **b** A banner above the list (today)
+
+Why: Evidence: vendor docs (folk's duplicates view exists only when needed and offers “Don't merge”), code audit T4.
+
+**Answer:** _waiting_
+
+##### K44. Export (Alpha)
+
+What can you take out?
+
+- **a** Everything, from Settings or any selection: CSV and vCard with notes, lines and the titles of linked tasks **(recommended)**
+- **b** One vCard at a time (today)
+
+Why: Evidence: user voice: export is a trust signal before people start (6 sources: “try exporting those records, including notes and tasks, before you pay”).
+
+**Answer:** _waiting_
+
+#### Frame 9: Sharing and privacy
+
+_Who sees what. Ada and Tom run Fieldwork Studio; Eirik is a shared client; Mara is Ada's friend._
+
+##### ★ K45. Who sees a new contact (Alpha)
+
+What is the default?
+
+- **a** Work contacts are shared with the workspace; personal contacts (Friend, Family) are yours alone. Every contact has a Share control **(recommended)** (frame 9B)
+- **b** Everything private until you share it (today), with a Share control added
+- **c** Everything shared with the workspace
+
+Why: Evidence: code audit, user voice. Today every new contact is private and no page can share it (audit T5), so two partners can't see each other's clients. Teammates seeing your friends is the biggest trust risk for personal users; permission questions dominated Macro's launch.
+
+**Answer:** _waiting_
+
+##### ★ K46. What a teammate sees of my mail with a shared client (Alpha)
+
+Tom opens Eirik. What of Ada's mail with Eirik does he see?
+
+- **a** That a thread exists: who, when and the subject. The body only if Ada shares the thread **(recommended)** (frame 9A)
+- **b** Nothing (today: mail links are visible only to their owner)
+- **c** Everything
+
+Why: Evidence: user voice (“Seeing all emails from all employees related to a single client”, S8, against privacy, 12 sources), vendor docs (Twenty's three levels: metadata, subject, everything). Mail v4 decides how a thread is shared; this only sets what the contact page shows.
+
+**Answer:** _waiting_
+
+##### ★ K47. Private notes on a shared contact (Alpha)
+
+Ola, your friend, becomes a client. What happens to your notes about his kids?
+
+- **a** Any contact can hold lines and notes marked Only you next to shared ones. When a Friend gets a work label, Moduo asks to share the contact and keeps every earlier note private **(recommended)** (frame 6C)
+- **b** A contact is either all shared or all private
+
+Why: Evidence: personal-CRM lane (“work notes shared, personal notes private”), code audit (a private-notes table already exists with no screen, C11).
+
+**Answer:** _waiting_
+
+##### K48. Sharing with specific people (Later)
+
+Can you share one contact with Tom only?
+
+- **a** Later. At alpha: the workspace, or only you **(recommended)**
+- **b** At alpha, with a people picker
+
+Why: Judgment: two levels cover the first user; a people picker adds a second sharing model next to Lists.
+
+**Answer:** _waiting_
+
+#### Frame 0: Elsewhere in Moduo
+
+_Contacts outside Contacts: one person card in every module, Calendar prep, Home._
+
+##### ★ K49. One person card for every module (Alpha)
+
+Who builds the person card Mail, Calendar, Chat and Tasks show?
+
+- **a** Contacts ships one Person view; Mail (Contact ⌥1), Calendar (a guest), Chat (a direct message) and Tasks (a client) show it in their right panel. Mail's own Contact view retires **(recommended)** (frame 0A)
+- **b** Each module keeps its own
+
+Why: Evidence: code audit (W6: Contacts offers no view, so Mail built its own), Mail v4 (Contact is Mail's default view).
+
+**Answer:** _waiting_
+
+##### K50. Meeting prep (Alpha)
+
+What does Calendar's “Before this meeting” take from Contacts?
+
+- **a** For each guest who is a contact: Next time, last talked, open work, the latest thread **(recommended)** (frame 0B)
+- **b** Last talked only
+
+Why: Evidence: internal seam (Calendar C26 asks for last met, next meeting and the latest thread), K13.
+
+**Answer:** _waiting_
+
+##### K51. Home widgets from Contacts (Alpha)
+
+Which widgets does Contacts ship?
+
+- **a** People to reach (the merged Needs attention and Reconnect), Pipeline, Dates, Clients (Home's Portfolio) **(recommended)** (frame 0C)
+- **b** People to reach only
+
+Why: Evidence: internal seams (Home H11, W20, W24).
+
+**Answer:** _waiting_
+
+##### K52. The hover card for @mentions (Alpha)
+
+What does hovering @Eirik show anywhere?
+
+- **a** Photo, name, role and company, last talked, open tasks **(recommended)**
+- **b** Today's card: role, company, email
+
+Why: Evidence: internal seam (Tasks call 55 asked for this card).
+
+**Answer:** _waiting_
+
+#### Agents, alerts, keys, pictures
+
+_Cross-cutting calls with no frame of their own._
+
+##### K53. What agents can do in Contacts (MCP) (Alpha)
+
+Which tools does the connector offer?
+
+- **a** The full set: companies, fields, lists and stages, lines, next steps, merge with a preview, find by email, Needs you, export **(recommended)**
+- **b** Today's 10 tools, fixed (agents stop making everyone a Lead)
+
+Why: Evidence: vendor docs (MCP is now on every light CRM's free plan; the AI-native CRMs ship schema, history, merge and analyse-before-write tools), code audit (§1.6 gaps, T7).
+
+**Answer:** _waiting_
+
+##### K54. Agent changes (Alpha)
+
+When an agent edits a contact, what happens?
+
+- **a** It lands at once, signed “via Claude” (or the agent's name) on the timeline, and can be undone **(recommended)**
+- **b** It waits as a suggestion until someone approves it
+
+Why: Evidence: user voice (2026 builders label agent writes and are undecided about approval steps), judgment: approvals for every write make agents useless for logging, the job people want them for.
+
+**Answer:** _waiting_
+
+##### ★ K55. Notifications from Contacts (Alpha)
+
+What can notify you?
+
+- **a** Only: someone @mentions you on a contact; a teammate moves a pipeline entry you own; a date you asked to be told about. Reach-outs and next steps stay in Needs you **(recommended)**
+- **b** Those, plus a morning summary of reach-outs and dates
+- **c** None at all
+
+Why: Evidence: user voice (notification noise made people unsubscribe: “unsolicited task reminders and summaries”), your quiet-notifications rule.
+
+**Answer:** _waiting_
+
+##### K56. Keys (Alpha)
+
+Which keys does Contacts claim? (Press ? in the prototype to see the sheet.)
+
+- **a** The prototype's set: j k move, ↩ open, ⌘↩ full page, w write (opens Mail's composer), l add a line, n next step, L add to a list, x select, ⌘⇧M merge. Checked again in your full shortcut pass **(recommended)**
+- **b** Arrows and Enter only until the shortcut pass
+
+Why: Evidence: code audit (W2: no module keys today), user voice (speed is a cheap win against slow incumbents). Keyboard demand itself is thin (2 sources).
+
+**Answer:** _waiting_
+
+##### K57. Logos, photos and enrichment (Alpha)
+
+Where do pictures and extra facts come from?
+
+- **a** Company logos from the company's own website, photos from an import or an upload. No enrichment from data brokers **(recommended)**
+- **b** Initials only
+- **c** Paid enrichment (job titles, company size) from a provider
+
+Why: Evidence: user voice (little demand from small and personal users, open anger at scraping; a would-be user walked away over ads on contact data), your avatar rule (photos first, initials as fallback).
+
+**Answer:** _waiting_
+
+##### K58. The module's name (Alpha)
+
+What is the module called?
+
+- **a** Contacts **(recommended)**
+- **b** People (collides with workspace members)
+- **c** CRM (reads as a sales tool to personal users)
+
+Why: Evidence: user voice (“CRM seems designed principally as a sales tool”), judgment.
+
+**Answer:** _waiting_
+
+##### K60. Teammates as contacts (Alpha)
+
+Are workspace members contacts?
+
+- **a** No. Members show as themselves (owner, “Team” in last talked, Knows links), never in the People list. Mail's “Your team” comes from the workspace's own domain **(recommended)**
+- **b** Yes, as Mike's v4 proposed: every member is a Teammate contact automatically
+
+Why: Evidence: internal seam (Tasks: “a person assigns, a contact links”), judgment: two records for one teammate would drift apart.
+
+**Answer:** _waiting_
+
+## 9. What happens next
+
+1. **Your pass on round 1.** Answer the ★ calls first in the prototype (or in chat). Words of your own beat letters.
+2. **Round 2** draws what your answers open: the chosen pipeline shape in full (board, entry page, win flow), the timeline composer's states, the Person view inside Mail and Calendar at real size, import of 2,000 contacts, merge edge cases, the keys sheet, and empty and error copy. A critic pass runs on every frame before it reaches you.
+3. **The spec:** `specs/contacts-v4.md` with blocks for Mike's data work (§7.3) and the UI blocks, each citing a frame.
+4. **Reddit:** if you add Firecrawl, a Reddit reading pass joins round 2 and §3 gets updated with what it finds.
