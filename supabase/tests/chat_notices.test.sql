@@ -332,7 +332,7 @@ DECLARE
   v text;
 BEGIN
   PERFORM test.ok(test.value_as('B', 'SELECT public.user_chat_prefs()::text')::jsonb
-                  = '{"reaction_row": null, "show_online": true, "show_focus_task": false, "notice_show_text": true, "email_when_away": true}'::jsonb,
+                  = '{"reaction_row": null, "show_online": true, "show_focus_task": false, "notice_show_text": true, "email_when_away": true, "link_previews": true}'::jsonb,
     'prefs: the defaults', test.value_as('B', 'SELECT public.user_chat_prefs()::text'));
   v := test.as_user('B', $q$SELECT public.user_op_set_chat_prefs('{"notice_show_text": false, "reaction_row": ["👍", "🎉"]}')$q$);
   PERFORM test.ok(v = 'ok 1' AND test.value_as('B', 'SELECT public.user_chat_prefs()::text')::jsonb
