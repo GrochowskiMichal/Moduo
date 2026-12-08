@@ -22,10 +22,12 @@ const fake = rs.hoisted(() => {
 
 rs.mock("@/lib/runtime", () => ({ getRuntime: () => ({ chat: fake.chat }) }));
 
+import { createIdentityGate, sessionResources } from "@/lib/resource-cache";
+
 import type { ChatMessage, ChatRuntime } from "../model";
 import { message } from "../store/testing";
 import { ReplyQuote } from "./quote-line";
-import { fetchQuoted, forgetQuoted, useQuoted } from "./quoted";
+import { fetchQuoted, useQuoted } from "./quoted";
 
 const C = "00000000-0000-4000-8000-0000000000c1";
 const at = "2026-12-01T10:00:00Z";
@@ -37,7 +39,7 @@ afterEach(() => {
   cleanup();
   fake.calls.length = 0;
   fake.held.clear();
-  forgetQuoted(fake.chat as unknown as ChatRuntime);
+  sessionResources.clear();
 });
 
 const reply = (id: string, replyToId: string): ChatMessage =>
@@ -81,6 +83,36 @@ describe("reply quotes for older originals (U17)", () => {
     await fetchQuoted(chat, [GONE]);
     await fetchQuoted(chat, [GONE]);
     expect(fake.calls).toEqual([[GONE]]);
+  });
+
+  it("fetched originals go when the person changes; a batch on its way then doesn't land", async () => {
+    const chat = fake.chat as unknown as ChatRuntime;
+    const gate = createIdentityGate(sessionResources);
+    gate("SIGNED_IN", "user-1");
+    fake.held.set(OLD_A, message(OLD_A, C, at, { body: "one person's words" }));
+    const rows = [reply("00000000-0000-4000-8000-000000000005", OLD_A)];
+    const { result } = renderHook(() => useQuoted(rows, () => undefined));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(result.current(OLD_A)?.body).toBe("one person's words");
+    // Another person signs in: what was fetched is gone.
+    act(() => gate("SIGNED_IN", "user-2"));
+    expect(result.current(OLD_A)).toBeUndefined();
+
+    // A batch that started before a change of person is dropped when it answers.
+    let answer!: (v: { data: ChatMessage[]; error: null }) => void;
+    const slow = {
+      messages: () =>
+        new Promise<{ data: ChatMessage[]; error: null }>((resolve) => {
+          answer = resolve;
+        }),
+    } as unknown as ChatRuntime;
+    const landing = fetchQuoted(slow, [OLD_B]);
+    gate("SIGNED_OUT", null);
+    answer({ data: [message(OLD_B, C, at, { body: "the last person's" })], error: null });
+    await landing;
+    expect(result.current(OLD_B)).toBeUndefined();
   });
 
   it("a held row needs no request", () => {
