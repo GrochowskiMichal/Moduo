@@ -9,7 +9,7 @@
   are saved in the page's database (collection `answers`, one document per call: `answers/c<n>` with pick, note,
   at); read them with the artifacts `db_list` tool, then record them under each call below in his words.
 - **Prototype:** https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t (`prototypes/round-1b.html`, updated 8 Dec to match
-  the sheet: no opening animation, offered links, module tabs, ⌘↵ right panel, Link mode, ↑ recall; 16 scenes).
+  the sheet: no opening animation, offered links, module tabs, ⌘↵ right panel, Link mode, ↑ recall, Polish parsing; 17 scenes).
 - **Research (8 Dec):** `research/competitors-launchers.md` (Spotlight 26/27, Raycast 2, Alfred 6, LaunchBar,
   PowerToys, Flow), `research/competitors-in-app.md` (Linear, GitHub, Todoist, Things, Akiflow, Notion, Slack,
   Superhuman, Fantastical and more; parsing grammars; Polish), `research/community.md` (35 themes from Reddit, HN and
@@ -107,7 +107,7 @@ Q4, Q10, Q14/Q15, Q16c, CV-19, Notes' search (2026-11-26), Mail 21, 32, 49, 59, 
 6. **Two runtimes are coming.** Web stays React; desktop moves to GPUI. Without one shared table the keys will
    drift between them.
 
-## 3. The proposed grammar (pending calls 2, 3, 6)
+## 3. The proposed grammar (call 2 settled; pending 3, 6, 20)
 
 Two verbs, one noun row, the same in both:
 
@@ -642,7 +642,7 @@ The same action has different keys in different modules: Snooze is S in Mail, H 
 - **a)** **Each action is defined once per kind of item**, one name, one key, used by right-click menus, mode rows, the bar and native menus. Snooze becomes **H**.
 - **b)** **Keep per-module lists.**
 
-**Recommendation: a.** Superhuman, Mail's keyboard benchmark, uses H (“Remind me”); Chat's final plan proposes the same. Mail's Moduo preset moves from S to H; its Superhuman preset already is H.
+**Recommendation: a.** Superhuman, Mail's keyboard benchmark, uses H (“Remind me”); Chat's final plan proposes the same. Mail's Moduo preset would move from S to H, and its Superhuman preset would use H too.
 
 Maciej: _(open)_
 
@@ -728,7 +728,8 @@ Maciej: _(open)_
 - **Opens in under 50 ms** with Recent from this device's cache; server results replace them in place.
 - **⌘K inside an editor with text selected adds a link** (Notes, Mail composer, Chat composer), as everywhere
   else on the Mac; otherwise it's Find.
-- **Esc** closes the bar, keeps Create's draft, and puts focus back where it was.
+- **Esc** closes the bar in one press (Mail v4 chose the same for its search), except inside a result's actions, where it
+  goes back to the results first; New keeps its draft; focus goes back where it was.
 - **View-only modules** show in Create greyed, with "View only in Calendar"; Find still works.
 - **Speed contract (from the design research):** the bar is mounted once and revealed (no rebuild per open); keys
   typed before it draws go into the line; rows select on pointer move, not pointer enter; the highlighted row never
@@ -754,6 +755,6 @@ Maciej: _(open)_
 ## 8. Prototype
 
 `prototypes/round-1b.html`, published at https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t (updated 8 Dec). Decision page:
-https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu. Fourteen scenes (each
+https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu. Seventeen scenes (each
 names its calls) and switches for calls 6, 19, 20, 22 and 28, the three surfaces, offline, view-only Calendar and a
 hidden Contacts tab. Keys work in it; ⌃ stands for ⌘ where the browser keeps ⌘.

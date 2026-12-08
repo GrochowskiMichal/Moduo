@@ -273,8 +273,11 @@ renderCalls();
     const t = setTimeout(renderCalls, 10000);
     const snap = await db.collection("answers").get();
     clearTimeout(t);
-    for (const doc of snap.docs || snap) { const v = doc.data ? doc.data() : doc; if (v && v.call) answers[v.call] = { pick: v.pick, note: v.note, at: v.at }; }
+    const inDb = new Set();
+    for (const doc of snap.docs || snap) { const v = doc.data ? doc.data() : doc; if (v && v.call) { inDb.add(String(v.call)); answers[v.call] = { pick: v.pick, note: v.note, at: v.at }; } }
     saveLocal(); renderCalls();
+    // Answers picked before the database connected: send them now.
+    for (const id of Object.keys(answers)) if (!inDb.has(id) && (answers[id].pick || answers[id].note)) await save(id);
   } catch (e) { renderCalls(); }
 })();
 }

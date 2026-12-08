@@ -503,19 +503,28 @@ function rowR(o, i) {
 }
 
 function parse(text, type) {
-  const pills = []; const low = " " + text.toLowerCase() + " ";
-  const day = low.match(/\s(today|tomorrow|mon|tue|wed|thu|fri|sat|sun)(day)?\s/);
-  const time = low.match(/\s(\d{1,2})(:\d{2})?\s?(am|pm)\s|\s(\d{1,2}:\d{2})\s/);
-  if (day) pills.push({ icon: "calendar", t: day[1][0].toUpperCase() + day[1].slice(1) });
-  if (time) pills.push({ icon: "clock", t: time[0].trim() });
-  (text.match(/(^|\s)@\w+/g) || []).forEach(p => { p = p.trim(); pills.push({ icon: "at-sign", t: p.slice(1)[0].toUpperCase() + p.slice(2) }); });
-  const w = low.match(/\swith (\w+)/); if (w && type === "event") pills.push({ icon: "user", t: w[1][0].toUpperCase() + w[1].slice(1) });
-  (text.match(/(^|\s)#\w+/g) || []).forEach(p => pills.push({ icon: "hash", t: p.trim().slice(1) }));
-  const em = text.match(/[\w.]+@[\w.]+\.\w+/); if (em && (type === "person" || type === "email")) pills.push({ icon: "mail", t: em[0] });
-  const ph = text.match(/\+?\d[\d ]{7,}\d/); if (ph && type === "person") pills.push({ icon: "phone", t: ph[0] });
-  return { pills, hasTime: !!time, hasPerson: /(^|\s)@\w+|\swith\s/.test(low) };
+  // Polish and English together, 24-hour first (calls 37, 38). Each pill keeps its raw words so a click can undo it.
+  const pills = []; const ign = st.ignore || new Set();
+  const add = (raw, icon, t) => { const k = raw.trim().toLowerCase(); if (!ign.has(k) && !pills.some(x => x.raw === k)) pills.push({ raw: k, icon, t }); };
+  const DAYS = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun", today: "Today", tomorrow: "Tomorrow",
+    "dziś": "Today", dzis: "Today", jutro: "Tomorrow", pojutrze: "In 2 days", pon: "Mon", wt: "Tue", "śr": "Wed", sr: "Wed", czw: "Thu", pt: "Fri", sob: "Sat", ndz: "Sun",
+    "poniedziałek": "Mon", "poniedziałku": "Mon", wtorek: "Tue", wtorku: "Tue", "środa": "Wed", "środę": "Wed", "środy": "Wed", czwartek: "Thu", czwartku: "Thu",
+    "piątek": "Fri", "piątku": "Fri", sobota: "Sat", "sobotę": "Sat", soboty: "Sat", niedziela: "Sun", "niedzielę": "Sun", niedzieli: "Sun" };
+  const low = " " + text.toLowerCase() + " ";
+  const dayRe = /(?<=\s)(do |w |we |on |by )?(today|tomorrow|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|dziś|dzis|jutro|pojutrze|pon|wt|śr|sr|czw|pt|sob|ndz|poniedziałek|poniedziałku|wtorek|wtorku|środa|środę|środy|czwartek|czwartku|piątek|piątku|sobota|sobotę|soboty|niedziela|niedzielę|niedzieli)(?=[\s,.])/u;
+  const dm = low.match(dayRe);
+  if (dm) { const key = dm[2].replace(/day$/, "").slice(0, dm[2].length); const d = DAYS[dm[2]] || DAYS[dm[2].slice(0, 3)] || dm[2]; const by = /^(do|by) /.test(dm[1] || ""); add(dm[0], by ? "flag" : "calendar", by ? `Due ${d}` : d); }
+  const za = low.match(/(?<=\s)(za|in) (\d+) (dni|dzień|days?|tygodnie|tygodni|weeks?)(?=\s)/u); if (za) add(za[0], "calendar", `In ${za[2]} ${/^t|^w/.test(za[3]) ? "weeks" : "days"}`);
+  const date = low.match(/(?<=\s)(\d{1,2})\.(\d{1,2})\.(?=\s)/); if (date) add(date[0], "calendar", `${date[1]}.${date[2]}. (next one)`);
+  const tm = low.match(/(?<=\s)(?:o |at )?(\d{1,2})(?::(\d{2}))?\s?(am|pm|h)(?=\s)|(?<=\s)(?:o |at )(\d{1,2})(?::(\d{2}))?(?=\s)|(?<=\s)(\d{1,2}):(\d{2})(?=\s)|(?<=\s)([01]\d|2[0-3])([0-5]\d)(?=\s)/);
+  if (tm) { let h, m; if (tm[1]) { h = +tm[1]; m = tm[2] || "00"; if (tm[3] === "pm" && h < 12) h += 12; } else if (tm[4]) { h = +tm[4]; m = tm[5] || "00"; } else if (tm[6]) { h = +tm[6]; m = tm[7]; } else { h = +tm[8]; m = tm[9]; } add(tm[0], "clock", `${String(h).padStart(2, "0")}:${m}`); }
+  (text.match(/(^|\s)@\w+/gu) || []).forEach(p => { p = p.trim(); add(p, "at-sign", p.slice(1)[0].toUpperCase() + p.slice(2)); });
+  const w = low.match(/\s(with|z) (\p{L}+)/u); if (w && type === "event") add(w[0], "user", w[2][0].toUpperCase() + w[2].slice(1));
+  (text.match(/(^|\s)#\w+/gu) || []).forEach(p => add(p, "hash", p.trim().slice(1)));
+  const em = text.match(/[\w.]+@[\w.]+\.\w+/); if (em && (type === "person" || type === "email")) add(em[0], "mail", em[0]);
+  const ph = text.match(/\+?\d[\d ]{7,}\d/); if (ph && type === "person") add(ph[0], "phone", ph[0]);
+  return { pills, hasTime: !!tm, hasPerson: /(^|\s)@\w+|\s(with|z)\s/u.test(low) };
 }
-
 function findBody() {
   const q = st.text.trim(); rows = [];
   let html = "";
@@ -628,7 +637,7 @@ function renderBar() {
   const nr = document.getElementById("numrow");
   nr.innerHTML = numRowHtml();
   setHoldRow();
-  document.getElementById("pills").innerHTML = parsed.pills.map(p => `<span class="pill">${I(p.icon, "sm")}${esc(p.t)}</span>`).join("") + linkedChip;
+  document.getElementById("pills").innerHTML = parsed.pills.map(p => `<span class="pill" data-raw="${esc(p.raw)}" title="Click to keep these words as text" style="cursor:pointer">${I(p.icon, "sm")}${esc(p.t)}</span>`).join("") + linkedChip;
   document.getElementById("pills").style.display = parsed.pills.length || linkedChip ? "flex" : "none";
   document.getElementById("body").innerHTML = st.verb === "find" ? findBody() : createBody(parsed);
   const foot = document.getElementById("foot");
@@ -641,6 +650,7 @@ function renderBar() {
   nr.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { setScope(+b.dataset.n); focusField(); });
   const ol = document.getElementById("offerlink"); if (ol) ol.onclick = () => { st.linked = true; renderBar(); focusField(); };
   const ul = document.getElementById("unlink"); if (ul) ul.onclick = () => { st.linked = false; renderBar(); focusField(); };
+  wirePills();
   wireRows();
   autosize(f);
   draw();
@@ -665,13 +675,16 @@ function renderBodyOnly() {
   if (st.verb === "create") {
     const linkedChip = linkChip(true);
     const pl = document.getElementById("pills");
-    pl.innerHTML = parsed.pills.map(p => `<span class="pill">${I(p.icon, "sm")}${esc(p.t)}</span>`).join("") + linkedChip;
+    pl.innerHTML = parsed.pills.map(p => `<span class="pill" data-raw="${esc(p.raw)}" title="Click to keep these words as text" style="cursor:pointer">${I(p.icon, "sm")}${esc(p.t)}</span>`).join("") + linkedChip;
     pl.style.display = parsed.pills.length || linkedChip ? "flex" : "none";
     const ol = document.getElementById("offerlink"); if (ol) ol.onclick = () => { st.linked = true; renderBar(); focusField(); };
   const ul = document.getElementById("unlink"); if (ul) ul.onclick = () => { st.linked = false; renderBar(); focusField(); };
   }
   document.getElementById("body").innerHTML = st.verb === "find" ? findBody() : createBody(parsed);
-  wireRows(); autosize(document.getElementById("field")); draw();
+  wirePills(); wireRows(); autosize(document.getElementById("field")); draw();
+}
+function wirePills() {
+  document.querySelectorAll("#pills .pill[data-raw]").forEach(pl => pl.onclick = () => { st.ignore = st.ignore || new Set(); st.ignore.add(pl.dataset.raw); renderBodyOnly(); focusField(); });
 }
 function wireRows() {
   document.querySelectorAll("#body .r").forEach(r => {
@@ -816,9 +829,10 @@ const SCENES = [
   { id: "s13", t: "13 A scoped Home page", c: "21", note: "<b>Call 21.</b> On the Acme page of Home, ⌘K searches everything about Acme and ⌘N files into Acme.", run: () => { reset("home"); st.homePage = "acme"; renderShell(); openBar("find"); } },
   { id: "s15", t: "15 Link anything", c: "34", note: "<b>Call 34 (your C27).</b> One picker for every link. From the selected task, Link to… (L) opens the bar in Link mode: search anything, ↵ links and closes, ⌘↵ links and stays for the next. The same mode opens from a result's Tab actions.", run: () => { reset("tasks"); openLink(SELECTED.t); } },
   { id: "s16", t: "16 ↑ brings back a search", c: "27", note: "<b>Call 27 c.</b> Search always opens fresh (your Q16c), and ↑ in the empty line brings back the last search, as on the Mac. Type something, Esc, ⌃K, then ↑.", run: () => { reset("tasks"); st.lastQuery = "acme invoice"; openBar("find"); } },
+  { id: "s17", t: "17 Polish and English", c: "37, 38", note: "<b>Calls 37 and 38.</b> One sentence in Polish and English: “jutro o 15”, “do piątku”, “1530”, “25.12.”, “za 3 dni” all become pills. Click a pill and its words stay plain text (the parse is undone, the title keeps them).", run: () => { reset("tasks"); st.selected = false; openBar("create", { text: "Wyślij ofertę Acme do piątku o 15 #billing" }); } },
   { id: "s14", t: "14 Offline, view only", c: "states", note: "<b>States.</b> Offline: search says it's showing this device; Task still works, others say they need a connection. Set Calendar to View only and press ⌃4.", run: () => { reset("tasks"); S.net = "off"; syncSeg(); openBar("create", { type: "event", text: "Design review mon 10am" }); } },
 ];
-function reset(here) { st.here = here; st.homePage = "main"; st.selected = here === "tasks"; st.notesEditor = false; st.linked = S.v33 === "a"; st.draft = ""; st.link = false; st.learned = 0; st.holding = false; st.open = false; S.net = "on"; syncSeg(); renderShell(); renderBar(); }
+function reset(here) { st.here = here; st.homePage = "main"; st.selected = here === "tasks"; st.notesEditor = false; st.linked = S.v33 === "a"; st.draft = ""; st.link = false; st.learned = 0; st.ignore = new Set(); st.holding = false; st.open = false; S.net = "on"; syncSeg(); renderShell(); renderBar(); }
 function renderScenes(active) {
   document.getElementById("scenes").innerHTML = SCENES.map(s => `<button class="scene" data-s="${s.id}" aria-pressed="${s.id === active}"><b>${s.t}</b><small>Call ${s.c}</small></button>`).join("");
   document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const s = SCENES.find(x => x.id === b.dataset.s); s.run(); renderScenes(s.id); document.getElementById("scenenote").innerHTML = s.note; focusField(); });

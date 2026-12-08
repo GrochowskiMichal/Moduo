@@ -288,7 +288,7 @@ window.CALLS = [
       { k: "a", t: "<b>Each action is defined once per kind of item</b>, one name, one key, used by right-click menus, mode rows, the bar and native menus. Snooze becomes <b>H</b>." },
       { k: "b", t: "<b>Keep per-module lists.</b>" },
     ], rec: "a",
-    why: "Superhuman, Mail's keyboard benchmark, uses H (“Remind me”); Chat's final plan proposes the same. Mail's Moduo preset moves from S to H; its Superhuman preset already is H." },
+    why: "Superhuman, Mail's keyboard benchmark, uses H (“Remind me”); Chat's final plan proposes the same. Mail's Moduo preset would move from S to H, and its Superhuman preset would use H too." },
   { id: "18", n: "18", group: "keys", t: "The <kbd>?</kbd> shortcut sheet",
     q: "Today it's partly hand-written.",
     opts: [
