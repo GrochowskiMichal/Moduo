@@ -39,7 +39,8 @@ export function forwardBody(args: {
   ];
   for (const line of args.text.split("\n")) {
     c.push({ t: "br" });
-    if (line) c.push({ t: "text", v: line, m: 0 });
+    // A quoted "@channel" is words, not a ping to everyone in the target.
+    if (line) c.push({ t: "text", v: line.replace(/@(channel|everyone|here)\b/gi, "@⁠$1"), m: 0 });
   }
   c.push({ t: "br" }, { t: "text", v: "from ", m: 0 });
   c.push({ t: "ref", type: "chat_message", id: args.messageId });

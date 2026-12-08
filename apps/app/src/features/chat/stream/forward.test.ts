@@ -44,6 +44,19 @@ describe("forwardBody", () => {
   });
 });
 
+describe("forwardBody and everyone mentions", () => {
+  it("a quoted @channel doesn't ping the target conversation", () => {
+    const body = forwardBody({
+      messageId: M,
+      author: "Maya Chen",
+      at: "2026-12-08T10:30:00Z",
+      text: "@channel the deploy is at 4",
+    });
+    expect(mentionsOf(parseStored(body)).channel).toBe(false);
+    expect(body).toContain("channel the deploy is at 4");
+  });
+});
+
 describe("visibleText", () => {
   it("reads the drawn body, not the stored form", () => {
     const m = message(M, C, "2026-12-08T10:30:00Z", { body: `hi moduo://person/${TASK}` });
