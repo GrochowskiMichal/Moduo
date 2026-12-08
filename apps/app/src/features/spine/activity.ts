@@ -183,6 +183,9 @@ export function spineActivityLine(
       const n = typeof p.imported === "number" ? p.imported : null;
       return n && n > 1 ? `imported this note with ${n - 1} more` : "imported this note";
     }
+    // Chat's "Make a note" (CF-11): the count only, never the words.
+    case "notes.capture_from_chat":
+      return madeFromChatLine(p.messages);
     case "notes.duplicate":
       return "duplicated this note";
     case "notes.move":
@@ -454,6 +457,12 @@ export function spineActivityLine(
     default:
       return entry.op;
   }
+}
+
+/** "made this note from 3 messages" (Chat's Make a note, CF-11). */
+function madeFromChatLine(count: unknown): string {
+  const n = typeof count === "number" ? count : 1;
+  return n === 1 ? "made this note from a message" : `made this note from ${n} messages`;
 }
 
 /**

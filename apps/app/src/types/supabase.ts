@@ -11684,6 +11684,17 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      notes_op_capture_from_chat: {
+        Args: {
+          p_body_md: string | null
+          p_body_text: string | null
+          p_doc_state_b64: string | null
+          p_message_ids: string[] | null
+          p_note_id: string | null
+          p_title: string | null
+        }
+        Returns: Json
+      }
       notes_op_create: {
         Args: {
           p_icon?: string | null

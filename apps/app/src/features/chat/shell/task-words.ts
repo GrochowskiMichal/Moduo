@@ -2,6 +2,8 @@
 // message's words on one line, or several messages' words in order, joined
 // with commas (a task's title is one line; never "·", the UI copy rule).
 
+import { formatFullDate } from "@/lib/time-format";
+
 import { messageTree, toBodyText } from "../markup-v2";
 import type { ChatMessage } from "../model";
 
@@ -17,4 +19,9 @@ export function wordsOf(m: Words): string {
 /** Several messages' words in order, for one task's title. */
 export function wordsOfMany(ms: readonly Words[]): string {
   return ms.map(wordsOf).filter(Boolean).join(", ");
+}
+
+/** A note made from messages (CF-11, N19): the conversation and the first message's date. */
+export function noteTitle(conversation: string, firstAt: string): string {
+  return `${conversation}, ${formatFullDate(firstAt)}`;
 }

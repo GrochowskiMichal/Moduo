@@ -31,7 +31,7 @@ const m = message(M, C, "2026-12-08T10:30:00Z", { body: "the plan" });
 describe("useForward", () => {
   it("nobody new there: it forwards at once, as a quote with the link back", async () => {
     const { hook, send } = setup(0);
-    act(() => hook.result.current.ask(m));
+    act(() => hook.result.current.ask?.(m));
     expect(hook.result.current.open).toBe(true);
     await act(async () => hook.result.current.pick(target, "design"));
     expect(send).toHaveBeenCalledTimes(1);
@@ -44,7 +44,7 @@ describe("useForward", () => {
 
   it("closed while the audience was asked: nothing is sent", async () => {
     const { hook, send } = setup(0);
-    act(() => hook.result.current.ask(m));
+    act(() => hook.result.current.ask?.(m));
     await act(async () => {
       hook.result.current.pick(target, "design");
       hook.result.current.close();
@@ -54,7 +54,7 @@ describe("useForward", () => {
 
   it("people there couldn't read it: the warning first, then Forward sends", async () => {
     const { hook, send } = setup(2);
-    act(() => hook.result.current.ask(m));
+    act(() => hook.result.current.ask?.(m));
     await act(async () => hook.result.current.pick(target, "design"));
     expect(send).not.toHaveBeenCalled();
     expect(hook.result.current.step).toMatchObject({ step: "confirm", newly: 2 });

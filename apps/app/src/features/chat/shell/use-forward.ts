@@ -16,10 +16,13 @@ export function useForward({
   store,
   conversationId,
   personOf,
+  paused = false,
 }: {
   store: ChatStore | null;
   conversationId: string | null;
   personOf: (id: string) => ChatPerson | undefined;
+  /** The plan doesn't include chat: nothing can be forwarded (no item). */
+  paused?: boolean;
 }) {
   const [message, setMessage] = useState<ChatMessage | null>(null);
   const [step, setStep] = useState<ForwardStep>({ step: "pick" });
@@ -82,7 +85,7 @@ export function useForward({
       current.current = null;
       setMessage(null);
     },
-    ask,
+    ask: paused ? undefined : ask,
     step,
     busy,
     pick: (target: ChatChannel, title: string) => void pick(target, title),

@@ -182,6 +182,12 @@ describe("spineActivityLine", () => {
       "imported this note with 6 more",
     );
     expect(spineActivityLine(entry("notes.import", { imported: 1 }))).toBe("imported this note");
+    expect(spineActivityLine(entry("notes.capture_from_chat", { messages: 3 }))).toBe(
+      "made this note from 3 messages",
+    );
+    expect(spineActivityLine(entry("notes.capture_from_chat", { messages: 1 }))).toBe(
+      "made this note from a message",
+    );
     expect(spineActivityLine(entry("notes.publish"))).toBe("published this note");
     expect(spineActivityLine(entry("notes.trash"))).toBe("deleted this note");
     // TV-U13: edits, deletes and their Undo read as words, never the op name.

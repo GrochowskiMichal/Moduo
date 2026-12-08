@@ -50,6 +50,8 @@ export function messageVerbs(
     onAnyEmoji?: () => void;
     /** Link previews (call 13): Remove preview, for the sender (absent: no item). */
     onRemovePreview?: () => void;
+    /** Make a note (CF-11): absent, no item. */
+    onNote?: () => void;
   },
 ): MessageVerbs {
   const { selfId, canWrite } = ctx;
@@ -89,5 +91,6 @@ export function messageVerbs(
     onCustomize: () => dispatchOpenSettings({ section: "chat" }),
     onAnyEmoji: ctx.onAnyEmoji,
     onRemovePreview: ctx.onRemovePreview,
+    onNote: ctx.onNote,
   };
 }

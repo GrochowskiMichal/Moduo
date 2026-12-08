@@ -4,7 +4,7 @@
 // today: Edit (own) · Delete (own) · Pin to conversation · Make a task ·
 // Mark as decision (CV-14, ⇧D) · Remind me… (CV-11, H) · Copy link · Mark
 // unread. Reply to… and Wrap up (a root with replies) came with CV-12; Move
-// to… came with CV-16 (Make a note waits on Notes' op).
+// to… came with CV-16; Make a note (after Make a task) with CF-11.
 // Right-click opens the same menu with your whole quick row on top and
 // "Customize…" (CV-7c, CH16a); "any emoji" shows once the picker passes
 // `onAnyEmoji` (CV-7b).
@@ -15,6 +15,7 @@ import {
   CheckSquare,
   Copy,
   CornerUpLeft,
+  FileText,
   Flag,
   Forward,
   Link2,
@@ -92,6 +93,8 @@ export type MessageVerbs = {
   /** "Move to…" another conversation (CV-16; absent: no item). */
   onMoveTo?: () => void;
   onTask: () => void;
+  /** "Make a note" (CF-11, call 22): a note in your Notes Inbox (absent: no item). */
+  onNote?: () => void;
   /** "Remind me…" (CV-11): the message comes back in Catch up at a time you pick (absent: no item). */
   onRemind?: () => void;
   onEdit?: () => void;
@@ -165,7 +168,7 @@ function OptionalItem({
   label,
 }: {
   run: (() => void) | undefined;
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
   label: string;
 }) {
   if (!run) return null;
@@ -264,29 +267,28 @@ function ActionsMenu({
           Reply
           <DropdownMenuShortcut>R</DropdownMenuShortcut>
         </DropdownMenuItem>
-        {verbs.onReplyPrivately ? (
-          <DropdownMenuItem onSelect={away(verbs.onReplyPrivately)}>
-            <MessageSquareLock aria-hidden />
-            Reply privately
-          </DropdownMenuItem>
-        ) : null}
-        {verbs.onReplyTo ? (
-          <DropdownMenuItem onSelect={away(verbs.onReplyTo)}>
-            <CornerUpLeft aria-hidden />
-            Reply to…
-          </DropdownMenuItem>
-        ) : null}
-        {verbs.onWrapUp ? (
-          <DropdownMenuItem onSelect={away(verbs.onWrapUp)}>
-            <Check aria-hidden />
-            Wrap up
-          </DropdownMenuItem>
-        ) : null}
+        <OptionalItem
+          run={away(verbs.onReplyPrivately)}
+          icon={<MessageSquareLock aria-hidden />}
+          label="Reply privately"
+        />
+        <OptionalItem
+          run={away(verbs.onReplyTo)}
+          icon={<CornerUpLeft aria-hidden />}
+          label="Reply to…"
+        />
+        <OptionalItem run={away(verbs.onWrapUp)} icon={<Check aria-hidden />} label="Wrap up" />
         <DropdownMenuItem onSelect={away(verbs.onTask)}>
           <CheckSquare aria-hidden />
           Make a task
           <DropdownMenuShortcut>T</DropdownMenuShortcut>
         </DropdownMenuItem>
+        {verbs.onNote ? (
+          <DropdownMenuItem onSelect={verbs.onNote}>
+            <FileText aria-hidden />
+            Make a note
+          </DropdownMenuItem>
+        ) : null}
         {verbs.onDecision ? (
           <DropdownMenuItem onSelect={verbs.onDecision}>
             <Flag aria-hidden />
@@ -328,9 +330,7 @@ function ActionsMenu({
           label="Forward to…"
         />
         {verbs.onEdit || verbs.onDelete || verbs.onRemovePreview ? <DropdownMenuSeparator /> : null}
-        {verbs.onRemovePreview ? (
-          <DropdownMenuItem onSelect={verbs.onRemovePreview}>Remove preview</DropdownMenuItem>
-        ) : null}
+        <OptionalItem run={verbs.onRemovePreview} label="Remove preview" />
         {verbs.onEdit ? (
           <DropdownMenuItem onSelect={away(verbs.onEdit)}>
             <Pencil aria-hidden />

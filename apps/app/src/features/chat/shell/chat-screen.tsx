@@ -120,6 +120,7 @@ import {
 } from "./use-chat-rights";
 import { useForward } from "./use-forward";
 import { useMessageLanding } from "./use-landing";
+import { useMakeNote } from "./use-make-note";
 
 /** "Deleted · Undo" stays this long; then the server deletes (§6 #10). */
 const DELETE_UNDO_MS = 8000;
@@ -740,7 +741,7 @@ export function ChatScreen({
     [snap.channels, snap.mine, people, selfId, conversationId],
   );
   // Forward to… (call 10): the same picker; the audience warning first.
-  const forward = useForward({ store, conversationId, personOf });
+  const forward = useForward({ store, conversationId, personOf, paused: snap.paused });
   const askMove = useCallback((ms: ChatMessage[]) => {
     if (ms.length === 0) return;
     setMoveStep({ step: "pick" });
@@ -911,6 +912,8 @@ export function ChatScreen({
     },
     [makeTaskWith],
   );
+  // "Make a note" (CF-11, call 22): ⋯ and the mode row's Note (./use-make-note.ts).
+  const noteMany = useMakeNote(runtime?.chat ?? null, snap.channels, selfId, personOf, addMadeFrom);
 
   // ── Remind me (CV-11): a message's ⋯ / H, and `/remind` for the conversation ──
   const [remindFor, setRemindFor] = useState<{ messageId: string } | { channelId: string } | null>(
@@ -1417,9 +1420,10 @@ export function ChatScreen({
             onRetry={retrySend}
             onDiscard={discardSend}
             onMoveMany={channel.archivedAt ? undefined : askMove}
-            onForward={snap.paused ? undefined : forward.ask}
+            onForward={forward.ask}
             canMoveOthers={canManage}
             onTaskMany={makeTaskFromMany}
+            onNoteMany={noteMany}
             onDeleteMany={deleteManyWithUndo}
             onPersonClick={openPerson}
             personPreview={(id) => (
@@ -1623,7 +1627,7 @@ export function ChatScreen({
                           onDecision: toggleDecision,
                           onRemind: (x) => setRemindFor({ messageId: x.id }),
                           onMoveMany: askMove,
-                          onForward: snap.paused ? undefined : forward.ask,
+                          onForward: forward.ask,
                           canMoveOthers: canManage,
                         },
                         { selfId, canWrite: canWriteHere },

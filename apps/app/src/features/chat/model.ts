@@ -615,6 +615,25 @@ export type ChatRuntime = {
   ): Promise<{ previews: Record<string, unknown>; limited: boolean; base: string }>;
   /** Removes your own message's preview, for everyone. */
   removeLinkPreview(messageId: string): Promise<void>;
+  /**
+   * "Make a note" (CF-11, call 22): a note in your Notes Inbox from messages of
+   * one conversation you read, with the content built here, linked
+   * `spawned-from` the first of them. Private to you when the conversation is
+   * private. A retry with the same `noteId` returns that note (`created` false).
+   */
+  makeNote(
+    input: ChatMakeNoteInput,
+  ): Promise<{ id: string; workspaceId: string; created: boolean }>;
+};
+
+/** What {@link ChatRuntime.makeNote} stores: the note's id, title and built doc. */
+export type ChatMakeNoteInput = {
+  noteId: string;
+  messageIds: readonly string[];
+  title: string;
+  docStateB64: string;
+  bodyText: string;
+  bodyMd: string;
 };
 
 /** A message as a reference (chat_message_refs): no words when it's deleted. */

@@ -163,6 +163,8 @@ export type MessageStreamProps = VerbHandlers & {
   /** Managers and admins may move other people's messages too (else your own only). */
   canMoveOthers?: boolean;
   onTaskMany?: (ms: ChatMessage[]) => void;
+  /** "Make a note" (CF-11): ⋯ on one message, Note on the mode row. Absent: no item. */
+  onNoteMany?: (ms: ChatMessage[]) => void;
   /** Your own picked messages only (absent: Delete isn't offered). */
   onDeleteMany?: (ms: ChatMessage[]) => void;
 };
@@ -653,6 +655,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
             ? () => p.onMoveMany?.(ms)
             : undefined,
         task: p.onTaskMany && canUseTools ? () => p.onTaskMany?.(ms) : undefined,
+        note: p.onNoteMany && canUseTools ? () => p.onNoteMany?.(ms) : undefined,
         remove: p.onDeleteMany && canWrite && allOwn ? () => p.onDeleteMany?.(ms) : undefined,
       };
     };
@@ -677,6 +680,15 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
           keyHint: "T",
           run: () => {
             manyVerbs().task?.();
+            after();
+          },
+        });
+      if (v.note)
+        actions.push({
+          id: "note",
+          label: "Note",
+          run: () => {
+            manyVerbs().note?.();
             after();
           },
         });
@@ -706,15 +718,23 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       !!props.onMoveMany,
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection (by its ids) and the rights are the triggers
       !!props.canMoveOthers,
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection (by its ids) and the rights are the triggers
+      !!props.onNoteMany,
     ]);
     useBottomBarModeOwner(mode);
 
+    // ⋯ → Make a note (CF-11): one message, as the mode row's Note does a pick.
+    const noteFor = (m: ChatMessage) => {
+      const p = live.current;
+      return p.onNoteMany && canUseTools && pickable(m) ? () => p.onNoteMany?.([m]) : undefined;
+    };
     const verbsFor = (m: ChatMessage): MessageVerbs =>
       messageVerbs(m, live.current, {
         selfId,
         canWrite,
         // Link previews: the sender can remove the preview (call 13).
         onRemovePreview: removePreviewVerb(m.id, canWrite, own(m)),
+        onNote: noteFor(m),
         onAnyEmoji: () => {
           setMenu(null);
           setPicker(m.id);
