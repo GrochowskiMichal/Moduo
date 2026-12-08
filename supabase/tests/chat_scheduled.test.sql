@@ -512,3 +512,17 @@ BEGIN
     'and leaves no scheduled rows');
 END;
 $$;
+
+-- The author's member row is taken FOR UPDATE before the send (review fix):
+-- a read mark they move meanwhile waits and lands after the restore, so the
+-- mark never goes backwards. Two sessions can't race in one test file, so
+-- this pins the lock in the deployed body.
+DO $$
+BEGIN
+  PERFORM test.ok(
+    (SELECT prosrc FROM pg_proc
+      WHERE oid = 'public.chat__send_scheduled_one(public.chat_scheduled_messages)'::regprocedure)
+      ~ 'FROM public\.chat_members m\s+WHERE m\.channel_id = p_row\.channel_id AND m\.user_id = p_row\.author_id\s+FOR UPDATE',
+    'the author''s member row is locked before the send, so their read mark never moves back', '');
+END;
+$$;

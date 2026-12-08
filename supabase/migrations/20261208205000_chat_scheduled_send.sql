@@ -335,11 +335,6 @@ DECLARE
   v_items uuid[];
   v_twins uuid[];
 BEGIN
-  -- What the author had read here: a send reads the conversation up to it
-  -- for its sender, but a message that goes on its own at 9:00 Monday
-  -- mustn't read the weekend for them. Put back after the send.
-  SELECT m.* INTO v_mark FROM public.chat_members m
-   WHERE m.channel_id = p_row.channel_id AND m.user_id = p_row.author_id;
   SELECT coalesce(array_agg(k.id), '{}'), coalesce(array_agg(k.activity_id) FILTER (
            WHERE k.activity_id IS NOT NULL AND NOT EXISTS (
              SELECT 1 FROM public.notification_state ns
@@ -348,6 +343,15 @@ BEGIN
     FROM public.chat_catchup k
    WHERE k.user_id = p_row.author_id AND k.channel_id = p_row.channel_id AND k.done_at IS NULL;
   BEGIN
+    -- What the author had read here: a send reads the conversation up to it
+    -- for its sender, but a message that goes on its own at 9:00 Monday
+    -- mustn't read the weekend for them. Put back after the send. The row is
+    -- locked until the job's transaction ends, so a read mark the author
+    -- moves meanwhile waits and lands after: the mark never goes backwards.
+    -- A lock that can't be had is "held" (the next minute tries again).
+    SELECT m.* INTO v_mark FROM public.chat_members m
+     WHERE m.channel_id = p_row.channel_id AND m.user_id = p_row.author_id
+     FOR UPDATE;
     -- The app's own op, as the author (the cron has no caller of its own).
     PERFORM set_config('request.jwt.claims',
       json_build_object('sub', p_row.author_id, 'role', 'authenticated')::text, true);
