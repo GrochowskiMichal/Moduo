@@ -1,23 +1,16 @@
 /**
- * EmbedNode: a block embed (today only mindmaps; legacy "task" embeds import
- * and render nothing). Schema only (NR-3): the view lives in
- * `../views/index.tsx`, installed through the node-view registry.
+ * EmbedNode: a legacy block embed from before NR-4 (the old tasks model's task
+ * embeds). Kept registered only so notes that still hold one load: Lexical
+ * throws on a node type it doesn't know. It draws nothing, takes no input from
+ * markdown and exports nothing to it. Never create one.
  */
 
 import { DecoratorNode, type NodeKey, type SerializedLexicalNode, type Spread } from "lexical";
 
-import { renderNodeView } from "../../../spine/editor/node-views";
+export type SerializedEmbedNode = Spread<{ kind: string; itemId: string }, SerializedLexicalNode>;
 
-export type SerializedEmbedNode = Spread<
-  {
-    kind: "mindmap" | "task";
-    itemId: string;
-  },
-  SerializedLexicalNode
->;
-
-export class EmbedNode extends DecoratorNode<unknown> {
-  __kind: "mindmap" | "task";
+export class EmbedNode extends DecoratorNode<null> {
+  __kind: string;
   __itemId: string;
 
   static getType(): string {
@@ -28,7 +21,7 @@ export class EmbedNode extends DecoratorNode<unknown> {
     return new EmbedNode(node.__kind, node.__itemId, node.__key);
   }
 
-  constructor(kind: "mindmap" | "task", itemId: string, key?: NodeKey) {
+  constructor(kind: string, itemId: string, key?: NodeKey) {
     super(key);
     this.__kind = kind;
     this.__itemId = itemId;
@@ -36,9 +29,7 @@ export class EmbedNode extends DecoratorNode<unknown> {
 
   createDOM(): HTMLElement {
     const div = document.createElement("div");
-    div.className = "lexical-embed-node my-4 pointer-events-auto rounded-lg overflow-hidden";
-    // contentEditable=false so the caret skips over the embed instead of
-    // landing inside the rendered view.
+    // contentEditable=false so the caret skips over it.
     div.contentEditable = "false";
     return div;
   }
@@ -52,27 +43,14 @@ export class EmbedNode extends DecoratorNode<unknown> {
   }
 
   static importJSON(serializedNode: SerializedEmbedNode): EmbedNode {
-    return $createEmbedNode(serializedNode.kind, serializedNode.itemId);
+    return new EmbedNode(serializedNode.kind, serializedNode.itemId);
   }
 
   exportJSON(): SerializedEmbedNode {
-    return {
-      type: "embed",
-      version: 1,
-      kind: this.__kind,
-      itemId: this.__itemId,
-    };
+    return { type: "embed", version: 1, kind: this.__kind, itemId: this.__itemId };
   }
 
-  decorate(): unknown {
-    return renderNodeView(this);
+  decorate(): null {
+    return null;
   }
-}
-
-export function $createEmbedNode(kind: "mindmap" | "task", itemId: string): EmbedNode {
-  return new EmbedNode(kind, itemId);
-}
-
-export function $isEmbedNode(node: unknown): node is EmbedNode {
-  return node instanceof EmbedNode;
 }

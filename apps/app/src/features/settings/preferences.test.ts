@@ -141,7 +141,7 @@ describe("sanitizePreferences", () => {
 
   it("rejects out-of-set enum values and wrong types", () => {
     const out = sanitizePreferences({
-      landingView: "mindmap", // not a landable option
+      landingView: "settings", // not a landable option
       reopenLastWorkspace: "yes", // not a boolean
       soundEnabled: 1, // not a boolean
       motion: "spinny", // not a motion pref
@@ -564,7 +564,7 @@ describe("writeLastRoute / readLastRoute", () => {
 
   it("reads null when nothing valid is stored", () => {
     expect(readLastRoute()).toBeNull();
-    localStorage.setItem("moduo.lastRoute", "/mindmap"); // not in the landable set
+    localStorage.setItem("moduo.lastRoute", "/settings"); // not in the landable set
     expect(readLastRoute()).toBeNull();
   });
 });

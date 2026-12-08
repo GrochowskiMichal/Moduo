@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 export type FeatureLayoutKey =
-  "grid" | "notes" | "tasks" | "mindmap" | "email" | "calendar" | "contacts" | "chat" | "settings";
+  "grid" | "notes" | "tasks" | "email" | "calendar" | "contacts" | "chat" | "settings";
 
 export type FeaturePanelState = {
   left: boolean;
@@ -23,7 +23,6 @@ function cloneDefaultMap(): FeaturePanelsMap {
     // Notes writes in one reading column; its panel opens on demand (NR-2).
     notes: { left: true, right: false },
     tasks: { ...defaultState },
-    mindmap: { ...defaultState },
     email: { ...defaultState },
     calendar: { ...defaultState },
     contacts: { ...defaultState },
@@ -36,7 +35,6 @@ export function routeToFeatureLayout(pathname: string): FeatureLayoutKey {
   if (pathname === "/") return "grid";
   if (pathname === "/tasks") return "tasks";
   if (pathname === "/calendar") return "calendar";
-  if (pathname === "/mindmap") return "mindmap";
   if (pathname === "/email") return "email";
   if (pathname === "/contacts") return "contacts";
   if (pathname === "/chat") return "chat";
