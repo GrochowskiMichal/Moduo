@@ -25,8 +25,6 @@ type PresetMap = Partial<Record<HotkeyId, readonly HotkeyKey[]>>;
 
 // Superhuman and Gmail: E Done, J/K, R A F, C, X, Z, # and / are already Moduo's keys.
 const SUPERHUMAN: PresetMap = {
-  // Superhuman's H, "Remind me" (Gmail's b would meet Block in New senders).
-  "email.snooze": ["H"],
   // Gmail's s stars a conversation: Pin is Moduo's star.
   "email.pin": ["S"],
   // Gmail's v, "Move to".

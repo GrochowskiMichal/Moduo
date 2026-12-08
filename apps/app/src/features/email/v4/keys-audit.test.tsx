@@ -167,7 +167,7 @@ const CASES: KeyCase[] = [
   { key: "↵", presses: [["Enter"]], where: T1 },
   { key: "e", presses: [["e"]], where: T1 },
   { key: "⇧E", presses: [["E", { shiftKey: true }]], where: T1 },
-  { key: "s", presses: [["s"]], where: T1 },
+  { key: "h", presses: [["h"]], where: T1 },
   { key: "⇧S", presses: [["S", { shiftKey: true }]], where: T1 },
   { key: "p", presses: [["p"]], where: T1 },
   { key: "w", presses: [["w"]], where: T1 },
@@ -352,6 +352,6 @@ describe("Mail's hints under a preset", () => {
     await settle();
     fireEvent.click(document.querySelector("[data-aside-card]")!);
     await settle();
-    expect(capsOf("mail:set-aside")).toMatchObject({ Skip: "→", Done: "e", Snooze: "s" });
+    expect(capsOf("mail:set-aside")).toMatchObject({ Skip: "→", Done: "e", Snooze: "h" });
   });
 });

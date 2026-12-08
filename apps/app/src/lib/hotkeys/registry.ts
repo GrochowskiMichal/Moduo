@@ -245,7 +245,7 @@ export const HOTKEYS = {
   "email.pin": { scope: "email", label: "Pin", keys: ["P"] },
   "email.delete": { scope: "email", label: "Delete", keys: ["Shift+3", "Backspace"] },
   "email.move": { scope: "email", label: "Move", keys: ["M"] },
-  "email.snooze": { scope: "email", label: "Snooze", keys: ["S"] },
+  "email.snooze": { scope: "email", label: "Snooze", keys: ["H"] },
   // Mail v4 (specs/mail-v4.md §16, MV4-6): Set aside, or back to the Inbox on its page.
   "email.set-aside": { scope: "email", label: "Set aside", keys: ["Shift+S"] },
   "email.convert": { scope: "email", label: "Make a task", keys: ["T"] },

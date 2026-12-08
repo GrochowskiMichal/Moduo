@@ -330,8 +330,8 @@ describe("P15: Discuss's Retry after switching the place", () => {
     render(
       <V4DiscussSheet
         places={[
-          { id: "c1", name: "#kestrel", kind: "channel" },
-          { id: "c2", name: "#design", kind: "channel" },
+          { id: "c1", name: "kestrel", kind: "channel" },
+          { id: "c2", name: "design", kind: "channel" },
         ]}
         place="c1"
         card={{ sender: "Dana", when: "9:12", title: "Proposal" }}
@@ -350,9 +350,9 @@ describe("P15: Discuss's Retry after switching the place", () => {
     await settle();
     const [a, b] = ids;
     expect(a).toBe(b);
-    // Switch to #design.
+    // Switch to design.
     fireEvent.click(screen.getByRole("combobox", { name: "Channel or person" }));
-    fireEvent.click(await screen.findByRole("option", { name: "#design" }));
+    fireEvent.click(await screen.findByRole("option", { name: "design" }));
     post();
     await settle();
     const c = ids[2] ?? "";

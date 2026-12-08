@@ -251,7 +251,7 @@ describe("the sheets' words", () => {
     expect(targets.map((t) => `${t.kind}:${t.label}`)).toEqual([
       "task:Hero photos",
       "project:Spring",
-      "chat:#fjordline",
+      "chat:fjordline",
       "contact:Ana Ruiz",
     ]);
   });
@@ -352,7 +352,7 @@ describe("Discuss in chat (⇧D, AC50)", () => {
     await settle();
     const s = sheet("chat") as HTMLElement;
     expect(s.textContent).toContain("Discuss in chat");
-    expect(s.textContent).toContain("#fjordline");
+    expect(s.textContent).toContain("fjordline");
     expect(s.querySelector("[data-chat-card]")?.textContent).toContain("Ana Ruiz");
     expect(s.textContent).toContain("No excerpt yet. Select text in the email to add one.");
     expect(s.textContent).toContain(
@@ -370,7 +370,7 @@ describe("Discuss in chat (⇧D, AC50)", () => {
     fireEvent.click(within(sheet("chat") as HTMLElement).getByRole("button", { name: /Post/ }));
     await settle();
     const post = v4WorkLog().posts[0];
-    expect(post?.to).toBe("#fjordline");
+    expect(post?.to).toBe("fjordline");
     // No excerpt: subject and sender only, nothing quoted, never the email's text.
     expect(post?.body).toBe(
       "Email from Ana Ruiz: Spring campaign: hero photos and the launch date\nmoduo://email_thread/fixture-ref-v4:t1",
@@ -391,7 +391,7 @@ describe("Discuss in chat (⇧D, AC50)", () => {
     });
     fireEvent.click(within(s).getByRole("button", { name: /Post/ }));
     await settle();
-    expect(s.textContent).toContain("Couldn't post to #fjordline. Your message is kept.");
+    expect(s.textContent).toContain("Couldn't post to fjordline. Your message is kept.");
     expect((within(s).getByLabelText("Your message") as HTMLInputElement).value).toBe(
       "Which crop?",
     );
@@ -466,7 +466,7 @@ describe("drag (AC51)", () => {
     await settle();
     const s = sheet("chat") as HTMLElement;
     expect(s).toBeTruthy();
-    expect(s.textContent).toContain("#fjordline");
+    expect(s.textContent).toContain("fjordline");
     expect(v4WorkLog().posts).toHaveLength(0);
     expect(v4WorkLog().links).toHaveLength(0);
   });

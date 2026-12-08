@@ -484,7 +484,7 @@ export function v4Extras(nowMs: number): Record<string, V4Extras> {
         people: ["ana", "tom"],
         event: { title: "Fjordline weekly", startMs: at([2, "10:00"]) },
         note: { title: "Spring campaign brief" },
-        chat: { channel: "#fjordline", excerpt: "warmer crop for print?", atMs: at([-1, "12:10"]) },
+        chat: { channel: "fjordline", excerpt: "warmer crop for print?", atMs: at([-1, "12:10"]) },
       },
       privateNote: "Ana prefers a call before 11:00.",
     },
