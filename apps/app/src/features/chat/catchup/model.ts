@@ -12,7 +12,13 @@ export type CatchupOrder = "grouped" | "newest";
 export const CATCHUP_ORDERS: readonly CatchupOrder[] = ["grouped", "newest"];
 
 /** Quiet lines: listed, never counted, never a ping. */
-export const QUIET_REASONS = new Set(["added", "removed", "level_reset"]);
+export const QUIET_REASONS = new Set(["added", "removed", "level_reset", "send_failed"]);
+
+/**
+ * Lines about a conversation you may no longer read: "X removed you from Q",
+ * and "Couldn't send your scheduled message to Q" (CF-8; removed or not).
+ */
+export const MAYBE_UNREADABLE_REASONS = new Set(["removed", "send_failed"]);
 
 export type CatchupRow = {
   item: ChatCatchupItem;
@@ -54,6 +60,8 @@ export function catchupWhy(item: ChatCatchupItem, conversation: string, newCount
       return `added you to ${conversation}`;
     case "removed":
       return `removed you from ${conversation}`;
+    case "send_failed":
+      return `Couldn't send your scheduled message to ${conversation}`;
     case "level_reset":
       return `Chat's defaults changed: ${conversation} now notifies you for mentions and replies.`;
   }

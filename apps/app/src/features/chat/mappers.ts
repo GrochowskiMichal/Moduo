@@ -28,6 +28,7 @@ import type {
   ChatMoveAnswer,
   ChatPerson,
   ChatReactions,
+  ChatScheduledMessage,
   ChatSearchHit,
   ChatSyncRow,
   ChatUnread,
@@ -185,6 +186,31 @@ export function mapMessage(raw: unknown): ChatMessage | null {
     clientId: str(r.client_id),
     createdAt,
     // A row read before CV-1's stamp (none on the server now) falls back to its time.
+    updatedAt: str(r.updated_at) ?? createdAt,
+  };
+}
+
+/** One of your scheduled messages (CF-8). */
+export function mapScheduled(raw: unknown): ChatScheduledMessage | null {
+  const r = asRow(raw);
+  const id = str(r?.id);
+  const workspaceId = str(r?.workspace_id);
+  const channelId = str(r?.channel_id);
+  const authorId = str(r?.author_id);
+  const sendAt = str(r?.send_at);
+  if (!r || !id || !workspaceId || !channelId || !authorId || !sendAt) return null;
+  const createdAt = str(r.created_at) ?? EPOCH;
+  return {
+    id,
+    workspaceId,
+    channelId,
+    authorId,
+    replyToId: str(r.reply_to_id),
+    body: typeof r.body === "string" ? r.body : "",
+    sendAt,
+    failedAt: str(r.failed_at),
+    failedReason: str(r.failed_reason),
+    createdAt,
     updatedAt: str(r.updated_at) ?? createdAt,
   };
 }

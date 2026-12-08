@@ -58,6 +58,7 @@ import {
   type CatchupOrder,
   type CatchupRow,
   flatRows,
+  MAYBE_UNREADABLE_REASONS,
   nextSelection,
   pingCount,
   quietChannelsLine,
@@ -470,7 +471,8 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
             <DropdownMenuItem onSelect={() => doneAll(g.channelId)}>
               Done all in this conversation
             </DropdownMenuItem>
-            {channels[g.channelId] || g.rows.some((r) => r.item.reason !== "removed") ? (
+            {channels[g.channelId] ||
+            g.rows.some((r) => !MAYBE_UNREADABLE_REASONS.has(r.item.reason)) ? (
               <DropdownMenuItem onSelect={() => onOpenConversation(g.channelId, null)}>
                 Go to conversation
               </DropdownMenuItem>
@@ -611,7 +613,7 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
  * you may no longer read (a private one isn't among your conversations).
  */
 function canOpen(channels: Readonly<Record<string, ChatChannel>>, item: ChatCatchupItem): boolean {
-  return item.reason !== "removed" || !!channels[item.channelId];
+  return !MAYBE_UNREADABLE_REASONS.has(item.reason) || !!channels[item.channelId];
 }
 
 function channelTitleFor(

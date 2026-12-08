@@ -309,6 +309,27 @@ export type ChatError = { code: string | null; message: string };
 /** A store read or write: its data, or the error (supabase-js reports on `error`). */
 export type ChatResult<T> = { data: T; error: null } | { data: null; error: ChatError };
 
+/**
+ * A message of yours waiting to be sent (CF-8, `chat_scheduled_messages`):
+ * only you read it. Sent ones leave the table (the message has the same id);
+ * one the server couldn't send stays with `failedAt` and the reason, its text
+ * kept.
+ */
+export type ChatScheduledMessage = {
+  id: string;
+  workspaceId: string;
+  channelId: string;
+  authorId: string;
+  replyToId: string | null;
+  /** The stored form, as a message's. */
+  body: string;
+  sendAt: string;
+  failedAt: string | null;
+  failedReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 /** What `chat_op_move_messages` answers (CV-16). */
 export type ChatMoveAnswer =
   | { status: "confirm"; newly: number }
@@ -474,6 +495,23 @@ export type ChatRuntime = {
   }): Promise<ChatResult<number>>;
   /** You read the chain on the right: its Catch up items close. */
   chainRead(rootId: string): Promise<ChatResult<null>>;
+  // ── Scheduled send (CF-8): your own messages waiting to go ──
+  /** Your scheduled (and failed) messages in a conversation, soonest first. */
+  scheduled(channelId: string): Promise<ChatResult<ChatScheduledMessage[]>>;
+  /** Schedule a message under an id you mint (the id it is sent under). */
+  schedule(args: {
+    id: string;
+    channelId: string;
+    body: string;
+    sendAt: string;
+    replyToId?: string | null;
+  }): Promise<ChatResult<ChatScheduledMessage>>;
+  /** A waiting message's new text (its time stays). */
+  scheduleEdit(id: string, body: string): Promise<ChatResult<ChatScheduledMessage>>;
+  /** False: nothing of yours by that id (already sent). */
+  scheduleCancel(id: string): Promise<ChatResult<boolean>>;
+  /** Send it now, as a send: the server's refusal comes back. */
+  scheduleSendNow(id: string): Promise<ChatResult<ChatMessage>>;
   /** A conversation's reply chains (roots with replies), newest activity first. */
   chains(channelId: string): Promise<ChatResult<ChatMessage[]>>;
   /** CV-9: a conversation's files, newest message first; `before` = the last file of the previous page. */

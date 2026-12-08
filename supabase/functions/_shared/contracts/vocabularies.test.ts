@@ -463,6 +463,8 @@ describe("chat v2 vocabularies (CV-1)", () => {
       "added",
       "removed",
       "level_reset",
+      // CF-8: a scheduled message that couldn't go (20261208205000).
+      "send_failed",
     ]);
     expect([...v.CHAT_CATCHUP_DONE_HOW]).toEqual(["done", "read", "bell", "closed"]);
   });

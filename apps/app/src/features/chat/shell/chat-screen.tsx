@@ -85,6 +85,7 @@ import { PersonCard } from "../panel/person-card";
 import { ReplyChainsView } from "../panel/reply-chains-view";
 import { useConversationDetails } from "../panel/use-conversation-details";
 import { useReplyChains } from "../panel/use-reply-chains";
+import { useScheduledTail } from "../schedule/scheduled-here";
 import {
   chatTypingStore,
   useChatPresence,
@@ -797,6 +798,23 @@ export function ChatScreen({
   // A switch of conversation is the trigger.
   useEffect(() => setReplyingTo(null), [conversationId]);
 
+  // CF-8: Send later and your scheduled messages (grey, the stream's tail).
+  const later = useScheduledTail({
+    store,
+    conversationId: conversationId ?? null,
+    streamRows: streamWin?.rows,
+    replyingTo,
+    setReplyingTo,
+    composerRef,
+    streamRef,
+    runtime,
+    workspaceId,
+    selfId,
+    people,
+    ctx: { selfId, personOf, onPersonClick: openPerson },
+    onDone: returnToComposer,
+  });
+
   // Wrap up ("Which reply settled it?") and Reply to… (CV-12).
   const [wrapFor, setWrapFor] = useState<string | null>(null);
   const [attachFor, setAttachFor] = useState<ChatMessage | null>(null);
@@ -1342,6 +1360,7 @@ export function ChatScreen({
                 workspaceName={workspaceName}
               />
             }
+            tail={later.tail}
             onLoadOlder={() => void store?.loadOlder(channel.id)}
             onLoadNewer={() => void store?.loadNewer(channel.id)}
             onJumpToLatest={() => void store?.jumpToLatest(channel.id)}
@@ -1539,6 +1558,7 @@ export function ChatScreen({
                   streamRef.current?.showLatest();
                   return true;
                 }}
+                onSendLater={later.sendLater}
                 onDraftChange={(stored) => store?.setDraft(channel.id, null, stored)}
                 onTyping={(active) =>
                   typingStore?.send(

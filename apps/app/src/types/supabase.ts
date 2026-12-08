@@ -1592,6 +1592,90 @@ export type Database = {
           },
         ]
       }
+      chat_scheduled_messages: {
+        Row: {
+          attempts: number
+          author_id: string
+          body: string
+          channel_id: string
+          channel_name: string | null
+          created_at: string
+          failed_at: string | null
+          failed_reason: string | null
+          id: string
+          reply_to_id: string | null
+          send_at: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          attempts?: number
+          author_id: string
+          body: string
+          channel_id: string
+          channel_name: string | null
+          created_at?: string
+          failed_at?: string | null
+          failed_reason?: string | null
+          id: string
+          reply_to_id?: string | null
+          send_at: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          attempts?: number
+          author_id?: string
+          body?: string
+          channel_id?: string
+          channel_name?: string | null
+          created_at?: string
+          failed_at?: string | null
+          failed_reason?: string | null
+          id?: string
+          reply_to_id?: string | null
+          send_at?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_scheduled_messages_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_scheduled_messages_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "user_entitlements"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "chat_scheduled_messages_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "chat_channels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_scheduled_messages_reply_to_id_fkey"
+            columns: ["reply_to_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_scheduled_messages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       chat_typing_marks: {
         Row: {
           channel_id: string
@@ -7497,6 +7581,10 @@ export type Database = {
         Returns: boolean
       }
       chat__excerpt: { Args: { p_body: string | null }; Returns: string }
+      chat__fail_scheduled_unreadable: {
+        Args: { p_channel_id: string | null; p_reason: string | null; p_user: string | null }
+        Returns: number
+      }
       chat__fan_out: {
         Args: {
           p_actor: string | null
@@ -7769,6 +7857,7 @@ export type Database = {
         }
       }
       chat__purge_deleted: { Args: { p_limit?: number | null }; Returns: number }
+      chat__purge_scheduled: { Args: { p_limit?: number | null }; Returns: number }
       chat__queue_waiting_emails: { Args: { p_now?: string | null }; Returns: number }
       chat__quiet_line: {
         Args: {
@@ -7963,6 +8052,18 @@ export type Database = {
         }[]
       }
       chat__search_query: { Args: { p_query: string | null }; Returns: unknown }
+      chat__scheduled_reply: {
+        Args: { p_row: Database["public"]["Tables"]["chat_scheduled_messages"]["Row"] | null }
+        Returns: string
+      }
+      chat__send_scheduled: {
+        Args: { p_limit?: number | null; p_now?: string | null }
+        Returns: number
+      }
+      chat__send_scheduled_one: {
+        Args: { p_row: Database["public"]["Tables"]["chat_scheduled_messages"]["Row"] | null }
+        Returns: string
+      }
       chat__sender_label: {
         Args: {
           p_actor: string | null
@@ -9444,6 +9545,117 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "chat_channels"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      chat_op_schedule: {
+        Args: {
+          p_body: string | null
+          p_channel_id: string | null
+          p_id: string | null
+          p_reply_to_id?: string | null
+          p_send_at: string | null
+        }
+        Returns: {
+          attempts: number
+          author_id: string
+          body: string
+          channel_id: string
+          channel_name: string | null
+          created_at: string
+          failed_at: string | null
+          failed_reason: string | null
+          id: string
+          reply_to_id: string | null
+          send_at: string
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "chat_scheduled_messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      chat_op_schedule_cancel: {
+        Args: { p_id: string | null }
+        Returns: boolean
+      }
+      chat_op_schedule_edit: {
+        Args: { p_body: string | null; p_id: string | null }
+        Returns: {
+          attempts: number
+          author_id: string
+          body: string
+          channel_id: string
+          channel_name: string | null
+          created_at: string
+          failed_at: string | null
+          failed_reason: string | null
+          id: string
+          reply_to_id: string | null
+          send_at: string
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "chat_scheduled_messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      chat_op_schedule_send_now: {
+        Args: { p_id: string | null }
+        Returns: {
+          api_key_id: string | null
+          author_id: string | null
+          author_kind: string
+          author_label: string | null
+          body: string
+          body_text: string
+          channel_id: string
+          client_id: string | null
+          created_at: string
+          decision_at: string | null
+          decision_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          edited_at: string | null
+          event: Json | null
+          file_count: number
+          format_version: number
+          id: string
+          kind: string
+          last_reply_at: string | null
+          mentioned_team_ids: string[]
+          mentioned_user_ids: string[]
+          mentions_everyone: boolean
+          moved_at: string | null
+          moved_by: string | null
+          moved_from_channel_id: string | null
+          parent_id: string | null
+          pinned_at: string | null
+          pinned_by: string | null
+          reactions: Json
+          reopened_at: string | null
+          reopened_by: string | null
+          reply_count: number
+          reply_to_id: string | null
+          reply_user_ids: string[]
+          search_tsv: unknown
+          settled_id: string | null
+          updated_at: string
+          v1_thread_reply: boolean
+          workspace_id: string
+          wrapped_at: string | null
+          wrapped_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "chat_messages"
           isOneToOne: true
           isSetofReturn: false
         }
