@@ -226,14 +226,14 @@ pub fn row_time(task: &Task) -> Option<String> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DateKind {
     Scheduled,
     Due,
 }
 
 /// The one date a row shows.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct RowDate {
     pub kind: DateKind,
     /// "10:00 AM", "Thu", "Oct 14", "Oct 8 · late".

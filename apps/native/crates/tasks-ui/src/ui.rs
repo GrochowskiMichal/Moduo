@@ -18,6 +18,7 @@ use moduo_tasks_core::display::{tasks_display_base, TaskLayout, TasksDisplay};
 use moduo_tasks_core::plan_state::{PlanInputs, PlanState};
 use moduo_tasks_core::views::{task_view_from_row, view_id_of, view_place, TaskView};
 use moduo_tasks_store::store::Snapshot;
+use moduo_ui::rune::Tracked;
 
 use crate::board::BoardState;
 use crate::capture::CaptureState;
@@ -41,40 +42,66 @@ use crate::words::Clock;
 
 /// The facts every surface reads, worked out once per change (snapshot, place, clock, rights,
 /// cursor). Surfaces never keep their own copy of these.
+///
+/// Each fact is its own `Tracked` cell, so a surface's region rebuilds only for the facts it
+/// read: a cursor move rebuilds the List and the detail pane, never the rail. Read a fact as the
+/// value (`ctx.place.as_str()`, `*ctx.can_edit`); set it with [`put`], which writes (and so
+/// rebuilds its readers) only when the value changes.
 #[derive(Clone)]
 pub struct Ctx {
-    pub snapshot: Arc<Snapshot>,
+    pub snapshot: Tracked<Arc<Snapshot>>,
     /// The derived tables (live tasks, the Inbox, …), memoised on the snapshot.
-    pub data: Arc<TasksData>,
-    pub clock: Clock,
+    pub data: Tracked<Arc<TasksData>>,
+    pub clock: Tracked<Clock>,
     /// Edit rights to Tasks in this workspace: without them no key or menu item writes.
-    pub can_edit: bool,
+    pub can_edit: Tracked<bool>,
     /// The rail's selection: a place, or `view:<id>`.
-    pub selection: String,
+    pub selection: Tracked<String>,
     /// The place the centre shows (a saved view's selection shows the view's place).
-    pub place: String,
+    pub place: Tracked<String>,
     /// The selected task (the cursor's one owner is `TasksUi::plan`; this is its copy for reading).
-    pub cursor: Option<String>,
+    pub cursor: Tracked<Option<String>>,
     /// The workspace's people by user id (names for rows and pickers).
-    pub people: HashMap<String, String>,
+    pub people: Tracked<HashMap<String, String>>,
     /// The place's Display (layout, grouping, order, the Board's and Timeline's choices). The List
     /// owns the choices per place; this is its copy for the other surfaces, set before they sync.
-    pub display: TasksDisplay,
+    pub display: Tracked<TasksDisplay>,
+}
+
+/// Sets a tracked value only when it differs, so the regions that read it rebuild only then
+/// (a `&mut` borrow of a `Tracked` counts as a write whether or not anything changed).
+pub fn put<T: PartialEq>(cell: &mut Tracked<T>, value: T) {
+    if *Tracked::untracked(cell) != value {
+        **cell = value;
+    }
+}
+
+/// Changes a tracked state through `write` only when `differs` (reading it untracked) says the
+/// change is real: a layout report repeating what is recorded writes nothing, so the regions that
+/// read the state don't rebuild for it.
+pub fn write_if<T>(
+    cell: &mut Tracked<T>,
+    differs: impl FnOnce(&T) -> bool,
+    write: impl FnOnce(&mut T),
+) {
+    if differs(Tracked::untracked(cell)) {
+        write(cell);
+    }
 }
 
 impl Ctx {
     fn new(snapshot: Arc<Snapshot>, clock: Clock) -> Self {
         let data = data_of(&TasksSelectors::default(), &snapshot);
         Self {
-            snapshot,
-            data,
-            clock,
-            can_edit: true,
-            selection: "all".into(),
-            place: "all".into(),
-            cursor: None,
-            people: HashMap::new(),
-            display: tasks_display_base(),
+            snapshot: Tracked::new(snapshot),
+            data: Tracked::new(data),
+            clock: Tracked::new(clock),
+            can_edit: Tracked::new(true),
+            selection: Tracked::new("all".into()),
+            place: Tracked::new("all".into()),
+            cursor: Tracked::new(None),
+            people: Tracked::new(HashMap::new()),
+            display: Tracked::new(tasks_display_base()),
         }
     }
 
@@ -180,23 +207,25 @@ pub fn has_backstop(place: &str) -> bool {
 pub struct TasksUi {
     pub ctx: Ctx,
     /// The place and the cursor's one owner (NT-14, NT-15).
-    pub plan: PlanState,
-    pub inputs: PlanInputs,
-    pub list: ListState,
-    pub board: BoardState,
-    pub timeline: TimelineState,
-    pub detail: DetailState,
-    pub page: PageState,
-    pub project: ProjectPanelState,
-    pub rail: RailState,
-    pub capture: CaptureState,
-    pub focus: FocusState,
-    pub time: TimeState,
-    pub templates: TemplatesState,
-    pub import: ImportState,
-    pub views: ViewsState,
-    pub trash: TrashState,
-    pub dialogs: Dialogs,
+    pub plan: Tracked<PlanState>,
+    pub inputs: Tracked<PlanInputs>,
+    // Every surface's state is a `Tracked` cell: the view reads it through `Deref` (recorded by
+    // the region drawing it, `root::tasks_panes`), a handler writes it through `DerefMut`.
+    pub list: Tracked<ListState>,
+    pub board: Tracked<BoardState>,
+    pub timeline: Tracked<TimelineState>,
+    pub detail: Tracked<DetailState>,
+    pub page: Tracked<PageState>,
+    pub project: Tracked<ProjectPanelState>,
+    pub rail: Tracked<RailState>,
+    pub capture: Tracked<CaptureState>,
+    pub focus: Tracked<FocusState>,
+    pub time: Tracked<TimeState>,
+    pub templates: Tracked<TemplatesState>,
+    pub import: Tracked<ImportState>,
+    pub views: Tracked<ViewsState>,
+    pub trash: Tracked<TrashState>,
+    pub dialogs: Tracked<Dialogs>,
     /// What handlers reported since the last flush.
     pub out: Out,
     /// Intents flushed and waiting for the host (`take_intents`).
@@ -222,23 +251,23 @@ impl TasksUi {
         });
         let mut t = Self {
             ctx: Ctx::new(snapshot, clock),
-            plan: PlanState::open(workspace, link, remembered, false),
-            inputs: PlanInputs::default(),
-            list: ListState::default(),
-            board: BoardState::default(),
-            timeline: TimelineState::default(),
-            detail: DetailState::default(),
-            page: PageState::default(),
-            project: ProjectPanelState::default(),
-            rail: RailState::default(),
-            capture: CaptureState::default(),
-            focus: FocusState::default(),
-            time: TimeState::default(),
-            templates: TemplatesState::default(),
-            import: ImportState::default(),
-            views: ViewsState::default(),
-            trash: TrashState::default(),
-            dialogs: Dialogs::default(),
+            plan: Tracked::new(PlanState::open(workspace, link, remembered, false)),
+            inputs: Tracked::default(),
+            list: Tracked::default(),
+            board: Tracked::default(),
+            timeline: Tracked::default(),
+            detail: Tracked::default(),
+            page: Tracked::default(),
+            project: Tracked::default(),
+            rail: Tracked::default(),
+            capture: Tracked::default(),
+            focus: Tracked::default(),
+            time: Tracked::default(),
+            templates: Tracked::default(),
+            import: Tracked::default(),
+            views: Tracked::default(),
+            trash: Tracked::default(),
+            dialogs: Tracked::default(),
             out: Out::default(),
             outbox: Vec::new(),
             focus_request: None,
@@ -316,35 +345,40 @@ impl TasksUi {
             return;
         }
         let hold = self.inputs.hold_default;
-        self.inputs = inputs_of(&snapshot);
-        self.inputs.hold_default = hold;
-        self.ctx.data = data_of(&TasksSelectors::default(), &snapshot);
-        self.ctx.snapshot = snapshot;
+        let mut inputs = inputs_of(&snapshot);
+        inputs.hold_default = hold;
+        put(&mut self.inputs, inputs);
+        *self.ctx.data = data_of(&TasksSelectors::default(), &snapshot);
+        *self.ctx.snapshot = snapshot;
         self.apply();
     }
 
-    /// A new day or a new clock setting: every date reads again.
-    pub fn set_clock(&mut self, clock: Clock) {
-        if clock != self.ctx.clock {
-            self.ctx.clock = clock;
-            self.sync_all();
+    /// A new day or a new clock setting: every date reads again. Answers whether it changed.
+    pub fn set_clock(&mut self, clock: Clock) -> bool {
+        if *Tracked::untracked(&self.ctx.clock) == clock {
+            return false;
         }
+        *self.ctx.clock = clock;
+        self.sync_all();
+        true
     }
 
     /// Edit rights here (a read-only build or a viewer).
     pub fn set_can_edit(&mut self, can_edit: bool) {
-        if can_edit != self.ctx.can_edit {
-            self.ctx.can_edit = can_edit;
+        if can_edit != *Tracked::untracked(&self.ctx.can_edit) {
+            *self.ctx.can_edit = can_edit;
             self.sync_all();
         }
     }
 
-    /// The workspace's people by user id.
-    pub fn set_people(&mut self, people: HashMap<String, String>) {
-        if people != self.ctx.people {
-            self.ctx.people = people;
-            self.sync_all();
+    /// The workspace's people by user id. Answers whether they changed.
+    pub fn set_people(&mut self, people: HashMap<String, String>) -> bool {
+        if *Tracked::untracked(&self.ctx.people) == people {
+            return false;
         }
+        *self.ctx.people = people;
+        self.sync_all();
+        true
     }
 
     /// An inbound deep link owns the entry place until it settles.
@@ -397,24 +431,28 @@ impl TasksUi {
     }
 
     fn push_cursor(&mut self) {
-        self.ctx.cursor = self.plan.cursor().map(str::to_string);
+        put(&mut self.ctx.cursor, self.plan.cursor().map(str::to_string));
         let ctx = &self.ctx;
+        // Only the surfaces that follow the cursor hear of it (the Timeline, the project panel
+        // and Focus keep `Surface`'s no-op), so the regions of the others don't rebuild.
         self.list.cursor_changed(ctx);
         self.board.cursor_changed(ctx);
-        self.timeline.cursor_changed(ctx);
         self.detail.cursor_changed(ctx);
-        self.page.cursor_changed(ctx);
-        self.project.cursor_changed(ctx);
-        self.focus.cursor_changed(ctx);
+        if self.page.is_open() {
+            self.page.cursor_changed(ctx);
+        }
         // The pane's thread read for its new task.
         self.detail.take_requests(&mut self.out);
     }
 
     fn sync_all(&mut self) {
         self.list.sync(&self.ctx, &mut self.out);
-        self.ctx.display = self.list.display();
+        put(&mut self.ctx.display, self.list.display());
         // The page's Filter as the List left it: the saved views keep it per place.
-        self.views.filters = self.list.filters_json();
+        let filters = self.list.filters_json();
+        if Tracked::untracked(&self.views).filters != filters {
+            self.views.filters = filters;
+        }
         let (ctx, out) = (&self.ctx, &mut self.out);
         self.board.sync(ctx, out);
         self.timeline.sync(ctx, out);
@@ -445,18 +483,19 @@ impl TasksUi {
             self.out.push(TasksIntent::RememberPlace(place));
         }
         let selection = self.plan.place(&self.inputs);
-        self.ctx.place = view_place_of(&selection, &self.ctx.snapshot).unwrap_or(selection.clone());
-        self.ctx.selection = selection;
+        let place = view_place_of(&selection, &self.ctx.snapshot).unwrap_or(selection.clone());
+        put(&mut self.ctx.place, place);
+        put(&mut self.ctx.selection, selection);
         self.sync_all();
         let rows = self.list.order();
-        let key = (self.ctx.place.clone(), self.ctx.snapshot.loaded);
+        let key = ((*self.ctx.place).clone(), self.ctx.snapshot.loaded);
         let fresh = key != self.settled_key;
         if self.ctx.snapshot.loaded {
             // The full page holds its task: no backstop under it (`listInCentre`).
             let backstop = has_backstop(&self.ctx.place) && !self.page.is_open();
             // Focus: opening it shows Now in Details, unless the open task is lined up here
             // (`focus-view.tsx`, "The panel follows Now").
-            let queued: Vec<String> = if self.ctx.place == "today" && fresh {
+            let queued: Vec<String> = if *self.ctx.place == "today" && fresh {
                 self.focus.queue.iter().map(|t| t.id.clone()).collect()
             } else {
                 Vec::new()

@@ -49,7 +49,7 @@ impl ListState {
 
     /// q on a row: in or out of my queue.
     pub fn toggle_queue_key(&mut self, ctx: &Ctx, out: &mut Out) -> bool {
-        match ctx.cursor.clone().filter(|_| ctx.can_edit) {
+        match (*ctx.cursor).clone().filter(|_| *ctx.can_edit) {
             Some(id) => {
                 out.push(TasksIntent::ToggleQueue(id));
                 true
@@ -60,7 +60,7 @@ impl ListState {
 
     /// ⇧F on a row: "Focus on this", it goes on the Now card (`list-keys.ts` focus-on).
     pub fn focus_on_key(&mut self, ctx: &Ctx, out: &mut Out) -> bool {
-        match ctx.cursor.clone().filter(|_| ctx.can_edit) {
+        match (*ctx.cursor).clone().filter(|_| *ctx.can_edit) {
             Some(id) => {
                 out.push(TasksIntent::FocusOn(id));
                 true
@@ -70,10 +70,12 @@ impl ListState {
     }
 
     fn triage_target(&self, ctx: &Ctx) -> Option<String> {
-        if self.place != "inbox" || !ctx.can_edit {
+        if self.place != "inbox" || !*ctx.can_edit {
             return None;
         }
-        ctx.cursor.clone().filter(|id| self.kept.contains_key(id))
+        (*ctx.cursor)
+            .clone()
+            .filter(|id| self.kept.contains_key(id))
     }
 
     /// The row after this one (else the one before) takes the cursor.

@@ -74,7 +74,7 @@ impl ListState {
 
     pub fn header_action(&self, key: &str, count: usize, label: &str, ctx: &Ctx) -> HeaderAction {
         let upcoming = self.place == "upcoming";
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return HeaderAction::None;
         }
         if upcoming && key == "earlier" {
@@ -109,7 +109,7 @@ pub struct HeaderLook {
     pub action: HeaderAction,
 }
 
-/// What the List's non-task lines read, worked out once per view pass.
+/// What the List's non-task lines read, worked out with the rows (`ListState::index_rows`).
 #[derive(Clone, Default)]
 pub struct LinesCx {
     pub headers: Rc<HashMap<String, HeaderLook>>,
@@ -118,8 +118,13 @@ pub struct LinesCx {
 }
 
 impl LinesCx {
+    /// The lines' context the List keeps with its rows.
     pub fn of(t: &TasksUi) -> Self {
-        let l = &t.list;
+        t.list.lines.clone()
+    }
+
+    /// Worked out from the rows just laid out (headers) and the projects (hues).
+    pub(super) fn build(l: &ListState, ctx: &Ctx) -> Self {
         let headers = l
             .items()
             .iter()
@@ -132,14 +137,13 @@ impl LinesCx {
                         mark: l.header_mark(key),
                         sub: l.header_sub(key).map(str::to_string),
                         count: l.header_shows_count(key),
-                        action: l.header_action(key, *count, label, &t.ctx),
+                        action: l.header_action(key, *count, label, ctx),
                     },
                 )),
                 _ => None,
             })
             .collect();
-        let hues = t
-            .ctx
+        let hues = ctx
             .snapshot
             .buckets
             .iter()

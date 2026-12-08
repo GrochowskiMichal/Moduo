@@ -53,7 +53,7 @@ impl ListState {
     fn apply_selection(&mut self, r: SelectResult, ctx: &Ctx, out: &mut Out) {
         let was = self.selected();
         self.selection = r.selection;
-        if r.cursor != ctx.cursor {
+        if r.cursor != *ctx.cursor {
             out.cursor(r.cursor);
         }
         let now = self.selected();
@@ -98,9 +98,9 @@ impl ListState {
         let r = SelectResult {
             selection: TaskSelection {
                 ids: Vec::new(),
-                anchor: ctx.cursor.clone(),
+                anchor: (*ctx.cursor).clone(),
             },
-            cursor: ctx.cursor.clone(),
+            cursor: (*ctx.cursor).clone(),
         };
         self.apply_selection(r, ctx, out);
         true
@@ -134,7 +134,7 @@ impl ListState {
         if !self.is_multi() {
             return false;
         }
-        if let (Some(change), true) = (change, ctx.can_edit) {
+        if let (Some(change), true) = (change, *ctx.can_edit) {
             let ids = self.selected();
             out.push(TasksIntent::Bulk(BulkIntent::Change { ids, change }));
         }
@@ -146,7 +146,7 @@ impl ListState {
         if !self.is_multi() {
             return false;
         }
-        if ctx.can_edit {
+        if *ctx.can_edit {
             out.push(TasksIntent::Bulk(BulkIntent::Delete(self.selected())));
         }
         true
@@ -157,7 +157,7 @@ impl ListState {
         if !self.bulk_key(None, ctx, out) {
             return false;
         }
-        if ctx.can_edit {
+        if *ctx.can_edit {
             self.bulk_status_open = true;
         }
         true

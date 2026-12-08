@@ -116,7 +116,7 @@ impl ListState {
     /// A saved view's Filter put on the page (opening it, Reset).
     pub fn set_filters_json(&mut self, filters: &[serde_json::Value], ctx: &Ctx) {
         let raw = serde_json::Value::Array(filters.to_vec());
-        self.filters = moduo_tasks_core::filters::sanitize_task_filters(&raw);
+        *self.filters = moduo_tasks_core::filters::sanitize_task_filters(&raw);
         self.rebuild(ctx);
     }
 
@@ -133,7 +133,7 @@ impl ListState {
         let Some(dim) = TaskFilterDimension::parse(dim) else {
             return;
         };
-        self.filters = toggle_filter_value(&self.filters, dim, value);
+        *self.filters = toggle_filter_value(&self.filters, dim, value);
         self.rebuild(ctx);
     }
 

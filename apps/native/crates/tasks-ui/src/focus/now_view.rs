@@ -268,7 +268,7 @@ fn subtasks_view<S: TasksHost>(t: &TasksUi, subs: &[Task]) -> El {
                     .justify_center()
                     .child(
                         CompleteToggle::new(format!("focus-subtask-{}-check", st.id), done)
-                            .disabled(!t.ctx.can_edit)
+                            .disabled(!*t.ctx.can_edit)
                             .on_toggle(on::<S>(move |t| t.focus.check(&id, &t.ctx, &mut t.out)))
                             .build(),
                     ),
@@ -319,7 +319,7 @@ pub fn now_card_view<S: TasksHost>(t: &TasksUi, now: &Task) -> El {
     if !subs.is_empty() {
         card = card.child(subtasks_view::<S>(t, &subs));
     }
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         let id = now.id.clone();
         let button = |key: &str, label: &str, variant: ButtonVariant, hint: (&str, &str)| {
             Button::new(label.to_string())

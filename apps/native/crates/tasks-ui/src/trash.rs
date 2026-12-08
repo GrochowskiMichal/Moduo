@@ -79,7 +79,7 @@ impl TrashState {
 
     /// Restore: back where it was (a project with its finished tasks).
     pub fn restore(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let Some(e) = self.entry(id) else {
@@ -94,7 +94,7 @@ impl TrashState {
 
     /// "Delete forever": opens the alert; nothing is deleted yet.
     pub fn ask_delete(&mut self, id: &str, ctx: &Ctx) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             self.confirming = self.entry(id).cloned();
         }
     }
@@ -122,7 +122,7 @@ impl TrashState {
 
 impl Surface for TrashState {
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
-        let here = ctx.place == "trash";
+        let here = *ctx.place == "trash";
         if here && !self.here {
             out.push(TasksIntent::ReadTrash);
         }
@@ -259,7 +259,7 @@ pub fn trash_row_view<S: TasksHost>(t: &TasksUi, entry: &TrashEntry) -> El {
                 )
                 .child(muted(entry_meta(entry))),
         );
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         let (rid, did) = (id.clone(), id.clone());
         row = row.child(
             rune::row()

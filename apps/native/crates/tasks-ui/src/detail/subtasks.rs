@@ -60,7 +60,7 @@ pub struct SubtasksFacts {
 /// The section, or nothing for a viewer when there are no subtasks.
 pub fn subtasks_facts(t: &Task, ctx: &Ctx) -> Option<SubtasksFacts> {
     let subs = subtasks_of(t, &ctx.snapshot);
-    if subs.is_empty() && !ctx.can_edit {
+    if subs.is_empty() && !*ctx.can_edit {
         return None;
     }
     let p = subtask_progress(&subs);
@@ -139,7 +139,7 @@ impl DetailState {
 
     /// The header's "+": the add line shows, focused.
     pub fn start_subtask(&mut self, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit && self.task_id.is_some() {
+        if *ctx.can_edit && self.task_id.is_some() {
             self.subtask_adding = true;
             out.focus(FIELD_KEY);
         }
@@ -149,7 +149,7 @@ impl DetailState {
     pub fn commit_subtask(&mut self, ctx: &Ctx, out: &mut Out) {
         let title = self.subtask_draft.text.trim().to_string();
         self.subtask_draft = TextEdit::new("");
-        if let (false, true, Some(parent)) = (title.is_empty(), ctx.can_edit, self.task_id.clone())
+        if let (false, true, Some(parent)) = (title.is_empty(), *ctx.can_edit, self.task_id.clone())
         {
             out.push(TasksIntent::Edit(TaskEdit::AddSubtask { parent, title }));
         }
@@ -164,7 +164,7 @@ impl DetailState {
     /// A subtask's check: done goes back to To do, anything else to Done.
     pub fn toggle_subtask(&mut self, sub_id: &str, ctx: &Ctx, out: &mut Out) {
         let Some(sub) = ctx.task(sub_id) else { return };
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let target = if sub.status == TaskStatus::Done {
@@ -186,7 +186,7 @@ impl DetailState {
         let Some(t) = self.task_id.as_deref().and_then(|id| ctx.task(id)) else {
             return;
         };
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         if let Some(edit) = tag_from_name(t, &ctx.snapshot, &name) {
@@ -196,7 +196,7 @@ impl DetailState {
 
     /// A tag chip's ×: detached.
     pub fn remove_tag(&mut self, tag_id: &str, ctx: &Ctx, out: &mut Out) {
-        if let (true, Some(id)) = (ctx.can_edit, self.task_id.clone()) {
+        if let (true, Some(id)) = (*ctx.can_edit, self.task_id.clone()) {
             out.push(TasksIntent::Edit(TaskEdit::ToggleTag {
                 id,
                 tag_id: tag_id.into(),

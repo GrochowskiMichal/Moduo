@@ -282,7 +282,7 @@ fn rails(rt: &mut Runtime<Host>) -> Vec<RailIntent> {
 
 fn picks(rt: &mut Runtime<Host>) -> String {
     let mut sel = String::new();
-    rt.update(|s, _| sel = s.t.ctx.selection.clone());
+    rt.update(|s, _| sel = (*s.t.ctx.selection).clone());
     sel
 }
 
@@ -529,7 +529,7 @@ fn new_project_rename_colour_archive_delete_and_restore() {
 #[test]
 fn archived_lists_and_restores() {
     let mut t = mount_ui(vec![]);
-    let mut snap = (*t.ctx.snapshot).clone();
+    let mut snap = (**t.ctx.snapshot).clone();
     let mut old = bucket("old", "Old project", None);
     old.archived_at = Some("2026-09-01T00:00:00Z".into());
     snap.archived_buckets = Arc::new(vec![old]);

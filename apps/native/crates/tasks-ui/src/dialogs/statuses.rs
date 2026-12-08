@@ -187,7 +187,7 @@ impl StatusesState {
     }
 
     fn say(&self, intent: StatusIntent, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit && self.is_open() {
+        if *ctx.can_edit && self.is_open() {
             out.push(TasksIntent::Status {
                 project_id: self.project_id.clone(),
                 intent,
@@ -197,7 +197,7 @@ impl StatusesState {
 
     /// "Add status" in a category: its name field, focused.
     pub fn start_add(&mut self, category: TaskStatusCategory, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         self.adding = Some((category, TextEdit::new("")));
@@ -288,7 +288,7 @@ impl StatusesState {
 
 impl Surface for StatusesState {
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             self.adding = None;
         }
         self.refresh(ctx);
@@ -299,7 +299,7 @@ impl Surface for StatusesState {
 fn status_row<S: TasksHost>(t: &TasksUi, s: &ProjectStatus) -> El {
     let st = &t.dialogs.statuses;
     let id = s.id.clone();
-    let name: El = match st.names.get(&id).filter(|_| t.ctx.can_edit) {
+    let name: El = match st.names.get(&id).filter(|_| *t.ctx.can_edit) {
         Some(edit) => {
             let (lens_id, submit_id, cancel_id) = (id.clone(), id.clone(), id.clone());
             draw::name_field::<S>(
@@ -335,7 +335,7 @@ fn status_row<S: TasksHost>(t: &TasksUi, s: &ProjectStatus) -> El {
     if s.hidden {
         row = row.child(draw::line("Hidden", true));
     }
-    if !t.ctx.can_edit {
+    if !*t.ctx.can_edit {
         return row;
     }
     let act =
@@ -394,7 +394,7 @@ pub fn statuses_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
         for s in st.of(category) {
             section = section.child(status_row::<S>(t, s));
         }
-        if t.ctx.can_edit {
+        if *t.ctx.can_edit {
             section = section.child(match &st.adding {
                 Some((c, edit)) if *c == category => draw::name_field::<S>(
                     &format!("statuses-new-{}", category.as_str()),

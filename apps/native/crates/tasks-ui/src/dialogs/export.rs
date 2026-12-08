@@ -42,8 +42,8 @@ impl Surface for ExportState {
             .snapshot
             .buckets
             .iter()
-            .any(|b| b.id == ctx.place && !b.is_system)
-            .then(|| ctx.place.clone());
+            .any(|b| b.id == *ctx.place && !b.is_system)
+            .then(|| (*ctx.place).clone());
     }
 }
 
@@ -70,7 +70,8 @@ pub fn place_title(selection: &str, place: &str, snap: &Snapshot) -> String {
 
 /// The names the CSV writes (projects, "You" or "A member", the clock's zone).
 pub fn export_names(ctx: &Ctx) -> ListExportContext<'static> {
-    let (s1, s2): (Arc<Snapshot>, Arc<Snapshot>) = (ctx.snapshot.clone(), ctx.snapshot.clone());
+    let (s1, s2): (Arc<Snapshot>, Arc<Snapshot>) =
+        ((*ctx.snapshot).clone(), (*ctx.snapshot).clone());
     ListExportContext {
         project_name: Box::new(move |id| {
             s1.buckets

@@ -16,7 +16,7 @@ use moduo_tokens::Token;
 use moduo_ui::icon::icon_in;
 use moduo_ui::primitives::{
     DropdownMenu, EmptySize, EmptyState, GroupHeader, IconButton, IconButtonSize, MenuState,
-    Overlays, VirtualStack,
+    Overlays, VirtualStack, OVERSCAN,
 };
 use moduo_ui::rune::{self, El, PointerButton, PointerEvent, Tx};
 use moduo_ui::style::{inset_ring, ring};
@@ -45,7 +45,11 @@ fn measured<S: TasksHost>(el: El, cell: &str) -> El {
     let key = format!("cell:{cell}");
     el.on_layout_tx(move |s: &mut S, r: [f32; 4], tx: &mut Tx| {
         let b = Bounds::new(r[0], r[1], r[2], r[3]);
-        s.tasks().board.record_rect(key.clone(), b);
+        crate::ui::write_if(
+            &mut s.tasks().board,
+            |d| d.rects.get(&key) != Some(&b),
+            |d| d.record_rect(key.clone(), b),
+        );
         tx.live_only();
     })
 }
@@ -95,9 +99,7 @@ pub fn column_view<S: TasksHost>(t: &TasksUi, c: &BoardColumn, ov: &mut Overlays
         let ids = t.board.column_ids(&c.key);
         let (keys, cx) = (ids.clone(), CardCx::of(t));
         let n = ids.len();
-        let reveal = t
-            .ctx
-            .cursor
+        let reveal = (*t.ctx.cursor)
             .clone()
             .filter(|id| ids.iter().any(|x| x == id));
         VirtualStack::<S>::new(
@@ -111,6 +113,7 @@ pub fn column_view<S: TasksHost>(t: &TasksUi, c: &BoardColumn, ov: &mut Overlays
             },
         )
         .reveal(reveal)
+        .overscan(OVERSCAN.0, OVERSCAN.1)
         // The column's cards run to its edge: the web's column scroller reserves no gutter.
         .overlay_bar()
         .build()
@@ -388,7 +391,7 @@ pub fn folded_column_view<S: TasksHost>(_t: &TasksUi, c: &BoardColumn) -> El {
 
 /// "Drop tasks here" or "Empty" (`empty_words`; `EmptyState size="inline"`).
 pub fn empty_cell_view<S: TasksHost>(t: &TasksUi, c: &BoardColumn) -> El {
-    EmptyState::new(empty_words(c, t.ctx.can_edit))
+    EmptyState::new(empty_words(c, *t.ctx.can_edit))
         .size(EmptySize::Inline)
         .key(format!("colcell-{}-empty", c.key))
         .build()

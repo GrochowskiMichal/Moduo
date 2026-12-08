@@ -18,6 +18,8 @@ struct Theme {
     appearance: Appearance,
     resolved: Rc<Resolved>,
     no_caret: bool,
+    /// Bumped by every switch: a cached subtree (`rune::memo`, `rune::region`) keys on it.
+    epoch: u64,
 }
 
 impl Theme {
@@ -28,6 +30,7 @@ impl Theme {
             appearance,
             resolved,
             no_caret: false,
+            epoch: 0,
         }
     }
 }
@@ -41,15 +44,27 @@ pub fn set_appearance(appearance: Appearance) {
     THEME.with(|t| {
         let mut t = t.borrow_mut();
         let tokens = t.tokens.clone();
-        let no_caret = t.no_caret;
+        let (no_caret, epoch) = (t.no_caret, t.epoch);
         *t = Theme::new(tokens, appearance);
         t.no_caret = no_caret;
+        t.epoch = epoch + 1;
     });
 }
 
 /// Hide every text field's caret from now on, for still captures (the parity harness).
 pub fn hide_caret() {
-    THEME.with(|t| t.borrow_mut().no_caret = true);
+    THEME.with(|t| {
+        let mut t = t.borrow_mut();
+        t.no_caret = true;
+        t.epoch += 1;
+    });
+}
+
+/// Which appearance the tokens resolve in, as a number that changes with every switch. Rune's
+/// own memo version covers dark mode and scale only, so a subtree cached across view passes
+/// (a list row's `rune::memo`, a surface's region) puts this in its version.
+pub fn epoch() -> u64 {
+    THEME.with(|t| t.borrow().epoch)
 }
 
 pub fn caret_hidden() -> bool {

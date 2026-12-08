@@ -98,7 +98,7 @@ pub fn relations_view<S: TasksHost>(t: &TasksUi) -> El {
         return rune::el();
     }
     let f = r.facts(&t.ctx);
-    let editable = t.ctx.can_edit;
+    let editable = *t.ctx.can_edit;
     let plus = |key: &'static str, label: &'static str, g: fn(&mut TasksUi)| {
         editable.then(|| (key, label, Box::new(g) as Box<dyn Fn(&mut TasksUi)>))
     };
@@ -203,7 +203,7 @@ pub fn repeat_editor_view<S: TasksHost>(t: &TasksUi) -> El {
     let Some(shown) = t.detail.top(&t.ctx).and_then(|f| f.repeat) else {
         return rune::el();
     };
-    let editable = t.ctx.can_edit;
+    let editable = *t.ctx.can_edit;
     let mut col = rune::col().w_full();
     if !editable {
         return col.child(words(shown, Token::Foreground));

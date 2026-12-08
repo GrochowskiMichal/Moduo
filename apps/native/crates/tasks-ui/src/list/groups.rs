@@ -9,6 +9,7 @@ use super::ListState;
 use crate::intent::TasksIntent;
 use crate::layout::{layout, Item, LayoutInput};
 use crate::ui::{Ctx, Out};
+use moduo_ui::rune::Tracked;
 
 impl ListState {
     /// The grouping in force: the chosen one, else the place's default (All by project, My tasks
@@ -68,7 +69,7 @@ impl ListState {
         let kept = &self.kept;
         let facts = |id: &str| kept.get(id).map(|k| k.facts.clone());
         let by = self.effective_group_by();
-        let adds_section = ctx.can_edit
+        let adds_section = *ctx.can_edit
             && moduo_tasks_core::display::is_project_scope(&self.place)
             && (by == GroupBy::Section
                 || (by == GroupBy::None
@@ -95,6 +96,7 @@ impl ListState {
         });
         self.items = Rc::new(items);
         self.adds_section = adds_section;
+        self.index_rows(ctx);
     }
 
     /// A group header's chevron: fold or unfold, kept for this List (`SaveFold`). Folding the
@@ -113,7 +115,7 @@ impl ListState {
                 .is_some_and(|c| self.group_of(c).as_deref() == Some(key));
         // The cursor's group opens for it in the layout: lay out as if it had gone.
         let cursorless = Ctx {
-            cursor: if lets_go { None } else { ctx.cursor.clone() },
+            cursor: Tracked::new(if lets_go { None } else { (*ctx.cursor).clone() }),
             ..ctx.clone()
         };
         self.relayout(&cursorless);
@@ -211,7 +213,7 @@ impl ListState {
 
     /// → on the cursor's row: its subtasks show.
     pub fn expand(&mut self, ctx: &Ctx) {
-        let Some(id) = ctx.cursor.clone() else {
+        let Some(id) = (*ctx.cursor).clone() else {
             return;
         };
         if self.children.get(&id).is_some_and(|k| !k.is_empty()) && self.expanded.insert(id) {
@@ -221,7 +223,7 @@ impl ListState {
 
     /// ← on a subtask goes to its parent; on a parent its subtasks fold.
     pub fn collapse(&mut self, ctx: &Ctx, out: &mut Out) {
-        let Some(id) = ctx.cursor.clone() else {
+        let Some(id) = (*ctx.cursor).clone() else {
             return;
         };
         if let Some(parent) = self

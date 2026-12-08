@@ -50,7 +50,7 @@ fn a_task_out_of_reach_is_loading_then_private() {
     // Once everything is read, a task still out of reach is private. (In the app the plan drops a
     // cursor that is in no row; a deep link holds it, so read the pane's own state here.)
     let mut loaded = t.ctx.clone();
-    loaded.snapshot = std::sync::Arc::new(snapshot(vec![task(1)]));
+    *loaded.snapshot = std::sync::Arc::new(snapshot(vec![task(1)]));
     assert_eq!(t.detail.shown(&loaded), Shown::Private);
 }
 

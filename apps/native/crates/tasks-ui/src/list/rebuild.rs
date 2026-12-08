@@ -16,10 +16,10 @@ impl ListState {
     /// The place's rows, narrowed by filters and search, sorted, their facts kept per task,
     /// grouped and laid out.
     pub(crate) fn rebuild(&mut self, ctx: &Ctx) {
-        let data = ctx.data.clone();
-        let s = ctx.snapshot.clone();
-        let clock = ctx.clock.clone();
-        let cursor = ctx.cursor.clone();
+        let data = (*ctx.data).clone();
+        let s = (*ctx.snapshot).clone();
+        let clock = (*ctx.clock).clone();
+        let cursor = (*ctx.cursor).clone();
         self.view_name = view_name_of(&ctx.selection, &s);
         self.place_has_sections = s.sections.iter().any(|x| x.project_id == self.place);
         let projects: HashMap<&str, &str> = data
@@ -377,7 +377,7 @@ impl ListState {
             detailed_columns: None,
             // Solo workspaces have nobody to tell apart; My tasks is every row mine (D4-4).
             show_assignee: ctx.people.len() > 1 && self.place != "mine",
-            can_edit: ctx.can_edit,
+            can_edit: *ctx.can_edit,
             is_queued: Box::new(move |id| queued.contains(id)),
             is_claimed: Box::new(move |id| claims.get(id).is_some_and(|c| !c.is_empty())),
             task_key: None,

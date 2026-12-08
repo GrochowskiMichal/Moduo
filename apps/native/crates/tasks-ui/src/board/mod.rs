@@ -276,7 +276,7 @@ impl BoardState {
         };
         if matches!(c.add, BoardAdd::Add { .. }) {
             out.request(UiRequest::OpenCapture {
-                place: ctx.place.clone(),
+                place: (*ctx.place).clone(),
                 queue: false,
             });
         }
@@ -308,7 +308,7 @@ impl BoardState {
 
     /// Space, x, ⌘⌫ on the cursor's card.
     fn intent(&self, make: fn(String) -> ListIntent, ctx: &Ctx, out: &mut Out) {
-        if let (true, Some(id)) = (ctx.can_edit, ctx.cursor.clone()) {
+        if let (true, Some(id)) = (*ctx.can_edit, (*ctx.cursor).clone()) {
             out.push(TasksIntent::List(make(id)));
         }
     }
@@ -321,10 +321,10 @@ impl BoardState {
 
     /// ⌥⇧↑/↓: the card one place up or down among its column's cards.
     pub fn move_in_column(&mut self, step: i32, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
-        let Some(id) = ctx.cursor.clone() else {
+        let Some(id) = (*ctx.cursor).clone() else {
             return;
         };
         let Some(col) = self.column_of(&id) else {
@@ -347,10 +347,10 @@ impl BoardState {
 
     /// ⌥⇧←/→: the card into the next column that takes it.
     pub fn move_to_column(&mut self, step: i32, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
-        let Some(id) = ctx.cursor.clone() else {
+        let Some(id) = (*ctx.cursor).clone() else {
             return;
         };
         let Some(col) = self.column_of(&id) else {
@@ -387,7 +387,7 @@ impl BoardState {
             scope: self.place.clone(),
             group_by: self.group,
             inbox_id: parts::inbox_of(s),
-            can_edit: ctx.can_edit,
+            can_edit: *ctx.can_edit,
             today: ctx.clock.now.date().to_string(),
             statuses: s.statuses.as_ref().clone(),
             buckets: s
@@ -460,7 +460,7 @@ impl Surface for BoardState {
         if d.layout != TaskLayout::Board {
             return;
         }
-        self.place = ctx.place.clone();
+        self.place = (*ctx.place).clone();
         self.group = d.board_group;
         self.lanes = d.board_lanes;
         self.order = d.order;

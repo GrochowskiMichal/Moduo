@@ -32,7 +32,7 @@ use moduo_tasks_core::place::my_tasks_scope;
 use moduo_tasks_core::selection::TaskSelection;
 use moduo_tasks_core::GroupBy;
 use moduo_tasks_store::store::Snapshot;
-use moduo_ui::rune::TextEdit;
+use moduo_ui::rune::{TextEdit, Tracked};
 
 use crate::columns::RowColumns;
 use crate::facts::{FactsInput, RowFacts};
@@ -98,7 +98,7 @@ pub(crate) struct Kept {
 }
 
 /// Which picker is open on a row (a key on the cursor's row, the row menu, a glyph or a date).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Picker {
     Status,
     Project,
@@ -133,6 +133,13 @@ pub struct ListState {
     pub(crate) kept: HashMap<String, Kept>,
     /// What is drawn, in order.
     items: Rc<Vec<Item>>,
+    /// What the virtual list reads beside the items, worked out with them (`index_rows`), never
+    /// per view pass: the header rows that stick, the rows' version, the lines' context, and
+    /// whether the chevron's gutter shows.
+    sticky: Vec<usize>,
+    rows_version: u64,
+    lines: lines::LinesCx,
+    expand_slot: bool,
     groups: Vec<TaskGroup>,
     /// Subtasks under each listed parent, in order.
     children: HashMap<String, Vec<String>>,
@@ -174,8 +181,10 @@ pub struct ListState {
     capture_paste: Option<String>,
     /// The Display chosen per place (NT-29).
     displays: HashMap<String, TasksDisplay>,
-    /// Filters and search (NT-30).
-    filters: Vec<FilterCondition>,
+    /// Filters and search (NT-30). Its own `Tracked` cell inside the List's, so the rail (which
+    /// reads the List untracked: its views group compares these) doesn't rebuild for a cursor
+    /// move.
+    filters: Tracked<Vec<FilterCondition>>,
     query: String,
     /// The search field's draft, and whether it shows.
     pub search: TextEdit,
@@ -190,7 +199,8 @@ pub struct ListState {
     pub bulk_status_open: bool,
     /// A row drag (NT-32): the press before it, the drag, the rects the drawing records.
     press: Option<(String, f32, f32)>,
-    drag: Option<Drag>,
+    /// Its own cell, as `filters`: the rail lights the row a task drag is over.
+    drag: Tracked<Option<Drag>>,
     rects: HashMap<String, moduo_tasks_core::drops::Rect>,
     /// The Inbox's triage (NT-37): the open menu on its task, the decline note's draft.
     triage_menu: Option<(TriageMenu, String)>,
@@ -203,7 +213,6 @@ pub struct ListState {
     date_chars: usize,
     /// The place ends with "+ Add section".
     adds_section: bool,
-    hovered: Option<String>,
     /// The drawing's retained state: menus, the Filter menu, Display, the header's width.
     pub menus: ListMenus,
     /// What a field's access reads while its draft is gone (a closed row being blurred).
@@ -290,7 +299,7 @@ impl ListState {
 
     /// The scope nests subtasks: every top-level row keeps the chevron's gutter.
     pub fn expand_slot(&self) -> bool {
-        !self.children.values().all(|k| k.is_empty())
+        self.expand_slot
     }
 
     /// The date column's widest label, in characters (the drawing adds the clock's room).
@@ -313,11 +322,6 @@ impl ListState {
         self.picker.as_ref().map(|(k, id)| (*k, id.as_str()))
     }
 
-    /// The row under the pointer (its Focus mark shows).
-    pub fn hovered(&self) -> Option<&str> {
-        self.hovered.as_deref()
-    }
-
     /// What the body shows.
     pub fn body(&self, ctx: &Ctx) -> ListBody {
         if !ctx.snapshot.loaded {
@@ -335,22 +339,24 @@ impl ListState {
         }
         ListBody::Empty {
             title: self.title.clone(),
-            capture: ctx.can_edit,
+            capture: *ctx.can_edit,
             add_section: self.adds_section,
         }
     }
 
     /// The cursor's task, for a key that writes (with edit rights, on a row the List shows).
     fn cursor_target(&self, ctx: &Ctx) -> Option<String> {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return None;
         }
-        ctx.cursor.clone().filter(|id| self.kept.contains_key(id))
+        (*ctx.cursor)
+            .clone()
+            .filter(|id| self.kept.contains_key(id))
     }
 
     /// A row write, only with edit rights.
     pub(crate) fn intent(&self, intent: crate::intent::ListIntent, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             out.push(crate::TasksIntent::List(intent));
         }
     }
@@ -415,7 +421,7 @@ impl Surface for ListState {
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
         let place_changed = ctx.place != self.place;
         if place_changed {
-            self.place = ctx.place.clone();
+            self.place = (*ctx.place).clone();
             self.done_shown = false;
             self.picker = None;
             self.triage_menu = None;
@@ -427,10 +433,10 @@ impl Surface for ListState {
             }
         }
         if self.clock.as_ref() != Some(&ctx.clock) {
-            self.clock = Some(ctx.clock.clone());
+            self.clock = Some((*ctx.clock).clone());
             self.kept.clear();
         }
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             self.editing = None;
             self.capture = None;
         }
@@ -441,7 +447,7 @@ impl Surface for ListState {
 
     fn cursor_changed(&mut self, ctx: &Ctx) {
         if ctx.cursor != self.scrolled {
-            self.scrolled = ctx.cursor.clone();
+            self.scrolled = (*ctx.cursor).clone();
             self.scroll_seq += 1;
         }
         // A Won't do or completed task the cursor lands on stays in view (rows are rebuilt for
@@ -512,9 +518,9 @@ pub fn place_tasks(snapshot: &Snapshot, place: &str) -> Vec<Task> {
 
 /// A cross-surface request the List makes (kept here so a test reads one name).
 pub(crate) fn open_capture(ctx: &Ctx, out: &mut Out) {
-    if ctx.can_edit {
+    if *ctx.can_edit {
         out.request(UiRequest::OpenCapture {
-            place: ctx.place.clone(),
+            place: (*ctx.place).clone(),
             queue: false,
         });
     }

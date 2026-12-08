@@ -248,7 +248,7 @@ impl ProjectPanelState {
 
     /// The Status menu: Active, On hold, Done.
     pub fn state_menu(&self, ctx: &Ctx) -> Choices {
-        let (Some(p), true) = (self.project(ctx), ctx.can_edit) else {
+        let (Some(p), true) = (self.project(ctx), *ctx.can_edit) else {
             return Choices::default();
         };
         let current = p.status.unwrap_or(ProjectState::normalize("active"));
@@ -273,7 +273,7 @@ impl ProjectPanelState {
 
     /// A section's menu: Rename, Delete.
     pub fn section_menu(&self, id: &str, ctx: &Ctx) -> Choices {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return Choices::default();
         }
         let sid = id.to_string();
@@ -288,7 +288,7 @@ impl ProjectPanelState {
 
     /// "+ Add section" (the List's end line asks too, NV-10): the new section's name field.
     pub fn start_add(&mut self, ctx: &Ctx, out: &mut Out) {
-        if self.project_id.is_none() || !ctx.can_edit {
+        if self.project_id.is_none() || !*ctx.can_edit {
             return;
         }
         self.renaming = None;
@@ -426,7 +426,7 @@ impl Surface for ProjectPanelState {
             .buckets
             .iter()
             .chain(s.archived_buckets.iter())
-            .find(|b| b.id == ctx.place)
+            .find(|b| b.id == *ctx.place)
             .map(|b| b.id.clone());
         if id != self.project_id {
             self.project_id = id;

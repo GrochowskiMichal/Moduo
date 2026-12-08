@@ -128,7 +128,7 @@ pub struct QuickMenus {
 impl CaptureState {
     /// Opens a capture for a place: Focus's (`queue`) or Quick add. Its field takes the keyboard.
     pub fn open(&mut self, place: &str, queue: bool, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         if queue {
@@ -182,7 +182,7 @@ impl CaptureState {
 
     /// ⏎ in the field: adds the task and empties the field for the next one.
     pub fn dialog_commit(&mut self, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let Some(d) = self.dialog.as_mut() else {
@@ -212,7 +212,7 @@ impl CaptureState {
 impl Surface for CaptureState {
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         // Without edit rights nothing is captured: an open capture closes.
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             self.close();
         }
     }

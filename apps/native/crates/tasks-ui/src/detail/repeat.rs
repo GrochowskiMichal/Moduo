@@ -99,7 +99,7 @@ impl RepeatState {
     }
 
     fn say(&self, intent: RepeatIntent, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             out.push(TasksIntent::Edit(repeat_edit(intent, &ctx.clock)));
         }
     }

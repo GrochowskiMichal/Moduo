@@ -102,7 +102,7 @@ impl ArchiveState {
 
     /// Archive… on a project: a project with no open work is archived at once (Keep).
     pub fn open(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let snap = &ctx.snapshot;
@@ -238,7 +238,7 @@ impl DeleteState {
     }
 
     pub fn open(&mut self, id: &str, ctx: &Ctx) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let snap = &ctx.snapshot;

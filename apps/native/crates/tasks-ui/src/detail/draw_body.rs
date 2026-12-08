@@ -302,7 +302,7 @@ pub fn description_view<S: TasksHost>(t: &TasksUi, page: bool) -> El {
             body = body.max_h(h).clip_fade_linear(0.0, 0.0, 0.0, h * 0.4);
         }
     }
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         body = style::state_layer(
             body.on_press_tx(on_tx::<S>(|t| {
                 t.detail.start_description(&t.ctx, &mut t.out)
@@ -336,7 +336,7 @@ pub fn subtasks_view<S: TasksHost>(t: &TasksUi, o: &mut Overlays) -> El {
     let Some(f) = t.detail.subtasks(&t.ctx) else {
         return rune::el();
     };
-    let editable = t.ctx.can_edit;
+    let editable = *t.ctx.can_edit;
     let mut head = CollectionHeader::new("Subtasks");
     if let Some(c) = &f.count {
         head = head.count(c.clone());

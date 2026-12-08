@@ -176,7 +176,7 @@ impl QuickAdd {
     /// Create (`more`: false; the caller closes) or Create more (keeps the dialog). Answers
     /// whether it created.
     pub fn submit(&mut self, more: bool, ctx: &Ctx, out: &mut Out) -> bool {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return false;
         }
         let Some(edit) = self.create_edit(ctx) else {

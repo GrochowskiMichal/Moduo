@@ -130,8 +130,6 @@ pub struct RowCx {
     pub can_edit: bool,
     /// The cursor's and the multi-selection's rows.
     pub selected: Rc<HashSet<String>>,
-    /// The row under the pointer: its Focus mark shows.
-    pub hovered: Option<String>,
     /// The picker open on a row.
     pub picker: Option<(Picker, String)>,
 }
@@ -143,7 +141,7 @@ impl RowCx {
         let chars = l.date_chars();
         let ch = text::ch_px(Family::Sans, Token::TextXs);
         let mut selected: HashSet<String> = l.selected().into_iter().collect();
-        selected.extend(t.ctx.cursor.clone());
+        selected.extend((*t.ctx.cursor).clone());
         RowCx {
             columns: l.columns(),
             expand_slot: l.expand_slot(),
@@ -153,11 +151,22 @@ impl RowCx {
             } else {
                 0.0
             },
-            can_edit: t.ctx.can_edit,
+            can_edit: *t.ctx.can_edit,
             selected: Rc::new(selected),
-            hovered: l.hovered().map(str::to_string),
             picker: l.picker().map(|(k, id)| (k, id.to_string())),
         }
+    }
+
+    /// What of this context one row draws from (its memo's version, `list::view`).
+    pub fn version_of(&self, id: &str) -> (RowColumns, bool, u32, bool, bool, Option<Picker>) {
+        (
+            self.columns,
+            self.expand_slot,
+            self.date_px.to_bits(),
+            self.can_edit,
+            self.selected.contains(id),
+            self.picker_on(id),
+        )
     }
 
     fn picker_on(&self, id: &str) -> Option<Picker> {
@@ -499,7 +508,9 @@ pub fn task_row<S: TasksHost>(
             .w(theme::px(Token::Icon))
             .items_center()
             .justify_center();
-        let shown = f.queued || cx.selected.contains(&f.id) || cx.hovered.as_deref() == Some(&f.id);
+        // Queued or selected: always; otherwise while the row is hovered (`group-hover`, the
+        // Row's hover group), which is paint only and never touches state.
+        let shown = f.queued || cx.selected.contains(&f.id);
         if !f.done && (cx.can_edit || f.queued) {
             let label = match (cx.can_edit, f.queued) {
                 (true, true) => "Remove from Focus",
@@ -514,10 +525,12 @@ pub fn task_row<S: TasksHost>(
             };
             let mut mark = named(format!("{id}-queue"), label)
                 .size(theme::px(Token::IconSm), theme::px(Token::IconSm));
-            // Drawn only where it shows (hover, selection, queued).
-            if shown {
-                mark = mark.child(icon(IconName::ListChecks, IconSize::Sm, ink));
-            }
+            let glyph = icon(IconName::ListChecks, IconSize::Sm, ink);
+            mark = mark.child(if shown {
+                glyph
+            } else {
+                glyph.group_opacity(0.0, 1.0) // design-literal: hidden until the row is hovered
+            });
             if cx.can_edit {
                 let tid = tid.clone();
                 mark = mark.on_press(lo::<S>(move |t| {

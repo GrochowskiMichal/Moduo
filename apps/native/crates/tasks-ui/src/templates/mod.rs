@@ -132,7 +132,7 @@ impl TemplatesState {
 
     /// One template with its body: opens (or refreshes) the editor.
     pub fn set_template(&mut self, body: TemplateWithBody, ctx: &Ctx) {
-        let can_edit = ctx.can_edit && ctx.user() == Some(body.template.owner_id.as_str());
+        let can_edit = *ctx.can_edit && ctx.user() == Some(body.template.owner_id.as_str());
         match &mut self.editor {
             Some(e) => e.set_template(body, can_edit),
             None => self.editor = Some(EditorState::new(body, can_edit)),
@@ -172,8 +172,8 @@ impl TemplatesState {
         let mine = ctx.user() == Some(t.owner_id.as_str());
         RowRights {
             mine,
-            can_use: ctx.can_edit,
-            can_share: mine && ctx.can_edit,
+            can_use: *ctx.can_edit,
+            can_share: mine && *ctx.can_edit,
             can_stop: t.shared && (mine || self.is_admin),
             can_delete: mine || (t.shared && self.is_admin),
         }
@@ -304,7 +304,7 @@ impl TemplatesState {
     /// Use… on a template: New task from it, or New project from it.
     pub fn use_template(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
         self.menu_open = None;
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let Some(t) = self.template(id).cloned() else {
@@ -344,7 +344,7 @@ impl TemplatesState {
         let dated =
             b.starts_on.clone().flatten().is_some() || b.target_on.clone().flatten().is_some();
         let mut d = ProjectCopyDialog::duplicate(&b.id, &b.name, dated, true, &today(ctx));
-        d.set_access(ctx.can_edit);
+        d.set_access(*ctx.can_edit);
         self.dialog = Some(TemplateDialog::Copy(d));
     }
 
@@ -354,7 +354,7 @@ impl TemplatesState {
             kind,
             source_id,
             name,
-            ctx.can_edit,
+            *ctx.can_edit,
         )));
     }
 
@@ -438,7 +438,7 @@ fn share_intent(t: &Template, shared: bool) -> TasksIntent {
 
 impl Surface for TemplatesState {
     fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
-        let here = ctx.place == "templates";
+        let here = *ctx.place == "templates";
         if here && !self.here {
             out.push(TasksIntent::ReadTemplates);
         }

@@ -46,7 +46,7 @@ impl ListState {
     /// Opens the title editor on a row (e, a double press, the menu's Rename): its draft holds
     /// the title, focus moves into it.
     pub fn start_edit(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let Some(title) = self.kept.get(id).map(|k| k.task.title.clone()) else {
@@ -132,7 +132,7 @@ impl ListState {
     /// A picker on a given row, the cursor left where it is (the row menu's Status…, a right
     /// press on the glyph, a press on the date).
     pub fn open_picker_on(&mut self, kind: Picker, id: &str, ctx: &Ctx) {
-        if !ctx.can_edit || !self.kept.contains_key(id) {
+        if !*ctx.can_edit || !self.kept.contains_key(id) {
             return;
         }
         self.picker = Some((kind, id.to_string()));

@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use std::cell::Cell;
 
 /// How a typed numeric date is read.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DateOrder {
     #[default]
     Mdy,
@@ -15,7 +15,7 @@ pub enum DateOrder {
     Ymd,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TimeRegion {
     /// 0 = Sunday … 6 = Saturday.
     pub week_start: u8,

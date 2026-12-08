@@ -173,7 +173,7 @@ impl RelationsState {
     /// A task dropped on the pane (or picked under Linked): linked once, never to itself.
     pub fn drop_task(&mut self, other_id: String, ctx: &Ctx, out: &mut Out) {
         self.link_picking = false;
-        if !ctx.can_edit || other_id == self.task_id || self.links.contains(&other_id) {
+        if !*ctx.can_edit || other_id == self.task_id || self.links.contains(&other_id) {
             return;
         }
         self.links.push(other_id.clone());
@@ -199,7 +199,7 @@ impl RelationsState {
     /// A blocker picked: refused with the cycle's words when it would close a loop.
     pub fn pick_blocker(&mut self, blocker: String, ctx: &Ctx, out: &mut Out) {
         self.picking = false;
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let edges: Vec<(String, String)> = ctx
@@ -234,7 +234,7 @@ impl RelationsState {
             return;
         };
         let label = edit.text.trim().to_string();
-        if !label.is_empty() && ctx.can_edit {
+        if !label.is_empty() && *ctx.can_edit {
             emit(
                 RelationIntent::AddWaiting {
                     task_id: self.task_id.clone(),
@@ -252,7 +252,7 @@ impl RelationsState {
 
     /// A line's ×.
     pub fn remove(&mut self, intent: RelationIntent, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             emit(intent, out);
         }
     }

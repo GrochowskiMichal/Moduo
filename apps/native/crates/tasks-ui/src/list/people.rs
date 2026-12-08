@@ -1,5 +1,5 @@
 //! What the List knows beyond the snapshot (NV-10; old `list_people.rs`): names for rows and the
-//! Inbox's "from Ana", Display's completed tasks shown or not, the hovered row, "+ Add section",
+//! Inbox's "from Ana", Display's completed tasks shown or not, "+ Add section",
 //! and the Inbox's note.
 
 use moduo_contracts::model::Task;
@@ -62,26 +62,9 @@ impl ListState {
         self.done_shown
     }
 
-    /// The pointer entered or left a row: its Focus mark shows while it is there. Answers
-    /// whether the hovered row changed.
-    pub fn hover_row(&mut self, id: &str, over: bool) -> bool {
-        let next = if over {
-            Some(id.to_string())
-        } else if self.hovered.as_deref() == Some(id) {
-            None
-        } else {
-            return false;
-        };
-        if next == self.hovered {
-            return false;
-        }
-        self.hovered = next;
-        true
-    }
-
     /// "+ Add section": the project panel opens its name field for this project.
     pub fn add_section(&mut self, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit && self.adds_section {
+        if *ctx.can_edit && self.adds_section {
             out.request(crate::ui::UiRequest::StartAddSection);
         }
     }

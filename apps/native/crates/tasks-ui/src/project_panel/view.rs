@@ -199,7 +199,7 @@ fn record<S: TasksHost>(t: &TasksUi, f: &PanelFacts, o: &mut Overlays) -> El {
     }
     if let Some(d) = &f.target {
         props = props.child(date("project-target", "Target", d));
-    } else if t.ctx.can_edit {
+    } else if *t.ctx.can_edit {
         let lead = lead_icon("project-target-icon", "Date", IconName::CalendarDays);
         props = props.child(
             PropertyRow::new("Target")
@@ -240,7 +240,7 @@ fn record<S: TasksHost>(t: &TasksUi, f: &PanelFacts, o: &mut Overlays) -> El {
         quiet.push("Lead");
     }
     quiet.push("Client");
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         let subtle = theme::c(Token::SubtleForeground);
         let style = font(Family::Sans, Token::TextSm, Token::FontWeightRegular);
         let mut names = rune::row().items_center().min_w(0.0);
@@ -275,7 +275,7 @@ fn record<S: TasksHost>(t: &TasksUi, f: &PanelFacts, o: &mut Overlays) -> El {
                 .wrap()
                 .key("project-description"),
         ),
-        None if t.ctx.can_edit => Some(
+        None if *t.ctx.can_edit => Some(
             rune::row().ml(-sp(1.5)).self_start().child(
                 Button::new("Add a description")
                     .key("project-add-description")
@@ -677,7 +677,7 @@ pub fn project_panel_view<S: TasksHost>(t: &TasksUi, o: &mut Overlays) -> El {
             ))
         })
         .child(action("project-copy", IconName::Copy, "Copy as text"));
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         let id = f.id.clone();
         actions = actions.child(
             action("project-archive", IconName::Archive, "Archive…").on_press(on::<S>(move |t| {

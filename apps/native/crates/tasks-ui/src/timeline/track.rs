@@ -111,7 +111,7 @@ impl TimelineState {
     pub fn picks(&self, ctx: &Ctx) -> RowPicks {
         RowPicks {
             cursor_row: self.cursor.clone(),
-            page: ctx.cursor.clone(),
+            page: (*ctx.cursor).clone(),
             selected: self.selected.clone(),
         }
     }

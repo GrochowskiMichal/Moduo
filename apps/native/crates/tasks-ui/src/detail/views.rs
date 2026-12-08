@@ -129,7 +129,7 @@ pub fn panel_view<S: TasksHost>(t: &TasksUi, page: bool, o: &mut Overlays) -> El
     let Some(top) = t.detail.top(&t.ctx) else {
         return rune::el();
     };
-    let editable = t.ctx.can_edit;
+    let editable = *t.ctx.can_edit;
     // `mt-1`; the pane's lead title sits a point lower against it (see below).
     let toggle = rune::row().mt(if page { sp(1.) } else { sp(1.25) }).child(
         CompleteToggle::new("detail-complete", top.done)
@@ -258,7 +258,7 @@ fn scroll(content: El) -> El {
 }
 
 fn composer_slot<S: TasksHost>(t: &TasksUi) -> El {
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         super::composer_view::<S>(t)
     } else {
         rune::el()
@@ -312,7 +312,7 @@ fn task_actions<S: TasksHost>(t: &TasksUi, page: bool, o: &mut Overlays) -> El {
     };
     let queued = t.detail.top(&t.ctx).is_some_and(|f| f.queued);
     let mut row = rune::row().items_center().gap(sp(1.));
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         let intent = HeaderIntent::ToggleFocus {
             id: id.clone(),
             queued,
@@ -496,7 +496,7 @@ pub fn attachments_view<S: TasksHost>(t: &TasksUi) -> El {
         };
         list = list.child(el);
     }
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         list = list.child(
             tile("detail-attachments-add".into(), "Add files".into())
                 .w(sp(11.))

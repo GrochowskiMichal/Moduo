@@ -45,6 +45,11 @@ fn padded(body: El) -> El {
         .child(body.grow(1.0).min_h(0.0))
 }
 
+/// The view header (its own region inside the centre's: the List's rows can change under it).
+pub fn header_region<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
+    ov.region("view-header-block", |ov| view_header_view::<S>(t, ov))
+}
+
 /// The centre (`tasks_places::center`), keyed `tasks-center` and named by its place.
 pub fn centre_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
     let body = match t.centre() {
@@ -60,7 +65,7 @@ pub fn centre_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
                 .w_full()
                 .h_full()
                 .min_h(0.0)
-                .child(view_header_view::<S>(t, ov))
+                .child(header_region::<S>(t, ov))
                 .child(crate::board::board_view::<S>(t, ov).grow(1.0).min_h(0.0)),
         ),
         Centre::Timeline => padded(
@@ -68,7 +73,7 @@ pub fn centre_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
                 .w_full()
                 .h_full()
                 .min_h(0.0)
-                .child(view_header_view::<S>(t, ov))
+                .child(header_region::<S>(t, ov))
                 .child(
                     crate::timeline::timeline_view::<S>(t, ov)
                         .grow(1.0)
@@ -78,7 +83,7 @@ pub fn centre_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
     };
     rune::col()
         .key("tasks-center")
-        .label(format!("Place: {}", t.ctx.place))
+        .label(format!("Place: {}", *t.ctx.place))
         .w_full()
         .h_full()
         .min_h(0.0)
@@ -97,9 +102,12 @@ pub fn tasks_overlays<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
 
 /// The three panes, with every floating surface they and the module open pushed into `ov`.
 pub fn tasks_panes<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> TasksPanes {
-    let rail = crate::rail::rail_view::<S>(t, ov);
-    let centre = centre_view::<S>(t, ov);
-    let detail = crate::detail::detail_view::<S>(t, ov);
+    // One region per pane, keyed as the pane's root: each builds again only when a `Tracked`
+    // value it read was written (a cursor move rebuilds the centre and the detail, never the
+    // rail). The module's dialogs read little and build every pass.
+    let rail = ov.region("rail", |ov| crate::rail::rail_view::<S>(t, ov));
+    let centre = ov.region("tasks-center", |ov| centre_view::<S>(t, ov));
+    let detail = ov.region("detail", |ov| crate::detail::detail_view::<S>(t, ov));
     tasks_overlays::<S>(t, ov);
     TasksPanes {
         rail,

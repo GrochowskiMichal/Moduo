@@ -132,7 +132,7 @@ impl TimelineState {
 
     /// A left press on a mark, a band or an edge (the track only), or a no-date task.
     pub fn press(&mut self, grab: TimelineGrab, at: (f32, f32), ctx: &Ctx) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         self.drag = Some(TimelineDrag {

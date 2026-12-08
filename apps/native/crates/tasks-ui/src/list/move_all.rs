@@ -30,7 +30,7 @@ pub fn move_all_choices() -> Choices {
 impl ListState {
     /// Every open task in Earlier to today + `days` (None: next Monday), one Undo.
     pub fn move_earlier(&mut self, days: Option<i64>, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit || self.place != "upcoming" {
+        if !*ctx.can_edit || self.place != "upcoming" {
             return;
         }
         let tz = ctx.clock.now.time_zone().clone();

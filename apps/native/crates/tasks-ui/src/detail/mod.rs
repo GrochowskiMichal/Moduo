@@ -146,7 +146,7 @@ impl DetailState {
     /// The hint with nothing selected (`EmptyState`).
     pub fn empty_hint(ctx: &Ctx) -> String {
         let mut hint = String::from("↑ ↓ to move · ⏎ to open");
-        if ctx.can_edit {
+        if *ctx.can_edit {
             hint.push_str(" · C to capture a new one");
         }
         hint
@@ -250,7 +250,7 @@ impl DetailState {
         let Some(t) = self.task_id.as_deref().and_then(|id| ctx.task(id)) else {
             return;
         };
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let target = if t.category() == TaskStatusCategory::Done {
@@ -271,7 +271,7 @@ impl DetailState {
             HeaderIntent::OpenPage { id } => out.request(UiRequest::OpenPage(id)),
             HeaderIntent::ClosePage => out.request(UiRequest::ClosePage),
             HeaderIntent::ToggleFocus { id, queued } => {
-                if !ctx.can_edit {
+                if !*ctx.can_edit {
                     return;
                 }
                 out.push(TasksIntent::Focus(if queued {
@@ -281,12 +281,12 @@ impl DetailState {
                 }));
             }
             HeaderIntent::TrackTime { id } => {
-                if ctx.can_edit {
+                if *ctx.can_edit {
                     out.request(UiRequest::TrackTime(id));
                 }
             }
             HeaderIntent::SaveAsTemplate { id } => {
-                let Some(t) = ctx.task(&id).filter(|_| ctx.can_edit) else {
+                let Some(t) = ctx.task(&id).filter(|_| *ctx.can_edit) else {
                     return;
                 };
                 out.request(UiRequest::OpenTemplateDialog(TemplateAsk::SaveAs {
@@ -360,6 +360,6 @@ impl Surface for DetailState {
     }
 
     fn cursor_changed(&mut self, ctx: &Ctx) {
-        self.set_task(ctx.cursor.clone(), ctx);
+        self.set_task((*ctx.cursor).clone(), ctx);
     }
 }

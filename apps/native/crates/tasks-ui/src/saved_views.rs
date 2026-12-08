@@ -106,7 +106,7 @@ impl ViewsState {
     /// The page's Filter (`filters`: the List's `filters_json()`) and Display now.
     pub fn current(filters: &[Value], ctx: &Ctx) -> TasksViewPrefs {
         TasksViewPrefs {
-            display: ctx.display.clone(),
+            display: (*ctx.display).clone(),
             filters: filters.to_vec(),
         }
     }
@@ -200,7 +200,7 @@ impl ViewsState {
             Naming::New(_) => {
                 let place = self
                     .open_view(ctx)
-                    .map_or_else(|| ctx.selection.clone(), view_place);
+                    .map_or_else(|| (*ctx.selection).clone(), view_place);
                 let (filters, display) = view_payload(&Self::current(filters, ctx));
                 let name = free_view_name(&name, &self.views);
                 out.push(TasksIntent::View(ViewIntent::Create {
@@ -251,7 +251,7 @@ impl ViewsState {
         let Some(v) = self.open_view(ctx) else { return };
         let prefs = view_prefs_of(v, RowPreset::Standard);
         self.pending = Some(PendingPrefs {
-            place: ctx.place.clone(),
+            place: (*ctx.place).clone(),
             display: Some(prefs.display),
             filters: prefs.filters,
         });
@@ -272,7 +272,7 @@ impl ViewsState {
         }
         if selection.starts_with("view:") {
             if !was_view {
-                self.before_view = Some((ctx.place.clone(), ctx.display.clone()));
+                self.before_view = Some(((*ctx.place).clone(), (*ctx.display).clone()));
             }
             return;
         }
@@ -287,7 +287,7 @@ impl ViewsState {
         }
         let (place, display) = match covered {
             Some((p, d)) => (p, Some(d)),
-            None => (ctx.place.clone(), None),
+            None => ((*ctx.place).clone(), None),
         };
         self.pending = Some(PendingPrefs {
             place,
@@ -321,7 +321,7 @@ pub fn apply_pending(t: &mut TasksUi) {
     };
     if let Some(d) = p.display {
         t.list.set_display(&p.place, d, &t.ctx, &mut t.out);
-        t.ctx.display = t.list.display();
+        crate::ui::put(&mut t.ctx.display, t.list.display());
     }
     t.list.set_filters_json(&p.filters, &t.ctx);
     t.views.filters = p.filters;
@@ -477,7 +477,8 @@ pub fn saved_views_view<S: TasksHost>(t: &TasksUi) -> El {
     if let Some(Naming::New(edit)) = &t.views.naming {
         root = root.child(name_row::<S>("views-name", edit, "View name"));
     }
-    let filters = t.list.filters_json();
+    // The List read untracked: only its filters (a `Tracked` of its own) count for the rail.
+    let filters = moduo_ui::rune::Tracked::untracked(&t.list).filters_json();
     if t.views.changed(&filters, &t.ctx) {
         root = root.child(
             rune::row()

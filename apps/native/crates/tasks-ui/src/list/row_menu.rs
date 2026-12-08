@@ -71,7 +71,7 @@ impl ListState {
     /// Focus Q, | Schedule…, Set due date…, Move to project…, (Detach from parent), | Assign to ›,
     /// Priority ›, Energy ›, | Copy link, Delete.
     pub fn row_menu_for(&self, id: &str, ctx: &Ctx) -> Choices {
-        let can_edit = ctx.can_edit;
+        let can_edit = *ctx.can_edit;
         let facts = self.facts_of(id);
         let done = facts
             .as_ref()

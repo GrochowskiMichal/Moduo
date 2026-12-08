@@ -15,7 +15,7 @@ pub use kbd::{Kbd, KbdTone};
 pub mod pane_scroll;
 pub use pane_scroll::{pane_scroll_bar, scroll_gutter, PaneScroll};
 pub mod virtual_stack;
-pub use virtual_stack::{VirtualStack, VIRTUALIZE_FROM};
+pub use virtual_stack::{VirtualStack, OVERSCAN, VIRTUALIZE_FROM};
 pub mod checkbox;
 pub use checkbox::Checkbox;
 pub mod switch;

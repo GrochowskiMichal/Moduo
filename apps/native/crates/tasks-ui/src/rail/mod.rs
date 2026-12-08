@@ -209,7 +209,7 @@ impl RailState {
     }
 
     pub fn unarchive(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             out.push(TasksIntent::Rail(RailIntent::UnarchiveProject {
                 id: id.into(),
             }));
@@ -227,7 +227,7 @@ impl RailState {
     }
 
     fn start_new(&mut self, area: bool, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let c = Creating {
@@ -261,7 +261,7 @@ impl RailState {
 
     /// Rename in place: a project id, or `area:<id>`.
     pub fn start_rename(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let name = match id.strip_prefix("area:") {
@@ -312,7 +312,7 @@ impl RailState {
 
     /// A project row's +: a new task in that project.
     pub fn new_task_in(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             out.push(TasksIntent::Rail(RailIntent::NewTaskIn { id: id.into() }));
         }
     }
@@ -343,7 +343,7 @@ impl RailState {
             &self.order,
             &active,
             over,
-            ctx.can_edit,
+            *ctx.can_edit,
         ) else {
             return;
         };
@@ -381,7 +381,7 @@ impl RailState {
             .collect();
         let inbox = crate::ui::inputs_of(&ctx.snapshot).inbox_id;
         if let Some(action) = rail_drop_action(&target, task, &queued, me, inbox.as_deref()) {
-            if ctx.can_edit {
+            if *ctx.can_edit {
                 out.push(TasksIntent::RailDrop(action));
             }
         }
@@ -392,7 +392,7 @@ impl RailState {
 impl Surface for RailState {
     fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
         self.rebuild(ctx);
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             self.creating = None;
             self.renaming = None;
         }

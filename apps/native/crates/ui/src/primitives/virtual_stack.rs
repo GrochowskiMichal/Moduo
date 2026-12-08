@@ -4,7 +4,8 @@
 //!
 //! - **Only the visible rows are built.** Layout calls the row builder for the rows in the mounted
 //!   window (the viewport plus [`VirtualStack::overscan`] viewports either side; Rune's default is
-//!   2), so a 10,000-row Tasks list costs a key per row plus the rows it mounts. With
+//!   2, the Tasks lists ask for [`OVERSCAN`]), so a 10,000-row Tasks list costs a key per row plus
+//!   the rows it mounts. With
 //!   [`VirtualStack::version`] even the key scan is skipped while the rows are unchanged.
 //! - **Heights.** Unvisited rows use the estimate; a built row's measured height replaces it,
 //!   keyed by the row's key, and the row at the top of the view holds still while heights above it
@@ -37,6 +38,12 @@ pub const VIRTUALIZE_FROM: usize = 120;
 type KeyFn<S> = Box<dyn for<'a> Fn(&'a S, usize) -> Cow<'a, str>>;
 type BuildFn<S> = Box<dyn Fn(&S, usize) -> El>;
 type HeightFn<S> = Box<dyn Fn(&S, usize) -> Option<f32>>;
+
+/// Rows kept built either side of the viewport, in viewports, and how near its ends the viewport
+/// comes before the window moves, for a long list (`overscan(OVERSCAN.0, OVERSCAN.1)`): half a
+/// screen. Rune's default of two mounts five screens of rows, every one laid out and drawn on
+/// each scroll frame; it also mounts a short list whole, which this doesn't.
+pub const OVERSCAN: (f32, f32) = (0.5, 0.25);
 
 /// A virtual list keyed `<id>` (the scroll viewport), its rows in `<id>-rows`.
 pub struct VirtualStack<S> {

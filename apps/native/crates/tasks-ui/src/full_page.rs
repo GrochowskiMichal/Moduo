@@ -63,7 +63,7 @@ impl PageState {
     /// Open the task as the full page (⏎ on the List's cursor, ↗ in the pane, a link).
     pub fn open(&mut self, id: &str, ctx: &Ctx) {
         self.task = Some(id.into());
-        self.selection = ctx.selection.clone();
+        self.selection = (*ctx.selection).clone();
         self.back_label = format!(
             "List · {}",
             place_title(&ctx.selection, &ctx.place, &ctx.snapshot)
@@ -136,7 +136,7 @@ impl Surface for PageState {
 
     /// The page follows the cursor's owner (`sync_page`).
     fn cursor_changed(&mut self, ctx: &Ctx) {
-        if let (true, Some(id)) = (self.is_open(), ctx.cursor.clone()) {
+        if let (true, Some(id)) = (self.is_open(), (*ctx.cursor).clone()) {
             self.task = Some(id);
         }
     }

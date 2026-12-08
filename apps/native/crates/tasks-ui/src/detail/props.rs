@@ -130,7 +130,7 @@ impl DetailState {
         let c = &ctx.clock;
         // A reminder is your own: anyone who can see the task may set one (D10-10).
         let own = matches!(which, DetailMenu::Reminder | DetailMenu::AddReminder);
-        if !ctx.can_edit && !own && !matches!(which, DetailMenu::PanelView) {
+        if !*ctx.can_edit && !own && !matches!(which, DetailMenu::PanelView) {
             return Choices::default();
         }
         let mine = || {
@@ -167,7 +167,7 @@ impl DetailState {
             DetailMenu::PanelView => {
                 Choices::new(vec![Choice::radio("detail-view-details", "Details", true)])
             }
-            DetailMenu::More => super::header::more_menu(&t.id, ctx.can_edit),
+            DetailMenu::More => super::header::more_menu(&t.id, *ctx.can_edit),
         }
     }
 }
@@ -344,7 +344,7 @@ fn value(
 pub fn top_facts(t: &Task, ctx: &Ctx, task_key: Option<&str>) -> TopFacts {
     let s = &ctx.snapshot;
     let clock = &ctx.clock;
-    let edit = ctx.can_edit;
+    let edit = *ctx.can_edit;
     let menu = |m: DetailMenu| edit.then_some(m);
     let bucket = s
         .buckets

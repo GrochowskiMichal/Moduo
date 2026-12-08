@@ -212,7 +212,7 @@ impl DetailState {
 
     /// A press on the description opens its source box (with edit rights).
     pub fn start_description(&mut self, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit || self.desc_editing.is_some() {
+        if !*ctx.can_edit || self.desc_editing.is_some() {
             return;
         }
         let Some(text) = self

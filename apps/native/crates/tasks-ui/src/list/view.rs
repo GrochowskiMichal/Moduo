@@ -13,24 +13,28 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use moduo_tokens::Token;
-use moduo_ui::primitives::{Align, DropdownMenu, MenuState, Overlays, Popover, VirtualStack};
+use moduo_ui::primitives::{
+    Align, DropdownMenu, MenuState, Overlays, Popover, VirtualStack, OVERSCAN,
+};
 use moduo_ui::rune::{self, El, KeyEvent, TextEdit, Tx};
 use moduo_ui::text::{self, Family};
 use moduo_ui::{sp, theme};
 
-use super::draw::{lo, menu_model};
+use super::draw::menu_model;
 use super::lines::{line, LinesCx};
 use super::{
     capture_bar_view, drag_overlay_view, inbox_triage_view, measured, row_drag, row_menu_view,
-    task_row_editing_view, view_header_view, DragMark, ListBody, Picker, BULK_ANCHOR,
-    LATE_MOVE_ANCHOR, LIST_KEY, MOVE_ALL_ANCHOR,
+    task_row_editing_view, DragMark, ListBody, ListState, Picker, BULK_ANCHOR, LATE_MOVE_ANCHOR,
+    LIST_KEY, MOVE_ALL_ANCHOR,
 };
+use crate::columns::RowColumns;
+use crate::facts::RowFacts;
 use crate::host::{on_key, TasksHost};
 use crate::keys;
 use crate::layout::Item;
 use crate::row::{late_fixes_view, task_row, RowCx, DUE_ANCHOR};
 use crate::states;
-use crate::ui::TasksUi;
+use crate::ui::{Ctx, TasksUi};
 
 /// The virtual stack's key (its rows are `task-list-rows`).
 pub const STACK_KEY: &str = "task-list";
@@ -55,10 +59,10 @@ fn late_move_lens<S: TasksHost>(s: &mut S) -> &mut MenuState {
     &mut s.tasks().list.menus.late_move
 }
 
-/// What one view pass hands every virtual row.
+/// What one view pass hands every virtual row: the items and the lines' context are the List's
+/// own (shared, worked out with the rows), the rest is small.
 struct Rows {
-    items: Vec<Item>,
-    keys: Vec<String>,
+    items: Rc<Vec<Item>>,
     row: RowCx,
     lines: LinesCx,
     editing: Option<(String, TextEdit)>,
@@ -67,8 +71,25 @@ struct Rows {
     mark: Option<(String, DragMark)>,
 }
 
+/// Everything a task row draws from, hashed as its memo's version: a row builds again only when
+/// one of these changes (its facts, where it sits, the List's context for it, its editor, its
+/// fixes, a drag's mark on it, the appearance). Handlers in it capture the task's id, never the
+/// row's index.
+#[derive(Hash)]
+struct RowVersion<'a> {
+    facts: &'a RowFacts,
+    depth: u8,
+    parent: Option<bool>,
+    cx: (RowColumns, bool, u32, bool, bool, Option<Picker>),
+    editing: Option<&'a TextEdit>,
+    late: Option<bool>,
+    mark: Option<String>,
+    theme: u64,
+}
+
 /// One virtual row: a line, the row being renamed, or a task row in its hover box (`row-hover`),
-/// measured for the drag and the row menu, a subtask indented (`pl-6`).
+/// measured for the drag and the row menu, a subtask indented (`pl-6`). A task row is a memo
+/// keyed by its task (`RowVersion`).
 fn build_row<S: TasksHost>(r: &Rows, i: usize) -> El {
     let Some(item) = r.items.get(i) else {
         return rune::el();
@@ -85,66 +106,94 @@ fn build_row<S: TasksHost>(r: &Rows, i: usize) -> El {
             _ => el,
         };
     };
-    let id = facts.id.clone();
-    let mut body = match &r.editing {
-        Some((eid, edit)) if *eid == id => task_row_editing_view::<S>(&id, edit),
-        _ => {
-            let fixes = r
-                .late
-                .as_ref()
-                .filter(|(lid, _)| *lid == id)
-                .map(|(lid, bd)| late_fixes_view::<S>(lid, *bd));
-            task_row::<S>(facts, *parent, &r.row, fixes, usize::from(*depth))
-        }
+    let id = facts.id.as_str();
+    let editing = r.editing.as_ref().filter(|(eid, _)| eid == id);
+    let late = r
+        .late
+        .as_ref()
+        .filter(|(lid, _)| lid == id)
+        .map(|(_, bd)| *bd);
+    let mark = r.mark.as_ref().filter(|(mid, _)| mid == id).map(|(_, m)| m);
+    let version = RowVersion {
+        facts,
+        depth: *depth,
+        parent: *parent,
+        cx: r.row.version_of(id),
+        editing: editing.map(|(_, e)| e),
+        late,
+        mark: mark.map(|m| format!("{m:?}")),
+        theme: theme::epoch(),
     };
-    if let Some((_, m)) = r.mark.as_ref().filter(|(mid, _)| *mid == id) {
-        body = body.child(super::drag::drag_mark_el(m));
-    }
-    let hover = id.clone();
-    let mut wrap = rune::col()
-        .key(format!("row-hover-{id}"))
-        .w_full()
-        .on_hover_change(move |s: &mut S, over: bool, _: &mut Tx| {
-            let hover = hover.clone();
-            lo::<S>(move |t| {
-                t.list.hover_row(&hover, over);
-            })(s)
-        })
-        .child(body);
-    if *depth > 0 {
-        wrap = wrap.pl(sp(6.));
-    }
-    row_drag::<S>(measured::<S>(wrap, id.clone()), id)
+    // The memo's id is the row's own key (Rune keys the cached root by it).
+    rune::memo(format!("row-hover-{id}"), version, || {
+        let mut body = match editing {
+            Some((_, edit)) => task_row_editing_view::<S>(id, edit),
+            None => {
+                let fixes = late.map(|bd| late_fixes_view::<S>(id, bd));
+                task_row::<S>(facts, *parent, &r.row, fixes, usize::from(*depth))
+            }
+        };
+        if let Some(m) = mark {
+            body = body.child(super::drag::drag_mark_el(m));
+        }
+        // The row's own hover group (`Row`) reveals its Focus mark: hover is paint only, never
+        // state, so a pointer resting on the list while it scrolls runs no view.
+        let mut wrap = rune::col()
+            .key(format!("row-hover-{id}"))
+            .w_full()
+            .child(body);
+        if *depth > 0 {
+            wrap = wrap.pl(sp(6.));
+        }
+        row_drag::<S>(measured::<S>(wrap, id.to_string()), id.to_string())
+    })
 }
 
-/// A fingerprint of the rows' keys: the virtual rows' version (bumped when rows are reordered,
-/// filtered or replaced).
-fn version_of(keys: &[String]) -> u64 {
-    let mut h = DefaultHasher::new();
-    keys.hash(&mut h);
-    h.finish()
+/// Feeds a row's key (`Item::key`) to the hasher without building the string.
+fn hash_key(item: &Item, h: &mut DefaultHasher) {
+    match item {
+        Item::Header { key, .. } => (0u8, key.as_str()).hash(h),
+        Item::Task { facts, .. } => (1u8, facts.id.as_str()).hash(h),
+        Item::Backlog { key, .. } => (2u8, key.as_str()).hash(h),
+        Item::End { key } => (3u8, key.as_str()).hash(h),
+        Item::AddSection => 4u8.hash(h),
+        Item::Completed { .. } => 5u8.hash(h),
+    }
+}
+
+impl ListState {
+    /// What the virtual list reads beside the items, worked out once per layout of the rows
+    /// (never per view pass): the header rows that stick, a fingerprint of the rows' keys (the
+    /// virtual rows' version, bumped when rows are reordered, filtered or replaced), the lines'
+    /// context, and whether the chevron's gutter shows.
+    pub(super) fn index_rows(&mut self, ctx: &Ctx) {
+        let mut h = DefaultHasher::new();
+        let mut sticky = Vec::new();
+        for (i, item) in self.items.iter().enumerate() {
+            if matches!(item, Item::Header { .. }) {
+                sticky.push(i);
+            }
+            hash_key(item, &mut h);
+        }
+        self.items.len().hash(&mut h);
+        self.sticky = sticky;
+        self.rows_version = h.finish();
+        self.expand_slot = !self.children.values().all(|k| k.is_empty());
+        self.lines = LinesCx::build(self, ctx);
+    }
 }
 
 fn rows_view<S: TasksHost>(t: &TasksUi) -> El {
     let l = &t.list;
-    let items: Vec<Item> = l.items().to_vec();
-    let keys: Vec<String> = items.iter().map(Item::key).collect();
-    let sticky: Vec<usize> = items
-        .iter()
-        .enumerate()
-        .filter_map(|(i, it)| matches!(it, Item::Header { .. }).then_some(i))
-        .collect();
-    let version = version_of(&keys);
     let reveal = l.scroll_target().map(|(id, _)| id.to_string());
     let late = t.ctx.cursor.as_deref().and_then(|c| {
         l.late_fixes(c, &t.ctx)
             .map(|fx| (c.to_string(), fx.break_down))
     });
     let rows = Rc::new(Rows {
-        items,
-        keys,
+        items: l.items.clone(),
         row: RowCx::of(t),
-        lines: LinesCx::of(t),
+        lines: l.lines.clone(),
         editing: l.editing.clone(),
         late,
         mark: l.drag_mark(),
@@ -156,7 +205,7 @@ fn rows_view<S: TasksHost>(t: &TasksUi) -> El {
         STACK_KEY,
         count,
         row_h,
-        move |_: &S, i| Cow::Owned(k.keys.get(i).cloned().unwrap_or_default()),
+        move |_: &S, i| Cow::Owned(k.items.get(i).map(Item::key).unwrap_or_default()),
         move |_: &S, i| build_row::<S>(&b, i),
     )
     .heights(
@@ -166,8 +215,9 @@ fn rows_view<S: TasksHost>(t: &TasksUi) -> El {
         },
         Some(0),
     )
-    .version(version)
-    .sticky(sticky)
+    .version(l.rows_version)
+    .overscan(OVERSCAN.0, OVERSCAN.1)
+    .sticky(l.sticky.clone())
     .reveal(reveal)
     .drag_auto_scroll(true)
     .overlay_bar()
@@ -301,7 +351,7 @@ pub fn list_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
             ))
     });
     let triage = inbox_triage_view::<S>(t, ov);
-    let header = view_header_view::<S>(t, ov);
+    let header = crate::root::header_region::<S>(t, ov);
     row_overlays::<S>(t, ov);
     drag_overlay_view::<S>(t, ov);
     let bulk = l

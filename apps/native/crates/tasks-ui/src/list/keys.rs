@@ -56,7 +56,7 @@ impl ListState {
             K::DayEarlier => self.move_days(-1, ctx, out),
             K::WeekLater => self.move_days(7, ctx, out),
             K::WeekEarlier => self.move_days(-7, ctx, out),
-            K::OpenTask => match ctx.cursor.clone() {
+            K::OpenTask => match (*ctx.cursor).clone() {
                 Some(id) => out.request(UiRequest::OpenPage(id)),
                 None => return false,
             },

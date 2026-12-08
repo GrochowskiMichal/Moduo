@@ -135,7 +135,7 @@ impl FocusState {
 
     /// Done ⏎, Skip S, Hand off W act on Now; not without rights or while an offer waits.
     fn on_now(&mut self, make: fn(String) -> FocusIntent, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit || self.between.is_some() {
+        if !*ctx.can_edit || self.between.is_some() {
             return;
         }
         if let Some(id) = self.now().map(|t| t.id.clone()) {
@@ -155,7 +155,7 @@ impl FocusState {
 
     /// Hand off W: the form opens for the Now card.
     pub fn start_hand_off(&mut self, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit || self.between.is_some() {
+        if !*ctx.can_edit || self.between.is_some() {
             return;
         }
         if let Some(id) = self.now().map(|t| t.id.clone()) {
@@ -165,7 +165,7 @@ impl FocusState {
 
     /// The hand-off form for a task (the Now card's "Hand off" button, W).
     pub fn open_hand_off(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let form = HandOffForm::new(id);
@@ -175,7 +175,7 @@ impl FocusState {
 
     /// C: a capture that files into my queue ("New, at the top of Up next").
     pub fn capture(&mut self, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             out.request(UiRequest::OpenCapture {
                 place: "today".into(),
                 queue: true,
@@ -185,21 +185,21 @@ impl FocusState {
 
     /// "Focus on this" (▶ on an Up next row, ⇧F on the selected one): it becomes the Now card.
     pub fn promote(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             self.say(FocusIntent::Promote { id: id.into() }, out);
         }
     }
 
     /// ✕ on an Up next row: Remove from Focus.
     pub fn remove(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             self.say(FocusIntent::Remove { id: id.into() }, out);
         }
     }
 
     /// The empty state's "Add to Focus" on a task scheduled today.
     pub fn line_up(&mut self, id: &str, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             self.say(
                 FocusIntent::LineUp {
                     ids: vec![id.into()],
@@ -232,7 +232,7 @@ impl FocusState {
     /// A subtask on the Now card checked off (or back on): the same status change the detail's
     /// checklist sends.
     pub fn check(&mut self, sub_id: &str, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let done = ctx
@@ -251,7 +251,7 @@ impl FocusState {
 
     /// ⌥⇧↑ / ⌥⇧↓ on the selected Up next row moves it (React's row keys); true when it did.
     pub fn move_selected(&mut self, up: bool, ctx: &Ctx, out: &mut Out) -> bool {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return false;
         }
         let Some((now, rest)) = self.queue.split_first() else {
@@ -283,7 +283,7 @@ impl FocusState {
     /// along-the-way offer takes Now's place when one fits.
     pub fn handed_off(&mut self, id: &str, ctx: &Ctx) {
         use moduo_tasks_core::focus::{along_the_way_offer, AlongTheWayInput};
-        let s = ctx.snapshot.clone();
+        let s = (*ctx.snapshot).clone();
         let Some(leaving) = s.tasks.iter().find(|t| t.id == id).cloned() else {
             return;
         };
@@ -308,7 +308,7 @@ impl FocusState {
 
     /// Take it (⏎, "Take it"): the offer goes on top of my line-up (it's the Now card).
     pub fn take_offer(&mut self, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         if let Some(t) = self.between.take() {
@@ -369,7 +369,7 @@ impl FocusState {
             return;
         };
         let form = self.hand_off.take().unwrap_or_default();
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         let at = check_back_at(

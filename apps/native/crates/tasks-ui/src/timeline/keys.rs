@@ -46,13 +46,13 @@ impl TimelineState {
             TaskKey::TimelineShiftLaterWeek => self.shift(7, ctx, out),
             TaskKey::TimelineDate => {
                 let ids = self.targets();
-                if ctx.can_edit {
+                if *ctx.can_edit {
                     self.open_date_picker(ids);
                 }
             }
             TaskKey::TimelineClearDate => {
                 let ids = self.targets();
-                if ctx.can_edit && !ids.is_empty() {
+                if *ctx.can_edit && !ids.is_empty() {
                     out.push(TasksIntent::Timeline(TimelineIntent::ClearDate(ids)));
                 }
             }
@@ -181,7 +181,7 @@ impl TimelineState {
 
     fn shift(&mut self, days: i64, ctx: &Ctx, out: &mut Out) {
         let ids = self.targets();
-        if ctx.can_edit && !ids.is_empty() {
+        if *ctx.can_edit && !ids.is_empty() {
             out.push(TasksIntent::Timeline(TimelineIntent::Shift {
                 task_ids: ids,
                 days,
@@ -190,7 +190,7 @@ impl TimelineState {
     }
 
     fn extend(&mut self, step: i32, ctx: &Ctx) {
-        if ctx.can_edit && self.cursor.is_some() {
+        if *ctx.can_edit && self.cursor.is_some() {
             self.extend_selection(step);
         }
     }

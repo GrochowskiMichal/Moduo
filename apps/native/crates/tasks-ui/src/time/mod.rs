@@ -172,7 +172,7 @@ impl TimeState {
     }
 
     fn say(&self, intent: TimeIntent, ctx: &Ctx, out: &mut Out) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             out.push(TasksIntent::Time(intent));
         }
     }

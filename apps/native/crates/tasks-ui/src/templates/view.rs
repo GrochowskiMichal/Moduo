@@ -40,7 +40,7 @@ pub fn templates_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
         .min_w(0.0),
     );
     head = head.child(rune::el().grow(1.0));
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         head = head.child(
             Button::new(TEMPLATES_NEW_PROJECT)
                 .key("templates-new-project")
@@ -296,7 +296,7 @@ pub fn template_editor_view<S: TasksHost>(t: &TasksUi) -> El {
         Button::new("Use…")
             .key("template-editor-use")
             .variant(ButtonVariant::Outline)
-            .disabled(dirty || !t.ctx.can_edit)
+            .disabled(dirty || !*t.ctx.can_edit)
             .on_press(on::<S>(|t| t.templates.use_from_editor(&t.ctx, &mut t.out)))
             .build(),
     );

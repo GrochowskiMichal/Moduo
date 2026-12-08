@@ -58,7 +58,7 @@ impl ListState {
 
     /// The inline row opens (or takes focus again), with the kept draft.
     pub fn open_inline_capture(&mut self, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         if self.capture.is_none() {
@@ -90,7 +90,7 @@ impl ListState {
             return;
         };
         let title = text.trim().to_string();
-        if title.is_empty() || !ctx.can_edit {
+        if title.is_empty() || !*ctx.can_edit {
             return;
         }
         out.push(TasksIntent::Edit(inline_capture_edit(
@@ -176,7 +176,7 @@ impl ListState {
         let Some(text) = self.capture_paste.take() else {
             return;
         };
-        if !ctx.can_edit {
+        if !*ctx.can_edit {
             return;
         }
         for item in parse_pasted_list(&text, PASTE_CAP).items {

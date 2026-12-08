@@ -16,7 +16,7 @@ fn rail(intent: RailIntent) -> TasksIntent {
 
 /// A project's menu (its ⋯ and right-click); `id` "inbox" (or the Inbox's id) for the Inbox's.
 pub fn project_menu(t: &TasksUi, id: &str) -> Choices {
-    let can_edit = t.ctx.can_edit;
+    let can_edit = *t.ctx.can_edit;
     let is_inbox = id == "inbox"
         || t.ctx
             .snapshot
@@ -103,7 +103,7 @@ pub fn project_menu(t: &TasksUi, id: &str) -> Choices {
 
 /// An area's ⋯: Rename (in place) and Delete area; nothing without edit rights.
 pub fn area_menu(t: &TasksUi, id: &str) -> Choices {
-    if !t.ctx.can_edit {
+    if !*t.ctx.can_edit {
         return Choices::default();
     }
     let key = super::area_key(id);
@@ -119,7 +119,7 @@ pub fn area_menu(t: &TasksUi, id: &str) -> Choices {
 /// The hairline's ⋯ (`SidebarHairline`, `bucket-rail.tsx` :749): above it is yours, below it is
 /// shared. New project, New area, New view, Import, Won't do and Templates.
 pub fn hairline_menu(t: &TasksUi) -> Choices {
-    let can_edit = t.ctx.can_edit;
+    let can_edit = *t.ctx.can_edit;
     let mut items = Vec::new();
     if can_edit {
         items.push(

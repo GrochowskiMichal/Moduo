@@ -40,7 +40,7 @@ impl CardCx {
     pub fn of(t: &TasksUi) -> Self {
         Self {
             facts: t.board.cards(),
-            cursor: t.ctx.cursor.clone(),
+            cursor: (*t.ctx.cursor).clone(),
             show_assignee: t.board.show_assignee(),
             dragging: t.board.dragging().map(str::to_string),
         }
@@ -190,7 +190,11 @@ pub fn card<S: TasksHost>(cx: &CardCx, task_id: &str, gap: f32) -> El {
         .pb(gap)
         .on_layout_tx(move |s: &mut S, r: [f32; 4], tx: &mut Tx| {
             let b = Bounds::new(r[0], r[1], r[2], r[3]);
-            s.tasks().board.record_rect(rect_key.clone(), b);
+            crate::ui::write_if(
+                &mut s.tasks().board,
+                |d| d.rects.get(&rect_key) != Some(&b),
+                |d| d.record_rect(rect_key.clone(), b),
+            );
             tx.live_only();
         })
         .on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {

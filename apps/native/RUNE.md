@@ -76,7 +76,17 @@ directly (`Button::new("Save").on_press(|s: &mut S| ..)`).
   owner (`"task-row/<id>"`, `"detail/title"`): keys keep focus, hover and springs across view
   passes, and tests find elements by them.
 - **Rows take facts, never the store.** Facts are worked out once per change, never per frame.
-  A list builds only its visible rows (`virtual_rows`).
+  A list builds only its visible rows (`virtual_rows`), each a `rune::memo` keyed by its own key
+  and versioned by everything it draws (`list::view`'s `RowVersion`); its handlers capture ids.
+- **Surfaces are regions over `Tracked` state.** Every `TasksUi` surface state and every `Ctx`
+  fact is a `rune::Tracked` cell, and `root::tasks_panes` draws the rail, the centre (with the view
+  header inside) and the detail pane each as `Overlays::region`: one builds again only when a cell
+  it read was written. So a view reads state only through those cells (never a plain field, a
+  global or a `Cell`), and a handler writes only what changed (`ui::put`, `ui::write_if`: a `&mut`
+  borrow counts as a write). Debug builds check every reused region and panic on a stale one.
+- **Hover is paint, never state.** Reveal on hover with Rune's hover groups (`hover_group`,
+  `group_opacity`); a handler on pure hover reruns the whole view for every row a scroll moves
+  under a resting pointer.
 - **Every `.rs` file stays under 32 KB.**
 
 ## Gates

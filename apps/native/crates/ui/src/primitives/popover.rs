@@ -63,7 +63,7 @@ pub const ROOT_KEY: &str = "overlay-root";
 /// A window's overlay layer: the floating surfaces its view built this pass, in paint order, and
 /// its toast host. Create one per view pass, hand `&mut` to every primitive that floats, and
 /// mount it with [`root`].
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Overlays {
     layer: Vec<El>,
     toasts: Option<El>,
@@ -100,6 +100,54 @@ impl Overlays {
     pub(crate) fn set_toasts(&mut self, region: Option<El>) {
         self.toasts = region;
     }
+
+    /// One surface of a window (a rail, a centre, a pane) as a Rune `region`: `build` runs again
+    /// only when a `Tracked` value it read was written (or the appearance or the time region
+    /// changed); otherwise its last subtree is reused whole, and so are the floating surfaces it
+    /// pushed, replayed into this layer in their order.
+    ///
+    /// `build` must read the state it shows through `Tracked` values. Debug builds build every
+    /// reused region again to check (Rune's own check), and this panics on the first difference,
+    /// so a stale region fails the test that showed it.
+    ///
+    /// The floating surfaces are kept per `id` on the UI thread: `id` is unique within a window,
+    /// and one thread draws one window's Tasks at a time.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn region(&mut self, id: &str, build: impl FnOnce(&mut Overlays) -> El) -> El {
+        #[cfg(debug_assertions)]
+        let warned = rune::memo::region_warnings().len();
+        let mut fresh = None;
+        let inputs = (crate::theme::epoch(), crate::region::time_region());
+        let el = rune::region_with(id, inputs, || {
+            let mut nested = Overlays::default();
+            let el = build(&mut nested);
+            fresh = Some(nested);
+            el
+        });
+        // Built (or, in a debug build, built again to check the reuse): these are the floats.
+        // Reused in a release build: the floats the last build pushed.
+        let floats = match fresh {
+            Some(nested) => {
+                FLOATS.with_borrow_mut(|f| f.insert(id.to_string(), nested.clone()));
+                Some(nested)
+            }
+            None => FLOATS.with_borrow(|f| f.get(id).cloned()),
+        };
+        if let Some(nested) = floats {
+            self.append(nested);
+        }
+        #[cfg(debug_assertions)]
+        if let Some(stale) = rune::memo::region_warnings().get(warned) {
+            panic!("{stale}");
+        }
+        el
+    }
+}
+
+thread_local! {
+    /// The floating surfaces each `Overlays::region` pushed when it last built.
+    static FLOATS: std::cell::RefCell<std::collections::HashMap<String, Overlays>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
 /// Mounts `overlays` above `body`, which fills the window: the body and its floating surfaces in

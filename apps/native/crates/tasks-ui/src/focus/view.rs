@@ -172,7 +172,7 @@ pub fn offer_view<S: TasksHost>(t: &TasksUi, offer: &Task) -> El {
                 .label(title_of(offer))
                 .child(sm(line, Token::Foreground)),
         );
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         card = card.child(
             rune::row()
                 .gap(sp(2.))
@@ -308,7 +308,7 @@ fn up_next_row<S: TasksHost>(
     if let Some(e) = estimate {
         row = row.child(xs(e, Token::MutedForeground));
     }
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         let (p, r) = (id.to_string(), id.to_string());
         row = row.child(
             rune::row()
@@ -359,7 +359,7 @@ pub fn empty_view<S: TasksHost>(t: &TasksUi) -> El {
                     .min_w(0.0)
                     .child(sm(title_of(task), Token::Foreground)),
             );
-        if t.ctx.can_edit {
+        if *t.ctx.can_edit {
             row = row.child(
                 Button::new("Add to Focus")
                     .key(format!("focus-add-{}", task.id))

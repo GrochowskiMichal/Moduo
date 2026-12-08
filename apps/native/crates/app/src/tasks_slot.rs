@@ -73,7 +73,7 @@ impl TasksSlot {
         ui.set_can_edit(self.can_edit);
         ui.detail.set_task_key(self.task_key.key.clone());
         // The people may already be read for this workspace: they carry over.
-        ui.set_people(self.ui.ctx.people.clone());
+        ui.set_people((*self.ui.ctx.people).clone());
         self.ui = ui;
         self.opener = Opener::default();
         self.opened_for = Some(user.to_string());

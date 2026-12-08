@@ -72,9 +72,9 @@ impl ListState {
 
     fn drop_names(ctx: &Ctx) -> DropNames {
         let (s1, s2, s3) = (
-            ctx.snapshot.clone(),
-            ctx.snapshot.clone(),
-            ctx.snapshot.clone(),
+            (*ctx.snapshot).clone(),
+            (*ctx.snapshot).clone(),
+            (*ctx.snapshot).clone(),
         );
         DropNames {
             bucket_name: Box::new(move |id| {
@@ -123,13 +123,13 @@ impl ListState {
 
     /// ⌥⇧↑ (-1) ⌥⇧↓ (1): the cursor's row one place up or down among its siblings, manual only.
     pub fn step_move(&mut self, step: i32, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit || self.is_multi() {
+        if !*ctx.can_edit || self.is_multi() {
             return;
         }
         if drag_order_for(&self.place, self.display().order) != DragOrder::Manual {
             return;
         }
-        let Some(id) = ctx.cursor.clone() else {
+        let Some(id) = (*ctx.cursor).clone() else {
             return;
         };
         let Some(task) = self.kept.get(&id).map(|k| k.task.clone()) else {
@@ -171,10 +171,10 @@ impl ListState {
     /// keeps its time of day), from where it is now.
     pub fn move_days(&mut self, days: i64, ctx: &Ctx, out: &mut Out) {
         use moduo_tasks_core::upcoming::{move_to_day, row_day, shift_day, UpcomingMove};
-        if !ctx.can_edit || self.place != "upcoming" {
+        if !*ctx.can_edit || self.place != "upcoming" {
             return;
         }
-        let Some(id) = ctx.cursor.clone() else {
+        let Some(id) = (*ctx.cursor).clone() else {
             return;
         };
         let Some(task) = self.kept.get(&id).map(|k| k.task.clone()) else {

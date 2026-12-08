@@ -82,9 +82,9 @@ fn the_tasks_module_fills_the_panels() {
 #[test]
 fn a_viewer_sees_tasks_without_edit_rights() {
     let mut rt = signed_in(vec![ws("w1", "Alpha", Access::View)], (1280.0, 840.0));
-    assert!(!rt.state.tasks().ctx.can_edit);
+    assert!(!*rt.state.tasks().ctx.can_edit);
     let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
-    assert!(rt.state.tasks().ctx.can_edit);
+    assert!(*rt.state.tasks().ctx.can_edit);
 }
 
 #[test]

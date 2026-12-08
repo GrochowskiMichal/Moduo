@@ -9,7 +9,7 @@ use moduo_contracts::vocab::TaskStatusCategory;
 use crate::words::{handle_label, row_date, Clock, RowDate};
 
 /// The status glyph a row leads with (`StatusIcon`, by category).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Glyph {
     Backlog,
     Todo,
@@ -41,8 +41,8 @@ impl Glyph {
     }
 }
 
-/// What a row draws.
-#[derive(Clone, Debug, PartialEq)]
+/// What a row draws. Hashed whole as part of a row's memo version (`list::view`).
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct RowFacts {
     pub id: String,
     pub title: String,

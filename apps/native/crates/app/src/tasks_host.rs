@@ -573,47 +573,64 @@ fn take_msgs(s: &mut AppState) -> bool {
         Some(rx) => rx.try_iter().collect(),
         None => Vec::new(),
     };
-    let changed = !msgs.is_empty();
+    // Changed only when a message was used: one for someone signed out since, or a tick on the
+    // same clock, redraws nothing.
+    let mut changed = false;
     let user = s.user_id().map(str::to_string);
     let ws = slot_ref(s).map(|x| x.workspace_id.clone());
     // Every message names its person and workspace: one for someone signed out since is dropped.
     let here = |u: &str, w: &str| ws.as_deref() == Some(w) && user.as_deref() == Some(u);
     for msg in msgs {
-        match msg {
+        changed |= match msg {
             TasksMsg::Event {
                 user: u,
                 workspace,
                 ev,
-            } if here(&u, &workspace) => toast(s, ev),
+            } if here(&u, &workspace) => {
+                toast(s, ev);
+                true
+            }
             TasksMsg::Reply {
                 user: u,
                 workspace,
                 reply: r,
-            } if here(&u, &workspace) => reply(s, r),
+            } if here(&u, &workspace) => {
+                reply(s, r);
+                true
+            }
             TasksMsg::Pick {
                 user: u,
                 workspace,
                 place,
-            } if here(&u, &workspace) => s.tasks().pick(&place),
+            } if here(&u, &workspace) => {
+                s.tasks().pick(&place);
+                true
+            }
             TasksMsg::Handle {
                 user: u,
                 workspace,
                 handle,
                 answer,
-            } if here(&u, &workspace) => with_opener(s, |o, t, key, ask| {
-                o.handle_answer(t, &handle, answer, Some(key), ask)
-            }),
+            } if here(&u, &workspace) => {
+                with_opener(s, |o, t, key, ask| {
+                    o.handle_answer(t, &handle, answer, Some(key), ask)
+                });
+                true
+            }
             TasksMsg::Deleted {
                 user: u,
                 workspace,
                 id,
-            } if here(&u, &workspace) => {
-                if let Some(slot) = slot_of(&mut s.signed) {
+            } if here(&u, &workspace) => match slot_of(&mut s.signed) {
+                Some(slot) => {
                     slot.opener.deleted(&id);
+                    true
                 }
-            }
+                None => false,
+            },
             TasksMsg::RetryLink { user: u, workspace } if here(&u, &workspace) => {
-                with_opener(s, |o, t, key, ask| o.retry(t, Some(key), ask))
+                with_opener(s, |o, t, key, ask| o.retry(t, Some(key), ask));
+                true
             }
             TasksMsg::People {
                 user: u,
@@ -622,14 +639,16 @@ fn take_msgs(s: &mut AppState) -> bool {
             } if here(&u, &workspace) => {
                 let email = s.chrome_ref().and_then(|c| c.person.email.clone());
                 let people = crate::tasks_people::people_of(&rows, &u, email.as_deref());
-                if let Some(slot) = slot_of(&mut s.signed) {
+                let first = slot_of(&mut s.signed).is_some_and(|slot| {
+                    let first = !slot.people_read;
                     slot.people_read = true;
-                }
-                s.tasks().set_people(people);
+                    first
+                });
+                s.tasks().set_people(people) | first
             }
             TasksMsg::Tick => s.tasks().set_clock(clock()),
-            _ => {}
-        }
+            _ => false,
+        };
     }
     changed
 }
@@ -713,8 +732,7 @@ pub fn poll(s: &mut AppState, tx: &mut Tx) -> bool {
     let minute = jiff::Timestamp::now().as_second() / 60;
     if minute != s.tasks.minute {
         s.tasks.minute = minute;
-        s.tasks().set_clock(clock());
-        changed = true;
+        changed |= s.tasks().set_clock(clock());
     }
     drain_ui(s);
     if let Some(key) = s.tasks().take_focus() {

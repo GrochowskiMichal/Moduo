@@ -289,7 +289,7 @@ impl DetailState {
         let Some(id) = self.task_id.clone() else {
             return;
         };
-        if body.is_empty() || !ctx.can_edit {
+        if body.is_empty() || !*ctx.can_edit {
             return;
         }
         out.push(TasksIntent::Edit(match editing {

@@ -21,7 +21,8 @@ use moduo_ui::primitives::{
     SidebarFooterItem,
 };
 use moduo_ui::rune::{
-    self, Drag, El, Key, KeyEvent, Phase, PointerButton, PointerEvent, ScrollSpec, TextEdit, Tx,
+    self, Drag, El, Key, KeyEvent, Phase, PointerButton, PointerEvent, ScrollSpec, TextEdit,
+    Tracked, Tx,
 };
 use moduo_ui::space::sp;
 use moduo_ui::text::{self, Family};
@@ -97,7 +98,8 @@ fn shared<'a, S: TasksHost>(
 /// The rail row (a place or a project id) a drag would drop on now: the List's task drag over a
 /// drop row, or the rail's own project drag.
 fn drop_row(t: &TasksUi) -> Option<&str> {
-    if let Some(d) = t.list.dragging() {
+    // The List read untracked: only its drag (a `Tracked` of its own) counts for the rail.
+    if let Some(d) = Tracked::untracked(&t.list).dragging() {
         if d.rail.is_some() {
             return t.rail.row_at(d.x, d.y);
         }
@@ -114,7 +116,11 @@ fn drop_row(t: &TasksUi) -> Option<&str> {
 fn zone<S: TasksHost>(el: El, row: &str) -> El {
     let row = row.to_string();
     el.on_layout_tx(move |s: &mut S, r: [f32; 4], tx: &mut Tx| {
-        s.tasks().rail.record_rect(&row, r);
+        crate::ui::write_if(
+            &mut s.tasks().rail,
+            |rail| !rail.rects.iter().any(|(id, b)| *id == row && *b == r),
+            |rail| rail.record_rect(&row, r),
+        );
         tx.live_only();
     })
 }
@@ -260,7 +266,8 @@ pub fn hairline_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
 /// The Views group (TV-U8): no header until there's a view; its + opens a new one.
 pub fn views_group_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> Option<El> {
     let v = &t.views;
-    let filters = t.list.filters_json();
+    // The List read untracked: only its filters (a `Tracked` of its own) count for the rail.
+    let filters = Tracked::untracked(&t.list).filters_json();
     if !v.has_views(&t.ctx) && !v.has_extras(&filters, &t.ctx) {
         return None;
     }
@@ -325,7 +332,7 @@ fn project_row<S: TasksHost>(
     if p.drift > 0 {
         row = row.indicator(drift_mark(&format!("rail-{}-drift", p.id)));
     }
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         let add = id.clone();
         let (more, context) = shared::<S>(row_menus(&t.rail, &row_id, closed));
         row = row
@@ -339,7 +346,7 @@ fn project_row<S: TasksHost>(
         claims::<S>(rune::col().w_full().child(row.build(ov)), row_id),
         &p.id,
     );
-    if t.ctx.can_edit {
+    if *t.ctx.can_edit {
         el = el.on_drag(move |s: &mut S, d: &mut Drag, _: &mut Tx| {
             let p = d.window_point();
             let at = (p[0], p[1]);
@@ -541,7 +548,7 @@ pub fn new_project_row_view<S: TasksHost>(t: &TasksUi) -> El {
         );
         return ringed(row().key("rail-new-project-row").child(plus()).child(field));
     }
-    if !t.ctx.can_edit {
+    if !*t.ctx.can_edit {
         return rune::el();
     }
     moduo_ui::style::ring(
@@ -608,7 +615,7 @@ pub fn archived_view<S: TasksHost>(t: &TasksUi) -> El {
                         .key(format!("archived-{}-restore", b.id))
                         .variant(ButtonVariant::Outline)
                         .size(ButtonSize::Sm)
-                        .disabled(!t.ctx.can_edit)
+                        .disabled(!*t.ctx.can_edit)
                         .on_press(on::<S>(move |t| t.rail.unarchive(&id, &t.ctx, &mut t.out)))
                         .build(),
                 ),
@@ -624,7 +631,7 @@ pub fn footer_view<S: TasksHost>(t: &TasksUi) -> El {
             .active(t.rail.archived_open)
             .on_select(on::<S>(|t| t.rail.toggle_archived())),
         SidebarFooterItem::new("rail-trash", IconName::Trash2, "Recently deleted")
-            .active(t.ctx.selection == "trash")
+            .active(*t.ctx.selection == "trash")
             .on_select(on::<S>(|t| t.rail.pick("trash", &mut t.out))),
     ])
     .build()

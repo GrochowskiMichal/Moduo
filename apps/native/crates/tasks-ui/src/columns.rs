@@ -26,7 +26,7 @@ pub enum RowPreset {
 }
 
 /// Which columns the rows of one view render.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct RowColumns {
     pub detailed: bool,
     pub priority: bool,

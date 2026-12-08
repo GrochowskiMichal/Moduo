@@ -55,7 +55,7 @@ impl BoardState {
 
     /// A card pressed at `at`: a drag may start (with edit rights).
     pub fn press_card(&mut self, id: &str, at: (f32, f32), ctx: &Ctx) {
-        if ctx.can_edit {
+        if *ctx.can_edit {
             self.press = Some((id.to_string(), at));
         }
     }

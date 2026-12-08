@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use moduo_tokens::Token;
-use moduo_ui::primitives::{DropdownMenu, MenuState, Overlays, VirtualStack};
+use moduo_ui::primitives::{DropdownMenu, MenuState, Overlays, VirtualStack, OVERSCAN};
 use moduo_ui::rune::{self, El, ScrollSpec, Tx, WheelEvent};
 use moduo_ui::text::{self, Family};
 use moduo_ui::{sp, theme};
@@ -141,7 +141,7 @@ pub fn body_view<S: TasksHost>(t: &TasksUi) -> El {
         scroll: tl.scroll_left(),
         names: tl.name_column_shown(),
         name_w,
-        people: Rc::new(t.ctx.people.clone()),
+        people: Rc::new((*t.ctx.people).clone()),
         deps: Rc::new(dep_parts(&lines)),
     });
     let (keys, heights) = (items.clone(), items.clone());
@@ -155,6 +155,7 @@ pub fn body_view<S: TasksHost>(t: &TasksUi) -> El {
     )
     .heights(move |_, i| Some(row_height(&heights[i])), None)
     .reveal(reveal)
+    .overscan(OVERSCAN.0, OVERSCAN.1)
     // The rows run to the centre's edge: the web's scroller reserves no gutter.
     .overlay_bar()
     .build();
@@ -176,7 +177,11 @@ pub fn body_view<S: TasksHost>(t: &TasksUi) -> El {
         .clip_soft(0.0)
         .on_layout_tx(|s: &mut S, r: [f32; 4], tx: &mut Tx| {
             let b = Bounds::new(r[0], r[1], r[2], r[3]);
-            s.tasks().timeline.set_track_rect(b);
+            crate::ui::write_if(
+                &mut s.tasks().timeline,
+                |tl| tl.track_rect != Some(b),
+                |tl| tl.set_track_rect(b),
+            );
             tx.live_only();
         })
         .children(grid(t))

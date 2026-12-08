@@ -183,7 +183,7 @@ impl ListState {
 
     /// A left press on a row: a drag may start from it (with edit rights, no title being edited).
     pub fn press_row(&mut self, id: &str, x: f32, y: f32, ctx: &Ctx, out: &mut Out) {
-        if !ctx.can_edit || self.editing.is_some() {
+        if !*ctx.can_edit || self.editing.is_some() {
             return;
         }
         out.focus(LIST_KEY);
@@ -211,7 +211,7 @@ impl ListState {
             if (x - fx).hypot(y - fy) < THRESHOLD {
                 return false;
             }
-            self.drag = Some(Drag {
+            *self.drag = Some(Drag {
                 id,
                 x,
                 y,
@@ -368,14 +368,16 @@ impl ListState {
 /// boxes feed the drag's and the row menu's hit tests, never the drawing.
 pub fn measured<S: TasksHost>(el: El, key: String) -> El {
     el.on_layout_tx(move |s: &mut S, r: [f32; 4], tx: &mut Tx| {
-        s.tasks().list.record_rect(
-            &key,
-            Rect {
-                left: r[0],
-                top: r[1],
-                width: r[2],
-                height: r[3],
-            },
+        let rect = Rect {
+            left: r[0],
+            top: r[1],
+            width: r[2],
+            height: r[3],
+        };
+        crate::ui::write_if(
+            &mut s.tasks().list,
+            |l| l.rect(&key) != Some(rect),
+            |l| l.record_rect(&key, rect),
         );
         tx.live_only();
     })

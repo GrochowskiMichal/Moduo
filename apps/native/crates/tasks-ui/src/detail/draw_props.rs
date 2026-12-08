@@ -121,7 +121,7 @@ pub fn props_view<S: TasksHost>(t: &TasksUi, o: &mut Overlays) -> El {
 }
 
 fn tags<S: TasksHost>(t: &TasksUi, top: &TopFacts, o: &mut Overlays) -> El {
-    let editable = t.ctx.can_edit;
+    let editable = *t.ctx.can_edit;
     if top.tags.is_empty() {
         let plus = rune::row()
             .key("detail-tags")
@@ -254,10 +254,11 @@ fn quiet_line<S: TasksHost>(t: &TasksUi, top: &TopFacts, o: &mut Overlays) -> El
         .w_full()
         .min_w(0.0)
         .on_layout(|s: &mut S, r: [f32; 4]| {
-            let d = &mut s.tasks().detail;
-            if (d.add_line_w - r[2]).abs() > 0.5 {
-                d.set_add_line_width(r[2]);
-            }
+            crate::ui::write_if(
+                &mut s.tasks().detail,
+                |d| (d.add_line_w - r[2]).abs() > 0.5,
+                |d| d.set_add_line_width(r[2]),
+            );
         })
         .child(icon_in(
             IconName::Plus,

@@ -89,7 +89,7 @@ impl TriageState {
             self.close();
             return;
         }
-        if ctx.can_edit && self.is_open() {
+        if *ctx.can_edit && self.is_open() {
             out.push(TasksIntent::Triage(intent));
         }
     }
@@ -125,7 +125,7 @@ pub fn triage_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
     if !tr.is_open() {
         return;
     }
-    let can_edit = t.ctx.can_edit;
+    let can_edit = *t.ctx.can_edit;
     let send = |key: String, label: &str, intent: TriageIntent| {
         draw::button::<S>(key, label, ButtonVariant::Default, move |t| {
             t.dialogs.triage.send(intent.clone(), &t.ctx, &mut t.out)
