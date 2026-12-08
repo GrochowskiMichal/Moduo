@@ -5,6 +5,18 @@ https://moduo.app/changelog.
 
 <!-- Generated from release-notes/releases.json by scripts/release/changes.ts. Don't edit by hand. -->
 
+## 1.10.0 · 2026-12-08
+
+### New
+
+- When you connect an agent like Claude, you choose which workspaces it can use and whether it can view or edit, and you can change that later in Settings.
+- Workspace owners can allow agents, limit them to viewing, or turn them off, and see who connected each one.
+- Signing in and getting started are redesigned: a cleaner code screen, then your name and photo, what you'll use Moduo for, and who to invite.
+
+### Improved
+
+- Meeting invitations in Mail now answer Yes, No or Maybe, the same words Calendar uses.
+
 ## 1.9.3 · 2026-12-02
 
 ### Improved
