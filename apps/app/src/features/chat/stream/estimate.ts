@@ -1,0 +1,56 @@
+// The stream's sizes before measuring (CV-7a): a row's estimated height, and
+// the measured heights per conversation and density (the measurement cache),
+// so switching back is instant. Split out of `message-stream.tsx` (size ratchet).
+
+import type { StreamItem } from "../timeline";
+
+export type StreamRow = StreamItem | { type: "intro"; key: "intro" };
+
+/** Measured heights per conversation and density (the measurement cache). */
+export const sizeCache = new Map<string, Map<string, number>>();
+const SIZE_CACHE_CONVERSATIONS = 30;
+
+export function rememberSizes(key: string, sizes: Map<string, number>): void {
+  sizeCache.delete(key);
+  sizeCache.set(key, sizes);
+  if (sizeCache.size > SIZE_CACHE_CONVERSATIONS) {
+    const oldest = sizeCache.keys().next().value;
+    if (oldest !== undefined) sizeCache.delete(oldest);
+  }
+}
+
+/** Load the next page when the reader is this close to an edge. */
+export const EDGE_PX = 600;
+/** "At the end": within this of the bottom (spike 1's scrollEndThreshold). */
+export const END_PX = 80;
+/** How long a jump's target stays lit. */
+export const TARGET_MS = 2500;
+
+export function estimate(row: StreamRow | undefined): number {
+  if (!row) return 40;
+  switch (row.type) {
+    case "intro":
+      return 120;
+    case "day":
+      return 42;
+    case "new":
+      return 36;
+    case "event":
+      return 30;
+    case "deleted":
+      return 58;
+    default: {
+      const m = row.message;
+      const lines = Math.max(1, Math.ceil(m.body.length / 90)) + (m.body.match(/\n/g)?.length ?? 0);
+      let h = 6 + lines * 22.5;
+      if (row.first) h += 18 + 23;
+      if (Object.keys(m.reactions).length > 0) h += 30;
+      if (m.replyCount > 0) h += 32;
+      if (m.replyToId) h += 20;
+      // CV-9: a picture's box is at most 240 tall (--feed-media-max-h), plus its space.
+      if ((m.fileCount ?? 0) > 0) h += 256;
+      if (m.sendState === "failed" || m.sendState === "waiting") h += 30;
+      return Math.round(h);
+    }
+  }
+}
