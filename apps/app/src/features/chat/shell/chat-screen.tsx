@@ -102,6 +102,7 @@ import { authorName, viaKey } from "../stream/rows";
 import { readThroughHidden, wrappedReplyIds } from "../timeline";
 import { hideAnwRoom } from "./anw-room";
 import { BrowseChannels } from "./browse-channels";
+import { useChainFocus } from "./chain-focus";
 import { ChatSidebar, useCollapsedSections } from "./chat-sidebar";
 import { composerLine, newestPost } from "./composer-state";
 import { ComposerLineView, ConversationStart, HoldLine, OfflineLine } from "./conversation-states";
@@ -340,7 +341,7 @@ export function ChatScreen({
   const linkConversation = useRef(conversationId);
   linkConversation.current = conversationId;
   // `openChain` is declared further down; the landing reaches it through this.
-  const openChainLater = useRef<((rootId: string) => void) | null>(null);
+  const openChainLater = useRef<((rootId: string, replyId?: string) => void) | null>(null);
   const bumpJump = useCallback((id: string) => {
     pendingJump.current = { id, from: linkMessage.current };
     bumpNonce();
@@ -432,7 +433,7 @@ export function ChatScreen({
       // link's `t` does that already); the row past the window's edge loads
       // the window around it.
       if (held.parentId) {
-        if (!chainId) openChainLater.current?.(held.parentId);
+        if (!chainId) openChainLater.current?.(held.parentId, messageId);
       } else load();
     });
   }, [store, ready, conversationId, messageId, streamWin, jumpNonce, chainId]);
@@ -474,9 +475,15 @@ export function ChatScreen({
       }),
     [openInPanel, personOf],
   );
+  // A chain opens at a reply only when opened for it (a link, a hit, a jump).
+  const chainFocus = useChainFocus();
+  const noteChainFocus = chainFocus.note;
   const openChain = useCallback(
-    (rootId: string) => openInPanel({ key: `chain:${rootId}`, type: "chain", id: rootId }),
-    [openInPanel],
+    (rootId: string, replyId?: string | null) => {
+      noteChainFocus(rootId, replyId);
+      openInPanel({ key: `chain:${rootId}`, type: "chain", id: rootId });
+    },
+    [openInPanel, noteChainFocus],
   );
   openChainLater.current = openChain;
   const loadChain = useCallback((rootId: string) => void store?.openChain(rootId), [store]);
@@ -488,7 +495,7 @@ export function ChatScreen({
     if (!chainId) openedChain.current = null;
     if (!ready || !known || !chainId || openedChain.current === chainId) return;
     openedChain.current = chainId;
-    openChain(chainId);
+    openChain(chainId, messageId);
     // Let go of `t` once it's open, so the next link to this chain opens it again.
     if (conversationId)
       onOpen(conversationId, { messageId: messageId ?? undefined, replace: true });
@@ -1412,7 +1419,7 @@ export function ChatScreen({
             onJumpTo={(m) => {
               // A reply of a wrapped chain isn't drawn: its chain opens instead.
               if (streamHidden.has(m.id)) {
-                openChain(m.parentId ?? m.id);
+                openChain(m.parentId ?? m.id, m.id);
                 return;
               }
               if (streamRef.current?.jumpTo(m.id)) return;
@@ -1619,7 +1626,7 @@ export function ChatScreen({
               // As in the stream: its files, reactions (in a live conversation
               // open here), and Retry / Delete on a reply that didn't go.
               renderFiles={renderFiles}
-              focusId={messageId}
+              focusId={chainFocus.focusFor(entry.id)}
               onReact={
                 channel && !channel.archivedAt && root?.channelId === channel.id
                   ? reactTo
