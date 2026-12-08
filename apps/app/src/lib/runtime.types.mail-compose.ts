@@ -8,6 +8,8 @@
  * `mail::send` types (`DraftDoc`, `DraftRow`, `SendHandle`, `OutboxItem`).
  */
 
+import type { MailOutboxState } from "@contracts/mail";
+
 export type MailOutAttachment = {
   filename: string;
   contentType: string;
@@ -52,7 +54,7 @@ export type MailOutboxItem = {
   draftId: string | null;
   subject: string;
   to: string[];
-  state: string;
+  state: MailOutboxState;
   attempts: number;
   lastError: string | null;
   notBeforeMs: number;
@@ -77,6 +79,10 @@ export type MailComposeEngine = {
   /** Inside the window: cancels and returns the draft id to reopen (Edit). */
   undoSend(outboxId: string): Promise<{ draftId: string | null }>;
   listOutbox(accountId?: string | null): Promise<MailOutboxItem[]>;
+  /** An `unconfirmed` send goes out again (the user's call); false when it isn't unconfirmed. */
+  resendUnconfirmed(outboxId: string): Promise<boolean>;
+  /** Drops an `unconfirmed` send and its draft; nothing is sent. */
+  discardUnconfirmed(outboxId: string): Promise<{ draftId: string | null }>;
   /** Recipient autocomplete source: correspondents with how often you mailed them. */
   correspondents(input: {
     prefix: string;

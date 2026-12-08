@@ -7,6 +7,8 @@
 
 import type {
   AnwMessageType,
+  AnwProposalState,
+  AnwRefType,
   AnwTopicType,
   ChatCatchupReason,
   ChatChannelKind,
@@ -138,6 +140,11 @@ export type ChatMessage = {
   topicId?: string | null;
   /** ANW-7: the D.I. a typed message is addressed to. */
   addressedDi?: string | null;
+  /** ANW-8/11: what the message stands for ("proposal": an approval message; "question": a D.I.'s question) and its id. */
+  anwRefType?: AnwRefType | null;
+  anwRefId?: string | null;
+  /** ANW-8: the proposal's state, mirrored by the server (the approval card's outcome). */
+  anwState?: AnwProposalState | null;
   body: string;
   mentionedUserIds: string[];
   mentionedTeamIds: string[];
@@ -212,6 +219,9 @@ export type ChatCatchupItem = {
   /** The conversation's name as stored with the item (a "removed you" line's private channel you can no longer read). */
   channelName?: string | null;
 };
+
+/** Done on one Catch up item: the message the list showed it on (null: none). */
+export type ChatCatchupDone = { id: string; seenMessageId: string | null };
 
 /** A workspace person as chat renders them. */
 export type ChatPerson = {
@@ -435,8 +445,12 @@ export type ChatRuntime = {
   messages(ids: readonly string[]): Promise<ChatResult<ChatMessage[]>>;
   /** Catch up's open items in this workspace (CV-11). */
   catchupOpen(workspaceId: string): Promise<ChatResult<ChatCatchupItem[]>>;
-  /** Done: your items close (and their bell rows). Up to 1,000 ids. */
-  catchupDone(ids: readonly string[]): Promise<ChatResult<number>>;
+  /**
+   * Done: your items close (and their bell rows), each only while the message
+   * it was shown on still covers it: a chain or line that moved past it stays
+   * open. Up to 1,000 items.
+   */
+  catchupDone(items: readonly ChatCatchupDone[]): Promise<ChatResult<number>>;
   /** Undo Done. */
   catchupReopen(ids: readonly string[]): Promise<ChatResult<number>>;
   /**

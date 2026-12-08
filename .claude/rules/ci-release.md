@@ -22,7 +22,7 @@ Workflow invariants that bit once are tested in `scripts/ci/config-traps.test.ts
 
 How a release is applied: [docs/release.md](../../docs/release.md).
 
-- `desktop-release-prod.yml` publishes to `GrochowskiMichal/moduo-releases` (rolling `prod-latest` release + `latest.json` for the updater). Look there, not in this repo.
+- Desktop builds publish only to R2 through the update server. Release notes are GitHub releases `vX.Y.Z` in this repo (`release.yml` job `notes`, the job's own token) from the first release after 2026-12-07; earlier ones stay in the archived repo. `GrochowskiMichal/moduo-releases` is archived: nothing writes there.
 - This repo's own `prod-latest` release is stale (v0.1.0): ignore it.
 - **One version, from `VERSION`** (`scripts/release/version.mjs`): **bump `VERSION` before every production desktop release**, or the `version` job fails up front.
 - Staging deploys (`app-staging.yml`, `landing-deploy.yml`) run only after `checks` passed on a develop push (`workflow_run`). Production is `release.yml`, on a pushed `vX.Y.Z` tag whose commit is on develop, passed `checks` and has that `VERSION` (`scripts/release/check-tag.sh`); `deploy-prod.yml` and `desktop-release-prod.yml` re-run one half from a tag (owner-only, same check). The web deploy lives once in `_deploy-web.yml`; its app half is a canary (`scripts/release/canary.ts`): never put a plain `wrangler deploy` back there. Runbook: `docs/release.md` §4. Prod is tags only, no mirror branches (REL-6); `scripts/release/branch-audit.ts` lists the remote branches for a cleanup.
@@ -31,8 +31,8 @@ How a release is applied: [docs/release.md](../../docs/release.md).
 
 ## Desktop update server (PLAT-6)
 
-- Installed apps ask `infra/update-server` at https://updates.moduo.app first (the repo variable `UPDATE_SERVER_URL`), the same Worker on workers.dev second, then GitHub. Builds from rc.43 up to PLAT-8 know only the workers.dev address, so `workers_dev` stays on. Releases go to R2 `moduo-releases` under `desktop/<channel>/<version>/` (never overwritten), and the channel pointer is written last. Deploy: `update-server.yml`.
-- **The GitHub `latest.json` is frozen at each channel's bridge release** (`"bridge": true`), and later releases skip the GitHub upsert (`publish-github`). Never unfreeze it casually: pre-PLAT-6 installs read only GitHub, and a moving GitHub manifest would bypass the kill switch. Builds after the bridge no longer list GitHub as an endpoint (MOD-552). `RELEASES_REPO_TOKEN` lives only in the `releases-production` (`v*`) and `releases-staging` (develop, mike) environments; never put it back at repo level. Signing keys per channel and retiring the bridge: [docs/release.md](../../docs/release.md) §7.
+- Installed apps ask `infra/update-server` at https://updates.moduo.app first (the repo variable `UPDATE_SERVER_URL`), the same Worker on workers.dev second (older builds list GitHub third). Builds from rc.43 up to PLAT-8 know only the workers.dev address, so `workers_dev` stays on. Releases go to R2 `moduo-releases` under `desktop/<channel>/<version>/` (never overwritten), and the channel pointer is written last. Deploy: `update-server.yml`.
+- **The GitHub `latest.json` is frozen at each channel's bridge release** (`"bridge": true`) in the archived `moduo-releases` repo. Never delete it or the repo: pre-PLAT-6 installs read only GitHub. Never add a GitHub endpoint or a GitHub publish step back: a moving GitHub manifest would bypass the kill switch. Signing keys per channel and the bridge: [docs/release.md](../../docs/release.md) §7.
 - Rollout and kill switch: `desktop-rollout.yml` (channel, kind native|bundle, rollout 0–100, paused); no downgrades. Bad OTA bundle: `revoke`, unpaused.
 
 ## MCP connector address

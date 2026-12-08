@@ -11,12 +11,17 @@ use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Entity, SharedString};
-use moduo_ui::icon::{Icon, IconName, IconSize};
-use moduo_ui::primitives::{DropdownMenu, MenuItem, MenuModel, TextField};
+use moduo_ui::icon::IconName;
+use moduo_ui::primitives::{
+    AssigneeAvatar, AssigneeSize, CollectionHeader, CompleteToggle, DropdownMenu, IconButton,
+    MenuItem, MenuModel, TextField,
+};
 use moduo_ui::space::sp;
+use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
 
 use crate::edit::{OnEdit, TaskEdit};
+use crate::words::{format_short_date, Clock};
 
 /// The task's subtasks, in their order.
 pub fn subtasks_of(t: &Task, s: &Snapshot) -> Vec<Task> {
@@ -54,13 +59,22 @@ fn move_item(
     Some(MenuItem::action(id, label.to_string()).on_select(move |w, cx| on(edit.clone(), w, cx)))
 }
 
-/// The section, or nothing for a viewer when there are no subtasks.
+/// Where the header's "+" goes (it shows the add line).
+pub type OnAdd = Box<dyn Fn(&mut moduo_ui::gpui::Window, &mut App)>;
+
+/// The section, or nothing for a viewer when there are no subtasks: the CollectionHeader with its
+/// count and "+", then each subtask as toggle · title · its due · its assignee when it isn't the
+/// parent's (`SubtaskRow`), then the add line while adding.
+#[allow(clippy::too_many_arguments)]
 pub fn subtasks_section(
     t: &Task,
     s: &Snapshot,
     on: &OnEdit,
     editable: bool,
     field: Option<Entity<TextField>>,
+    on_add: Option<OnAdd>,
+    clock: &Clock,
+    people: &std::collections::HashMap<String, String>,
     cx: &App,
 ) -> Option<AnyElement> {
     let subs = subtasks_of(t, s);
@@ -74,16 +88,29 @@ pub fn subtasks_section(
     } else {
         "Subtasks".into()
     };
+    let mut head = CollectionHeader::new("Subtasks");
+    if p.total > 0 {
+        head = head.count(format!("{}/{}", p.done, p.total));
+    }
+    if let Some(f) = on_add {
+        head = head.action(
+            IconButton::new("detail-subtask-add", IconName::Plus, "Add subtask")
+                .on_click(move |w, cx| f(w, cx)),
+        );
+    }
     let header = findable(
         div()
             .id("detail-subtasks")
             .aria_label(SharedString::from(label.clone())),
     )
-    .text_color(muted)
-    .child(label);
-    let mut rows = div().flex().flex_col().gap(sp(0.5));
+    .child(head);
+    let mut rows = div().flex().flex_col();
     for (i, sub) in subs.iter().enumerate() {
         let done = sub.status == TaskStatus::Done;
+        let closed = matches!(
+            sub.category(),
+            TaskStatusCategory::Done | TaskStatusCategory::WontDo
+        );
         let check = {
             let on = on.clone();
             let target = if done {
@@ -95,50 +122,47 @@ pub fn subtasks_section(
                 id: sub.id.clone(),
                 target: StatusTarget::Category(target),
             };
-            findable(
-                div()
-                    .id(SharedString::from(format!("subtask-{}-check", sub.id)))
-                    .aria_label(SharedString::from(if done {
-                        "Mark not done"
-                    } else {
-                        "Mark done"
-                    })),
-            )
-            .flex_none()
-            .child(
-                Icon::new(if done {
-                    IconName::CircleCheck
-                } else {
-                    IconName::Circle
-                })
-                .size(IconSize::Sm)
-                .color(muted),
-            )
-            .when(editable, |el| {
-                el.on_click(move |_, w, cx| on(edit.clone(), w, cx))
-            })
+            // The toggle's own 24 px target, as the web's button has it.
+            div()
+                .flex_none()
+                .size(theme::px(cx, Token::CtrlHXs))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    CompleteToggle::new(
+                        SharedString::from(format!("subtask-{}-check", sub.id)),
+                        done,
+                    )
+                    .disabled(!editable)
+                    .on_toggle(move |w, cx| on(edit.clone(), w, cx)),
+                )
         };
         let title = if sub.title.is_empty() {
             "Untitled".to_string()
         } else {
             sub.title.clone()
         };
-        let name = findable(
-            div()
-                .id(SharedString::from(format!("subtask-{}", sub.id)))
-                .aria_label(SharedString::from(title.clone())),
+        let name = text::font(
+            findable(
+                div()
+                    .id(SharedString::from(format!("subtask-{}", sub.id)))
+                    .aria_label(SharedString::from(title.clone())),
+            ),
+            Family::Sans,
+            Token::TextBase,
+            Token::FontWeightRegular,
+            cx,
         )
         .flex_1()
         .min_w_0()
-        .truncate()
-        .text_color(theme::color(
-            cx,
-            if done {
-                Token::MutedForeground
-            } else {
-                Token::Foreground
-            },
-        ))
+        .py(sp(0.5))
+        .text_color(if closed {
+            muted
+        } else {
+            theme::color(cx, Token::Foreground)
+        })
+        .when(closed, |el| el.line_through())
         .child(title);
         let name: AnyElement = if editable {
             let (sub2, subs2, snap, on2) = (sub.clone(), subs.clone(), s.clone(), on.clone());
@@ -173,25 +197,56 @@ pub fn subtasks_section(
         } else {
             name.into_any_element()
         };
+        let due = sub.due_date.as_deref().map(|d| {
+            text::tabular(text::font(
+                div().flex_none().whitespace_nowrap().text_color(muted),
+                Family::Sans,
+                Token::TextXs,
+                Token::FontWeightRegular,
+                cx,
+            ))
+            .child(format_short_date(d, clock))
+        });
+        // The avatar only when it isn't the parent's assignee (research §11).
+        let face = sub
+            .assignee_id
+            .as_ref()
+            .filter(|a| Some(*a) != t.assignee_id.as_ref())
+            .map(|uid| {
+                let a = AssigneeAvatar::new(format!("subtask-{}-face", sub.id))
+                    .size(AssigneeSize::Icon);
+                match people.get(uid).filter(|n| !n.is_empty()) {
+                    Some(n) => a.person(uid.clone(), n.clone(), None),
+                    None => a.unknown(),
+                }
+            });
+        let hover = theme::color(cx, Token::StateHover);
         rows = rows.child(
             div()
                 .flex()
                 .items_center()
                 .gap(sp(2.))
+                .min_h(theme::px(cx, Token::RowH))
+                .px(sp(1.))
+                .rounded(theme::px(cx, Token::RadiusMd))
+                .hover(move |s| s.bg(hover))
                 .child(check)
-                .child(name),
+                .child(div().flex_1().min_w_0().child(name))
+                .children(due)
+                .children(face),
         );
     }
+    let has_rows = !subs.is_empty();
     Some(
         div()
             .flex()
             .flex_col()
-            .gap(sp(1.))
-            .child(header)
+            .child(header.when(has_rows, |el| el.mb(sp(1.))))
             .child(rows)
             .children(field.filter(|_| editable).map(|f| {
                 div()
                     .w_full()
+                    .mt(sp(1.))
                     // A press in the field stays the field's (the pane's own press would blur it).
                     .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
                         cx.stop_propagation()

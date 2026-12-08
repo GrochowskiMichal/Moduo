@@ -4,7 +4,11 @@ import { useAnwSwitch } from "../features/anw/use-anw";
 import { keepChatWorkspaces } from "../features/chat/store/store";
 import { keepNotesWorkspaces } from "../features/notes/sync/people";
 import { PROFILE_UPDATED_EVENT } from "../features/profile/profile-storage";
-import { deriveNotificationFeeds, type NotificationItem } from "../features/spine/notifications";
+import {
+  deriveNotificationFeeds,
+  type NotificationItem,
+  notificationsSeenThrough,
+} from "../features/spine/notifications";
 import type { Overrides, WorkspaceRoleDef } from "../features/workspaces/access";
 import {
   rememberedWorkspaces,
@@ -549,15 +553,17 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
   const markAllNotificationsRead = useCallback(async () => {
     if (!runtime) return;
     await runtime.workspace.markAllNotificationsRead();
-    if (selectedWorkspaceId) {
+    // Only what the bell showed (Macro's clear as_of): a row that arrived since stays unread.
+    const asOf = notificationsSeenThrough(notifications);
+    if (selectedWorkspaceId && asOf) {
       try {
-        await runtime.spine.markAllNotificationsRead({ workspaceId: selectedWorkspaceId });
+        await runtime.spine.markAllNotificationsRead({ workspaceId: selectedWorkspaceId, asOf });
       } catch {
         // Spine notifications migration not deployed yet — legacy mark-all still ran.
       }
     }
     await refreshNotifications();
-  }, [refreshNotifications, runtime, selectedWorkspaceId]);
+  }, [notifications, refreshNotifications, runtime, selectedWorkspaceId]);
 
   // Dismiss / undo (DF-21b). Only spine rows carry a dismiss mark — legacy
   // invites are relocated, not dismissed (DF-21c). Dismiss every row in a digest

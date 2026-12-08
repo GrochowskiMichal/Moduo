@@ -419,6 +419,26 @@ export function MailPage({
     const draft = draftId ? await port.getDraft(draftId) : null;
     if (draft) openDraft(draft);
   };
+  // An unconfirmed send (the server may already have it) is never resent on its own.
+  const [outboxReads, setOutboxReads] = useState(0);
+  const resendOutbox = async (outboxId: string) => {
+    if (!port) return;
+    try {
+      if (await port.resendUnconfirmed(outboxId)) toast("Sending again");
+    } catch (e) {
+      toast.error(errText(e, "Couldn't resend it."));
+    }
+    setOutboxReads((n) => n + 1);
+  };
+  const discardOutbox = async (outboxId: string) => {
+    if (!port) return;
+    try {
+      await port.discardUnconfirmed(outboxId);
+    } catch (e) {
+      toast.error(errText(e, "Couldn't discard it."));
+    }
+    setOutboxReads((n) => n + 1);
+  };
   const retryAccount = (accountId: string) =>
     void Promise.resolve(
       (syncAccount ?? ((id: string) => getRuntime()?.email?.syncNow({ accountId: id })))(accountId),
@@ -597,9 +617,11 @@ export function MailPage({
             view.kind === "outbox" && port ? (
               <OutboxPlace
                 port={port}
-                refreshKey={placeKey}
+                refreshKey={`${placeKey}:${outboxReads}`}
                 nowMs={now()}
                 onEdit={(id) => void editOutbox(id)}
+                onResend={(id) => void resendOutbox(id)}
+                onDiscard={(id) => void discardOutbox(id)}
               />
             ) : null
           }

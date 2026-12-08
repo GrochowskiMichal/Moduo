@@ -101,6 +101,16 @@ impl Page for ToolbarPage {
                             .roving(&r),
                     )
                     .child(
+                        // A quiet count after the label, at the tighter padding (Timeline's No date).
+                        Button::new("g-tb-no-date", "No date")
+                            .leading(IconName::CalendarOff)
+                            .count("· 3")
+                            .compact(true)
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Sm)
+                            .roving(&r),
+                    )
+                    .child(
                         Button::new("g-tb-display", "Display")
                             .leading(IconName::SlidersHorizontal)
                             .variant(ButtonVariant::Ghost)

@@ -214,6 +214,13 @@ fn a_done_row_offers_mark_not_done(cx: &mut TestAppContext) {
     window.update(cx, |_, w, _| w.activate_window()).unwrap();
     let h: AnyWindowHandle = window.into();
     cx.run_until_parked();
+    // Display hides completed tasks behind the list's end line (NV-10): show them.
+    cx.update_window(h, |_, w, cx| {
+        w.render_frame(cx);
+        w.click("list-completed", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
     right_click(cx, h, "task-t2");
     cx.update_window(h, |_, w, cx| {
         w.render_frame(cx);
@@ -259,6 +266,14 @@ fn a_wont_do_row_offers_reopen(cx: &mut TestAppContext) {
     });
     window.update(cx, |_, w, _| w.activate_window()).unwrap();
     let h: AnyWindowHandle = window.into();
+    cx.run_until_parked();
+    // Won't do sits in its own place; the selected one stays in view (NV-10).
+    window
+        .update(cx, |host, _, cx| {
+            host.list
+                .update(cx, |l, cx| l.set_cursor(Some("t1".into()), cx))
+        })
+        .unwrap();
     cx.run_until_parked();
     right_click(cx, h, "task-t1");
     cx.update_window(h, |_, w, cx| {

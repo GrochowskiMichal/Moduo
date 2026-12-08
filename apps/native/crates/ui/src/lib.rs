@@ -55,6 +55,7 @@ pub mod focus;
 pub mod fonts;
 pub mod icon;
 pub mod mark;
+pub mod measured;
 pub mod motion;
 pub mod primitives;
 pub mod region;

@@ -196,7 +196,8 @@ impl ProjectPanel {
         (field, sub)
     }
 
-    fn start_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// "+ Add section": the new section's name field (the List's end line asks too, NV-10).
+    pub fn start_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pid) = self.project_id.clone() else {
             return;
         };

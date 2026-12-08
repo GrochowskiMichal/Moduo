@@ -68,6 +68,28 @@ pub fn scroll_to(window: &mut Window, region: &str, target: &str, cx: &mut App) 
     true
 }
 
+/// Every findable element shown in the last frame: its id and its box (logical px, window
+/// coordinates), for the parity report's box comparison.
+pub fn boxes(window: &Window) -> Vec<(String, [f32; 4])> {
+    gpui_kit::base::test_support::snapshots(window)
+        .into_iter()
+        .filter(|s| s.visible())
+        .filter_map(|s| {
+            let id = s.path().last()?.to_string();
+            let b = s.bounds();
+            Some((
+                id,
+                [
+                    f32::from(b.origin.x),
+                    f32::from(b.origin.y),
+                    f32::from(b.size.width),
+                    f32::from(b.size.height),
+                ],
+            ))
+        })
+        .collect()
+}
+
 /// Writes the window's last drawn frame to `path` as a PNG, at the window's scale.
 pub fn write_png(window: &Window, path: &Path) -> Result<(), String> {
     let image = window

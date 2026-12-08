@@ -192,7 +192,9 @@ impl TaskImportDialog {
             out.push(
                 div()
                     .text_color(muted)
-                    .child("People in the file. Pick who each one is here:")
+                    .child(moduo_ui::text::Text::new(
+                        "People in the file. Pick who each one is here:",
+                    ))
                     .into_any_element(),
             );
             for (i, person) in people.iter().enumerate() {
@@ -303,7 +305,7 @@ impl TaskImportDialog {
             out.push(
                 div()
                     .text_color(muted)
-                    .child("On the way in")
+                    .child(moduo_ui::text::Text::new("On the way in"))
                     .into_any_element(),
             );
             if skipped > 0 {

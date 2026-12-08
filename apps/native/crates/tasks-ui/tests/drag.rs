@@ -315,17 +315,17 @@ struct RailHost {
 }
 
 impl Render for RailHost {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .w(px(1200.))
             .h(px(600.))
-            .child(
-                div()
-                    .w(px(260.))
-                    .h_full()
-                    .child(rail(&self.model, "b1", Rc::new(|_, _, _| {}))),
-            )
+            .child(div().w(px(260.)).h_full().child(rail(
+                &self.model,
+                "b1",
+                Rc::new(|_, _, _| {}),
+                cx,
+            )))
             .child(div().w(px(900.)).h_full().child(self.list.clone()))
     }
 }
