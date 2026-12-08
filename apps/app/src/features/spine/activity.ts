@@ -182,6 +182,11 @@ export function spineActivityLine(
       const n = typeof p.imported === "number" ? p.imported : null;
       return n && n > 1 ? `imported this note with ${n - 1} more` : "imported this note";
     }
+    // Chat's "Make a note" (CF-11): the count only, never the words.
+    case "notes.capture_from_chat": {
+      const n = typeof p.messages === "number" ? p.messages : 1;
+      return n === 1 ? "made this note from a message" : `made this note from ${n} messages`;
+    }
     case "notes.duplicate":
       return "duplicated this note";
     case "notes.move":

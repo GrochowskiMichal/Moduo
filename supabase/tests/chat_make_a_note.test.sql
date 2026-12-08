@@ -1,5 +1,5 @@
 -- Chat final · CF-11 "Make a note" from messages (call 22; Notes' N19;
--- supabase/migrations/20261208160000_chat_make_a_note.sql). One op,
+-- supabase/migrations/20261208206000_chat_make_a_note.sql). One op,
 -- notes_op_capture_from_chat: the caller must read every picked message (one
 -- conversation, live messages only), the note lands in their Notes Inbox,
 -- private to them, with the content the app built, and the first message
@@ -120,7 +120,7 @@ DECLARE
   v text;
 BEGIN
   v := test.capture('X', 'nx', ARRAY['a1']);
-  PERFORM test.ok(v LIKE '42501 %', 'X, outside P, can''t make a note from its message', v);
+  PERFORM test.ok(v LIKE 'P0002 %', 'X, outside P, can''t make a note from its message (it answers as missing)', v);
   PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.notes WHERE id = test.nid('nx')), 'nothing was made for X');
 
   v := test.capture('A', 'nmix', ARRAY['a1', 'g1']);
@@ -263,5 +263,40 @@ BEGIN
   PERFORM test.ok(EXISTS (SELECT 1 FROM public.entity_links WHERE deleted_at IS NULL AND source_type = 'note'
                             AND source_id = test.nid('n3') AND target_id = test.mid('g1') AND relation_kind = 'spawned-from'),
     'linked spawned-from g1');
+END;
+$$;
+
+-- ── From a direct message: private, as from a private channel ──────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.value_as('A', format($q$SELECT id::text FROM public.chat_op_open_dm(%L, ARRAY[%L]::uuid[])$q$,
+    test.id('W'), test.id('B')));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'setup: A opens a direct message with B', v);
+  INSERT INTO test.ids VALUES ('D', v::uuid);
+  PERFORM test.ok(test.post('B', 'D', 'd1') LIKE 'ok %', 'setup: B posts d1 in the direct message');
+  v := test.capture('A', 'n4', ARRAY['d1'], 'D');
+  PERFORM test.ok((v::jsonb) ->> 'id' = test.nid('n4')::text, 'A makes a note from B''s direct message', v);
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.resource_grants WHERE resource_type = 'note' AND resource_id = test.nid('n4'))
+              AND NOT (SELECT workspace_shared FROM public.notes WHERE id = test.nid('n4')),
+    'it has no grants: private to A');
+  PERFORM test.ok(test.value_as('B', format($q$SELECT count(*)::text FROM public.notes WHERE id = %L$q$, test.nid('n4'))) = '0',
+    'B, the other person in the message, can''t read it');
+  PERFORM test.ok(test.links_seen('B', format($w$target_type = 'chat_message' AND target_id = %L
+                    AND relation_kind = 'spawned-from'$w$, test.mid('d1'))) = 1,
+    'B sees "Became a note" under d1 (the note itself as "Private item")');
+END;
+$$;
+
+-- ── A trashed note's id isn't a retry ───────────────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  UPDATE public.notes SET deleted_at = now() WHERE id = test.nid('n4');
+  v := test.capture('A', 'n4', ARRAY['d1'], 'D');
+  PERFORM test.ok(v LIKE '22023 %', 'a retry onto A''s own trashed note is refused, nothing revived', v);
+  PERFORM test.ok((SELECT deleted_at IS NOT NULL FROM public.notes WHERE id = test.nid('n4')), 'it stays in the trash');
 END;
 $$;

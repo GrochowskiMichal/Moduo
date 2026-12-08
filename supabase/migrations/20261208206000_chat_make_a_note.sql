@@ -14,7 +14,8 @@
 -- - The caller reads the conversation (chat_op__reader: a signed-in member
 --   of the workspace who can read it; an API key is refused, as Chat's other
 --   ops refuse it), and every message is a live message of that one
---   conversation. A non-reader learns nothing about deletion or kind.
+--   conversation. A message the caller can't read answers as a missing one
+--   (P0002), so a non-reader learns nothing about it.
 -- - The caller may add notes (notes__require_module 'create').
 -- - The note is a custom-shared Inbox root. From a public channel it gets
 --   the workspace's default share, as any new note does; from a private
@@ -63,9 +64,21 @@ BEGIN
     RAISE EXCEPTION 'A doc state is required.' USING ERRCODE = '22023';
   END IF;
 
-  SELECT count(*), array_agg(DISTINCT m.channel_id)
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Sign in to make a note from messages.' USING ERRCODE = '42501';
+  END IF;
+  -- Only messages in conversations the caller reads count as found, so a
+  -- missing message and an unreadable one get the same answer. (At most 100
+  -- ids, almost always one conversation: one check per distinct channel.)
+  WITH found AS (
+    SELECT m.channel_id FROM public.chat_messages m WHERE m.id = ANY (v_ids)
+  ), readable AS (
+    SELECT c.channel_id FROM (SELECT DISTINCT channel_id FROM found) c
+     WHERE public.chat_can_read_channel(c.channel_id)
+  )
+  SELECT count(*), array_agg(DISTINCT f.channel_id)
     INTO v_found, v_channels
-    FROM public.chat_messages m WHERE m.id = ANY (v_ids);
+    FROM found f JOIN readable r ON r.channel_id = f.channel_id;
   IF v_found <> cardinality(v_ids) THEN
     RAISE EXCEPTION 'That message no longer exists.' USING ERRCODE = 'P0002';
   END IF;

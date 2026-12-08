@@ -42,6 +42,9 @@ export function useMakeNote(
   const lane = useContext(WorkspaceContext)?.modulePermissions.notes;
   const diName = useDiNames();
   const busy = useRef(false);
+  // The id minted for a selection, kept until the server answers: a second
+  // try after a lost answer gets the note it already made, not a second one.
+  const pending = useRef(new Map<string, string>());
 
   const make = useCallback(
     async (picked: ChatMessage[]) => {
@@ -51,7 +54,9 @@ export function useMakeNote(
       busy.current = true;
       try {
         const where = channels[first.channelId];
-        const noteId = crypto.randomUUID();
+        const key = ms.map((m) => m.id).join(",");
+        const noteId = pending.current.get(key) ?? crypto.randomUUID();
+        pending.current.set(key, noteId);
         // The Notes editor's nodes load only now, off Chat's first load.
         const { buildMessagesNote } = await import("./note-doc");
         const built = buildMessagesNote(noteId, {
@@ -86,6 +91,7 @@ export function useMakeNote(
           bodyText: built.bodyText,
           bodyMd: built.bodyMd,
         });
+        pending.current.delete(key);
         onMade(first.id, { type: "note", id: made.id });
         toast("Note made", {
           id: `chat-note-${made.id}`,
