@@ -43,6 +43,7 @@ import {
   mapMessage,
   mapPerson,
   mapRows,
+  mapScheduled,
   mapSearchHit,
   mapSyncRow,
   mapUnread,
@@ -58,6 +59,7 @@ import {
   type ChatMessageRef,
   type ChatResult,
   type ChatRuntime,
+  type ChatScheduledMessage,
 } from "../features/chat/model";
 
 // Also chained on every op: `rpc(...).select(columns)` narrows a composite op
@@ -97,6 +99,23 @@ function bad<T>(error: ChatError): ChatResult<T> {
 function rowResult(data: unknown, error: SupabaseError, what: string): ChatResult<ChatMessage> {
   if (error) return bad(chatError(error));
   const mapped = mapMessage(Array.isArray(data) ? data[0] : data);
+  return mapped
+    ? ok(mapped)
+    : bad({ code: null, message: `The ${what} operation returned nothing.` });
+}
+
+/** A scheduled message's columns (CF-8). */
+const SCHEDULED_COLUMNS =
+  "id, workspace_id, channel_id, author_id, reply_to_id, body, send_at, failed_at, failed_reason, created_at, updated_at";
+
+/** A scheduling op's row, mapped; a missing row is an error, not a throw. */
+function scheduledResult(
+  data: unknown,
+  error: SupabaseError,
+  what: string,
+): ChatResult<ChatScheduledMessage> {
+  if (error) return bad(chatError(error));
+  const mapped = mapScheduled(Array.isArray(data) ? data[0] : data);
   return mapped
     ? ok(mapped)
     : bad({ code: null, message: `The ${what} operation returned nothing.` });
@@ -401,6 +420,56 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
       attempt(async () => {
         const { error } = await db().rpc("chat_op_chain_read", { p_root_id: rootId });
         return error ? bad(chatError(error)) : ok(null);
+      }),
+
+    // CF-8: your scheduled messages (RLS: the author's rows only).
+    scheduled: (channelId) =>
+      attempt(async () => {
+        const { data, error } = await db()
+          .from("chat_scheduled_messages")
+          .select(SCHEDULED_COLUMNS)
+          .eq("channel_id", channelId)
+          .order("send_at", { ascending: true })
+          .order("id", { ascending: true })
+          .limit(200);
+        if (error) return bad(chatError(error));
+        return ok(mapRows(data, mapScheduled));
+      }),
+
+    schedule: ({ id, channelId, body, sendAt, replyToId }) =>
+      attempt(async () => {
+        const { data, error } = await db().rpc("chat_op_schedule", {
+          p_id: id,
+          p_channel_id: channelId,
+          p_body: body,
+          p_send_at: sendAt,
+          // Sent only when there is one (an older database answers the exact arg set).
+          ...(replyToId ? { p_reply_to_id: replyToId } : {}),
+        });
+        return scheduledResult(data, error, "schedule");
+      }),
+
+    scheduleEdit: (id, body) =>
+      attempt(async () => {
+        const { data, error } = await db().rpc("chat_op_schedule_edit", {
+          p_id: id,
+          p_body: body,
+        });
+        return scheduledResult(data, error, "edit");
+      }),
+
+    scheduleCancel: (id) =>
+      attempt(async () => {
+        const { data, error } = await db().rpc("chat_op_schedule_cancel", { p_id: id });
+        return error ? bad(chatError(error)) : ok(data === true);
+      }),
+
+    scheduleSendNow: (id) =>
+      attempt(async () => {
+        const { data, error } = await db()
+          .rpc("chat_op_schedule_send_now", { p_id: id })
+          .select(MESSAGE_COLUMNS);
+        return rowResult(data, error, "send");
       }),
 
     chains: (channelId) =>

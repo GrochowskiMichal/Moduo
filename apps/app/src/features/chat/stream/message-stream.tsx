@@ -110,6 +110,12 @@ export type MessageStreamProps = {
   canUseTools?: boolean;
   /** The conversation's beginning (drawn above the oldest message). */
   intro?: ReactNode;
+  /**
+   * Drawn after the newest message, once the window reaches the present
+   * (CF-8: your scheduled messages, grey, `schedule/scheduled-rows.tsx`).
+   * Never a message: keys, reading and selection skip it.
+   */
+  tail?: ReactNode;
   onLoadOlder: () => void;
   onLoadNewer: () => void;
   onJumpToLatest: () => void;
@@ -177,6 +183,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       canWrite,
       canUseTools = canWrite,
       intro,
+      tail,
     } = props;
     // Handlers change identity every render; the effects read the latest.
     const live = useRef(props);
@@ -194,6 +201,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // One rows array per change of the window: the virtualizer's measurement
     // memo is keyed on `estimateSize` / `getItemKey`, which are keyed on it.
     const hasIntro = !win.hasOlder && !!intro;
+    const hasTail = !win.hasNewer && !!tail;
     const rows: Row[] = useMemo(() => {
       const items = buildStream(win.rows, {
         hasOlder: win.hasOlder,
@@ -201,8 +209,9 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         selfId,
         hidden,
       });
-      return hasIntro ? [{ type: "intro", key: "intro" }, ...items] : items;
-    }, [win.rows, win.hasOlder, win.newAfter, selfId, hidden, hasIntro]);
+      const withIntro: Row[] = hasIntro ? [{ type: "intro", key: "intro" }, ...items] : items;
+      return hasTail ? [...withIntro, { type: "tail", key: "tail" }] : withIntro;
+    }, [win.rows, win.hasOlder, win.newAfter, selfId, hidden, hasIntro, hasTail]);
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
     const freshKey = freshKeyOf(rows);
@@ -428,8 +437,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         if (v.start + v.size <= bottom && v.index > last) last = v.index;
       }
       if (last < 0) return;
-      const list = rowsRef.current.filter((r): r is StreamItem => r.type !== "intro");
-      const shift = rowsRef.current.length - list.length;
+      const list = rowsRef.current.filter(
+        (r): r is StreamItem => r.type !== "intro" && r.type !== "tail",
+      );
+      // Only the intro comes before the items (the tail, after them, is clamped).
+      const shift = rowsRef.current[0]?.type === "intro" ? 1 : 0;
       const seen = lastSeenMessage(list, last - shift);
       if (seen) live.current.onSeen(seen.id);
     }, [virtualizer]);
@@ -896,6 +908,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       switch (row.type) {
         case "intro":
           return intro;
+        case "tail":
+          return tail;
         case "day":
           return <DaySeparator at={row.at} stuck={stuck} />;
         case "new":

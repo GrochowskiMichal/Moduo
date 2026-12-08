@@ -5,7 +5,8 @@
 import { fileHintsOf, filesHeight } from "../files/shape-hints";
 import type { StreamItem } from "../timeline";
 
-export type StreamRow = StreamItem | { type: "intro"; key: "intro" };
+export type StreamRow =
+  StreamItem | { type: "intro"; key: "intro" } | { type: "tail"; key: "tail" };
 
 /** Measured heights per conversation and density (the measurement cache). */
 export const sizeCache = new Map<string, Map<string, number>>();
@@ -32,6 +33,8 @@ export function estimate(row: StreamRow | undefined): number {
   switch (row.type) {
     case "intro":
       return 120;
+    case "tail":
+      return 72;
     case "day":
       return 42;
     case "new":

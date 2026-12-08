@@ -1518,7 +1518,12 @@ export function parseChatEventType(input: unknown): SafeParseResult<ChatEventTyp
   return parseOrError(chatEventTypeSchema, input);
 }
 
-/** Why a Catch up item is addressed to you (`chat_catchup.reason`, CH8, CH38). */
+/**
+ * Why a Catch up item is addressed to you (`chat_catchup.reason`, CH8, CH38).
+ * `send_failed` (CF-8): a scheduled message of yours couldn't go, a quiet line
+ * like `added` and `removed`. The CHECK was last re-stated by
+ * 20261208150000_chat_scheduled_send.sql.
+ */
 export const CHAT_CATCHUP_REASONS = [
   "dm",
   "mention",
@@ -1531,6 +1536,7 @@ export const CHAT_CATCHUP_REASONS = [
   "added",
   "removed",
   "level_reset",
+  "send_failed",
 ] as const;
 export type ChatCatchupReason = (typeof CHAT_CATCHUP_REASONS)[number];
 export const chatCatchupReasonSchema = z.enum(CHAT_CATCHUP_REASONS);

@@ -1,0 +1,325 @@
+-- Chat scheduled send (CF-8, call 14: supabase/migrations/20261208150000_chat_scheduled_send.sql).
+-- "Send later": a scheduled message is its author's alone until it goes; at
+-- its time the minute job sends it through chat_op_send as its author (every
+-- rule, limit and plan check at that moment); if they can no longer post
+-- there it stays as a failed row (the text kept) and a quiet Catch up line
+-- says so; Cancel, Edit and Send now work on your own rows only.
+--
+-- Cast: O owns workspace W (Duo); A and B are members; X is in no workspace;
+-- K is A's API key with Chat at Edit. A makes the public channel L (with B),
+-- the private channel P (with B; B is removed later), the public channel R
+-- (archived later) and a direct message D with B. A check never shares a
+-- statement with the op it looks at.
+
+SELECT test.person(n) FROM unnest(ARRAY['O', 'A', 'B', 'X']) AS n;
+UPDATE public.profiles SET plan_tier = 'duo' WHERE id = test.id('O');
+INSERT INTO public.workspaces (id, owner_id, name) VALUES (test.id('W'), test.id('O'), 'Scheduled');
+INSERT INTO public.workspace_members (workspace_id, user_id, role)
+SELECT test.id('W'), test.id(n), 'member' FROM unnest(ARRAY['A', 'B']) AS n
+ON CONFLICT (workspace_id, user_id) DO NOTHING;
+INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by)
+VALUES (test.id('K'), test.id('W'), 'Claude Desktop', 'mdo_test', md5('db-test-key-cf8-scheduled'),
+        '{"chat": "edit"}'::jsonb, test.id('A'));
+
+CREATE TABLE test.ids (name text PRIMARY KEY, id uuid NOT NULL);
+CREATE FUNCTION test.ref(p_name text) RETURNS uuid LANGUAGE sql STABLE AS $$
+  SELECT id FROM test.ids WHERE name = p_name
+$$;
+CREATE FUNCTION test.sid(p_name text) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
+  SELECT test.id('sched:' || p_name)
+$$;
+-- Schedule a message as p_who, p_in from now (an interval), optionally a reply.
+CREATE FUNCTION test.schedule(p_who text, p_name text, p_conv text, p_body text, p_in interval,
+                              p_reply uuid DEFAULT NULL) RETURNS text LANGUAGE sql AS $$
+  SELECT test.as_user(p_who, format(
+    $q$SELECT public.chat_op_schedule(%L::uuid, %L::uuid, %L::text, %L::timestamptz, %L::uuid)$q$,
+    test.sid(p_name), test.ref(p_conv), p_body, now() + p_in, p_reply))
+$$;
+-- Time passes for W's scheduled rows; then the minute job runs.
+CREATE FUNCTION test.fire(p_by interval) RETURNS int LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE public.chat_scheduled_messages SET send_at = send_at - p_by WHERE workspace_id = test.id('W');
+  RETURN public.chat__send_scheduled(now());
+END;
+$$;
+-- A scheduled row's state: 'none' (gone), 'waiting', 'failed: <why>'.
+CREATE FUNCTION test.state(p_name text) RETURNS text LANGUAGE sql VOLATILE AS $$
+  SELECT coalesce((SELECT CASE WHEN s.failed_at IS NULL THEN 'waiting' ELSE 'failed: ' || s.failed_reason END
+                     FROM public.chat_scheduled_messages s WHERE s.id = test.sid(p_name)), 'none')
+$$;
+-- Whether the message went: its author and body, or 'none'.
+CREATE FUNCTION test.sent(p_name text) RETURNS text LANGUAGE sql VOLATILE AS $$
+  SELECT coalesce((SELECT p.display_name || ': ' || m.body || CASE WHEN m.reply_to_id IS NOT NULL THEN ' (reply)' ELSE '' END
+                     FROM public.chat_messages m JOIN public.profiles p ON p.id = m.author_id
+                    WHERE m.id = test.sid(p_name)), 'none')
+$$;
+
+-- Others' scheduled rows on the shared stack are set aside for this run (rolled back).
+UPDATE public.chat_scheduled_messages SET send_at = 'infinity' WHERE workspace_id <> test.id('W');
+
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.as_user('A', format($q$SELECT public.chat_op_bootstrap(%L)$q$, test.id('W')));
+  PERFORM test.ok(v LIKE 'ok %', 'setup: General exists', v);
+  v := test.as_user('A', format($q$SELECT public.chat_op_create_channel(%L, 'Plans', '', false, ARRAY[%L]::uuid[])$q$,
+    test.id('W'), test.id('B')));
+  PERFORM test.ok(v = 'ok 1', 'setup: A makes the public channel L with B', v);
+  INSERT INTO test.ids SELECT 'L', id FROM public.chat_channels WHERE workspace_id = test.id('W') AND name = 'Plans';
+  v := test.as_user('A', format($q$SELECT public.chat_op_create_channel(%L, 'Secret', '', true, ARRAY[%L]::uuid[])$q$,
+    test.id('W'), test.id('B')));
+  PERFORM test.ok(v = 'ok 1', 'setup: A makes the private channel P with B', v);
+  INSERT INTO test.ids SELECT 'P', id FROM public.chat_channels WHERE workspace_id = test.id('W') AND name = 'Secret';
+  v := test.as_user('A', format($q$SELECT public.chat_op_create_channel(%L, 'Retired', '', false, ARRAY[%L]::uuid[])$q$,
+    test.id('W'), test.id('B')));
+  PERFORM test.ok(v = 'ok 1', 'setup: A makes the public channel R with B', v);
+  INSERT INTO test.ids SELECT 'R', id FROM public.chat_channels WHERE workspace_id = test.id('W') AND name = 'Retired';
+  v := test.value_as('A', format($q$SELECT id::text FROM public.chat_op_open_dm(%L, ARRAY[%L]::uuid[])$q$,
+    test.id('W'), test.id('B')));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'setup: A opens a direct message D with B', v);
+  INSERT INTO test.ids VALUES ('D', v::uuid);
+END;
+$$;
+
+-- ── Grants and the job ──────────────────────────────────────────────────────
+SELECT test.ok(
+  has_function_privilege('authenticated', 'public.chat_op_schedule(uuid, uuid, text, timestamptz, uuid)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.chat_op_schedule_edit(uuid, text)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.chat_op_schedule_cancel(uuid)', 'EXECUTE')
+  AND has_function_privilege('authenticated', 'public.chat_op_schedule_send_now(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.chat_op_schedule(uuid, uuid, text, timestamptz, uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.chat_op_schedule_send_now(uuid)', 'EXECUTE'),
+  'grants: the scheduling ops are for signed-in people, never anon');
+SELECT test.ok(
+  has_function_privilege('service_role', 'public.chat__send_scheduled(timestamptz, integer)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.chat__send_scheduled(timestamptz, integer)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.chat__send_scheduled(timestamptz, integer)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.chat__send_scheduled_one(public.chat_scheduled_messages)', 'EXECUTE'),
+  'grants: the minute job and its step are server-only');
+SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-send-scheduled' AND schedule = '* * * * *'),
+  'the job runs every minute');
+SELECT test.ok(
+  has_table_privilege('authenticated', 'public.chat_scheduled_messages', 'SELECT')
+  AND NOT has_table_privilege('authenticated', 'public.chat_scheduled_messages', 'INSERT')
+  AND NOT has_table_privilege('authenticated', 'public.chat_scheduled_messages', 'UPDATE')
+  AND NOT has_table_privilege('authenticated', 'public.chat_scheduled_messages', 'DELETE')
+  AND NOT has_table_privilege('anon', 'public.chat_scheduled_messages', 'SELECT'),
+  'grants: people read the table (their own rows) and write only through the ops');
+
+-- ── Scheduling and author-only reads ────────────────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.schedule('A', 'l1', 'L', 'Morning! The review moved to 10:00.', interval '1 hour');
+  PERFORM test.ok(v = 'ok 1', 'A schedules a message in L', v);
+  PERFORM test.ok(test.state('l1') = 'waiting', 'it waits', test.state('l1'));
+  PERFORM test.ok(test.sent('l1') = 'none', 'nothing is sent yet', test.sent('l1'));
+  v := test.schedule('A', 'l1', 'L', 'Morning! The review moved to 10:00.', interval '1 hour');
+  PERFORM test.ok(v = 'ok 1', 'scheduling the same id again returns the stored row', v);
+
+  v := test.value_as('A', format($q$SELECT count(*)::text FROM public.chat_scheduled_messages WHERE id = %L$q$, test.sid('l1')));
+  PERFORM test.ok(v = '1', 'A reads their scheduled message', v);
+  v := test.value_as('B', format($q$SELECT count(*)::text FROM public.chat_scheduled_messages WHERE id = %L$q$, test.sid('l1')));
+  PERFORM test.ok(v = '0', 'B, in the same channel, doesn''t see it', v);
+  v := test.value_as('O', format($q$SELECT count(*)::text FROM public.chat_scheduled_messages WHERE id = %L$q$, test.sid('l1')));
+  PERFORM test.ok(v = '0', 'the workspace owner doesn''t see it either', v);
+  v := test.value_as('B', format($q$SELECT count(*)::text FROM public.chat_messages WHERE id = %L$q$, test.sid('l1')));
+  PERFORM test.ok(v = '0', 'it isn''t in anyone''s stream', v);
+  v := test.try('A', format(
+    $q$INSERT INTO public.chat_scheduled_messages (id, workspace_id, channel_id, author_id, body, send_at)
+       VALUES (gen_random_uuid(), %L, %L, %L, 'direct', now() + interval '1 hour')$q$,
+    test.id('W'), test.ref('L'), test.id('A')));
+  PERFORM test.ok(v LIKE '42501%', 'a direct insert is refused', v);
+  v := test.try('A', format($q$UPDATE public.chat_scheduled_messages SET send_at = now() WHERE id = %L$q$, test.sid('l1')));
+  PERFORM test.ok(v LIKE '42501%', 'a direct update is refused', v);
+END;
+$$;
+
+-- ── Refusals when scheduling ────────────────────────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.try('A', format($q$SELECT public.chat_op_schedule(gen_random_uuid(), %L, 'late', now() - interval '1 minute')$q$, test.ref('L')));
+  PERFORM test.ok(v LIKE '22023%Pick a time in the future%', 'a time in the past is refused', v);
+  v := test.try('A', format($q$SELECT public.chat_op_schedule(gen_random_uuid(), %L, 'far', now() + interval '400 days')$q$, test.ref('L')));
+  PERFORM test.ok(v LIKE '22023%within a year%', 'beyond a year is refused', v);
+  v := test.try('A', format($q$SELECT public.chat_op_schedule(gen_random_uuid(), %L, '   ', now() + interval '1 hour')$q$, test.ref('L')));
+  PERFORM test.ok(v LIKE '22023%empty%', 'an empty message is refused', v);
+  v := test.try('A', format($q$SELECT public.chat_op_schedule(gen_random_uuid(), %L, repeat('x', 8001), now() + interval '1 hour')$q$, test.ref('L')));
+  PERFORM test.ok(v LIKE '22023%8,000%', 'over 8,000 characters is refused', v);
+  v := test.try('X', format($q$SELECT public.chat_op_schedule(gen_random_uuid(), %L, 'hi', now() + interval '1 hour')$q$, test.ref('L')));
+  PERFORM test.ok(v LIKE '42501%', 'someone outside the workspace is refused', v);
+  v := test.as_key('K', format($q$SELECT public.chat_op_schedule(gen_random_uuid(), %L, 'hi', now() + interval '1 hour')$q$, test.ref('L')));
+  PERFORM test.ok(v LIKE '42501%Sign in first%', 'a key is refused (person-only)', v);
+  v := test.try('B', format($q$SELECT public.chat_op_schedule(%L, %L, 'mine now', now() + interval '1 hour')$q$, test.sid('l1'), test.ref('L')));
+  PERFORM test.ok(v LIKE '22023%already used%', 'B can''t take A''s scheduled id', v);
+END;
+$$;
+
+-- ── Edit and Cancel ─────────────────────────────────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.try('B', format($q$SELECT public.chat_op_schedule_edit(%L, 'hijacked')$q$, test.sid('l1')));
+  PERFORM test.ok(v LIKE 'P0002%', 'B can''t edit A''s scheduled message', v);
+  v := test.as_user('A', format($q$SELECT public.chat_op_schedule_edit(%L, 'Morning! The review moved to 10:30.')$q$, test.sid('l1')));
+  PERFORM test.ok(v = 'ok 1', 'A edits it', v);
+  PERFORM test.ok((SELECT body FROM public.chat_scheduled_messages WHERE id = test.sid('l1')) = 'Morning! The review moved to 10:30.',
+    'the edit is kept, its time too');
+
+  v := test.schedule('A', 'c1', 'L', 'Never mind', interval '2 hours');
+  PERFORM test.ok(v = 'ok 1', 'A schedules another', v);
+  v := test.value_as('B', format($q$SELECT public.chat_op_schedule_cancel(%L)::text$q$, test.sid('c1')));
+  PERFORM test.ok(v = 'false', 'B''s Cancel of A''s message does nothing', v);
+  PERFORM test.ok(test.state('c1') = 'waiting', 'it still waits', test.state('c1'));
+  v := test.value_as('A', format($q$SELECT public.chat_op_schedule_cancel(%L)::text$q$, test.sid('c1')));
+  PERFORM test.ok(v = 'true', 'A cancels it', v);
+  PERFORM test.ok(test.state('c1') = 'none', 'it is gone', test.state('c1'));
+  PERFORM test.ok(test.fire(interval '3 hours') >= 0 AND test.sent('c1') = 'none', 'a cancelled message never goes');
+END;
+$$;
+
+-- ── Sending at its time ─────────────────────────────────────────────────────
+DO $$
+DECLARE
+  v text;
+  n int;
+BEGIN
+  v := test.schedule('A', 'd1', 'D', 'See you at 9', interval '1 hour');
+  PERFORM test.ok(v = 'ok 1', 'A schedules a direct message to B', v);
+  n := public.chat__send_scheduled(now());
+  PERFORM test.ok(test.sent('d1') = 'none', 'before its time the job leaves it', test.sent('d1'));
+  n := test.fire(interval '61 minutes');
+  PERFORM test.ok(test.sent('d1') = 'A: See you at 9', 'at its time it is sent as A', test.sent('d1'));
+  PERFORM test.ok(test.state('d1') = 'none', 'the scheduled row is gone once sent', test.state('d1'));
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_catchup k
+                           WHERE k.user_id = test.id('B') AND k.message_id = test.sid('d1') AND k.reason = 'dm'),
+    'B gets the usual Catch up item (normal fan-out)');
+  v := test.value_as('B', format($q$SELECT count(*)::text FROM public.chat_messages WHERE id = %L$q$, test.sid('d1')));
+  PERFORM test.ok(v = '1', 'B reads it in the conversation', v);
+  PERFORM test.ok(test.sent('l1') = 'A: Morning! The review moved to 10:30.', 'the edited one went too', test.sent('l1'));
+END;
+$$;
+
+-- ── A reply whose message is gone goes as a plain message ───────────────────
+DO $$
+DECLARE
+  v text;
+  n int;
+BEGIN
+  v := test.as_user('B', format($q$SELECT public.chat_op_send(%L, %L, 'Question?')$q$, test.id('msg:q'), test.ref('L')));
+  PERFORM test.ok(v = 'ok 1', 'B asks in L', v);
+  UPDATE public.chat_messages SET created_at = now() - interval '10 minutes' WHERE id = test.id('msg:q');
+  v := test.schedule('A', 'r1', 'L', 'Answer later', interval '1 hour', test.id('msg:q'));
+  PERFORM test.ok(v = 'ok 1', 'A schedules a reply to it', v);
+  v := test.as_user('B', format($q$SELECT public.chat_op_delete(%L)$q$, test.id('msg:q')));
+  PERFORM test.ok(v = 'ok 1', 'B deletes the question', v);
+  n := test.fire(interval '61 minutes');
+  PERFORM test.ok(test.sent('r1') = 'A: Answer later', 'the reply goes without its quote', test.sent('r1'));
+END;
+$$;
+
+-- ── Refused at send time: removed, archived ─────────────────────────────────
+DO $$
+DECLARE
+  v text;
+  n int;
+BEGIN
+  v := test.schedule('B', 'p1', 'P', 'Secret plan', interval '1 hour');
+  PERFORM test.ok(v = 'ok 1', 'B schedules in the private channel P', v);
+  v := test.schedule('B', 'x1', 'R', 'Retired note', interval '1 hour');
+  PERFORM test.ok(v = 'ok 1', 'B schedules in R', v);
+  v := test.schedule('B', 'a1', 'L', 'Plans update', interval '1 hour');
+  PERFORM test.ok(v = 'ok 1', 'B schedules in L', v);
+  v := test.as_user('A', format($q$SELECT public.chat_op_set_announcement(%L, true)$q$, test.ref('L')));
+  PERFORM test.ok(v LIKE 'ok %', 'A (its manager) makes L an announcement channel', v);
+  v := test.as_user('A', format($q$SELECT public.chat_op_remove_member(%L::uuid, %L::uuid)$q$, test.ref('P'), test.id('B')));
+  PERFORM test.ok(v LIKE 'ok %', 'A removes B from P', v);
+  v := test.as_user('A', format($q$SELECT public.chat_op_archive_channel(%L::uuid, true)$q$, test.ref('R')));
+  PERFORM test.ok(v LIKE 'ok %', 'A archives R', v);
+  n := test.fire(interval '61 minutes');
+  PERFORM test.ok(test.sent('p1') = 'none', 'nothing goes to P', test.sent('p1'));
+  PERFORM test.ok(test.state('p1') LIKE 'failed: %', 'its row stays, failed, the text kept', test.state('p1'));
+  PERFORM test.ok((SELECT body FROM public.chat_scheduled_messages WHERE id = test.sid('p1')) = 'Secret plan',
+    'the text is recoverable');
+  PERFORM test.ok(test.sent('x1') = 'none' AND test.state('x1') = 'failed: This channel is archived.',
+    'nothing goes to the archived R; it says why', test.state('x1'));
+  v := test.value_as('B', format($q$SELECT count(*)::text FROM public.chat_scheduled_messages WHERE id = %L AND failed_at IS NOT NULL$q$, test.sid('p1')));
+  PERFORM test.ok(v = '1', 'B still reads their failed message', v);
+  PERFORM test.ok((SELECT count(*) FROM public.chat_catchup k
+                    WHERE k.user_id = test.id('B') AND k.channel_id = test.ref('P') AND k.reason = 'send_failed'
+                      AND k.done_at IS NULL AND k.channel_name = 'Secret') = 1,
+    'B gets one quiet Catch up line, naming the conversation');
+  v := test.value_as('B', format($q$SELECT count(*)::text FROM public.chat_catchup_open(%L) WHERE reason = 'send_failed' AND channel_id = %L$q$,
+    test.id('W'), test.ref('P')));
+  PERFORM test.ok(v = '1', 'Catch up lists it though B can no longer read P', v);
+  PERFORM test.ok(test.sent('a1') = 'none' AND test.state('a1') = 'failed: Only managers can post in this channel.',
+    'nothing goes to L, now announcements only', test.state('a1'));
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_catchup k
+                           WHERE k.user_id = test.id('B') AND k.channel_id = test.ref('L') AND k.reason = 'send_failed'
+                             AND k.done_at IS NULL),
+    'B gets the quiet line for L, which B still reads');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.chat__open_catchup_counts(test.id('W'), test.id('B')) o
+                               WHERE o.channel_id = test.ref('L')),
+    'a quiet line adds nothing to the counts');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.notice_deliveries d
+                               WHERE d.user_id = test.id('B') AND d.channel_id IN (test.ref('P'), test.ref('R'), test.ref('L'))),
+    'and no device notice (quiet)');
+  n := test.fire(interval '1 minute');
+  PERFORM test.ok((SELECT count(*) FROM public.chat_catchup k
+                    WHERE k.user_id = test.id('B') AND k.channel_id = test.ref('P') AND k.reason = 'send_failed') = 1,
+    'a failed row is never tried again by the job');
+END;
+$$;
+
+-- ── Send now ────────────────────────────────────────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.schedule('A', 'n1', 'L', 'Actually, now', interval '5 hours');
+  PERFORM test.ok(v = 'ok 1', 'A schedules for later', v);
+  v := test.try('B', format($q$SELECT public.chat_op_schedule_send_now(%L)$q$, test.sid('n1')));
+  PERFORM test.ok(v LIKE 'P0002%', 'B can''t send A''s message', v);
+  PERFORM test.ok(test.sent('n1') = 'none', 'nothing went', test.sent('n1'));
+  v := test.as_user('A', format($q$SELECT public.chat_op_schedule_send_now(%L)$q$, test.sid('n1')));
+  PERFORM test.ok(v = 'ok 1', 'A sends it now', v);
+  PERFORM test.ok(test.sent('n1') = 'A: Actually, now', 'it is in the conversation', test.sent('n1'));
+  PERFORM test.ok(test.state('n1') = 'none', 'and no longer scheduled', test.state('n1'));
+  v := test.as_user('A', format($q$SELECT public.chat_op_schedule_send_now(%L)$q$, test.sid('n1')));
+  PERFORM test.ok(v = 'ok 1', 'Send now again answers with the sent message (the job got there first)', v);
+  v := test.try('B', format($q$SELECT public.chat_op_schedule_send_now(%L)$q$, test.sid('p1')));
+  PERFORM test.ok(v LIKE '42501%', 'Send now on a failed row still checks: B can''t post in P', v);
+  PERFORM test.ok(test.state('p1') LIKE 'failed: %', 'the failed row stays', test.state('p1'));
+END;
+$$;
+
+-- ── The sending limit holds a burst back a minute; it doesn't fail it ───────
+DO $$
+DECLARE
+  i int;
+  n int;
+  v_left int;
+BEGIN
+  FOR i IN 1..12 LOOP
+    PERFORM test.schedule('A', 'burst' || i, 'D', 'Burst ' || i, interval '1 hour');
+  END LOOP;
+  n := test.fire(interval '61 minutes');
+  SELECT count(*) INTO v_left FROM public.chat_scheduled_messages
+   WHERE author_id = test.id('A') AND body LIKE 'Burst %';
+  PERFORM test.ok(v_left > 0, 'the sending limit holds some back', v_left::text);
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.chat_scheduled_messages
+                               WHERE author_id = test.id('A') AND body LIKE 'Burst %' AND failed_at IS NOT NULL),
+    'none of them fails for it');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.chat_catchup k
+                               WHERE k.user_id = test.id('A') AND k.reason = 'send_failed'),
+    'and A gets no failure line');
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_scheduled_messages
+                           WHERE author_id = test.id('A') AND body LIKE 'Burst %' AND attempts > 0),
+    'held ones count their tries');
+END;
+$$;
