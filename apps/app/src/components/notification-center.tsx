@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -34,6 +34,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 const BADGE_CAP = 99;
 
 /** "3 days ago" style relative time, falling back to a locale string. */
+// The bell's "Turn on desktop notices" row (chat-final call 9), loaded when the panel opens.
+const LazyDesktopNoticesRow = lazy(() =>
+  import("./desktop-notices-row").then((m) => ({ default: m.DesktopNoticesRow })),
+);
+
 function relativeTime(iso: string): string {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return "";
@@ -341,6 +346,9 @@ export function NotificationCenter() {
               Mark all read
             </button>
           </div>
+          <Suspense fallback={null}>
+            <LazyDesktopNoticesRow />
+          </Suspense>
 
           <div className="max-h-[26rem] overflow-y-auto p-2">
             {notificationsLoading && nothingActive ? (
