@@ -35,16 +35,17 @@ const members = new Set([`${WS}:${ALEX}`]);
 async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const req = new Request(input, init);
   const url = new URL(req.url);
-  const q = (name: string) => url.searchParams.get(name);
   const rest = url.pathname.replace(/^\/rest\/v1\//, "");
   let data: unknown = [];
   if (rest === "rpc/module_api_key_effective_scopes") {
     data = connections[0].scopes;
-  } else if (rest === "workspace_api_keys" && req.method === "GET") {
-    data = connections.filter((c) => q("created_by") === `eq.${c.created_by}` && q("oauth_client_id") === `eq.${c.oauth_client_id}`);
-  } else if (rest === "workspace_members") {
-    const key = `${q("workspace_id")?.slice(3)}:${q("user_id")?.slice(3)}`;
-    data = members.has(key) ? [{ user_id: q("user_id")?.slice(3) }] : [];
+  } else if (rest === "rpc/workspace_api_keys__app_connection") {
+    // The connection lookup (AO-S4): the person's live rows for the app, where they're a member.
+    const body = JSON.parse(await req.text()) as { p_person: string; p_client_id: string };
+    data = connections
+      .filter((c) => c.created_by === body.p_person && c.oauth_client_id === body.p_client_id)
+      .filter((c) => members.has(`${c.workspace_id}:${c.created_by}`))
+      .map((c) => ({ ...c, workspace_name: "Moduo Labs" }));
   } else if (rest === "workspaces") {
     data = [{ name: "Moduo Labs" }];
   }

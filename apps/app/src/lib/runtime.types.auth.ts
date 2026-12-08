@@ -76,10 +76,17 @@ export type AuthRuntime = {
    * wrong in its own words (otp-send-error.ts) instead of Auth's raw text.
    */
   sendOtp(args: { email: string }): Promise<{ data: {}; error: OtpSendError | null }>;
-  /** Verify the OTP code received by email and sign the user in. */
-  verifyOtp(args: { email: string; token: string; sentAt?: number }): RuntimeResult<{
-    user: RuntimeSession["user"] | null;
-    session: RuntimeSession | null;
-    isNewUser?: boolean;
+  /**
+   * Verify the OTP code received by email and sign the user in. The error keeps
+   * Auth's `code` and `status` like sendOtp's, so the code step can tell a
+   * refused code from a failed check (describeOtpVerifyError).
+   */
+  verifyOtp(args: { email: string; token: string; sentAt?: number }): Promise<{
+    data: {
+      user: RuntimeSession["user"] | null;
+      session: RuntimeSession | null;
+      isNewUser?: boolean;
+    };
+    error: OtpSendError | null;
   }>;
 };

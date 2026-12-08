@@ -37,6 +37,7 @@ import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { QuietHoursGroup } from "./quiet-hours-group";
 import { SettingsSectionShell } from "./section-shell";
+import { TopBarGroup } from "./top-bar-group";
 
 const LANDING_OPTIONS: ReadonlyArray<{ value: LandingView; label: string }> = [
   { value: "home", label: "Home" },
@@ -226,6 +227,8 @@ export function PreferencesSection() {
           </Select>
         </PrefRow>
       </PrefGroup>
+
+      <TopBarGroup />
 
       <PrefGroup label="Startup">
         <PrefRow

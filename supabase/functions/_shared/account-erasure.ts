@@ -28,7 +28,8 @@
  *   7. workspace_data what they leave in other people's workspaces (PRIV-2a, SQL
  *                     account_erase_workspace_data): private items go with every
  *                     trace, shared ones get a new owner, their tasks are unassigned.
- *   8. waitlist       public.waitlist + founders_interest rows for the account email.
+ *   8. waitlist       waitlist, founders_interest and waitlist_bumps (AO-S3, by hash)
+ *                     rows for the account email.
  *   9. email          the address's email records (TX-8, T25): email_outbox rows sent
  *                     to it or to the account, and its build-updates subscription.
  *                     email_preferences goes with the auth user (FK cascade). Its
@@ -63,6 +64,7 @@ import {
   forgetSuppression,
   sendFarewell,
 } from "./account-erasure-email.ts";
+import { deleteWaitlistBump } from "./account-erasure-waitlist.ts";
 import type { ErasurePostHog } from "./posthog-erasure.ts";
 
 export type { ErasureFarewell, FarewellEmail } from "./account-erasure-email.ts";
@@ -137,6 +139,8 @@ export type ErasureDeps = {
   /** null when the PostHog secrets aren't configured (posthog-erasure.ts). Required, so
    *  every caller of deleteAccount decides it rather than skipping it by omission. */
   posthog: ErasurePostHog | null;
+  /** waitlist-bump's keyed address hash; null without a secret key. Required. */
+  waitlistEmailHash: ((email: string) => Promise<string>) | null;
   /** Sends the "account deleted" email (A2) once the account is gone; null when Resend
    *  isn't configured (the deletion then finishes with a warning). Throws on failure. */
   farewell: ErasureFarewell | null;
@@ -251,6 +255,11 @@ export async function deleteAccount(
   // The SQL side runs after Stripe, which can't be undone: a dry run of both functions
   // now fails the deletion while nothing is gone (e.g. a migration not yet applied).
   await step("check", () => previewErasureSql(deps.db, user.id));
+  // Edge Function entry points aren't type-checked: a caller that forgot the field
+  // fails here, before anything is deleted, instead of skipping that row silently.
+  await step("check", async () => {
+    if (deps.waitlistEmailHash === undefined) throw new Error("ErasureDeps.waitlistEmailHash is missing");
+  });
 
   const warnings: string[] = [];
   // Analytics first: an outage there leaves everything else, billing included, untouched.
@@ -272,7 +281,7 @@ export async function deleteAccount(
   await step("workspace_data", () =>
     runErasureSql(deps.db, "account_erase_workspace_data", user.id),
   );
-  await step("waitlist", () => deleteWaitlistEntries(deps, user.email));
+  await step("waitlist", () => deleteWaitlistEntries(deps, user.email, warnings));
   // Read before the rows go: the do-not-email entry decides whether A2 goes out, and
   // the person's time zone (user_preferences cascades with the auth user) dates it.
   const farewell = await step("email", async () => {
@@ -643,10 +652,18 @@ async function deleteBookingData(deps: ErasureDeps, userId: string): Promise<voi
 
 // ── Waitlist ─────────────────────────────────────────────────────────────────
 
-async function deleteWaitlistEntries(deps: ErasureDeps, email: string | null): Promise<void> {
+async function deleteWaitlistEntries(
+  deps: ErasureDeps,
+  rawEmail: string | null,
+  warnings: string[],
+): Promise<void> {
+  const email = rawEmail?.trim().toLowerCase();
   if (!email) return;
   // waitlist_join stores the address trimmed + lowercased (a CHECK enforces it).
   await deleteRows(deps.db, "waitlist", (q) => q.eq("email", email));
+
+  // Tobi's ledger (AO-S3), keyed by a hash of the address.
+  await deleteWaitlistBump(deps.db, deps.waitlistEmailHash, email, warnings);
 
   // founders_interest isn't normalized: issue-founder-coupon stores the address as
   // the admin typed it. Match case-insensitively, then keep only exact matches:

@@ -1,14 +1,17 @@
 /** The web runtime's workspace (Supabase). */
 
 import {
+  INVITE_PREVIEW_UNAVAILABLE,
   InviteEmailMismatchError,
   isInviteEmailMismatch,
+  parseInvitePreview,
 } from "../features/workspaces/invite-join";
 import { toMemberPerm, toMemberRole } from "../features/workspaces/workspace-mappers";
 import { mcpEndpointFor } from "./mcp-endpoint";
 import { publicConfig } from "./public-config";
 import { DbError, runQuery, runRpc, type TableInsert } from "./runtime.db";
 import type { WorkspaceRuntime } from "./runtime.types";
+import { webAgentAccess } from "./runtime.web.agent-access";
 import { bootReads, SUPABASE_URL, supabaseClient } from "./runtime.web.client";
 import { getAuthedUser } from "./runtime.web.shared";
 
@@ -16,6 +19,98 @@ import { getAuthedUser } from "./runtime.web.shared";
  *  after boot; a short window collapses the launch double-read without pinning
  *  stale data (`refreshPlanTier` and friends run well past this). */
 const PROFILE_TTL_MS = 5_000;
+
+type ConnectionWorkspace = {
+  workspaceId: string;
+  scopes: Record<string, string>;
+  diId: string | null;
+};
+
+/** A connection as `workspace_api_keys_my_connections` answers it, for the consent screen. */
+type ConnectionLevels = {
+  workspaces: ConnectionWorkspace[];
+  expiresAt: string | null;
+  includePrivateChat: boolean;
+};
+
+/** A connection's per-workspace rows as the consent screen reads them. */
+function connectionWorkspaces(rows: unknown[]): ConnectionWorkspace[] {
+  return rows
+    .filter((w): w is Record<string, any> => !!w && typeof (w as any).workspace_id === "string")
+    .map((w) => ({
+      workspaceId: w.workspace_id,
+      scopes: (w.scopes ?? {}) as Record<string, string>,
+      diId: typeof w.di_id === "string" ? w.di_id : null,
+    }));
+}
+
+/**
+ * The person's own connections' levels per workspace, by connection id
+ * (AO-S4's workspace_api_keys_my_connections). Throws when the read fails.
+ */
+async function readConnectionLevels(): Promise<Map<string, ConnectionLevels>> {
+  const rpc = supabaseClient.rpc as unknown as (
+    fn: string,
+  ) => PromiseLike<{ data: unknown; error: any }>;
+  const data = await runRpc(rpc("workspace_api_keys_my_connections"));
+  return new Map(
+    (Array.isArray(data) ? (data as Record<string, any>[]) : [])
+      .filter((c) => c && typeof c.connection_id === "string")
+      .map((c) => [
+        c.connection_id as string,
+        {
+          workspaces: connectionWorkspaces(Array.isArray(c.workspaces) ? c.workspaces : []),
+          expiresAt: typeof c.expires_at === "string" ? c.expires_at : null,
+          includePrivateChat: c.include_private_chat === true,
+        },
+      ]),
+  );
+}
+
+/** Best effort, and said so: without the levels the others still show. */
+async function readConnectionLevelsOrNone(): Promise<Map<string, ConnectionLevels>> {
+  try {
+    return await readConnectionLevels();
+  } catch (err) {
+    console.warn("[oauth-consent] connection levels", err);
+    return new Map();
+  }
+}
+
+/** The app's own live connection, as the consent screen reads it. */
+function mapConsentConnection(conn: Record<string, any>) {
+  return {
+    id: conn.id,
+    connectionId: typeof conn.connection_id === "string" ? conn.connection_id : null,
+    workspaceId: conn.workspace_id,
+    name: conn.name,
+    scopes: (conn.scopes ?? {}) as Record<string, string>,
+    expiresAt: conn.expires_at ?? null,
+    includePrivateChat: conn.include_private_chat === true,
+    // Before AO-S4 a connection is its one row.
+    workspaces: connectionWorkspaces(Array.isArray(conn.workspaces) ? conn.workspaces : [conn]),
+  };
+}
+
+/** One of the person's other connections to the app, with its levels where they were read. */
+function mapOtherConnection(o: Record<string, any>, levels: Map<string, ConnectionLevels>) {
+  const connectionId: string | null = typeof o.connection_id === "string" ? o.connection_id : null;
+  const read = connectionId ? levels.get(connectionId) : undefined;
+  return {
+    id: o.id as string,
+    connectionId,
+    workspaceId: o.workspace_id as string,
+    workspaceIds: Array.isArray(o.workspace_ids)
+      ? o.workspace_ids.filter((id: unknown): id is string => typeof id === "string")
+      : [o.workspace_id as string],
+    workspaces: read?.workspaces ?? [],
+    ...(read ? { expiresAt: read.expiresAt, includePrivateChat: read.includePrivateChat } : {}),
+    name: typeof o.name === "string" ? o.name : "",
+    createdAt: String(o.created_at ?? ""),
+    lastUsedAt: typeof o.last_used_at === "string" ? o.last_used_at : null,
+    recentlyUsed: o.recently_used === true,
+  };
+}
 
 export const webWorkspace: WorkspaceRuntime = {
   async getProfile(userId: string) {
@@ -143,12 +238,27 @@ export const webWorkspace: WorkspaceRuntime = {
       if (/already a member/i.test(message)) {
         throw new Error("You're already a member of this workspace.");
       }
-      if (/invalid or expired|not authenticated/i.test(message)) {
-        throw new Error("Invalid or expired invite");
-      }
+      if (/invalid or expired/i.test(message)) throw new Error("Invalid or expired invite");
+      // A lapsed session isn't a dead invite (AO-7 reads this one as "try again").
+      if (/not authenticated/i.test(message)) throw new Error("Not signed in");
       throw new Error(message);
     }
     return data;
+  },
+  async previewInvite(token) {
+    // Through the Edge Function, not an RPC: it works signed out (no definer
+    // function runs for anon) and keys its guessing limit by the caller's IP.
+    // invoke sends the session when there is one, which lets the read tell
+    // another signed-in address (other_address) from the invited one.
+    try {
+      const { data, error } = await supabaseClient.functions.invoke("workspace-invite-preview", {
+        body: { token: token.trim() },
+      });
+      if (error) return INVITE_PREVIEW_UNAVAILABLE;
+      return parseInvitePreview(data);
+    } catch {
+      return INVITE_PREVIEW_UNAVAILABLE;
+    }
   },
   async listMembers(workspaceId) {
     const data = await runQuery(
@@ -260,6 +370,20 @@ export const webWorkspace: WorkspaceRuntime = {
       }),
     );
   },
+  async planState(workspaceId) {
+    // Not in the generated types until AO-S1's migration reaches the cloud project.
+    const client = supabaseClient as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+    };
+    const { data, error } = await client.rpc("billing_plan_state", {
+      p_workspace_id: workspaceId,
+    });
+    if (error) throw new Error(error.message);
+    return data;
+  },
   inviteUrl(token) {
     // Mirror notesV2.publishedUrl: web origin is correct wherever served;
     // desktop (tauri://) needs PUBLIC_WEB_ORIGIN. encodeURIComponent is
@@ -312,7 +436,11 @@ export const webWorkspace: WorkspaceRuntime = {
     // Only a backend without the column (42703) reads on without it; a
     // permission error (42501) on di_id fails loudly, since dropping the column
     // would show bound keys as acting as their person.
-    let { data, error } = await list(`${full}, di_id`);
+    // AO-S4's connection_id first: Disconnect ends the whole connection with it.
+    // Without the column (42703) a row disconnects alone. Its grant comes in the
+    // same migration, so a 42501 here is di_id's and fails loudly below.
+    let { data, error } = await list(`${full}, di_id, connection_id`);
+    if (error?.code === "42703") ({ data, error } = await list(`${full}, di_id`));
     if (error?.code === "42501") throw new DbError(error);
     if (error?.code === "42703") ({ data, error } = await list(full));
     // 42703 = a newer column isn't on this backend yet (expires_at:
@@ -345,6 +473,7 @@ export const webWorkspace: WorkspaceRuntime = {
       oauthClientDomain: row.oauth_client_domain ?? null,
       oauthClientScheme: row.oauth_client_scheme ?? null,
       diId: typeof row.di_id === "string" ? row.di_id : null,
+      connectionId: typeof row.connection_id === "string" ? row.connection_id : null,
     }));
   },
   async createApiKey({ workspaceId, name, scopes, expiresInDays, diId }) {
@@ -438,14 +567,24 @@ export const webWorkspace: WorkspaceRuntime = {
     return typeof data === "string" ? data : name.trim();
   },
   async disconnectApp(key) {
+    const user = await getAuthedUser();
+    const mine = !!user && user.id === key.createdBy;
+    // AO-S4: my own connection ends in every workspace it reaches (withdrawing
+    // the grant below would strand its other rows otherwise). Someone else's
+    // ends only here, the row this list shows.
+    if (mine && key.connectionId) {
+      await webAgentAccess.disconnect({
+        connectionId: key.connectionId,
+        clientId: key.oauthClientId,
+      });
+      return;
+    }
     await runRpc(supabaseClient.rpc("workspace_api_keys_revoke", { p_key_id: key.id }));
     // The row is what the connector checks, so the app is cut off already.
     // Withdrawing the person's own grant stops a silent refresh; another
     // person's grant isn't ours to withdraw, and a server without the OAuth
     // server answers an error we can ignore.
-    if (!key.oauthClientId) return;
-    const user = await getAuthedUser();
-    if (!user || user.id !== key.createdBy) return;
+    if (!key.oauthClientId || !mine) return;
     // Capped, so a slow Auth never keeps a disconnected row on screen.
     const grant = supabaseClient.auth.oauth
       .revokeGrant({ clientId: key.oauthClientId })
@@ -477,6 +616,15 @@ export const webWorkspace: WorkspaceRuntime = {
     }
     const row = (data ?? {}) as Record<string, any>;
     const conn = row.connection as Record<string, any> | null;
+    const others = Array.isArray(row.others)
+      ? row.others.filter(
+          (o: any) => o && typeof o.id === "string" && typeof o.workspace_id === "string",
+        )
+      : [];
+    // AO-11: what each other connection holds per workspace, so replacing it
+    // can restate a workspace where agents are paused. Best effort: without
+    // it, replacing ends the connection there, which only ever gives less.
+    const levels = others.length > 0 ? await readConnectionLevelsOrNone() : new Map();
     return {
       authorizationId,
       clientId: String(row.client_id ?? ""),
@@ -487,63 +635,56 @@ export const webWorkspace: WorkspaceRuntime = {
         details && "redirect_uri" in details && typeof details.redirect_uri === "string"
           ? details.redirect_uri
           : heldRedirect,
-      connection: conn
-        ? {
-            id: conn.id,
-            workspaceId: conn.workspace_id,
-            name: conn.name,
-            scopes: (conn.scopes ?? {}) as Record<string, string>,
-            expiresAt: conn.expires_at ?? null,
-            includePrivateChat: conn.include_private_chat === true,
-          }
-        : null,
+      connection: conn ? mapConsentConnection(conn) : null,
       fullWorkspaceIds: Array.isArray(row.full_workspace_ids)
         ? row.full_workspace_ids.filter((id: unknown): id is string => typeof id === "string")
         : [],
-      others: Array.isArray(row.others)
-        ? row.others
-            .filter((o: any) => o && typeof o.id === "string" && typeof o.workspace_id === "string")
-            .map((o: any) => ({
-              id: o.id,
-              workspaceId: o.workspace_id,
-              name: typeof o.name === "string" ? o.name : "",
-              createdAt: String(o.created_at ?? ""),
-              lastUsedAt: typeof o.last_used_at === "string" ? o.last_used_at : null,
-              recentlyUsed: o.recently_used === true,
-            }))
-        : [],
+      others: others.map((o: Record<string, any>) => mapOtherConnection(o, levels)),
       heldRedirect,
     };
   },
   async connectOAuthApp({
     authorizationId,
-    workspaceId,
-    scopes,
+    workspaces,
     expiresInDays,
     includePrivateChat,
     replaceIds,
-    diId,
   }) {
+    // AO-S4's grant isn't in the prod-generated types until its migration ships.
+    const rpc = supabaseClient.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => PromiseLike<{ data: unknown; error: any }>;
     const data = await runRpc(
-      supabaseClient.rpc("workspace_api_keys_connect_oauth", {
-        p_workspace_id: workspaceId,
+      rpc("workspace_api_keys_connect_oauth_grant", {
         p_authorization_id: authorizationId,
-        p_scopes: scopes,
+        p_workspaces: workspaces.map((w) => ({
+          workspace_id: w.workspaceId,
+          scopes: w.scopes,
+          // ANW-3: sent only when bound, as before.
+          ...(w.diId ? { di_id: w.diId } : {}),
+        })),
         p_expires_in_days: expiresInDays,
         p_include_private_chat: includePrivateChat,
-        // Sent only when there is something to replace, so approving keeps
-        // working against a database without the argument yet.
         ...(replaceIds && replaceIds.length > 0 ? { p_replace_ids: replaceIds } : {}),
-        // ANW-3: the same for the D.I. binding, sent only when bound.
-        ...(diId ? { p_di_id: diId } : {}),
       }),
     );
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row) throw new Error("Connecting returned nothing.");
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, any> | null;
+    if (!row || typeof row.connection_id !== "string")
+      throw new Error("Connecting returned nothing.");
+    const list = (value: unknown) => (Array.isArray(value) ? (value as Record<string, any>[]) : []);
     return {
-      id: row.id,
+      connectionId: row.connection_id,
       created: row.created === true,
-      movedFrom: row.moved_from ?? null,
+      workspaces: list(row.workspaces).map((w) => ({
+        id: String(w.id),
+        workspaceId: String(w.workspace_id),
+        added: w.added === true,
+      })),
+      removed: list(row.removed).map((w) => ({
+        id: String(w.id),
+        workspaceId: String(w.workspace_id),
+      })),
       replaced: Array.isArray(row.replaced) ? row.replaced : [],
     };
   },

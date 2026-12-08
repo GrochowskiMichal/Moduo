@@ -16,7 +16,7 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * Help, as your menu's row (LC-3). Its submenu opens to the left: Docs,
- * Keyboard shortcuts (?), What's in Tasks (with Tasks access, TV-U17),
+ * Keyboard shortcuts (?), Show me around (in a module with a first-visit modal, AO-10),
  * Contact support. The shortcuts dialog is mounted beside it, as in the app
  * chrome. In the app the row sits in your menu, above Settings.
  */
@@ -26,7 +26,7 @@ export const HelpRow: Story = {
       <div className="flex w-80 flex-col rounded-md border border-border bg-popover p-1">
         <HelpSubmenu
           className="flex h-(--ctrl-h) w-full items-center gap-2 rounded-md px-2 text-left text-sm text-foreground outline-none hover:bg-state-hover aria-expanded:bg-state-hover"
-          onWhatsInTasks={() => undefined}
+          onShowMeAround={() => undefined}
           onDone={(after) => after?.()}
         />
       </div>

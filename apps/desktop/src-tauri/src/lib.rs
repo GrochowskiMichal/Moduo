@@ -603,6 +603,8 @@ pub fn run() {
             commands::system::set_confirm_before_quit,
             commands::system::set_keep_in_menu_bar,
             commands::system::print_page,
+            commands::mail_app::default_mail_app,
+            commands::mail_app::open_default_mail_app,
             commands::window::window_toggle_fullscreen,
             commands::timetracking::tt_list,
             commands::timetracking::tt_upsert_entry,

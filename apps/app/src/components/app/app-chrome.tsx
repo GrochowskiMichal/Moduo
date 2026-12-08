@@ -20,6 +20,14 @@ import { PageDots } from "../../features/dashboard/ui/page-dots";
 import { MailEngineProvider } from "../../features/email/engine/mail-engine-provider";
 import { EmailDueWebSweep } from "../../features/email/hooks/use-email-due-web-sweep";
 import { useMailBadge } from "../../features/email/store/use-mail-store";
+import {
+  dropOpenIntentUnless,
+  forgetFirstVisitRequests,
+  moduleForPath,
+  noteOpenedOnPurposeAt,
+  requestShowMeAround,
+} from "../../features/first-visit/first-visit";
+import { offersShowMeAround } from "../../features/first-visit/registry";
 import { FocusRunFollower } from "../../features/focus/focus-run-follower";
 import { useFocusTimeSaver } from "../../features/focus/use-focus-time-saver";
 import {
@@ -36,7 +44,6 @@ import { dispatchOpenSettings, isSettingsSectionId } from "../../features/settin
 import { SettingsModal } from "../../features/settings/settings-modal";
 import { SoundspaceLifetime } from "../../features/soundspace/ui/soundspace-lifetime";
 import { ReferencesProvider } from "../../features/spine/references/provider";
-import { requestTasksWelcome } from "../../features/tasks/welcome-request";
 import { UpdateOnLaunch } from "../../features/updater/update-on-launch";
 import { WhatsNewOnLaunch } from "../../features/whats-new/whats-new-on-launch";
 import {
@@ -49,24 +56,16 @@ import {
 } from "../../lib/entity-open";
 import { useAppHotkeys } from "../../lib/hotkeys";
 import { initialsOf } from "../../lib/initials";
-import {
-  formatShortcut,
-  type ShortcutId,
-  SHORTCUTS,
-  useGlobalShortcuts,
-  useShortcut,
-} from "../../lib/shortcuts";
+import { useGlobalShortcuts, useShortcut } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
 import { TrialBanner } from "../trial-banner";
 import { Button } from "../ui/button";
-import { Icon } from "../ui/icon";
 import { IconButton } from "../ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { WorkspaceSwitcher } from "../workspace-switcher";
 import { AnalyticsConsentPrompt } from "./analytics-consent-prompt";
 import { visibleModuleNavItems } from "./app-chrome-constants";
-import type { ModuleNavItem } from "./app-chrome-types";
 import { CaptureShell } from "./capture-shell";
 import { dispatchCreateNew } from "./create-events";
 import { GlobalBottomBar } from "./global-bottom-bar";
@@ -74,53 +73,10 @@ import { GlobalCommandPalette } from "./global-command-palette";
 import { GlobalShortcutsDialog } from "./global-shortcuts-dialog";
 import { LiveCapsules } from "./live-capsules";
 import { MinBuildBanner } from "./min-build-banner";
+import { ModuleTabs } from "./module-tabs";
 import { SkipLink } from "./skip-link";
 import { TopBarRight } from "./top-bar-right";
 import { useUnknownRouteRedirect } from "./use-unknown-route-redirect";
-
-type ModuleTabProps = {
-  item: ModuleNavItem;
-  active: boolean;
-  index: number;
-  onClick: () => void;
-  /** Unread count for a badged tab (Email, AC3). 0 = no dot. */
-  badgeCount?: number;
-};
-
-function ModuleTab({ item, active, index, onClick, badgeCount = 0 }: ModuleTabProps) {
-  const shortcutId = `module-${index + 1}` as ShortcutId;
-  const shortcut = SHORTCUTS.find((s) => s.id === shortcutId);
-  const hint = shortcut ? formatShortcut(shortcut) : "";
-  const ariaLabel = hint ? `${item.label} (${hint})` : item.label;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        data-slot="module-tab"
-        data-active={active}
-        aria-current={active ? "page" : undefined}
-        aria-label={ariaLabel}
-        onClick={onClick}
-        className={`flex h-8 flex-row items-center gap-2 rounded-md px-3 transition-colors duration-(--motion-fade) ease-(--ease-out) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "bg-state-active text-foreground" : "bg-transparent text-muted-foreground hover:bg-state-hover hover:text-foreground"}`}
-      >
-        <span className="relative flex">
-          <Icon name={item.iconName} size={14} />
-          {badgeCount > 0 ? (
-            <span className="absolute -right-1 -top-1 size-1.5 rounded-full bg-primary" aria-hidden>
-              <span className="sr-only">{badgeCount} unread</span>
-            </span>
-          ) : null}
-        </span>
-        <span data-slot="module-tab-label" className="text-sm">
-          {item.label}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>
-        <span>{item.label}</span>
-        {hint ? <kbd className="ml-2 font-mono text-xs text-muted-foreground">{hint}</kbd> : null}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 export function AppChrome({ profileInitial }: { profileInitial: string }) {
   // Focus time saves from any page (TV-P0): the engine's sink lives here.
@@ -343,13 +299,31 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   // visible tabs (6 after Mindmap was hidden in DF-4) — keep it in sync with
   // baseModulesNavItems + SHORTCUTS so no tab loses its ⌘N and no shortcut
   // points past the list.
+  // A ⌘ number is an on-purpose open, like a tab (module-tabs.tsx): the
+  // module may show its first-visit modal (AO-10, call 31a). Links, search
+  // and capture navigate without noting it.
+  const openModuleOnPurpose = useCallback(
+    (href: string) => {
+      noteOpenedOnPurposeAt(href);
+      void navigate({ to: href });
+    },
+    [navigate],
+  );
+  // An on-purpose open lapses once the address shows another module, and
+  // with the shell (sign-out), so the next person never inherits one.
+  const pathModule = moduleForPath(pathname);
+  useEffect(() => {
+    dropOpenIntentUnless(pathModule);
+  }, [pathModule]);
+  useEffect(() => () => forgetFirstVisitRequests(), []);
+
   const navigateToIndex = useCallback(
     (index: number) => {
       const item = modulesNavItems[index];
       if (!item) return;
-      void navigate({ to: item.href });
+      openModuleOnPurpose(item.href);
     },
-    [modulesNavItems, navigate],
+    [modulesNavItems, openModuleOnPurpose],
   );
   useShortcut(
     "module-1",
@@ -534,30 +508,20 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             />
           </div>
 
-          <div className="flex flex-row items-center justify-center gap-1">
-            {modulesNavItems.map((tab, index) => {
-              const active =
-                pathname === tab.href || (tab.href !== "/" && pathname.startsWith(tab.href));
-              return (
-                <ModuleTab
-                  key={tab.href}
-                  item={tab}
-                  active={active}
-                  index={index}
-                  onClick={() => void navigate({ to: tab.href })}
-                  badgeCount={
-                    tab.module === "email"
-                      ? mailBadge.live
-                        ? mailBadge.count
-                        : emailUnread
-                      : tab.module === "chat"
-                        ? chatBadge.count
-                        : 0
-                  }
-                />
-              );
-            })}
-          </div>
+          <ModuleTabs
+            items={modulesNavItems}
+            pathname={pathname}
+            onNavigate={(href) => void navigate({ to: href })}
+            badgeFor={(tab) =>
+              tab.module === "email"
+                ? mailBadge.live
+                  ? mailBadge.count
+                  : emailUnread
+                : tab.module === "chat"
+                  ? chatBadge.count
+                  : 0
+            }
+          />
 
           <div className="flex flex-row items-center justify-end gap-1">
             {/* DF-21f — web-only email follow-up-due sweep (renders nothing). */}
@@ -582,14 +546,12 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
               avatarDataUrl={avatarDataUrl}
               profileInitial={derivedInitial}
               onOpenSettings={() => dispatchOpenSettings()}
-              onWhatsInTasks={
-                modulePermissions.tasks === "none"
-                  ? undefined
-                  : () => {
-                      // Tasks' welcome (TV-U17), on /tasks or once it opens.
-                      requestTasksWelcome();
-                      if (pathname !== "/tasks") void navigate({ to: "/tasks" });
-                    }
+              onShowMeAround={
+                // The open module's first-visit modal, where it has one and the
+                // person can use the module (AO-10).
+                offersShowMeAround(pathModule, modulePermissions)
+                  ? () => requestShowMeAround(pathModule)
+                  : undefined
               }
             />
           </div>

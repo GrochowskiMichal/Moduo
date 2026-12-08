@@ -177,12 +177,12 @@ describe("cross-runtime drift guards", () => {
 
   it("waitlist migration CHECKs + join function list the canonical IN-lists", () => {
     const read = (file: string) => readFileSync(resolve(MIGRATIONS_DIR, file), "utf8");
-    const join = read("20261001170000_waitlist_footer_source.sql");
+    const join = read("20261208120000_waitlist_app_source.sql");
     const gate = read("20261010155652_tx4_invite_only_gate.sql");
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    // The landing joins with a CTA source only; the row CHECK also allows `manual`.
+    // A join names a join source only; the row CHECK also allows `manual`.
     expect(join).toContain(`p_source NOT IN (${inList(WAITLIST_SOURCES)})`);
-    expect(gate).toContain(`source IN (${inList(WAITLIST_ROW_SOURCES)})`);
+    expect(join).toContain(`source IN (${inList(WAITLIST_ROW_SOURCES)})`);
     expect(gate).toContain(`status IN (${inList(WAITLIST_STATUSES)})`);
   });
 
