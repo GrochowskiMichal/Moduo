@@ -19,7 +19,7 @@
 --      may show a preview. Service only.
 --   6. chat_link_previews: the cache, one row per page (keyed by a hash of
 --      the normalized URL), shared by every workspace. Service only.
---   7. chat_link_preview_fetches + chat_link_preview__rate_check(user): a
+--   7. chat_link_preview_fetches + chat_link_preview__rate_check(user, workspace): a
 --      person's page fetches (cache misses only), capped. Service only.
 --   8. Storage bucket chat-link-previews (private): the cached images, served
 --      through short-lived signed URLs, so a reader's browser never asks the
@@ -193,8 +193,9 @@ $function$;
 -- per conversation): its body and whether a preview may show. Not shown: a
 -- deleted message, an event, a removed preview, and a direct message whose
 -- author turned previews off. Unreadable or unknown ids are left out.
-CREATE OR REPLACE FUNCTION public.chat_link_preview__targets(p_user uuid, p_message_ids uuid[])
- RETURNS TABLE (o_id uuid, o_body text, o_show boolean)
+DROP FUNCTION IF EXISTS public.chat_link_preview__targets(uuid, uuid[]);
+CREATE FUNCTION public.chat_link_preview__targets(p_user uuid, p_message_ids uuid[])
+ RETURNS TABLE (o_id uuid, o_workspace_id uuid, o_body text, o_show boolean)
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO ''
@@ -208,7 +209,7 @@ BEGIN
   END IF;
   RETURN QUERY
   WITH msgs AS MATERIALIZED (
-    SELECT m.id, m.channel_id, m.author_id, m.body, m.kind, m.deleted_at, m.link_preview_hidden_at
+    SELECT m.id, m.workspace_id, m.channel_id, m.author_id, m.body, m.kind, m.deleted_at, m.link_preview_hidden_at
       FROM public.chat_messages m
      WHERE m.id = ANY (p_message_ids)
   ), readable AS MATERIALIZED (
@@ -217,7 +218,7 @@ BEGIN
      WHERE c.id IN (SELECT DISTINCT msgs.channel_id FROM msgs)
        AND public.chat__can_read_channel_as(c.id, p_user)
   )
-  SELECT msgs.id, msgs.body,
+  SELECT msgs.id, msgs.workspace_id, msgs.body,
          (msgs.kind = 'message' AND msgs.deleted_at IS NULL AND msgs.link_preview_hidden_at IS NULL
           AND NOT (readable.kind = 'dm' AND coalesce((
                 SELECT up.link_previews FROM public.user_preferences up WHERE up.user_id = msgs.author_id
@@ -248,10 +249,13 @@ GRANT ALL ON TABLE public.chat_link_previews TO service_role;
 CREATE TABLE IF NOT EXISTS public.chat_link_preview_fetches (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+  workspace_id uuid NOT NULL REFERENCES public.workspaces (id) ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS chat_link_preview_fetches_user_idx
   ON public.chat_link_preview_fetches (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS chat_link_preview_fetches_workspace_idx
+  ON public.chat_link_preview_fetches (workspace_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS chat_link_preview_fetches_created_idx
   ON public.chat_link_preview_fetches (created_at);
 ALTER TABLE public.chat_link_preview_fetches ENABLE ROW LEVEL SECURITY;
@@ -259,9 +263,11 @@ REVOKE ALL ON TABLE public.chat_link_preview_fetches FROM PUBLIC, anon, authenti
 GRANT ALL ON TABLE public.chat_link_preview_fetches TO service_role;
 REVOKE ALL ON SEQUENCE public.chat_link_preview_fetches_id_seq FROM PUBLIC, anon, authenticated;
 
--- 'ok' (the fetch is recorded) or 'rate_limited': 30 page reads a minute and
--- 300 an hour per person. Cache hits never count. Rows older than a day go.
-CREATE OR REPLACE FUNCTION public.chat_link_preview__rate_check(p_user uuid)
+-- 'ok' (the read is recorded), 'rate_limited' (this person: 30 page reads a
+-- minute, 300 an hour) or 'workspace_busy' (the workspace the link was posted
+-- in: 300 an hour). Cache hits never count; a refused read isn't recorded.
+-- Rows older than a day go.
+CREATE OR REPLACE FUNCTION public.chat_link_preview__rate_check(p_user uuid, p_workspace uuid)
  RETURNS text
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -270,11 +276,14 @@ AS $function$
 DECLARE
   v_minute int;
   v_hour int;
+  v_workspace int;
 BEGIN
-  IF p_user IS NULL THEN
-    RAISE EXCEPTION 'invalid_user' USING ERRCODE = '22023';
+  IF p_user IS NULL OR p_workspace IS NULL THEN
+    RAISE EXCEPTION 'invalid_caller' USING ERRCODE = '22023';
   END IF;
+  -- Person first, then workspace, always: two calls can't deadlock.
   PERFORM pg_advisory_xact_lock(hashtext('chat_link_preview__rate_check:' || p_user::text));
+  PERFORM pg_advisory_xact_lock(hashtext('chat_link_preview__rate_check:ws:' || p_workspace::text));
   SELECT count(*) FILTER (WHERE f.created_at > now() - interval '1 minute'), count(*)
     INTO v_minute, v_hour
     FROM public.chat_link_preview_fetches f
@@ -282,7 +291,13 @@ BEGIN
   IF v_minute >= 30 OR v_hour >= 300 THEN
     RETURN 'rate_limited';
   END IF;
-  INSERT INTO public.chat_link_preview_fetches (user_id) VALUES (p_user);
+  SELECT count(*) INTO v_workspace
+    FROM public.chat_link_preview_fetches f
+   WHERE f.workspace_id = p_workspace AND f.created_at > now() - interval '1 hour';
+  IF v_workspace >= 300 THEN
+    RETURN 'workspace_busy';
+  END IF;
+  INSERT INTO public.chat_link_preview_fetches (user_id, workspace_id) VALUES (p_user, p_workspace);
   DELETE FROM public.chat_link_preview_fetches WHERE created_at < now() - interval '1 day';
   RETURN 'ok';
 END;
@@ -303,7 +318,7 @@ DO $do$
 DECLARE
   fn text;
 BEGIN
-  FOREACH fn IN ARRAY ARRAY['chat_link_preview__targets(uuid, uuid[])', 'chat_link_preview__rate_check(uuid)'] LOOP
+  FOREACH fn IN ARRAY ARRAY['chat_link_preview__targets(uuid, uuid[])', 'chat_link_preview__rate_check(uuid, uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', fn);
     EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO service_role', fn);
   END LOOP;

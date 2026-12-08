@@ -24,6 +24,7 @@
 import { APP_TOKEN_REFUSAL } from "../_shared/app-token.ts";
 import { withAppCors } from "../_shared/cors.ts";
 import type { LinkPreview, StoredImage } from "./preview.ts";
+import { looksSecret } from "./secret.ts";
 import { MAX_URL_LENGTH, normalizeUrl, previewTarget, urlHash } from "./url.ts";
 
 export const MAX_ITEMS = 20;
@@ -51,10 +52,14 @@ export type Caller = { kind: "person"; userId: string } | { kind: "app" } | { ki
 export interface Deps {
   verify(authorization: string | null): Promise<Caller>;
   /** The readable ones among `ids`, each with its body and whether it may show a preview. */
-  targets(userId: string, ids: string[]): Promise<Array<{ id: string; body: string; show: boolean }>>;
+  targets(
+    userId: string,
+    ids: string[],
+  ): Promise<Array<{ id: string; workspaceId: string; body: string; show: boolean }>>;
   cacheGet(hashes: string[]): Promise<CacheRow[]>;
   cachePut(row: CacheRow): Promise<void>;
-  rateCheck(userId: string): Promise<"ok" | "rate_limited">;
+  /** One more page read for this person, charged to the workspace the link was posted in. */
+  rateCheck(userId: string, workspaceId: string): Promise<"ok" | "rate_limited" | "workspace_busy">;
   storeImage(path: string, bytes: Uint8Array, type: StoredImage["type"]): Promise<boolean>;
   signImages(paths: string[]): Promise<Map<string, string>>;
   readPreview(url: URL): Promise<{ preview: LinkPreview | null; image: StoredImage | null }>;
@@ -105,12 +110,13 @@ async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<
   }
 }
 
-type Wanted = Map<string, { url: URL; messages: string[] }>;
+/** By hash: the page to read, the messages that want it, the workspace charged for the read. */
+type Wanted = Map<string, { url: URL; messages: string[]; workspaceId: string }>;
 
 /** Steps 2–3: the links in the messages that we read, keyed by their normalized form's hash. */
 async function wantedLinks(
   items: Item[],
-  targets: Map<string, { body: string; show: boolean }>,
+  targets: Map<string, { workspaceId: string; body: string; show: boolean }>,
 ): Promise<Wanted> {
   const wanted: Wanted = new Map();
   for (const item of items) {
@@ -119,8 +125,10 @@ async function wantedLinks(
     const url = previewTarget(item.url);
     if (!url) continue;
     const normalized = normalizeUrl(url);
+    // A one-time or secret link is never opened (secret.ts).
+    if (looksSecret(new URL(normalized))) continue;
     const hash = await urlHash(normalized);
-    const entry = wanted.get(hash) ?? { url: new URL(normalized), messages: [] };
+    const entry = wanted.get(hash) ?? { url: new URL(normalized), messages: [], workspaceId: target.workspaceId };
     entry.messages.push(item.messageId);
     wanted.set(hash, entry);
   }
@@ -141,12 +149,21 @@ async function cachedRows(deps: Deps, hashes: string[], now: number): Promise<Ma
   return rows;
 }
 
-/** The misses the caller's cap allows, in order; `limited` once one was refused (fails closed). */
-async function allowedReads(deps: Deps, userId: string, misses: string[]): Promise<{ allowed: string[]; limited: boolean }> {
+/**
+ * The misses the caps allow (the person's and the workspace's), in order;
+ * `limited` once one was refused. Fails closed: an error is a refusal.
+ */
+async function allowedReads(
+  deps: Deps,
+  userId: string,
+  misses: string[],
+  wanted: Wanted,
+): Promise<{ allowed: string[]; limited: boolean }> {
   const allowed: string[] = [];
   for (const hash of misses) {
-    const verdict = await deps.rateCheck(userId).catch(() => "rate_limited" as const);
-    if (verdict === "rate_limited") return { allowed, limited: true };
+    const workspaceId = wanted.get(hash)!.workspaceId;
+    const verdict = await deps.rateCheck(userId, workspaceId).catch(() => "rate_limited" as const);
+    if (verdict !== "ok") return { allowed, limited: true };
     allowed.push(hash);
   }
   return { allowed, limited: false };
@@ -236,7 +253,7 @@ export function createPreviewHandler(deps: Deps) {
     const now = deps.now();
     const rows = await cachedRows(deps, [...wanted.keys()], now);
     const misses = [...wanted.keys()].filter((h) => !rows.has(h));
-    const { allowed, limited } = await allowedReads(deps, caller.userId, misses);
+    const { allowed, limited } = await allowedReads(deps, caller.userId, misses, wanted);
     await inBatches(allowed, CONCURRENCY, async (hash) => {
       rows.set(hash, await readAndCache(deps, hash, wanted.get(hash)!.url, now));
     });

@@ -124,33 +124,54 @@ SELECT test.ok(test.try('LB', format($q$SELECT public.chat_op_remove_link_previe
   LIKE 'P0002%', 'remove: a deleted message has no preview to remove');
 SELECT test.ok(test.targets('LA', ARRAY['g2']) = 'g2:false', 'targets: a deleted message shows none');
 
--- ── The fetch cap ──────────────────────────────────────────────────────────
+-- ── The fetch caps ─────────────────────────────────────────────────────────
 DO $$
 DECLARE
   v_user uuid := test.id('LC');
+  v_other uuid := test.id('LB');
+  v_ws uuid := test.id('LW');
   v_ok int := 0;
   v_last text;
+  v_busy text;
+  v_bad text;
 BEGIN
   SET LOCAL ROLE service_role;
   FOR i IN 1..30 LOOP
-    IF public.chat_link_preview__rate_check(v_user) = 'ok' THEN v_ok := v_ok + 1; END IF;
+    IF public.chat_link_preview__rate_check(v_user, v_ws) = 'ok' THEN v_ok := v_ok + 1; END IF;
   END LOOP;
-  v_last := public.chat_link_preview__rate_check(v_user);
+  v_last := public.chat_link_preview__rate_check(v_user, v_ws);
   RESET ROLE;
   PERFORM test.ok(v_ok = 30, 'cap: 30 page reads a minute go through', v_ok::text);
   PERFORM test.ok(v_last = 'rate_limited', 'cap: the 31st in the minute is refused', v_last);
   PERFORM test.ok((SELECT count(*) FROM public.chat_link_preview_fetches WHERE user_id = test.id('LC')) = 30,
     'cap: a refused read isn''t recorded');
+
+  -- The workspace's hour: 300 reads by its people (older than a minute), then
+  -- anyone's next read there is refused, a person under their own cap included.
+  INSERT INTO public.chat_link_preview_fetches (user_id, workspace_id, created_at)
+  SELECT test.id('LA'), test.id('LW'), now() - interval '10 minutes' FROM generate_series(1, 270);
+  SET LOCAL ROLE service_role;
+  v_busy := public.chat_link_preview__rate_check(v_other, v_ws);
+  BEGIN
+    v_bad := public.chat_link_preview__rate_check(v_other, NULL);
+  EXCEPTION WHEN invalid_parameter_value THEN
+    v_bad := '22023';
+  END;
+  RESET ROLE;
+  PERFORM test.ok(v_busy = 'workspace_busy', 'cap: 300 reads an hour in one workspace, then nobody there reads more', v_busy);
+  PERFORM test.ok((SELECT count(*) FROM public.chat_link_preview_fetches WHERE user_id = test.id('LB')) = 0,
+    'cap: the refused read isn''t recorded');
+  PERFORM test.ok(v_bad = '22023', 'cap: a read with no workspace is refused', v_bad);
 END;
 $$;
 
 -- ── The service's alone ────────────────────────────────────────────────────
 SELECT test.ok(NOT has_function_privilege(r, 'public.chat_link_preview__targets(uuid, uuid[])', 'execute')
-               AND NOT has_function_privilege(r, 'public.chat_link_preview__rate_check(uuid)', 'execute'),
+               AND NOT has_function_privilege(r, 'public.chat_link_preview__rate_check(uuid, uuid)', 'execute'),
   'grants: ' || r || ' can''t call the function''s helpers')
   FROM unnest(ARRAY['anon', 'authenticated']) r;
 SELECT test.ok(has_function_privilege('service_role', 'public.chat_link_preview__targets(uuid, uuid[])', 'execute')
-               AND has_function_privilege('service_role', 'public.chat_link_preview__rate_check(uuid)', 'execute'),
+               AND has_function_privilege('service_role', 'public.chat_link_preview__rate_check(uuid, uuid)', 'execute'),
   'grants: the service calls both helpers');
 SELECT test.ok(has_function_privilege('authenticated', 'public.chat_op_remove_link_preview(uuid)', 'execute')
                AND NOT has_function_privilege('anon', 'public.chat_op_remove_link_preview(uuid)', 'execute'),

@@ -54,6 +54,8 @@
     "functions/chat-link-preview/parse.ts",
     "functions/chat-link-preview/parse.test.ts",
     "functions/chat-link-preview/providers.ts",
+    "functions/chat-link-preview/secret.ts",
+    "functions/chat-link-preview/secret.test.ts",
     "functions/chat-link-preview/preview.ts",
     "functions/chat-link-preview/preview.test.ts",
     "functions/chat-link-preview/handler.ts",

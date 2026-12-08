@@ -17,15 +17,18 @@ const M2 = "aaaaaaaa-0000-4000-8000-000000000002";
 const M3 = "aaaaaaaa-0000-4000-8000-000000000003";
 const NOW = Date.parse("2026-12-08T12:00:00Z");
 const LINK = "https://acmecorp.com/brand";
+const WS = "bbbbbbbb-0000-4000-8000-000000000001";
+const WS2 = "bbbbbbbb-0000-4000-8000-000000000002";
 
 const PREVIEW: LinkPreview = { url: LINK, site: "acmecorp.com", title: "Acme Corp brand guidelines" };
 
 type World = {
-  messages: Record<string, { body: string; show: boolean }>;
+  messages: Record<string, { body: string; show: boolean; ws?: string }>;
   cache: Map<string, CacheRow>;
   stored: string[];
   reads: string[];
-  rate: "ok" | "rate_limited";
+  rate: "ok" | "rate_limited" | "workspace_busy";
+  charged: string[];
   rateCalls: number;
   read: (url: URL) => Promise<{ preview: LinkPreview | null; image: { bytes: Uint8Array; type: "image/png" } | null }>;
 };
@@ -38,6 +41,7 @@ function world(over: Partial<World> = {}): World {
     reads: [],
     rate: "ok",
     rateCalls: 0,
+    charged: [],
     read: async () => ({ preview: PREVIEW, image: { bytes: new Uint8Array([1]), type: "image/png" } }),
     ...over,
   };
@@ -47,13 +51,16 @@ function deps(w: World, who: "person" | "app" | "unauthorized" = "person"): Deps
   return {
     verify: async () => (who === "person" ? { kind: "person", userId: USER } : { kind: who }),
     targets: async (_user, ids) =>
-      ids.filter((id) => id in w.messages).map((id) => ({ id, body: w.messages[id].body, show: w.messages[id].show })),
+      ids
+        .filter((id) => id in w.messages)
+        .map((id) => ({ id, workspaceId: w.messages[id].ws ?? WS, body: w.messages[id].body, show: w.messages[id].show })),
     cacheGet: async (hashes) => hashes.map((h) => w.cache.get(h)).filter((r): r is CacheRow => !!r),
     cachePut: async (row) => {
       w.cache.set(row.url_hash, row);
     },
-    rateCheck: async () => {
+    rateCheck: async (_user, workspaceId) => {
       w.rateCalls += 1;
+      w.charged.push(workspaceId);
       return w.rate;
     },
     storeImage: async (path) => {
@@ -137,6 +144,21 @@ describe("what it previews", () => {
       ],
     });
     expect(Object.values(json.previews as object).every((p) => p !== null)).toBe(true);
+  });
+
+  it("a one-time or secret link: nothing, and it is never opened", async () => {
+    const magic = "https://app.example/auth/magic?token=abc123";
+    const share = "https://files.example/s/kq3ZbN8xR2vT7mPw5LcY9dHf";
+    const w = world({ messages: { [M1]: { body: magic, show: true }, [M2]: { body: share, show: true } } });
+    const { json } = await call(w, {
+      items: [
+        { message_id: M1, url: magic },
+        { message_id: M2, url: share },
+      ],
+    });
+    expect(json.previews).toEqual({ [M1]: null, [M2]: null });
+    expect(w.reads).toEqual([]);
+    expect(w.rateCalls).toBe(0);
   });
 
   it("a Moduo link or a private address: nothing", async () => {
@@ -232,6 +254,30 @@ describe("reading, caching and capping", () => {
     expect(json).toEqual({ previews: { [M1]: null }, limited: true });
     expect(w.reads).toEqual([]);
     expect(w.cache.size).toBe(0);
+  });
+
+  it("the read is charged to the workspace the link was posted in", async () => {
+    const w = world({ messages: { [M1]: { body: LINK, show: true, ws: WS2 } } });
+    await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(w.charged).toEqual([WS2]);
+  });
+
+  it("over the workspace's cap: nothing read, and the answer says to come back later", async () => {
+    const w = world({ rate: "workspace_busy" });
+    const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(json).toEqual({ previews: { [M1]: null }, limited: true });
+    expect(w.reads).toEqual([]);
+  });
+
+  it("a failing cap check reads nothing (fails closed)", async () => {
+    const w = world();
+    const d = deps(w);
+    d.rateCheck = async () => {
+      throw new Error("db down");
+    };
+    const res = await createPreviewHandler(d)(post({ items: [{ message_id: M1, url: LINK }] }));
+    expect(await res.json()).toEqual({ previews: { [M1]: null }, limited: true });
+    expect(w.reads).toEqual([]);
   });
 
   it("a preview without an image has no image field", async () => {

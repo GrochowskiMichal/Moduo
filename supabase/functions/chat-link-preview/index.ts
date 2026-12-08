@@ -97,8 +97,10 @@ export function liveDeps(env: Env, fetchImpl: typeof fetch = fetch): Deps {
         p_message_ids: ids,
       });
       if (error) throw new Error(error.message);
-      return ((data ?? []) as Array<{ o_id: string; o_body: string; o_show: boolean }>).map((r) => ({
+      type Row = { o_id: string; o_workspace_id: string; o_body: string; o_show: boolean };
+      return ((data ?? []) as Row[]).map((r) => ({
         id: r.o_id,
+        workspaceId: r.o_workspace_id,
         body: r.o_body ?? "",
         show: r.o_show === true,
       }));
@@ -112,10 +114,13 @@ export function liveDeps(env: Env, fetchImpl: typeof fetch = fetch): Deps {
       const { error } = await client.from("chat_link_previews").upsert(row, { onConflict: "url_hash" });
       if (error) throw new Error(error.message);
     },
-    async rateCheck(userId) {
-      const { data, error } = await client.rpc("chat_link_preview__rate_check", { p_user: userId });
+    async rateCheck(userId, workspaceId) {
+      const { data, error } = await client.rpc("chat_link_preview__rate_check", {
+        p_user: userId,
+        p_workspace: workspaceId,
+      });
       if (error) throw new Error(error.message);
-      return data === "ok" ? "ok" : "rate_limited";
+      return data === "ok" ? "ok" : data === "workspace_busy" ? "workspace_busy" : "rate_limited";
     },
     async storeImage(path, bytes, type) {
       const { error } = await client.storage.from(BUCKET).upload(path, bytes, { contentType: type, upsert: true });
