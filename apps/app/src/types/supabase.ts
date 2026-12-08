@@ -8155,6 +8155,13 @@ export type Database = {
         Args: { p_caps: Json | null; p_role_key: string | null; p_workspace_id: string | null }
         Returns: undefined
       }
+      chat_catchup_counts: {
+        Args: { p_workspace_ids: string[] | null }
+        Returns: {
+          catchup: number
+          workspace_id: string
+        }[]
+      }
       chat_catchup_open: {
         Args: { p_workspace_id: string | null }
         Returns: {
