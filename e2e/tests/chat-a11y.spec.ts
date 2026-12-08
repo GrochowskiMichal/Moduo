@@ -130,7 +130,9 @@ test("Catch up", async ({ page }) => {
 
 test("the dialogs: new conversation and the message menu", async ({ page }) => {
   await openGeneral(page);
+  // New conversation is a menu for someone who can make channels (call 11): New message's dialog.
   await page.getByRole("button", { name: "New conversation" }).first().click();
+  await page.getByRole("menuitem", { name: /New message/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   expect.soft(serious(await scan(page, "new-conversation", ['[role="dialog"]']))).toEqual([]);
   await page.keyboard.press("Escape");

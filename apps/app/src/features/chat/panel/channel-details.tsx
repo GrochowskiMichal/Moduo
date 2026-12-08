@@ -13,6 +13,7 @@ import { AddPeopleDialog, ConfirmDialog, makePrivateCopy } from "../dialogs/chan
 import { ChannelSettingsDialog } from "../dialogs/channel-settings-dialog";
 import type { ChatChannel, ChatMember, ChatMessage, ChatPerson } from "../model";
 import { conversationTitle } from "../shell/sidebar-model";
+import { useLeaveConfirm } from "../shell/use-leave-confirm";
 import type { ChatStore } from "../store/store";
 import { DetailsView } from "./details-view";
 import { ChannelLinkSection } from "./link-section";
@@ -88,10 +89,12 @@ export function ChannelDetails({
   const guarded = (run: () => Promise<unknown>, fallback: string) =>
     void run().catch((err: unknown) => toast(errorText(err, fallback)));
   const channelTitle = conversationTitle(channel, selfId, personOf);
+  const leaveConfirm = useLeaveConfirm();
   const may = detailsRights({ channel, member, canManage, canPost, paused });
 
   return (
     <>
+      {leaveConfirm.dialog}
       <DetailsView
         mentionedIn={mentionedIn}
         channel={channel}
@@ -135,12 +138,16 @@ export function ChannelDetails({
             "Couldn't archive the channel.",
           )
         }
-        onLeave={() =>
-          guarded(async () => {
-            await store?.leave(channel.id);
-            onGone();
-          }, "Couldn't leave the channel.")
-        }
+        onLeave={() => {
+          const leave = () =>
+            guarded(async () => {
+              await store?.leave(channel.id);
+              onGone();
+            }, "Couldn't leave the channel.");
+          // A private channel asks first: only a manager can add you back.
+          if (channel.isPrivate) leaveConfirm.ask(channelTitle, leave);
+          else leave();
+        }}
         onOpenPerson={onOpenPerson}
         onOpenMessage={onOpenMessage}
         linkSection={

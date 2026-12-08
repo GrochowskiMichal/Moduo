@@ -85,6 +85,7 @@ import { PersonCard } from "../panel/person-card";
 import { ReplyChainsView } from "../panel/reply-chains-view";
 import { useConversationDetails } from "../panel/use-conversation-details";
 import { useReplyChains } from "../panel/use-reply-chains";
+import { removePreviewVerb } from "../previews/message-link-preview";
 import { useScheduledTail } from "../schedule/scheduled-here";
 import {
   chatTypingStore,
@@ -1161,6 +1162,7 @@ export function ChatScreen({
               closeDm,
               (err, fallback) => toast(errorText(err, fallback)),
               leaveConfirm.ask,
+              (id) => id === conversationId && onOpen(null, { replace: true }),
             )
           : undefined
       }
@@ -1321,12 +1323,16 @@ export function ChatScreen({
             )
           }
           onMarkRead={markRead}
-          onLeave={() =>
-            guarded(async () => {
-              await store?.leave(channel.id);
-              onOpen(null, { replace: true });
-            }, "Couldn't leave the channel.")
-          }
+          onLeave={() => {
+            const leave = () =>
+              guarded(async () => {
+                await store?.leave(channel.id);
+                onOpen(null, { replace: true });
+              }, "Couldn't leave the channel.");
+            // A private channel asks first: only a manager can add you back.
+            if (channel.isPrivate) leaveConfirm.ask(channel.name ?? "the channel", leave);
+            else leave();
+          }}
           onArchive={(archived) =>
             guarded(
               () => store?.archiveChannel(channel.id, archived) ?? Promise.resolve(),
@@ -1657,7 +1663,16 @@ export function ChatScreen({
                           onForward: forward.ask,
                           canMoveOthers: canManage,
                         },
-                        { selfId, canWrite: canWriteHere },
+                        {
+                          selfId,
+                          canWrite: canWriteHere,
+                          onNote: m.sendState || !noteMany ? undefined : () => noteMany([m]),
+                          onRemovePreview: removePreviewVerb(
+                            m.id,
+                            canWriteHere,
+                            m.authorId === selfId && m.authorKind === "user",
+                          ),
+                        },
                       )
                   : undefined
               }

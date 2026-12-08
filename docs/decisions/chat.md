@@ -2,6 +2,14 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries. Earlier chat lines (v1 ships as the 7th tab, 2026-10-06; chat + calls become a planned module, 2026-10-02) stay under Billing and Product in the index.
 
+## 2026-12-08 · Leaving a private channel asks first; Unmute restores your earlier level (call 12 follow-ups)
+
+status: current
+
+- **Who:** the builder's choice on the coordinator's ask after cf-456's review, deferred: confirmed for building, revisitable.
+- **Leave:** from the sidebar row, the toolbar's ⋯ and Details, a private channel asks "Leave Q?" first, because only a manager can add you back. A public channel leaves at once with "Left Q" and Undo, which joins it again. Rejoining runs the server's usual join, which marks the channel read and closes its Catch up items there (`chat__enter`). Why: one step you can't take back gets a confirm; one you can gets Undo. Rejected: confirming every leave.
+- **Unmute:** goes back to the level you had before you muted from the row, kept on this device; with nothing kept, the default (every message in a direct message, mentions and replies in a channel). Rejected: a server column for the earlier level (a migration for a convenience).
+
 ## 2026-12-08 · Scheduled send (CF-8, call 14): one author-only table, sent by a minute job through chat_op_send as the author
 
 status: current

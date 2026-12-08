@@ -228,6 +228,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       win.loaded,
       win.rows,
       win.hasOlder,
+      win.hasNewer,
       win.newAfter,
       selfId,
       hidden,

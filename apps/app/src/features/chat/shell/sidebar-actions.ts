@@ -34,6 +34,8 @@ export function sidebarRowHandlers(
   report: (err: unknown, fallback: string) => void,
   /** A private channel asks first: only a manager can add you back. */
   confirmLeave?: (name: string, leave: () => void) => void,
+  /** You left it: the screen moves off it when it was open. */
+  onLeft?: (channelId: string) => void,
 ): SidebarRowHandlers {
   return {
     onMarkRead: (id) =>
@@ -60,6 +62,7 @@ export function sidebarRowHandlers(
         void store
           .leave(id)
           .then(() => {
+            onLeft?.(id);
             // A private channel asked first; elsewhere you can take it back.
             if (channel?.isPrivate) return;
             toast(`Left ${name}`, {

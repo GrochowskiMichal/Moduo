@@ -197,9 +197,10 @@ describe("what the row actions do", () => {
     expect(levelBeforeMute(DESIGN)).toBeNull();
   });
 
-  it("Leave asks first in a private channel; a public one leaves at once", () => {
+  it("Leave asks first in a private channel; a public one leaves at once", async () => {
     const leave = rs.fn(async () => {});
     const confirmLeave = rs.fn();
+    const onLeft = rs.fn();
     const store = (isPrivate: boolean) => ({
       getSnapshot: () => ({ channels: { [DESIGN]: { name: "design", isPrivate } } }),
       leave,
@@ -220,9 +221,14 @@ describe("what the row actions do", () => {
       () => {},
       () => {},
       confirmLeave,
+      onLeft,
     ).onLeave?.(DESIGN);
     expect(leave).toHaveBeenCalledTimes(2);
     expect(confirmLeave).toHaveBeenCalledTimes(1);
+    // Left: the screen moves off it when it was open.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onLeft).toHaveBeenCalledWith(DESIGN);
   });
 
   it("Mark read on a conversation that isn't held marks its newest message on the server", async () => {
