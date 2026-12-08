@@ -2244,26 +2244,32 @@ export class ChatStore {
     const meta = this.metaDirty || rows.length > 0 || goneConvs.length > 0;
     this.metaDirty = false;
     // Registered first: a row is never on the device for a conversation the check can't see.
-    if (meta) {
-      // The drafts written: their keys stay changed until the write lands, so
-      // a failed one never lets an older stored draft come back over them.
-      let written: Record<string, string> = {};
-      const landed = await this.copy.updateMeta(this.owner, (stored) => {
-        const record = this.metaRecord(stored);
-        written = record.drafts;
-        return record;
-      });
-      if (landed) {
-        for (const key of [...this.changedDrafts]) {
-          if ((written[key] ?? "") === (this.drafts[key] ?? "")) this.changedDrafts.delete(key);
-        }
-      } else this.metaDirty = true;
-    }
+    if (meta) await this.writeMeta();
     if (goneConvs.length) await this.copy.removeConversations(this.owner, goneConvs);
     if (goneIds.length) await this.copy.removeIds(this.owner, goneIds);
     // A sign-out that landed meanwhile wipes the copy: no rows after it.
     if (rows.length && !this.wiped) {
       await this.copy.put(this.owner, rows, DEVICE_KEEP, () => this.wiped);
+    }
+  }
+
+  /**
+   * The meta record. The drafts written keep their keys changed until the
+   * write lands, so a failed one never lets an older stored draft come back.
+   */
+  private async writeMeta(): Promise<void> {
+    let written: Record<string, string> = {};
+    const landed = await this.copy.updateMeta(this.owner, (stored) => {
+      const record = this.metaRecord(stored);
+      written = record.drafts;
+      return record;
+    });
+    if (!landed) {
+      this.metaDirty = true;
+      return;
+    }
+    for (const key of [...this.changedDrafts]) {
+      if ((written[key] ?? "") === (this.drafts[key] ?? "")) this.changedDrafts.delete(key);
     }
   }
 

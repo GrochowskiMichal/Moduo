@@ -32,6 +32,15 @@ export type VerbHandlers = {
   canMoveOthers?: boolean;
 };
 
+/** Edit and Delete (your own, where you may post) and Mark as decision (a sent one). */
+function writeVerbs(m: ChatMessage, p: VerbHandlers, decide: boolean, mine: boolean) {
+  return {
+    onEdit: mine && p.onStartEdit ? () => p.onStartEdit?.(m) : undefined,
+    onDelete: mine ? () => p.onDelete(m) : undefined,
+    onDecision: p.onDecision && decide ? () => p.onDecision?.(m) : undefined,
+  };
+}
+
 export function messageVerbs(
   m: ChatMessage,
   p: VerbHandlers,
@@ -41,6 +50,7 @@ export function messageVerbs(
   const own = !!selfId && m.authorId === selfId && m.authorKind === "user";
   const sent = !m.sendState;
   return {
+    ...writeVerbs(m, p, canWrite && sent, canWrite && own),
     onReact: (picked) => {
       const key = canonicalReactionKey(picked);
       const mine = !!selfId && (m.reactions[key] ?? []).includes(selfId);
@@ -59,10 +69,7 @@ export function messageVerbs(
         : undefined,
     onTask: () => p.onTask(m),
     onRemind: p.onRemind && sent ? () => p.onRemind?.(m) : undefined,
-    onEdit: canWrite && own && p.onStartEdit ? () => p.onStartEdit?.(m) : undefined,
-    onDelete: canWrite && own ? () => p.onDelete(m) : undefined,
     onPin: canWrite ? () => p.onPin(m) : undefined,
-    onDecision: p.onDecision && canWrite && sent ? () => p.onDecision?.(m) : undefined,
     onCopyLink: () => p.onCopyLink(m),
     onCopyText: () =>
       void copyMessageText(m).then((ok) => toast(ok ? "Text copied" : "Couldn't copy the text.")),

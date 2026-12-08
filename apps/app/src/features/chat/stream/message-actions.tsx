@@ -156,6 +156,25 @@ export function walkReactionRow(e: React.KeyboardEvent<HTMLElement>): void {
   next?.focus();
 }
 
+/** A menu item that shows only when its verb is there. */
+function OptionalItem({
+  run,
+  icon,
+  label,
+}: {
+  run: (() => void) | undefined;
+  icon: React.ReactNode;
+  label: string;
+}) {
+  if (!run) return null;
+  return (
+    <DropdownMenuItem onSelect={run}>
+      {icon}
+      {label}
+    </DropdownMenuItem>
+  );
+}
+
 function ActionsMenu({
   message,
   verbs,
@@ -292,12 +311,7 @@ function ActionsMenu({
           <Link2 aria-hidden />
           Copy link
         </DropdownMenuItem>
-        {verbs.onCopyText ? (
-          <DropdownMenuItem onSelect={verbs.onCopyText}>
-            <Copy aria-hidden />
-            Copy text
-          </DropdownMenuItem>
-        ) : null}
+        <OptionalItem run={verbs.onCopyText} icon={<Copy aria-hidden />} label="Copy text" />
         <DropdownMenuItem onSelect={verbs.onMarkUnread}>Mark unread</DropdownMenuItem>
         {/* Frame 5: Move to… closes the second group, after Mark unread. */}
         {verbs.onMoveTo ? (
@@ -306,12 +320,11 @@ function ActionsMenu({
             <DropdownMenuShortcut>M</DropdownMenuShortcut>
           </DropdownMenuItem>
         ) : null}
-        {verbs.onForward ? (
-          <DropdownMenuItem onSelect={away(verbs.onForward)}>
-            <Forward aria-hidden />
-            Forward to…
-          </DropdownMenuItem>
-        ) : null}
+        <OptionalItem
+          run={away(verbs.onForward)}
+          icon={<Forward aria-hidden />}
+          label="Forward to…"
+        />
         {verbs.onEdit || verbs.onDelete ? <DropdownMenuSeparator /> : null}
         {verbs.onEdit ? (
           <DropdownMenuItem onSelect={away(verbs.onEdit)}>

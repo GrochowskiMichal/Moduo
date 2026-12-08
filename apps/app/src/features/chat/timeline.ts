@@ -147,6 +147,31 @@ function sameAuthor(a: ChatMessage, b: ChatMessage): boolean {
 }
 
 /**
+ * Call 1: a person's rows group while each comes within 5 minutes of the
+ * last; an event line, a reply, or a message with replies (and the one after
+ * it) starts a new group (a new day and the "New" pill do too, in the caller).
+ */
+function startsGroup(prev: ChatMessage | null, m: ChatMessage): boolean {
+  if (!prev) return true;
+  return (
+    prev.kind === "event" ||
+    !!prev.deletedAt ||
+    !!m.deletedAt ||
+    !!m.replyToId ||
+    m.replyCount > 0 ||
+    prev.replyCount > 0 ||
+    !sameAuthor(prev, m) ||
+    Date.parse(m.createdAt) - Date.parse(prev.createdAt) >= GROUP_WINDOW_MS
+  );
+}
+
+function streamRow(m: ChatMessage, first: boolean, inRun: boolean): StreamItem {
+  if (m.deletedAt) return { type: "deleted", key: m.id, message: m, first: true };
+  if (inRun) return { type: "message", key: m.id, message: m, first, inRun };
+  return { type: "message", key: m.id, message: m, first };
+}
+
+/**
  * The stream's rows.
  * - `hasOlder`: the window's oldest row is the one past the edge (the store
  *   loads 51 and the stream draws 50): it sets the first drawn row's grouping
@@ -209,27 +234,10 @@ export function buildStream(
       continue;
     }
 
-    // Call 1: a person's rows group while each comes within 5 minutes of the
-    // last; a new day, an event line, a reply, or a message with replies (and
-    // the one after it) starts a new group.
-    const first =
-      !prev ||
-      newDay ||
-      afterPill ||
-      prev.kind === "event" ||
-      !!prev.deletedAt ||
-      !!m.deletedAt ||
-      !!m.replyToId ||
-      m.replyCount > 0 ||
-      prev.replyCount > 0 ||
-      !sameAuthor(prev, m) ||
-      Date.parse(m.createdAt) - Date.parse(prev.createdAt) >= GROUP_WINDOW_MS;
-
+    const first = newDay || afterPill || startsGroup(prev, m);
     const inRun = !!m.replyToId && !m.deletedAt && !newDay && m.replyToId === runTo;
     runTo = m.deletedAt ? null : m.replyToId;
-    if (m.deletedAt) out.push({ type: "deleted", key: m.id, message: m, first: true });
-    else if (inRun) out.push({ type: "message", key: m.id, message: m, first, inRun });
-    else out.push({ type: "message", key: m.id, message: m, first });
+    out.push(streamRow(m, first, inRun));
     prev = m;
   }
   return out;

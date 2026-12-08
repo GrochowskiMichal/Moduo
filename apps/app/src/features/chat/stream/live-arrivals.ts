@@ -76,17 +76,7 @@ export function liveStep(
   }
   for (const [id, at] of state.arrived) if (now - at >= ARRIVAL_MS) state.arrived.delete(id);
   const newest = newestOf(rows);
-  const landing = state.loaded && loaded && !!state.newest;
-  let landed = false;
-  for (const m of rows) {
-    if (state.seen.has(m.id)) continue;
-    state.seen.add(m.id);
-    // Only past the newest drawn: an older page isn't an arrival.
-    if (landing && compareKeys(keyOf(m), state.newest!) > 0) {
-      state.arrived.set(m.id, now);
-      landed = true;
-    }
-  }
+  const landed = noteArrivals(state, rows, loaded, now);
   if (landed && atEnd && !state.pill) {
     // Server rows only: your unsent send never moves the mark.
     const server = newestOf(rows.filter((m) => !m.sendState));
@@ -96,6 +86,26 @@ export function liveStep(
   if (newest) state.newest = newest;
   const floor = state.floor;
   return floor && (!storeMark || compareKeys(floor, storeMark) > 0) ? floor : storeMark;
+}
+
+/** Notes the rows not drawn before; true when one landed past the newest (not an older page). */
+function noteArrivals(
+  state: LiveState,
+  rows: readonly ChatMessage[],
+  loaded: boolean,
+  now: number,
+): boolean {
+  const before = state.loaded && loaded ? state.newest : null;
+  let landed = false;
+  for (const m of rows) {
+    if (state.seen.has(m.id)) continue;
+    state.seen.add(m.id);
+    if (before && compareKeys(keyOf(m), before) > 0) {
+      state.arrived.set(m.id, now);
+      landed = true;
+    }
+  }
+  return landed;
 }
 
 export function notePill(state: LiveState, pill: boolean): void {

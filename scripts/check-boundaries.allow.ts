@@ -28,7 +28,6 @@ export const ALLOW_RUNTIME: readonly string[] = [
   "src/features/tasks/realtime.ts",
   "src/lib/analytics-forget.ts",
   "src/lib/auth-url.ts",
-  "src/lib/notices/chat-counts.ts",
   "src/lib/notices/chat-prefs.ts",
   "src/lib/notices/clients.ts",
   "src/lib/notices/held.ts",
