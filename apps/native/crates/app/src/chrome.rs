@@ -292,7 +292,7 @@ pub struct ChromeUi {
 }
 
 /// What the chrome needs from the window state.
-pub trait ChromeHost: PanelsHost {
+pub trait ChromeHost: PanelsHost + moduo_tasks_ui::TasksHost {
     fn chrome(&mut self) -> Option<&mut Chrome>;
     fn ui(&mut self) -> &mut ChromeUi;
     /// Changes kept on this device that have not synced yet.
@@ -498,7 +498,7 @@ pub fn view<S: ChromeHost>(
         )),
         Some(row) => {
             let panes = match (&c.tasks, row.key) {
-                (Some(slot), "tasks") => crate::tasks_slot::panes(slot),
+                (Some(slot), "tasks") => crate::tasks_slot::panes::<S>(slot, ov),
                 _ => crate::chrome_bar::placeholder_panes::<S>(row),
             };
             panels::shell::<S>(row.key, layouts.get(row.key), &ui.panels, panes)

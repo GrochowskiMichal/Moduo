@@ -9,12 +9,17 @@ default-run = "moduo-app"
 [lints]
 workspace = true
 
-# Tasks plugs in next (`moduo-tasks-ui`, `moduo-tasks-store`, `moduo-tasks-commands`): see
-# `src/tasks_slot.rs` for the seam. The shell itself needs only the data crates below.
 [dependencies]
 moduo-auth = { path = "../auth" }
 moduo-config = { path = "../config" }
+moduo-contracts = { path = "../contracts" }
+moduo-realtime = { path = "../realtime" }
 moduo-supabase = { path = "../supabase" }
+moduo-sync-kernel = { path = "../sync-kernel" }
+moduo-tasks-commands = { path = "../tasks-commands" }
+moduo-tasks-core = { path = "../tasks-core" }
+moduo-tasks-store = { path = "../tasks-store" }
+moduo-tasks-ui = { path = "../tasks-ui" }
 moduo-ui = { workspace = true }
 jiff = "=1.0.3"
 futures = "0.3"
@@ -28,3 +33,4 @@ tracing-subscriber = { version = "0.3", features = ["fmt"] }
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 moduo-supabase = { path = "../supabase", features = ["testing"] }
+moduo-realtime = { path = "../realtime", features = ["testing"] }

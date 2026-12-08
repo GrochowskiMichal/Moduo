@@ -127,19 +127,28 @@ fn the_narrowest_scope_wins() {
 
 #[test]
 fn window_shortcuts_reach_the_chrome() {
+    // Each tool focuses a Tasks field, where ⌘K and ⌘N (not `in_inputs`) stay the field's: one
+    // window per chord.
+    for (c, shift, want) in [
+        ('k', false, BarAction::Search),
+        ('k', true, BarAction::Compose),
+        ('n', false, BarAction::Create),
+    ] {
+        let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+        chord(&mut rt, c, shift);
+        assert_eq!(rt.state.bar_requests, [want], "{c} shift={shift}");
+    }
     let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
-    chord(&mut rt, 'k', false);
-    assert_eq!(
-        rt.state.bar_requests,
-        [BarAction::Search],
-        "⌘K: the module's search"
-    );
     chord(&mut rt, 'k', true);
-    chord(&mut rt, 'n', false);
-    assert_eq!(
-        rt.state.bar_requests,
-        [BarAction::Search, BarAction::Compose, BarAction::Create]
-    );
+    {
+        use moduo_tasks_ui::TasksHost as _;
+        assert_eq!(
+            rt.state.tasks().place(),
+            "inbox",
+            "⇧⌘K captures into the Inbox"
+        );
+    }
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
     chord(&mut rt, '/', false);
     assert!(rt.state.ui.bell_open, "⌘/ opens the bell");
 }

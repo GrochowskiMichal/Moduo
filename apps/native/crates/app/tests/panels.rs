@@ -88,11 +88,21 @@ fn the_bottom_bar_buttons_open_their_stand_ins() {
         );
         assert_eq!(label(&rt, "bar-create").as_deref(), Some("Create new (⌘N)"));
     }
-    click(&mut rt, "bar-search");
+    // Quick capture opens a dialog over the bar: one window per button.
+    for (key, want) in [
+        ("bar-search", BarAction::Search),
+        ("bar-compose", BarAction::Compose),
+        ("bar-create", BarAction::Create),
+    ] {
+        let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 800.0));
+        click(&mut rt, key);
+        assert_eq!(rt.state.bar_requests, [want], "{key}");
+    }
     click(&mut rt, "bar-compose");
-    click(&mut rt, "bar-create");
+    use moduo_tasks_ui::TasksHost as _;
     assert_eq!(
-        rt.state.bar_requests,
-        [BarAction::Search, BarAction::Compose, BarAction::Create]
+        rt.state.tasks().place(),
+        "inbox",
+        "Quick capture lands in the Inbox"
     );
 }

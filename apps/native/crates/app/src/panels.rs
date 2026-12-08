@@ -234,7 +234,8 @@ pub fn shell<S: PanelsHost>(
             .visible(layout.left_open)
             .child(pane("panel-left", "Left panel", left).padding(theme::px(Token::PanelPad))),
     )
-    .panel(Panel::new(panel_id(module, "center")).child(center))
+    // `main`, not `center`: the module's own centre is keyed `<module>-center`.
+    .panel(Panel::new(panel_id(module, "main")).child(center))
     .panel(
         Panel::new(panel_id(module, "right"))
             .size(layout.right)

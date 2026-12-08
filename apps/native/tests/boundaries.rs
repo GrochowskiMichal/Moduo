@@ -86,7 +86,14 @@ fn only_moduo_ui_names_the_component_library() {
 }
 
 /// Calls that write a colour by hand instead of reading a token.
-const LITERALS: [&str; 6] = ["hex(", "oklch(", "oklcha(", "rgb(", "rgba(", "TextStyle::new("];
+const LITERALS: [&str; 6] = [
+    "hex(",
+    "oklch(",
+    "oklcha(",
+    "rgb(",
+    "rgba(",
+    "TextStyle::new(",
+];
 
 /// A line may keep a literal only with a reason: `// design-literal: <why>`.
 const ALLOW: &str = "design-literal:";
@@ -106,9 +113,29 @@ fn is_literal_call(line: &str, pattern: &str) -> bool {
 /// (`sp(2.0)`). A zero (`.min_h(0.0)`) is layout, not a design value.
 fn is_shorthand(line: &str) -> bool {
     let builders = [
-        ".h(", ".w(", ".size(", ".min_w(", ".max_w(", ".min_h(", ".max_h(", ".gap(", ".padding(",
-        ".px(", ".py(", ".pt(", ".pb(", ".pl(", ".pr(", ".mx(", ".my(", ".mt(", ".mb(", ".ml(",
-        ".mr(", ".radius(", ".border(",
+        ".h(",
+        ".w(",
+        ".size(",
+        ".min_w(",
+        ".max_w(",
+        ".min_h(",
+        ".max_h(",
+        ".gap(",
+        ".padding(",
+        ".px(",
+        ".py(",
+        ".pt(",
+        ".pb(",
+        ".pl(",
+        ".pr(",
+        ".mx(",
+        ".my(",
+        ".mt(",
+        ".mb(",
+        ".ml(",
+        ".mr(",
+        ".radius(",
+        ".border(",
     ];
     builders.iter().any(|b| {
         line.match_indices(b).any(|(i, _)| {
@@ -166,7 +193,10 @@ fn no_design_literals_outside_moduo_tokens() {
 fn the_literal_check_bites() {
     assert!(is_literal_call("let c = hex(\"#ff0000\");", "hex("));
     assert!(is_literal_call("let c = oklch(0.5, 0.1, 20.0);", "oklch("));
-    assert!(!is_literal_call("let c = theme::c(Token::Primary);", "hex("));
+    assert!(!is_literal_call(
+        "let c = theme::c(Token::Primary);",
+        "hex("
+    ));
     assert!(is_shorthand("row().h(24.0)"));
     assert!(is_shorthand("col().gap(8.0).padding(12.0)"));
     assert!(is_shorthand("el().radius(6.0)"));

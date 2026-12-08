@@ -26,6 +26,7 @@ use crate::runtime::{Inbox, Io};
 use crate::session::{self, AccountCheck, DeviceDataRegistry, Session};
 use crate::signin::{self, SignIn, SignInHost};
 use crate::sync_status::SyncInput;
+use crate::tasks_host::TasksRun;
 use crate::workspaces::WorkspaceStore;
 
 /// The window title, and the app's name in the Dock.
@@ -46,6 +47,9 @@ pub fn title(backend: Option<&Backend>) -> String {
 /// The backend connection: one auth, one client, the device's workspace memory.
 pub struct Conn {
     pub auth: Arc<Auth>,
+    /// The backend's URL and publishable key (Realtime joins with them).
+    pub url: String,
+    pub key: String,
     pub client: Client,
     pub store: Arc<WorkspaceStore>,
 }
@@ -60,6 +64,8 @@ impl Conn {
         Self {
             client: Client::new(url, key, auth.clone()),
             auth,
+            url: url.to_string(),
+            key: key.to_string(),
             store: Arc::new(WorkspaceStore::new(data_dir.to_path_buf())),
         }
     }
@@ -115,8 +121,10 @@ pub struct AppState {
     pub signed: Option<Box<Signed>>,
     pub ui: ChromeUi,
     spare: TextFieldState,
-    /// Bottom-bar presses waiting for the Tasks host.
+    /// Bottom-bar presses, as they came (tests read them).
     pub bar_requests: Vec<BarAction>,
+    /// The Tasks machinery (`tasks_host`).
+    pub tasks: TasksRun,
 }
 
 impl AppState {
@@ -138,6 +146,7 @@ impl AppState {
             ui: ChromeUi::default(),
             spare: TextFieldState::default(),
             bar_requests: Vec::new(),
+            tasks: TasksRun::new(data_dir),
         }
     }
 
@@ -224,8 +233,16 @@ impl AppState {
         let ended = signed.session.auth.end_local();
         self.show_sign_in();
         let s = signed.session.clone();
-        self.io
-            .detach(async move { session::finish_log_out(&s, ended).await });
+        // The Tasks stores stop without persisting before the device copy goes.
+        let stop = self.tasks.stop(&s.user_id);
+        let engine = self.tasks.engine().cloned();
+        self.io.detach(async move {
+            stop.await;
+            session::finish_log_out(&s, ended).await;
+            if let Some(e) = engine {
+                e.forget_outboxes(&s.user_id);
+            }
+        });
     }
 
     /// A sign-out without Log out (forced, or the account is gone), only while that person is
@@ -258,10 +275,20 @@ impl AppState {
                     self.back_to_sign_in(&s);
                     // What waits to sync stays; the rest of the device copy goes.
                     let s = s.clone();
-                    self.io
-                        .detach(async move { session::forced_sign_out(&s, || {}) });
+                    let stop = self.tasks.stop(&s.user_id);
+                    let engine = self.tasks.engine().cloned();
+                    self.io.detach(async move {
+                        stop.await;
+                        session::forced_sign_out(&s, || {});
+                        if let Some(e) = engine {
+                            e.forget_outboxes(&s.user_id);
+                        }
+                    });
                 }
                 SessionMsg::Refreshed(token) => {
+                    if let Some(e) = self.tasks.engine() {
+                        e.token_refreshed(&token);
+                    }
                     if let Some(signed) = &mut self.signed {
                         signed.token = Some(token);
                     }
@@ -351,7 +378,10 @@ pub fn poll(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
         s.open_session(session);
         changed = true;
     }
-    changed |= s.synced.poll();
+    if s.synced.poll() {
+        crate::tasks_host::prefs_changed(s);
+        changed = true;
+    }
     if let Some(signed) = &mut s.signed {
         changed |= signed.gate.poll(&io);
         if signed.gate.signed_out {
@@ -361,6 +391,7 @@ pub fn poll(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
     }
     changed |= s.take_session_msgs();
     s.seed_panels();
+    changed |= crate::tasks_host::poll(s, tx);
     changed |= s.toasts.poll(now, tx);
     s.io.rethrow();
     changed
@@ -388,17 +419,17 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             s.ui.help.open();
             true
         }
-        Action::Palette => bar(s, BarAction::Search),
-        Action::Capture => bar(s, BarAction::Compose),
-        Action::NewItem => bar(s, BarAction::Create),
+        Action::Palette => bar(s, BarAction::Search, Some(tx)),
+        Action::Capture => bar(s, BarAction::Compose, Some(tx)),
+        Action::NewItem => bar(s, BarAction::Create, Some(tx)),
         // Notes and Settings are not native yet; Panel bindings live on the right panel.
         Action::NewNote | Action::Settings | Action::PanelBack | Action::PanelView(_) => false,
     }
 }
 
-fn bar(s: &mut AppState, action: BarAction) -> bool {
-    // TODO(rune-port): mount tasks-ui — the Tasks host opens its search, capture and quick add.
+fn bar(s: &mut AppState, action: BarAction, tx: Option<&mut Tx>) -> bool {
     s.bar_requests.push(action);
+    crate::tasks_host::bar(s, action, tx);
     true
 }
 
@@ -469,8 +500,8 @@ impl PanelsHost for AppState {
     fn panel_group(&mut self) -> &mut PanelGroupState {
         &mut self.ui.panels
     }
-    fn bar(&mut self, action: BarAction, _: &mut Tx) {
-        bar(self, action);
+    fn bar(&mut self, action: BarAction, tx: &mut Tx) {
+        bar(self, action, Some(tx));
     }
 }
 
@@ -488,7 +519,7 @@ impl ChromeHost for AppState {
         AppState::log_out(self);
     }
     fn retry_sync(&mut self) {
-        // TODO(rune-port): mount tasks-ui — the open workspace's store reads the server now.
+        crate::tasks_host::retry_sync(self);
     }
 }
 

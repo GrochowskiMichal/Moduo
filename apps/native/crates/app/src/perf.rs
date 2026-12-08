@@ -39,8 +39,6 @@ pub fn first_frame() {
 }
 
 /// From the Tasks host once its List has built rows, once a run.
-// TODO(rune-port): call from the Tasks host's poll when `moduo-tasks-ui` is mounted (the GPUI app
-// watched `TaskList::rows_built` from the centre's render, `perf.rs` `watch_first_rows`).
 pub fn first_rows(rows: usize, tasks: usize) {
     let Some(t) = start() else { return };
     if rows > 0 && !FIRST_ROWS.swap(true, Ordering::Relaxed) {
