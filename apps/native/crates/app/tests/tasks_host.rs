@@ -3,6 +3,7 @@
 
 mod support;
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use moduo_app::tasks_engine::StoreEvent;
@@ -50,22 +51,25 @@ fn task(id: &str, bucket: &str) -> Task {
 }
 
 fn snapshot() -> Arc<Snapshot> {
-    Arc::new(Snapshot {
-        workspace_id: "w1".into(),
-        user_id: "u-1".into(),
-        loaded: true,
-        rest_loaded: true,
-        tasks: Arc::new(vec![
-            task("t1", "b1"),
-            task("t2", "b1"),
-            task("i1", "inbox"),
-        ]),
-        buckets: Arc::new(vec![
-            bucket("inbox", "Inbox", true),
-            bucket("b1", "Acme", false),
-        ]),
-        ..Snapshot::default()
-    })
+    Arc::new(
+        Snapshot {
+            workspace_id: "w1".into(),
+            user_id: "u-1".into(),
+            loaded: true,
+            rest_loaded: true,
+            tasks: Table::from(vec![
+                task("t1", "b1"),
+                task("t2", "b1"),
+                task("i1", "inbox"),
+            ]),
+            buckets: Arc::new(vec![
+                bucket("inbox", "Inbox", true),
+                bucket("b1", "Acme", false),
+            ]),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
 }
 
 #[test]

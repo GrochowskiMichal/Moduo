@@ -4,6 +4,8 @@
 //! The trap: it reads the selected tasks by id from the snapshot, in the view's order the List
 //! handed over; a task that left the copy is simply not listed (old `detail_bulk.rs`).
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::PriorityLevel;
 use moduo_tasks_core::bulk::{day_word_of, due_day_of, shared_value, Shared};
@@ -32,7 +34,7 @@ fn level(p: PriorityLevel) -> String {
 }
 
 /// The selected tasks found in the copy, in the order given.
-pub fn selected_tasks(ids: &[String], s: &Snapshot) -> Vec<Task> {
+pub fn selected_tasks(ids: &[String], s: &Snapshot) -> Vec<Arc<Task>> {
     ids.iter()
         .filter_map(|id| {
             s.tasks

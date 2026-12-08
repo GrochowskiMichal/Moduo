@@ -39,14 +39,17 @@ fn mounted() -> TasksUi {
         card("tb", "c", "s-backlog"),
         card("t2", "d", "s-doing"),
     ];
-    let mut t = mount(tasks.clone());
+    let mut t = mount(tasks.iter().map(|t| t.to_owned_row()).collect());
     let mut comments = HashMap::new();
     comments.insert("t0".to_string(), 2usize);
     let base = snap(tasks);
-    t.set_snapshot(Arc::new(Snapshot {
-        comment_counts: Arc::new(comments),
-        ..(*base).clone()
-    }));
+    t.set_snapshot(Arc::new(
+        Snapshot {
+            comment_counts: Arc::new(comments),
+            ..(*base).clone()
+        }
+        .indexed(),
+    ));
     t.set_people(
         [
             ("u1".to_string(), "Pat Morgan".to_string()),
@@ -146,7 +149,13 @@ fn a_column_with_400_cards_builds_only_what_is_visible() {
 #[test]
 fn lanes_keep_the_column_width_under_a_lane_header() {
     let mut t = mounted();
-    let mut tasks: Vec<_> = t.ctx.snapshot.tasks.as_ref().clone();
+    let mut tasks: Vec<_> = t
+        .ctx
+        .snapshot
+        .tasks
+        .iter()
+        .map(|t| t.to_owned_row())
+        .collect();
     tasks[0].priority = Some(PriorityLevel::High);
     t.set_snapshot(snap(tasks));
     board_layout(&mut t, BoardLanes::Priority);

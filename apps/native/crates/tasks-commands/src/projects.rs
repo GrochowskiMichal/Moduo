@@ -7,6 +7,8 @@
 //!     it still saving says Still saving and nothing at all is sent.
 //!   - **A deleted project hides at once**; Undo brings it back from Recently deleted.
 
+use std::sync::Arc;
+
 use futures::FutureExt;
 use moduo_contracts::model::{Bucket, Task};
 use moduo_contracts::task_rows::TaskFieldPatch;
@@ -130,13 +132,13 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     }
 
     /// The open tasks a close moves, or None when one of them is still saving (it said so).
-    fn close_moves(&self, id: &str, choice: &CloseChoice) -> Option<Vec<Task>> {
+    fn close_moves(&self, id: &str, choice: &CloseChoice) -> Option<Vec<Arc<Task>>> {
         let CloseChoice::Move(_) = choice else {
             return Some(Vec::new());
         };
         let ctx = &self.0;
         let moves = |t: &Task| t.bucket_id == id && t.parent_id.is_none() && t.category().is_open();
-        let open: Vec<Task> = ctx
+        let open: Vec<Arc<Task>> = ctx
             .live_tasks()
             .iter()
             .filter(|t| moves(t))
@@ -151,7 +153,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     }
 
     /// Captures into this project still waiting on the device (the copy may not show them yet).
-    fn queued_creates_in(&self, id: &str) -> Vec<Task> {
+    fn queued_creates_in(&self, id: &str) -> Vec<Arc<Task>> {
         let ctx = &self.0;
         ctx.store
             .outbox()
@@ -160,14 +162,16 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                 moduo_tasks_store::store::OutboxEntry::Create { task, .. }
                     if task["bucket_id"] == json!(id) =>
                 {
-                    moduo_contracts::task_rows::task_row_to_model(task, &ctx.tz).ok()
+                    moduo_contracts::task_rows::task_row_to_model(task, &ctx.tz)
+                        .ok()
+                        .map(Arc::new)
                 }
                 _ => None,
             })
             .collect()
     }
 
-    async fn move_open(&self, open: &[Task], to: &str) -> bool {
+    async fn move_open(&self, open: &[Arc<Task>], to: &str) -> bool {
         let ctx = &self.0;
         for t in open {
             let patch = TaskFieldPatch {

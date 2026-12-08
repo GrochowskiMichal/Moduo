@@ -2,6 +2,8 @@
 //! Inbox's "from Ana", Display's completed tasks shown or not, "+ Add section",
 //! and the Inbox's note.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 
 use super::ListState;
@@ -31,7 +33,7 @@ fn seconds(s: Option<&str>) -> Option<i64> {
 
 /// My tasks' own order (`orderMyTasks`): by the row's date (earliest first, none last), then
 /// priority (high to none); a task waiting on someone sinks to the end. Stable.
-pub fn order_my_tasks(tasks: &mut [Task], waiting: &dyn Fn(&str) -> bool) {
+pub fn order_my_tasks(tasks: &mut [Arc<Task>], waiting: &dyn Fn(&str) -> bool) {
     use moduo_contracts::vocab::PriorityLevel;
     let at = |t: &Task| {
         let s = seconds(t.scheduled_at.as_deref());

@@ -42,7 +42,7 @@ pub fn set_properties(task: &Task, s: &Snapshot) -> Vec<&'static str> {
         .reminders
         .iter()
         .any(|r| r.task_id == task.id && r.user_id == me);
-    let waiting = s.waiting.iter().any(|w| w.task_id == task.id);
+    let waiting = s.indexes.is_waiting(&task.id);
     OPTIONAL_PROPERTIES
         .iter()
         .map(|(k, _)| *k)

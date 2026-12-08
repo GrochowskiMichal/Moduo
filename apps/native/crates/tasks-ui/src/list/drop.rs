@@ -7,6 +7,8 @@
 //!     (`rail_drop_action` answers None for it).
 //!   - **With no grouping the planner sees `none`** (`.claude/rules/tasks-ui.md`).
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_tasks_core::drops::{
     group_accepts, multi_drop_label, multi_drop_writes, rail_drop_action, step_position, DropNames,
@@ -104,8 +106,8 @@ impl ListState {
     pub(crate) fn emit_drop(
         &self,
         write: BulkWrite,
-        held: &Task,
-        all: &[Task],
+        held: &Arc<Task>,
+        all: &[Arc<Task>],
         ctx: &Ctx,
         out: &mut Out,
     ) {
@@ -137,7 +139,7 @@ impl ListState {
         };
         // Siblings: the rows at its depth, under its parent, in its group, as the view lists them.
         let mut group: Option<&str> = None;
-        let mut rows: Vec<(Option<&str>, &Task)> = Vec::new();
+        let mut rows: Vec<(Option<&str>, &Arc<Task>)> = Vec::new();
         for item in self.items.iter() {
             match item {
                 Item::Header { key, .. } => group = Some(key.as_str()),
@@ -150,12 +152,12 @@ impl ListState {
             }
         }
         let mine = rows.iter().find(|(_, t)| t.id == id).map(|(g, _)| *g);
-        let siblings: Vec<Task> = rows
+        let siblings: Vec<Arc<Task>> = rows
             .iter()
             .filter(|(g, t)| Some(*g) == mine && t.parent_id == task.parent_id)
-            .map(|(_, t)| (*t).clone())
+            .map(|(_, t)| Arc::clone(t))
             .collect();
-        let mut all: Vec<Task> = ctx.snapshot.tasks.as_ref().clone();
+        let mut all: Vec<Arc<Task>> = ctx.snapshot.tasks.to_vec();
         all.sort_by(|a, b| a.position.cmp(&b.position));
         let Some(position) = step_position(&all, &siblings, &task, step) else {
             return;

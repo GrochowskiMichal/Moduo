@@ -8,6 +8,7 @@
 //! The trap: Focus may keep nothing selected; it draws the queue it is handed (a queue op's answer
 //! replaces the whole slice), never a copy of its own.
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -80,16 +81,19 @@ fn entry(task_id: &str, position: &str) -> TaskQueueEntry {
 }
 
 fn snap(tasks: Vec<Task>, queue: Vec<TaskQueueEntry>) -> Arc<Snapshot> {
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        rest_loaded: true,
-        tasks: Arc::new(tasks),
-        buckets: Arc::new(vec![bucket("b1", "Website"), bucket("b2", "Mobile app")]),
-        queue: Arc::new(queue),
-        ..Snapshot::default()
-    })
+    Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            tasks: Table::from(tasks),
+            buckets: Arc::new(vec![bucket("b1", "Website"), bucket("b2", "Mobile app")]),
+            queue: Arc::new(queue),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
 }
 
 fn three() -> Arc<Snapshot> {

@@ -10,6 +10,8 @@
 //!     area column takes nothing**: the planner's rules, never re-made here.
 //!   - **A reorder only in manual order**: sorted, nothing moves.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::{ProjectStatus, Task};
 use moduo_tasks_core::drops::{
     plan_board_drop, BoardCellColumn, BoardCellLane, BoardCellRef, BoardDropContext,
@@ -138,14 +140,14 @@ impl BoardState {
                 own
             }
         };
-        let parent: Option<Task> = task
+        let parent: Option<Arc<Task>> = task
             .parent_id
             .as_deref()
             .and_then(|p| s.tasks.iter().find(|t| t.id == p).cloned());
         let bctx = BoardDropContext {
             inbox_id: inbox.as_deref(),
             statuses_for: &statuses_for,
-            parent: parent.as_ref(),
+            parent: parent.as_deref(),
             self_id: ctx.user(),
         };
         // A drop within its own cell is a reorder: the planner reads the same cell as both ends.

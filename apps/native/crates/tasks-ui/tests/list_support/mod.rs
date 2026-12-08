@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -117,7 +118,7 @@ pub fn snapshot(tasks: Vec<Task>) -> Snapshot {
         user_id: "u1".into(),
         loaded: true,
         rest_loaded: true,
-        tasks: Arc::new(tasks),
+        tasks: Table::from(tasks),
         buckets: Arc::new(vec![
             inbox_bucket(),
             bucket("b1", "Acme rebrand"),
@@ -125,12 +126,13 @@ pub fn snapshot(tasks: Vec<Task>) -> Snapshot {
         ]),
         ..Snapshot::default()
     }
+    .indexed()
 }
 
 /// A TasksUi on `place` with this snapshot, its start-up intents taken.
 pub fn ui_with(snap: Snapshot, place: &str) -> TasksUi {
     let mut t = TasksUi::new("w", None, None, clock());
-    t.set_snapshot(Arc::new(snap));
+    t.set_snapshot(Arc::new(snap.indexed()));
     t.pick(place);
     // What the pick asked between views (a view's Filter handed over) settles first.
     t.flush();

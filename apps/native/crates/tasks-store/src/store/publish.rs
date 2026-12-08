@@ -37,7 +37,7 @@ impl<S: TasksServer> Store<S> {
             user_id: current.user_id.clone(),
             ..Snapshot::default()
         };
-        let mut lists = super::snapshot::Lists::default();
+        let mut lists = super::lists::Lists::default();
         let mut changes = Changes::default();
         lists.build(&mut i.tables, &self.tz, base, &mut changes)
     }

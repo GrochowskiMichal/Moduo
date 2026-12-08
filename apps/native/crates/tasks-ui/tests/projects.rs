@@ -9,6 +9,7 @@
 //! commands and hands the rail the snapshot back, so a refused write never leaves the rail showing
 //! it. Archive… and Delete project… ask first, inside the views.
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -97,21 +98,24 @@ fn status(id: &str, name: &str, category: TaskStatusCategory, position: f64) -> 
 fn snapshot(tasks: Vec<Task>, statuses: Vec<ProjectStatus>) -> Arc<Snapshot> {
     let mut old = bucket("p3", "Old site", false);
     old.archived_at = Some("2026-10-03T10:00:00.000Z".into());
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        rest_loaded: true,
-        buckets: Arc::new(vec![
-            bucket("inbox", "Inbox", true),
-            bucket("p1", "Acme", false),
-            bucket("p2", "Website", false),
-        ]),
-        archived_buckets: Arc::new(vec![old]),
-        tasks: Arc::new(tasks),
-        statuses: Arc::new(statuses),
-        ..Snapshot::default()
-    })
+    Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            buckets: Arc::new(vec![
+                bucket("inbox", "Inbox", true),
+                bucket("p1", "Acme", false),
+                bucket("p2", "Website", false),
+            ]),
+            archived_buckets: Arc::new(vec![old]),
+            tasks: Table::from(tasks),
+            statuses: Arc::new(statuses),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
 }
 
 fn mount(s: Arc<Snapshot>) -> TasksUi {

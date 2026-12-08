@@ -3,6 +3,7 @@
 //! `onboarding.ts` `welcomeDecision`). Recently deleted and the full page are tested with their
 //! own surfaces.
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -68,15 +69,18 @@ fn clock() -> Clock {
 
 fn mount() -> TasksUi {
     let mut t = TasksUi::new("w", None, None, clock());
-    t.set_snapshot(Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        rest_loaded: true,
-        buckets: Arc::new(vec![bucket()]),
-        tasks: Arc::new(vec![task(1)]),
-        ..Snapshot::default()
-    }));
+    t.set_snapshot(Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            buckets: Arc::new(vec![bucket()]),
+            tasks: Table::from(vec![task(1)]),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    ));
     t.act(|_| {});
     t.take_intents();
     t
@@ -100,7 +104,7 @@ fn export_writes_the_visible_list_as_csv() {
         ..task(2)
     };
     // The view's order lists the subtask first: the export puts it under its parent.
-    let visible = vec![child, parent];
+    let visible = vec![Arc::new(child), Arc::new(parent)];
     let names = ListExportContext {
         project_name: Box::new(|_| "Acme rebrand".into()),
         assignee_name: Box::new(|id| id.map(|_| "Anna".into())),

@@ -44,7 +44,7 @@ fn a_row_shows_glyph_title_project_date_and_counts_from_its_facts() {
 #[test]
 fn a_changed_task_rebuilds_its_facts_only() {
     let tasks: Vec<Task> = (0..50).map(task).collect();
-    let mut t = ui(tasks.clone(), "all");
+    let mut t = ui(tasks.iter().map(|t| t.to_owned_row()).collect(), "all");
     let before = t.list.facts_built();
     let mut next = tasks;
     next[7].title = "Renamed".into();
@@ -78,7 +78,7 @@ fn each_place_shows_its_rows() {
     let place = |p: &str| -> Vec<String> {
         moduo_tasks_ui::list::place_tasks(&snap, p)
             .into_iter()
-            .map(|t| t.id)
+            .map(|t| t.id.clone())
             .collect()
     };
     assert_eq!(place("inbox"), ["t1"]);

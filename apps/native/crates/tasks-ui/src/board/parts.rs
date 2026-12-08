@@ -2,6 +2,8 @@
 //! header, a folded column, an empty cell and a lane cell say, a card's facts, and the place's
 //! tasks. The drawing only lays these out.
 
+use std::sync::Arc;
+
 use std::collections::{HashMap, HashSet};
 
 use moduo_contracts::model::Task;
@@ -30,18 +32,18 @@ pub(super) fn inbox_of(s: &Snapshot) -> Option<String> {
 
 /// The top-level tasks a place lists (the List's `rows_of`): a subtask whose parent isn't there
 /// lists at the top; Focus, Upcoming and the passing places bring their own content.
-pub fn place_tasks(ctx: &Ctx, place: &str) -> Vec<Task> {
+pub fn place_tasks(ctx: &Ctx, place: &str) -> Vec<Arc<Task>> {
     let data = &ctx.data;
     let live: HashSet<&str> = data.live_tasks.iter().map(|t| t.id.as_str()).collect();
-    let top = |t: &&Task| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
+    let top = |t: &&Arc<Task>| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
     let inbox = data.inbox.as_ref().as_ref().map(|b| b.id.as_str());
     match place {
         "all" => {
-            let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
+            let top: Vec<Arc<Task>> = data.live_tasks.iter().filter(top).cloned().collect();
             all_scope(&top, inbox)
         }
         "mine" => {
-            let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
+            let top: Vec<Arc<Task>> = data.live_tasks.iter().filter(top).cloned().collect();
             my_tasks_scope(&top, ctx.user())
         }
         "today" | "upcoming" | "wontdo" | "archived" | "trash" | "templates" | "new-view" => {
@@ -167,15 +169,15 @@ impl BoardState {
         lane: &BoardLane,
         c: &'a BoardColumn,
         cursor: Option<&str>,
-    ) -> (Vec<&'a Task>, usize) {
+    ) -> (Vec<&'a Arc<Task>>, usize) {
         let ids: HashSet<&str> = lane.tasks.iter().map(|t| t.id.as_str()).collect();
-        let shown: Vec<&Task> = c
+        let shown: Vec<&Arc<Task>> = c
             .tasks
             .iter()
             .filter(|t| ids.contains(t.id.as_str()))
             .collect();
         let open = self.more_open(&lane_cell_id(lane, c));
-        let mut drawn: Vec<&Task> = if open || shown.len() <= LANE_CELL_CARDS {
+        let mut drawn: Vec<&Arc<Task>> = if open || shown.len() <= LANE_CELL_CARDS {
             shown.clone()
         } else {
             shown[..LANE_CELL_CARDS].to_vec()
@@ -226,11 +228,11 @@ impl BoardState {
 
 /// Every listed card's facts, kept per task while its inputs hold (as the List does).
 pub(super) fn build_facts(
-    mut kept: HashMap<String, (Task, FactsInput, RowFacts)>,
-    tasks: &[Task],
+    mut kept: HashMap<String, (Arc<Task>, FactsInput, RowFacts)>,
+    tasks: &[Arc<Task>],
     place: &str,
     ctx: &Ctx,
-) -> HashMap<String, (Task, FactsInput, RowFacts)> {
+) -> HashMap<String, (Arc<Task>, FactsInput, RowFacts)> {
     let s = &ctx.snapshot;
     let data = &ctx.data;
     let mut next = HashMap::with_capacity(tasks.len());
@@ -243,17 +245,7 @@ pub(super) fn build_facts(
         .collect();
     for task in tasks {
         let is_inbox = inbox_id.as_deref() == Some(task.bucket_id.as_str());
-        let tags: Vec<String> = s
-            .tag_links
-            .iter()
-            .filter(|l| l.entity_type == "task" && l.entity_id == task.id)
-            .filter_map(|l| {
-                s.tags
-                    .iter()
-                    .find(|t| t.id == l.tag_id && t.deleted_at.is_none())
-            })
-            .map(|t| t.name.clone())
-            .collect();
+        let tags = s.indexes.tag_names(&task.id, &s.tags);
         let input = FactsInput {
             task_key: None,
             project: if !spans {
@@ -274,10 +266,10 @@ pub(super) fn build_facts(
                 .map(|p| (p.done, p.total)),
             comments: s.comment_counts.get(&task.id).copied().unwrap_or(0),
             attachments: s.attachment_counts.get(&task.id).copied().unwrap_or(0),
-            blocked: data.blocked_ids.contains(&task.id),
+            blocked: s.indexes.is_blocked(&task.id, &s.tasks),
             agent: None,
             tags,
-            waiting: s.waiting.iter().any(|w| w.task_id == task.id),
+            waiting: s.indexes.is_waiting(&task.id),
             queued: data.queued_task_ids.contains(&task.id),
             source: None,
             assignee: task
@@ -288,7 +280,7 @@ pub(super) fn build_facts(
             when: None,
         };
         let entry = match kept.remove(&task.id) {
-            Some((k, i, f)) if k == *task && i == input => (k, i, f),
+            Some((k, i, f)) if (Arc::ptr_eq(&k, task) || k == *task) && i == input => (k, i, f),
             _ => {
                 let f = row_facts(task, &input, &ctx.clock);
                 (task.clone(), input, f)

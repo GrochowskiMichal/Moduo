@@ -27,14 +27,17 @@ fn mounted() -> TasksUi {
         card("tb", "c", "s-backlog"),
         card("t2", "d", "s-doing"),
     ];
-    let mut t = mount(tasks.clone());
+    let mut t = mount(tasks.iter().map(|t| t.to_owned_row()).collect());
     let mut comments = HashMap::new();
     comments.insert("t0".to_string(), 2usize);
     let base = snap(tasks);
-    t.set_snapshot(Arc::new(Snapshot {
-        comment_counts: Arc::new(comments),
-        ..(*base).clone()
-    }));
+    t.set_snapshot(Arc::new(
+        Snapshot {
+            comment_counts: Arc::new(comments),
+            ..(*base).clone()
+        }
+        .indexed(),
+    ));
     t.set_people(
         [
             ("u1".to_string(), "Pat Morgan".to_string()),

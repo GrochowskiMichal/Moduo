@@ -1,6 +1,8 @@
 //! The List's rebuild: the place's rows, narrowed by filters and search, sorted, their facts kept
 //! per task, grouped and laid out. Apart from the host in `list.rs` to keep it under 32 KB.
 
+use std::sync::Arc;
+
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -42,7 +44,7 @@ impl ListState {
                 || cursor.as_deref() == Some(t.id.as_str())
         });
         if self.place == "mine" && !self.displays.contains_key("mine") {
-            let waits = |id: &str| s.waiting.iter().any(|w| w.task_id == id);
+            let waits = |id: &str| s.indexes.is_waiting(id);
             super::people::order_my_tasks(&mut shown, &waits);
         }
         let upcoming = self.place == "upcoming";
@@ -50,27 +52,28 @@ impl ListState {
             shown = self.upcoming_rows(&data, ctx);
         }
         // The count after the title: the place's open tasks and their open subtasks.
+        // Upcoming counts its own rows (`openCount` of its scope).
         let scope: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
+        let under_scope = scope
+            .iter()
+            .filter(|_| !upcoming)
+            .flat_map(|p| s.indexes.live_children_of(p))
+            .filter(|t| !scope.contains(t.id.as_str()));
         self.open_total = shown
             .iter()
-            .chain(data.live_tasks.iter().filter(|t| {
-                // Upcoming counts its own rows (`openCount` of its scope).
-                !upcoming
-                    && t.parent_id
-                        .as_deref()
-                        .is_some_and(|p| scope.contains(p) && !scope.contains(t.id.as_str()))
-            }))
+            .chain(under_scope)
             .filter(|t| moduo_tasks_core::is_open_task(t))
             .count();
         // My tasks counts every open task assigned to you, subtasks too (`openCount(myTasksScope)`).
         if self.place == "mine" {
             let me = ctx.user();
-            self.open_total = data
-                .live_tasks
-                .iter()
-                .filter(|t| me.is_some() && t.assignee_id.as_deref() == me)
-                .filter(|t| moduo_tasks_core::is_open_task(t))
-                .count();
+            self.open_total = me.map_or(0, |me| {
+                s.indexes
+                    .assigned_to(me)
+                    .filter(|t| moduo_tasks_core::index::is_live(t))
+                    .filter(|t| moduo_tasks_core::is_open_task(t))
+                    .count()
+            });
         }
         // Filters and search narrow the place's rows; a server search adds what the copy lacks.
         if !self.filters.is_empty() || !self.query.trim().is_empty() {
@@ -104,19 +107,18 @@ impl ListState {
             .get(&self.place)
             .map(|d| d.completed)
             .unwrap_or(moduo_tasks_core::display::CompletedMode::Hidden);
-        let open_parents: HashSet<&str> = data
-            .live_tasks
-            .iter()
-            .filter(|t| moduo_tasks_core::is_open_task(t))
-            .filter_map(|t| t.parent_id.as_deref())
-            .collect();
+        let open_parent = |id: &str| {
+            s.indexes
+                .live_children_of(id)
+                .any(|c| moduo_tasks_core::is_open_task(c))
+        };
         let week_ago = clock.now.timestamp().as_second() - 7 * 86_400;
         let hides = |t: &Task| {
             use moduo_tasks_core::display::CompletedMode;
             t.status != moduo_contracts::vocab::TaskStatus::Done
                 || mode == CompletedMode::All
                 || cursor.as_deref() == Some(t.id.as_str())
-                || open_parents.contains(t.id.as_str())
+                || open_parent(&t.id)
                 || (mode == CompletedMode::Week
                     && t.completed_at
                         .as_deref()
@@ -137,12 +139,11 @@ impl ListState {
         // React's `scopeTasks` holds subtasks too, so the open subtasks under its rows count.
         if self.view_name.is_some() {
             let ids: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
-            let subtasks = data
-                .live_tasks
+            let subtasks = ids
                 .iter()
+                .flat_map(|p| s.indexes.live_children_of(p))
                 .filter(|t| {
-                    t.parent_id.as_deref().is_some_and(|p| ids.contains(p))
-                        && !ids.contains(t.id.as_str())
+                    !ids.contains(t.id.as_str())
                         && t.status != moduo_contracts::vocab::TaskStatus::Archived
                         && hides(t)
                 })
@@ -174,9 +175,9 @@ impl ListState {
         };
         // Upcoming nests only among its own rows (React nests within the scope it lists): an
         // undated subtask isn't Upcoming's, and a dated one sits under its listed parent.
-        let own_subtasks: Vec<Task> = if upcoming {
+        let own_subtasks: Vec<Arc<Task>> = if upcoming {
             let ids: HashSet<String> = shown.iter().map(|t| t.id.clone()).collect();
-            let (kids, top): (Vec<Task>, Vec<Task>) = std::mem::take(&mut shown)
+            let (kids, top): (Vec<Arc<Task>>, Vec<Arc<Task>>) = std::mem::take(&mut shown)
                 .into_iter()
                 .partition(|t| t.parent_id.as_deref().is_some_and(|p| ids.contains(p)));
             shown = top;
@@ -184,15 +185,16 @@ impl ListState {
         } else {
             Vec::new()
         };
-        let pool: Box<dyn Iterator<Item = &Task>> = if upcoming {
-            Box::new(own_subtasks.iter())
-        } else {
-            Box::new(data.live_tasks.iter())
-        };
         // Subtasks nest under a listed parent (one level, spec §11), in their order.
         let listed: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
+        let pool: Box<dyn Iterator<Item = &Arc<Task>>> = if upcoming {
+            Box::new(own_subtasks.iter())
+        } else {
+            // The children index (position order per parent) for every listed row.
+            Box::new(listed.iter().flat_map(|p| s.indexes.live_children_of(p)))
+        };
         let mut children: HashMap<String, Vec<String>> = HashMap::new();
-        let mut subtasks: Vec<Task> = Vec::new();
+        let mut subtasks: Vec<Arc<Task>> = Vec::new();
         for t in pool {
             if let Some(p) = t.parent_id.as_deref().filter(|p| listed.contains(p)) {
                 children
@@ -207,18 +209,7 @@ impl ListState {
         for a in s.agent_sessions.iter() {
             agents.entry(a.task_id.as_str()).or_default().push(a);
         }
-        let tags_of = |id: &str| -> Vec<String> {
-            s.tag_links
-                .iter()
-                .filter(|l| l.entity_type == "task" && l.entity_id == id)
-                .filter_map(|l| {
-                    s.tags
-                        .iter()
-                        .find(|t| t.id == l.tag_id && t.deleted_at.is_none())
-                })
-                .map(|t| t.name.clone())
-                .collect()
-        };
+        let tags_of = |id: &str| s.indexes.tag_names(id, &s.tags);
         let inbox_id = data.inbox.as_ref().as_ref().map(|b| b.id.clone());
         // The project shows where the scope doesn't imply it (`showBucket`): across projects.
         // Grouped by project, the header already says it (`showBucketPill`).
@@ -256,14 +247,14 @@ impl ListState {
                     .map(|p| (p.done, p.total)),
                 comments: s.comment_counts.get(&task.id).copied().unwrap_or(0),
                 attachments: s.attachment_counts.get(&task.id).copied().unwrap_or(0),
-                blocked: data.blocked_ids.contains(&task.id),
+                blocked: s.indexes.is_blocked(&task.id, &s.tasks),
                 agent: agents.get(task.id.as_str()).and_then(|v| {
                     moduo_tasks_core::agent_mark::agent_row_mark(v, Some(task), |a| {
                         moduo_tasks_core::agent_mark::agent_who(a, Some(&s.user_id), |_| None)
                     })
                 }),
                 tags: tags_of(&task.id),
-                waiting: s.waiting.iter().any(|w| w.task_id == task.id),
+                waiting: s.indexes.is_waiting(&task.id),
                 queued: data.queued_task_ids.contains(&task.id),
                 source: (self.place == "inbox")
                     .then(|| {
@@ -285,7 +276,9 @@ impl ListState {
                     .flatten(),
             };
             let facts = match self.kept.remove(&task.id) {
-                Some(k) if k.task == *task && k.input == input => k.facts,
+                Some(k) if (Arc::ptr_eq(&k.task, task) || k.task == *task) && k.input == input => {
+                    k.facts
+                }
                 _ => {
                     self.facts_built += 1;
                     Rc::new(row_facts(task, &input, &clock))
@@ -395,7 +388,11 @@ impl ListState {
     }
 
     /// Upcoming's rows (NT-36): your dated work and unassigned work, in Upcoming's order.
-    fn upcoming_rows(&self, data: &moduo_tasks_core::derived::TasksData, ctx: &Ctx) -> Vec<Task> {
+    fn upcoming_rows(
+        &self,
+        data: &moduo_tasks_core::derived::TasksData,
+        ctx: &Ctx,
+    ) -> Vec<Arc<Task>> {
         use moduo_tasks_core::upcoming::{in_upcoming, order_upcoming, UpcomingCoverage};
         let s = &ctx.snapshot;
         let me = Some(s.user_id.clone()).filter(|u| !u.is_empty());
@@ -409,7 +406,7 @@ impl ListState {
             me,
         };
         let now = &ctx.clock.now;
-        let mine: Vec<Task> = data
+        let mine: Vec<Arc<Task>> = data
             .live_tasks
             .iter()
             .filter(|t| in_upcoming(t, &coverage, now))
@@ -423,7 +420,7 @@ impl ListState {
     /// Upcoming's day buckets, each header with its load line; none when nothing is dated.
     fn upcoming_groups(
         &mut self,
-        shown: &[Task],
+        shown: &[Arc<Task>],
         clock: &crate::words::Clock,
     ) -> Vec<moduo_tasks_core::grouping::TaskGroup> {
         use moduo_tasks_core::upcoming::{upcoming_groups, upcoming_header_line};

@@ -10,6 +10,8 @@
 //!   - **Counts read the project's live tasks**: Won't do counts as neither open nor done.
 //!   - **A project's description is plain text** (`model.ts` :255-258), never markdown.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::{Bucket, Task};
 use moduo_contracts::vocab::{LabelColor, ProjectState, TaskStatusCategory};
 use moduo_tasks_core::sidebar::bucket_dot_color;
@@ -166,12 +168,12 @@ impl ProjectPanelState {
     pub fn facts(&self, ctx: &Ctx) -> Option<PanelFacts> {
         let project = self.project(ctx)?;
         let s = &ctx.snapshot;
-        let live: Vec<&Task> = s
+        let live: Vec<&Arc<Task>> = s
             .tasks
             .iter()
             .filter(|t| t.bucket_id == project.id && t.deleted_at.is_none())
             .collect();
-        let f = progress(live.iter().copied());
+        let f = progress(live.iter().map(|t| &***t));
         let now = ctx.clock.now.timestamp();
         let drifted = live
             .iter()
@@ -214,7 +216,7 @@ impl ProjectPanelState {
         let sections = list
             .into_iter()
             .map(|x| {
-                let c = progress(s.tasks.iter().filter(|t| {
+                let c = progress(s.tasks.iter().map(|t| &**t).filter(|t| {
                     t.deleted_at.is_none()
                         && t.section_id.clone().flatten().as_deref() == Some(x.id.as_str())
                 }));

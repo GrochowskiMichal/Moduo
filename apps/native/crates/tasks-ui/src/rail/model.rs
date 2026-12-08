@@ -5,14 +5,10 @@
 //! The trap: **rows take facts** (`ui-react.md`, "Long lists"): [`RailModel`] is worked out once
 //! per snapshot (in `RailState::sync`); drawing it only lays out rows.
 
-use std::collections::HashSet;
-
 use jiff::Timestamp;
 use moduo_contracts::model::Bucket;
-use moduo_contracts::vocab::LabelColor;
+use moduo_contracts::vocab::{LabelColor, TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::drops::RailDropTarget;
-use moduo_tasks_core::is_drifted;
-use moduo_tasks_core::place::{my_tasks_scope, open_count};
 use moduo_tasks_core::sidebar::{bucket_dot_color, sidebar_groups};
 use moduo_tasks_store::store::Snapshot;
 use moduo_ui::primitives::AvatarHue;
@@ -69,18 +65,9 @@ impl RailModel {
 
     /// With this person's own project order (MOD-38).
     pub fn of_ordered(s: &Snapshot, order: &[String], now: Timestamp) -> Self {
-        let open_in = |id: &str| {
-            s.tasks
-                .iter()
-                .filter(|t| t.bucket_id == id && t.deleted_at.is_none() && t.category().is_open())
-                .count()
-        };
-        let drift_in = |id: &str| {
-            s.tasks
-                .iter()
-                .filter(|t| t.bucket_id == id && t.deleted_at.is_none() && is_drifted(t, now))
-                .count()
-        };
+        // The store's indexes: a project's counts without a pass over every task.
+        let open_in = |id: &str| s.indexes.open_in(id);
+        let drift_in = |id: &str| s.indexes.drift_in(id, now);
         let project = |b: &Bucket| RailProject {
             id: b.id.clone(),
             name: b.name.clone(),
@@ -107,23 +94,31 @@ impl RailModel {
             .filter(|b| Some(b.id.as_str()) != inbox_id)
             .map(|b| open_in(&b.id))
             .sum();
-        let open_ids: HashSet<&str> = s
-            .tasks
-            .iter()
-            .filter(|t| t.deleted_at.is_none() && t.category().is_open())
-            .map(|t| t.id.as_str())
-            .collect();
+        let open = |id: &str| {
+            s.tasks
+                .get(id)
+                .is_some_and(|t| t.deleted_at.is_none() && t.category().is_open())
+        };
         let focus_open = s
             .queue
             .iter()
             .filter(|q| user.is_none_or(|u| q.user_id == u))
-            .filter(|q| open_ids.contains(q.task_id.as_str()))
+            .filter(|q| open(q.task_id.as_str()))
             .count();
+        // `my_tasks_scope` over the whole list, read through the assignee index.
+        let mine_open = user.map_or(0, |me| {
+            s.indexes
+                .assigned_to(me)
+                .filter(|t| t.status != TaskStatus::Archived)
+                .filter(|t| t.category() != TaskStatusCategory::Backlog)
+                .filter(|t| t.category().is_open())
+                .count()
+        });
         Self {
             inbox_open: inbox.map_or(0, |b| open_in(&b.id)),
             inbox_drift: inbox.map_or(0, |b| drift_in(&b.id)),
             focus_open,
-            mine_open: open_count(&my_tasks_scope(&s.tasks, user)),
+            mine_open,
             all_open,
             loose: groups.loose.iter().map(project).collect(),
             areas: groups

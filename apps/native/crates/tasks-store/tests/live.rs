@@ -182,9 +182,9 @@ async fn drops_an_older_or_identical_row_our_own_echo_without_a_new_list() {
     ));
     let local = store.snapshot().tasks.clone();
     store.on_live(task_change(json!({"updated_at": "2026-10-08 10:00:05+00"})));
-    assert!(Arc::ptr_eq(&store.snapshot().tasks, &local));
+    assert!(store.snapshot().tasks.ptr_eq(&local));
     store.on_live(task_change(json!({"updated_at": "2026-10-08 10:00:09+00"})));
-    assert!(Arc::ptr_eq(&store.snapshot().tasks, &local));
+    assert!(store.snapshot().tasks.ptr_eq(&local));
     assert_eq!(store.snapshot().tasks[0].title, "Mine");
 }
 
@@ -195,7 +195,7 @@ async fn leaves_the_tasks_alone_on_a_tag_link_or_queue_change() {
     let local = store.snapshot().tasks.clone();
     store.on_live(delete(LiveTable::TagLinks, T1));
     store.on_live(delete(LiveTable::TaskQueue, T1));
-    assert!(Arc::ptr_eq(&store.snapshot().tasks, &local));
+    assert!(store.snapshot().tasks.ptr_eq(&local));
 }
 
 #[tokio::test]
@@ -219,7 +219,7 @@ async fn removes_a_task_deleted_softly_or_for_good_by_someone_else() {
     store.on_live(task_change(json!({})));
     let local = store.snapshot().tasks.clone();
     store.on_live(delete(LiveTable::Tasks, B1));
-    assert!(Arc::ptr_eq(&store.snapshot().tasks, &local));
+    assert!(store.snapshot().tasks.ptr_eq(&local));
 }
 
 // ── swapTemp ────────────────────────────────────────────────────────────────

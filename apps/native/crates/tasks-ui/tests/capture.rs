@@ -3,6 +3,7 @@
 //! closes, ⌘Enter creates and stays; Esc closes. NT-28: the words' dates are the due date and show
 //! as pills. Focus's c opens a capture filed into my queue. React: `capture/task-capture.tsx`.
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -68,17 +69,20 @@ fn clock() -> Clock {
 
 fn ui() -> TasksUi {
     let mut t = TasksUi::new("w", None, None, clock());
-    t.set_snapshot(Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        tasks: Arc::new((0..3).map(task).collect()),
-        buckets: Arc::new(vec![
-            bucket("inbox", "Inbox", true),
-            bucket("b1", "Acme rebrand", false),
-        ]),
-        ..Snapshot::default()
-    }));
+    t.set_snapshot(Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            tasks: Table::from((0..3).map(task).collect::<Vec<_>>()),
+            buckets: Arc::new(vec![
+                bucket("inbox", "Inbox", true),
+                bucket("b1", "Acme rebrand", false),
+            ]),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    ));
     t.flush();
     t.take_intents();
     t

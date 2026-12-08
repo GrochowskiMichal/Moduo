@@ -18,6 +18,7 @@
 mod access;
 mod copy;
 mod flush;
+mod lists;
 mod pool;
 mod publish;
 mod server;
@@ -251,7 +252,7 @@ pub(crate) struct Inner {
     pub erased: bool,
     pub persist: Throttle,
     pub writes: Vec<CopyWrite>,
-    lists: snapshot::Lists,
+    lists: lists::Lists,
     /// The last snapshot built's number.
     rev: u64,
     /// What changed since the last snapshot published.

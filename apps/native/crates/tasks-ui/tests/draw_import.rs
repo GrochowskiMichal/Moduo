@@ -54,12 +54,15 @@ fn clock() -> Clock {
 
 fn ui() -> TasksUi {
     let mut t = TasksUi::new("w", None, None, clock());
-    t.set_snapshot(Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "me".into(),
-        loaded: true,
-        ..Snapshot::default()
-    }));
+    t.set_snapshot(Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "me".into(),
+            loaded: true,
+            ..Snapshot::default()
+        }
+        .indexed(),
+    ));
     t.set_people(HashMap::from([
         ("me".to_string(), "Sam Student".to_string()),
         ("maya".to_string(), "Maya Chen".to_string()),

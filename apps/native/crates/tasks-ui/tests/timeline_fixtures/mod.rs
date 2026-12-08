@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -112,16 +113,19 @@ pub fn snap(
             created_at: String::new(),
         })
         .collect();
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        tasks: Arc::new(tasks),
-        buckets: Arc::new(vec![bucket("p1")]),
-        sections: Arc::new(sections),
-        relations: Arc::new(relations),
-        ..Snapshot::default()
-    })
+    Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            tasks: Table::from(tasks),
+            buckets: Arc::new(vec![bucket("p1")]),
+            sections: Arc::new(sections),
+            relations: Arc::new(relations),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
 }
 
 /// Tasks on a Timeline at `place`, the track drawn.

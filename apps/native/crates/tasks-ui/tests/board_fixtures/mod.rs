@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -93,16 +94,19 @@ pub fn clock() -> Clock {
 }
 
 pub fn snap(tasks: Vec<Task>) -> Arc<Snapshot> {
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        rest_loaded: true,
-        tasks: Arc::new(tasks),
-        buckets: Arc::new(vec![bucket("p1")]),
-        statuses: Arc::new(statuses()),
-        ..Snapshot::default()
-    })
+    Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            tasks: Table::from(tasks),
+            buckets: Arc::new(vec![bucket("p1")]),
+            statuses: Arc::new(statuses()),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
 }
 
 /// The place's Display as a Board, with these lanes (what the List's Display menu sets).

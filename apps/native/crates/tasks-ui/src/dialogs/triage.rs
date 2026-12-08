@@ -5,6 +5,8 @@
 //!
 //! The trap: soft and pressure-free copy, factual, never "overdue", never red.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_tasks_core::is_drifted;
 use moduo_ui::primitives::{ButtonVariant, Overlays};
@@ -24,7 +26,7 @@ pub struct TriageState {
     pub project_id: Option<String>,
     pub project_name: String,
     /// Its drifted tasks now.
-    pub tasks: Vec<Task>,
+    pub tasks: Vec<Arc<Task>>,
 }
 
 impl TriageState {

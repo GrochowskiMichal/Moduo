@@ -14,6 +14,8 @@
 //!   - **Built only while shown**: `sync` does nothing unless the place's Display is a Board (the
 //!     old app's `sync_board`).
 
+use std::sync::Arc;
+
 mod card;
 mod drag;
 mod parts;
@@ -88,7 +90,7 @@ pub struct BoardState {
     /// move, so a wheel scroll afterwards is never pulled back (NT-58).
     scroll_seq: u64,
     /// Each card's facts, kept per task while its task and inputs hold.
-    facts: HashMap<String, (Task, FactsInput, RowFacts)>,
+    facts: HashMap<String, (Arc<Task>, FactsInput, RowFacts)>,
     /// Solo workspaces and My tasks leave the avatar out (D4-4).
     show_assignee: bool,
     /// Lane cells showing every card ("+ n more" pressed).
@@ -334,7 +336,7 @@ impl BoardState {
         let Some(task) = siblings.iter().find(|t| t.id == id) else {
             return;
         };
-        let mut all: Vec<Task> = ctx.snapshot.tasks.as_ref().clone();
+        let mut all: Vec<Arc<Task>> = ctx.snapshot.tasks.to_vec();
         all.sort_by(|a, b| a.position.cmp(&b.position));
         if let Some(position) = step_position(&all, siblings, task, step) {
             out.push(TasksIntent::Drop(BulkWrite {
@@ -422,7 +424,7 @@ impl BoardState {
     }
 
     fn rebuild(&mut self, ctx: &Ctx) {
-        let mut tasks: Vec<Task> = place_tasks(ctx, &self.place);
+        let mut tasks: Vec<Arc<Task>> = place_tasks(ctx, &self.place);
         // A subtask whose parent is on the board rides its parent's card, not one of its own
         // (`nestedSubtaskIds`; Focus's Today keeps every task a card).
         let nested = moduo_tasks_core::subtasks::nested_subtask_ids(&tasks, self.place != "today");

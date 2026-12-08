@@ -53,13 +53,16 @@ fn parity_at(place: &str) -> TasksUi {
     t0.assignee_id = Some("u1".into());
     let tasks = vec![t0, in_s1("t1", "b", None)];
     let s = snap(tasks, vec![section(None)], vec![]);
-    let s = Arc::new(Snapshot {
-        buckets: Arc::new(vec![moduo_contracts::model::Bucket {
-            name: "Mobile app".into(),
-            ..bucket("p1")
-        }]),
-        ..(*s).clone()
-    });
+    let s = Arc::new(
+        Snapshot {
+            buckets: Arc::new(vec![moduo_contracts::model::Bucket {
+                name: "Mobile app".into(),
+                ..bucket("p1")
+            }]),
+            ..(*s).clone()
+        }
+        .indexed(),
+    );
     let mut t = mount_snap(s, place);
     t.set_people(
         [("u1".to_string(), "Pat Morgan".to_string())]

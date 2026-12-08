@@ -8,6 +8,8 @@
 //! ⏎ in the title or description creates (`enter`), ⌘⏎ creates more (`submit(true, ..)`), ⇧⏎ is a
 //! new line; ⏎ on a subtask starts the next one (`enter_subtask`); Esc closes (`CaptureState::close`).
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::PriorityLevel;
 use moduo_tasks_core::capture_parser::{parse_capture, remove_span, CaptureParseOptions};
@@ -80,7 +82,7 @@ fn draft_in(bucket_id: String, ctx: &Ctx) -> Task {
 #[derive(Clone)]
 pub struct QuickAdd {
     /// The draft the pills edit.
-    pub draft: Task,
+    pub draft: Arc<Task>,
     /// The tags picked, by id.
     pub tags: Vec<String>,
     pub title: TextEdit,
@@ -92,7 +94,7 @@ impl QuickAdd {
     /// Quick add for the place being looked at: its project when it is one, else my Inbox.
     pub fn new(place: &str, ctx: &Ctx) -> Self {
         Self {
-            draft: draft_in(bucket_for(&ctx.snapshot, place), ctx),
+            draft: Arc::new(draft_in(bucket_for(&ctx.snapshot, place), ctx)),
             tags: Vec::new(),
             title: TextEdit::default(),
             description: TextEdit::default(),
@@ -113,7 +115,7 @@ impl QuickAdd {
     /// A pill's pick, on the draft.
     pub fn apply(&mut self, edit: &TaskEdit) {
         match edit {
-            TaskEdit::Patch { change, .. } => self.draft = change.apply_to(&self.draft),
+            TaskEdit::Patch { change, .. } => self.draft = Arc::new(change.apply_to(&self.draft)),
             TaskEdit::ToggleTag { tag_id, .. } => {
                 if let Some(i) = self.tags.iter().position(|t| t == tag_id) {
                     self.tags.remove(i);
@@ -165,7 +167,7 @@ impl QuickAdd {
     /// Create more: keep the destination, empty the rest; the title takes the keyboard.
     fn reset(&mut self, ctx: &Ctx, out: &mut Out) {
         let keep = self.draft.bucket_id.clone();
-        self.draft = draft_in(keep, ctx);
+        self.draft = Arc::new(draft_in(keep, ctx));
         self.tags.clear();
         self.subtasks.clear();
         self.title = TextEdit::default();

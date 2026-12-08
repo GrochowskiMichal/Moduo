@@ -3,6 +3,8 @@
 //! the description folded past `max-h-36` with "Show more", "Subtasks 1/3" over `--row-h` rows,
 //! and Done ⏎ · Skip S · Hand off W.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::TaskStatus;
 use moduo_tokens::Token;
@@ -227,7 +229,7 @@ fn description_view<S: TasksHost>(t: &TasksUi, now: &Task) -> El {
 }
 
 /// The subtasks as a checklist (`SubtaskChecklist`): "Subtasks 1/3" over `--row-h` rows.
-fn subtasks_view<S: TasksHost>(t: &TasksUi, subs: &[Task]) -> El {
+fn subtasks_view<S: TasksHost>(t: &TasksUi, subs: &[Arc<Task>]) -> El {
     let progress = subtask_progress(subs);
     let head = rune::row()
         .key("focus-subtasks")

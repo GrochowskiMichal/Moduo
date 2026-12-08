@@ -8,6 +8,8 @@
 //!   - **The selection is never hidden**: a group, a Backlog line or a parent holding the cursor's
 //!     task is shown open for it (a deep link into a folded group lands), without saving a fold.
 
+use std::sync::Arc;
+
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -156,7 +158,7 @@ pub fn layout(i: &LayoutInput) -> Vec<Item> {
         if folded {
             continue;
         }
-        let (backlog, rest): (Vec<&Task>, Vec<&Task>) = if i.status_grouping {
+        let (backlog, rest): (Vec<&Arc<Task>>, Vec<&Arc<Task>>) = if i.status_grouping {
             (Vec::new(), g.tasks.iter().collect())
         } else {
             g.tasks.iter().partition(|t| is_backlog(t))

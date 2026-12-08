@@ -1,6 +1,7 @@
 //! Shared fixtures for the detail pane's, the full page's and the project panel's tests.
 #![allow(dead_code)]
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -55,10 +56,11 @@ pub fn snapshot(tasks: Vec<Task>) -> Snapshot {
         user_id: "u1".into(),
         loaded: true,
         rest_loaded: true,
-        tasks: Arc::new(tasks),
+        tasks: Table::from(tasks),
         buckets: Arc::new(vec![bucket("b1", "Acme rebrand")]),
         ..Snapshot::default()
     }
+    .indexed()
 }
 
 /// Fri 9 Oct 2026, 12:00 UTC.
@@ -93,7 +95,7 @@ pub fn mount(s: Snapshot) -> TasksUi {
 
 pub fn mount_with(s: Snapshot, clock: Clock) -> TasksUi {
     let mut t = TasksUi::new("w", None, None, clock);
-    t.set_snapshot(Arc::new(s));
+    t.set_snapshot(Arc::new(s.indexed()));
     t.act(|_| {});
     t.take_intents();
     t

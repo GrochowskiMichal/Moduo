@@ -6,6 +6,7 @@
 //! The trap: entries are read on demand, never kept in the store; the views report and the app
 //! runs the time commands and answers with `Reply`.
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -85,20 +86,23 @@ fn project() -> Bucket {
 
 fn ui() -> TasksUi {
     let mut t = TasksUi::new("w", None, None, clock());
-    t.set_snapshot(Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        tasks: Arc::new(vec![Task {
-            id: "t1".into(),
+    t.set_snapshot(Arc::new(
+        Snapshot {
             workspace_id: "w".into(),
-            bucket_id: "p1".into(),
-            title: "Brief".into(),
-            ..Task::default()
-        }]),
-        buckets: Arc::new(vec![project()]),
-        ..Snapshot::default()
-    }));
+            user_id: "u1".into(),
+            loaded: true,
+            tasks: Table::from(vec![Task {
+                id: "t1".into(),
+                workspace_id: "w".into(),
+                bucket_id: "p1".into(),
+                title: "Brief".into(),
+                ..Task::default()
+            }]),
+            buckets: Arc::new(vec![project()]),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    ));
     t.flush();
     t.take_intents();
     t

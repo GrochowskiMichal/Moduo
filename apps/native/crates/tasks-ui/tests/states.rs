@@ -25,7 +25,8 @@ fn skeleton_empty_place_truncated_strip() {
         Snapshot {
             loaded: false,
             ..snapshot(Vec::new())
-        },
+        }
+        .indexed(),
         "b1",
     );
     assert_eq!(t.list.body(&t.ctx), ListBody::Skeleton);
@@ -55,7 +56,8 @@ fn skeleton_empty_place_truncated_strip() {
             total: Some(6200),
         }],
         ..snapshot((0..3).map(task).collect())
-    };
+    }
+    .indexed();
     t.set_snapshot(Arc::new(cut));
     assert_eq!(
         truncation_text(&t.ctx.snapshot.truncated).as_deref(),

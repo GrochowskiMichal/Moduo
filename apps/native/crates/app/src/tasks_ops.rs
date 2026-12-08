@@ -98,7 +98,7 @@ impl Notifier for EngineNotifier {
 /// Runs one List intent through the commands.
 pub async fn run(
     commands: &Commands,
-    snapshot_task: Option<moduo_contracts::model::Task>,
+    snapshot_task: Option<std::sync::Arc<moduo_contracts::model::Task>>,
     intent: ListIntent,
 ) {
     match intent {
@@ -254,7 +254,8 @@ pub async fn run_rail_drop(
             let parent = task
                 .parent_id
                 .as_deref()
-                .and_then(|p| snap.tasks.iter().find(|t| t.id == p));
+                .and_then(|p| snap.tasks.get(p))
+                .map(|t| &**t);
             let write = project_move_write(task, &bucket_id, parent);
             let name = snap
                 .buckets

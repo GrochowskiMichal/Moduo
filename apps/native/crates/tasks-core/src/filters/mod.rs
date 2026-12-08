@@ -8,6 +8,8 @@
 //! [`sanitize_task_filters`], and applies them with [`filter_tasks`] (or
 //! [`crate::search::visible_tasks`] with a search query too).
 
+use std::sync::Arc;
+
 mod days;
 mod status;
 
@@ -497,10 +499,10 @@ pub fn matches_filters(
 
 /// The tasks that pass every condition, in their order (`filterTasks`).
 pub fn filter_tasks(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     conditions: &[FilterCondition],
     ctx: &TaskFilterContext,
-) -> Vec<Task> {
+) -> Vec<Arc<Task>> {
     tasks
         .iter()
         .filter(|t| matches_filters(t, conditions, ctx))

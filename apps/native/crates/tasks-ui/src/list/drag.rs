@@ -11,6 +11,8 @@
 //!   - **One collision order**: rail rows by the pointer first (the drawing passes the rail row
 //!     under the pointer), then the list's own.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_tasks_core::drops::NEST_INDENT_PX;
 use moduo_tasks_core::drops::{
@@ -138,7 +140,7 @@ impl ListState {
         (g, d, last_child)
     }
 
-    fn kept_task(&self, id: &str) -> Option<Task> {
+    fn kept_task(&self, id: &str) -> Option<Arc<Task>> {
         self.kept.get(id).map(|k| k.task.clone())
     }
 
@@ -297,7 +299,7 @@ impl ListState {
             return;
         };
         let (group, ..) = self.row_place(&drag.id);
-        let mut all: Vec<Task> = ctx.snapshot.tasks.as_ref().clone();
+        let mut all: Vec<Arc<Task>> = ctx.snapshot.tasks.to_vec();
         all.sort_by(|a, b| a.position.cmp(&b.position));
         let groups = |_: &str| self.order();
         let plan = plan_list_drop(&PlanInput {
@@ -342,7 +344,10 @@ impl ListState {
             ListDropHover::Nest { target_id } => Some((
                 target_id.clone(),
                 DragMark::Nest {
-                    title: self.kept_task(&d.id).map(|t| t.title).unwrap_or_default(),
+                    title: self
+                        .kept_task(&d.id)
+                        .map(|t| t.title.clone())
+                        .unwrap_or_default(),
                 },
             )),
             ListDropHover::Group { .. } => None,
@@ -352,7 +357,7 @@ impl ListState {
     /// The dragged row's title, for the card beside the pointer.
     pub fn drag_title(&self) -> Option<String> {
         let d = self.drag.as_ref()?;
-        self.kept_task(&d.id).map(|t| t.title)
+        self.kept_task(&d.id).map(|t| t.title.clone())
     }
 
     /// The dragged row's index, kept built while it scrolls away.

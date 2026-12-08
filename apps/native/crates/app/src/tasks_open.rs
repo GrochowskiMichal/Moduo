@@ -279,7 +279,7 @@ fn world_step(
 ) -> DeepLinkStep {
     let snap = &t.ctx.snapshot;
     let inputs = inputs_of(snap);
-    let all: Vec<TaskRow> = snap
+    let all: Vec<std::sync::Arc<TaskRow>> = snap
         .tasks
         .iter()
         .chain(snap.archived_tasks.iter())

@@ -2,6 +2,7 @@
 //! headless, settling, finding, clicking and pressing keys.
 #![allow(dead_code)]
 
+use moduo_tasks_core::table::Table;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -93,21 +94,24 @@ pub fn snapshot(
     queue: Vec<TaskQueueEntry>,
     attachments: HashMap<String, usize>,
 ) -> Arc<Snapshot> {
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        rest_loaded: true,
-        tasks: Arc::new(tasks),
-        buckets: Arc::new(vec![
-            inbox(),
-            bucket("b1", "Website"),
-            bucket("b2", "Mobile app"),
-        ]),
-        queue: Arc::new(queue),
-        attachment_counts: Arc::new(attachments),
-        ..Snapshot::default()
-    })
+    Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            tasks: Table::from(tasks),
+            buckets: Arc::new(vec![
+                inbox(),
+                bucket("b1", "Website"),
+                bucket("b2", "Mobile app"),
+            ]),
+            queue: Arc::new(queue),
+            attachment_counts: Arc::new(attachments),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
 }
 
 pub fn clock() -> Clock {

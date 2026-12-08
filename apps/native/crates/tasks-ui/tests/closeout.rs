@@ -16,7 +16,7 @@ fn all_leaves_the_inbox_out() {
     let snap = snapshot(vec![in_inbox, task(2), task(3)]);
     let ids: Vec<String> = moduo_tasks_ui::list::place_tasks(&snap, "all")
         .into_iter()
-        .map(|t| t.id)
+        .map(|t| t.id.clone())
         .collect();
     assert_eq!(ids, ["t2", "t3"]);
 }

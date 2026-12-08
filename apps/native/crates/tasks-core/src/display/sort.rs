@@ -1,5 +1,7 @@
 //! Display → Order by (\`orderTasks\`, \`nextHeaderSort\`).
 
+use std::sync::Arc;
+
 use std::cmp::Ordering;
 
 use jiff::Timestamp;
@@ -107,7 +109,7 @@ fn compare(order: TaskOrder, dir: OrderDirection, a: &Task, b: &Task) -> Orderin
 
 /// Orders tasks for Display → Order by. Manual keeps the incoming order; the rest are stable
 /// (ties keep it), and a task without the value sorts last whichever way the sort runs.
-pub fn order_tasks(tasks: &[Task], order: TaskOrder, dir: OrderDirection) -> Vec<Task> {
+pub fn order_tasks(tasks: &[Arc<Task>], order: TaskOrder, dir: OrderDirection) -> Vec<Arc<Task>> {
     let mut out = tasks.to_vec();
     if order != TaskOrder::Manual {
         out.sort_by(|a, b| compare(order, dir, a, b));

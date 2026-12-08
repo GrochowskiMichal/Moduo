@@ -3,6 +3,7 @@
 //! folding, the Views group and a view row's menu, "+ New project" and its field, rename in
 //! place, the project row's menu, reorder by drag, Archived and the footer.
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -106,37 +107,40 @@ fn snapshot(views: Vec<Value>) -> Arc<Snapshot> {
     drifted.scheduled_at = Some("2020-01-01T09:00:00Z".into());
     let mut done = task("t6", "web");
     done.status = moduo_contracts::vocab::TaskStatus::Done;
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        rest_loaded: true,
-        buckets: Arc::new(vec![
-            bucket("inbox", "Inbox", None),
-            bucket("loose", "Loose", None),
-            Bucket {
-                position: "a-web".into(),
-                ..bucket("web", "Website", Some("a1"))
-            },
-            bucket("mobile", "Mobile app", Some("a1")),
-            bucket("side", "Side project", Some("a2")),
-        ]),
-        areas: Arc::new(vec![
-            area("a1", "Product", 1.0),
-            area("a2", "Personal", 2.0),
-        ]),
-        tasks: Arc::new(vec![
-            task("t1", "inbox"),
-            task("t2", "web"),
-            task("t3", "web"),
-            task("t4", "loose"),
-            drifted,
-            done,
-        ]),
-        queue: Arc::new(vec![queued("t2")]),
-        views: Arc::new(views),
-        ..Snapshot::default()
-    })
+    Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            buckets: Arc::new(vec![
+                bucket("inbox", "Inbox", None),
+                bucket("loose", "Loose", None),
+                Bucket {
+                    position: "a-web".into(),
+                    ..bucket("web", "Website", Some("a1"))
+                },
+                bucket("mobile", "Mobile app", Some("a1")),
+                bucket("side", "Side project", Some("a2")),
+            ]),
+            areas: Arc::new(vec![
+                area("a1", "Product", 1.0),
+                area("a2", "Personal", 2.0),
+            ]),
+            tasks: Table::from(vec![
+                task("t1", "inbox"),
+                task("t2", "web"),
+                task("t3", "web"),
+                task("t4", "loose"),
+                drifted,
+                done,
+            ]),
+            queue: Arc::new(vec![queued("t2")]),
+            views: Arc::new(views),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
 }
 
 fn mount_ui(views: Vec<Value>) -> TasksUi {

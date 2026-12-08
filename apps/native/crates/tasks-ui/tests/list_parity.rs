@@ -16,6 +16,7 @@ use std::sync::Arc;
 use list_support::*;
 use moduo_contracts::model::{Tag, TagLink, Task};
 use moduo_contracts::vocab::TaskStatus;
+use moduo_tasks_core::table::Table;
 use moduo_tasks_ui::facts::Glyph;
 use moduo_tasks_ui::layout::Item;
 use moduo_tasks_ui::list::{completed_words, HeaderAction, HeaderMark, INBOX_NOTE};
@@ -48,7 +49,7 @@ fn mount(place: &str) -> TasksUi {
         from_ben,
     ];
     let mut snap = snapshot(tasks);
-    snap.tags = Arc::new(vec![Tag {
+    snap.tags = Table::from(vec![Tag {
         id: "g1".into(),
         workspace_id: "w".into(),
         owner_id: "u1".into(),

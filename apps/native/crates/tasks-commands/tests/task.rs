@@ -264,7 +264,10 @@ async fn offline_a_subtask_under_a_task_captured_offline_waits_on_the_device_and
                 .iter()
                 .find(|t| t.title == "Bring the keys")
                 .cloned();
-            assert_eq!(shown.and_then(|t| t.parent_id), Some("n".to_string()));
+            assert_eq!(
+                shown.and_then(|t| t.parent_id.clone()),
+                Some("n".to_string())
+            );
             let _ = gate.send(());
             m.store.sync_now().await;
             m.store.flush().await;

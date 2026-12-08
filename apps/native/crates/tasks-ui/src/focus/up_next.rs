@@ -2,6 +2,8 @@
 //! numbered rows with a project line where the project changes. Pure: the drawing lays them out
 //! (a row's ▶ and ✕ show on hover and send `FocusState::promote` / `remove`).
 
+use std::sync::Arc;
+
 use std::collections::HashSet;
 
 use moduo_contracts::model::Task;
@@ -37,12 +39,12 @@ pub enum UpNextRow {
 }
 
 /// "Up next · 4 · ~1h" (the header's words and its findable label).
-pub fn up_next_label(rest: &[Task]) -> String {
+pub fn up_next_label(rest: &[Arc<Task>]) -> String {
     format!("Up next {}", up_next_summary(rest))
 }
 
 /// Up next's lines, in order.
-pub fn up_next_rows(rest: &[Task], s: &Snapshot) -> Vec<UpNextRow> {
+pub fn up_next_rows(rest: &[Arc<Task>], s: &Snapshot) -> Vec<UpNextRow> {
     let mut seen: HashSet<String> = HashSet::new();
     up_next_lines(rest, None)
         .into_iter()

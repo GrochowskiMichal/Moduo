@@ -86,13 +86,16 @@ fn trash() -> TasksTrash {
 
 fn mount(with: Option<TasksTrash>) -> Runtime<Host> {
     let mut t = TasksUi::new("w", None, None, clock());
-    t.set_snapshot(Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        buckets: Arc::new(vec![inbox()]),
-        ..Snapshot::default()
-    }));
+    t.set_snapshot(Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            buckets: Arc::new(vec![inbox()]),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    ));
     t.act(|t| t.pick("trash"));
     if let Some(tr) = with {
         t.reply(Reply::Trash(tr));

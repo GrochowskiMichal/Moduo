@@ -14,6 +14,8 @@
 //!   - C opens quick add through `UiRequest::OpenCapture { place: "today", queue: true }`; W opens
 //!     the hand-off form held here (`hand_off`); a subtask's check is a status edit.
 
+use std::sync::Arc;
+
 pub mod card;
 pub mod hand_off;
 mod hand_off_view;
@@ -50,14 +52,14 @@ pub const START_FROM_TODAY: &str = "Or start from what’s scheduled today:";
 #[derive(Clone, Default)]
 pub struct FocusState {
     /// My queue's open tasks not in flight, in the queue's order (worked out on sync).
-    pub queue: Vec<Task>,
+    pub queue: Vec<Arc<Task>>,
     /// Open tasks scheduled today, not lined up yet (the empty state's offer).
-    pub today: Vec<Task>,
+    pub today: Vec<Arc<Task>>,
     /// The highlighted Up next row (⇧F and ⌥⇧↑/↓ act on it).
     pub selected: Option<String>,
     /// The moment between two tasks (NT-57; `focus-between.tsx`): the along-the-way offer, in
     /// Now's place until it's answered.
-    pub between: Option<Task>,
+    pub between: Option<Arc<Task>>,
     /// The task whose description shows whole ("Show more").
     pub expanded: Option<String>,
     /// The hand-off form, open for a task.
@@ -78,7 +80,7 @@ fn waiting_ids(ctx: &Ctx) -> HashSet<String> {
 }
 
 /// My queue's open tasks not in flight, in the queue's order.
-pub fn queue_of(ctx: &Ctx) -> Vec<Task> {
+pub fn queue_of(ctx: &Ctx) -> Vec<Arc<Task>> {
     let s = &ctx.snapshot;
     let waiting = waiting_ids(ctx);
     let mut entries: Vec<_> = s.queue.iter().filter(|e| e.user_id == s.user_id).collect();
@@ -93,7 +95,7 @@ pub fn queue_of(ctx: &Ctx) -> Vec<Task> {
 }
 
 /// Open tasks scheduled today, not lined up yet.
-pub fn scheduled_today(ctx: &Ctx, queued: &[Task]) -> Vec<Task> {
+pub fn scheduled_today(ctx: &Ctx, queued: &[Arc<Task>]) -> Vec<Arc<Task>> {
     let today = ctx.clock.now.date();
     let tz = ctx.clock.now.time_zone().clone();
     ctx.snapshot
@@ -120,12 +122,12 @@ pub fn options_menu() -> Choices {
 
 impl FocusState {
     /// The Now card's task.
-    pub fn now(&self) -> Option<&Task> {
+    pub fn now(&self) -> Option<&Arc<Task>> {
         self.queue.first()
     }
 
     /// Up next: the queue after Now.
-    pub fn up_next(&self) -> &[Task] {
+    pub fn up_next(&self) -> &[Arc<Task>] {
         self.queue.get(1..).unwrap_or(&[])
     }
 
@@ -297,7 +299,7 @@ impl FocusState {
         let waiting = waiting_ids(ctx);
         self.between = along_the_way_offer(AlongTheWayInput {
             leaving: &leaving,
-            next: self.queue.iter().find(|t| t.id != id),
+            next: self.queue.iter().find(|t| t.id != id).map(|t| &**t),
             tasks: &s.tasks,
             lineup: &lineup,
             me: Some(&s.user_id),
@@ -312,7 +314,7 @@ impl FocusState {
             return;
         }
         if let Some(t) = self.between.take() {
-            self.say(FocusIntent::Promote { id: t.id }, out);
+            self.say(FocusIntent::Promote { id: t.id.clone() }, out);
         }
     }
 

@@ -2,6 +2,8 @@
 //! words, the subtasks and their progress, whether the description folds. Pure: the drawing lays
 //! them out.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::{PriorityLevel, TaskStatus};
 use moduo_tasks_store::store::Snapshot;
@@ -104,7 +106,7 @@ pub fn meta_line(t: &Task, s: &Snapshot, clock: &Clock) -> MetaLine {
     MetaLine {
         project_id: t.bucket_id.clone(),
         project: project_name(s, &t.bucket_id),
-        under: parent.map(title_of).or(section),
+        under: parent.map(|p| title_of(p)).or(section),
         due: due_word(t, clock).map(|d| format!("Due {d}")),
         files: s.attachment_counts.get(&t.id).copied().unwrap_or(0),
         high_priority: t.priority == Some(PriorityLevel::High),
@@ -112,8 +114,8 @@ pub fn meta_line(t: &Task, s: &Snapshot, clock: &Clock) -> MetaLine {
 }
 
 /// The Now card's subtasks, in their order.
-pub fn subtasks_of(s: &Snapshot, parent: &str) -> Vec<Task> {
-    let mut subs: Vec<Task> = s
+pub fn subtasks_of(s: &Snapshot, parent: &str) -> Vec<Arc<Task>> {
+    let mut subs: Vec<Arc<Task>> = s
         .tasks
         .iter()
         .filter(|t| t.parent_id.as_deref() == Some(parent) && t.deleted_at.is_none())
@@ -124,7 +126,7 @@ pub fn subtasks_of(s: &Snapshot, parent: &str) -> Vec<Task> {
 }
 
 /// "1/3": done of all.
-pub fn subtask_progress(subs: &[Task]) -> String {
+pub fn subtask_progress(subs: &[Arc<Task>]) -> String {
     let done = subs.iter().filter(|t| t.status == TaskStatus::Done).count();
     format!("{done}/{}", subs.len())
 }

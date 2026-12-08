@@ -3,12 +3,16 @@
 //! converted apart (they are few). The snapshot's lists are assembled from here: no row's JSON is
 //! copied or converted again because another row changed.
 //!
-//! A plain `HashMap` is enough while the pool stays on the store's thread and the snapshot
-//! carries materialised lists; when the snapshot carries the pool itself (step 2b), it becomes a
-//! persistent map (`imbl::HashMap`) so publishing it is a pointer copy.
+//! The pool stays on the store's thread (a plain `HashMap`); what the snapshot carries is built
+//! from it per changed id (`lists.rs`: persistent maps, so publishing is a pointer copy).
+//!
+//! Each held id also keeps its place in the held rows' order (`seq`): it only grows for a new
+//! row, a row keeps it while it stays, so an index can file rows in the table's order per id.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+use moduo_tasks_core::table::Entry;
 
 use indexmap::IndexMap;
 use moduo_sync_kernel::overlay::OverlayEffect;
@@ -78,6 +82,29 @@ impl<T> Shown<T> {
         self.changed.is_empty() && self.removed.is_empty() && self.appended.is_empty()
     }
 
+    /// Keeps `old`'s `Arc` for each row that converted the same again, so a row is one shared
+    /// value until it changes (the snapshot's lists and by-id maps hold the same pointers).
+    fn keeping(mut self, old: &Shown<T>) -> Self
+    where
+        T: PartialEq,
+    {
+        let same = |row: &mut Option<Arc<T>>, was: Option<&Arc<T>>| {
+            if let (Some(r), Some(w)) = (row.as_ref(), was) {
+                if **r == **w {
+                    *row = Some(w.clone());
+                }
+            }
+        };
+        for (id, row) in self.changed.iter_mut() {
+            same(row, old.changed.get(id).and_then(Option::as_ref));
+        }
+        for (id, row) in self.appended.iter_mut() {
+            let was = old.appended.iter().find(|(a, _)| a == id);
+            same(row, was.and_then(|(_, r)| r.as_ref()));
+        }
+        self
+    }
+
     fn ids(&self) -> impl Iterator<Item = &String> {
         self.changed
             .keys()
@@ -86,6 +113,9 @@ impl<T> Shown<T> {
     }
 }
 
+/// The overlays' new rows show after every held row: their `seq` starts here.
+const APPENDED: u64 = 1 << 62;
+
 /// One table's converted rows.
 pub(super) struct Pool<T> {
     /// Each held row that reads, by id.
@@ -93,6 +123,10 @@ pub(super) struct Pool<T> {
     shown: Shown<T>,
     /// The collection's revision last synced (`None`: never, or its table went).
     rev: Option<u64>,
+    /// Each held id's place in the held rows' order (rows that don't read too).
+    seq: HashMap<String, u64>,
+    /// The next new row's `seq`.
+    next: u64,
 }
 
 impl<T> Default for Pool<T> {
@@ -101,6 +135,8 @@ impl<T> Default for Pool<T> {
             held: HashMap::new(),
             shown: Shown::default(),
             rev: None,
+            seq: HashMap::new(),
+            next: 0,
         }
     }
 }
@@ -120,6 +156,63 @@ impl<T: PartialEq> Pool<T> {
         }
     }
 
+    /// The shown row under `id` and its place in the shown order.
+    pub fn entry(&self, id: &str) -> Option<Entry<T>> {
+        let row = self.get(id)?.clone();
+        let seq = match self.shown.appended.iter().position(|(a, _)| a == id) {
+            Some(i) => APPENDED + i as u64,
+            None => *self.seq.get(id)?,
+        };
+        Some(Entry { seq, row })
+    }
+
+    /// Number every held row again, in order, keeping a row's `seq` while the order allows (a
+    /// whole read that changed nothing keeps every one).
+    fn renumber(&mut self, rows: &IndexMap<String, Row>) {
+        let mut seq = HashMap::with_capacity(rows.len());
+        let mut last: Option<u64> = None;
+        for id in rows.keys() {
+            let floor = last.map_or(0, |l| l + 1);
+            let s = self
+                .seq
+                .get(id)
+                .copied()
+                .filter(|&o| o >= floor)
+                .unwrap_or(floor);
+            seq.insert(id.clone(), s);
+            last = Some(s);
+        }
+        self.next = self.next.max(last.map_or(0, |l| l + 1));
+        self.seq = seq;
+    }
+
+    /// Number the rows a journal names: a new one goes last, as the held rows put it; one gone
+    /// leaves. (One that went and came back is a move: the caller numbers every row again.)
+    fn number(
+        &mut self,
+        journal: &moduo_sync_kernel::journal::Journal,
+        rows: &IndexMap<String, Row>,
+    ) {
+        let mut fresh: Vec<(usize, &str)> = Vec::new();
+        for id in journal.ids() {
+            match rows.get_index_of(id) {
+                Some(at) => {
+                    if !self.seq.contains_key(id) {
+                        fresh.push((at, id));
+                    }
+                }
+                None => {
+                    self.seq.remove(id);
+                }
+            }
+        }
+        fresh.sort_unstable();
+        for (_, id) in fresh {
+            self.seq.insert(id.to_string(), self.next);
+            self.next += 1;
+        }
+    }
+
     /// Catch up with the table (`None`: its table went, as after a dispose). `None` back: nothing
     /// shown changed.
     pub fn sync(&mut self, table: Option<&mut Table>, convert: Convert<'_, T>) -> Option<Synced> {
@@ -127,6 +220,7 @@ impl<T: PartialEq> Pool<T> {
             // Never synced: nothing to take away.
             self.rev.take()?;
             self.held.clear();
+            self.seq.clear();
             self.shown = Shown::default();
             return Some(Synced {
                 full: true,
@@ -141,6 +235,7 @@ impl<T: PartialEq> Pool<T> {
         self.rev = Some(table.revision);
         let rows = &table.landed.rows;
         if first || journal.full {
+            self.renumber(rows);
             // Read whole: whoever reads this rebuilds, so no per-id diff is worked out. The rows it
             // didn't change keep their converted model (and its `Arc`).
             let ids = journal.upserted.len() + journal.removed.len();
@@ -157,7 +252,7 @@ impl<T: PartialEq> Pool<T> {
             } else {
                 self.reconvert(&journal, rows, convert);
             }
-            self.shown = Self::overlaid(table, convert);
+            self.shown = Self::overlaid(table, convert).keeping(&self.shown);
             return Some(Synced {
                 full: true,
                 ..Synced::default()
@@ -172,6 +267,7 @@ impl<T: PartialEq> Pool<T> {
             .map(|id| (id.to_string(), self.get(id).cloned()))
             .collect();
         self.reconvert(&journal, rows, convert);
+        self.number(&journal, rows);
         let mut out = Synced {
             full: journal.full,
             ..Synced::default()
@@ -183,7 +279,7 @@ impl<T: PartialEq> Pool<T> {
                 .iter()
                 .map(|(id, _)| id.clone())
                 .collect();
-            self.shown = Self::overlaid(table, convert);
+            self.shown = Self::overlaid(table, convert).keeping(&self.shown);
             out.moved = !old.iter().eq(self.shown.appended.iter().map(|(id, _)| id));
         }
         for (id, old) in before {
@@ -205,6 +301,9 @@ impl<T: PartialEq> Pool<T> {
             .any(|id| journal.upserted.contains(id) && self.get(id).is_some())
         {
             out.moved = true;
+        }
+        if out.moved {
+            self.renumber(rows);
         }
         Some(out)
     }

@@ -2,6 +2,8 @@
 //! each subtask with its check, its title and a menu that moves it among its siblings (⌥⇧↑/↓'s
 //! job until the drag layer, NT-32), and the line that adds one (old `detail_subtasks.rs`).
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::change::TaskChange;
@@ -25,15 +27,9 @@ pub const FIELD_KEY: &str = "detail/subtask-field";
 pub const TAG_KEY: &str = "detail/tag-field";
 
 /// The task's subtasks, in their order.
-pub fn subtasks_of(t: &Task, s: &Snapshot) -> Vec<Task> {
-    let mut v: Vec<Task> = s
-        .tasks
-        .iter()
-        .filter(|x| x.parent_id.as_deref() == Some(t.id.as_str()))
-        .cloned()
-        .collect();
-    v.sort_by(|a, b| a.position.cmp(&b.position));
-    v
+pub fn subtasks_of(t: &Task, s: &Snapshot) -> Vec<Arc<Task>> {
+    // The children index: position order, then the list's (a stable sort by position).
+    s.indexes.children_of(&t.id).cloned().collect()
 }
 
 /// One subtask's row: check · title · its due · its assignee when it isn't the parent's.
@@ -103,7 +99,7 @@ pub fn move_menu(parent: &Task, sub_id: &str, s: &Snapshot) -> Choices {
     let Some(i) = subs.iter().position(|x| x.id == sub_id) else {
         return Choices::default();
     };
-    let mut all: Vec<Task> = s.tasks.iter().cloned().collect();
+    let mut all: Vec<Arc<Task>> = s.tasks.iter().cloned().collect();
     all.sort_by(|a, b| a.position.cmp(&b.position));
     let ids: Vec<&str> = subs.iter().map(|x| x.id.as_str()).collect();
     let item = |key: &str, label: &str, to: i64| {

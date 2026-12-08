@@ -5,6 +5,8 @@
 //! TypeScript sends the subtasks together and settles them all; here they go one after another,
 //! with the same outcome.
 
+use std::sync::Arc;
+
 use std::collections::HashSet;
 
 use moduo_contracts::model::Task;
@@ -27,7 +29,7 @@ pub trait StatusSender {
 }
 
 /// The subtasks a finishing parent takes along (`subtasksToFinish`).
-pub fn subtasks_to_finish(parent: &Task, tasks: &[Task]) -> Vec<Task> {
+pub fn subtasks_to_finish(parent: &Task, tasks: &[Arc<Task>]) -> Vec<Arc<Task>> {
     if parent.parent_id.as_deref().is_some_and(|p| !p.is_empty()) || parent.recurrence.is_some() {
         return Vec::new();
     }
@@ -78,7 +80,7 @@ pub fn status_back_write(before: &Task) -> StatusWrite {
 #[derive(Clone, Debug, PartialEq)]
 pub struct CheckOff {
     /// The subtasks finished along with it (as they were before).
-    pub subtasks: Vec<Task>,
+    pub subtasks: Vec<Arc<Task>>,
     /// How many the server refused.
     pub refused: usize,
 }
@@ -87,7 +89,7 @@ pub struct CheckOff {
 pub fn check_off_with_subtasks(
     store: &mut impl StatusSender,
     task: &Task,
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
 ) -> Result<CheckOff, String> {
     let subtasks = subtasks_to_finish(task, tasks);
     store.send_status(done_write(task))?;
@@ -114,7 +116,7 @@ pub struct UndoCheckOff {
 /// Undo a check-off: each task still done goes back. `current` reads a task as shown now.
 pub fn undo_check_off(
     store: &mut impl StatusSender,
-    before: &[Task],
+    before: &[Arc<Task>],
     current: impl Fn(&str) -> Option<Task>,
 ) -> UndoCheckOff {
     let mut out = UndoCheckOff::default();

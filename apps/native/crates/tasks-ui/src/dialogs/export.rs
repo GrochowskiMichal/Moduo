@@ -96,7 +96,7 @@ pub fn export_names(ctx: &Ctx) -> ListExportContext<'static> {
 }
 
 /// The CSV of these tasks, as the menu sends it.
-pub fn csv_intent(title: &str, tasks: &[Task], names: &ListExportContext<'_>) -> ExportIntent {
+pub fn csv_intent(title: &str, tasks: &[Arc<Task>], names: &ListExportContext<'_>) -> ExportIntent {
     ExportIntent::Csv {
         file_name: csv_file_name(title),
         csv: tasks_as_csv(tasks, names),
@@ -104,7 +104,7 @@ pub fn csv_intent(title: &str, tasks: &[Task], names: &ListExportContext<'_>) ->
 }
 
 /// The tasks the page shows, in its order.
-pub fn shown_tasks(t: &TasksUi) -> Vec<Task> {
+pub fn shown_tasks(t: &TasksUi) -> Vec<Arc<Task>> {
     let snap = &t.ctx.snapshot;
     t.list
         .order()

@@ -2,6 +2,7 @@
 //! app's archive and delete confirms, `export_menu.rs`): each opens with its title and its
 //! buttons, and its buttons send what the model sends.
 
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
 use jiff::civil::date;
@@ -104,20 +105,23 @@ fn status(id: &str, name: &str, category: TaskStatusCategory, position: f64) -> 
 }
 
 fn snapshot(tasks: Vec<Task>, statuses: Vec<ProjectStatus>) -> Arc<Snapshot> {
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        rest_loaded: true,
-        buckets: Arc::new(vec![
-            bucket("inbox", "Inbox", true),
-            bucket("p1", "Acme", false),
-            bucket("p2", "Website", false),
-        ]),
-        tasks: Arc::new(tasks),
-        statuses: Arc::new(statuses),
-        ..Snapshot::default()
-    })
+    Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            buckets: Arc::new(vec![
+                bucket("inbox", "Inbox", true),
+                bucket("p1", "Acme", false),
+                bucket("p2", "Website", false),
+            ]),
+            tasks: Table::from(tasks),
+            statuses: Arc::new(statuses),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
 }
 
 fn mount(snap: Arc<Snapshot>, open: Option<OpenDialog>) -> Runtime<Host> {

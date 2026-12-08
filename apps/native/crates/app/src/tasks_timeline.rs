@@ -44,9 +44,9 @@ pub enum TimelineCommand {
     Nothing,
 }
 
-fn tasks_of(snap: &Snapshot, ids: &[String]) -> Vec<moduo_contracts::model::Task> {
+fn tasks_of(snap: &Snapshot, ids: &[String]) -> Vec<std::sync::Arc<moduo_contracts::model::Task>> {
     ids.iter()
-        .filter_map(|id| snap.tasks.iter().find(|t| &t.id == id).cloned())
+        .filter_map(|id| snap.tasks.get(id).cloned())
         .collect()
 }
 
@@ -108,7 +108,7 @@ pub fn command_of(
                 .into_iter()
                 .filter(|t| t.due_on.is_some() || t.due_date.is_some())
                 .map(|t| BulkWrite {
-                    task_id: t.id,
+                    task_id: t.id.clone(),
                     due_date: Some(None),
                     ..BulkWrite::default()
                 })

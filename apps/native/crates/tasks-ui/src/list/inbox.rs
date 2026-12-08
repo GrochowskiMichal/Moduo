@@ -7,6 +7,8 @@
 //! The trap: the keys work only in the Inbox, and never with a modifier (the registry binds them
 //! bare).
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_tasks_core::inbox::{decline_mode, snooze_choices, split_snoozed, DeclineMode};
 use std::marker::PhantomData;
@@ -35,7 +37,7 @@ pub enum TriageMenu {
 
 impl ListState {
     /// The Inbox's rows without the snoozed ones still held.
-    pub(crate) fn without_snoozed(&self, rows: Vec<Task>, clock: &Clock) -> Vec<Task> {
+    pub(crate) fn without_snoozed(&self, rows: Vec<Arc<Task>>, clock: &Clock) -> Vec<Arc<Task>> {
         if self.snoozed.is_empty() {
             return rows;
         }

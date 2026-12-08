@@ -150,7 +150,9 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         {
             Ok(row) => {
                 write.settle(vec![(SyncTable::Tasks, vec![row])]);
-                let Some(prior) = task.due_on else { return };
+                let Some(prior) = task.due_on.clone() else {
+                    return;
+                };
                 let (me, id) = (self.clone(), id.to_string());
                 ctx.notifier.undo_toast(
                     "Moved this one",

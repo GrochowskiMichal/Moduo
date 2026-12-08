@@ -9,13 +9,14 @@ The native module first ported the web's TypeScript design: one big snapshot reb
 - **Change journal** (`sync-kernel/src/journal.rs`). Each snapshot carries `rev` and `changes`. A whole read, a restore or a gap sets `full`. Never infer an empty change.
 - **Publishing.** A change only marks the store dirty. Subscribers get at most one snapshot per frame (16 ms), or one per 250 ms during a first load. `snapshot()` is always current, so commands see their own writes (`store/publish.rs`).
 - **Device copy.** Only changed rows are written (`store/copy.rs`).
-- **Next (2b).** The snapshot hands out shared `Arc<Task>` rows instead of a deep `Vec<Task>`. Tables become `imbl` maps, so publishing from the store thread costs O(1). `Task` stops deriving `Clone`.
+- **Shared rows (2b).** The snapshot's tasks (and tags) are a `Table<T>` (`tasks-core/src/table.rs`): the rows in order as `Arc<Vec<Arc<T>>>`, and the same rows by id in an `imbl::HashMap` with each row's place in the store's order (`seq`). Every reader walks a table in order (lists, boards, filters take `&[Arc<Task>]`) or looks one row up by id, so the ordered list stays a slice of pointers (publishing one copies pointers, never a row) and the by-id map is persistent (the store patches it per changed id; a snapshot holds it for a pointer copy). An `imbl::Vector` was rejected: it would turn every slice signature into an iterator and slow every ordered walk. `Task` doesn't derive `Clone`: a deliberate copy is `Task::to_owned_row`. The pool keeps a converted row's `Arc` while it converts the same (overlays too), so the list and the by-id map hold one pointer per row.
 
-## 2. Indexes (`tasks-core`, built on the store thread)
-- Maps: tags by task, children by parent, tasks by bucket, open and drift counts, relations in both directions, queue by task, tasks by assignee.
-- Each index has two entry points: `apply(&Changes, &Tables)` updates it incrementally, and `rebuild(&Tables)` is the reference.
-- A differential property test checks `apply == rebuild`.
-- The indexes ride in the snapshot. The UI never builds them.
+## 2. Indexes (`tasks-core/src/index`, built on the store thread) ✅
+- Maps: tags by task, waiting by task, children by parent, tasks by bucket, open and scheduled (drift) tasks by bucket, relations in both directions, queue by task, tasks by assignee. Each is rows filed under a key in an order (`seq`, or position then `seq` for children), in persistent maps.
+- Each index has two entry points: `apply(&Changes, &Tables)` updates it incrementally, and `rebuild(&Tables)` is the reference. The store applies each build's own changes (`Lists::build`), not the ones still waiting to be published.
+- An index files raw rows; a rule that reads another table or the clock (a tag's name, a blocker being open, drift at `now`) is applied on read, so nothing goes stale when that other thing moves.
+- Differential tests: `tasks-core/tests/indexes.rs` (random change runs: `apply == rebuild`, and every read equals the scan it replaced) and `tasks-store/tests/pool.rs` (end to end through the store, against a snapshot built from scratch).
+- The indexes ride in the snapshot (`Snapshot::indexes`). The UI never builds them: the List's tags, waiting, blocked marks, subtask nesting and counts, the Board's marks, the rail's counts and the detail pane's subtasks read them. A snapshot made by hand gets them with `Snapshot::indexed`.
 
 ## 3. Query models (pull, not push)
 - There is no `apply() -> sync_all()` over every surface. A surface computes its model only when read, keyed on the table revisions, the place, the filters and the display settings.
@@ -49,7 +50,7 @@ The native module first ported the web's TypeScript design: one big snapshot reb
 1. UI isolation ✅
 2a. Store pool, journal and publishing ✅
 5a. Clock and prefs
-2b. Shared `Arc<Task>` rows and imbl tables
-3. Incremental indexes
+2b. Shared `Arc<Task>` rows and imbl tables ✅
+3. Incremental indexes ✅
 4. Pull models and the incremental list
 5. Cleanup

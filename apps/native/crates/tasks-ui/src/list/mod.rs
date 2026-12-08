@@ -18,6 +18,8 @@
 //! `row_menu`, `capture` (the inline new-task row), `drag` and `drop` (NT-32, NT-33), `inbox`
 //! (triage), `move_all` (Upcoming's Earlier), `people` and `lines` (the non-task lines), `keys`.
 
+use std::sync::Arc;
+
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -91,7 +93,7 @@ pub const BULK_ANCHOR: &str = "bulk-status-menu-anchor";
 
 /// A task the List shows, the inputs its facts were read from, and the facts.
 pub(crate) struct Kept {
-    pub task: Task,
+    pub task: Arc<Task>,
     pub input: FactsInput,
     pub facts: Rc<RowFacts>,
 }
@@ -272,7 +274,7 @@ impl ListState {
     }
 
     /// The task a row shows, as the List read it.
-    pub fn task_of(&self, task_id: &str) -> Option<&Task> {
+    pub fn task_of(&self, task_id: &str) -> Option<&Arc<Task>> {
         self.kept.get(task_id).map(|k| &k.task)
     }
 
@@ -480,18 +482,18 @@ impl Surface for ListState {
 }
 
 /// The top-level tasks a place lists.
-pub(crate) fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<Task> {
+pub(crate) fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<Arc<Task>> {
     // A subtask whose parent isn't there (deleted, or out of reach) lists at the top: never hidden.
     let live: HashSet<&str> = data.live_tasks.iter().map(|t| t.id.as_str()).collect();
-    let top = |t: &&Task| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
+    let top = |t: &&Arc<Task>| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
     let inbox = data.inbox.as_ref().as_ref().map(|b| b.id.as_str());
     match place {
         "all" => {
-            let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
+            let top: Vec<Arc<Task>> = data.live_tasks.iter().filter(top).cloned().collect();
             moduo_tasks_core::place::all_scope(&top, inbox)
         }
         "mine" => {
-            let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
+            let top: Vec<Arc<Task>> = data.live_tasks.iter().filter(top).cloned().collect();
             my_tasks_scope(&top, user)
         }
         // Focus and Upcoming bring their own content (NT-40, NT-36); the passing places come later.
@@ -521,7 +523,7 @@ pub(crate) fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<
 }
 
 /// The top-level tasks a place lists, from a snapshot (the frame's counts and tests read it).
-pub fn place_tasks(snapshot: &Snapshot, place: &str) -> Vec<Task> {
+pub fn place_tasks(snapshot: &Snapshot, place: &str) -> Vec<Arc<Task>> {
     let data = data_of(&Default::default(), snapshot);
     let user = Some(snapshot.user_id.as_str()).filter(|u| !u.is_empty());
     rows_of(&data, place, user)

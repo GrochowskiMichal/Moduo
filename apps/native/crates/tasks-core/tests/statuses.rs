@@ -14,6 +14,7 @@
 //! (toasts and the store, the app layer).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::check_off::{
@@ -174,7 +175,7 @@ fn pair(a: &str, b: &str) -> (String, String) {
 #[test]
 fn finishes_the_task_first_then_its_open_subtasks() {
     use TaskStatusCategory as C;
-    let parent = parent_in_progress();
+    let parent = Arc::new(parent_in_progress());
     let a = child("a", C::Todo);
     // TypeScript's fixture leaves its legacy status "todo" with the Backlog category.
     let b = Task {
@@ -183,8 +184,12 @@ fn finishes_the_task_first_then_its_open_subtasks() {
     };
     let closed = child("c", C::Done);
     let mut store = FakeStore::default();
-    let out = check_off_with_subtasks(&mut store, &parent, &[parent.clone(), a, b, closed])
-        .expect("finished");
+    let out = check_off_with_subtasks(
+        &mut store,
+        &parent,
+        &[parent.clone(), Arc::new(a), Arc::new(b), Arc::new(closed)],
+    )
+    .expect("finished");
     assert_eq!(
         sent_ids(&store),
         [pair("p", "done"), pair("a", "done"), pair("b", "done")]
@@ -197,15 +202,15 @@ fn finishes_the_task_first_then_its_open_subtasks() {
 #[test]
 fn counts_a_refused_subtask_and_leaves_it_out_of_the_undo() {
     use TaskStatusCategory as C;
-    let parent = parent_in_progress();
+    let parent = Arc::new(parent_in_progress());
     let mut store = FakeStore::refusing(&["b"]);
     let tasks = [
         parent.clone(),
-        child("a", C::Todo),
-        Task {
+        Arc::new(child("a", C::Todo)),
+        Arc::new(Task {
             status: TaskStatus::Todo,
             ..child("b", C::Backlog)
-        },
+        }),
     ];
     let out = check_off_with_subtasks(&mut store, &parent, &tasks).expect("finished");
     let ids: Vec<&str> = out.subtasks.iter().map(|t| t.id.as_str()).collect();
@@ -215,9 +220,12 @@ fn counts_a_refused_subtask_and_leaves_it_out_of_the_undo() {
 
 #[test]
 fn throws_when_the_task_itself_is_refused_and_sends_nothing_more() {
-    let parent = parent_in_progress();
+    let parent = Arc::new(parent_in_progress());
     let mut store = FakeStore::refusing(&["p"]);
-    let tasks = [parent.clone(), child("a", TaskStatusCategory::Todo)];
+    let tasks = [
+        parent.clone(),
+        Arc::new(child("a", TaskStatusCategory::Todo)),
+    ];
     let err = check_off_with_subtasks(&mut store, &parent, &tasks).expect_err("refused");
     assert!(err.contains("refused"));
     let ids: Vec<&str> = store.sent.iter().map(|s| s.task_id.as_str()).collect();
@@ -236,7 +244,7 @@ fn puts_back_each_task_still_done_by_its_own_status_when_it_had_one() {
     let done = |t: &Task| Task {
         status: TaskStatus::Done,
         status_category: Some(C::Done),
-        ..t.clone()
+        ..t.to_owned_row()
     };
     let now: HashMap<String, Task> = [
         ("p".to_string(), done(&parent)),
@@ -246,14 +254,16 @@ fn puts_back_each_task_still_done_by_its_own_status_when_it_had_one() {
             "b".to_string(),
             Task {
                 status_category: Some(C::Todo),
-                ..b.clone()
+                ..b.to_owned_row()
             },
         ),
     ]
     .into_iter()
     .collect();
     let mut store = FakeStore::default();
-    let out = undo_check_off(&mut store, &[parent, a, b], |id| now.get(id).cloned());
+    let out = undo_check_off(&mut store, &[parent, a, b].map(Arc::new), |id| {
+        now.get(id).map(Task::to_owned_row)
+    });
     assert_eq!(out.restored, ["p", "a"]);
     assert_eq!(out.failed, 0);
     assert_eq!(
@@ -330,7 +340,9 @@ fn under(id: &str, parent: &str) -> Task {
 
 #[test]
 fn keys_children_by_parent_keeping_incoming_order() {
-    let map = subtasks_by_parent(&[top("p"), under("c1", "p"), under("c2", "p"), top("other")]);
+    let map = subtasks_by_parent(
+        &[top("p"), under("c1", "p"), under("c2", "p"), top("other")].map(Arc::new),
+    );
     let ids: Vec<&str> = map["p"].iter().map(|t| t.id.as_str()).collect();
     assert_eq!(ids, ["c1", "c2"]);
     assert!(!map.contains_key("other"));
@@ -338,49 +350,55 @@ fn keys_children_by_parent_keeping_incoming_order() {
 
 #[test]
 fn ignores_a_parent_id_that_doesnt_resolve_in_the_set() {
-    assert!(subtasks_by_parent(&[under("c1", "deleted-parent")]).is_empty());
+    assert!(subtasks_by_parent(&[under("c1", "deleted-parent")].map(Arc::new)).is_empty());
 }
 
 #[test]
 fn ignores_self_referencing_tasks() {
-    assert!(subtasks_by_parent(&[under("a", "a")]).is_empty());
+    assert!(subtasks_by_parent(&[under("a", "a")].map(Arc::new)).is_empty());
 }
 
 #[test]
 fn counts_done_over_total() {
-    let p = subtask_progress(&[
-        sub("a", None, TaskStatus::Done),
-        top("b"),
-        sub("c", None, TaskStatus::InProgress),
-    ]);
+    let p = subtask_progress(
+        &[
+            sub("a", None, TaskStatus::Done),
+            top("b"),
+            sub("c", None, TaskStatus::InProgress),
+        ]
+        .map(Arc::new),
+    );
     assert_eq!(p, SubtaskProgress { done: 1, total: 3 });
 }
 
 #[test]
 fn excludes_archived_subtasks_from_both_sides() {
-    let p = subtask_progress(&[
-        sub("a", None, TaskStatus::Done),
-        sub("b", None, TaskStatus::Archived),
-    ]);
+    let p = subtask_progress(
+        &[
+            sub("a", None, TaskStatus::Done),
+            sub("b", None, TaskStatus::Archived),
+        ]
+        .map(Arc::new),
+    );
     assert_eq!(p, SubtaskProgress { done: 1, total: 1 });
 }
 
 #[test]
 fn hides_a_subtask_whose_parent_is_in_the_same_scope() {
     assert_eq!(
-        nested_subtask_ids(&[top("p"), under("c", "p")], true),
+        nested_subtask_ids(&[top("p"), under("c", "p")].map(Arc::new), true),
         set_of(&["c"])
     );
 }
 
 #[test]
 fn keeps_a_subtask_top_level_when_its_parent_is_out_of_scope() {
-    assert!(nested_subtask_ids(&[under("c", "p")], true).is_empty());
+    assert!(nested_subtask_ids(&[under("c", "p")].map(Arc::new), true).is_empty());
 }
 
 #[test]
 fn nests_nothing_when_nest_is_false() {
-    assert!(nested_subtask_ids(&[top("p"), under("c", "p")], false).is_empty());
+    assert!(nested_subtask_ids(&[top("p"), under("c", "p")].map(Arc::new), false).is_empty());
 }
 
 fn none(_: &str) -> bool {

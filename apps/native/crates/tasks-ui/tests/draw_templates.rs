@@ -60,13 +60,16 @@ fn bucket(id: &str, name: &str) -> moduo_contracts::model::Bucket {
 
 fn ui() -> TasksUi {
     let mut t = TasksUi::new("w", None, None, clock());
-    t.set_snapshot(Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        buckets: Arc::new(vec![bucket("p1", "Season 1")]),
-        ..Snapshot::default()
-    }));
+    t.set_snapshot(Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            buckets: Arc::new(vec![bucket("p1", "Season 1")]),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    ));
     t.take_intents();
     t
 }

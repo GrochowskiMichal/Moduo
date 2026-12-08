@@ -12,6 +12,8 @@
 //! - "Today" for the empty state is the device's day (`now`'s zone), so it shifts at midnight.
 //! - A reminder set before the wait began is not a check-back (a minute's slack for clocks).
 
+use std::sync::Arc;
+
 use std::collections::{HashMap, HashSet};
 
 use chrono::TimeZone as _;
@@ -53,19 +55,19 @@ pub fn format_focus_clock(total_seconds: i64) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FocusLineup {
     /// What the card shows: the session's task, else the head of Up next.
-    pub now: Option<Task>,
+    pub now: Option<Arc<Task>>,
     /// My open queued tasks after Now, in line-up order.
-    pub up_next: Vec<Task>,
+    pub up_next: Vec<Arc<Task>>,
 }
 
 /// Now is the session's open task, else the first saved open task lined up; Up next is every
 /// other open queued task not in flight (`focusLineup`).
 pub fn focus_lineup(
-    queued: &[Task],
-    session_task: Option<&Task>,
+    queued: &[Arc<Task>],
+    session_task: Option<&Arc<Task>>,
     in_flight: &HashSet<String>,
 ) -> FocusLineup {
-    let open: Vec<&Task> = queued
+    let open: Vec<&Arc<Task>> = queued
         .iter()
         .filter(|t| is_open_task(t) && !in_flight.contains(&t.id))
         .collect();
@@ -95,7 +97,7 @@ pub enum UpNextLine {
     },
     Task {
         key: String,
-        task: Box<Task>,
+        task: Arc<Task>,
         number: usize,
     },
 }
@@ -110,7 +112,7 @@ pub struct MeetingLine {
 
 /// Up next in order with a divider at each project change (none in one project), the next
 /// meeting where it falls, ahead of that place's divider (`upNextLines`).
-pub fn up_next_lines(up_next: &[Task], meeting: Option<&MeetingLine>) -> Vec<UpNextLine> {
+pub fn up_next_lines(up_next: &[Arc<Task>], meeting: Option<&MeetingLine>) -> Vec<UpNextLine> {
     let projects: HashSet<&str> = up_next.iter().map(|t| t.bucket_id.as_str()).collect();
     let divided = projects.len() > 1;
     let meeting_line = meeting.map(|m| UpNextLine::Meeting {
@@ -135,7 +137,7 @@ pub fn up_next_lines(up_next: &[Task], meeting: Option<&MeetingLine>) -> Vec<UpN
         last = Some(&task.bucket_id);
         out.push(UpNextLine::Task {
             key: task.id.clone(),
-            task: Box::new(task.clone()),
+            task: task.clone(),
             number: i + 1,
         });
     }
@@ -183,7 +185,7 @@ pub fn up_next_move(
 }
 
 /// "· 4 · ~1h": how many, and the estimates that are there (`upNextSummary`).
-pub fn up_next_summary(up_next: &[Task]) -> String {
+pub fn up_next_summary(up_next: &[Arc<Task>]) -> String {
     if up_next.is_empty() {
         return String::new();
     }
@@ -258,14 +260,14 @@ pub fn pill_reading(input: PillInput) -> PillReading {
 /// One of today's scheduled tasks on the empty state (`ScheduledToday`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScheduledToday {
-    pub task: Task,
+    pub task: Arc<Task>,
     pub at: i64,
 }
 
 /// What `scheduled_today` reads.
 #[derive(Clone, Copy, Debug)]
 pub struct ScheduledTodayInput<'a> {
-    pub tasks: &'a [Task],
+    pub tasks: &'a [Arc<Task>],
     pub sessions: &'a [TaskSession],
     pub me: Option<&'a str>,
     /// Now in the device's zone: "today" is its day.
@@ -322,7 +324,7 @@ pub fn scheduled_today(input: ScheduledTodayInput<'_>) -> Vec<ScheduledToday> {
             take(&t.id, at);
         }
     }
-    let by_id: HashMap<&str, &Task> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
+    let by_id: HashMap<&str, &Arc<Task>> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
     let mut out: Vec<ScheduledToday> = first
         .into_iter()
         .filter_map(|(id, at)| {
@@ -488,7 +490,7 @@ pub struct MeetingSlotInput {
 
 /// Where the meeting divider goes (64; `meetingSlot`): the index in Up next it goes before, after
 /// the tasks whose estimates fit (Now's remaining estimate first). An unknown estimate stops it.
-pub fn meeting_slot(up_next: &[Task], input: MeetingSlotInput) -> usize {
+pub fn meeting_slot(up_next: &[Arc<Task>], input: MeetingSlotInput) -> usize {
     if input.has_now && input.now_left_minutes.is_none() {
         return 0;
     }
@@ -522,21 +524,21 @@ pub fn project_switches(project_ids: &[&str]) -> usize {
 /// Up next grouped by project, and how many switches that saves (`Arrangement`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Arrangement {
-    pub order: Vec<Task>,
+    pub order: Vec<Arc<Task>>,
     pub saved: usize,
 }
 
 /// "Arrange by project" (57; `arrangeByProject`): Now's project first, then projects holding a
 /// high-priority task, then the rest as they first appear; your order kept inside each group.
-pub fn arrange_by_project(now: Option<&Task>, up_next: &[Task]) -> Arrangement {
-    let mut groups: Vec<(&str, Vec<&Task>)> = Vec::new();
+pub fn arrange_by_project(now: Option<&Task>, up_next: &[Arc<Task>]) -> Arrangement {
+    let mut groups: Vec<(&str, Vec<&Arc<Task>>)> = Vec::new();
     for t in up_next {
         match groups.iter_mut().find(|(k, _)| *k == t.bucket_id) {
             Some((_, list)) => list.push(t),
             None => groups.push((&t.bucket_id, vec![t])),
         }
     }
-    let rank = |key: &str, list: &[&Task]| {
+    let rank = |key: &str, list: &[&Arc<Task>]| {
         if now.is_some_and(|n| n.bucket_id == key) {
             0
         } else if list.iter().any(|t| is_high(t)) {
@@ -547,9 +549,9 @@ pub fn arrange_by_project(now: Option<&Task>, up_next: &[Task]) -> Arrangement {
     };
     // A stable sort keeps first appearance inside a rank.
     groups.sort_by_key(|(key, list)| rank(key, list));
-    let order: Vec<Task> = groups.into_iter().flat_map(|(_, l)| l).cloned().collect();
+    let order: Vec<Arc<Task>> = groups.into_iter().flat_map(|(_, l)| l).cloned().collect();
     let head: Vec<&str> = now.map(|n| n.bucket_id.as_str()).into_iter().collect();
-    let switches = |list: &[Task]| {
+    let switches = |list: &[Arc<Task>]| {
         let ids: Vec<&str> = head
             .iter()
             .copied()
@@ -598,7 +600,7 @@ pub const NOT_NOWS_TO_ASK: usize = 3;
 pub struct AlongTheWayInput<'a> {
     pub leaving: &'a Task,
     pub next: Option<&'a Task>,
-    pub tasks: &'a [Task],
+    pub tasks: &'a [Arc<Task>],
     pub lineup: &'a HashSet<String>,
     pub me: Option<&'a str>,
     pub blocked: &'a HashSet<String>,
@@ -608,13 +610,13 @@ pub struct AlongTheWayInput<'a> {
 /// The one quick task offered between two tasks in different projects (57, 59a;
 /// `alongTheWayOffer`): open, from the project you're leaving, 15 minutes or less, yours or
 /// nobody's, not lined up, blocked or waiting. High priority, then soonest due, then smallest.
-pub fn along_the_way_offer(input: AlongTheWayInput<'_>) -> Option<Task> {
+pub fn along_the_way_offer(input: AlongTheWayInput<'_>) -> Option<Arc<Task>> {
     let leaving = input.leaving;
     let next = input.next?;
     if next.bucket_id == leaving.bucket_id {
         return None;
     }
-    let mut fits: Vec<&Task> = input
+    let mut fits: Vec<&Arc<Task>> = input
         .tasks
         .iter()
         .filter(|t| {
@@ -651,7 +653,7 @@ pub fn along_the_way_offer(input: AlongTheWayInput<'_>) -> Option<Task> {
 /// One card of In flight: a hand-off, or my agent's work on a task (`InFlightItem`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct InFlightItem {
-    pub task: Task,
+    pub task: Arc<Task>,
     /// Its live Waiting on… entries, oldest first.
     pub waiting: Vec<TaskWaitingEntry>,
     /// My newest live agent session on it, if any.
@@ -669,7 +671,7 @@ pub struct InFlightItem {
 /// What `in_flight_items` reads.
 #[derive(Clone, Copy, Debug)]
 pub struct InFlightInput<'a> {
-    pub tasks: &'a [Task],
+    pub tasks: &'a [Arc<Task>],
     pub waiting: &'a [TaskWaitingEntry],
     pub reminders: &'a [TaskReminder],
     pub agent_sessions: &'a [AgentSession],

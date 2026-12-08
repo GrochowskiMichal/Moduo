@@ -122,12 +122,11 @@ impl Ctx {
     }
 
     /// A task by id: live, then archived.
-    pub fn task(&self, id: &str) -> Option<&moduo_contracts::model::Task> {
+    pub fn task(&self, id: &str) -> Option<&Arc<moduo_contracts::model::Task>> {
         self.snapshot
             .tasks
-            .iter()
-            .chain(self.snapshot.archived_tasks.iter())
-            .find(|t| t.id == id)
+            .get(id)
+            .or_else(|| self.snapshot.archived_tasks.get(id))
     }
 }
 
@@ -248,6 +247,9 @@ pub struct TasksUi {
     settled_key: (String, bool),
     /// The instants a minute may cross (`set_clock`); never drawn.
     edges: crate::clock_edges::ClockEdges,
+    /// The derived tables' caches, kept for the workspace's life so an unchanged list is never
+    /// derived again (the TypeScript caches are module globals).
+    selectors: TasksSelectors,
 }
 
 impl TasksUi {
@@ -287,6 +289,7 @@ impl TasksUi {
             settled_rows: Vec::new(),
             settled_key: (String::new(), false),
             edges: Default::default(),
+            selectors: TasksSelectors::default(),
         };
         t.apply();
         t
@@ -362,7 +365,7 @@ impl TasksUi {
         let mut inputs = inputs_of(&snapshot);
         inputs.hold_default = hold;
         put(&mut self.inputs, inputs);
-        *self.ctx.data = data_of(&TasksSelectors::default(), &snapshot);
+        *self.ctx.data = data_of(&self.selectors, &snapshot);
         *self.ctx.snapshot = snapshot;
         self.apply();
     }
@@ -656,9 +659,9 @@ pub fn view_name_of(selection: &str, snap: &Snapshot) -> Option<String> {
 /// The derived tables of a snapshot.
 pub fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
     let tables = Arc::new(TasksTables {
-        tasks: s.tasks.clone(),
+        tasks: s.tasks.rows().clone(),
         buckets: s.buckets.clone(),
-        archived_tasks: s.archived_tasks.clone(),
+        archived_tasks: s.archived_tasks.rows().clone(),
         archived_buckets: s.archived_buckets.clone(),
         relations: s.relations.clone(),
         statuses: s.statuses.clone(),

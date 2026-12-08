@@ -15,6 +15,8 @@
 //!   - **Editing keys only ask** (NT-47): ⌥←/→, ⇧D and drags push a `TimelineIntent` the app runs
 //!     as one write with one Undo; d opens the due picker here; nothing without edit rights.
 
+use std::sync::Arc;
+
 mod drag;
 mod draw;
 pub(crate) mod header;
@@ -496,7 +498,7 @@ impl TimelineState {
 
     pub(crate) fn rebuild(&mut self, ctx: &Ctx) {
         let snap = &ctx.snapshot;
-        let tasks: Vec<Task> = crate::board::place_tasks(ctx, &self.place);
+        let tasks: Vec<Arc<Task>> = crate::board::place_tasks(ctx, &self.place);
         let tz = ctx.clock.now.time_zone().clone();
         let today = Self::today(ctx);
         let now = ctx.clock.now.timestamp();
@@ -523,7 +525,7 @@ impl TimelineState {
         let input = TimelineRowsInput {
             scope,
             tasks: &tasks,
-            all_tasks: Some(snap.tasks.as_slice()),
+            all_tasks: Some(&snap.tasks[..]),
             projects: snap.buckets.as_slice(),
             areas: snap.areas.as_slice(),
             sections: snap.sections.as_slice(),

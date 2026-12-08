@@ -1,6 +1,8 @@
 //! The overview's lists (`project-overview.ts`): what waits, who's on it, how much was done this
 //! month and what happened lately, all from the reader's own copy.
 
+use std::sync::Arc;
+
 use std::collections::{HashMap, HashSet};
 
 use jiff::{Timestamp, ZonedDateTime};
@@ -73,7 +75,7 @@ impl ProjectPanelState {
         let s = &ctx.snapshot;
         let clock = &ctx.clock;
         let me = s.user_id.as_str();
-        let mine: Vec<&Task> = s
+        let mine: Vec<&Arc<Task>> = s
             .tasks
             .iter()
             .filter(|t| t.bucket_id == project.id && t.deleted_at.is_none())
@@ -247,7 +249,7 @@ impl ProjectPanelState {
                 },
             ))
         };
-        let by_id: HashMap<&str, &Task> = mine.iter().map(|t| (t.id.as_str(), *t)).collect();
+        let by_id: HashMap<&str, &Arc<Task>> = mine.iter().map(|t| (t.id.as_str(), *t)).collect();
         let mut seen = HashSet::new();
         for c in s.completions.iter() {
             let Some(t) = by_id.get(c.task_id.as_str()) else {

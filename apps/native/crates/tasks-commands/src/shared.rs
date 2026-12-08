@@ -18,6 +18,7 @@ use jiff::Timestamp;
 use moduo_contracts::model::Task;
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_core::is_unsaved_task_id;
+use moduo_tasks_core::table::Rows;
 use moduo_tasks_core::write_plan::{
     children_by_parent_of, OverlayChange, WritePlanContext, WriteRefusal,
 };
@@ -65,7 +66,7 @@ impl<S: TasksServer, C: CommandServer> Ctx<S, C> {
     }
 
     /// Every task the copy has: live projects' and archived ones'.
-    pub fn all_tasks(&self) -> Vec<Task> {
+    pub fn all_tasks(&self) -> Vec<Arc<Task>> {
         let snap = self.store.snapshot();
         snap.tasks
             .iter()
@@ -74,27 +75,21 @@ impl<S: TasksServer, C: CommandServer> Ctx<S, C> {
             .collect()
     }
 
-    /// The tasks of live projects, as shown now (shared: never a copy of every task).
-    pub fn live_tasks(&self) -> Arc<Vec<Task>> {
-        self.store.snapshot().tasks.clone()
+    /// The tasks of live projects, as shown now (shared: never a copy of a task).
+    pub fn live_tasks(&self) -> Rows<Task> {
+        self.store.snapshot().tasks.rows().clone()
     }
 
-    pub fn find(&self, id: &str) -> Option<Task> {
+    pub fn find(&self, id: &str) -> Option<Arc<Task>> {
         let snap = self.store.snapshot();
         snap.tasks
-            .iter()
-            .chain(snap.archived_tasks.iter())
-            .find(|t| t.id == id)
+            .get(id)
+            .or_else(|| snap.archived_tasks.get(id))
             .cloned()
     }
 
-    pub fn find_live(&self, id: &str) -> Option<Task> {
-        self.store
-            .snapshot()
-            .tasks
-            .iter()
-            .find(|t| t.id == id)
-            .cloned()
+    pub fn find_live(&self, id: &str) -> Option<Arc<Task>> {
+        self.store.snapshot().tasks.get(id).cloned()
     }
 
     fn queued_creates(&self) -> HashSet<String> {

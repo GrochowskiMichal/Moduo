@@ -267,7 +267,7 @@ pub struct RowDate {
 pub fn row_date(task: &Task, clock: &Clock) -> Option<RowDate> {
     // A row that carries only its due day (`due_on`) reads it as that day's local midnight.
     if task.due_date.is_none() && task.due_on.is_some() {
-        let mut t = task.clone();
+        let mut t = task.to_owned_row();
         t.due_date = moduo_contracts::task_rows::due_on_to_local_instant(
             task.due_on.as_deref(),
             clock.now.time_zone(),
