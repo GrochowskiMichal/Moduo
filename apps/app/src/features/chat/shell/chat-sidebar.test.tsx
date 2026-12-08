@@ -11,7 +11,12 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ChatPerson } from "../model";
 import { channel, ME, member, YOU } from "../store/testing";
 import { ChatSidebar } from "./chat-sidebar";
-import { markConversationRead, muteLevel, sidebarRowHandlers } from "./sidebar-actions";
+import {
+  levelBeforeMute,
+  markConversationRead,
+  muteLevel,
+  sidebarRowHandlers,
+} from "./sidebar-actions";
 import { buildChatSidebar, closeStamp } from "./sidebar-model";
 import type { SidebarRowHandlers } from "./sidebar-row-actions";
 
@@ -165,6 +170,59 @@ describe("what the row actions do", () => {
     expect(muteLevel("channel", true)).toBe("none");
     expect(muteLevel("channel", false)).toBe("mentions");
     expect(muteLevel("dm", false)).toBe("all");
+  });
+
+  it("Unmute goes back to the level you had before muting", async () => {
+    window.localStorage.clear();
+    const setPrefs = rs.fn(async () => {});
+    const store = {
+      getSnapshot: () => ({
+        channels: { [DESIGN]: { kind: "channel" } },
+        mine: { [DESIGN]: { notifyLevel: "all" } },
+      }),
+      setPrefs,
+    };
+    const handlers = sidebarRowHandlers(
+      store as never,
+      () => {},
+      () => {},
+    );
+    handlers.onMute?.(DESIGN, true);
+    expect(setPrefs).toHaveBeenLastCalledWith(DESIGN, { notifyLevel: "none" });
+    expect(levelBeforeMute(DESIGN)).toBe("all");
+    handlers.onMute?.(DESIGN, false);
+    expect(setPrefs).toHaveBeenLastCalledWith(DESIGN, { notifyLevel: "all" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(levelBeforeMute(DESIGN)).toBeNull();
+  });
+
+  it("Leave asks first in a private channel; a public one leaves at once", () => {
+    const leave = rs.fn(async () => {});
+    const confirmLeave = rs.fn();
+    const store = (isPrivate: boolean) => ({
+      getSnapshot: () => ({ channels: { [DESIGN]: { name: "design", isPrivate } } }),
+      leave,
+    });
+    sidebarRowHandlers(
+      store(true) as never,
+      () => {},
+      () => {},
+      confirmLeave,
+    ).onLeave?.(DESIGN);
+    expect(leave).not.toHaveBeenCalled();
+    expect(confirmLeave).toHaveBeenCalledWith("design", expect.any(Function));
+    // Confirming leaves.
+    (confirmLeave.mock.calls[0]![1] as () => void)();
+    expect(leave).toHaveBeenCalledTimes(1);
+    sidebarRowHandlers(
+      store(false) as never,
+      () => {},
+      () => {},
+      confirmLeave,
+    ).onLeave?.(DESIGN);
+    expect(leave).toHaveBeenCalledTimes(2);
+    expect(confirmLeave).toHaveBeenCalledTimes(1);
   });
 
   it("Mark read on a conversation that isn't held marks its newest message on the server", async () => {

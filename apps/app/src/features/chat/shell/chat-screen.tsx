@@ -121,6 +121,7 @@ import {
 } from "./use-chat-rights";
 import { useForward } from "./use-forward";
 import { useMessageLanding } from "./use-landing";
+import { useLeaveConfirm } from "./use-leave-confirm";
 import { useMakeNote } from "./use-make-note";
 
 /** "Deleted · Undo" stays this long; then the server deletes (§6 #10). */
@@ -742,6 +743,7 @@ export function ChatScreen({
     [snap.channels, snap.mine, people, selfId, conversationId],
   );
   // Forward to… (call 10): the same picker; the audience warning first.
+  const leaveConfirm = useLeaveConfirm();
   const forward = useForward({ store, conversationId, personOf, paused: snap.paused });
   const askMove = useCallback((ms: ChatMessage[]) => {
     if (ms.length === 0) return;
@@ -1154,7 +1156,12 @@ export function ChatScreen({
       closed={closedDms}
       rowHandlers={
         store && !snap.paused
-          ? sidebarRowHandlers(store, closeDm, (err, fallback) => toast(errorText(err, fallback)))
+          ? sidebarRowHandlers(
+              store,
+              closeDm,
+              (err, fallback) => toast(errorText(err, fallback)),
+              leaveConfirm.ask,
+            )
           : undefined
       }
     />
@@ -1857,6 +1864,7 @@ export function ChatScreen({
           }
         }}
       />
+      {leaveConfirm.dialog}
       <ForwardDialog
         open={forward.open}
         onOpenChange={(open) => !open && forward.close()}
