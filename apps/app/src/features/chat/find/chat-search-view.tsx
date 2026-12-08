@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { formatPastDay, formatTime } from "@/lib/time-format";
 
 import type { ChatPerson, ChatRuntime, ChatSearchHit } from "../model";
+import { authorOf } from "./author";
 import { DateRangeButton } from "./date-range-button";
 import { matchPeople, paramsFromConditions, reconcileTyped, type SearchParams } from "./model";
 import { Snippet } from "./snippet";
@@ -245,15 +246,6 @@ function MessagesBody({ problem, state, onRetry, onMore, row }: MessagesProps) {
       ) : null}
     </>
   );
-}
-
-export function authorOf(hit: ChatSearchHit, personOf: (id: string) => ChatPerson | undefined) {
-  // A D.I.'s post (ANW-3) is the D.I.'s alone, as in the stream.
-  if (hit.diId) return hit.authorLabel ?? "A D.I.";
-  const person = (hit.authorId ? personOf(hit.authorId)?.name : null) ?? "Former member";
-  // A post through a key is its creator's (CV-21); v1's app posts name the app alone.
-  if (hit.authorLabel) return hit.authorId ? `${person} via ${hit.authorLabel}` : hit.authorLabel;
-  return person;
 }
 
 function HitRow({

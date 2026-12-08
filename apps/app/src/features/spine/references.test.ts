@@ -416,7 +416,7 @@ describe("an archived project (CV-13: a linked conversation's chip)", () => {
       expect(shown?.querySelector("svg")).toBeTruthy();
       if (display === "chip") {
         expect(shown?.className).toContain("text-muted-foreground");
-        expect(shown?.getAttribute("aria-label")).toBe("Website, archived");
+        expect(shown?.getAttribute("title")).toBe("Website, archived");
       }
       expect(screen.queryByRole("button", { name: /Website/ })).toBeNull();
       unmount();

@@ -56,8 +56,6 @@ export type ChatChannel = {
   kind: ChatChannelKind;
   /** Channel name without the `#` (null for DMs). */
   name: string | null;
-  /** Only messages strictly before this instant (the end of days you picked, CF-9). */
-  until?: string | null;
   topic: string;
   isPrivate: boolean;
   /** Sorted, comma-joined member ids — DMs only. */

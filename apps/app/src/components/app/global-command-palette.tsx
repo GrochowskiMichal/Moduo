@@ -111,6 +111,7 @@ export function GlobalCommandPalette() {
     query: trimmed,
     open,
     enabled: chatOn,
+    chip,
     members,
     selfId: userId,
   });

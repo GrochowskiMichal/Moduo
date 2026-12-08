@@ -1,17 +1,18 @@
 // ⌘K's Messages with Chat's typed filters (CF-9, chat-final call 15). The
 // app-wide `search_all` takes no Chat filters, so when the query holds
-// `from:`, `in:` or `has:file`, ⌘K asks Chat's own search (`chat_search`,
-// the same rules as Chat's Search) for its Messages and shows those alone:
-// the filters are a message's, so other modules have nothing to match. A
-// name that matches nobody (or several) shows no messages; "See all in Chat"
-// carries the query and says why. Days you pick have no typed form, so they
-// stay in Chat's Search.
+// `from:`, `in:` or `has:file` that name Chat's people or conversations, ⌘K
+// asks Chat's own search (`chat_search`, the same rules as Chat's Search) for
+// its Messages and shows those alone: the filters are a message's. Mail reads
+// the same operators, so the Email chip never switches, and All switches only
+// once the tokens resolve in Chat (`paletteChatMode`). "See all in Chat"
+// carries the query. Days you pick have no typed form, so they stay in Chat's
+// Search.
 
 import type { SearchAllRow } from "@contracts/search";
 import { useEffect, useRef, useState } from "react";
 
 import type { ChatConversationFound, ChatPerson, ChatRuntime, ChatSearchHit } from "../model";
-import { authorOf } from "./chat-search-view";
+import { authorOf } from "./author";
 import { hasSearchableWords } from "./model";
 import { readTypedFilters } from "./typed-filters";
 
@@ -65,11 +66,26 @@ export function hitAsRow(
 }
 
 export type PaletteChatFilters = {
-  /** The query holds Chat filters: ⌘K shows these Messages alone. */
+  /** Chat's filters hold for this query: ⌘K shows these Messages alone. */
   active: boolean;
   rows: SearchAllRow[];
   searching: boolean;
 };
+
+/**
+ * When the typed tokens are Chat's. Mail's ⌘K reads `from:`, `in:` and `has:`
+ * too (MR-13), and prose can hold "in:", so: on the Chat chip always; with All
+ * only once every token names a Chat person or conversation; on any other
+ * chip (Email) never.
+ */
+export type PaletteChatMode = "always" | "resolved" | "off";
+
+export function paletteChatMode(chip: string): PaletteChatMode {
+  if (chip === "chat") return "always";
+  return chip === "all" ? "resolved" : "off";
+}
+
+type Found = { query: string; rows: SearchAllRow[]; resolved: boolean };
 
 const IDLE: PaletteChatFilters = { active: false, rows: [], searching: false };
 
@@ -102,16 +118,16 @@ export function usePaletteChatFilters(args: {
   open: boolean;
   /** Chat is reachable for this person. */
   enabled: boolean;
+  /** The palette's chip now (see `paletteChatMode`). */
+  chip: string;
   /** The workspace's members (the From names). */
   members: readonly PaletteMember[];
   selfId: string | null;
 }): PaletteChatFilters {
   const { chat, workspaceId, query, open, enabled, members, selfId } = args;
-  const active = open && enabled && hasChatFilterToken(query);
-  const [state, setState] = useState<{ rows: SearchAllRow[]; searching: boolean }>({
-    rows: [],
-    searching: false,
-  });
+  const mode = paletteChatMode(args.chip);
+  const asked = open && enabled && mode !== "off" && hasChatFilterToken(query);
+  const [found, setFound] = useState<Found | null>(null);
   const req = useRef(0);
   // A host without members (a test double) reads as nobody. The list may be a
   // new array each render: the search keys on the names, not the array.
@@ -122,23 +138,28 @@ export function usePaletteChatFilters(args: {
 
   useEffect(() => {
     const id = ++req.current;
-    if (!active || !chat || !workspaceId) {
-      setState((s) => (s.rows.length === 0 && !s.searching ? s : { rows: [], searching: false }));
+    if (!asked || !chat || !workspaceId) {
+      setFound((f) => (f === null ? f : null));
       return;
     }
-    setState((s) => (s.searching ? s : { ...s, searching: true }));
     const timer = setTimeout(() => {
       void (async () => {
         const list = peopleRef.current;
         const byId = new Map(list.map((p) => [p.userId, p]));
-        const rows = await findRows(chat, workspaceId, query, list, selfId, (uid) => byId.get(uid));
-        if (id === req.current) setState({ rows, searching: false });
+        const answer = await findRows(chat, workspaceId, query, list, selfId, (uid) =>
+          byId.get(uid),
+        );
+        if (id === req.current) setFound({ query, ...answer });
       })();
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [active, chat, workspaceId, query, peopleKey, selfId]);
+  }, [asked, chat, workspaceId, query, peopleKey, selfId]);
 
-  return active ? { active, ...state } : IDLE;
+  if (!asked) return IDLE;
+  const current = found?.query === query ? found : null;
+  // With All, ⌘K stays itself until the tokens are known to be Chat's.
+  if (mode === "resolved" && !current?.resolved) return IDLE;
+  return { active: true, rows: current?.rows ?? [], searching: current === null };
 }
 
 /** Resolve the typed names, then ask Chat's search; [] when a name or the words don't hold. */
@@ -149,7 +170,7 @@ async function findRows(
   people: readonly ChatPerson[],
   selfId: string | null,
   personOf: (id: string) => ChatPerson | undefined,
-): Promise<SearchAllRow[]> {
+): Promise<Omit<Found, "query">> {
   const found = await Promise.all(
     typedConversationNames(query).map((name) =>
       chat.findConversations({ workspaceId, query: name, limit: 8 }),
@@ -162,7 +183,8 @@ async function findRows(
     .filter((c) => !seen.has(c.channelId) && seen.add(c.channelId))
     .map((c) => ({ id: c.channelId, label: foundLabel(c, nameOf) }));
   const read = readTypedFilters(query, { people, conversations, selfId });
-  if (read.problem || !hasSearchableWords(read.words)) return [];
+  const resolved = read.typed && !read.problem;
+  if (!resolved || !hasSearchableWords(read.words)) return { rows: [], resolved };
   const res = await chat.search({
     workspaceId,
     query: read.words,
@@ -171,6 +193,6 @@ async function findRows(
     hasFile: read.filters.file === "1",
     limit: LIMIT,
   });
-  if (res.error) return [];
-  return res.data.map((hit) => hitAsRow(hit, personOf, res.data.length));
+  if (res.error) return { rows: [], resolved };
+  return { rows: res.data.map((hit) => hitAsRow(hit, personOf, res.data.length)), resolved };
 }

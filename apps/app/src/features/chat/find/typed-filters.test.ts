@@ -63,6 +63,24 @@ describe("typed filters", () => {
     expect(readTypedFilters("from:zed in:acme deck", ctx).rest).toBe("from:zed deck");
   });
 
+  it("two people with the same whole name are more than one, never the first", () => {
+    const twins = {
+      ...ctx,
+      people: [
+        { userId: "a1", name: "Alex" },
+        { userId: "a2", name: "Alex" },
+      ],
+    };
+    expect(readTypedFilters("deck from:alex", twins)).toMatchObject({
+      filters: {},
+      problem: "More than one person matches from:alex",
+    });
+  });
+
+  it("the box keeps a quoted word that looks like a token; only the resolved token leaves", () => {
+    expect(readTypedFilters('from:"x in:acme" in:acme', ctx).rest).toBe('from:"x in:acme"');
+  });
+
   it("only at a word's start, and a bare key while typing is just a word", () => {
     expect(readTypedFilters("info:x", ctx)).toMatchObject({ words: "info:x", typed: false });
     expect(readTypedFilters("deck from:", ctx)).toMatchObject({

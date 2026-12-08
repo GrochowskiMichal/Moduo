@@ -487,7 +487,7 @@ export function ArchivedReference({
   return (
     <span
       data-slot="reference-archived"
-      aria-label={archivedLabel(kind, title)}
+      title={archivedLabel(kind, title)}
       className={cn(
         display === "chip" && !bare
           ? chipClasses({ size: "xs" })

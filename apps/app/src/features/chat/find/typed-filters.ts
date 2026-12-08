@@ -41,8 +41,9 @@ type Resolution = { filter: TypedFilters } | { problem: string };
 /** The entries a typed name picks: a whole name, else every word-start match. */
 function pickNamed(list: readonly Named[], value: string): Named[] {
   const folded = foldText(value).trim();
-  const whole = list.find((n) => foldText(n.name).trim() === folded);
-  return whole ? [whole] : matchPeople(list, value);
+  // Two with the same whole name are "more than one", never the first of them.
+  const whole = list.filter((n) => foldText(n.name).trim() === folded);
+  return whole.length > 0 ? whole : matchPeople(list, value);
 }
 
 function resolveName(
@@ -88,21 +89,31 @@ const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 export function readTypedFilters(text: string, ctx: TypedContext): TypedRead {
   const filters: TypedFilters = {};
   const problems: string[] = [];
-  let rest = text;
+  // The box without the resolved tokens, cut at their own offsets.
+  const cuts: Array<[number, number, string]> = [];
   const words = text.replace(
     TOKEN,
-    (whole, lead: string, key: string, quoted?: string, bare?: string) => {
+    (
+      whole: string,
+      lead: string,
+      key: string,
+      quoted: string | undefined,
+      bare: string | undefined,
+      at: number,
+    ) => {
       const value = (quoted ?? bare ?? "").trim();
       if (!value) return whole;
       const resolution = resolveToken(key, whole.trim(), value, ctx);
       if ("problem" in resolution) problems.push(resolution.problem);
       else {
         Object.assign(filters, resolution.filter);
-        rest = rest.replace(whole, lead);
+        cuts.push([at, at + whole.length, lead]);
       }
       return lead;
     },
   );
+  let rest = text;
+  for (const [from, to, lead] of cuts.reverse()) rest = rest.slice(0, from) + lead + rest.slice(to);
   return {
     words: squash(words),
     rest: squash(rest),

@@ -241,9 +241,8 @@ describe("⌘K's Messages with Chat's typed filters (CF-9)", () => {
     await typeInPalette("deck from:sofia has:file");
     await screen.findByText("Sofia Ortiz", undefined, { timeout: 2000 });
     expect(h.chatArgs.at(-1)).toMatchObject({ query: "deck", fromId: "u-sofia", hasFile: true });
-    // search_all isn't asked: the filters are a message's.
-    expect(h.types).toHaveLength(0);
-    expect(screen.queryByText("Deck task")).toBeNull();
+    // Once the tokens are Chat's, its messages show alone: the filters are a message's.
+    await waitFor(() => expect(screen.queryByText("Deck task")).toBeNull());
     expect(within(group("Messages") as HTMLElement).getByText("open-plans")).toBeTruthy();
   });
 
@@ -256,10 +255,23 @@ describe("⌘K's Messages with Chat's typed filters (CF-9)", () => {
     });
   });
 
-  it("a name that matches nobody shows no messages and asks Chat nothing", async () => {
-    await typeInPalette("deck from:zed");
+  it("with All, a token that names nothing in Chat leaves ⌘K as it was (prose, Mail's operators)", async () => {
+    h.rows = [hit("task", "t1", "Logged task")];
+    await typeInPalette("logged in:yes");
+    await screen.findByText("Logged task", undefined, { timeout: 2000 });
+    expect(h.types.length).toBeGreaterThan(0);
+    expect(h.chatArgs).toHaveLength(0);
+  });
+
+  it("on the Email chip Mail keeps its own from:, and Chat is never asked", async () => {
+    render(<GlobalCommandPalette />);
+    act(() => {
+      dispatchOpenPalette({ chip: "email" });
+    });
+    const input = await screen.findByPlaceholderText(/Search/);
+    fireEvent.change(input, { target: { value: "deck from:sofia" } });
+    await waitFor(() => expect(h.types.length).toBeGreaterThan(0), { timeout: 2000 });
     await act(async () => new Promise((r) => setTimeout(r, 300)));
     expect(h.chatArgs).toHaveLength(0);
-    expect(h.types).toHaveLength(0);
   });
 });
