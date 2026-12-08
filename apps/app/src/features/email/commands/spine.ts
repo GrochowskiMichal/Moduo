@@ -10,6 +10,10 @@ import type { RelationKind } from "@contracts/vocabularies";
 
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
+import {
+  defuseReferences,
+  escapeMarkdownText,
+} from "../../../../../../supabase/functions/_shared/description-markdown";
 import { buildConvertDescription, cleanTaskTitle } from "../convert";
 
 export type SpineEntity = { type: string; id: string; label?: string | null };
@@ -43,6 +47,8 @@ export type MailSpinePort = {
     description: string;
     startMs: number;
     endMs: number;
+    /** The email's people as guests (Mail v4's ⇧C, AC48); absent: no guests. */
+    attendees?: { email: string; name?: string }[];
   }): Promise<{ id: string }>;
   deleteEvent(eventId: string): Promise<void>;
   /** True when the two entities are already linked, either direction. */
@@ -59,7 +65,25 @@ export type MailSpinePort = {
   /** The open thread's links (the reader's chip row, MV-8): every live link where one
    *  side is this thread's `email_ref`. Empty when the thread has no ref yet. */
   linksFor?(threadId: string): Promise<MailThreadLink[]>;
+  /** Mail v4's Assign (@, AC49): gives the task made to a teammate (Tasks' assign op). */
+  assignTask?(taskId: string, assigneeId: string): Promise<void>;
+  /** Your own addresses (accounts and aliases), so the email's person is never you. */
+  selfAddresses?(): readonly string[];
 };
+
+/** The email's other person: the newest sender who isn't you, else the newest sender. */
+export function otherSender(
+  thread: Pick<MailThreadRow, "senders">,
+  self: readonly string[] = [],
+): MailThreadRow["senders"][number] | null {
+  const mine = new Set(self.map((a) => a.trim().toLowerCase()));
+  const senders = thread.senders ?? [];
+  return (
+    [...senders].reverse().find((s) => !mine.has(s.email.trim().toLowerCase())) ??
+    senders[senders.length - 1] ??
+    null
+  );
+}
 
 /** One link of a thread, as the reader's chip row shows it (specs/mail-v3.md §8). */
 export type MailThreadLink = {
@@ -100,7 +124,6 @@ function emptyPlan(): SpinePlan {
   };
 }
 
-const lastSender = (t: MailThreadRow) => t.senders[t.senders.length - 1] ?? null;
 const subjectOf = (t: MailThreadRow) => t.subject || "(no subject)";
 
 /** Fired on `window` after a gesture links or unlinks a thread, so the row flags
@@ -111,7 +134,12 @@ function announceLinksChanged() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(MAIL_LINKS_CHANGED_EVENT));
 }
 
+/** Assign's Undo can fail (see `strictUndo`). */
+const ASSIGN_UNDO = { strict: true };
+
 export function createMailSpineCommands(port: MailSpinePort) {
+  /** The email's person: the newest sender who isn't you (you replied last, it's them). */
+  const lastSender = (t: MailThreadRow) => otherSender(t, port.selfAddresses?.() ?? []);
   async function teardown(plan: SpinePlan) {
     // Reverse order, each step best-effort so one failure never strands the rest.
     const safe = (p: Promise<unknown> | undefined) => p?.catch(() => {});
@@ -123,7 +151,19 @@ export function createMailSpineCommands(port: MailSpinePort) {
     if (plan.refId && plan.refCreated) await safe(port.removeRef(plan.refId));
   }
 
-  async function run(build: (plan: SpinePlan) => Promise<void>): Promise<SpineResult> {
+  /** Assign's Undo deletes the task first and fails when it can't (the task is the
+   *  teammate's by then), leaving everything as it was so it can be tried again. */
+  async function strictUndo(plan: SpinePlan) {
+    if (plan.taskId) {
+      await port.deleteTask(plan.taskId);
+      plan.taskId = null;
+    }
+  }
+
+  async function run(
+    build: (plan: SpinePlan) => Promise<void>,
+    opts: { strict?: boolean } = {},
+  ): Promise<SpineResult> {
     const plan = emptyPlan();
     try {
       await build(plan);
@@ -137,6 +177,7 @@ export function createMailSpineCommands(port: MailSpinePort) {
       plan,
       undo: async () => {
         if (undone) return;
+        if (opts.strict) await strictUndo(plan);
         undone = true;
         await teardown(plan);
         announceLinksChanged();
@@ -149,6 +190,13 @@ export function createMailSpineCommands(port: MailSpinePort) {
     plan.refId = r.id;
     plan.refCreated = r.created;
     return { type: "email_thread", id: r.id, label: subjectOf(thread) };
+  }
+
+  /** Mail v4's gestures that reach teammates (Assign, Discuss in chat, a drop, Quick
+   *  capture's offer) send no snippet with the ref: subject and sender only. Refs are the
+   *  owner's alone (PERM-0); this keeps the email's text out of new ones as well. */
+  async function bareRef(plan: SpinePlan, thread: MailThreadRow): Promise<SpineEntity> {
+    return ref(plan, { ...thread, snippet: "" });
   }
 
   /** Link unless already linked; only a link this call made goes on the plan. */
@@ -232,21 +280,57 @@ export function createMailSpineCommands(port: MailSpinePort) {
       result.plan.undoDone = await port.markDone(thread.threadId);
       return true;
     },
-    /** `l`: link the thread to a task, contact, note or project. */
-    link(thread: MailThreadRow, target: SpineEntity) {
+    /** `l`: link the thread to a task, contact, note or project. Mail v4's drop passes
+     *  `bare`: the ref carries the subject and sender, never the email's text. */
+    link(thread: MailThreadRow, target: SpineEntity, opts: { bare?: boolean } = {}) {
       return run(async (plan) => {
-        const threadRef = await ref(plan, thread);
+        const threadRef = await (opts.bare ? bareRef : ref)(plan, thread);
         await linkOnce(plan, { source: threadRef, target, relationKind: "references" });
       });
     },
-    /** `n`: a private note linked to the thread. */
-    note(thread: MailThreadRow) {
+    /** Mail v4's Assign (@, AC49): a teammate's task with your note, the excerpt you
+     *  picked and the due date, spawned from the email. The email's own text stays out
+     *  (the ref is bare, the description is the note and excerpt only). */
+    assign(thread: MailThreadRow, input: AssignInput) {
+      return run(async (plan) => {
+        const assignTask = port.assignTask?.bind(port);
+        if (!assignTask) throw new Error("Tasks can't assign from here yet.");
+        const threadRef = await bareRef(plan, thread);
+        const title = cleanTaskTitle(thread.subject);
+        const task = await port.createTask({
+          title,
+          description: buildConvertDescription({
+            snippet: assignText(input.note, descriptionWords(input.excerpt)),
+            subject: descriptionWords(thread.subject),
+            refId: threadRef.id,
+          }),
+          dueDate: input.dueDate,
+        });
+        plan.taskId = task.id;
+        // Linked while the task is still yours, then handed over (Tasks lands an edit
+        // before an assignment for the same reason).
+        await linkOnce(plan, {
+          source: { type: "task", id: task.id, label: title },
+          target: threadRef,
+          relationKind: "spawned-from",
+        });
+        await assignTask(task.id, input.assigneeId);
+      }, ASSIGN_UNDO);
+    },
+    /** The email as a registry item (Discuss in chat's card, Quick capture's offer), with
+     *  its subject and sender only. */
+    async refFor(thread: MailThreadRow): Promise<SpineEntity> {
+      return bareRef(emptyPlan(), thread);
+    },
+    /** `n`: a private note linked to the thread. Mail v4 passes its body (the quote of
+     *  the text you had selected); today's Mail names the sender. */
+    note(thread: MailThreadRow, opts: { body?: string } = {}) {
       return run(async (plan) => {
         const threadRef = await ref(plan, thread);
         const from = lastSender(thread);
         const note = await port.createNote({
           title: cleanTaskTitle(thread.subject),
-          body: from ? `From ${from.name || from.email}` : "",
+          body: opts.body ?? (from ? `From ${from.name || from.email}` : ""),
         });
         plan.noteId = note.id;
         await linkOnce(plan, {
@@ -275,22 +359,28 @@ export function createMailSpineCommands(port: MailSpinePort) {
       thread: MailThreadRow,
       at: { startMs: number; endMs: number },
       from?: { title: string; location: string | null },
+      /** Mail v4's ⇧C: the guests you checked (AC48). */
+      attendees?: { email: string; name?: string }[],
+      /** Leave the email's text out of the description (a guest outside your domains). */
+      opts: { withText?: boolean } = {},
     ) {
       return run(async (plan) => {
         const threadRef = await ref(plan, thread);
         const title = from?.title.trim() || cleanTaskTitle(thread.subject);
-        const where = from?.location ? `Location: ${from.location}\n\n` : "";
+        // The email's words reach the guests' calendars as words: escaped as Assign's are.
+        const where = from?.location ? `Location: ${descriptionWords(from.location)}\n\n` : "";
         const event = await port.createEvent({
           title,
           description:
             where +
             buildConvertDescription({
-              snippet: thread.snippet,
-              subject: thread.subject,
+              snippet: opts.withText === false ? "" : descriptionWords(thread.snippet),
+              subject: descriptionWords(thread.subject),
               refId: threadRef.id,
             }),
           startMs: at.startMs,
           endMs: Math.max(at.endMs, at.startMs),
+          ...(attendees?.length ? { attendees } : {}),
         });
         plan.eventId = event.id;
         await linkOnce(plan, {
@@ -302,6 +392,34 @@ export function createMailSpineCommands(port: MailSpinePort) {
       });
     },
   };
+}
+
+/** What Assign sends: the teammate, your note, the excerpt you picked, the due day. */
+export type AssignInput = {
+  assigneeId: string;
+  note: string;
+  excerpt: string;
+  dueDate: string | null;
+};
+
+/**
+ * A stranger's words (an email's subject or excerpt) as the task description's Markdown
+ * reads them back: as words. Formatting marks are escaped, every `](` is spelled
+ * `]&#40;` so nothing reads as a web link or a `moduo://` reference, and `<` is escaped
+ * so `<https://…>` isn't a link either. Your own note keeps its markup.
+ */
+export function descriptionWords(text: string): string {
+  return defuseReferences(
+    escapeMarkdownText(text.replace(/\s+/g, " ").trim())
+      .replace(/\]\(/g, "]&#40;")
+      .replace(/</g, "\\<"),
+  );
+}
+
+/** The task's text from Assign: your note, then the excerpt quoted. */
+export function assignText(note: string, excerpt: string): string {
+  const q = excerpt.trim();
+  return [note.trim(), q ? `> ${q}` : ""].filter(Boolean).join("\n\n");
 }
 
 export type MailSpineCommands = ReturnType<typeof createMailSpineCommands>;

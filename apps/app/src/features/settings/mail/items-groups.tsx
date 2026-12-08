@@ -5,7 +5,7 @@
 import { MAIL_RULE_ACTIONS, MAIL_RULE_CONDITIONS } from "@contracts/mail";
 import type { EmailSettingsKind } from "@contracts/vocabularies";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -27,6 +27,7 @@ import {
 } from "./model";
 import {
   applyPrompt,
+  applyPromptV4,
   forgetRuleApply,
   ruleApplyLine,
   type RuleApplyPort,
@@ -42,12 +43,35 @@ export type ItemActions = {
   remove: (id: string) => void;
 };
 
+/** Mail v4 (MV4-12a): each removal asks in the page first. Today's Settings doesn't. */
+export const AskBeforeRemove = createContext(false);
+
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return <IconButton icon={X} label={label} onClick={onClick} />;
+  const ask = useContext(AskBeforeRemove);
+  const [asking, setAsking] = useState(false);
+  if (!ask || !asking)
+    return <IconButton icon={X} label={label} onClick={ask ? () => setAsking(true) : onClick} />;
+  return (
+    <div className="flex items-center gap-2">
+      <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+        Keep
+      </Button>
+      <Button
+        size="sm"
+        variant="destructive"
+        onClick={() => {
+          setAsking(false);
+          onClick();
+        }}
+      >
+        {label}
+      </Button>
+    </div>
+  );
 }
 
 /** Priority people and blocked senders: a list of addresses with an add field. */
-function AddressList({
+export function AddressList({
   kind,
   label,
   description,
@@ -110,11 +134,14 @@ function RuleRow({
   ruleApply,
   onMove,
   onRemove,
+  v4,
 }: {
   rule: EmailSettingsItem;
   at: number;
   last: boolean;
   ruleApply?: RuleApplyPort | null;
+  /** Mail v4's copy: no "·" between the line and Undo. */
+  v4?: boolean;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
@@ -131,7 +158,7 @@ function RuleRow({
             {ruleApplyLine(applied)}
             {applied.status === "applied" && applied.opIds.length > 0 && ruleApply ? (
               <>
-                <span aria-hidden>·</span>
+                {v4 ? null : <span aria-hidden>·</span>}
                 <button
                   type="button"
                   className="text-xs font-medium text-foreground underline-offset-4 hover:underline"
@@ -168,8 +195,10 @@ function ApplyPrompt({
   ask,
   onApply,
   onSkip,
+  v4,
 }: {
   ask: { ruleId: string; count: number };
+  v4?: boolean;
   onApply: () => void;
   onSkip: () => void;
 }) {
@@ -178,7 +207,9 @@ function ApplyPrompt({
       aria-label="Apply to existing mail"
       className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-3 py-2"
     >
-      <span className="text-sm text-foreground">{applyPrompt(ask.count)}</span>
+      <span className="text-sm text-foreground">
+        {v4 ? applyPromptV4(ask.count) : applyPrompt(ask.count)}
+      </span>
       <div className="flex items-center gap-2">
         <Button size="sm" variant="ghost" onClick={onSkip}>
           Only new mail
@@ -210,14 +241,17 @@ function useApplyAsk(ruleApply: RuleApplyPort | null | undefined) {
   return { ask, offer, apply, skip: () => setAsk(null) };
 }
 
-function RulesGroup({
+export function RulesGroup({
   items,
   actions,
   ruleApply,
+  v4,
 }: {
   items: EmailSettingsItem[];
   actions: ItemActions;
   ruleApply?: RuleApplyPort | null;
+  /** Mail v4's copy ("on this computer", no "·"). */
+  v4?: boolean;
 }) {
   const list = itemsOfKind(items, "rule");
   const [field, setField] = useState<string>("from");
@@ -245,6 +279,7 @@ function RulesGroup({
             at={at}
             last={at === list.length - 1}
             ruleApply={ruleApply}
+            v4={v4}
             onMove={(by) => move(r.id, by)}
             onRemove={() => {
               forgetRuleApply(r.id);
@@ -254,7 +289,7 @@ function RulesGroup({
         ))}
         {asking.ask ? (
           <div className="pt-4">
-            <ApplyPrompt ask={asking.ask} onApply={asking.apply} onSkip={asking.skip} />
+            <ApplyPrompt ask={asking.ask} onApply={asking.apply} onSkip={asking.skip} v4={v4} />
           </div>
         ) : null}
         <form
@@ -389,7 +424,13 @@ function TabsGroup({ items, actions }: { items: EmailSettingsItem[]; actions: It
   );
 }
 
-function SnippetsGroup({ items, actions }: { items: EmailSettingsItem[]; actions: ItemActions }) {
+export function SnippetsGroup({
+  items,
+  actions,
+}: {
+  items: EmailSettingsItem[];
+  actions: ItemActions;
+}) {
   const list = itemsOfKind(items, "snippet");
   const [name, setName] = useState("");
   const [body, setBody] = useState("");
@@ -441,7 +482,7 @@ function SnippetsGroup({ items, actions }: { items: EmailSettingsItem[]; actions
   );
 }
 
-function AliasesGroup({
+export function AliasesGroup({
   items,
   actions,
   accounts,

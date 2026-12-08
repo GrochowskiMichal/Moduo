@@ -14,7 +14,7 @@ import { dispatchCreateNew } from "./create-events";
 import { dispatchOpenPalette } from "./global-command-palette";
 import { ReportBugButton } from "./help-menu";
 import { NoticeDeliveries } from "./notice-deliveries";
-import { requestModuleSearch } from "./search-events";
+import { requestModuleSearch, useModuleSearchOn } from "./search-events";
 import { StatusMenu, type StatusMenuProps } from "./status-menu";
 import { TimeRegionPrompt } from "./time-region-prompt";
 import { TopBarButton } from "./top-bar-button";
@@ -39,11 +39,14 @@ export function NewButton() {
 /** Search: the module's own search when it has one (Chat), else ⌘K. */
 export function SearchButton() {
   const hidden = useHiddenBottomBarTools();
+  // Pressed while the module's own search is open (Mail v4 §11, call 147 a).
+  const on = useModuleSearchOn();
   if (hidden.has("search")) return null;
   return (
     <TopBarButton
       icon={Search}
       label="Search"
+      on={on}
       hint={paletteShortcut ? formatShortcut(paletteShortcut) : undefined}
       onClick={() => {
         if (!requestModuleSearch()) dispatchOpenPalette();

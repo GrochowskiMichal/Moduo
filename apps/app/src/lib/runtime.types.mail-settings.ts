@@ -25,4 +25,7 @@ export type MailSettingsEngine = {
   makeDefaultMailApp(): Promise<boolean>;
   /** Whether macOS already routes `mailto:` to Moduo. */
   isDefaultMailApp(): Promise<boolean>;
+  /** Mail v4 (MV4-12, optional): the history depths this engine keeps (`twoYears` is
+   *  new); absent, today's four, so "2 years" can't be picked. */
+  historyDepths?: readonly string[];
 };

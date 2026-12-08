@@ -246,6 +246,8 @@ export const HOTKEYS = {
   "email.delete": { scope: "email", label: "Delete", keys: ["Shift+3", "Backspace"] },
   "email.move": { scope: "email", label: "Move", keys: ["M"] },
   "email.snooze": { scope: "email", label: "Snooze", keys: ["S"] },
+  // Mail v4 (specs/mail-v4.md §16, MV4-6): Set aside, or back to the Inbox on its page.
+  "email.set-aside": { scope: "email", label: "Set aside", keys: ["Shift+S"] },
   "email.convert": { scope: "email", label: "Make a task", keys: ["T"] },
   "email.reply": { scope: "email", label: "Reply", keys: ["R"] },
   // MR-9: the rebuilt shell's keys; the `?` legend and ⌘K list them from here (AC42).
@@ -273,6 +275,10 @@ export const HOTKEYS = {
   "email.panel-today": { scope: "email", label: "Today panel", keys: ["Alt+1"] },
   "email.panel-contact": { scope: "email", label: "Contact panel", keys: ["Alt+2"] },
   "email.panel-task": { scope: "email", label: "Task panel", keys: ["Alt+3"] },
+  // Mail v4 (specs/mail-v4.md §16): ⌥1–⌥5 follow its menu (Contact, Today, Task, Details,
+  // Note); these two open Details and Note while the panel is hidden.
+  "email.panel-details": { scope: "email", label: "Details panel", keys: ["Alt+4"] },
+  "email.panel-note": { scope: "email", label: "Note panel", keys: ["Alt+5"] },
   // specs/mail-improve.md §6: ⌥0 shows or hides the panel; F6 / ⇧F6 cycle the panes.
   "email.panel-toggle": { scope: "email", label: "Show or hide the side panel", keys: ["Alt+0"] },
   "email.pane-next": { scope: "email", label: "Next pane", keys: ["F6"] },
@@ -284,6 +290,10 @@ export const HOTKEYS = {
   "email.go-archive": { scope: "email", label: "Go to Archive", keys: [["G", "A"]] },
   "email.go-sent": { scope: "email", label: "Go to Sent", keys: [["G", "T"]] },
   "email.go-drafts": { scope: "email", label: "Go to Drafts", keys: [["G", "D"]] },
+  // Mail v4 (MV4-6): Set aside's page.
+  "email.go-set-aside": { scope: "email", label: "Go to Set aside", keys: [["G", "H"]] },
+  // Mail v4 (MV4-9): Recently seen.
+  "email.go-recent": { scope: "email", label: "Go to Recently seen", keys: [["G", "R"]] },
   // The inbox tabs (specs/mail-improve.md §6); `g v` is the first custom tab.
   "email.go-personal": { scope: "email", label: "Go to Personal", keys: [["G", "P"]] },
   "email.go-custom": { scope: "email", label: "Go to your first tab", keys: [["G", "V"]] },
@@ -305,6 +315,14 @@ export const HOTKEYS = {
   "email.expand-all": { scope: "email", label: "Expand all messages", keys: ["O"] },
   "email.allow": { scope: "email", label: "Allow this new sender", keys: ["Y"] },
   "email.block": { scope: "email", label: "Block this new sender", keys: ["B"] },
+  // Mail v4's reader (specs/mail-v4.md §16, MV4-3): y above answers an invite outside New
+  // senders; ⇧N No, ⇧Y Maybe; ⇧C Schedule, ⇧D Discuss in chat, @ Assign, ⌘P Print.
+  "email.maybe": { scope: "email", label: "Invite: Maybe", keys: ["Shift+Y"] },
+  "email.decline": { scope: "email", label: "Invite: No", keys: ["Shift+N"] },
+  "email.schedule": { scope: "email", label: "Schedule", keys: ["Shift+C"] },
+  "email.discuss": { scope: "email", label: "Discuss in chat", keys: ["Shift+D"] },
+  "email.assign": { scope: "email", label: "Assign to a teammate", keys: ["Shift+2"] },
+  "email.print": { scope: "email", label: "Print or Save as PDF", keys: ["Mod+P"] },
 } as const satisfies Record<string, HotkeyDef>;
 
 export type HotkeyId = keyof typeof HOTKEYS;

@@ -2,6 +2,7 @@ import { getHotkeyManager, type HotkeyChord as Hotkey } from "@tanstack/hotkeys"
 import { type UseHotkeyDefinition, useHotkeys } from "@tanstack/react-hotkeys";
 import { useCallback, useSyncExternalStore } from "react";
 
+import { useKeyMap } from "./preset";
 import {
   CHORD_TIMEOUT_MS,
   type HotkeyBinding,
@@ -37,7 +38,28 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return !!target.closest('[contenteditable]:not([contenteditable="false"])');
 }
 
+/**
+ * Dev builds only (specs/mail-v4.md MV4-13): `moduo:mail:platform` = "windows" or "mac"
+ * in this device's storage stands in for the computer, so the Windows look (its key
+ * words, bindings and window buttons) can be reviewed on a Mac. Production never reads it.
+ */
+export function devPlatform(): "windows" | "mac" | null {
+  if (process.env.NODE_ENV !== "development") return null;
+  try {
+    const forced = window.localStorage.getItem("moduo:mail:platform");
+    return forced === "windows" || forced === "mac" ? forced : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The top bar's own window buttons (MV4-13): only the dev Windows look draws them until
+ *  the desktop window drops its native buttons (specs/mail-v4.md, Engine lane). */
+export const drawsWindowButtons = () => devPlatform() === "windows";
+
 export function isMacPlatform(): boolean {
+  const forced = devPlatform();
+  if (forced) return forced === "mac";
   if (typeof navigator === "undefined") return false;
   return navigator.platform?.toLowerCase().includes("mac") ?? false;
 }
@@ -134,12 +156,13 @@ export function useAppHotkeys(
 ) {
   const enabled = options.enabled ?? true;
   const isMac = isMacPlatform();
+  // The keyboard preset's keys for the bindings it moves (./preset.ts); null is Moduo's.
+  const map = useKeyMap();
   const definitions: UseHotkeyDefinition[] = [];
   for (const [id, handler] of Object.entries(handlers) as [HotkeyId, HotkeyHandler | undefined][]) {
     if (!handler) continue;
-    const registered: HotkeyDef = HOTKEYS[id];
-    const def: HotkeyDef =
-      options.inInputs === undefined ? registered : { ...registered, inInputs: options.inInputs };
+    const def: HotkeyDef = { ...HOTKEYS[id], keys: map?.[id] ?? HOTKEYS[id].keys };
+    if (options.inInputs !== undefined) def.inInputs = options.inInputs;
     for (const key of keysFor(def, isMac)) {
       definitions.push(
         bindingDefinition(key, def, {

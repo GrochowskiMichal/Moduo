@@ -2,7 +2,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import { HOTKEYS } from "@/lib/hotkeys/registry";
 
-import { formatMailKey, mailKeyHint, mailLegend, mailPaletteActions } from "./keys";
+import { formatMailKey, mailKeyHint, mailLegend, mailPaletteActions, V4_READER_KEYS } from "./keys";
 
 const registryMailIds = Object.entries(HOTKEYS)
   .filter(([, def]) => def.scope === "email")
@@ -11,7 +11,8 @@ const registryMailIds = Object.entries(HOTKEYS)
 
 describe("mail keys (AC42)", () => {
   it("legend from registry", () => {
-    const ids = mailLegend()
+    // With Mail v4 on every registry key is listed (MV4-3's reader keys only there).
+    const ids = mailLegend(true, true)
       .flatMap((g) => g.rows.flatMap((r) => r.ids))
       .sort();
     expect(ids).toEqual(registryMailIds);
@@ -41,12 +42,17 @@ describe("mail keys (AC42)", () => {
   });
 
   it("⌘K lists exactly the registry's acting mail keys", () => {
-    const ids = mailPaletteActions().map((a) => a.id);
+    const ids = mailPaletteActions(true, true).map((a) => a.id);
     const acting = registryMailIds.filter(
       (id) => !["email.legend", "email.search", "email.clear-selection"].includes(id),
     );
     expect(ids.sort()).toEqual(acting);
     for (const a of mailPaletteActions()) expect(a.shortcut).not.toBe("");
+    // Today's Mail (v4 off) lists none of v4's reader keys.
+    const today = mailPaletteActions(true, false).map((a) => a.id);
+    for (const id of V4_READER_KEYS) expect(today).not.toContain(id);
+    const sheet = mailLegend(true, false).flatMap((g) => g.rows.flatMap((r) => r.ids));
+    for (const id of V4_READER_KEYS) expect(sheet).not.toContain(id);
   });
 
   it("formats chords the way the legend shows them", () => {

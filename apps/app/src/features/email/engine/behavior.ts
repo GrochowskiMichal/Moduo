@@ -14,8 +14,15 @@ export const MAIL_REMOTE_IMAGES = ["block", "contacts", "always"] as const;
 export type MailRemoteImages = (typeof MAIL_REMOTE_IMAGES)[number];
 export const MAIL_UNDO_SEND_SECONDS = [5, 10, 20, 30] as const;
 export type MailUndoSendSeconds = (typeof MAIL_UNDO_SEND_SECONDS)[number];
-export const MAIL_DENSITIES = ["comfortable", "compact"] as const;
+/** List density (X24); `dense` is Mail v4's one 28 px line (43 a). */
+export const MAIL_DENSITIES = ["comfortable", "compact", "dense"] as const;
 export type MailDensity = (typeof MAIL_DENSITIES)[number];
+/** Mail v4's Display → Layout (52 a): Full opens an email in place of the list. */
+export const MAIL_LAYOUTS = ["full", "split"] as const;
+export type MailLayout = (typeof MAIL_LAYOUTS)[number];
+/** Mail v4's Display → Inbox (5, 62 b): Tabs is a new person's. */
+export const MAIL_INBOX_LAYOUTS = ["tabs", "sections", "cards", "simple"] as const;
+export type MailInboxLayout = (typeof MAIL_INBOX_LAYOUTS)[number];
 
 export type MailBehavior = {
   /** What the nav and Dock badge count (A3: Personal by default). */
@@ -36,6 +43,10 @@ export type MailBehavior = {
   doneOnSend: boolean;
   /** List density (X24). */
   density: MailDensity;
+  /** Mail v4: Full (the list fills the centre) or Split (spec §2, Assumption 11). */
+  layout: MailLayout;
+  /** Mail v4: how the Inbox is laid out (spec §2, Assumption 11). */
+  inbox: MailInboxLayout;
   /** Preview lines per row (X24). */
   previewLines: 1 | 2;
   /** Show shortcut hints (X21, on). */
@@ -60,6 +71,8 @@ export const DEFAULT_MAIL_BEHAVIOR: MailBehavior = {
   undoSendSeconds: 10,
   doneOnSend: true,
   density: "comfortable",
+  layout: "full",
+  inbox: "tabs",
   previewLines: 1,
   shortcutHints: true,
   senderLogos: true,
@@ -91,6 +104,8 @@ export function sanitizeMailBehavior(raw: unknown): MailBehavior {
     undoSendSeconds: pick(MAIL_UNDO_SEND_SECONDS, r.undoSendSeconds, d.undoSendSeconds),
     doneOnSend: bool(r.doneOnSend, d.doneOnSend),
     density: pick(MAIL_DENSITIES, r.density, d.density),
+    layout: pick(MAIL_LAYOUTS, r.layout, d.layout),
+    inbox: pick(MAIL_INBOX_LAYOUTS, r.inbox, d.inbox),
     previewLines: pick([1, 2] as const, r.previewLines, d.previewLines),
     shortcutHints: bool(r.shortcutHints, d.shortcutHints),
     senderLogos: bool(r.senderLogos, d.senderLogos),

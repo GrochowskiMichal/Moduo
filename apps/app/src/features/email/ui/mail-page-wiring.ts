@@ -9,13 +9,21 @@ import type { EmailSettingsItem } from "@/lib/runtime.types.email";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
 import { describeRule } from "../../settings/mail/model";
-import type { MailLinkedKind, MailSpinePort, MailThreadLink, SpineEntity } from "../commands/spine";
+import {
+  type MailLinkedKind,
+  type MailSpinePort,
+  type MailThreadLink,
+  otherSender,
+  type SpineEntity,
+} from "../commands/spine";
 import type { MailAlias } from "../compose/aliases";
 import type { MailSnippet } from "../compose/snippets";
 import { resolveContactIdByAddress } from "../convert";
 import { shortDay } from "../reader/reader-format";
 import type { MailWho } from "../reader/who-card";
 import { buildRefUpsertArgs } from "../refs";
+import { noteRefSender, publishLinkedProjects } from "../v4/link-suggest";
+import { publishLinkedTasks } from "../v4/row-links";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -30,7 +38,17 @@ export function aliasesFromItems(items: readonly EmailSettingsItem[]): MailAlias
       name: str(i.value.name),
       isDefault: i.value.isDefault === true,
       signatureHtml: str(i.value.signatureHtml),
+      // The alias value is an open object: an automatic Bcc needs no migration (16 b).
+      ...autoBccOf(i.value.autoBcc),
     }));
+}
+
+function autoBccOf(raw: unknown): { autoBcc?: string[] } {
+  const list = (Array.isArray(raw) ? raw : [])
+    .map(str)
+    .map((a) => a.trim().toLowerCase())
+    .filter((a) => a.includes("@"));
+  return list.length ? { autoBcc: list } : {};
 }
 
 /** `;;` snippets from the settings mirror. */
@@ -115,10 +133,22 @@ export type SpineRuntime = {
   tasks: {
     upsertTask(task: never): Promise<{ id: string }>;
     deleteTask(input: { workspaceId: string; taskId: string }): Promise<unknown>;
+    /** Tasks' assign op (Mail v4's Assign, AC49). */
+    opAssign?(input: { workspaceId: string; taskId: string; assigneeId: string }): Promise<unknown>;
   };
-  notes: {
+  // Notes' write surface is `notesV2` (the legacy `notes` is read-only, so `n` used to
+  // fail on `notes.create`).
+  notesV2: {
     create(input: { workspaceId: string; title?: string }): Promise<{ id: string }>;
     trash(input: { workspaceId: string; noteId: string }): Promise<unknown>;
+    /** Writes a new note's first document (title line and body) once. */
+    seedDoc?(input: {
+      workspaceId: string;
+      noteId: string;
+      docStateB64: string;
+      bodyText?: string | null;
+      bodyMd?: string | null;
+    }): Promise<unknown>;
   };
   calendar: {
     createEvent(input: {
@@ -127,6 +157,7 @@ export type SpineRuntime = {
       startsAt: string;
       endsAt: string;
       description?: string;
+      attendees?: { email: string; name?: string }[];
     }): Promise<{ id: string }>;
     removeEvent(input: { workspaceId: string; eventId: string }): Promise<void>;
   };
@@ -170,6 +201,8 @@ export type RuntimeSpineDeps = {
   /** Whether the thread's account is a real account row; the fixture engine's ids
    *  (`acc-gmail`) are not, so its refs are stored without one. */
   realAccounts?: boolean;
+  /** Your own addresses (accounts and aliases): the ref names the other person. */
+  selfAddresses?: () => readonly string[];
 };
 
 /** One `entity_links` row as the spine runtime returns it (the fields the port reads). */
@@ -180,6 +213,8 @@ export type SpineLinkRow = {
   sourceId: string;
   targetType: string;
   targetId: string;
+  /** When it was made: the newest of several projects is the one offered (call 169). */
+  createdAt?: string;
 };
 
 /** The spine entity types a thread's row flags name (decision 7). */
@@ -201,6 +236,9 @@ async function readLinkedKinds(
   const pairs = threadIds
     .map((id) => [id, refIdFor(id)] as const)
     .filter((p): p is readonly [string, string] => Boolean(p[1]));
+  const taskIds: Record<string, string[]> = {};
+  // Projects too (`l` links one as Tasks' `bucket`), for "Link to {project}" (call 169).
+  const projects: Record<string, { id: string; atMs: number }[]> = {};
   const answers = await Promise.all(
     pairs.map(async ([threadId, refId]) => {
       const links = await rt.spine.listLinks({
@@ -211,12 +249,20 @@ async function readLinkedKinds(
       const kinds = new Set<MailLinkedKind>();
       for (const l of links) {
         const own = l.sourceType === "email_thread" && l.sourceId === refId;
-        const kind = LINKED_KIND[own ? l.targetType : l.sourceType];
+        const type = own ? l.targetType : l.sourceType;
+        const kind = LINKED_KIND[type];
         if (kind) kinds.add(kind);
+        const other = own ? l.targetId : l.sourceId;
+        if (type === "task") (taskIds[threadId] ??= []).push(other);
+        if (type === "project" || type === "bucket")
+          (projects[threadId] ??= []).push({ id: other, atMs: Date.parse(l.createdAt ?? "") || 0 });
       }
       return [threadId, [...kinds]] as [string, MailLinkedKind[]];
     }),
   );
+  // Mail v4's rows name the task ("Task due Fri") from the same read.
+  publishLinkedTasks(workspaceId, threadIds, taskIds);
+  publishLinkedProjects(workspaceId, threadIds, projects);
   return Object.fromEntries(answers.filter(([, kinds]) => kinds.length > 0));
 }
 
@@ -264,13 +310,23 @@ async function readThreadLinks(
     }));
 }
 
+/** A subject as a note's first line in markdown: "1. Kickoff" or "# 12" stay text, not a
+ *  list item or a heading. */
+export function titleLine(subject: string): string {
+  return subject.replace(/^(\s*)([#>*+-]|\d+[.)])/, "$1\\$2");
+}
+
 /** `MailSpinePort` over the app runtime (EM-8's client-orchestrated sequence). */
 export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
   const { runtime: rt, workspaceId } = deps;
   return {
     async upsertRef(thread: MailThreadRow) {
-      const created = !deps.hasRef(thread.threadId);
-      const from = thread.senders[thread.senders.length - 1] ?? null;
+      // Made by this call only when nobody has it: not the tissue read at load, and not
+      // an earlier gesture this session (its Undo must never remove the others' links).
+      const created =
+        !deps.hasRef(thread.threadId) && !sessionRefs.has(refKey(workspaceId, thread.threadId));
+      // The other person, even when you replied last.
+      const from = otherSender(thread, deps.selfAddresses?.() ?? []);
       const ref = await rt.email.upsertRef({
         workspaceId,
         ...buildRefUpsertArgs({
@@ -284,16 +340,53 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
         }),
       });
       sessionRefs.set(refKey(workspaceId, thread.threadId), ref.id);
+      noteRefSender(workspaceId, thread.threadId, from?.email || null);
       return { id: ref.id, created };
     },
-    removeRef: (refId) => rt.email.removeRef({ workspaceId, refId }),
+    async removeRef(refId) {
+      await rt.email.removeRef({ workspaceId, refId });
+      // Gone again: the next gesture on this email makes (and may undo) a new one.
+      for (const [key, id] of sessionRefs) if (id === refId) sessionRefs.delete(key);
+    },
     async createTask(input) {
       const task = deps.makeTask({ ...input, dueDate: input.dueDate ?? null });
       return rt.tasks.upsertTask(task as never);
     },
     deleteTask: async (taskId) => void (await rt.tasks.deleteTask({ workspaceId, taskId })),
-    createNote: (input) => rt.notes.create({ workspaceId, title: input.title }),
-    deleteNote: async (noteId) => void (await rt.notes.trash({ workspaceId, noteId })),
+    ...(rt.tasks.opAssign
+      ? {
+          assignTask: async (taskId: string, assigneeId: string) =>
+            void (await rt.tasks.opAssign?.({ workspaceId, taskId, assigneeId })),
+        }
+      : {}),
+    async createNote(input) {
+      const note = await rt.notesV2.create({ workspaceId, title: input.title });
+      const seed = rt.notesV2.seedDoc?.bind(rt.notesV2);
+      if (input.body.trim() && seed) {
+        // The note's first document: its title line, then the body (a quote, the sender).
+        // Loaded on demand so Notes' doc builder stays out of the first load.
+        try {
+          const { buildDocStateFromMarkdown } = await import("../../notes/editor/materialize");
+          const built = buildDocStateFromMarkdown(
+            note.id,
+            `${titleLine(input.title)}\n\n${input.body}`,
+          );
+          if (built) {
+            await seed({
+              workspaceId,
+              noteId: note.id,
+              docStateB64: built.docStateB64,
+              bodyText: built.bodyText,
+              bodyMd: built.bodyMd,
+            });
+          }
+        } catch {
+          // The note stands with its title; the body is a nicety.
+        }
+      }
+      return note;
+    },
+    deleteNote: async (noteId) => void (await rt.notesV2.trash({ workspaceId, noteId })),
     createEvent: (input) =>
       rt.calendar.createEvent({
         workspaceId,
@@ -301,6 +394,7 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
         description: input.description,
         startsAt: new Date(input.startMs).toISOString(),
         endsAt: new Date(input.endMs).toISOString(),
+        ...(input.attendees?.length ? { attendees: input.attendees } : {}),
       }),
     deleteEvent: (eventId) => rt.calendar.removeEvent({ workspaceId, eventId }),
     async isLinked(a, b) {
@@ -330,10 +424,14 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
     },
     deleteLink: async (linkId) => void (await rt.spine.deleteLink({ workspaceId, linkId })),
     resolveContactId: (address) => resolveContactIdByAddress(address, [...deps.contacts]),
+    ...(deps.selfAddresses ? { selfAddresses: deps.selfAddresses } : {}),
     markDone: deps.markDone,
     async linkedKindsFor(threadIds) {
-      if (!deps.refIdFor || threadIds.length === 0) return {};
-      return readLinkedKinds(rt, workspaceId, threadIds, deps.refIdFor);
+      const tissueRef = deps.refIdFor;
+      if (!tissueRef || threadIds.length === 0) return {};
+      // A ref made this session (`t` on a new email) isn't in the tissue read yet.
+      const refOf = (key: string) => sessionRefs.get(refKey(workspaceId, key)) ?? tissueRef(key);
+      return readLinkedKinds(rt, workspaceId, threadIds, refOf);
     },
     async linksFor(threadId) {
       const refId =
