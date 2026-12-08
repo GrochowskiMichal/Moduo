@@ -2,6 +2,21 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries. Earlier chat lines (v1 ships as the 7th tab, 2026-10-06; chat + calls become a planned module, 2026-10-02) stay under Billing and Product in the index.
 
+## 2026-12-08 · Scheduled send (CF-8, call 14): one author-only table, sent by a minute job through chat_op_send as the author
+
+status: current
+
+Migration `20261208150000_chat_scheduled_send.sql`. Call 14 itself (Send later on the Send button: Tomorrow 9:00, Monday 9:00, Pick; grey rows with Send now, Edit, Cancel) is Maciej's, 2026-12-08. The rest is the builder's, confirmed for building, revisitable.
+
+- **Where they live** → `chat_scheduled_messages` (RLS: the author reads their own rows; every write is a `chat_op_schedule*` op, person-only, keys refused). They never enter `chat_messages`, the sync, the device copy or anyone's stream; the app reads them per conversation (`features/chat/schedule/scheduled-store.ts`) on open, on focus and just after the soonest is due. Rejected: a hidden `chat_messages` row (every read path and count would need a filter, and a missed one leaks the text).
+- **How they go** → `chat__send_scheduled()`, every minute (`chat-send-scheduled`, as `chat-fire-later`): each due row runs `chat_op_send` with the request's claims set to its author (as `calendar_sync__write`), under the row's own id. So every permission, the plan, the sending limit, mentions, fan-out, notices and Catch up apply at that moment, and Send now and the job can't double-send. Rejected: a worker or Edge Function (one more moving part for a minute's precision).
+- **When it can't go** → the sending limit or a lock holds a row to the next minute (30 tries); any other refusal keeps the row with `failed_at` and the server's reason (the text stays recoverable: drafts live on the device, so the server can't write one) and writes one quiet Catch up line, `send_failed` ("Couldn't send your scheduled message to Q"): listed even when the conversation is no longer readable, never counted, never a ping (§11's quiet line, like `removed`). On the failed row, Edit puts the text back in the composer as a draft, Send now tries again, Cancel drops it. Rejected: a bell row (the bell's `module_activity` is readable by the conversation's readers) and a device notice (not quiet).
+- **Text only** → Send later is off while files are attached ("Send later works for messages without files"): unsent uploads are dropped after a day, so a file couldn't wait for Monday.
+- **A reply** whose message is deleted or moved by then goes as a plain message.
+- **Limits** → in the future, within a year (Later's bounds), 8,000 characters, at most 100 rows per person and workspace, failed ones included. A failed row goes 30 days after it failed (`chat__purge_scheduled`, hourly, as `chat-purge-deleted`).
+- **The name** → a row keeps the conversation's name from when it was scheduled, and its `send_failed` line uses that name.
+- **The grey rows** draw through one `tail` slot on `MessageStream` (after the newest message, only when the window reaches the present), so the stream's keys, reading and selection never see them.
+
 ## 2026-11-30 · The "D.I." channel carries ANW's agent threads, questions and approvals (ANW-7, ANW-8, ANW-11, Mike's engineer-mode call)
 
 status: current

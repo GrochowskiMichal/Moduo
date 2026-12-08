@@ -1595,6 +1595,7 @@ export type Database = {
           author_id: string
           body: string
           channel_id: string
+          channel_name: string | null
           created_at: string
           failed_at: string | null
           failed_reason: string | null
@@ -1609,6 +1610,7 @@ export type Database = {
           author_id: string
           body: string
           channel_id: string
+          channel_name: string | null
           created_at?: string
           failed_at?: string | null
           failed_reason?: string | null
@@ -1623,6 +1625,7 @@ export type Database = {
           author_id?: string
           body?: string
           channel_id?: string
+          channel_name?: string | null
           created_at?: string
           failed_at?: string | null
           failed_reason?: string | null
@@ -7839,6 +7842,7 @@ export type Database = {
         }
       }
       chat__purge_deleted: { Args: { p_limit?: number | null }; Returns: number }
+      chat__purge_scheduled: { Args: { p_limit?: number | null }; Returns: number }
       chat__queue_waiting_emails: { Args: { p_now?: string | null }; Returns: number }
       chat__quiet_line: {
         Args: {
@@ -9535,6 +9539,7 @@ export type Database = {
           author_id: string
           body: string
           channel_id: string
+          channel_name: string | null
           created_at: string
           failed_at: string | null
           failed_reason: string | null
@@ -9562,6 +9567,7 @@ export type Database = {
           author_id: string
           body: string
           channel_id: string
+          channel_name: string | null
           created_at: string
           failed_at: string | null
           failed_reason: string | null

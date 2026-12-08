@@ -13,7 +13,8 @@
 --     signed-in people only (a key has no person: "Sign in first.").
 --     Scheduling checks what a send checks now (access, plan, archived,
 --     removed, announcements), a time in the future within a year, the body,
---     and at most 100 waiting per person and workspace. Text only: files wait
+--     and at most 100 per person and workspace, failed ones included. The
+--     conversation's name is kept from when it was scheduled. Text only: files wait
 --     a day at most before the server drops them, so the app offers Send later
 --     only without files.
 --   • chat__send_scheduled(), every minute: each due row goes through
@@ -25,8 +26,10 @@
 --     author gets one quiet Catch up line, `send_failed` ("Couldn't send your
 --     scheduled message to …"): listed, never counted, never a ping, and
 --     listed even when they can no longer read the conversation (as
---     `removed`). A scheduled reply whose message is gone goes as a plain
---     message.
+--     `removed`), naming the conversation as it was when scheduled. A
+--     scheduled reply whose message is gone goes as a plain message.
+--   • chat__purge_scheduled(), hourly: failed rows go 30 days after they
+--     failed.
 --   • chat__open_catchup_counts and chat_catchup_open learn the new quiet
 --     reason (bodies from 20261208120000_chat_final_fixes, the live ones).
 
@@ -58,6 +61,8 @@ CREATE TABLE IF NOT EXISTS public.chat_scheduled_messages (
   -- The message it answers; a gone one sends it as a plain message.
   reply_to_id uuid REFERENCES public.chat_messages(id) ON DELETE SET NULL,
   body text NOT NULL,
+  -- The conversation's name when it was scheduled (null for a direct message).
+  channel_name text,
   send_at timestamptz NOT NULL,
   -- Times the sending limit or a lock held it back.
   attempts integer NOT NULL DEFAULT 0,
@@ -69,8 +74,12 @@ CREATE TABLE IF NOT EXISTS public.chat_scheduled_messages (
   CONSTRAINT chat_scheduled_messages_failed_shape CHECK ((failed_at IS NULL) = (failed_reason IS NULL)),
   CONSTRAINT chat_scheduled_messages_reason_check
     CHECK (failed_reason IS NULL OR char_length(failed_reason) BETWEEN 1 AND 300),
-  CONSTRAINT chat_scheduled_messages_attempts_check CHECK (attempts >= 0)
+  CONSTRAINT chat_scheduled_messages_attempts_check CHECK (attempts >= 0),
+  CONSTRAINT chat_scheduled_messages_channel_name_check
+    CHECK (channel_name IS NULL OR char_length(channel_name) <= 200)
 );
+-- Re-runnable on a stack that has the table without it.
+ALTER TABLE public.chat_scheduled_messages ADD COLUMN IF NOT EXISTS channel_name text;
 
 COMMENT ON TABLE public.chat_scheduled_messages IS
   'Chat messages waiting to be sent at send_at (CF-8). Author-only; written by chat_op_schedule*, sent by chat__send_scheduled.';
@@ -84,6 +93,9 @@ CREATE INDEX IF NOT EXISTS chat_scheduled_messages_channel_idx
   ON public.chat_scheduled_messages (channel_id);
 CREATE INDEX IF NOT EXISTS chat_scheduled_messages_workspace_idx
   ON public.chat_scheduled_messages (workspace_id);
+-- The hourly purge of failed rows.
+CREATE INDEX IF NOT EXISTS chat_scheduled_messages_failed_idx
+  ON public.chat_scheduled_messages (failed_at) WHERE failed_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS chat_scheduled_messages_reply_idx
   ON public.chat_scheduled_messages (reply_to_id) WHERE reply_to_id IS NOT NULL;
 
@@ -173,16 +185,20 @@ BEGIN
     END IF;
   END IF;
 
-  -- At most 100 waiting per person and workspace (one at a time, so the count holds).
+  -- At most 100 per person and workspace, failed ones included (one at a
+  -- time, so the count holds).
   PERFORM pg_advisory_xact_lock(hashtextextended('chat_schedule:' || v_me::text || ':' || v_channel.workspace_id::text, 0));
   SELECT count(*) INTO v_waiting FROM public.chat_scheduled_messages s
-   WHERE s.author_id = v_me AND s.workspace_id = v_channel.workspace_id AND s.failed_at IS NULL;
+   WHERE s.author_id = v_me AND s.workspace_id = v_channel.workspace_id;
   IF v_waiting >= 100 THEN
     RAISE EXCEPTION 'You can have up to 100 scheduled messages.' USING ERRCODE = '22023';
   END IF;
 
-  INSERT INTO public.chat_scheduled_messages (id, workspace_id, channel_id, author_id, reply_to_id, body, send_at)
-  VALUES (p_id, v_channel.workspace_id, p_channel_id, v_me, p_reply_to_id, p_body, p_send_at)
+  INSERT INTO public.chat_scheduled_messages
+    (id, workspace_id, channel_id, author_id, reply_to_id, body, channel_name, send_at)
+  VALUES (p_id, v_channel.workspace_id, p_channel_id, v_me, p_reply_to_id, p_body,
+          CASE WHEN v_channel.kind <> 'dm' THEN left(nullif(btrim(v_channel.name), ''), 200) END,
+          p_send_at)
   ON CONFLICT (id) DO NOTHING
   RETURNING * INTO v_row;
   IF v_row.id IS NULL THEN
@@ -307,7 +323,6 @@ DECLARE
   v_sub text := current_setting('request.jwt.claim.sub', true);
   v_state text;
   v_text text;
-  v_channel public.chat_channels;
 BEGIN
   BEGIN
     -- The app's own op, as the author (the cron has no caller of its own).
@@ -344,14 +359,15 @@ BEGIN
          attempts = s.attempts + 1,
          updated_at = clock_timestamp()
    WHERE s.id = p_row.id;
-  -- One open quiet line per person and conversation says so.
-  SELECT c.* INTO v_channel FROM public.chat_channels c WHERE c.id = p_row.channel_id;
-  IF v_channel.id IS NOT NULL AND NOT EXISTS (
+  -- One open quiet line per person and conversation says so, naming the
+  -- conversation as it was when the message was scheduled.
+  IF EXISTS (SELECT 1 FROM public.chat_channels c WHERE c.id = p_row.channel_id)
+     AND NOT EXISTS (
        SELECT 1 FROM public.chat_catchup k
         WHERE k.user_id = p_row.author_id AND k.channel_id = p_row.channel_id
           AND k.reason = 'send_failed' AND k.done_at IS NULL) THEN
     INSERT INTO public.chat_catchup (workspace_id, user_id, channel_id, reason, channel_name)
-    VALUES (v_channel.workspace_id, p_row.author_id, v_channel.id, 'send_failed', v_channel.name);
+    VALUES (p_row.workspace_id, p_row.author_id, p_row.channel_id, 'send_failed', p_row.channel_name);
   END IF;
   RETURN 'failed';
 END;
@@ -378,6 +394,27 @@ BEGIN
       v_n := v_n + 1;
     END IF;
   END LOOP;
+  RETURN v_n;
+END;
+$function$;
+
+-- Hourly: failed rows go 30 days after they failed (small batches).
+CREATE OR REPLACE FUNCTION public.chat__purge_scheduled(p_limit integer DEFAULT 1000)
+RETURNS integer
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_n integer;
+BEGIN
+  DELETE FROM public.chat_scheduled_messages s
+   WHERE s.id IN (
+     SELECT x.id FROM public.chat_scheduled_messages x
+      WHERE x.failed_at IS NOT NULL AND x.failed_at < now() - interval '30 days'
+      ORDER BY x.failed_at
+      LIMIT greatest(least(coalesce(p_limit, 1000), 10000), 1)
+      FOR UPDATE SKIP LOCKED);
+  GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n;
 END;
 $function$;
@@ -508,6 +545,8 @@ BEGIN
   GRANT EXECUTE ON FUNCTION public.chat__send_scheduled(timestamptz, integer) TO service_role;
   REVOKE ALL ON FUNCTION public.chat__send_scheduled_one(public.chat_scheduled_messages) FROM PUBLIC, anon, authenticated;
   GRANT EXECUTE ON FUNCTION public.chat__send_scheduled_one(public.chat_scheduled_messages) TO service_role;
+  REVOKE ALL ON FUNCTION public.chat__purge_scheduled(integer) FROM PUBLIC, anon, authenticated;
+  GRANT EXECUTE ON FUNCTION public.chat__purge_scheduled(integer) TO service_role;
   REVOKE ALL ON FUNCTION public.chat__scheduled_reply(public.chat_scheduled_messages) FROM PUBLIC, anon, authenticated;
   GRANT EXECUTE ON FUNCTION public.chat__scheduled_reply(public.chat_scheduled_messages) TO service_role;
   -- As 20261208120000 has them.
@@ -520,6 +559,7 @@ BEGIN
      OR NOT has_function_privilege('authenticated', 'public.chat_op_schedule(uuid, uuid, text, timestamptz, uuid)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.chat__send_scheduled(timestamptz, integer)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.chat__send_scheduled_one(public.chat_scheduled_messages)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.chat__purge_scheduled(integer)', 'EXECUTE')
      OR has_table_privilege('anon', 'public.chat_scheduled_messages', 'SELECT')
      OR has_table_privilege('authenticated', 'public.chat_scheduled_messages', 'INSERT')
      OR has_table_privilege('authenticated', 'public.chat_scheduled_messages', 'UPDATE')
@@ -529,7 +569,7 @@ BEGIN
 END;
 $$;
 
--- ── 7. Every minute ─────────────────────────────────────────────────────────
+-- ── 7. Every minute, and the hourly purge ──────────────────────────────────
 
 DO $$
 BEGIN
@@ -542,4 +582,17 @@ SELECT cron.schedule(
   'chat-send-scheduled',
   '* * * * *',
   $cron$SET statement_timeout = '50s'; SELECT public.chat__send_scheduled(now());$cron$
+);
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-purge-scheduled') THEN
+    PERFORM cron.unschedule('chat-purge-scheduled');
+  END IF;
+END;
+$$;
+SELECT cron.schedule(
+  'chat-purge-scheduled',
+  '29 * * * *',
+  $cron$SET statement_timeout = '50s'; SELECT public.chat__purge_scheduled(1000);$cron$
 );

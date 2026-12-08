@@ -239,6 +239,8 @@ BEGIN
   PERFORM test.ok(v LIKE 'ok %', 'A (its manager) makes L an announcement channel', v);
   v := test.as_user('A', format($q$SELECT public.chat_op_remove_member(%L::uuid, %L::uuid)$q$, test.ref('P'), test.id('B')));
   PERFORM test.ok(v LIKE 'ok %', 'A removes B from P', v);
+  v := test.as_user('A', format($q$SELECT public.chat_op_update_channel(%L::uuid, 'Acquisition talks', NULL)$q$, test.ref('P')));
+  PERFORM test.ok(v LIKE 'ok %', 'then A renames P', v);
   v := test.as_user('A', format($q$SELECT public.chat_op_archive_channel(%L::uuid, true)$q$, test.ref('R')));
   PERFORM test.ok(v LIKE 'ok %', 'A archives R', v);
   n := test.fire(interval '61 minutes');
@@ -253,7 +255,13 @@ BEGIN
   PERFORM test.ok((SELECT count(*) FROM public.chat_catchup k
                     WHERE k.user_id = test.id('B') AND k.channel_id = test.ref('P') AND k.reason = 'send_failed'
                       AND k.done_at IS NULL AND k.channel_name = 'Secret') = 1,
-    'B gets one quiet Catch up line, naming the conversation');
+    'B gets one quiet Catch up line, naming the conversation as it was when B scheduled');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.chat_catchup k
+                               WHERE k.user_id = test.id('B') AND k.channel_name = 'Acquisition talks'),
+    'no line of B''s carries P''s name from after B was removed');
+  v := test.value_as('B', format($q$SELECT string_agg(coalesce(channel_name, '-'), ',') FROM public.chat_catchup_open(%L) WHERE reason = 'send_failed' AND channel_id = %L$q$,
+    test.id('W'), test.ref('P')));
+  PERFORM test.ok(v = 'Secret', 'Catch up shows B the name from when B scheduled', v);
   v := test.value_as('B', format($q$SELECT count(*)::text FROM public.chat_catchup_open(%L) WHERE reason = 'send_failed' AND channel_id = %L$q$,
     test.id('W'), test.ref('P')));
   PERFORM test.ok(v = '1', 'Catch up lists it though B can no longer read P', v);
@@ -323,3 +331,37 @@ BEGIN
     'held ones count their tries');
 END;
 $$;
+
+-- ── Failed rows count toward the cap, and go 30 days after they failed ──────
+DO $$
+DECLARE
+  v text;
+  v_have int;
+  n int;
+BEGIN
+  SELECT count(*) INTO v_have FROM public.chat_scheduled_messages
+   WHERE author_id = test.id('B') AND workspace_id = test.id('W');
+  INSERT INTO public.chat_scheduled_messages
+    (id, workspace_id, channel_id, author_id, body, send_at, failed_at, failed_reason)
+  SELECT test.id('capfail:' || i), test.id('W'), test.ref('D'), test.id('B'), 'Old ' || i,
+         now() - interval '40 days', now() - interval '35 days', 'This channel is archived.'
+    FROM generate_series(1, 100 - v_have) AS i;
+  v := test.try('B', format($q$SELECT public.chat_op_schedule(gen_random_uuid(), %L, 'one more', now() + interval '1 hour')$q$, test.ref('D')));
+  PERFORM test.ok(v LIKE '22023%up to 100%', 'with 100 rows, failed ones included, B can''t schedule more', v);
+  n := public.chat__purge_scheduled(1000);
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.chat_scheduled_messages WHERE id = test.id('capfail:1')),
+    'the purge drops failed rows 30 days on');
+  PERFORM test.ok(test.state('p1') LIKE 'failed: %', 'a recent failed row stays (its text still recoverable)', test.state('p1'));
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_scheduled_messages
+                           WHERE author_id = test.id('A') AND body LIKE 'Burst %' AND failed_at IS NULL),
+    'and a waiting one is never purged');
+  v := test.schedule('B', 'cap2', 'D', 'one more', interval '1 hour');
+  PERFORM test.ok(v = 'ok 1', 'after the purge B can schedule again', v);
+END;
+$$;
+SELECT test.ok(
+  has_function_privilege('service_role', 'public.chat__purge_scheduled(integer)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.chat__purge_scheduled(integer)', 'EXECUTE'),
+  'grants: the purge is server-only');
+SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-purge-scheduled' AND schedule = '29 * * * *'),
+  'the purge runs hourly');
