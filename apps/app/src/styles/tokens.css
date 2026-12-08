@@ -764,6 +764,21 @@
   --state-selected-hover: color-mix(in oklab, var(--primary) 24%, transparent);
 }
 
+/* Mono on Light selects at 16% (themes call 32): near-black at 18% read heavy
+   on white, and 16% still keeps "selected" as far from "pressed" as AC6 asks
+   (STATE_ALPHA.selectedLightMono). The hover step stays 24%. The descendant
+   forms re-assert it on the scopes the light block above resets. Left out on
+   purpose: [data-surface] (a surface preview sets its own data-theme and
+   data-accent, so the first two forms cover it, and a Dark preview must not
+   take it) and a bare [data-accent] (a coloured accent swatch keeps 18%). */
+[data-theme="light"][data-accent="mono"],
+[data-theme="light"] [data-accent="mono"],
+[data-theme="light"][data-accent="mono"] [data-tint],
+[data-theme="light"][data-accent="mono"] [data-contrast],
+[data-theme="light"][data-accent="mono"] [data-shade] {
+  --state-selected: color-mix(in oklab, var(--primary) 16%, transparent);
+}
+
 /* High contrast (specs/themes.md): hairlines go from 10% to 16%. Like the light
    block, the descendant forms reach a scoped wrapper inside a High page, which
    the block above would reset to 10%; a nested data-contrast scope is left out,
@@ -938,9 +953,13 @@
   --failed-list-max: calc(var(--mail-row-compact) * 5);
 }
 
-/* A selected mail row on Light takes the 18% selection, like §5b. */
+/* A selected mail row on Light takes the 18% selection, like §5b (16% on Mono,
+   themes call 32). */
 [data-theme="light"] {
   --mail-row-bg-selected: color-mix(in oklab, var(--primary) 18%, var(--background));
+}
+[data-theme="light"][data-accent="mono"] {
+  --mail-row-bg-selected: color-mix(in oklab, var(--primary) 16%, var(--background));
 }
 
 /* Dialog scrims (specs/mail-improve.md §5): strong enough that the content behind
