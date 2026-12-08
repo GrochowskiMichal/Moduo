@@ -51,6 +51,7 @@ import { quickRowUsable } from "../emoji/model";
 import { usePrefetchFiles } from "../files/read-cache";
 import { fileHintsVersion, subscribeFileHints } from "../files/shape-hints";
 import type { ChatMessage, ChatPerson } from "../model";
+import { isMarkUnreadClick } from "../shell/escape-keys";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
 import {
@@ -968,6 +969,12 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               onClick={(e) => {
                 // A click inside something portaled out of the row (a picker) isn't the row's.
                 if (!e.currentTarget.contains(e.target as Node)) return;
+                // ⌥-click: mark unread from here (call 16).
+                if (canUseTools && !m.sendState && isMarkUnreadClick(e)) {
+                  e.preventDefault();
+                  live.current.onMarkUnread(m);
+                  return;
+                }
                 if (!(e.metaKey || e.ctrlKey) || m.sendState) return;
                 // ⌘-click on a link, chip or button inside keeps its own meaning.
                 const inner = (e.target as Element).closest(

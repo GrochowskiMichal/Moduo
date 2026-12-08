@@ -194,29 +194,35 @@ export function chatKeyRows(isMac = isMacPlatform()): ChatKeyRow[] {
     {
       scope: "Anywhere in Chat",
       keys: [`${opt}1`, `${opt}2`, `${opt}3`],
-      desc: "Details · Reply chains · Files",
+      desc: "Details, Reply chains, Files",
     },
     {
       scope: "Anywhere in Chat",
       keys: ["Esc"],
       desc: "Step back: menu, quote, selection, panel, Catch up",
     },
+    {
+      scope: "Anywhere in Chat",
+      keys: ["Esc"],
+      desc: "Then: mark the conversation read and go to the newest message",
+    },
     { scope: "The composer", keys: ["⏎", `${mod}⏎`], desc: "Send" },
     { scope: "The composer", keys: [`${shift}⏎`], desc: "New line" },
     { scope: "The composer", keys: ["↑"], desc: "Edit your last message (empty box)" },
-    { scope: "A message", keys: ["R", "E", "+"], desc: "Reply · edit · react" },
+    { scope: "A message", keys: ["R", "E", "+"], desc: "Reply, edit, react" },
     {
       scope: "A message",
       keys: ["P", "T", "M", "H"],
-      desc: "Pin · make a task · move · remind me",
+      desc: "Pin, make a task, move, remind me",
     },
     { scope: "A message", keys: [`${mod}⌫`], desc: "Delete your message" },
     { scope: "A message", keys: [`${shift}↑`, `${shift}↓`], desc: "Select several" },
+    { scope: "A message", keys: [`${opt}click`], desc: "Mark unread from here" },
     {
       scope: "Catch up",
       keys: ["R", "Space", "T", "H", "⏎"],
-      desc: "Reply · Done · task · Later · open",
+      desc: "Reply, Done, task, Later, open",
     },
-    { scope: "The chain panel", keys: ["⏎", "Esc"], desc: "Reply in the chain · back" },
+    { scope: "The chain panel", keys: ["⏎", "Esc"], desc: "Reply in the chain, back" },
   ];
 }

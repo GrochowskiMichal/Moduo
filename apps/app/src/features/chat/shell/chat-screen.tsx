@@ -108,6 +108,7 @@ import { ChatSidebar, useCollapsedSections } from "./chat-sidebar";
 import { composerLine, newestPost } from "./composer-state";
 import { ComposerLineView, ConversationStart, HoldLine, OfflineLine } from "./conversation-states";
 import { ConversationToolbar } from "./conversation-toolbar";
+import { escapeIsFree } from "./escape-keys";
 import { buildChatSidebar, conversationTitle, dmPeople, sidebarOrder } from "./sidebar-model";
 import { wordsOf, wordsOfMany } from "./task-words";
 import {
@@ -525,11 +526,20 @@ export function ChatScreen({
     const next = list[(i + dir + list.length) % list.length];
     if (next) onOpen(next.channel.id);
   };
+  // Esc's last rung (call 16): the conversation read, its newest message in focus.
+  const readToNewest = () => {
+    if (!store || !conversationId) return;
+    void store.markAllRead(conversationId).then(() => streamRef.current?.focusLast());
+  };
   useAppHotkeys({
     "chat.prev": walk(-1, false),
     "chat.next": walk(1, false),
     "chat.prev-unread": walk(-1, true),
     "chat.next-unread": walk(1, true),
+    "chat.mark-read": (e) => {
+      if (!conversationId || catchup || browsing || search || !escapeIsFree(e)) return false;
+      readToNewest();
+    },
   });
 
   // ── writes ────────────────────────────────────────────────────────────────
@@ -1531,9 +1541,9 @@ export function ChatScreen({
                   )
                 }
                 onEscapeEmpty={() => {
-                  // Esc first lets go of the reply, then steps into the stream.
+                  // Esc first lets go of the reply, then reads to the newest (call 16).
                   if (replyingTo) setReplyingTo(null);
-                  else streamRef.current?.focusLast();
+                  else readToNewest();
                 }}
               />
             </>
