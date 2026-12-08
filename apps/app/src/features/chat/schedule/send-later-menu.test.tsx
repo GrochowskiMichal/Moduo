@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 
 import { applyTimeRegion, EMPTY_TIME_REGION } from "@/lib/time-region";
 
-import { SendLaterMenu, sendLaterBlocked } from "./send-later-menu";
+import { sendLaterBlocked, SendLaterMenu } from "./send-later-menu";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -56,7 +56,7 @@ describe("SendLaterMenu", () => {
       fireEvent.click(screen.getByRole("menuitem", { name: /Tomorrow/ }));
     });
     expect(onPick).toHaveBeenCalledTimes(1);
-    expect((onPick.mock.calls[0]?.[0] as Date).toISOString()).toBe("2026-12-09T08:00:00.000Z");
+    expect((onPick.mock.calls[0]![0] as Date).toISOString()).toBe("2026-12-09T08:00:00.000Z");
   });
 
   it("Monday picks next Monday 9:00", () => {
@@ -66,7 +66,7 @@ describe("SendLaterMenu", () => {
     act(() => {
       fireEvent.click(screen.getByRole("menuitem", { name: /Monday/ }));
     });
-    expect((onPick.mock.calls[0]?.[0] as Date).toISOString()).toBe("2026-12-14T08:00:00.000Z");
+    expect((onPick.mock.calls[0]![0] as Date).toISOString()).toBe("2026-12-14T08:00:00.000Z");
   });
 
   it("Pick a date and time opens the picker; a past time is refused, a future one picked", () => {
@@ -93,7 +93,7 @@ describe("SendLaterMenu", () => {
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
     });
-    expect((onPick.mock.calls[0]?.[0] as Date).toISOString()).toBe("2026-12-24T16:30:00.000Z");
+    expect((onPick.mock.calls[0]![0] as Date).toISOString()).toBe("2026-12-24T16:30:00.000Z");
   });
 
   it("is off while blocked, and says why", () => {

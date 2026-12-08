@@ -69,8 +69,8 @@ export function ScheduledRows({
             className={i === 0 ? "pt-(--feed-person-gap)" : undefined}
           >
             <div
-              // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- the stream's rows are articles too
-              role="article"
+              // A group, not an article: the feed's articles are its messages (counted, in order).
+              role="group"
               aria-label={`Scheduled message, ${failed ? "couldn't send" : scheduledLabel(new Date(row.sendAt), now, region.timeZone, region.hour12)}`}
               data-scheduled-id={row.id}
               data-failed={failed ? "" : undefined}

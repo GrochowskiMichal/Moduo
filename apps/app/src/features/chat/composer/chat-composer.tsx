@@ -34,7 +34,7 @@ import {
   type LexicalEditor,
   type RangeSelection,
 } from "lexical";
-import { AtSign, Plus, SendHorizontal, Smile } from "lucide-react";
+import { AtSign, Plus, Smile } from "lucide-react";
 import {
   forwardRef,
   useCallback,
@@ -76,7 +76,6 @@ import {
 } from "../markup-v2/lexical";
 import { DI_TYPE, PERSON_TYPE } from "../markup-v2/types";
 import type { ChatPerson } from "../model";
-import { sendLaterBlocked, SendLaterMenu } from "../schedule/send-later-menu";
 import { onChatExit } from "../store/exit";
 import { Mention } from "../stream/message-body";
 import { openCreateCapture } from "./capture";
@@ -104,6 +103,7 @@ import {
   SelectionFormatPlugin,
 } from "./plugins";
 import { PlusMenu, type PlusPick } from "./plus-menu";
+import { SendButton, ToolButton, useSendLater } from "./send-button";
 
 /** Tokens-only theme for the editor's nodes (what a sent row draws, roughly). */
 const THEME = {
@@ -245,35 +245,19 @@ function CaretAfterChipPlugin({ pending }: { pending: React.RefObject<RangeSelec
   return null;
 }
 
-const ToolButton = forwardRef<
-  HTMLButtonElement,
-  {
-    label: string;
-    keys?: string;
-    onClick?: () => void;
-    children: React.ReactNode;
-    className?: string;
-  }
->(function ToolButton({ label, keys, onClick, children, className, ...rest }, ref) {
-  return (
-    <button
-      ref={ref}
-      type="button"
-      aria-label={label}
-      title={keys ? `${label}  ${keys}` : label}
-      onClick={onClick}
-      // Keep the caret in the text (the emoji or chip goes where it was).
-      onMouseDown={(e) => e.preventDefault()}
-      className={cn(
-        "grid size-(--ctrl-h-sm) shrink-0 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active hover:text-foreground data-[state=open]:bg-state-active data-[state=open]:text-foreground",
-        className,
-      )}
-      {...rest}
-    >
-      {children}
-    </button>
+/** Replace the text with a stored body, caret at the end. */
+function restoreStored(editor: LexicalEditor | null, stored: string): void {
+  if (!editor) return;
+  editor.update(
+    () => {
+      $getRoot().clear();
+      $importStored(stored);
+      $getRoot().selectEnd();
+    },
+    { discrete: true },
   );
-});
+  focusAtEnd(editor);
+}
 
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function ChatComposer(
   {
@@ -474,24 +458,13 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
   // CF-8: Send later. The words only (Send later isn't offered with files);
   // the box empties once the server took it, unless you typed on meanwhile.
-  const sendLater = useCallback(
-    async (at: Date) => {
-      const editor = editorRef.current;
-      if (!editor || !onSendLater || mode !== "message") return;
-      const stored = editor.getEditorState().read($exportStored);
-      if (!stored.trim()) return;
-      const over = overLimit(stored);
-      if (over !== null) {
-        setError(limitCopy(over));
-        return;
-      }
-      setError(null);
-      if (!(await onSendLater(stored, at.toISOString()))) return;
-      if (editor.getEditorState().read($exportStored) !== stored) return;
-      clearAfterSend(editor);
-    },
-    [mode, onSendLater, clearAfterSend],
-  );
+  const later = useSendLater(mode === "message" ? onSendLater : undefined, {
+    editorRef,
+    hasText: !empty,
+    hasFiles,
+    setError,
+    clearAfterSend,
+  });
 
   useEffect(() => {
     if (!holding) return;
@@ -559,19 +532,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
           const s = $getSelection();
           if ($isRangeSelection(s)) s.insertText(text);
         }),
-      restore: (stored: string) => {
-        const editor = editorRef.current;
-        if (!editor) return;
-        editor.update(
-          () => {
-            $getRoot().clear();
-            $importStored(stored);
-            $getRoot().selectEnd();
-          },
-          { discrete: true },
-        );
-        focusAtEnd(editor);
-      },
+      restore: (stored: string) => restoreStored(editorRef.current, stored),
     }),
     [insertAt],
   );
@@ -873,58 +834,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
               </PopoverContent>
             </Popover>
             {grown ? <span className="order-5 flex-1" /> : null}
-            {message && onSendLater ? (
-              // CF-8 (round 6 frame 9 a2): Send and its "Send later" chevron, one split button.
-              <span
-                data-slot="send-group"
-                className={cn(
-                  "order-6 flex shrink-0 items-center rounded-md",
-                  canSend && "bg-primary text-primary-foreground",
-                )}
-              >
-                <ToolButton
-                  label="Send"
-                  keys="⏎"
-                  onClick={send}
-                  data-ready={canSend ? "" : undefined}
-                  className={cn(
-                    "rounded-r-none",
-                    canSend &&
-                      "text-primary-foreground hover:bg-primary-foreground/15 hover:text-primary-foreground",
-                  )}
-                >
-                  <SendHorizontal className="size-icon" aria-hidden />
-                </ToolButton>
-                <span
-                  aria-hidden
-                  className={cn(
-                    "h-3.5 w-px shrink-0",
-                    canSend ? "bg-primary-foreground/25" : "bg-border",
-                  )}
-                />
-                <SendLaterMenu
-                  ready={canSend}
-                  blocked={sendLaterBlocked({ hasText: !empty, hasFiles })}
-                  onPick={(at) => void sendLater(at)}
-                  onClosed={() => editorRef.current?.focus()}
-                />
-              </span>
-            ) : (
-              <ToolButton
-                label={mode === "edit" ? "Save" : "Send"}
-                keys="⏎"
-                onClick={send}
-                // Lit when ⏎ would send: words, or files that go on their own (CV-9).
-                data-ready={canSend ? "" : undefined}
-                className={cn(
-                  "order-6",
-                  canSend &&
-                    "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
-                )}
-              >
-                <SendHorizontal className="size-icon" aria-hidden />
-              </ToolButton>
-            )}
+            <SendButton edit={mode === "edit"} canSend={canSend} onSend={send} later={later} />
           </div>
           {error || holding || note || showCount || mode === "edit" ? (
             <p

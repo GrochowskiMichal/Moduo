@@ -78,7 +78,6 @@ import type {
   ChatMessage,
   ChatNotifyLevel,
   ChatPerson,
-  ChatScheduledMessage,
   ChatSearchHit,
 } from "../model";
 import { ChainItem } from "../panel/chain-item";
@@ -90,8 +89,7 @@ import { PersonCard } from "../panel/person-card";
 import { ReplyChainsView } from "../panel/reply-chains-view";
 import { useConversationDetails } from "../panel/use-conversation-details";
 import { useReplyChains } from "../panel/use-reply-chains";
-import { ScheduledRows } from "../schedule/scheduled-rows";
-import { useScheduled } from "../schedule/scheduled-store";
+import { useScheduledTail } from "../schedule/scheduled-here";
 import {
   chatTypingStore,
   useChatPresence,
@@ -824,73 +822,22 @@ export function ChatScreen({
   // A switch of conversation is the trigger.
   useEffect(() => setReplyingTo(null), [conversationId]);
 
-  // ── CF-8: Send later and your scheduled messages here ─────────────────────
-  const { scheduled, rows: scheduledRows } = useScheduled(store, conversationId ?? null);
-  const [editingScheduledId, setEditingScheduledId] = useState<string | null>(null);
-  useEffect(() => setEditingScheduledId(null), [conversationId]);
-  // One that went is in the stream now: never both.
-  const scheduledHere = useMemo(() => {
-    if (scheduledRows.length === 0) return scheduledRows;
-    const sent = new Set((streamWin?.rows ?? []).map((r) => r.id));
-    return scheduledRows.filter((s) => !sent.has(s.id));
-  }, [scheduledRows, streamWin?.rows]);
-  const sendLater = useCallback(
-    async (body: string, at: string): Promise<boolean> => {
-      if (!scheduled || !conversationId) return false;
-      const res = await scheduled.schedule({
-        channelId: conversationId,
-        body,
-        sendAt: at,
-        replyToId: replyingTo?.id ?? null,
-      });
-      if (!res.ok) {
-        toast(res.offline ? "You're offline. Send later needs a connection." : res.message);
-        return false;
-      }
-      setReplyingTo(null);
-      streamRef.current?.showLatest();
-      return true;
-    },
-    [scheduled, conversationId, replyingTo],
-  );
-  const scheduledFailed = useCallback((res: ChatWriteResult, fallback: string) => {
-    if (res.ok) return false;
-    toast(res.offline ? "Offline" : res.message || fallback);
-    return true;
-  }, []);
-  const sendScheduledNow = useCallback(
-    (row: ChatScheduledMessage) => {
-      void scheduled?.sendNow(row).then((res) => {
-        if (!scheduledFailed(res, "Couldn't send it.")) streamRef.current?.showLatest();
-      });
-    },
-    [scheduled, scheduledFailed],
-  );
-  const editScheduled = useCallback(
-    (row: ChatScheduledMessage) => {
-      if (!row.failedAt) {
-        setEditingScheduledId(row.id);
-        return;
-      }
-      // One that couldn't go comes back to the composer as a draft.
-      if ((store?.draft(row.channelId) ?? "").trim()) {
-        toast("Send or clear what you're writing first.");
-        return;
-      }
-      composerRef.current?.restore(row.body);
-      void scheduled?.cancel(row).then((res) => scheduledFailed(res, "Couldn't move it."));
-    },
-    [scheduled, scheduledFailed, store],
-  );
-  const cancelScheduled = useCallback(
-    (row: ChatScheduledMessage) => {
-      void scheduled?.cancel(row).then((res) => {
-        if (scheduledFailed(res, "Couldn't cancel it.")) return;
-        if ("gone" in res && res.gone) toast("It was already sent.");
-      });
-    },
-    [scheduled, scheduledFailed],
-  );
+  // CF-8: Send later and your scheduled messages (grey, the stream's tail).
+  const later = useScheduledTail({
+    store,
+    conversationId: conversationId ?? null,
+    streamRows: streamWin?.rows,
+    replyingTo,
+    setReplyingTo,
+    composerRef,
+    streamRef,
+    runtime,
+    workspaceId,
+    selfId,
+    people,
+    ctx: { selfId, personOf, onPersonClick: openPerson },
+    onDone: returnToComposer,
+  });
 
   // Wrap up ("Which reply settled it?") and Reply to… (CV-12).
   const [wrapFor, setWrapFor] = useState<string | null>(null);
@@ -1421,44 +1368,7 @@ export function ChatScreen({
                 workspaceName={workspaceName}
               />
             }
-            tail={
-              scheduledHere.length > 0 ? (
-                <ScheduledRows
-                  rows={scheduledHere}
-                  self={personOf(selfId)}
-                  selfName={personOf(selfId)?.name ?? "You"}
-                  ctx={{ selfId, personOf, onPersonClick: openPerson }}
-                  editingId={editingScheduledId}
-                  renderEditor={(row) => (
-                    <ChatComposer
-                      mode="edit"
-                      className="mt-0.5"
-                      runtime={runtime}
-                      workspaceId={workspaceId}
-                      selfId={selfId}
-                      people={people}
-                      placeholder="Edit scheduled message"
-                      initial={row.body}
-                      autoFocus
-                      onCancel={() => {
-                        setEditingScheduledId(null);
-                        returnToComposer();
-                      }}
-                      onSend={(body) => {
-                        setEditingScheduledId(null);
-                        returnToComposer();
-                        void scheduled
-                          ?.edit(row, body)
-                          .then((res) => scheduledFailed(res, "Couldn't save it."));
-                      }}
-                    />
-                  )}
-                  onSendNow={sendScheduledNow}
-                  onEdit={editScheduled}
-                  onCancel={cancelScheduled}
-                />
-              ) : undefined
-            }
+            tail={later.tail}
             onLoadOlder={() => void store?.loadOlder(channel.id)}
             onLoadNewer={() => void store?.loadNewer(channel.id)}
             onJumpToLatest={() => void store?.jumpToLatest(channel.id)}
@@ -1667,7 +1577,7 @@ export function ChatScreen({
                   streamRef.current?.showLatest();
                   return true;
                 }}
-                onSendLater={scheduled ? sendLater : undefined}
+                onSendLater={later.sendLater}
                 onDraftChange={(stored) => store?.setDraft(channel.id, null, stored)}
                 onTyping={(active) =>
                   typingStore?.send(

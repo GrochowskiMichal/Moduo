@@ -21,7 +21,6 @@ import {
   CALENDAR_ITEM_KINDS,
   CHAT_CATCHUP_DONE_HOW,
   CHAT_CHANNEL_KINDS,
-  CHAT_CATCHUP_REASONS,
   CHAT_EVENT_TYPES,
   CHAT_LINK_TARGETS,
   CHAT_MENTION_REASONS,
@@ -226,19 +225,7 @@ describe("cross-runtime drift guards", () => {
     expect(sql).toContain(`CHECK (kind IN (${inList(CHAT_MESSAGE_KINDS)}))`);
     expect(sql).toContain(`(event ->> 'type') IN (${inList(CHAT_EVENT_TYPES)})`);
     expect(sql).toContain(`done_how IN (${inList(CHAT_CATCHUP_DONE_HOW)})`);
-    // The reason CHECK was last re-stated by CF-8's scheduled send.
-    const sched = readFileSync(
-      resolve(MIGRATIONS_DIR, "20261208150000_chat_scheduled_send.sql"),
-      "utf8",
-    );
-    expect(sched).toContain(`CHECK (reason IN (${inList(CHAT_CATCHUP_REASONS)}))`);
-    // No later migration re-cuts it without this test moving with it.
-    const later = readdirSync(MIGRATIONS_DIR)
-      .filter((f) => f > "20261208150000_chat_scheduled_send.sql" && f.endsWith(".sql"))
-      .filter((f) =>
-        /chat_catchup_reason_check/.test(readFileSync(resolve(MIGRATIONS_DIR, f), "utf8")),
-      );
-    expect(later).toEqual([]);
+    // The reason CHECK: catchup-reasons-drift.test.ts (re-stated by CF-8).
   });
 
   it("CHAT_CHANNEL_KINDS and CHAT_NOTIFY_LEVELS match v1's chat_channels and chat_members CHECKs (unchanged by v2)", () => {
