@@ -8,7 +8,7 @@
 // read says "Search isn't available", never "No messages match" (AC1.10).
 
 import { MessageCircle } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -17,17 +17,12 @@ import { Input } from "@/components/ui/input";
 import { formatPastDay, formatTime } from "@/lib/time-format";
 
 import type { ChatPerson, ChatRuntime, ChatSearchHit } from "../model";
-import {
-  conditionsFromParams,
-  matchPeople,
-  paramsFromConditions,
-  reconcileTyped,
-  searchDimensions,
-  type SearchParams,
-  searchQuery,
-} from "./model";
+import { DateRangeButton } from "./date-range-button";
+import { matchPeople, paramsFromConditions, reconcileTyped, type SearchParams } from "./model";
 import { Snippet } from "./snippet";
-import { NOTHING_TO_FIND, useChatSearch } from "./use-chat-search";
+import { readTypedFilters } from "./typed-filters";
+import { type ChatSearchState, NOTHING_TO_FIND, useChatSearch } from "./use-chat-search";
+import { useSearchInputs } from "./use-search-inputs";
 
 export type ChatSearchViewProps = {
   chat: ChatRuntime | null;
@@ -76,30 +71,31 @@ export function ChatSearchView({
     const next = reconcileTyped(textRef.current, q, sent.current);
     if (next !== textRef.current) setText(next);
   }, [q]);
-  const conditions = useMemo(() => conditionsFromParams(params), [params]);
-  const dimensions = useMemo(
-    () => searchDimensions({ people, conversations }),
-    [people, conversations],
-  );
-  // The date filter's start moves with the clock; it is read when the words or filters change.
-  const args = useMemo(
-    () => (workspaceId ? searchQuery(workspaceId, params, new Date()) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `params` is the whole input
-    [workspaceId, JSON.stringify(params)],
-  );
-  const { state, loadMore, retry } = useChatSearch(chat, args);
+  // The bar shows the link's filters and the box's typed ones (CF-9).
+  const { read, conditions, dimensions, query } = useSearchInputs(workspaceId, params, {
+    people,
+    conversations,
+    selfId,
+  });
+  const { state, loadMore, retry } = useChatSearch(chat, query);
+  const words = read.words;
   const foundPeople = useMemo(
     () =>
-      q.trim()
-        ? matchPeople(people, q)
+      words
+        ? matchPeople(people, words)
             .filter((p) => p.userId !== selfId)
             .slice(0, 5)
         : [],
-    [people, q, selfId],
+    [people, words, selfId],
   );
+  // The link's own filters: typing changes the words alone.
+  const { q: _words, ...linkFilters } = params;
 
-  const setFilters = (next: Parameters<typeof paramsFromConditions>[0]) =>
-    onParamsChange({ ...(text ? { q: text } : {}), ...paramsFromConditions(next) });
+  // A change in the bar takes the typed filters into the link: the box keeps the rest.
+  const setFilters = (next: Parameters<typeof paramsFromConditions>[0]) => {
+    const kept = readTypedFilters(text, { people, conversations, selfId }).rest;
+    onParamsChange({ ...(kept ? { q: kept } : {}), ...paramsFromConditions(next) });
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-slot="chat-search">
@@ -118,11 +114,14 @@ export function ChatSearchView({
             const next = e.target.value;
             setText(next);
             sent.current.push(next);
-            onParamsChange({
-              ...paramsFromConditions(conditions),
-              ...(next ? { q: next } : {}),
-            });
+            onParamsChange({ ...linkFilters, ...(next ? { q: next } : {}) });
           }}
+        />
+        <DateRangeButton
+          value={linkFilters.date}
+          onChange={(date) =>
+            onParamsChange({ ...linkFilters, ...(text ? { q: text } : {}), date })
+          }
         />
         <FilterButton dimensions={dimensions} value={conditions} onValueChange={setFilters} />
       </header>
@@ -164,55 +163,87 @@ export function ChatSearchView({
         ) : null}
 
         {q.trim() ? (
-          <section aria-label="Messages">
-            <h2 className="px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground">Messages</h2>
-            {state.status === "error" ? (
-              <div className="flex items-center gap-3 px-3 py-2" role="alert">
-                <p className="text-sm text-muted-foreground">Search isn't available</p>
-                <Button size="sm" variant="ghost" onClick={retry}>
-                  Try again
-                </Button>
-              </div>
-            ) : state.status === "nothing" ? (
-              <p className="px-3 py-2 text-sm text-subtle-foreground">{NOTHING_TO_FIND}.</p>
-            ) : state.status === "ready" && state.hits.length === 0 ? (
-              <p className="px-3 py-2 text-sm text-subtle-foreground">No messages match.</p>
-            ) : state.status === "ready" ? (
-              <>
-                <ul className="flex flex-col gap-px">
-                  {state.hits.map((hit) => (
-                    <HitRow
-                      key={hit.messageId}
-                      hit={hit}
-                      author={authorOf(hit, personOf)}
-                      avatarUrl={hit.authorId ? personOf(hit.authorId)?.avatarUrl : null}
-                      where={conversationLabel(hit)}
-                      onOpen={() => onOpenHit(hit)}
-                    />
-                  ))}
-                </ul>
-                {state.more ? (
-                  <div className="px-3 pt-2">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={state.loadingMore}
-                      onClick={loadMore}
-                    >
-                      {state.loadingMore ? "Loading…" : "Show older"}
-                    </Button>
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <p className="px-3 py-2 text-sm text-subtle-foreground" role="status">
-                Searching…
-              </p>
+          <MessagesSection
+            problem={read.problem}
+            state={state}
+            onRetry={retry}
+            onMore={loadMore}
+            row={(hit) => (
+              <HitRow
+                key={hit.messageId}
+                hit={hit}
+                author={authorOf(hit, personOf)}
+                avatarUrl={hit.authorId ? personOf(hit.authorId)?.avatarUrl : null}
+                where={conversationLabel(hit)}
+                onOpen={() => onOpenHit(hit)}
+              />
             )}
-          </section>
+          />
         ) : null}
       </div>
     </div>
+  );
+}
+
+type MessagesProps = {
+  /** Why the search waits (a typed name that names nobody, CF-9). */
+  problem: string | null;
+  state: ChatSearchState;
+  onRetry: () => void;
+  onMore: () => void;
+  row: (hit: ChatSearchHit) => ReactNode;
+};
+
+/** The Messages section: why the search waits or failed, its hits, and "Show older". */
+function MessagesSection(props: MessagesProps) {
+  return (
+    <section aria-label="Messages">
+      <h2 className="px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground">Messages</h2>
+      <MessagesBody {...props} />
+    </section>
+  );
+}
+
+const QUIET = "px-3 py-2 text-sm text-subtle-foreground";
+
+function MessagesBody({ problem, state, onRetry, onMore, row }: MessagesProps) {
+  if (problem) {
+    return (
+      <p className={QUIET} role="status">
+        {problem}
+      </p>
+    );
+  }
+  if (state.status === "error") {
+    return (
+      <div className="flex items-center gap-3 px-3 py-2" role="alert">
+        <p className="text-sm text-muted-foreground">Search isn't available</p>
+        <Button size="sm" variant="ghost" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  if (state.status === "nothing") return <p className={QUIET}>{NOTHING_TO_FIND}.</p>;
+  if (state.status !== "ready") {
+    return (
+      <p className={QUIET} role="status">
+        Searching…
+      </p>
+    );
+  }
+  if (state.hits.length === 0) return <p className={QUIET}>No messages match.</p>;
+  return (
+    <>
+      <ul className="flex flex-col gap-px">{state.hits.map(row)}</ul>
+      {state.more ? (
+        <div className="px-3 pt-2">
+          <Button size="sm" variant="ghost" disabled={state.loadingMore} onClick={onMore}>
+            {state.loadingMore ? "Loading…" : "Show older"}
+          </Button>
+        </div>
+      ) : null}
+    </>
   );
 }
 

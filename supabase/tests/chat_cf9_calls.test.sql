@@ -234,3 +234,13 @@ BEGIN
     'grants: the redefined helpers stay the server''s');
 END;
 $$;
+
+-- ── Call 15 (CF-9): the end of days you pick rides on chat_search's p_before ─
+-- With no key id, p_before is "strictly older": the range's end, no new argument.
+SELECT test.ok(test.value_as('B', format(
+    $q$SELECT count(*)::text FROM public.chat_search(%L, 'deck', NULL, now() + interval '1 second', NULL, 50)$q$,
+    test.id('W'))) = '1'
+  AND test.value_as('B', format(
+    $q$SELECT count(*)::text FROM public.chat_search(%L, 'deck', NULL, now(), NULL, 50)$q$,
+    test.id('W'))) = '0',
+  'call 15: a range''s end keeps what came before it and leaves out what came at or after it');

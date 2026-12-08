@@ -207,7 +207,7 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
         return ok(mapRows(data, mapPerson));
       }),
 
-    search: ({ workspaceId, query, channelId, fromId, after, hasFile, before, limit }) =>
+    search: ({ workspaceId, query, channelId, fromId, after, until, hasFile, before, limit }) =>
       attempt(async () => {
         // The index's `simple` parser splits "MOD-142" into `mod` and `-142`, so "142"
         // alone doesn't find it. Known and low impact (a typed task key becomes a reference).
@@ -215,7 +215,9 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
           p_workspace_id: workspaceId,
           p_query: query,
           p_channel_id: channelId ?? null,
-          p_before: before?.createdAt ?? null,
+          // A page's key is always older than the end of days you picked; with
+          // no key the end rides on p_before alone ("strictly older", CF-9).
+          p_before: before?.createdAt ?? until ?? null,
           p_before_id: before?.messageId ?? null,
           p_limit: limit ?? 50,
           p_from: fromId ?? null,
