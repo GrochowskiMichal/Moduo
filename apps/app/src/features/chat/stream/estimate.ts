@@ -2,6 +2,7 @@
 // the measured heights per conversation and density (the measurement cache),
 // so switching back is instant. Split out of `message-stream.tsx` (size ratchet).
 
+import { fileHintsOf, filesHeight } from "../files/shape-hints";
 import type { StreamItem } from "../timeline";
 
 export type StreamRow = StreamItem | { type: "intro"; key: "intro" };
@@ -47,8 +48,8 @@ export function estimate(row: StreamRow | undefined): number {
       if (Object.keys(m.reactions).length > 0) h += 30;
       if (m.replyCount > 0) h += 32;
       if (m.replyToId) h += 20;
-      // CV-9: a picture's box is at most 240 tall (--feed-media-max-h), plus its space.
-      if ((m.fileCount ?? 0) > 0) h += 256;
+      // CV-9, U3: the files' own boxes when their shapes are known, else one media box.
+      if ((m.fileCount ?? 0) > 0) h += filesHeight(fileHintsOf(m.id));
       if (m.sendState === "failed" || m.sendState === "waiting") h += 30;
       return Math.round(h);
     }

@@ -47,6 +47,7 @@ import { dispatchOpenSettings } from "../../settings/settings-events";
 import { useQuickReactions } from "../../spine/hooks/use-quick-reactions";
 import { useCustomEmoji } from "../emoji/context";
 import { quickRowUsable } from "../emoji/model";
+import { usePrefetchFiles } from "../files/message-files";
 import type { ChatMessage, ChatPerson } from "../model";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
@@ -206,6 +207,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     const freshKey = freshKeyOf(rows);
     // A reply's quote: a held row, else its original fetched in one batch (U17).
     const quoteOf = useQuoted(win.rows, rowById);
+    // The window's files in one batch: rows draw at their files' height (U3).
+    usePrefetchFiles(win.rows);
 
     // ── sticky day separator ────────────────────────────────────────────────
     const activeSticky = useRef(-1);
