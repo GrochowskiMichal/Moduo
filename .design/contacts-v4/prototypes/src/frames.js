@@ -1,9 +1,9 @@
 /* ── Frames: state, frame definitions, and each frame's centre, left, right and overlays ── */
-const S = { f: 11, v: "a", hard: "", theme: "dark", dens: "comfortable", sel: null, dd: false, keys: false, critic: /[?&]critic/.test(location.search) };
+const S = { f: 12, v: "a", hard: "", theme: "dark", dens: "comfortable", sel: null, dd: false, keys: false, critic: /[?&]critic/.test(location.search) };
 const HARD = [["", "Normal"], ["empty", "Empty"], ["loading", "Loading"], ["error", "Error"], ["offline", "Offline"], ["long", "Long names"], ["narrow", "1024×700"]];
 
 const FR = {
-  1: { n: "People", calls: "K2, K4 to K7, K59", v: { a: "List with the person in the right panel", b: "List, a click opens the page", c: "Today", d: "Selecting several" },
+  1: { n: "People", calls: "K2, K5 to K7, K59", v: { a: "List with the person in the right panel", b: "List, a click opens the page", c: "Today", d: "Selecting several" },
     note: { a: "Left is navigation now. The list sits in the centre with the kit's rows (density follows the app). A click opens the person in the right panel; ⌘↩ opens the full page. Grouped by circle from Display. Personal contacts carry a lock: only Ada sees them.", b: "Same panels with no peek: a click replaces the list with the full page, and the right panel stays on whatever it showed.", c: "Today's Contacts, drawn from the code: the left panel is the list, the centre is the record, the right panel has only Notes.", d: "x selects; the bottom bar turns into the selection mode (pattern 82b) with the bulk actions." } },
   2: { n: "Person page", calls: "K8 to K15, K61", v: { a: "Timeline first", b: "Tabs", c: "Card first (today)" },
     note: { a: "Header, next step, one composer, then everything that happened with Eirik. Tom's call and an agent's summary are lines like any other, signed. The right panel holds Details; its dropdown switches to Prep, Company, Linked and Notes.", b: "The Attio and Twenty pattern: an overview of cards, with the story one tab away.", c: "Today's page: the details card first, then fixed sections that promise mail, events and payments." } },
@@ -23,6 +23,15 @@ const FR = {
     note: { a: "Tom's view of Eirik. Ada's thread shows who, when and the subject; the body stays hers until she shares it. Ada's Only you lines aren't there at all.", b: "Every contact has a share control. Work contacts start shared, personal ones start private.", c: "The defaults live in Settings, Contacts, and include what agents can read." } },
   10: { n: "Elsewhere", calls: "K49 to K52, K64", v: { a: "In Mail", b: "Calendar prep", c: "On Home" },
     note: { a: "Mail's right panel shows the Person view from Contacts (Contact ⌥1): the same card, the same next step.", b: "Before this meeting: each guest's Next time, last talk and open work, from Contacts.", c: "Home widgets from Contacts: People to reach, Pipeline, Dates, Clients." } },
+  12: { n: "Both worlds", calls: "K4", v: { a: "A. Day 1: a friend", b: "A. A client: all the work", c: "A. The Sales board", d: "A. 412 people: sort and select", e: "B. Day 1: before you open anyone", f: "B. A client: the list beside" },
+    note: {
+      a: "Candidate A, your people on the left. The left panel lists what you can open, the centre is what's open, and the right panel is what you clicked inside it (Chat's and Notes' rule). Day 1, Ada alone with 64 imported people: the left panel is her address book (Coming up, New list, then everyone A to Z), never one row. Click a name: the centre is Mara (what's coming up, your lines, what happened) and the right panel is her card. No pipeline words anywhere.",
+      b: "Day 90, Fieldwork Studio, the same layout grown: Companies, Lists and Views sit above the same A to Z. Eirik's page in the centre holds all the work (next step, open work, every mail, meeting, task and note). Whatever you click there opens in the right panel; here, the task. Its back arrow returns to Eirik's card. Try a mail, the meeting, a note or a project.",
+      c: "Sales opens in the centre at full width; the left panel doesn't change. A card opens its entry in the right panel, and ⌘↩ opens the company or person in the centre, with a way back to the board.",
+      d: "The People header in the left panel opens everyone as a table in the centre: columns, Filter, Display and selection, with the selection mode in the bottom bar. The browsing tools live here, not in the left panel, which is what made today's left panel messy (1c).",
+      e: "Candidate B, the list follows you. While you browse, the panels are K4 a's (navigation on the left, the list in the centre, a click shows the card on the right), as frame 11 draws them. On Day 1 the left panel is People and New list: the emptiness you pointed at.",
+      f: "B, after ⌘↩ or a double click on Eirik: the centre is his whole workspace and the right panel shows what you click in it, as in A. The left panel swaps from navigation to the list you came from (People, last talked first), with a back arrow to the rest of Contacts, the way Notes swaps its tree for Trash. B's board and table look like A's (12c, 12d) with navigation on the left.",
+    } },
   11: { n: "Simple first", calls: "K67, K68, K6 c, K7, K26 d", v: { a: "First visit", b: "Day 1: friends and birthdays", c: "Add details", d: "Week 3: a first client, a first list", e: "Day 90: the same screen, grown" },
     note: { a: "Ada opens Contacts for the first time. The welcome frame every module uses, with two highlights: what Contacts is for, and that any list can grow stages later (Next shows the second). Behind it, an empty People list offers Import and Add. The left panel has only People.", b: "Day 1, after importing 64 people from Google. The left panel has People and a quiet New list. Each row is a face, a name and one line: a birthday that's near, a role or a city. Coming up shows only because something is near (a reminder, and birthdays a week ahead). Mara's card shows only what's filled in; Add details offers the rest. No labels, companies, stages, owners, columns or locks.", c: "Add details lists what Mara's card doesn't have yet. Works at, Keep in touch and Linked people are the first doors into the deeper parts; nothing else on screen changes until one is used.", d: "Week 3. Ada added Eirik and typed where he works, so Halden got a page and Companies joined the left panel. New list offers stages: with them, Clients becomes a board; without them it's a group, like Holiday cards. Nothing asks who can see it, because Ada works alone.", e: "Day 90, the same screen grown. Ada's workspace is now Fieldwork Studio with three teammates, so sharing and the locks appeared. Companies, two lists with stages, two plain lists and two saved views are there because she made them. The list has columns because there's something to put in them. Coming up shows the top four of nine; See all opens the full list (frame 5)." } },
 };
@@ -40,8 +49,8 @@ function ctx() {
   if (S.f === 4) c.pipe = S.v === "b" ? "deals" : S.v === "c" ? "stage" : "lists";
   if (S.f === 6 && S.v === "b") c.solo = true;
   if (S.f === 10) c.module = S.v === "a" ? "Email" : S.v === "b" ? "Calendar" : "Home";
-  if (S.f === 1 && S.v === "d") { c.selecting = true; c.picked = ["lars", "ingrid", "ana"]; }
-  const alone = S.f === 11 && S.v !== "e";
+  if ((S.f === 1 || S.f === 12) && S.v === "d") { c.selecting = true; c.picked = ["lars", "ingrid", "ana"]; }
+  const alone = (S.f === 11 && S.v !== "e") || (S.f === 12 && (S.v === "a" || S.v === "e"));
   WS.name = alone ? "Ada Lind" : WS0.name; WS.mark = alone ? "A" : WS0.mark;
   if (S.f === 11) c.stage = S.v === "a" ? "new" : S.v === "d" ? "w3" : S.v === "e" ? "d90" : "d1";
   return c;
@@ -350,9 +359,13 @@ const FV = [
 function firstVisit() {
   const i = S.fv || 0, h = FV[i];
   if (!h) return "";
-  const media = i === 0
-    ? `<div class="fvm"><div class="grp-h">Coming up</div><div class="nyrow">${avaI("MQ", "green")}<span class="tx"><span>${ic("gift", "xs")} Mara's birthday</span><span class="s">Mon Dec 14, in 6 days</span></span><span></span></div><div class="grp-h">M</div>${["mama", "mara"].map((k) => `<div class="srow">${avaI(D1[k].i, D1[k].hue)}<span class="nm">${esc(D1[k].n)}</span><span class="hint">${esc(D1[k].hint)}</span></div>`).join("")}</div>`
-    : `<div class="fvm fvb">${[["Lead", ["Fjordline"]], ["Talking", ["Harbour Bank", "Kiln Coffee"]], ["Won", ["Halden"]]].map(([n, cs]) => `<div class="bcol"><div class="bcol-h">${n} <span class="n num">${cs.length}</span></div>${cs.map((x) => `<div class="bcard"><span class="bt">${x}</span></div>`).join("")}</div>`).join("")}</div>`;
+  /* A crop of the real screen at full size, bleeding off the edges the way the app's recorded clips do. */
+  const lr = (i2, hue, n, o = {}) => `<div class="rrow prow"${o.sel ? " data-selected" : ""}>${avaI(i2, hue, "md")}<span class="nm">${n}</span>${o.gift ? `<span class="lk">${ic("gift", "xs")}</span>` : ""}</div>`;
+  const nav = (icn, n, m, o = {}) => `<div class="rrow"${o.sel ? " data-selected" : ""}>${ic(icn)}<span class="nm">${n}</span>${m !== "" ? `<span class="meta num">${m}</span>` : ""}</div>`;
+  const shot = i === 0
+    ? `<div class="fvs-l">${nav("cal", "Coming up", 3)}<div class="sec-h">People <span class="num">64</span></div>${lr("BO", "teal", "Ben Okafor")}${lr("KL", "blue", "Kasia Lind")}${lr("M", "amber", "Mama", { gift: true })}${lr("MQ", "green", "Mara Quist", { sel: true, gift: true })}${lr("OB", "amber", "Ola Brekke")}${lr("T", "blue", "Tata")}</div><div class="fvs-c"><div class="phead">${avaI("MQ", "green", "xl")}<div class="pname">Mara Quist</div><div class="psub"><span>Illustrator</span></div></div><div class="card2"><div class="nstep">${ic("gift", "xs")}<span class="grow">Turns 34</span><span class="t2 sm">Mon Dec 14, in 6 days</span></div></div><div class="tli line">${avaI("AL", "blue", "md")}<span class="tx"><span>Lunch on Sunday: she's moving the studio to Grünerløkka in January.</span><span class="s">You, a line</span></span><span class="w">Today</span></div></div>`
+    : `<div class="fvs-l">${nav("cal", "Coming up", 3)}<div class="sec-h">Lists</div>${nav("list", "Book club", 8)}${nav("list", "Holiday cards", 41)}${nav("board", "Clients", 5, { sel: true })}<div class="sec-h">People <span class="num">68</span></div>${lr("AB", "violet", "Anna Berg")}${lr("BO", "teal", "Ben Okafor")}</div><div class="fvs-c"><div class="fvs-h">Clients</div><div class="fvb">${[["Lead", ["Fjordline Ferries", "Kiln Coffee"]], ["Talking", ["Harbour Bank"]], ["Proposal", []], ["Won", ["Halden"]]].map(([n, cs]) => `<div class="bcol"><div class="bcol-h">${n} <span class="n num">${cs.length}</span></div>${cs.map((x) => `<div class="bcard"><span class="bt">${x}</span></div>`).join("")}</div>`).join("")}</div></div>`;
+  const media = `<div class="fvshot">${shot}</div>`;
   return `<div class="scrim"></div><div class="fv" role="dialog" aria-label="${esc(h.t)}"><div class="fv-media">${media}</div><div class="fv-body"><div class="fv-text"><div class="fv-t">${esc(h.t)}</div><div class="fv-d">${esc(h.d)}</div></div><div class="fv-row"><span class="dots" aria-label="Highlight ${i + 1} of 2">${FV.map((_, x) => `<i class="${x === i ? "on" : ""}"></i>`).join("")}</span><span class="grow"></span><button class="btn outline" data-fv="2">Skip</button><button class="btn primary" data-fv="${i === 0 ? 1 : 2}">${i === 0 ? "Next" : "Done"}</button></div></div></div>`;
 }
 /* The Add details menu floats under its button, or beside the right panel when there's no room below (it never covers the card). */
@@ -368,6 +381,110 @@ function afterRender() {
 }
 document.addEventListener("click", (ev) => { const t = ev.target.closest("[data-fv]"); if (!t) return; ev.stopPropagation(); S.fv = +t.dataset.fv; render(); }, true);
 
+/* ── Frame 12: both worlds. Two candidate splits of the same three panels, run through the moments that tell them apart ──
+   A: your people on the left (the left lists what you can open, the centre is what's open, the right is what you clicked in it).
+   B: the list follows you (K4 a while browsing; opening someone's page swaps the left panel to the list you came from). */
+const B_DAY1 = () => S.f === 12 && (S.v === "a" || S.v === "e");
+const B_PEOPLE = ["ana", "ben", "eirik", "ingrid", "johan", "kasia", "lars", "mara", "nina", "ola", "ruth", "sofie"];
+/* A person row in the left panel: a face and a name, a gift when a birthday is near, a lock when only you see them. */
+function lrow(k, d1) {
+  const p = d1 ? D1[k] : PPL[k];
+  const name = d1 ? d1n(k) : p.n;
+  const mark = d1 ? (p.soon ? `<span class="lk">${ic("gift", "xs")}</span>` : "") : (k === "mara" ? `<span class="lk">${ic("gift", "xs")}</span>` : isPriv(k) ? `<span class="lk">${ic("lock", "xs")}</span>` : "");
+  return `<button class="rrow prow" data-id="${k}"${S.sel === k ? ' data-selected aria-current="page"' : ""}>${d1 ? avaI(p.i, p.hue, "md") : ava(k, "md")}<span class="nm">${esc(name)}</span>${mark}</button>`;
+}
+function bRow(icon, name, meta, o = {}) {
+  return `<button class="rrow${o.add ? " addrow" : ""}"${o.sel ? ' data-selected aria-current="page"' : ""}>${ic(icon)}<span class="nm">${esc(name)}</span>${o.lock ? ` <span class="lk">${ic("lock", "xs")}</span>` : ""}${meta !== "" ? `<span class="meta num">${meta}</span>` : ""}</button>`;
+}
+/* Candidate A's left panel: Coming up and the places you made (each appears with use, K67), then everyone, A to Z. */
+function bothLeftA(c, cur) {
+  if (c.hard === "loading") return leftNav(c, "people");
+  const d1 = B_DAY1(), empty = c.hard === "empty";
+  let h = "";
+  if (empty) h = `<div class="sec">${bRow("contacts", "People", "", { sel: true })}</div>`;
+  else if (d1) h = `<div class="sec">${bRow("cal", "Coming up", 3, { sel: cur === "coming" })}${bRow("plus", "New list", "", { add: true })}</div><div class="sec"><div class="sec-h"><button class="sech-b">People <span class="num">64</span></button><span class="grow"></span><button class="btn icon secadd" aria-label="New contact">${ic("plus", "xs")}</button></div>${Object.keys(D1).filter((k) => k !== "eirik").sort((a, b) => D1[a].n.localeCompare(D1[b].n)).map((k) => lrow(k, true)).join("")}</div>`;
+  else h = `<div class="sec">${bRow("cal", "Coming up", 9, { sel: cur === "coming" })}${bRow("building", "Companies", COUNTS.companies, { sel: cur === "companies" })}</div><div class="sec"><div class="sec-h">Lists<span class="grow"></span><button class="btn icon secadd" aria-label="New list">${ic("plus", "xs")}</button></div>${bRow("board", "Sales", 6, { sel: cur === "sales" })}${bRow("board", "Podcast guests", 14)}${bRow("list", "Holiday cards", 41, { lock: true })}${bRow("list", "Newsletter friends", 63)}</div><div class="sec"><div class="sec-h">Views</div>${bRow("filter", "Leads with no next step", 3)}${bRow("filter", "Close friends", 9)}</div><div class="sec"><div class="sec-h"><button class="sech-b${cur === "all" ? " on" : ""}"${cur === "all" ? ' aria-current="page"' : ""}>People <span class="num">${COUNTS.people}</span></button><span class="grow"></span><button class="btn icon secadd" aria-label="New contact">${ic("plus", "xs")}</button></div>${B_PEOPLE.map((k) => lrow(k, false)).join("")}</div>`;
+  return `<aside class="panel lp" aria-label="Contacts" id="railp"><div class="rail">${h}</div><div class="sfoot"><button class="btn">${ic("upload", "xs")}Import</button>${d1 ? "" : `<button class="btn">${ic("trash", "xs")}Deleted</button>`}</div></aside>`;
+}
+/* Candidate B with a page open: the left panel swaps to the list you came from, with a way back (like Notes' Trash view). */
+function bothLeftB(c) {
+  if (c.hard === "loading") return leftNav(c, "people");
+  const ks = ["eirik", "sofie", "ingrid", "nina", "lars", "johan", "ana", "ola"];
+  return `<aside class="panel lp" aria-label="People" id="railp"><div class="rail"><div class="sec"><button class="rrow lback">${ic("left", "xs")}<span class="nm">Contacts</span></button></div><div class="sec"><div class="sec-h">People, last talked first<span class="grow"></span><span class="num">${COUNTS.people}</span></div>${ks.map((k) => lrow(k, false)).join("")}</div></div></aside>`;
+}
+/* A friend's page on Day 1: what's coming up, your lines, what happened. The card (fields) is in the right panel. */
+function friendPage(k) {
+  const p = D1[k], first = d1n(k).split(" ")[0];
+  let h = `<div class="page" style="padding-top:var(--pad-x)"><div class="phead">${avaI(p.i, p.hue, "xl")}<div class="pname">${esc(d1n(k))}</div><div class="psub">${p.title ? `<span>${esc(p.title)}</span>` : p.city ? `<span>${esc(p.city)}</span>` : ""}</div></div>`;
+  h += `<div class="pacts"><button class="btn">${ic("mail", "xs")}Write ${kbd("W")}</button><button class="btn">${ic("pen", "xs")}Add a line ${kbd("L")}</button><button class="btn">${ic("clock", "xs")}Remind me ${kbd("N")}</button><button class="btn">${ic("phone", "xs")}Call</button></div>`;
+  if (p.up) h += `<div class="card2"><div class="sect-h">Coming up</div><div class="nstep">${ic(p.up[0], "xs")}<span class="grow">${esc(p.up[1])}</span><span class="t2 sm">${esc(p.up[2])}</span><button class="btn">${ic("clock", "xs")}Remind me</button></div></div>`;
+  h += `<div class="cmpz">${ic("pen", "xs")}<span class="grow">Add a line about ${esc(first)}</span><button class="btn">Add ${kbd("↵")}</button></div>`;
+  h += timeline([["", L1[k] || [["imp", "Imported from Google Contacts", "With 63 others", "Today"]]]]);
+  return h + `</div>`;
+}
+/* The card in the right panel: only what's filled, and Add details for the rest. */
+function friendCard(k) {
+  const p = D1[k];
+  return `<div class="props">${p.phone ? prop("Phone", esc(p.phone), "Mobile") : ""}${p.email ? prop("Email", esc(p.email)) : ""}${p.bday ? prop("Birthday", esc(p.bday)) : ""}${p.city ? prop("Lives in", esc(p.city)) : ""}${p.web ? prop("Website", esc(p.web)) : ""}${p.co ? prop("Works at", esc(p.co)) : ""}</div><div class="addwrap"><button class="btn addd">${ic("plus", "xs")}Add details</button></div>`;
+}
+/* A client's open work, on their page. Each row opens in the right panel. */
+function openWork() {
+  const r = (it, icn, t, s, m) => `<button class="trow" data-item="${it}"${S.item === it ? " data-selected" : ""}>${ic(icn, "xs")}<span class="tx"><span>${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="rmeta">${esc(m)}</span></button>`;
+  return `<div class="card2"><div class="sect-h">Open work with Eirik</div>${r("proj:Halden website", "folder", "Halden website", "3 tasks with Eirik, next due Fri", "On track")}${r("proj:Halden brand guide", "folder", "Halden brand guide", "Wrapping up, 1 task waiting on Eirik", "Waiting on him")}${r("entry:Halden website", "board", "Sales: Halden website", "Negotiation, €52,000, closes Dec 12", "Sales")}</div>`;
+}
+const TL_OTHER = (k) => [["Lately", [["mail", `Last thread with ${PPL[k].n.split(" ")[0]}`, PPL[k].last[1], ago(PPL[k].last[2])], ["line", "Prefers mornings for calls.", "You, a line", "Oct 2", "ada"]]]];
+function bothPage(k) {
+  if (!PPL[k]) k = "eirik";
+  const tl = k === "eirik" ? TL_E : k === "mara" ? TL_M : TL_OTHER(k);
+  const it = "task:Send logotype files";
+  return personPage(k, { nocrumb: true, extra: k === "eirik" ? openWork() : "", tl, items: true }).replace('<div class="nstep"><span class="tick"', `<div class="nstep" role="button" tabindex="-1" data-item="${it}"${S.item === it && S.itemFor === k ? " data-selected" : ""}><span class="tick"`);
+}
+/* What you clicked inside the page, in the right panel. Its back arrow returns to the person's card. */
+const DEF_ITEM = "task:Send logotype files";
+function curItem(k) { if (S.itemFor && S.itemFor !== k) return "none"; return S.item || "none"; }
+function itemPanel(it, k) {
+  const [kind, ...rest] = it.split(":"), t = rest.join(":");
+  const back = { back: PPL[k].n, backItem: "none", views: PVIEWS };
+  const chk = (on, x) => `<div class="nt"><span class="tick${on ? " on" : ""}" aria-hidden="true"></span><span${on ? ' class="t3"' : ""}>${esc(x)}</span></div>`;
+  if (kind === "task") return rp("Task", `<div class="dtitle" style="padding:0"><span class="tick" aria-hidden="true"></span> ${esc(t)}</div><div class="props">${prop("Project", "Halden website")}${prop("Due", "Fri Dec 11")}${prop("Assignee", `${ava("ada", "md")} Ada Lind`)}${prop("With", `${ava("eirik", "md")} Eirik Dahl`, "Halden")}</div><div class="sect"><div class="sect-h">Subtasks <span class="t3 num">1 of 3</span></div>${chk(true, "Export SVG and PNG")}${chk(false, "Darker green variant")}${chk(false, "Upload to the shared folder")}</div><div class="sect"><div class="sect-h">Description</div><div class="sm" style="padding:0 var(--pad-x-sm)">Eirik needs them for the print shop by Friday. The darker green is a yes (Tom's call today).</div></div><div class="sect"><div class="sect-h">Activity</div>${timeline([["", [["line", "Moved to Friday after the call", "Tom", "11:42 AM", "tom"], ["task", "Created from Eirik's mail", "You", "Mon"]]]])}</div>`, back);
+  if (kind === "mail") return rp("Mail", `<div class="dtitle" style="padding:0">${esc(t)}</div><div class="t2 xs">You and Eirik, 4 messages</div><div class="msg2"><div class="mh">${ava("eirik", "md")}<b class="sm">Eirik Dahl</b><span class="grow"></span><span class="t3 xs">9:12 AM</span></div><div class="sm">Hi Ada, the darker green works for us. Could you send the logotype files by Friday so the print shop can start? Thanks, Eirik</div></div><div class="msg2 dim"><div class="mh">${ava("ada", "md")}<b class="sm">You</b><span class="grow"></span><span class="t3 xs">Mon</span></div><div class="sm t2">Two greens attached, the lighter one is the one from the guide…</div></div><div class="actrow" style="padding:0"><button class="btn">${ic("send", "xs")}Reply ${kbd("R")}</button><button class="btn">${ic("task", "xs")}Task</button><span class="grow"></span><button class="btn">Open in Mail</button></div>`, back);
+  if (kind === "meet") return rp("Meeting", `<div class="dtitle" style="padding:0">${esc(t)}</div><div class="props">${prop("When", "Mon 11:00 to 11:45 AM")}${prop("Guests", "Sofie Lund, Tom Reyes, you")}${prop("Note", "Kickoff notes")}</div><div class="sect"><div class="sect-h">Kickoff notes</div>${["Homepage first, launch in March", "Eirik signs off the colours", "Weekly check-in, Thursdays"].map((x) => `<div class="nt"><span class="tick" aria-hidden="true"></span><span>${x}</span></div>`).join("")}</div>`, back);
+  if (kind === "note") return rp("Note", `<div class="dtitle" style="padding:0">${esc(t)}</div><div class="t2 xs">Your note, Nov 26, linked to Eirik and Halden website</div><div class="sm" style="display:flex;flex-direction:column;gap:0.375rem">${["Scope: homepage, case studies, contact page.", "They host on their own servers; we hand over files.", "Eirik owns copy sign-off, Sofie owns imagery.", "Budget agreed at €52,000."].map((x) => `<span>${x}</span>`).join("")}</div><button class="btn" style="align-self:flex-start">Open in Notes</button>`, back);
+  if (kind === "proj") return rp("Project", `<div class="dtitle" style="padding:0">${ic("folder", "xs")} ${esc(t)}</div><div class="props">${prop("Status", t === "Halden website" ? "On track" : "Wrapping up")}${prop("Owner", "Ada Lind")}${prop("Hours", t === "Halden website" ? "46 h this month" : "12 h this month")}</div><div class="sect"><div class="sect-h">Tasks with Eirik</div>${timeline([["", t === "Halden website" ? [["task", "Send logotype files", "Due Fri, you", ""], ["task", "Homepage feedback round", "Waiting on Halden", ""], ["task", "Signage colours", "Next week, Priya", ""]] : [["task", "Approve the print proof", "Waiting on Eirik", ""]]]])}</div><button class="btn" style="align-self:flex-start">Open in Tasks</button>`, back);
+  if (kind === "entry") return rp("Entry", entryPanel("d3"), { ...back, views: ["Entry", "Linked", "Notes"] });
+  const kindName = { line: "Line", agent: "Line", chat: "Chat", file: "File" }[kind] || "Item";
+  return rp(kindName, `<div class="dtitle" style="padding:0">${esc(t)}</div><div class="t2 sm">Opened from Eirik's page. ${kind === "chat" ? "The thread opens here, with a reply box." : kind === "file" ? "A preview, where it's attached, and Download." : "Who wrote it, when, and who can see it."}</div>`, back);
+}
+function bothCentre(c) {
+  const v = c.v;
+  if (v === "e") return dayOne({ ...c, stage: "d1" });
+  if (c.hard === "empty") return chead("People", "") + listHard({ hard: "empty" }, "people");
+  if (v === "a") {
+    const hard = listHard(c, "people"); if (hard) return hard;
+    if (!S.sel) S.sel = "mara";
+    return friendPage(D1[S.sel] ? S.sel : "mara");
+  }
+  if (v === "b" || v === "f") {
+    const hard = listHard(c, "people"); if (hard && c.hard !== "offline") return hard;
+    if (!S.sel) S.sel = "eirik";
+    if (S.item == null && S.sel === "eirik") { S.item = DEF_ITEM; S.itemFor = "eirik"; }
+    return bothPage(S.sel);
+  }
+  if (v === "c") { if (!S.sel) S.sel = "d3"; return board({ ...c, v: "a" }); }
+  if (v === "d") { if (!S.sel) S.sel = "lars"; return peopleList({ ...c, v: "x" }); }
+  return "";
+}
+function bothRight(c) {
+  const v = c.v;
+  if (c.hard === "empty" || c.hard === "error" || c.hard === "loading") return "";
+  if (v === "a" || v === "e") { const k0 = (S.sel || "").replace("cu:", ""), k = D1[k0] ? k0 : "mara"; return rp("Details", (v === "e" ? simpleCard(k) : friendCard(k)), { open: v === "e", views: ["Details", "Notes"] }); }
+  if (v === "b" || v === "f") { const k = PPL[S.sel] ? S.sel : "eirik"; const it = curItem(k); if (it !== "none") return itemPanel(it, k); return rp("Details", personDetails(k, {})); }
+  if (v === "c") return rp("Entry", entryPanel(S.sel || "d3"), { open: true, views: ["Entry", "Linked", "Notes"] });
+  if (v === "d") { const k = PPL[S.sel] ? S.sel : "lars"; return rp("Details", personDetails(k, { head: true }), { open: true }); }
+  return "";
+}
+document.addEventListener("click", (ev) => { const t = ev.target.closest("[data-item]"); if (!t || S.f !== 12) return; ev.stopPropagation(); S.item = t.dataset.item; S.itemFor = PPL[S.sel] ? S.sel : "eirik"; S.dd = false; render(); }, true);
+
 /* ── Dispatch ── */
 function renderLeft(c) {
   const f = S.f, v = S.v;
@@ -377,6 +494,7 @@ function renderLeft(c) {
     return `<aside class="panel lp" aria-label="Home"><div class="rail"><div class="sec">${["Today", "This week"].map((n, x) => `<button class="rrow" ${x === 0 ? "data-selected" : ""}>${ic("home")}<span class="nm">${n}</span></button>`).join("")}</div></div></aside>`;
   }
   if (f === 11) return simpleNav(c);
+  if (f === 12) return v === "e" ? simpleNav({ ...c, stage: "d1" }) : v === "f" ? bothLeftB(c) : bothLeftA(c, v === "c" ? "sales" : v === "d" ? "all" : "");
   if (f === 1 && v === "c") return oldLeft();
   const cur = f === 1 ? "people" : f === 2 ? "people" : f === 3 ? "companies" : f === 4 ? (v === "d" ? "holiday" : "sales") : f === 5 ? "needs" : f === 6 ? "people" : f === 7 ? (v === "b" ? "needs" : "people") : f === 8 ? (v === "c" ? "needs" : "people") : "people";
   return leftNav(c, cur);
@@ -400,6 +518,7 @@ function renderCentre(c) {
     case 9: if (v === "a") return personPage("eirik", { tl: TL_TOM }); return personPage("eirik", { hard: c.hard });
     case 10: if (v === "a") return mailReader(); if (v === "b") return calEvent(); return homeWidgets();
     case 11: if (v === "e") return dayNinety(c); return dayOne(c);
+    case 12: return bothCentre(c);
   }
   return "";
 }
@@ -422,6 +541,7 @@ function renderRight(c) {
     const p = D1[k] ? k : v === "d" ? "eirik" : "mara";
     return rp("Details", simpleCard(p, { menu: v === "c" }), { open: true, views: ["Details", "Notes"] });
   }
+  if (f === 12) return bothRight(c);
   return "";
 }
 function renderOverlays(c) {

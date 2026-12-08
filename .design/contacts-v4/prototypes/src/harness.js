@@ -186,7 +186,7 @@ document.addEventListener("click", (ev) => {
     if (g.f) { go(g.f); return; }
     CS.open = g.id; callsPanel(); return;
   }
-  if (t.dataset.csee) { const fg = GROUPS.find((x) => x.f === S.f); const cur = CS.open || (fg ? fg.id : GROUPS[0].id); const { f, v } = parseSee(t.dataset.csee); S.f = f; S.v = v; S.sel = null; S.dd = false; S.fv = 0; CS.open = cur; render(); return; }
+  if (t.dataset.csee) { const fg = GROUPS.find((x) => x.f === S.f); const cur = CS.open || (fg ? fg.id : GROUPS[0].id); const { f, v } = parseSee(t.dataset.csee); S.f = f; S.v = v; S.sel = null; S.dd = false; S.fv = 0; S.item = null; CS.open = cur; render(); return; }
   if (t.dataset.cpick) {
     const [id, pk, ok] = t.dataset.cpick.split("|");
     const a = (ANS[id] = ANS[id] || { picks: {}, note: "" });
@@ -207,7 +207,7 @@ document.addEventListener("change", (ev) => { const id = ev.target.dataset && ev
 (async function loadAnswers() {
   try { const raw = localStorage.getItem(LSKEY); if (raw) Object.assign(ANS, JSON.parse(raw)); CS.store = "local"; } catch (e) { CS.store = "local"; }
   const use = window.claude && window.claude.use;
-  if (!use) { callsPanel(); return; }
+  if (!use) { setTimeout(callsPanel, 0); return; } // after the rest of the page has loaded (S is defined in frames.js)
   let db = null; try { db = await window.claude.use("db"); } catch (e) { db = null; }
   if (!db) { callsPanel(); return; }
   CS.db = db; CS.store = "db";
@@ -218,11 +218,11 @@ document.addEventListener("change", (ev) => { const id = ev.target.dataset && ev
 })();
 
 /* ── Interaction ──────────────────────────────────────────────────── */
-function go(f, v) { CS.open = null; S.fv = 0; S.f = f; S.v = v || Object.keys(FR[f].v)[0]; S.sel = null; S.dd = false; render(); }
+function go(f, v) { CS.open = null; S.fv = 0; S.item = null; S.f = f; S.v = v || Object.keys(FR[f].v)[0]; S.sel = null; S.dd = false; render(); }
 document.addEventListener("click", (ev) => {
   const t = ev.target.closest("button, [role=button][data-id]"); if (!t) { if (S.dd) { S.dd = false; render(); } return; }
   if (t.dataset.f) return go(+t.dataset.f);
-  if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; S.fv = 0; return render(); }
+  if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; S.fv = 0; S.item = null; return render(); }
   if (t.dataset.h !== undefined) { S.hard = t.dataset.h; S.sel = null; return render(); }
   if (t.dataset.t) { S.theme = t.dataset.t; return render(); }
   if (t.dataset.d) { S.dens = t.dataset.d; return render(); }
@@ -238,8 +238,9 @@ document.addEventListener("keydown", (ev) => {
   if (/^[1-9]$/.test(k)) { if (FR[+k]) go(+k); ev.preventDefault(); return; }
   if (k === "0" && FR[10]) { go(10); ev.preventDefault(); return; }
   if ((k === "d" || k === "D") && FR[11]) { go(11); ev.preventDefault(); return; }
+  if ((k === "b" || k === "B") && FR[12]) { go(12); ev.preventDefault(); return; }
   if (k === "?") { S.keys = !S.keys; render(); return; }
-  if (k === "v" || k === "V") { const ks = Object.keys(FR[S.f].v); S.v = ks[(ks.indexOf(S.v) + 1) % ks.length]; S.sel = null; S.fv = 0; render(); return; }
+  if (k === "v" || k === "V") { const ks = Object.keys(FR[S.f].v); S.v = ks[(ks.indexOf(S.v) + 1) % ks.length]; S.sel = null; S.fv = 0; S.item = null; render(); return; }
   if (k === "j" || k === "k" || k === "ArrowDown" || k === "ArrowUp") {
     const list = [...document.querySelectorAll("#centre [data-id]")]; if (!list.length) return;
     let i = list.findIndex((n) => n.dataset.id === S.sel); const fwd = k === "j" || k === "ArrowDown";

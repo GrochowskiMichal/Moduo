@@ -50,7 +50,7 @@ const PVIEWS = ["Details", "Prep", "Company", "Linked", "Notes"];
 function rp(title, body, o = {}) {
   const views = o.views || PVIEWS;
   const dd = S.dd ? `<div class="dd" role="menu">${views.map((n, i) => `<button role="menuitem" data-view="${n}">${n}<span class="kbd">⌥${i + 1}</span></button>`).join("")}</div>` : "";
-  const back = o.back ? `<button class="back">${ic("left", "xs")}${esc(o.back)}</button>` : "";
+  const back = o.back ? `<button class="back"${o.backItem ? ` data-item="${o.backItem}"` : ""}>${ic("left", "xs")}${esc(o.back)}</button>` : "";
   return `<aside class="panel rp" aria-label="${esc(title)}" id="rpanel"><div class="rp-title">${back}<button class="rp-sw" id="rpsw" aria-haspopup="menu" aria-expanded="${S.dd}">${esc(title)}${ic("down", "xs")}</button><span class="grow"></span>${o.open ? `<button class="btn icon" aria-label="Open the full page" title="Open the full page  ⌘↩">${ic("arrowR", "xs")}</button>` : ""}<button class="btn icon" aria-label="More">${ic("more", "xs")}</button></div>${dd}<div class="rp-body">${body}</div></aside>`;
 }
 
@@ -79,11 +79,12 @@ function listHard(c, what) {
 const TLIC = { mail: "mail", meet: "video", task: "task", note: "note", chat: "chat", entry: "board", file: "folder", call: "phone", event: "cal", date: "gift" };
 function tlItem(it, o = {}) {
   const [kind, t, sub, when, who, priv] = it;
+  const di = o.items ? ` data-item="${kind}:${esc(t)}"${S.item === `${kind}:${t}` ? " data-selected" : ""}` : "";
   if (kind === "line" || kind === "agent") {
     const a = who ? ava(who, "md") : "";
-    return `<button class="tli line">${a}<span class="tx"><span>${esc(t)}</span><span class="s">${esc(sub)}${priv ? ` ${only()}` : ""}</span></span><span class="w">${esc(when)}</span></button>`;
+    return `<button class="tli line"${di}>${a}<span class="tx"><span>${esc(t)}</span><span class="s">${esc(sub)}${priv ? ` ${only()}` : ""}</span></span><span class="w">${esc(when)}</span></button>`;
   }
-  return `<button class="tli${o.withheld ? " withheld" : ""}">${ic(TLIC[kind] || "note")}<span class="tx"><span>${esc(t)}</span><span class="s">${esc(sub)}${priv ? ` ${only()}` : ""}</span></span><span class="w">${esc(when)}</span></button>`;
+  return `<button class="tli${o.withheld ? " withheld" : ""}"${di}>${ic(TLIC[kind] || "note")}<span class="tx"><span>${esc(t)}</span><span class="s">${esc(sub)}${priv ? ` ${only()}` : ""}</span></span><span class="w">${esc(when)}</span></button>`;
 }
 function timeline(groups, o = {}) {
   return `<div class="tline">${groups.map(([g, items]) => `<div class="grp"><div class="grp-h">${esc(g)}</div>${items.map((it) => tlItem(it, o)).join("")}</div>`).join("")}</div>`;
@@ -153,10 +154,11 @@ function personDetails(k, o = {}) {
 function personPage(k, o = {}) {
   const p = PPL[k];
   const pers = o.priv || isPriv(k);
-  let h = `<div class="crumb"><button class="back">${ic("left", "xs")}${esc(o.from || "People")}</button><span class="grow"></span><button class="btn icon" aria-label="Previous person">${ic("up", "xs")}</button><button class="btn icon" aria-label="Next person">${ic("down", "xs")}</button></div><div class="page">`;
+  let h = (o.nocrumb ? "" : `<div class="crumb"><button class="back">${ic("left", "xs")}${esc(o.from || "People")}</button><span class="grow"></span><button class="btn icon" aria-label="Previous person">${ic("up", "xs")}</button><button class="btn icon" aria-label="Next person">${ic("down", "xs")}</button></div>`) + `<div class="page"${o.nocrumb ? ' style="padding-top:var(--pad-x)"' : ""}>`;
   h += personHead(k, o) + personActs(k);
   h += `<div class="facts"><span>Last talked <b>${esc(ago(p.last[2]))}</b>${pers || o.solo ? "" : `, team <b>${k === "eirik" ? "today" : "Mon"}</b>`}</span>${pers ? (p.bday ? `<span>${ic("gift", "xs")}Birthday <b>${esc(p.bday)}</b>, in 6 days</span><span>${ic("repeat", "xs")}Keep in touch <b>every 3 weeks</b></span>` : "") : `<span>${ic("cal", "xs")}Next meeting <b>Thu 2:00 PM</b></span><span>${ic("board", "xs")}Sales <b>2 open</b>, €76,000</span>`}</div>`;
   h += nextCard(k);
+  if (o.extra) h += o.extra;
   if (o.withNext) h += nextTime(k, false);
   const offline = o.hard === "offline";
   h += `<div class="cmpz">${ic("pen", "xs")}<span class="grow">${offline ? "You're offline. Adding a line needs a connection; what you type stays here." : `Add a line about ${esc(p.n.split(" ")[0])}. @ to mention a teammate`}</span>${pers || o.solo ? "" : `<button class="btn">${ic("lock", "xs")}Only you</button>`}<button class="btn" ${offline ? "disabled" : ""}>Add ${kbd("↵")}</button></div>`;

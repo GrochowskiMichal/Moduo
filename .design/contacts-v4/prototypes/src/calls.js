@@ -25,7 +25,7 @@ const GROUPS = [
       why: "Evidence: user voice. Two is the line people draw themselves (“personal ones, customers, clients”, S16). A “Network” circle blurs the privacy line, which is the biggest trust risk for personal users." }] },
   ] },
 
-  { id: "g11", f: 11, sub: "Simple first: the same screen on Day 1 and on Day 90. Frames 1 to 10 still draw everything at once (and K26 a's Needs you in the left panel); this frame draws the recommended way it appears. Contacts starts as an address book, and each deeper part appears the first time it's used. Added on 12-08 after your note that Contacts must stay clean and simple until someone needs more.", calls: [
+  { id: "g11", f: 11, sub: "Simple first: the same screen on Day 1 and on Day 90. Frames 1 to 10 still draw everything at once (and K26 a's Needs you in the left panel); this frame draws the recommended way it appears, with K4 a's panels (12a draws Day 1 with K4 d's). Contacts starts as an address book, and each deeper part appears the first time it's used. Added on 12-08 after your note that Contacts must stay clean and simple until someone needs more.", calls: [
     { id: "K67", star: true, t: "How the deeper parts appear", cut: "Alpha", parts: [{ k: "q", q: "How does someone who keeps friends and birthdays never meet the CRM, while a studio still gets all of it?",
       opts: [
         { k: "a", l: "As you use them. Contacts starts with People only. Companies appear when someone has a workplace, Lists when you make one, a board when a list gets stages, Coming up when something is near, sharing when a teammate joins, saved views when you save one. Each stays once it's there. Words like stage, pipeline and lead appear only with use", see: "11b" },
@@ -43,14 +43,19 @@ const GROUPS = [
       why: "Evidence: the first-visit pattern (one frame per module, at most three highlights, once per person), judgment: the second highlight is the one place a personal user learns the CRM exists without having to meet it." }] },
   ] },
 
-  { id: "g1", f: 1, sub: "The directory. Navigation moves to the left panel; the list moves to the centre.", calls: [
-    { id: "K4", star: true, t: "Where the list and the record live", cut: "Alpha", parts: [{ k: "q", q: "How do the three panels split?",
+  { id: "g12", f: 12, sub: "Both worlds: two ways to split the same three panels, each run through Day 1 with friends, a client work session, the Sales board and 412 people to sort and select. Drawn on 12-08 after your K4 note. Candidate A (12a to 12d) is recommended; B (12e, 12f) draws only where it differs, and today's page is 1c.", calls: [
+    { id: "K4", star: true, t: "Where the list and the record live", cut: "Alpha", parts: [{ k: "q", q: "How do the three panels split, so a studio can work a whole client from one screen and someone with friends and birthdays still sees a simple address book?",
       opts: [
-        { k: "a", l: "Left: navigation (People first; Companies, lists and saved views once you have them, K67; Needs you only with K26 a). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern)", see: "1a" },
+        { k: "a", l: "Left: navigation (People first; Companies, lists and saved views once you have them, K67). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern)", see: "1a" },
         { k: "b", l: "Same panels, but a click opens the full page; no right-panel peek", see: "1b" },
         { k: "c", l: "Today: the left panel is the list, the centre is the record", see: "1c" },
-      ], rec: "a",
-      why: "Evidence: code audit (S1: the left panel is the list, so there is no navigation), the 3×3 rule, Tasks v3 (list, detail panel, full page, call 32). Mail's Contact view is the same card, so one view serves both." }] },
+        { k: "d", l: "Your people on the left. The left panel lists what you can open: Coming up, then companies, lists and views as you make them, then everyone A to Z. The centre is what's open: a person's or company's page with all the work, or a list, board or table with its filters and columns. The right panel is what you clicked inside it: the person's card, then any task, mail, meeting, note or project you click on their page", see: "12a" },
+        { k: "e", l: "The list follows you. a's panels while you browse; opening someone's full page puts their workspace in the centre and swaps the left panel to the list you came from, with a way back", see: "12e" },
+      ], rec: "d",
+      why: "Evidence: your 12-08 note on K4 (a client's whole workspace in the centre with its things on the right, a clean way to browse, a left panel that isn't one row on Day 1), Chat's and Notes' panels (the left lists what you open), Tasks v3 (call 32), judgment. d keeps the power of today's page (c) and moves the browsing tools that made it messy (filters, sort, the status and tag menus, the duplicates banner) out of the left panel into the centre, where a board or a table gets the full width. The left panel keeps only names and places, so someone with friends and birthdays sees their address book there. e keeps browsing just as clean, but the left panel changes under you and is one row on Day 1 until you open someone. a and b put the person in the right panel or replace the list, so the things on their page have nowhere to open beside it. Consequences: Coming up is the left panel's top row (K26), a person's page is the centre (K8), and the right panel's views (Details, Notes, Linked, Prep) gain whatever you click." }] },
+  ] },
+
+  { id: "g1", f: 1, sub: "The directory, drawn with K4 a's panels (navigation on the left, the list in the centre). K4 itself is under frame 12.", calls: [
     { id: "K5", t: "People and companies: one list or two", cut: "Alpha", parts: [{ k: "q", q: "How are people and companies listed?",
       opts: [
         { k: "a", l: "Separate People and Companies in the left panel, each with its own columns" },
@@ -222,7 +227,7 @@ const GROUPS = [
         { k: "c", l: "No Needs you in the module; Home only (today)" },
         { k: "d", l: "People, with Coming up on top: what's due soon (reminders and next steps, reach-outs, birthdays a week ahead as K31 says), shown only when there's something. See all opens the full list (frame 5, called Coming up too). After the first visit, Contacts reopens where you left off", see: "11b" },
       ], rec: "d",
-      why: "Evidence: code audit (W3: the module has no “who needs me” surface), vendor docs (Dubsado's card hides when there's nothing), Home H11 already merges the two widgets into People to reach. Changed on 12-08 after your simple-first note: a front page of follow-ups suits Ada's studio but puts off someone who keeps birthdays; d gives both the same opening screen (K67). See 11e for the studio's version." }] },
+      why: "Evidence: code audit (W3: the module has no “who needs me” surface), vendor docs (Dubsado's card hides when there's nothing), Home H11 already merges the two widgets into People to reach. Changed on 12-08 after your simple-first note: a front page of follow-ups suits Ada's studio but puts off someone who keeps birthdays; d gives both the same opening screen (K67). See 11e for the studio's version. With K4 d, Coming up is the left panel's top row instead (12a), it opens in the centre, and Contacts reopens on whoever you had open." }] },
     { id: "K27", t: "Review one card at a time", cut: "Alpha", parts: [{ k: "q", q: "Is there a way to go through Needs you quickly?",
       opts: [
         { k: "a", l: "Review in the bottom bar: one person at a time with keyed actions (Write, Add a line, Snooze, Stop tracking, Next)", see: "5b" },

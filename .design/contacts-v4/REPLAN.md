@@ -1,9 +1,10 @@
 # Contacts v4: the rebuild plan
 
-> **Status (2026-12-08): round 1 is ready for your morning pass. Phase 1 (design, with Maciej). No product code, no migrations.**
-> - **Open the prototype:** https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK (artifact `84af81cd-7c3f-444c-a08c-0af55eafd6d2`, private to you; answers save to its `answers1` collection, which only you can write). It has 11 frames with variants, hard states, light and dark, three densities, and a calls panel that saves your answers as you go. Press ? for keys.
+> **Status (2026-12-08, evening): round 1 is half answered, and K4 is drawn as frame 12. Phase 1 (design, with Maciej). No product code, no migrations.**
+> - **Open the prototype:** https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK (artifact `84af81cd-7c3f-444c-a08c-0af55eafd6d2`, private to you; answers save to its `answers1` collection, which only you can write). It has 12 frames with variants, hard states, light and dark, three densities, and a calls panel that saves your answers as you go. Press ? for keys.
 > - **68 calls, K1 to K68**, 26 marked ★. Answer the ★ ones first; the rest follow from them. Every call is also written out in §8 with its evidence.
 > - **Your morning note (2026-12-08), before answering:** Contacts, like all of Moduo, must feel "clean, simple and easy to use for first visitors", "clean and simple until someone actually needs all of the more advanced stuff"; someone who keeps contacts and birthdays shouldn't meet pipelines and views. Answered with **frame 11, Simple first** (the same screen on Day 1, in Week 3 and on Day 90; the prototype now opens on it), **§4.0**, new calls **K67★** (how the deeper parts appear) and **K68** (Contacts' welcome), and changed recommendations: **K6 c** (rows before columns), **K26 d** (open on People with Coming up on top), plus wording in K1, K4, K7 and K20. Frames 1 to 10 still draw everything at once.
+> - **Your first answers (2026-12-08 evening, recorded in §8.2):** K1 b, K2 b, K3 a (you were unsure: some people keep work and personal in separate workspaces, freelancers blend them; you followed the recommendation, so it's the agent's choice, confirmed for building and revisitable), K67 a, K68 a (the welcome looked too small: redrawn larger, 11a). **K4 stopped you:** you liked today's page, where a client's whole workspace is in the centre and its tasks, mails and notes open on the right, but its left panel was messy and boxed in pipelines, lists and views; the cleaner split leaves Day 1's left panel one row long. Answered with **frame 12, Both worlds** (key B; the prototype opens on it) and **§4.2**: candidate A, "your people on the left", is the new K4 d (recommended); B, "the list follows you", is K4 e. **Next: your K4 answer, then the remaining calls.**
 > - **Research** is in `research/` (9 lanes, all committed): Macro, light CRMs, personal CRMs, client-work tools, user voice from forums and reviews, user voice where Reddit was meant to be, the code audit, the visual audit, and the journeys and gaps audit. Reddit itself was unreachable from every tool tonight (§3).
 > - Branch `t/maciej/contacts-replan` (from `origin/maciej` @ f7fa8a4fd), worktree `.claude/worktrees/contacts-replan`.
 > - Your ask (2026-12-08): revamp Contacts into something closer to a real CRM built on Moduo's modules, serving client work and personal contacts, informed by competitors (Macro first), user research and a gap analysis including visual coherence. "I want this pass to be the last one before we release an alpha version."
@@ -151,8 +152,8 @@ One Contacts, no modes. Day 1 is a clean address book; the CRM parts appear on t
 | You do this | This appears |
 | --- | --- |
 | Open Contacts the first time | The welcome frame: what Contacts is for, and that any list can grow stages (K68, 11a) |
-| Import or add people | People: a face, a name and one quiet line; A to Z under letters (K6 c, 11b) |
-| Something is near (a reminder, a next step, a reach-out, a birthday a week ahead) | Coming up above the list (K26 d) |
+| Import or add people | People: a face and a name, A to Z (the left panel with K4 d, 12a; the centre with K4 a, 11b) |
+| Something is near (a reminder, a next step, a reach-out, a birthday a week ahead) | Coming up: the left panel's top row with K4 d (12a), above the list with K4 a (11b) (K26 d) |
 | Type where someone works | The company gets a page; Companies joins the left panel (11d) |
 | Make a list | Lists joins the left panel; New list offers stages (11d) |
 | Give a list stages | The list shows as a board; each person on it shows their stage (K20 a) |
@@ -175,17 +176,31 @@ The doors to the deeper parts are always there but quiet: a New list row in the 
 | **Next step** | A task in Tasks with a date, linked to them. | K12 |
 | **Needs you** | Next steps due, reach-outs, quiet clients, dates, to review. Also Home's People to reach. | K26 to K29 |
 
-### 4.2 The layout (3×3)
+### 4.2 The layout (3×3, redrawn 2026-12-08 evening, frame 12)
 
-- **Left:** navigation that grows. People first; Companies, lists (with or without stages) and saved views once you have them (K7, K67); Needs you only with K26 a. SidebarFooter with Import, and Deleted once something is deleted.
-- **Centre:** the list (kit Rows, density-aware, Display menu) or a board for a list with stages; or a person's or company's full page.
-- **Right:** the Person view (Details, Prep, Company, Linked, Notes) switched from the title dropdown, with the "← item" stack. The same Person view appears in Mail, Calendar, Chat and Tasks (K49).
+**The rule (K4 d, recommended): the left panel lists what you can open, the centre is what's open, the right panel is what you clicked inside it.** Chat and Notes already work this way: conversations and pages sit in the left panel. People are places you visit, like conversations, so they sit there too.
+
+- **Left:** Coming up (only when something is near), then Companies, Lists and Views as you make them (K67), then **everyone, A to Z**: a face, a name, a gift when a birthday is near, a lock when only you see them. The People header opens everyone as a table. SidebarFooter: Import, and Deleted once something is deleted. No filters, sort, status menus or banners here: that's what made today's left panel messy (1c).
+- **Centre:** whatever you opened. A person's or company's page with all the work (next step, open work, sales, every mail, meeting, task, note and line), or a list, a board, a saved view or the People table, each with Filter, Display, columns and selection at full width.
+- **Right:** what you clicked. On a person's page it starts as their card (Details; the dropdown switches to Prep, Company, Linked, Notes) and becomes the task, mail, meeting, note, project or sales entry you click, with "← Eirik Dahl" back to the card. On a board or table, it's the entry or person you clicked; ⌘↩ opens them in the centre. The same Person view appears in Mail, Calendar, Chat and Tasks (K49).
 - **Bottom bar:** panel toggles at the ends; selection mode for bulk actions; Review mode (K27).
 - **Top bar:** Search ⌘K finds people like everything else; New ⌘N opens capture with the Contact type (K36).
 
+**The moments that decide it** (frame 12 draws each):
+
+| Moment | A: your people on the left (K4 d) | B: the list follows you (K4 e) | K4 a (1a, 11b) | Today (1c) |
+| --- | --- | --- | --- | --- |
+| Day 1, 64 friends | Left: Coming up, New list, the 64 people. Centre: Mara. Right: her card (12a) | Left: People and New list until you open someone (12e) | Same as B | Left: the list with filters and toggles |
+| A client work session | Eirik's page in the centre; his task, mail, meeting and note open on the right (12b) | Same, with the list you came from in the left panel (12f) | Eirik sits in the right panel, so his things have nowhere to open beside him | Centre page, but the right panel only has Notes |
+| The Sales board | Full centre; a card opens its entry on the right (12c) | Same, navigation on the left | Same | No board |
+| 412 people, sort and select | The People header opens the table in the centre (12d) | Same, navigation on the left | Same | Sort and filter crowd the left panel |
+| 1024×700 | All three panels fit | Same | Same | Same |
+
+B's cost: the left panel changes under you, and on Day 1 it's one row until you open someone. A's cost: a big workspace has a long left panel (sections fold; search finds anyone), and people show twice when the People table is open (rows on the left, the table in the centre).
+
 ### 4.3 Six people, one week each
 
-1. **Ada (agency owner)** opens Contacts on People with Coming up on top (K26 d): Fjordline's proposal has no next step, Halden went quiet 23 days ago. She writes to Eirik from his page (Moduo's composer), adds a line "Sent quote v2", sets a next step for Friday. The thread links itself.
+1. **Ada (agency owner)** opens Contacts on Coming up, the top row of her left panel (K26 d, K4 d): Fjordline's proposal has no next step, Halden went quiet 23 days ago. She writes to Eirik from his page (Moduo's composer), adds a line "Sent quote v2", sets a next step for Friday. The thread links itself.
 2. **Tom (teammate)** opens Eirik from a task: he sees that Ada wrote on Dec 3 (subject only), the open work, and Next time: "ask about the Bergen office". He adds a line after his call.
 3. **A freelancer** runs a "Leads" list with four stages and a "Past clients" list with a rhythm of every 3 months.
 4. **A founder** pastes 60 leads from a CSV into a Sales list; merge preview catches 4 duplicates; Review mode walks the 12 with no next step.
@@ -411,7 +426,7 @@ What is Contacts at alpha?
 
 Why: Evidence: your 12-08 ask, Tasks call 50 (the pipeline belongs to this re-plan), vendor docs, user voice. Every light CRM now has people, companies, a stage board, auto-captured mail and meetings, tasks on records, merge and an MCP server (crm-light §2). “Too complex” is the loudest complaint in the user voice (13 sources), so stop before sequences and forecasting. Raises the June ceiling you set. How the depth shows is K67: everyone starts with an address book (frame 11).
 
-**Answer:** _waiting_
+**Answer:** **b** (Maciej, 2026-12-08).
 
 ##### ★ K2. What a person is to you: relationship labels instead of status (Alpha)
 
@@ -423,7 +438,7 @@ How does a contact say who they are to you?
 
 Why: Evidence: code audit, personal-CRM user voice, judgment. Status mixes who someone is with where a sale is, was never renamable in practice (audit T6) and reads as sales talk on a friend (“Customers, seriously?”). One person can be a client and a friend (Ola). Consequence: Home's planned “Contacts by status” widget (W22) becomes “by relationship” or “by stage”. Mike's v4 direction proposed labels.
 
-**Answer:** _waiting_
+**Answer:** **b** (Maciej, 2026-12-08).
 
 ##### K3. Two circles: Work and Personal (Alpha)
 
@@ -435,11 +450,11 @@ Do labels fall into circles that set defaults?
 
 Why: Evidence: user voice. Two is the line people draw themselves (“personal ones, customers, clients”, S16). A “Network” circle blurs the privacy line, which is the biggest trust risk for personal users.
 
-**Answer:** _waiting_
+**Answer:** **a** (Maciej, 2026-12-08). Your note: “Not sure about this. I expect some people using different workspaces for work and personal stuff, but on the other hand some freelancers could blend the two. I could probably also blend the two. Happy to follow your recommendation here.” Recorded as the agent's recommendation, confirmed for building and revisitable. A circle shows only once a label in it is used, so a work-only workspace never sees Personal; in a workspace of one, the circle sets the record's words, not who sees it.
 
 #### Frame 11: Simple first
 
-_Simple first: the same screen on Day 1 and on Day 90. Frames 1 to 10 still draw everything at once (and K26 a's Needs you in the left panel); this frame draws the recommended way it appears. Contacts starts as an address book, and each deeper part appears the first time it's used. Added on 12-08 after your note that Contacts must stay clean and simple until someone needs more._
+_Simple first: the same screen on Day 1 and on Day 90. Frames 1 to 10 still draw everything at once (and K26 a's Needs you in the left panel); this frame draws the recommended way it appears, with K4 a's panels (12a draws Day 1 with K4 d's). Contacts starts as an address book, and each deeper part appears the first time it's used. Added on 12-08 after your note that Contacts must stay clean and simple until someone needs more._
 
 ##### ★ K67. How the deeper parts appear (Alpha)
 
@@ -452,7 +467,7 @@ How does someone who keeps friends and birthdays never meet the CRM, while a stu
 
 Why: Evidence: your 12-08 morning note (“clean and simple until someone actually needs all of the more advanced stuff”), user voice (“too complex” is the loudest complaint, 13 sources; folk's reviews praise that it doesn't overwhelm), the product brief (progressive disclosure against empty configurable surfaces), judgment. A switch hides parts people never find and splits users into two products; a first-visit question goes stale when a friend becomes a client (6c). K7 already settled this for the left panel; K67 makes it the rule for the whole module. Consequences: K4's left panel starts with People only, K6 c (rows before columns), K26 d (Coming up above People), K20 a is how a pipeline appears, K68 (the welcome).
 
-**Answer:** _waiting_
+**Answer:** **a** (Maciej, 2026-12-08).
 
 ##### K68. Contacts' first visit (Alpha)
 
@@ -464,23 +479,29 @@ What does the one-time welcome say?
 
 Why: Evidence: the first-visit pattern (one frame per module, at most three highlights, once per person), judgment: the second highlight is the one place a personal user learns the CRM exists without having to meet it.
 
-**Answer:** _waiting_
+**Answer:** **a** (Maciej, 2026-12-08). Your note: “Sounds good, doesn't look that good. The image is very small compared to what other cards like this show. Could be much more pretty. I expect this to be animated in the future, no need now.” Redrawn on 12-08 (11a): each highlight is a full-size crop of the real screen bleeding off the edges, the way the app's recorded clips are, in a larger frame (20rem media in a 36rem card, against the shared 13.75rem in 30rem). Keeping the larger frame grows every module's welcome; animation stays for later.
 
-#### Frame 1: People
+#### Frame 12: Both worlds
 
-_The directory. Navigation moves to the left panel; the list moves to the centre._
+_Both worlds: two ways to split the same three panels, each run through Day 1 with friends, a client work session, the Sales board and 412 people to sort and select. Drawn on 12-08 after your K4 note. Candidate A (12a to 12d) is recommended; B (12e, 12f) draws only where it differs, and today's page is 1c._
 
 ##### ★ K4. Where the list and the record live (Alpha)
 
-How do the three panels split?
+How do the three panels split, so a studio can work a whole client from one screen and someone with friends and birthdays still sees a simple address book?
 
-- **a** Left: navigation (People first; Companies, lists and saved views once you have them, K67; Needs you only with K26 a). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern) **(recommended)** (frame 1A)
+- **a** Left: navigation (People first; Companies, lists and saved views once you have them, K67). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern) (frame 1A)
 - **b** Same panels, but a click opens the full page; no right-panel peek (frame 1B)
 - **c** Today: the left panel is the list, the centre is the record (frame 1C)
+- **d** Your people on the left. The left panel lists what you can open: Coming up, then companies, lists and views as you make them, then everyone A to Z. The centre is what's open: a person's or company's page with all the work, or a list, board or table with its filters and columns. The right panel is what you clicked inside it: the person's card, then any task, mail, meeting, note or project you click on their page **(recommended)** (frame 12A)
+- **e** The list follows you. a's panels while you browse; opening someone's full page puts their workspace in the centre and swaps the left panel to the list you came from, with a way back (frame 12E)
 
-Why: Evidence: code audit (S1: the left panel is the list, so there is no navigation), the 3×3 rule, Tasks v3 (list, detail panel, full page, call 32). Mail's Contact view is the same card, so one view serves both.
+Why: Evidence: your 12-08 note on K4 (a client's whole workspace in the centre with its things on the right, a clean way to browse, a left panel that isn't one row on Day 1), Chat's and Notes' panels (the left lists what you open), Tasks v3 (call 32), judgment. d keeps the power of today's page (c) and moves the browsing tools that made it messy (filters, sort, the status and tag menus, the duplicates banner) out of the left panel into the centre, where a board or a table gets the full width. The left panel keeps only names and places, so someone with friends and birthdays sees their address book there. e keeps browsing just as clean, but the left panel changes under you and is one row on Day 1 until you open someone. a and b put the person in the right panel or replace the list, so the things on their page have nowhere to open beside it. Consequences: Coming up is the left panel's top row (K26), a person's page is the centre (K8), and the right panel's views (Details, Notes, Linked, Prep) gain whatever you click.
 
-**Answer:** _waiting_
+**Answer:** _open._ Your note (12-08): “This is where the problems start. I liked that we could click on a contact to see all of the work related to them in the center panel, then see task details, mails, notes and everything else in the right panel. It meant that if we needed to take care of a lot of stuff related to a single client, we wouldn't really have to leave this page. That's the power I saw in contacts - if a user wants it, they could do everything from this page. This approach caused the left panel to be messy and it limited what we could do with displaying pipelines, lists and views. The alternative, on the other hand, is much cleaner and easier to browse contacts with, but the left panel for someone that just wants to handle their contacts here is way too empty. Those users would only see the "people" tab on the left panel, and we would have less space to do cool stuff with the right panel. This is a crucial step so I'm not answering any more questions before we solve that. How can we figure out the best of both worlds here? Giving advanced users a simple way to manage their CRM, basic users or freelancers to manage their contacts, and keep moduo rules with how the panels are displayed?” Drawn as frame 12, Both worlds: candidate A is option d (recommended), B is option e.
+
+#### Frame 1: People
+
+_The directory, drawn with K4 a's panels (navigation on the left, the list in the centre). K4 itself is under frame 12._
 
 ##### K5. People and companies: one list or two (Alpha)
 
@@ -774,7 +795,7 @@ What do you see when you open Contacts?
 - **c** No Needs you in the module; Home only (today)
 - **d** People, with Coming up on top: what's due soon (reminders and next steps, reach-outs, birthdays a week ahead as K31 says), shown only when there's something. See all opens the full list (frame 5, called Coming up too). After the first visit, Contacts reopens where you left off **(recommended)** (frame 11B)
 
-Why: Evidence: code audit (W3: the module has no “who needs me” surface), vendor docs (Dubsado's card hides when there's nothing), Home H11 already merges the two widgets into People to reach. Changed on 12-08 after your simple-first note: a front page of follow-ups suits Ada's studio but puts off someone who keeps birthdays; d gives both the same opening screen (K67). See 11e for the studio's version.
+Why: Evidence: code audit (W3: the module has no “who needs me” surface), vendor docs (Dubsado's card hides when there's nothing), Home H11 already merges the two widgets into People to reach. Changed on 12-08 after your simple-first note: a front page of follow-ups suits Ada's studio but puts off someone who keeps birthdays; d gives both the same opening screen (K67). See 11e for the studio's version. With K4 d, Coming up is the left panel's top row instead (12a), it opens in the centre, and Contacts reopens on whoever you had open.
 
 **Answer:** _waiting_
 
@@ -1306,10 +1327,10 @@ From the audit's §5. Each line names the call that answers it, an agent's choic
 
 ## 9. What happens next
 
-1. **Your pass on round 1.** Start with frame 11 and K67 (they set how every other frame should read), then the other ★ calls, in the prototype (https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK) or in chat. Words of your own beat letters. If K67 a stands, round 2 redraws frames 1 to 10 from Day 1 up.
+1. **Your pass on round 1.** K1, K2, K3, K67 and K68 are answered. Next is K4 in frame 12 (it sets the panels every other frame uses), then the other ★ calls, in the prototype (https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK) or in chat. Words of your own beat letters. K67 a stands, so round 2 redraws frames 1 to 10 from Day 1 up, in the panels K4 picks.
 2. **Round 2** draws what your answers open: the chosen pipeline shape in full (board, entry page, win flow), the timeline composer's states, the Person view inside Mail and Calendar at real size, import of 2,000 contacts, merge edge cases, the keys sheet, and empty and error copy. A critic pass runs on every frame before it reaches you.
 3. **The spec:** `specs/contacts-v4.md` with blocks for Mike's data work (§7.3) and the UI blocks, each citing a frame.
 4. **Reddit:** if you add Firecrawl, a Reddit reading pass joins round 2 and §3 gets updated with what it finds.
 5. **Open edge cases for round 2** (§8.3): what a no-Contacts role sees on a task's client (14), a deleted contact who is a project's client (21), work talk hiding a quiet friendship (32), a client who joins the workspace (35), client-page access when a person leaves the client (40).
-6. **To review on Day 1 (open in frame 11):** with K26 d there's no Needs you in the left panel and Coming up has no See all until it's long, so import duplicates (8a) and people you talk to (7b, 8c) need a home before there's anything due. Round 2 draws it, likely as a quiet row in Coming up.
+6. **To review on Day 1 (open in frames 11 and 12):** with K26 d there's no Needs you in the left panel and Coming up has no See all until it's long, so import duplicates (8a) and people you talk to (7b, 8c) need a home before there's anything due. Round 2 draws it, likely as a quiet row in Coming up.
 7. **Live checks the audit couldn't run:** a teammate opening a task whose client is the owner's private contact, a sender match against a teammate's private copy (audit journey 1b steps 1, 3, 6; edge cases 10, 21). They change nothing in round 1, because K45 a removes the private-by-default case.
