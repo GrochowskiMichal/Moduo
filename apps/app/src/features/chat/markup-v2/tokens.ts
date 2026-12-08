@@ -8,7 +8,11 @@ import type { ChannelLeaf, EmojiLeaf, Inline, Marks, TextLeaf, UrlLeaf } from ".
 /** A custom emoji name: 2–32 of `a-z 0-9 _ + -` with at least one letter. */
 export const EMOJI_NAME_RE = /^(?=[a-z0-9_+-]*[a-z])[a-z0-9_+-]{2,32}$/;
 
-const URL_START = /https?:\/\//gi;
+const URL_START = /https?:\/\/|www\./gi;
+/** A bare `www.` address needs a host with a dot-ended name after it ("www.moduo.app"). */
+const WWW_HOST = /^www\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-])/i;
+/** What may sit before a bare `www.`: nothing, a space, or an opening bracket or quote. */
+const WWW_BEFORE = /[\s([{"'<*_~]/;
 /** Characters a bare URL can't hold: whitespace, angle brackets, a backslash. */
 const URL_STOP = /[\s<>\\]/;
 /** Punctuation trimmed off a bare URL's end ("see https://x.com/a." → no dot). */
@@ -39,8 +43,15 @@ function urlEnd(text: string, start: number): number {
     }
     break;
   }
-  const scheme = text.slice(start, end).indexOf("//") + 2;
+  const url = text.slice(start, end);
+  if (/^www\./i.test(text.slice(start, start + 4))) return WWW_HOST.test(url) ? end : -1;
+  const scheme = url.indexOf("//") + 2;
   return end - start > scheme ? end : -1;
+}
+
+/** A bare URL's link target: a `www.` address is read over https (its text stays as typed). */
+export function urlHref(v: string): string {
+  return /^www\./i.test(v) ? `https://${v}` : v;
 }
 
 type Found = { start: number; end: number; leaf: UrlLeaf | ChannelLeaf | EmojiLeaf };
@@ -50,7 +61,10 @@ function findUrls(text: string, m: Marks): Found[] {
   const out: Found[] = [];
   URL_START.lastIndex = 0;
   for (let hit = URL_START.exec(text); hit; hit = URL_START.exec(text)) {
-    if (isAsciiAlnum(text[hit.index - 1])) continue;
+    const before = text[hit.index - 1];
+    if (isAsciiAlnum(before)) continue;
+    // `www.` only where a word starts: not inside an address ("a.www.b", "x/www.y").
+    if (hit[0].length === 4 && before !== undefined && !WWW_BEFORE.test(before)) continue;
     const end = urlEnd(text, hit.index);
     if (end < 0) continue;
     out.push({ start: hit.index, end, leaf: { t: "url", v: text.slice(hit.index, end), m } });
@@ -103,7 +117,7 @@ export function splitTextTokens(
   leaf: TextLeaf,
 ): Array<TextLeaf | UrlLeaf | ChannelLeaf | EmojiLeaf> {
   const { v: text, m } = leaf;
-  if (!/https?:|@channel|:[a-z0-9_+-]{2,32}:/i.test(text)) return [leaf];
+  if (!/https?:|www\.|@channel|:[a-z0-9_+-]{2,32}:/i.test(text)) return [leaf];
   const urls = findUrls(text, m);
   const found: Found[] = [...urls];
   let from = 0;
