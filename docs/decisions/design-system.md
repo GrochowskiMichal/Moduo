@@ -2,6 +2,13 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-08 · Mono selects at 16% on Light; every other accent keeps 18%** → `apps/app/src/lib/theme-model.ts` (`STATE_ALPHA.selectedLightMono`, `selectedAlpha`), `styles/tokens.css` (the Mono-on-Light block, `--mail-row-bg-selected`), `styles/tokens.test.ts`; [specs/themes.md](../../specs/themes.md)
+  - status: current
+  - Who: Maciej, 2026-12-08, themes call 32 (the agent's recommendation, accepted).
+  - Decision: on Light with the Mono accent, `--state-selected` is 16% of `--primary` (and a selected mail row 16% over the canvas); its hover stays 24%. Coloured and Custom accents stay at 18% on Light, 13% on dark. The readability model measures each accent at its own strength (`selectedAlpha`), and its sweep holds Mono's selected row at ΔE 0.049 from pressed on every Light ground, tint and contrast. Native tokens and the golden carry it.
+  - Why: near-black at 18% read heavy on white (call 20). 12% sits too close to "pressed" (ΔE 0.021 under the 0.024 floor) and 14% is the "active-hover" step.
+  - Rejected: 12% (reads as pressed); 14% (the same as active-hover); a lower value for every accent on Light (coloured tints at 16% fall closer to the neutral steps, and nobody flagged them).
+
 - **2026-12-08 · A mode row too long for the bar's centre moves its last actions under More ▾; Live keeps its width** → `apps/app/src/components/app/mode-row-fit.ts` (`modeRowFit`), `components/app/global-bottom-bar.tsx` (`useModeRowFit`, `useCentreRoom`); [specs/live-capsules.md](../../specs/live-capsules.md)
   - status: current
   - Who: Maciej, 2026-12-08, dock call 3 b (the agent's recommendation, accepted). The measuring is the agent's, revisitable.

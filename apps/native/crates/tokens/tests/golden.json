@@ -1698,8 +1698,8 @@
         "color": [0.902892, 0.903057, 0.903073, 1]
       },
       "mail-row-bg-selected": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 18%, oklch(0.965 calc(0 * 0.35 * 0.77) 0))",
-        "color": [0.772772, 0.772915, 0.772928, 1]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 16%, oklch(0.965 calc(0 * 0.35 * 0.77) 0))",
+        "color": [0.79254, 0.792687, 0.792701, 1]
       },
       "mail-row-compact": {
         "text": "2rem",
@@ -2103,8 +2103,8 @@
         "color": [0.0686772, 0.0686986, 0.0687006, 0.05]
       },
       "state-selected": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 18%, transparent)",
-        "color": [0.0686772, 0.0686986, 0.0687006, 0.18]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 16%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.16]
       },
       "state-selected-edge": {
         "text": "color-mix(in oklab, oklch(0.18 0 0) 32%, transparent)",
@@ -10649,8 +10649,8 @@
         "color": [0.90949, 0.899166, 0.912023, 1]
       },
       "mail-row-bg-selected": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 18%, oklch(0.965 calc(0.0204 * 0.35 * 0.77) 320))",
-        "color": [0.778304, 0.769653, 0.780432, 1]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 16%, oklch(0.965 calc(0.0204 * 0.35 * 0.77) 320))",
+        "color": [0.798234, 0.78933, 0.800424, 1]
       },
       "mail-row-compact": {
         "text": "2rem",
@@ -11034,8 +11034,8 @@
         "color": [0.0686772, 0.0686986, 0.0687006, 0.05]
       },
       "state-selected": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 18%, transparent)",
-        "color": [0.0686772, 0.0686986, 0.0687006, 0.18]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 16%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.16]
       },
       "state-selected-edge": {
         "text": "color-mix(in oklab, oklch(0.18 0 0) 32%, transparent)",
