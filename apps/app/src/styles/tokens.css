@@ -732,6 +732,13 @@
   --timeline-outline:     color-mix(in oklab, var(--foreground) 24%, transparent);
   --timeline-progress:    color-mix(in oklab, var(--foreground) 52%, transparent);
   --timeline-late:        color-mix(in oklab, var(--muted-foreground) 46%, var(--card));
+  /* Chat's stream (chat fixes D, CF-1): the row being edited in place holds a
+     steady neutral fill of its own, between hover (5%) and a jump's lit row
+     (state-active, 9%), and never answers the pointer; the bar beside a quote
+     in a message reads as a bar, not a hairline. Utilities: bg-feed-editing,
+     border-feed-quote-bar. */
+  --feed-editing:         color-mix(in oklab, var(--foreground) 7%, transparent);
+  --feed-quote-bar:       color-mix(in oklab, var(--foreground) 28%, transparent);
 
   /* DEPRECATED legacy selection recipe (an opaque accent tint + an accent
      bar/border). DS-2 moved every consumer to the state layer and
@@ -1360,6 +1367,9 @@
   --color-timeline-outline:     var(--timeline-outline);
   --color-timeline-progress:    var(--timeline-progress);
   --color-timeline-late:        var(--timeline-late);
+  /* Chat's stream (CF-1): bg-feed-editing, border-feed-quote-bar. */
+  --color-feed-editing:         var(--feed-editing);
+  --color-feed-quote-bar:       var(--feed-quote-bar);
   /* Text levels (call 38): text-foreground · text-muted-foreground ·
      text-subtle-foreground. Avatar / team-mark hue fill: bg-label-fill. */
   --color-subtle-foreground:    var(--subtle-foreground);

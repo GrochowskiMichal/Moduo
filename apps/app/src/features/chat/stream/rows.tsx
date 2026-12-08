@@ -557,6 +557,7 @@ export function MessageRow({
         data-selected={selected || picked ? "" : undefined}
         data-picked={picked ? "" : undefined}
         data-target={target ? "" : undefined}
+        data-editing={editor ? "" : undefined}
         onPointerEnter={onPointerEnter}
         onContextMenu={onContextMenu}
         onClick={onClick}
@@ -564,6 +565,8 @@ export function MessageRow({
           "group/msg relative grid grid-cols-[var(--avatar-feed)_minmax(0,1fr)] gap-x-(--pad-x-sm) rounded-md px-(--pad-x-sm) py-0.75",
           "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover",
           "data-[selected]:bg-state-selected data-[target]:bg-state-active",
+          // Editing in place: its own steady tint, apart from the hover fill.
+          "data-[editing]:bg-feed-editing data-[editing]:hover:bg-feed-editing",
         )}
       >
         {first ? (
