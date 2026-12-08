@@ -217,7 +217,7 @@ document.addEventListener("change", (ev) => { const id = ev.target.dataset && ev
 /* ── Interaction ──────────────────────────────────────────────────── */
 function go(f, v) { CS.open = null; S.f = f; S.v = v || Object.keys(FR[f].v)[0]; S.sel = null; S.dd = false; render(); }
 document.addEventListener("click", (ev) => {
-  const t = ev.target.closest("button"); if (!t) { if (S.dd) { S.dd = false; render(); } return; }
+  const t = ev.target.closest("button, [role=button][data-id]"); if (!t) { if (S.dd) { S.dd = false; render(); } return; }
   if (t.dataset.f) return go(+t.dataset.f);
   if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; return render(); }
   if (t.dataset.h !== undefined) { S.hard = t.dataset.h; S.sel = null; return render(); }

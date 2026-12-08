@@ -1,0 +1,326 @@
+/* ── Frames: state, frame definitions, and each frame's centre, left, right and overlays ── */
+const S = { f: 1, v: "a", hard: "", theme: "dark", dens: "comfortable", sel: null, dd: false, keys: false, critic: /[?&]critic/.test(location.search) };
+const HARD = [["", "Normal"], ["empty", "Empty"], ["loading", "Loading"], ["error", "Error"], ["offline", "Offline"], ["long", "Long names"], ["narrow", "1024×700"]];
+
+const FR = {
+  1: { n: "People", calls: "K2, K4 to K7, K59", v: { a: "List with the person in the right panel", b: "List, a click opens the page", c: "Today", d: "Selecting several" },
+    note: { a: "Left is navigation now. The list sits in the centre with the kit's rows (density follows the app). A click opens the person in the right panel; ⌘↩ opens the full page. Grouped by circle from Display. Personal contacts carry a lock: only Ada sees them.", b: "Same panels with no peek: a click replaces the list with the full page, and the right panel stays on whatever it showed.", c: "Today's Contacts, drawn from the code: the left panel is the list, the centre is the record, the right panel has only Notes.", d: "x selects; the bottom bar turns into the selection mode (pattern 82b) with the bulk actions." } },
+  2: { n: "Person page", calls: "K8 to K15, K61", v: { a: "Timeline first", b: "Tabs", c: "Card first (today)" },
+    note: { a: "Header, next step, one composer, then everything that happened with Eirik. Tom's call and an agent's summary are lines like any other, signed. The right panel holds Details; its dropdown switches to Prep, Company, Linked and Notes.", b: "The Attio and Twenty pattern: an overview of cards, with the story one tab away.", c: "Today's page: the details card first, then fixed sections that promise mail, events and payments." } },
+  3: { n: "Company", calls: "K16 to K19", v: { a: "A client (Halden)", b: "A lead (Fjordline)" },
+    note: { a: "The account view: owner, a Needs you card that hides when empty, people with each one's last talk, open work split into waiting on them and waiting on us, pipeline entries, hours, and one timeline for everyone.", b: "A lead has no work yet. The pipeline entry and the person carry it; the Needs you card points at the missing next step." } },
+  4: { n: "Pipelines and lists", calls: "K20 to K25", v: { a: "A list with stages", b: "Deals", c: "Stage + pitch projects", d: "A plain list" },
+    note: { a: "Sales is a list with stages, value and close date turned on. Halden sits twice (a website and a 2027 retainer). Kiln just moved to Won, so Moduo asks once about a client label and a project. No red: a stuck card says how long it has sat. Click a card to open the entry in the right panel.", b: "Mike's v4: a Deals record in one pipeline, with chances per stage. Lists stay plain, so Podcast guests has no stages.", c: "No pipeline record: companies move through stages, and each opportunity is a pitch project in Tasks. 50 cold leads means 50 company cards, and every opportunity means a project.", d: "A list without stages is a group: Holiday cards is private to Ada. Write to all opens Mail with the list as one recipient chip; Add stages turns it into a board." } },
+  5: { n: "Needs you", calls: "K26 to K29", v: { a: "The front page", b: "Review", c: "All clear" },
+    note: { a: "Where Contacts opens. Empty sections hide; late items read as plain text, never red. The same list is Home's People to reach.", b: "Review in the bottom bar: one person at a time, with why they're here, Next time and the last few things that happened.", c: "Nothing needs you. One quiet line says what comes next." } },
+  6: { n: "Personal", calls: "K30 to K35, K47", v: { a: "A friend (Mara)", b: "A workspace of one", c: "A friend becomes a client" },
+    note: { a: "Mara is Ada's friend, so the page leads with dates, keep in touch, Next time and the people she's linked to. No pipeline, owner or lead words. The lock says only Ada sees her.", b: "A personal workspace: no Companies or pipelines until you make one, no locks, no teammates.", c: "Ola was a friend Ada kept to herself. Adding a work label (Past client) asks once whether to share him; every earlier line about his family stays Only you." } },
+  7: { n: "Add and capture", calls: "K36 to K39", v: { a: "Capture a sentence", b: "People you talk to", c: "From Mail" },
+    note: { a: "⌘N in Contacts, or ⌘⇧K anywhere, opens capture on the Contact tab. The sentence becomes fields you check; the domain finds Fjordline, so the Lead label is offered.", b: "Under Needs you, To review: people you write to often but haven't added, each with the reason. Newsletters, receipts and no-reply senders never show.", c: "An unknown sender in Mail: the Person view says Not in your contacts, and Add as contact opens the same capture, filled in." } },
+  8: { n: "Import and merge", calls: "K40 to K44", v: { a: "Import from Google", b: "Merge", c: "Possible duplicates" },
+    note: { a: "Pick the Google labels you want; people you only emailed stay out. The preview says what's new, what merges and what looks doubled. Nothing is written back.", b: "Pick which value wins per field. Everything linked moves to the one you keep. Undo right after, or restore from Deleted for 30 days.", c: "Duplicates show only when there are some, each pair with the reason, and Not the same person." } },
+  9: { n: "Sharing and privacy", calls: "K45 to K48", v: { a: "Tom opens a shared client", b: "The share control", c: "Settings" },
+    note: { a: "Tom's view of Eirik. Ada's thread shows who, when and the subject; the body stays hers until she shares it. Ada's Only you lines aren't there at all.", b: "Every contact has a share control. Work contacts start shared, personal ones start private.", c: "The defaults live in Settings, Contacts, and include what agents can read." } },
+  10: { n: "Elsewhere", calls: "K49 to K52", v: { a: "In Mail", b: "Calendar prep", c: "On Home" },
+    note: { a: "Mail's right panel shows the Person view from Contacts (Contact ⌥1): the same card, the same next step.", b: "Before this meeting: each guest's Next time, last talk and open work, from Contacts.", c: "Home widgets from Contacts: People to reach, Pipeline, Dates, Clients." } },
+};
+
+/* Long names: swap a few names while that state is on. */
+const ORIG = { eirik: PPL.eirik.n, sofie: PPL.sofie.n, ingrid: PPL.ingrid.n, halden: CO.halden.n };
+function ctx() {
+  const long = S.hard === "long";
+  PPL.eirik.n = long ? "Eirik Alexander Dahl-Sørensen" : ORIG.eirik;
+  PPL.sofie.n = long ? "Sofie Margrethe Lund Christiansen" : ORIG.sofie;
+  PPL.ingrid.n = long ? "Ingrid Sæther-Haugland von Krogh" : ORIG.ingrid;
+  CO.halden.n = long ? "Halden Arkitektur og Merkevare AS" : ORIG.halden;
+  const c = { hard: S.hard, narrow: S.hard === "narrow", forceRight: true, f: S.f, v: S.v };
+  if (S.f === 4) c.pipe = S.v === "b" ? "deals" : S.v === "c" ? "stage" : "lists";
+  if (S.f === 6 && S.v === "b") c.solo = true;
+  if (S.f === 10) c.module = S.v === "a" ? "Email" : S.v === "b" ? "Calendar" : "Home";
+  if (S.f === 1 && S.v === "d") { c.selecting = true; c.picked = ["lars", "ingrid", "ana"]; }
+  return c;
+}
+
+/* ── Frame 1: People ── */
+function peopleList(c) {
+  const hard = listHard(c, "people"); if (hard) return chead("People", c.hard === "empty" ? "" : COUNTS.people) + hard;
+  const work = ["eirik", "sofie", "ana", "lars", "ingrid", "ola", "nina", "johan"], pers = ["mara", "kasia", "ben", "ruth"];
+  if (!S.sel && c.v === "a") S.sel = "eirik";
+  if (!S.sel && c.selecting) S.sel = "lars";
+  const grp = (name, ks) => `<div class="grp"><div class="grp-h">${name} <span class="n num">${ks.length === 8 ? 371 : 41}</span></div>${ks.map((k) => personRow(k, c)).join("")}</div>`;
+  return chead("People", COUNTS.people) + `<div class="cbody">${colHdr()}${grp("Work", work)}${grp("Personal", pers)}</div>`;
+}
+function oldLeft() {
+  const rows = ["ben", "eirik", "ingrid", "kasia", "lars", "mara"].map((k) => `<button class="oldrow" ${k === "eirik" ? "data-selected" : ""}><span>${esc(PPL[k].n)}</span><span class="s">${esc(PPL[k].email || PPL[k].title)}</span></button>`);
+  return `<aside class="panel lp" aria-label="Contacts"><div class="toolbar"><div class="seg"><button class="on">People 412</button><button>Companies 38</button></div><span class="grow"></span><button class="btn icon" aria-label="Import">${ic("upload", "xs")}</button><button class="btn icon" aria-label="New contact">${ic("plus", "xs")}</button></div><div class="toolbar"><div class="search">${ic("search", "xs")}<span class="t3">Search contacts</span></div></div><div class="toolbar"><button class="btn">Status ${ic("down", "xs")}</button><button class="btn">Tag ${ic("down", "xs")}</button><span class="grow"></span><button class="btn">A to Z</button></div><div class="line"><span class="sm">3 possible duplicates: review</span></div><div class="rail" style="padding-top:0"><div class="oldhdr">★ FAVORITES</div>${rows[1]}<div class="oldhdr">B</div>${rows[0]}<div class="oldhdr">E</div>${rows[1]}<div class="oldhdr">I</div>${rows[2]}<div class="oldhdr">K</div>${rows[3]}<div class="oldhdr">L</div>${rows[4]}<div class="oldhdr">M</div>${rows[5]}</div></aside>`;
+}
+function oldPage() {
+  return `<div class="page" style="padding-top:var(--pad-x)"><div class="phead"><span class="ava xl ghost" data-i="ED"></span><div class="pname">Eirik Dahl</div><div class="psub"><span class="badge2">Halden</span><span class="badge2">Active</span><button class="btn">Edit</button><button class="btn icon">${ic("more", "xs")}</button></div></div><div class="pacts"><button class="btn">Email</button><button class="btn">${ic("cal", "xs")}Add task</button><button class="btn">Note</button><button class="btn">Link</button></div><div class="facts"><span>Last touch 2026-12-08</span></div><div class="oldsec"><b>Details</b><span>eirik@halden.no</span><span>+47 912 44 018</span><span class="s">Head of Brand</span></div>${[["Tasks", "1 open"], ["Notes", "No notes yet"], ["Emails", "Fills automatically when Email syncs"], ["Events", "No events yet"], ["Payments", "Payments land here when Finance ships"]].map(([t, s]) => `<div class="oldsec"><b>${t}</b><span class="s">${s}</span></div>`).join("")}</div>`;
+}
+
+/* ── Frame 3: Company ── */
+function companyPage(k) {
+  const co = CO[k];
+  const lead = co.kind === "Lead";
+  const ppl = Object.keys(PPL).filter((p) => PPL[p].co === k);
+  let h = `<div class="crumb"><button class="back">${ic("left", "xs")}Companies</button></div><div class="page">`;
+  h += `<div class="phead">${ava(k, "xl")}<div class="pname">${esc(co.n)}</div><div class="psub"><span>${esc(co.dom)}</span>${lbl(co.kind)}<span class="only">${ava(co.owner, "md")}<span>Owner: ${esc(TEAM[co.owner][0])}</span></span></div></div>`;
+  h += `<div class="pacts"><button class="btn">${ic("mail", "xs")}Write</button><button class="btn">${ic("pen", "xs")}Add a line</button><button class="btn">${ic("task", "xs")}Next step</button>${lead ? "" : `<button class="btn">${ic("folder", "xs")}New project</button>`}<button class="btn icon" aria-label="More">${ic("more", "xs")}</button></div>`;
+  h += lead
+    ? `<div class="card2"><div class="sect-h">Needs you</div><div class="nstep">${ic("board", "xs")}<span class="grow">Fjordline booking flow redesign has no next step</span><span class="t2 sm">Qualified, 9 days</span><button class="btn">Add next step</button></div></div>`
+    : `<div class="card2"><div class="sect-h">Needs you</div><div class="nstep">${ic("task", "xs")}<span class="grow">Send revised SOW</span><span class="late sm">Today</span>${ava("ada", "md")}</div><div class="nstep">${ic("clock", "xs")}<span class="grow">Waiting on them: homepage feedback</span><span class="t2 sm">since Thu</span></div></div>`;
+  h += `<div class="card2"><div class="sect-h">People <span class="t3 num">${co.ppl}</span><button class="btn icon" aria-label="Add a person">${ic("plus", "xs")}</button></div>${ppl.map((p) => `<button class="trow">${ava(p)}<span class="tx"><span>${esc(PPL[p].n)}</span><span class="s">${esc(PPL[p].title)}</span></span><span class="rmeta">Last talked ${esc(ago(PPL[p].last[2]))}</span></button>`).join("")}${lead ? "" : `<button class="trow">${avaI("MK", "gray")}<span class="tx"><span>Martin Krog</span><span class="s">Finance</span></span><span class="rmeta">Last talked Oct 2</span></button>`}</div>`;
+  if (!lead) h += `<div class="card2"><div class="sect-h">Open work</div><button class="trow">${ic("folder", "xs")}<span class="tx"><span>Halden website</span><span class="s">On track, next due Fri, 14 open tasks</span></span><span class="rmeta">46 h this month</span></button><button class="trow">${ic("folder", "xs")}<span class="tx"><span>Halden brand guide</span><span class="s">Wrapping up, 2 open tasks</span></span><span class="rmeta">12 h this month</span></button><div class="nstep"><span class="t2 sm">Waiting on them: 2 tasks. Waiting on us: 5 tasks. Client page: 2 people have access.</span></div></div>`;
+  h += `<div class="card2"><div class="sect-h">Sales</div>${DEALS.filter((d) => d.co === k).map((d) => `<button class="trow">${ic("board", "xs")}<span class="tx"><span>${esc(d.t)}</span><span class="s">${esc(STAGES.find((s) => s[0] === d.st)[1])}, closes ${esc(d.close)}</span></span><span class="rmeta num">${eur(d.val)}</span></button>`).join("")}</div>`;
+  h += `<div class="fchips">${["All", "Lines", "Mail", "Meetings", "Tasks", "Notes", "Chat"].map((n, i) => `<button class="chip" aria-pressed="${i === 0}">${n}</button>`).join("")}</div>`;
+  h += lead ? timeline([["This month", [["mail", "Re: Booking flow, first thoughts", "Tom and Lars, 3 messages", "Nov 29"], ["meet", "Intro call", "Tom with Lars, via Lars Holm", "Nov 24"], ["line", "Inbound from the website form. Budget around €40k.", "Tom, a line", "Nov 21", "tom"]]]]) : timeline([["Today", [["line", "Called Eirik: they want the revised quote by Friday, and the darker green is a yes.", "Tom, via Eirik Dahl", "11:40 AM", "tom"], ["mail", "Re: Logotype files and the final colour", "You and Eirik, via Eirik Dahl", "9:12 AM"]]], ["This week", [["meet", "Halden brand review", "Today 10:15 AM, via Sofie Lund", "Today"], ["task", "Homepage feedback round", "Waiting on Halden, via Halden website", "Thu"]]]]);
+  return h + `</div>`;
+}
+function companyDetails(k) {
+  const co = CO[k];
+  return `<div class="props">${prop("Website", esc(co.dom))}${prop("Labels", lbl(co.kind))}${prop("Owner", `${esc(TEAM[co.owner][0])}`)}${prop("City", esc(co.city))}${co.since ? prop("Client since", esc(co.since)) : ""}${prop("Last talked", co.kind === "Lead" ? "9 days ago" : "Today", co.kind === "Lead" ? "Tom, by email" : "Tom, a call with Eirik")}${co.kind === "Lead" ? prop("Met", "Website form", "Lead source") : prop("Hours", "58 h this month", "From Tasks, both projects")}</div>`;
+}
+
+/* ── Frame 4: pipelines and lists ── */
+function board(c) {
+  const v = c.v;
+  if (v === "d") return plainList(c);
+  if (v === "c") return stageBoard(c);
+  const deals = v === "b";
+  const open = DEALS.filter((d) => d.st !== "won" && d.st !== "lost");
+  const sum = open.reduce((a, d) => a + d.val, 0);
+  const cols = STAGES.filter((s) => s[0] !== "lost");
+  const extra = deals ? `<span class="t2 sm num">${eur(sum)} open, ${eur(Math.round(open.reduce((a, d) => a + d.val * STAGES.find((s) => s[0] === d.st)[2] / 100, 0)))} weighted</span>` : `<span class="t2 sm num">${eur(sum)} open</span><button class="btn">${ic("users", "xs")}Shared</button>`;
+  let h = chead(deals ? "Deals" : "Sales", "", extra);
+  if (c.hard === "empty") return h + `<div class="empty-st"><h4>Sales has no entries yet</h4><span>Add a company or a person to a stage. Each entry can carry a value, a close date and a next step.</span><button class="btn secondary">${ic("plus", "xs")}Add an entry</button></div>`;
+  const hard = listHard(c, "board"); if (hard) return h + hard;
+  h += `<div class="board">`;
+  for (const [key, name, pct] of cols) {
+    const items = DEALS.filter((d) => d.st === key && (deals || d.id !== "d5"));
+    const won = key === "won";
+    const kilnWon = won && !deals;
+    h += `<div class="bcol${won ? " closed" : ""}"><div class="bcol-h">${esc(name)} <span class="n num">${items.length + (kilnWon ? 1 : 0)}</span>${deals && !won ? `<span class="n num">${pct}%</span>` : ""}<span class="sum num">${items.length ? eur(items.reduce((a, d) => a + d.val, 0) + (kilnWon ? 9000 : 0)) : ""}</span></div>`;
+    for (const d of items) h += dealCard(d, deals);
+    if (kilnWon) h += dealCard({ id: "d5w", t: "Kiln seasonal packaging", co: "kiln", st: "won", val: 9000, owner: "jonas", next: ["Won just now", ""], age: 0, close: "today" }, false, true);
+    h += `<button class="addcard">${ic("plus", "xs")}Add</button></div>`;
+  }
+  h += `<div class="bcol closed lost"><div class="bcol-h">Lost <span class="n num">3</span></div><button class="addcard">Show</button></div></div>`;
+  return h;
+}
+function dealCard(d, deals, justWon) {
+  const sel = S.sel === d.id ? " data-selected" : "";
+  const nx = d.next[0] && !/^No next/.test(d.next[0]) ? `<span class="nx">${ic("task", "xs")}${esc(d.next[0])}${d.next[1] ? `, ${esc(d.next[1].replace("Overdue ", "").replace(/^(\d+ \w+)$/, "$1 late"))}` : ""}</span>` : `<span class="nx none">${ic("clock", "xs")}No next step</span>`;
+  return `<button class="bcard" data-id="${d.id}"${sel}><span class="bt">${esc(d.t)}</span><span class="bm">${ava(d.co, "md")}<span>${esc(CO[d.co].n)}</span><span class="grow"></span><span class="num">${eur(d.val)}</span></span>${justWon ? `<span class="nx">${ic("check", "xs")}Won just now</span>` : nx}<span class="bm"><span>${d.age ? `${d.age} days in ${esc(STAGES.find((s) => s[0] === d.st)[1])}` : d.st === "won" ? `Won ${esc(d.close)}` : "New"}</span><span class="grow"></span>${deals ? `<span>Closes ${esc(d.close)}</span>` : ""}${ava(d.owner, "md")}</span></button>`;
+}
+function stageBoard(c) {
+  const cols = [["Lead", ["harbour", "kiln"]], ["Talking", ["fjordline"]], ["Proposal", []], ["Client", ["halden", "nordlys"]]];
+  let h = chead("Pipeline", "", `<span class="t2 sm">Companies by stage</span>`) + `<div class="board">`;
+  const pitch = { harbour: ["Pitch: Harbour Bank app", "Project in Tasks, 4 tasks"], fjordline: ["Pitch: booking flow", "Project in Tasks, 2 tasks"], halden: ["Pitch: 2027 retainer", "Project in Tasks, 1 task"], kiln: ["", ""], nordlys: ["", ""] };
+  for (const [name, ks] of cols) {
+    h += `<div class="bcol"><div class="bcol-h">${name} <span class="n num">${ks.length}</span></div>`;
+    for (const k of ks) h += `<button class="bcard"><span class="bm">${ava(k, "md")}<span class="bt" style="color:var(--foreground)">${esc(CO[k].n)}</span><span class="grow"></span>${ava(CO[k].owner, "md")}</span>${pitch[k][0] ? `<span class="nx">${ic("folder", "xs")}${esc(pitch[k][0])}</span><span class="bm"><span>${esc(pitch[k][1])}</span></span>` : `<span class="nx none">${ic("folder", "xs")}No pitch project</span>`}${k === "halden" ? `<span class="nx">${ic("folder", "xs")}Halden website, in delivery</span>` : ""}</button>`;
+    h += `<button class="addcard">${ic("plus", "xs")}Add</button></div>`;
+  }
+  return h + `</div>`;
+}
+function plainList(c) {
+  const ks = ["mara", "kasia", "ben", "ola", "johan", "nina"];
+  let h = chead("Holiday cards", 41, `${only()}<button class="btn">${ic("mail", "xs")}Write to all</button><button class="btn">${ic("board", "xs")}Add stages</button>`);
+  const hard = listHard(c, "people"); if (hard) return h + hard;
+  return h + `<div class="cbody"><div class="crow chdr" aria-hidden="true"><span>Name</span><span>Labels</span><span class="c-co">Address</span><span>Last talked</span><span>Added</span></div>${ks.map((k) => `<button class="crow" data-id="${k}"${S.sel === k ? " data-selected" : ""}><span>${ava(k)}<span class="nm">${esc(PPL[k].n)}</span></span><span>${lbls(k)}</span><span class="c-co t2">${esc(PPL[k].city || "No address")}</span><span class="t2 num">${lastTxt(k)}</span><span class="t2">Nov 30</span></button>`).join("")}</div>`;
+}
+function entryPanel(id) {
+  const d = DEALS.find((x) => x.id === id) || (id === "d5w" ? { ...DEALS[4], st: "won", age: 0, next: ["", ""] } : DEALS[2]);
+  const st = STAGES.find((s) => s[0] === d.st);
+  return `<div class="dtitle" style="padding:0">${esc(d.t)}</div><div class="psub" style="display:flex;gap:0.375rem;align-items:center">${ava(d.co, "md")}<span>${esc(CO[d.co].n)}</span>${lbl(CO[d.co].kind)}</div><div class="props">${prop("Stage", esc(st[1]), `${d.age} days in this stage`)}${prop("Value", eur(d.val))}${prop("Closes", esc(d.close))}${prop("Owner", esc(TEAM[d.owner][0]))}${prop("People", d.who.map((w) => esc(PPL[w].n)).join(", "))}${prop("Next step", d.next[0] ? esc(d.next[0]) : "None", d.next[1] ? esc(d.next[1]) : "")}</div><div class="sect"><div class="sect-h">Stage history</div>${timeline([["", [["entry", "Moved to Negotiation", "By Ada", "Mon"], ["entry", "Moved to Proposal", "By Ada, sent SOW v1", "Nov 26"], ["entry", "Added to Sales", "From a booking: Intro call", "Nov 12"]]]])}</div>`;
+}
+
+/* ── Frame 5: Needs you ── */
+const NY = [
+  ["Next steps due", [["ingrid", "Follow up on the pitch", "Harbour Bank, 2 days late", "task"], ["eirik", "Send logotype files", "Halden, due Fri", "task"]]],
+  ["No next step", [["lars", "Fjordline booking flow redesign", "Qualified for 9 days, nothing planned", "board"]]],
+  ["Quiet clients", [["ana", "Nordlys", "Nobody has talked to them in 23 days, no next step", "building"]]],
+  ["Reach out", [["ola", "Ola Brekke", "Every 3 months, last talked Oct 5", "repeat"], ["ben", "Ben Okafor", "Every 2 months, last talked in August", "repeat"]]],
+  ["Dates", [["mara", "Mara's birthday", "Mon Dec 14, in 6 days", "gift"]]],
+  ["To review", [["_jakob", "jakob@harbourbank.no", "You wrote to him 6 times this month. Add as contact?", "plus"], ["_dupe", "Eirik Dahl and E. Dahl", "Possible duplicate: same phone number", "merge"], ["_siri", "Siri Moe booked Intro call", "New from your booking page, Thu", "booking"]]],
+];
+function needsYou(c, solo) {
+  const hard = listHard(c, "needs"); if (hard) return chead("Needs you", "") + hard;
+  const groups = solo ? NY.filter(([g]) => ["Reach out", "Dates"].includes(g)) : NY;
+  if (!S.sel) S.sel = "ingrid";
+  let h = chead("Needs you", "", `<button class="btn secondary">Review ${kbd("R")}</button>`) + `<div class="cbody">`;
+  for (const [g, items] of groups) {
+    h += `<div class="grp"><div class="grp-h">${esc(g)} <span class="n num">${items.length}</span></div>`;
+    for (const [k, t, s, icn] of items) {
+      const who = PPL[k] ? ava(k) : `<span class="ava ghost" data-i="${k === "_dupe" ? "2" : "?"}"></span>`;
+      const acts = g === "To review" ? (k === "_dupe" ? `<button class="btn">Merge</button><button class="btn">Not the same</button>` : `<button class="btn">Add</button><button class="btn">Dismiss</button>`) : `<button class="btn">Write</button><button class="btn">Line</button><button class="btn">Snooze</button>`;
+      h += `<div role="button" tabindex="-1" class="nyrow" data-id="${k}"${S.sel === k ? " data-selected" : ""}>${who}<span class="tx"><span>${ic(icn, "xs")} ${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="acts">${acts}</span></div>`;
+    }
+    h += `</div>`;
+  }
+  return h + `</div>`;
+}
+function reviewCard() {
+  const k = "ola";
+  return chead("Review", "", `<span class="t2 sm num">3 of 9</span>`) + `<div class="cbody"><div class="rv">${personHead(k)}<div class="why">${ic("repeat", "xs")} You keep in touch with Ola every 3 months. You last talked on Oct 5, by email.</div>${nextTime(k, false)}<div class="card2"><div class="sect-h">Lately</div>${timeline([["", [["mail", "Re: Spring packaging, maybe?", "Ola to you", "Oct 5"], ["line", "Second shop opens in March, Grünerløkka.", "You, a line, Only you", "Sep 12", "ada", true]]]])}</div><div class="cmpz">${ic("pen", "xs")}<span class="grow">Add a line about Ola</span><button class="btn">${ic("lock", "xs")}Only you</button></div></div></div>`;
+}
+
+/* ── Frame 6: personal ── */
+const TL_M = [
+  ["This week", [["event", "Lunch at Fuglen", "With Mara, Tue 12:30 PM", "Tue"], ["line", "She's moving the studio to Grünerløkka in January.", "You, a line", "Tue", "ada"]]],
+  ["November", [["chat", "Mara: photos from the zine fair", "Direct message, 8 photos", "Nov 22"], ["mail", "Re: Zoe's drawing for the card", "Mara to you", "Nov 3"]]],
+];
+function personalPage(k, c) {
+  const p = PPL[k];
+  let h = `<div class="crumb"><button class="back">${ic("left", "xs")}People</button></div><div class="page">`;
+  h += personHead(k, { solo: c.solo });
+  h += `<div class="pacts"><button class="btn">${ic("mail", "xs")}Write ${kbd("W")}</button><button class="btn">${ic("pen", "xs")}Add a line ${kbd("L")}</button><button class="btn">${ic("task", "xs")}Remind me ${kbd("N")}</button><button class="btn icon" aria-label="More">${ic("more", "xs")}</button></div>`;
+  h += `<div class="card2"><div class="sect-h">Coming up</div><div class="nstep">${ic("gift", "xs")}<span class="grow">Birthday, turns 34</span><span class="t2 sm">Mon Dec 14, in 6 days</span></div><div class="nstep">${ic("repeat", "xs")}<span class="grow">Keep in touch every 3 weeks</span><span class="t2 sm">Talked Tue, next around Dec 29</span></div></div>`;
+  h += nextTime(k, false);
+  h += `<div class="card2"><div class="sect-h">Knows<button class="btn icon" aria-label="Link a person">${ic("plus", "xs")}</button></div>${KNOWS[k].map(([n, r, i, hue]) => `<button class="trow">${avaI(i, hue)}<span class="tx"><span>${esc(n)}</span><span class="s">${esc(r)}</span></span></button>`).join("")}</div>`;
+  h += `<div class="cmpz">${ic("pen", "xs")}<span class="grow">Add a line about Mara</span><button class="btn">Add ${kbd("↵")}</button></div>`;
+  h += timeline(TL_M);
+  return h + `</div>`;
+}
+function soloList(c) {
+  const ks = ["mara", "kasia", "ben", "ola", "ruth"];
+  if (!S.sel) S.sel = "mara";
+  const hard = listHard(c, "people"); if (hard) return chead("People", "") + hard;
+  return chead("People", 86) + `<div class="cbody"><div class="crow chdr" aria-hidden="true"><span>Name</span><span>Labels</span><span class="c-co">Lives in</span><span>Last talked</span><span>Coming up</span></div>${ks.map((k) => `<button class="crow" data-id="${k}"${S.sel === k ? " data-selected" : ""}><span>${ava(k)}<span class="nm">${esc(PPL[k].n)}</span></span><span>${lbls(k)}</span><span class="c-co t2">${esc(PPL[k].city || "")}</span><span class="t2 num">${lastTxt(k)}</span><span class="sm">${nextTxt(k)}</span></button>`).join("")}</div>`;
+}
+function olaPage(c) {
+  const tl = [["October", [["mail", "Re: Spring packaging, maybe?", "Ola to you", "Oct 5"]]], ["September", [["line", "Second shop opens in March. Hanne is expecting in April.", "You, a line", "Sep 12", "ada", true], ["event", "Dinner at Ola and Hanne's", "Personal calendar", "Sep 6", null, true]]]];
+  return personPage("ola", { tl, from: "People", priv: true });
+}
+
+/* ── Frame 7: add and capture ── */
+function captureBox() {
+  const pr = (k, v, s = "") => `<div class="pr"><span class="k">${k}</span><span>${v}</span><span class="t3 xs">${s}</span></div>`;
+  return `<div class="scrim"></div><div class="capture" role="dialog" aria-label="Quick capture"><div class="cap-head"><div class="seg" role="tablist" aria-label="Capture as">${[["Task", "⌘1"], ["Note", "⌘2"], ["Contact", "⌘3"], ["Event", "⌘4"]].map(([n, k]) => `<button role="tab" class="${n === "Contact" ? "on" : ""}" aria-selected="${n === "Contact"}">${n} ${kbd(k)}</button>`).join("")}</div></div><div class="cmp-line" role="textbox" aria-label="Contact">Siri Moe, Head of Marketing at Fjordline, siri.moe@fjordline.com, met at Oslo Design Week<span class="caret" aria-hidden="true"></span></div><div class="parse">${pr("Name", "Siri Moe")}${pr("Role", "Head of Marketing")}${pr("Company", `${ava("fjordline", "md")} Fjordline Ferries`, "Found from the domain")}${pr("Email", "siri.moe@fjordline.com", "Work")}${pr("Met", "Oslo Design Week", "Dec 8")}${pr("Labels", lbl("Lead"), "Fjordline is a Lead")}${pr("Seen by", `${ic("users", "xs")} ${esc(WS.name)}`, "Work contacts are shared")}</div><div class="note2">Siri booked an Intro call on Thu from your booking page. Saving links the booking to her.</div><div class="actrow" style="padding:0"><button class="btn primary">Add contact ${kbd("↵")}</button><button class="btn">Add and open ${kbd("⌘↵")}</button><span class="grow"></span><button class="btn">Cancel ${kbd("esc")}</button></div></div>`;
+}
+function suggestions() {
+  const rows = [["JS", "gray", "Jakob Strand", "jakob@harbourbank.no", "You wrote 6 times this month and he replied to 4. Harbour Bank is a Lead.", "Lead"], ["AR", "violet", "Anne Rønning", "anne@nordlys.io", "In 3 meetings with Nordlys since November.", "Client"], ["PT", "teal", "Petter Tveit", "petter.tveit@gmail.com", "You wrote 3 times in November.", ""], ["LE", "amber", "Lise Eng", "lise@trykk.no", "Copied on 5 threads with Nina Vik.", "Supplier"]];
+  let h = chead("People you talk to", "", `<span class="t2 sm">Not in Contacts yet</span>`) + `<div class="cbody">`;
+  h += rows.map(([i, hue, n, e, why, l], x) => `<div role="button" tabindex="-1" class="nyrow"${x === 0 ? " data-selected" : ""}>${avaI(i, hue)}<span class="tx"><span>${esc(n)} <span class="t3">${esc(e)}</span></span><span class="s">${esc(why)}</span></span><span class="acts" style="opacity:1">${l ? lbl(l) : ""}<button class="btn">Add</button><button class="btn">Not a contact</button></span></div>`).join("");
+  return h + `<div class="line" style="margin-top:var(--pad-y)"><span class="t3 xs">Never suggested: newsletters, receipts, no-reply senders, and anyone you've only received mail from. 1,834 addresses are known to Moduo for matching and stay out of Contacts.</span></div></div>`;
+}
+function mailReader(o = {}) {
+  const from = o.unknown ? ["JS", "gray", "Jakob Strand", "jakob@harbourbank.no"] : ["ED", "teal", "Eirik Dahl", "eirik@halden.no"];
+  const subj = o.unknown ? "Re: App pitch, a few questions from our side" : "Re: Logotype files and the final colour";
+  return `<div class="chead"><button class="back">${ic("left", "xs")}Inbox</button><span class="grow"></span><button class="btn">${ic("task", "xs")}Task</button><button class="btn">${ic("link", "xs")}Link</button><button class="btn icon">${ic("more", "xs")}</button></div><div class="mailr"><div class="ch-t">${esc(subj)}</div><div class="msg"><div class="mh">${avaI(from[0], from[1], "lg")}<span class="tx"><b>${esc(from[2])}</b> <span class="t3 xs">${esc(from[3])}</span></span><span class="grow"></span><span class="t3 xs">9:12 AM</span></div><div>${o.unknown ? "Hi Ada, Ingrid forwarded your pitch. Before we meet again, could you share how you'd phase the app work? We'd like to start with the savings flow. Best, Jakob" : "Hi Ada, the darker green works for us. Could you send the logotype files by Friday so the print shop can start? Thanks, Eirik"}</div></div></div>`;
+}
+function mailPersonView(k, unknown) {
+  if (unknown) return `<div class="phead">${avaI("JS", "gray", "xl")}<div class="pname">Jakob Strand</div><div class="psub"><span>jakob@harbourbank.no</span></div></div><div class="card2"><div class="nstep"><span class="t2 grow">Not in your contacts. Harbour Bank is a Lead, and you've written to Jakob 6 times this month.</span></div><div class="nstep"><button class="btn primary">${ic("plus", "xs")}Add as contact</button><button class="btn">Not a contact</button></div></div><div class="sect"><div class="sect-h">Harbour Bank</div>${prop("Label", lbl("Lead"))}${prop("Sales", "Harbour Bank app pitch", "Proposal, €64,000")}${prop("Owner", "Ada Lind")}</div>`;
+  return personDetails(k, { head: true }) + `<div class="sect"><div class="sect-h">Open work with Eirik <span class="t3 num">3</span></div>${timeline([["", [["task", "Send logotype files", "Due Fri", ""], ["task", "Homepage feedback round", "Waiting on Halden", ""]]]])}</div><button class="btn" style="align-self:flex-start">Open in Contacts</button>`;
+}
+
+/* ── Frame 8: import and merge ── */
+function importDlg() {
+  const chk = (on, t, s, n) => `<div class="chk"><span class="cb2${on ? " on" : ""}"></span><span class="grow">${esc(t)}${s ? ` <span class="t3 xs">${esc(s)}</span>` : ""}</span><span class="t2 num xs">${n}</span></div>`;
+  return `<div class="scrim"></div><div class="dlg" role="dialog" aria-label="Import contacts"><div class="dlg-h">Import contacts<span class="grow"></span><button class="btn icon" aria-label="Close">${ic("x")}</button></div><div class="seg"><button class="on">Google Contacts</button><button>CSV file</button><button>vCard (Apple Contacts)</button></div><div class="t2 sm">From ada.lind@gmail.com. Pick the labels to bring in.</div><div>${chk(true, "Family", "", 12)}${chk(true, "Close friends", "", 18)}${chk(true, "Clients", "", 40)}${chk(false, "Other contacts", "people you only emailed", "1,834")}</div><div class="card2" style="margin:0"><div class="sect-h">What happens</div><div class="nstep"><span class="grow">52 new people</span><span class="t2 xs">Family and Close friends start as Only you</span></div><div class="nstep"><span class="grow">14 match people you have</span><span class="t2 xs">Merged: new phone numbers and birthdays are added, nothing is overwritten</span></div><div class="nstep"><span class="grow">4 look doubled</span><span class="t2 xs">They go to To review, not straight in</span></div></div><div class="note2">Nothing is ever written back to Google. You can undo the whole import from the toast for 10 minutes.</div><div class="actrow" style="padding:0"><button class="btn primary">Import 70 people ${kbd("↵")}</button><span class="grow"></span><button class="btn">Cancel ${kbd("esc")}</button></div></div>`;
+}
+function mergeDlg() {
+  const r = (k, a, b, on) => `<tr><td>${k}</td><td><span class="pick${on === 0 ? " on" : ""}"><span class="rdot"></span>${a}</span></td><td><span class="pick${on === 1 ? " on" : ""}"><span class="rdot"></span>${b}</span></td></tr>`;
+  return `<div class="scrim"></div><div class="dlg" role="dialog" aria-label="Merge two people"><div class="dlg-h">Merge two people<span class="grow"></span><button class="btn icon" aria-label="Close">${ic("x")}</button></div><table class="ftab"><thead><tr><th></th><th>Keep</th><th>From booking, Nov 12</th></tr></thead><tbody>${r("Name", "Eirik Dahl", "E. Dahl", 0)}${r("Email", "eirik@halden.no", "e.dahl@gmail.com, kept as a second email", 0)}${r("Phone", "+47 912 44 018", "+47 912 44 018", 0)}${r("Company", "Halden", "None", 0)}${r("Photo", "Initials", "Photo from Google", 1)}${r("Linked", "14 items", "3 items: a booking, an event, a line", 0)}</tbody></table><div class="note2">Everything linked to E. Dahl moves to Eirik Dahl, and old links point to him. Undo right after, or restore E. Dahl from Deleted for 30 days.</div><div class="actrow" style="padding:0"><button class="btn primary">Merge ${kbd("↵")}</button><span class="grow"></span><button class="btn">Cancel ${kbd("esc")}</button></div></div>`;
+}
+function dupes() {
+  const pairs = [["ED", "teal", "Eirik Dahl", "Halden, eirik@halden.no", "ED", "gray", "E. Dahl", "From a booking, e.dahl@gmail.com", "Same phone number"], ["KL", "blue", "Kasia Lind", "kasia.lind@gmail.com", "KL", "gray", "Katarzyna Lind", "From Google import, same address", "Same email address"], ["MK", "gray", "Martin Krog", "Halden, Finance", "MK", "gray", "Martin Krogh", "halden.no, from Mail", "Similar name, same company"]];
+  let h = chead("Possible duplicates", 3) + `<div class="cbody">`;
+  h += pairs.map(([i1, h1, n1, s1, i2, h2, n2, s2, why], x) => `<div class="grp"><div class="grp-h">${esc(why)}</div><div role="button" tabindex="-1" class="nyrow"${x === 0 ? " data-selected" : ""}>${avaI(i1, h1)}<span class="tx"><span>${esc(n1)}</span><span class="s">${esc(s1)}</span></span><span></span></div><div role="button" tabindex="-1" class="nyrow">${avaI(i2, h2)}<span class="tx"><span>${esc(n2)}</span><span class="s">${esc(s2)}</span></span><span class="acts" style="opacity:1"><button class="btn secondary">Merge</button><button class="btn">Not the same person</button></span></div></div>`).join("");
+  return h + `</div>`;
+}
+
+/* ── Frame 9: sharing ── */
+const TL_TOM = [
+  ["Today", [
+    ["line", "Called Eirik: they want the revised quote by Friday, and the darker green is a yes.", "You, a line", "11:40 AM", "tom"],
+    ["mail", "Re: Logotype files and the final colour", "Ada and Eirik, 4 messages. Only the subject is shared", "9:12 AM"],
+  ]],
+  ["This week", [["task", "Send logotype files", "Next step, due Fri, Ada", "Mon"], ["meet", "Halden kickoff", "With Sofie, Ada and you", "Mon"], ["chat", "You in #halden: Eirik wants the darker green", "3 replies", "Mon"]]],
+];
+function shareAnch() {
+  return `<div class="anch" style="top:8.5rem;left:calc(var(--width-sidebar) + 14rem)" role="dialog" aria-label="Who can see Eirik"><b>Who can see Eirik</b><div class="optc on"><span class="rdot"></span><span class="tx"><span>${esc(WS.name)}</span><span class="t2 xs">Everyone in the workspace. Work contacts start here.</span></span></div><div class="optc"><span class="rdot"></span><span class="tx"><span>Only you</span><span class="t2 xs">Teammates don't see him in lists, search or on shared work.</span></span></div><div class="note2">Lines and notes you mark Only you stay yours either way. Mail shows teammates who, when and the subject; you share a thread's body from Mail.</div></div>`;
+}
+function settingsDlg() {
+  return `<div class="scrim"></div><div class="setdlg" role="dialog" aria-label="Settings"><nav class="set-nav">${["Account", "Appearance", "Time & region", "Notifications", "Calendar", "Mail", "Contacts", "Integrations", "Keyboard"].map((n) => `<button class="${n === "Contacts" ? "on" : ""}">${n}</button>`).join("")}</nav><div class="set-b"><div class="set-h">Contacts<span class="grow"></span><button class="btn icon" aria-label="Close">${ic("x")}</button></div><div class="sect"><div class="sect-h">Who sees new contacts</div>${prop("Work contacts", `${esc(WS.name)}`, "Client, Lead, Partner, Supplier, Investor, and anyone with a company")}${prop("Personal contacts", "Only you", "Friend, Family")}${prop("Mail with a shared contact", "Who, when and the subject", "The body only when you share the thread")}</div><div class="sect"><div class="sect-h">Labels</div>${prop("Work", ["Client", "Lead", "Partner", "Supplier", "Investor"].map(lbl).join(" "))}${prop("Personal", ["Friend", "Family"].map(lbl).join(" "))}</div><div class="sect"><div class="sect-h">Agents (MCP)</div>${prop("Can read", "Work contacts you can see", "Personal contacts are off. Turn them on per connector.")}${prop("Changes", "Signed and undoable", "Shown on the timeline as “via Claude”")}</div></div></div>`;
+}
+
+/* ── Frame 10: elsewhere ── */
+function calPrep() {
+  const g = (k) => `<div class="card2" style="margin:0"><div class="nstep">${ava(k)}<span class="grow"><b>${esc(PPL[k].n)}</b> <span class="t2 xs">${esc(PPL[k].title)}</span></span><span class="t3 xs">Last talked ${esc(ago(PPL[k].last[2]))}</span></div>${(NEXTT[k] || []).map((t) => `<div class="nt" style="padding:0 var(--pad-x-sm)"><span class="tick"></span><span>${esc(t)}</span></div>`).join("")}<div class="nstep"><span class="t2 xs">Open work: ${k === "sofie" ? "2 tasks, 1 waiting on her" : "3 tasks, next due Fri"}. Latest thread: ${k === "sofie" ? "Brand guide print run, Mon" : "Re: Logotype files, today"}</span></div></div>`;
+  return `<div class="sect"><div class="sect-h">Before this meeting</div><div style="display:flex;flex-direction:column;gap:var(--pad-y-sm)">${g("sofie")}${g("eirik")}</div></div>`;
+}
+function calEvent() {
+  return `<div class="chead"><button class="back">${ic("left", "xs")}Week</button></div><div class="page"><div class="dtitle">Halden brand review</div><div class="dsub">Today 10:15 to 11:15 AM, Halden office, Oslo</div><div class="facts"><span>${ava("sofie", "md")}<b>Sofie Lund</b></span><span>${ava("eirik", "md")}<b>Eirik Dahl</b></span><span>${ava("tom", "md")}<b>Tom Reyes</b></span><span>${ava("ada", "md")}<b>You</b></span></div><div class="oldsec"><b>Agenda</b><span class="s">Brand guide v3, print vendor, signage colours</span></div></div>`;
+}
+function homeWidgets() {
+  const ptr = [["ingrid", "Follow up on the pitch", "2 days late"], ["ola", "Reach out, every 3 months", "Due now"], ["ana", "Nordlys has gone quiet", "23 days"], ["ben", "Reach out, every 2 months", "2 months late"]];
+  const stg = [["Lead", 2, 33000], ["Qualified", 1, 38000], ["Proposal", 1, 64000], ["Negotiation", 1, 52000]];
+  const mx = 64000;
+  return `<div class="chead"><span class="ch-t">Home</span></div><div class="wgrid"><div class="wid"><div class="wh">${ic("contacts", "xs")}People to reach<span class="grow"></span><span class="t3 num xs">4</span></div>${ptr.map(([k, t, w]) => `<button class="trow">${ava(k)}<span class="tx"><span>${esc(PPL[k].n)}</span><span class="s">${esc(t)}</span></span><span class="rmeta">${esc(w)}</span></button>`).join("")}</div><div class="wid"><div class="wh">${ic("board", "xs")}Sales<span class="grow"></span><span class="t3 num xs">${eur(187000)} open</span></div>${stg.map(([n, ct, v]) => `<div class="stg"><span>${n} <span class="t3 num">${ct}</span></span><span class="bar"><i style="width:${Math.round((v / mx) * 100)}%"></i></span><span class="num">${eur(v)}</span></div>`).join("")}</div><div class="wid"><div class="wh">${ic("gift", "xs")}Dates</div>${[["mara", "Birthday", "Mon Dec 14"], ["kasia", "Birthday", "Sat Jan 9"], ["ben", "Birthday", "Mar 3"]].map(([k, t, w]) => `<button class="trow">${ava(k)}<span class="tx"><span>${esc(PPL[k].n)}</span><span class="s">${t}</span></span><span class="rmeta">${w}</span></button>`).join("")}</div><div class="wid"><div class="wh">${ic("building", "xs")}Clients</div>${[["halden", "Today", "Thu 2:00 PM", "16 open"], ["nordlys", "23 days ago", "None", "4 open"]].map(([k, l, m, t]) => `<button class="trow">${ava(k)}<span class="tx"><span>${esc(CO[k].n)}</span><span class="s">Last talked ${l}. Next meeting ${m}</span></span><span class="rmeta">${t}</span></button>`).join("")}</div></div>`;
+}
+
+/* ── Dispatch ── */
+function renderLeft(c) {
+  const f = S.f, v = S.v;
+  if (f === 10) {
+    if (v === "a") return `<aside class="panel lp" aria-label="Mail"><div class="rail"><div class="sec">${[["inbox", "Inbox", 12], ["send", "Sent", ""], ["note", "Drafts", 2]].map(([i, n, m], x) => `<button class="rrow" ${x === 0 ? "data-selected" : ""}>${ic(i)}<span class="nm">${n}</span><span class="meta num">${m}</span></button>`).join("")}</div></div></aside>`;
+    if (v === "b") return `<aside class="panel lp" aria-label="Calendars"><div class="rail"><div class="sec"><div class="sec-h">Calendars</div>${[["Ada Lind", "blue"], ["Clients (Google)", "teal"], ["Birthdays from Contacts", "green"]].map(([n, h]) => `<button class="rrow"><span class="dot" data-label="${h}"></span><span class="nm">${n}</span></button>`).join("")}</div></div></aside>`;
+    return `<aside class="panel lp" aria-label="Home"><div class="rail"><div class="sec">${["Today", "This week"].map((n, x) => `<button class="rrow" ${x === 0 ? "data-selected" : ""}>${ic("home")}<span class="nm">${n}</span></button>`).join("")}</div></div></aside>`;
+  }
+  if (f === 1 && v === "c") return oldLeft();
+  const cur = f === 1 ? "people" : f === 2 ? "people" : f === 3 ? "companies" : f === 4 ? (v === "d" ? "holiday" : "sales") : f === 5 ? "needs" : f === 6 ? "people" : f === 7 ? (v === "b" ? "needs" : "people") : f === 8 ? (v === "c" ? "needs" : "people") : "people";
+  return leftNav(c, cur);
+}
+function renderCentre(c) {
+  const f = S.f, v = S.v;
+  switch (f) {
+    case 1: if (v === "c") return oldPage(); return peopleList(c);
+    case 2: {
+      if (v === "c") return oldPage();
+      if (v === "b") return `<div class="crumb"><button class="back">${ic("left", "xs")}People</button></div><div class="page">${personHead("eirik")}${personActs("eirik")}<div class="tabs">${["Overview", "Activity", "Notes", "Work"].map((n, i) => `<button class="${i === 0 ? "on" : ""}">${n}</button>`).join("")}</div><div class="ovgrid">${nextCard("eirik").replace('class="card2"', 'class="card2" style="margin:0"')}<div class="card2"><div class="sect-h">Last talked</div><div class="nstep"><span>Today, Tom (a call). You: today, email</span></div></div><div class="card2"><div class="sect-h">Open work</div><div class="nstep"><span>3 tasks in Halden website</span></div></div><div class="card2"><div class="sect-h">Sales</div><div class="nstep"><span>Halden website, Negotiation, €52,000</span></div></div></div><div class="note2" style="padding:0 var(--pad-x)">The story (12 emails, 4 meetings, 7 lines) is one tab away, in Activity.</div></div>`;
+      const hard = listHard(c, "people"); if (hard && c.hard !== "empty") return hard;
+      return personPage("eirik", { hard: c.hard, withNext: true });
+    }
+    case 3: return companyPage(v === "b" ? "fjordline" : "halden");
+    case 4: return board(c);
+    case 5: if (v === "b") return reviewCard(); if (v === "c") return chead("Needs you", "") + `<div class="empty-st"><h4>Nobody needs you right now</h4><span>Next: Mara's birthday on Mon Dec 14.</span></div>`; return needsYou(c);
+    case 6: if (v === "b") return soloList(c); if (v === "c") return olaPage(c); return personalPage("mara", c);
+    case 7: if (v === "b") return suggestions(); if (v === "c") return mailReader({ unknown: true }); return peopleList(c);
+    case 8: if (v === "c") return dupes(); return peopleList(c);
+    case 9: if (v === "a") return personPage("eirik", { tl: TL_TOM }); return personPage("eirik", { hard: c.hard });
+    case 10: if (v === "a") return mailReader(); if (v === "b") return calEvent(); return homeWidgets();
+  }
+  return "";
+}
+function renderRight(c) {
+  const f = S.f, v = S.v;
+  if (f === 1) { if (v === "b") return ""; if (v === "c") return rp("Notes", `<div class="empty-st"><span>Notes linked to Eirik show here.</span><button class="btn">New linked note</button></div>`, { views: ["Notes"] }); if (c.hard === "empty" || c.hard === "error") return ""; const k = PPL[S.sel] ? S.sel : "eirik"; return rp("Details", personDetails(k, { head: true, recent: k === "eirik" }), { open: true }); }
+  if (f === 2) { if (v === "c") return ""; return rp("Details", personDetails("eirik", {})); }
+  if (f === 3) return rp("Details", companyDetails(v === "b" ? "fjordline" : "halden"), { views: ["Details", "People", "Linked", "Notes"] });
+  if (f === 4) { if (v === "c") return rp("Details", companyDetails("harbour") + `<div class="sect"><div class="sect-h">Pitch project</div>${timeline([["", [["task", "Draft app concept", "Due Thu, Ada", ""], ["task", "Follow up on the pitch", "2 days late", ""]]]])}</div>`, { views: ["Details", "Linked"] }); if (v === "d") return rp("Details", personDetails(PPL[S.sel] ? S.sel : "mara", { head: true }), { open: true }); if (!S.sel || c.hard) return ""; return rp(v === "b" ? "Deal" : "Entry", entryPanel(S.sel), { views: ["Entry", "Linked", "Notes"] }); }
+  if (f === 5) { if (v === "c" || c.hard === "empty" || c.hard === "error") return ""; if (v === "b") return rp("Prep", personDetails("ola", {})); const k = PPL[S.sel] ? S.sel : "ingrid"; return rp("Details", personDetails(k, { head: true }), { open: true }); }
+  if (f === 6) { if (v === "b") return rp("Details", personDetails(PPL[S.sel] ? S.sel : "mara", { head: true, solo: true }), { open: true }); return rp("Details", personDetails(v === "c" ? "ola" : "mara", { priv: v === "c" })); }
+  if (f === 7) { if (v === "c") return rp("Contact", mailPersonView(null, true), { views: ["Contact", "Today", "Task", "Details", "Note"] }); if (v === "b") return rp("Details", `<div class="phead">${avaI("JS", "gray", "xl")}<div class="pname">Jakob Strand</div><div class="psub"><span>Harbour Bank</span></div></div><div class="sect"><div class="sect-h">Why he's suggested</div>${timeline([["", [["mail", "Re: App pitch, a few questions", "Jakob to you, you replied", "Today"], ["mail", "Savings flow, first numbers", "You to Jakob and Ingrid", "Dec 2"], ["mail", "Meeting notes, Harbour Bank", "You to Jakob", "Nov 27"]]]])}</div>`); return rp("Details", personDetails("eirik", { head: true }), { open: true }); }
+  if (f === 8) return rp("Details", personDetails("eirik", { head: true }), { open: true });
+  if (f === 9) { if (v === "a") return rp("Details", personDetails("eirik", {}).replace("You: Today. Team: today, Tom (a call)", "You: today, a call. Team: today, Ada")); return rp("Details", personDetails("eirik", {})); }
+  if (f === 10) { if (v === "a") return rp("Contact", mailPersonView("eirik"), { views: ["Contact", "Today", "Task", "Details", "Note"] }); if (v === "b") return rp("Prep", calPrep(), { views: ["Details", "Prep", "Notes"] }); return ""; }
+  return "";
+}
+function renderOverlays(c) {
+  let h = "";
+  if (S.f === 4 && S.v === "a" && !c.hard) h += `<div class="toast" role="status">${ic("check", "xs")}<span>Kiln seasonal packaging won.</span><button class="btn">Make Kiln a client</button><button class="btn">Start a project</button><button class="btn">Not now</button></div>`;
+  if (S.f === 6 && S.v === "c") h += `<div class="scrim"></div><div class="dlg sm" role="alertdialog" aria-label="Share Ola with the workspace?"><div class="dlg-h">Share Ola with ${esc(WS.name)}?</div><div class="t2">You added Past client to Ola, who was only yours. Work contacts are shared, so Tom, Priya and Jonas can see him and his work.</div><div class="note2">Your 6 earlier lines and notes about Ola stay Only you.</div><div class="actrow" style="padding:0"><button class="btn primary">Share Ola ${kbd("↵")}</button><button class="btn">Keep him only mine</button></div></div>`;
+  if (S.f === 7 && S.v === "a") h += captureBox();
+  if (S.f === 8 && S.v === "a") h += importDlg();
+  if (S.f === 8 && S.v === "b") h += mergeDlg();
+  if (S.f === 9 && S.v === "b") h += shareAnch();
+  if (S.f === 9 && S.v === "c") h += settingsDlg();
+  if (S.keys) h += `<div class="keys" role="dialog" aria-label="Keyboard shortcuts"><div style="display:flex;align-items:center"><b>Contacts keys</b><span class="grow"></span><button class="btn icon" aria-label="Close" id="keysclose">${ic("x")}</button></div><div class="kg">${[["Next or previous", "J K"], ["Open in the panel", "↵"], ["Open the full page", "⌘↵"], ["Write (Mail's composer)", "W"], ["Add a line", "L"], ["Next step", "N"], ["Add to a list", "⇧L"], ["Select", "X"], ["Merge the selected", "⇧⌘M"], ["Review Needs you", "R"], ["Panel views", "⌥1 to ⌥5"], ["New contact", "⌘N"], ["Quick capture", "⇧⌘K"], ["Search", "⌘K"], ["Undo", "⌘Z"], ["This sheet", "?"]].map(([n, k]) => `<div class="kr"><span>${n}</span><span class="kbd">${k}</span></div>`).join("")}</div></div>`;
+  return h;
+}
+function bottomMode(c) {
+  if (S.f === 5 && S.v === "b") return `<div class="moderow" role="toolbar" aria-label="Review"><span class="num"><b>3</b> of 9</span><span class="msep"></span><button class="btn">Write ${kbd("W")}</button><button class="btn">Add a line ${kbd("L")}</button><button class="btn">Snooze ${kbd("S")}</button><button class="btn">Stop tracking</button><button class="btn primary">Next ${kbd("J")}</button><button class="btn">Done ${kbd("esc")}</button></div>`;
+  if (c.selecting) return `<div class="moderow" role="toolbar" aria-label="Selection"><span class="num"><b>3</b> selected</span><span class="msep"></span><button class="btn">Add to list ${kbd("⇧L")}</button><button class="btn">Label</button><button class="btn">Share</button><button class="btn">Export</button><button class="btn">Merge</button><button class="btn">Delete</button><button class="btn">Clear ${kbd("esc")}</button></div>`;
+  return "";
+}
