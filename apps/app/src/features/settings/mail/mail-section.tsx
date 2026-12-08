@@ -6,7 +6,15 @@
 // in again opens the connect dialog in reconnect mode (as Mail does), and a new
 // rule offers to apply itself to the mail already on this Mac.
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 
 import { disconnectMailAccount, unsentCopy } from "@/features/email/disconnect";
@@ -17,9 +25,10 @@ import {
 } from "@/features/email/settings/mirror";
 import { useMailStore } from "@/features/email/store/use-mail-store";
 import { ConnectSlot, type MailConnectRequest } from "@/features/email/ui/connect-slot";
+import { readMailV4 } from "@/features/email/v4/flag";
 import { getRuntime } from "@/lib/runtime";
 import type { EmailSettingsItem } from "@/lib/runtime.types.email";
-import type { MailAccount, MailEngine } from "@/lib/runtime.types.mail-engine";
+import type { MailAccount } from "@/lib/runtime.types.mail-engine";
 import type { MailStorageStats } from "@/lib/runtime.types.mail-settings";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -27,7 +36,7 @@ import { SettingsSectionShell } from "../sections/section-shell";
 import { toSettingsAccount } from "./accounts-group";
 import { MailSettingsView } from "./mail-settings-view";
 import { gbToBytes, itemsOfKind, newItemId, nextPosition } from "./model";
-import type { RuleApplyPort } from "./rule-apply";
+import { ruleApplyPort } from "./rule-apply-port";
 
 const EMPTY: EmailSettingsItem[] = [];
 const noop = () => () => {};
@@ -47,37 +56,6 @@ function useMirror(userId: string | null): EmailSettingsMirror | null {
   return mirror;
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * The engine's apply-to-existing (AC7). The dry run waits for the new rule's
- * save, then retries briefly while the rule reaches the engine.
- */
-function ruleApplyPort(
-  engine: MailEngine | null,
-  pending: Map<string, Promise<unknown>>,
-): RuleApplyPort | null {
-  if (!engine?.applyRuleExisting) return null;
-  const run = engine.applyRuleExisting.bind(engine);
-  return {
-    async count(ruleId) {
-      await pending.get(ruleId);
-      for (let attempt = 0; ; attempt++) {
-        try {
-          return (await run({ ruleId, dryRun: true })).count;
-        } catch (e) {
-          if (attempt >= 3) throw e;
-          await wait(400);
-        }
-      }
-    },
-    apply: (ruleId) => run({ ruleId, dryRun: false }),
-    async undo(opIds) {
-      for (const id of opIds) await engine.undoOp(id);
-    },
-  };
-}
-
 /** Accounts: the mail store's live rows while the engine runs, else a one-off read. */
 function useAccounts(email: NonNullable<ReturnType<typeof getRuntime>>["email"] | undefined) {
   const live = useMailStore((s) => (s.engine ? s.accounts : null));
@@ -92,7 +70,23 @@ function useAccounts(email: NonNullable<ReturnType<typeof getRuntime>>["email"] 
   return { raw, accounts, reload };
 }
 
+/** Mail v4's Settings → Mail (MV4-12a), its own chunk: nothing loads with the flag off. */
+const MailSectionV4 = lazy(() =>
+  import("./v4/section-v4").then((m) => ({ default: m.MailSectionV4 })),
+);
+
 export function MailSection() {
+  const [v4] = useState(readMailV4);
+  if (v4)
+    return (
+      <Suspense fallback={null}>
+        <MailSectionV4 />
+      </Suspense>
+    );
+  return <MailSectionToday />;
+}
+
+function MailSectionToday() {
   const { userId } = useAuth();
   const { prefs, setBehavior } = useEmailPrefs(userId ?? "anon");
   const mirror = useMirror(userId);

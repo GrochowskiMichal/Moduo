@@ -504,17 +504,30 @@ export function accentProperties(
 // ─── Readability (AC6) ──────────────────────────────────────────────────────
 
 /**
- * The §5b state layer: hover 5%, pressed 9%, selected 13% (18% on Light, TH-3),
- * and hovering a selected item 18% (24% on Light). tokens.test.ts ties the CSS to these.
+ * The §5b state layer: hover 5%, pressed 9%, selected 13% (18% on Light, TH-3;
+ * 16% for Mono on Light, themes call 32), and hovering a selected item 18% (24% on
+ * Light). tokens.test.ts ties the CSS to these.
  */
 export const STATE_ALPHA = {
   hover: 0.05,
   pressed: 0.09,
   selectedDark: 0.13,
   selectedLight: 0.18,
+  selectedLightMono: 0.16,
   selectedHoverDark: 0.18,
   selectedHoverLight: 0.24,
 };
+
+/**
+ * The selected tint's strength for an accent on a surface. Mono on Light is
+ * near-black, which read heavy at 18% (themes call 32); 16% keeps it as far from
+ * "pressed" as AC6 asks (ΔE 0.049 against the 0.024 floor). Mono is the one
+ * accent without chroma: a Custom accent is a hue at a preset's chroma.
+ */
+export function selectedAlpha(mode: ThemeMode, accent: ResolvedAccent): number {
+  if (mode === "dark") return STATE_ALPHA.selectedDark;
+  return accent.fill.c === 0 ? STATE_ALPHA.selectedLightMono : STATE_ALPHA.selectedLight;
+}
 /** The tertiary text level: secondary text at 86% (`--subtle-foreground`). */
 export const TERTIARY_ALPHA = 0.86;
 
@@ -562,7 +575,7 @@ export function readability(surface: ResolvedSurface, accent: ResolvedAccent): R
   const fg = oklchToRgb(surface.foreground);
   const muted = oklchToRgb(surface.mutedForeground);
   const fill = oklchToRgb(accent.fill);
-  const selected = surface.mode === "light" ? STATE_ALPHA.selectedLight : STATE_ALPHA.selectedDark;
+  const selected = selectedAlpha(surface.mode, accent);
   const grounds = [surface.background, surface.card, surface.popover, surface.well].map(oklchToRgb);
   let secondary = Infinity;
   let tertiary = Infinity;

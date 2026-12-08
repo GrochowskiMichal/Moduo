@@ -7,7 +7,8 @@ import { dispatchOpenSettings, isSettingsSectionId } from "../../features/settin
  * The settings UI is a globally-mounted modal — see
  * `src/features/settings/settings-modal.tsx`. This route exists for
  * backwards compatibility with the legacy `/settings` and
- * `/settings?section=…` URLs: it fires the modal-open event, then
+ * `/settings?section=…` URLs (with `&sub=…` for a group inside the section,
+ * e.g. the consent screen's Connected apps): it fires the modal-open event, then
  * redirects to `/grid` so the modal sits over a real feature surface
  * instead of an empty page.
  */
@@ -16,12 +17,16 @@ export function SettingsPage() {
 
   useEffect(() => {
     let section: string | null = null;
+    let sub: string | null = null;
     if (typeof window !== "undefined") {
-      section = new URLSearchParams(window.location.search).get("section");
+      const params = new URLSearchParams(window.location.search);
+      section = params.get("section");
+      sub = params.get("sub");
     }
     // sticky: the modal remounts during boot, so the dispatch must survive
     // in the pending-open buffer until the final mount picks it up.
-    dispatchOpenSettings(section && isSettingsSectionId(section) ? { section } : {}, {
+    const valid = section && isSettingsSectionId(section) ? section : null;
+    dispatchOpenSettings(valid ? (sub ? { section: valid, sub } : { section: valid }) : {}, {
       sticky: true,
     });
     void navigate({ to: "/", replace: true });

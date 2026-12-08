@@ -2,6 +2,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import {
   deleteAccount,
+  type ErasureDeps,
   ErasureError,
   erasureErrorMessage,
   type ErasureStep,
@@ -174,6 +175,57 @@ describe("deleteAccount — erasing what the FK cascade can't reach", () => {
 
     expect(ids(db.rows("waitlist"))).toEqual(["wait-2"]);
     expect(ids(db.rows("founders_interest"))).toEqual(["found-2"]);
+  });
+
+  it("deletes the account's row in Tobi's ledger by its hash, and no one else's (AO-S3)", async () => {
+    const shouting = world();
+    await deleteAccount(shouting.deps, { id: ME, email: "  Me@Example.COM " });
+    expect(ids(shouting.db.rows("waitlist_bumps"))).toEqual(["bump-other"]);
+  });
+
+  it("treats a missing waitlist_bumps table (before AO-S3's migration) as nothing to remove", async () => {
+    const { db, deps } = world();
+    db.missingTables.add("waitlist_bumps");
+
+    const result = await deleteAccount(deps, me);
+
+    expect(result).toEqual({ status: "deleted", warnings: [] });
+    expect(ids(db.rows("waitlist"))).toEqual(["wait-2"]);
+  });
+
+  it("fails the waitlist step on any other waitlist_bumps error, before the auth user goes", async () => {
+    const { db, deps } = world();
+    const timeout = { data: null, error: { code: "57014", message: "statement timeout" } };
+    const failing: ErasureDeps["db"] = {
+      from: (table) =>
+        (table === "waitlist_bumps"
+          ? { ...db.from(table), delete: () => ({ eq: () => Promise.resolve(timeout) }) }
+          : db.from(table)) as unknown as ReturnType<ErasureDeps["db"]["from"]>,
+      rpc: (fn, args) => db.rpc(fn, args),
+      storage: db.storage,
+      auth: db.auth,
+    };
+
+    expect(await failedStep(deleteAccount({ ...deps, db: failing }, me))).toBe("waitlist");
+    expect(db.users.has(ME)).toBe(true);
+  });
+
+  it("without a secret key to hash with, warns and leaves the ledger row to expire", async () => {
+    const { db, deps } = world();
+
+    const result = await deleteAccount({ ...deps, waitlistEmailHash: null }, me);
+
+    expect(result).toEqual({ status: "deleted", warnings: ["waitlist_bump_hash_not_configured"] });
+    expect(ids(db.rows("waitlist_bumps"))).toEqual(["bump-me", "bump-other"]);
+  });
+
+  it("fails before anything is deleted when a caller forgot to pass waitlistEmailHash at all", async () => {
+    const { db, stripe, deps } = world();
+    const { waitlistEmailHash: _left, ...without } = deps;
+
+    expect(await failedStep(deleteAccount(without as typeof deps, me))).toBe("check");
+    expect(stripe.log).toEqual([]);
+    expect(db.users.has(ME)).toBe(true);
   });
 
   it("never deletes a founders row that only matches through a LIKE wildcard", async () => {

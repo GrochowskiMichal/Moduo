@@ -62,6 +62,8 @@
     "functions/chat-link-preview/reader.ts",
     "functions/chat-link-preview/handler.test.ts",
     "functions/chat-link-preview/fixtures.ts",
+    "functions/_shared/trial-request.ts",
+    "functions/_shared/trial-request.test.ts",
     "rstest.config.ts",
     "../apps/app/src/types/**/*.d.ts"
   ],

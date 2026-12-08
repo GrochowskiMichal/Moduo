@@ -1136,3 +1136,10 @@ body {
     animation: none;
   }
 }
+
+/* Sign-in and first-run card (AO-1) and the first-visit modal (AO-10): their
+   controls are one height whatever the density setting (tokens.css §8b). */
+[data-slot="auth-card"],
+[data-slot="first-visit"] {
+  --ctrl-h: var(--auth-ctrl-h);
+}

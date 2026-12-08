@@ -1,8 +1,10 @@
-// The consent screen's two calls (MCPO-5 follow-up): the other connections
-// to the same app are read from workspace_api_keys_oauth_request, and Approve
-// sends p_replace_ids only when something is ticked, so it keeps working
-// against a database without that argument. Runs the real runtime over a
-// recording stand-in for the Supabase client.
+// The consent screen's two calls (MCPO-5 follow-up, AO-11): the connection's
+// workspaces and the other connections to the same app are read from
+// workspace_api_keys_oauth_request (each other's levels from
+// workspace_api_keys_my_connections), and Allow sends one list of workspaces
+// to workspace_api_keys_connect_oauth_grant, with p_replace_ids and each
+// di_id only when set. Runs the real runtime over a recording stand-in for
+// the Supabase client.
 
 import { beforeEach, describe, expect, it, rs } from "@rstest/core";
 
@@ -71,14 +73,30 @@ import { webRuntime } from "./runtime.web";
 
 const WS = "00000000-0000-4000-8000-0000000000c3";
 const calls = (): Rpc[] => recorded.rpcs;
+const WS2 = "00000000-0000-4000-8000-0000000000c4";
 const connected = () => ({
-  data: [{ id: "conn-new", created: true, moved_from: null, replaced: ["conn-old"] }],
+  data: {
+    connection_id: "conn-1",
+    name: "Claude",
+    expires_at: null,
+    include_private_chat: false,
+    created: true,
+    workspaces: [
+      { id: "row-1", workspace_id: WS, scopes: { tasks: "view" }, di_id: null, added: true },
+      { id: "row-2", workspace_id: WS2, scopes: { tasks: "edit" }, di_id: null, added: true },
+    ],
+    removed: [{ id: "row-0", workspace_id: "w-gone" }],
+    moved_from: null,
+    replaced: ["conn-old"],
+  },
   error: null,
 });
 const input = {
   authorizationId: "auth-1",
-  workspaceId: WS,
-  scopes: { tasks: "view" },
+  workspaces: [
+    { workspaceId: WS, scopes: { tasks: "view" } },
+    { workspaceId: WS2, scopes: { tasks: "edit" } },
+  ],
   expiresInDays: 90,
   includePrivateChat: false,
 };
@@ -91,18 +109,45 @@ beforeEach(() => {
 });
 
 describe("connectOAuthApp", () => {
-  it("leaves p_replace_ids out when nothing is ticked", async () => {
-    recorded.answers.workspace_api_keys_connect_oauth = connected;
+  it("sends every workspace in one grant, and leaves p_replace_ids out when nothing is ticked", async () => {
+    recorded.answers.workspace_api_keys_connect_oauth_grant = connected;
     await webRuntime.workspace.connectOAuthApp(input);
     await webRuntime.workspace.connectOAuthApp({ ...input, replaceIds: [] });
+    expect(calls().map((c) => c.fn)).toEqual([
+      "workspace_api_keys_connect_oauth_grant",
+      "workspace_api_keys_connect_oauth_grant",
+    ]);
+    expect(calls()[0].args).toEqual({
+      p_authorization_id: "auth-1",
+      p_workspaces: [
+        { workspace_id: WS, scopes: { tasks: "view" } },
+        { workspace_id: WS2, scopes: { tasks: "edit" } },
+      ],
+      p_expires_in_days: 90,
+      p_include_private_chat: false,
+    });
     for (const call of calls()) expect("p_replace_ids" in call.args).toBe(false);
   });
 
-  it("sends the ticked ids and answers what was replaced", async () => {
-    recorded.answers.workspace_api_keys_connect_oauth = connected;
+  it("sends the ticked ids and answers the connection", async () => {
+    recorded.answers.workspace_api_keys_connect_oauth_grant = connected;
     const res = await webRuntime.workspace.connectOAuthApp({ ...input, replaceIds: ["conn-old"] });
     expect(calls()[0].args.p_replace_ids).toEqual(["conn-old"]);
-    expect(res).toEqual({ id: "conn-new", created: true, movedFrom: null, replaced: ["conn-old"] });
+    expect(res).toEqual({
+      connectionId: "conn-1",
+      created: true,
+      workspaces: [
+        { id: "row-1", workspaceId: WS, added: true },
+        { id: "row-2", workspaceId: WS2, added: true },
+      ],
+      removed: [{ id: "row-0", workspaceId: "w-gone" }],
+      replaced: ["conn-old"],
+    });
+  });
+
+  it("refuses an answer without a connection", async () => {
+    recorded.answers.workspace_api_keys_connect_oauth_grant = () => ({ data: null, error: null });
+    await expect(webRuntime.workspace.connectOAuthApp(input)).rejects.toThrow();
   });
 });
 
@@ -135,12 +180,19 @@ describe("binding to a D.I. (ANW-3)", () => {
     expect(bound.diId).toBe("di-1");
   });
 
-  it("a connection sends p_di_id only when bound", async () => {
-    recorded.answers.workspace_api_keys_connect_oauth = connected;
-    await webRuntime.workspace.connectOAuthApp(input);
-    await webRuntime.workspace.connectOAuthApp({ ...input, diId: "di-1" });
+  it("a connection's workspace sends di_id only when bound", async () => {
+    recorded.answers.workspace_api_keys_connect_oauth_grant = connected;
+    await webRuntime.workspace.connectOAuthApp({
+      ...input,
+      workspaces: [
+        { workspaceId: WS, scopes: { tasks: "view" }, diId: null },
+        { workspaceId: WS2, scopes: { tasks: "edit" }, diId: "di-1" },
+      ],
+    });
+    const sent = calls()[0].args.p_workspaces as Record<string, unknown>[];
+    expect("di_id" in sent[0]).toBe(false);
+    expect(sent[1].di_id).toBe("di-1");
     expect("p_di_id" in calls()[0].args).toBe(false);
-    expect(calls()[1].args.p_di_id).toBe("di-1");
   });
 });
 
@@ -184,14 +236,16 @@ describe("readOAuthRequest", () => {
     full_workspace_ids: [],
   };
 
-  it("maps the other connections", async () => {
+  it("maps the other connections, with each one's levels from my connections", async () => {
     recorded.answers.workspace_api_keys_oauth_request = () => ({
       data: {
         ...base,
         others: [
           {
             id: "conn-old",
+            connection_id: "c-old",
             workspace_id: WS,
+            workspace_ids: [WS, WS2],
             name: "Claude",
             created_at: "2026-10-21T09:00:00Z",
             last_used_at: null,
@@ -202,16 +256,94 @@ describe("readOAuthRequest", () => {
       },
       error: null,
     });
+    recorded.answers.workspace_api_keys_my_connections = () => ({
+      data: [
+        {
+          connection_id: "c-old",
+          expires_at: null,
+          include_private_chat: true,
+          workspaces: [
+            { key_id: "k1", workspace_id: WS, scopes: { tasks: "edit" }, di_id: null },
+            { key_id: "k2", workspace_id: WS2, scopes: { notes: "view" }, di_id: "di-2" },
+          ],
+        },
+      ],
+      error: null,
+    });
     const req = await webRuntime.workspace.readOAuthRequest("auth-1");
     expect(req?.others).toEqual([
       {
         id: "conn-old",
+        connectionId: "c-old",
         workspaceId: WS,
+        workspaceIds: [WS, WS2],
+        workspaces: [
+          { workspaceId: WS, scopes: { tasks: "edit" }, diId: null },
+          { workspaceId: WS2, scopes: { notes: "view" }, diId: "di-2" },
+        ],
+        expiresAt: null,
+        includePrivateChat: true,
         name: "Claude",
         createdAt: "2026-10-21T09:00:00Z",
         lastUsedAt: null,
         recentlyUsed: false,
       },
+    ]);
+  });
+
+  it("still reads the others when their levels can't be read", async () => {
+    recorded.answers.workspace_api_keys_oauth_request = () => ({
+      data: { ...base, others: [{ id: "conn-old", workspace_id: WS, created_at: "x" }] },
+      error: null,
+    });
+    recorded.answers.workspace_api_keys_my_connections = () => ({
+      data: null,
+      error: { code: "PGRST202", message: "not found" },
+    });
+    const req = await webRuntime.workspace.readOAuthRequest("auth-1");
+    expect(req?.others[0]).toMatchObject({ id: "conn-old", workspaceIds: [WS], workspaces: [] });
+  });
+
+  it("reads the connection's workspaces (AO-S4), or its one row before it", async () => {
+    const conn = {
+      id: "row-1",
+      connection_id: "conn-1",
+      workspace_id: WS,
+      name: "Claude",
+      scopes: { tasks: "edit" },
+      expires_at: null,
+      include_private_chat: true,
+    };
+    recorded.answers.workspace_api_keys_oauth_request = () => ({
+      data: {
+        ...base,
+        connection: {
+          ...conn,
+          workspaces: [
+            { id: "row-1", workspace_id: WS, scopes: { tasks: "edit" }, di_id: null },
+            { id: "row-2", workspace_id: WS2, scopes: { notes: "view" }, di_id: "di-1" },
+          ],
+        },
+      },
+      error: null,
+    });
+    const req = await webRuntime.workspace.readOAuthRequest("auth-1");
+    expect(req?.connection?.connectionId).toBe("conn-1");
+    expect(req?.connection?.workspaces).toEqual([
+      { workspaceId: WS, scopes: { tasks: "edit" }, diId: null },
+      { workspaceId: WS2, scopes: { notes: "view" }, diId: "di-1" },
+    ]);
+    // No others: no second read.
+    expect(calls().map((c) => c.fn)).toEqual(["workspace_api_keys_oauth_request"]);
+
+    recorded.answers.workspace_api_keys_oauth_request = () => ({
+      data: { ...base, connection: { ...conn, connection_id: undefined } },
+      error: null,
+    });
+    const before = await webRuntime.workspace.readOAuthRequest("auth-1");
+    expect(before?.connection?.connectionId).toBeNull();
+    expect(before?.connection?.workspaces).toEqual([
+      { workspaceId: WS, scopes: { tasks: "edit" }, diId: null },
     ]);
   });
 

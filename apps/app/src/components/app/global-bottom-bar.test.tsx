@@ -83,12 +83,13 @@ describe("bottom bar (AC7)", () => {
       setBottomBarMode({
         id: "short",
         label: "Catch up",
-        inline: 4,
-        actions: ["Reply", "Done", "Later", "Open", "Task", "Go to conversation"].map((label) => ({
+        actions: ["Reply", "Done", "Later", "Open"].map((label) => ({
           id: label,
           label,
           run: () => {},
         })),
+        // The rarer ones always under More ▾ (`more`, the field Mail v4 added).
+        more: ["Task", "Go to conversation"].map((label) => ({ id: label, label, run: () => {} })),
       }),
     );
     render(

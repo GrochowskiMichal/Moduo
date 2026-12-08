@@ -6,7 +6,7 @@
 
 import type { MailOpKind } from "@contracts/mail";
 
-import type { MailOpInput, MailView } from "@/lib/runtime.types.mail-engine";
+import type { MailAsideOp, MailOpInput, MailView } from "@/lib/runtime.types.mail-engine";
 
 import { opLabel } from "./system-copy";
 
@@ -24,7 +24,9 @@ export function restHint(view: MailView, hasRows: boolean): string | null {
 }
 
 /** Where an action left the threads: the toast's "{Action} · {where}" (AC10). */
-const RESULT: Partial<Record<MailOpKind, [one: string, many: string, where: string | null]>> = {
+const RESULT: Partial<
+  Record<MailOpKind | MailAsideOp, [one: string, many: string, where: string | null]>
+> = {
   done: ["Done", "done", "in Archive"],
   undone: ["Not done", "not done", "back in Inbox"],
   delete: ["Deleted", "deleted", "in Trash"],
@@ -40,6 +42,9 @@ const RESULT: Partial<Record<MailOpKind, [one: string, many: string, where: stri
   unmute: ["Unmuted", "unmuted", null],
   block_sender: ["Blocked", "blocked", null],
   snooze: ["Snoozed", "snoozed", null],
+  // Mail v4 (MV4-6).
+  set_aside: ["Set aside", "set aside", null],
+  unset_aside: ["Back in Inbox", "back in Inbox", null],
 };
 
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short" });
@@ -51,14 +56,17 @@ export function formatReturn(ms: number): string {
 }
 
 /** The undo toast's words for a triage action: "Done · in Archive", "3 done · in
- *  Archive", "Snoozed · until Mon 9:00", "Moved · to Receipts". */
+ *  Archive", "Snoozed · until Mon 9:00", "Moved · to Receipts". Mail v4 joins them with
+ *  a comma ("Done, in Archive"). */
 export function triageToastLabel(
-  kind: MailOpKind,
+  kind: MailOpKind | MailAsideOp,
   count: number,
   args?: MailOpInput["args"],
   target?: string | null,
+  sep = " · ",
 ): string {
-  const [one, many, where] = RESULT[kind] ?? [opLabel(kind), opLabel(kind).toLowerCase(), null];
+  const label = opLabel(kind as MailOpKind);
+  const [one, many, where] = RESULT[kind] ?? [label, label.toLowerCase(), null];
   const what = count > 1 ? `${count} ${many}` : one;
   const until = (args as { untilMs?: number } | undefined)?.untilMs;
   const place =
@@ -67,7 +75,7 @@ export function triageToastLabel(
       : kind === "move" && target
         ? `to ${target}`
         : where;
-  return place ? `${what} · ${place}` : what;
+  return place ? `${what}${sep}${place}` : what;
 }
 
 export function MailHintLine({

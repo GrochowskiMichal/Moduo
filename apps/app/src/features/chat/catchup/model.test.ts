@@ -215,16 +215,12 @@ describe("what Catch up counts (CF-6)", () => {
 
   it("the key bar is Reply, Done, Later, Open, then More with Task and Go to conversation (call 9)", () => {
     const mode = catchupMode({ pings: 2, selectedOpens: true, run: () => {} });
-    expect(mode.actions.map((a) => a.label)).toEqual([
-      "Reply",
-      "Done",
-      "Later",
-      "Open",
+    expect(mode.actions.map((a) => a.label)).toEqual(["Reply", "Done", "Later", "Open"]);
+    expect(mode.more?.map((a) => a.label)).toEqual([
       "Task",
       "Go to conversation",
       "Done all in this conversation",
     ]);
-    expect(mode.inline).toBe(4);
     expect(mode.note).toBe("2 left, Esc leaves");
     expect(catchupMode({ pings: 0, selectedOpens: false, run: () => {} })).toMatchObject({
       note: "Esc leaves",

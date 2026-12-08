@@ -89,6 +89,15 @@ const LIGHT_SCOPES = [
   '[data-theme="light"] [data-accent]',
 ];
 
+// Mono selects at 16% on Light (themes call 32): its own block, after the light one.
+const MONO_LIGHT_SCOPES = [
+  '[data-theme="light"][data-accent="mono"]',
+  '[data-theme="light"] [data-accent="mono"]',
+  '[data-theme="light"][data-accent="mono"] [data-tint]',
+  '[data-theme="light"][data-accent="mono"] [data-contrast]',
+  '[data-theme="light"][data-accent="mono"] [data-shade]',
+];
+
 // The semantic surface tokens the theme model composes (tokens.css §4b).
 const SURFACE_TOKENS = [
   "--background",
@@ -153,9 +162,10 @@ describe("tokens.css state layer (DS-1)", () => {
     const scope = onlyBlock(blocks, SCOPES, "--state-hover");
     const light = onlyBlock(blocks, LIGHT_SCOPES);
     const high = onlyBlock(blocks, HIGH_HAIRLINE_SELECTORS);
+    const monoLight = onlyBlock(blocks, MONO_LIGHT_SCOPES);
     const derived = [...Object.keys(STATE_LAYER), ...Object.keys(LEGACY_SELECTION)];
     const strays = blocks
-      .filter((b) => b !== scope && b !== light && b !== high)
+      .filter((b) => b !== scope && b !== light && b !== high && b !== monoLight)
       .flatMap((b) =>
         derived.filter((t) => declarations(b).has(t)).map((t) => `${t} in "${b.prelude}"`),
       );
@@ -177,6 +187,10 @@ describe("tokens.css state layer (DS-1)", () => {
       ["--state-selected", primaryMix(STATE_ALPHA.selectedLight)],
       ["--state-selected-hover", primaryMix(STATE_ALPHA.selectedHoverLight)],
     ]);
+    // Mono on Light selects at 16% (themes call 32); its hover stays the 24% above.
+    expect([...declarations(onlyBlock(blocks, MONO_LIGHT_SCOPES))]).toEqual([
+      ["--state-selected", primaryMix(STATE_ALPHA.selectedLightMono)],
+    ]);
     const layer = declarations(onlyBlock(blocks, SCOPES, "--state-hover"));
     expect(layer.get("--state-selected")).toBe(primaryMix(STATE_ALPHA.selectedDark));
     expect(layer.get("--state-selected-hover")).toBe(primaryMix(STATE_ALPHA.selectedHoverDark));
@@ -186,6 +200,14 @@ describe("tokens.css state layer (DS-1)", () => {
     );
     expect(mail.map((b) => declarations(b).get("--mail-row-bg-selected"))).toEqual([
       "color-mix(in oklab, var(--primary) 18%, var(--background))",
+    ]);
+    const monoMail = blocks.filter(
+      (b) =>
+        b.prelude === '[data-theme="light"][data-accent="mono"]' &&
+        declarations(b).has("--mail-row-bg-selected"),
+    );
+    expect(monoMail.map((b) => declarations(b).get("--mail-row-bg-selected"))).toEqual([
+      `color-mix(in oklab, var(--primary) ${STATE_ALPHA.selectedLightMono * 100}%, var(--background))`,
     ]);
 
     const darkShadows = onlyShadowBlock(blocks, ":root");
@@ -284,7 +306,11 @@ describe("tokens.css state layer (DS-1)", () => {
     // scope block, which re-resolves on the wrapper. So a custom accent on the
     // page root never reaches sign-in, setup or the public pages.
     const blocks = await tokenBlocks();
-    const mono = blocks.filter((b) => selectors(b).some((s) => s.endsWith('[data-accent="mono"]')));
+    const mono = blocks.filter(
+      (b) =>
+        selectors(b).some((s) => s.endsWith('[data-accent="mono"]')) &&
+        declarations(b).has("--accent-h"),
+    );
     expect(mono.map((b) => selectors(b))).toEqual([
       [":root", '[data-accent="mono"]'],
       [

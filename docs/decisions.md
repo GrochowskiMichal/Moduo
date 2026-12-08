@@ -86,6 +86,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-11-30 · ANW is switched on per workspace by an operator; off, nothing of it is visible or callable (ANW-1, Mike's engineer-mode call).
 - 2026-11-30 · Feature flags are edited in PostHog and evaluated by our `feature-flags` Edge Function, so no person's data goes to PostHog for them (SF-7, SF-8, `specs/ship-fast.md`).
 - 2026-11-29 · Tasks read rules are set-based: small visibility sets computed once per statement replace the per-row `can_access` call (RLS-1..4, Mike's engineer-mode call).
+- 2026-12-01 · An invite is previewed before accepting, signed in or not, through the `workspace-invite-preview` Edge Function over a server-only SQL read (AO-S2; agent's choice in Mike's area, which Mike agreed to have built).
 - 2026-11-27 · The signed-in Edge Functions answer only Moduo's own origins; public ones keep `*` (MOD-75, Mike's engineer-mode call).
 - 2026-11-27 · `manage-integration` takes only a desktop Google Calendar token and has no disconnect; the desktop has no Zoom/Meet sign-in (EB-1, Mike's engineer-mode call).
 - 2026-11-22 · Stored OAuth tokens are written only for the signed-in person, and the token encryption secret stays on the server; a CalDAV password goes only to its server's own domain (MOD-554, MOD-551, Mike's engineer-mode call). *(partly superseded)*
@@ -114,7 +115,11 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Billing, plans, trials, waitlist → [decisions/billing.md](decisions/billing.md)
 
+- 2026-12-08 · Trial, waitlist and plan follow-ups before alpha: a read-only notice, a privacy-policy line and a paid-plan seats link are later tasks; the waitlist's "already" hint stays.
 - 2026-11-30 · A failed first trial start is asked again next launch (EB-3); `start-trial` refuses any customer that ever had a subscription.
+- 2026-12-01 · Tobi's "Good boy" moves a pending waitlist row up 10 places once, through `waitlist-bump`; the answer comes from a hashed ledger, so it is the same for any address
+- 2026-12-01 · The app's sign-in joins the waitlist through `waitlist-join`, with the source `app`
+- 2026-12-01 · The no-card trial follows who it's for; members read only after a Duo or Team plan ends
 - 2026-10-07 · The Early Founders form is gone for good: `founders-apply` is removed from the repo and deleted from Supabase; `issue-founder-coupon` and `founders_interest` stay, closed to clients
 - 2026-10-06 · Chat v1 ships as the 7th tab (`/chat`, ⌘7) for Duo / Team / Founder workspaces.
 - 2026-10-06 · Billing runs on the Stripe Sync Engine; Free is a real tier; four plans (Free / Pro $12 / Duo $20 / Team $15-per-seat).
@@ -195,6 +200,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Email and import of mail → [decisions/email.md](decisions/email.md)
 
+- 2026-12-07 · Mail v4 calls 66–171 settled on Maciej's go-ahead to build the recommendations once cross-checked against other mail clients, user complaints and the product brief ([specs/mail-v4.md](../../specs/mail-v4.md) "Calls settled 2026-12-07").
+- 2026-12-01 · Mail v4 (MV4-2…13 built, final pass): behind the per-person flag `mail-v4`, on the fixture engine first, with optional engine port methods the UI degrades without ([specs/mail-v4.md](../../specs/mail-v4.md), §Final pass and §Engine and server lane).
 - 2026-11-08 · MI (built): Mail, improved closes the 17 holes as a polish pass, no migration and no contract change ([specs/mail-improve.md](../../specs/mail-improve.md), PR GrochowskiMichal/Moduo#804).
 - 2026-11-06 · MV (built): Mail v3's screens sit on engine reads, not page-side guesses ([specs/mail-v3.md](../../specs/mail-v3.md), PR GrochowskiMichal/Moduo#797).
 - 2026-11-06 · MV (plan): Mail v3 lands as one refactor on `t/mike/mail-v3`, on a local store v2 with no Supabase migration and no contracts change ([specs/mail-v3.md](../../specs/mail-v3.md)).
@@ -239,6 +246,11 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## MCP connector → [decisions/mcp.md](decisions/mcp.md)
 
+- 2026-12-08 · Agent consent and controls before alpha: reconnect starts from what the app reaches, All workspaces offers View and Edit only, one Acts-as choice, and the consent screen has no Change link (17b).
+- 2026-12-01 · AO-12: Settings shows K6 as a card in Workspace settings and Connected apps as a group at the top of API keys; both read and write through a runtime namespace of their own (`agentAccess`), and Disconnect on my own connection ends it in every workspace.
+- 2026-12-01 · AO-11: the consent screen sends one list of workspaces, the same list it shows and names; a returning app starts from what it reaches now and restates any workspace where agents are paused.
+- 2026-12-01 · AO-S5: each workspace has an agent policy (Allowed, View only, Off) that caps every key and connection there, in the database and in the connector; it never rewrites a key's own levels.
+- 2026-12-01 · AO-S4: one app connection covers several workspaces, as a key row per workspace sharing `connection_id`; the connector takes a `workspace` argument, not a switch tool.
 - 2026-11-30 · ANW-13: how the capsule ranks, counts and bounds (spec decision 16 left these open; Mike's engineer-mode call).
 - 2026-10-23 · The connector's address is `https://mcp.moduo.app`: a forwarding Worker in front of the unchanged Edge Function, so Claude shows Moduo's icon.
 - 2026-10-24 · MCPO-5 follow-ups: duplicate "Claude" connections can be told apart and replaced; the connector speaks MCP 2026-07-28.
@@ -476,7 +488,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-13 · TV-D16 Agents and MCP v3 — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-U12 Multi-select and the bottom-bar mode pattern — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-D14 Time entries, the time report, Time & region — the agent's choices (deferred to by Maciej)
-- 2026-10-13 · TV-U17 Onboarding and welcome (tasks-v3 block 34) — the agent's choices (deferred to by Maciej)
+- 2026-10-13 · TV-U17 Onboarding and welcome (tasks-v3 block 34) — the agent's choices (deferred to by Maciej) *(partly superseded)*
 - 2026-10-13 · TV-U11 Board v3 — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-U15 Upcoming, Inbox, My tasks, All (tasks-v3 block 20) — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-D13 follow-up: who changes a team
@@ -587,6 +599,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-08 · Mono selects at 16% on Light; every other accent keeps 18%
 - 2026-12-08 · A mode row too long for the bar's centre moves its last actions under More ▾; Live keeps its width
 - 2026-12-08 · A text field marks focus with its edge at full strength, and a frameless field shows only its caret
 - 2026-12-08 · The themes alpha pass: an off Switch's track holds 3:1, quiet small caps sit on the tertiary text level, status words have text tokens of their own, and accent swatches take the filled controls' inner focus gap
@@ -598,7 +611,17 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-12-01 · Live capsules take the top bar's sync status, Focus timer and Soundspace chip into the bottom bar's centre; one pure model says their words
 - 2026-12-01 · Appearance stores a surface, tint, accent and contrast, follows the system, and migrates the old theme and shade
 - 2026-12-01 · Light is a ladder on the theme model: white panels, a third of the tint, 18% selection and darker status colours
+- 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-12-01 · Accents come from the theme model: four root properties per accent, composed tokens, and the focus ring at full strength
+- 2026-12-01 · Every module's first visit is one modal frame, opened only from its tab or ⌘ number, once per person; Tasks' welcome moved onto it and Calendar ships a still
+- 2026-12-01 · A person can hide module tabs from the top bar: right-click a tab, Undo in the toast, a Top bar list in Settings → Preferences; a hidden module keeps its route and ⌘ number
+- 2026-12-01 · /join reads the invite first and signs in on the same page; the code accepts the invite before onboarding, and a joiner gets two steps
+- 2026-12-01 · The code step tells a wrong code from an expired one by its age; the mail button is a web table plus a Mac command
+- 2026-12-01 · The sign-in screens S0–S8 are views over one panel; a refused code is a state, never Auth's text
+- 2026-12-01 · Onboarding ends on Invite for two or a team: a row per address, seats from the server, and O6 when the trial is used
+- 2026-12-01 · Onboarding asks who it's for and what you'll run on the card; the role leaves Tasks' welcome; the trial line reads start-trial's answer
+- 2026-12-01 · Onboarding's profile photo is cropped in the card by a hand-rolled pan-and-zoom, exported as a 512 px JPEG and uploaded only on Continue
+- 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
 - 2026-10-27 · `/product-studio` is the only product-quality command, and its output is always one Claude Artifact, never code
 - 2026-10-23 · Product UI quality is measured by a lab and scored by blind critics: `/product-lab`, `/product-jury`, `/product-studio`
@@ -642,6 +665,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Product scope, alpha, settings, cross-cutting fixes → [decisions/product.md](decisions/product.md)
 
+- 2026-12-08 · Auth and onboarding before alpha: the open calls on invites (AO-6) and the invite path (AO-7) are settled as recommended, with a warning on I1 when the address changes (8b).
 - 2026-10-21 · Mindmap removed from the product
 - 2026-10-15 · TX-9a: the welcome is remembered on the profile, a waiting welcome follows the trial, and "no-card" means no card anywhere in the Stripe mirror
 - 2026-10-15 · TX-7: workspace emails are queued by the database, the inviter is whoever is signed in, and the daily cap counts queued emails

@@ -119,6 +119,8 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "anw_workspace_state_get",
   // AT-3: Settings → Storage's largest-files list.
   "attachments_largest",
+  // AO-S1: onboarding's trial state and the workspace's seats.
+  "billing_plan_state",
   "booking_google_connected",
   "calendar_busy_blocks",
   // CALR-15: the masked week.
@@ -188,6 +190,9 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "workspace_notice_pauses",
   // MCPO-4: the consent screen reads an app's sign-in.
   "workspace_api_keys_oauth_request",
+  // AO-12: my app connections by workspace, and a workspace's agents (K6).
+  "workspace_api_keys_my_connections",
+  "workspace_agent_connections",
 ]);
 
 /**

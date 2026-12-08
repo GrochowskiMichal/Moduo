@@ -796,14 +796,34 @@ export const INVITE_STATUSES = ["pending", "accepted", "revoked", "expired"] as 
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
 export const inviteStatusSchema = z.enum(INVITE_STATUSES);
 
+/**
+ * What the invite preview read answers (AO-S2, workspace_invite_preview in
+ * 20261208120100_workspace_invite_preview.sql): `expired` covers withdrawn too,
+ * `not_found` says nothing about the token. Not stored, so no CHECK; the
+ * drift gate holds the function's literals to this list.
+ */
+export const INVITE_PREVIEW_STATES = [
+  "valid",
+  "expired",
+  "used",
+  "other_address",
+  "not_found",
+  "rate_limited",
+] as const;
+export type InvitePreviewState = (typeof INVITE_PREVIEW_STATES)[number];
+export const invitePreviewStateSchema = z.enum(INVITE_PREVIEW_STATES);
+
 // ---------------------------------------------------------------------------
-// Landing waitlist — public.waitlist.source / .status (CHECKs in
-// 20261010155652_tx4_invite_only_gate.sql; the join function's source list in
-// 20261001170000_waitlist_footer_source.sql).
+// Waitlist — public.waitlist.source / .status (status CHECK in
+// 20261010155652_tx4_invite_only_gate.sql; the source CHECK and the join
+// function's source list in 20261208120000_waitlist_app_source.sql).
 // ---------------------------------------------------------------------------
 
-/** The landing CTAs a person can join from: what `waitlist-join` / `waitlist_join()` accept. */
-export const WAITLIST_SOURCES = ["nav", "hero", "close", "footer"] as const;
+/**
+ * Where a person can join from: what `waitlist-join` / `waitlist_join()` accept.
+ * The landing's CTAs, plus `app`, the sign-in screen's "Join the waitlist" (AO-2).
+ */
+export const WAITLIST_SOURCES = ["nav", "hero", "close", "footer", "app"] as const;
 export type WaitlistSource = (typeof WAITLIST_SOURCES)[number];
 export const waitlistSourceSchema = z.enum(WAITLIST_SOURCES);
 
@@ -814,7 +834,7 @@ export function isWaitlistSource(input: unknown): input is WaitlistSource {
 /**
  * Every source a waitlist row can have (the CHECK): the landing CTAs plus
  * `manual`, a person invited by `waitlist_invite_email()` without joining
- * (TX-4). Never accepted from the landing.
+ * (TX-4). Never accepted from a join.
  */
 export const WAITLIST_ROW_SOURCES = [...WAITLIST_SOURCES, "manual"] as const;
 export type WaitlistRowSource = (typeof WAITLIST_ROW_SOURCES)[number];
@@ -824,6 +844,64 @@ export const waitlistRowSourceSchema = z.enum(WAITLIST_ROW_SOURCES);
 export const WAITLIST_STATUSES = ["pending", "confirmed", "cancelled", "invited"] as const;
 export type WaitlistStatus = (typeof WAITLIST_STATUSES)[number];
 export const waitlistStatusSchema = z.enum(WAITLIST_STATUSES);
+
+// ---------------------------------------------------------------------------
+// Trial per answer (AO-S1, specs/auth-onboarding.md; REPLAN calls 25a, 33a).
+// None of these is stored in a column, so there is no CHECK to mirror:
+//   - MADE_FOR_ANSWERS is onboarding's "Who's it for" answer. The app keeps it
+//     in synced preferences (tasks_onboarding.madeFor, AO-5) and sends it to
+//     `start-trial`, which reads it only to pick the trial's plan.
+//   - PLAN_STATES is what `billing_plan_state()` and `start-trial` answer. The
+//     SQL lists the same values (drift-gates.test.ts checks the migration).
+// ---------------------------------------------------------------------------
+
+/** "Who's it for": just me, two of us, a team. */
+export const MADE_FOR_ANSWERS = ["solo", "duo", "team"] as const;
+export type MadeFor = (typeof MADE_FOR_ANSWERS)[number];
+export const madeForSchema = z.enum(MADE_FOR_ANSWERS);
+export function isMadeFor(value: unknown): value is MadeFor {
+  return typeof value === "string" && (MADE_FOR_ANSWERS as readonly string[]).includes(value);
+}
+/** Lax read: an answer this build doesn't know reads as no answer (null). */
+export function normalizeMadeFor(input: unknown): MadeFor | null {
+  return isMadeFor(input) ? input : null;
+}
+
+/** The plan a no-card trial starts on, per answer (call 25a). */
+export const TRIAL_PLAN_FOR: Readonly<Record<MadeFor, "pro" | "duo" | "team">> = {
+  solo: "pro",
+  duo: "duo",
+  team: "team",
+};
+
+/**
+ * A Team trial starts at 3 seats and gains one per invite, up to 10 (call 33a).
+ * The SQL seat cap (`workspace_seat_cap`) and seat count (`billing_plan_state`)
+ * use the same numbers.
+ */
+export const TEAM_TRIAL_SEATS = { start: 3, max: 10 } as const;
+
+/**
+ * Where a person stands for onboarding's last line (call 15a):
+ *   trial_available — never had a subscription; finishing onboarding starts one.
+ *   trialing        — on a trial now (the plan says which).
+ *   trial_used      — had a trial or plan before and has none now: Free.
+ *   paying          — a paid plan, including past due during retries.
+ *   founder         — the founders' plan; no line.
+ */
+export const PLAN_STATES = ["trial_available", "trialing", "trial_used", "paying", "founder"] as const;
+export type PlanState = (typeof PLAN_STATES)[number];
+export const planStateSchema = z.enum(PLAN_STATES);
+export function isPlanState(value: unknown): value is PlanState {
+  return typeof value === "string" && (PLAN_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * Why `start-trial` started nothing: a founder; no workspace of their own yet
+ * (a joiner, call 26a); or a trial or plan before (one trial per person, ever).
+ */
+export const START_TRIAL_SKIP_REASONS = ["founder", "no_workspace", "already_had_subscription"] as const;
+export type StartTrialSkipReason = (typeof START_TRIAL_SKIP_REASONS)[number];
 
 // ---------------------------------------------------------------------------
 // Transactional email — every kind of email Moduo sends (specs/transactional-
@@ -1134,6 +1212,31 @@ export function isWorkspaceFeature(value: unknown): value is WorkspaceFeature {
 }
 export function parseWorkspaceFeature(input: unknown): SafeParseResult<WorkspaceFeature> {
   return parseOrError(workspaceFeatureSchema, input);
+}
+
+/**
+ * A workspace's agent policy (AO-S5, workspaces.agent_policy CHECK in
+ * 20261208120500), set by its owners and admins: `allowed` (the default:
+ * agents work up to what each person can do), `view_only` (every key and
+ * connection capped at View) and `off` (every key and connection paused until
+ * agents are allowed again). It caps, it never rewrites a key's own levels.
+ */
+export const AGENT_POLICIES = ["allowed", "view_only", "off"] as const;
+export type AgentPolicy = (typeof AGENT_POLICIES)[number];
+export const agentPolicySchema = z.enum(AGENT_POLICIES);
+export function isAgentPolicy(value: unknown): value is AgentPolicy {
+  return typeof value === "string" && (AGENT_POLICIES as readonly string[]).includes(value);
+}
+export function parseAgentPolicy(input: unknown): SafeParseResult<AgentPolicy> {
+  return parseOrError(agentPolicySchema, input);
+}
+/** Lax read: an unknown policy reads as Off, never as more access than the owner set. */
+export function normalizeAgentPolicy(input: unknown): AgentPolicy {
+  return isAgentPolicy(input) ? input : "off";
+}
+/** The highest key level a policy lets agents keep: Off none, View only view, Allowed edit. */
+export function agentPolicyCap(policy: AgentPolicy): "none" | "view" | "edit" {
+  return policy === "off" ? "none" : policy === "view_only" ? "view" : "edit";
 }
 
 /** A D.I.'s lifecycle (ANW-2, delegated_identities.state CHECK in 20261130200000). */
@@ -1883,20 +1986,23 @@ export function normalizeStarterTemplate(input: unknown): StarterTemplate | null
 }
 
 // ---------------------------------------------------------------------------
-// Onboarding roles (TV-U17, REPLAN §3) — the answers to "What will you run in
-// Moduo?". Kept only in the synced preferences JSON
+// Onboarding roles (TV-U17, REPLAN §3; AO-5, auth-onboarding calls 28a, 34a) —
+// the answers to "What will you run in Moduo?", asked in onboarding (O3).
+// Kept only in the synced preferences JSON
 // (user_preferences.tasks_onboarding.role), never in a column, so there is no
 // Postgres CHECK to mirror. A role sets defaults only (src/features/tasks/
-// onboarding.ts ROLE_DEFAULTS); an unknown one reads as no answer.
+// onboarding.ts ROLE_DEFAULTS); an unknown one reads as no answer. "pm"
+// (Projects for a team) folded into the company answer: a stored "pm" reads
+// as "founder".
 // ---------------------------------------------------------------------------
 
 export const TASKS_ROLES = [
-  "student",
-  "developer",
-  "pm",
-  "founder",
   "client_work",
+  "founder",
+  "developer",
   "creator",
+  "student",
+  "personal",
 ] as const;
 export type TasksRole = (typeof TASKS_ROLES)[number];
 export const tasksRoleSchema = z.enum(TASKS_ROLES);
@@ -1906,8 +2012,9 @@ export function isTasksRole(value: unknown): value is TasksRole {
 export function parseTasksRole(input: unknown): SafeParseResult<TasksRole> {
   return parseOrError(tasksRoleSchema, input);
 }
-/** Lax read: a role this build doesn't know reads as no answer (null). */
+/** Lax read: a role this build doesn't know reads as no answer (null); "pm" reads as "founder". */
 export function normalizeTasksRole(input: unknown): TasksRole | null {
+  if (input === "pm") return "founder";
   return isTasksRole(input) ? input : null;
 }
 
@@ -2135,8 +2242,10 @@ export function normalizeSearchMatch(input: unknown): SearchMatch {
 // ---------------------------------------------------------------------------
 // Mail settings that follow the user (MR-7, specs/mail-rebuild.md decision 16):
 // one owner-scoped row per rule, custom tab, Priority person, blocked sender,
-// Screener decision, sender override, snippet, alias (with its signature) or
-// saved search. Postgres: `email_settings_items.kind` CHECK and
+// Screener decision, sender override, snippet, alias (with its signature),
+// saved search, template (Mail v4, 14 a) or grouped sender (Mail v4, 7 a).
+// Postgres: `email_settings_items.kind` CHECK (widened by
+// 20261208130000_email_settings_template_grouped_sender.sql) and
 // `email_op_settings_upsert`.
 // ---------------------------------------------------------------------------
 
@@ -2150,6 +2259,8 @@ export const EMAIL_SETTINGS_KINDS = [
   "snippet",
   "alias",
   "saved_search",
+  "template",
+  "grouped_sender",
 ] as const;
 export type EmailSettingsKind = (typeof EMAIL_SETTINGS_KINDS)[number];
 export const emailSettingsKindSchema = z.enum(EMAIL_SETTINGS_KINDS);

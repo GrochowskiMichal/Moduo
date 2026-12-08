@@ -7,9 +7,6 @@ import type { BottomBarMode } from "@/components/app/bottom-bar-mode";
 
 export type CatchupAction = "reply" | "done" | "task" | "later" | "open" | "go" | "done-all";
 
-/** The actions shown before More ▾. */
-const INLINE = 4;
-
 export function catchupMode(input: {
   /** Items that can ping (`pingCount`). */
   pings: number;
@@ -21,12 +18,14 @@ export function catchupMode(input: {
   return {
     id: "chat:catchup",
     label: "Catch up",
-    inline: INLINE,
     actions: [
       { id: "reply", label: "Reply", keyHint: "R", run: () => run("reply") },
       { id: "done", label: "Done", keyHint: "Space", run: () => run("done") },
       { id: "later", label: "Later", keyHint: "H", run: () => run("later") },
       { id: "open", label: "Open", keyHint: "⏎", run: () => run("open") },
+    ],
+    // The rarer ones always sit under More ▾ (the bar's `more`, Mail v4's field).
+    more: [
       { id: "task", label: "Task", keyHint: "T", run: () => run("task") },
       ...(selectedOpens ? [{ id: "go", label: "Go to conversation", run: () => run("go") }] : []),
       { id: "done-all", label: "Done all in this conversation", run: () => run("done-all") },

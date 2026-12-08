@@ -16,6 +16,12 @@ export type MailOutAttachment = {
   /** Opaque staging id from `stageAttachment`/`pickAttachments`; never a file path. */
   id: string;
   size?: number;
+  /**
+   * Mail v4 (MV4-4): an image shown inline in the body, which the HTML names as
+   * `cid:{contentId}`. The engine must send it as an inline part (Content-ID,
+   * multipart/related); until it does, it goes out as an ordinary attachment.
+   */
+  contentId?: string;
 };
 
 export type MailDraftDoc = {
@@ -34,6 +40,11 @@ export type MailDraftDoc = {
   calendarReply?: string | null;
   /** Why the last send failed (set when a failure returns it to Drafts, AC22). */
   lastError: string | null;
+  /**
+   * Mail v4 (MV4-7, optional): a scheduled send that failed back to Drafts keeps the
+   * time it was due, for "Couldn't send at 9:00". Null or absent for a plain send.
+   */
+  scheduledForMs?: number | null;
 };
 
 export type MailDraftRow = {
@@ -54,10 +65,19 @@ export type MailOutboxItem = {
   draftId: string | null;
   subject: string;
   to: string[];
-  state: MailOutboxState;
+  /** `scheduled` (Mail v4 Send later, MV4-7) comes only from an engine with
+   *  `scheduleSend`; it joins `MAIL_OUTBOX_STATES` (and the Rust mirror) when the
+   *  engine lane adds it (specs/mail-v4.md, Engine and server lane). */
+  state: MailOutboxState | "scheduled";
   attempts: number;
   lastError: string | null;
   notBeforeMs: number;
+  /**
+   * Mail v4 (MV4-7, optional): the time picked with Send later, kept while retries
+   * move `notBeforeMs`, for the Outbox's "Sends Mon 1 Dec, 9:00" and the late note.
+   * Null or absent for a plain send (the undo window, or waiting offline).
+   */
+  scheduledForMs?: number | null;
 };
 
 export type MailSaveDraftInput = {
@@ -98,4 +118,28 @@ export type MailComposeEngine = {
   takeMailto?(): Promise<string[]>;
   /** Fires when a new `mailto:` deep link is waiting; returns the unsubscribe. */
   onMailto?(cb: () => void): () => void;
+  /**
+   * Mail v4 Send later (MV4-4 picker, MV4-7 Outbox): queues the draft to send at
+   * `sendAtMs` from this computer (it waits in the Outbox; Undo before then hands
+   * the draft back through `undoSend`). Absent: the composer offers no Send later.
+   */
+  scheduleSend?(input: { draftId: string; sendAtMs: number }): Promise<MailSendHandle>;
+  /**
+   * Mail v4 failed send (B7): uploads a staged attachment and answers a link to it,
+   * for "Share as a link" when a file is over the provider's limit. Absent: the
+   * banner offers only Remove attachment.
+   */
+  shareAttachmentLink?(input: {
+    accountId: string;
+    id: string;
+    filename: string;
+  }): Promise<{ url: string }>;
+  /**
+   * Mail v4 uploading (2a:composer-uploading): `stageAttachment` with progress, for
+   * the per-file bar ("18 of 42 MB"). Absent: the file shows without a bar until staged.
+   */
+  stageAttachmentProgress?(
+    bytes: Uint8Array,
+    onProgress: (loaded: number) => void,
+  ): Promise<string>;
 };

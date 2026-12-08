@@ -20,16 +20,18 @@ import {
 } from "./bottom-bar-mode";
 import { modeRowFit, type ModeRowSizes } from "./mode-row-fit";
 
-/** One action of a mode's row: its label, then its key. */
-function ModeButton({ action }: { action: BottomBarAction }) {
+/** One action of a mode's row: its label, then its key. `extra`: outside the
+ *  fitted actions (an end action), measured with the row's other extras. */
+function ModeButton({ action, extra = false }: { action: BottomBarAction; extra?: boolean }) {
   return (
     <Button
-      variant="ghost"
+      variant={action.primary ? "default" : "ghost"}
       size="sm"
       disabled={action.disabled}
       onClick={action.run}
-      data-mode-action={action.id}
-      className="text-muted-foreground hover:text-foreground"
+      data-mode-action={extra ? undefined : action.id}
+      data-mode-extra={extra ? "" : undefined}
+      className={action.primary ? undefined : "text-muted-foreground hover:text-foreground"}
     >
       {action.label}
       {action.keyHint ? <Kbd>{action.keyHint}</Kbd> : null}
@@ -63,12 +65,20 @@ function measureRow(
   const more = row.querySelector<HTMLElement>("[data-mode-more]");
   if (more) moreWidth.current = more.offsetWidth;
   const separator = row.querySelector<HTMLElement>("[data-slot=separator]");
+  const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
+  // The lead, status, end actions and an always-shown More (a mode with its own
+  // extras) take room whatever fits: they count with the note, as one item.
+  const fixed = [
+    ...row.querySelectorAll("[data-mode-extra]"),
+    row.querySelector("[data-mode-note]"),
+  ].filter(Boolean);
+  const fixedWidth = fixed.reduce((sum, el) => sum + outerWidth(el), 0);
   return {
     actions: mode.actions.map((a) => widths.get(widthKey(a))),
-    more: moreWidth.current,
+    more: mode.more?.length ? 0 : moreWidth.current,
     separator: separator?.offsetWidth ?? 1,
-    gap: Number.parseFloat(getComputedStyle(row).columnGap) || 0,
-    note: outerWidth(row.querySelector("[data-mode-note]")),
+    gap,
+    note: fixed.length > 0 ? fixedWidth + (fixed.length - 1) * gap : 0,
   };
 }
 
@@ -95,11 +105,7 @@ function useModeRowFit(
   const moreWidth = useRef(0);
   const focusMore = useRef(false);
   const [fit, setFit] = useState<number | null>(null);
-  const cap = Math.min(
-    mode.inline ?? BOTTOM_BAR_MODE_CAP,
-    BOTTOM_BAR_MODE_CAP,
-    mode.actions.length,
-  );
+  const cap = Math.min(BOTTOM_BAR_MODE_CAP, mode.actions.length);
   const count = room === null || fit === null ? cap : Math.min(fit, cap);
   useLayoutEffect(() => {
     const row = rowRef.current;
@@ -119,15 +125,16 @@ function useModeRowFit(
 }
 
 /**
- * A mode's row (82b): its first six actions with their keys, divided by a
- * short hairline, then More ▾ for the rest, then its note. When the centre is
+ * A mode's row (82b): its lead, its first six actions with their keys, divided
+ * by a short hairline, then More ▾ for the rest (and the mode's own extras), its
+ * status, its end actions and its note. When the centre is
  * too short for six (a 1024 px window beside every Live capsule), the last
  * ones join More too (dock call 3, 2026-12-08).
  */
 function ModeRow({ mode, room }: { mode: BottomBarMode; room: number | null }) {
   const { rowRef, count } = useModeRowFit(mode, room);
   const shown = mode.actions.slice(0, count);
-  const more = mode.actions.slice(count);
+  const more = [...mode.actions.slice(count), ...(mode.more ?? [])];
   // More opens upward into the toasts' spot: they step under it while it's open.
   const [moreOpen, setMoreOpen] = useState(false);
   // Overflow gone (the window grew) with More open: it closes, and doesn't
@@ -139,11 +146,19 @@ function ModeRow({ mode, room }: { mode: BottomBarMode; room: number | null }) {
       ref={rowRef}
       data-slot="global-bottom-bar"
       data-mode={mode.id}
-      className="flex flex-row items-center justify-center gap-1"
+      className="flex flex-row items-center justify-center gap-2"
       style={{ height: "var(--bar-h)" }}
       role="toolbar"
       aria-label={mode.label}
     >
+      {mode.lead ? (
+        <span
+          data-mode-extra=""
+          className="me-2 font-sans text-sm font-medium whitespace-nowrap text-foreground"
+        >
+          {mode.lead}
+        </span>
+      ) : null}
       {shown.map((action, i) => (
         <Fragment key={action.id}>
           {i > 0 ? (
@@ -164,6 +179,7 @@ function ModeRow({ mode, room }: { mode: BottomBarMode; room: number | null }) {
               variant="ghost"
               size="sm"
               data-mode-more=""
+              data-mode-extra={mode.more?.length ? "" : undefined}
               className="text-muted-foreground hover:text-foreground"
             >
               More
@@ -182,6 +198,17 @@ function ModeRow({ mode, room }: { mode: BottomBarMode; room: number | null }) {
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
+      {mode.status ? (
+        <span
+          data-mode-extra=""
+          className="font-sans text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+        >
+          {mode.status}
+        </span>
+      ) : null}
+      {mode.end?.map((action) => (
+        <ModeButton key={action.id} action={action} extra />
+      ))}
       {mode.note ? (
         <span
           data-mode-note=""

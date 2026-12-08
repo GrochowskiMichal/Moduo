@@ -72,7 +72,7 @@ afterEach(() => {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
-function renderMenu(onWhatsInTasks?: () => void) {
+function renderMenu(onShowMeAround?: () => void) {
   render(
     <TooltipProvider>
       <ReportBugButton />
@@ -81,7 +81,7 @@ function renderMenu(onWhatsInTasks?: () => void) {
         workspaceId="w1"
         profileInitial="A"
         onOpenSettings={() => {}}
-        onWhatsInTasks={onWhatsInTasks}
+        onShowMeAround={onShowMeAround}
       />
       <GlobalShortcutsDialog />
     </TooltipProvider>,
@@ -112,21 +112,21 @@ describe("Help in your menu", () => {
     expect(items).toEqual(["Docs", "Keyboard shortcuts?", "Contact support"]);
   });
 
-  it("with Tasks access, What's in Tasks reopens Tasks' welcome once the menu has closed (TV-U17)", async () => {
-    const whatsInTasks = rs.fn();
-    renderMenu(whatsInTasks);
+  it("in a module with a first-visit modal, Show me around reopens it once the menu has closed (AO-10)", async () => {
+    const showMeAround = rs.fn();
+    renderMenu(showMeAround);
     await openHelp();
     expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
       "Docs",
       "Keyboard shortcuts?",
-      "What’s in Tasks",
+      "Show me around",
       "Contact support",
     ]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "What’s in Tasks" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show me around" }));
     await settle();
     expect(screen.queryByRole("menu")).toBeNull();
     expect(document.querySelector('[data-slot="status-menu"]')).toBeNull();
-    expect(whatsInTasks).toHaveBeenCalledTimes(1);
+    expect(showMeAround).toHaveBeenCalledTimes(1);
   });
 
   it("opens the docs through the runtime, so desktop uses the system browser", async () => {

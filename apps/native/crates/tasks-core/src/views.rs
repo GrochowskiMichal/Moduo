@@ -314,7 +314,8 @@ pub fn role_seed_views(role: TasksRole) -> &'static [&'static str] {
     match role {
         TasksRole::Student => &["today"],
         TasksRole::Developer => &["this_week"],
-        TasksRole::Pm => &["waiting", "due_this_week"],
+        // AO-5: agent's choice, like the student's (views.ts ROLE_SEED_VIEWS).
+        TasksRole::Personal => &["today"],
         TasksRole::Founder => &["waiting_on_people"],
         TasksRole::ClientWork => &["waiting_on_client"],
         TasksRole::Creator => &["pipeline", "publish_dates"],

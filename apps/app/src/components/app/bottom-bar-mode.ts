@@ -14,6 +14,8 @@ export type BottomBarAction = {
   keyHint?: string;
   run: () => void;
   disabled?: boolean;
+  /** The mode's main action, drawn filled (Mail's Done, specs/mail-v4.md #selected). */
+  primary?: boolean;
 };
 
 export type BottomBarMode = {
@@ -25,12 +27,14 @@ export type BottomBarMode = {
   actions: readonly BottomBarAction[];
   /** Quiet words after the actions ("4 selected, Esc clears"). */
   note?: string;
-  /**
-   * How many actions show before More ▾ when there's room (at most the cap of
-   * six): a mode whose rarer actions always belong under More (Chat's Catch up,
-   * call 9) sets it lower.
-   */
-  inline?: number;
+  /** Words before the actions ("3 selected"), in the foreground. */
+  lead?: string;
+  /** The actions behind More ▾, named by the page (else past the cap of `actions`). */
+  more?: readonly BottomBarAction[];
+  /** Quiet words between More ▾ and `end` (Mail's Set aside: "1 of 3"). */
+  status?: string;
+  /** Actions after More ▾ ("Clear Esc"). */
+  end?: readonly BottomBarAction[];
 };
 
 /** How many actions show before More ▾ (82b's cap). */

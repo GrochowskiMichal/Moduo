@@ -11,6 +11,7 @@
 import { webChatRuntime } from "./runtime.chat.web";
 import { webFocusRuntime } from "./runtime.focus.web";
 import type { ModuoRuntime, RuntimeCapabilities } from "./runtime.types";
+import { webAgentAccess } from "./runtime.web.agent-access";
 import { webAnw } from "./runtime.web.anw";
 import { webAttachments } from "./runtime.web.attachments";
 import { webAuth } from "./runtime.web.auth";
@@ -49,6 +50,7 @@ export const webRuntime: ModuoRuntime = {
   chat: webChatRuntime,
   focus: webFocusRuntime,
   anw: webAnw,
+  agentAccess: webAgentAccess,
 
   auth: webAuth,
   workspace: webWorkspace,

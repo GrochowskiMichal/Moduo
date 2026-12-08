@@ -22,11 +22,11 @@ describe("invite card (AC18)", () => {
     render(<InviteCard invite={invite} onRsvp={onRsvp} />);
     expect(screen.getByText("Board prep")).toBeTruthy();
     expect(screen.getByText(/Anna/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
     expect(onRsvp).toHaveBeenCalledWith("ACCEPTED");
     fireEvent.click(screen.getByRole("button", { name: "Maybe" }));
     expect(onRsvp).toHaveBeenCalledWith("TENTATIVE");
-    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
     expect(onRsvp).toHaveBeenCalledWith("DECLINED");
   });
 
@@ -39,9 +39,7 @@ describe("invite card (AC18)", () => {
         onAddToCalendar={onAdd}
       />,
     );
-    expect(screen.getByRole("button", { name: "Accept" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "Yes" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Add to Moduo calendar" }));
     expect(onAdd).toHaveBeenCalledWith(invite.uid);
   });
@@ -49,6 +47,6 @@ describe("invite card (AC18)", () => {
   it("a cancellation says so and offers no RSVP", () => {
     render(<InviteCard invite={{ ...invite, method: "CANCEL" }} onRsvp={() => {}} />);
     expect(screen.getByText(/cancelled/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
   });
 });

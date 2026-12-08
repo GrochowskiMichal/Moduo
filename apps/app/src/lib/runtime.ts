@@ -8,6 +8,9 @@
  */
 
 export type {
+  MyConnection,
+  MyConnectionWorkspace,
+  WorkspaceAgentConnection,
   AuthChangeEvent,
   AuthListener,
   AuthMnemonic,

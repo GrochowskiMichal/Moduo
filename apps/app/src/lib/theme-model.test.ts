@@ -31,6 +31,7 @@ import {
   type ResolvedSurface,
   resolveSurface,
   roleChroma,
+  selectedAlpha,
   STATE_ALPHA,
   stepChromaFactor,
   type SurfaceId,
@@ -466,22 +467,43 @@ describe("accent model (TH-2)", () => {
     }
   });
 
+  it("selects Mono at 16% on Light and every other accent at its mode's strength (call 32)", () => {
+    expect(selectedAlpha("light", resolveAccent("light", null))).toBe(0.16);
+    expect(selectedAlpha("dark", resolveAccent("dark", null))).toBe(STATE_ALPHA.selectedDark);
+    for (const h of every(5)) {
+      expect(selectedAlpha("light", resolveAccent("light", h))).toBe(STATE_ALPHA.selectedLight);
+    }
+    // 16% keeps Mono's selected row apart from hover and pressed on every Light ground.
+    for (const contrast of ["standard", "high"] as const) {
+      for (const amount of [0, 0.2, 0.4, TINT_AMOUNT_CAP]) {
+        const s = resolveSurface("light", { hue: 40, amount }, contrast);
+        const r = readability(s, resolveAccent("light", null));
+        expect({ contrast, amount, apart: r.selectedApart >= AC6.selectedDeltaE }).toEqual({
+          contrast,
+          amount,
+          apart: true,
+        });
+      }
+    }
+  });
+
   it("hovering a selected item stays apart from selected on every surface", () => {
     // §5b steps a selected row up on hover: 13 → 18% on dark, 18 → 24% on
     // Light (TH-3), each at least the ΔE that keeps "selected" apart.
     for (const id of ALL_SURFACES) {
       const light = SURFACES[id].mode === "light";
-      const sel = light ? STATE_ALPHA.selectedLight : STATE_ALPHA.selectedDark;
       const hov = light ? STATE_ALPHA.selectedHoverLight : STATE_ALPHA.selectedHoverDark;
-      const accents = [null, ...every(5)].map((h) =>
-        oklchToRgb(resolveAccent(SURFACES[id].mode, h).fill),
-      );
+      // Mono on Light selects at 16% (call 32): each accent at its own strength.
+      const accents = [null, ...every(5)].map((h) => {
+        const a = resolveAccent(SURFACES[id].mode, h);
+        return { f: oklchToRgb(a.fill), sel: selectedAlpha(SURFACES[id].mode, a) };
+      });
       let worst = Infinity;
       for (const hue of every(5)) {
         for (const amount of [0, 0.2, 0.4, TINT_AMOUNT_CAP]) {
           const s = resolveSurface(id, { hue, amount });
           for (const g of [s.background, s.card, s.popover, s.well].map(oklchToRgb)) {
-            for (const f of accents)
+            for (const { f, sel } of accents)
               worst = Math.min(worst, deltaE(over(f, sel, g), over(f, hov, g)));
           }
         }

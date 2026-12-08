@@ -102,6 +102,13 @@ BEGIN
     'finish: the reply appears in the thread', v);
   PERFORM test.ok((SELECT done_at IS NOT NULL AND outcome = 'done' FROM public.anw_wakes WHERE id = (c ->> 'wake_id')::uuid),
     'finish: the wake is done');
+  PERFORM test.ok((SELECT count(*) FROM public.chat_messages
+                    WHERE parent_id = r1 AND author_kind = 'api_key' AND di_id IS DISTINCT FROM test.di('M')) = 0
+                  AND (SELECT count(*) FROM public.chat_messages
+                        WHERE parent_id = r1 AND author_kind = 'api_key' AND di_id = test.di('M')) = 3,
+    'runner lines ("is on it", progress, the reply) carry the D.I.''s mark',
+    (SELECT string_agg(coalesce(di_id::text, 'null') || ' ' || body, '; ') FROM public.chat_messages
+      WHERE parent_id = r1 AND author_kind = 'api_key'));
 
   -- The follow-up now resumes the thread's session.
   c := test.claim('M')::jsonb;
@@ -118,6 +125,29 @@ BEGIN
   -- Someone else can't touch the run; a failure names the reason.
   v := test.value_as('N', format('SELECT public.anw_op_run_progress(%L, %L)::text', run1, 'x'));
   PERFORM test.ok(v LIKE 'ERROR%isn''t there%', 'progress: someone else''s run isn''t there', v);
+
+  -- A run's own reply is the D.I.'s: naming its D.I. wakes nothing, and a
+  -- command word in it is no command from its person. (Aged past chat's send
+  -- limit and the hourly wake limit around each run.)
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
+  r1 := test.say('M', 'moduo://di/' || test.di('M') || ' a self-check thread')::uuid;
+  c := test.claim('M')::jsonb;
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done',
+    '[@D.I. Maciej](moduo://di/' || test.di('M') || ') thanks'));
+  PERFORM test.ok(v = 'done'
+                  AND NOT EXISTS (SELECT 1 FROM public.anw_wakes w WHERE w.thread_root_id = r1 AND w.done_at IS NULL),
+    'finish: a reply naming its own D.I. wakes nothing', v);
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
+  r1 := test.say('M', 'moduo://di/' || test.di('M') || ' a command-word thread')::uuid;
+  c := test.claim('M')::jsonb;
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done',
+    '[@D.I. Maciej](moduo://di/' || test.di('M') || ') pause'));
+  PERFORM test.ok(v = 'done' AND (SELECT state = 'active' FROM public.delegated_identities WHERE id = test.di('M')),
+    'finish: "pause" in a run''s own reply is no command from its person', v);
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
 END $$;
 
 DO $$

@@ -68,6 +68,10 @@
  * answers that list them, taken over by script with every other tool
  * compared equal first. anw_threads is listed only while ANW is on, which no
  * fixture key has, so it adds no case; nothing else moved.
+ * AO-S5 (2026-12-01) reads the key's workspace's agent policy after the key
+ * lookup (`workspaces?select=agent_policy`): only the `ops` of the 43 cases
+ * that record the key check moved, by that one read, taken over by script
+ * with every other op compared equal first; nothing else moved.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -129,7 +133,8 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     const found = keysByHash.get(url.searchParams.get("key_hash")?.replace(/^eq\./, "") ?? "");
     data = found ? [found.row] : [];
   } else if (rest === "workspaces" && req.method === "GET") {
-    data = [{ name: "Parity Workspace" }];
+    // The name for the instructions; AO-S5's agent policy for the key check.
+    data = [{ name: "Parity Workspace", agent_policy: "allowed" }];
   } else if (!url.pathname.startsWith("/rest/v1/")) {
     data = {};
   }

@@ -72,7 +72,7 @@ const GROUPS: Tool[][] = [
     {
       action: "snooze",
       label: "Snooze",
-      key: "s",
+      key: "h",
       icon: Clock,
       shown: { text: "Snooze", from: "wide" },
     },

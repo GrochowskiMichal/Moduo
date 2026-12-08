@@ -265,7 +265,7 @@ export const webAuth: AuthRuntime = {
         token,
         type: "email",
       });
-      if (error) return { data: { user: null, session: null }, error: toError(error) };
+      if (error) return { data: { user: null, session: null }, error: toOtpSendError(error) };
       const session = sessionFromSupabase(data.session);
       // An invited user exists from invite time but is only confirmed on their first
       // sign-in, so "first confirmed" (not "first created") marks a new user.
@@ -275,7 +275,10 @@ export const webAuth: AuthRuntime = {
       const isNewUser = !!sentAt && !!firstSeenAt && firstSeenAt >= sentAt - 30_000;
       return { data: { user: session?.user ?? null, session, isNewUser }, error: null };
     } catch (error) {
-      return { data: { user: null, session: null, isNewUser: false }, error: toError(error) };
+      return {
+        data: { user: null, session: null, isNewUser: false },
+        error: toOtpSendError(error),
+      };
     }
   },
 };
