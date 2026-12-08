@@ -3,8 +3,8 @@
 > **Status:** draft, waiting on Maciej's calls 1–30 (`REPLAN.md` §7), 2026-12-08. It describes Chat as it will be after the final pass.
 >
 > **Markers:**
-> - **Proposed (call N):** this pass's recommended answer, written as spec text. *Today* says what Chat does now. Answering "b" means applying option b, or keeping *Today* where b is "keep".
-> - **Proposed (CF-n, no call):** a polish item no call covers. It stands unless Maciej objects.
+> - **Decided (call N):** this pass's recommended answer, written as spec text. *Today* says what Chat does now. Answering "b" means applying option b, or keeping *Today* where b is "keep".
+> - **Decided (CF-n, no call):** a polish item no call covers. It stands unless Maciej objects.
 > - **Decided: … (CHxx):** research pulls the other way, and the call stands.
 >
 > **Provenance:**
@@ -28,15 +28,15 @@ Chat's edge is that **the conversation knows the work**. References are live. A 
 
 Chat is the deliberate real-time exception to quiet notifications, and it keeps to the same bar (PRODUCT_BRIEF §7).
 
-**Proposed (call 21):** the product and pricing say plainly that Chat history is never limited or deleted on any paid plan. *Today:* that's true, but nothing says it.
+**Decided (call 21):** the product and pricing say plainly that Chat history is never limited or deleted on any paid plan. *Today:* that's true, but nothing says it.
 
-**Proposed (call 29):** Chat's UI copy never uses a middle dot. Spacing, commas or line breaks replace it, and every word stays. This is built on branch A, and the copy in this spec is branch A's. *Today (develop):* the dot appears in the key bar, the chain header, status lines and toasts.
+**Decided (call 29):** Chat's UI copy never uses a middle dot. Spacing, commas or line breaks replace it, and every word stays. This is built on branch A, and the copy in this spec is branch A's. *Today (develop):* the dot appears in the key bar, the chain header, status lines and toasts.
 
 ## 1. Words, shape and access (CH1–CH5, CH3a, CH4a, CH32, CH37)
 
 ### Words
 - The module is **Chat**. A **conversation** is a **channel** (named) or a **direct message** (2–9 people).
-- No `#` before a channel name, because `#` is tags (CH3). **Proposed (call 33):** this holds everywhere, including desktop notice titles and Mail's copy ("Couldn't post to Kestrel"). Names show as typed. *Today:* notice titles read "Sender, #channel, Workspace" (CV6a-1), and Mail writes "#kestrel".
+- No `#` before a channel name, because `#` is tags (CH3). **Decided (call 33):** this holds everywhere, including desktop notice titles and Mail's copy ("Couldn't post to Kestrel"). Names show as typed. *Today:* notice titles read "Sender, #channel, Workspace" (CV6a-1), and Mail writes "#kestrel".
 - "Pin to sidebar" pins a conversation. "Pin to conversation" pins a message.
 - Picking only yourself offers "Capture a note". There are no notes-to-self conversations.
 - **Names** are kept as typed, 1–80 characters, unique in the workspace ignoring case (CH3a).
@@ -79,7 +79,7 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
 - **Browse channels** is a centre surface (CV8b-1).
 - **Each row** keeps an empty slot for a live huddle.
 
-**Proposed (call 12):**
+**Decided (call 12):**
 - Hovering a row offers Mark read, Mute and Leave (Close for a direct message).
 - A collapsed section still shows its unread rows and the open conversation.
 - "Browse channels" is a quiet row under Channels.
@@ -102,25 +102,25 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
   - Scrolled up, a floating "N new ↓" chip appears.
   - **Decided:** no unread tint and no coloured line (CH29d).
   - The read mark is the last message seen on screen. It only moves forward and survives a fast close.
-- **Proposed (call 3):** no divider for messages that arrive while you're at the bottom, and the divider clears when you send. *Today:* the divider is fixed at open and splits the author's group until you leave.
-- **Proposed (call 4):** while scrolling, the stuck day label is a small backed pill (card fill, hairline border). *Today (develop):* a strip that lets text show through. Option b: no stuck label.
+- **Decided (call 3):** no divider for messages that arrive while you're at the bottom, and the divider clears when you send. *Today:* the divider is fixed at open and splits the author's group until you leave.
+- **Decided (call 4):** while scrolling, the stuck day label is a small backed pill (card fill, hairline border). *Today (develop):* a strip that lets text show through. Option b: no stuck label.
 
 ### The message row
 - **Layout:** a 32 px round avatar (28 or 24 by density), a heavier name, a small grey time. **Decided:** 15 px body text at every density (CH29a).
 - **Rhythm and shape:** 24/20/16 px before a new person, 6 px within one (CH29f). One left edge; flat rows; a see-through hover fill.
 - **Mentions:** a grey mark for others, one solid accent for `@you`. **Decided:** no row tint for mentions (CH28).
 - **Text:** links underlined and monochrome; emoji-only messages large; "(edited)"; a deleted message vanishes, or reads "Deleted message" when it has replies.
-- **Proposed (call 1), a ratification:** one person's rows group while each message comes within 5 minutes of the last. A new day, an event line, a reply, or a message with replies starts a new group. *Today:* the build already uses 5 minutes, but no call ever set it, and replies don't always break the group. Option b is 10 minutes. Option c: never break.
-- **Proposed (call 2):** a grouped row's hover time reads "10:30", with no AM/PM, right-aligned in the gutter. Hovering it shows the full date and time. Built on branch A. *Today (develop):* "10:30 AM" runs into the text. Option b lets AM/PM hang into the margin.
-- **Proposed (call 5):** new messages fade up over 120 ms, and yours fade from grey on confirm. Neither happens under reduced motion. *Today:* they appear instantly, and yours snap from grey.
-- **Proposed (CF-1, no call):** a tint on the row being edited; a bar beside `>` quotes; spaces and indents kept; `www.` addresses linked. *Today:* none of these.
+- **Decided (call 1), a ratification:** one person's rows group while each message comes within 5 minutes of the last. A new day, an event line, a reply, or a message with replies starts a new group. *Today:* the build already uses 5 minutes, but no call ever set it, and replies don't always break the group. Option b is 10 minutes. Option c: never break.
+- **Decided (call 2):** a grouped row's hover time reads "10:30", with no AM/PM, right-aligned in the gutter. Hovering it shows the full date and time. Built on branch A. *Today (develop):* "10:30 AM" runs into the text. Option b lets AM/PM hang into the margin.
+- **Decided (call 5):** new messages fade up over 120 ms, and yours fade from grey on confirm. Neither happens under reduced motion. *Today:* they appear instantly, and yours snap from grey.
+- **Decided (CF-1, no call):** a tint on the row being edited; a bar beside `>` quotes; spaces and indents kept; `www.` addresses linked. *Today:* none of these.
 - **Loading files** keep their size, and a sent picture never flickers.
 
 ### Hover toolbar and ⋯ (CH29b)
 - **The hover toolbar:** three quick reactions, any emoji (☺), Reply, Task and ⋯. It shows on one row at a time, the top message included. Reply before Task is his deferral.
 - **The ⋯ menu:** Edit, Delete, Pin to conversation, Mark as decision, Reply to…, Move to…, Make a task, Make a note, Remind me, Copy link, Mark unread.
 - **Right-click** opens the same menu with six reactions on top. In the edit box and on links, it opens the browser's menu instead.
-- **Proposed (call 10):** ⋯ adds Copy text and "Forward to…".
+- **Decided (call 10):** ⋯ adds Copy text and "Forward to…".
   - Forward posts a quoted card of the message (author, time, text) in another conversation, with a link back that opens only for readers of the source.
   - If someone in the target can't read the source, Move's audience warning shows first (Ag, inside call 10).
   - *Today:* Copy link only, and v2 listed forwarding as out of scope. Option b is Copy text only.
@@ -162,7 +162,7 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
   - `@Team` notifies each member once (CH7).
 - **Limits:** 8,000 characters and 10 files per message.
 
-**Proposed (call 14):** Send gets "Send later": Tomorrow 9:00, Monday 9:00, or "Pick a time".
+**Decided (call 14):** Send gets "Send later": Tomorrow 9:00, Monday 9:00, or "Pick a time".
 - A scheduled message shows as yours, greyed, with its time, until it goes.
 - Its ⋯ offers Send now, Edit and Cancel (Ag, inside call 14).
 
@@ -176,12 +176,12 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
 - **One Reply action.** "Replying to Sofia" and an excerpt sit above the box until you send.
 - **The reply** posts at the bottom in time order, with one muted quote line that jumps to the original. A reply to a reply joins the same chain.
 - **Quotes** of older originals arrive with the reply.
-- **Proposed (call 6):** in a run of replies to one message, only the first shows the quote. Later ones show a small "↳" link. *Today:* every reply repeats it.
+- **Decided (call 6):** in a run of replies to one message, only the first shows the quote. Later ones show a small "↳" link. *Today:* every reply repeats it.
 
 ### The chain panel
 - **The root** shows "4 replies ›" and opens the chain in the right panel.
 - **The panel** opens at the newest reply and stays there. It holds the root, the replies with their files, reactions, Retry and Delete, a text-only reply box (CV9-6, Ag) and "Stop following".
-- **Proposed (call 7):**
+- **Decided (call 7):**
   - A chain opens the panel wider (about 420 px), and it remembers a width you drag.
   - Replies from one person group.
   - The panel gets the full ⋯ menu, including ⇧D, Remind me and Move to….
@@ -206,7 +206,7 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
   - Event lines appear in both conversations. Undo is offered, and nothing pings.
 - **Multi-select** (⇧↑↓, ⌘-click, ⌘A) brings the mode row: Move M, Task T, Delete ⌫ (only for your own messages) and More, with "4 selected" and Esc.
 
-**Proposed (call 22):** Make a note, from ⋯ and the mode row.
+**Decided (call 22):** Make a note, from ⋯ and the mode row.
 - It creates a note in your Notes Inbox quoting the messages, their authors and times, titled with the conversation and date (N19).
 - The small Notes operation it needs is built in this pass.
 
@@ -225,7 +225,7 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
   - Any member may add them unless a role switch restricts it.
   - PNG, GIF or WebP, up to 256 KB.
   - Animated ones show their still frame until hover, and stay still under reduced motion.
-- **Proposed (CF-3, no call):** an add-reaction chip after a message's reactions; a "Frequently used" row in the picker; the ⋯ menu's reaction row reachable by keyboard. *Today:* reactions are added only from hover or ⋯, with no frequent row.
+- **Decided (CF-3, no call):** an add-reaction chip after a message's reactions; a "Frequently used" row in the picker; the ⋯ menu's reaction row reachable by keyboard. *Today:* reactions are added only from hover or ⋯, with no frequent row.
 
 ## 7. Files and links (CH17, CH26a)
 
@@ -234,9 +234,9 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
 - **Pasting** an image copied from the web pastes the image.
 - **Access** follows the message. Deleting the message starts the files' trash clock.
 - **Files (⌥3)** is its own view, not a section of Details (CV9-6, Ag).
-- **Proposed (call 25):** a PDF card shows a first-page thumbnail. *Today:* a plain document card (CV9-1, Ag).
-- **Proposed (call 26):** Chat's files are listed in Settings → Storage, with the conversation's name. *Today:* missing there (CV9-2, Ag).
-- **Proposed (call 13):** link previews.
+- **Decided (call 25):** a PDF card shows a first-page thumbnail. *Today:* a plain document card (CV9-1, Ag).
+- **Decided (call 26):** Chat's files are listed in Settings → Storage, with the conversation's name. *Today:* missing there (CV9-2, Ag).
+- **Decided (call 13):** link previews.
   - One compact card for the first outside link: title, site and image.
   - Richer cards for Figma, Loom, YouTube, GitHub and Google Docs, and video plays in place.
   - The sender can remove a preview. A direct message shows none if the sender turned previews off.
@@ -254,7 +254,7 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
 - **What links show:**
   - The toolbar shows the item's live chip.
   - Capture from the channel files into the linked project.
-  - **Proposed (call 34):** an archived project's chip stays visible, dimmed, with "Archived". *Today:* it reads "Website, archived" in the tombstone look, app-wide (CV13-4, an open agent's choice).
+  - **Decided (call 34):** an archived project's chip stays visible, dimmed, with "Archived". *Today:* it reads "Website, archived" in the tombstone look, app-wide (CV13-4, an open agent's choice).
 
 ### The item side
 - **Overview and hub:** the project's overview and the client's hub show "Conversation: Acme, 3 new".
@@ -269,8 +269,8 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
 
 ### References and the Message capture
 - A message reads author and first words; a conversation, glyph and name. Anything you can't read is "Private item", never a title.
-- **Proposed (call 34):** a conversation picked with `@` in a note or task writes a reference link, so the conversation lists that note or task under "Mentioned in". *Today:* it stays a chip with no link (CV10fix-2, an open agent's choice).
-- **Proposed (call 32):** an email posted to a channel shares its subject and sender with that channel, because the poster chose to share it. The body stays private, readable only by people with access to the email. *Today:* that's how Mail's card works, against the spine rule above. Option b applies the "Private item" rule to email cards too.
+- **Decided (call 34):** a conversation picked with `@` in a note or task writes a reference link, so the conversation lists that note or task under "Mentioned in". *Today:* it stays a chip with no link (CV10fix-2, an open agent's choice).
+- **Decided (call 32):** an email posted to a channel shares its subject and sender with that channel, because the poster chose to share it. The body stays private, readable only by people with access to the email. *Today:* that's how Mail's card works, against the spine rule above. Option b applies the "Private item" rule to email cards too.
 - The capture's Message type (CH65) has no default destination; its "Sent to Acme" toast offers Open and Undo.
 
 ## 9. Catch up (CH8, CH38–CH41, CH51, CH73)
@@ -293,14 +293,14 @@ Chat is the deliberate real-time exception to quiet notifications, and it keeps 
 - **"N held until Focus ends"** sits above the list (CV18-6).
 - **Empty state:** "You're caught up. Nothing is waiting for you."
 
-**Proposed (call 9):**
+**Decided (call 9):**
 - The mode row is Reply R, Done Space, Later H, Open ⏎ and More, then "2 left" and Esc.
 - Task, "Go to conversation" and "Done all in this conversation" move into More.
 - The "Notifications are off in this browser" line goes; the bell asks instead.
 
 *Today:* six actions and More: Reply, Done, Task, Later, Open, Go to conversation, More (CV11-4), plus that line.
 
-**Proposed (CF-6, no call):**
+**Decided (CF-6, no call):**
 - The header count and "N left" count only items that can ping.
 - Reopening clears Later.
 - The bell's excerpt shows a formatted date.
@@ -363,19 +363,19 @@ Chat writes into the app's one pipeline.
 
 - **The email (CH43, CH74)** is on by default: an unread DM or mention over an hour old, after an hour with no Moduo open, at most once per conversation per hour. Never for what arrived during quiet hours, do not disturb, a vacation or a pause.
 - **Pausing a workspace (CH46)** from its switcher row stops its notices and emails; its bell and Catch up keep filling. **Do not disturb** drops pings rather than holding them (CV18-1).
-- **Proposed (call 23):** clicking a desktop notice while Moduo is in front opens the message, and Windows shows a taskbar badge. This needs a little Rust (Mike). *Today:* neither.
+- **Decided (call 23):** clicking a desktop notice while Moduo is in front opens the message, and Windows shows a taskbar badge. This needs a little Rust (Mike). *Today:* neither.
 
 ## 12. Channels and permissions (CH23a, CH36, CH50, CH58–CH62)
 
 ### Starting a conversation
-**Proposed (call 11):**
+**Decided (call 11):**
 - "New message" opens a person search: pick one or more people.
 - "New channel" asks only for a name and Private. Everything else is set in Details later.
 
 *Today:* one seven-field form (Ag; he only skimmed round 5). Option b collapses its optional fields.
 
 ### Details
-**Proposed (call 8):** Details (⌥1) holds:
+**Decided (call 8):** Details (⌥1) holds:
 - About, Linked to, People with presence and status, Pinned and Decisions;
 - "Your notifications" (Every message, Mentions and replies, or Nothing), with Pin to sidebar and Leave;
 - "Channel settings…", for managers and admins, which opens a dialog holding rename, managers, the announcement switch, Make private, Archive, Delete and History.
@@ -387,7 +387,7 @@ That placement is Ag, inside call 8. *Today:* every switch and a red Delete are 
   - Only managers post, replies included.
   - Others see "Only managers post here", with Reply privately.
   - A post pings everyone once.
-- **Proposed (call 24):** Reply privately opens a direct message with the post's author, with the post's link in the draft (CH50). *Today:* it goes to the channel's managers (CV8a-3, Ag).
+- **Decided (call 24):** Reply privately opens a direct message with the post's author, with the post's link in the draft (CH50). *Today:* it goes to the channel's managers (CV8a-3, Ag).
 - **Private channels** are invisible to outsiders; managers add people (CH58); leavers rejoin only when added; removal writes a quiet Catch up line (CH61). Making a channel private is one way, with one confirm (CH59).
 - **Delete** keeps a channel in Recently deleted for 30 days, with Restore; General can't be deleted (CH62). **Archive** is read-only and searchable.
 - **Former members (CH36)** keep their name with a "former member" label; their DM reads "Jana left the workspace".
@@ -416,11 +416,11 @@ A key acts as its creator and never more. No key reads a direct message (CH18).
   - Then messages, newest first, with snippets.
   - Polish works without diacritics, and only what you can read appears.
   - A failure says "Search isn't available".
-- **A conversation's own Search** is a find bar ("n of m", ↑↓, Esc). Its "See all" opens Chat's Search scoped to that conversation. **Proposed (call 34):** keep this as built. *Today:* the same, as an open agent's choice (CV19-1).
+- **A conversation's own Search** is a find bar ("n of m", ↑↓, Esc). Its "See all" opens Chat's Search scoped to that conversation. **Decided (call 34):** keep this as built. *Today:* the same, as an open agent's choice (CV19-1).
 
 Chat's Search already has a filter bar: From, In, Has a file and one date (CV19-6).
 
-**Proposed (call 15):** three additions:
+**Decided (call 15):** three additions:
 - a date range;
 - typed `from:`, `in:` and `has:file` in the box;
 - the same filters on ⌘K's Messages results.
@@ -461,7 +461,7 @@ Chat's Search already has a filter bar: From, In, Has a file and one date (CV19-
 - **Commands:** "@D.I. Mike pause", "resume" and "stop" work only from its person. The owner has "Pause all D.I.s" in the channel's ⋯.
 - **Status lines:** "D.I. Maciej is on it" while working; a daily "Since yesterday" from a hands-off D.I. "Huddle" stays reserved for Calls.
 
-**Proposed (call 28):** both looks stay. A key acting for you uses CH18's look. A D.I. keeps "D.I. Alex" and its avatar. *Today:* the same, built without a call. Option b makes D.I.s follow CH18.
+**Decided (call 28):** both looks stay. A key acting for you uses CH18's look. A D.I. keeps "D.I. Alex" and its avatar. *Today:* the same, built without a call. Option b makes D.I.s follow CH18.
 
 ## 15. Settings
 
@@ -482,17 +482,17 @@ Chat's Search already has a filter bar: From, In, Has a file and one date (CV19-
 | | ⌥⇧↑ ⌥⇧↓ | Previous or next unread conversation (built) |
 | | ⌥1 ⌥2 ⌥3 | Details, Reply chains, Files |
 | | ⌘7, ⌘K | Chat; app-wide search |
-| | ⌘N | **Proposed (call 27):** "New message". *Today:* New conversation |
-| | Esc | Closes a menu, the edit or reply quote, a selection or a panel item (back), or leaves Catch up; it never closes the panel itself (CV8a-5). Then **Proposed (call 16):** marks the conversation read and jumps to the newest message. *Today:* focuses the newest message |
+| | ⌘N | **Decided (call 27):** "New message". *Today:* New conversation |
+| | Esc | Closes a menu, the edit or reply quote, a selection or a panel item (back), or leaves Catch up; it never closes the panel itself (CV8a-5). Then **Decided (call 16):** marks the conversation read and jumps to the newest message. *Today:* focuses the newest message |
 | Composer | ⏎, ⇧⏎, ↑ (empty) | Send, new line, edit your last message |
 | A message (↑↓) | R, E, +, P, T, ⇧D, H, ⌘⌫, ⏎ | Reply, edit, react, pin, task, decision, remind, delete, open the chain |
 | | ⇧↑↓, ⌘-click, ⌘A | Select several |
-| | ⌥-click | **Proposed (call 16):** mark unread from here. *Today:* ⋯ only |
+| | ⌥-click | **Decided (call 16):** mark unread from here. *Today:* ⋯ only |
 | Catch up | R, Space, T, H, ⏎ | Reply, Done, task, Later, open |
 
 ⌥⇧↑/↓ and ↑-to-edit already work. **Call 16** adds only Esc-marks-read and ⌥-click.
 
-**Proposed (call 27):** "put off" is H everywhere. Mail's Snooze moves from S to H, and Chat stays ⌘7. *Today:* S in Mail. Option b moves Chat to S.
+**Decided (call 27):** "put off" is H everywhere. Mail's Snooze moves from S to H, and Chat stays ⌘7. *Today:* S in Mail. Option b moves Chat to S.
 
 ## 17. States
 
@@ -502,7 +502,7 @@ Chat's Search already has a filter bar: From, In, Has a file and one date (CV19-
 | Offline | "You're offline, reading from this device"; sends wait |
 | Not in a public channel | "You're not in this channel" and Join |
 | Archived, paused, viewer, old build | As §1 and §12 |
-| Chat crashes | **Proposed (CF-12, no call):** "Chat couldn't load" with Reload, and the rest of the app keeps working. *Today:* the page fails |
+| Chat crashes | **Decided (CF-12, no call):** "Chat couldn't load" with Reload, and the rest of the app keeps working. *Today:* the page fails |
 
 ## Seams with other modules
 
@@ -519,7 +519,7 @@ Chat's Search already has a filter bar: From, In, Has a file and one date (CV19-
 
 ### Mail v4
 - "Discuss in chat" (Mail's call 35, Maciej's) posts an email card with your message through Chat's send. The card holds the subject, the sender, the excerpt you chose and a link. What teammates see is set by **call 32** (§8).
-- **Proposed (call 31):** ⇧D stays Mark as decision, and Mail's Discuss in chat moves to ⇧C: one key, one meaning across the app. *Today:* ⇧D is Discuss in chat in Mail and Mark as decision in Chat. Option b moves Chat's decision key instead.
+- **Decided (call 31):** ⇧D stays Mark as decision, and Mail's Discuss in chat moves to ⇧C: one key, one meaning across the app. *Today:* ⇧D is Discuss in chat in Mail and Mark as decision in Chat. Option b moves Chat's decision key instead.
 - Dropping an email on a channel opens the same sheet, and nothing posts by itself.
 - Mail adopts Chat's bottom-bar rule. It changes the shared bar and panel shell, so Chat needs a regression pass when it lands (CF-12).
 
@@ -564,7 +564,7 @@ Chat's Search already has a filter bar: From, In, Has a file and one date (CV19-
   - event lines ("Huddle with Mike and Anna, 24 min");
   - an "In a call" presence shape;
   - a notification kind.
-- **Proposed (call 20):** the Calls re-plan runs right after FX-A/B/C land, scoped to huddles v1: audio and screen share, from a channel or a direct message, team only, on a hosted vendor. It replaces MEET-0a…10. *Today:* it never ran. Option b runs it after the other Chat blocks.
+- **Decided (call 20):** the Calls re-plan runs right after FX-A/B/C land, scoped to huddles v1: audio and screen share, from a channel or a direct message, team only, on a hosted vendor. It replaces MEET-0a…10. *Today:* it never ran. Option b runs it after the other Chat blocks.
 
 ## Edge cases
 
@@ -607,9 +607,9 @@ Ids are stable. AC2 (the hackathon) and AC13 (the v1 conversion) are retired to 
 
 | Item | Why |
 | --- | --- |
-| Voice messages and clips: **Proposed (call 17): not now** | Costly; huddles come first |
-| GIF search: **Proposed (call 18): not now** | Custom emoji carries team culture |
-| Polls: **Proposed (call 19): not now** | Reactions cover quick votes |
+| Voice messages and clips: **Decided (call 17): not now** | Costly; huddles come first |
+| GIF search: **Decided (call 18): not now** | Custom emoji carries team culture |
+| Polls: **Decided (call 19): not now** | Reactions cover quick votes |
 | Clients in chat, guests, shared channels between companies | Clients never chat (2026-10-21); guests are one app-wide model (CH19) |
 | Slack threads, "Also send to channel", auto-folding | CH12, CH30d; folding may return as a setting |
 | Read receipts, "Seen by N" | CH1 |
@@ -636,5 +636,5 @@ Ids are stable. AC2 (the hackathon) and AC13 (the v1 conversion) are retired to 
 - **Accepted as built 2026-10-16** ("agreed with calls"): CV18-8 and CV21-1…5.
 - **Since then:** the shared sync kernel and hotkey registry; sign-out keeps waiting sends; Done bound to what you saw; D.I. (Mike, develop); Live capsules and themes with Light in scope (maciej); ⌘K app-wide. The v2 spec and checklists were deleted 2026-11-26, with about 430 manual boxes never ticked.
 - **This pass:** FX-A (UI), FX-B (client data) and FX-C (server and speed) are built on branches; CF-1…12 follow the calls; Calls has its own re-plan (call 20).
-- **Proposed (call 30):** A and B land into `maciej` after his look. C goes out as a small release train, rehearsed on a fresh prod copy, then the next web and desktop release. Option b holds everything until the CF blocks are built.
+- **Decided (call 30):** A and B land into `maciej` after his look. C goes out as a small release train, rehearsed on a fresh prod copy, then the next web and desktop release. Option b holds everything until the CF blocks are built.
 - **The v2 spec's** tests, assumptions, blocks and Definition-of-Ready gate stay in `git show c2d4ad995^:specs/chat-v2.md`.
