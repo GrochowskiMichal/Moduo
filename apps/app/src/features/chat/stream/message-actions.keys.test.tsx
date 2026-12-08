@@ -102,6 +102,21 @@ describe("reacting by keyboard (U8)", () => {
     expect(
       screen.getByRole("group", { name: "Quick reactions" }).contains(document.activeElement),
     ).toBe(true);
+    // ↓ from the row's first emoji (not only its last) leaves the row, after
+    // Radix's own deferred focus has had its turn too.
+    first.focus();
+    key("ArrowDown");
+    await settle();
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: /^Reply/ }));
+    key("ArrowUp");
+    await settle();
+    expect(
+      screen.getByRole("group", { name: "Quick reactions" }).contains(document.activeElement),
+    ).toBe(true);
+    first.focus();
+    key("ArrowRight");
+    await settle();
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "React ✅" }));
     (document.activeElement as HTMLElement).blur();
     screen.getByRole("menuitem", { name: "React ✅" }).focus();
     key("Enter");

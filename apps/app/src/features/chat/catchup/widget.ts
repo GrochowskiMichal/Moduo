@@ -3,7 +3,7 @@
 // widget component passes what the chat store and the Catch up read hold.
 
 import type { ChatCatchupItem, ChatChannel, ChatMessage, ChatPerson, ChatUnread } from "../model";
-import { authorName } from "../stream/rows";
+import { authorName } from "../stream/author";
 import { buildCatchup } from "./model";
 
 export type CatchupWidgetRow = {

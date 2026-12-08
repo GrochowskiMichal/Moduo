@@ -37,34 +37,12 @@ import { excerptOf } from "../chains";
 import { LazyChatEmojiPicker } from "../composer/emoji-picker-lazy";
 import { customGlyph, useCustomEmoji } from "../emoji/context";
 import type { ChatMessage, ChatPerson } from "../model";
+import { authorName, firstName, viaDi, viaKey } from "./author";
 import { MadeFromLine } from "./made-from";
 import { type BodyContext, MessageBody } from "./message-body";
 import { ReplyQuote } from "./quote-line";
 
-/**
- * A post through a key (CV-21) is its creator's: "Alex via CI key". Not one
- * through a key bound to a D.I. (`viaDi`): that one is the D.I.'s.
- */
-export function viaKey(m: Pick<ChatMessage, "authorKind" | "authorId" | "diId">): boolean {
-  return m.authorKind === "api_key" && !!m.authorId && !m.diId;
-}
-
-/**
- * A post through a key bound to a D.I. (ANW-3): it reads as the D.I.
- * ("D.I. Mike", its `authorLabel`) with the round "D.I." avatar, never as the
- * person.
- */
-export function viaDi(m: Pick<ChatMessage, "diId">): boolean {
-  return !!m.diId;
-}
-
-export function authorName(m: ChatMessage, person: ChatPerson | undefined): string {
-  if (viaDi(m)) return m.authorLabel ?? "A D.I.";
-  if (viaKey(m)) return `${person?.name ?? "Former member"} via ${m.authorLabel ?? "an app"}`;
-  // v1's app posts have no person: the app's name alone.
-  if (m.authorKind === "api_key") return m.authorLabel ?? "An app";
-  return person?.name ?? "Former member";
-}
+export { authorName, firstName, viaDi, viaKey } from "./author";
 
 /** A centred day separator on a hairline: Today · Yesterday · Mon · Oct 9 · Oct 9, 2025. */
 export function DaySeparator({ at, stuck = false }: { at: string; stuck?: boolean }) {
@@ -355,18 +333,6 @@ function MessageReactions({
       }))}
     />
   );
-}
-
-/** A person's first name ("You" for yourself), for the chain lines. */
-export function firstName(
-  id: string | null,
-  selfId: string | null,
-  personOf: (id: string) => ChatPerson | undefined,
-): string {
-  if (!id) return "Someone";
-  if (id === selfId) return "You";
-  const name = personOf(id)?.name ?? "Former member";
-  return name.split(/\s+/)[0] || name;
 }
 
 const repliesText = (n: number) => (n === 1 ? "1 reply" : `${n} replies`);

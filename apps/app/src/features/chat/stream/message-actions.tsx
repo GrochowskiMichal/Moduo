@@ -125,7 +125,9 @@ const reactionItem = "px-1.5 py-0 focus:bg-state-active focus:text-foreground";
  * emoji), Enter reacts (the item's own select).
  */
 export function walkReactionRow(e: React.KeyboardEvent<HTMLElement>): void {
-  const row = e.currentTarget;
+  // On each item, so it runs before (and stops) Radix's own arrow handling.
+  const row = e.currentTarget.closest<HTMLElement>('[data-slot="menu-reactions"]');
+  if (!row) return;
   const items = Array.from(row.querySelectorAll<HTMLElement>('[role="menuitem"]'));
   const at = items.indexOf(e.target as HTMLElement);
   if (at < 0) return;
@@ -196,7 +198,6 @@ function ActionsMenu({
             <DropdownMenuGroup
               aria-label="Quick reactions"
               data-slot="menu-reactions"
-              onKeyDown={walkReactionRow}
               className="flex items-center justify-between px-1 py-1"
             >
               {quickRow.map((key) => (
@@ -204,6 +205,7 @@ function ActionsMenu({
                   key={key}
                   aria-label={`React ${key}`}
                   onSelect={() => verbs.onReact(key)}
+                  onKeyDown={walkReactionRow}
                   className={cn(toolButton, reactionItem, "text-base")}
                 >
                   <ReactionKeyGlyph reactionKey={key} />
@@ -212,6 +214,7 @@ function ActionsMenu({
               {verbs.onAnyEmoji ? (
                 <DropdownMenuItem
                   aria-label="Any emoji"
+                  onKeyDown={walkReactionRow}
                   onSelect={() => {
                     // The picker opens from the toolbar's ☺ once the menu is gone.
                     movesFocus.current = true;
@@ -323,7 +326,9 @@ const TOOLBAR_LIFT_PX = 16;
  * Where a row's toolbar sits (U9), from the row's top in the stream (px below
  * the scroller's top) and its height: null = over the row's top edge, as
  * usual; a number = inside the row, that far down (Slack does this for the
- * top message), clear of the stuck pill and the fade, never past the row.
+ * top message), clear of the stuck pill and the fade. Its top stays within
+ * the row; on a short row it reaches over the next one, and the row holding
+ * it is drawn above its neighbours (global.css), so nothing covers it.
  */
 export function toolbarInset(rowTop: number, rowHeight: number): number | null {
   if (rowTop - TOOLBAR_LIFT_PX >= TOOLBAR_CLEAR_PX) return null;

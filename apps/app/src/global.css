@@ -936,6 +936,13 @@ body {
   contain: layout style;
 }
 
+/* The row drawing the hover toolbar sits over its neighbours, so a toolbar
+   that reaches past its row (U9, a short row at the top) is never covered
+   by the next one. Under the stuck day pill (z-index 1), which it never meets. */
+.chat-stream-item:has([role="toolbar"]) {
+  z-index: 1;
+}
+
 /* The day separator that's stuck at the top draws as a backed pill
    (DaySeparator's `stuck`), pinned just under the top fade. Its band lets the
    pointer through to the row beneath (the hover toolbar). */

@@ -59,14 +59,21 @@ test("U9: the top message's toolbar sits inside its row, clear of the pill and t
 }) => {
   const stream = await open(page);
   // A drawn message a way down, scrolled so its top sits just under the stream's top edge.
+  // (Opened at the bottom, the stream can only scroll up: pick one above the top edge.)
+  await stream.evaluate((feed) => {
+    feed.scrollTop -= 400;
+  });
+  await page.waitForTimeout(400);
   const id = await stream.evaluate((feed) => {
     const top = feed.getBoundingClientRect().top;
-    const el = [...feed.querySelectorAll<HTMLElement>("[data-message-id]")].find(
-      (m) => m.getBoundingClientRect().top - top > 200,
-    )!;
+    const above = [...feed.querySelectorAll<HTMLElement>("[data-message-id]")].filter(
+      (m) => m.getBoundingClientRect().top - top < -10,
+    );
+    const el = above[above.length - 1]!;
     feed.scrollTop += el.getBoundingClientRect().top - top - 6;
     return el.dataset.messageId!;
   });
+  await page.waitForTimeout(300);
   const target = stream.locator(`[data-message-id="${id}"]`);
   await page.waitForTimeout(300);
   await target.hover();
