@@ -1,5 +1,5 @@
 // MV4-10: Mail v4's sheets and drag on the v4 fixture world (specs/mail-v4.md §9;
-// AC49–AC52): @ and ⇧D open their sheets, Assign makes the teammate's task and the row
+// AC49–AC52): @ and ⇧C open their sheets, Assign makes the teammate's task and the row
 // says so, nothing posts without Post, a failed post keeps the message and Retry posts
 // it, a card without an excerpt carries subject and sender only, a drag shows its count
 // and lit targets, a drop links with an Undo that unlinks, a drop on a channel only opens
@@ -148,7 +148,7 @@ describe("an HTML email's selection (excerpts from the sandboxed frame)", () => 
     );
     fireEvent.click(within(sheet("assign") as HTMLElement).getByRole("button", { name: "Cancel" }));
     await settle();
-    key("D", "KeyD", true);
+    key("C", "KeyC", true);
     await settle();
     expect(sheet("chat")?.querySelector("[data-sheet-excerpt]")?.textContent).toBe(
       "“Name the person who signs off, by name.”",
@@ -345,10 +345,10 @@ describe("Assign (@, AC49)", () => {
   });
 });
 
-describe("Discuss in chat (⇧D, AC50)", () => {
+describe("Discuss in chat (⇧C, AC50)", () => {
   it("opens on the client's channel with the card, and nothing posts without Post", async () => {
     await mountV4([], "v4:t1");
-    key("D", "KeyD", true);
+    key("C", "KeyC", true);
     await settle();
     const s = sheet("chat") as HTMLElement;
     expect(s.textContent).toContain("Discuss in chat");
@@ -365,7 +365,7 @@ describe("Discuss in chat (⇧D, AC50)", () => {
     await settle();
     expect(v4WorkLog().posts).toHaveLength(0);
 
-    key("D", "KeyD", true);
+    key("C", "KeyC", true);
     await settle();
     fireEvent.click(within(sheet("chat") as HTMLElement).getByRole("button", { name: /Post/ }));
     await settle();
@@ -380,7 +380,7 @@ describe("Discuss in chat (⇧D, AC50)", () => {
   it("a failed post keeps the message and Retry posts it once", async () => {
     await mountV4(["postFails"], "v4:t1");
     select("Legal also needs the final copy");
-    key("D", "KeyD", true);
+    key("C", "KeyC", true);
     await settle();
     const s = sheet("chat") as HTMLElement;
     expect(s.querySelector("[data-sheet-excerpt]")?.textContent).toBe(

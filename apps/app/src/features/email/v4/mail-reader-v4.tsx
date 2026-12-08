@@ -97,7 +97,7 @@ export type MailReaderV4Props = {
   apiRef?: { current: V4ReaderApi | null };
   onInviteDay: (day: V4InviteDay | null) => void;
   detailsKey: string;
-  /** Anchored under the toolbar like its ⋯ menu: Schedule's guests step (⇧C). */
+  /** Anchored under the toolbar like its ⋯ menu: Schedule's guests step (⇧M). */
   toolbarAside?: ReactNode;
 };
 

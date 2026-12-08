@@ -193,7 +193,7 @@ describe("mail spine commands (AC33)", () => {
     expect(state.links).toEqual([]);
   });
 
-  it("event from ⇧C invites the email's people (Mail v4, AC48)", async () => {
+  it("event from ⇧M invites the email's people (Mail v4, AC48)", async () => {
     const { port, state } = fakePort();
     await createMailSpineCommands(port).createEvent(thread, { startMs: 10, endMs: 20 }, undefined, [
       { email: "ana@fjordline.example", name: "Ana Ruiz" },
@@ -265,7 +265,7 @@ describe("Mail v4 final pass: the email's person and the event's words", () => {
     );
   });
 
-  // E13: ⇧C's description reaches the guests' calendars: a stranger's markup stays words.
+  // E13: ⇧M's description reaches the guests' calendars: a stranger's markup stays words.
   it("escapes the email's text, subject and location in the event description", async () => {
     const { port, state } = fakePort();
     const hostile: MailThreadRow = {

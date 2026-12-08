@@ -4,7 +4,7 @@
 // teammates says so (P12), a drag leaves the remembered view alone and ends even when
 // its row went away (P13, E15), Discuss's Retry to a new place is a new message (P15),
 // `t` on an email that has a task opens it (P16), the Task view's check (P17), the
-// refusal copy (P20) and ⇧C's time (P3).
+// refusal copy (P20) and ⇧M's time (P3).
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -465,7 +465,7 @@ describe("P13 + E15: a drag and the panel", () => {
   });
 });
 
-describe("P3: ⇧C shows when, before anything is sent", () => {
+describe("P3: ⇧M shows when, before anything is sent", () => {
   it("starts at the next half hour for 30 minutes; the length you pick goes with it", async () => {
     const made: { guests: number; startMs: number; endMs: number }[] = [];
     render(

@@ -1,4 +1,4 @@
-// Discuss in chat (⇧D) in Mail v4 (specs/mail-v4.md §9, AC50; #chat, #drop-channel,
+// Discuss in chat (⇧C) in Mail v4 (specs/mail-v4.md §9, AC50; #chat, #drop-channel,
 // 2a:sheets-postfail): the channel or person, the email's card with the excerpt you
 // picked (or how to pick one), who sees what, your message, and Cancel or Post ⌘↵.
 // Nothing posts without Post; a failed post keeps your message and offers Retry, under

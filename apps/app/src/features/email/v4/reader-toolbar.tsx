@@ -1,7 +1,7 @@
 // The v4 reader's toolbar on the email (specs/mail-v4.md §3, 2 b; #reader, #reader-more):
 // Back ("Inbox", Esc; Full only), Done e, Snooze s, Set aside ⇧S, Reply r, Task t and ⋯;
 // at the right "1 of 7" with previous and next (Full only). The ⋯ menu holds Pin p,
-// Remind if no reply w, Link to… l, Note n, Schedule ⇧C; Discuss in chat ⇧D, Assign to a
+// Remind if no reply w, Link to… l, Note n, Schedule ⇧M; Discuss in chat ⇧C, Assign to a
 // teammate @; Reply all a, Forward f, Move to… m, Group mail from {sender}, Print or Save
 // as PDF ⌘P; then today's Mark unread, Mute, Report spam and Delete at its end. Words
 // and keys fold away as the card narrows (the reader is a size container).
@@ -106,10 +106,10 @@ function menuGroups(
       { action: "remind", label: "Remind if no reply", key: "w", icon: BellRing },
       { action: "link", label: "Link to…", key: "l", icon: Link2 },
       { action: "note", label: "Note", key: "n", icon: NotebookPen },
-      { action: "schedule", label: "Schedule", key: "⇧C", icon: CalendarPlus },
+      { action: "schedule", label: "Schedule", key: "⇧M", icon: CalendarPlus },
     ],
     [
-      { action: "discuss", label: "Discuss in chat", key: "⇧D", icon: MessageSquare },
+      { action: "discuss", label: "Discuss in chat", key: "⇧C", icon: MessageSquare },
       { action: "assign", label: "Assign to a teammate", key: "@", icon: AtSign },
     ],
     [

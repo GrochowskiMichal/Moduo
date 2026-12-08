@@ -1,7 +1,7 @@
 // Mail v4's reader on the page (specs/mail-v4.md §3, MV4-3): the reader in the
 // centre's email slot for Full and Split, its toolbar and ⋯ menu onto the page's
 // intents (the ones later blocks own go to named intents: Set aside MV4-6, Discuss in
-// chat and Assign MV4-10), the reader's keys (y, ⇧Y, ⇧N on an invite, ⇧C, ⇧D, @, ⌘P,
+// chat and Assign MV4-10), the reader's keys (y, ⇧Y, ⇧N on an invite, ⇧M, ⇧C, @, ⌘P,
 // o) and the right panel's Today on an invite's date. Runs either way; off, it's idle.
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -114,7 +114,7 @@ export type UseV4ReaderArgs = {
   onIntent: (intent: MailKeyId, threadIds: string[]) => void;
   openCompose: (kind: ComposeKind, threadId: string, messageId?: string) => void;
   act: (kind: MailOpInput["kind"], threadIds: string[]) => void;
-  /** ⇧C (Schedule): an event from the email with the guests you checked (Calendar's
+  /** ⇧M (Schedule): an event from the email with the guests you checked (Calendar's
    *  create, linked, AC48); `withText` false leaves the email's text out. Spine only. */
   schedule: (
     threadId: string,
@@ -149,7 +149,7 @@ export function useV4Reader(a: UseV4ReaderArgs) {
   const { userId } = useAuth();
   const engine = a.engine;
   const selfAddresses = a.selfAddresses;
-  // ⇧C asks first: who gets Calendar's invitation (V4ScheduleConfirm). Nothing is made
+  // ⇧M asks first: who gets Calendar's invitation (V4ScheduleConfirm). Nothing is made
   // until you confirm.
   const [asking, setAsking] = useState<{
     threadId: string;
