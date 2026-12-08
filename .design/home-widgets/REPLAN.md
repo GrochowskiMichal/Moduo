@@ -818,7 +818,9 @@ The directions prototype tested one window size (1440×900), one density and one
 
 That's tens of thousands of theme combinations before layouts and content. Nobody can draw them all, so beauty has to come from rules that hold everywhere, proven on a sample. The agent's method (no call needed, revisitable):
 
-1. **Kit rules that make neighbours agree.** Every widget shares one title-row height and one inner padding. Big numbers snap to the display steps (H35), so two 1×1 numbers side by side are always the same size. Rows sit on a shared baseline grid, and radius, font and density come from the theme, never from a widget. Step 3 writes these as calls.
+1. **Kit rules that make neighbours agree.** Every widget shares one title-row height and one inner padding. Big numbers snap to the display steps (H35), so two 1×1 numbers side by side are always the same size. Rows sit on a shared baseline grid, and density comes from the theme, never from a widget. Step 3 writes these as calls. Two of them change what you approved, so they'll be real calls, not quiet rules:
+   - **Radius.** The Paper you approved (H33) is drawn at radius 18. The theme has a radius setting (sharp, soft, round), and its large step is 12. Does Paper keep its own radius, or follow the setting?
+   - **Content font.** The font picker changes every widget's text. Paper's calm depends partly on Geist. Do widgets follow the picker in full, or keep their numbers in Geist?
 2. **A pairwise contact sheet.** Instead of every combination, every *pair* of settings appears at least once. That takes about 90 setups to cover the seven theme axes. Each widget is drawn at each size through that sheet, at three window sizes (1024×700, 1440×900, 2560×1440), in its worst states. Each frame is checked for clipping, contrast and overflow.
 3. **A worst-case content set.** The longest real names, Polish diacritics, zero/one/many items, a 23:59 event, a task due in 400 days.
 4. **Layouts people will really make.** For example: three faces side by side, a page of only dense lists, half a page empty, the same widget twice. The starter pages (H8 b) are the composed defaults; the kit rules keep anything else from falling apart.
@@ -847,7 +849,7 @@ Round 3 draws widgets. These page-level pieces aren't scheduled anywhere yet:
 | A3 | **The pairwise contact sheet** (§9.2) on the directions prototype, before the kit rules are written. | Where the Paper mix breaks (small windows, sharp radius, Light, wide app fonts) | agent | a day |
 | A4 | **Your own use:** your current Home layout, and a one-week diary from you (and Mike, if you ask him): each time you open Home, what you came for and what you looked at; each time you went to a module for something Home could have shown. | Real behaviour instead of guesses | Maciej | 5 minutes a day |
 | A5 | **Usage counts:** which widgets get placed, kept, removed and expanded, and which rows get clicked. Counts only, no content, opt-in PostHog. | What alpha users actually rely on | needs the PostHog keys (PRIV-3) | later |
-| A6 | **Sibling plans landing:** Calendar's Home calls (C15, and C72 and C75, unpushed on its branch), themes' contrast proposal (TH-8), the command bar's registry (W38 Shortcuts runs commands by id). | No clashes in round 3 | agent | when they land |
+| A6 | **Sibling plans landing:** Calendar's Home calls (C15 on its branch, plus calls its session still has to pass on, per its own notes; unpushed), themes' contrast proposal (TH-8), the command bar's registry (W38 Shortcuts runs commands by id). | No clashes in round 3 | agent | when they land |
 
 Reading other people's Home layouts through the admin connection is off the table (AGENTS.md rule 10). That's why A4 and A5 are opt-in.
 
@@ -867,23 +869,23 @@ Reading other people's Home layouts through the admin connection is off the tabl
 **Recommendation: (b).** A morning "Plan" page, a working page and a Friday "Review" page make Home follow the day without anything moving under you. Rejected (c): self-moving widgets break the spatial memory a bounded grid exists for. The iOS Focus filters for Home Screen pages are the precedent.
 
 **H37 ★ Home without the mouse** (seam #5, keys)
-- **(a)** As today: ←/→ turns pages, E for edit.
-- **(b)** Full keyboard. Arrows or 1–9 move between widgets; ↑/↓ move between rows; Space checks off; Enter expands; ⌘Enter opens the item in its module; Esc closes. Focus is shown with the theme's focus edge. All keys live in the shared registry, so they're rebindable.
+- **(a)** As today: ←/→ turns pages, Esc leaves edit mode, ⌘⇧J joins the meeting on now (`lib/hotkeys/registry.ts`).
+- **(b)** Full keyboard. You move between widgets and then between rows; one key checks off; Enter expands; ⌘Enter opens the item in its module; Esc closes. Focus shows with the theme's focus edge.
 
-**Recommendation: (b).** A command centre is where your hands rest; Linear and Superhuman users expect it. #5 owns the key choices, and #8 owns what each key does on a widget.
+**Recommendation: (b).** A command centre is where your hands rest; Linear and Superhuman users expect it. #8 owns *what* can be done from the keyboard. #5 owns *which* keys: the command bar's plan is still deciding single keys and presets (its call 16), so the keys above are placeholders until it lands.
 
 **H38 Which widget fonts** (follows H30: faces get their own small set of fonts, never used for content)
-- **(a)** Only display families the font picker already ships: Fraunces, Geist Mono and Cal Sans (`styles/fonts-picker.css`). No new downloads.
-- **(b)** (a), plus two or three families chosen for faces only (for example a condensed grotesk for big numerals and a rounded one for soft faces), loaded only when a face uses them.
+- **(a)** A set made for faces, separate from the app's font picker: about four families (for example a condensed grotesk for big numerals, a rounded one for soft faces, a display serif and a digital mono). Each is loaded only when a face uses it. Step 3 shows specimens to choose from.
+- **(b)** Only the display families the font picker already ships: Fraunces, Geist Mono and Cal Sans (`styles/fonts-picker.css`). No new downloads, but faces would share fonts with the app's own picker.
 
-**Recommendation: (a) first.** Step 3's prototype shows each face in the three shipped families. New families come in only where that shows a real gap. Left out: Pilat Extended. The app only uses it when it's installed on the machine (`global.css`), so a face can't rely on it, and it's a brand face, so that would be your brand call anyway.
+**Recommendation: (a).** It's what your H30 answer describes: fonts for widgets that aren't the app's fonts. The cost is a few font files, loaded lazily. The directions prototype used Fraunces only as a stand-in. Left out either way: Pilat Extended. The app only uses it when it's installed on the machine (`global.css`), so a face can't rely on it.
 
 **H39 ★ A backdrop for Home** (seam #6 themes)
 - **(a)** Home sits on the surface colour, as today.
 - **(b)** Home can have a backdrop: a quiet tint gradient, one of a small curated set of images, or your own picture. Widgets stay opaque cards on it. There's no blur (decision 53), and cards gain an edge where the backdrop is busy. Off by default.
 - **(c)** (b), plus a backdrop that follows the time of day, like the sky faces (H32).
 
-**Recommendation: (b).** It's the biggest single "this is my place" lever, and it's how every home screen people love works. It stays inside the rules because cards stay opaque. #6 would own the setting and Home the rendering. (c) can follow once (b) is proven.
+**Recommendation: (b).** It's the biggest single "this is my place" lever, and it's how every home screen people love works. It stays inside the rules because cards stay opaque. #6 would own the setting and Home the rendering; neither the themes spec nor #6's notes rule on backdrops so far. (c) can follow once (b) is proven.
 
 **H40 Display mode** (a later wave, designed in round 3)
 - **(a)** No.
@@ -906,7 +908,7 @@ Reading other people's Home layouts through the admin connection is off the tabl
 
 **Recommendation: (c), starting with (b) this week.** Two founders' week of real use catches more than another reference board.
 
-**H43 Very wide and very large windows** (reopens part of the 2026-07-09 "cells stretch with the window" decision, `docs/decisions/dashboard.md`)
+**H43 Very wide and very large windows** (reopens part of the 2026-07-08 rebuild decision (a): "cells stretch with the window … composition never reflows at any resolution/aspect", `docs/decisions/dashboard.md`)
 - **(a)** As today: the 8×4 grid stretches to any window, so on an ultrawide a 1×1 becomes a wide strip.
 - **(b)** A cell keeps its shape within a set range (about 0.75 to 1.4 wide to tall). Past that, the grid centres with even margins of surface (or backdrop, H39) around it. The composition is still identical at any size; only the margins grow.
 - **(c)** More columns on wide screens.
