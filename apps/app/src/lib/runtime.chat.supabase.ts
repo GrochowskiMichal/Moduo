@@ -25,6 +25,7 @@ import { CUSTOM_EMOJI_PER_WORKSPACE } from "@contracts/vocabularies";
 import { CHAT_MESSAGE_COLUMNS } from "../features/chat/columns";
 import { mapCustomEmoji } from "../features/chat/emoji/model";
 import { type Db, DbError, type Json } from "./runtime.db";
+import { SUPABASE_URL } from "./runtime.web.client";
 
 /** The private bucket custom emoji images live in (CV-20). */
 const CHAT_EMOJI_BUCKET = "chat-emoji";
@@ -922,6 +923,26 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
       });
       fail(error);
       return mapRows(data, mapItemDecision);
+    },
+
+    // ── link previews (CF-7) ───────────────────────────────────────────────────
+
+    async linkPreviews(items) {
+      const { data, error } = await db().functions.invoke("chat-link-preview", {
+        body: { items: items.map((i) => ({ message_id: i.messageId, url: i.url })) },
+      });
+      if (error) throw new Error(error.message);
+      const answer = (data ?? {}) as { previews?: Record<string, unknown>; limited?: boolean };
+      return {
+        previews: answer.previews ?? {},
+        limited: answer.limited === true,
+        base: SUPABASE_URL,
+      };
+    },
+
+    async removeLinkPreview(messageId) {
+      const { error } = await db().rpc("chat_op_remove_link_preview", { p_message_id: messageId });
+      fail(error);
     },
 
     async madeFrom(messageIds) {

@@ -106,67 +106,68 @@ export function decodePage(bytes: Uint8Array, contentType: string | null): strin
   return new TextDecoder().decode(bytes);
 }
 
-export function parsePage(html: string, base: URL): PageMeta {
-  let text = html.slice(0, SCAN_MAX);
-  const headEnd = text.search(/<\/head\s*>/i);
-  const titleSource = text;
-  if (headEnd >= 0) text = text.slice(0, headEnd);
-  text = text
+/** The head's text: before </head>, without comments, scripts or styles. */
+function headOf(text: string): string {
+  const end = text.search(/<\/head\s*>/i);
+  return (end >= 0 ? text.slice(0, end) : text)
     .replace(/<!--[\s\S]*?(-->|$)/g, " ")
     .replace(/<(script|style|noscript|template)\b[\s\S]*?(<\/\1\s*>|$)/gi, " ");
+}
 
+function isOEmbedLink(attrs: Record<string, string>): boolean {
+  return (
+    (attrs.rel ?? "").toLowerCase().split(/\s+/).includes("alternate") &&
+    (attrs.type ?? "").toLowerCase() === "application/json+oembed"
+  );
+}
+
+/** Every <meta> by its property or name (the first of each), and the oEmbed link. */
+function headTags(head: string, base: URL): { meta: Map<string, string>; oembed?: string } {
   const meta = new Map<string, string>();
   let oembed: string | undefined;
   // A quoted attribute may hold ">": take quoted runs whole.
-  for (const m of text.matchAll(/<(meta|link)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+  for (const m of head.matchAll(/<(meta|link)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
     const attrs = attributes(m[2]);
-    if (m[1].toLowerCase() === "meta") {
-      const key = (attrs.property || attrs.name || "").toLowerCase();
-      if (key && attrs.content !== undefined && !meta.has(key)) meta.set(key, attrs.content);
-    } else if (
-      !oembed &&
-      (attrs.rel ?? "").toLowerCase().split(/\s+/).includes("alternate") &&
-      (attrs.type ?? "").toLowerCase() === "application/json+oembed"
-    ) {
-      oembed = httpUrl(attrs.href, base);
+    if (m[1].toLowerCase() === "link") {
+      if (!oembed && isOEmbedLink(attrs)) oembed = httpUrl(attrs.href, base);
+      continue;
     }
+    const key = (attrs.property || attrs.name || "").toLowerCase();
+    if (key && attrs.content !== undefined && !meta.has(key)) meta.set(key, attrs.content);
   }
-  const pageTitle = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(
-    titleSource.replace(/<!--[\s\S]*?(-->|$)/g, " ").slice(0, SCAN_MAX),
-  )?.[1];
+  return { meta, oembed };
+}
 
+/** The object without its undefined fields. */
+function defined<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
+}
+
+export function parsePage(html: string, base: URL): PageMeta {
+  const text = html.slice(0, SCAN_MAX);
+  const { meta, oembed } = headTags(headOf(text), base);
+  const pageTitle = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(text.replace(/<!--[\s\S]*?(-->|$)/g, " "))?.[1];
   const first = (...keys: string[]) => keys.map((k) => meta.get(k)).find((v) => v !== undefined && v.trim() !== "");
-  const out: PageMeta = {};
-  const title = clean(first("og:title", "twitter:title") ?? pageTitle, TITLE_MAX);
-  const description = clean(first("og:description", "twitter:description", "description"), DESCRIPTION_MAX);
-  const siteName = clean(first("og:site_name", "application-name"), SITE_MAX);
-  const image = httpUrl(
-    first("og:image:secure_url", "og:image:url", "og:image", "twitter:image", "twitter:image:src"),
-    base,
-  );
-  if (title) out.title = title;
-  if (description) out.description = description;
-  if (siteName) out.siteName = siteName;
-  if (image) out.image = image;
-  if (oembed) out.oembed = oembed;
-  return out;
+  return defined<PageMeta>({
+    title: clean(first("og:title", "twitter:title") ?? pageTitle, TITLE_MAX),
+    description: clean(first("og:description", "twitter:description", "description"), DESCRIPTION_MAX),
+    siteName: clean(first("og:site_name", "application-name"), SITE_MAX),
+    image: httpUrl(first("og:image:secure_url", "og:image:url", "og:image", "twitter:image", "twitter:image:src"), base),
+    oembed,
+  });
 }
 
 export function parseOEmbed(raw: unknown): OEmbed {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
   const r = raw as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
-  const out: OEmbed = {};
-  const title = clean(str(r.title), TITLE_MAX);
-  const author = clean(str(r.author_name), SITE_MAX);
-  const thumbnail = httpUrl(str(r.thumbnail_url));
-  if (title) out.title = title;
-  if (author) out.author = author;
-  if (thumbnail) out.thumbnail = thumbnail;
-  if (typeof r.duration === "number" && Number.isFinite(r.duration) && r.duration > 0 && r.duration < 86_400) {
-    out.duration = Math.round(r.duration);
-  }
-  return out;
+  const seconds = typeof r.duration === "number" && Number.isFinite(r.duration) ? r.duration : 0;
+  return defined<OEmbed>({
+    title: clean(str(r.title), TITLE_MAX),
+    author: clean(str(r.author_name), SITE_MAX),
+    thumbnail: httpUrl(str(r.thumbnail_url)),
+    duration: seconds > 0 && seconds < 86_400 ? Math.round(seconds) : undefined,
+  });
 }
 
 const SIGN_IN_TITLE = /^(sign[\s-]?in|log[\s-]?in|login|sign[\s-]?up)\b|\b(sign in|log in) to\b|google accounts/i;

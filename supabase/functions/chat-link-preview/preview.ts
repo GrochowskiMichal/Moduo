@@ -14,7 +14,7 @@
  */
 
 import { decodePage, httpUrl, type ImageType, looksLikeSignIn, type OEmbed, type PageMeta, parseOEmbed, parsePage } from "./parse.ts";
-import { matchProvider, type Provider } from "./providers.ts";
+import { matchProvider, type Provider, type ProviderMatch } from "./providers.ts";
 
 export type LinkPreview = {
   /** The link the card opens. */
@@ -68,46 +68,57 @@ function domainOf(url: URL): string {
   return url.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
 }
 
+/** What the page itself says: read unless video's oEmbed already named it. */
+async function pageMeta(
+  target: URL,
+  reader: Reader,
+  match: ProviderMatch | null,
+  oembed: OEmbed,
+): Promise<PageMeta | null> {
+  if (isVideo(match) && oembed.title) return null;
+  const meta = await pageOf(reader, target);
+  // A plain page that names its own oEmbed and gives no title itself.
+  if (!meta || meta.title || match || !meta.oembed) return meta;
+  const found = await oembedOf(reader, meta.oembed);
+  return { ...meta, title: found.title, image: meta.image ?? found.thumbnail };
+}
+
+function isVideo(match: ProviderMatch | null): boolean {
+  return match?.provider === "youtube" || match?.provider === "loom";
+}
+
+/** The card's fields; null when there is nothing worth showing. */
+function compose(target: URL, match: ProviderMatch | null, oembed: OEmbed, meta: PageMeta | null): LinkPreview | null {
+  const title = oembed.title ?? meta?.title ?? match?.fallbackTitle;
+  if (!title || (!match && !meta)) return null;
+  const description = isVideo(match) ? oembed.author : meta?.description;
+  const preview: LinkPreview = {
+    url: target.href,
+    site: match?.site ?? domainOf(target),
+    title,
+    description,
+    provider: match?.provider,
+    kind: match?.kind,
+    embed: match?.embed,
+    duration: oembed.duration,
+  };
+  return Object.fromEntries(Object.entries(preview).filter(([, v]) => v !== undefined)) as LinkPreview;
+}
+
+async function imageOf(reader: Reader, raw: string | undefined): Promise<StoredImage | null> {
+  const url = httpUrl(raw);
+  if (!url) return null;
+  return await reader.image(new URL(url)).catch(() => null);
+}
+
 export async function readPreview(
   target: URL,
   reader: Reader,
 ): Promise<{ preview: LinkPreview | null; image: StoredImage | null }> {
   const match = matchProvider(target);
   const oembed = await oembedOf(reader, match?.oembed);
-  const video = match?.provider === "youtube" || match?.provider === "loom";
-
-  let meta: PageMeta | null = null;
-  if (!(video && oembed.title)) {
-    meta = await pageOf(reader, target);
-    // A page that names its own oEmbed (and gives no title itself).
-    if (meta && !meta.title && !match && meta.oembed) {
-      const found = await oembedOf(reader, meta.oembed);
-      meta = { ...meta, title: found.title, image: meta.image ?? found.thumbnail };
-    }
-  }
-
-  const title = oembed.title ?? meta?.title ?? match?.fallbackTitle;
-  if (!title) return { preview: null, image: null };
-  if (!match && !meta) return { preview: null, image: null };
-
-  const preview: LinkPreview = { url: target.href, site: match?.site ?? domainOf(target), title };
-  const description = video ? oembed.author : meta?.description;
-  if (description) preview.description = description;
-  if (match) {
-    preview.provider = match.provider;
-    if (match.kind) preview.kind = match.kind;
-    if (match.embed) preview.embed = match.embed;
-  }
-  if (oembed.duration) preview.duration = oembed.duration;
-
-  const imageUrl = httpUrl(oembed.thumbnail ?? meta?.image);
-  let image: StoredImage | null = null;
-  if (imageUrl) {
-    try {
-      image = await reader.image(new URL(imageUrl));
-    } catch {
-      image = null;
-    }
-  }
-  return { preview, image };
+  const meta = await pageMeta(target, reader, match, oembed);
+  const preview = compose(target, match, oembed, meta);
+  if (!preview) return { preview: null, image: null };
+  return { preview, image: await imageOf(reader, oembed.thumbnail ?? meta?.image) };
 }

@@ -51,6 +51,7 @@ import { quickRowUsable } from "../emoji/model";
 import { usePrefetchFiles } from "../files/read-cache";
 import { fileHintsVersion, subscribeFileHints } from "../files/shape-hints";
 import type { ChatMessage, ChatPerson } from "../model";
+import { removePreviewVerb } from "../previews/message-link-preview";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
 import {
@@ -704,6 +705,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         onDecision: p.onDecision && canWrite && !m.sendState ? () => p.onDecision?.(m) : undefined,
         onCopyLink: () => p.onCopyLink(m),
         onMarkUnread: () => p.onMarkUnread(m),
+        onRemovePreview: removePreviewVerb(m.id, canWrite, own(m)),
         onCustomize: () => dispatchOpenSettings({ section: "chat" }),
         onAnyEmoji: () => {
           setMenu(null);

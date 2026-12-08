@@ -306,12 +306,14 @@ describe("the browser's one ask (AC7.7) and chat settings", () => {
   });
 
   it("reads the server's chat settings, defaulting on", () => {
-    // CV-17 adds "Show me as online" (on) and "Show what I'm focusing on" (off).
+    // CV-17 adds "Show me as online" (on) and "Show what I'm focusing on" (off);
+    // CF-7 "Show link previews for my messages" (on).
     expect(chatServerPrefsFromRow(null)).toEqual({
       noticeShowText: true,
       emailWhenAway: true,
       showOnline: true,
       showFocusTask: false,
+      linkPreviews: true,
     });
     expect(
       chatServerPrefsFromRow({
@@ -319,12 +321,14 @@ describe("the browser's one ask (AC7.7) and chat settings", () => {
         email_when_away: false,
         show_online: false,
         show_focus_task: true,
+        link_previews: false,
       }),
     ).toEqual({
       noticeShowText: false,
       emailWhenAway: false,
       showOnline: false,
       showFocusTask: true,
+      linkPreviews: false,
     });
   });
 });

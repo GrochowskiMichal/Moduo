@@ -100,6 +100,8 @@ export type MessageVerbs = {
   onDecision?: () => void;
   onCopyLink: () => void;
   onMarkUnread: () => void;
+  /** CF-7: the sender's own message with a link preview showing (absent: no item). */
+  onRemovePreview?: () => void;
 };
 
 /**
@@ -294,7 +296,10 @@ function ActionsMenu({
             <DropdownMenuShortcut>M</DropdownMenuShortcut>
           </DropdownMenuItem>
         ) : null}
-        {verbs.onEdit || verbs.onDelete ? <DropdownMenuSeparator /> : null}
+        {verbs.onEdit || verbs.onDelete || verbs.onRemovePreview ? <DropdownMenuSeparator /> : null}
+        {verbs.onRemovePreview ? (
+          <DropdownMenuItem onSelect={verbs.onRemovePreview}>Remove preview</DropdownMenuItem>
+        ) : null}
         {verbs.onEdit ? (
           <DropdownMenuItem onSelect={away(verbs.onEdit)}>
             <Pencil aria-hidden />

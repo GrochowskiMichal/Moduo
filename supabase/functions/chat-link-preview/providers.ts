@@ -123,18 +123,22 @@ const GITHUB_RESERVED = new Set([
   "sponsors", "topics", "trending", "features", "pricing", "about", "search", "new", "organizations",
 ]);
 
+/** A numbered GitHub page's kind ("Issue #7"); the rest by section. */
+const GITHUB_NUMBERED: Record<string, string> = { issues: "Issue", pull: "Pull request", discussions: "Discussion" };
+const GITHUB_SECTIONS: Record<string, string> = { commit: "Commit", releases: "Release" };
+
+function githubKind(section: string | undefined, number: string | undefined): string {
+  const numbered = section ? GITHUB_NUMBERED[section] : undefined;
+  if (numbered && number && /^\d+$/.test(number)) return `${numbered} #${number}`;
+  return (section && GITHUB_SECTIONS[section]) || "Repository";
+}
+
 function github(url: URL, host: string): ProviderMatch | null {
   if (!hostIs(host, "github.com")) return null;
   const [owner, repo, section, number] = url.pathname.split("/").filter(Boolean);
   if (!owner || !repo || GITHUB_RESERVED.has(owner.toLowerCase())) return null;
   if (!/^[\w.-]{1,100}$/.test(owner) || !/^[\w.-]{1,100}$/.test(repo)) return null;
-  let kind = "Repository";
-  if (section === "issues" && /^\d+$/.test(number ?? "")) kind = `Issue #${number}`;
-  else if (section === "pull" && /^\d+$/.test(number ?? "")) kind = `Pull request #${number}`;
-  else if (section === "discussions" && /^\d+$/.test(number ?? "")) kind = `Discussion #${number}`;
-  else if (section === "commit") kind = "Commit";
-  else if (section === "releases") kind = "Release";
-  return { provider: "github", site: "GitHub", kind, fallbackTitle: `${owner}/${repo}` };
+  return { provider: "github", site: "GitHub", kind: githubKind(section, number), fallbackTitle: `${owner}/${repo}` };
 }
 
 function google(url: URL, host: string): ProviderMatch | null {

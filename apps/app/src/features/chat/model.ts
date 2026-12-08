@@ -166,6 +166,8 @@ export type ChatMessage = {
   /** Marked as a decision (CV-14): a quiet label, Details' Decisions, the items it's linked to. */
   decisionAt: string | null;
   decisionBy: string | null;
+  /** CF-7: the sender removed the link preview (absent on rows read before it). */
+  linkPreviewHiddenAt?: string | null;
   editedAt: string | null;
   deletedAt: string | null;
   /** v1 only; the store never reads it (it equals `id` until CV-23). */
@@ -592,6 +594,15 @@ export type ChatRuntime = {
   decisionsForItem(type: string, id: string): Promise<ChatItemDecision[]>;
   /** The tasks, notes and events made from these messages ("Became a task"). */
   madeFrom(messageIds: readonly string[]): Promise<ChatMadeFrom[]>;
+
+  // ── Link previews (CF-7; throw on failure) ──
+  /** The previews of messages' first outside links (Edge Function `chat-link-preview`).
+   *  `base` is the Supabase URL the answer's signed image paths go after. */
+  linkPreviews(
+    items: readonly { messageId: string; url: string }[],
+  ): Promise<{ previews: Record<string, unknown>; limited: boolean; base: string }>;
+  /** Removes your own message's preview, for everyone. */
+  removeLinkPreview(messageId: string): Promise<void>;
 };
 
 /** A message as a reference (chat_message_refs): no words when it's deleted. */

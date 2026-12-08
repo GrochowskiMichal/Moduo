@@ -1426,6 +1426,7 @@ export type Database = {
           id: string
           kind: string
           last_reply_at: string | null
+          link_preview_hidden_at: string | null
           mentioned_team_ids: string[]
           mentioned_user_ids: string[]
           mentions_everyone: boolean
@@ -1470,6 +1471,7 @@ export type Database = {
           id?: string
           kind?: string
           last_reply_at?: string | null
+          link_preview_hidden_at?: string | null
           mentioned_team_ids?: string[]
           mentioned_user_ids?: string[]
           mentions_everyone?: boolean
@@ -1514,6 +1516,7 @@ export type Database = {
           id?: string
           kind?: string
           last_reply_at?: string | null
+          link_preview_hidden_at?: string | null
           mentioned_team_ids?: string[]
           mentioned_user_ids?: string[]
           mentions_everyone?: boolean
@@ -5244,6 +5247,7 @@ export type Database = {
           focus: Json
           focus_updated_at: string
           hour_cycle: string | null
+          link_previews: boolean
           notice_show_text: boolean
           preferences: Json
           preferences_updated_at: string
@@ -5274,6 +5278,7 @@ export type Database = {
           focus?: Json
           focus_updated_at?: string
           hour_cycle?: string | null
+          link_previews?: boolean
           notice_show_text?: boolean
           preferences?: Json
           preferences_updated_at?: string
@@ -5304,6 +5309,7 @@ export type Database = {
           focus?: Json
           focus_updated_at?: string
           hour_cycle?: string | null
+          link_previews?: boolean
           notice_show_text?: boolean
           preferences?: Json
           preferences_updated_at?: string
@@ -9220,6 +9226,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      chat_op_remove_link_preview: {
+        Args: { p_message_id: string | null }
+        Returns: Database["public"]["Tables"]["chat_messages"]["Row"]
       }
       chat_op_react: {
         Args: { p_key: string | null; p_message_id: string | null; p_on: boolean | null }

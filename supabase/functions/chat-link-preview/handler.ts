@@ -105,112 +105,136 @@ async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<
   }
 }
 
+type Wanted = Map<string, { url: URL; messages: string[] }>;
+
+/** Steps 2–3: the links in the messages that we read, keyed by their normalized form's hash. */
+async function wantedLinks(
+  items: Item[],
+  targets: Map<string, { body: string; show: boolean }>,
+): Promise<Wanted> {
+  const wanted: Wanted = new Map();
+  for (const item of items) {
+    const target = targets.get(item.messageId);
+    if (!target?.show || !linkInBody(item.url, target.body)) continue;
+    const url = previewTarget(item.url);
+    if (!url) continue;
+    const normalized = normalizeUrl(url);
+    const hash = await urlHash(normalized);
+    const entry = wanted.get(hash) ?? { url: new URL(normalized), messages: [] };
+    entry.messages.push(item.messageId);
+    wanted.set(hash, entry);
+  }
+  return wanted;
+}
+
+/** The fresh cached rows among `hashes`; a failed read is an empty cache. */
+async function cachedRows(deps: Deps, hashes: string[], now: number): Promise<Map<string, CacheRow>> {
+  const rows = new Map<string, CacheRow>();
+  if (hashes.length === 0) return rows;
+  const cached = await deps.cacheGet(hashes).catch((error: unknown) => {
+    console.error("[chat-link-preview] cache read failed", String(error));
+    return [] as CacheRow[];
+  });
+  for (const row of cached) {
+    if (fresh(row, now)) rows.set(row.url_hash, row);
+  }
+  return rows;
+}
+
+/** The misses the caller's cap allows, in order; `limited` once one was refused (fails closed). */
+async function allowedReads(deps: Deps, userId: string, misses: string[]): Promise<{ allowed: string[]; limited: boolean }> {
+  const allowed: string[] = [];
+  for (const hash of misses) {
+    const verdict = await deps.rateCheck(userId).catch(() => "rate_limited" as const);
+    if (verdict === "rate_limited") return { allowed, limited: true };
+    allowed.push(hash);
+  }
+  return { allowed, limited: false };
+}
+
+/** Step 4's read: the page, its image stored, the result (a failure too) cached. */
+async function readAndCache(deps: Deps, hash: string, url: URL, now: number): Promise<CacheRow> {
+  let preview: LinkPreview | null = null;
+  let imagePath: string | null = null;
+  try {
+    const read = await deps.readPreview(url);
+    preview = read.preview;
+    if (preview && read.image && (await deps.storeImage(hash, read.image.bytes, read.image.type))) {
+      imagePath = hash;
+    }
+  } catch {
+    preview = null;
+  }
+  const row: CacheRow = {
+    url_hash: hash,
+    ok: preview !== null,
+    preview,
+    image_path: imagePath,
+    fetched_at: new Date(now).toISOString(),
+    expires_at: new Date(now + (preview ? SUCCESS_TTL_MS : FAILURE_TTL_MS)).toISOString(),
+  };
+  await deps.cachePut(row).catch((error: unknown) => {
+    console.error("[chat-link-preview] cache write failed", String(error));
+  });
+  return row;
+}
+
+/** Each message's card, with its image's signed path. */
+async function answers(
+  deps: Deps,
+  wanted: Wanted,
+  rows: Map<string, CacheRow>,
+  previews: Record<string, PreviewOut | null>,
+): Promise<void> {
+  const paths = [...new Set([...rows.values()].filter((r) => r.ok && r.image_path).map((r) => r.image_path!))];
+  const signed = paths.length > 0 ? await deps.signImages(paths).catch(() => new Map<string, string>()) : new Map();
+  for (const [hash, { messages }] of wanted) {
+    const row = rows.get(hash);
+    if (!row?.ok || !row.preview) continue;
+    const image = row.image_path ? signed.get(row.image_path) : undefined;
+    const out: PreviewOut = image ? { ...row.preview, image } : { ...row.preview };
+    for (const id of messages) previews[id] = out;
+  }
+}
+
+async function readBody(req: Request): Promise<Item[] | null> {
+  try {
+    return readItems(await req.json());
+  } catch {
+    return null;
+  }
+}
+
 export function createPreviewHandler(deps: Deps) {
   return withAppCors(CORS, async (req: Request) => {
     if (req.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405 });
     const caller = await deps.verify(req.headers.get("Authorization"));
     if (caller.kind === "app") return Response.json(APP_TOKEN_REFUSAL, { status: 403 });
     if (caller.kind !== "person") return Response.json({ error: "unauthorized" }, { status: 401 });
-
-    let items: Item[] | null;
-    try {
-      items = readItems(await req.json());
-    } catch {
-      items = null;
-    }
+    const items = await readBody(req);
     if (!items) return Response.json({ error: "bad_request" }, { status: 400 });
 
-    const previews: Record<string, PreviewOut | null> = {};
-    for (const item of items) previews[item.messageId] = null;
+    const previews: Record<string, PreviewOut | null> = Object.fromEntries(items.map((i) => [i.messageId, null]));
 
     // 1. Readable messages that may show a preview.
-    const ids = [...new Set(items.map((i) => i.messageId))];
     let readable: Awaited<ReturnType<Deps["targets"]>>;
     try {
-      readable = await deps.targets(caller.userId, ids);
+      readable = await deps.targets(caller.userId, [...new Set(items.map((i) => i.messageId))]);
     } catch (error) {
       console.error("[chat-link-preview] targets failed", String(error));
       return Response.json({ error: "unavailable" }, { status: 503 });
     }
-    const targets = new Map(readable.map((t) => [t.id.toLowerCase(), t]));
+    const wanted = await wantedLinks(items, new Map(readable.map((t) => [t.id.toLowerCase(), t])));
 
-    // 2–3. The link is in the message and one we read; keyed by its normalized form.
-    const wanted = new Map<string, { url: URL; messages: string[] }>();
-    for (const item of items) {
-      const target = targets.get(item.messageId);
-      if (!target?.show || !linkInBody(item.url, target.body)) continue;
-      const url = previewTarget(item.url);
-      if (!url) continue;
-      const normalized = normalizeUrl(url);
-      const hash = await urlHash(normalized);
-      const entry = wanted.get(hash) ?? { url: new URL(normalized), messages: [] };
-      entry.messages.push(item.messageId);
-      wanted.set(hash, entry);
-    }
-
-    // 4. Cached copies, then reads for the rest.
+    // 4. Cached copies, then capped reads for the rest.
     const now = deps.now();
-    const rows = new Map<string, CacheRow>();
-    if (wanted.size > 0) {
-      const cached = await deps.cacheGet([...wanted.keys()]).catch((error: unknown) => {
-        console.error("[chat-link-preview] cache read failed", String(error));
-        return [] as CacheRow[];
-      });
-      for (const row of cached) {
-        if (fresh(row, now)) rows.set(row.url_hash, row);
-      }
-    }
+    const rows = await cachedRows(deps, [...wanted.keys()], now);
     const misses = [...wanted.keys()].filter((h) => !rows.has(h));
-    let limited = false;
-    const allowed: string[] = [];
-    for (const hash of misses) {
-      // Fails closed: no count, no read.
-      const verdict = await deps.rateCheck(caller.userId).catch(() => "rate_limited" as const);
-      if (verdict === "rate_limited") {
-        limited = true;
-        break;
-      }
-      allowed.push(hash);
-    }
+    const { allowed, limited } = await allowedReads(deps, caller.userId, misses);
     await inBatches(allowed, CONCURRENCY, async (hash) => {
-      const { url } = wanted.get(hash)!;
-      let preview: LinkPreview | null = null;
-      let imagePath: string | null = null;
-      try {
-        const read = await deps.readPreview(url);
-        preview = read.preview;
-        if (preview && read.image && (await deps.storeImage(hash, read.image.bytes, read.image.type))) {
-          imagePath = hash;
-        }
-      } catch {
-        preview = null;
-      }
-      const row: CacheRow = {
-        url_hash: hash,
-        ok: preview !== null,
-        preview,
-        image_path: imagePath,
-        fetched_at: new Date(now).toISOString(),
-        expires_at: new Date(now + (preview ? SUCCESS_TTL_MS : FAILURE_TTL_MS)).toISOString(),
-      };
-      try {
-        await deps.cachePut(row);
-      } catch (error) {
-        console.error("[chat-link-preview] cache write failed", String(error));
-      }
-      rows.set(hash, row);
+      rows.set(hash, await readAndCache(deps, hash, wanted.get(hash)!.url, now));
     });
-
-    // Signed image URLs for what goes back.
-    const paths = [...new Set([...rows.values()].filter((r) => r.ok && r.image_path).map((r) => r.image_path!))];
-    const signed = paths.length > 0 ? await deps.signImages(paths).catch(() => new Map<string, string>()) : new Map();
-    for (const [hash, { messages }] of wanted) {
-      const row = rows.get(hash);
-      if (!row?.ok || !row.preview) continue;
-      const image = row.image_path ? signed.get(row.image_path) : undefined;
-      const out: PreviewOut = image ? { ...row.preview, image } : { ...row.preview };
-      for (const id of messages) previews[id] = out;
-    }
+    await answers(deps, wanted, rows, previews);
 
     if (deps.prune && Math.random() < 0.02) {
       deps.prune().catch((error) => console.warn("[chat-link-preview] prune failed", String(error)));

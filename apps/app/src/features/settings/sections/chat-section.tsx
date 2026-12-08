@@ -98,14 +98,14 @@ export function ChatSection() {
         </div>
       </PrefGroup>
       <CustomEmojiGroup userId={userId} />
+      <LinkPreviewsGroup />
       <PresenceGroup />
     </SettingsSectionShell>
   );
 }
 
-/** Presence and Focus (CV-17, spec §10, §15; CH47): two switches kept on the
- *  server, for every workspace. */
-function PresenceGroup() {
+/** Your chat switches kept on the server (`user_chat_prefs`), for every workspace. */
+function useServerChatPrefs() {
   const { userId } = useAuth();
   const [prefs, setPrefs] = useState<ChatServerPrefs | null>(null);
   const [busy, setBusy] = useState(false);
@@ -138,6 +138,37 @@ function PresenceGroup() {
       setBusy(false);
     }
   };
+
+  return { prefs, busy, save };
+}
+
+/** Link previews (CF-7, call 13): one switch, for your direct messages. */
+export function LinkPreviewsGroup() {
+  const { prefs, busy, save } = useServerChatPrefs();
+  return (
+    <PrefGroup
+      label="Link previews"
+      description="A card under a message for its first outside link: the page's title, site and picture."
+    >
+      <PrefRow
+        title="Show link previews for my messages"
+        description="In direct messages. Off: links you send there show without a card, the ones already sent too."
+      >
+        <Switch
+          checked={prefs?.linkPreviews ?? true}
+          disabled={!prefs || busy}
+          onCheckedChange={(v) => void save({ linkPreviews: v })}
+          aria-label="Show link previews for my messages"
+        />
+      </PrefRow>
+    </PrefGroup>
+  );
+}
+
+/** Presence and Focus (CV-17, spec §10, §15; CH47): two switches kept on the
+ *  server, for every workspace. */
+function PresenceGroup() {
+  const { prefs, busy, save } = useServerChatPrefs();
 
   return (
     <PrefGroup
