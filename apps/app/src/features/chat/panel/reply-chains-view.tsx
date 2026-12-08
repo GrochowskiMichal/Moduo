@@ -55,7 +55,7 @@ export function ReplyChainsView({
           className={cn(
             "grid w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5 rounded-md p-2 text-left outline-none",
             "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-            "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+            "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
           )}
         >
           <PersonAvatar

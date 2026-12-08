@@ -158,7 +158,7 @@ export function WorkspaceSwitcher({ onOpenSettings }: Props) {
           <TooltipTrigger asChild>
             <DropdownMenuTrigger
               data-slot="chrome-fade-in"
-              className="flex h-8 flex-row items-center gap-1.5 rounded-md bg-transparent px-2 text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground aria-expanded:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="flex h-8 flex-row items-center gap-1.5 rounded-md bg-transparent px-2 text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground aria-expanded:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span aria-hidden className="flex">
                 <WorkspaceMark
@@ -466,7 +466,7 @@ export function WorkspaceSwitcher({ onOpenSettings }: Props) {
                           cancelDeleteIntent();
                         }}
                         disabled={!deleteMatches || deleteSubmittingWorkspaceId === workspace.id}
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                       >
                         Del
                       </Button>

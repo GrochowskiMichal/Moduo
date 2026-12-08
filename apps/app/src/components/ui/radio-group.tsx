@@ -4,6 +4,8 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+import { SELECTED_OPTION } from "./selection";
+
 function RadioGroup({
   className,
   ...props
@@ -27,7 +29,7 @@ function RadioGroupItem({
       className={cn(
         "aspect-square size-4 shrink-0 rounded-full border border-border bg-input text-primary transition-colors outline-none",
         "data-[state=checked]:border-primary",
-        "focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-visible:ring-2 focus-visible:ring-ring",
         "disabled:cursor-not-allowed disabled:opacity-50",
         "aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive",
         className,
@@ -44,4 +46,46 @@ function RadioGroupItem({
   );
 }
 
-export { RadioGroup, RadioGroupItem };
+/**
+ * A choice drawn as a tile: a title and a line under it, the whole tile the
+ * radio (onboarding's O2 and O3, round-4). Tiles in one grid share a height
+ * whether or not a line wraps: give the group `auto-rows-fr`. `selected` is
+ * the group's value matching this tile; it draws SELECTED_OPTION (R5).
+ */
+function RadioGroupTile({
+  title,
+  line,
+  selected = false,
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof RadioGroupPrimitive.Item>, "title" | "children"> & {
+  title: React.ReactNode;
+  line?: React.ReactNode;
+  selected?: boolean;
+}) {
+  return (
+    <RadioGroupPrimitive.Item
+      data-slot="radio-group-tile"
+      className={cn(
+        "flex h-full min-w-0 flex-col items-start justify-start gap-0.5 rounded-md border border-border bg-input px-3 py-2.5 text-left font-sans outline-none",
+        "transition-[background-color,border-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
+        // The keyboard's mark is an outline: arrow keys check the tile they
+        // focus, and the selected tile's inset ring would hide a focus ring.
+        // `outline-solid` is needed: `outline-none` sets Tailwind v4's
+        // --tw-outline-style to none, and `outline-2` alone draws nothing.
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring/50",
+        selected
+          ? cn(SELECTED_OPTION, "hover:bg-state-selected-hover")
+          : "hover:border-foreground/30",
+        "disabled:cursor-not-allowed disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    >
+      <span className="text-sm font-medium text-foreground">{title}</span>
+      {line ? <span className="text-xs text-subtle-foreground">{line}</span> : null}
+    </RadioGroupPrimitive.Item>
+  );
+}
+
+export { RadioGroup, RadioGroupItem, RadioGroupTile };

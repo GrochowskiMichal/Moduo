@@ -10,6 +10,9 @@
  *         live workspace_api_keys row for (sub, client_id). From there both are
  *         the same key. Without either, a 401 points the client at sign-in
  *         (index.ts adds the protected-resource header).
+ * Reach:  a connection may cover several workspaces, one key row in each
+ *         (AO-S4, grant.ts): the token reaches every live row of the
+ *         person's connection to the app, and a call names its workspace.
  * Scope:  the key's per-module none/view/edit ladder decides which tools are
  *         registered (view → read tools, edit → + intent ops), capped by its
  *         creator's own access; a tool that also touches another module needs
@@ -47,6 +50,7 @@ import { jsonRpcRequestSchema } from "../_shared/contracts/rows.ts";
 import { listingJsonSchema, parseToolArgs } from "../_shared/contracts/mcp-tool-args.ts";
 import { parseOrError } from "../_shared/contracts/errors.ts";
 import { apiKeyExpired } from "../_shared/api-key-expiry.ts";
+import { agentPolicyOf, agentsOff } from "./agent-policy.ts";
 import {
   capScopesByMandate,
   connectorModules,
@@ -55,12 +59,20 @@ import {
   toolAllowed,
   toolAnnotations,
   toolRefusal,
-  toolsForKey,
   type KeyContext,
   type KeyDi,
   type ToolDef,
 } from "./registry.ts";
+import { asCaller, type Caller, KeyRefused, keyCaller, refusedCaller, runWakeId } from "./caller.ts";
 import { outputJsonSchema } from "./tool-outputs.ts";
+import {
+  checksWorkspace,
+  notConnected,
+  pickWorkspace,
+  type ReachedWorkspace,
+  withoutWorkspace,
+  withWorkspaceArg,
+} from "./grant.ts";
 
 // icons (MCP 2025-11-25): the landing's own favicons. Claude reads a custom
 // connector's icon off its URL's domain instead (anthropics/claude-ai-mcp#152),
@@ -89,8 +101,11 @@ export const CORS_HEADERS = {
 export type ConnectorDeps = {
   /** Service-role client for the key lookup and the workspace name. */
   admin: SupabaseClient;
-  /** A service-role client carrying the x-moduo-key-id actor header. */
-  keyClient: (keyId: string) => SupabaseClient;
+  /**
+   * A service-role client carrying the x-moduo-key-id actor header and, for a
+   * D.I.'s run, x-moduo-wake-id (ANW-15).
+   */
+  keyClient: (keyId: string, wakeId?: string) => SupabaseClient;
   /**
    * Verifies a Supabase access token (signature against the project's JWKS,
    * expiry) and answers its claims, or null. Absent: OAuth tokens are refused.
@@ -156,47 +171,72 @@ export function appToken(req: Request): string | null {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** A row of the connector's connection lookup (workspace_api_keys__app_connection). */
+type ConnectionRow = KeyRow & { workspace_name: string };
+
 /**
- * MCPO-3: an app's OAuth access token → its connection's key; null = refused.
+ * MCPO-3 + AO-S4: an app's OAuth access token → the workspaces its connection
+ * reaches, each with its key; null = refused (401, the app signs in again).
  * The token must be a person's (role authenticated) and issued to an app
- * (`client_id`): a person's own session token is not a connection. The live
- * row for (person, app) then gets exactly a key's checks, and the person must
- * still be a member of the connection's workspace (else the app signs in
- * again and picks one).
+ * (`client_id`): a person's own session token is not a connection. The
+ * lookup answers the connection's live rows in workspaces the person is still
+ * a member of; each then gets exactly a key's checks. When every workspace it
+ * reaches refuses (ANW-4's paused D.I.), KeyRefused says why (403).
  */
-export async function authenticateApp(token: string, deps: ConnectorDeps): Promise<KeyContext | null> {
+export async function authenticateApp(token: string, deps: ConnectorDeps): Promise<ReachedWorkspace[] | null> {
   if (!deps.verifyToken) return null;
   const claims = await deps.verifyToken(token);
   if (!claims) return null;
   const { sub, client_id: clientId, role } = claims;
   if (role !== "authenticated" || typeof sub !== "string" || !UUID.test(sub)) return null;
   if (typeof clientId !== "string" || !UUID.test(clientId)) return null;
-  const { data, error } = await deps.admin
-    .from("workspace_api_keys")
-    .select(KEY_COLUMNS)
-    .eq("created_by", sub)
-    .eq("oauth_client_id", clientId)
-    .is("revoked_at", null)
-    .maybeSingle();
-  if (error || !data) return null;
-  const member = await deps.admin
-    .from("workspace_members")
-    .select("user_id")
-    .eq("workspace_id", (data as KeyRow).workspace_id)
-    .eq("user_id", sub)
-    .maybeSingle();
-  if (member.error || !member.data) return null;
-  return await liveKey(data as KeyRow, deps.admin);
+  const { data, error } = await deps.admin.rpc("workspace_api_keys__app_connection", {
+    p_person: sub,
+    p_client_id: clientId,
+  });
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+  const reached = await Promise.all((data as ConnectionRow[]).map((row) => reachWorkspace(row, deps.admin)));
+  const reach = reached.filter((w): w is ReachedWorkspace => w !== null);
+  if (reach.length === 0) return null;
+  const usable = reach.filter((w) => w.key !== null);
+  if (usable.length === 0) throw new KeyRefused(reach[0].refusal ?? "This connection can't be used now.");
+  return reach;
 }
 
-/** A found key row, if it may still be used: its context, or null; KeyRefused when its D.I. stops it. */
-async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext | null> {
+/**
+ * One workspace of a connection: its key, the words for why it is refused
+ * now, or null when it can't be used at all (expired, revoked, no creator).
+ * The workspace's own rules (AO-S5's agent policy, ANW-4's paused D.I.) are
+ * liveKey's, so a pasted key and a connection get the same ones; a workspace
+ * whose agents are Off answers its refusal here, and the others still work.
+ */
+async function reachWorkspace(row: ConnectionRow, admin: SupabaseClient): Promise<ReachedWorkspace | null> {
+  const base = { workspaceId: row.workspace_id, workspaceName: row.workspace_name ?? row.workspace_id };
+  try {
+    const key = await liveKey(row, admin, base.workspaceName);
+    return key ? { ...base, key } : null;
+  } catch (e) {
+    if (e instanceof KeyRefused) return { ...base, key: null, refusal: e.message };
+    throw e;
+  }
+}
+
+/**
+ * A found key row, if it may still be used: its context, or null; KeyRefused
+ * when its workspace has turned agents off (AO-S5) or its D.I. stops it.
+ * `workspaceName` names the workspace in a connection's refusal; a pasted
+ * key's says "this workspace".
+ */
+async function liveKey(data: KeyRow, admin: SupabaseClient, workspaceName?: string): Promise<KeyContext | null> {
   if (data.revoked_at) return null;
   // API-KEY-EXP-1: an expired key is refused like a revoked one (a 401).
   if (apiKeyExpired(data.expires_at)) return null;
   // PERM-0: a key acts as its creator. A key with no recorded creator can't be
   // scoped to anyone's private data, so it is refused outright.
   if (!data.created_by) return null;
+  // AO-S5: Off pauses the key (403); View only rides on the context.
+  const policy = await agentPolicyOf(admin, data.workspace_id);
+  if (policy === "off") throw new KeyRefused(agentsOff(workspaceName));
   // Effective scopes = key scopes capped by the creator's current permission
   // (all 'none' once the creator leaves). Fail closed if the RPC is missing.
   const effective = await admin.rpc("module_api_key_effective_scopes", { p_key_id: data.id });
@@ -226,6 +266,7 @@ async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext 
     scopes: capScopesByMandate(effective.data as Record<string, string>, di),
     features,
     ...(di ? { di } : {}),
+    ...(policy ? { agentPolicy: policy } : {}),
   };
 }
 
@@ -255,13 +296,6 @@ async function boundDi(admin: SupabaseClient, keyId: string, features: string[])
   return di;
 }
 
-/**
- * A key that is real but may not be used now, with the words to say why
- * (ANW-4: its D.I. is paused or revoked). Answered 403: signing in again
- * wouldn't help.
- */
-export class KeyRefused extends Error {}
-
 function instructionsFor(key: KeyContext, workspaceName: string): string {
   const scopeSummary = connectorModules
     .filter((m) => !m.keyAccess)
@@ -271,8 +305,71 @@ function instructionsFor(key: KeyContext, workspaceName: string): string {
     `(access: ${scopeSummary}). The key sees only modules it has View or Edit on, ` +
     `and changes only those it has Edit on; it never gets more than the person who ` +
     `created it. Read tools list each module's items; write tools are Moduo intent ` +
-    `ops, and every change is recorded and attributed to this key.`
+    `ops, and every change is recorded and attributed to this key.` +
+    (key.agentPolicy === "view_only" ? ` The workspace's owner allows agents View only, so nothing can be changed there.` : "")
   );
+}
+
+/** AO-S4: the server's instructions for a connection reaching several workspaces. */
+function instructionsForReach(reach: ReachedWorkspace[]): string {
+  const usable = reach.filter((w): w is ReachedWorkspace & { key: KeyContext } => w.key !== null);
+  const lines = reach.map((w) =>
+    w.key
+      ? `"${w.workspaceName}" (id ${w.workspaceId}; access: ${connectorModules
+          .filter((m) => !m.keyAccess)
+          .map((m) => `${m.module}=${moduleScope(w.key as KeyContext, m.module)}`)
+          .join(", ")}${w.key.agentPolicy === "view_only" ? "; the owner allows View only" : ""})`
+      : `"${w.workspaceName}" (id ${w.workspaceId}; can't be used now: ${w.refusal ?? "refused"})`,
+  );
+  const name = usable[0]?.key.name ?? "this app";
+  return (
+    `Moduo workspaces reached by the connection "${name}": ${lines.join("; ")}. ` +
+    `Every tool takes a workspace argument naming the one to work in (its name or id); ` +
+    `a workspace not listed here isn't connected, and its person adds it in Moduo → Settings → Connected apps. ` +
+    `In each workspace the connection sees only modules it has View or Edit on, and changes only those it has ` +
+    `Edit on; it never gets more than the person who connected it. Read tools list each module's items; write ` +
+    `tools are Moduo intent ops, and every change is recorded and attributed to this connection.`
+  );
+}
+
+/**
+ * The tools a caller lists: a key's own, or for a connection reaching several
+ * workspaces every tool some workspace allows (a call is then checked against
+ * the workspace it names).
+ */
+function toolsForCaller(caller: Caller): Array<{ module: string; tool: ToolDef }> {
+  const keys = caller.reach.map((w) => w.key).filter((k): k is KeyContext => k !== null);
+  const out: Array<{ module: string; tool: ToolDef }> = [];
+  for (const mod of connectorModules) {
+    for (const tool of mod.tools) {
+      if (keys.some((k) => toolAllowed(k, mod.module, tool))) out.push({ module: mod.module, tool });
+    }
+  }
+  return out;
+}
+
+/** The server's instructions: the workspace line(s) and what the caller may do there. */
+async function instructionsForCaller(caller: Caller, deps: ConnectorDeps): Promise<string> {
+  if (caller.reach.length > 1) return instructionsForReach(caller.reach);
+  const [only] = caller.reach;
+  if (only.workspaceName !== null) return instructionsFor(only.key as KeyContext, only.workspaceName);
+  const { data: workspace } = await deps.admin.from("workspaces").select("name").eq("id", only.workspaceId).maybeSingle();
+  return instructionsFor(only.key as KeyContext, workspace?.name ?? "(unknown)");
+}
+
+/** Does the caller list a workspace argument on every tool (a connection reaching several)? */
+const severalWorkspaces = (caller: Caller) => caller.reach.length > 1;
+
+/**
+ * The key a tool call runs with: the named workspace's (AO-S4), or the words
+ * for why it can't run there (not connected, or refused now).
+ */
+function keyForCall(caller: Caller, args: unknown): { key: KeyContext } | { error: string } {
+  const picked = pickWorkspace(caller.reach, args);
+  if ("error" in picked) return picked;
+  const { workspace } = picked;
+  if (!workspace.key) return { error: workspace.refusal ?? notConnected(caller.reach) };
+  return { key: workspace.key };
 }
 
 /**
@@ -280,8 +377,9 @@ function instructionsFor(key: KeyContext, workspaceName: string): string {
  * (`listingJsonSchema`, as before) and passed through untouched, because
  * `parseToolArgs` in the tool callback is the gate and words its own errors.
  */
-function listedArguments(tool: ToolDef): StandardSchemaWithJSON {
-  const listing = listingJsonSchema(tool.name, tool.inputSchema);
+function listedArguments(tool: ToolDef, caller: Caller): StandardSchemaWithJSON {
+  const own = listingJsonSchema(tool.name, tool.inputSchema);
+  const listing = severalWorkspaces(caller) ? withWorkspaceArg(own, caller.reach) : own;
   return {
     "~standard": {
       version: 1,
@@ -312,30 +410,45 @@ function listedOutput(toolName: string): StandardSchemaWithJSON | undefined {
   } as StandardSchemaWithJSON;
 }
 
-/** One stateless MCP server holding only the tools this key may use. */
-export function buildServer(key: KeyContext, deps: ConnectorDeps, workspaceName: string | null): McpServer {
+/** One stateless MCP server holding only the tools this caller may use. */
+export function buildServer(caller: Caller, deps: ConnectorDeps, instructions: string | undefined): McpServer {
   const server = new McpServer(SERVER_INFO, {
     capabilities: { tools: { listChanged: false } },
-    instructions: workspaceName === null ? undefined : instructionsFor(key, workspaceName),
+    instructions,
   });
-  for (const tool of toolsForKey(key)) {
+  const choosing = checksWorkspace(caller.reach);
+  for (const { module, tool } of toolsForCaller(caller)) {
     const outputSchema = listedOutput(tool.name);
     server.registerTool(
       tool.name,
       {
         description: tool.description,
-        inputSchema: listedArguments(tool),
+        inputSchema: listedArguments(tool, caller),
         ...(outputSchema ? { outputSchema } : {}),
         annotations: toolAnnotations(tool),
       },
       async (rawArgs: unknown) => {
-        const parsedArgs = parseToolArgs(tool.name, rawArgs ?? {});
+        // AO-S4: the named workspace's key; a pasted key's is its own.
+        const chosen = keyForCall(caller, rawArgs);
+        if ("error" in chosen) return textResult(chosen.error, true);
+        const { key } = chosen;
+        if (!toolAllowed(key, module, tool)) return textResult(toolRefusal(module, tool, key), true);
+        const parsedArgs = parseToolArgs(tool.name, (choosing ? withoutWorkspace(rawArgs) : rawArgs) ?? {});
         if (!parsedArgs.success) return textResult(parsedArgs.message, true);
         // Per-call client: the x-moduo-key-id header is what Postgres uses to
         // attribute mutations to this key (module_api_key_id() trusts it only
         // under the service-role key this client carries).
-        const db = deps.keyClient(key.id);
+        const db = deps.keyClient(key.id, key.wakeId);
         try {
+          // ANW-15 (AC22): mail is the D.I.'s person's alone, so a run answering
+          // someone else's request reads none (anw_run_narrowed says which).
+          if (key.di && findTool(tool.name)?.module === "email") {
+            const { data, error } = await db.rpc("anw_run_narrowed", { p_workspace_id: key.workspaceId });
+            if (error) throw new Error(error.message);
+            if (data === true) {
+              return textResult(`${key.di.name} doesn't read ${key.di.person}'s mail for someone else's request.`, true);
+            }
+          }
           const result = await tool.handler(parsedArgs.data, { key, db });
           const text = JSON.stringify(result, null, 2);
           // The same value as the text, read back from it, so the two never differ.
@@ -358,7 +471,7 @@ export function buildServer(key: KeyContext, deps: ConnectorDeps, workspaceName:
  */
 function toolCallAnsweredHere(
   message: { id?: unknown; params?: unknown },
-  key: KeyContext,
+  caller: Caller,
   modern: boolean,
 ): Response | null {
   const params = (message.params ?? {}) as { name?: unknown; arguments?: unknown };
@@ -369,6 +482,17 @@ function toolCallAnsweredHere(
     rpcResult(id, modern ? { ...value, resultType: "complete", _meta: { [SERVER_INFO_META_KEY]: SERVER_INFO } } : value);
   const found = findTool(name);
   if (!found) return rpcError(message.id, -32602, `Unknown tool: ${name}`);
+  const args = params.arguments;
+  const isObject = args === undefined || args === null || (typeof args === "object" && !Array.isArray(args));
+  // AO-S4: a connection's call runs in the workspace it names (or "not
+  // connected"); a pasted key's in its own.
+  if (checksWorkspace(caller.reach) && !isObject) {
+    const parsed = parseToolArgs(name, args);
+    if (!parsed.success) return result(message.id, textResult(parsed.message, true));
+  }
+  const chosen = keyForCall(caller, args);
+  if ("error" in chosen) return result(message.id, textResult(chosen.error, true));
+  const { key } = chosen;
   if (!toolAllowed(key, found.module, found.tool)) {
     return result(
       message.id,
@@ -378,8 +502,7 @@ function toolCallAnsweredHere(
       ),
     );
   }
-  const args = params.arguments;
-  if (args === undefined || args === null || (typeof args === "object" && !Array.isArray(args))) return null;
+  if (isObject) return null;
   const parsedArgs = parseToolArgs(name, args);
   return parsedArgs.success ? null : result(message.id, textResult(parsedArgs.message, true));
 }
@@ -395,41 +518,22 @@ function envelopeClaim(message: { params?: unknown }): string | null {
   return typeof claimed === "string" ? claimed : "";
 }
 
-/** The request's verified key, the reason it may not be used now, or null. */
-async function callerKey(req: Request, token: string | null, deps: ConnectorDeps): Promise<KeyContext | KeyRefused | null> {
+/** The request's verified caller, the reason it may not be used now, or null. */
+async function callerOf(req: Request, token: string | null, deps: ConnectorDeps): Promise<Caller | KeyRefused | null> {
   try {
-    return token ? await authenticateApp(token, deps) : await authenticate(req, deps.admin);
+    if (token) {
+      const reach = await authenticateApp(token, deps);
+      return reach ? { reach } : null;
+    }
+    const key = await authenticate(req, deps.admin);
+    if (!key) return null;
+    // ANW-15: a D.I.'s run names its wake; only an API key carries a D.I.
+    const wakeId = runWakeId(req.headers, key);
+    return keyCaller(wakeId ? { ...key, wakeId } : key);
   } catch (e) {
     if (e instanceof KeyRefused) return e;
     throw e;
   }
-}
-
-/** The answer to a caller without a usable key. */
-function refusedCaller(refused: KeyRefused | null, token: string | null, deps: ConnectorDeps): Response {
-  // ANW-4: a real key its D.I. stops: signing in again wouldn't help.
-  if (refused) return json({ error: refused.message }, { status: 403 });
-  if (token) {
-    // RFC 6750: the app's token is no good (disconnected, expired, never
-    // connected): the client signs in again, which shows the consent screen.
-    const description = "This connection to Moduo was disconnected, has expired or doesn't exist. Sign in again.";
-    const challenge = [
-      'Bearer error="invalid_token"',
-      `error_description="${description}"`,
-      ...(deps.resourceMetadataUrl ? [`resource_metadata="${deps.resourceMetadataUrl}"`] : []),
-    ].join(", ");
-    return json(
-      { error: "invalid_token", error_description: description },
-      { status: 401, headers: { "WWW-Authenticate": challenge } },
-    );
-  }
-  return json(
-    {
-      error:
-        "Missing, invalid, revoked or expired API key. Send Authorization: Bearer moduo_sk_… (Workspace settings → API keys).",
-    },
-    { status: 401 },
-  );
 }
 
 /** Answer one HTTP request to the connector. */
@@ -439,9 +543,8 @@ export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promi
   }
 
   const token = appToken(req);
-  const caller = await callerKey(req, token, deps);
+  const caller = await callerOf(req, token, deps);
   if (!caller || caller instanceof KeyRefused) return refusedCaller(caller, token, deps);
-  const key = caller;
 
   let raw: unknown;
   try {
@@ -459,7 +562,7 @@ export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promi
   // Notifications (and stray responses) are acknowledged, not answered.
   if (message.id === undefined || message.id === null) return new Response(null, { status: 202 });
 
-  return await answerMessage(message, key, deps, req.headers);
+  return await answerMessage(message, caller, deps, req.headers);
 }
 
 /**
@@ -468,10 +571,12 @@ export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promi
  */
 export async function answerMessage(
   message: { id?: unknown; method: string; params?: unknown },
-  key: KeyContext,
+  keyOrCaller: KeyContext | Caller,
   deps: ConnectorDeps,
   headers: HeadersInit = {},
 ): Promise<Response> {
+  // A key, or a connection reaching one or several workspaces (AO-S4).
+  const caller = asCaller(keyOrCaller);
   // `initialize` is 2025-era whatever it claims: it negotiates down.
   const claim = message.method === "initialize" ? null : envelopeClaim(message);
   const clientHeaders = new Headers(headers);
@@ -499,21 +604,14 @@ export async function answerMessage(
         clientHeaders.get("mcp-protocol-version") === claim &&
         clientHeaders.get("mcp-method") === message.method &&
         clientHeaders.get("mcp-name") === toolName);
-    const early = servable ? toolCallAnsweredHere(message, key, claim !== null) : null;
+    const early = servable ? toolCallAnsweredHere(message, caller, claim !== null) : null;
     if (early) return early;
   }
 
-  let workspaceName: string | null = null;
   // The workspace line is the server's instructions: on initialize, or on
   // server/discover, the 2026-07-28 opening.
-  if (message.method === "initialize" || (claim !== null && message.method === "server/discover")) {
-    const { data: workspace } = await deps.admin
-      .from("workspaces")
-      .select("name")
-      .eq("id", key.workspaceId)
-      .maybeSingle();
-    workspaceName = workspace?.name ?? "(unknown)";
-  }
+  const opening = message.method === "initialize" || (claim !== null && message.method === "server/discover");
+  const instructions = opening ? await instructionsForCaller(caller, deps) : undefined;
 
   if (claim !== null) {
     // Stateless by design: the connector has nothing to notify, so a listen
@@ -529,7 +627,7 @@ export async function answerMessage(
     // The SDK's 2026-07-28 entry, modern-only (the 2025 era is served below):
     // it checks the envelope and the standard headers, answers server/discover,
     // and refuses a claimed revision it doesn't serve with the list it does.
-    const modern = createMcpHandler(() => buildServer(key, deps, workspaceName), { legacy: "reject" });
+    const modern = createMcpHandler(() => buildServer(caller, deps, instructions), { legacy: "reject" });
     return await modern.fetch(sdkRequest(clientHeaders), { parsedBody: withoutNulls(message) });
   }
 
@@ -539,7 +637,7 @@ export async function answerMessage(
   const version = clientHeaders.get("mcp-protocol-version");
   if (version !== null && !SUPPORTED_PROTOCOL_VERSIONS.includes(version)) clientHeaders.delete("mcp-protocol-version");
 
-  const server = buildServer(key, deps, workspaceName);
+  const server = buildServer(caller, deps, instructions);
   // Stateless: no session id, one JSON answer per request (the SDK's
   // serverless pattern), so nothing outlives this request.
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -587,3 +685,5 @@ function sdkRequest(clientHeaders: HeadersInit): Request {
   headers.set("content-type", "application/json");
   return new Request("http://moduo-mcp.local/", { method: "POST", headers });
 }
+
+export { type Caller, KeyRefused, runWakeId } from "./caller.ts";

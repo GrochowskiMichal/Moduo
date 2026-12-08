@@ -163,6 +163,7 @@ impl Shell {
                 if !crate::parity::active(cx) {
                     crate::prefs_domain::SyncedPrefs::signed_in(cx, &e.0.user.id, client.clone());
                 }
+                crate::time_region::load(client.clone(), cx);
                 let person = Person {
                     id: e.0.user.id.clone(),
                     name: None,

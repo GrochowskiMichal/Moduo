@@ -13,12 +13,25 @@ import { describe, expect, it } from "@rstest/core";
 import { compile } from "tailwindcss";
 
 import {
+  ACCENT_ROOT_PROPERTIES,
+  contrastRatio,
+  CONTROL_TRACK_ALPHA,
+  type Oklch,
+  oklchToRgb,
+  over,
+  resolveSurface,
+  STATE_ALPHA,
+  SURFACES,
+  TINT_AMOUNT_CAP,
+  TINT_PRESET_IDS,
+  TINT_PRESETS,
+} from "../lib/theme-model";
+import {
   COMPOSED_SCOPE,
   HIGH_HAIRLINE_SELECTORS,
   readGeneratedRegion,
   themeTokensCss,
-  TINT_PRESET_IDS,
-} from "../lib/theme-model";
+} from "../lib/theme-tokens";
 import {
   blocksWithSelectors,
   type CssBlock,
@@ -26,6 +39,9 @@ import {
   declarations,
   selectors,
 } from "./css-blocks";
+
+const primaryMix = (alpha: number) =>
+  `color-mix(in oklab, var(--primary) ${Math.round(alpha * 100)}%, transparent)`;
 
 const read = (rel: string) => fs.readFile(path.join(process.cwd(), rel), "utf8");
 
@@ -45,6 +61,8 @@ const STATE_LAYER: Record<string, string> = {
   // A tag's dot chip (MOD-97): a rest surface, 7% on dark (6% on light below).
   "--tag-chip-surface": "color-mix(in oklab, var(--foreground) 7%, transparent)",
   "--control-raised": "color-mix(in oklab, var(--foreground) 14%, var(--muted))",
+  // An off control's track (themes call 16): the model's CONTROL_TRACK_ALPHA.dark.
+  "--control-track": `color-mix(in oklab, var(--foreground) ${CONTROL_TRACK_ALPHA.dark * 100}%, transparent)`,
   "--scroll-thumb": "color-mix(in oklab, var(--foreground) 16%, transparent)",
   "--scroll-thumb-hover": "color-mix(in oklab, var(--foreground) 32%, transparent)",
 };
@@ -71,6 +89,15 @@ const LIGHT_SCOPES = [
   '[data-theme="light"] [data-accent]',
 ];
 
+// Mono selects at 16% on Light (themes call 32): its own block, after the light one.
+const MONO_LIGHT_SCOPES = [
+  '[data-theme="light"][data-accent="mono"]',
+  '[data-theme="light"] [data-accent="mono"]',
+  '[data-theme="light"][data-accent="mono"] [data-tint]',
+  '[data-theme="light"][data-accent="mono"] [data-contrast]',
+  '[data-theme="light"][data-accent="mono"] [data-shade]',
+];
+
 // The semantic surface tokens the theme model composes (tokens.css §4b).
 const SURFACE_TOKENS = [
   "--background",
@@ -82,6 +109,14 @@ const SURFACE_TOKENS = [
   "--secondary",
   "--border",
   "--muted-foreground",
+];
+// The accent tokens TH-2 composes from --accent-h/-c/-l/-on.
+const ACCENT_TOKENS = [
+  "--primary",
+  "--primary-hover",
+  "--primary-active",
+  "--primary-foreground",
+  "--ring",
 ];
 const SURFACE_STEPS = [
   "--s-bg",
@@ -95,6 +130,7 @@ const SURFACE_STEPS = [
   "--s-muted-high",
   "--s-tint",
   "--s-bg-tint",
+  "--s-panel-tint",
 ];
 
 async function tokenBlocks(): Promise<CssBlock[]> {
@@ -126,21 +162,52 @@ describe("tokens.css state layer (DS-1)", () => {
     const scope = onlyBlock(blocks, SCOPES, "--state-hover");
     const light = onlyBlock(blocks, LIGHT_SCOPES);
     const high = onlyBlock(blocks, HIGH_HAIRLINE_SELECTORS);
+    const monoLight = onlyBlock(blocks, MONO_LIGHT_SCOPES);
     const derived = [...Object.keys(STATE_LAYER), ...Object.keys(LEGACY_SELECTION)];
     const strays = blocks
-      .filter((b) => b !== scope && b !== light && b !== high)
+      .filter((b) => b !== scope && b !== light && b !== high && b !== monoLight)
       .flatMap((b) =>
         derived.filter((t) => declarations(b).has(t)).map((t) => `${t} in "${b.prelude}"`),
       );
     expect(strays).toEqual([]);
   });
 
-  it("lifts the raised plate on light (the white card plus a shadow) and steps the tag chip down", async () => {
+  it("lifts the raised plate on light (the white card plus a shadow), steps the tag chip down and selects at 18%", async () => {
     const blocks = await tokenBlocks();
     const light = declarations(onlyBlock(blocks, LIGHT_SCOPES));
     expect([...light]).toEqual([
       ["--control-raised", "var(--card)"],
+      [
+        "--control-track",
+        `color-mix(in oklab, var(--foreground) ${CONTROL_TRACK_ALPHA.light * 100}%, transparent)`,
+      ],
       ["--tag-chip-surface", "color-mix(in oklab, var(--foreground) 6%, transparent)"],
+      // TH-3: "selected" is 18% on Light (13% on dark) and its hover 24%:
+      // the model's STATE_ALPHA, which the readability sweep measures.
+      ["--state-selected", primaryMix(STATE_ALPHA.selectedLight)],
+      ["--state-selected-hover", primaryMix(STATE_ALPHA.selectedHoverLight)],
+    ]);
+    // Mono on Light selects at 16% (themes call 32); its hover stays the 24% above.
+    expect([...declarations(onlyBlock(blocks, MONO_LIGHT_SCOPES))]).toEqual([
+      ["--state-selected", primaryMix(STATE_ALPHA.selectedLightMono)],
+    ]);
+    const layer = declarations(onlyBlock(blocks, SCOPES, "--state-hover"));
+    expect(layer.get("--state-selected")).toBe(primaryMix(STATE_ALPHA.selectedDark));
+    expect(layer.get("--state-selected-hover")).toBe(primaryMix(STATE_ALPHA.selectedHoverDark));
+    // A selected mail row (§7) takes the same 18% on Light.
+    const mail = blocks.filter(
+      (b) => b.prelude === '[data-theme="light"]' && declarations(b).has("--mail-row-bg-selected"),
+    );
+    expect(mail.map((b) => declarations(b).get("--mail-row-bg-selected"))).toEqual([
+      "color-mix(in oklab, var(--primary) 18%, var(--background))",
+    ]);
+    const monoMail = blocks.filter(
+      (b) =>
+        b.prelude === '[data-theme="light"][data-accent="mono"]' &&
+        declarations(b).has("--mail-row-bg-selected"),
+    );
+    expect(monoMail.map((b) => declarations(b).get("--mail-row-bg-selected"))).toEqual([
+      `color-mix(in oklab, var(--primary) ${STATE_ALPHA.selectedLightMono * 100}%, var(--background))`,
     ]);
 
     const darkShadows = onlyShadowBlock(blocks, ":root");
@@ -232,6 +299,48 @@ describe("tokens.css state layer (DS-1)", () => {
     // silently fall back to the person's own accent on auth/onboarding/book.
     const routeTree = await read("src/app/router/route-tree.tsx");
     expect(routeTree).toMatch(/function preWorkspace[\s\S]*?<div data-accent="mono"/);
+
+    // TH-2 (AC13): a Custom accent is four root properties set inline on
+    // <html>. The Mono wrapper re-declares all four, on dark and on Light, and
+    // the accent tokens are composed from them only in the zero-specificity
+    // scope block, which re-resolves on the wrapper. So a custom accent on the
+    // page root never reaches sign-in, setup or the public pages.
+    const blocks = await tokenBlocks();
+    const mono = blocks.filter(
+      (b) =>
+        selectors(b).some((s) => s.endsWith('[data-accent="mono"]')) &&
+        declarations(b).has("--accent-h"),
+    );
+    expect(mono.map((b) => selectors(b))).toEqual([
+      [":root", '[data-accent="mono"]'],
+      [
+        '[data-theme="light"]',
+        '[data-theme="light"][data-accent="mono"]',
+        '[data-theme="light"] [data-accent="mono"]',
+      ],
+    ]);
+    for (const block of mono) {
+      expect([...declarations(block).keys()]).toEqual([...ACCENT_ROOT_PROPERTIES]);
+    }
+    const composed = onlyBlock(blocks, SCOPES, "--primary");
+    expect([...declarations(composed).keys()]).toEqual(ACCENT_TOKENS);
+    for (const token of ACCENT_TOKENS) {
+      expect({
+        token,
+        composed: /var\(--accent-h\)\)$/.test(declarations(composed).get(token) ?? ""),
+      }).toEqual({
+        token,
+        composed: token === "--primary-foreground" ? false : true,
+      });
+    }
+    const strays = blocks
+      .filter((b) => b !== composed && b.prelude !== "@theme inline")
+      .flatMap((b) =>
+        ACCENT_TOKENS.filter((t) => declarations(b).has(t)).map((t) => `${t} in "${b.prelude}"`),
+      );
+    expect(strays).toEqual([]);
+    // Custom has no block: it reads the inline properties.
+    expect(blocks.some((b) => b.prelude.includes('[data-accent="custom"]'))).toBe(false);
   });
 });
 
@@ -302,6 +411,157 @@ describe("tokens.css theme model (TH-1)", () => {
     );
     expect(dark && selectors(dark)).toEqual([":root", '[data-theme="dark"]']);
     expect(light).toBeDefined();
+  });
+});
+
+describe("tokens.css Light (TH-3)", () => {
+  /** An `oklch(l c h)` literal, or a var() to one on :root, from the token sheet. */
+  async function lightColors(): Promise<Map<string, Oklch>> {
+    const blocks = await tokenBlocks();
+    const root = new Map(
+      blocks.filter((b) => b.prelude === ":root").flatMap((b) => [...declarations(b)]),
+    );
+    const light = blocks.find(
+      (b) => b.prelude === '[data-theme="light"]' && declarations(b).has("--foreground"),
+    );
+    const decls = declarations(light as CssBlock);
+    const parse = (value: string | undefined): Oklch | null => {
+      if (!value) return null;
+      const ref = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+      if (ref) return parse(decls.get(ref) ?? root.get(ref));
+      const m = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(value);
+      return m ? { l: Number(m[1]), c: Number(m[2]), h: Number(m[3]) } : null;
+    };
+    const out = new Map<string, Oklch>();
+    for (const key of decls.keys()) {
+      const color = parse(decls.get(key));
+      if (color) out.set(key, color);
+    }
+    return out;
+  }
+
+  it("draws Light text at the model's lightness", async () => {
+    const colors = await lightColors();
+    for (const token of [
+      "--foreground",
+      "--card-foreground",
+      "--popover-foreground",
+      "--accent-foreground",
+      "--secondary-foreground",
+    ]) {
+      expect({ token, l: colors.get(token)?.l }).toEqual({ token, l: SURFACES.light.fg });
+    }
+  });
+
+  it("status colours read as text on Light, and their fills take white text (AC14)", async () => {
+    // On the canvas, panels, menus, wells and hover fill of every tint (5°
+    // steps, amounts up to the cap), both contrasts, and on the colour's own
+    // 10% wash over the first four: 4.5:1. As a fill: 4.5:1 with
+    // its -foreground on top.
+    const colors = await lightColors();
+    const surfaces = (["standard", "high"] as const).flatMap((contrast) =>
+      Array.from({ length: 72 }, (_, i) => i * 5).flatMap((hue) =>
+        [0, 0.2, 0.4, TINT_AMOUNT_CAP].map((amount) =>
+          resolveSurface("light", { hue, amount }, contrast),
+        ),
+      ),
+    );
+    const grounds = surfaces.flatMap((s) =>
+      [s.background, s.card, s.popover, s.well].map(oklchToRgb),
+    );
+    // The hover fill (--accent): a status word on a hovered menu row.
+    const fills = surfaces.map((s) => oklchToRgb(s.fill));
+    const text = [
+      "--success",
+      "--warning",
+      "--danger",
+      "--info",
+      "--destructive",
+      "--link",
+      "--code-keyword",
+      "--code-string",
+      "--code-number",
+    ];
+    for (const token of text) {
+      const color = colors.get(token);
+      expect({ token, found: Boolean(color) }).toEqual({ token, found: true });
+      const rgb = oklchToRgb(color as Oklch);
+      const worst = Math.min(
+        ...grounds.flatMap((g) => [contrastRatio(rgb, g), contrastRatio(rgb, over(rgb, 0.1, g))]),
+        ...fills.map((g) => contrastRatio(rgb, g)),
+      );
+      expect({ token, readable: worst >= 4.5 }).toEqual({ token, readable: true });
+    }
+    for (const status of ["success", "warning", "danger", "info", "destructive"]) {
+      const fill = oklchToRgb(colors.get(`--${status}`) as Oklch);
+      const on = oklchToRgb(colors.get(`--${status}-foreground`) as Oklch);
+      expect({ status, button: contrastRatio(on, fill) >= 4.5 }).toEqual({ status, button: true });
+    }
+    // Presence is a dot: 3:1 on the plain canvas and panels.
+    const presence = oklchToRgb(colors.get("--presence-reachable") as Oklch);
+    const plain = resolveSurface("light", TINT_PRESETS.neutral);
+    for (const g of [plain.background, plain.card]) {
+      expect(contrastRatio(presence, oklchToRgb(g))).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("status text keeps 4.5:1 on its own 5–15% wash on every surface (themes call 18)", async () => {
+    // A banner, a destructive menu row on focus or a ghost delete button on
+    // hover sets a status word on that status's wash. --warning-text and
+    // --danger-text are those words; the fills stay --warning and --danger.
+    const blocks = await tokenBlocks();
+    const root = new Map(
+      blocks.filter((b) => b.prelude.startsWith(":root")).flatMap((b) => [...declarations(b)]),
+    );
+    const parseIn = (decls: Map<string, string>) => {
+      const parse = (value: string | undefined): Oklch | null => {
+        if (!value) return null;
+        const ref = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+        if (ref) return parse(decls.get(ref) ?? root.get(ref));
+        const m = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(value);
+        return m ? { l: Number(m[1]), c: Number(m[2]), h: Number(m[3]) } : null;
+      };
+      return parse;
+    };
+    const light = await lightColors();
+    const dark = parseIn(root);
+    const cases = [
+      { mode: "dark", ids: ["black", "dark"] as const, color: (t: string) => dark(root.get(t)) },
+      { mode: "light", ids: ["light"] as const, color: (t: string) => light.get(t) ?? null },
+    ];
+    for (const { mode, ids, color } of cases) {
+      const grounds = ids.flatMap((id) =>
+        (["standard", "high"] as const).flatMap((contrast) =>
+          Array.from({ length: 72 }, (_, i) => i * 5).flatMap((hue) =>
+            [0, 0.2, 0.4, TINT_AMOUNT_CAP].flatMap((amount) => {
+              const s = resolveSurface(id, { hue, amount }, contrast);
+              return [s.background, s.card, s.popover, s.well].map(oklchToRgb);
+            }),
+          ),
+        ),
+      );
+      for (const status of ["warning", "danger"]) {
+        const text = color(`--${status}-text`);
+        const wash = color(`--${status}`);
+        expect({ mode, status, found: Boolean(text && wash) }).toEqual({
+          mode,
+          status,
+          found: true,
+        });
+        const t = oklchToRgb(text as Oklch);
+        const w = oklchToRgb(wash as Oklch);
+        const worst = Math.min(
+          ...grounds.flatMap((g) =>
+            [0, 0.05, 0.1, 0.15].map((alpha) => contrastRatio(t, over(w, alpha, g))),
+          ),
+        );
+        expect({ mode, status, worst: Number(worst.toFixed(2)), ok: worst >= 4.5 }).toMatchObject({
+          mode,
+          status,
+          ok: true,
+        });
+      }
+    }
   });
 });
 

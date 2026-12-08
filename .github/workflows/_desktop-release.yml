@@ -3,26 +3,18 @@ name: Desktop Release (shared)
 # The one desktop build both channels call (desktop-release.yml = staging, desktop-release-prod.yml = production).
 # Builds a signed, notarised Mac universal .dmg (the website download), per-arch Mac updater bundles
 # (Apple Silicon, Intel) and a Windows NSIS installer, and publishes them, with a manifest for the
-# in-app updater, to two places:
-#   1. R2 bucket moduo-releases, served by the update server (infra/update-server): every file under
-#      desktop/<channel>/<version>/, never overwritten, then the channel's latest.json last.
-#   2. The rolling GitHub release in GrochowskiMichal/moduo-releases, but only up to the bridge.
-#      Builds before PLAT-6 only know that address. The first release from this workflow on a
-#      channel is that channel's bridge: its GitHub latest.json carries "bridge": true, and later
-#      releases leave the GitHub release alone, so old installs land on the bridge and go no
-#      further there. Everything after the bridge reaches installs through the update server
-#      alone, where the rollout share and the kill switch apply (desktop-rollout.yml).
+# in-app updater, to the R2 bucket moduo-releases, served by the update server (infra/update-server):
+# every file under desktop/<channel>/<version>/, never overwritten, then the channel's latest.json
+# last. The rollout share and the kill switch apply there (desktop-rollout.yml).
+# Nothing goes to GitHub any more: the old GitHub releases repo is archived with each channel's
+# frozen bridge manifest still in place for pre-PLAT-6 installs (docs/release.md §7).
 # Builds list the update server at https://updates.moduo.app first and the same Worker at its
 # workers.dev address second. The updater tries the next one on any error or non-2xx answer; both
 # server addresses read the same KV, so no fallback can route around the kill switch (a 204 stops
-# the check). A build made while its channel's bridge isn't frozen yet (it may become the bridge)
-# also lists the GitHub manifest third; builds after the bridge don't (MOD-552): the frozen GitHub
-# manifest never offers them anything newer, so it was only a way around the update server.
+# the check).
 # The address is the repo variable UPDATE_SERVER_URL (default below). Builds from rc.43 to
 # PLAT-8 have only the workers.dev address, so that address must keep working (workers_dev stays on).
 # The fallback covers the update check only: the manifest's download URLs use UPDATE_SERVER_URL.
-# To re-issue a bridge (a broken bridge build), delete latest.json from the channel's GitHub release.
-# Retiring the bridge for good: docs/release.md §7.
 #
 # Mac (REL-5): one job builds the Apple Silicon .app, then the Intel .app, then the universal .app +
 # .dmg, which reuses both compiles. Each per-arch .app becomes its own updater bundle (about half the
@@ -55,10 +47,6 @@ name: Desktop Release (shared)
 #     (optional, preferred) APPLE_API_KEY_ID / APPLE_API_ISSUER / APPLE_API_KEY_P8
 #     TAURI_SIGNING_PRIVATE_KEY (+ _PASSWORD if the key has one)
 #   cloudflare-deploy environment (develop, mike, v*), read by publish: CLOUDFLARE_API_TOKEN.
-#   releases-production environment (v* tags only) and releases-staging (develop, mike), read by
-#   publish-github for its channel: RELEASES_REPO_TOKEN (contents:write on moduo-releases). It can
-#   rewrite the GitHub manifest that pre-PLAT-6 installs trust, so it never lives at repo level,
-#   where any branch's workflow could read it (MOD-552).
 #   Repo level (callers use `secrets: inherit`, which the environment secrets also need):
 #     CLOUDFLARE_ACCOUNT_ID,
 #     RUNNER_STATUS_TOKEN (Administration: read on this repo; unset → always GitHub-hosted)
@@ -85,15 +73,6 @@ on:
         required: false
         type: string
         default: ""
-      release_tag:
-        required: true
-        type: string
-      release_name:
-        required: true
-        type: string
-      prerelease:
-        required: true
-        type: boolean
       web_origin:
         required: true
         type: string
@@ -125,7 +104,6 @@ permissions:
   contents: read
 
 env:
-  RELEASES_REPO: GrochowskiMichal/moduo-releases
   UPDATE_SERVER_URL: ${{ vars.UPDATE_SERVER_URL || 'https://updates.moduo.app' }}
   UPDATE_SERVER_FALLBACK_URL: https://moduo-update-server.moduo.workers.dev
 
@@ -138,7 +116,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
-      github_frozen: ${{ steps.version.outputs.github_frozen }}
       # The commit being built (inputs.ref, e.g. a release tag), not github.sha: that is the commit
       # the workflow file came from, which differs when a channel builds another branch.
       # Build jobs check out build_sha, so a branch that moves mid-run (or a later "Re-run failed
@@ -174,7 +151,6 @@ jobs:
         id: version
         env:
           CHANNEL: ${{ inputs.channel }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           if [ ! -f VERSION ]; then
@@ -183,16 +159,6 @@ jobs:
           fi
           cp VERSION .ci/VERSION
           VERSION="$(node .ci/scripts/release/version.mjs desktop "$CHANNEL" "$RUN_NUMBER")"
-          # Only a 404 means "nothing published yet"; any other failure must not skip the check.
-          STATUS="$(curl -sL -o latest.json -w '%{http_code}' "https://github.com/${RELEASES_REPO}/releases/download/${RELEASE_TAG}/latest.json")"
-          FROZEN=false
-          case "$STATUS" in
-            200) PUBLISHED="$(jq -r '.version // empty' latest.json)"
-                 [ "$(jq -r '.bridge // false' latest.json)" = true ] && FROZEN=true ;;
-            404) PUBLISHED="" ;;
-            *) echo "::error::Could not read the published latest.json (HTTP $STATUS). Re-run the job."; exit 1 ;;
-          esac
-          node .ci/scripts/release/version.mjs assert-newer "$VERSION" "$PUBLISHED"
           # The update server's copy. Until its first publish it answers 404 (nothing yet). A 404 only
           # means that when the Worker itself is up (Cloudflare answers 404 for a missing Worker too).
           curl -sSf "$UPDATE_SERVER_URL/health" >/dev/null || { echo "::error::The update server at $UPDATE_SERVER_URL is not answering /health. Deploy it (update-server workflow) or re-run."; exit 1; }
@@ -210,13 +176,7 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "github_frozen=$FROZEN" >> "$GITHUB_OUTPUT"
-          if [ "$FROZEN" = true ]; then
-            echo "GitHub release \`$RELEASE_TAG\` holds the bridge ($PUBLISHED) and is left alone." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "This release is the channel's bridge: the GitHub release gets it, then freezes." >> "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "Version: \`$VERSION\` (published: GitHub \`${PUBLISHED:-none}\`, update server \`${R2_PUBLISHED:-none}\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Version: \`$VERSION\` (published: update server \`${R2_PUBLISHED:-none}\`)" >> "$GITHUB_STEP_SUMMARY"
 
   # ─────────────────────────────────────────────────────────────────
   # Which Mac builds: Mike's (moduo-mac) when it may and is online and idle, else GitHub's.
@@ -475,20 +435,14 @@ jobs:
 
       # Stamp the release version (the updater only offers builds newer than the installed one),
       # turn on signed updater bundles, and point this channel's updater at the update server (its
-      # domain, then workers.dev). The GitHub releases repo comes last only while the channel's
-      # bridge isn't frozen (this build may become it); see the top of this file.
+      # domain, then workers.dev); see the top of this file.
       - name: Write CI Tauri config
-        env:
-          GITHUB_FROZEN: ${{ needs.version.outputs.github_frozen }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          GITHUB_ENDPOINT=""
-          [ "$GITHUB_FROZEN" = true ] || GITHUB_ENDPOINT=", \"https://github.com/${RELEASES_REPO}/releases/download/${RELEASE_TAG}/latest.json\""
           cat > "$RUNNER_TEMP/ci-tauri-config.json" <<EOF
           {
             "version": "${MODUO_VERSION}",
             "bundle": { "createUpdaterArtifacts": true },
-            "plugins": { "updater": { "endpoints": ["${UPDATE_SERVER_URL}/desktop/${{ inputs.channel }}/{{target}}/{{arch}}/{{current_version}}", "${UPDATE_SERVER_FALLBACK_URL}/desktop/${{ inputs.channel }}/{{target}}/{{arch}}/{{current_version}}"${GITHUB_ENDPOINT}] } }
+            "plugins": { "updater": { "endpoints": ["${UPDATE_SERVER_URL}/desktop/${{ inputs.channel }}/{{target}}/{{arch}}/{{current_version}}", "${UPDATE_SERVER_FALLBACK_URL}/desktop/${{ inputs.channel }}/{{target}}/{{arch}}/{{current_version}}"] } }
           }
           EOF
           jq -c .plugins.updater.endpoints "$RUNNER_TEMP/ci-tauri-config.json"
@@ -774,17 +728,12 @@ jobs:
 
       # Same endpoints as the Mac build (see Write CI Tauri config there).
       - name: Write CI Tauri config
-        env:
-          GITHUB_FROZEN: ${{ needs.version.outputs.github_frozen }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          GITHUB_ENDPOINT=""
-          [ "$GITHUB_FROZEN" = true ] || GITHUB_ENDPOINT=", \"https://github.com/${RELEASES_REPO}/releases/download/${RELEASE_TAG}/latest.json\""
           cat > ci-tauri-config.json <<EOF
           {
             "version": "${MODUO_VERSION}",
             "bundle": { "createUpdaterArtifacts": true },
-            "plugins": { "updater": { "endpoints": ["${UPDATE_SERVER_URL}/desktop/${{ inputs.channel }}/{{target}}/{{arch}}/{{current_version}}", "${UPDATE_SERVER_FALLBACK_URL}/desktop/${{ inputs.channel }}/{{target}}/{{arch}}/{{current_version}}"${GITHUB_ENDPOINT}] } }
+            "plugins": { "updater": { "endpoints": ["${UPDATE_SERVER_URL}/desktop/${{ inputs.channel }}/{{target}}/{{arch}}/{{current_version}}", "${UPDATE_SERVER_FALLBACK_URL}/desktop/${{ inputs.channel }}/{{target}}/{{arch}}/{{current_version}}"] } }
           }
           EOF
           jq -c .plugins.updater.endpoints ci-tauri-config.json
@@ -848,7 +797,7 @@ jobs:
           path: release-artifacts/*
 
   # ─────────────────────────────────────────────────────────────────
-  # Publish — update the rolling release. Needs a notarised Mac build; Windows is optional.
+  # Publish — to the update server (R2). Needs a notarised Mac build; Windows is optional.
   # ─────────────────────────────────────────────────────────────────
   publish:
     needs: [version, build-mac, notarize-mac, build-windows]
@@ -867,8 +816,6 @@ jobs:
     environment: cloudflare-deploy
     outputs:
       published: ${{ steps.offered.outputs.published }}
-      # true when this run made a bridge manifest for publish-github to upload.
-      bridge_manifest: ${{ steps.bridge-manifest.outcome == 'success' }}
     env:
       MODUO_VERSION: ${{ needs.version.outputs.version }}
       MODUO_BUILD: ${{ needs.version.outputs.build }}
@@ -959,7 +906,7 @@ jobs:
           name: windows-nsis
           path: release-artifacts
 
-      # Manifests for the Tauri in-app updater: one per host, the same apart from the download URLs.
+      # The manifest for the Tauri in-app updater, with download URLs on the update server.
       # Without a fresh Windows build the Windows entry is left out (no update offered) rather than
       # pointing at an older installer under a newer version.
       # Mac (REL-5): darwin-aarch64 and darwin-x86_64 each point at their own per-arch bundle.
@@ -967,7 +914,6 @@ jobs:
         id: manifests
         env:
           CHANNEL: ${{ inputs.channel }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           cd release-artifacts
           PUB_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -989,33 +935,12 @@ jobs:
                 '.platforms["windows-x86_64"] = {signature: $sig, url: $url}' "$out" > manifest.tmp && mv manifest.tmp "$out"
             fi
           }
-          manifest "https://github.com/${RELEASES_REPO}/releases/download/$RELEASE_TAG" latest.json
-          # Only a release with both platforms may become the bridge: a frozen manifest without
-          # Windows would leave pre-PLAT-6 Windows installs on GitHub for good.
-          if [ -f Moduo_x64-setup.exe.sig ]; then
-            jq '.bridge = true' latest.json > manifest.tmp && mv manifest.tmp latest.json
-          else
-            echo "::warning::No Windows build, so this GitHub release is not the bridge yet; the next run with Windows becomes it."
-          fi
           mkdir -p ../r2-manifest
           manifest "$UPDATE_SERVER_URL/download/desktop/$CHANNEL/$MODUO_VERSION" ../r2-manifest/latest.json
           if [ ! -f Moduo_x64-setup.exe.sig ]; then
             echo "::warning::No Windows build this run — the updater offers Windows nothing new, and the Windows download link keeps serving the newest earlier version that has an installer."
           fi
-          cat latest.json ../r2-manifest/latest.json
-
-      # The GitHub manifest goes to publish-github, the one job that holds the releases-repo token.
-      # Uploaded before the R2 publish, so those installs still reach the bridge when it fails.
-      - name: Hand the GitHub manifest to publish-github
-        id: bridge-manifest
-        if: needs.version.outputs.github_frozen != 'true'
-        # A failed upload skips publish-github (outcome failure) but never blocks the R2 publish.
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: github-manifest
-          if-no-files-found: error
-          path: release-artifacts/latest.json
+          cat ../r2-manifest/latest.json
 
       # R2 first: every installer, bundle and .sig under the version's own folder, then that
       # version's manifest (which seals it: the version job refuses a version whose manifest
@@ -1100,65 +1025,3 @@ jobs:
             echo "darwin/$arch update check from 0.0.1 → $code $(jq -r '.url // empty' check.json 2>/dev/null) (204 while the channel is paused or rolled out to 0%)"
           done
           echo "published=true" >> "$GITHUB_OUTPUT"
-
-  # ─────────────────────────────────────────────────────────────────
-  # GitHub bridge — the rolling GitHub release, only until the channel's bridge is frozen
-  # ─────────────────────────────────────────────────────────────────
-  # The bridge only (see the top of this file): builds before PLAT-6 only check GitHub. Runs even
-  # when the R2 upload failed, so those installs still reach the bridge (publish stays red). Its own
-  # job because RELEASES_REPO_TOKEN lives in a per-channel environment (MOD-552): production's
-  # allows v* tags only, so a branch's workflow can never rewrite what production installs read.
-  publish-github:
-    needs: [version, build-windows, publish]
-    if: >-
-      !cancelled() &&
-      needs.version.outputs.github_frozen != 'true' &&
-      needs.publish.outputs.bridge_manifest == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: ${{ inputs.channel == 'production' && 'releases-production' || 'releases-staging' }}
-    env:
-      MODUO_VERSION: ${{ needs.version.outputs.version }}
-
-    steps:
-      - name: Download Mac artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: mac-dmg
-          path: release-artifacts
-
-      - name: Download Windows artifacts
-        if: needs.build-windows.result == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          name: windows-nsis
-          path: release-artifacts
-
-      - name: Download the GitHub manifest
-        uses: actions/download-artifact@v8
-        with:
-          name: github-manifest
-          path: release-artifacts
-
-      - name: Upsert rolling ${{ inputs.release_tag }} GitHub Release (bridge)
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        with:
-          repository: ${{ env.RELEASES_REPO }}
-          token: ${{ secrets.RELEASES_REPO_TOKEN }}
-          tag_name: ${{ inputs.release_tag }}
-          name: ${{ inputs.release_name }}
-          prerelease: ${{ inputs.prerelease }}
-          body: |
-            Rolling ${{ inputs.channel }} release.
-
-            **Commit:** ${{ needs.version.outputs.build }}
-            **Version:** ${{ env.MODUO_VERSION }}
-            **Run:** ${{ github.run_id }}
-
-            Download the desktop app or let the in-app updater install it automatically.
-          files: |
-            release-artifacts/Moduo_universal.dmg
-            release-artifacts/Moduo_aarch64.app.tar.gz
-            release-artifacts/Moduo_x64.app.tar.gz
-            release-artifacts/Moduo_x64-setup.exe
-            release-artifacts/latest.json

@@ -56,7 +56,7 @@ function ClockConfig({ widget, updateConfig }: ConfigFormProps) {
                 "rounded-md border px-2 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 on
                   ? "border-primary bg-primary/10 text-foreground"
-                  : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
+                  : "border-border text-muted-foreground hover:bg-state-hover hover:text-foreground",
               )}
             >
               {p.label}
@@ -94,7 +94,7 @@ function DurationField({
           const n = Math.round(Number(e.target.value));
           if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
         }}
-        className="h-[var(--ctrl-h-sm)] w-16 rounded-md border border-border bg-muted px-2 text-right text-sm tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-[var(--ctrl-h-sm)] w-16 rounded-md border border-border bg-muted px-2 text-right text-sm tabular-nums text-foreground focus-visible:outline-none focus-visible:border-ring"
       />
     </label>
   );

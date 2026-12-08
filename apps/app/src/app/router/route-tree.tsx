@@ -21,7 +21,6 @@ import { AuthProvider } from "../../providers/auth-provider";
 import { AppGate } from "../../routes/layouts/app-gate";
 // Only these three pages ship in the entry chunk. A heavy page (editors, XYFlow) loads via
 // `lazyRouteComponent` like /notes below; a heavy dep inside an eager page undoes the split.
-import { AuthPage } from "../../routes/pages/auth-page";
 import { HomePage } from "../../routes/pages/home-page";
 import { TasksPage } from "../../routes/pages/tasks-page";
 
@@ -79,7 +78,11 @@ const rootRoute = createRootRoute({
 const authRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/auth",
-  component: preWorkspace(AuthPage),
+  // Lazy: a signed-in boot never needs the sign-in screens (AO-2 kept the
+  // first-load budget this way rather than raising it).
+  component: preWorkspace(
+    lazyRouteComponent(() => import("../../routes/pages/auth-page"), "AuthPage"),
+  ),
   validateSearch: validateAuthSearch,
 });
 
@@ -89,6 +92,9 @@ const onboardingRoute = createRoute({
   component: preWorkspace(
     lazyRouteComponent(() => import("../../routes/pages/onboarding-page"), "OnboardingPage"),
   ),
+  // `joined=1`: the joiner's steps after an invite's code (AO-7, accept-invite.ts).
+  validateSearch: (search: Record<string, unknown>): { joined?: 1 } =>
+    search.joined === 1 || search.joined === "1" ? { joined: 1 } : {},
 });
 
 const paywallRoute = createRoute({
@@ -154,9 +160,14 @@ const joinRoute = createRoute({
   component: preWorkspace(
     lazyRouteComponent(() => import("../../routes/pages/join-page"), "JoinPage"),
   ),
-  validateSearch: (search: Record<string, unknown>): { invite?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { invite?: string; refused?: "gone" | "other_address" } => {
     const invite = typeof search.invite === "string" && search.invite ? search.invite : undefined;
-    return invite ? { invite } : {};
+    // Why the accept after an invite's code was refused (AO-7, accept-invite.ts).
+    const refused =
+      search.refused === "gone" || search.refused === "other_address" ? search.refused : undefined;
+    return { ...(invite ? { invite } : {}), ...(refused ? { refused } : {}) };
   },
 });
 

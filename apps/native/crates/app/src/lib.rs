@@ -2,6 +2,7 @@
 
 pub mod agent_login;
 pub mod chrome;
+pub mod chrome_bar;
 pub mod gate;
 pub mod hotkeys;
 pub mod instance;
@@ -16,9 +17,11 @@ pub mod runtime;
 pub mod session;
 pub mod signin;
 pub mod sync_status;
+pub mod tasks_bar;
 pub mod tasks_board;
 pub mod tasks_confirms;
 pub mod tasks_data;
+pub mod tasks_detail_host;
 pub mod tasks_engine;
 pub mod tasks_feed;
 pub mod tasks_focus;
@@ -27,12 +30,14 @@ pub mod tasks_import;
 pub mod tasks_inbox;
 pub mod tasks_open;
 pub mod tasks_ops;
+pub mod tasks_people;
 pub mod tasks_places;
 pub mod tasks_project;
 pub mod tasks_templates;
 pub mod tasks_time;
 pub mod tasks_timeline;
 pub mod tasks_welcome;
+pub mod time_region;
 pub mod window;
 pub mod workspaces;
 

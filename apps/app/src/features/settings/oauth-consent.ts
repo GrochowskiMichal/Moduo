@@ -1,19 +1,18 @@
 // Pure rules for the consent screen (/oauth/consent, MCPO-4; specs/mcp-oauth.md
-// AC5, AC7, AC9, Assumptions #6 and #7). An app that signed in with OAuth gets
-// an ordinary scoped connection: the same None / View / Edit card, caps and
-// expiry as a new API key (api-keys.ts), so the two can't drift. No React here.
+// AC5, AC7, AC9, Assumptions #6 and #7): the app, where it returns, the
+// draft's expiry and private channels, deny and duplicate connections. The
+// workspaces and their levels (AO-11) are in consent-workspaces.ts. An app
+// that signed in with OAuth gets an ordinary scoped connection, with the same
+// levels, caps and expiry as a new API key (api-keys.ts). No React here.
+
+import { oauthClientName } from "@contracts/oauth-client-name";
 
 import { formatDate, formatStamp, formatWhen } from "../../lib/time-format";
 import {
-  clampScopes,
   DEFAULT_KEY_EXPIRY,
   DEFAULT_KEY_SCOPES,
-  grantsAnyAccess,
   type KeyActor,
-  type KeyCeilings,
-  keyCeilings,
   type KeyExpiryChoice,
-  keyScopeCaps,
   type McpKeyScopes,
   toKeyScopes,
 } from "./api-keys";
@@ -99,23 +98,42 @@ export function connectedAppLine(
 
 export const UNCHECKED_APP_NOTE = "Moduo hasn't checked this app.";
 
-export const ROLE_MESSAGE = "Your role doesn't include API keys here. Ask the workspace owner.";
-
-export const CAP_MESSAGE =
-  "This workspace has 20 keys and connections. Disconnect or revoke one in Settings → API keys first.";
-
-export const NO_ACCESS_MESSAGE = "Give the app access to at least one module.";
-
-/** What the screen calls the app: its own name, else where it returns to. */
+/** What the screen calls the app: its own name, cleaned, else where it returns
+ * to. The server already sends the cleaned name (with teammates' names
+ * refused too); this holds against an older database. */
 export function appDisplayName(request: {
   appName: string | null;
   clientDomain: string | null;
 }): string {
-  return request.appName?.trim() || request.clientDomain?.trim() || "An app";
+  return oauthClientName(request.appName) || request.clientDomain?.trim() || "An app";
 }
 
+/** K1's context card: who is asking (AO-11). */
 export function consentTitle(appName: string): string {
-  return `${appName} wants to work in Moduo as you`;
+  return `${appName} wants to connect to your Moduo`;
+}
+
+/** The card's title over the workspaces (AO-11, K1). */
+export function chooseTitle(appName: string): string {
+  return `Choose what ${appName} can use`;
+}
+
+/** The note over Cancel and Allow; a connection bound to a D.I. shows as the D.I. (ANW-3). */
+export function neverMoreNote(appName: string, actsAsName: string | null): string {
+  return `${appName} never gets more than you can do in a workspace. What it changes shows as ${actsAsName ?? appName}.`;
+}
+
+/**
+ * Under "Signed in as …" (call 17b): no Change link, because a sign-in belongs
+ * to the person who first opened it; another account connects again from the app.
+ */
+export function otherAccountLine(appName: string): string {
+  return `To use another account, connect again from ${appName}.`;
+}
+
+/** Where the context card says the sign-in came from. */
+export function askedFrom(returnAddress: string | null): string {
+  return returnAddress ? `Asked from ${returnAddress}` : "Its website isn't known.";
 }
 
 /** The screen for a sign-in that's unknown, used up or expired. */
@@ -130,53 +148,8 @@ export type ConsentWorkspace = {
   actor: KeyActor;
 };
 
-export type ConsentWorkspaceChoice = {
-  id: string;
-  name: string;
-  /** The person can't manage keys here: listed, never choosable. */
-  disabled: boolean;
-  /** Why it's off, or why Approve is off there. */
-  reason: string | null;
-  /** At the 20 cap: choosable, but Approve is off with the cap message. */
-  full: boolean;
-};
-
 export function canManageKeys(actor: KeyActor): boolean {
   return actor.role === "owner" || actor.perms.includes("ws.api_keys");
-}
-
-export function workspaceChoices(
-  workspaces: readonly ConsentWorkspace[],
-  fullWorkspaceIds: readonly string[],
-): ConsentWorkspaceChoice[] {
-  return workspaces.map((ws) => {
-    const manage = canManageKeys(ws.actor);
-    const full = manage && fullWorkspaceIds.includes(ws.id);
-    return {
-      id: ws.id,
-      name: ws.name,
-      disabled: !manage,
-      full,
-      reason: !manage ? ROLE_MESSAGE : full ? CAP_MESSAGE : null,
-    };
-  });
-}
-
-/**
- * The workspace the picker starts on: where the app is connected now (a
- * reconnect), else the one the person last worked in, else the first that
- * qualifies; null when none does.
- */
-export function initialWorkspaceId(
-  choices: readonly ConsentWorkspaceChoice[],
-  connectionWorkspaceId: string | null,
-  rememberedWorkspaceId: string | null,
-): string | null {
-  const open = choices.filter((c) => !c.disabled);
-  for (const id of [connectionWorkspaceId, rememberedWorkspaceId]) {
-    if (id && open.some((c) => c.id === id)) return id;
-  }
-  return open[0]?.id ?? null;
 }
 
 export type ConsentConnection = {
@@ -214,52 +187,6 @@ export function initialDraft(connection: ConsentConnection | null): ConsentDraft
   };
 }
 
-/** The card's ceilings: up to the person's own access in the workspace. */
-export function consentCeilings(actor: KeyActor): KeyCeilings {
-  // Like a new key: approving checks the person's own access afresh, so what
-  // a connection held before a role change can't be chosen again.
-  return keyCeilings({
-    stored: toKeyScopes({}),
-    isMine: true,
-    ownerName: "you",
-    myCaps: keyScopeCaps(actor),
-  });
-}
-
-/** What the card shows and sends: the draft, never above the person's own access there. */
-export function shownScopes(draft: Readonly<McpKeyScopes>, actor: KeyActor): McpKeyScopes {
-  return clampScopes(draft, keyScopeCaps(actor));
-}
-
-/** "This moves Claude from Moduo Labs to Elsewhere." when the picked workspace isn't the connection's. */
-export function moveLine(
-  appName: string,
-  connection: { workspaceId: string } | null,
-  toWorkspaceId: string | null,
-  nameOf: (workspaceId: string) => string | null,
-): string | null {
-  if (!connection || !toWorkspaceId || connection.workspaceId === toWorkspaceId) return null;
-  const from = nameOf(connection.workspaceId) ?? "another workspace";
-  const to = nameOf(toWorkspaceId) ?? "this workspace";
-  return `This moves ${appName} from ${from} to ${to}.`;
-}
-
-/**
- * Why Approve is off, or null when it can go. At the cap, a ticked
- * replacement in the same workspace frees its place (the server ends it
- * before counting, and checks the cap again).
- */
-export function approveBlocker(
-  choice: ConsentWorkspaceChoice | null,
-  scopes: Readonly<McpKeyScopes>,
-  freesPlace = false,
-): string | null {
-  if (!choice || choice.disabled) return ROLE_MESSAGE;
-  if (choice.full && !freesPlace) return CAP_MESSAGE;
-  if (!grantsAnyAccess(scopes)) return NO_ACCESS_MESSAGE;
-  return null;
-}
-
 /**
  * Deny for a sign-in Supabase Auth already approved by itself (a returning
  * app): it can't be denied there any more, so the app is told no the OAuth
@@ -288,37 +215,76 @@ export function deniedRedirect(heldRedirect: string): string | null {
 export type OtherConnection = {
   id: string;
   workspaceId: string;
+  /** AO-S4: every workspace it reaches. */
+  workspaceIds?: readonly string[];
+  /** Its levels per workspace, as read (AO-11); empty when they couldn't be. */
+  workspaces?: readonly unknown[];
   createdAt: string;
   lastUsedAt: string | null;
   recentlyUsed: boolean;
 };
 
-/** The others ticked when the screen opens. */
+/**
+ * The others ticked when the screen opens. One whose levels couldn't be read
+ * (`workspaces` empty) stays unticked: replacing it would end it everywhere
+ * without the screen showing where (AO-11).
+ */
 export function initialReplaceIds(others: readonly OtherConnection[]): string[] {
-  return others.filter((o) => !o.recentlyUsed).map((o) => o.id);
+  return others
+    .filter((o) => !o.recentlyUsed && (o.workspaces === undefined || o.workspaces.length > 0))
+    .map((o) => o.id);
+}
+
+/**
+ * Where expiry and private channels start: the app's own connection, else the
+ * connection a replacement ticked at open ends (Claude's usual reconnect), when
+ * its settings were read; else the defaults.
+ */
+export function draftSource(
+  connection: ConsentConnection | null,
+  others: ReadonlyArray<
+    OtherConnection & { expiresAt?: string | null; includePrivateChat?: boolean }
+  >,
+): ConsentConnection | null {
+  if (connection) return connection;
+  const ticked = initialReplaceIds(others);
+  const from = others.find((o) => ticked.includes(o.id) && o.expiresAt !== undefined);
+  if (!from) return null;
+  return {
+    workspaceId: from.workspaceId,
+    scopes: {},
+    expiresAt: from.expiresAt ?? null,
+    includePrivateChat: from.includePrivateChat === true,
+  };
 }
 
 export function replaceLabel(appName: string): string {
   return `Replace your other ${appName} connection`;
 }
 
-/** "Connected Oct 21 · Last used Yesterday, 3:00 PM · in Elsewhere": enough to tell one from another. */
+/**
+ * "Connected Oct 21. Last used Yesterday, 3:00 PM. In Studio and Elsewhere.":
+ * enough to tell one from another.
+ */
 export function otherConnectionLine(
   other: OtherConnection,
-  pickedWorkspaceId: string | null,
   nameOf: (workspaceId: string) => string | null,
   now: Date = new Date(),
 ): string {
   const used = other.recentlyUsed
-    ? "Last used just now"
+    ? "Last used a moment ago."
     : other.lastUsedAt
-      ? `Last used ${formatWhen(other.lastUsedAt, now)}`
-      : "Never used";
-  const parts = [`Connected ${formatDate(other.createdAt, now)}`, used];
-  if (other.workspaceId !== pickedWorkspaceId) {
-    parts.push(`in ${nameOf(other.workspaceId) ?? "another workspace"}`);
-  }
-  return parts.join(" · ");
+      ? `Last used ${formatWhen(other.lastUsedAt, now)}.`
+      : "Never used.";
+  const ids =
+    other.workspaceIds && other.workspaceIds.length > 0 ? other.workspaceIds : [other.workspaceId];
+  const names = ids.map((id) => nameOf(id) ?? "another workspace");
+  const where = [...new Set(names)];
+  const list =
+    where.length <= 1
+      ? where[0]
+      : `${where.slice(0, -1).join(", ")} and ${where[where.length - 1]}`;
+  return `Connected ${formatDate(other.createdAt, now)}. ${used} In ${list}.`;
 }
 
 /** The ids to send: the ticked ones still on offer. */

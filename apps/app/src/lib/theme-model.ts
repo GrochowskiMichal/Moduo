@@ -3,9 +3,10 @@
 // a hue plus an amount, an accent a hue. So any choice keeps its contrast, and
 // the readability sweep in theme-model.test.ts proves it for every combination.
 //
-// Used by the token generator (scripts/design/tokens-themes.ts → the generated
-// region of styles/tokens.css), by the tests, and later by appearance.ts for
-// Custom values (TH-4). The maths is ported from the ratified prototype
+// Used by the token generator (theme-tokens.ts, run by
+// scripts/design/tokens-themes.ts → the generated region of
+// styles/tokens.css), by the tests, and later by appearance.ts for
+// Custom values and the legacy shade map (TH-4). The maths is ported from the ratified prototype
 // (.design/themes/prototypes/round-2.html: surface(), accent()) and
 // .design/themes/research/ladder-check.ts.
 //
@@ -145,8 +146,8 @@ export interface SurfaceLadder {
   mutedHigh: number;
   /** How strongly a tint shows on this surface (1 on dark; Light is weaker). */
   tintScale: number;
-  /** Placeholder values until its block ships (Light until TH-3). */
-  stub?: true;
+  /** Whether panels and menus take the tint: 1 on dark; 0 on Light, whose panels stay white. */
+  panelTint: 0 | 1;
 }
 
 /**
@@ -154,9 +155,13 @@ export interface SurfaceLadder {
  * Black = the prototype's "black-1" (pure canvas, #0e0e0e panels);
  * Dark = "dark" (#0b0b0b canvas, #161616 panels, the brand's Reading black).
  * High contrast: borders +0.075, secondary text 0.80 on dark.
- * Light is a STUB holding today's light values (neutral-50 canvas, white
- * panels, neutral-200 borders, neutral-600 secondary text) until TH-3 derives
- * its ladder; it takes no tint yet, as today.
+ * Light = the prototype's "light-1" (REPLAN call 10a, TH-3): #f3f3f3 canvas,
+ * white panels and menus, wells 0.975, #e3e3e3 borders, text 0.18, secondary
+ * 0.45; High contrast takes borders 0.09 darker and secondary text to 0.40.
+ * Its hover fill equals its border, as on the dark ladders and the prototype.
+ * A tint shows at about a third of the dark strength (the prototype's
+ * TINT_CMAX 0.012 against 0.034), in the canvas, wells, fills, borders and
+ * secondary text; panels and menus stay white.
  */
 export const SURFACES: Record<SurfaceId, SurfaceLadder> = {
   black: {
@@ -172,6 +177,7 @@ export const SURFACES: Record<SurfaceId, SurfaceLadder> = {
     muted: 0.72,
     mutedHigh: 0.8,
     tintScale: 1,
+    panelTint: 1,
   },
   dark: {
     mode: "dark",
@@ -186,21 +192,22 @@ export const SURFACES: Record<SurfaceId, SurfaceLadder> = {
     muted: 0.73,
     mutedHigh: 0.8,
     tintScale: 1,
+    panelTint: 1,
   },
   light: {
     mode: "light",
-    bg: 0.985,
+    bg: 0.965,
     card: 1,
     pop: 1,
-    well: 0.965,
-    fill: 0.965,
-    line: 0.92,
-    lineHigh: 0.83,
-    fg: 0.1,
+    well: 0.975,
+    fill: 0.915,
+    line: 0.915,
+    lineHigh: 0.825,
+    fg: 0.18,
     muted: 0.45,
     mutedHigh: 0.4,
-    tintScale: 0,
-    stub: true,
+    tintScale: 0.35,
+    panelTint: 0,
   },
 };
 
@@ -259,6 +266,22 @@ export const TINT_PRESETS: Record<TintPresetId, Tint> = {
 
 export const TINT_PRESET_IDS = Object.keys(TINT_PRESETS) as TintPresetId[];
 
+/**
+ * The retired shade row → the tint it is now. The CSS legacy bridge renders a
+ * stray `data-shade` this way, and appearance.ts migrates a stored `shade`
+ * with it (spec §Moving existing accounts: Warm→Sand, Cool→Slate).
+ */
+export const LEGACY_SHADE_TINT = {
+  black: "neutral",
+  warm: "sand",
+  cool: "slate",
+  slate: "slate",
+  plum: "plum",
+  forest: "forest",
+} as const satisfies Record<string, TintPresetId>;
+
+export type LegacyShade = keyof typeof LEGACY_SHADE_TINT;
+
 /** Normalise a hue to 0–359.x. */
 export const normalizeHue = (h: number) => ((h % 360) + 360) % 360;
 
@@ -282,17 +305,22 @@ export interface ResolvedSurface {
   mutedForeground: Oklch;
 }
 
-/** The chroma a role gets: tint × surface scale × role factor (none on a black canvas). */
+/**
+ * The chroma a role gets: tint × surface scale × role factor. None on a black
+ * canvas, and none on panels and menus where the surface keeps them untinted
+ * (Light's white).
+ */
 export function roleChroma(surface: SurfaceId, tint: Tint, role: TintRole): number {
   const ladder = SURFACES[surface];
   if (role === "bg" && ladder.bg === 0) return 0;
-  return tintChroma(tint) * ladder.tintScale * TINT_ROLE_FACTORS[role];
+  const panel = role === "card" || role === "pop" ? ladder.panelTint : 1;
+  return tintChroma(tint) * ladder.tintScale * panel * TINT_ROLE_FACTORS[role];
 }
 
 /**
  * Every surface colour for a surface × tint × contrast.
  * Chroma is clipped to the sRGB gamut at the role's lightness, as the
- * prototype did; for every dark surface the clip never binds up to the cap
+ * prototype did; on every surface the clip never binds up to the cap
  * (asserted in the tests), so the composed CSS tokens are exact.
  */
 export function resolveSurface(
@@ -326,7 +354,7 @@ export function resolveSurface(
 export type AccentPresetId =
   "mono" | "blue" | "violet" | "pink" | "red" | "amber" | "green" | "teal";
 
-/** Accent hues (REPLAN 9a); Mono has none. Tokens for these ship in TH-2. */
+/** Accent hues (REPLAN 9a); Mono has none. Custom takes any hue on the same model. */
 export const ACCENT_PRESETS: Record<AccentPresetId, number | null> = {
   mono: null,
   blue: 245,
@@ -338,13 +366,25 @@ export const ACCENT_PRESETS: Record<AccentPresetId, number | null> = {
   teal: 200,
 };
 
+/** The accent row in order (spec §Accents); Custom follows it. */
+export const ACCENT_PRESET_IDS = Object.keys(ACCENT_PRESETS) as AccentPresetId[];
+
 export interface ResolvedAccent {
+  /** The button fill, the focus ring and the selection tint (`--primary`, `--ring`). */
   fill: Oklch;
+  /** Button text on the fill (`--primary-foreground`). */
   on: Oklch;
+  /** `--primary-hover`: a step towards the text colour. */
+  hover: Oklch;
+  /** `--primary-active`: a step away from it. */
+  active: Oklch;
 }
 
 const ON_DARK: Oklch = { l: 0.1, c: 0, h: 0 };
 const ON_LIGHT: Oklch = { l: 0.985, c: 0, h: 0 };
+
+/** The accent chroma cap (REPLAN, "capped at 0.20"). */
+export const ACCENT_CHROMA_CAP = 0.2;
 
 /** The accent lightness for a hue: 0.70 on dark, lifted towards 0.80 around yellow; 0.53 on Light. */
 export function accentLightness(mode: ThemeMode, hue: number): number {
@@ -354,33 +394,157 @@ export function accentLightness(mode: ThemeMode, hue: number): number {
   return 0.7 + 0.1 * Math.exp(-x * x);
 }
 
-/** An accent's fill (as vivid as sRGB allows at its lightness, capped at 0.20) and its text colour. */
-export function resolveAccent(mode: ThemeMode, hue: number | null): ResolvedAccent {
-  if (hue === null) {
-    return mode === "dark"
-      ? { fill: { l: 0.95, c: 0, h: 0 }, on: ON_DARK }
-      : { fill: { l: 0.18, c: 0, h: 0 }, on: ON_LIGHT };
+/**
+ * The accent's chroma: as vivid as sRGB shows at its lightness, capped at 0.20,
+ * floored to the 4 decimals tokens.css carries so the token stays in gamut.
+ */
+function accentChroma(l: number, h: number): number {
+  return Math.floor(Math.min(ACCENT_CHROMA_CAP, maxChroma(l, h)) * 1e4) / 1e4;
+}
+
+/**
+ * Hover and pressed steps, per surface type. Hover moves towards the text
+ * colour and pressed away from it, as the hand-made tokens did on dark
+ * (+0.05 / −0.06); on Light the direction flips. Chroma is scaled by one
+ * factor per step and surface type — the most every hue allows at the moved
+ * lightness — so a Custom accent's hover, composed in CSS from its root
+ * properties, stays in gamut without a search (agent's choice, TH-2: only the
+ * native app reads these two; the web app uses the state layer).
+ */
+export const ACCENT_STEPS = {
+  dark: { hover: 0.05, active: -0.06 },
+  light: { hover: -0.05, active: 0.06 },
+} as const satisfies Record<ThemeMode, { hover: number; active: number }>;
+
+/**
+ * The chroma factor a step allows: the lowest, over every hue (0.25° apart),
+ * of the gamut's room at the moved lightness over the accent's chroma, floored
+ * to 3 decimals. theme-model.test.ts recomputes ACCENT_STEP_CHROMA with this,
+ * so the constants below can't drift; they are written out so importing the
+ * model (TH-4's pre-paint) doesn't pay for the search.
+ */
+export function stepChromaFactor(mode: ThemeMode, dl: number): number {
+  let k = 1;
+  for (let h = 0; h < 360; h += 0.25) {
+    const l = accentLightness(mode, h);
+    const c = accentChroma(l, h);
+    if (c > 0) k = Math.min(k, maxChroma(l + dl, h) / c);
   }
-  const h = normalizeHue(hue);
-  const l = accentLightness(mode, h);
-  const fill: Oklch = { l, c: Math.min(0.2, maxChroma(l, h)), h };
+  return Math.floor(k * 1000) / 1000;
+}
+
+/** The chroma factor of each step: `stepChromaFactor(mode, ACCENT_STEPS[mode][step])`. */
+export const ACCENT_STEP_CHROMA: Record<ThemeMode, { hover: number; active: number }> = {
+  dark: { hover: 0.775, active: 0.914 },
+  light: { hover: 0.906, active: 1 },
+};
+
+/** An accent's fill, button text, hover and pressed colours for a surface type. */
+export function resolveAccent(mode: ThemeMode, hue: number | null): ResolvedAccent {
+  const fill: Oklch =
+    hue === null
+      ? { l: mode === "dark" ? 0.95 : 0.18, c: 0, h: 0 }
+      : (() => {
+          const h = normalizeHue(hue);
+          const l = accentLightness(mode, h);
+          return { l, c: accentChroma(l, h), h };
+        })();
   const fillRgb = oklchToRgb(fill);
   const darkText = contrastRatio(oklchToRgb(ON_DARK), fillRgb);
   const whiteText = contrastRatio(oklchToRgb(ON_LIGHT), fillRgb);
-  return { fill, on: darkText >= whiteText ? ON_DARK : ON_LIGHT };
+  const step = (kind: "hover" | "active"): Oklch => ({
+    l: fill.l + ACCENT_STEPS[mode][kind],
+    c: fill.c * ACCENT_STEP_CHROMA[mode][kind],
+    h: fill.h,
+  });
+  return {
+    fill,
+    on: darkText >= whiteText ? ON_DARK : ON_LIGHT,
+    hover: step("hover"),
+    active: step("active"),
+  };
+}
+
+/** The root properties a Custom accent sets (spec §Assumptions); presets set the same four. */
+export const ACCENT_ROOT_PROPERTIES = [
+  "--accent-h",
+  "--accent-c",
+  "--accent-l",
+  "--accent-on",
+] as const;
+
+export type AccentRootProperty = (typeof ACCENT_ROOT_PROPERTIES)[number];
+
+/**
+ * The four root properties for an accent hue on a surface type, as tokens.css
+ * reads them: `--primary`, `--ring`, the hover and pressed steps and the button
+ * text are composed from these. TH-4's `applyAppearance` sets them on `<html>`
+ * for `data-accent="custom"` (CSS can't search the sRGB gamut), and must set
+ * them again when the surface type flips (dark ↔ Light), since lightness and
+ * chroma depend on it, and must REMOVE them when leaving Custom: inline
+ * properties on <html> outrank every preset block. A preview that shows
+ * another surface type than its page (TH-5 swatches) sets these four inline
+ * too: the Light preset blocks' descendant forms also reach a dark scope
+ * nested in a Light page. The preset blocks in tokens.css carry exactly these
+ * values for their hues.
+ */
+export function accentProperties(
+  mode: ThemeMode,
+  hue: number | null,
+): Record<AccentRootProperty, string> {
+  const { fill, on } = resolveAccent(mode, hue);
+  return {
+    "--accent-h": num(fill.h),
+    "--accent-c": num(fill.c),
+    "--accent-l": num(fill.l),
+    "--accent-on": num(on.l),
+  };
 }
 
 // ─── Readability (AC6) ──────────────────────────────────────────────────────
 
-/** The §5b state layer: hover 5%, pressed 9%, selected 13% (18% on Light, TH-3). */
-export const STATE_ALPHA = { hover: 0.05, pressed: 0.09, selectedDark: 0.13, selectedLight: 0.18 };
+/**
+ * The §5b state layer: hover 5%, pressed 9%, selected 13% (18% on Light, TH-3;
+ * 16% for Mono on Light, themes call 32), and hovering a selected item 18% (24% on
+ * Light). tokens.test.ts ties the CSS to these.
+ */
+export const STATE_ALPHA = {
+  hover: 0.05,
+  pressed: 0.09,
+  selectedDark: 0.13,
+  selectedLight: 0.18,
+  selectedLightMono: 0.16,
+  selectedHoverDark: 0.18,
+  selectedHoverLight: 0.24,
+};
+
+/**
+ * The selected tint's strength for an accent on a surface. Mono on Light is
+ * near-black, which read heavy at 18% (themes call 32); 16% keeps it as far from
+ * "pressed" as AC6 asks (ΔE 0.049 against the 0.024 floor). Mono is the one
+ * accent without chroma: a Custom accent is a hue at a preset's chroma.
+ */
+export function selectedAlpha(mode: ThemeMode, accent: ResolvedAccent): number {
+  if (mode === "dark") return STATE_ALPHA.selectedDark;
+  return accent.fill.c === 0 ? STATE_ALPHA.selectedLightMono : STATE_ALPHA.selectedLight;
+}
 /** The tertiary text level: secondary text at 86% (`--subtle-foreground`). */
 export const TERTIARY_ALPHA = 0.86;
+
+/**
+ * An off control's track (`--control-track`: the Switch when off): the text
+ * colour at this strength, so the track's edge reads at 3:1 against whatever
+ * it sits on and the thumb (the text colour) at 3:1 against the track (WCAG
+ * 1.4.11; themes call 16). The well it used before measured 1.07–1.10:1.
+ */
+export const CONTROL_TRACK_ALPHA: Record<ThemeMode, number> = { dark: 0.4, light: 0.5 };
 
 export const AC6 = {
   text: 4.5,
   button: 4.5,
   ring: 3,
+  /** A control's boundary and its thumb (WCAG 1.4.11). */
+  track: 3,
   selectedDeltaE: 0.024,
 } as const;
 
@@ -392,26 +556,38 @@ export interface Readability {
   /** Button text on the accent fill. */
   button: number;
   /**
-   * The focus ring's colour (the accent at full strength) against the panel.
-   * The primitives draw it at 50% today (`ring-ring/50`), which measures
-   * 2.1–3.3:1 as drawn, on the old panels as on the new; AC6's 3:1 holds for
-   * the drawn ring once TH-2 draws it at full strength (Maciej's call, 2026-11-29).
+   * The focus colour (the accent at full strength, as every component draws it
+   * since TH-2: Maciej's call, 2026-11-29; components/focus-ring.test.ts
+   * keeps a faded ring out) against the lowest of the canvas, panels, menus
+   * and wells: the 2 px ring on controls, and since themes call 21 the 1 px
+   * focus edge a field draws on its well (field-shell.ts).
    */
   ring: number;
   /** Smallest OKLab distance between "selected" and "hover" or "pressed". */
   selectedApart: number;
+  /** An off control's track against the same four grounds (call 16). */
+  track: number;
+  /** The thumb (the text colour) against that track. */
+  thumb: number;
 }
 
 export function readability(surface: ResolvedSurface, accent: ResolvedAccent): Readability {
   const fg = oklchToRgb(surface.foreground);
   const muted = oklchToRgb(surface.mutedForeground);
   const fill = oklchToRgb(accent.fill);
-  const selected = surface.mode === "light" ? STATE_ALPHA.selectedLight : STATE_ALPHA.selectedDark;
+  const selected = selectedAlpha(surface.mode, accent);
   const grounds = [surface.background, surface.card, surface.popover, surface.well].map(oklchToRgb);
   let secondary = Infinity;
   let tertiary = Infinity;
   let selectedApart = Infinity;
+  let ring = Infinity;
+  let track = Infinity;
+  let thumb = Infinity;
   for (const ground of grounds) {
+    ring = Math.min(ring, contrastRatio(fill, ground));
+    const trackRgb = over(fg, CONTROL_TRACK_ALPHA[surface.mode], ground);
+    track = Math.min(track, contrastRatio(trackRgb, ground));
+    thumb = Math.min(thumb, contrastRatio(fg, trackRgb));
     secondary = Math.min(secondary, contrastRatio(muted, ground));
     tertiary = Math.min(tertiary, contrastRatio(over(muted, TERTIARY_ALPHA, ground), ground));
     const sel = over(fill, selected, ground);
@@ -425,8 +601,10 @@ export function readability(surface: ResolvedSurface, accent: ResolvedAccent): R
     secondary,
     tertiary,
     button: contrastRatio(oklchToRgb(accent.on), fill),
-    ring: contrastRatio(fill, oklchToRgb(surface.card)),
+    ring,
     selectedApart,
+    track,
+    thumb,
   };
 }
 
@@ -438,6 +616,8 @@ export function readabilityFailures(r: Readability): string[] {
   if (r.button < AC6.button) out.push(`button ${r.button.toFixed(2)}`);
   if (r.ring < AC6.ring) out.push(`ring ${r.ring.toFixed(2)}`);
   if (r.selectedApart < AC6.selectedDeltaE) out.push(`selected ΔE ${r.selectedApart.toFixed(4)}`);
+  if (r.track < AC6.track) out.push(`track ${r.track.toFixed(2)}`);
+  if (r.thumb < AC6.track) out.push(`thumb ${r.thumb.toFixed(2)}`);
   return out;
 }
 
@@ -478,6 +658,8 @@ export function sweep(o: SweepOptions): SweepResult {
     button: Infinity,
     ring: Infinity,
     selectedApart: Infinity,
+    track: Infinity,
+    thumb: Infinity,
   };
   const keys = Object.keys(worst) as (keyof Readability)[];
   const accents = {
@@ -499,183 +681,8 @@ export function sweep(o: SweepOptions): SweepResult {
   return { cases, failures, worst };
 }
 
-// ─── Token generation (bun run tokens:themes) ───────────────────────────────
-
-export const GENERATED_START = "/* @generated tokens:themes — start (bun run tokens:themes) */";
-export const GENERATED_END = "/* @generated tokens:themes — end */";
-
-const num = (x: number) => {
+/** A number as tokens.css writes it: at most 4 decimals, no trailing zeros. */
+export const num = (x: number) => {
   const s = x.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
   return s === "-0" ? "0" : s;
 };
-
-function surfaceBlock(id: SurfaceId, selectors: string[], comment: string): string {
-  const S = SURFACES[id];
-  return [
-    `/* ${comment} */`,
-    `${selectors.join(",\n")} {`,
-    `  --s-bg: ${num(S.bg)};`,
-    `  --s-card: ${num(S.card)};`,
-    `  --s-pop: ${num(S.pop)};`,
-    `  --s-well: ${num(S.well)};`,
-    `  --s-fill: ${num(S.fill)};`,
-    `  --s-line: ${num(S.line)};`,
-    `  --s-line-high: ${num(S.lineHigh)};`,
-    `  --s-muted: ${num(S.muted)};`,
-    `  --s-muted-high: ${num(S.mutedHigh)};`,
-    `  --s-tint: ${num(S.tintScale)};`,
-    `  --s-bg-tint: ${num(S.bg === 0 ? 0 : TINT_ROLE_FACTORS.bg)};`,
-    `}`,
-  ].join("\n");
-}
-
-function tintBlock(id: TintPresetId, selectors: string[]): string {
-  const t = TINT_PRESETS[id];
-  return `${selectors.join(",\n")} {\n  --tint-h: ${num(t.hue)};\n  --tint-c: ${num(tintChroma(t))};\n}`;
-}
-
-/** Legacy `data-shade` values (until TH-4 migrates them) → the tint they now render as. */
-export const LEGACY_SHADE_TINT: Record<string, TintPresetId> = {
-  black: "neutral",
-  warm: "sand",
-  cool: "slate",
-  slate: "slate",
-  plum: "plum",
-  forest: "forest",
-};
-
-const role = (l: string, chroma: string) =>
-  `oklch(${l} calc(var(--tint-c) * var(--s-tint) * ${chroma}) var(--tint-h))`;
-const withContrast = (base: string, high: string) =>
-  `calc(var(${base}) + var(--contrast-high) * (var(${high}) - var(${base})))`;
-
-/** Every attribute that opens an appearance scope (the composed tokens and §5b re-resolve on it). */
-export const APPEARANCE_SCOPE_ATTRIBUTES = [
-  "data-surface",
-  "data-tint",
-  "data-contrast",
-  "data-theme",
-  "data-shade",
-  "data-accent",
-] as const;
-
-export const COMPOSED_SCOPE = `:where(:root, ${APPEARANCE_SCOPE_ATTRIBUTES.map((a) => `[${a}]`).join(", ")})`;
-
-/**
- * Where the High-contrast hairline (tokens.css §5b) is declared: the high page
- * and every scope inside it, which would otherwise re-declare §5b's 10%. A
- * nested data-contrast scope is left out, so a Standard preview inside a High
- * page keeps 10%.
- */
-export const HIGH_HAIRLINE_SELECTORS = [
-  '[data-contrast="high"]',
-  ...APPEARANCE_SCOPE_ATTRIBUTES.filter((a) => a !== "data-contrast").map(
-    (a) => `[data-contrast="high"] [${a}]`,
-  ),
-];
-
-/**
- * The generated region of tokens.css: surface ladders, tint presets, contrast
- * and the composed semantic tokens.
- *
- * Order carries the legacy bridge: every block here has the same specificity,
- * so a later one wins. The legacy `data-shade` / `data-theme` forms come first
- * and the new `data-surface` / `data-tint` forms after, so an element with
- * both follows the new one. (No `:not()`: the native token export reads only
- * plain attribute tests.)
- */
-export function themeTokensCss(): string {
-  const f = TINT_ROLE_FACTORS;
-  const legacyShades = (tint: TintPresetId) =>
-    Object.entries(LEGACY_SHADE_TINT)
-      .filter(([, t]) => t === tint)
-      .map(([shade]) => `[data-shade="${shade}"]`);
-
-  const parts = [
-    GENERATED_START,
-    `/* Generated from apps/app/src/lib/theme-model.ts by scripts/design/tokens-themes.ts
-   (bun run tokens:themes). Edit the model and re-run; tokens.test.ts fails when
-   this region drifts from the model.
-
-   A surface sets lightness steps (--s-*); a tint sets a hue and a chroma
-   (--tint-h, --tint-c); contrast sets --contrast-high (0 or 1). The semantic
-   surface tokens at the end compose them, so lightness never depends on the
-   tint and every choice keeps its contrast (theme-model.test.ts sweeps it). */`,
-    surfaceBlock(
-      "dark",
-      [":root"],
-      "Dark, the default with nothing set: canvas #0b0b0b, panels #161616 (the brand's Reading black).",
-    ),
-    surfaceBlock(
-      "black",
-      ["[data-shade]", '[data-theme="dark"]'],
-      "Legacy bridge until TH-4 stamps data-surface: a dark page or wrapper that still carries data-shade / data-theme renders as Black.",
-    ),
-    surfaceBlock(
-      "light",
-      ['[data-theme="light"]'],
-      "Legacy bridge: a light page or wrapper renders as Light.",
-    ),
-    surfaceBlock("black", ['[data-surface="black"]'], "Black: pure canvas, panels #0e0e0e."),
-    surfaceBlock("dark", ['[data-surface="dark"]'], "Dark: canvas #0b0b0b, panels #161616."),
-    surfaceBlock(
-      "light",
-      ['[data-surface="light"]'],
-      "Light: a stub holding today's light values until TH-3; it takes no tint yet.",
-    ),
-    `/* Tints: a hue and a chroma. Neutral is the default. The legacy data-shade
-   values map onto their preset until TH-4 migrates them. data-tint="custom"
-   has no block: it reads --tint-h and --tint-c set inline on its element
-   (appearance.ts sets them on <html>, TH-4). */`,
-    tintBlock("neutral", [":root", ...legacyShades("neutral")]),
-    ...TINT_PRESET_IDS.filter((id) => id !== "neutral" && legacyShades(id).length > 0).map((id) =>
-      tintBlock(id, legacyShades(id)),
-    ),
-    ...TINT_PRESET_IDS.map((id) => tintBlock(id, [`[data-tint="${id}"]`])),
-    `/* Contrast. High strengthens borders and secondary text here, and hairlines
-   in §5b. */
-:root,
-[data-contrast="standard"] {
-  --contrast-high: 0;
-}
-
-[data-contrast="high"] {
-  --contrast-high: 1;
-}`,
-    `/* The composed surface tokens, re-declared on every appearance scope (like
-   §5b) so a scoped preview (a swatch with its own data-surface or data-tint)
-   re-resolves against its own steps. Zero specificity: nothing else in this
-   file sets these; the blocks above set only raw steps. */
-${COMPOSED_SCOPE} {
-  --background: ${role("var(--s-bg)", `var(--s-bg-tint)`)};
-  --card: ${role("var(--s-card)", num(f.card))};
-  --popover: ${role("var(--s-pop)", num(f.pop))};
-  --muted: ${role("var(--s-well)", num(f.well))};
-  --input: ${role("var(--s-well)", num(f.well))};
-  --accent: ${role("var(--s-fill)", num(f.fill))};
-  --secondary: ${role("var(--s-fill)", num(f.fill))};
-  --border: ${role(withContrast("--s-line", "--s-line-high"), num(f.line))};
-  --muted-foreground: ${role(withContrast("--s-muted", "--s-muted-high"), num(f.muted))};
-}`,
-    GENERATED_END,
-  ];
-  return parts.join("\n\n");
-}
-
-/** Replace the generated region of a tokens.css source with `region`. */
-export function spliceGeneratedRegion(source: string, region: string): string {
-  const start = source.indexOf(GENERATED_START);
-  const end = source.indexOf(GENERATED_END);
-  if (start === -1 || end === -1 || end < start) {
-    throw new Error("tokens.css has no tokens:themes region (its start and end markers).");
-  }
-  return source.slice(0, start) + region + source.slice(end + GENERATED_END.length);
-}
-
-/** The generated region currently in a tokens.css source. */
-export function readGeneratedRegion(source: string): string | null {
-  const start = source.indexOf(GENERATED_START);
-  const end = source.indexOf(GENERATED_END);
-  if (start === -1 || end === -1 || end < start) return null;
-  return source.slice(start, end + GENERATED_END.length);
-}

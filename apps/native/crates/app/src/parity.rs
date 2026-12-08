@@ -46,6 +46,32 @@ pub struct Look {
     pub theme: String,
     pub density: String,
     pub radius: String,
+    /// The sweep's shade (NV-19); none is the app's default, black.
+    #[serde(default)]
+    pub shade: Option<String>,
+    /// The sweep's accent (NV-19); none is the app's default, mono.
+    #[serde(default)]
+    pub accent: Option<String>,
+}
+
+impl Look {
+    /// The look as the app's appearance, the same keys the web player stores
+    /// (`scripts/parity/scenes.ts` `appearanceOf`): "default" radius is the app's default, soft.
+    pub fn prefs(&self) -> crate::prefs::AppearancePrefs {
+        let radius = if self.radius == "default" {
+            "soft"
+        } else {
+            &self.radius
+        };
+        crate::prefs::AppearancePrefs {
+            theme: self.theme.clone(),
+            shade: self.shade.clone().unwrap_or_else(|| "black".into()),
+            accent: self.accent.clone().unwrap_or_else(|| "mono".into()),
+            density: self.density.clone(),
+            radius: radius.into(),
+            ..Default::default()
+        }
+    }
 }
 
 /// `e2e/parity/scenes.json`, the parts the native side reads.
@@ -62,7 +88,16 @@ pub struct Scene {
     pub id: String,
     #[serde(default = "default_look")]
     pub look: String,
+    /// A window of its own (logical px), e.g. a narrow centre (NV-9).
+    #[serde(default)]
+    pub window: Option<SceneWindow>,
     pub native: NativeRecipe,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct SceneWindow {
+    pub width: f32,
+    pub height: f32,
 }
 
 fn default_look() -> String {
@@ -106,6 +141,8 @@ pub enum Step {
         region: String,
         to: String,
     },
+    /// Holds the scene mid-load: the store's data never lands (NV-20, the loading scene).
+    Hold,
 }
 
 /// The scene list: `MODUO_SCENES`, else the repository's.
@@ -144,6 +181,8 @@ pub struct Hands {
     pub click: fn(&mut Window, &str, bool, &mut App) -> bool,
     pub hover: fn(&mut Window, &str, &mut App) -> bool,
     pub scroll_to: fn(&mut Window, &str, &str, &mut App) -> bool,
+    /// Whether an element shows in the last frame.
+    pub shown: fn(&Window, &str) -> bool,
     /// The pointer off the window.
     pub park: fn(&mut Window, &mut App),
 }
@@ -154,6 +193,7 @@ pub fn hands() -> Hands {
         click: moduo_ui::capture::click,
         hover: moduo_ui::capture::hover,
         scroll_to: moduo_ui::capture::scroll_to,
+        shown: moduo_ui::capture::shown,
         park: moduo_ui::capture::park,
     }
 }
@@ -194,6 +234,14 @@ pub fn settled(frame: &TasksFrame) -> bool {
         && s.pending == 0
         && s.error.is_none()
         && frame.opener().settled()
+}
+
+/// The open task's thread and the people who wrote it are read (only with a server to read them
+/// from: a test frame has none).
+fn thread_ready(frame: &Entity<TasksFrame>, cx: &App) -> bool {
+    cx.try_global::<crate::tasks_frame::TasksConnection>()
+        .is_none()
+        || frame.read(cx).detail().read(cx).thread_ready()
 }
 
 /// One scene's capture, ticked once per drawn frame.
@@ -251,7 +299,8 @@ impl Capture {
         if let Some(e) = frame.read(cx).snapshot().error.clone() {
             return self.fail(format!("the store failed: {e}"));
         }
-        let ready = settled(frame.read(cx));
+        // The open task's thread and the people who wrote it are read too (NV-12).
+        let ready = holds(cx) || (settled(frame.read(cx)) && thread_ready(frame, cx));
         match self.phase {
             Phase::Done => Tick::Done,
             Phase::Store if !ready => {
@@ -265,6 +314,19 @@ impl Capture {
                 if self.phase == Phase::Store {
                     // No pointer over the window unless the scene hovers something.
                     self.park(window, cx);
+                    // Every scene sets its content size: the window opened at the default size
+                    // can come out a point taller (the title bar's height rounds), and both
+                    // pictures must be exactly the scene's size.
+                    let target = match self.scene.window {
+                        Some(s) => moduo_ui::gpui::size(
+                            moduo_ui::gpui::px(s.width),
+                            moduo_ui::gpui::px(s.height),
+                        ),
+                        None => crate::window::default_size(),
+                    };
+                    if window.viewport_size() != target {
+                        window.resize(target);
+                    }
                 }
                 self.phase = Phase::Steps;
                 let Some(step) = self.scene.native.steps.get(self.next).cloned() else {
@@ -353,13 +415,10 @@ fn surface_target(surface: &str, task: Option<&str>) -> Result<(String, bool), S
     };
     Ok(match surface {
         "row-menu" => (row("")?, true),
-        "status-picker" => (row("-glyph")?, false),
+        "status-picker" => (row("-glyph")?, true),
         "date-picker" => (row("-date")?, false),
         "filter-menu" => ("filter-menu-trigger".into(), false),
         "display-menu" => ("display-menu-trigger".into(), false),
-        "new-project" => ("rail-new-project".into(), false),
-        "templates" => ("templates-new-project".into(), false),
-        "time-report" => ("view-time-report".into(), false),
         other => return Err(format!("no native recipe for the surface {other:?}")),
     })
 }
@@ -381,6 +440,8 @@ pub fn play(
             view,
         } => {
             let snap = frame.read(cx).snapshot();
+            // The web scene loads its place's URL fresh: no selection carried in from the start.
+            frame.update(cx, |f, cx| f.select(None, cx));
             if let Some(place) = place {
                 frame.update(cx, |f, cx| f.pick(place, cx));
             } else if let Some(name) = project {
@@ -401,6 +462,12 @@ pub fn play(
                 crate::tasks_places::open_view(&frame.downgrade(), &format!("view:{id}"), cx);
             } else {
                 return Err("a place step names a place, a project or a view".into());
+            }
+            // A fresh load lands on the first row.
+            let list = frame.read(cx).list().clone();
+            if list.read(cx).cursor().is_none() {
+                let first = list.read(cx).order().into_iter().next();
+                frame.update(cx, |f, cx| f.select(first, cx));
             }
             Ok(true)
         }
@@ -429,7 +496,18 @@ pub fn play(
             }
         }
         Step::Module { module } if module == "tasks" => Ok(true),
-        Step::Module { module } => Err(format!("the {module} module is not native yet")),
+        // Another tab: its placeholder, pressed as a person would (NV-6).
+        Step::Module { module } => {
+            if !crate::chrome::MODULES.iter().any(|r| r.key == module) {
+                return Err(format!("no module tab {module:?}"));
+            }
+            Ok((need()?.click)(
+                window,
+                &format!("module-tab-{module}"),
+                false,
+                cx,
+            ))
+        }
         Step::Open { surface, task } => {
             let id = task
                 .as_deref()
@@ -440,6 +518,32 @@ pub fn play(
                     let id = id.ok_or("full-page needs a task")?;
                     crate::tasks_open::open_page(frame, id, window, cx);
                     Ok(true)
+                }
+                "time-report" => {
+                    let place = frame.read(cx).place();
+                    crate::tasks_time::open_project_report(&frame.downgrade(), &place, window, cx);
+                    Ok(true)
+                }
+                // The Templates place is the page itself: the web opens no dialog on it.
+                "templates" => Ok(true),
+                // "+ New project" sits under the rail's fold: scroll it in first, as the web's
+                // click does, then press it.
+                // The hairline's ⋯ (Sidebar options), then "Import tasks…" once its menu shows.
+                "import-tasks" => {
+                    let hands = need()?;
+                    if (hands.shown)(window, "rail-import") {
+                        return Ok((hands.click)(window, "rail-import", false, cx));
+                    }
+                    (hands.click)(window, "rail-hairline-more", false, cx);
+                    Ok(false)
+                }
+                "new-project" => {
+                    let hands = need()?;
+                    if (hands.click)(window, "rail-new-project", false, cx) {
+                        return Ok(true);
+                    }
+                    (hands.scroll_to)(window, "tasks-rail", "rail-new-project", cx);
+                    Ok(false)
                 }
                 "quick-add" => {
                     let list = frame.read(cx).list().clone();
@@ -454,8 +558,18 @@ pub fn play(
                 }
             }
         }
+        // Set at start (`HoldLoad`): the frame never takes the store's data. The web's held page
+        // opens the Inbox (its path): so does this one.
+        Step::Hold => {
+            frame.update(cx, |f, cx| f.pick("inbox", cx));
+            Ok(true)
+        }
         Step::Hover { target } => Ok((need()?.hover)(window, target, cx)),
         Step::Scroll { region, to } => {
+            // The thread must be in before the pane is scrolled to it.
+            if !thread_ready(frame, cx) {
+                return Ok(false);
+            }
             let region = match region.as_str() {
                 "detail" => "detail-panel",
                 other => return Err(format!("no native region {other:?} to scroll")),
@@ -476,6 +590,17 @@ pub struct ParityRun {
 }
 
 impl Global for ParityRun {}
+
+/// A scene that starts with `"hold"`: the Tasks frame keeps its first, empty snapshot, so the
+/// picture is the loading state (the web player holds the Tasks reads the same way).
+pub struct HoldLoad;
+
+impl Global for HoldLoad {}
+
+/// Whether the Tasks frame must leave the store's data out (a loading scene).
+pub fn holds(cx: &App) -> bool {
+    cx.has_global::<HoldLoad>()
+}
 
 /// Whether this run is a parity capture.
 pub fn active(cx: &App) -> bool {
@@ -510,21 +635,43 @@ pub fn start(cx: &mut App, is_cloud: bool) -> Result<(), String> {
     let now = std::env::var("MODUO_NOW").unwrap_or_else(|_| file.now.clone());
     let zone = std::env::var("MODUO_TZ").unwrap_or_else(|_| file.timezone.clone());
     freeze_clock(frozen_now(&now, &zone)?);
+    // The web capture's locale (`parityUse`: "en-US"): the device clock reads as its.
+    moduo_ui::region::pin_device_locale("en-US");
+    // `bun run parity --sweep` captures every scene in each look of the list (MODUO_LOOK).
+    let look_name = std::env::var("MODUO_LOOK")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| scene.look.clone());
     let look = file
         .looks
-        .get(&scene.look)
-        .ok_or_else(|| format!("no look {:?}", scene.look))?;
-    let prefs: crate::prefs::AppearancePrefs = serde_json::from_value(serde_json::json!({
-        "theme": look.theme,
-        "density": look.density,
-        "radius": look.radius,
-    }))
-    .map_err(|e| e.to_string())?;
-    let appearance = prefs.to_appearance().prefers_reduced_motion(true);
+        .get(&look_name)
+        .ok_or_else(|| format!("no look {look_name:?}"))?;
+    let appearance = look.prefs().to_appearance().prefers_reduced_motion(true);
     moduo_ui::theme::set_appearance(cx, appearance);
+    moduo_ui::theme::hide_caret(cx);
     tracing::info!(scene = %scene.id, dir = %dir.display(), "parity: capturing");
+    if scene.native.steps.first() == Some(&Step::Hold) {
+        cx.set_global(HoldLoad);
+    }
     cx.set_global(ParityRun { scene, dir });
     Ok(())
+}
+
+/// The picture and, beside it (`<scene>.boxes.json`), every findable element's box: the parity
+/// report compares the regions' boxes with the web app's.
+#[cfg(feature = "parity")]
+fn write_picture(window: &Window, path: &Path) -> Result<(), String> {
+    moduo_ui::capture::write_png(window, path)?;
+    let boxes: serde_json::Map<String, serde_json::Value> = moduo_ui::capture::boxes(window)
+        .into_iter()
+        .map(|(id, [x, y, width, height])| {
+            let b = serde_json::json!({ "x": x, "y": y, "width": width, "height": height });
+            (id, b)
+        })
+        .collect();
+    let out = path.with_extension("boxes.json");
+    let json = serde_json::to_string_pretty(&boxes).map_err(|e| e.to_string())?;
+    std::fs::write(&out, json).map_err(|e| format!("{}: {e}", out.display()))
 }
 
 /// Ticks the capture once per drawn frame until it writes (then quits) or fails (exit 4).
@@ -538,8 +685,7 @@ pub fn drive(
         return;
     };
     #[cfg(feature = "parity")]
-    let (writer, hands): (Writer, Option<Hands>) =
-        (Box::new(moduo_ui::capture::write_png), Some(hands()));
+    let (writer, hands): (Writer, Option<Hands>) = (Box::new(write_picture), Some(hands()));
     #[cfg(not(feature = "parity"))]
     let (writer, hands): (Writer, Option<Hands>) = (
         Box::new(|_: &Window, _: &Path| Err("not a parity build".to_string())),

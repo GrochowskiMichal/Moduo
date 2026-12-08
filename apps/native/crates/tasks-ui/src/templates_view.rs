@@ -14,8 +14,11 @@ use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, SharedString, Window};
 use moduo_ui::icon::IconName;
-use moduo_ui::primitives::{Badge, Button, CollectionHeader, EmptyState, IconButton};
+use moduo_ui::primitives::{
+    Badge, Button, ButtonSize, ButtonVariant, CollectionHeader, EmptyState, IconButton,
+};
 use moduo_ui::space::sp;
+use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
 
 /// What the person asked for in the Templates place, its editor and its dialogs.
@@ -357,41 +360,80 @@ impl Render for TemplatesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let fg = theme::color(cx, Token::Foreground);
         let muted = theme::color(cx, Token::MutedForeground);
+        // `templates-view.tsx`: a Toolbar row (the title, a spacer, an outline sm button), then
+        // the line under it, mb-3 space-y-1.
         let mut head = div()
             .flex()
             .items_center()
             .gap(sp(2.))
             .child(
-                findable(div().id("templates-title"))
-                    .text_color(fg)
-                    .child("Templates"),
+                text::font(
+                    findable(div().id("templates-title")),
+                    Family::Display,
+                    Token::TextLg,
+                    Token::FontWeightRegular,
+                    cx,
+                )
+                .min_w_0()
+                .truncate()
+                .text_color(fg)
+                .child("Templates"),
             )
             .child(div().flex_1());
         if self.can_edit {
             let me = cx.entity().downgrade();
             head = head.child(
-                Button::new("templates-new-project", "New project from template…").on_click(
-                    move |w, cx| {
+                Button::new("templates-new-project", "New project from template…")
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .on_click(move |w, cx| {
                         me.update(cx, |v, cx| {
                             say(&v.on_intent, TemplateIntent::NewProjectFromTemplate, w, cx)
                         })
                         .ok();
-                    },
-                ),
+                    }),
             );
         }
-        let mut root = div().flex().flex_col().gap(sp(3.)).p(sp(4.)).child(head).child(
-            div().text_color(muted).child(
+        let top = div().flex_none().flex().flex_col().gap(sp(1.)).mb(sp(3.)).child(head).child(
+            text::font(
+                div().text_color(muted),
+                Family::Sans,
+                Token::TextXs,
+                Token::FontWeightRegular,
+                cx,
+            )
+            .child(
                 "Yours, and the ones shared with the workspace. Save one from a task's or a project's ⋯.",
             ),
         );
+        let mut root = div()
+            .size_full()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .px(sp(4.))
+            .pt(sp(3.))
+            .pb(sp(4.))
+            .child(top);
         if self.loaded && self.templates.is_empty() {
             return root.child(
-                EmptyState::new("No templates yet").description(
-                    "Save a task or a project as a template from its ⋯. Its dates are kept as days from the start.",
+                div().flex_1().min_h_0().child(
+                    EmptyState::new("No templates yet")
+                        .icon(IconName::FileStack)
+                        .description(
+                            "Save a task or a project as a template from its ⋯. Its dates are kept as days from the start.",
+                        ),
                 ),
             );
         }
+        let mut body = div()
+            .id("templates-scroll")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap(sp(4.))
+            .overflow_y_scroll();
         let all = self.templates.clone();
         let projects: Vec<&Template> = all
             .iter()
@@ -402,11 +444,12 @@ impl Render for TemplatesView {
             .filter(|t| t.kind == TemplateKind::Task)
             .collect();
         if !projects.is_empty() {
-            root = root.child(self.section("templates-projects", "Projects", &projects, cx));
+            body = body.child(self.section("templates-projects", "Projects", &projects, cx));
         }
         if !tasks.is_empty() {
-            root = root.child(self.section("templates-tasks", "Tasks", &tasks, cx));
+            body = body.child(self.section("templates-tasks", "Tasks", &tasks, cx));
         }
+        root = root.child(body);
         root
     }
 }

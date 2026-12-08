@@ -18,13 +18,16 @@ import { cn } from "@/lib/utils";
  * - `bare` — no chrome at all (transparent, no border/shadow); for inline title
  *   and rename editors that must look like plain text until focused.
  *
- * Focus (MOD-160): a field marks focus on its own edge, the 1 px border turning
- * the focus colour (`--ring` at 50%), with no halo. The 2 px ring is the
- * keyboard's mark on buttons, rows and menu triggers, and a text field matches
- * `:focus-visible` on every click too, so a field ringed like them showed the
- * keyboard's mark to every mouse user (shadcn's input default). `bare` has no
- * edge to brighten, so it keeps that ring. Invalid pairs a destructive border
- * with a faint destructive ring.
+ * Focus (MOD-160; themes calls 21 and 22): a field marks focus on its own edge,
+ * the 1 px border turning the focus colour (`--ring` at full strength, which
+ * holds 3:1 against every well for every accent), with no halo. The 2 px ring
+ * is the keyboard's mark on buttons, rows and menu triggers, and a text field
+ * matches `:focus-visible` on every click too, so a field ringed like them
+ * showed the keyboard's mark to every mouse user (shadcn's input default).
+ * `bare` has no edge and draws no ring: it sits inside a framed surface (a
+ * composer, a row, a dialog), and the caret is its focus mark. A bare
+ * SelectTrigger is a button, so select.tsx adds the controls' ring itself.
+ * Invalid pairs a destructive border with a faint destructive ring.
  */
 export const fieldShellVariants = cva(
   cn(
@@ -38,13 +41,13 @@ export const fieldShellVariants = cva(
   {
     variants: {
       variant: {
-        filled: "border border-border bg-input focus-visible:border-ring/50",
+        filled: "border border-border bg-input focus-visible:border-ring",
         ghost: cn(
           "border border-transparent bg-transparent",
           "hover:border-hairline hover:bg-state-hover",
-          "focus-visible:border-ring/50 focus-visible:bg-state-hover",
+          "focus-visible:border-ring focus-visible:bg-state-hover",
         ),
-        bare: "border-0 bg-transparent shadow-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        bare: "border-0 bg-transparent shadow-none",
       },
     },
     defaultVariants: {
@@ -59,6 +62,6 @@ export const fieldShellVariants = cva(
  * the focus colour while the text control inside it has focus, not when one of
  * its buttons does.
  */
-export const FIELD_FOCUS_WITHIN = "has-[:is(input,textarea):focus]:border-ring/50";
+export const FIELD_FOCUS_WITHIN = "has-[:is(input,textarea):focus]:border-ring";
 
 export type FieldShellVariant = NonNullable<VariantProps<typeof fieldShellVariants>["variant"]>;

@@ -16,11 +16,14 @@ function Switch({
       data-size={size}
       className={cn(
         "peer group/switch inline-flex shrink-0 items-center rounded-full border border-transparent transition-colors outline-none",
-        "focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-visible:ring-2 focus-visible:ring-ring",
         "disabled:cursor-not-allowed disabled:opacity-50",
         "data-[size=default]:h-5 data-[size=default]:w-9",
         "data-[size=sm]:h-4 data-[size=sm]:w-7",
-        "data-[state=checked]:bg-primary data-[state=unchecked]:bg-muted",
+        // Off: the control track, 3:1 on any ground (themes call 16), not the well.
+        "data-[state=checked]:bg-primary data-[state=unchecked]:bg-control-track",
+        // Filled when on: an inner gap keeps the full ring visible (TH-2).
+        "data-[state=checked]:focus-visible:inset-ring-2 data-[state=checked]:focus-visible:inset-ring-card",
         className,
       )}
       {...props}

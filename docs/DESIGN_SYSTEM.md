@@ -75,26 +75,29 @@ User preferences map to `data-*` attributes on `<html>`. The cascade does the wo
 | `data-tint` | `neutral`, `sand`, `rust`, `olive`, `forest`, `teal`, `slate`, `indigo`, `plum`, `custom` | `neutral` |
 | `data-contrast` | `standard`, `high` | `standard` |
 | `data-theme` | `dark`, `light` (kept, derived from the surface) | `dark` |
-| `data-shade` | `black`, `warm`, `cool`, `slate`, `plum`, `forest` (legacy, until TH-4) | `black` |
-| `data-accent` | `mono`, `pink`, `violet`, `blue`, `green`, `amber`, `red`, `teal` | `mono` |
+| `data-shade` | `black`, `warm`, `cool`, `slate`, `plum`, `forest` (legacy bridge; the page no longer sets it) | none |
+| `data-accent` | `mono`, `pink`, `violet`, `blue`, `green`, `amber`, `red`, `teal`, `custom` | `mono` |
 | `data-density` | `comfortable`, `compact`, `dense` | `comfortable` |
 | `data-radius` | `sharp`, `soft`, `round` | `soft` |
 | `data-font` | `geist`, `inter`, `pilat`, `cal`, `fraunces`, `serif`, `mono` | `geist` |
 
-(`data-text-size` was retired 2026-06-13 — density is the size axis.)
+There is no text-size setting or attribute (deleted in TH-4): density is the size axis, and the desktop app zooms (TH-6).
 
-### Themes: surfaces, tints and contrast (specs/themes.md)
+### Themes: surfaces, tints, accents and contrast (specs/themes.md)
 
-One model, [`apps/app/src/lib/theme-model.ts`](../apps/app/src/lib/theme-model.ts), decides every surface colour. **Lightness comes from the surface; a tint is only a hue and an amount.** So no tint can make text unreadable, and the model's sweep (`theme-model.test.ts`) proves it for Black and Dark × every tint hue and amount × accent hue × contrast (Light joins with TH-3). One clause waits: the focus ring is measured at full strength, while the primitives still draw it at 50% (TH-2).
+One model, [`apps/app/src/lib/theme-model.ts`](../apps/app/src/lib/theme-model.ts), decides every surface colour. **Lightness comes from the surface; a tint is only a hue and an amount.** So no tint can make text unreadable, and the model's sweep (`theme-model.test.ts`) proves it for Black, Dark and Light × tint hues every 5° at amounts up to the cap × accent hues every 5° × contrast. The focus ring is drawn at full strength (`ring-ring`, never `ring-ring/50`), as the sweep measures it; `components/focus-ring.test.ts` keeps a faded ring out.
 
-- **Surfaces** set lightness steps: `--s-bg`, `--s-card`, `--s-pop`, `--s-well`, `--s-fill`, `--s-line` (`--s-line-high`), `--s-muted` (`--s-muted-high`), plus how strongly a tint shows (`--s-tint`) and whether the canvas takes it (`--s-bg-tint`; Black's pure canvas doesn't). Dark (the default): canvas #0b0b0b, panels #161616, menus and wells #1f1f1f, borders #2a2a2a. Black: pure canvas, panels #0e0e0e, menus #171717, borders #222222. Light is a stub with today's values until TH-3.
+- **Surfaces** set lightness steps: `--s-bg`, `--s-card`, `--s-pop`, `--s-well`, `--s-fill`, `--s-line` (`--s-line-high`), `--s-muted` (`--s-muted-high`), plus how strongly a tint shows (`--s-tint`), whether the canvas takes it (`--s-bg-tint`; Black's pure canvas doesn't) and whether panels and menus do (`--s-panel-tint`; Light's stay white). Dark (the default): canvas #0b0b0b, panels #161616, menus and wells #1f1f1f, borders #2a2a2a. Black: pure canvas, panels #0e0e0e, menus #171717, borders #222222. Light (TH-3): canvas #f3f3f3, white panels and menus, wells #f7f7f7, borders and hover fill #e3e3e3, text oklch 0.18, secondary 0.45; a tint shows at 0.35 of its dark strength in the canvas, wells, fills, borders and secondary text.
+- **Light extras** (TH-3). "Selected" is 18% on Light (13% on dark), its hover 24% (18% on dark), and a selected mail row 18%; the raised plate is the white card with `--shadow-control-raised`. These and the §4 Light colours reach every scope inside a Light page, so a preview of a dark surface inside it must carry `data-theme="dark"` as well as `data-surface`. Status colours are re-declared darker in the §4 Light block (`--success`, `--warning`, `--danger`, `--info`, and `--destructive`, `--link`, `--code-*` from them): each keeps 4.5:1 as text on the canvas, panels, menus, wells and hover fill under any tint, and on its own 10% wash, and every status fill takes white text (`tokens.test.ts` measures them). Label hues (§13b) are dots and edges, not text, and keep one value on both surfaces. Text in a status colour on that colour's own wash (a banner, an error box, a destructive menu item's hover) uses `text-warning-text` or `text-danger-text`, which hold 4.5:1 on a 0–15% wash on every surface (themes call 18); `components/status-text.test.ts` fails the plain status text beside its wash. An off control's track is `bg-control-track` (3:1 against any ground, call 16).
 - **Tints** set `--tint-h` (degrees) and `--tint-c` (chroma). Presets: Sand 70°, Rust 35°, Olive 115°, Forest 160°, Teal 195°, Slate 255°, Indigo 280°, Plum 320°. `data-tint="custom"` has no block: it reads `--tint-h` and `--tint-c` set inline on its element. The amount is capped at 0.6, the highest at which every accent's "selected" row stays apart from hover.
-- **Contrast** sets `--contrast-high` (0 or 1): High lifts borders by 0.075, secondary text to 0.80 and hairlines to 16%.
+- **Accents** (TH-2) are a hue. Lightness comes from the surface type (dark 0.70, rising to 0.80 around yellow; Light 0.53) and chroma is the most the screen shows there, capped at 0.20; button text is dark or white, whichever reads better. Mono is near-white on dark and near-black on Light. Each preset (Mono, Blue, Violet, Pink, Red, Amber, Green, Teal) sets `--accent-h`, `--accent-c`, `--accent-l` and `--accent-on` (the button text's lightness) for dark, and again for Light in two-attribute blocks that win. `data-accent="custom"` has no block: it reads the four properties set inline, which `accentProperties(mode, hue)` in the model computes (`applyAppearance` sets them on `<html>` and recomputes them when the surface type flips). `--primary`, `--primary-hover`, `--primary-active`, `--primary-foreground` and `--ring` are composed from them in the same zero-specificity scope block as the surfaces, so the pre-workspace Mono wrapper (`preWorkspace()` in route-tree.tsx) resets a custom accent. The `--<hue>-base` palette in §2 is for labels and fixed colours, not the accent.
+- **Contrast** sets `--contrast-high` (0 or 1): High lifts borders by 0.075 on dark (0.09 darker on Light), secondary text to 0.80 (0.40 on Light) and hairlines to 16%.
 - **Composed tokens.** `--background`, `--card`, `--popover`, `--muted`, `--input`, `--accent`, `--secondary`, `--border` and `--muted-foreground` are `oklch(<surface step> calc(var(--tint-c) × <role factor>) var(--tint-h))`, declared once, in a zero-specificity block on every appearance scope (like §5b), so a swatch with its own `data-surface` or `data-tint` previews itself. They keep their meaning; never set them anywhere else (`tokens.test.ts` fails a stray).
-- **Generated.** The surface, tint and contrast blocks and the composed block live between the `@generated tokens:themes` markers in tokens.css. Change the model, then run `bun run tokens:themes`, then `bun run native:tokens` and `bun scripts/native/tokens-golden.ts` (the native app reads tokens.css too). `tokens.test.ts` fails when the region drifts from the model.
-- **Legacy bridge (until TH-4).** `appearance.ts` still stamps `data-theme` and `data-shade`: a dark page or wrapper with them renders as Black, a light one as Light, and each shade as its nearest tint (Warm → Sand, Cool and Slate → Slate). Explicit `data-surface` / `data-tint` come later in the file and win.
+- **Generated.** The surface, tint, accent and contrast blocks and the composed blocks live between the `@generated tokens:themes` markers in tokens.css, written by `lib/theme-tokens.ts` from the model. Change the model, then run `bun run tokens:themes`, then `bun run native:tokens` and `bun scripts/native/tokens-golden.ts` (the native app reads tokens.css too). `tokens.test.ts` fails when the region drifts from the model.
+- **Appearance state** (TH-4, [`lib/appearance.ts`](../apps/app/src/lib/appearance.ts) and [`lib/appearance-state.ts`](../apps/app/src/lib/appearance-state.ts)). Stored: `surface`, `matchSystem`, `tint`, `tintHue`, `tintAmount`, `accent`, `accentHue`, `contrast` (`standard`, `high`, `system`), `density`, `radius`, `font`, `tabs`. Shown: `effectiveAppearance()` turns Match system and contrast "system" into a surface and a contrast level; `applyAppearance` stamps `data-surface`, the derived `data-theme`, `data-tint`, `data-accent` and `data-contrast`, sets the Custom root properties (and nothing else inline), and keeps a `theme-color` meta on the canvas colour. `startAppearance()` in main.tsx is the synchronous pre-paint and starts the `prefers-color-scheme` / `prefers-contrast` watcher, which re-applies without writing anything. A stored blob without `surface` (an older build's) migrates: old dark and Black → Dark, Light stays, Warm → Sand, Cool and Slate → Slate. The client keeps writing the derived legacy `theme` and `shade` for older builds.
+- **Legacy bridge.** A wrapper that carries only `data-theme` / `data-shade` (the old shade swatches) renders as Black, Light, and each shade as its nearest tint. Explicit `data-surface` / `data-tint` come later in the file and win; the page itself never carries `data-shade` now.
 
-Storybook's toolbar has six axes (theme, shade, accent, density, radius, font; surface, tint and contrast join with TH-4), built from `APPEARANCE_OPTIONS` in `apps/app/src/lib/appearance.ts`, and re-applies all of them for every story. `Foundations/StateLadder` shows the state layer under whatever the toolbar is set to.
+Storybook's toolbar has seven axes (surface, tint, accent, contrast, density, radius, font; Custom tint and accent are left out, they need a hue), built from `APPEARANCE_OPTIONS` in `apps/app/src/lib/appearance.ts`, and re-applies all of them for every story. `Foundations/StateLadder` shows the state layer under whatever the toolbar is set to.
 
 The Settings page is the UI for setting these. The values persist to Tauri-backed local storage and are applied on app launch before first paint.
 
@@ -243,8 +246,7 @@ Rules:
 - `font-mono` is **code only** (it's also a selectable *body* alternate, but UI
   chrome must not depend on the body font being mono — that's why chrome uses
   `font-display`).
-- Eyebrow / section labels use **`text-2xs`** (a token that scales with the
-  Appearance → text-size setting).
+- Eyebrow / section labels use **`text-2xs`**.
 
 ## Casing
 
@@ -284,7 +286,7 @@ Use Tailwind utilities that map to semantic tokens. Common lookups:
 | Shell panel radius | `rounded-xl` (`FeaturePanelsShell`) |
 | Panel edge → a fill · → the text column · centre top | `--panel-pad` (8) · `--panel-inset` (16) · `--panel-title-top` (12 / 10 / 8), fixed across densities |
 | Panel ↔ panel · window edge → a panel | `--panel-gap` (8, the resize handle's width) · the shell's `px-4` (16) |
-| Focus | controls: `focus-visible:ring-2 ring-ring/50` · fields: `focus-visible:border-ring/50` (`field-shell.ts`) · never `ring-offset-*` |
+| Focus | controls: `focus-visible:ring-2 ring-ring` (full strength, TH-2; `focus-ring.test.ts`); filled controls add `focus-visible:inset-ring-2 inset-ring-card`, an inner gap · fields: `focus-visible:border-ring/50` (`field-shell.ts`) · never `ring-offset-*` |
 | App font | `font-sans` (body) · `font-display` (structure/labels) |
 
 ## Accessibility
@@ -330,13 +332,16 @@ Established during the Tasks rebuild; **reusable across modules** (Notes adopts 
   … `size-icon-lg`. Bind control svg defaults to the rung; don't hardcode `size-4`.
 - **Fields:** `FieldShell` cva drives Input/Textarea/SelectTrigger. Variants
   `filled` (default well) · **`ghost`** (borderless-until-focus — detail-panel /
-  inline) · `bare` (plain text). Focus (MOD-160) = the field's own 1 px edge in
-  the focus colour (`border-ring/50`), no halo; `bare` has no edge, so it takes
-  the controls' offset-less `ring-2 ring-ring/50`. A composite field puts the
-  same edge on its box (`FIELD_FOCUS_WITHIN`). Controls (buttons, rows, menu
-  triggers) keep the ring for keyboard focus; no focus ring is ever offset.
-  A rail's inline name field is `NavRowField` / `NavRowInput` (MOD-159): the
-  label's own text in the row's own box.
+  inline) · `bare` (plain text). Focus (MOD-160, themes call 21) = the field's
+  own 1 px edge in the focus colour at full strength (`border-ring`), no halo;
+  `bare` has no edge and no ring (themes call 22): it sits inside a framed
+  surface and its caret is the focus mark. A composite field puts the same
+  edge on its box (`FIELD_FOCUS_WITHIN`). Controls (buttons, rows, menu
+  triggers, a bare `SelectTrigger`) keep the 2 px ring for keyboard focus; no
+  focus ring is ever offset, and no text field draws the 2 px ring
+  (`focus-ring.test.ts`). A rail's inline name field is `NavRowField` /
+  `NavRowInput` (MOD-159): the label's own text in the row's own box, which
+  takes the 1 px focus edge while it is edited.
 - **New primitives in `apps/app/src/components/ui/`:** `SegmentedControl` (the one toggle —
   no bespoke segmented controls), `IconButton` (required tooltip+label),
   `Toolbar`, `Calendar` + `DateField` (no native `<input type=date>`),
@@ -404,7 +409,6 @@ of them was retired (guards only).
 ## Open questions / future work
 
 - Label colors for event categories: tags have their eight hues (tokens.css §13b, shown only as the dot chip's dot); calendar categories may reuse them.
-- Light mode is structurally supported in tokens but visually un-tuned. Real light mode is its own design pass.
 - Per-page chrome variants (e.g., the Notes page's right-rail vs. Settings' no right-rail). Currently per-page; may consolidate into shell props.
 - Cmd-K command palette item catalogue.
 - Onboarding flow design (a separate brief).

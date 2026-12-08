@@ -185,7 +185,7 @@ type Props = {
     onSaveAsTemplate: (bucket: Bucket) => void;
     onNewFromTemplate: () => void;
   };
-  /** The hairline's ⋯ → "What's in Tasks" reopens Tasks' welcome (TV-U17). */
+  /** The hairline's ⋯ → "Show me around" reopens Tasks' first-visit modal (TV-U17, AO-10). */
   onOpenWelcome?: () => void;
   /** The hairline's ⋯ → "Import tasks…" (TV-U18). */
   onImport?: () => void;
@@ -803,7 +803,7 @@ function SidebarHairline({
               <button
                 type="button"
                 aria-label="Sidebar options"
-                className="absolute right-1.5 flex size-5 items-center justify-center rounded-sm bg-card text-muted-foreground opacity-0 outline-none transition-opacity duration-(--motion-fade) ease-(--ease-out) group-hover/hair:opacity-100 hover:bg-state-active hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:opacity-100"
+                className="absolute right-1.5 flex size-5 items-center justify-center rounded-sm bg-card text-muted-foreground opacity-0 outline-none transition-opacity duration-(--motion-fade) ease-(--ease-out) group-hover/hair:opacity-100 hover:bg-state-active hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring aria-expanded:opacity-100"
               >
                 <MoreHorizontal className="size-icon-sm" aria-hidden />
               </button>
@@ -879,7 +879,7 @@ function SidebarHairline({
               <DropdownMenuSeparator />
               {/* Opens a dialog: wait for the menu to close (gotchas/ui.md). */}
               <DropdownMenuItem onSelect={afterClose(onOpenWelcome)}>
-                What’s in Tasks
+                Show me around
               </DropdownMenuItem>
             </>
           ) : null}
@@ -895,7 +895,7 @@ function NewProjectRow({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="mt-1 flex h-(--row-h) min-w-0 items-center gap-2.5 rounded-md pr-1.5 pl-2 text-left font-display text-base text-muted-foreground outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="mt-1 flex h-(--row-h) min-w-0 items-center gap-2.5 rounded-md pr-1.5 pl-2 text-left font-display text-base text-muted-foreground outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex w-icon shrink-0 items-center justify-center">
         <Plus className="size-icon-sm" aria-hidden />
@@ -991,7 +991,7 @@ function DriftMark({ label, onTriage }: { label: string; onTriage?: () => void }
             aria-label={label}
             onClick={onTriage}
             // hit-min pads the pointer target to 24 px; the dot stays put.
-            className="hit-min flex size-4 items-center justify-center rounded-sm outline-none hover:bg-state-active focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="hit-min flex size-4 items-center justify-center rounded-sm outline-none hover:bg-state-active focus-visible:ring-2 focus-visible:ring-ring"
           >
             {dot}
           </button>

@@ -1,10 +1,15 @@
 import { Navigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 import { AppChrome } from "../../components/app/app-chrome";
 import { ensureTrial, extendTrialIfEligible } from "../../features/billing/checkout";
+import { currentPreferences } from "../../lib/preferences";
+import { isTauriRuntime } from "../../lib/runtime";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace, WorkspaceProvider } from "../../providers/workspace-provider";
+
+// ANW-16: the desktop runner, desktop only and out of the first load.
+const DesktopRunner = lazy(() => import("../../features/anw/runner/desktop-runner"));
 
 function WorkspaceGate() {
   const { loading, workspaces } = useWorkspace();
@@ -12,7 +17,16 @@ function WorkspaceGate() {
   if (loading) return null;
   if (workspaces.length === 0) return <Navigate to="/onboarding" replace />;
 
-  return <AppChrome profileInitial="M" />;
+  return (
+    <>
+      {isTauriRuntime() ? (
+        <Suspense fallback={null}>
+          <DesktopRunner />
+        </Suspense>
+      ) : null}
+      <AppChrome profileInitial="M" />
+    </>
+  );
 }
 
 /**
@@ -20,9 +34,11 @@ function WorkspaceGate() {
  * ever bounced to /paywall just for not paying. Access to the app is controlled by invites
  * (sign-ups are off) and limits by plan are enforced per feature / in the database.
  *
- *  - First sign-in on this device asks the server to start the no-card Pro trial. The server
- *    is idempotent (one trial per customer, ever) and skips founders, so this is safe to repeat.
- *    Only a 2xx answer marks the device checked; a failed start is asked again next launch.
+ *  - First sign-in on this device asks the server to start the no-card trial on the plan
+ *    onboarding's "who it's for" picked (AO-S1; Pro without an answer). The server is
+ *    idempotent (one trial per customer, ever) and skips founders, so this is safe to repeat.
+ *    Only a final answer marks the device checked: a failed start, or a person with no
+ *    workspace of their own yet, is asked again next launch.
  *  - Returning from the Stripe Billing Portal (`?billing=return`) lets the server extend a
  *    card-holding trial to 30 days.
  * The resulting plan arrives via the Stripe Sync Engine; nothing here writes entitlements.
@@ -50,10 +66,15 @@ function useBillingBootstrap() {
       // storage unavailable — the server call is idempotent, so just ask again
     }
     if (!checked) {
+      // Onboarding's answer (AO-5) rides along: if its own call failed, this
+      // one still starts the plan it picked rather than Pro.
+      const madeFor = currentPreferences().tasksOnboarding.madeFor ?? undefined;
       const startTrial = async () => {
-        const done = await ensureTrial(accessToken);
-        // Remember only a 2xx: a failed start is asked again on the next launch.
-        if (!done) return;
+        // Not settled: the call failed, or the person owns no workspace yet (a
+        // joiner, AO-S1). Ask again on a later load. Remembered even after
+        // unmount, so a settled answer is never asked twice (EB-3).
+        const settled = await ensureTrial(accessToken, madeFor);
+        if (!settled) return;
         try {
           window.localStorage.setItem(key, "1");
         } catch {

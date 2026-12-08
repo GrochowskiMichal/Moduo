@@ -2,7 +2,7 @@
 
 ## Status (re-entry point)
 
-- **Phase:** planning done 2026-11-29. Spec: [specs/themes.md](../../specs/themes.md) (Ready, blocks TH-1…TH-7). TH-1 merged into maciej (PR #984, 8f49f9470, 2026-11-30).
+- **Phase:** planning done 2026-11-29. Spec: [specs/themes.md](../../specs/themes.md) (Ready, blocks TH-1…TH-7). All seven blocks merged into maciej: TH-1 #984, TH-2 #1087, TH-3 #1102, TH-4 #1106, TH-5 #1108, TH-6 #1114, TH-7 #1116. Alpha pass (calls 16–31) built 2026-12-08 on `t/maciej/themes-polish`.
 - **Decided:** Dark is the default (panel #161616); a lighter Black stays as the darker alternative; the surfaces are Black, Dark and Light; brand keeps pure-black Canvas (3a); everyone moves to Dark (5a); Contrast Standard/High following macOS (6a); text stays #fafafa (7a); no named presets (11a); no theme switch outside Settings (12c).
 - **Also decided (round 2):** Black = pure canvas + #0e0e0e panels (1a); tints = presets + Custom Hue/Amount (4a); accents = 8 presets + Custom Hue (9a); one Light, white panels (10a); Zoom row + keys (14a).
 - **Also decided:** 13 follow-up = eight tints (Maciej, "Eight tints, write spec").
@@ -13,7 +13,11 @@
 - **Branch:** `t/maciej/themes-replan` off `origin/maciej` e566e71ef.
 - **Scope change:** call 10 brings light themes into this project, which AGENTS.md lists as out of scope ("light-mode tuning"). The AGENTS.md line needs an edit when this lands.
 - **Seams:** #1 Settings hosts the pickers and must wait for calls 4 and 9; #3 login/onboarding; #5 keymap (⌘+ ⌘− ⌘0 for zoom); #7 nav layout; #8 widgets and #2 dock render through these tokens. See §6.
-- **Next:** TH-2 (accent model).
+- **TH-2 focus on filled controls (2026-12-01):** the full outer ring plus a 2px inner gap in the panel colour on filled controls (primary and destructive buttons and badges, a checked checkbox or switch, the done toggle, the selected calendar day); option A of [th-2-focus-options.png](./screenshots/th-2-focus-options.png). Agent's choice, deferred to Maciej: it keeps his full-strength ring and makes it visible on filled controls; rejected B (grows controls 4px, breaks the no ring-offset rule) and C (focus invisible on primary buttons). Confirmed for building, revisitable.
+- **From TH-2, settled by calls 21 and 22 (2026-12-08):** bare text fields have no focus mark (the caret is the mark); a field's focus edge is `border-ring` at full strength.
+- **TH-7 (2026-12-01, PR #1116):** the cross-module visual pass. `scripts/agent/e2e.sh --project=themes` shoots every anchor page on Black, Dark and Light at both contrasts from a seeded workspace and fails on invisible text or a hard-coded surface; review grid [th-7-grid-standard.jpg](./screenshots/th-7-grid-standard.jpg) and [th-7-grid-high.jpg](./screenshots/th-7-grid-high.jpg). Fixed and logged findings: [docs/gotchas/design-system.md](../../docs/gotchas/design-system.md).
+- **Alpha pass calls 16–31 (Maciej, 2026-12-08: "All recs", the last pass before alpha):** 16 the off Switch track is a new `--control-track` token at 3:1; 17 the Eyebrow's quiet tones move to the tertiary level; 18 `--warning-text` (and, the agent's choice, `--danger-text`) for status words on their own wash; 19 selected-row secondary text left; 20 Mono's Light selection kept at 18% (12% fails the selected-vs-pressed floor; 16% offered as call 32); 21 full-strength field focus edge; 22 no ring on frameless fields; 23 focus option A kept; 24 inner gap on accent swatches; 25 zoom keys on the shortcut sheet, desktop only; 26 email body stays white; 27 Mail's flush layout goes to Mail v4; 28 NATIVE_API 4 noted; 29 no security scan or ultra review; 30 sync maciej → develop; 31 window colour latest-wins, no cloud snap mid-drag, Storybook alias left until the auth-onboarding PRs land. Decisions: `docs/decisions/design-system.md` 2026-12-08; findings: `docs/gotchas/design-system.md`.
+- **Next:** nothing in this project. Call 32 built (Mono selects at 16% on Light). Call 33 closed: the dark destructive button already sets near-black text (about 5.9:1), so the logged 3.31:1 measured white text nothing uses; Maciej kept it as it is.
 
 ## 1. Where themes stand today (audit)
 

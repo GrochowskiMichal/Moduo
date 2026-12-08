@@ -221,7 +221,9 @@ fn pick(cx: &mut TestAppContext, h: AnyWindowHandle, frame: &Entity<TasksFrame>,
 #[gpui::test]
 fn save_the_current_place_as_a_view_and_reopen_it(cx: &mut TestAppContext) {
     let (h, frame, seen) = mount(cx, "save-view", vec![]);
-    click(cx, h, "views-save");
+    // NV-8: New view is in the hairline's ⋯.
+    click(cx, h, "rail-hairline-more");
+    click(cx, h, "rail-new-view");
     act(cx, h, |w, cx| w.input("Late work", cx));
     act(cx, h, |w, cx| w.press("enter", cx));
     let PlaceIntent::View(ViewIntent::Create { name, place, .. }) = last(&seen) else {
@@ -261,6 +263,8 @@ fn save_the_current_place_as_a_view_and_reopen_it(cx: &mut TestAppContext) {
 fn reorder_views_persists(cx: &mut TestAppContext) {
     let views = vec![view_row("v1", "First", 1.0), view_row("v2", "Second", 2.0)];
     let (h, _, seen) = mount(cx, "reorder", views);
+    // NV-8: a view's actions wait in its row menu.
+    act(cx, h, |w, cx| w.right_click("view-v2", cx));
     click(cx, h, "view-v2-up");
     assert_eq!(
         last(&seen),
@@ -269,6 +273,7 @@ fn reorder_views_persists(cx: &mut TestAppContext) {
             up: true
         })
     );
+    act(cx, h, |w, cx| w.right_click("view-v1", cx));
     click(cx, h, "view-v1-down");
     assert_eq!(
         last(&seen),
@@ -277,6 +282,7 @@ fn reorder_views_persists(cx: &mut TestAppContext) {
             up: false
         })
     );
+    act(cx, h, |w, cx| w.right_click("view-v1", cx));
     click(cx, h, "view-v1-delete");
     assert_eq!(
         last(&seen),
@@ -289,6 +295,7 @@ fn reorder_views_persists(cx: &mut TestAppContext) {
 #[gpui::test]
 fn apply_a_template_creates_its_tasks(cx: &mut TestAppContext) {
     let (h, frame, seen) = mount(cx, "apply", vec![]);
+    click(cx, h, "rail-hairline-more");
     click(cx, h, "rail-templates");
     assert_eq!(
         label(cx, h, "tasks-center").as_deref(),
@@ -329,6 +336,8 @@ fn save_as_template_from_the_detail_header(cx: &mut TestAppContext) {
     pick(cx, h, &frame, "p1");
     frame.update(cx, |f, cx| f.select(Some("t1".into()), cx));
     act(cx, h, |_, _| {});
+    // NV-11: it lives in the title row's ⋯, as in React.
+    click(cx, h, "detail-more");
     click(cx, h, "detail-save-template");
     assert!(shown(cx, h, "template-save"), "the dialog opens");
     click(cx, h, "template-save");
@@ -397,6 +406,7 @@ const ASANA: &str = "Task ID,Name,Section/Column,Completed At,Assignee,Assignee 
 #[gpui::test]
 fn import_a_csv_shows_progress_and_undo_removes_the_whole_import(cx: &mut TestAppContext) {
     let (h, frame, seen) = mount(cx, "import", vec![]);
+    click(cx, h, "rail-hairline-more");
     click(cx, h, "rail-import");
     assert!(
         shown(cx, h, "task-import-dialog"),
@@ -423,6 +433,7 @@ fn import_a_csv_shows_progress_and_undo_removes_the_whole_import(cx: &mut TestAp
     );
     click(cx, h, "task-import-close");
     assert!(!shown(cx, h, "task-import-dialog"), "the dialog closed");
+    click(cx, h, "rail-hairline-more");
     click(cx, h, "rail-import");
     assert_eq!(
         label(cx, h, "import-progress").as_deref(),

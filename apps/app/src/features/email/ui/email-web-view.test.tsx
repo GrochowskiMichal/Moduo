@@ -131,15 +131,17 @@ describe("EmailWebView (AC36)", () => {
   });
 });
 
-// specs/mail-improve.md MI-0, AC25 (web): the web view hides compose and + in the bottom
-// bar while it shows, and its conversations sit in one centred column at --measure-thread.
+// specs/mail-improve.md MI-0, AC25 (web): the web view hides + while it shows (in the
+// top bar since dock and island LC-3; Quick capture has no button any more), and its
+// conversations sit in one centred column at --measure-thread.
 describe("no compose on web (AC25)", () => {
-  it("hides Quick capture and Create new while mounted; one centred column", async () => {
-    const { GlobalBottomBar } = await import("../../../components/app/global-bottom-bar");
+  it("hides Create new while mounted; one centred column", async () => {
+    const { NewButton, SearchButton } = await import("../../../components/app/top-bar-right");
     const { TooltipProvider } = await import("../../../components/ui/tooltip");
     const bar = render(
       <TooltipProvider>
-        <GlobalBottomBar />
+        <NewButton />
+        <SearchButton />
       </TooltipProvider>,
     );
     within(bar.container).getByRole("button", { name: /^Create new/ });
@@ -147,7 +149,6 @@ describe("no compose on web (AC25)", () => {
       <EmailWebView email={{ ...empty, loading: false }} highlightedRefId={null} />,
     );
     expect(within(bar.container).queryByRole("button", { name: /^Create new/ })).toBeNull();
-    expect(within(bar.container).queryByRole("button", { name: /^Quick capture/ })).toBeNull();
     within(bar.container).getByRole("button", { name: /^Search/ });
     const column = view.container.querySelector<HTMLElement>("[data-web-column]")!;
     expect(column.className).toContain("max-w-(--measure-thread)");

@@ -97,6 +97,15 @@ pub enum TaskEdit {
         scheduled_at: Option<String>,
         recurrence: Option<serde_json::Value>,
     },
+    /// Quick add's create (`TaskCapture`): the task in `place`, then the fields its pills set,
+    /// its tags and its subtasks.
+    CreateFull {
+        title: String,
+        place: String,
+        change: TaskChange,
+        tag_ids: Vec<String>,
+        subtasks: Vec<String>,
+    },
     /// The task's repeat rule, or None to stop (NT-52): a field write with Undo.
     SetRepeat {
         id: String,

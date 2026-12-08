@@ -34,6 +34,8 @@ const mocks = rs.hoisted(() => {
         selectedWorkspace: ownerWs as { id: string; name: string; role: string },
         myPerms: [] as string[],
         members: [] as Array<Record<string, unknown>>,
+        // AO-12's Connected apps reads my workspaces (none here: it has no runtime to call).
+        workspaces: [] as Array<Record<string, unknown>>,
         can: (_key: string): boolean => true,
       },
     },
@@ -127,6 +129,7 @@ beforeEach(() => {
     selectedWorkspace: mocks.ownerWs,
     myPerms: [],
     members: [],
+    workspaces: [],
     can: () => true,
   };
 });
@@ -252,6 +255,7 @@ describe("creating a key", () => {
       selectedWorkspace: { id: "w1", name: "Studio", role: "editor" },
       myPerms: ["tasks.view", "tasks.edit", "notes.view"],
       members: [],
+      workspaces: [],
       can: (key: string) => key === "ws.api_keys",
     };
     mocks.workspace.listApiKeys.mockResolvedValue([]);
@@ -273,6 +277,7 @@ describe("creating a key", () => {
       selectedWorkspace: { id: "w1", name: "Studio", role: "editor" },
       myPerms: ["notes.view"],
       members: [],
+      workspaces: [],
       can: (key: string) => key === "ws.api_keys",
     };
     mocks.workspace.listApiKeys.mockResolvedValue([]);
@@ -735,7 +740,10 @@ describe("connected apps in the list (MCPO-4, AC8, AC11)", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Disconnect Claude?")).toBeTruthy();
     expect(
-      within(dialog).getByText("It loses access immediately; it can sign in again later."),
+      // My own connection ends in every workspace it reaches (AO-S4, AO-12).
+      within(dialog).getByText(
+        "It loses access to every workspace at once. You can connect it again from the app.",
+      ),
     ).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(mocks.workspace.disconnectApp).toHaveBeenCalledTimes(1));

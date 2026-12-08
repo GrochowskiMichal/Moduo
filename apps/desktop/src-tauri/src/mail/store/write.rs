@@ -502,9 +502,10 @@ fn ingest_one(tx: &Transaction, m: &MessageInput, touched: &mut Touched) -> Stor
         "INSERT INTO messages (account_id, ext_id, message_id, in_reply_to, refs, thread_id,
            from_name, from_email, to_json, cc_json, subject, snippet, date_ms, flags, size,
            list_unsubscribe, list_unsubscribe_post, precedence, auto_submitted,
-           has_attachments, has_invite, tab, priority, classify_stage, classify_rule_id)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)
+           has_attachments, has_invite, tab, priority, classify_stage, classify_rule_id, internal_date_ms)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26)
          ON CONFLICT(account_id, ext_id) DO UPDATE SET flags = excluded.flags,
+           internal_date_ms = COALESCE(messages.internal_date_ms, excluded.internal_date_ms),
            thread_id = excluded.thread_id, tab = COALESCE(excluded.tab, messages.tab),
            classify_rule_id = CASE WHEN excluded.classify_stage IS NULL THEN messages.classify_rule_id ELSE excluded.classify_rule_id END,
            classify_stage = COALESCE(excluded.classify_stage, messages.classify_stage),
@@ -542,7 +543,8 @@ fn ingest_one(tx: &Transaction, m: &MessageInput, touched: &mut Touched) -> Stor
             tab,
             m.priority,
             m.classify.as_ref().map(|c| c.stage.as_str()),
-            m.classify.as_ref().and_then(|c| c.rule_id.clone())
+            m.classify.as_ref().and_then(|c| c.rule_id.clone()),
+            m.internal_date_ms
         ],
         |r| r.get(0),
     )?;

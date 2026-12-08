@@ -326,7 +326,7 @@ export function AccountSection() {
           <button
             type="button"
             onClick={() => avatarInputRef.current?.click()}
-            className="relative h-16 w-16 overflow-hidden rounded-full border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="relative h-16 w-16 overflow-hidden rounded-full border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Change profile picture"
           >
             <img
@@ -566,7 +566,7 @@ export function AccountSection() {
                     />
                   </div>
                   {deleteError ? (
-                    <p className="text-xs text-destructive" role="alert">
+                    <p className="text-xs text-danger-text" role="alert">
                       {deleteError}
                     </p>
                   ) : null}

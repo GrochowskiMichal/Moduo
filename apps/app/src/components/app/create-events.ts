@@ -1,7 +1,7 @@
 /**
  * Global "create a new item in the current feature" plumbing.
  *
- * Both the bottom bar's + button and the Cmd-N shortcut dispatch
+ * Both the top bar's + button (LC-3) and the Cmd-N shortcut dispatch
  * `moduo:create:new`. Each feature listens for this event from inside its
  * page / workspace component and decides what creating a new item means in
  * that context — a new note, a new mindmap, a new scene, a list when more

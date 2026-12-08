@@ -2,19 +2,20 @@
  * Edge Function: waitlist-join
  *
  * Public endpoint behind the landing page "Join the waitlist" forms (nav dialog, footer,
- * hero, closing section). Writes go through public.waitlist_join() — the table
- * itself is closed to anon/authenticated.
+ * hero, closing section) and the app's sign-in screen (AO-2: "Not on the list yet").
+ * Writes go through public.waitlist_join() — the table itself is closed to
+ * anon/authenticated.
  *
  * Method: POST
  * Auth:   none (public; deploy with --no-verify-jwt)
- * Body:   { email: string; source: "nav" | "hero" | "close" | "footer"; website?: string; elapsedMs?: number; updates?: boolean }
+ * Body:   { email: string; source: "nav" | "hero" | "close" | "footer" | "app"; website?: string; elapsedMs?: number; updates?: boolean }
  *         `updates` is the optional build-updates opt-in from the success state; it is
  *         stored as a request (updates_requested) until a confirmation email exists.
  * Returns: 200 { success: true } — also for duplicates and suspected bots, so the
  *          endpoint never reveals whether an address is already on the list.
  *          400 invalid_email · 403 origin · 413 too large · 429 rate_limited
  *
- * Abuse controls: Origin allowlist, body cap, honeypot + minimum time-on-page,
+ * Abuse controls: Origin allowlist (_shared/waitlist-origin.ts), body cap, honeypot + minimum time-on-page,
  * and a per-IP (8/hour) + global (500/10 min) limit enforced atomically in SQL.
  * The IP is Cloudflare's cf-connecting-ip (see _shared/client-ip.ts), never stored
  * raw: HMAC-SHA256 keyed with the project secret key.
@@ -25,23 +26,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2?target=deno
 import { clientIp } from "../_shared/client-ip.ts";
 import { parseJsonBody, waitlistJoinBodySchema } from "../_shared/contracts/http-bodies.ts";
 import { getDefaultSecretKey } from "../_shared/secret-keys.ts";
+import { isWaitlistOrigin } from "../_shared/waitlist-origin.ts";
 
 const SECRET_KEY = getDefaultSecretKey();
 const MAX_BODY_BYTES = 2048;
 const MIN_ELAPSED_MS = 1200;
-
-const ALLOWED_ORIGINS = new Set([
-  "https://moduo.app",
-  "https://www.moduo.app",
-  "http://127.0.0.1:8765",
-  "http://localhost:8765",
-]);
-const ALLOWED_ORIGIN_PATTERNS = [/^https:\/\/moduo[a-z0-9-]*\.vercel\.app$/];
-
-function isAllowedOrigin(origin: string | null): origin is string {
-  if (!origin) return false;
-  return ALLOWED_ORIGINS.has(origin) || ALLOWED_ORIGIN_PATTERNS.some((re) => re.test(origin));
-}
 
 function corsHeaders(origin: string): HeadersInit {
   return {
@@ -79,7 +68,7 @@ async function hashIp(ip: string): Promise<string> {
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin");
-  if (!isAllowedOrigin(origin)) {
+  if (!isWaitlistOrigin(origin)) {
     return new Response("Forbidden", { status: 403, headers: { Vary: "Origin" } });
   }
   const cors = corsHeaders(origin);

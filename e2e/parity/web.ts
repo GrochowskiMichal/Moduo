@@ -18,6 +18,7 @@ import { type BrowserContextOptions, expect, type Locator, type Page } from "@pl
 
 import { PARITY_FIXTURE, PARITY_USER, PARITY_WORKSPACE_ID } from "../../scripts/parity/fixture";
 import {
+  appearanceOf,
   resolveWebPath,
   type Scene,
   type ScenesFile,
@@ -55,10 +56,6 @@ export function pngSize(png: Buffer): { width: number; height: number } {
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
-// The app's own names for a look: scenes.json's "default" radius is the app's
-// default (lib/appearance.ts DEFAULT_APPEARANCE).
-const RADIUS: Record<string, string> = { default: "soft" };
-
 /** Opens and plays one scene, saves its picture, returns the picture's path. */
 export async function captureScene(
   page: Page,
@@ -66,19 +63,31 @@ export async function captureScene(
   scene: Scene,
   opts: { suffix?: string } = {},
 ): Promise<string> {
-  const look = file.looks[scene.look];
-  if (!look) throw new Error(`Scene ${scene.id} names an unknown look "${scene.look}".`);
+  // `bun run parity --sweep` plays every scene in each look of the list (PARITY_LOOK).
+  const lookName = process.env.PARITY_LOOK || scene.look;
+  const look = file.looks[lookName];
+  if (!look) throw new Error(`Scene ${scene.id} names an unknown look "${lookName}".`);
+  // A scene may bring its own window (a narrow centre, NV-9).
+  await page.setViewportSize(scene.window ?? file.window);
   const session = await signIn(PARITY_USER);
   await signInPage(page, session, PARITY_WORKSPACE_ID);
+  // The native app still renders the legacy look (theme + shade "black" =
+  // Black), and a legacy blob now opens in Dark, so pin web to the same
+  // surface; the shade still migrates to its tint.
   const appearance = {
-    theme: look.theme,
-    density: look.density,
-    radius: RADIUS[look.radius] ?? look.radius,
+    ...appearanceOf(look),
+    surface: look.theme === "light" ? "light" : "black",
   };
   // No analytics prompt over the scene: the parity person has answered it.
   await page.addInitScript(
     (key) => window.localStorage.setItem(key, "denied"),
     `moduo:consent:${session.user.id}`,
+  );
+  // Notes makes its welcome note on a first visit (a flag per browser): the parity person has
+  // had it, so /notes shows the same empty module every run (the seed wipes a stray note).
+  await page.addInitScript(
+    (key) => window.localStorage.setItem(key, "done"),
+    `moduo:notes:welcome-seeded:v1:${PARITY_WORKSPACE_ID}`,
   );
   await page.addInitScript((a) => {
     const merge = (key: string, value: Record<string, unknown>) => {
@@ -95,15 +104,18 @@ export async function captureScene(
   }, appearance);
   await page.clock.setFixedTime(new Date(file.now));
 
+  // A loading scene: the Tasks reads never answer, so the page stays mid-load.
+  const holding = scene.web.steps[0]?.do === "hold";
+  if (holding) await page.route(TASKS_READS, () => undefined /* held: never answered */);
   await page.goto(resolveWebPath(scene.web.path));
   try {
-    await settle(page);
+    await settle(page, holding);
     for (const step of scene.web.steps) {
       await play(page, step);
-      await settle(page);
+      await settle(page, holding);
     }
     await restPointer(page, scene);
-    await settle(page);
+    await settle(page, holding);
   } catch (error) {
     // What the page held when a step failed: the roles and names to fix the recipe with.
     mkdirSync(WEB_OUT, { recursive: true });
@@ -118,16 +130,72 @@ export async function captureScene(
   mkdirSync(path.dirname(out), { recursive: true });
   rmSync(failedTreePath(scene.id), { force: true });
   await page.screenshot({ path: out, animations: "disabled", caret: "hide", scale: "device" });
+  writeFileSync(regionsPath(out), JSON.stringify(await measureRegions(page), null, 2));
   return out;
 }
 
-/** Waits until the page is at rest: no skeleton or busy region, fonts in, network quiet. */
-async function settle(page: Page): Promise<void> {
+/** Where a picture's region boxes go: beside it, `<scene>.regions.json`. */
+export function regionsPath(png: string): string {
+  return png.replace(/\.png$/, ".regions.json");
+}
+
+/**
+ * The scene's regions as the web app lays them out (logical px), for the diff (NV-4): the top
+ * bar, the left panel (rail), the centre, the right panel (detail) and the bottom bar. A region
+ * the page doesn't show is left out.
+ */
+async function measureRegions(page: Page): Promise<Record<string, Box>> {
+  return page.evaluate(() => {
+    const box = (el: Element | null | undefined) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0
+        ? { x: r.x, y: r.y, width: r.width, height: r.height }
+        : null;
+    };
+    // A panel's card is its wrapper's first child (the wrapper adds the gutter).
+    const card = (sel: string) => {
+      const el = document.querySelector(sel);
+      return box(el?.firstElementChild ?? el);
+    };
+    const mains = Array.from(document.querySelectorAll("main"));
+    const main = mains.sort(
+      (a, b) =>
+        b.getBoundingClientRect().width * b.getBoundingClientRect().height -
+        a.getBoundingClientRect().width * a.getBoundingClientRect().height,
+    )[0];
+    const out: Record<string, { x: number; y: number; width: number; height: number } | null> = {
+      topbar: box(document.querySelector('nav[aria-label="Workspace navigation"]')),
+      rail: card('aside[data-side="left"]'),
+      centre: box(main?.firstElementChild ?? main),
+      detail: card('aside[data-side="right"]'),
+      bottombar: box(document.querySelector('[data-slot="global-bottom-bar"]')?.parentElement),
+      // The view header's toolbar row (plan-view-header.tsx), the title's parent.
+      header: box(document.querySelector('[data-slot="plan-title"]')?.parentElement),
+    };
+    return Object.fromEntries(Object.entries(out).filter(([, b]) => b)) as Record<
+      string,
+      { x: number; y: number; width: number; height: number }
+    >;
+  });
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** The Tasks store's reads (lib/runtime.web.tasks.ts): a loading scene holds them. */
+const TASKS_READS = /\/rest\/v1\/(tasks|buckets)\?/;
+
+/**
+ * Waits until the page is at rest: no skeleton or busy region, fonts in, network quiet. A held
+ * scene (`holding`) waits for its skeleton instead.
+ */
+async function settle(page: Page, holding = false): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
   await page
-    .waitForLoadState("networkidle", { timeout: 5_000 })
+    .waitForLoadState("networkidle", { timeout: holding ? 2_000 : 5_000 })
     .catch(() => undefined /* a live socket or poll never idles; the checks below still hold */);
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
+  if (!holding)
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
   await page.evaluate(async () => {
     await document.fonts.ready;
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -170,6 +238,8 @@ async function play(page: Page, step: Step): Promise<void> {
       await target(page, step.target!).hover();
       return;
     }
+    case "hold":
+      return; // set before the page opened (TASKS_READS)
     default:
       // place, select and module are the web path's job (?place=, ?id=, the route).
       throw new Error(`The web player plays "${step.do}" through web.path, not as a step.`);
@@ -234,9 +304,16 @@ const SURFACES: Record<string, (page: Page, step: Step) => Promise<Locator>> = {
   templates: async (page) => {
     await page.getByRole("button", { name: "Sidebar options" }).click();
     await page.getByRole("menuitem", { name: "Templates" }).click();
-    // The closing menu hands focus back to its trigger, whose tooltip then shows.
+    // The closing menu hands focus back to its trigger (a moment later), whose tooltip then
+    // shows: let it land, then take it away.
+    await page.waitForTimeout(200);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     return page.getByRole("heading", { name: "Templates" });
+  },
+  "import-tasks": async (page) => {
+    await page.getByRole("button", { name: "Sidebar options" }).click();
+    await page.getByRole("menuitem", { name: "Import tasks…" }).click();
+    return page.getByRole("dialog", { name: "Import tasks" });
   },
   "time-report": async (page) => {
     // A project's report: its panel (the detail pane's Project view) holds the button.
@@ -253,8 +330,8 @@ const SURFACES: Record<string, (page: Page, step: Step) => Promise<Locator>> = {
     return page.getByRole("button", { name: /back|close/i }).first();
   },
   "quick-add": async (page) => {
-    // The bottom bar's + (Create new, ⌥N); the Inbox's triage bar stands in its
-    // place while a triage task is selected, so its shortcut opens it then.
+    // The top bar's + (Create new, ⌥N, since dock and island LC-3); a page that
+    // hides it (Mail on the web) leaves its shortcut.
     const plus = page.getByRole("button", { name: /^Create new/ });
     if (await plus.isVisible()) await plus.click();
     else await page.keyboard.press("Alt+KeyN");

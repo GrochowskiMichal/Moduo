@@ -1,8 +1,9 @@
 // MOD-160 — one focus language. A text field matches `:focus-visible` on every
-// click, so it marks focus on its own edge (the border turning `--ring` at 50%),
-// never with the 2 px ring the keyboard puts on buttons, rows and menu triggers
-// (that ring on fields was shadcn's input default). `bare` has no edge, so it
-// keeps the ring. And no focus ring is offset from its control: shadcn's
+// click, so it marks focus on its own edge (the border turning `--ring`, at
+// full strength since themes call 21), never with the 2 px ring the keyboard
+// puts on buttons, rows and menu triggers (that ring on fields was shadcn's
+// input default). `bare` has no edge and, since themes call 22, no ring: the
+// caret marks it. And no focus ring is offset from its control: shadcn's
 // `ring-offset-*` gap is gone from the app. The looks were compared live
 // (before/after crops of the settings field, the toolbar search, the comment
 // box and Home's quick capture).
@@ -33,7 +34,7 @@ describe("a field's focus (MOD-160)", () => {
   it("is the field's own edge in the focus colour, with no ring, when it has an edge", () => {
     for (const variant of ["filled", "ghost"] as const) {
       const c = classes(variant);
-      expect({ variant, edge: c.includes("focus-visible:border-ring/50") }).toEqual({
+      expect({ variant, edge: c.includes("focus-visible:border-ring") }).toEqual({
         variant,
         edge: true,
       });
@@ -41,10 +42,9 @@ describe("a field's focus (MOD-160)", () => {
     }
   });
 
-  it("is the controls' ring on a bare field, which has no edge", () => {
+  it("is the caret alone on a bare field: no edge and no ring (themes call 22)", () => {
     const c = classes("bare");
-    expect(c).toContain("focus-visible:ring-2");
-    expect(c).toContain("focus-visible:ring-ring/50");
+    expect(c.filter((x) => x.startsWith("focus-visible:"))).toEqual([]);
   });
 
   it("uses the state layer on ghost, not the old muted fill", () => {
@@ -54,7 +54,7 @@ describe("a field's focus (MOD-160)", () => {
   });
 
   it("is the same edge on a composite field's box, while its text has focus", async () => {
-    expect(FIELD_FOCUS_WITHIN).toBe("has-[:is(input,textarea):focus]:border-ring/50");
+    expect(FIELD_FOCUS_WITHIN).toBe("has-[:is(input,textarea):focus]:border-ring");
     for (const rel of ["src/components/ui/feed.tsx", "src/components/ui/tag-input.tsx"]) {
       expect({
         rel,

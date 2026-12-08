@@ -5,6 +5,7 @@
 
 import type { ChatRuntime } from "../features/chat/model";
 import type { FocusRunRuntime } from "../features/focus/run-model";
+import type { AgentAccessRuntime } from "./runtime.types.agent-access";
 import type { AnwRuntime } from "./runtime.types.anw";
 import type { AttachmentsRuntime } from "./runtime.types.attachments";
 import type { AuthRuntime } from "./runtime.types.auth";
@@ -22,6 +23,7 @@ import type { WorkspaceRuntime } from "./runtime.types.workspace";
 
 // Each module's port (and the types only it uses) lives in runtime.types.<module>.ts;
 // this file holds the shared types and the ModuoRuntime that composes them.
+export type * from "./runtime.types.agent-access";
 export type * from "./runtime.types.anw";
 export type * from "./runtime.types.attachments";
 export type * from "./runtime.types.auth";
@@ -125,6 +127,12 @@ export type ModuoRuntime = {
   focus: FocusRunRuntime;
   /** ANW's workspace switch (specs/anw-v1.md) — Supabase-direct on both surfaces. */
   anw: AnwRuntime;
+  /** The desktop runner's Claude Code commands (ANW-16); desktop only. */
+  diRunner?: import("./runtime.types.anw").DiRunnerPort;
+  /** Take over's terminal (ANW-17): `claude --resume` in a pty; desktop only. */
+  diTerminal?: import("./runtime.types.anw").DiTerminalPort;
+  /** AO-12: my app connections by workspace, and a workspace's agent policy (K6). */
+  agentAccess: AgentAccessRuntime;
   /**
    * Connective-tissue spine — the link substrate (specs/connective-tissue.md
    * block CT-1). Any entity links/attaches/relates to any other through one

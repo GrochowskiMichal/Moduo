@@ -796,14 +796,34 @@ export const INVITE_STATUSES = ["pending", "accepted", "revoked", "expired"] as 
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
 export const inviteStatusSchema = z.enum(INVITE_STATUSES);
 
+/**
+ * What the invite preview read answers (AO-S2, workspace_invite_preview in
+ * 20261208120100_workspace_invite_preview.sql): `expired` covers withdrawn too,
+ * `not_found` says nothing about the token. Not stored, so no CHECK; the
+ * drift gate holds the function's literals to this list.
+ */
+export const INVITE_PREVIEW_STATES = [
+  "valid",
+  "expired",
+  "used",
+  "other_address",
+  "not_found",
+  "rate_limited",
+] as const;
+export type InvitePreviewState = (typeof INVITE_PREVIEW_STATES)[number];
+export const invitePreviewStateSchema = z.enum(INVITE_PREVIEW_STATES);
+
 // ---------------------------------------------------------------------------
-// Landing waitlist — public.waitlist.source / .status (CHECKs in
-// 20261010155652_tx4_invite_only_gate.sql; the join function's source list in
-// 20261001170000_waitlist_footer_source.sql).
+// Waitlist — public.waitlist.source / .status (status CHECK in
+// 20261010155652_tx4_invite_only_gate.sql; the source CHECK and the join
+// function's source list in 20261208120000_waitlist_app_source.sql).
 // ---------------------------------------------------------------------------
 
-/** The landing CTAs a person can join from: what `waitlist-join` / `waitlist_join()` accept. */
-export const WAITLIST_SOURCES = ["nav", "hero", "close", "footer"] as const;
+/**
+ * Where a person can join from: what `waitlist-join` / `waitlist_join()` accept.
+ * The landing's CTAs, plus `app`, the sign-in screen's "Join the waitlist" (AO-2).
+ */
+export const WAITLIST_SOURCES = ["nav", "hero", "close", "footer", "app"] as const;
 export type WaitlistSource = (typeof WAITLIST_SOURCES)[number];
 export const waitlistSourceSchema = z.enum(WAITLIST_SOURCES);
 
@@ -814,7 +834,7 @@ export function isWaitlistSource(input: unknown): input is WaitlistSource {
 /**
  * Every source a waitlist row can have (the CHECK): the landing CTAs plus
  * `manual`, a person invited by `waitlist_invite_email()` without joining
- * (TX-4). Never accepted from the landing.
+ * (TX-4). Never accepted from a join.
  */
 export const WAITLIST_ROW_SOURCES = [...WAITLIST_SOURCES, "manual"] as const;
 export type WaitlistRowSource = (typeof WAITLIST_ROW_SOURCES)[number];
@@ -824,6 +844,64 @@ export const waitlistRowSourceSchema = z.enum(WAITLIST_ROW_SOURCES);
 export const WAITLIST_STATUSES = ["pending", "confirmed", "cancelled", "invited"] as const;
 export type WaitlistStatus = (typeof WAITLIST_STATUSES)[number];
 export const waitlistStatusSchema = z.enum(WAITLIST_STATUSES);
+
+// ---------------------------------------------------------------------------
+// Trial per answer (AO-S1, specs/auth-onboarding.md; REPLAN calls 25a, 33a).
+// None of these is stored in a column, so there is no CHECK to mirror:
+//   - MADE_FOR_ANSWERS is onboarding's "Who's it for" answer. The app keeps it
+//     in synced preferences (tasks_onboarding.madeFor, AO-5) and sends it to
+//     `start-trial`, which reads it only to pick the trial's plan.
+//   - PLAN_STATES is what `billing_plan_state()` and `start-trial` answer. The
+//     SQL lists the same values (drift-gates.test.ts checks the migration).
+// ---------------------------------------------------------------------------
+
+/** "Who's it for": just me, two of us, a team. */
+export const MADE_FOR_ANSWERS = ["solo", "duo", "team"] as const;
+export type MadeFor = (typeof MADE_FOR_ANSWERS)[number];
+export const madeForSchema = z.enum(MADE_FOR_ANSWERS);
+export function isMadeFor(value: unknown): value is MadeFor {
+  return typeof value === "string" && (MADE_FOR_ANSWERS as readonly string[]).includes(value);
+}
+/** Lax read: an answer this build doesn't know reads as no answer (null). */
+export function normalizeMadeFor(input: unknown): MadeFor | null {
+  return isMadeFor(input) ? input : null;
+}
+
+/** The plan a no-card trial starts on, per answer (call 25a). */
+export const TRIAL_PLAN_FOR: Readonly<Record<MadeFor, "pro" | "duo" | "team">> = {
+  solo: "pro",
+  duo: "duo",
+  team: "team",
+};
+
+/**
+ * A Team trial starts at 3 seats and gains one per invite, up to 10 (call 33a).
+ * The SQL seat cap (`workspace_seat_cap`) and seat count (`billing_plan_state`)
+ * use the same numbers.
+ */
+export const TEAM_TRIAL_SEATS = { start: 3, max: 10 } as const;
+
+/**
+ * Where a person stands for onboarding's last line (call 15a):
+ *   trial_available — never had a subscription; finishing onboarding starts one.
+ *   trialing        — on a trial now (the plan says which).
+ *   trial_used      — had a trial or plan before and has none now: Free.
+ *   paying          — a paid plan, including past due during retries.
+ *   founder         — the founders' plan; no line.
+ */
+export const PLAN_STATES = ["trial_available", "trialing", "trial_used", "paying", "founder"] as const;
+export type PlanState = (typeof PLAN_STATES)[number];
+export const planStateSchema = z.enum(PLAN_STATES);
+export function isPlanState(value: unknown): value is PlanState {
+  return typeof value === "string" && (PLAN_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * Why `start-trial` started nothing: a founder; no workspace of their own yet
+ * (a joiner, call 26a); or a trial or plan before (one trial per person, ever).
+ */
+export const START_TRIAL_SKIP_REASONS = ["founder", "no_workspace", "already_had_subscription"] as const;
+export type StartTrialSkipReason = (typeof START_TRIAL_SKIP_REASONS)[number];
 
 // ---------------------------------------------------------------------------
 // Transactional email — every kind of email Moduo sends (specs/transactional-
@@ -955,6 +1033,19 @@ export const EMAIL_SUBSCRIPTION_SOURCES = ["waitlist", "settings"] as const;
 export type EmailSubscriptionSource = (typeof EMAIL_SUBSCRIPTION_SOURCES)[number];
 export const emailSubscriptionSourceSchema = z.enum(EMAIL_SUBSCRIPTION_SOURCES);
 
+/**
+ * Settings → Preferences → Email (TX-8, T18): the kinds each switch stops, as
+ * the columns of public.email_preferences. Every other kind always sends. The
+ * worker's claim turns a due row of a switched-off kind into `skipped_pref`
+ * (20261208100000_tx8_email_preferences.sql; drift-gates.test.ts checks its
+ * IN-lists against this).
+ */
+export const EMAIL_KINDS_BY_SWITCH = {
+  bookings: ["booking_host_new", "booking_host_guest_cancelled"],
+  trial_billing: ["trial_ending", "trial_ended", "founder_access_ending"],
+} as const satisfies Record<string, readonly EmailKind[]>;
+export type EmailSwitch = keyof typeof EMAIL_KINDS_BY_SWITCH;
+
 // ---------------------------------------------------------------------------
 // Email accounts — provider/status vocabularies.
 //
@@ -1032,15 +1123,17 @@ export const syncableProviderSchema = z.enum(SYNCABLE_PROVIDERS);
 
 // ---------------------------------------------------------------------------
 // user_integrations.provider — mirrors user_integrations_provider_check
-// (20261103120000_user_integrations_microsoft_calendar.sql).
+// (20261201107000_user_integrations_caldav.sql).
 // ---------------------------------------------------------------------------
 
-/** Which provider a stored OAuth token (`user_integrations` row) belongs to. */
+/** Which provider a stored credential (`user_integrations` row) belongs to: an OAuth token, a CalDAV password (caldav) or an ICS feed's address (ics). */
 export const INTEGRATION_PROVIDERS = [
   "zoom",
   "google_meet",
   "google_calendar",
   "microsoft_calendar",
+  "caldav",
+  "ics",
 ] as const;
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
 export const integrationProviderSchema = z.enum(INTEGRATION_PROVIDERS);
@@ -1119,6 +1212,31 @@ export function isWorkspaceFeature(value: unknown): value is WorkspaceFeature {
 }
 export function parseWorkspaceFeature(input: unknown): SafeParseResult<WorkspaceFeature> {
   return parseOrError(workspaceFeatureSchema, input);
+}
+
+/**
+ * A workspace's agent policy (AO-S5, workspaces.agent_policy CHECK in
+ * 20261208120500), set by its owners and admins: `allowed` (the default:
+ * agents work up to what each person can do), `view_only` (every key and
+ * connection capped at View) and `off` (every key and connection paused until
+ * agents are allowed again). It caps, it never rewrites a key's own levels.
+ */
+export const AGENT_POLICIES = ["allowed", "view_only", "off"] as const;
+export type AgentPolicy = (typeof AGENT_POLICIES)[number];
+export const agentPolicySchema = z.enum(AGENT_POLICIES);
+export function isAgentPolicy(value: unknown): value is AgentPolicy {
+  return typeof value === "string" && (AGENT_POLICIES as readonly string[]).includes(value);
+}
+export function parseAgentPolicy(input: unknown): SafeParseResult<AgentPolicy> {
+  return parseOrError(agentPolicySchema, input);
+}
+/** Lax read: an unknown policy reads as Off, never as more access than the owner set. */
+export function normalizeAgentPolicy(input: unknown): AgentPolicy {
+  return isAgentPolicy(input) ? input : "off";
+}
+/** The highest key level a policy lets agents keep: Off none, View only view, Allowed edit. */
+export function agentPolicyCap(policy: AgentPolicy): "none" | "view" | "edit" {
+  return policy === "off" ? "none" : policy === "view_only" ? "view" : "edit";
 }
 
 /** A D.I.'s lifecycle (ANW-2, delegated_identities.state CHECK in 20261130200000). */
@@ -1201,6 +1319,181 @@ export function parseAnwTopicType(input: unknown): SafeParseResult<AnwTopicType>
 /** Lax read: an unknown type is no topic. */
 export function normalizeAnwTopicType(input: unknown): AnwTopicType | null {
   return isAnwTopicType(input) ? input : null;
+}
+
+/**
+ * The ops a D.I. may propose instead of writing (ANW-8, decision 10;
+ * anw_proposals.op_name CHECK in 20261201050000). Each is applied by its own
+ * branch of anw__apply; ANW-10 adds the calendar ops (CHECK re-cut in
+ * 20261201140000).
+ */
+export const ANW_PROPOSABLE_OPS = [
+  "tasks_op_create_with",
+  "tasks_op_update_with",
+  "tasks_op_set_status",
+  "tasks_op_reschedule",
+  "tasks_op_assign",
+  "calendar_op_event_create",
+  "calendar_op_event_update",
+  "calendar_op_event_delete",
+  "calendar_op_event_occurrence_update",
+  "calendar_op_event_occurrence_delete",
+] as const;
+export type AnwProposableOp = (typeof ANW_PROPOSABLE_OPS)[number];
+export const anwProposableOpSchema = z.enum(ANW_PROPOSABLE_OPS);
+export function isAnwProposableOp(value: unknown): value is AnwProposableOp {
+  return typeof value === "string" && (ANW_PROPOSABLE_OPS as readonly string[]).includes(value);
+}
+export function parseAnwProposableOp(input: unknown): SafeParseResult<AnwProposableOp> {
+  return parseOrError(anwProposableOpSchema, input);
+}
+/** Lax read: an op this build doesn't know is not proposable. */
+export function normalizeAnwProposableOp(input: unknown): AnwProposableOp | null {
+  return isAnwProposableOp(input) ? input : null;
+}
+
+/**
+ * What a proposal changes (ANW-10; anw_proposals.entity_type CHECK in
+ * 20261201140000): a task, or a calendar event for the calendar ops.
+ */
+export const ANW_PROPOSAL_ENTITY_TYPES = ["task", "event"] as const;
+export type AnwProposalEntityType = (typeof ANW_PROPOSAL_ENTITY_TYPES)[number];
+export function isAnwProposalEntityType(value: unknown): value is AnwProposalEntityType {
+  return typeof value === "string" && (ANW_PROPOSAL_ENTITY_TYPES as readonly string[]).includes(value);
+}
+
+/**
+ * A proposal's state (ANW-8, anw_proposals.state and chat_messages.anw_state
+ * CHECKs in 20261201050000). Only `pending` is decided by a reply.
+ */
+export const ANW_PROPOSAL_STATES = ["pending", "approved", "rejected", "stale", "cancelled", "failed"] as const;
+export type AnwProposalState = (typeof ANW_PROPOSAL_STATES)[number];
+export const anwProposalStateSchema = z.enum(ANW_PROPOSAL_STATES);
+export function isAnwProposalState(value: unknown): value is AnwProposalState {
+  return typeof value === "string" && (ANW_PROPOSAL_STATES as readonly string[]).includes(value);
+}
+export function parseAnwProposalState(input: unknown): SafeParseResult<AnwProposalState> {
+  return parseOrError(anwProposalStateSchema, input);
+}
+/** Lax read: an unknown state shows as undecided. */
+export function normalizeAnwProposalState(input: unknown): AnwProposalState {
+  return isAnwProposalState(input) ? input : "pending";
+}
+
+/**
+ * What a D.I. channel message carries for a reply to decide (ANW-8, decision
+ * 14; chat_messages.anw_ref_type CHECK in 20261201050000). ANW-11's
+ * 20261201060000 widens it to `question`.
+ */
+export const ANW_REF_TYPES = ["proposal", "question"] as const;
+export type AnwRefType = (typeof ANW_REF_TYPES)[number];
+export const anwRefTypeSchema = z.enum(ANW_REF_TYPES);
+export function isAnwRefType(value: unknown): value is AnwRefType {
+  return typeof value === "string" && (ANW_REF_TYPES as readonly string[]).includes(value);
+}
+export function parseAnwRefType(input: unknown): SafeParseResult<AnwRefType> {
+  return parseOrError(anwRefTypeSchema, input);
+}
+/** Lax read: an unknown ref draws as a plain message. */
+export function normalizeAnwRefType(input: unknown): AnwRefType | null {
+  return isAnwRefType(input) ? input : null;
+}
+
+/**
+ * A D.I.'s question's state (ANW-11, decision 13, anw_questions.state CHECK in
+ * 20261201060000): open until the addressed person's first reply answers it;
+ * past its due time it takes its default (`defaulted`) or `expired`;
+ * `cancelled` when its D.I. is revoked (ANW-14).
+ */
+export const ANW_QUESTION_STATES = ["open", "answered", "defaulted", "expired", "cancelled"] as const;
+export type AnwQuestionState = (typeof ANW_QUESTION_STATES)[number];
+export const anwQuestionStateSchema = z.enum(ANW_QUESTION_STATES);
+export function parseAnwQuestionState(input: unknown): SafeParseResult<AnwQuestionState> {
+  return parseOrError(anwQuestionStateSchema, input);
+}
+/** Lax read: an unknown state reads as still open. */
+export function normalizeAnwQuestionState(input: unknown): AnwQuestionState {
+  return isAnwQuestionState(input) ? input : "open";
+}
+export function isAnwQuestionState(value: unknown): value is AnwQuestionState {
+  return typeof value === "string" && (ANW_QUESTION_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * Why a D.I. was woken (`anw_wakes.reason`, specs/anw-v1.md decision 21,
+ * 20261201140000): an @mention of it, a typed request addressed to it,
+ * feedback on its proposal, an answer to its question, or (ANW-19) its own
+ * schedule and daily summary.
+ */
+export const ANW_WAKE_REASONS = ["mention", "request", "feedback", "schedule", "summary", "answer"] as const;
+export type AnwWakeReason = (typeof ANW_WAKE_REASONS)[number];
+export const anwWakeReasonSchema = z.enum(ANW_WAKE_REASONS);
+export function parseAnwWakeReason(input: unknown): SafeParseResult<AnwWakeReason> {
+  return parseOrError(anwWakeReasonSchema, input);
+}
+/** Lax read: an unknown reason reads as a request. */
+export function normalizeAnwWakeReason(input: unknown): AnwWakeReason {
+  return isAnwWakeReason(input) ? input : "request";
+}
+export function isAnwWakeReason(value: unknown): value is AnwWakeReason {
+  return typeof value === "string" && (ANW_WAKE_REASONS as readonly string[]).includes(value);
+}
+
+/**
+ * A runner run's state (`anw_runs.state`, specs/anw-v1.md decision 24, ANW-16):
+ * running, then done, failed, stopped (a `stop` command, a pause or a revoke)
+ * or taken over in the terminal panel (ANW-17).
+ */
+export const ANW_RUN_STATES = ["running", "done", "failed", "stopped", "taken_over"] as const;
+export type AnwRunState = (typeof ANW_RUN_STATES)[number];
+export function isAnwRunState(value: unknown): value is AnwRunState {
+  return typeof value === "string" && (ANW_RUN_STATES as readonly string[]).includes(value);
+}
+/** Lax read: an unknown state reads as failed. */
+export function normalizeAnwRunState(input: unknown): AnwRunState {
+  return isAnwRunState(input) ? input : "failed";
+}
+
+/** Where a run ran (`anw_runs.source`): this person's desktop runner or the cloud fallback (ANW-18). */
+export const ANW_RUN_SOURCES = ["desktop", "cloud"] as const;
+export type AnwRunSource = (typeof ANW_RUN_SOURCES)[number];
+
+/**
+ * The rule each message in a wake came under (`anw_wakes.messages[].policy`,
+ * ANW-15): its person's instruction, or someone else's request under the D.I.'s
+ * Requests from others (DI_REQUEST_POLICIES without "off": Off wakes nothing).
+ */
+export const ANW_WAKE_POLICIES = ["instruction", "answer", "propose", "act"] as const;
+export type AnwWakePolicy = (typeof ANW_WAKE_POLICIES)[number];
+export const anwWakePolicySchema = z.enum(ANW_WAKE_POLICIES);
+export function parseAnwWakePolicy(input: unknown): SafeParseResult<AnwWakePolicy> {
+  return parseOrError(anwWakePolicySchema, input);
+}
+/** Lax read: an unknown rule reads as the narrowest, Answer only. */
+export function normalizeAnwWakePolicy(input: unknown): AnwWakePolicy {
+  return isAnwWakePolicy(input) ? input : "answer";
+}
+export function isAnwWakePolicy(value: unknown): value is AnwWakePolicy {
+  return typeof value === "string" && (ANW_WAKE_POLICIES as readonly string[]).includes(value);
+}
+
+/**
+ * Which limit held a wake (`anw_wakes.limited`, CHECK anw_wakes_limited_check):
+ * the hourly one (ANW-15, the wake waits), or (ANW-19, 20261201220000) the
+ * daily session or thread turn limit (stored, not delivered).
+ */
+export const ANW_WAKE_LIMITS = ["hour", "day", "thread"] as const;
+export type AnwWakeLimit = (typeof ANW_WAKE_LIMITS)[number];
+export const anwWakeLimitSchema = z.enum(ANW_WAKE_LIMITS);
+export function parseAnwWakeLimit(input: unknown): SafeParseResult<AnwWakeLimit> {
+  return parseOrError(anwWakeLimitSchema, input);
+}
+/** Lax read: an unknown limit reads as the hourly one. */
+export function normalizeAnwWakeLimit(input: unknown): AnwWakeLimit {
+  return isAnwWakeLimit(input) ? input : "hour";
+}
+export function isAnwWakeLimit(value: unknown): value is AnwWakeLimit {
+  return typeof value === "string" && (ANW_WAKE_LIMITS as readonly string[]).includes(value);
 }
 
 // ---------------------------------------------------------------------------
@@ -1687,20 +1980,23 @@ export function normalizeStarterTemplate(input: unknown): StarterTemplate | null
 }
 
 // ---------------------------------------------------------------------------
-// Onboarding roles (TV-U17, REPLAN §3) — the answers to "What will you run in
-// Moduo?". Kept only in the synced preferences JSON
+// Onboarding roles (TV-U17, REPLAN §3; AO-5, auth-onboarding calls 28a, 34a) —
+// the answers to "What will you run in Moduo?", asked in onboarding (O3).
+// Kept only in the synced preferences JSON
 // (user_preferences.tasks_onboarding.role), never in a column, so there is no
 // Postgres CHECK to mirror. A role sets defaults only (src/features/tasks/
-// onboarding.ts ROLE_DEFAULTS); an unknown one reads as no answer.
+// onboarding.ts ROLE_DEFAULTS); an unknown one reads as no answer. "pm"
+// (Projects for a team) folded into the company answer: a stored "pm" reads
+// as "founder".
 // ---------------------------------------------------------------------------
 
 export const TASKS_ROLES = [
-  "student",
-  "developer",
-  "pm",
-  "founder",
   "client_work",
+  "founder",
+  "developer",
   "creator",
+  "student",
+  "personal",
 ] as const;
 export type TasksRole = (typeof TASKS_ROLES)[number];
 export const tasksRoleSchema = z.enum(TASKS_ROLES);
@@ -1710,8 +2006,9 @@ export function isTasksRole(value: unknown): value is TasksRole {
 export function parseTasksRole(input: unknown): SafeParseResult<TasksRole> {
   return parseOrError(tasksRoleSchema, input);
 }
-/** Lax read: a role this build doesn't know reads as no answer (null). */
+/** Lax read: a role this build doesn't know reads as no answer (null); "pm" reads as "founder". */
 export function normalizeTasksRole(input: unknown): TasksRole | null {
+  if (input === "pm") return "founder";
   return isTasksRole(input) ? input : null;
 }
 

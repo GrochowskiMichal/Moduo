@@ -64,7 +64,7 @@ export function resolveAppEnvironment(
 export const IS_STAGING_PORTAL = DESKTOP_CHANNEL === "staging";
 
 // The update server (infra/update-server) redirects `latest/<file>` to the channel's current
-// version. The GitHub moduo-releases `*-latest` releases are frozen bridges for old installs.
+// version. The archived GitHub moduo-releases repo holds only frozen bridges for old installs.
 const DOWNLOAD_BASE = "https://updates.moduo.app/download/desktop";
 
 export type DesktopDownload = { platform: "mac" | "windows"; label: string; href: string };

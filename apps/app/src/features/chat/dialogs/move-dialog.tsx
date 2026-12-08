@@ -139,7 +139,7 @@ function MovePicker({
                 onClick={() => onPick(channel, title)}
                 className={cn(
                   "flex h-(--row-h-sm) w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm outline-none",
-                  "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+                  "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
                 )}
               >
                 <span className="w-3 shrink-0 text-subtle-foreground" aria-hidden>

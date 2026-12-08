@@ -4,12 +4,15 @@
 
 use std::rc::Rc;
 
-use moduo_tasks_core::filters::{toggle_filter_value, TaskFilterDimension};
+use moduo_tasks_core::filters::{toggle_filter_value, TaskFilterDimension, NONE_VALUE};
 use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, Window};
-use moduo_ui::primitives::{DropdownMenu, MenuItem, MenuModel, TextField, TextFieldEvent};
-use moduo_ui::theme;
+use moduo_ui::icon::IconName;
+use moduo_ui::primitives::{
+    Align, FilterMenu, FilterMenuDimension, FilterMenuOption, Popover, TextField, TextFieldEvent,
+};
+use moduo_ui::space::sp;
 
 use super::TaskList;
 
@@ -35,6 +38,9 @@ impl TaskList {
         let sub = cx.subscribe_in(&field, window, |l, _, e: &TextFieldEvent, w, cx| match e {
             TextFieldEvent::Change(q) => l.set_query(q.to_string(), w, cx),
             TextFieldEvent::Cancel => {
+                if l.query.is_empty() {
+                    l.search_open = false;
+                }
                 let h = l.focus_handle(cx);
                 h.focus(w, cx);
             }
@@ -58,6 +64,7 @@ impl TaskList {
 
     pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ensure_search_field(window, cx);
+        self.search_open = true;
         if let Some((field, _)) = &self.search_field {
             let h = field.read(cx).focus_handle(cx);
             h.focus(window, cx);
@@ -94,14 +101,14 @@ impl TaskList {
         cx.notify();
     }
 
-    /// The search field and the Filter menu, for the header.
-    pub(super) fn filter_controls(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let muted = theme::color(cx, Token::MutedForeground);
-        let mut out = Vec::new();
-        if let Some((field, _)) = &self.search_field {
-            out.push(
+    /// Search (`task-search-field.tsx`): a square ghost icon until it opens (the button or /),
+    /// then the field, which stays while it holds a query.
+    pub(super) fn search_control(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (field, _) = self.search_field.as_ref()?;
+        if self.search_open || !self.query.is_empty() {
+            return Some(
                 div()
-                    .w(moduo_ui::space::sp(40.))
+                    .w(moduo_ui::space::sp(56.))
                     .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
                         cx.stop_propagation()
                     })
@@ -110,54 +117,214 @@ impl TaskList {
             );
         }
         let me = cx.entity().downgrade();
-        let active = self.filters.clone();
-        let label = if active.is_empty() {
+        let button = super::header::ghost_trigger(
+            "view-search",
+            IconName::Search,
+            "Search".into(),
+            "Search".into(),
+            true,
+            Token::MutedForeground,
+            cx,
+        );
+        Some(
+            findable(div().id("task-search"))
+                .flex_none()
+                .on_click(move |_, w, cx| {
+                    me.update(cx, |l, cx| {
+                        l.focus_search(w, cx);
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .child(button)
+                .into_any_element(),
+        )
+    }
+
+    /// The Filter menu's trigger (`FilterButton`): ListFilter and "Filter", the icon alone in a
+    /// narrow header; it opens `FilterMenu` (a "Filter…" field over the dimensions) under it.
+    pub(super) fn filter_trigger(
+        &mut self,
+        compact: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let me = cx.entity().downgrade();
+        let name = if self.filters.is_empty() {
             "Filter".to_string()
         } else {
-            format!("Filter · {}", active.len())
+            format!("Filter, {} active", self.filters.len())
         };
-        out.push(
-            DropdownMenu::new(
-                "filter-menu",
-                findable(
-                    div()
-                        .id("filter-menu-trigger")
-                        .aria_label(moduo_ui::gpui::SharedString::from(label.clone())),
-                )
-                .text_color(muted)
-                .child(label),
-                move |_, _| {
-                    let mut items = Vec::new();
-                    for &dim in TaskFilterDimension::ALL.iter() {
-                        let values = dim.fixed_values();
-                        if values.is_empty() {
-                            continue;
-                        }
-                        items.push(MenuItem::label(dim.label()));
-                        for v in values {
-                            let on = active
-                                .iter()
-                                .any(|c| c.dimension == dim && c.values.iter().any(|x| x == v));
-                            let (me, v2) = (me.clone(), v.to_string());
-                            items.push(
-                                MenuItem::checkbox(
-                                    format!("filter-{}-{v}", dim.as_str()),
-                                    v.replace('_', " "),
-                                    on,
-                                )
-                                .keep_open()
-                                .on_select(move |_, cx| {
-                                    me.update(cx, |l, cx| l.toggle_filter(dim, &v2, cx)).ok();
-                                }),
-                            );
-                        }
-                    }
-                    MenuModel::new(items)
-                },
-            )
-            .toggle_on(self.filter_open.clone())
-            .into_any_element(),
+        if self.filter_panel.is_none() {
+            let panel = cx.new(|cx| FilterMenu::new("filter-menu", window, cx));
+            let me = me.clone();
+            panel.update(cx, |p, _| {
+                p.on_toggle(move |dim, value, _, cx| {
+                    let (Some(dim), value) = (TaskFilterDimension::parse(dim), value.to_string())
+                    else {
+                        return;
+                    };
+                    me.update(cx, |l, cx| l.toggle_filter(dim, &value, cx)).ok();
+                })
+            });
+            self.filter_panel = Some(panel);
+        }
+        let panel = self.filter_panel.clone().expect("made above");
+        let picked = self
+            .filters
+            .iter()
+            .flat_map(|c| {
+                c.values
+                    .iter()
+                    .map(|v| (c.dimension.as_str().to_string(), v.clone()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let dims = self.filter_dimensions();
+        panel.update(cx, |p, _| p.set(dims, picked));
+        let opened = self.filter_open.clone();
+        let trigger = super::header::ghost_trigger(
+            "filter-menu-trigger",
+            IconName::ListFilter,
+            "Filter".into(),
+            name.into(),
+            compact,
+            Token::Foreground,
+            cx,
         );
-        out
+        Popover::new("filter-menu", trigger)
+            .fill_when_open()
+            .align(Align::Start)
+            .padding(sp(0.))
+            .width(moduo_ui::space::sp(64.))
+            .surface_id("filter-menu-panel")
+            .open_on(opened)
+            .on_open({
+                let panel = panel.clone();
+                // Each open starts on the dimension list, the field focused.
+                move |w, cx| {
+                    panel.update(cx, |p, cx| p.reset(w, cx));
+                    let field = panel.read(cx).field_focus(cx);
+                    field.focus(w, cx);
+                }
+            })
+            .content(move |_, _| panel.clone().into_any_element())
+            .into_any_element()
+    }
+
+    /// The dimensions the menu offers (`useTaskFilterDimensions`), each with its icon and values.
+    fn filter_dimensions(&self) -> Vec<FilterMenuDimension> {
+        let opt = |value: &str, label: &str| FilterMenuOption {
+            value: value.into(),
+            label: label.into(),
+        };
+        let people = || {
+            let mut p: Vec<_> = self.people.iter().collect();
+            p.sort_by(|a, b| a.1.cmp(b.1));
+            p.into_iter()
+                .map(|(id, name)| opt(id, name))
+                .collect::<Vec<_>>()
+        };
+        let levels = || {
+            vec![
+                opt("high", "High"),
+                opt("medium", "Medium"),
+                opt("low", "Low"),
+                opt(NONE_VALUE, "None"),
+            ]
+        };
+        TaskFilterDimension::ALL
+            .iter()
+            .filter(|d| **d != TaskFilterDimension::Team || !self.snapshot.teams.is_empty())
+            .map(|&d| {
+                use TaskFilterDimension as D;
+                let (icon, options) = match d {
+                    D::Project => (
+                        IconName::FolderKanban,
+                        self.snapshot
+                            .buckets
+                            .iter()
+                            .filter(|b| !b.is_system)
+                            .map(|b| opt(&b.id, &b.name))
+                            .collect(),
+                    ),
+                    D::Assignee => (IconName::User, {
+                        let mut v = people();
+                        v.push(opt(NONE_VALUE, "Unassigned"));
+                        v
+                    }),
+                    D::Team => (IconName::Users, Vec::new()),
+                    D::Creator => (IconName::UserPen, people()),
+                    D::Tag => (IconName::Tag, {
+                        let mut v: Vec<_> = self
+                            .snapshot
+                            .tags
+                            .iter()
+                            .map(|t| opt(&t.id, &t.name))
+                            .collect();
+                        v.push(opt(NONE_VALUE, "No tag"));
+                        v
+                    }),
+                    D::Status => {
+                        use moduo_tasks_core::statuses::StatusKey as K;
+                        let keys = [K::Backlog, K::Todo, K::InProgress, K::Done, K::Archived];
+                        (
+                            IconName::CircleDot,
+                            keys.iter().map(|k| opt(k.as_str(), k.label())).collect(),
+                        )
+                    }
+                    D::Completed => (
+                        IconName::CalendarCheck,
+                        vec![
+                            opt("today", "Today"),
+                            opt("week", "This week"),
+                            opt("last_week", "Last week"),
+                            opt("month", "This month"),
+                            opt(NONE_VALUE, "Not completed"),
+                        ],
+                    ),
+                    D::Priority => (IconName::Flag, levels()),
+                    D::Energy => (IconName::Zap, levels()),
+                    D::Due => (
+                        IconName::CalendarDays,
+                        vec![
+                            opt("today", "Today"),
+                            opt("week", "This week"),
+                            opt("earlier", "Earlier"),
+                            opt(NONE_VALUE, "No due date"),
+                        ],
+                    ),
+                    D::Scheduled => (
+                        IconName::Clock,
+                        vec![
+                            opt("today", "Today"),
+                            opt("week", "This week"),
+                            opt("drifted", "Drifted"),
+                            opt(NONE_VALUE, "Not scheduled"),
+                        ],
+                    ),
+                    D::Waiting => (
+                        IconName::Hourglass,
+                        vec![opt("any", "Anything"), opt(NONE_VALUE, "Not waiting")],
+                    ),
+                    other => (
+                        match other {
+                            D::Queued => IconName::ListChecks,
+                            D::Blocked => IconName::CircleDashed,
+                            D::Recurring => IconName::Repeat,
+                            D::Subtasks => IconName::ListTree,
+                            _ => IconName::Paperclip,
+                        },
+                        vec![opt("yes", "Yes"), opt("no", "No")],
+                    ),
+                };
+                FilterMenuDimension {
+                    id: d.as_str().into(),
+                    label: d.label().into(),
+                    icon: Some(icon),
+                    options,
+                }
+            })
+            .collect()
     }
 }

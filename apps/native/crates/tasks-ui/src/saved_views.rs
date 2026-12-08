@@ -11,9 +11,10 @@ use moduo_tasks_core::views::{
     free_view_name, same_prefs, sidebar_views, view_id_of, view_payload, view_place, view_prefs_of,
     view_selection, TaskView,
 };
-use moduo_ui::gpui::{div, prelude::*, App, Context, Entity, SharedString, Subscription, Window};
-use moduo_ui::icon::IconName;
-use moduo_ui::primitives::{Button, IconButton, TextField, TextFieldEvent};
+use moduo_ui::gpui::{
+    div, prelude::*, AnyElement, App, Context, Entity, SharedString, Subscription, Window,
+};
+use moduo_ui::primitives::{Button, MenuItem, MenuModel, NavRow, TextField, TextFieldEvent};
 use moduo_ui::space::sp;
 use serde_json::Value;
 
@@ -189,90 +190,111 @@ impl SavedViews {
     }
 }
 
+/// The rail's view rows (`ViewRow`, `bucket-rail.tsx` :1056): a `NavRow` each, with no glyph so
+/// the names line up with the projects'; Rename, Move up/down and Delete wait in its menu.
+pub fn rail_rows(this: &Entity<SavedViews>, cx: &App) -> Vec<AnyElement> {
+    let s = this.read(cx);
+    let views = sidebar_views(&s.views, s.me.as_deref());
+    let mine_ids: Vec<String> = views
+        .iter()
+        .filter(|v| s.me.as_deref() == Some(v.owner_id.as_str()))
+        .map(|v| v.id.clone())
+        .collect();
+    views
+        .iter()
+        .map(|v| {
+            let id = v.id.clone();
+            let selection = view_selection(&id);
+            let mine = mine_ids.contains(&id);
+            let index = mine_ids.iter().position(|m| *m == id);
+            let (first, last) = (index == Some(0), index == Some(mine_ids.len() - 1));
+            let (open, ren) = (this.downgrade(), this.downgrade());
+            let sel = selection.clone();
+            let mut row = NavRow::new(SharedString::from(format!("view-{id}")), v.name.clone())
+                .icon(div())
+                .current(s.selection == selection)
+                .on_select(move |w, cx| {
+                    let selection = sel.clone();
+                    open.update(cx, |s, cx| s.say(ViewIntent::Open { selection }, w, cx))
+                        .ok();
+                });
+            if mine {
+                let rid = id.clone();
+                row = row.on_rename(move |name, w, cx| {
+                    let (id, name) = (rid.clone(), name.to_string());
+                    ren.update(cx, |s, cx| s.say(ViewIntent::Rename { id, name }, w, cx))
+                        .ok();
+                });
+                let me = this.downgrade();
+                row = row.menu(move |rename| {
+                    let act = |item: &str, label: &str, intent: ViewIntent| {
+                        let me = me.clone();
+                        MenuItem::action(format!("view-{id}-{item}"), label.to_string()).on_select(
+                            move |w, cx| {
+                                let intent = intent.clone();
+                                me.update(cx, |s, cx| s.say(intent, w, cx)).ok();
+                            },
+                        )
+                    };
+                    MenuModel::new(vec![
+                        MenuItem::action(format!("view-{id}-rename"), "Rename")
+                            .after_close()
+                            .on_select(move |w, cx| rename.start(w, cx)),
+                        act(
+                            "up",
+                            "Move up",
+                            ViewIntent::Move {
+                                id: id.clone(),
+                                up: true,
+                            },
+                        )
+                        .disabled(first),
+                        act(
+                            "down",
+                            "Move down",
+                            ViewIntent::Move {
+                                id: id.clone(),
+                                up: false,
+                            },
+                        )
+                        .disabled(last),
+                        MenuItem::separator(),
+                        act(
+                            "delete",
+                            "Delete view",
+                            ViewIntent::Delete { id: id.clone() },
+                        )
+                        .destructive(),
+                    ])
+                });
+            }
+            row.into_any_element()
+        })
+        .collect()
+}
+
+impl SavedViews {
+    /// Whether the rail has views to list.
+    pub fn has_views(&self) -> bool {
+        !sidebar_views(&self.views, self.me.as_deref()).is_empty()
+    }
+
+    /// Whether something waits under the rows: the new view's name field, or Save changes.
+    pub fn has_extras(&self) -> bool {
+        matches!(self.naming, Some(Naming::New(..))) || self.changed()
+    }
+}
+
+/// Under the view rows: the new view's name field, and Save changes / Reset for a changed view.
 impl Render for SavedViews {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity().downgrade();
-        let mut list = div().flex().flex_col().gap(sp(1.));
-        for v in sidebar_views(&self.views, self.me.as_deref()) {
-            let id = v.id.clone();
-            if let Some(Naming::Rename(rid, field, _)) = &self.naming {
-                if *rid == id {
-                    list = list.child(field.clone());
-                    continue;
-                }
-            }
-            let mine = self.me.as_deref() == Some(v.owner_id.as_str());
-            let (m1, m2, m3) = (me.clone(), me.clone(), me.clone());
-            let (i1, i2, i3, name) = (id.clone(), id.clone(), id.clone(), v.name.clone());
-            let mut row = div().flex().items_center().gap(sp(1.)).child(
-                Button::new(SharedString::from(format!("view-{id}")), v.name.clone()).on_click(
-                    move |w, cx| {
-                        let selection = view_selection(&i1);
-                        m1.update(cx, |s, cx| s.say(ViewIntent::Open { selection }, w, cx))
-                            .ok();
-                    },
-                ),
-            );
-            if mine {
-                for (up, word) in [(true, "up"), (false, "down")] {
-                    let (m, id) = (me.clone(), id.clone());
-                    let icon = if up {
-                        IconName::ChevronUp
-                    } else {
-                        IconName::ChevronDown
-                    };
-                    row = row.child(
-                        IconButton::new(
-                            SharedString::from(format!("view-{id}-{word}")),
-                            icon,
-                            format!("Move {} {word}", v.name),
-                        )
-                        .on_click(move |w, cx| {
-                            let id = id.clone();
-                            m.update(cx, |s, cx| s.say(ViewIntent::Move { id, up }, w, cx))
-                                .ok();
-                        }),
-                    );
-                }
-                row = row
-                    .child(
-                        IconButton::new(
-                            SharedString::from(format!("view-{id}-rename")),
-                            IconName::Pencil,
-                            format!("Rename {}", v.name),
-                        )
-                        .on_click(move |w, cx| {
-                            let (id, name) = (i2.clone(), name.clone());
-                            m2.update(cx, |s, cx| {
-                                s.name_field(
-                                    format!("view-{id}-name"),
-                                    name,
-                                    Some(id.clone()),
-                                    w,
-                                    cx,
-                                )
-                            })
-                            .ok();
-                        }),
-                    )
-                    .child(
-                        IconButton::new(
-                            SharedString::from(format!("view-{id}-delete")),
-                            IconName::Trash2,
-                            format!("Delete {}", v.name),
-                        )
-                        .on_click(move |w, cx| {
-                            let id = i3.clone();
-                            m3.update(cx, |s, cx| s.say(ViewIntent::Delete { id }, w, cx))
-                                .ok();
-                        }),
-                    );
-            }
-            list = list.child(row);
+        let mut root = div().flex().flex_col().gap(sp(1.));
+        if let Some(Naming::New(field, _)) = &self.naming {
+            root = root.child(field.clone());
         }
-        let mut root = div().flex().flex_col().gap(sp(2.)).child(list);
         if self.changed() {
-            let (m1, m2) = (me.clone(), me.clone());
+            let (m1, m2) = (me.clone(), me);
             root = root.child(
                 div()
                     .flex()
@@ -304,17 +326,6 @@ impl Render for SavedViews {
                     })),
             );
         }
-        root = match &self.naming {
-            Some(Naming::New(field, _)) => root.child(field.clone()),
-            _ => root.child(
-                Button::new("views-save", "Save as view").on_click(move |w, cx| {
-                    me.update(cx, |s, cx| {
-                        s.name_field("views-name".into(), String::new(), None, w, cx)
-                    })
-                    .ok();
-                }),
-            ),
-        };
         root
     }
 }
