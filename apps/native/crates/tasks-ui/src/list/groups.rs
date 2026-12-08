@@ -81,6 +81,7 @@ impl ListState {
             groups: &self.groups,
             grouped,
             status_grouping: by == GroupBy::Status,
+            count_open: by != GroupBy::Status && by != GroupBy::Section,
             statuses: &self.statuses,
             facts: &facts,
             children: &self.children,

@@ -25,6 +25,7 @@ mod overview;
 mod view;
 
 pub use overview::{ActivityLine, Overview, PersonLine, WaitLine};
+// `ProjectFile` and `ServerOverview` are defined below.
 pub use view::project_panel_view;
 
 /// The element key the new-section field takes focus by.
@@ -114,9 +115,32 @@ pub struct PanelFacts {
     pub drifted: usize,
 }
 
+/// A file on one of the project's tasks (`useProjectFiles`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectFile {
+    pub file_name: String,
+    pub task_id: String,
+}
+
+/// What the overview read from the server for one project.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerOverview {
+    pub project_id: String,
+    /// Seconds tracked this month (None: still reading, or unreadable).
+    pub seconds: Option<i64>,
+    /// Newest first; None until read.
+    pub files: Option<Vec<ProjectFile>>,
+    pub partial: bool,
+}
+
 /// The panel's state (the old `ProjectPanel` entity).
 #[derive(Default)]
 pub struct ProjectPanelState {
+    /// The server's reads for the panel's project (`useProjectTime`, `useProjectFiles`).
+    pub server: ServerOverview,
+    /// What the last read was for: the project, its tracked total (the re-read cue) and its
+    /// task ids.
+    read_for: Option<(String, i64, Vec<String>)>,
     /// The place's project, when the place is one.
     pub project_id: Option<String>,
     /// "+ Add section": the new section's name while adding.
@@ -339,9 +363,64 @@ impl ProjectPanelState {
     }
 }
 
+impl ProjectPanelState {
+    /// Asks for the server's reads when the project, its tasks or their tracked total moved
+    /// (React's `stamp` and `taskIds` cues); a new project starts blank.
+    fn read_overview(&mut self, ctx: &Ctx, out: &mut Out) {
+        let Some(pid) = self.project_id.clone() else {
+            self.read_for = None;
+            return;
+        };
+        let mine = ctx
+            .snapshot
+            .tasks
+            .iter()
+            .filter(|t| t.bucket_id == pid && t.deleted_at.is_none());
+        let (mut ids, mut stamp) = (Vec::new(), 0);
+        for t in mine {
+            ids.push(t.id.clone());
+            stamp += t.time_spent_seconds;
+        }
+        let key = (pid.clone(), stamp, ids.clone());
+        if self.read_for.as_ref() == Some(&key) {
+            return;
+        }
+        if self.server.project_id != pid {
+            self.server = ServerOverview {
+                project_id: pid.clone(),
+                ..ServerOverview::default()
+            };
+        }
+        self.read_for = Some(key);
+        out.push(TasksIntent::ReadProjectOverview {
+            project_id: pid,
+            task_ids: ids,
+        });
+    }
+
+    /// The server's answer, kept when it is still the panel's project's.
+    pub fn set_overview(
+        &mut self,
+        project_id: &str,
+        seconds: Option<i64>,
+        files: Vec<ProjectFile>,
+        partial: bool,
+    ) {
+        if self.project_id.as_deref() != Some(project_id) {
+            return;
+        }
+        self.server = ServerOverview {
+            project_id: project_id.to_string(),
+            seconds,
+            files: Some(files),
+            partial,
+        };
+    }
+}
+
 impl Surface for ProjectPanelState {
     /// The place's project, when the place is one (`sync_project`); another closes the fields.
-    fn sync(&mut self, ctx: &Ctx, _out: &mut Out) {
+    fn sync(&mut self, ctx: &Ctx, out: &mut Out) {
         let s = &ctx.snapshot;
         let id = s
             .buckets
@@ -353,5 +432,6 @@ impl Surface for ProjectPanelState {
             self.project_id = id;
             self.cancel();
         }
+        self.read_overview(ctx, out);
     }
 }

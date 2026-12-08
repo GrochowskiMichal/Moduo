@@ -62,6 +62,14 @@ pub enum Reply {
         outcome: ImportOutcome,
         names: Vec<String>,
     },
+    /// The project overview's reads (`TasksIntent::ReadProjectOverview`): the month's tracked
+    /// seconds (None: unreadable), the files on its tasks newest first, and whether the list was cut.
+    ProjectOverview {
+        project_id: String,
+        seconds: Option<i64>,
+        files: Vec<crate::project_panel::ProjectFile>,
+        partial: bool,
+    },
     /// Your earlier imports (`TasksIntent::ReadImports`).
     PastImports(Vec<PastImport>),
     /// The workspace's members as the assignee pickers show them, and your email (the import
@@ -127,6 +135,12 @@ pub fn apply(t: &mut TasksUi, reply: Reply) {
         Reply::StarterTemplate(name) => t.dialogs.welcome.set_starter_name(name),
         Reply::ImportFinished { outcome, names } => t.import.finished(outcome, names),
         Reply::PastImports(runs) => t.import.set_past_imports(runs),
+        Reply::ProjectOverview {
+            project_id,
+            seconds,
+            files,
+            partial,
+        } => t.project.set_overview(&project_id, seconds, files, partial),
         Reply::ImportMembers { members, email } => t.import.set_members(members, email, ctx),
         Reply::TimeEntries { task_id, entries } => t.time.set_entries(&task_id, entries),
         Reply::TimeRunning(running) => t.time.set_running(running),

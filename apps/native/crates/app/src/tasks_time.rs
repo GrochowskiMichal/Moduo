@@ -148,6 +148,19 @@ pub async fn read_report(cx: &StoreCx, project_id: String, period: ReportPeriod)
     cx.reply(Reply::TimeReport(rows));
 }
 
+/// The seconds tracked this month on a project (`useProjectTime`): the report's rows summed,
+/// never below zero; None when it can't be read.
+pub async fn project_month_seconds(cx: &StoreCx, project_id: String) -> Option<i64> {
+    let now = moduo_ui::clock::now();
+    let range = report_range(ReportPeriod::ThisMonth, &now, 1, None, None);
+    let (rows, _cut) = cx
+        .commands
+        .time_report(&range.from, &range.to, Some(vec![project_id]))
+        .await?;
+    let sum: f64 = rows.iter().map(|r| r.seconds).sum();
+    Some((sum.round() as i64).max(0))
+}
+
 /// A write from the entries: the command, then the timer and the open task's entries read again.
 pub async fn write(cx: &StoreCx, intent: TimeIntent, open: Option<String>) {
     let entries = match &open {

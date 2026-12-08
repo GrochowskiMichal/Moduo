@@ -73,6 +73,9 @@ pub struct LayoutInput<'a> {
     pub groups: &'a [TaskGroup],
     pub grouped: bool,
     pub status_grouping: bool,
+    /// A header counts its open tasks (React's `groupCount`); a status or section group counts
+    /// all of them.
+    pub count_open: bool,
     pub statuses: &'a [ProjectStatus],
     /// A task's row facts by id (a lookup, so a cursor move copies no map of every task).
     pub facts: &'a dyn Fn(&str) -> Option<Rc<RowFacts>>,
@@ -142,7 +145,11 @@ pub fn layout(i: &LayoutInput) -> Vec<Item> {
             out.push(Item::Header {
                 key: g.key.clone(),
                 label: g.label.clone(),
-                count: g.tasks.len(),
+                count: if i.count_open {
+                    g.tasks.iter().filter(|t| t.category().is_open()).count()
+                } else {
+                    g.tasks.len()
+                },
                 folded,
             });
         }

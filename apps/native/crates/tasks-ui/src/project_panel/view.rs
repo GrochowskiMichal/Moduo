@@ -573,25 +573,34 @@ pub fn project_panel_view<S: TasksHost>(t: &TasksUi, o: &mut Overlays) -> El {
         }
         body = body.child(hairline()).child(col);
     }
-    // The open task's files, when it is this project's (the copy keeps no other task's list).
-    let files: Vec<(String, String)> = match (&t.detail.attachments, &t.detail.task_id) {
-        (Some((id, list)), Some(open)) if id == open => t
-            .ctx
-            .task(open)
-            .filter(|task| task.bucket_id == f.id)
-            .map(|task| {
-                list.iter()
-                    .rev()
-                    .map(|a| (a.file_name.clone(), task.title.clone()))
-                    .collect()
+    // The files on the project's tasks, newest first (`useProjectFiles`), each with its task.
+    let server = &t.project.server;
+    let files: Vec<(String, String)> = match &server.files {
+        Some(list) if server.project_id == f.id => list
+            .iter()
+            .filter_map(|file| {
+                let task = t.ctx.task(&file.task_id)?;
+                (task.bucket_id == f.id && task.deleted_at.is_none()).then(|| {
+                    let title = if task.title.is_empty() {
+                        "Untitled".to_string()
+                    } else {
+                        task.title.clone()
+                    };
+                    (file.file_name.clone(), title)
+                })
             })
-            .unwrap_or_default(),
+            .collect(),
         _ => Vec::new(),
     };
     if !files.is_empty() {
+        let count = if server.partial {
+            format!("{}+", files.len())
+        } else {
+            files.len().to_string()
+        };
         let mut col = rune::col()
             .key("project-files")
-            .child(header("Files", Some(files.len().to_string())));
+            .child(header("Files", Some(count)));
         for (i, (name, task)) in files.iter().take(5).enumerate() {
             col = col.child(
                 list_row(format!("project-file-{i}"))

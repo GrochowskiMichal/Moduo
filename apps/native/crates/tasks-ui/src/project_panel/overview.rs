@@ -114,9 +114,12 @@ impl ProjectPanelState {
                 done += 1;
             }
         }
-        // The month's tracked time is the server's time report; the copy keeps each task's
-        // total, which is what a project tracked this month holds until reports come over.
-        let seconds: i64 = mine.iter().map(|t| t.time_spent_seconds.max(0)).sum();
+        // The month's tracked time is the server's time report (`useProjectTime`): none while
+        // it reads or when it can't be read.
+        let seconds = Some(&self.server)
+            .filter(|o| o.project_id == project.id)
+            .and_then(|o| o.seconds)
+            .unwrap_or(0);
         let mut done_line = format!("Done this month · {done}");
         if seconds > 0 {
             done_line.push_str(&format!(" · {}", format_duration(seconds / 60)));

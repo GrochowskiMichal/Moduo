@@ -614,9 +614,11 @@ pub fn row_agent_mark_view<S: TasksHost>(id: &str, mark: &str, cell_rem: Option<
     let mut el = rune::row()
         .key(format!("row-agent-{id}"))
         .label(mark.to_string())
-        .min_w(sp(1.5))
+        // React's `min-w-3 grow basis-0`: the title takes the room first, the mark keeps its dot
+        // and its gap, its words give way before the title does.
+        .min_w(sp(3.))
         .h(line)
-        .shrink()
+        .grow(1.0)
         .clip_soft(0.0)
         .flex_wrap()
         .items_center()

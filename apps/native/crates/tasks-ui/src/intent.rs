@@ -101,6 +101,13 @@ pub enum TasksIntent {
     ReadTrash,
     /// Your earlier imports (`list_imports`, when the import dialog opens): `Reply::PastImports`.
     ReadImports,
+    /// The project overview's two server reads (`use-project-overview-data.ts`): the seconds
+    /// tracked this month on the project (the time report) and the files on its tasks (the
+    /// workspace's attachments list): `Reply::ProjectOverview`.
+    ReadProjectOverview {
+        project_id: String,
+        task_ids: Vec<String>,
+    },
 
     // ── device and synced prefs (the app writes them) ──
     /// The place to reopen on, per person and workspace (`tasks-places.json`).

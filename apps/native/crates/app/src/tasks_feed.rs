@@ -144,6 +144,44 @@ pub async fn read_attachments(
         .collect()
 }
 
+/// The workspace's list's longest read (`listAttachments`): a full list may hold more.
+const FILES_LIMIT: usize = 500;
+
+/// The ready files on a project's tasks, newest first (`useProjectFiles`): the workspace's
+/// list kept to `task_ids`, and whether that list was cut.
+pub async fn read_project_files(
+    client: Client,
+    workspace: String,
+    task_ids: Vec<String>,
+) -> (Vec<moduo_tasks_ui::project_panel::ProjectFile>, bool) {
+    let rows: Vec<Value> = client
+        .from("attachments")
+        .select("id,file_name,entity_id")
+        .eq("workspace_id", &workspace)
+        .eq("entity_type", "task")
+        .eq("status", "ready")
+        .is_null("deleted_at")
+        .order("created_at", Order::Desc)
+        .order("id", Order::Desc)
+        .limit(FILES_LIMIT)
+        .fetch()
+        .await
+        .unwrap_or_default();
+    let ids: std::collections::HashSet<&str> = task_ids.iter().map(String::as_str).collect();
+    let files = rows
+        .iter()
+        .filter_map(|r| {
+            let task_id = s(r, "entity_id")?;
+            ids.contains(task_id.as_str())
+                .then(|| moduo_tasks_ui::project_panel::ProjectFile {
+                    file_name: s(r, "file_name").unwrap_or_default(),
+                    task_id,
+                })
+        })
+        .collect();
+    (files, rows.len() >= FILES_LIMIT)
+}
+
 /// Read a task's thread, its reactions, files and repeat cycles: the pane's four answers.
 pub async fn read_all(client: Client, workspace: String, task_id: String) -> Vec<Reply> {
     let (data, reactions) = read_thread(client.clone(), workspace.clone(), task_id.clone()).await;

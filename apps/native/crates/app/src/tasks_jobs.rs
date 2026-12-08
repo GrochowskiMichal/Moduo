@@ -162,6 +162,24 @@ pub fn job_of(intent: TasksIntent, args: &JobArgs) -> Option<Job> {
         }),
         TasksIntent::ReadTemplates => job(move |cx| async move { read_templates(&cx).await }),
         TasksIntent::ReadTrash => job(move |cx| async move { read_trash(&cx).await }),
+        TasksIntent::ReadProjectOverview {
+            project_id,
+            task_ids,
+        } => job(move |cx| async move {
+            let seconds = crate::tasks_time::project_month_seconds(&cx, project_id.clone()).await;
+            let (files, partial) = crate::tasks_feed::read_project_files(
+                cx.client.clone(),
+                cx.workspace.clone(),
+                task_ids,
+            )
+            .await;
+            cx.reply(Reply::ProjectOverview {
+                project_id,
+                seconds,
+                files,
+                partial,
+            });
+        }),
         TasksIntent::ReadImports => job(move |cx| async move {
             cx.reply(Reply::PastImports(cx.commands.list_imports().await));
         }),

@@ -29,7 +29,8 @@ pub struct TasksPanes {
 
 /// The centre's padding (React's): the text column starts `--panel-inset` in from the panel's
 /// edge, the title line `--panel-title-top` under it (`--panel-pad` plus half of what a
-/// `--row-h` row has over the 28 px header line).
+/// `--row-h` row has over the 28 px header line), and `--panel-inset` under the last line
+/// (`feature-panels-shell.tsx`'s padding).
 fn padded(body: El) -> El {
     // The panel's 1px border sits outside the web's padding box (CSS border-box), inside Rune's.
     let border = 1.0; // design-literal: the panel's hairline border width
@@ -40,6 +41,7 @@ fn padded(body: El) -> El {
         .min_h(0.0)
         .px(theme::px(Token::PanelInset) + border)
         .pt(title_top + border)
+        .pb(theme::px(Token::PanelInset) + border)
         .child(body.grow(1.0).min_h(0.0))
 }
 
