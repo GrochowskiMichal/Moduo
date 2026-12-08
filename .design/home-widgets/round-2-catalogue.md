@@ -229,3 +229,20 @@ This comes from a read-only code audit on 2026-11-29 (`origin/maciej` 26749c9cf)
 | Widget | Where it comes from | What happens |
 | --- | --- | --- |
 | **W52 Board** (agents) | Mike's ANW-12, built 2026-12-01 (`W/board-widget.tsx`, `specs/anw-v1.md`). It lists D.I.s at work (marking those available now), leases held, and the approvals and questions waiting for you. It's offered only in workspaces with ANW switched on. | Pending call H41 (REPLAN §9). Recommended: it gets the same round-3 design pass as the other shipped widgets, listed under "Across modules", with agents' rows drawn like people's rows (no AI colour or badge). Agents' proposals show dashed inside the widgets that already show that kind of item. |
+
+## 5. Concepts from the overnight pass (2026-12-08, agent's ideas, not in the catalogue yet)
+
+Drawn in `prototypes/widget-concepts.html`. Whether any of them joins the catalogue is H48. Sources and how well they were checked are in `research/widget-ideas-scouting.md`.
+
+| # | Widget | What it does | Reads | Sizes | Came from |
+| --- | --- | --- | --- | --- | --- |
+| W53 | Close the day | What's still open across modules at the end of the day (tasks to roll, replies owed, meetings with no notes), each with its one-step action; "Close the day" rolls the rest. | Tasks, Mail, Chat, Calendar, Notes | 2×1, 2×2 | Sunsama shutdown, Akiflow rituals (search excerpts) |
+| W54 | At risk | Tasks due soon whose estimate doesn't fit the free calendar time before the due date. | Tasks, Calendar | 2×1, 2×2 | Motion (known, not checked) |
+| W55 | My promises | Promises you made in sent mail and chat, offered as tasks with the date filled in. | Mail, Chat, Tasks, an agent | 2×2 | Gmail and Superhuman nudges (known, not checked) |
+| W56 | Pulse | Every touch with a client as a day grid over 26 weeks; at 4×2 a Portfolio face with one strip per client. | Contacts, Mail, Chat, Calendar, Tasks | 2×1, 4×2 | contribution grids in habit apps (search excerpts) |
+| W57 | Pick up | Where you left off: unsent draft, note mid-edit, paused Focus run, half-done checklist. | Mail, Notes, Focus timer, Tasks | 2×1, 2×2 | agent's idea |
+| W58 | On this day | A year ago today, across modules. | all | 2×2 | Day One (page read) |
+| W59 | Agent output pin | One agent's latest result, refreshed when it runs. | agents (ANW) | 2×1, 2×2 | TerminalWidget (search excerpts) |
+| W60 | People who matter | Chosen people's latest mail or chat in one list, with their open tasks. | Contacts, Mail, Chat, Tasks | 2×2 | Spark priority widget (search excerpts) |
+
+**New faces:** usual range for W08 Week ahead; time vs done for W25 Project progress; next gap for W07 Day load at 1×1; since (counting up) for W46 Countdown; by urgency for W37 View.

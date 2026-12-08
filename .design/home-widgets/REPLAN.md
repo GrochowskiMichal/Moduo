@@ -2,7 +2,7 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-08):** the research-pass calls are answered except H34 (§6): Paper base, Instrument rows for dense lists, Glance numbers for faces; widget fonts; sweeping hand; sky hues; display numbers. §9 is the command-centre pass: what Home still lacks, what "every configuration" means, the designs owed, the analyses still possible (A1–A6), and calls H34 and H36–H43. They await Maciej.
+- **Now (2026-12-09, overnight pass):** the research-pass calls are answered except H34 (§6). §9 is the command-centre pass (calls H34, H36–H43, still open). §10 is the overnight pass: A1 (a day on Home), A2 (command-centre references), A3 (the configuration test sheet), idea scouting, eight new widget concepts (W53–W60) and five new faces, all drawn, and calls H44–H48. Everything in §10 is the agent's proposal. All of it awaits Maciej.
 - **History:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). On 2026-12-01 he also answered H26 (a) and round 2 (H4 b, H7 b, H16 as proposed, H17 b, H18 by module, H19 ok). New calls H27–H29 and a proposed research pass are in §7. Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4, H7 and H16–H19 (§7), answered 2026-12-01.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
@@ -12,6 +12,9 @@
   - Prototype: `prototypes/expanded-widgets.html`, published at https://claude.ai/artifact/DmvPiQRNg4yBPaCT8VWsm6: the grow animation, H21 (b) clicks, H22's three box options, H23 (b) for Focus, Waiting on, Northwind and Clock, and H24's two options with the resting-tile preview.
   - `research/visual-language.md`: the research pass's inspiration notes (step 1, 2026-12-01). It says which references were seen and which come from prior knowledge; the axes a direction chooses; and the rules every direction keeps.
   - Prototype: `prototypes/visual-directions.html`, published at https://claude.ai/artifact/JsZX7Qwz9hiSLXhAyL2Gmx (step 2). Three directions (Instrument, Paper, Glance) on one true-size Home, plus stress tests and faces. Switches for Dark, Black and Light surfaces, hidden title rows, monochrome, and "beyond today's rules" for faces.
+  - `research/day-on-home.md` (A1), `research/command-centre-references.md` (A2) and `research/widget-ideas-scouting.md` (41 ideas from Product Hunt and widget apps): the overnight pass, 2026-12-08.
+  - Prototype: `prototypes/contact-sheet.html` (A3), published at https://claude.ai/artifact/CHkdFpyHJMNoi6XTM1Ak2c. Built by `prototypes/src/build-contact-sheet.py`; the widget code shared with the directions prototype is in `prototypes/src/kit.py`.
+  - Prototype: `prototypes/widget-concepts.html`, published at https://claude.ai/artifact/JqVi81PWthScuZVPqY8WwW: W53–W60 and five new faces on a client page, an evening page, at each size and at 1024×700. Built by `prototypes/src/build-concepts.py`.
   - `round-2-catalogue.md`: 51 widget ideas (W01–W51) and the audit of the 20 shipped widgets. Built into `prototypes/round-2-catalogue.html` (published at https://claude.ai/artifact/HwZUjTsKAkfvC65SB7dPuL), which shows the wave-1 sketches, the catalogue with filters, the H7 page-name demo, the H4 scrolling demo and the audit.
 - **What this plan owns** in the Moduo mini-projects hub:
   - widget renderers;
@@ -24,7 +27,7 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers H34 and H36–H43 (§9). The analyses A1–A3 can start before that.
+  1. Maciej answers H34, H36–H43 (§9) and H44–H48 (§10). A1–A3 are done (§10).
   2. Step 3: the widget kit prototype and its rules as calls, run through the pairwise contact sheet (§9.2).
   3. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
   4. The spec.
@@ -921,3 +924,128 @@ Reading other people's Home layouts through the admin connection is off the tabl
 2. **A1 and A2** run alongside step 3 and feed round 3's list.
 3. **Round 3:** every widget at every size, with its states and its expanded view, plus the §9.3 page-level pieces.
 4. **The spec.**
+
+## 10. Overnight pass (2026-12-08): what A1–A3 and the scouting found, new concepts, calls H44–H48
+
+Maciej asked the agent to keep going overnight: run A1–A3, and explore new widgets that use Moduo's connections between modules and ideas from Product Hunt and other widget apps. Everything in this section is the agent's work and proposal. None of it is decided.
+
+### 10.1 A1: a day on Home (`research/day-on-home.md`)
+
+Ola (agency owner), Tomek (freelancer) and Kasia (student), hour by hour, with brief notes on four more roles. What it found:
+
+- **G1** Ola jumps between many client pages. ⌘K and the number keys carry that, and a Portfolio row opens the client's page.
+- **G2** Replying is the top action from Waiting on and On my plate. That's evidence for the one-line reply; revisit after A4.
+- **G3** Today should turn to tomorrow in the evening.
+- **G4** A developer's code work lives outside Moduo.
+- **G5** Time must follow the page's scope.
+- **G6** The time-critical widget goes top-left.
+- **G7** A quiet "new since you last looked" mark on rows. That's a kit call for step 3.
+
+It also drafts starter pages for seven roles, each with at least two free cells.
+
+### 10.2 A2: command-centre references (`research/command-centre-references.md`)
+
+Home Assistant, the Android widget guides, Fantastical, Sunsama, Amie and Notion Calendar, Raycast, Arc, StandBy and iOS Focus, Outlook's My Day and the Windows board, and ClickUp, Asana and monday. The file says which were read and which failed. What it adds to the open calls (the calls' text is unchanged):
+
+- **H36 pages that follow the day.** Home Assistant, Fantastical and iOS Focus all switch by plain, visible rules that the person can override, and Arc switches by number key. iOS's complaints about vanishing pages show the cost of hiding which rule fired. This supports (b), with the active rule shown on the page dots.
+- **H37 keyboard.** One ⌘K list of every action for the focused thing, with each action's key shown beside it (Raycast, Home Assistant). Single keys only for the few verbs used daily.
+- **H39 backdrop.** Arc gives each Space its colour; Asana and Android take colour from the theme. None lets the backdrop compete with content. Consistent with (b).
+- **H40 display mode.** StandBy: triggered by a clear state, a few faces you swipe, a choice remembered per place, a dimmed night version. Consistent with (b).
+- **H43 wide windows.** Android: "bigger shows more, not larger", and sizes that only add empty space are capped. That supports (b), and it's the basis of H46.
+- **The expanded view.** The small control does the one-step action and the rest of the tile opens detail (Home Assistant). Now/next is a countdown plus a Join that appears just before start.
+- **Starter pages by role.** The evidence is thin: no product looked at ships per-role templates. Home Assistant generates one default for everyone. H8's starter pages stay a judgment call.
+
+### 10.3 A3: the configuration test sheet
+
+`prototypes/contact-sheet.html`, published at https://claude.ai/artifact/CHkdFpyHJMNoi6XTM1Ak2c. It's built by `prototypes/src/build-contact-sheet.py` from the directions prototype's renderers (shared in `src/kit.py`).
+
+**The setups.** 76 theme setups that between them cover every pair of settings, at four window sizes from 1024×700 to 3440×1440, with demo or worst-case content. Each is checked for cut-off content, text under 11 px, truncation, empty space and contrast.
+
+**Findings:**
+
+1. **Cut-off content happens only at 1024×700, and there it happens every time.** That's 24 of 24 setups with the demo data, and none at the larger windows. A cell there is about 117×137 px.
+2. **At that size the title row decides most of it.** With title rows on, Focus and Weather are cut off in all 20 setups. With them off, only Today is. Dense rows save the Shortcut label.
+3. **Long content breaks 1440×900 too.** A second line is cut off mid-word with no ellipsis, and a long project name can push the due date out of sight.
+4. **The approved drawing is over 30% empty at 1440×900 and larger.** That's Today 4×2, Hub 4×2 and Waiting on 2×2, in 52 of 52 setups, because the lists show a fixed number of rows.
+5. **Some text is under 11 px.** The Waiting on avatar initials are 9 px; tokens allow 9 only on icon-size avatars. The weather and day-clock labels are 10 px.
+6. **Contrast passes everywhere.** The third text level on Light is 5.2:1 at its lowest.
+7. **The sheet can't see two things.** It doesn't see rounded corners cutting into content, and Pilat (a local-only font) may have fallen back. So radius and the content font stay matters of taste (H44, H45).
+
+**The agent's kit rules from this (no call needed, revisitable):**
+
+- Text never goes below 11 px.
+- In a second line, the date or the time keeps its full width and comes first, and the rest truncates with an ellipsis.
+- Each widget picks its layout by its size in pixels, not cells.
+
+The concepts prototype already follows these rules and passes at 1024×700.
+
+### 10.4 Scouting: ideas from Product Hunt and widget apps (`research/widget-ideas-scouting.md`)
+
+The file has 41 ideas, each with its source and how well it was checked, a top 12, and notes on what makes widgets loved or abandoned. The strongest lessons:
+
+- Stale widgets teach people to stop looking. Each widget needs a quiet, honest "updated" state.
+- Widgets that move by themselves get switched off (consistent with H9 and H36 rejecting (c)).
+- One style system with a few faces beats free styling per tile (consistent with H28 and H33).
+- People keep the widgets that save a tap.
+
+### 10.5 New widget concepts (agent's ideas, drawn)
+
+`prototypes/widget-concepts.html`, published at https://claude.ai/artifact/JqVi81PWthScuZVPqY8WwW, built by `prototypes/src/build-concepts.py`. It has:
+
+- a Northwind client page and an evening page that use the concepts;
+- each concept at each size;
+- the new faces;
+- a strip at 1024×700.
+
+Every concept reads two or more modules. They're listed in `round-2-catalogue.md` §5.
+
+**New widgets:**
+
+| # | Widget | Sizes | Reads |
+| --- | --- | --- | --- |
+| W53 | Close the day | 2×1, 2×2 | Tasks, Mail, Chat, Calendar, Notes |
+| W54 | At risk | 2×1, 2×2 | Tasks estimates, Calendar free time |
+| W55 | My promises | 2×2 | Mail, Chat, Tasks, an agent |
+| W56 | Pulse | 2×1; 4×2 as a Portfolio face | Contacts, Mail, Chat, Calendar, Tasks |
+| W57 | Pick up | 2×1, 2×2 | Mail drafts, Notes, Focus timer, Tasks |
+| W58 | On this day | 2×2 | everything |
+| W59 | Agent output pin | 2×1, 2×2 | agents |
+| W60 | People who matter | 2×2 | Contacts, Mail, Chat, Tasks |
+
+**New faces:** usual range (Week ahead), time vs done (Project progress), next gap (Day load), since (Countdown) and by urgency (View).
+
+**Left out:** "ask this page" (it belongs to #5's command bar), animated pets and gardens (decision 53), screen time, health and money data, and widgets that reorder themselves.
+
+### Calls H44–H48
+
+**H44 Corner radius of widgets** (the kit call promised in §9.2)
+- **(a)** Paper keeps its own 18 px whatever the radius setting.
+- **(b)** Widgets follow the radius setting: sharp 0, soft 16, round 24. Inner boxes are 6 px less.
+
+**Recommendation: (b).** The radius setting is a choice you gave people (TH). Home ignoring it would feel broken, and soft at 16 is close to the 18 you approved. The test sheet shows all three.
+
+**H45 Widgets and the app's font** (the kit call promised in §9.2)
+- **(a)** Everything in a widget follows the font picker.
+- **(b)** Widget text follows the picker, but big numbers stay in Geist (or a face's own font, H38).
+
+**Recommendation: (b).** Big light numbers are a face's look, which H30 already gave its own fonts. Row text should still read like the rest of the app. A3 found no difference in fit between the two; this is about looks only.
+
+**H46 ★ A bigger widget shows more** (from A3 finding 4)
+- **(a)** As drawn: a list shows a fixed number of rows, and the rest of the tile stays empty.
+- **(b)** A list shows as many rows as fit the tile's height. When the list runs out, the space stays empty.
+- **(c)** (b), plus a widget's settings offer only sizes that add content, never ones that only add space (Android's rule).
+
+**Recommendation: (b).** At 1440×900 and larger, Today, the Hub and Waiting on are over 30% empty in every setup; at 2560 they're mostly empty. (c) would remove sizes people have already placed, so it's left for round 3's per-widget sizes.
+
+**H47 At the smallest window the title row gives way** (from A3 findings 1 and 2)
+- **(a)** The title row always shows as you set it (H17 b), and the content is cut to fit.
+- **(b)** Below about 160 px of tile height (in practice 1×1 and 2×1 at windows near 1024×700), the title row hides itself and the widget's first line carries its name where needed. Your setting still applies everywhere else.
+
+**Recommendation: (b).** At 1024×700, with title rows on, every setup had widgets cut off; the title row is the cheapest thing to give up. The concepts prototype's small-window strip shows it.
+
+**H48 Which concepts join the catalogue** (§10.5; pick any)
+
+**Recommendation:**
+- Close the day, At risk, Pulse (with its Portfolio face), Pick up and On this day go into wave 2, along with all five faces.
+- My promises and the agent pin wait for H41.
+- People who matter waits until Portfolio and Inbox are redrawn, because it overlaps both.

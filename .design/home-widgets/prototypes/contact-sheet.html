@@ -1,5 +1,7 @@
+<!DOCTYPE html>
 <meta charset="utf-8">
 <title>Home test sheet</title>
+<meta name="claude:search" content="A test sheet for dashboard widgets. It draws the same Home page under 76 theme setups that cover every pair of settings (surface, tint, accent, density, corners, font, window size) and checks each for cut-off content, small text and contrast. Click a setup to inspect it at full size.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@200..700&family=Geist+Mono:wght@300..500&family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Inter:wght@400..700&family=Source+Serif+4:wght@400..600&family=Cal+Sans&display=swap">
@@ -160,41 +162,41 @@ button:focus-visible { outline: 2px solid var(--page-fg); outline-offset: 1px; }
 .facelab b { color: var(--fg); font-weight: 500; }
 .secthead { position: absolute; font-size: 13px; font-weight: 600; color: var(--fg); }
 
-/* ---------- sheet additions ---------- */
-.d-p .led .row { min-height: 0; height: calc(var(--row-h, 36px) - 7px); align-items: center; padding-top: 0; border-top: 1px solid var(--hairline); }
-.d-p .led .lst .row:first-child { border-top: 0; }
-.d-p .led .row .cb { margin-top: 0; }
-.d-p .led .col { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; text-align: right; }
-.surf[data-numfont="geist"] .hero, .surf[data-numfont="geist"] .num, .surf[data-numfont="geist"] .numerals { font-family: "Geist", "Inter", system-ui, sans-serif; }
-.win .tile.flag-clip { outline: 3px solid var(--flag-clip); outline-offset: -3px; }
-.win .tile.flag-small { box-shadow: inset 0 0 0 3px var(--flag-small); }
-:root { --flag-clip: oklch(0.68 0.21 25); --flag-small: oklch(0.8 0.15 80); --flag-ok: oklch(0.72 0.15 150); }
-.sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
-.card { background: var(--page-card); border: 1px solid var(--page-line); border-radius: 12px; padding: 10px; display: grid; gap: 8px; min-width: 0; cursor: pointer; text-align: left; }
-.card:hover { border-color: var(--page-muted); }
-.card .thumb { overflow: hidden; border-radius: 8px; position: relative; }
-.card .thumb .scaler { position: absolute; left: 0; top: 0; }
-.card .cap { font-size: 12px; color: var(--page-muted); display: flex; flex-wrap: wrap; gap: 4px 10px; }
-.card .cap b { color: var(--page-fg); font-weight: 500; }
-.badges { display: flex; flex-wrap: wrap; gap: 6px; }
-.bdg { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--page-line); color: var(--page-muted); }
-.bdg.clip { border-color: var(--flag-clip); color: var(--page-fg); }
-.bdg.small { border-color: var(--flag-small); color: var(--page-fg); }
-.bdg.ok { border-color: var(--flag-ok); color: var(--page-fg); }
-.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-.summary table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.summary td, .summary th { padding: 4px 6px; border-bottom: 1px solid var(--page-line); text-align: left; color: var(--page-muted); }
-.summary th { color: var(--page-faint); font-weight: 500; }
-.summary td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--page-fg); }
-.inspect { display: grid; gap: 8px; }
-.inspect .stage { background: var(--page-card); }
-.sizes .stage { margin-bottom: 6px; }
-.kv { color: var(--page-muted); font-size: 13px; }
-.kv b { color: var(--page-fg); font-weight: 500; }
-.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--page-muted); }
-.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
-.findings li { margin-bottom: 6px; }
-</style>
+    /* ---------- sheet additions ---------- */
+    .d-p .led .row { min-height: 0; height: calc(var(--row-h, 36px) - 7px); align-items: center; padding-top: 0; border-top: 1px solid var(--hairline); }
+    .d-p .led .lst .row:first-child { border-top: 0; }
+    .d-p .led .row .cb { margin-top: 0; }
+    .d-p .led .col { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; text-align: right; }
+    .surf[data-numfont="geist"] .hero, .surf[data-numfont="geist"] .num, .surf[data-numfont="geist"] .numerals { font-family: "Geist", "Inter", system-ui, sans-serif; }
+    .win .tile.flag-clip { outline: 3px solid var(--flag-clip); outline-offset: -3px; }
+    .win .tile.flag-small { box-shadow: inset 0 0 0 3px var(--flag-small); }
+    :root { --flag-clip: oklch(0.68 0.21 25); --flag-small: oklch(0.8 0.15 80); --flag-ok: oklch(0.72 0.15 150); }
+    .sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+    .card { background: var(--page-card); border: 1px solid var(--page-line); border-radius: 12px; padding: 10px; display: grid; gap: 8px; min-width: 0; cursor: pointer; text-align: left; }
+    .card:hover { border-color: var(--page-muted); }
+    .card .thumb { overflow: hidden; border-radius: 8px; position: relative; }
+    .card .thumb .scaler { position: absolute; left: 0; top: 0; }
+    .card .cap { font-size: 12px; color: var(--page-muted); display: flex; flex-wrap: wrap; gap: 4px 10px; }
+    .card .cap b { color: var(--page-fg); font-weight: 500; }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .bdg { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--page-line); color: var(--page-muted); }
+    .bdg.clip { border-color: var(--flag-clip); color: var(--page-fg); }
+    .bdg.small { border-color: var(--flag-small); color: var(--page-fg); }
+    .bdg.ok { border-color: var(--flag-ok); color: var(--page-fg); }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .summary table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .summary td, .summary th { padding: 4px 6px; border-bottom: 1px solid var(--page-line); text-align: left; color: var(--page-muted); }
+    .summary th { color: var(--page-faint); font-weight: 500; }
+    .summary td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--page-fg); }
+    .inspect { display: grid; gap: 8px; }
+    .inspect .stage { background: var(--page-card); }
+    .sizes .stage { margin-bottom: 6px; }
+    .kv { color: var(--page-muted); font-size: 13px; }
+    .kv b { color: var(--page-fg); font-weight: 500; }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--page-muted); }
+    .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+    .findings li { margin-bottom: 6px; }
+    </style>
 <div class="page">
   <header>
     <h1>Home test sheet</h1>
@@ -235,7 +237,7 @@ button:focus-visible { outline: 2px solid var(--page-fg); outline-offset: 1px; }
     <ol>
       <li><b>Cut-off content happens only at the smallest window, and there it happens every time.</b> With the demo data, all 24 setups at 1024×700 have a cut-off widget and no setup at a larger window does. A cell there is about 117×137. Today 4×2 is cut off in all 24. Focus 2×2, Weather 2×1 and Shortcut 1×1 are cut off in most of them.</li>
       <li><b>Inside that window, the title row decides most of it.</b> With title rows on (20 setups), Focus and Weather are cut off in all 20 and Shortcut in 15. With title rows off (4 setups), only Today is. Dense rows save the Shortcut label (0 of 5 dense setups). Every font is cut off somewhere, Geist and Inter least. So widgets need a smaller layout picked by their size in pixels, and the title row is the first thing to give up its space.</li>
-      <li><b>Long content breaks the usual size too.</b> With the worst-case content, Today and Focus are also cut off in all 16 setups at 1440×900, because a second line (a long place, "12 days overdue") wraps onto a third. Proposed rule: second lines never wrap. They truncate, and the time or the date is kept over the place.</li>
+      <li><b>Long content breaks the usual size too.</b> With the worst-case content, Today and Focus are also cut off in all 16 setups at 1440×900. It isn't height. A second line (the project and the due date, the time and the place) is cut off mid-word at the tile's edge with no ellipsis. Worse, when the project name is long, the due date at the end ("12 days overdue") isn't shown at all. Proposed rule: in a second line the date or the time keeps its full width and comes first, and the rest truncates with an ellipsis.</li>
       <li><b>The approved drawing is over 30% empty at the reference size.</b> Today 4×2, the client Hub 4×2 and Waiting on 2×2 are more than 30% empty in every setup at 1440×900 and larger (52 of 52), because their lists show a fixed number of rows. Whether a bigger tile should show more rows is a design question, so it's call H46.</li>
       <li><b>Text under 11 px.</b> The avatar initials in Waiting on are 9 px. tokens.css allows 9 px only on icon-size avatars, so this 26 px avatar should use 11. The weather hours, sky and day-clock labels are 10 px. All of them move to 11 (the app's smallest text step, text-2xs).</li>
       <li><b>Contrast passes everywhere.</b> Text and the second text level pass 4.5:1 on every surface, tint and contrast setting. The third level (subtle-foreground, muted at 86%) is 5.2:1 at its lowest, on Light. The accent on a card and the tick on the accent pass 3:1. An earlier pass of this sheet showed Light failing, but that came from blending the colours wrongly in the check.</li>
@@ -260,7 +262,7 @@ const S = { dir: "p", surf: "dark", titles: "on", mono: "off", beyond: "off", mi
 /* ---------- time: a simulated Tuesday, 1 December, from 10:35 ---------- */
 const T0 = new Date(2026, 11, 1, 10, 35, 0).getTime();
 const P0 = performance.now();
-const now = () => new Date(T0);
+const NOW_AT = { t: T0 }; const now = () => new Date(NOW_AT.t);
 const pad = (n) => String(n).padStart(2, "0");
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const SUNRISE = 7 + 22 / 60, SUNSET = 15 + 27 / 60;

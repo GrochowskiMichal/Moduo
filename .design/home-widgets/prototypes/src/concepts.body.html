@@ -1,0 +1,59 @@
+<div class="page">
+  <header>
+    <h1>Widget concepts</h1>
+    <p>Overnight pass, 8 December. These are new widgets that only an all-in-one can make, because each reads two or more modules. They're drawn in the mix you approved in H33: Paper as the base, ledger rows for dense lists, light numbers on faces. <b>Every idea here is the agent's proposal.</b> Where an idea came from another product, the note says so and how well it was checked: "seen" means the page was read this session, "known" means it wasn't. None of them is in the catalogue until you say so (H48).</p>
+  </header>
+  <div class="ctls">
+    <div class="ctl"><span class="lbl">Surface</span><div class="seg" id="segSurf"></div></div>
+    <div class="ctl"><span class="lbl">Title rows</span><div class="seg" id="segTitles"></div></div>
+  </div>
+
+  <h2 class="sec">A client page that uses them</h2>
+  <p class="secp">A page scoped to Northwind (H6). The Hub, Waiting on and the Countdown are today's widgets. My promises, Pulse, At risk, Pick up and the agent pin are new, and so are the "time vs done" and "since" faces.</p>
+  <div class="stage"><div class="scaler" id="scClient"></div></div>
+
+  <h2 class="sec">An evening page</h2>
+  <p class="secp">The same time, 18:35, on a page with a "when" of weekday evenings (H36 b, if you take it). Close the day, Pick up and On this day sit where Today and Focus sit in the morning.</p>
+  <div class="stage"><div class="scaler" id="scEvening"></div></div>
+
+  <h2 class="sec">The new widgets, at each size</h2>
+  <div class="stage"><div class="scaler" id="scGallery"></div></div>
+  <p class="secp" id="bigFlags"></p>
+
+  <h2 class="sec">New faces for widgets you already have</h2>
+  <p class="secp">Faces (H28) aren't new widgets: they're another way to draw one you already have, picked in its settings.</p>
+  <div class="stage"><div class="scaler" id="scFaces"></div></div>
+
+  <h2 class="sec">At the smallest window</h2>
+  <p class="secp">1024×700, where a cell is about 117×137 px. These use the rules the test sheet (A3) proposes. Below about 160 px of height the title row gives way first. A second line keeps its date or time and truncates the rest. Nothing goes under 11 px.</p>
+  <div class="stage"><div class="scaler" id="scSmall"></div></div>
+  <p class="secp" id="smallFlags"></p>
+
+  <h2 class="sec">What each one is</h2>
+  <div class="notes">
+    <div class="note"><h3>W53 Close the day</h3><p>The end-of-day twin of Today. It lists what's still open across Tasks, Mail, Chat and meetings: tasks to roll to tomorrow, mail and chat that wait on your reply, meetings with no notes. Each row has its one-step action. "Close the day" rolls what's left and shows "Day closed" with tomorrow's first event. At 2×1 it's the count and the button.</p><p><b>Reads:</b> Tasks, Mail, Chat, Calendar, Notes. <b>From:</b> Sunsama's daily shutdown and Akiflow's rituals (seen in search excerpts, pages not opened).</p></div>
+    <div class="note"><h3>W54 At risk</h3><p>Deadlines that won't fit. For each task due soon, it compares the estimate with the free time in your calendar before the due date. Deadlines (W05) counts down and Slipped (W06) looks back; this one looks ahead. "Make room in Calendar" opens the week with these tasks ready to place.</p><p><b>Reads:</b> Tasks (estimates, which Week ahead already uses), Calendar. <b>From:</b> Motion's late-task warnings (known, not checked).</p></div>
+    <div class="note"><h3>W55 My promises</h3><p>Things you said you'd do, found in what you sent: "I'll send it Friday" in a mail, "let me check and get back to you" in chat. Each becomes a task in one step, with the date filled in. It completes the set: Waiting on is their side, On my plate is assigned work, this is your own word. Nothing becomes a task until you add it.</p><p><b>Reads:</b> Mail, Chat, Tasks, and an agent to find the promises. It's drawn plainly here, because how agents' proposals look on Home is H41, still open. <b>From:</b> follow-up nudges in Gmail and Superhuman (known, not checked).</p></div>
+    <div class="note"><h3>W56 Pulse</h3><p>Every touch with one client in one grid: mail, chat, meetings and tasks done for them, a square per day for 26 weeks. A quiet stretch shows at a glance in a way a "last touch: 23 days" line never does. The 4×2 is a face for Portfolio (W20): one strip per client, with the quiet ones named.</p><p><b>Reads:</b> Contacts, Mail, Chat, Calendar, Tasks. <b>From:</b> GitHub-style contribution grids in habit apps (seen in search excerpts).</p></div>
+    <div class="note"><h3>W57 Pick up</h3><p>Where you left off, across modules: the mail draft you didn't send, the note you stopped in the middle of, the Focus run you paused, the checklist half done. One click opens each where you were.</p><p><b>Reads:</b> Mail drafts, Notes, the Focus timer, Tasks. <b>From:</b> the agent's idea. ❓ Mail drafts live in the desktop mail engine, so the web app may not see them.</p></div>
+    <div class="note"><h3>W58 On this day</h3><p>A year ago today across everything you keep in Moduo: who you first met, what you started, what was decided, how much you finished. It gets better the longer someone uses Moduo, and no single-module app can copy it.</p><p><b>Reads:</b> Contacts, Calendar, Tasks, Chat decisions, Notes. <b>From:</b> Day One's "On this day" widget (seen, page read).</p></div>
+    <div class="note"><h3>W59 Agent output pin</h3><p>One agent's latest result on Home: a number, a few lines, or a small chart, refreshed when the agent runs. The Board shows who's working; this shows what one of them found. It's drawn like any widget, with no AI colour or badge.</p><p><b>Reads:</b> agents (ANW, Mike's, team workspace only today). Depends on H41. <b>From:</b> TerminalWidget, script output in widgets (seen in search excerpts).</p></div>
+    <div class="note"><h3>W60 People who matter</h3><p>The people you choose: their latest mail or chat in one list, whatever the channel, with their open tasks. Inbox (W49) and Catch up (W50) each see one channel; this one sees the person. It suits agency work, where five clients matter more than 200 unread.</p><p><b>Reads:</b> Contacts, Mail, Chat, Tasks. <b>From:</b> Spark's priority widget (seen in search excerpts).</p></div>
+    <div class="note"><h3>The new faces</h3><p><b>Usual range</b> for Week ahead: your usual band of meeting hours against this week, so "above your usual" is said kindly, not as a target (after Gentler Streak, seen in excerpts). <b>Time vs done</b> for Project progress: time gone and work done as two bars, so slipping shows weeks early (after Life Progress widgets, seen). <b>Next gap</b> for Day load at 1×1: the next free slot and the Focus task that fits it. <b>Since</b> for Countdown: counting up from the last touch. <b>By urgency</b> for View: Focus in four boxes (after TickTick's matrix widget, seen in excerpts).</p></div>
+    <div class="note"><h3>Left out, and why</h3><ul><li><b>"Ask this page"</b>, a chat box answering from the page's scope. It belongs to the command bar (#5), not a widget.</li><li><b>Animated pets, gardens and aquariums.</b> They clash with decision 53 and a quiet tool.</li><li><b>Screen time, health and money.</b> Moduo doesn't have that data, and there's no finance module.</li><li><b>Widgets that reorder themselves.</b> You turned that down in H9 and H36 (c).</li></ul></div>
+  </div>
+
+  <h2 class="sec">Call</h2>
+  <div class="notes">
+    <div class="note">
+      <h3>H48 Which concepts join the catalogue</h3>
+      <p>Pick any. The ones you pick get catalogue numbers, sizes and a wave in round 3; the rest stay here as ideas.</p>
+      <p><b>Recommendation:</b> Close the day, At risk, Pulse (with its Portfolio face), Pick up and On this day for wave 2, plus all five faces. My promises and the agent pin wait for H41. People who matter waits until Portfolio and Inbox are redrawn, because it overlaps both.</p>
+    </div>
+  </div>
+</div>
+<style>
+.win .tile.flag-clip { outline: 3px solid oklch(0.68 0.21 25); outline-offset: -3px; }
+.win .tile.flag-small { box-shadow: inset 0 0 0 3px oklch(0.8 0.15 80); }
+.stage .scaler { transform-origin: 0 0; }
+</style>
