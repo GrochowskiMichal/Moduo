@@ -86,8 +86,10 @@ describe("a preset switches keys (AC63)", () => {
         <Bind handlers={{ "email.snooze": snooze, "email.pin": pin }} />
       </HotkeyScope>,
     );
-    press({ key: "s", code: "KeyS" });
+    press({ key: "h", code: "KeyH" });
     expect(snooze).toHaveBeenCalledTimes(1);
+    // Moduo's s is nobody's (Snooze moved to h, Chat call 27).
+    expect(press({ key: "s", code: "KeyS" }).defaultPrevented).toBe(false);
     applyKeyPreset("superhuman");
     await flush();
     press({ key: "h", code: "KeyH" });
@@ -95,11 +97,12 @@ describe("a preset switches keys (AC63)", () => {
     press({ key: "s", code: "KeyS" });
     expect(pin).toHaveBeenCalledTimes(1);
     expect(snooze).toHaveBeenCalledTimes(2);
-    // Back to Moduo: s snoozes again, h is nobody's.
+    // Back to Moduo: h still snoozes, and s pins no more.
     act(() => applyKeyPreset("moduo"));
-    press({ key: "s", code: "KeyS" });
+    press({ key: "h", code: "KeyH" });
     expect(snooze).toHaveBeenCalledTimes(3);
-    expect(press({ key: "h", code: "KeyH" }).defaultPrevented).toBe(false);
+    expect(press({ key: "s", code: "KeyS" }).defaultPrevented).toBe(false);
+    expect(pin).toHaveBeenCalledTimes(1);
   });
 
   it("in Tasks: Spark's ⌘F searches the tasks, and / no longer does", async () => {

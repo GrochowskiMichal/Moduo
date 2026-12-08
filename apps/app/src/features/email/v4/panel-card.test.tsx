@@ -607,7 +607,7 @@ describe("Today, Task, Details (AC43, AC44, AC46)", () => {
     expect(section("Event")).toContain("Fjordline weekly");
     expect(section("Event")).toContain("Thu 10:00");
     expect(section("Note")).toContain("Spring campaign brief");
-    expect(section("Chat")).toContain("#fjordline: “warmer crop for print?”");
+    expect(section("Chat")).toContain("fjordline: “warmer crop for print?”");
     expect(section("History")).toContain("Claude linked it to Fjordline, Spring");
     const note = within(p).getByRole("textbox", { name: "Your note on this email" });
     expect((note as HTMLTextAreaElement).value).toBe("Ana prefers a call before 11:00.");

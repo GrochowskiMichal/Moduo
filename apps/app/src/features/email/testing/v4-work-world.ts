@@ -29,9 +29,9 @@ const TEAMMATES: readonly V4Teammate[] = [
 ];
 
 const CHANNELS: readonly V4ChatPlace[] = [
-  { id: "fixture:kestrel", name: "#kestrel", kind: "channel" },
-  { id: "fixture:fjordline", name: "#fjordline", kind: "channel" },
-  { id: "fixture:studio", name: "#studio", kind: "channel" },
+  { id: "fixture:kestrel", name: "kestrel", kind: "channel" },
+  { id: "fixture:fjordline", name: "fjordline", kind: "channel" },
+  { id: "fixture:studio", name: "studio", kind: "channel" },
 ];
 
 /** Each client's channel, by the sender's domain. */

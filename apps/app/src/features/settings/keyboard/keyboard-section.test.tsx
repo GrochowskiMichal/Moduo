@@ -52,7 +52,7 @@ describe("Settings → Keyboard (#settings-keys)", () => {
       "true",
     );
     screen.getByText("Mail");
-    expect(capsBeside("Snooze")).toEqual(["s"]);
+    expect(capsBeside("Snooze")).toEqual(["h"]);
     screen.getByText("Changing single keys comes later, for the whole app.");
   });
 

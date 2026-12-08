@@ -188,7 +188,7 @@ describe("Mail v4's list", () => {
     const actions = rowOf("v4:t2")!.querySelector("[data-row-actions]")!;
     expect(
       [...actions.querySelectorAll("[data-row-action]")].map((a) => a.getAttribute("title")),
-    ).toEqual(["Done (e)", "Snooze (s)", "Set aside (⇧S)", "Task (t)"]);
+    ).toEqual(["Done (e)", "Snooze (h)", "Set aside (⇧S)", "Task (t)"]);
   });
 
   it("Set aside has its own icon, never Archived's box (call 158)", async () => {
@@ -299,7 +299,7 @@ describe("Mail v4's list", () => {
     expect(mode?.actions.map((a) => `${a.label} ${a.keyHint}`)).toEqual([
       // Lowercase, as the keys sheet and the reader's toolbar write them (D2).
       "Done e",
-      "Snooze s",
+      "Snooze h",
       "Set aside ⇧S",
       "Make tasks t",
       "Move m",

@@ -61,7 +61,7 @@ Visuals, copy and every state are in the frames; this section states the rules a
 - **Hover** (54 a): the date swaps for Done, Snooze, Set aside, Task (Task has its own glyph); icons never cover the subject or snippet; tooltips read "Done (e)". They fit at Dense too.
 - **Full** (52 a): Enter opens the conversation in place of the list; Esc returns with the row you left selected. **Split:** list and conversation side by side; the reader follows j/k.
 - **Grouped sender** (7 a): one row per grouped sender or domain with "4 grouped"; opening it lists theirs with Back, "Done all ⇧E" and ⋯ (Ungroup, Group the whole domain, Grouped senders in Settings → Mail). 300 from one sender stay one row. *(2a:inbox-groupopen)*
-- **Several selected** (48 a): x, ⇧-click or ⌘-click. Picked avatars turn into a check. The bar's mode row: "3 selected", Done e, Snooze s, Set aside ⇧S, Make tasks t, Move m, More ▾, Clear Esc. The right panel shows who: "3 conversations from 3 people" and "The bar's actions apply to all three. Esc clears." At 200: "200 conversations from 61 people" and "Most from GitHub (48), Stripe (31) and Linear (22)." The reader shows no second set of buttons. *(2a:inbox-multi200)*
+- **Several selected** (48 a): x, ⇧-click or ⌘-click. Picked avatars turn into a check. The bar's mode row: "3 selected", Done e, Snooze h, Set aside ⇧S, Make tasks t, Move m, More ▾, Clear Esc. The right panel shows who: "3 conversations from 3 people" and "The bar's actions apply to all three. Esc clears." At 200: "200 conversations from 61 people" and "Most from GitHub (48), Stripe (31) and Linear (22)." The reader shows no second set of buttons. *(2a:inbox-multi200)*
 - **Densities:** Comfortable two lines; Compact one 32 px line (MI); Dense one 28 px line, smaller avatar, no snippet, a fixed date slot (43 a, B3).
 - **Clear:** "Personal is clear" and "Nothing waits for you here. 3 set aside, 2 snoozed.", the next snooze return and follow-up due, and key hints (g h Set aside, ] Next tab, c New email); the right panel shows Today. Shown once, quietly (A).
 - **Loading:** skeleton rows shaped like real rows; tab counts as skeletons. **First sync:** "Bringing in the last 90 days: 2,140 of 6,800" with rows arriving; never "clear" (A).
@@ -71,7 +71,7 @@ Visuals, copy and every state are in the frames; this section states the rules a
 
 ### 3. The reader (2 b, 18 a, 28 a, 31 a, 40 a, 58 a) *(#reader, #reader-more, #reader-long, #newsletter, #invite, #finished, #split, 2a:reader-nothing, 2a:reader-loading, 2a:reader-error, 2a:reader-offline, 2a:reader-why, 2a:invite-nocal, 2a:invite-error, 2a:invite-offline, 2a:invite-recurring, 2a:invite-answered, 2a:invite-updated, 2a:invite-cancelled, 2a:invite-past)*
 
-- **Toolbar on the email** (2 b): Back ("Inbox", Esc; Full only), then Done e, Snooze s, Set aside ⇧S, Reply r, Task t, ⋯; at the right "1 of 7" with previous and next. In Full, j/k inside an open conversation move to the next one (52 a).
+- **Toolbar on the email** (2 b): Back ("Inbox", Esc; Full only), then Done e, Snooze h, Set aside ⇧S, Reply r, Task t, ⋯; at the right "1 of 7" with previous and next. In Full, j/k inside an open conversation move to the next one (52 a).
 - **⋯ menu:** Pin p, Remind if no reply w, Link to… l, Note n, Schedule ⇧C; Discuss in chat ⇧D, Assign to a teammate @; Reply all a, Forward f, Move to… m, Group mail from {sender}, Print or Save as PDF ⌘P. Today's Mute, Spam, Mark unread and Delete stay at its end (A, not drawn).
 - **Under the subject:** one summary line ("Task: Hero photos, and 2 more") that opens Details (⌥4); no chip row (28 a, B10).
 - **Conversation:** a 30-message conversation reads "30 messages from 7 people", folds older ones to "26 earlier", and shows collapsed rows as name, first line of substance and date; each open message has Reply, Forward and ⋯.
@@ -111,7 +111,7 @@ Visuals, copy and every state are in the frames; this section states the rules a
 
 - ⇧S anywhere (row hover, toolbar, the selection row) takes an email out of the inbox with no date and without calling it done. g h opens Set aside.
 - **The page:** "Set aside" with the hint "⌘↵ Send & next"; each email a card with its sender, subject, "set aside Mon", the message, and its reply box open ("Reply…", or the saved draft marked "Draft"). The active card is marked.
-- **Selecting a card** (click or j) turns on the bar's mode (51 b: never before): Send & next ⌘↵ (primary), Skip j, Done e, Snooze s, More ▾, "1 of 3", Leave Esc. Send & next sends that reply (with the undo-send toast), marks the email Done so it goes to Archive (65 a), and moves to the next card.
+- **Selecting a card** (click or j) turns on the bar's mode (51 b: never before): Send & next ⌘↵ (primary), Skip j, Done e, Snooze h, More ▾, "1 of 3", Leave Esc. Send & next sends that reply (with the undo-send toast), marks the email Done so it goes to Archive (65 a), and moves to the next card.
 - **States:** "Nothing set aside" with "⇧S on any email puts it here, to answer them all in one pass."; skeleton cards; a card's own failed-send banner; offline "In Outbox. It sends when you're back online."; Dense cards show the first 3 lines; 25 emails read "1 of 25" and scroll one card at a time.
 
 ### 8. Right panel (3 a, 45 a, 46 a, 56 a, 57 a) *(#contact, #switcher, #today, #task, #details, #note, #unknown, #narrow, 2a:panel-notask, 2a:panel-bot, 2a:panel-loading, 2a:panel-error, 2a:panel-offline, 2a:panel-long, 2a:panel-taskfail, 2a:panel-taskoffline, 2a:panel-narrowopen)*
@@ -146,7 +146,7 @@ Visuals, copy and every state are in the frames; this section states the rules a
 
 ### 12. Other places (11 b, 16 b, 23 a, 63) *(#snoozed, #drafts, #sent, #new-senders, #recent, #subscriptions, #attachments, 2a:places-follow, 2a:places-empty, 2a:places-backfill, 2a:places-move)*
 
-Each place is a list in the same row style: Snoozed ("Back tomorrow 9:00"), Follow-ups ("No reply, due today", "Remind Thu"), Drafts ("To Sam Oduya", "Agent draft"), Sent ("Send again opens a copy as a new draft"), New senders (Allow y, Block b, only here), Recently seen (g r: the last 20 you opened, "What you opened lately, wherever it went", "Done at 10:51, in Archive"), and Archive, Deleted and Spam from the footer. Each has its own empty line ("Nothing snoozed", "s on an email hides it until the time you pick."). An account's archive ends with "Mail before Sep 2023 isn't on this computer", "Bringing in 2021–2023: 4,120 of 9,800" and Load more history. Move (m) filters folders and offers "New folder “inv”"; folders can be created, renamed and deleted. Subscriptions and Attachments are drawn as places but leave the left panel (63 a): Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions"), Attachments is search's "Files" filter (`has:attachment`) and lists files the way today's Attachments page does.
+Each place is a list in the same row style: Snoozed ("Back tomorrow 9:00"), Follow-ups ("No reply, due today", "Remind Thu"), Drafts ("To Sam Oduya", "Agent draft"), Sent ("Send again opens a copy as a new draft"), New senders (Allow y, Block b, only here), Recently seen (g r: the last 20 you opened, "What you opened lately, wherever it went", "Done at 10:51, in Archive"), and Archive, Deleted and Spam from the footer. Each has its own empty line ("Nothing snoozed", "h on an email hides it until the time you pick."). An account's archive ends with "Mail before Sep 2023 isn't on this computer", "Bringing in 2021–2023: 4,120 of 9,800" and Load more history. Move (m) filters folders and offers "New folder “inv”"; folders can be created, renamed and deleted. Subscriptions and Attachments are drawn as places but leave the left panel (63 a): Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions"), Attachments is search's "Files" filter (`has:attachment`) and lists files the way today's Attachments page does.
 
 ### 13. Agents (38 a, 60 a) *(#agents, 2a:agents-history)*
 
@@ -172,7 +172,7 @@ Only when an agent did something since you last looked, a line tops the inbox: "
 | --- | --- | --- | --- | --- |
 | j / k, ↵ | Next / previous, open (in Full, j/k move inside an open email) | | ⌘↵, ⌘⇧↵ | Send, Send & Done (on Set aside's page ⌘↵ is Send & next) |
 | e, ⇧E | Done, not done | | ⌘⇧L | Send later |
-| s, ⇧S | Snooze, Set aside | | ⌘⇧D | Pop the draft out / put it back |
+| h, ⇧S | Snooze (Chat call 27), Set aside | | ⌘⇧D | Pop the draft out / put it back |
 | p, w | Pin, Remind if no reply | | `;;`, ⌘; | Snippet, template picker (not ⌘⇧T: the Notes editor's "make a task") |
 | t, n, l | Task, Note, Link to… | | `/book` | Booking link (in the composer) |
 | @ | Assign to a teammate | | ⇧C, ⇧D, ⌘P | Schedule, Discuss in chat, Print |
@@ -469,6 +469,15 @@ Maciej's answers in the Calendar re-plan, relayed by that session.
 - **C74 a, already true:** "on your computer" and "conversation" app-wide; Mail follows it (§0 rule 8).
 - **C60 a, already true:** below 1200 px the right panel hides; Mail opts in (Assumption 5).
 - **C72 a, dependency:** Mail's Today panel switches to Calendar's shared day list once Calendar builds it, and drops its own (`panels/today-panel.tsx`) then. Until then Mail keeps its own drawing of the day.
+
+### Chat's answers that touch Mail (2026-12-08)
+
+Maciej's answers in the Chat final pass ("all as recommended"), relayed by that session (`.design/chat-final/SPEC.md`).
+
+- **Call 27 a, built:** "put off" is h app-wide, so Mail's Snooze moves from s to h (Chat's Later is h). s is free in Moduo's keys; the Superhuman preset still pins with s. Rejected: Snooze keeping s while Chat's Later is h.
+- **Call 33 a, built:** no "#" before channel names anywhere (Chat CH3): Mail's Discuss sheet, its toasts ("Posted to kestrel") and its failure line ("Couldn't post to kestrel. Your message is kept.").
+- **Call 32 a, already true:** an email posted through Discuss in chat shares its subject and sender (and the excerpt the poster picks) with the channel; the body stays with people who can open the email. The sheet says so.
+- **Call 31 a, open in Mail:** Chat keeps ⇧D for "Mark as decision", so Mail's Discuss in chat moves to ⇧C. ⇧C is Mail's Schedule today (MV4-5, call 48), so Schedule needs another key before this lands: Maciej's call. Until then Discuss stays ⇧D and Schedule ⇧C.
 
 ### Dashboard widget (module contract; proposed, call 153)
 

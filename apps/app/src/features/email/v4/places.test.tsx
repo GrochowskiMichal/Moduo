@@ -303,7 +303,7 @@ describe("empty lines (2a:places-empty)", () => {
     const empty = list().querySelector<HTMLElement>("[data-place-empty='snoozed']")!;
     within(empty).getByRole("heading", { name: "Nothing snoozed" });
     expect(empty.querySelector("p")?.textContent).toBe(
-      "s on an email hides it until the time you pick.",
+      "h on an email hides it until the time you pick.",
     );
   });
 

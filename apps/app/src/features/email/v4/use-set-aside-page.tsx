@@ -74,7 +74,7 @@ function asideMode(o: {
         keyHint: keyText("e", o.mac),
         run: () => void o.act("done", one),
       },
-      { id: "snooze", label: "Snooze", keyHint: keyText("s", o.mac), run: intent("email.snooze") },
+      { id: "snooze", label: "Snooze", keyHint: keyText("h", o.mac), run: intent("email.snooze") },
     ],
     more: [
       {

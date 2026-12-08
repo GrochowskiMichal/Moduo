@@ -196,7 +196,7 @@ export type V4EmptyLine = { title: string; key?: string; line: string };
 export const PLACE_EMPTY: Record<V4PlaceKey, V4EmptyLine> = {
   snoozed: {
     title: "Nothing snoozed",
-    key: "s",
+    key: "h",
     line: "on an email hides it until the time you pick.",
   },
   followups: {

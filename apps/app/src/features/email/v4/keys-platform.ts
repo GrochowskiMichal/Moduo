@@ -5,7 +5,7 @@
 // words only where it shows them, through this one helper, so a key's data
 // (`aria-keyshortcuts`, which action it is) never changes.
 //
-// Keyboard presets (MV4-12b): Mail's screens name Moduo's keys ("s" beside Snooze); with
+// Keyboard presets (MV4-12b): Mail's screens name Moduo's keys ("h" beside Snooze); with
 // another preset on, `keyText` shows that preset's key for the same binding instead.
 
 import { liveDef } from "@/lib/hotkeys/live-def";
@@ -50,7 +50,7 @@ function bindingOf(label: string): HotkeyId | undefined {
   return byLabel.get(label);
 }
 
-/** "s" under Superhuman / Gmail reads "h": the preset's first key for that binding. A
+/** "p" under Superhuman / Gmail reads "s" (Pin): the preset's first key for that binding. A
  *  bare letter is matched either case (the bar's mode rows write "S") and keeps it. */
 function presetLabel(label: string, mac: boolean): string {
   const map = activeKeyMap();
@@ -83,8 +83,8 @@ const ARIA: Record<string, string> = {
 
 /** The same key for `aria-keyshortcuts`, through the same preset lookup as `keyText`:
  *  "⇧S" reads "Shift+S", "⌘↵" "Meta+Enter" on a Mac ("Control+Enter" elsewhere), a
- *  preset's "Ctrl+⇧R" "Control+Shift+R", and under Superhuman the Snooze button's "s"
- *  reads "h". */
+ *  preset's "Ctrl+⇧R" "Control+Shift+R", and under Superhuman the Pin button's "p"
+ *  reads "s". */
 export function keyAria(label: string, mac = isMacPlatform()): string {
   return presetLabel(label, mac)
     .split(" ")

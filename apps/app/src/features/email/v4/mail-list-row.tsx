@@ -153,7 +153,7 @@ function SlotActions({
     <>
       <span data-row-actions className="hidden items-center gap-0.5 group-hover:flex">
         <HoverAction label="Done" hint="e" icon={Check} onClick={() => actions.done(ids)} />
-        <HoverAction label="Snooze" hint="s" icon={Clock3} onClick={() => actions.snooze(ids)} />
+        <HoverAction label="Snooze" hint="h" icon={Clock3} onClick={() => actions.snooze(ids)} />
         {setAside ? (
           <HoverAction label="Set aside" hint="⇧S" icon={Bookmark} onClick={() => setAside(ids)} />
         ) : null}

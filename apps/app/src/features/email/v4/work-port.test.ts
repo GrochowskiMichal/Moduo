@@ -105,7 +105,7 @@ describe("the real Discuss in chat and drop", () => {
     });
     await expect(
       work.post([row("t1")], {
-        to: { id: "c1", name: "#kestrel", kind: "channel" },
+        to: { id: "c1", name: "kestrel", kind: "channel" },
         message: "",
         excerpt: "",
         messageId: "m-2",
