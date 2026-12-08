@@ -7,8 +7,16 @@
 
 import { describe, expect, it } from "@rstest/core";
 
-import { type CacheRow, createPreviewHandler, type Deps, FAILURE_TTL_MS, SUCCESS_TTL_MS } from "./handler.ts";
-import type { LinkPreview } from "./preview.ts";
+import {
+  type CacheRow,
+  createPreviewHandler,
+  type Deps,
+  FAILURE_TTL_MS,
+  type PreviewOut,
+  SUCCESS_TTL_MS,
+} from "./handler.ts";
+import { type LinkPreview, readPreview } from "./preview.ts";
+import { guardedReader } from "./reader.ts";
 import { normalizeUrl, urlHash } from "./url.ts";
 
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -303,5 +311,74 @@ describe("reading, caching and capping", () => {
       ],
     });
     expect(json.previews).toEqual({ [M1]: PREVIEW, [M3]: null });
+  });
+});
+
+describe("every hop is checked for one-time links (the real reader, a fake network)", () => {
+  const PUBLIC = ["93.184.216.34"];
+  const resolve = async () => PUBLIC;
+
+  /** A world whose reads go through guardedReader; `answer` plays the network and logs what was asked. */
+  function networked(body: string, answer: (url: string) => Response) {
+    const asked: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return answer(String(input));
+    }) as typeof fetch;
+    const w = world({ messages: { [M1]: { body, show: true } } });
+    const d = deps(w);
+    d.readPreview = (url) => readPreview(url, guardedReader(fetchImpl, resolve));
+    return { w, d, asked };
+  }
+
+  it("a harmless-looking link that redirects to a one-time link: the one-time link is never opened", async () => {
+    const short = "https://short.example/go";
+    const { d, asked } = networked(`see ${short}`, (url) =>
+      url === short
+        ? new Response(null, { status: 302, headers: { location: "https://app.example/session/new?token=abc123" } })
+        : new Response("<html><head><title>Signed in</title></head></html>", {
+            headers: { "content-type": "text/html" },
+          }),
+    );
+    const res = await createPreviewHandler(d)(post({ items: [{ message_id: M1, url: short }] }));
+    expect(await res.json()).toEqual({ previews: { [M1]: null } });
+    expect(asked).toEqual([short]);
+  });
+
+  it("a page naming an image with a token: the card shows, the image is never fetched", async () => {
+    const page = "https://plain.example/post";
+    const html = `<html><head><meta property="og:title" content="A post">
+      <meta property="og:image" content="https://cdn.example/card.png?token=abc123"></head></html>`;
+    const { d, w, asked } = networked(page, () => new Response(html, { headers: { "content-type": "text/html" } }));
+    const res = await createPreviewHandler(d)(post({ items: [{ message_id: M1, url: page }] }));
+    const { previews } = (await res.json()) as { previews: Record<string, PreviewOut | null> };
+    expect(previews[M1]).toMatchObject({ title: "A post", site: "plain.example" });
+    expect(previews[M1]?.image).toBeUndefined();
+    expect(asked).toEqual([page]);
+    expect(w.stored).toEqual([]);
+  });
+
+  it("a page naming its oEmbed with a signature: never fetched", async () => {
+    const page = "https://plain.example/clip";
+    const html = `<html><head><link rel="alternate" type="application/json+oembed"
+      href="https://media.example/oembed?url=x&signature=abc"></head></html>`;
+    const { d, asked } = networked(page, () => new Response(html, { headers: { "content-type": "text/html" } }));
+    await createPreviewHandler(d)(post({ items: [{ message_id: M1, url: page }] }));
+    expect(asked).toEqual([page]);
+  });
+
+  it("an ordinary redirect is still followed", async () => {
+    const old = "https://old.example/a";
+    const { d, asked } = networked(old, (url) =>
+      url === old
+        ? new Response(null, { status: 301, headers: { location: "https://new.example/a" } })
+        : new Response("<html><head><title>Moved page</title></head></html>", {
+            headers: { "content-type": "text/html" },
+          }),
+    );
+    const res = await createPreviewHandler(d)(post({ items: [{ message_id: M1, url: old }] }));
+    const { previews } = (await res.json()) as { previews: Record<string, PreviewOut | null> };
+    expect(previews[M1]?.title).toBe("Moved page");
+    expect(asked).toEqual([old, "https://new.example/a"]);
   });
 });

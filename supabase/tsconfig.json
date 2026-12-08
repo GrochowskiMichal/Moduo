@@ -59,6 +59,7 @@
     "functions/chat-link-preview/preview.ts",
     "functions/chat-link-preview/preview.test.ts",
     "functions/chat-link-preview/handler.ts",
+    "functions/chat-link-preview/reader.ts",
     "functions/chat-link-preview/handler.test.ts",
     "functions/chat-link-preview/fixtures.ts",
     "rstest.config.ts",
