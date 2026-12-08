@@ -263,6 +263,6 @@ fn a_project_with_nothing_open_shows_its_panel() {
     let rt = run(t, false);
     assert!(shown(&rt, "project-panel"));
     assert!(shown(&rt, "project-state"));
-    assert!(shown(&rt, "project-add-section"));
+    assert!(shown(&rt, "project-progress"));
     assert!(!shown(&rt, "detail-empty"));
 }

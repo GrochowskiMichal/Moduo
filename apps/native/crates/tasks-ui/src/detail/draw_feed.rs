@@ -56,7 +56,8 @@ fn reaction_el(r: &ReactionChip) -> El {
         .key(r.id.clone())
         .label(r.label.clone())
         .items_center()
-        .gap(sp(1.))
+        // `gap-1` past the emoji's own box, which the browser draws 4 pt wider than its glyph.
+        .gap(sp(2.))
         .child(
             rune::text(r.emoji.clone())
                 .font(font(
@@ -68,7 +69,7 @@ fn reaction_el(r: &ReactionChip) -> El {
         )
         .child(
             rune::text(r.count.to_string())
-                .font(font(Family::Sans, Token::TextXs, weight).features("'tnum' 1"))
+                .font(font(Family::Sans, Token::TextSm, weight).features("'tnum' 1"))
                 .color(theme::c(color)),
         );
     chip_surface(el, ChipSize::Xs, ChipShape::Full, r.mine)

@@ -18,6 +18,9 @@ use super::DetailMenu;
 use crate::host::{on, on_tx, TasksHost};
 use crate::ui::TasksUi;
 
+/// The space that pads inline code: a fifth of an em, about React's 4 px `px-1`.
+const THIN_SPACE: char = '\u{2009}';
+
 /// Lines a folded description shows (`max-h-[8.5lh]`).
 const FOLDED_LINES: f32 = 8.5; // design-literal: React's 8.5lh fold
 
@@ -123,18 +126,33 @@ fn marked_run(block: &DescBlock, fg: moduo_ui::rune::Color) -> El {
             Piece::Raw(r) => (None, r.clone()),
             Piece::Chip(c) => (None, c.clone()),
         };
+        // Inline code's `px-1` takes room in the line: a thin space each side carries it.
+        let code = matches!(piece, Some(Inline::Code(_)));
+        let fill = theme::c(Token::Muted);
+        if code {
+            let a = s.len();
+            s.push(THIN_SPACE);
+            spans.push(rune::Span::new(a, s.len()).bg(fill, sp(0.25)));
+        }
         let start = s.len();
         s.push_str(&raw);
         let span = rune::Span::new(start, s.len());
+        if code {
+            let a = s.len();
+            s.push(THIN_SPACE);
+            spans.push(rune::Span::new(a, s.len()).bg(fill, sp(0.25)));
+        }
         match piece {
             Some(Inline::Bold(_)) => spans.push(span.bold()),
             Some(Inline::Link { .. }) => {
                 let primary = theme::c(Token::Primary);
                 spans.push(span.color(primary).underline(primary))
             }
-            Some(Inline::Code(_)) => {
-                spans.push(span.mono().size(code_px).bg(theme::c(Token::Muted), sp(1.)))
-            }
+            Some(Inline::Code(_)) => spans.push(
+                span.mono()
+                    .size(code_px)
+                    .bg(theme::c(Token::Muted), sp(0.25)),
+            ),
             _ => {}
         }
     }
@@ -161,11 +179,14 @@ fn block_el(b: &DescBlock, next: Option<&DescBlock>, fg: moduo_ui::rune::Color) 
             } else {
                 let lh = theme::px(Token::TextBase)
                     * companion_leading(Token::TextBase, &theme::tokens());
+                // `left: 0.1875rem; top: 0.7em`: the dot hangs below the line's middle.
+                let top = theme::px(Token::TextBase) * 0.7; // design-literal: the dot's 0.7em top
                 rune::row()
                     .w(sp(3.5))
                     .h(lh)
                     .pl(sp(0.75))
-                    .items_center()
+                    .pt(top)
+                    .items_start()
                     .child(rune::el().w(sp(1.)).h(sp(1.)).radius(sp(0.5)).fill(subtle))
             };
             let mut r = rune::row()
@@ -179,15 +200,17 @@ fn block_el(b: &DescBlock, next: Option<&DescBlock>, fg: moduo_ui::rune::Color) 
         }
         Kind::Quote => rune::col()
             .border_sides([0.0, 0.0, 0.0, sp(0.5)], theme::c(Token::Border))
-            .pl(sp(3.))
+            // A border takes no room here, so the padding carries the browser's 2 px edge.
+            .pl(sp(3.) + sp(0.5))
             .child(pieces_el(b, theme::c(Token::MutedForeground))),
         Kind::Code => rune::col()
             .w_full()
             .radius(theme::px(Token::RadiusMd))
             .border(1.0, theme::c(Token::Border)) // design-literal: the code block's 1px border
             .fill(theme::c(Token::Card))
-            .px(sp(3.))
-            .py(sp(2.))
+            // The 1 px border takes no room here: the padding carries it, as the browser's box does.
+            .px(sp(3.) + sp(0.25))
+            .py(sp(2.) + sp(0.25))
             .child(
                 rune::text(b.code.clone().unwrap_or_default())
                     .font({
@@ -204,9 +227,19 @@ fn block_el(b: &DescBlock, next: Option<&DescBlock>, fg: moduo_ui::rune::Color) 
         el = el.key(id.clone()).label(b.label.clone());
     }
     // `mb-2 last:mb-0` on a block and on a list; list items `0.125rem` apart.
-    let item = |k: &Kind| matches!(k, Kind::Item { .. });
+    // A bulleted list ending on a numbered one (or back) is two lists: the list's own margin.
+    let same_list = |a: &Kind, n: &Kind| match (a, n) {
+        (
+            Kind::Item {
+                marker: m,
+                nested: an,
+            },
+            Kind::Item { marker: nm, nested },
+        ) => *nested || *an || (m == "•") == (nm == "•"),
+        _ => false,
+    };
     match next {
-        Some(n) if item(&b.kind) && item(&n.kind) => el = el.mb(sp(0.5)),
+        Some(n) if same_list(&b.kind, &n.kind) => el = el.mb(sp(0.5)),
         Some(_) => el = el.mb(sp(2.)),
         None => {}
     }
@@ -264,7 +297,9 @@ pub fn description_view<S: TasksHost>(t: &TasksUi, page: bool) -> El {
         if f.folded {
             let lh =
                 theme::px(Token::TextBase) * companion_leading(Token::TextBase, &theme::tokens());
-            body = body.max_h(lh * FOLDED_LINES).clip_soft(0.0);
+            // `mask-b-from-60%`: the lower two fifths fade out.
+            let h = lh * FOLDED_LINES;
+            body = body.max_h(h).clip_fade_linear(0.0, 0.0, 0.0, h * 0.4);
         }
     }
     if t.ctx.can_edit {
@@ -324,19 +359,12 @@ pub fn subtasks_view<S: TasksHost>(t: &TasksUi, o: &mut Overlays) -> El {
     let mut rows = rune::col();
     for r in &f.rows {
         let id = r.id.clone();
-        let check = rune::row()
-            .w(theme::px(Token::CtrlHXs))
-            .h(theme::px(Token::CtrlHXs))
-            .items_center()
-            .justify_center()
-            .child(
-                CompleteToggle::new(format!("subtask-{}-check", r.id), r.done)
-                    .disabled(!editable)
-                    .on_toggle(on::<S>(move |t| {
-                        t.detail.toggle_subtask(&id, &t.ctx, &mut t.out)
-                    }))
-                    .build(),
-            );
+        let check = CompleteToggle::new(format!("subtask-{}-check", r.id), r.done)
+            .disabled(!editable)
+            .on_toggle(on::<S>(move |t| {
+                t.detail.toggle_subtask(&id, &t.ctx, &mut t.out)
+            }))
+            .build();
         let color = theme::c(if r.closed {
             Token::MutedForeground
         } else {
@@ -428,6 +456,7 @@ pub fn composer_view<S: TasksHost>(t: &TasksUi) -> El {
     let field = TextBox::<S>::new(COMPOSER_KEY)
         .placeholder(placeholder)
         .lines(1, 8)
+        .flush()
         .text_size(Token::TextSm)
         .on_submit(|t| t.detail.post_comment(&t.ctx, &mut t.out))
         .build(
@@ -439,17 +468,22 @@ pub fn composer_view<S: TasksHost>(t: &TasksUi) -> El {
         .key("feed-composer")
         .items_end()
         .gap(sp(1.))
-        .py(sp(1.))
+        // `py-1` and the 1 px border, which takes no room in a rune box.
+        .py(sp(1.) + sp(0.25))
         .pr(sp(1.))
         .pl(sp(3.))
         .radius(theme::px(Token::RadiusLg))
         .border(1.0, theme::c(Token::Hairline))
         .child(
+            // The textarea's `min-h-6 py-0.5`, one line of `leading-relaxed` text.
             rune::row()
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
                 .self_center()
+                .items_center()
+                .min_h(theme::px(Token::CtrlHSm))
+                .py(sp(0.5))
                 .child(field),
         )
         .child(

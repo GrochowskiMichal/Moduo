@@ -141,21 +141,34 @@ fn prose(description: &str) -> Vec<El> {
     let lines: Vec<&str> = description.split('\n').collect();
     let all = blocks(&lines);
     let count = all.len();
+    let is_item = |b: Option<&Block>| matches!(b, Some(Block::Item(..) | Block::SubItem(..)));
+    let items: Vec<bool> = all.iter().map(|b| is_item(Some(b))).collect();
     all.into_iter()
         .enumerate()
         .filter_map(|(i, b)| {
-            let gap = if i + 1 == count { 0.0 } else { sp(2.) };
+            // `.desc-li + .desc-li` sits 2 px under the item above; a list or paragraph ends 8 px.
+            let gap = if i + 1 == count {
+                0.0
+            } else if items[i] && items[i + 1] {
+                sp(0.5)
+            } else {
+                sp(2.)
+            };
             let el = match b {
                 Block::Para(t) => prose_line(&t),
                 Block::Quote(t) => prose_line(&format!("> {t}")),
                 Block::Item(m, t) | Block::SubItem(m, t) => {
                     let gutter = if m == "•" {
-                        rune::el().w(sp(3.5)).pt(sp(2.)).pl(sp(0.75)).child(
-                            rune::el()
-                                .size(sp(1.), sp(1.))
-                                .radius(sp(0.5))
-                                .fill(theme::c(Token::SubtleForeground)),
-                        )
+                        rune::el()
+                            .w(sp(3.5))
+                            .pt(theme::px(Token::TextSm) * 0.7) // design-literal: `top: 0.7em`
+                            .pl(sp(0.75))
+                            .child(
+                                rune::el()
+                                    .size(sp(1.), sp(1.))
+                                    .radius(sp(0.5))
+                                    .fill(theme::c(Token::SubtleForeground)),
+                            )
                     } else {
                         rune::el().w(sp(5.)).child(text::styled(
                             m,
@@ -204,6 +217,8 @@ fn description_view<S: TasksHost>(t: &TasksUi, now: &Task) -> El {
                 .focusable(true)
                 .press_on_return()
                 .mt(sp(1.))
+                // The inline button sits in the body's 24 px line box, not its own 16 px one.
+                .py(sp(0.375))
                 .child(xs(label, Token::MutedForeground))
                 .on_press(on::<S>(move |t| t.focus.toggle_expanded(&id))),
         ));
@@ -293,8 +308,9 @@ pub fn now_card_view<S: TasksHost>(t: &TasksUi, now: &Task) -> El {
         .label(title_of(now))
         .w_full()
         .gap(sp(3.))
-        .px(sp(5.))
-        .py(sp(4.))
+        // The 1 px border sits outside the padding, as CSS's border-box draws it.
+        .px(sp(5.) + 1.0) // design-literal: border width
+        .py(sp(4.) + 1.0) // design-literal: border width
         .radius(theme::px(Token::RadiusLg))
         .border(1.0, theme::c(Token::Border))
         .fill(theme::c(Token::Card))

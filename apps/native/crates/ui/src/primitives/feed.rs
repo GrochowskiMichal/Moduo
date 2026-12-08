@@ -80,8 +80,9 @@ pub fn feed_card(
     col()
         .radius(theme::px(Token::RadiusLg))
         .border(1.0, theme::c(Token::Hairline))
-        .px(sp(3.0))
-        .py(sp(2.5))
+        // The 1 px border takes no room in a rune box: the padding carries it, as the web's does.
+        .px(sp(3.0) + sp(0.25))
+        .py(sp(2.5) + sp(0.25))
         .child(head)
         .child(body)
         .children(footer)
@@ -184,7 +185,10 @@ impl<S: 'static> FeedComposer<S> {
             .key(format!("{}-text", self.id))
             .w_full()
             .color(theme::c(Token::Foreground))
-            .caret(theme::c(Token::Foreground), theme::c(Token::TextSelection))
+            .caret(
+                theme::caret(theme::c(Token::Foreground)),
+                theme::c(Token::TextSelection),
+            )
             .return_inserts_newline(true)
             .on_edit(move |s: &mut S| &mut edit_lens(s).edit)
             .on_submit(move |s: &mut S, _tx: &mut Tx| {

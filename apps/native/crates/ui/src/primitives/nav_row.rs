@@ -494,7 +494,10 @@ fn rename_field<S: 'static>(id: &str, r: &Rename<S>, weight: Token) -> El {
     .grow(1.0)
     .min_w(0.0)
     .color(theme::c(Token::Foreground))
-    .caret(theme::c(Token::Foreground), theme::c(Token::TextSelection))
+    .caret(
+        theme::caret(theme::c(Token::Foreground)),
+        theme::c(Token::TextSelection),
+    )
     .select_all_on_focus(true)
     .on_edit(move |s: &mut S| &mut edit(s).edit)
     .on_submit(move |s: &mut S, tx: &mut Tx| {

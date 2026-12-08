@@ -195,7 +195,7 @@ impl<S: TasksHost> EditField<S> {
         .key(self.key)
         .color(fg)
         .placeholder(self.placeholder, theme::c(Token::MutedForeground))
-        .caret(fg, theme::c(Token::TextSelection))
+        .caret(theme::caret(fg), theme::c(Token::TextSelection))
         .single_line()
         .grow(1.0)
         .shrink()

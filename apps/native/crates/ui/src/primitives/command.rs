@@ -338,7 +338,7 @@ impl<S: 'static> Command<S> {
             .color(fg)
             .placeholder("Type a command or search…", muted)
             .label("Type a command or search…")
-            .caret(fg, theme::c(Token::TextSelection))
+            .caret(theme::caret(fg), theme::c(Token::TextSelection))
             .grow(1.0)
             .min_w(0.0)
             .on_edit(edit_access(move |s: &mut S| &mut lens(s).input))

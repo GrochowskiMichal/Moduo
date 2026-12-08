@@ -140,7 +140,9 @@ pub fn view_header_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
         title = title.child(
             text::styled(
                 count.clone(),
-                text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular),
+                // `tabular-nums`
+                text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular)
+                    .features("'tnum' 1"),
                 Token::MutedForeground,
             )
             .key("view-count")

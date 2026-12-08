@@ -134,8 +134,20 @@ impl ListState {
             before - shown.len()
         };
         // A saved view counts the tasks it shows (`use-plan-centre.tsx`).
+        // React's `scopeTasks` holds subtasks too, so the open subtasks under its rows count.
         if self.view_name.is_some() {
-            self.open_total = shown.len();
+            let ids: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
+            let subtasks = data
+                .live_tasks
+                .iter()
+                .filter(|t| {
+                    t.parent_id.as_deref().is_some_and(|p| ids.contains(p))
+                        && !ids.contains(t.id.as_str())
+                        && t.status != moduo_contracts::vocab::TaskStatus::Archived
+                        && hides(t)
+                })
+                .count();
+            self.open_total = shown.len() + subtasks;
         }
         // A chosen sort orders the rows before they group (Manual keeps their position order).
         if let Some(d) = self.displays.get(&self.place) {

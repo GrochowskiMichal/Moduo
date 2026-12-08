@@ -85,6 +85,7 @@ pub struct Button {
     quiet: bool,
     press: Option<Press>,
     trailing: Option<IconName>,
+    trailing_size: IconSize,
     name: Option<String>,
     key_hint: Option<(String, String)>,
 }
@@ -109,6 +110,7 @@ impl Button {
             quiet: false,
             press: None,
             trailing: None,
+            trailing_size: IconSize::Xs,
             name: None,
             key_hint: None,
         }
@@ -150,6 +152,13 @@ impl Button {
     /// A small icon after the label (a menu trigger's chevron, `size-icon-xs`).
     pub fn trailing(mut self, icon: IconName) -> Self {
         self.trailing = Some(icon);
+        self
+    }
+
+    /// The trailing icon's size, when the web leaves it at the button's default
+    /// (`[&_svg]:size-icon-sm`, quick add's type and destination chevrons).
+    pub fn trailing_size(mut self, size: IconSize) -> Self {
+        self.trailing_size = size;
         self
     }
 
@@ -415,7 +424,7 @@ impl Button {
                 el = el.child(Kbd::new(k).build());
             }
             if let Some(t) = self.trailing {
-                el = el.child(lift(icon::icon(t, IconSize::Xs, ink)));
+                el = el.child(lift(icon::icon(t, self.trailing_size, ink)));
             }
             if let Some((key, keys)) = self.key_hint.clone() {
                 let tone = if self.variant == ButtonVariant::Default {

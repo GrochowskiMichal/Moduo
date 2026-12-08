@@ -11,21 +11,21 @@
 //!   - **A project's description is plain text** (`model.ts` :255-258), never markdown.
 
 use moduo_contracts::model::{Bucket, Task};
-use moduo_contracts::vocab::{ProjectState, TaskStatusCategory};
-use moduo_ui::primitives::{
-    Button, ButtonSize, ButtonVariant, CollectionHeader, ContextMenu, DetailTitle, EmptyState,
-    MenuModel, MenuState, Overlays, Progress as ProgressBar, PropertyRow,
-};
-use moduo_ui::rune::{self, El, ScrollSpec, TextEdit};
-use moduo_ui::text::{font, Family};
-use moduo_ui::{sp, theme, IconName, Token};
+use moduo_contracts::vocab::{LabelColor, ProjectState, TaskStatusCategory};
+use moduo_tasks_core::sidebar::bucket_dot_color;
+use moduo_ui::primitives::MenuState;
+use moduo_ui::rune::TextEdit;
 
 use crate::choices::{Choice, Choices};
-use crate::detail::draw_menu::{choices_dropdown, menu_model, value_pill, TextBox};
 use crate::dialogs::OpenDialog;
-use crate::host::{on, on_tx, TasksHost};
 use crate::intent::{ProjectIntent, TasksIntent};
-use crate::ui::{Ctx, Out, Surface, TasksUi, UiRequest};
+use crate::ui::{Ctx, Out, Surface, UiRequest};
+
+mod overview;
+mod view;
+
+pub use overview::{ActivityLine, Overview, PersonLine, WaitLine};
+pub use view::project_panel_view;
 
 /// The element key the new-section field takes focus by.
 pub const ADD_KEY: &str = "project/new-section";
@@ -42,21 +42,27 @@ pub struct Progress {
     pub backlog: usize,
 }
 
-/// Counts over tasks: Won't do is neither open nor done.
+/// Counts over tasks (`projectFacts`): Backlog stands apart, Won't do is neither open nor done.
 pub fn progress<'a>(tasks: impl Iterator<Item = &'a Task>) -> Progress {
     let mut f = Progress::default();
     for t in tasks {
         match t.category() {
-            TaskStatusCategory::WontDo => continue,
-            TaskStatusCategory::Done => f.done += 1,
+            TaskStatusCategory::Backlog => f.backlog += 1,
+            TaskStatusCategory::WontDo => {}
+            TaskStatusCategory::Done => {
+                f.done += 1;
+                f.total += 1
+            }
             TaskStatusCategory::InProgress => {
                 f.open += 1;
-                f.in_progress += 1
+                f.in_progress += 1;
+                f.total += 1
             }
-            TaskStatusCategory::Backlog => f.backlog += 1,
-            _ => f.open += 1,
+            _ => {
+                f.open += 1;
+                f.total += 1
+            }
         }
-        f.total += 1;
     }
     f
 }
@@ -90,9 +96,13 @@ pub struct PanelFacts {
     pub state: ProjectState,
     /// "Status: Active".
     pub state_label: String,
-    /// "Set a start" when none.
-    pub start: String,
-    pub target: String,
+    /// The dot's colour.
+    pub hue: LabelColor,
+    /// "Sep 19"; none when unset.
+    pub start: Option<String>,
+    pub target: Option<String>,
+    /// The lead: their id and name ("" when unknown); "You" for me.
+    pub lead: Option<(String, String, String)>,
     pub description: Option<String>,
     /// "1 of 3 done".
     pub progress_label: String,
@@ -119,7 +129,7 @@ pub struct ProjectPanelState {
 }
 
 impl ProjectPanelState {
-    fn project<'a>(&self, ctx: &'a Ctx) -> Option<&'a Bucket> {
+    pub(crate) fn project<'a>(&self, ctx: &'a Ctx) -> Option<&'a Bucket> {
         let id = self.project_id.as_ref()?;
         ctx.snapshot
             .buckets
@@ -135,9 +145,7 @@ impl ProjectPanelState {
         let live: Vec<&Task> = s
             .tasks
             .iter()
-            .filter(|t| {
-                t.bucket_id == project.id && t.deleted_at.is_none() && t.parent_id.is_none()
-            })
+            .filter(|t| t.bucket_id == project.id && t.deleted_at.is_none())
             .collect();
         let f = progress(live.iter().copied());
         let now = ctx.clock.now.timestamp();
@@ -146,9 +154,22 @@ impl ProjectPanelState {
             .filter(|t| moduo_tasks_core::is_drifted(t, now))
             .count();
         let state = project.status.unwrap_or(ProjectState::normalize("active"));
-        let day = |d: &Option<Option<String>>, none: &str| {
-            d.clone().flatten().unwrap_or_else(|| none.to_string())
+        let today = ctx.clock.today();
+        let day = |d: &Option<Option<String>>| {
+            let d: jiff::civil::Date = d.clone().flatten()?.get(..10)?.parse().ok()?;
+            Some(moduo_ui::dates::format_date(d, today))
         };
+        let lead = project.lead_id.clone().flatten().map(|uid| {
+            let name = ctx.people.get(&uid).cloned().unwrap_or_default();
+            let shown = if uid == s.user_id {
+                "You".to_string()
+            } else if name.is_empty() {
+                "Former member".to_string()
+            } else {
+                name.clone()
+            };
+            (uid, name, shown)
+        });
         let mut open_line = format!("{} open", f.open);
         if f.in_progress > 0 {
             open_line.push_str(&format!(" · {} in progress", f.in_progress));
@@ -188,8 +209,10 @@ impl ProjectPanelState {
             name: project.name.clone(),
             state,
             state_label: format!("Status: {}", state_word(state)),
-            start: day(&project.starts_on, "Set a start"),
-            target: day(&project.target_on, "Set a target"),
+            hue: bucket_dot_color(project.color.as_deref()),
+            start: day(&project.starts_on),
+            target: day(&project.target_on),
+            lead,
             description: project.description.clone().filter(|d| !d.is_empty()),
             progress_label: format!("{} of {} done", f.done, f.total),
             progress: f,
@@ -331,252 +354,4 @@ impl Surface for ProjectPanelState {
             self.cancel();
         }
     }
-}
-
-fn project_lens<S: TasksHost>(s: &mut S) -> &mut MenuState {
-    &mut s.tasks().project.menu
-}
-
-fn plain(s: impl Into<String>, color: Token) -> El {
-    rune::text(s.into())
-        .font(font(
-            Family::Sans,
-            Token::TextBase,
-            Token::FontWeightRegular,
-        ))
-        .color(theme::c(color))
-}
-
-/// A name field: the new section's or a rename's.
-fn name_field<S: TasksHost>(
-    key: &str,
-    edit: &TextEdit,
-    lens: impl for<'a> Fn(&'a mut S) -> &'a mut TextEdit + 'static,
-    commit: fn(&mut TasksUi),
-) -> El {
-    let field = TextBox::<S>::new(key)
-        .placeholder("Section name")
-        .on_submit(commit)
-        .on_cancel(|t| t.project.cancel())
-        .build(edit, lens, false);
-    rune::row().px(sp(1.)).child(field)
-}
-
-fn sections<S: TasksHost>(t: &TasksUi, f: &PanelFacts, o: &mut Overlays) -> El {
-    let p = &t.project;
-    let mut col = rune::col().key("project-sections").child(
-        CollectionHeader::new("Sections")
-            .count(f.sections.len().to_string())
-            .build(),
-    );
-    for sec in &f.sections {
-        if sec.renaming {
-            if let Some((_, edit, _)) = &p.renaming {
-                col = col.child(name_field::<S>(
-                    RENAME_KEY,
-                    edit,
-                    |s: &mut S| {
-                        let p = &mut s.tasks().project;
-                        &mut p
-                            .renaming
-                            .get_or_insert_with(|| {
-                                (String::new(), TextEdit::new(""), String::new())
-                            })
-                            .1
-                    },
-                    |t| t.project.commit_rename(&mut t.out),
-                ));
-                continue;
-            }
-        }
-        let row = rune::row()
-            .key(format!("project-section-{}", sec.id))
-            .label(sec.label.clone())
-            .items_center()
-            .gap(sp(2.))
-            .px(sp(1.))
-            .min_h(theme::px(Token::RowHSm))
-            .child(
-                plain(sec.name.clone(), Token::Foreground)
-                    .grow(1.0)
-                    .shrink()
-                    .truncate(),
-            )
-            .child(plain(sec.count.clone(), Token::MutedForeground));
-        let choices = p.section_menu(&sec.id, &t.ctx);
-        if choices.items.is_empty() {
-            col = col.child(row);
-            continue;
-        }
-        let open = p.open_menu.as_deref() == Some(sec.id.as_str());
-        let closed = MenuState::default();
-        let (state, model) = if open {
-            (&p.menu, menu_model::<S>(choices))
-        } else {
-            (&closed, MenuModel::new(Vec::new()))
-        };
-        let id = sec.id.clone();
-        col = col.child(
-            ContextMenu::new(
-                format!("project-section-{}-ctx", sec.id),
-                row,
-                model,
-                state,
-                project_lens::<S>,
-            )
-            .grow(false)
-            .open_if(move |s: &mut S, _| {
-                s.tasks().project.open_menu = Some(id.clone());
-                true
-            })
-            .build(o),
-        );
-    }
-    let add = match &p.adding {
-        Some(edit) => name_field::<S>(
-            ADD_KEY,
-            edit,
-            |s: &mut S| {
-                s.tasks()
-                    .project
-                    .adding
-                    .get_or_insert_with(|| TextEdit::new(""))
-            },
-            |t| t.project.commit_add(&mut t.out),
-        ),
-        None if t.ctx.can_edit => Button::new("Add section")
-            .key("project-add-section")
-            .variant(ButtonVariant::Ghost)
-            .size(ButtonSize::Sm)
-            .leading(IconName::Plus)
-            .on_press_tx(on_tx::<S>(|t| t.project.start_add(&t.ctx, &mut t.out)))
-            .build(),
-        None => rune::el(),
-    };
-    col.child(add)
-}
-
-/// Draws the panel, or "No project here" with its hint (old `project_panel.rs`
-/// `Render for ProjectPanel`), from `facts`.
-pub fn project_panel_view<S: TasksHost>(t: &TasksUi, o: &mut Overlays) -> El {
-    let p = &t.project;
-    let Some(f) = p.facts(&t.ctx) else {
-        return rune::col()
-            .key("project-panel-empty")
-            .w_full()
-            .h_full()
-            .child(
-                EmptyState::new("No project here")
-                    .hint("Open a project, or pick a task in one.")
-                    .build(),
-            );
-    };
-    let state = value_pill(
-        "project-state",
-        &f.state_label,
-        None,
-        state_word(f.state),
-        false,
-    );
-    let state = choices_dropdown::<S>(
-        "project-state",
-        state,
-        p.state_menu(&t.ctx),
-        p.open_menu.as_deref() == Some("state"),
-        &p.menu,
-        project_lens::<S>,
-        |t| t.project.open_menu = Some("state".into()),
-        o,
-    );
-    let props = rune::col()
-        .child(PropertyRow::new("Status").child(state).build())
-        .child(
-            PropertyRow::new("Start")
-                .child(plain(f.start.clone(), Token::MutedForeground).key("project-start"))
-                .build(),
-        )
-        .child(
-            PropertyRow::new("Target")
-                .child(plain(f.target.clone(), Token::MutedForeground).key("project-target"))
-                .build(),
-        );
-    let progress = rune::col()
-        .gap(sp(1.5))
-        .child(
-            CollectionHeader::new("Progress")
-                .count(f.progress_label.clone())
-                .build(),
-        )
-        .child(
-            rune::row()
-                .key("project-progress")
-                .label(f.progress_label.clone())
-                .child(
-                    ProgressBar::new(
-                        f.progress.done as f32,
-                        f.progress.total.max(1) as f32,
-                        "Done",
-                    )
-                    .build()
-                    .grow(1.0),
-                ),
-        )
-        .child(plain(f.open_line.clone(), Token::MutedForeground));
-    let mut actions = rune::row().gap(sp(2.)).flex_wrap();
-    if t.ctx.can_edit {
-        actions = actions.child(
-            Button::new("Edit statuses…")
-                .key("project-edit-statuses")
-                .variant(ButtonVariant::Outline)
-                .size(ButtonSize::Sm)
-                .on_press(on::<S>(|t| t.project.edit_statuses(&mut t.out)))
-                .build(),
-        );
-        if f.drifted > 0 {
-            actions = actions.child(
-                Button::new(format!("Triage {} drifted…", f.drifted))
-                    .key("project-triage")
-                    .variant(ButtonVariant::Outline)
-                    .size(ButtonSize::Sm)
-                    .on_press(on::<S>(|t| t.project.triage(&mut t.out)))
-                    .build(),
-            );
-        }
-    }
-    let body = rune::col()
-        .key("project-panel-content")
-        .w_full()
-        .gap(sp(4.))
-        .padding(sp(1.))
-        .child(
-            rune::row()
-                .key("project-title")
-                .label(f.name.clone())
-                .child(DetailTitle::new(f.name.clone()).build()),
-        )
-        .child(props)
-        .children(f.description.clone().map(|d| {
-            plain(d, Token::Foreground)
-                .wrap()
-                .key("project-description")
-        }))
-        .child(progress)
-        .child(sections::<S>(t, &f, o))
-        .child(actions);
-    rune::col()
-        .key("project-panel")
-        .label(f.name.clone())
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .child(
-            rune::col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .child(body),
-        )
 }

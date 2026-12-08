@@ -137,6 +137,7 @@ fn tags<S: TasksHost>(t: &TasksUi, top: &TopFacts, o: &mut Overlays) -> El {
         let field = editable.then(|| {
             TextBox::<S>::new(TAG_KEY)
                 .placeholder("Add tag")
+                .field_size(moduo_ui::primitives::FieldSize::Sm)
                 .on_submit(|t| t.detail.commit_tag(&t.ctx, &mut t.out))
                 .build(
                     &t.detail.tag_draft,
@@ -176,9 +177,12 @@ fn tags<S: TasksHost>(t: &TasksUi, top: &TopFacts, o: &mut Overlays) -> El {
     rune::row()
         .key("detail-tags")
         .label(top.tags_label.clone())
+        .w_full()
+        .min_w(0.0)
         .flex_wrap()
         .items_center()
-        .gap(sp(1.5))
+        // `gap-x-1.5 gap-y-1`.
+        .gaps(sp(1.), sp(1.5))
         .min_h(theme::px(Token::CtrlHSm))
         .children(chips)
         .children(add)

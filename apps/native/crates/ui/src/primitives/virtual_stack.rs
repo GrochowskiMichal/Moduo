@@ -133,6 +133,9 @@ impl<S: 'static> VirtualStack<S> {
     pub fn build(self) -> El {
         let key = self.key;
         let render = self.render;
+        // CSS skips a sticky element when it picks a scroll anchor: a stuck header never moves
+        // with the content, so anchoring to it drifts the list (it opened rows under the header).
+        let stuck: std::rc::Rc<[usize]> = self.sticky.clone().into();
         let mut rows = col()
             .key(format!("{}-rows", self.id))
             .w_full()
@@ -142,7 +145,14 @@ impl<S: 'static> VirtualStack<S> {
                 self.count,
                 self.estimate,
                 move |s: &S, i| key(s, i),
-                move |s: &S, i| render(s, i),
+                move |s: &S, i| {
+                    let row = render(s, i);
+                    if stuck.contains(&i) {
+                        row.no_scroll_anchor()
+                    } else {
+                        row
+                    }
+                },
             );
         if let Some(v) = self.version {
             rows = rows.virtual_rows_version(v);

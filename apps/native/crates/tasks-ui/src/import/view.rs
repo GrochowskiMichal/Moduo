@@ -72,8 +72,9 @@ pub fn import_pick_view<S: TasksHost>(t: &TasksUi) -> El {
         .press_on_return()
         .items_center()
         .gap(sp(2.))
-        .px(sp(4.))
-        .py(sp(8.))
+        // `px-4 py-8` inside the 1 px dashed edge (border-box).
+        .px(sp(4.) + 1.0) // design-literal: the border's width
+        .py(sp(8.) + 1.0) // design-literal: the border's width
         .border(1.0, theme::c(Token::Border))
         .border_dash(sp(1.), sp(1.))
         .radius(theme::px(Token::RadiusLg))

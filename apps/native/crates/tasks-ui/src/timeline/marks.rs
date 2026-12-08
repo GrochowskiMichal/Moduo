@@ -404,7 +404,20 @@ fn name_cell(cx: &RowsCx, it: &TimelineItem, row_id: &str) -> El {
         .clip_soft(0.0)
         .pl(sp(indent_steps(it)))
         .pr(end)
-        .border_sides([0.0, hairline(), 0.0, 0.0], theme::c(Token::Hairline))
+        // `border-r border-hairline` over the cell's own `bg-card`: the row's tint stops short
+        // of it, so the line reads the same in a tinted row.
+        .child(
+            rune::el()
+                .pin(None, Some(0.0), Some(0.0), Some(0.0))
+                .w(hairline())
+                .fill(theme::c(Token::Card)),
+        )
+        .child(
+            rune::el()
+                .pin(None, Some(0.0), Some(0.0), Some(0.0))
+                .w(hairline())
+                .fill(theme::c(Token::Hairline)),
+        )
         .children(chevron)
         .children(dot)
         .child(

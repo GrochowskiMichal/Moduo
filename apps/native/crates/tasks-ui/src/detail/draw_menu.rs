@@ -209,6 +209,8 @@ pub(crate) struct TextBox<S> {
     cancel: Handler<S>,
     blur: Handler<S>,
     size: Token,
+    flush: bool,
+    field: FieldSize,
 }
 
 impl<S: TasksHost> TextBox<S> {
@@ -222,6 +224,8 @@ impl<S: TasksHost> TextBox<S> {
             cancel: None,
             blur: None,
             size: Token::TextBase,
+            flush: false,
+            field: FieldSize::Md,
         }
     }
 
@@ -238,6 +242,18 @@ impl<S: TasksHost> TextBox<S> {
     /// Return inserts a line and ⌘Return submits (the description's editor).
     pub(crate) fn newlines(mut self) -> Self {
         self.newlines = true;
+        self
+    }
+
+    /// The field's rung (the tag field sits on the sm one, as the row it is in).
+    pub(crate) fn field_size(mut self, field: FieldSize) -> Self {
+        self.field = field;
+        self
+    }
+
+    /// No inset on a multi-line box (the comment box's bare textarea).
+    pub(crate) fn flush(mut self) -> Self {
+        self.flush = true;
         self
     }
 
@@ -280,7 +296,8 @@ impl<S: TasksHost> TextBox<S> {
                 } else {
                     FieldVariant::Filled
                 })
-                .size(FieldSize::Md)
+                .size(self.field)
+                .flush(self.flush)
                 .focus_ring(!bare)
                 .placeholder(self.placeholder.clone())
                 .text_size(self.size);
@@ -321,7 +338,7 @@ impl<S: TasksHost> TextBox<S> {
         .key(self.key.clone())
         .color(fg)
         .placeholder(self.placeholder.clone(), theme::c(Token::MutedForeground))
-        .caret(fg, theme::c(Token::TextSelection))
+        .caret(theme::caret(fg), theme::c(Token::TextSelection))
         .grow(1.0)
         .shrink()
         .min_w(0.0)

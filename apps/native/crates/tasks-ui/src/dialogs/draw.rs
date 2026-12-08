@@ -99,7 +99,7 @@ pub fn name_field<S: TasksHost>(
     .single_line()
     .color(fg)
     .placeholder(placeholder, theme::c(Token::MutedForeground))
-    .caret(fg, theme::c(Token::TextSelection))
+    .caret(theme::caret(fg), theme::c(Token::TextSelection))
     .grow(1.0)
     .min_w(0.0)
     .on_edit(rune::edit_access(move |s: &mut S| lens(s.tasks())))

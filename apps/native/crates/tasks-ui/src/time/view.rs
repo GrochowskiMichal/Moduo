@@ -178,6 +178,7 @@ pub fn report_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
             .w_full()
             .gap(sp(1.5))
             .padding(sp(4.))
+            .pb(sp(4.) + 1.0) // design-literal: the border sits under the padding (border-box)
             .child(
                 rune::el()
                     .key("time-report-title")
@@ -252,6 +253,7 @@ pub fn report_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
             .gap(sp(2.))
             .px(sp(4.))
             .py(sp(3.))
+            .pb(sp(3.) + 1.0) // design-literal: the border sits under the padding (border-box)
             .child(rune::el().w(sp(40.)).child(period.build(ov)))
             .child(group)
             .child(round),
@@ -279,7 +281,7 @@ pub fn report_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
                     .items_end()
                     .justify_between()
                     .gap(sp(3.))
-                    .pb(sp(1.))
+                    .pb(sp(1.) + 1.0) // design-literal: the border sits under the padding
                     .child(text::styled(
                         s.label.clone(),
                         text::font(Family::Display, Token::TextSm, Token::FontWeightMedium),

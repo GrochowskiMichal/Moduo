@@ -438,7 +438,7 @@ fn name_row<S: TasksHost>(key: &str, edit: &TextEdit, placeholder: &str) -> El {
     .grow(1.0)
     .min_w(0.0)
     .color(fg)
-    .caret(fg, theme::c(Token::TextSelection))
+    .caret(theme::caret(fg), theme::c(Token::TextSelection))
     .on_edit(rune::edit_access(|s: &mut S| naming_edit(s.tasks())))
     .on_submit(move |s: &mut S, _: &mut Tx| submit(s))
     .on_input_key(move |s: &mut S, ev: &KeyEvent, _: &mut Tx| {

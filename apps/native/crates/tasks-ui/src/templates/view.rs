@@ -62,9 +62,10 @@ pub fn templates_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .px(sp(4.))
-        .pt(sp(3.))
-        .pb(sp(4.))
+        // The pane's 1 px edge sits outside its padding on the web (border-box).
+        .px(sp(4.) + 1.0) // design-literal: the pane's border
+        .pt(sp(3.) + 1.0) // design-literal: the pane's border
+        .pb(sp(4.) + 1.0) // design-literal: the pane's border
         .child(top);
     if tp.is_empty() {
         return root.child(

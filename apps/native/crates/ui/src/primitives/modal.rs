@@ -91,6 +91,33 @@ pub fn dialog_heading(title: Option<&str>, description: Option<&str>) -> Option<
     )
 }
 
+/// A dialog's or a sheet's ✕ (`absolute top-4 right-4 size-7 [&_svg]:size-4 text-muted-foreground
+/// rounded-md hover:bg-state-hover`), placed from the padding box, inside the 1 px edge.
+fn close_x<S: 'static>(key: String, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+    let inset = sp(4.) + 1.0; // design-literal: the surface's 1 px border
+    rune::el()
+        .pin(None, Some(inset), Some(inset), None)
+        .child(style::ring(
+            rune::row()
+                .key(key)
+                .role("button")
+                .label("Close")
+                .focusable(true)
+                .press_on_return()
+                .size(sp(7.), sp(7.))
+                .items_center()
+                .justify_center()
+                .radius(theme::px(Token::RadiusMd))
+                .hover_fill(theme::c(Token::StateHover))
+                .child(crate::icon::icon_px(
+                    IconName::X,
+                    sp(4.),
+                    theme::c(Token::MutedForeground),
+                ))
+                .on_press_tx(close),
+        ))
+}
+
 /// The parts every modal surface shares.
 struct Frame<S> {
     key: String,
@@ -234,29 +261,26 @@ impl<S: 'static> Dialog<S> {
         let content = self.f.content.take();
         let mut body = self.f.body("dialog", true);
         let (max_w, top) = match self.bare {
-            Some((w, top)) => (w, top),
+            // Only the 1 px border's inset: the content starts inside it (border-box).
+            Some((w, top)) => {
+                body = body.padding(1.0); // design-literal: the border's width
+                (w, top)
+            }
             None => {
-                body = body.padding(sp(6.)).gap(sp(4.)).children(dialog_heading(
-                    self.f.title.as_deref(),
-                    self.f.description.as_deref(),
-                ));
+                // `p-6` inside the 1 px border (border-box).
+                body = body
+                    .padding(sp(6.) + 1.0)
+                    .gap(sp(4.))
+                    .children(dialog_heading(
+                        self.f.title.as_deref(),
+                        self.f.description.as_deref(),
+                    ));
                 (sp(128.), None)
             }
         };
         body = body.children(content);
         if self.close_button {
-            let close = self.f.close();
-            body = body.child(
-                rune::el()
-                    .pin(None, Some(sp(4.)), Some(sp(4.)), None)
-                    .child(
-                        IconButton::new(IconName::X, "Close")
-                            .key(format!("{}-close", self.f.key))
-                            .size(IconButtonSize::Sm)
-                            .on_press_tx(close)
-                            .build(),
-                    ),
-            );
+            body = body.child(close_x(format!("{}-close", self.f.key), self.f.close()));
         }
         if self.bare.is_some() {
             body = body.clip_rounded(theme::px(Token::RadiusXl));
@@ -423,26 +447,42 @@ impl<S: 'static> Sheet<S> {
         // sheet.tsx: the content is bare (SheetHeader pads itself).
         let heading = dialog_heading(self.f.title.as_deref(), self.f.description.as_deref())
             .map(|h| rune::col().padding(sp(4.)).child(h));
+        // sheet.tsx's ✕ (`absolute top-4 right-4 size-7`, shown by default).
+        let close = rune::el()
+            .pin(None, Some(sp(4.)), Some(sp(4.)), None)
+            .child(
+                IconButton::new(IconName::X, "Close")
+                    .key(format!("{}-close", self.f.key))
+                    .size(IconButtonSize::Sm)
+                    .on_press_tx(self.f.close())
+                    .build(),
+            );
         let body = self
             .f
             .body("dialog", true)
             .gap(sp(4.))
             .children(heading)
-            .children(content);
+            .children(content)
+            .child(close);
+        // The 1 px edge is inside the box, as CSS's border-box draws it: the content starts after it.
         let body = match self.side {
             SheetSide::Right => body
                 .pin(None, Some(0.), Some(0.), Some(0.))
                 .w(w)
+                .pl(1.) // design-literal: the border's width
                 .border_sides([0., 0., 0., 1.], edge),
             SheetSide::Left => body
                 .pin(Some(0.), Some(0.), None, Some(0.))
                 .w(w)
+                .pr(1.) // design-literal: the border's width
                 .border_sides([0., 1., 0., 0.], edge),
             SheetSide::Top => body
                 .pin(Some(0.), Some(0.), Some(0.), None)
+                .pb(1.) // design-literal: the border's width
                 .border_sides([0., 0., 1., 0.], edge),
             SheetSide::Bottom => body
                 .pin(Some(0.), None, Some(0.), Some(0.))
+                .pt(1.) // design-literal: the border's width
                 .border_sides([1., 0., 0., 0.], edge),
         };
         let e = sheet_entrance(self.side);

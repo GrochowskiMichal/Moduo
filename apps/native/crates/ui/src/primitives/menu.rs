@@ -566,6 +566,8 @@ fn surface<S: 'static>(
         .role("menu")
         .min_w(min_w)
         .min_h(0.0)
+        // The rows start inside the 1 px border, as the web's border-box does.
+        .padding(1.0) // design-literal: the border's width
         .child(list);
     if let (Some(w), 0) = (model.width, depth) {
         el = el.w(w);

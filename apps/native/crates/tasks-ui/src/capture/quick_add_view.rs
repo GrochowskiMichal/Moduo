@@ -84,6 +84,7 @@ fn header<S: TasksHost>(t: &TasksUi, q: &QuickAdd, ov: &mut Overlays) -> El {
             .size(ButtonSize::Sm)
             .leading(IconName::CheckSquare)
             .trailing(IconName::ChevronDown)
+            .trailing_size(IconSize::Sm)
             .name("Capture type: Task")
             .build(),
         menu_of::<S>(pills::type_menu()),
@@ -97,6 +98,7 @@ fn header<S: TasksHost>(t: &TasksUi, q: &QuickAdd, ov: &mut Overlays) -> El {
         .variant(ButtonVariant::Ghost)
         .size(ButtonSize::Sm)
         .trailing(IconName::ChevronDown)
+        .trailing_size(IconSize::Sm)
         .name(format!("Destination: {place}"));
     if inbox {
         dest = dest.leading(IconName::Inbox);
@@ -116,9 +118,10 @@ fn header<S: TasksHost>(t: &TasksUi, q: &QuickAdd, ov: &mut Overlays) -> El {
         .px(sp(2.))
         .pt(sp(2.))
         .child(kind)
+        // The dot inherits the dialog's body size (no text class of its own).
         .child(text::styled(
             "·",
-            text::body(Token::TextSm),
+            text::body(Token::TextBase),
             Token::MutedForeground,
         ))
         .child(destination)
@@ -196,20 +199,24 @@ fn pills_row<S: TasksHost>(t: &TasksUi, q: &QuickAdd, ov: &mut Overlays) -> El {
 /// "Add subtasks", or a field per subtask (⏎ starts the next; on an empty one, back to the title).
 fn subtask_rows<S: TasksHost>(q: &QuickAdd) -> El {
     if q.subtasks.is_empty() {
-        return rune::row().ml(-sp(2.5)).child(
-            Button::new("Add subtasks")
-                .key("quick-add-subtasks")
-                .variant(ButtonVariant::Ghost)
-                .size(ButtonSize::Sm)
-                .leading(IconName::Plus)
-                .quiet(true)
-                .on_press_tx(on_tx::<S>(|t| {
-                    if let Some(q) = t.capture.quick.as_mut() {
-                        q.add_subtask(&mut t.out);
-                    }
-                }))
-                .build(),
-        );
+        // The inline-flex button sits on the block's line box, which hangs 1 px under it.
+        return rune::row()
+            .ml(-sp(2.5))
+            .pb(1.0) // design-literal: the line box's descent
+            .child(
+                Button::new("Add subtasks")
+                    .key("quick-add-subtasks")
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .leading(IconName::Plus)
+                    .quiet(true)
+                    .on_press_tx(on_tx::<S>(|t| {
+                        if let Some(q) = t.capture.quick.as_mut() {
+                            q.add_subtask(&mut t.out);
+                        }
+                    }))
+                    .build(),
+            );
     }
     let muted = theme::c(Token::MutedForeground);
     rune::col().children(q.subtasks.iter().enumerate().map(|(n, f)| {
@@ -247,6 +254,7 @@ fn footer<S: TasksHost>(q: &QuickAdd) -> El {
         .border_sides([1.0, 0.0, 0.0, 0.0], theme::c(Token::Border))
         .px(sp(4.))
         .py(sp(2.))
+        .pt(sp(2.) + 1.0) // design-literal: `py-2` under the 1 px top border (border-box)
         .child(rune::el().grow(1.0).min_w(0.0))
         .child(
             Button::new("Create more")
@@ -262,7 +270,8 @@ fn footer<S: TasksHost>(q: &QuickAdd) -> El {
             Button::new("Create")
                 .key("quick-add-create")
                 .size(ButtonSize::Sm)
-                .kbd("⏎")
+                // `border-primary-foreground/25 bg-transparent`: the hint on the primary fill.
+                .key_hint("quick-add-create-key", "⏎")
                 .disabled(!can)
                 .on_press_tx(create::<S>())
                 .build(),
@@ -327,7 +336,10 @@ pub fn quick_add_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
                     rune::el()
                         .w_full()
                         .min_h(theme::px(Token::CtrlHLg))
-                        .py(sp(2.))
+                        // `py-2` around a `leading-normal` (30 px) line; the field's shell is 2 px
+                        // taller (`--ctrl-h`), so 2 px come off the top.
+                        .pt(sp(1.5))
+                        .pb(sp(2.))
                         .child(title),
                 )
                 .children(words)

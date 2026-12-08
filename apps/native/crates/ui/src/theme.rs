@@ -56,6 +56,15 @@ pub fn caret_hidden() -> bool {
     THEME.with(|t| t.borrow().no_caret)
 }
 
+/// A text field's caret colour: `fg`, or transparent while a still capture hides carets.
+pub fn caret(fg: Color) -> Color {
+    if caret_hidden() {
+        Color::TRANSPARENT
+    } else {
+        fg
+    }
+}
+
 /// The current appearance.
 pub fn appearance() -> Appearance {
     THEME.with(|t| t.borrow().appearance.clone())

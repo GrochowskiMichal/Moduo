@@ -429,10 +429,16 @@ impl<S: 'static> GroupHeader<S> {
 
     pub fn build(self) -> El {
         let id = self.id;
-        let small = |s: String, key: String| {
+        let small = |s: String, key: String, tnum: bool| {
+            let face = text::font(Family::Sans, Token::TextXs, Token::FontWeightRegular);
             text::styled(
                 s.clone(),
-                text::font(Family::Sans, Token::TextXs, Token::FontWeightRegular),
+                // The count is `tabular-nums`.
+                if tnum {
+                    face.features("'tnum' 1")
+                } else {
+                    face
+                },
                 Token::SubtleForeground,
             )
             .key(key)
@@ -462,10 +468,10 @@ impl<S: 'static> GroupHeader<S> {
             .truncate(),
         );
         if let Some(s) = self.sub {
-            body = body.child(small(s, format!("{id}-sub")));
+            body = body.child(small(s, format!("{id}-sub"), false));
         }
         if let Some(c) = self.count {
-            body = body.child(small(c, format!("{id}-count")));
+            body = body.child(small(c, format!("{id}-count"), true));
         }
         let label = match self.on_toggle {
             Some(f) => style::ring(

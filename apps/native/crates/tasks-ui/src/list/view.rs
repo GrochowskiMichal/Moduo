@@ -152,7 +152,7 @@ fn rows_view<S: TasksHost>(t: &TasksUi) -> El {
     let count = rows.items.len();
     let (k, b, h) = (rows.clone(), rows.clone(), rows);
     let row_h = theme::px(Token::RowH);
-    VirtualStack::<S>::new(
+    let stack = VirtualStack::<S>::new(
         STACK_KEY,
         count,
         row_h,
@@ -171,7 +171,15 @@ fn rows_view<S: TasksHost>(t: &TasksUi) -> El {
     .reveal(reveal)
     .drag_auto_scroll(true)
     .overlay_bar()
-    .build()
+    .build();
+    // Each place is its own page on the web, so it opens at its top: keying the pane by place
+    // gives a new place a fresh scroll viewport instead of the last place's offset.
+    rune::col()
+        .key(format!("task-list-place-{}", l.place()))
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(stack)
 }
 
 /// The floating surfaces the rows open: the row's picker (Status, Project, Schedule) or due

@@ -341,7 +341,8 @@ impl<S: 'static> Popover<S> {
         let mut surface = rune::col()
             .key(surface_key)
             .role(self.role)
-            .padding(self.padding.unwrap_or(sp(1.)))
+            // The padding sits inside the 1 px border, as the web's border-box does.
+            .padding(self.padding.unwrap_or(sp(1.)) + 1.0) // design-literal: the border's width
             .children(self.content);
         if let Some(w) = self.width {
             surface = surface.w(w);

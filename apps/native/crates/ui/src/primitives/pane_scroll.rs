@@ -1,5 +1,5 @@
 //! A pane that scrolls (`.pane-scroll` in global.css): the scrollbar is thin and token-coloured,
-//! and its gutter is always reserved, so content never jumps sideways when it starts to overflow.
+//! hidden at rest like macOS overlay bars, and its gutter is always reserved, so content never jumps sideways when it starts to overflow.
 //! It goes on the element that scrolls, never on a wrapper.
 //!
 //! Drawn with rune-kit's scroll bar (dragging the thumb scrolls, the track pages, the wheel over
@@ -22,8 +22,9 @@ pub fn scroll_gutter() -> f32 {
 }
 
 /// Moduo's scroll bar on a vertical scroll viewport: a 6 px thumb in the reserved gutter, drawn
-/// over the viewport's own end edge (the content leaves the gutter free), always shown while
-/// the content overflows, never shorter than 24 px.
+/// over the viewport's own end edge (the content leaves the gutter free), never shorter than
+/// 24 px. Like macOS overlay scroll bars (and the web app on them) it follows the system "Show
+/// scroll bars" setting: hidden at rest, shown while scrolling or with the pointer over the bar.
 pub fn pane_scroll_bar(viewport: El) -> El {
     let gutter = scroll_gutter();
     let thumb = sp(1.5);
@@ -33,8 +34,7 @@ pub fn pane_scroll_bar(viewport: El) -> El {
     )
     .webkit_parts(gutter, (gutter - thumb) / 2.0, 0.0)
     .min_thumb(sp(6.0))
-    .inside()
-    .always_visible();
+    .inside();
     viewport.scroll_bar_styled(style)
 }
 

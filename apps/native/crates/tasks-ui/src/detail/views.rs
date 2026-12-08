@@ -130,7 +130,8 @@ pub fn panel_view<S: TasksHost>(t: &TasksUi, page: bool, o: &mut Overlays) -> El
         return rune::el();
     };
     let editable = t.ctx.can_edit;
-    let toggle = rune::row().mt(sp(1.)).child(
+    // `mt-1`; the pane's lead title sits a point lower against it (see below).
+    let toggle = rune::row().mt(if page { sp(1.) } else { sp(1.25) }).child(
         CompleteToggle::new("detail-complete", top.done)
             .disabled(!editable)
             .on_toggle(on::<S>(|t| t.detail.toggle_done(&t.ctx, &mut t.out)))
@@ -156,6 +157,12 @@ pub fn panel_view<S: TasksHost>(t: &TasksUi, page: bool, o: &mut Overlays) -> El
                     .min_w(0.0),
             ),
     );
+    // The lead title's box runs 3 pt taller than the web's one-row field and sits 1 pt high.
+    let title = if page {
+        title
+    } else {
+        title.mt(sp(0.25)).mb(-sp(0.75))
+    };
     // `pl-4`, and the description's `-my-1` against its soft surface's padding.
     let desc = rune::col()
         .pl(sp(4.))
@@ -584,7 +591,9 @@ pub fn agent_session_view<S: TasksHost>(t: &TasksUi) -> El {
 }
 
 /// Draws a row's agent mark (old `agent_session.rs` `row_agent_mark`; the List's rows call it):
-/// the dot, and the words that fit a title cell `cell_rem` wide (None unmeasured).
+/// the dot, and the words that fit a title cell `cell_rem` wide (None unmeasured). Unmeasured, the
+/// words sit in a one-line wrapping row: what doesn't fit wraps out of sight whole ("· working",
+/// then the agent), never a sliver of a word, as React's container queries drop them.
 pub fn row_agent_mark_view<S: TasksHost>(id: &str, mark: &str, cell_rem: Option<f32>) -> El {
     let (words, loud) = row_agent_words(mark, cell_rem);
     let tone = if loud {
@@ -592,26 +601,41 @@ pub fn row_agent_mark_view<S: TasksHost>(id: &str, mark: &str, cell_rem: Option<
     } else {
         Token::MutedForeground
     };
+    let style = font(Family::Sans, Token::TextXs, Token::FontWeightRegular);
+    let line = theme::px(Token::TextXs)
+        * moduo_ui::text::companion_leading(Token::TextXs, &theme::tokens());
+    let dot = rune::row().h(line).items_center().child(
+        rune::el()
+            .w(sp(1.5))
+            .h(sp(1.5))
+            .radius(sp(0.75))
+            .fill(theme::c(tone)),
+    );
     let mut el = rune::row()
         .key(format!("row-agent-{id}"))
         .label(mark.to_string())
-        .min_w(sp(3.))
+        .min_w(sp(1.5))
+        .h(line)
         .shrink()
         .clip_soft(0.0)
+        .flex_wrap()
         .items_center()
-        .gap(sp(1.5))
-        .child(
-            rune::el()
-                .w(sp(1.5))
-                .h(sp(1.5))
-                .radius(sp(0.75))
-                .fill(theme::c(tone)),
-        );
-    if !words.is_empty() {
+        .child(dot);
+    // Each part leads with its own gap, so a part that wraps away takes its gap along.
+    let mut parts = words.splitn(2, " · ");
+    if let Some(who) = parts.next().filter(|w| !w.is_empty()) {
         el = el.child(
-            txt(words, Token::TextXs, Token::FontWeightRegular, tone)
-                .truncate()
-                .min_w(0.0),
+            rune::text(who.to_string())
+                .font(style)
+                .color(theme::c(tone))
+                .pl(sp(1.5)),
+        );
+    }
+    if let Some(state) = parts.next() {
+        el = el.child(
+            rune::text(format!(" · {state}"))
+                .font(style)
+                .color(theme::c(tone)),
         );
     }
     el
