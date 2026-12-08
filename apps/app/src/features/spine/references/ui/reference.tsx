@@ -84,9 +84,10 @@ export function Reference({
   }
   if (state.status === "archived") {
     return (
-      <DeletedReference
+      <ArchivedReference
+        type={type}
         kind={state.kind}
-        label={archivedLabel(state.kind, state.title)}
+        title={state.title}
         display={shown}
         className={className}
       />
@@ -271,9 +272,10 @@ function ReferencePreview({
     return <DeletedReference kind={state.kind} display="card" bare />;
   if (state?.status === "archived")
     return (
-      <DeletedReference
+      <ArchivedReference
+        type={reference.type}
         kind={state.kind}
-        label={archivedLabel(state.kind, state.title)}
+        title={state.title}
         display="card"
         bare
       />
@@ -436,6 +438,61 @@ export function PrivateReference({
           ? chipClasses({ size: "xs" })
           : "inline-flex items-center gap-1",
         "mx-px align-baseline text-subtle-foreground",
+        className,
+      )}
+    >
+      {body}
+    </span>
+  );
+}
+
+/**
+ * An archived item (a project): it stays a chip, dimmed, with its name and
+ * "Archived" (chat-final call 34, app-wide). Whoever could open it keeps its
+ * name; it opens nothing, since an archived project is out of the way.
+ */
+export function ArchivedReference({
+  type,
+  kind,
+  title,
+  display,
+  bare = false,
+  className,
+}: {
+  type: string;
+  kind: ReferenceKind;
+  title: string;
+  display: ReferenceDisplay;
+  bare?: boolean;
+  className?: string;
+}) {
+  const Icon = resolveEntityIcon(type);
+  const name = title.trim();
+  const body = (
+    <>
+      <Icon aria-hidden className="size-icon-xs shrink-0" />
+      <span className="min-w-0 max-w-56 truncate">{name || referenceNoun(kind)}</span>
+      <span className="shrink-0 text-xs text-subtle-foreground">Archived</span>
+    </>
+  );
+  if (display === "card" && !bare) {
+    return (
+      <CardFrame className={cn("text-muted-foreground", className)}>
+        <span data-slot="reference-archived" className="flex min-w-0 items-center gap-2">
+          {body}
+        </span>
+      </CardFrame>
+    );
+  }
+  return (
+    <span
+      data-slot="reference-archived"
+      aria-label={archivedLabel(kind, title)}
+      className={cn(
+        display === "chip" && !bare
+          ? chipClasses({ size: "xs" })
+          : "inline-flex items-center gap-1",
+        "mx-px align-baseline text-muted-foreground",
         className,
       )}
     >
