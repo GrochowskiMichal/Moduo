@@ -272,6 +272,14 @@ describe("parseCalendarData · reading a multistatus", () => {
     expect(parseCalendarData(xml, BASE).map((r) => r.url)).toEqual(["https://dav.example.com/calendars/robin/work/y.ics"]);
   });
 
+  it("throws past its resource cap, never a cut-off calendar", () => {
+    const one = "<d:response><d:href>e.ics</d:href><c:calendar-data>BEGIN:VCALENDAR</c:calendar-data></d:response>";
+    expect(parseCalendarData(`<d:multistatus>${one.repeat(5000)}</d:multistatus>`, BASE)).toHaveLength(5000);
+    expect(() => parseCalendarData(`<d:multistatus>${one.repeat(5001)}</d:multistatus>`, BASE)).toThrow(
+      "calendar_feed_too_large:caldav_resources",
+    );
+  });
+
   it("reads a body of unclosed openers in linear time", () => {
     const xml = `<d:multistatus>${"<d:response><d:href><c:calendar-data>".repeat(200_000)}`;
     const started = performance.now();

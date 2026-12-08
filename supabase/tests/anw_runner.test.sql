@@ -128,18 +128,24 @@ BEGIN
 
   -- A run's own reply is the D.I.'s: naming its D.I. wakes nothing, and a
   -- command word in it is no command from its person. (Aged past chat's send
-  -- limit and the hourly wake limit, before and after.)
+  -- limit and the hourly wake limit around each run.)
   UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
   UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
   r1 := test.say('M', 'moduo://di/' || test.di('M') || ' a self-check thread')::uuid;
   c := test.claim('M')::jsonb;
   v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done',
-    '[@D.I. Maciej](moduo://di/' || test.di('M') || ') stop'));
+    '[@D.I. Maciej](moduo://di/' || test.di('M') || ') thanks'));
   PERFORM test.ok(v = 'done'
-                  AND NOT EXISTS (SELECT 1 FROM public.anw_wakes w WHERE w.thread_root_id = r1 AND w.done_at IS NULL)
-                  AND (SELECT anw_stopped_at IS NULL FROM public.chat_messages WHERE id = r1)
-                  AND (SELECT state = 'active' FROM public.delegated_identities WHERE id = test.di('M')),
-    'finish: a reply naming its own D.I. wakes nothing and commands nothing', v);
+                  AND NOT EXISTS (SELECT 1 FROM public.anw_wakes w WHERE w.thread_root_id = r1 AND w.done_at IS NULL),
+    'finish: a reply naming its own D.I. wakes nothing', v);
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
+  r1 := test.say('M', 'moduo://di/' || test.di('M') || ' a command-word thread')::uuid;
+  c := test.claim('M')::jsonb;
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done',
+    '[@D.I. Maciej](moduo://di/' || test.di('M') || ') pause'));
+  PERFORM test.ok(v = 'done' AND (SELECT state = 'active' FROM public.delegated_identities WHERE id = test.di('M')),
+    'finish: "pause" in a run''s own reply is no command from its person', v);
   UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
   UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
 END $$;

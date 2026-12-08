@@ -113,9 +113,10 @@ async function hashIp(ip: string): Promise<string> {
  * Counts this booking and says whether it may go ahead: 10 per IP per hour,
  * then 30 per host per hour, enforced atomically in SQL. No platform-wide
  * cap, so a burst can only ever throttle one host. Called once the request is
- * a valid booking of an offered slot, just before anything is created or
- * sent, so junk requests and a guest's own typos don't use up anyone's
- * budget. Only a missing function (deployed before its migration) lets
+ * a valid booking of a slot the cached read offers, before the live re-read
+ * and anything created or sent, so junk requests and a guest's own typos
+ * don't use up anyone's budget, and only a gated booking reads every calendar
+ * live (a slot taken by then still counts). Only a missing function (deployed before its migration) lets
  * bookings through unchecked; any other error or answer stops them.
  */
 async function bookingGate(

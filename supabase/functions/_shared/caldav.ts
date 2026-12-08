@@ -17,6 +17,7 @@
 
 import { mapIcsSnapshot } from "../../../apps/app/src/features/calendar/ics-mirror.ts";
 import { zonedTimeToUtc } from "../../../apps/app/src/features/calendar/booking/slots.ts";
+import { FeedTooLarge } from "./calendar-feed.ts";
 import { type Resolver, ResponseTooLarge, type SafeResponse, safeFetch, UnsafeDestination } from "./safe-fetch.ts";
 
 export type CaldavDescriptor = { serverUrl: string; username: string; calendarUrl: string };
@@ -187,7 +188,11 @@ function decodeXml(text: string): string {
     .replace(/&amp;/g, "&");
 }
 
-/** At most this many resources from one REPORT: a window never holds more on a real calendar. */
+/**
+ * At most this many resources from one REPORT: a window never holds more on a
+ * real calendar. Past it the read throws (FeedTooLarge), never a cut-off list:
+ * a partial snapshot would tombstone the rest of the mirror and read it as free.
+ */
 const MAX_RESOURCES = 5000;
 
 /**
@@ -226,7 +231,9 @@ function elementText(xml: string, name: string): string | undefined {
 /** (href, ics) pairs from a calendar-query multistatus, whatever the namespace prefixes. */
 export function parseCalendarData(xml: string, base: URL): { url: string; ics: string }[] {
   const out: { url: string; ics: string }[] = [];
-  for (const [start, end] of elementSpans(xml, "response", MAX_RESOURCES)) {
+  const spans = elementSpans(xml, "response", MAX_RESOURCES + 1);
+  if (spans.length > MAX_RESOURCES) throw new FeedTooLarge("caldav_resources");
+  for (const [start, end] of spans) {
     const response = xml.slice(start, end);
     const href = elementText(response, "href");
     const data = elementText(response, "calendar-data");
