@@ -499,6 +499,11 @@ export type ChatRuntime = {
   listMyMemberships(workspaceId: string, userId: string): Promise<ChatMember[]>;
   listChannelMembers(channelId: string): Promise<ChatMember[]>;
   unreadCounts(workspaceId: string): Promise<ChatUnread[]>;
+  /**
+   * Each named workspace's open Catch up count in one call (`chat_catchup_counts`;
+   * a workspace left out of the answer counts 0). Throws when the call fails.
+   */
+  catchupCounts(workspaceIds: readonly string[]): Promise<Record<string, number>>;
   listPinned(channelId: string): Promise<ChatMessage[]>;
   /** The conversation's decisions (Details), newest marked first. */
   listDecisions(channelId: string): Promise<ChatMessage[]>;

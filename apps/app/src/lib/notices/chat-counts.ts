@@ -12,7 +12,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { supabaseClient } from "../runtime.web.client";
+import { getRuntime } from "../runtime";
 
 export type ChatCounts = {
   byWorkspace: Readonly<Record<string, number>>;
@@ -74,20 +74,10 @@ export function perWorkspace(
 /** Every named workspace's open Catch up count in one call; per workspace if that fails. */
 export const readChatCounts: ReadChatCounts = async (workspaceIds) => {
   if (workspaceIds.length === 0) return {};
+  const chat = getRuntime()?.chat;
+  if (!chat) return Object.fromEntries(workspaceIds.map((ws) => [ws, null]));
   try {
-    const { data, error } = await supabaseClient.rpc("chat_catchup_counts", {
-      p_workspace_ids: [...workspaceIds],
-    });
-    if (!error && Array.isArray(data)) {
-      const got = new Map<string, number>();
-      for (const row of data as Array<{ workspace_id?: unknown; catchup?: unknown }>) {
-        if (typeof row.workspace_id === "string" && typeof row.catchup === "number") {
-          got.set(row.workspace_id, Math.max(0, row.catchup));
-        }
-      }
-      // A workspace left out is one whose chat you can't read: nothing waits there.
-      return Object.fromEntries(workspaceIds.map((ws) => [ws, got.get(ws) ?? 0]));
-    }
+    return await chat.catchupCounts(workspaceIds);
   } catch {
     // fall through to the per-workspace reads
   }
@@ -96,15 +86,11 @@ export const readChatCounts: ReadChatCounts = async (workspaceIds) => {
 
 /** A workspace's open Catch up items, summed over its conversations. */
 export async function readWorkspaceChatCount(workspaceId: string): Promise<number | null> {
+  const chat = getRuntime()?.chat;
+  if (!chat) return null;
   try {
-    const { data, error } = await supabaseClient.rpc("chat_unread_counts", {
-      p_workspace_id: workspaceId,
-    });
-    if (error || !Array.isArray(data)) return null;
     let n = 0;
-    for (const row of data as Array<{ catchup?: unknown }>) {
-      if (typeof row.catchup === "number" && row.catchup > 0) n += row.catchup;
-    }
+    for (const row of await chat.unreadCounts(workspaceId)) if (row.catchup > 0) n += row.catchup;
     return n;
   } catch {
     return null;

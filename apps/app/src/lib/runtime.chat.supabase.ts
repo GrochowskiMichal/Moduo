@@ -567,6 +567,21 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
       return mapRows(data, mapUnread);
     },
 
+    async catchupCounts(workspaceIds) {
+      const { data, error } = await db().rpc("chat_catchup_counts", {
+        p_workspace_ids: [...workspaceIds],
+      });
+      fail(error);
+      if (!Array.isArray(data)) throw new Error("chat_catchup_counts answered no rows");
+      const got: Record<string, number> = {};
+      for (const row of data as Array<{ workspace_id?: unknown; catchup?: unknown }>) {
+        if (typeof row.workspace_id === "string" && typeof row.catchup === "number") {
+          got[row.workspace_id] = Math.max(0, row.catchup);
+        }
+      }
+      return Object.fromEntries(workspaceIds.map((ws) => [ws, got[ws] ?? 0]));
+    },
+
     async listPinned(channelId) {
       const { data, error } = await db()
         .from("chat_messages")
