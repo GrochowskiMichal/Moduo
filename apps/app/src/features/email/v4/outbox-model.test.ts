@@ -13,6 +13,7 @@ import {
   lateNote,
   lateShort,
   outboxExtras,
+  outboxFacts,
   outboxNote,
   outboxPlace,
   outboxRecipients,
@@ -345,5 +346,28 @@ describe("Share as a link from the Outbox (AC33)", () => {
     expect(sharedLinkDoc(doc, { id: "f1", filename: evil }, "javascript:alert(1)")).toBeNull();
     expect(sharedLinkDoc(doc, { id: "f1", filename: evil }, "data:text/html,x")).toBeNull();
     expect(sharedLinkDoc(doc, { id: "f1", filename: evil }, "not a url")).toBeNull();
+  });
+});
+
+describe("an unconfirmed send (the engine's reconcile)", () => {
+  it("says it may have gone out, counts as needing you, and keeps no time", () => {
+    const [e] = buildOutbox(
+      [
+        item("o-u", "d-u", {
+          state: "unconfirmed",
+          scheduledForMs: null,
+          notBeforeMs: NOW - 60_000,
+        }),
+      ],
+      new Map(),
+      [],
+      NOW,
+    );
+    expect(e?.kind).toBe("unconfirmed");
+    expect(e?.atMs).toBeNull();
+    const facts = outboxFacts(e as V4OutboxEntry, NOW, false);
+    expect(facts.chip).toEqual({ text: "May have gone out", tone: "warn" });
+    expect(facts.snippet).toBe("Check Sent before you send it again");
+    expect(outboxPlace([e as V4OutboxEntry]).failed).toBe(1);
   });
 });

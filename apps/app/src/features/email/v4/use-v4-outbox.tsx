@@ -364,6 +364,7 @@ function useOutboxActions(
 
   const sendNow = async (e: V4OutboxEntry) => {
     if (!port) return;
+    if (e.kind === "unconfirmed" && e.outboxId) return settleUnconfirmed(e.outboxId, "resend");
     let draftId: string | null = null;
     try {
       draftId = await takeBack(e);
@@ -451,7 +452,25 @@ function useOutboxActions(
     }
   };
 
-  const remove = outboxDelete(a, refresh, hide, release);
+  // An unconfirmed send is never resent on its own: Send again and Delete ask the engine.
+  const settleUnconfirmed = async (outboxId: string, how: "resend" | "discard") => {
+    if (!port) return;
+    try {
+      if (how === "resend") {
+        if (await port.resendUnconfirmed(outboxId)) toast("Sending again");
+      } else await port.discardUnconfirmed(outboxId);
+    } catch (err) {
+      toast.error(
+        errText(err, how === "resend" ? "Couldn't send it again." : "Couldn't delete it."),
+      );
+    }
+    refresh();
+  };
+  const deleteQueued = outboxDelete(a, refresh, hide, release);
+  const remove = (e: V4OutboxEntry) =>
+    e.kind === "unconfirmed" && e.outboxId
+      ? settleUnconfirmed(e.outboxId, "discard")
+      : deleteQueued(e);
 
   return { sendNow, changeTime, edit, remove, removeAttachment, shareLink };
 }

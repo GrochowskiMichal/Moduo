@@ -86,6 +86,19 @@ export function outboxFailure(
   return { ...f, text: `Couldn't send at ${formatTime(e.atMs)}. ${why}` };
 }
 
+/** An unconfirmed send: the provider may already have it, so nothing resends it alone. */
+function UnconfirmedBanner() {
+  return (
+    <V4ComposerBanner
+      tone="quiet"
+      icon={<Send aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
+    >
+      This may have gone out already: the connection dropped while it was sending. Check Sent before
+      you send it again.
+    </V4ComposerBanner>
+  );
+}
+
 function Banner(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
   const e = p.entry;
   if (e.kind === "failed") {
@@ -154,6 +167,16 @@ function useOutboxKeys(onSendNow: () => void, onChangeTime: (() => void) | null)
   }, [onSendNow, onChangeTime]);
 }
 
+/** An unconfirmed send offers Send again and Delete only: no new time, no Edit. */
+function toolbarFor(e: V4OutboxEntry, canSchedule: boolean) {
+  const unconfirmed = e.kind === "unconfirmed";
+  return {
+    sendLabel: unconfirmed ? "Send again" : "Send now",
+    canChangeTime: canSchedule && !unconfirmed,
+    canEdit: !unconfirmed,
+  };
+}
+
 function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
   const e = p.entry;
   const [timeOpen, setTimeOpen] = useState(false);
@@ -164,7 +187,8 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
   const at = slot.ids.indexOf(e.id);
   const prev = at > 0 ? slot.ids[at - 1] : undefined;
   const next = at >= 0 && at < slot.ids.length - 1 ? slot.ids[at + 1] : undefined;
-  useOutboxKeys(() => p.onSendNow(e), p.canChangeTime ? () => setTimeOpen(true) : null);
+  const { sendLabel, canChangeTime, canEdit } = toolbarFor(e, p.canChangeTime);
+  useOutboxKeys(() => p.onSendNow(e), canChangeTime ? () => setTimeOpen(true) : null);
   return (
     <div
       role="toolbar"
@@ -189,16 +213,16 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
         <Button
           variant="secondary"
           size="sm"
-          aria-label="Send now"
-          title={`Send now (${sendKey})`}
+          aria-label={sendLabel}
+          title={`${sendLabel} (${sendKey})`}
           className="gap-1.5 px-2"
           onClick={() => p.onSendNow(e)}
         >
           <Send aria-hidden />
-          <span className="@max-xl:hidden">Send now</span>
+          <span className="@max-xl:hidden">{sendLabel}</span>
           <Kbd className="@max-3xl:hidden">{sendKey}</Kbd>
         </Button>
-        {p.canChangeTime ? (
+        {canChangeTime ? (
           <V4SendLaterMenu
             open={timeOpen}
             onOpenChange={setTimeOpen}
@@ -222,10 +246,12 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
             />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56" aria-label="More actions">
-            <DropdownMenuItem onSelect={() => p.onEdit(e)}>
-              <Pencil aria-hidden />
-              <span className="min-w-0 flex-1 truncate">Edit</span>
-            </DropdownMenuItem>
+            {canEdit ? (
+              <DropdownMenuItem onSelect={() => p.onEdit(e)}>
+                <Pencil aria-hidden />
+                <span className="min-w-0 flex-1 truncate">Edit</span>
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onSelect={() => p.onDelete(e)}>
               <Trash2 aria-hidden />
               <span className="min-w-0 flex-1 truncate">Delete</span>
@@ -326,7 +352,7 @@ export function V4OutboxReader(p: V4OutboxReaderProps) {
           >
             {e.subject || "(no subject)"}
           </h1>
-          <Banner {...p} entry={e} />
+          {e.kind === "unconfirmed" ? <UnconfirmedBanner /> : <Banner {...p} entry={e} />}
           <Message e={e} />
         </div>
       </div>

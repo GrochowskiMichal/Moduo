@@ -18,7 +18,9 @@ import { dayOffset, formatDate, formatTime } from "@/lib/time-format";
 import { escapeHtml } from "../compose/mailto";
 import type { MailRowExtras } from "./list-model";
 
-export type V4OutboxKind = "scheduled" | "waiting" | "sending" | "failed";
+/** `unconfirmed`: the provider may already have it (the engine's reconcile, never
+ *  resent on its own): Send again or Delete is your call. */
+export type V4OutboxKind = "scheduled" | "waiting" | "sending" | "failed" | "unconfirmed";
 
 export type V4Person = { name: string; email: string };
 
@@ -82,6 +84,7 @@ function itemKind(
   nowMs: number,
 ): { kind: V4OutboxKind; atMs: number | null } {
   const scheduled = item.scheduledForMs ?? (item.state === "scheduled" ? item.notBeforeMs : null);
+  if (item.state === "unconfirmed") return { kind: "unconfirmed", atMs: null };
   if (item.lastError) return { kind: "failed", atMs: scheduled };
   if (item.state === "in_flight") return { kind: "sending", atMs: null };
   if (scheduled !== null && scheduled > nowMs) return { kind: "scheduled", atMs: scheduled };
@@ -218,6 +221,12 @@ export function outboxFacts(
       },
       snippet: firstLine(e.text),
     };
+  if (e.kind === "unconfirmed")
+    return {
+      slot: outboxSlot(e.sortMs, nowMs),
+      chip: { text: "May have gone out", tone: "warn" as const },
+      snippet: "Check Sent before you send it again",
+    };
   if (e.kind === "waiting")
     return {
       slot: outboxSlot(e.sortMs, nowMs),
@@ -280,7 +289,7 @@ export function outboxExtras(e: V4OutboxEntry, nowMs: number, offline: boolean):
 export function outboxPlace(entries: readonly V4OutboxEntry[]) {
   return {
     count: entries.length,
-    failed: entries.filter((e) => e.kind === "failed").length,
+    failed: entries.filter((e) => e.kind === "failed" || e.kind === "unconfirmed").length,
   };
 }
 
