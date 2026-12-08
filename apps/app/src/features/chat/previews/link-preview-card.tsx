@@ -87,7 +87,8 @@ function RemoveButton({ onRemove }: { onRemove: () => void }) {
         onRemove();
       }}
       className={cn(
-        "absolute top-2 right-2 z-10 grid size-5.5 place-items-center rounded-sm text-subtle-foreground",
+        // A card fill, so it reads over a compact card's picture too.
+        "absolute top-2 right-2 z-10 grid size-5.5 place-items-center rounded-sm bg-card text-subtle-foreground",
         "opacity-0 transition-opacity duration-(--motion-fade) ease-(--ease-out)",
         "group-hover/msg:opacity-100 group-hover/preview:opacity-100 focus-visible:opacity-100",
         "hover:bg-state-active hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -108,7 +109,6 @@ function Thumb({ preview }: { preview: LinkPreview }) {
           src={preview.embed}
           title={preview.title}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
           sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
           referrerPolicy="strict-origin-when-cross-origin"
           className="size-full border-0"
