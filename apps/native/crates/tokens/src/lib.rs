@@ -124,7 +124,7 @@ impl Tokens {
             .names()
             .filter_map(|n| em_of(&decls, n).map(|em| (n.to_owned(), em)))
             .collect();
-        let mut evaluator = Evaluator::new(decls);
+        let mut evaluator = Evaluator::new(decls, appearance.size());
         let values = self
             .names()
             .map(|n| (n.to_owned(), evaluator.token(n)))
