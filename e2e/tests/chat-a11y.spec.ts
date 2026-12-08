@@ -120,7 +120,11 @@ test("the reply chain panel", async ({ page }) => {
 test("Catch up", async ({ page }) => {
   await signInPage(page, room.owner, room.ws);
   await page.goto(`/chat?view=catchup`);
-  await expect(page.locator('[data-slot="catchup-list"]')).toBeVisible({ timeout: 20_000 });
+  // The list, or its caught-up state: either way the surface is scanned.
+  await expect(page.getByRole("heading", { name: "Catch up", level: 1 })).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.waitForTimeout(1_000);
   expect.soft(serious(await scan(page, "catchup", CHAT))).toEqual([]);
 });
 

@@ -133,21 +133,24 @@ test("U11: an open ⋯ menu stays one menu while scrolling and doesn't come back
 
 test("CF-1: spaces kept, www. linked, the edited row tinted apart from hover", async ({ page }) => {
   await open(page);
+  // By exact text (Playwright's text match folds the spaces this checks).
   const width = (text: string) =>
-    row(page, text)
+    page
+      .getByTestId("message-stream")
       .locator('[data-slot="message-body"] p')
-      .evaluate((p) => {
+      .evaluateAll((ps, want) => {
+        const p = ps.find((el) => el.textContent === want)!;
         const r = document.createRange();
         r.selectNodeContents(p);
         return r.getBoundingClientRect().width;
-      });
+      }, text);
   expect(await width(`Gap a     b ${tag}`)).toBeGreaterThan((await width(`Gap a b ${tag}`)) + 10);
 
   await expect(
     row(page, `See www.moduo.app ${tag}`).getByRole("link", { name: "www.moduo.app" }),
   ).toHaveAttribute("href", "https://www.moduo.app");
 
-  const hovered = row(page, `Gap a b ${tag}`);
+  const hovered = row(page, `See www.moduo.app ${tag}`);
   await hovered.hover();
   await page.waitForTimeout(250);
   const hoverFill = await hovered.evaluate((el) => getComputedStyle(el).backgroundColor);
