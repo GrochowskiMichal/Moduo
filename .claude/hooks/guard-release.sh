@@ -28,7 +28,7 @@ roots=()
 top=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null) && roots+=("$top")
 
 block() {
-  echo "Blocked: $1 A production release starts only through /release, after the person answers its ship-now-or-hand-off question. Don't write the release marker yourself: ask the person to run /release (or /release vX.Y.Z for an open release PR). docs/release.md §1." >&2
+  echo "Blocked: $1 A production release starts only through /release, after the person answers its ship-now-or-hand-off question. Don't write the release marker yourself: ask the person to run /release (or /release <tag> for an open release PR). docs/release.md §1." >&2
   exit 2
 }
 

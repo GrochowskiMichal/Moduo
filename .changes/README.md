@@ -13,4 +13,4 @@ Tasks you snooze now come back at the start of your working day.
 
 One or two plain sentences, at most 200 characters, about what people can now do. `bun run verify`
 runs the leak check (`scripts/release/check-notes.ts`). The writing rules: [docs/release-notes.md](../docs/release-notes.md).
-`/ship` turns these files into `release-notes/releases.json` and deletes them.
+`/release` turns these files into `release-notes/releases.json` and deletes them.

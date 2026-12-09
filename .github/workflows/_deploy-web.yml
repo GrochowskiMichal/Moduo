@@ -2,7 +2,7 @@ name: Deploy web (shared)
 
 # Deploys one commit to production (specs/release-v2.md, REL-2): the web app to app.moduo.app
 # (Worker moduo-app-production), then the landing to moduo.app (moduo-landing-production, whose
-# /book and /static go to that app Worker). Called by release.yml (a vX.Y.Z tag) and
+# /book and /static go to that app Worker). Called by release.yml (a vYYYY.M.D.N tag) and
 # deploy-prod.yml (redeploy a tag). The caller checks the commit first (scripts/release/check-tag.sh).
 #
 # The commit is rebuilt with the production version label (VERSION, no -rc): the same source and
