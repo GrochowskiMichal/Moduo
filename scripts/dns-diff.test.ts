@@ -118,7 +118,12 @@ describe("dns-diff · normalizing", () => {
 
   it("builds Cloudflare bodies that read back as the same record", () => {
     for (const r of fromVercel(VERCEL)) {
-      const b = cloudflareBody(r) as { content?: string; priority?: number; data?: never };
+      const b = cloudflareBody(r) as {
+        content?: string;
+        priority?: number;
+        proxied?: boolean;
+        data?: never;
+      };
       expect(b.proxied).toBe(false);
       const back = fromCloudflare([
         {

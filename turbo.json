@@ -62,8 +62,10 @@
       "inputs": [
         "tsconfig.json",
         "scripts/**",
-        "tools/ast-grep/*.ts",
-        "apps/app/src/components/ui/moduo-mark-path.ts"
+        "tools/**",
+        "apps/app/src/**",
+        "supabase/functions/_shared/**",
+        "bun.lock"
       ],
       "outputs": []
     },

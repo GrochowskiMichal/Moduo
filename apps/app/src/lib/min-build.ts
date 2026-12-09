@@ -226,7 +226,9 @@ function describe(input: RequestInfo | URL, init?: RequestInit): { method: strin
 }
 
 /** A fetch that refuses writes while this build is below the minimum. */
-export function readOnlyFetch(base: typeof fetch): typeof fetch {
+export function readOnlyFetch(
+  base: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+): typeof fetch {
   const guarded = (input: RequestInfo | URL, init?: RequestInit) => {
     if (state.readOnly) {
       const { method, url } = describe(input, init);
