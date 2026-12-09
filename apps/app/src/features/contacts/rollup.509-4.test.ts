@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-4-stale-derived-field (fixed): `timeAgo` printed
+// HV-15 variant of 509-4-stale-derived-field (fixed): `timeAgo` printed
 // an old touch as `on ${iso.slice(0, 10)}`, the instant's UTC day, not the day it was on
 // this device (Last touch line, contact activity trail, event detail panel). It now reads
 // `localDayOf` (lib/task-rows.ts). Any zone: 00:30 local moves a UTC-day reading east of

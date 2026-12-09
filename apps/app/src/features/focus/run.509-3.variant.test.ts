@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-3-signout-wipes-outbox: signing out drops the Focus
+// HV-15 variant of 509-3-signout-wipes-outbox: signing out drops the Focus
 // run's writes that still wait to go (a give-back that failed offline, a Stop inside its Undo
 // window), so they never reach the server, even when the same person signs back in here.
 // Fixed in MOD-718/719 (owed.ts keeps them on the device); kept as the regression test.

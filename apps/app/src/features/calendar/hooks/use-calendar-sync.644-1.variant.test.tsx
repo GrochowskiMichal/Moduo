@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/644-1-error-read-as-empty: `fetchGoogleWebEvents`
+// HV-15 variant of 644-1-error-read-as-empty: `fetchGoogleWebEvents`
 // reads an answer without an `events` list (a captive portal's 200 HTML page, which
 // functions-js hands back as text) as "no events", so the web sync tombstones every
 // mirrored event of that Google account. Fixed in MOD-726: it throws `google_no_events`,

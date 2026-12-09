@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-2-outbox-overtaken: Notes'
+// HV-15 variant of 509-2-outbox-overtaken: Notes'
 // `runMetaOp` sends a rename (any meta op) straight to the server whenever it
 // can, without looking at the meta outbox, so an older rename queued while the
 // network was gone replays later (on the next wake) and wins over the newer

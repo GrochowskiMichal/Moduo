@@ -1,4 +1,4 @@
-// Regression test (un-parked HV-15 proof) for a variant of benchmarks/escapes/509-1-error-read-as-empty: the web `preferences.get()`
+// Regression test (un-parked HV-15 proof) for a variant of 509-1-error-read-as-empty: the web `preferences.get()`
 // answers `null` ("no row") when `getAuthedUser()` fails (offline, a 5xx, a mid-refresh 401),
 // because `getAuthedUser` swallows the error. So a new device that boots offline seeds its
 // defaults as this person's with a fresh stamp, and on reconnect pushes them over the

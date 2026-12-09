@@ -1,4 +1,4 @@
-// Regression test for the HV-15 variant of benchmarks/escapes/509-2-outbox-
+// Regression test for the HV-15 variant of 509-2-outbox-
 // overtaken: a Board drop into another column waits its turn behind an older
 // check-off still on its way (MOD-561), but a reorder of the same card made
 // meanwhile (a drop with a place and no status) went straight to the server:

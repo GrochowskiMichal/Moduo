@@ -1,5 +1,5 @@
 // Regression test for the Notes Duplicate variant of
-// benchmarks/escapes/645-1-queue-bypass (found by the HV-15 variant hunt).
+// 645-1-queue-bypass (found by the HV-15 variant hunt).
 // Duplicate called `notesV2.duplicate` live, past the meta outbox, so a rename
 // of the source still waiting there (queued while the network was gone) wasn't
 // on the server yet and the copy carried the old title. Duplicate now takes

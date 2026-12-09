@@ -8,11 +8,9 @@ import {
   buildMatches,
   COMMANDS,
   createBody,
-  fileBug,
   isStale,
   latestRelease,
   parseLog,
-  pickSeed,
   postToChannel,
   prodRelevantFailures,
   readPrompt,
@@ -26,8 +24,8 @@ import {
   type WorkflowRun,
 } from "./routines";
 
-// specs/harness-v3.md AC35 · HV-22: the three routines are defined with a prompt, a cadence and
-// what they need; each prints a valid RemoteTrigger body; the prod watch is read-only; and the deterministic halves the prompts call (seed,
+// specs/harness-v3.md AC35 · HV-22: the routines are defined with a prompt, a cadence and
+// what they need; each prints a valid RemoteTrigger body; the prod watch is read-only; and the deterministic halves the prompts call (
 // watch, retro facts, Moduo writes) behave.
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -48,9 +46,9 @@ function fakeRpc(answers: Record<string, unknown>) {
   return { rpc, calls };
 }
 
-describe("the three routines", () => {
-  it("are the hunt, the retro and the prod watch, each with a prompt", () => {
-    expect(ROUTINES.map((r) => r.id)).toEqual(["variant-hunt", "retro", "prod-watch"]);
+describe("the routines", () => {
+  it("are the retro and the prod watch, each with a prompt", () => {
+    expect(ROUTINES.map((r) => r.id)).toEqual(["retro", "prod-watch"]);
     for (const r of ROUTINES) {
       const prompt = readPrompt(r.id, ROOT);
       expect(prompt.length).toBeGreaterThan(200);
@@ -150,30 +148,6 @@ describe("createBody", () => {
     expect(body).toMatch(
       /"uuid":"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"/,
     );
-  });
-});
-
-describe("pickSeed", () => {
-  const now = new Date("2026-10-27T01:00:00Z");
-  const escapes = [
-    { id: "509-1", addedAt: "2026-10-01T00:00:00Z" },
-    { id: "509-2", addedAt: "2026-10-01T00:00:00Z" },
-    { id: "645-1", addedAt: "2026-10-26T12:00:00Z" },
-    { id: "645-2", addedAt: "2026-10-26T15:00:00Z" },
-  ];
-
-  it("hunts the newest escape of the last two days first", () => {
-    expect(pickSeed(escapes, now)?.id).toBe("645-2");
-  });
-
-  it("otherwise takes turns by day", () => {
-    const later = (d: number) => new Date(now.getTime() + d * 86_400_000);
-    const ids = [3, 4, 5, 6].map((d) => pickSeed(escapes, later(d))?.id);
-    expect(new Set(ids).size).toBe(4);
-  });
-
-  it("answers null with no escapes", () => {
-    expect(pickSeed([], now)).toBeNull();
   });
 });
 
@@ -353,30 +327,6 @@ describe("Moduo writes", () => {
     await expect(postToChannel(rpc, "general", `sk-${"x".repeat(30)}`)).rejects.toThrow(/secret/);
     await expect(postToChannel(rpc, "general", "x".repeat(8001))).rejects.toThrow(/8,000/);
     expect(calls.map(([t]) => t)).toEqual(["chat_list_channels"]);
-  });
-
-  it("files a confirmed variant as a bug task in the Moduo project, keyed for re-runs", async () => {
-    const { rpc, calls } = fakeRpc({
-      projects_list: [
-        { id: "p-inbox", name: "Inbox" },
-        { id: "p-moduo", name: "Moduo" },
-      ],
-      tasks_create: { id: "t", handle: "MOD-700" },
-    });
-    expect(await fileBug(rpc, "509-1", "Layout lost (variant of 509-1)", "damage")).toBe("MOD-700");
-    expect(calls.at(-1)).toEqual([
-      "tasks_create",
-      {
-        title: "Layout lost (variant of 509-1)",
-        description: "damage",
-        project_id: "p-moduo",
-        tags: ["bug", "variant-hunt"],
-        imported_from: {
-          source: "variant-hunt",
-          key: "509-1:Layout lost (variant of 509-1)",
-        },
-      },
-    ]);
   });
 
   it("writes the retro note under its own parent", async () => {
