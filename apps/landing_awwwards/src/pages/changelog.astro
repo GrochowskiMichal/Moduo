@@ -36,13 +36,14 @@ const releases = changelogReleases(releasesJson).map((r) => {
   }
   if (security) by.fixed.push(SECURITY);
   const [y, m, d] = r.date.split("-").map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
-    month: "long",
+  // "9 Dec 2026" beside "Moduo 2026.1209.0" (VER-3, specs/calver.md); the rail shows "9 Dec".
+  const date = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
     day: "numeric",
+    month: "short",
     year: "numeric",
     timeZone: "UTC",
   });
-  const short = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
+  const short = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
