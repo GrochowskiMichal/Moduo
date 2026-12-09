@@ -1,7 +1,7 @@
 name: Deploy MCP address (shared)
 
 # Deploys infra/mcp-proxy, the Worker behind https://mcp.moduo.app that forwards every request to
-# the moduo-mcp Edge Function, from one checked commit. Called by release.yml (a vX.Y.Z tag) and
+# the moduo-mcp Edge Function, from one checked commit. Called by release.yml (a vYYYY.M.D.N tag) and
 # deploy-prod.yml (target mcp, a tag re-run); the caller checks the commit first
 # (scripts/release/check-tag.sh). It ships with the release because the app's Settings show this
 # address from the same release on (docs/decisions/mcp.md, 2026-10-23).

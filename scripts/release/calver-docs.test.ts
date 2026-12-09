@@ -36,15 +36,20 @@ describe("calver docs", () => {
 
   it("AGENTS.md rule 8 and docs/agents/rules.md rule 8 name the date tag", () => {
     for (const f of ["AGENTS.md", "docs/agents/rules.md"]) {
-      const rule8 = read(f).split("\n").find((l) => l.startsWith("8. "));
+      const rule8 = read(f)
+        .split("\n")
+        .find((l) => l.startsWith("8. "));
       expect(rule8).toContain("vYYYY.M.D.N");
     }
   });
 
   it("docs/release.md explains the scheme and the 1.x redeploy gap", () => {
     const text = read("docs/release.md");
-    for (const s of ["vYYYY.M.D.N", "YYYY.MMDD.N", "YYYYMMDDNNNN", "Warsaw"]) expect(text).toContain(s);
-    expect(text).toMatch(/1\.x[^\n]*(deploy-prod|desktop-release-prod)|(deploy-prod|desktop-release-prod)[^\n]*1\.x/);
+    for (const s of ["vYYYY.M.D.N", "YYYY.MMDD.N", "YYYYMMDDNNNN", "Warsaw"])
+      expect(text).toContain(s);
+    expect(text).toMatch(
+      /1\.x[^\n]*(deploy-prod|desktop-release-prod)|(deploy-prod|desktop-release-prod)[^\n]*1\.x/,
+    );
   });
 });
 
@@ -56,13 +61,17 @@ describe("calver decision", () => {
     const top = entries[0]!;
     expect(top.status).toBe("current");
     expect(top.title).toMatch(/calendar/i);
-    const old = entries.find((e) => e.date === "2026-10-17" && e.title.includes("starting at 1.1.0"))!;
+    const old = entries.find(
+      (e) => e.date === "2026-10-17" && e.title.includes("starting at 1.1.0"),
+    )!;
     expect(old.status).toBe("superseded");
     expect(old.by.length).toBeGreaterThan(0);
   });
 
   it("the Release v2 SemVer half and the SF-5 About lines are partly superseded", () => {
-    const v2 = area("workflow").entries.find((e) => e.date === "2026-10-19" && e.title.startsWith("Release v2"))!;
+    const v2 = area("workflow").entries.find(
+      (e) => e.date === "2026-10-19" && e.title.startsWith("Release v2"),
+    )!;
     expect(v2.status).toBe("current");
     expect(v2.by.length).toBeGreaterThan(0);
     const sf5 = area("desktop-release").entries.find((e) => e.title.startsWith("SF-5"))!;

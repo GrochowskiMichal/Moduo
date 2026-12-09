@@ -60,7 +60,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-17 · PLAT-4: the web app on Cloudflare: the Worker serves the SPA shell itself (`not_found_handling: "none"`), config is injected per environment, previews are versions of the staging Worker, no preview redirect allowlist. *(partly superseded)*
 - 2026-10-17 · PLAT-3: CI skips work through the Turborepo cache, not `--affected`; PR runs read the cache with the signing key but can't write.
 - 2026-10-17 · The workspace layout as built in PLAT-2 (agent's choices inside the approved spec).
-- 2026-10-19 · Release v2: a release is `/ship` → a `vX.Y.Z` tag → one workflow for web, landing and desktop; agent-written release notes behind a leak check; mirror branches retired.
+- 2026-10-19 · Release v2: a release is `/ship` → a `vX.Y.Z` tag → one workflow for web, landing and desktop; agent-written release notes behind a leak check; mirror branches retired. *(partly superseded)*
 - 2026-10-17 · Platform v2: GitHub Pro (personal, private repo) + Cloudflare, Mike's Mac as the first-choice desktop runner, Bun workspaces + Turborepo.
 - 2026-10-17 · The release runbook lives in [docs/release.md](../release.md); prod migrations go one of two ways.
 - 2026-10-16 · Lean mode: the process is trimmed to a pre-alpha pace, with a list of what to re-tighten before the first external beta. *(partly superseded)*
@@ -128,13 +128,14 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-12-09 · Releases are numbered by calendar date (CalVer): tag `vYYYY.M.D.N`, app version `YYYY.MMDD.N`, build number `YYYYMMDDNNNN`; Maciej approved.
 - 2026-12-07 · `moduo-releases` is retired: release notes are GitHub releases in the Moduo repo, desktop builds publish only to R2, and the releases repo is archived with its two frozen bridge manifests (Mike's call).
 - 2026-12-07 · NV-19 look sweep, closed at "looks the same" rather than the strict budget (Mike's call). Result: 19 of 27 scenes pass the NV-4 budget on the default look; the 21-look sweep was not run.
 - 2026-11-30 (re-measured 2026-12-01, NV-5) · The parity diff budget (NV-4): antialiasing forgiven, then per region at most 0.4% of pixels, 5% of any 32 px window, and no straight line of differing pixels over 18 px.
 - 2026-11-30 · Native Tasks visual parity is judged by a whole-window screenshot diff against the web app on one seeded workspace (NV, `specs/native-visual-parity.md`). Mike's calls on the native shell's looks.
 - 2026-11-30 · The desktop app runs a person's D.I. by launching their own Claude Code; it never touches their Claude sign-in (ANW-16, ANW-17, Mike's engineer-mode call).
 - 2026-11-30 · SF-6: a release builds the native desktop app only when the shell changes, or weekly.
-- 2026-11-30 · SF-5: how the desktop app checks for, downloads and applies OTA bundles.
+- 2026-11-30 · SF-5: how the desktop app checks for, downloads and applies OTA bundles. *(partly superseded)*
 - 2026-11-30 · SF-4: how OTA bundles are built, signed and published.
 - 2026-11-30 · SF-3: how the shell serves and health-checks OTA bundles.
 - 2026-11-30 · The Tauri desktop app takes signed OTA UI bundles: a web release reaches desktop users without a native build (SF-3 to SF-6, `specs/ship-fast.md`).
@@ -147,7 +148,6 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-19 · Download links follow the update server's current version, not the frozen GitHub bridge.
 - 2026-10-19 · Mac updater bundles are per-arch; the website `.dmg` stays universal (REL-5).
 - 2026-10-17 · Desktop updates come from our own update server on R2; GitHub freezes at a per-channel bridge release (PLAT-6). *(partly superseded)*
-- 2026-10-17 · Web and desktop take one version from the committed `VERSION` file, starting at 1.1.0.
 - 2026-10-07 · Both desktop release channels run one shared workflow, and only the `.dmg` is notarized. *(partly superseded)*
 - 2026-10-07 · Rust crates and Rsbuild move to the newest stable, not their pre-releases.
 - 2026-10-07 · Desktop Rust is pinned to nightly-2026-10-06, with the parallel front end on.
@@ -159,6 +159,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-03 · Calendar CAL-8b landed — CalDAV/ICS connect UX + rail grouping; Wave-2 CalDAV/ICS fast-follow COMPLETE (migration APPLIED to prod + round-tripped same day; live-verify is the designer's desktop pass).
 - 2026-07-02 · Calendar CAL-6b landed — desktop sync-writer re-point + cloud-prefs transport; CAL-6 now fully complete (AC12).
 - 2026-07-02 · Calendar CAL-6 external-mirror WEB half landed (desktop sync writer + cloud-prefs deferred); no new migration (rides CAL-2's applied `calendar_accounts`/mirror ops).
+
+1 superseded or dropped entry is left out; they stay in the area file.
 
 ## Toolchain and libraries → [decisions/toolchain.md](decisions/toolchain.md)
 
