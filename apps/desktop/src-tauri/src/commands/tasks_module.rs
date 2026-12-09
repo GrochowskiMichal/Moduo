@@ -1,7 +1,7 @@
 //! Tasks module v1 data-layer commands — buckets / tasks / tags.
 //!
 //! This is the spec'd ADHD bucket/commit/execute Tasks model (see
-//! `docs/moduo-tasks-feature-spec.md` §11 and `docs/moduo-architecture-vocabulary.md`).
+//! `docs/archive/moduo-tasks-feature-spec.md` §11 and `docs/moduo-architecture-vocabulary.md`).
 //! It is the only Tasks model; the legacy Linear-style `commands/tasks.rs`
 //! (TaskProject / TaskWorkflowState / TaskItem) and its `features/plan` UI were
 //! removed.

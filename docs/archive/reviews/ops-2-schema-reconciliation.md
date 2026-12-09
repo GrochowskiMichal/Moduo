@@ -1,7 +1,7 @@
 # OPS-2 — prod-schema ↔ migration-file reconciliation
 
 > Run 2026-07-29 · branch `claude/strange-ramanujan-f82364` · project `wtoonrvuqumihpkbvwvs` / org "Moduo" (verified before any write).
-> Method: `bun run db:reconcile` ([scripts/db-reconcile.ts](../../scripts/db-reconcile.ts)) emits three read-only queries; each returns **only** mismatches. Re-run it any time.
+> Method: `bun run db:reconcile` ([scripts/db-reconcile.ts](../../../scripts/db-reconcile.ts)) emits three read-only queries; each returns **only** mismatches. Re-run it any time.
 > **Read the limits before trusting a clean run** (§1.1): it is a *name-existence + function-body* check. Indexes, function signatures, base table columns, policy definitions and — pointedly — **grants** are not compared, so the one real hole this block found is exactly the class a re-run will not catch.
 
 ## Headline
@@ -51,7 +51,7 @@ _Was 12 when first run. **NOTE-FIX-1 wrote files back for `notes_op_seed_doc` an
 
 **15 SECURITY DEFINER functions in `public` were EXECUTE-able by `anon`.** Root cause: Supabase's default privileges grant `anon` EXECUTE **directly**, not through `PUBLIC`, so a revoke naming only `PUBLIC` (and even `authenticated`) leaves anon holding it. **Not where you would guess:** each module's bulk op-grant *loop* already revokes anon correctly (`contacts_module.sql:550`, `calendar_module.sql:532`, `email_module.sql:538`). What omitted anon were the six **hand-written per-guard REVOKE pairs sitting a few hundred lines above that loop in the same file** (`email_module.sql:186-187,210-211`; `calendar_module.sql:147-148,180-181`; `contacts_module.sql:150-151,174-175`) — so the lesson is that one-off hand revokes drift from the loop pattern already in the file, not that the loops are wrong.
 
-**Fixed** by [`20260729140000_ops2_grants_hardening.sql`](../../supabase/migrations/20260729140000_ops2_grants_hardening.sql), applied to prod 2026-07-29:
+**Fixed** by [`20260729140000_ops2_grants_hardening.sql`](../../../supabase/migrations/20260729140000_ops2_grants_hardening.sql), applied to prod 2026-07-29:
 
 - **6 internal op guards** — `calendar_op__guard`, `calendar_op__guard_event`, `contacts_op__guard`, `contacts_op__guard_contact`, `email_op__guard`, `email_op__guard_ref`. `authenticated` was already revoked, so no client path called them; internal callers are SECURITY DEFINER and run as the owner, unaffected. Not a live leak — an anon probe showed `email_op__guard_ref` raising "You don't have edit access to Email in this workspace." rather than returning a row — but a single `IF … RAISE` inside a definer function was the only thing between an anonymous caller and an `email_refs` row. Exactly the masking posture gotchas §Supabase warns about.
 - **`accept_workspace_invite(uuid)`** — the real one, and it was **exploitable, not just untidy**. SECURITY DEFINER, owned by `postgres`, anon-EXECUTE-able, and it **never reads `auth.uid()`**: it looks the invite up by id, resolves the invitee by *email* against `auth.users`, and `INSERT`s into `workspace_members` with the invite's role and permissions — ignoring invite status and expiry — then returns `{user_id, workspace_id}`.

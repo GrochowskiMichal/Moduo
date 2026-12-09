@@ -12,13 +12,13 @@
 
 ## 0. Read-these-first (in order)
 
-1. [`docs/PRODUCT_BRIEF.md`](../PRODUCT_BRIEF.md) — what Moduo is and the "spine is the moat" thesis.
+1. [`docs/PRODUCT_BRIEF.md`](../../PRODUCT_BRIEF.md) — what Moduo is and the "spine is the moat" thesis.
 2. `docs/ROADMAP.md` — waves, scored backlog, open questions/risks.
 3. `specs/BUILD_ORDER.md` — **the live status ledger.** What's done, what's next.
-4. [`docs/architecture.md`](../architecture.md) + [`docs/moduo-module-contract.md`](../moduo-module-contract.md) — code layout + how a module is built (the 4-pillar contract).
-5. [`docs/data-layers.md`](../data-layers.md) + [`docs/moduo-architecture-vocabulary.md`](../moduo-architecture-vocabulary.md) — the two-runtime data model, the spine, the vocabulary. **⚠ its status table is stale — read it for the *why*, not current status (see §11).**
-6. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) + [`docs/gotchas.md`](../gotchas.md) — branching model + the footguns that will bite you.
-7. [`DESIGN_SYSTEM.md`](../../docs/DESIGN_SYSTEM.md) / [`DESIGN_RULES.md`](../../docs/DESIGN_RULES.md) — the token system and its hard rules.
+4. [`docs/architecture.md`](../../architecture.md) + [`docs/moduo-module-contract.md`](../../moduo-module-contract.md) — code layout + how a module is built (the 4-pillar contract).
+5. [`docs/data-layers.md`](../../data-layers.md) + [`docs/moduo-architecture-vocabulary.md`](../../moduo-architecture-vocabulary.md) — the two-runtime data model, the spine, the vocabulary. **⚠ its status table is stale — read it for the *why*, not current status (see §11).**
+6. [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) + [`docs/gotchas.md`](../../gotchas.md) — branching model + the footguns that will bite you.
+7. [`DESIGN_SYSTEM.md`](../../DESIGN_SYSTEM.md) / [`DESIGN_RULES.md`](../../DESIGN_RULES.md) — the token system and its hard rules.
 
 ---
 
@@ -32,7 +32,7 @@ Roughly **eight feature waves** landed since you were last involved. Everything 
 
 ## 2. What changed since you last touched it (the delta)
 
-Framed by **feature wave**, newest-first. Each is fully shipped unless noted. (Per-wave detail: `specs/BUILD_ORDER.md`; rationale: [`docs/decisions.md`](../decisions.md).)
+Framed by **feature wave**, newest-first. Each is fully shipped unless noted. (Per-wave detail: `specs/BUILD_ORDER.md`; rationale: [`docs/decisions.md`](../../decisions.md).)
 
 | Wave | What landed | Blocks |
 |---|---|---|
@@ -54,7 +54,7 @@ Also shipped along the way: the **MCP connector** now exposes **6 modules (~60 t
 
 - **What it is:** a lightweight, all-in-one personal workspace (tasks · notes · calendar · contacts · email · dashboard). Desktop-first (macOS), min window 1024×700.
 - **The moat is the spine, not any one module.** The differentiation is the layer that lets *any* entity link/attach/relate/@mention/notify across modules. Individual modules are built to a **depth ceiling** with one signature moment — deliberately *not* to best-in-class parity ("not the best notes app; the best-connected one").
-- **Hard non-goals** (see [`docs/PRODUCT_BRIEF.md`](../PRODUCT_BRIEF.md)): no Notion-style databases, **no abstract graph-view UI** (the moat is felt through one-gesture links, never shown as a node hairball), AI is **MCP-only** (no built-in model), quiet/minimal until the user opts in, graceful slippage (mirrors not walls).
+- **Hard non-goals** (see [`docs/PRODUCT_BRIEF.md`](../../PRODUCT_BRIEF.md)): no Notion-style databases, **no abstract graph-view UI** (the moat is felt through one-gesture links, never shown as a node hairball), AI is **MCP-only** (no built-in model), quiet/minimal until the user opts in, graceful slippage (mirrors not walls).
 
 ---
 
@@ -64,7 +64,7 @@ Also shipped along the way: the **MCP connector** now exposes **6 modules (~60 t
 - **Two runtimes, one seam.** Everything data goes through `getRuntime()` → a `ModuoRuntime` interface. The web runtime is the **only** implementation with real logic: `apps/app/src/lib/runtime.web.ts` composes one file per module (`runtime.web.<module>.ts`) over a single Supabase client (`runtime.web.client.ts`); only `lib/runtime*` files call `.rpc()`/`.from()` (2026-10-20 split; see docs/architecture.md). `src/lib/runtime.tauri.ts` is a desktop composite that delegates almost everything back to the web runtime and only uses Tauri `invoke()` for genuinely-native surfaces.
 - **Cloud-first.** **Supabase is the source of truth for every new model.** redb (desktop) is **paused** — kept only for the future offline/"lite" tier and legacy modules not yet migrated. *Never make redb load-bearing for a new feature.*
 - **Writes = intent ops.** State-changing mutations go through `SECURITY DEFINER` Postgres RPCs named `<module>_op_<name>` (permission-check + activity-log + invariant-keeping, all in one transaction). **No raw client table writes for state changes.** Reads are RLS-filtered `.from()` selects.
-- **The module contract (4 pillars).** A module isn't "done" until it has: (1) intent ops, (2) spine wiring, (3) MCP tools (a manifest the connector exposes), (4) a dashboard widget. This is why new modules get AI access + activity + notifications nearly for free. See [`docs/moduo-module-contract.md`](../moduo-module-contract.md).
+- **The module contract (4 pillars).** A module isn't "done" until it has: (1) intent ops, (2) spine wiring, (3) MCP tools (a manifest the connector exposes), (4) a dashboard widget. This is why new modules get AI access + activity + notifications nearly for free. See [`docs/moduo-module-contract.md`](../../moduo-module-contract.md).
 - **Multiplayer posture:** shared-workspace **async** multiplayer (Supabase RLS + `workspace_members`), *not* live collaborative editing — except Notes, which has one Realtime latency-layer for near-live co-edit (durability still comes from the outbox/pull).
 
 ---
@@ -85,7 +85,7 @@ Pillars: **Ops** (intent-op RPCs) · **Spine** (registry + links + activity) · 
 | **Settings** — account, billing, workspace, appearance, preferences, advanced, API keys | **Shipped** — the DF-19 overhaul landed 2026-07-11/12 (DF-19a…i: grouped Personal/Workspace/App nav, Preferences + Advanced filled for real, API keys their own section, workspace mgmt inlined, delete-account edge fn, notification toggles) | raw RLS writes + `user_preferences` / — / — / — | `src/features/settings/` |
 | **Mindmap** | **Removed from the product** (Maciej, 2026-10-21; the old code is still in the repo, hidden from nav) | ❌ (redb-local, not spine-wired) | `src/features/mindmap/`, route `/mindmap` reachable but off-nav |
 | **Time-tracking** — time→invoice | **Paused (stub)** | ❌ | native Rust command + a desktop-only widget shell; revives with Finance post-alpha |
-| **Finance** — CSV-first money-flow + invoicing | **Planned — post-alpha, out of v1** | — | design brief only: [`.design/finance/BRIEF.md`](../../.design/finance/BRIEF.md) |
+| **Finance** — CSV-first money-flow + invoicing | **Planned — post-alpha, out of v1** | — | design brief only: [`.design/finance/BRIEF.md`](../../../.design/finance/BRIEF.md) |
 
 **Alpha module set = Tasks, Contacts, Calendar, Notes, Email, Dashboard, Spine — all shipped.**
 
@@ -95,7 +95,7 @@ Pillars: **Ops** (intent-op RPCs) · **Spine** (registry + links + activity) · 
 
 - **Shell:** `src/components/app/app-chrome.tsx` (left module nav, top panel, notification center, command palette) + `feature-panels-shell.tsx` (the shared 3-pane list/main/right-panel that Tasks/Calendar/Contacts/Notes compose). `src/routes/layouts/app-gate.tsx` resolves auth+workspace before any page mounts.
 - **Tokens are the single source of truth:** `src/styles/tokens.css` (OKLCH). Customization axes: `data-theme` (light/dark/system) · `data-shade` (6) · `data-accent` (8, AA-verified, default mono/white — hues are opt-in) · `data-density` (comfortable/compact/dense) · `data-font` (default Geist). **Density is the size axis** (the text-size picker was retired). Cross-device sync via `src/lib/prefs-sync.ts`.
-- **Hard rules** (enforced by `lint:css`/`lint:tw`): no raw hex, no arbitrary Tailwind values for color/spacing/radius/font, no inline-style color overrides, primitives wrap shadcn. Full rules: [`DESIGN_RULES.md`](../../docs/DESIGN_RULES.md) (R1–R10).
+- **Hard rules** (enforced by `lint:css`/`lint:tw`): no raw hex, no arbitrary Tailwind values for color/spacing/radius/font, no inline-style color overrides, primitives wrap shadcn. Full rules: [`DESIGN_RULES.md`](../../DESIGN_RULES.md) (R1–R10).
 - **Primitives:** **39** components in `src/components/ui/` — mostly shadcn wrappers, plus ~12 bespoke Moduo primitives (`eyebrow`, `detail-title`, `complete-toggle`, `property-row`, `segmented-control`, `empty-state`, `icon-button`, `tag-input`, `date-field`, `kbd`, `field`, `moduo-mark`). **69 Storybook stories**, 37 of them on the primitives. *(Counts as of 2026-08-14.)*
 - **Route convergence:** the app converged from **23 exploratory routes to ~7 core features** — Home, Notes, Tasks, Calendar, Email, Contacts, Settings. 14 page files in `src/routes/pages/`. **Don't add top-level routes without an explicit ask** (a new route needs 5 separate wirings — see gotchas).
 - **Dependency health:** a `npx madge --circular` sweep (2026-07-11) found **zero circular dependencies** across 599 modules — the import graph is clean, not tangled. (The 82 warnings are unresolved `@/` path-aliases, not cycles; pass `--ts-config tsconfig.json` to silence them.)
@@ -121,7 +121,7 @@ Almost everything runs on **Supabase via the web runtime, on both web and deskto
 - **Migration-owned tables (22):** tasks (`buckets`, `tasks`, `tags`, `tag_links`, `task_time_blocks`, `task_relations`), spine (`entities`, `entity_links`, `link_suggestion_declines`, `comments`, `notification_state`, `module_activity`), contacts (`companies`, `contacts`, `contact_field_defs`), calendar (`calendar_accounts`), notes (`note_updates`), email (`email_accounts`, `email_refs`), platform (`user_preferences`, `workspace_api_keys`, `habits`).
 - **43 migration files** (`supabase/migrations/`), and as of **OPS-1 + OPS-2 (2026-07-29) every one of them is applied to prod** — all 195 objects those files declare exist in prod, with zero semantic function-body drift. Re-run that check any time with `bun run db:reconcile`. **Read its limits before trusting a clean run** (OPS-2 §1.1): it compares *names and function bodies only* — indexes (47 `CREATE INDEX` statements are parsed by nothing), grants, function signatures, base-table columns and policy bodies are **not** checked. That is precisely the class the anon-EXECUTE hole below fell into. **"Applied" is not "audited."** The keystone is `20260625120000_spine_entity_links` (the central registry + typed links).
 - **⚠ But the repo CANNOT bootstrap a database — this is the real schema debt, and it's the one thing here worth a refactor conversation.** At OPS-2 time prod held **73 applied migration versions** while the repo has **43 files**: there is no file at all for the 26 versions applied before `create_tasks_module` (the whole profiles/workspaces/notes/CRM/billing foundation) or for three later hardening applies. So **22 of prod's 44 tables are created by no migration**, and `supabase db reset` fails outright — most migrations error because their policies and FKs reference tables that were never created. **There is no local, staging, or preview-branch story today.** Fixing it means capturing a `00000000000000_baseline.sql` from prod. Full inventory + the proposed fix: [`docs/reviews/ops-2-schema-reconciliation.md`](../reviews/ops-2-schema-reconciliation.md) §4.
-- **Never read a doc as evidence of what prod has.** Per-block notes throughout `BUILD_ORDER.md` / `decisions.md` say things like "migration deploy-ready but unapplied" — those describe the day the block shipped, not today. Drift has bitten in *both* directions (a migration listed unapplied that had shipped; a predicate change that sat undeployed ~3 weeks while docs implied otherwise). Query `pg_proc` / `information_schema` for the specific objects. → [gotchas.md §Supabase/migrations](../gotchas.md)
+- **Never read a doc as evidence of what prod has.** Per-block notes throughout `BUILD_ORDER.md` / `decisions.md` say things like "migration deploy-ready but unapplied" — those describe the day the block shipped, not today. Drift has bitten in *both* directions (a migration listed unapplied that had shipped; a predicate change that sat undeployed ~3 weeks while docs implied otherwise). Query `pg_proc` / `information_schema` for the specific objects. → [gotchas.md §Supabase/migrations](../../gotchas.md)
 - **RLS signature (very consistent):** every module table has RLS on, a single member-`SELECT` policy, and **no insert/update/delete policies** — all writes go through `SECURITY DEFINER` intent-op RPCs. Exceptions (direct-write, "preference-class"): `user_preferences`, `habits`, dashboard layouts. Owner-only reads: `email_accounts`, `notification_state`. **Audited 2026-07-29 (OPS-2):** every SECURITY DEFINER fn pins `search_path`, no table has RLS off — but `REVOKE … FROM PUBLIC` does **not** revoke `anon` on Supabase, which had left **15 SECURITY DEFINER functions anon-callable**, including a legacy `accept_workspace_invite` that never read `auth.uid()` (an unauthenticated caller could redeem a *revoked* invite as **admin**). Closed by `20260729140000_ops2_grants_hardening.sql`. Two tables carry RLS with **zero policies**: `founders_interest` — a **live billing-side table** whose zero-policy state is **intentional and correct** (writes go through the founders edge functions as service_role; no client should read it) — and `user_integrations`. Three policy helpers stay anon-callable on purpose (22 `public`-role policies call them).
 - **Auth:** Supabase Auth (`auth.uid()`). Per-module permission ladder none/view/edit/admin via `{module}_module_permission()` helpers (all ride the single `permissions_tasks` lane at alpha except Email, which has its own). API keys resolve scope via `module_api_key_id()`.
 
@@ -149,7 +149,7 @@ A local AST graph (built with Graphify, no LLM, nothing left the machine) of the
 
 ## 8. Key decisions & why (the load-bearing ones)
 
-Full log (107 entries, newest-first): [`docs/decisions.md`](../decisions.md). The ones that constrain how you may evolve things:
+Full log (107 entries, newest-first): [`docs/decisions.md`](../../decisions.md). The ones that constrain how you may evolve things:
 
 - **Cloud-first pivot (2026-06-11).** Supabase is the source of truth for every new model; redb is paused. *Driver:* shared-workspace multiplayer requires it — "a module that cannot be expressed Supabase-first is not ready to build."
 - **The spine is the moat (2026-06-24).** Built once, alongside the second module, because spine primitives are ~60% of every module's true cost and retrofitting 5 finished modules costs far more.
@@ -166,7 +166,7 @@ Full log (107 entries, newest-first): [`docs/decisions.md`](../decisions.md). Th
 
 ## 9. Gotchas that will bite you (backend/data top hits)
 
-Full list: [`docs/gotchas.md`](../gotchas.md). The sharp edges:
+Full list: [`docs/gotchas.md`](../../gotchas.md). The sharp edges:
 
 - **`bun run verify` never touches Postgres.** A green PR with a new `.sql` only means it parsed. RLS/RPCs/FKs are unproven until applied + exercised by an authenticated round-trip.
 - **The Supabase JS client is UNTYPED.** `.from("typo")` and `.rpc("unmigrated_fn")` typecheck fine; column renames are silent. The live round-trip is the only real check.
@@ -232,7 +232,7 @@ Nearly every shipped block has a `docs/testing/<block>.md` checklist (80 files) 
 
 **The general rule: the block queue in Moduo (`bun run queue`) is the only status-of-record. Every other doc here — including this one — is narrative that goes stale between reconciles.** Specific known offsets:
 
-- **[`docs/data-layers.md`](../data-layers.md) is stale on *status*** (dated 2026-06-24; describes "~16 migrations, only Tasks cloud-first, spine aspirational"). Reality: 43 migrations, 7+ modules cloud-first, spine built, MCP exposes 6 modules. It carries its own ⚠ banner saying so. Read it for **intent/philosophy**, not current status — where doc and code disagree, the code wins.
+- **[`docs/data-layers.md`](../../data-layers.md) is stale on *status*** (dated 2026-06-24; describes "~16 migrations, only Tasks cloud-first, spine aspirational"). Reality: 43 migrations, 7+ modules cloud-first, spine built, MCP exposes 6 modules. It carries its own ⚠ banner saying so. Read it for **intent/philosophy**, not current status — where doc and code disagree, the code wins.
 - **`docs/ROADMAP.md` is a *direction* doc, not a status doc** — reconciled 2026-08-14, but most of its wave sections describe the plan as conceived 2026-06-24. The DF wave, Wave 6 (Dashboard) and Wave D were added after it was written; short back-filled sections now cover them, but the ledger is the authority on their contents.
 - **[`docs/improvement-plan.md`](../improvement-plan.md) and [`docs/build-log.md`](../build-log.md) are the *completed* Tasks-era logs** — history, not the live plan.
 - **Migration-status wording anywhere is history, not state.** "Deploy-ready but unapplied", "deploy-gated", "post-deploy" and friends appear on **~115 lines** across `docs/` and `specs/` — roughly 25 of them completed-block notes in `BUILD_ORDER.md`/`decisions.md`, the rest testing-checklist rows. Essentially all of it predates OPS-1/OPS-2 (§7), and DOC-1 chose to neutralize it with banners rather than rewrite the history. **The one real exception: edge-function deploys.** "Redeploy `moduo-mcp`" is genuinely outstanding. Probe the database, not the docs.
@@ -251,7 +251,7 @@ bun run build:desktop --bundles app   # macOS dogfood build (drop-in replace; da
 ```
 
 - **Workflow skills:** `/s1` plan (read-only grill + research) → `/s2` execute one block → `/s3` wrap (commit, PR into personal branch, merge, test checklist).
-- **Branching:** cut `t/<owner>/<short-kebab>` off the personal branch (`maciej`/`mike`) *before* editing. Never branch from `main`/`develop`; never push to them. Full contract: [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
+- **Branching:** cut `t/<owner>/<short-kebab>` off the personal branch (`maciej`/`mike`) *before* editing. Never branch from `main`/`develop`; never push to them. Full contract: [`CONTRIBUTING.md`](../../../CONTRIBUTING.md).
 - **Supabase project:** `wtoonrvuqumihpkbvwvs` ("moduohyb"). There's a hosted test account for live verification (ask Maciej).
 
 ---

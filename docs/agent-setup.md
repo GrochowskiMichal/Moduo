@@ -116,7 +116,7 @@ Our agents track their build work in Moduo through our own connector, `moduo-mcp
 2. Optional: `export MODUO_AGENT_NAME="MichaśAI"` (or `"MaciuśAI"`) where Claude Code starts, for your name on the status line.
 3. **Check:** ask Claude to call the `moduo` server's `tasks_list` with `assignee: "me"`. Your open tasks come back. If `/mcp` shows `moduo` as needing sign-in, sign in again there.
 
-**Scripts reach Moduo through the session's connector, never with a key of their own** (decision 2026-11-29 in [decisions/workflow.md](decisions/workflow.md)). A script can't use the session's sign-in, so `bun run queue`, `queue:import` and `routine post | note | bug` take `--moduo <file>` (`scripts/agent/connector-bridge.ts`): they replay the connector's answers from that file, and when one is missing they print the calls still needed and exit 3. The agent makes each call with the `moduo` tool of the same name, records the answer (`bun scripts/agent/connector-bridge.ts record <file> <tool> '<args>'`, the answer on stdin; a call that failed with `--error '<message>'` instead, never as a plain answer) and runs the command again. Writes are replayed too, so a re-run never repeats one. Use a fresh file for each run: an old one replays old reads. Without `--moduo`, `bun run queue` reads only the specs, open PRs and git history, and says so.
+**Scripts reach Moduo through the session's connector, never with a key of their own** (decision 2026-11-29 in [decisions/workflow.md](decisions/workflow.md)). A script can't use the session's sign-in, so `bun run queue`, `queue:import` and `routine post | note` take `--moduo <file>` (`scripts/agent/connector-bridge.ts`): they replay the connector's answers from that file, and when one is missing they print the calls still needed and exit 3. The agent makes each call with the `moduo` tool of the same name, records the answer (`bun scripts/agent/connector-bridge.ts record <file> <tool> '<args>'`, the answer on stdin; a call that failed with `--error '<message>'` instead, never as a plain answer) and runs the command again. Writes are replayed too, so a re-run never repeats one. Use a fresh file for each run: an old one replays old reads. Without `--moduo`, `bun run queue` reads only the specs, open PRs and git history, and says so.
 
 API keys (Workspace settings → API keys) stay a product feature for clients that can't sign in with a browser; the harness doesn't use them, except the CI key `moduo-sync.yml` uses (`MODUO_CI_KEY`).
 
@@ -135,7 +135,7 @@ claude mcp add --scope local --transport http moduo-local http://127.0.0.1:54321
 
 ## Routines
 
-The learn loop's two scheduled jobs (specs/harness-v3.md HV-22, AC35). The prompts live in `.claude/routines/<id>.md` and the deterministic halves in `scripts/agent/routines.ts`; `bun run routine list` prints what follows. Each job runs where its data is:
+The learn loop's two scheduled jobs (HV-22, AC35 of specs/harness-v3.md, removed 2026-11-26; in git history). The prompts live in `.claude/routines/<id>.md` and the deterministic halves in `scripts/agent/routines.ts`; `bun run routine list` prints what follows. Each job runs where its data is:
 
 | Routine | Cadence | Where, model | What it does | Needs |
 | --- | --- | --- | --- | --- |

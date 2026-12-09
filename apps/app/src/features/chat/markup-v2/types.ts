@@ -1,5 +1,5 @@
 // Chat v2's stored form, as a tree (specs/chat-v2.md Assumptions #3; spike 4,
-// docs/build/chat-v2/CV-0-S4.md). A message is stored as a small Markdown
+// docs/archive/chat-v2/CV-0-S4.md). A message is stored as a small Markdown
 // subset with `moduo://<type>/<id>` references and never a title; the parser
 // turns it into this tree, the serializer writes it back, and the Lexical
 // bridge maps it to and from the composer. One tree, so the three agree.

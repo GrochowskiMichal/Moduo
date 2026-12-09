@@ -17,7 +17,7 @@ without their weight ([PRODUCT_BRIEF.md](../../../docs/PRODUCT_BRIEF.md) §1–2
 - **Positioning, claims, comparison wording and anything published is the designer's call** (AGENTS.md, Working
   posture). You measure, diagnose and draft; the landing copy ships through a normal PR he can read. Never invent
   features, prices or limits: check them against `apps/landing_awwwards/src/pages/pricing.astro`, the
-  [billing doc](../../../docs/billing_entitlements.md) and the code.
+  [billing decisions](../../../docs/decisions/billing.md) and the code.
 - **No new top-level routes** without his explicit ask (rule 7). New buyer-question content goes into existing
   surfaces first: `/compare`, `/for/[slug]`, `/[module]`, `/help`, `/ai`, `/mcp`, `/changelog`.
 - **Honest comparisons only.** Say where Notion or ClickUp is the better pick (databases, large teams). AI

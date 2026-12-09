@@ -8,7 +8,7 @@ Entire captures agent sessions and links them to git commits (checkpoints). The 
 
 GitHub's **default branch is `develop`**. Entire's **repo** Overview, Analytics, and Commits pages follow that branch. Home and Sessions list all branches, which is why work that never leaves `mike` / `maciej` / `t/*` looks "missing" on the repo charts even though it was captured.
 
-So: land bigger chunks on `develop` (AGENTS.md + `/s3` step 5b). Do not change GitHub's default branch without an explicit ask.
+So: land bigger chunks on `develop` (AGENTS.md + `/s3` step 6b). Do not change GitHub's default branch without an explicit ask.
 
 ## Use it while you work
 

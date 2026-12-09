@@ -3,7 +3,7 @@
 > Multi-session working plan agreed 2026-06-11 (Maciej + Claude). Lives here so
 > every session — human or agent — picks up where the last left off. Pairs with
 > [moduo-tasks-feature-spec.md](./moduo-tasks-feature-spec.md),
-> [moduo-architecture-vocabulary.md](./moduo-architecture-vocabulary.md), and
+> [moduo-architecture-vocabulary.md](../moduo-architecture-vocabulary.md), and
 > [build-log.md](./build-log.md).
 
 ## Session protocol
@@ -221,7 +221,7 @@ analogous UI rule: workspace-level, shared component, module-agnostic.)
 ### ☑ 8 — Intent ops + activity *(platform · per-module contract, Tasks first)*
 
 > **Done 2026-06-12** (Fable, branch `t/maciej/session8-intent-ops`). New
-> anchor doc [docs/moduo-module-contract.md](./moduo-module-contract.md) (the
+> anchor doc [docs/moduo-module-contract.md](../moduo-module-contract.md) (the
 > four pillars + Tasks reference table); spec gained **§11b**, vocabulary
 > gained "Intent op" + "Activity". Migrations
 > `20260612150000_module_activity_intent_ops.sql` +
@@ -249,7 +249,7 @@ analogous UI rule: workspace-level, shared component, module-agnostic.)
 
 > **Done 2026-06-12** (Fable, branch `t/maciej/session9-mcp-connector`,
 > stacked on Session 8's branch while PR #18 is open). New anchor doc
-> **[docs/moduo-mcp-connector.md](./moduo-mcp-connector.md)**. One stateless
+> **[docs/moduo-mcp-connector.md](../moduo-mcp-connector.md)**. One stateless
 > edge function (`supabase/functions/moduo-mcp/`, hand-rolled MCP Streamable
 > HTTP — 8 read tools, 7 intent-op write tools, recurrence-engine port) +
 > `workspace_api_keys` migration (`20260612160000` + search_path follow-up

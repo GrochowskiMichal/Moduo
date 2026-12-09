@@ -5,7 +5,7 @@
 // (`rows.tsx`, `message-body.tsx`) stay compiled.
 
 // The stream (chat v2 §3, CV-7a; spike 1's recommended configuration,
-// docs/build/chat-v2/CV-0-S1.md): one virtualized list that opens at the
+// docs/archive/chat-v2/CV-0-S1.md): one virtualized list that opens at the
 // bottom, follows new messages while you're there, never pulls while you read
 // history, loads older pages near the top and newer ones near the bottom of a
 // jump window, keeps the reader's row still on prepends and size changes
