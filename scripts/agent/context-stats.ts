@@ -4,8 +4,8 @@
  * (`~/.claude/projects/<project>/<session>.jsonl`). Only `usage` numbers, tool names and a
  * yes/no "is this call an edit" leave a transcript: no prompt, reply or tool output is kept.
  *
- * `bun run numbers` reports the weekly medians; `bun scripts/agent/context-stats.ts [days]`
- * prints them for the last N days (default 7) on this machine.
+ * `bun scripts/agent/context-stats.ts [days]` prints the medians for the last N days (default 7)
+ * on this machine; the 45k budget for the first call is checked with it by hand.
  */
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";

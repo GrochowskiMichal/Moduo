@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Rpc } from "./moduo-sync";
-import { assertPublishable, writeNote } from "./numbers";
+import { assertPublishable, writeNote } from "./publish";
 import {
   addedEntries,
   buildMatches,
@@ -11,7 +11,6 @@ import {
   fileBug,
   isStale,
   latestRelease,
-  localTask,
   parseLog,
   pickSeed,
   postToChannel,
@@ -27,9 +26,8 @@ import {
   type WorkflowRun,
 } from "./routines";
 
-// specs/harness-v3.md AC35 · HV-22: the four routines are defined with a prompt, a cadence and
-// what they need; the cloud ones print a valid RemoteTrigger body, the local one a scheduled-task
-// definition; the prod watch is read-only; and the deterministic halves the prompts call (seed,
+// specs/harness-v3.md AC35 · HV-22: the three routines are defined with a prompt, a cadence and
+// what they need; each prints a valid RemoteTrigger body; the prod watch is read-only; and the deterministic halves the prompts call (seed,
 // watch, retro facts, Moduo writes) behave.
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -50,9 +48,9 @@ function fakeRpc(answers: Record<string, unknown>) {
   return { rpc, calls };
 }
 
-describe("the four routines", () => {
-  it("are the hunt, the retro, the prod watch and the numbers, each with a prompt", () => {
-    expect(ROUTINES.map((r) => r.id)).toEqual(["variant-hunt", "retro", "prod-watch", "numbers"]);
+describe("the three routines", () => {
+  it("are the hunt, the retro and the prod watch, each with a prompt", () => {
+    expect(ROUTINES.map((r) => r.id)).toEqual(["variant-hunt", "retro", "prod-watch"]);
     for (const r of ROUTINES) {
       const prompt = readPrompt(r.id, ROOT);
       expect(prompt.length).toBeGreaterThan(200);
@@ -62,13 +60,13 @@ describe("the four routines", () => {
     }
   });
 
-  it("runs in the cloud on Anthropic models, hourly or slower, except the numbers on Mike's Mac", () => {
-    for (const r of ROUTINES.filter((x) => x.where === "cloud")) {
+  it("runs in the cloud on Anthropic models, hourly or slower", () => {
+    for (const r of ROUTINES) {
+      expect(r.where).toBe("cloud");
       expect(r.model).toMatch(/^claude-(opus|sonnet|haiku|fable)-/);
       // Cloud routines take at most one run an hour: the minute field is a fixed number.
       expect(r.cron.split(" ")[0]).toMatch(/^\d+$/);
     }
-    expect(routine("numbers").where).toBe("local");
     expect(routine("prod-watch").model).toMatch(/haiku/);
   });
 
@@ -100,7 +98,7 @@ describe("the four routines", () => {
   });
 });
 
-describe("createBody / localTask", () => {
+describe("createBody", () => {
   it("prints the RemoteTrigger create shape with the prompt as a user message", () => {
     const r = routine("prod-watch");
     const body = createBody(r, "hello", {
@@ -152,18 +150,6 @@ describe("createBody / localTask", () => {
     expect(body).toMatch(
       /"uuid":"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"/,
     );
-  });
-
-  it("keeps each kind to its own printer", () => {
-    expect(() => createBody(routine("numbers"), "p")).toThrow(/locally/);
-    expect(() => localTask(routine("retro"), "p")).toThrow(/cloud/);
-    expect(localTask(routine("numbers"), "p")).toEqual({
-      taskId: "moduo-numbers",
-      title: "Moduo weekly numbers",
-      description: routine("numbers").cadence,
-      cronExpression: "0 7 * * 1",
-      prompt: "p",
-    });
   });
 });
 
