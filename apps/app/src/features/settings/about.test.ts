@@ -111,7 +111,12 @@ describe("resolveAppEnvironment (analytics' and feature flags' `environment`)", 
 describe("version lines", () => {
   it("desktop: Version and Build from the shell, no UI line when the UI matches", () => {
     expect(
-      aboutVersionLines({ desktop: true, shell: "2026.1209.0", ui: "2026.1209.0", build: "abc1234" }),
+      aboutVersionLines({
+        desktop: true,
+        shell: "2026.1209.0",
+        ui: "2026.1209.0",
+        build: "abc1234",
+      }),
     ).toEqual([
       { label: "Version", value: "2026.1209.0" },
       { label: "Build", value: "202612090000" },
@@ -120,7 +125,12 @@ describe("version lines", () => {
 
   it("desktop: a UI line with its build when the UI differs from the shell", () => {
     expect(
-      aboutVersionLines({ desktop: true, shell: "2026.1209.0", ui: "2027.105.1", build: "abc1234" }),
+      aboutVersionLines({
+        desktop: true,
+        shell: "2026.1209.0",
+        ui: "2027.105.1",
+        build: "abc1234",
+      }),
     ).toEqual([
       { label: "Version", value: "2026.1209.0" },
       { label: "Build", value: "202612090000" },

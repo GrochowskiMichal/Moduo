@@ -88,11 +88,20 @@ describe("calver entry", () => {
 
   it("orders calendar versions above 1.x, January after December", () => {
     const versions = [...html.matchAll(/<h2 id="h-[^"]+">Moduo ([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(versions).toEqual(["2027.105.0", "2026.1209.1", "2026.1209.0", "1.10.0", "1.1.0", "1.0.0"]);
+    expect(versions).toEqual([
+      "2027.105.0",
+      "2026.1209.1",
+      "2026.1209.0",
+      "1.10.0",
+      "1.1.0",
+      "1.0.0",
+    ]);
   });
 
   it("heads a calendar entry with its version, anchor and date", () => {
-    expect(html).toContain('<section class="clause" id="v2026-1209-0" aria-labelledby="h-v2026-1209-0">');
+    expect(html).toContain(
+      '<section class="clause" id="v2026-1209-0" aria-labelledby="h-v2026-1209-0">',
+    );
     expect(html).toContain('<h2 id="h-v2026-1209-0">Moduo 2026.1209.0</h2>');
     expect(html).toContain('<time datetime="2026-12-09">9 December 2026</time>');
   });
