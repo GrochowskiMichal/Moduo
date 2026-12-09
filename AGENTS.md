@@ -25,7 +25,7 @@ What must hold every time lives in hooks, lint and CI. No `CLAUDE.md`, no folder
 ## Session start
 
 - The SessionStart hook says whether you are behind the personal branch. Reconcile before editing, and note whether `origin/develop` moved.
-- Title the session once its purpose is clear: one line in `.claude/SESSION_TITLE`,
+- Title the session once its purpose is clear: one line in `$MODUO_SESSION_TITLE_FILE`,
   `[<Module>] <title>` when planning or `[<Module> <BLOCK-ID>] <block>` when building.
 - One task per session; `/clear` or a fresh session for an unrelated one.
 

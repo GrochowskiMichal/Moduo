@@ -18,7 +18,7 @@ How to run the agent workflow ([AGENTS.md](../AGENTS.md)) unsupervised. Moduo is
   - `ts7-lsp` (ours, from `tools/claude-plugins/`, marketplace `moduo-local`): TypeScript 7's own language server (`tsc --lsp`) for go-to-definition, references, hover and symbols. It reports no type errors after edits; `bun run typecheck` does.
   - `skill-creator`: evals for our own skills.
 - **Hooks** (`.claude/hooks/`, wired in `.claude/settings.json`):
-  - `session-start.sh`: stale-base preflight, plus a warning when the session works in the shared main checkout or runs bypass outside the lane sandbox (no reading list). `session-title.sh` applies `.claude/SESSION_TITLE`.
+  - `session-start.sh`: stale-base preflight, plus a warning when the session works in the shared main checkout or runs bypass outside the lane sandbox (no reading list). `session-title.sh` (SessionStart and UserPromptSubmit) exports `MODUO_SESSION_ID` and `MODUO_SESSION_TITLE_FILE` and applies that session's own title from `.claude/session-titles/<session_id>`, so a new session starts untitled (tests: `session-title.test.sh`).
   - `guard-git.sh`: blocks direct pushes to `develop`, deleting or force-pushing `develop`/`mike`/`maciej`, bare force-pushes, and branch switches in the main checkout while another Claude session works in it (tests: `guard-git.test.sh`).
   - `guard-glob.sh`: blocks a command with an unquoted glob that matches nothing (zsh would stop it with "no matches found", e.g. `--include=*.md`) and prints the quoted command.
   - `guard-lane.sh`: stops a session running bypass outside the lane sandbox, and in lanes denies production deploys and pushes to prod.

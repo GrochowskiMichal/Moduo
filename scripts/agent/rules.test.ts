@@ -118,7 +118,7 @@ describe("dead references (AC31)", () => {
     expect(
       deadRefs(
         ".claude/rules/x.md",
-        "[r](../docs/release.md) · `.claude/SESSION_TITLE`",
+        "[r](../docs/release.md) · `.claude/session-titles/x`",
         gitignored,
       ),
     ).toEqual([

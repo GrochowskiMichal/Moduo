@@ -38,6 +38,7 @@ check has '"hookEventName":"SessionStart"' "$out" 'resume names SessionStart'
 envf="$tmp/env.sh"; : > "$envf"
 out=$(run SessionStart sess-a startup "$envf")
 check has "export MODUO_SESSION_ID=sess-a" "$(cat "$envf")" 'CLAUDE_ENV_FILE gets the session id'
+check has "export MODUO_SESSION_TITLE_FILE=$tmp/.claude/session-titles/sess-a" "$(cat "$envf")" 'CLAUDE_ENV_FILE gets the absolute title file'
 check has "exit=0" "$out" 'env write exits 0'
 
 out=$(run UserPromptSubmit sess-b "")
@@ -54,6 +55,14 @@ check lacks "Macro-inspired" "$out" 'a session id with a path in it reads nothin
 out=$(printf 'not json' | CLAUDE_PROJECT_DIR="$tmp" bash "$hook" 2>&1; echo "exit=$?")
 check has "exit=0" "$out" 'garbage input exits 0'
 check lacks "sessionTitle" "$out" 'garbage input: no title'
+
+# Without jq: the sed fallback still reads the id and emits valid JSON.
+nojq="$tmp/nojq"; mkdir -p "$nojq"
+for b in bash cat head tr sed; do ln -s "$(command -v "$b")" "$nojq/$b"; done
+printf '%s\n' 'Say "hi"' > "$tmp/.claude/session-titles/sess-c"
+out=$(printf '{"hook_event_name": "UserPromptSubmit", "session_id": "sess-c"}' | env -i PATH="$nojq" CLAUDE_PROJECT_DIR="$tmp" "$nojq/bash" "$hook" 2>&1; echo "exit=$?")
+check has '"sessionTitle":"Say \"hi\""' "$out" 'without jq: the title, escaped'
+check has "exit=0" "$out" 'without jq: exits 0'
 
 if [ "$fails" -eq 0 ]; then echo "session-title: all passed"; exit 0; fi
 echo "session-title: $fails failed"; exit 1
