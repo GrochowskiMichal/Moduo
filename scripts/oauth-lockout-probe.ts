@@ -1,5 +1,5 @@
 /**
- * App-token lockout probe (MCPO-1, specs/mcp-oauth.md): a real OAuth 2.1 code
+ * App-token lockout probe (MCPO-1, docs/decisions/mcp.md): a real OAuth 2.1 code
  * flow against Supabase Auth on the local stack, then the app's token against
  * every way into Supabase. The app's token must get nothing; the person's own
  * session must keep working.

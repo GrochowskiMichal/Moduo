@@ -24,7 +24,7 @@ import {
   type WorkflowRun,
 } from "./routines";
 
-// specs/harness-v3.md AC35 · HV-22: the routines are defined with a prompt, a cadence and
+// docs/decisions/workflow.md · HV-22: the routines are defined with a prompt, a cadence and
 // what they need; each prints a valid RemoteTrigger body; the prod watch is read-only; and the deterministic halves the prompts call (
 // watch, retro facts, Moduo writes) behave.
 

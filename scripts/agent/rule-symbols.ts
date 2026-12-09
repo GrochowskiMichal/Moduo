@@ -3,7 +3,7 @@ import path from "node:path";
 
 import type { Problem } from "./rules.ts";
 
-// HV-14b (specs/harness-v3.md AC31, the "symbol" half): a rule that names a file
+// HV-14b (docs/decisions/workflow.md, the "symbol" half): a rule that names a file
 // and then a symbol in it, as two code spans side by side
 // (`apps/app/src/lib/undo-toast.tsx` `UNDO_TOAST_MS`), fails `lint:rules` when
 // the file no longer contains that symbol. rules.ts already fails a missing

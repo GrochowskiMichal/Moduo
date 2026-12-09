@@ -978,9 +978,6 @@
     "scripts/db-test.ts": {
       "main": 35
     },
-    "scripts/dns-diff.ts": {
-      "liveDiff": 24
-    },
     "scripts/mcp-import-roundtrip.ts": {
       "importRun": 18
     },

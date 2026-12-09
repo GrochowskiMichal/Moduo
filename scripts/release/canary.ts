@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Canary rollout for the app Worker (specs/harness-v3.md, HV-28, AC23). The deploy uploads a
+// Canary rollout for the app Worker (docs/decisions/workflow.md, HV-28). The deploy uploads a
 // version with `wrangler versions upload` and hands it here; this moves traffic with Cloudflare's
 // gradual deployments and rolls back by version on its own:
 //

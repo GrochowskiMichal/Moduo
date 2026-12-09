@@ -1,5 +1,5 @@
 /**
- * The release-notes leak check (REL-1, specs/release-v2.md). Release notes are
+ * The release-notes leak check (REL-1, docs/decisions/workflow.md). Release notes are
  * written by agents and published with no human review, so this is the only
  * gate between a note and the people reading it. A published note says what
  * people can do; it never names code, files, database objects or

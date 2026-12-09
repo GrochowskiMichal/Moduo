@@ -351,10 +351,7 @@ describe("Bun process APIs", () => {
   it("keeps node:child_process out of Bun-run tooling", () => {
     // Bun scripts use Bun.spawnSync, Bun.spawn or Bun.$. Only Node-run files may import it:
     // Playwright specs (e2e/) and plain Node .mjs scripts.
-    const nodeRun = new Set([
-      "scripts/harness-ab/srt-offline.mjs",
-      "apps/landing_awwwards/scripts/typeface-data.mjs",
-    ]);
+    const nodeRun = new Set(["apps/landing_awwwards/scripts/typeface-data.mjs"]);
     const res = Bun.spawnSync(
       ["git", "grep", "-l", "-E", "child_process", "--", "scripts", "tools", "apps/*/scripts"],
       { cwd: root },

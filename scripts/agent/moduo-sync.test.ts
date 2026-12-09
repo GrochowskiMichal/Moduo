@@ -16,7 +16,7 @@ import {
   type Rpc,
 } from "./moduo-sync";
 
-// specs/harness-v3.md AC11 · "event → status table": each PR or tag event maps
+// docs/decisions/workflow.md · "event → status table": each PR or tag event maps
 // to exactly one status call, unmatched PRs make no call, closed-unmerged goes
 // back to To do.
 
