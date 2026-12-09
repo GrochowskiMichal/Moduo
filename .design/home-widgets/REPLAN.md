@@ -2,7 +2,7 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-09):** Maciej answered all eleven calls on the sheet (§6). Round 2 of the same sheet (same link) records them, answers his H41 question, shows stretched cells working (§11.1, round 2) and asks two font calls, H49 and H50 (§11.3). Next: read `answers/H49`, `answers/H50` and `answers/rule` from its database, then the kit prototype.
+- **Now (2026-12-09):** every open call is answered. Maciej answered all eleven calls on the sheet and then round 2 (H49: eight face fonts; H50: three weights), and left the responsive rule as drawn (§6). Nothing waits on him. Next: the widget kit prototype (step 1 below).
 - **Before that (2026-12-08, evening):** one decision sheet replaces the scattered calls: `prototypes/decision-sheet.html`, published at https://claude.ai/artifact/ShS9uAfoNrC5TmWiA4htVQ. Maciej's answers save into its database (collection `answers`, one document per call; read with `db_list`). It holds what he settled today (corners follow the app, H44; widgets responsive at every size, H46/H47), the agent's responsive rule with a live demo (§11), seven calls that need him (H43, H36, H37, H39, H41, H38, H48) and four that go ahead on the recommendation unless he objects (H34, H45, H40, H42).
 - **Before that (overnight pass):** A1 (a day on Home), A2 (command-centre references), A3 (the configuration test sheet), idea scouting, eight new widget concepts (W53–W60) and five new faces, all drawn (§10).
 - **History:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). On 2026-12-01 he also answered H26 (a) and round 2 (H4 b, H7 b, H16 as proposed, H17 b, H18 by module, H19 ok). New calls H27–H29 and a proposed research pass are in §7. Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4, H7 and H16–H19 (§7), answered 2026-12-01.
@@ -30,10 +30,9 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers H49 and H50 on the decision sheet (§11.3). Read them from its database before anything else.
-  2. Step 3: the widget kit prototype and its rules as calls, run through the pairwise contact sheet (§9.2).
-  3. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
-  4. The spec.
+  1. Step 3: the widget kit prototype and its rules as calls, run through the pairwise contact sheet (§9.2).
+  2. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
+  3. The spec.
 - **The history this builds on:**
   - `.design/dashboard/BRIEF.md` (June 2026) is the pre-rebuild brief. The 8×4 rebuild superseded it (masonry, fluid columns, finance tile), so it's history only.
   - The ratified rebuild spec (19 decisions, DB-1…DB-8) was deleted from `specs/` on 2026-11-26. Read it with `git show 2b6eeef9c^:specs/dashboard-rebuild.md`.
@@ -514,6 +513,12 @@ Answered 2026-12-09, on the decision sheet (read from its database):
 - H45: no option picked; the note "The widget numbers should follow the app font, unless those are faces or big numbers of course" → numbers in rows follow the app font picker. Faces and big numbers keep their own font (Geist display or the face's font). This is the agent's reading of the note, close to (b).
 - H40: "a" with the note "Sounds good but not for alpha or beta. Will add it in the future, skip for now." → no Display mode in alpha or beta; parked for later.
 - H42: "a" → judgment and research only. No usage diary, no usage counts.
+
+Round 2 answered 2026-12-09 (decision sheet, same day):
+
+- H49: ticked Geist, Fraunces italic, Big Shoulders, Nunito, Geist Mono, Bodoni Moda, Space Grotesk and Unbounded → faces default to the app font, and eight face fonts join it: his five plus Bodoni Moda, Space Grotesk and Unbounded. "About five" was the agent's guide, not his limit, so the set is eight. Each loads only when a face uses it. Instrument Serif, Playfair Display, Oswald, Quicksand, Bricolage Grotesque, Outfit, Azeret Mono and Doto are out.
+- H50: "b" → three weights per face (Light, Regular, Bold) as a face setting, Light by default, hidden for one-weight fonts (none of the eight has only one). The kit fit-checks every face at Bold, Unbounded and Bodoni Moda first, since their Bold digits run widest.
+- No note on the responsive rule → rules 1–8 stand as drawn (§11.1).
 
 ## 7. Round 2: open calls
 
