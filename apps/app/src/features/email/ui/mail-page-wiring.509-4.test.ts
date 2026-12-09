@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-4-stale-derived-field (regression test):
+// HV-15 variant of 509-4-stale-derived-field (regression test):
 // dragging a thread onto the Mail Today panel makes a task whose `dueDate` is the bare
 // day "YYYY-MM-DD"; its derived `dueOn` must be that local day, not the day `localDayOf`
 // gets by reading it as UTC midnight (west of UTC that is the day before). Passes

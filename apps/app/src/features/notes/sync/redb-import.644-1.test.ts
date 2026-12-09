@@ -1,5 +1,5 @@
 // Regression test for the redb-import variant of
-// benchmarks/escapes/644-1-error-read-as-empty (found by the HV-15 variant
+// 644-1-error-read-as-empty (found by the HV-15 variant
 // hunt). The one-time desktop redb import caught a failed `getDocState` read
 // as "no content": it imported the note with an empty body and marked the
 // workspace done, so the note's text never reached the cloud (the server skips

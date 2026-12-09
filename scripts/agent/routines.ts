@@ -1,20 +1,17 @@
 /**
- * Routines (Harness v3, HV-22, specs/harness-v3.md AC35): the three scheduled jobs of the learn
+ * Routines (Harness v3, HV-22, specs/harness-v3.md AC35): the scheduled jobs of the learn
  * loop, their prompts (`.claude/routines/<id>.md`) and the deterministic halves they call.
  *
- *   variant-hunt  nightly, cloud   one escape seed through the variant-hunt skill
  *   retro         weekly, cloud    the week's lessons compiled into checks; stale path rules
  *   prod-watch    daily, cloud     read-only health of production, a Haiku digest to Moduo chat
  *
  * CLI (`bun run routine <command>`):
  *   list                          the routines, where they run and what they need
  *   body <id> [--env <env_id>]    the RemoteTrigger create body for a cloud routine (prints only)
- *   seed [--date YYYY-MM-DD]      tonight's escape seed for the variant hunt
  *   watch [--json]                production facts as markdown (GET requests only, writes nothing)
- *   retro-facts [--week Monday]   the week's escapes, new gotchas and decisions, path-rule activity
+ *   retro-facts [--week Monday]   the week's new gotchas and decisions, path-rule activity
  *   post <channel> [file]         post markdown (file or stdin) to an existing Moduo chat channel
  *   note <title> [file]           write the weekly retro note under "Harness weekly retro"
- *   bug <seed> <title> [file]     file a confirmed variant as a `bug` task in the Moduo project
  *
  * Nothing here creates a schedule: `body` prints what a person creates (docs/agent-setup.md
  * §Routines). Moduo writes go through the session's moduo connector (`--moduo <file>`,
@@ -23,7 +20,7 @@
  * Run with bun (extensionless imports, like wt.ts).
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { compareVersions, versionForTag } from "../release/version.mjs";
@@ -56,31 +53,19 @@ export interface Routine {
 /** The Moduo claude.ai connector's tool prefix (a routine writes to Moduo only through it). */
 export const MODUO_CONNECTOR = "mcp__claude_ai_Moduo";
 const moduoTools = (...names: string[]) => names.map((n) => `${MODUO_CONNECTOR}__${n}`);
-/** What routine post / note / bug ask the agent to call (routines.ts, publish.ts writeNote). */
+/** What routine post / note ask the agent to call (routines.ts, publish.ts writeNote). */
 const MODUO_WRITE_TOOLS = moduoTools(
   "chat_list_channels",
   "chat_post",
   "notes_search",
   "notes_create",
   "notes_update",
-  "projects_list",
-  "tasks_create",
 );
 const WRITE_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", ...MODUO_WRITE_TOOLS];
 const CLOUD_KEY =
   "the Moduo connector attached to the routine (signed in as the account it writes as, see §Routines)";
 
 export const ROUTINES: readonly Routine[] = [
-  {
-    id: "variant-hunt",
-    name: "Moduo nightly variant hunt",
-    where: "cloud",
-    cron: "0 1 * * *",
-    cadence: "every night, 01:00 UTC (02:00 Warsaw in winter)",
-    model: "claude-opus-5-5",
-    allowedTools: WRITE_TOOLS,
-    needs: ["the Claude GitHub App on the repo (pushes the proof-test branch)", CLOUD_KEY],
-  },
   {
     id: "retro",
     name: "Moduo weekly retro",
@@ -162,51 +147,10 @@ export function createBody(
   };
 }
 
-// ── Variant hunt: the seed ───────────────────────────────────────────────
-
-export interface Escape {
-  id: string;
-  /** When escape.json first landed (ISO), or null when git doesn't know. */
-  addedAt: string | null;
-}
-
-/**
- * Tonight's seed: an escape added in the last two days goes first (newest first, so a fresh fix
- * is hunted the night after it lands); otherwise the escapes take turns by UTC day number.
- */
-export function pickSeed(escapes: readonly Escape[], now: Date): Escape | null {
-  if (escapes.length === 0) return null;
-  const fresh = escapes
-    .filter((e) => e.addedAt && now.getTime() - Date.parse(e.addedAt) < 2 * DAY)
-    .toSorted((a, b) => Date.parse(b.addedAt!) - Date.parse(a.addedAt!));
-  if (fresh[0]) return fresh[0];
-  const sorted = escapes.toSorted((a, b) => a.id.localeCompare(b.id));
-  return sorted[Math.floor(now.getTime() / DAY) % sorted.length]!;
-}
-
 function git(args: string[]): string {
   const r = Bun.spawnSync(["git", ...args], { cwd: ROOT });
   if (!r.success) throw new Error(`git ${args.join(" ")} failed: ${r.stderr.toString()}`);
   return r.stdout.toString();
-}
-
-export function listEscapes(root = ROOT): Escape[] {
-  const dir = path.join(root, "benchmarks/escapes");
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && existsSync(path.join(dir, d.name, "escape.json")))
-    .map((d) => {
-      const added = git([
-        "log",
-        "--diff-filter=A",
-        "--format=%cI",
-        "--",
-        `benchmarks/escapes/${d.name}/escape.json`,
-      ])
-        .trim()
-        .split("\n")
-        .pop();
-      return { id: d.name, addedAt: added || null };
-    });
 }
 
 // ── Prod watch ───────────────────────────────────────────────────────────
@@ -496,7 +440,6 @@ export function parseLog(raw: string): { message: string; files: string[] }[] {
 
 export interface RetroFacts {
   window: Window;
-  escapes: Escape[];
   gotchas: string[];
   decisions: string[];
   rules: RuleActivity[];
@@ -507,9 +450,6 @@ export function renderRetroFacts(f: RetroFacts): string {
   const list = (xs: string[]) => (xs.length ? xs.map((x) => `- ${x}`) : ["- none"]);
   return [
     `# Retro facts · ${span}`,
-    "",
-    `## Escapes added (${f.escapes.length})`,
-    ...list(f.escapes.map((e) => `benchmarks/escapes/${e.id}`)),
     "",
     `## Gotchas added (${f.gotchas.length})`,
     ...list(f.gotchas),
@@ -550,13 +490,6 @@ export function gatherRetro(w: Window, now = new Date(), root = ROOT): RetroFact
   // A diff between the branch's state at both ends, not `git log -p`: merges replay one entry
   // once per branch it travelled through.
   const [from, to] = [headAt(w.start), headAt(w.end)];
-  const added = new Set(
-    git(["diff", "--diff-filter=A", "--name-only", from, to, "--", "benchmarks/escapes"])
-      .split("\n")
-      .map((f) => /^benchmarks\/escapes\/([^/]+)\/escape\.json$/.exec(f)?.[1])
-      .filter(Boolean),
-  );
-  const escapes = listEscapes(root).filter((e) => added.has(e.id));
   const diff = (dir: string) => git(["diff", from, to, "--", dir]);
   const month = parseLog(
     git([
@@ -569,7 +502,6 @@ export function gatherRetro(w: Window, now = new Date(), root = ROOT): RetroFact
   );
   return {
     window: w,
-    escapes,
     gotchas: addedEntries(diff("docs/gotchas")),
     decisions: addedEntries(diff("docs/decisions")),
     rules: ruleActivity(loadRules(root), month, isoDay(now)),
@@ -599,35 +531,6 @@ export async function postToChannel(rpc: Rpc, channel: string, text: string): Pr
   if (!hit) throw new Error(`no chat channel "${channel}" this key can read; a person creates it`);
   await rpc("chat_post", { channel: hit.id, text });
   return hit.id;
-}
-
-interface Project {
-  id: string;
-  name: string;
-}
-
-/** A confirmed variant as a `bug` task in the Moduo project; a re-run updates the same task. */
-export async function fileBug(
-  rpc: Rpc,
-  seed: string,
-  title: string,
-  description: string,
-): Promise<string> {
-  assertPublishable(`${title}\n${description}`);
-  const projects = (await rpc("projects_list", {})) as Project[];
-  const moduo = projects.find((p) => p.name === "Moduo");
-  if (!moduo) throw new Error('no "Moduo" project this key can see');
-  const task = (await rpc("tasks_create", {
-    title,
-    description,
-    project_id: moduo.id,
-    tags: ["bug", "variant-hunt"],
-    imported_from: {
-      source: "variant-hunt",
-      key: `${seed}:${title}`.slice(0, 200),
-    },
-  })) as { handle?: string; id: string };
-  return task.handle ?? task.id;
 }
 
 // ── CLI ──────────────────────────────────────────────────────────────────
@@ -682,12 +585,6 @@ export const COMMANDS: Record<string, (rest: string[]) => Promise<void>> = {
       `${r.id}: after create, check get shows the Moduo connector and remove every other one (docs/agent-setup.md §Routines).`,
     );
   },
-  seed: async (rest) => {
-    const date = flag(rest, "--date");
-    const seed = pickSeed(listEscapes(), date ? new Date(`${date}T01:00:00Z`) : new Date());
-    if (!seed) throw new Error("no escapes in benchmarks/escapes");
-    console.log(seed.id);
-  },
   watch: async (rest) => {
     const facts = await gatherWatch();
     if (rest.includes("--json")) print(facts);
@@ -710,19 +607,13 @@ export const COMMANDS: Record<string, (rest: string[]) => Promise<void>> = {
     const done = await viaConnector(rest, (rpc) => writeNote(rpc, title, body, RETRO_PARENT));
     console.log(`routine: note ${done.action} in Moduo: "${title}" (${done.id})`);
   },
-  bug: async (rest) => {
-    const [seed, title, file] = positional(rest);
-    if (!seed || !title) throw new Error("bug needs a seed and a title");
-    const body = (await readBody(file)).trim();
-    console.log(await viaConnector(rest, (rpc) => fileBug(rpc, seed, title, body)));
-  },
 };
 
 async function main([cmd, ...rest]: string[]): Promise<void> {
   const run = cmd ? COMMANDS[cmd] : undefined;
   if (!run)
     throw new Error(
-      "usage: bun run routine list | body <id> | seed | watch | retro-facts | post <channel> [file] --moduo <calls> | note <title> [file] --moduo <calls> | bug <seed> <title> [file] --moduo <calls>",
+      "usage: bun run routine list | body <id> | watch | retro-facts | post <channel> [file] --moduo <calls> | note <title> [file] --moduo <calls>",
     );
   await run(rest);
 }

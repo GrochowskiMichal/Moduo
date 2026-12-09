@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/822-1-queue-bypass: a time write (a typed total, "Add time…") on a task whose capture still waits in the outbox goes live past it; the server, which doesn't have the task yet, answers "gone" and the time silently goes back.
+// HV-15 variant of 822-1-queue-bypass: a time write (a typed total, "Add time…") on a task whose capture still waits in the outbox goes live past it; the server, which doesn't have the task yet, answers "gone" and the time silently goes back.
 // Fixed in MOD-725: `timeWriteBlocked` (time.ts) checks `stillSaving`, as every other task
 // command does since #822. Kept as the regression test.
 

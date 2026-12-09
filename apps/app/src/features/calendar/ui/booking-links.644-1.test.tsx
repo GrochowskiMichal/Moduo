@@ -1,4 +1,4 @@
-// Regression test (un-parked HV-15 proof) for a variant of benchmarks/escapes/644-1-error-read-as-empty: saving a booking link reads the
+// Regression test (un-parked HV-15 proof) for a variant of 644-1-error-read-as-empty: saving a booking link reads the
 // host's `profiles` row and drops its `error`, so a failed read writes the fallbacks (the email as
 // the host's name, no avatar) over the link's public host name and photo. Fails with the fix reverted.
 // Run: bun run --cwd apps/app test src/features/calendar/ui/booking-links.644-1.test.tsx

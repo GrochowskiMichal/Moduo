@@ -370,6 +370,4 @@ export function judge(r: {
 
 /** Test paths, as the frozen-tests profile sees them (HV-18). */
 export const isTestPath = (file: string) =>
-  /\.(test|spec)\.[^/]+$/.test(file) ||
-  file.startsWith("supabase/tests/") ||
-  file.startsWith("benchmarks/");
+  /\.(test|spec)\.[^/]+$/.test(file) || file.startsWith("supabase/tests/");
