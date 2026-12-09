@@ -10,6 +10,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-12-09 · The weekly numbers job is retired: the desktop scheduled task on Mike's Mac and `scripts/agent/numbers.ts` are gone, and the 45k first-call budget is checked by hand with `bun scripts/agent/context-stats.ts`.
 - 2026-12-01 · The release's migration push goes through the session pooler (`SUPABASE_DB_URL`); reads and function deploys stay on the token.
 - 2026-11-30 · Migrations and Edge Functions ship from `release.yml` after one founder approval; prod's migration history is repaired once to match the repo (SF-1, SF-2, `specs/ship-fast.md`).
 - 2026-11-29 · Every business service gets one MCP server in `.mcp.json` (Cloudflare, Stripe, Resend, PostHog beside Moduo and Supabase), each the vendor's remote server with OAuth; a `stack` skill says what each is for; writes through them ask first.
@@ -21,9 +22,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-11-26 · `docs/ROADMAP.md` and `specs/BUILD_ORDER.md` are removed; what to build and in what order lives only in the Moduo queue.
 - 2026-11-26 · Six project skills and the product lab are removed.
 - 2026-11-26 · Diet, second pass: the path rules were audited line by line, the router speaks only for the bug and block lanes, superseded decisions and unreferenced shipped specs are deleted. *(partly superseded)*
-- 2026-11-26 · The context diet: what a session carries without asking is budgeted in bytes, and knowledge is opened in slices.
+- 2026-11-26 · The context diet: what a session carries without asking is budgeted in bytes, and knowledge is opened in slices. *(partly superseded)*
 - 2026-10-27 · HV-30: Harness v3 is closed out; work runs in two lanes, and AGENTS.md maps what landed rather than what was planned.
-- 2026-10-27 · HV-22: the hunt, retro and prod watch are Claude cloud routines and the weekly numbers a desktop scheduled task on Mike's Mac; each routine's deterministic half is `bun run routine <command>`, and the agent only judges and writes.
+- 2026-10-27 · HV-22: the hunt, retro and prod watch are Claude cloud routines and the weekly numbers a desktop scheduled task on Mike's Mac; each routine's deterministic half is `bun run routine <command>`, and the agent only judges and writes. *(partly superseded)*
 - 2026-10-27 · HV-29: the MCP agent-experience eval runs on its own Supabase stack (project `moduo-mcp-eval`, ports 553xx), and its agent has no tools but the connector.
 - 2026-10-27 · HV-13: the docs eval grades answers with regex keys, not a model judge, and keeps the key out of the agent's sight.
 - 2026-10-26 · HV-27: catching tests on Tier 2 PRs into develop run in four jobs, so the Claude token and PR code never share one.

@@ -29,7 +29,6 @@ export const CHECKED_DOCS = [
   ".claude/routines/variant-hunt.md",
   ".claude/routines/retro.md",
   ".claude/routines/prod-watch.md",
-  ".claude/routines/numbers.md",
   // What moved out of AGENTS.md (2026-11-26).
   "docs/agents/rules.md",
   "docs/agents/models-and-review.md",

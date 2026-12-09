@@ -57,7 +57,6 @@
     "agent:login": "bun scripts/agent/look.ts login",
     "agent:look": "bun scripts/agent/look.ts look",
     "wt:prune": "bun scripts/agent/wt.ts prune",
-    "numbers": "bun scripts/agent/numbers.ts",
     "routine": "bun scripts/agent/routines.ts",
     "storybook": "bun run --cwd apps/storybook dev",
     "build-storybook": "bun run --cwd apps/storybook build",
