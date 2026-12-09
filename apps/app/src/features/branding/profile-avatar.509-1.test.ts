@@ -1,4 +1,4 @@
-// Regression test (un-parked HV-15 proof) for a variant of benchmarks/escapes/509-1-error-read-as-empty: `ensureProfileAvatar` reads a
+// Regression test (un-parked HV-15 proof) for a variant of 509-1-error-read-as-empty: `ensureProfileAvatar` reads a
 // failed `getProfile` (offline, a 5xx, a mid-refresh 401) as "this account has no picture", so a
 // picture left on the device (picked on the sign-in screen) is uploaded and saved over the
 // account's real `avatar_url`. Fails with the fix reverted.

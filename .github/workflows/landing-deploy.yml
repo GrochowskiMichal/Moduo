@@ -1,6 +1,6 @@
 name: landing-deploy
 
-# Deploys the landing Worker (apps/landing/wrangler.jsonc, specs/platform-v2.md, PLAT-5).
+# Deploys the landing Worker (apps/landing-legacy/wrangler.jsonc, specs/platform-v2.md, PLAT-5).
 #
 # Staging only (https://staging.moduo.app): after `checks` passes on a develop push, for exactly
 # the commit checks tested, or by hand. The staging build: the portal at /, the marketing page at
@@ -58,15 +58,15 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      # The pages are an Astro build (apps/landing_awwwards), so the landing needs dependencies.
+      # The pages are an Astro build (apps/site), so the landing needs dependencies.
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Build the landing
-        run: node apps/landing/build.mjs --staging
+        run: node apps/landing-legacy/build.mjs --staging
 
       - name: Deploy
-        working-directory: apps/landing
+        working-directory: apps/landing-legacy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

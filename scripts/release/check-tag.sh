@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that a release tag may ship to production (specs/release-v2.md, REL-2, AC7). Used by
+# Checks that a release tag may ship to production (docs/decisions/workflow.md, REL-2). Used by
 # release.yml (on the tag push), deploy-prod.yml and desktop-release-prod.yml (re-runs of a tag).
 #
 #   scripts/release/check-tag.sh <tag> [--wait-checks <minutes>]

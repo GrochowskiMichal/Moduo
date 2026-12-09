@@ -1,4 +1,4 @@
-// Chat v2's stored form (spike 4, docs/build/chat-v2/CV-0-S4.md): the pure
+// Chat v2's stored form (spike 4, docs/archive/chat-v2/CV-0-S4.md): the pure
 // side. The composer's Lexical bridge is ./lexical (it pulls in the editor's
 // nodes), the clean paste ./paste (it needs a DOM), ⏎ ./enter.
 

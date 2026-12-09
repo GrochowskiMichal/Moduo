@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Old-chunk retention for the web app on Cloudflare (specs/platform-v2.md, PLAT-4, AC8).
+# Old-chunk retention for the web app on Cloudflare (docs/decisions/workflow.md, PLAT-4).
 #
 # Workers static assets serve only the files of the deployed version, so a tab opened on the
 # previous build would 404 on its lazy chunks right after a deploy. Each deploy therefore uploads

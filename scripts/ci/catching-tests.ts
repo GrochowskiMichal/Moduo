@@ -1,5 +1,5 @@
 /**
- * Catching tests for Tier 2 PRs into develop (HV-27, specs/harness-v3.md AC22).
+ * Catching tests for Tier 2 PRs into develop (HV-27, docs/decisions/workflow.md).
  *
  * ai-review.yml has Claude propose up to five rstest files that pin a behaviour the parent
  * commit has and the PR changes. Claude can't run anything; this script, in a job with no

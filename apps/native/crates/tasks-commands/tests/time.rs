@@ -1,4 +1,4 @@
-//! HV-15 variant of benchmarks/escapes/822-1-queue-bypass, against a fake server and a real store.
+//! HV-15 variant of 822-1-queue-bypass, against a fake server and a real store.
 //! Ported one to one from `apps/app/src/features/tasks/commands/time.822-1.variant.test.ts` (both):
 //! a typed total or "Add time…" on a task whose capture still waits in the outbox says Still saving
 //! and sends nothing ahead of it.

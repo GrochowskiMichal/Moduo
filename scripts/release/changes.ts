@@ -1,6 +1,6 @@
 /**
  * Release notes, from pending `.changes/` files to what people read (REL-1,
- * specs/release-v2.md). `release-notes/releases.json` is the source of truth:
+ * docs/decisions/workflow.md). `release-notes/releases.json` is the source of truth:
  * the app bundles it (What's new), the landing renders `/changelog` from it,
  * and `CHANGELOG.md` and the updater-manifest notes are rendered from it here.
  *

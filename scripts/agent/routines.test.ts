@@ -2,18 +2,15 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Rpc } from "./moduo-sync";
-import { assertPublishable, writeNote } from "./numbers";
+import { assertPublishable, writeNote } from "./publish";
 import {
   addedEntries,
   buildMatches,
   COMMANDS,
   createBody,
-  fileBug,
   isStale,
   latestRelease,
-  localTask,
   parseLog,
-  pickSeed,
   postToChannel,
   prodRelevantFailures,
   readPrompt,
@@ -27,9 +24,8 @@ import {
   type WorkflowRun,
 } from "./routines";
 
-// specs/harness-v3.md AC35 · HV-22: the four routines are defined with a prompt, a cadence and
-// what they need; the cloud ones print a valid RemoteTrigger body, the local one a scheduled-task
-// definition; the prod watch is read-only; and the deterministic halves the prompts call (seed,
+// docs/decisions/workflow.md · HV-22: the routines are defined with a prompt, a cadence and
+// what they need; each prints a valid RemoteTrigger body; the prod watch is read-only; and the deterministic halves the prompts call (
 // watch, retro facts, Moduo writes) behave.
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -50,9 +46,9 @@ function fakeRpc(answers: Record<string, unknown>) {
   return { rpc, calls };
 }
 
-describe("the four routines", () => {
-  it("are the hunt, the retro, the prod watch and the numbers, each with a prompt", () => {
-    expect(ROUTINES.map((r) => r.id)).toEqual(["variant-hunt", "retro", "prod-watch", "numbers"]);
+describe("the routines", () => {
+  it("are the retro and the prod watch, each with a prompt", () => {
+    expect(ROUTINES.map((r) => r.id)).toEqual(["retro", "prod-watch"]);
     for (const r of ROUTINES) {
       const prompt = readPrompt(r.id, ROOT);
       expect(prompt.length).toBeGreaterThan(200);
@@ -62,13 +58,13 @@ describe("the four routines", () => {
     }
   });
 
-  it("runs in the cloud on Anthropic models, hourly or slower, except the numbers on Mike's Mac", () => {
-    for (const r of ROUTINES.filter((x) => x.where === "cloud")) {
+  it("runs in the cloud on Anthropic models, hourly or slower", () => {
+    for (const r of ROUTINES) {
+      expect(r.where).toBe("cloud");
       expect(r.model).toMatch(/^claude-(opus|sonnet|haiku|fable)-/);
       // Cloud routines take at most one run an hour: the minute field is a fixed number.
       expect(r.cron.split(" ")[0]).toMatch(/^\d+$/);
     }
-    expect(routine("numbers").where).toBe("local");
     expect(routine("prod-watch").model).toMatch(/haiku/);
   });
 
@@ -100,7 +96,7 @@ describe("the four routines", () => {
   });
 });
 
-describe("createBody / localTask", () => {
+describe("createBody", () => {
   it("prints the RemoteTrigger create shape with the prompt as a user message", () => {
     const r = routine("prod-watch");
     const body = createBody(r, "hello", {
@@ -152,42 +148,6 @@ describe("createBody / localTask", () => {
     expect(body).toMatch(
       /"uuid":"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"/,
     );
-  });
-
-  it("keeps each kind to its own printer", () => {
-    expect(() => createBody(routine("numbers"), "p")).toThrow(/locally/);
-    expect(() => localTask(routine("retro"), "p")).toThrow(/cloud/);
-    expect(localTask(routine("numbers"), "p")).toEqual({
-      taskId: "moduo-numbers",
-      title: "Moduo weekly numbers",
-      description: routine("numbers").cadence,
-      cronExpression: "0 7 * * 1",
-      prompt: "p",
-    });
-  });
-});
-
-describe("pickSeed", () => {
-  const now = new Date("2026-10-27T01:00:00Z");
-  const escapes = [
-    { id: "509-1", addedAt: "2026-10-01T00:00:00Z" },
-    { id: "509-2", addedAt: "2026-10-01T00:00:00Z" },
-    { id: "645-1", addedAt: "2026-10-26T12:00:00Z" },
-    { id: "645-2", addedAt: "2026-10-26T15:00:00Z" },
-  ];
-
-  it("hunts the newest escape of the last two days first", () => {
-    expect(pickSeed(escapes, now)?.id).toBe("645-2");
-  });
-
-  it("otherwise takes turns by day", () => {
-    const later = (d: number) => new Date(now.getTime() + d * 86_400_000);
-    const ids = [3, 4, 5, 6].map((d) => pickSeed(escapes, later(d))?.id);
-    expect(new Set(ids).size).toBe(4);
-  });
-
-  it("answers null with no escapes", () => {
-    expect(pickSeed([], now)).toBeNull();
   });
 });
 
@@ -367,30 +327,6 @@ describe("Moduo writes", () => {
     await expect(postToChannel(rpc, "general", `sk-${"x".repeat(30)}`)).rejects.toThrow(/secret/);
     await expect(postToChannel(rpc, "general", "x".repeat(8001))).rejects.toThrow(/8,000/);
     expect(calls.map(([t]) => t)).toEqual(["chat_list_channels"]);
-  });
-
-  it("files a confirmed variant as a bug task in the Moduo project, keyed for re-runs", async () => {
-    const { rpc, calls } = fakeRpc({
-      projects_list: [
-        { id: "p-inbox", name: "Inbox" },
-        { id: "p-moduo", name: "Moduo" },
-      ],
-      tasks_create: { id: "t", handle: "MOD-700" },
-    });
-    expect(await fileBug(rpc, "509-1", "Layout lost (variant of 509-1)", "damage")).toBe("MOD-700");
-    expect(calls.at(-1)).toEqual([
-      "tasks_create",
-      {
-        title: "Layout lost (variant of 509-1)",
-        description: "damage",
-        project_id: "p-moduo",
-        tags: ["bug", "variant-hunt"],
-        imported_from: {
-          source: "variant-hunt",
-          key: "509-1:Layout lost (variant of 509-1)",
-        },
-      },
-    ]);
   });
 
   it("writes the retro note under its own parent", async () => {

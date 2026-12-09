@@ -79,6 +79,9 @@ ds-bundle/
 .design-sync/node_modules
 .design-sync/ds-types/
 .design-sync/*.log
+# Session titles, one file per Claude session id (session-title.sh)
+.claude/session-titles/
+# The old per-checkout title file (no longer read), so a leftover copy is never committed
 .claude/SESSION_TITLE
 # The Moduo task this worktree's agent claimed (moduo-agent skill; /s3 reads it)
 .claude/MODUO_TASK
@@ -92,9 +95,6 @@ ds-bundle/
 # Personal layer — private workflow notes, never committed (see AGENTS.md §Personal layer)
 docs/local/
 
-# Tool/agent run-state and stray build artifacts
-.omo/
-main.mjs
 
 # backups of configs (they tend to hold secrets)
 *.backup
@@ -121,11 +121,6 @@ storybook-static/
 
 # Deno writes a lock wherever it runs; the real one is supabase/functions/deno.lock.
 /deno.lock
-
-# Dossiers of the product lab (removed 2026-11-26): old local screenshots of seeded data, never source.
-.lab/
-# A/B rig results, transcripts and diffs (scripts/harness-ab/)
-.harness-ab/
 
 # Mail integration harness data (scripts/mail/test-server.sh)
 .mail-it/

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Smoke test for the web app and the landing on Cloudflare (specs/platform-v2.md, PLAT-4: AC6,
+// Smoke test for the web app and the landing on Cloudflare (docs/decisions/workflow.md, PLAT-4: AC6,
 // AC8, AC9; PLAT-5: AC10).
 //
 //   bun scripts/smoke-hosting.ts <base-url> [--old <file>] [--expect key=value]…

@@ -4,7 +4,7 @@ import { parseInline, parseStored } from "./parse";
 import { mentionsOf, toBodyText } from "./text";
 import { BOLD, ITALIC, STRIKE } from "./types";
 
-// The construct list (docs/build/chat-v2/CV-0-S4.md §Constructs), one by one:
+// The construct list (docs/archive/chat-v2/CV-0-S4.md §Constructs), one by one:
 // what each stored spelling parses to.
 
 const TASK = "0b6f9a8e-3c1d-4e2f-9a7b-1c2d3e4f5a6b";

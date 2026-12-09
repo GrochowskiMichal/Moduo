@@ -1,5 +1,5 @@
 // Writes supabase/functions/_shared/contracts/mail-local.json from mail.ts
-// (specs/mail-rebuild.md decision 25). `--check` exits 1 when the file is stale.
+// (docs/decisions/email.md). `--check` exits 1 when the file is stale.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 

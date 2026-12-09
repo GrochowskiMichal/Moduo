@@ -138,9 +138,16 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
 
 /** Every key of a binding under a preset, as Mail writes keys (a chord reads "g h"). */
 function keysOf(id: MailKeyId, preset: string, mac: boolean): string[] {
-  return keysFor(presetDef(id, preset), mac).map((k) =>
-    isSequenceKey(k) ? k.map((step) => formatMailKey(step, mac)).join(" ") : formatMailKey(k, mac),
-  );
+  // Deduped: `?` is bound twice (`?` and Shift+/, registry.ts), and reads once.
+  return [
+    ...new Set(
+      keysFor(presetDef(id, preset), mac).map((k) =>
+        isSequenceKey(k)
+          ? k.map((step) => formatMailKey(step, mac)).join(" ")
+          : formatMailKey(k, mac),
+      ),
+    ),
+  ];
 }
 
 function rowKeys(row: RowDef, preset: string, mac: boolean): string[] {

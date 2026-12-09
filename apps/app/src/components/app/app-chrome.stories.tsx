@@ -140,9 +140,9 @@ export const NarrowViewport: Story = {
           type: "desktop",
         },
       },
-      defaultViewport: "narrowDesktop",
     },
   },
+  globals: { viewport: { value: "narrowDesktop" } },
   render: () => (
     <WorkspaceFixture workspaces={multiWorkspaceList}>
       <TabsMode mode="auto" />

@@ -6,9 +6,9 @@ sync uses several non-default mechanisms. Read this before re-syncing.
 ## Shape & target
 
 - Shape: **storybook** (`.storybook/main.ts` at repo root). Project: **Moduo Design System**
-  (`projectId` in config.json). Synced scope = the **design-system core (~39)**: the 32
-  `src/components/ui/*` primitives + 7 shared chrome components directly under
-  `src/components/*`. App-feature components (dashboard widgets, mindmap, notes, email,
+  (`projectId` in config.json). Synced scope = the **design-system core (60)**: the 56 storied
+  `apps/app/src/components/ui/*` primitives + the 4 storied chrome components directly under
+  `apps/app/src/components/*` (NotificationCenter, TagChip, TagPicker, WorkspaceSwitcher). App-feature components (dashboard widgets, mindmap, notes, email,
   app shell — `src/features/**`, `src/components/app/**`, `src/components/auth/**`) are
   **intentionally excluded** (live data, Tauri, Yjs, XYFlow — not static, not DS parts).
 
@@ -20,7 +20,10 @@ sync uses several non-default mechanisms. Read this before re-syncing.
   esbuild emits a runtime `__reExport` that's invisible to the metafile, so the export
   scan reads 0 symbols. Use **explicit** `export { A, B } from "@/components/..."`.
 - **No shipped `.d.ts`.** `exportedNames` reads a types tree; this app ships none. We
-  generate one with `tsc` into `.design-sync/ds-types/` (config `tsconfig.dts.json`) and
+  generate one with `tsc` into `.design-sync/ds-types/` (config `tsconfig.dts.json`, `rootDir` = repo
+  root, so components land under `ds-types/apps/app/src/components/` and `@contracts` imports
+  under `ds-types/supabase/`; a narrower rootDir made tsc write `.d.ts` files next to
+  `supabase/functions/_shared/contracts/*.ts`) and
   point `package.json` `"types"` at `.design-sync/ds-types/index.d.ts`. That single
   `types` field is the ONLY edit outside `.design-sync/`. tsc exits 2 (unrelated
   `import.meta.env` typing in lib files) but still emits all component `.d.ts` — that's fine.
@@ -39,12 +42,12 @@ sync uses several non-default mechanisms. Read this before re-syncing.
   `storybook build -c .design-sync/sb-ref -o .design-sync/sb-reference`.
 - Both `main.ts` alias `@`→`src` (the repo's own `.storybook/main.ts` aliases `@`→repo
   root, which is buggy — `@/lib/utils` wouldn't resolve under strict rollup) and
-  `moduo2.0`→`.design-sync/entry.tsx`.
+  `moduo`→`.design-sync/entry.tsx`.
 
 ## [GENERAL] fixes baked into config / scoped configs
 
 - **Decorator router removed.** The real preview wraps every story in a TanStack
-  `RouterProvider` (memory history). None of the 39 core components use the router, and
+  `RouterProvider` (memory history). None of the core components use the router, and
   re-bundling it outside Storybook made every story render as an undefined element
   ("…SafeFragment" = the router's internal shell). The decorator now renders the story
   directly inside Auth/Workspace/Tooltip providers.
@@ -52,7 +55,7 @@ sync uses several non-default mechanisms. Read this before re-syncing.
   `Fragment` undefined, so `<>{children}</>` renders as an invalid element. `AppearanceSync`
   returns `children` directly.
 - **Context identity.** The decorator imports `AuthContext`/`WorkspaceContext`/
-  `TooltipProvider` from `"moduo2.0"` (→ `window.ModuoDS` via the converter dsShim; → the
+  `TooltipProvider` from `"moduo"` (→ `window.ModuoDS` via the converter dsShim; → the
   barrel via the vite alias) so the providers are the SAME instances the bundled components
   read. Importing them from `@/` source paths makes separate instances →
   "useWorkspace/Tooltip must be used within Provider".
@@ -79,18 +82,14 @@ sync uses several non-default mechanisms. Read this before re-syncing.
 - `[FONT_DANGLING]` = non-latin subsets (cyrillic/vietnamese) + the `%20`-encoded Equity
   Sans urls. Non-critical for an English UI; the working copies ship via `fonts/fonts.css`.
 
-## Owned previews + skips (the 2 modals)
+## Card modes
 
-- `IntegrationsModal` and `WorkspaceSettingsModal` take a `visible` prop and the repo's
-  stories render them with `visible` undefined → the Dialog stays closed → the reference
-  renders EMPTY (`sb-error: no storybook root content`). We:
-  - author owned previews (`.design-sync/previews/<Name>.tsx`) that render the modal OPEN
-    (`<Modal visible onClose={()=>{}} />`), export named `Primary` to pair with the story;
-  - `cfg.overrides.<Name>.cardMode: "single"` + a viewport (modal portal containment);
-  - `cfg.overrides.<Name>.skip: ["<story-id>"]` so the compare doesn't sb-error on the
-    empty reference. The owned-preview card still ships (verified ~40KB renders, on-brand).
-  These owned previews are graded by judgment (the reference can't render them), not by a
-  side-by-side match. If the modal API changes (`visible`/`onClose`), update the previews.
+- No owned previews today. The two modals that needed them (IntegrationsModal,
+  WorkspaceSettingsModal) and UserMenu left the app (2026-07 and 2026-10; the avatar's
+  status menu in `components/app/status-menu.tsx` replaced UserMenu and is app shell, out of
+  scope). If a storied component renders nothing until opened, author an owned preview in
+  `.design-sync/previews/<Name>.tsx` that renders it open, give it `cfg.overrides.<Name>`
+  `cardMode: "single"` + a viewport, and `skip` its empty story id.
 - `cardMode: "column"` is set on Card, Command, EmptyState, ScrollArea, Tabs, Textarea —
   their stories are wider than a grid cell (`[GRID_OVERFLOW]`), so column mode keeps each
   story full-width in the product card. Presentation-only; grades carry.
@@ -117,5 +116,7 @@ sync uses several non-default mechanisms. Read this before re-syncing.
   context value types; if those types change upstream, the mock may need updating (only
   matters for the 5 chrome components that read them).
 - Story set changes: add/remove a `*.stories.tsx` under `ui/` or `components/*` → update
-  `entry.tsx` (barrel), `titleMap`, and the `tsconfig.dts.json` include list. The regen
-  script does NOT auto-discover new stories.
+  `entry.tsx` (barrel), `titleMap`, the `tsconfig.dts.json` include list and `MODS` in
+  `regen.sh`. The regen script does NOT auto-discover new stories, and the reference build
+  fails on a barrel import whose file is gone. Quick check: `bash .design-sync/regen.sh`
+  (local only: no network, no upload) must print `done`.

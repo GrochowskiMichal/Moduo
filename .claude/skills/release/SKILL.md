@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 This skill was `/ship` until 2026-11-26. Claude Code now has a built-in `/ship` (commit, push and open a pull request), and a built-in command wins over a project skill of the same name, so a typed `/ship` no longer reached this file.
 
-**Versions** (calendar versions, specs/calver.md; `scripts/release/version.mjs`): `<version>` is the app version, the release date in Warsaw and that day's revision, YYYY.MMDD.N (`2026.1209.0`; January drops the zero: `2027.105.0`). It goes in VERSION, releases.json, the PR title and the marker. `<tag>` is its release tag, vYYYY.M.D.N (`v2026.12.9.0`): `node scripts/release/version.mjs tag <version>` prints it and `… version <tag>` goes back. 1.x tags (vX.Y.Z) are history: they count as previous releases and never ship again.
+**Versions** (calendar versions, decision 2026-12-09 in `docs/decisions/desktop-release.md`; `scripts/release/version.mjs`): `<version>` is the app version, the release date in Warsaw and that day's revision, YYYY.MMDD.N (`2026.1209.0`; January drops the zero: `2027.105.0`). It goes in VERSION, releases.json, the PR title and the marker. `<tag>` is its release tag, vYYYY.M.D.N (`v2026.12.9.0`): `node scripts/release/version.mjs tag <version>` prints it and `… version <tag>` goes back. 1.x tags (vX.Y.Z) are history: they count as previous releases and never ship again.
 
 One release = one `release/<tag> → develop` PR (VERSION, `release-notes/releases.json`, `CHANGELOG.md`, consumed `.changes/` removed), merged with a merge commit, and an annotated tag `<tag>` on that merge commit. The tag starts `release.yml`, which ships web, landing and (when needed) desktop from that commit. Why: specs/release-v2.md; runbook: [docs/release.md](../../../docs/release.md).
 

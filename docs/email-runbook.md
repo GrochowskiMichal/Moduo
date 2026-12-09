@@ -1,6 +1,6 @@
 # Email runbook
 
-How Moduo's own emails are switched on, checked and rolled back. The build plan is specs/transactional-email.md; every TX block adds its section here. Never paste a secret into a chat or a doc: set it in your own terminal.
+How Moduo's own emails are switched on, checked and rolled back. The build plan was specs/transactional-email.md (removed 2026-11-26; in git history; decisions in [decisions/email.md](decisions/email.md)); every TX block adds its section here. Never paste a secret into a chat or a doc: set it in your own terminal.
 
 ## Pieces
 
@@ -38,7 +38,7 @@ Run in this order. Steps 2–3 are agent steps that need Maciej's OK in the sess
    ```bash
    for f in lockup-light lockup-dark mark-light mark-dark; do curl -sIL "https://app.moduo.app/email/$f@2x.png" | grep -i '^content-type'; done
    ```
-   If any says `text/html`, the web app hasn't been deployed since BRAND-1 merged. Deploy it first; don't switch the hook on, or every code email shows a broken logo. app.moduo.app deploys from `vYYYY.M.D.N` tags through `/release` (docs/release.md; this step predates it). The files reached `staging-app` on 2026-10-08, and Vercel's build of it served all four as PNGs at the contracted sizes, so one promotion is all step 1 needs. Steps 4 and 5 are safe before that (the hook stays off); 6 and 7 wait for it.
+   If any says `text/html`, the web app hasn't been deployed since BRAND-1 merged. Deploy it first; don't switch the hook on, or every code email shows a broken logo. app.moduo.app deploys from `vYYYY.M.D.N` tags through `/release` (docs/release.md; this step predates it). The files reached the retired `staging-app` branch on 2026-10-08, and Vercel's build of it served all four as PNGs at the contracted sizes, so one release is all step 1 needs. Steps 4 and 5 are safe before that (the hook stays off); 6 and 7 wait for it.
 1b. **The privacy policy says it first.** Once the hook is on, Resend sends sign-in codes and `email_outbox` keeps a 30-day record, so moduo.app/privacy must already say both. The lines ship through PR #319 into `prod-landing` (Mike merges it with a merge commit). Check that the page shows the "Emails we sent you" entry:
    ```bash
    curl -s https://moduo.app/privacy | grep -c 'Emails we sent you'
@@ -112,7 +112,7 @@ Steps 1–3 are agent steps that need Maciej's OK in the session; step 4 is Maci
    ```bash
    supabase secrets set --project-ref wtoonrvuqumihpkbvwvs RESEND_WEBHOOK_SECRET='<paste here>'
    ```
-   Check: send the step-3 test again; its row's `delivered_at` fills within a minute, and the function's logs (Edge Functions → resend-webhook → Logs) show no `signature_rejected`. Then the live checks in `docs/testing/t-maciej-tx-3-outbox-worker.md` (Resend's `bounced@resend.dev` / `complained@resend.dev`).
+   Check: send the step-3 test again; its row's `delivered_at` fills within a minute, and the function's logs (Edge Functions → resend-webhook → Logs) show no `signature_rejected`. Then the live checks in `docs/testing/t-maciej-tx-3-outbox-worker.md` (removed with the testing folder; in git history) (Resend's `bounced@resend.dev` / `complained@resend.dev`).
 
 ### Watching the queue
 
@@ -183,11 +183,11 @@ Steps 1–2 are agent steps that need Maciej's OK in the session; steps 4–7 ar
    select tgname from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal order by 1;
    ```
    Expect `{"error": {"message": "invite_only", "http_code": 403}}`, one row `29 3 * * *`, `true` (Auth can reach the hook), and a trigger list that includes `auth_users_no_password` and `on_auth_user_created`. From here every new account starts without a password: people sign in with codes, and that includes users you create under Authentication → Users.
-3. **The app that asks to create accounts.** The sign-in screen now sends `shouldCreateUser: true`. With sign-ups still off that changes nothing, so it can ship any time before step 6: web through develop → `staging-app` → "Promote to production" → `app`; the Mac app with the next build. An older build keeps asking "never create a user", so an invitee on it is refused until they update.
+3. **The app that asks to create accounts.** The sign-in screen now sends `shouldCreateUser: true`. With sign-ups still off that changes nothing, so it can ship any time before step 6: web through `develop` and the next `vYYYY.M.D.N` tag cut by `/release`; the Mac app with the next build. An older build keeps asking "never create a user", so an invitee on it is refused until they update.
 4. **Switch the hook on** (Maciej). Authentication → Auth Hooks → Add hook → "Before User Created" → type Postgres → schema `public`, function `hook_before_user_created` → Enable → save. Existing users notice nothing.
 5. **See it refuse** (Maciej), still with sign-ups off. Authentication → Users → "Send invitation" to an address nobody invited (a throwaway). Expect the dashboard to refuse it with `invite_only`, and no new row under Users. (A dashboard invitation goes through the hook; "Add user → Create new user" does not, so don't use that to test.)
 6. **Sign-ups on** (Maciej), once TX-2 is live (its steps 1–8). First check Authentication → Sign In / Providers → Email → "Confirm email" is **on** (it must stay on: with it off, a sign-up gets a session before the address is proven). Then "Allow new users to sign up" on → save. Then at once, on app.moduo.app with a throwaway address nobody invited: ask for a code. Expect "Moduo is invite-only right now. Join the waitlist at moduo.app, or ask the person who invited you to use this address.", no email, and no new user. If a user appears, switch sign-ups off again (that is the rollback) and stop.
-7. **One real invite** (Maciej) to a throwaway inbox you can read: `select public.waitlist_invite_email('<throwaway>');` → B1 arrives within a minute → open app.moduo.app, sign in with that address → the code arrives → you land in onboarding. Then `select count(*) from public.waitlist where email = '<throwaway>';` returns 0. Delete the throwaway account in Settings → Account when done. The full list is in `docs/testing/t-maciej-tx-4-invite-only-gate.md`.
+7. **One real invite** (Maciej) to a throwaway inbox you can read: `select public.waitlist_invite_email('<throwaway>');` → B1 arrives within a minute → open app.moduo.app, sign in with that address → the code arrives → you land in onboarding. Then `select count(*) from public.waitlist where email = '<throwaway>';` returns 0. Delete the throwaway account in Settings → Account when done. The full list was in `docs/testing/t-maciej-tx-4-invite-only-gate.md` (removed with the testing folder; in git history).
 
 ### Inviting people (flow 2)
 
@@ -233,7 +233,7 @@ All agent steps, each needing Maciej's OK in the session, in this order. The wor
    ```
    then `bun run functions:reconcile`. From here on `booking-public` sends nothing itself (the old `sendGuestEmail` and its `RESEND_FROM` are gone).
 4. **Booking page copy** ships with the app (develop, then the next `/release` release). Until then the confirmation keeps saying a calendar invite is coming on Zoom-only links.
-5. **Live check:** book a slot on a Google-connected link and on a Zoom-only link (docs/testing/ checklist for TX-5), cancel each, and read the rows:
+5. **Live check:** book a slot on a Google-connected link and on a Zoom-only link (the TX-5 checklist in docs/testing/, removed; in git history), cancel each, and read the rows:
    ```sql
    select kind, status, attempts, last_error, dedupe_key from public.email_outbox
    where kind like 'booking_%' order by created_at desc limit 20;
@@ -241,9 +241,9 @@ All agent steps, each needing Maciej's OK in the session, in this order. The wor
 
 ## TX-6 · Reminders + host cancel: going live
 
-Prod changes ship with a release train (docs/decisions/workflow.md). In this order, each with Maciej's OK:
+Prod changes ship with a release (`/release`, [release.md](release.md)). In this order, each with Maciej's OK:
 
-1. ✅ (2026-10-16, with Maciej's OK, one train for TX-6 + TX-7: `email-worker` v5 from `develop` 56c9c27d) **Worker** from a branch holding every kind the live worker sends (TX-4 + TX-5 + TX-6), then `bun run functions:reconcile`:
+1. ✅ (2026-10-16, with Maciej's OK, one deploy for TX-6 + TX-7: `email-worker` v5 from `develop` 56c9c27d) **Worker** from a branch holding every kind the live worker sends (TX-4 + TX-5 + TX-6), then `bun run functions:reconcile`:
    ```bash
    supabase functions deploy email-worker --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
@@ -258,7 +258,7 @@ Prod changes ship with a release train (docs/decisions/workflow.md). In this ord
    ```bash
    supabase functions deploy booking-public --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
-4. **The app** (the link editor's "Remind guests") ships with the train's app promotion. Until then links keep the 24-hour default.
+4. **The app** (the link editor's "Remind guests") ships with the next `/release` release. Until then links keep the 24-hour default.
 5. **Watch:** `select kind, status, send_after, last_error from public.email_outbox where kind in ('booking_guest_reminder', 'booking_guest_host_cancelled') order by created_at desc limit 20;`
 
 Bookings confirmed before step 3 have no email context and get no reminder or C6.
@@ -271,7 +271,7 @@ All agent steps, each needing Maciej's OK in the session, in this order. Until s
    ```bash
    supabase functions deploy email-worker --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
-2. ✅ (2026-10-16, history `20261015153935`; checks as expected, helpers closed to clients, a rolled-back invite on prod queued one B3 with a 7-day expiry) **Migration** `20261015153935_tx7_workspace_emails.sql` (agent, with OK, per the release-train rule). It drops `on_workspace_invite_inserted` and `trigger_send_workspace_invite()`, adds the B3 trigger, the 20-a-day cap, the address check on accept, and B4/B5. Check:
+2. ✅ (2026-10-16, history `20261015153935`; checks as expected, helpers closed to clients, a rolled-back invite on prod queued one B3 with a 7-day expiry) **Migration** `20261015153935_tx7_workspace_emails.sql` (agent, with OK, per the release rule). It drops `on_workspace_invite_inserted` and `trigger_send_workspace_invite()`, adds the B3 trigger, the 20-a-day cap, the address check on accept, and B4/B5. Check:
    ```sql
    select tgname from pg_trigger where tgrelid = 'public.workspace_invites'::regclass and not tgisinternal order by 1;
    select to_regprocedure('public.trigger_send_workspace_invite()');
@@ -285,8 +285,8 @@ All agent steps, each needing Maciej's OK in the session, in this order. Until s
    bun run functions:reconcile
    ```
    Expect `404` (the gateway's `NOT_FOUND`) and a clean reconcile. Its secret `WORKSPACE_INVITE_WEBHOOK_SECRET` was never set, so there is nothing to remove.
-4. **The app** (join page mismatch state, the pending-join fix, the "Invite sent" toast) ships through develop and the next `/release` release, **in the same train as step 2 or after it**: before the migration, the toast says "Invite sent" while the old trigger still sends nothing. Until then an invitee on the old build who signs in with a code lands in onboarding and has to open the invite link again, and a mismatched address sees the raw `invite_email_mismatch`.
-5. **Live check** (docs/testing/ checklist for TX-7): invite a throwaway address you can read from Settings → Members and access → B3 "<you> invited you to <workspace>" from "<you> via Moduo", reply-to you → "Accept invite" opens `app.moduo.app/join?invite=…` → sign in with a code → you land in the workspace, not onboarding. Read the rows:
+4. **The app** (join page mismatch state, the pending-join fix, the "Invite sent" toast) ships through develop and the next `/release` release, **in the same release as step 2 or after it**: before the migration, the toast says "Invite sent" while the old trigger still sends nothing. Until then an invitee on the old build who signs in with a code lands in onboarding and has to open the invite link again, and a mismatched address sees the raw `invite_email_mismatch`.
+5. **Live check** (the TX-7 checklist in docs/testing/, removed; in git history): invite a throwaway address you can read from Settings → Members and access → B3 "<you> invited you to <workspace>" from "<you> via Moduo", reply-to you → "Accept invite" opens `app.moduo.app/join?invite=…` → sign in with a code → you land in the workspace, not onboarding. Read the rows:
    ```sql
    select kind, status, attempts, last_error, dedupe_key from public.email_outbox
    where kind like 'workspace_%' order by created_at desc limit 20;
@@ -301,7 +301,7 @@ All agent steps, each needing Maciej's OK in the session, in this order. Until s
 
 ## TX-8 · Email settings + the "account deleted" email: going live
 
-All agent steps, each needing Maciej's OK in the session, on a release train (AGENTS.md). Order matters: the migration first, because the new `delete-account` reads `email_suppressions` and deletes from `email_subscriptions`, which exist already, but the Settings group and the worker's filter need the migration.
+All agent steps, each needing Maciej's OK in the session, as part of a `/release` release (AGENTS.md rule 8). Order matters: the migration first, because the new `delete-account` reads `email_suppressions` and deletes from `email_subscriptions`, which exist already, but the Settings group and the worker's filter need the migration.
 
 1. **Migration** `20261208100000_tx8_email_preferences.sql` (agent, with OK; verified on the local stack by `supabase/probes/email-prefs.probe.sql`). Checks after applying:
    ```sql
@@ -322,8 +322,8 @@ All agent steps, each needing Maciej's OK in the session, on a release train (AG
    supabase functions deploy delete-account --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
    then `bun run functions:reconcile`.
-4. **Settings → Preferences → Email** ships with the app (develop → staging-app → prod-app).
-5. **Policy:** the privacy policy needs its TX-8 lines before step 3 goes live: "Email settings" (the two switches and Build updates) and, under account deletion, the last email and that the do-not-email entry also goes. PR #387 carried them into the old `prod-landing` branch and was closed unmerged on 2026-10-19 after the landing moved into `apps/landing/`; redo them there (branch `t/maciej/tx-8-privacy-lines` has the text).
+4. **Settings → Preferences → Email** ships with the app (`develop`, then a `vYYYY.M.D.N` tag through `/release`).
+5. **Policy:** the privacy policy needs its TX-8 lines before step 3 goes live: "Email settings" (the two switches and Build updates) and, under account deletion, the last email and that the do-not-email entry also goes. PR #387 carried them into the old `prod-landing` branch and was closed unmerged on 2026-10-19 after the landing moved into `apps/landing-legacy/`; redo them there (branch `t/maciej/tx-8-privacy-lines` has the text).
 6. **Live check** (throwaway account): turn Bookings off, book one of its links from another browser, and read the rows; then delete the account and look for A2 in the inbox and for no rows left:
    ```sql
    select kind, status from public.email_outbox where to_email = '<address>' order by created_at desc;
@@ -345,7 +345,7 @@ All agent steps, each needing Maciej's OK in the session, in this order.
    ```bash
    supabase functions deploy email-worker --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
-2. **Migration** `20261208110000_tx9a_welcome_trial.sql` (agent, with OK; before applying, confirm prod's client grants on `profiles` are exactly INSERT (id, display_name, avatar_url) and UPDATE (display_name, avatar_url, updated_at), since the migration re-asserts them (as of 2026-11-29 they are): `select grantee, privilege_type, column_name from information_schema.column_privileges where table_schema = 'public' and table_name = 'profiles' and grantee in ('anon', 'authenticated') and privilege_type in ('INSERT', 'UPDATE');`; per the release-train rule; independent of TX-7's). It adds `profiles.welcome_email_at`, the D1 trigger on `workspaces`, the profile trigger (D3, and keeping a waiting D1 current), the hourly D2 sweep (`email-trial-ending`, minute 41) and re-asserts the client column grants on `profiles`. Check:
+2. **Migration** `20261208110000_tx9a_welcome_trial.sql` (agent, with OK; before applying, confirm prod's client grants on `profiles` are exactly INSERT (id, display_name, avatar_url) and UPDATE (display_name, avatar_url, updated_at), since the migration re-asserts them (as of 2026-11-29 they are): `select grantee, privilege_type, column_name from information_schema.column_privileges where table_schema = 'public' and table_name = 'profiles' and grantee in ('anon', 'authenticated') and privilege_type in ('INSERT', 'UPDATE');`; per the release rule; independent of TX-7's). It adds `profiles.welcome_email_at`, the D1 trigger on `workspaces`, the profile trigger (D3, and keeping a waiting D1 current), the hourly D2 sweep (`email-trial-ending`, minute 41) and re-asserts the client column grants on `profiles`. Check:
    ```sql
    select tgname from pg_trigger where tgname in ('workspaces_enqueue_welcome', 'profiles_trial_emails', 'profiles_forget_trial_emails');
    select count(*) from public.profiles p where p.welcome_email_at is null and exists (select 1 from public.workspace_members m where m.user_id = p.id);
@@ -375,7 +375,7 @@ The desktop engine (`apps/desktop/src-tauri/src/mail/auth/`) signs in with PKCE 
 ### Google (Gmail and Workspace)
 
 1. Google Cloud console → the Moduo project → **APIs & Services → OAuth consent screen**: External, add the scopes `https://mail.google.com/`, `openid`, `email`. `mail.google.com` is a restricted scope: until the app passes Google's verification and security assessment, only listed **test users** (max 100) can sign in, and their refresh tokens expire after 7 days.
-2. **Credentials → Create OAuth client ID → Desktop app.** Put the client id in `MODUO_EMAIL_GOOGLE_CLIENT_ID` and its secret in `MODUO_EMAIL_GOOGLE_CLIENT_SECRET` (read at runtime or baked in at build time, `src-tauri/src/config.rs`; handed to the engine in `commands/auth.rs`). The loopback redirect `http://127.0.0.1:<random port>/oauth/callback` needs no registration for a Desktop app client.
+2. **Credentials → Create OAuth client ID → Desktop app.** Put the client id in `MODUO_EMAIL_GOOGLE_CLIENT_ID` and its secret in `MODUO_EMAIL_GOOGLE_CLIENT_SECRET` (read at runtime or baked in at build time, `apps/desktop/src-tauri/src/config.rs`; handed to the engine in `commands/auth.rs`). The loopback redirect `http://127.0.0.1:<random port>/oauth/callback` needs no registration for a Desktop app client.
 3. Workspace accounts: a Workspace admin may need to allow the app under **Security → API controls → App access control** (an `admin_consent_required:google_workspace` error means this).
 
 ### Microsoft (Outlook.com and Microsoft 365)

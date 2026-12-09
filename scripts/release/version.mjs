@@ -3,13 +3,13 @@
  * file. The web deploys read VERSION directly (app-staging.yml, app-preview.yml
  * add `-rc`; _deploy-web.yml ships it as is), so the channels line up:
  *
- *   production web (a v1.1.0 tag)            → 1.1.0
- *   staging and preview web                  → 1.1.0-rc
- *   production desktop                       → 1.1.0
- *   staging desktop                          → 1.1.0-rc.<run number>
+ *   production web (a v2026.12.9.0 tag)      → 2026.1209.0
+ *   staging and preview web                  → 2026.1209.0-rc
+ *   production desktop                       → 2026.1209.0
+ *   staging desktop                          → 2026.1209.0-rc.<run number>
  *
  * The desktop updater only offers a version higher than the installed one
- * (semver, so 1.1.0-rc.5 > 1.0.41 and 1.1.0 > 1.1.0-rc.5). A production
+ * (semver, so 2026.1209.0-rc.5 > 1.9.3 and 2026.1209.0 > 2026.1209.0-rc.5). A production
  * release therefore needs a VERSION bump; `assert-newer` fails the release
  * before any build minutes are spent when it doesn't have one.
  *

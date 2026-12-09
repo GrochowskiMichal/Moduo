@@ -1,6 +1,5 @@
 {
   "name": "@moduo/desktop",
-  "version": "0.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +9,6 @@
     "build:debug": "tauri build --debug --bundles app"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.12.1"
+    "@tauri-apps/cli": "2.13.0"
   }
 }

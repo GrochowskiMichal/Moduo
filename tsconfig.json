@@ -1,20 +1,23 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "types": ["bun"] },
-  "include": [
-    "scripts/brand",
-    "scripts/ci",
-    "scripts/docs",
-    "scripts/evals/docs/*.ts",
-    "scripts/harness-ab/*.ts",
-    "scripts/harness-ab/mcp-eval/*.ts",
-    "scripts/release/check-notes.ts",
-    "scripts/release/check-notes.test.ts",
-    "scripts/release/changes.ts",
-    "scripts/release/changes.test.ts",
-    "tools/ast-grep/lint.ts",
-    "tools/ast-grep/baseline.ts",
-    "tools/ast-grep/lint.test.ts"
-  ],
-  "exclude": ["node_modules", "dist"]
+  "compilerOptions": {
+    // Scripts run on Bun, which ships ES2024+ (toSorted, Map.groupBy) and bun:test's globals.
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["bun", "bun-types/test-globals"],
+    // Some scripts import app code; resolve its aliases as apps/app/tsconfig.json does.
+    "paths": {
+      "@/*": ["./apps/app/src/*"],
+      "@contracts/*": ["./supabase/functions/_shared/contracts/*"],
+      "@email/*": ["./supabase/functions/_shared/email/*"]
+    }
+  },
+  // env.d.ts gives the app code some scripts import its asset-module types.
+  "include": ["scripts/**/*.ts", "tools/**/*.ts", "apps/app/src/types/env.d.ts"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/node_modules",
+    // ast-grep fixtures: pre-fix code kept exactly as the rule must see it.
+    "tools/ast-grep/rules"
+  ]
 }
