@@ -1,5 +1,6 @@
 // Onboarding and Tasks' welcome (TV-U17, tasks-v3 §16, REPLAN 34): the pure
-// rules. One role question per person ("What will you run in Moduo?") sets
+// rules. One role question per person ("What will you run in Moduo?", asked
+// in onboarding's O3 since AO-5, auth-onboarding call 12a) sets
 // defaults only (where Tasks opens, the row preset, a starter template, and
 // the saved views TV-U8 seeds); it never turns a feature on or off. Tasks'
 // welcome shows once per person, never per device, and anyone can reopen it
@@ -15,10 +16,8 @@ export type FirstView =
   { kind: "scope"; scope: "inbox" | "upcoming" | "all" } | { kind: "project-board" };
 
 export type RoleDefaults = {
-  /** The choice as the question shows it. */
-  label: string;
-  /** What it covers, in a few words. */
-  hint: string;
+  // The answer's words are onboarding's (O3, worded by who it's for):
+  // ROLE_TILES in features/onboarding/copy.ts.
   firstView: FirstView;
   /** Display → Rows for every view that doesn't remember its own (REPLAN 61). */
   rows: RowPreset;
@@ -34,55 +33,45 @@ export type RoleDefaults = {
  * · Seeded saved views · Starter template, column by column. "Client
  * projects" opens on All, which lists every project's tasks project by
  * project; a project's Board falls back to All while there's no project.
+ * `personal` (AO-5, call 28a) is the agent's choice: the Inbox, Standard
+ * rows, no starter, Today's view (views.ts).
  */
 export const ROLE_DEFAULTS: Record<TasksRole, RoleDefaults> = {
-  student: {
-    label: "School or study",
-    hint: "Courses, assignments, exams",
-    firstView: { kind: "scope", scope: "upcoming" },
-    rows: "standard",
-    duePerWeek: true,
-    starter: null,
-  },
-  developer: {
-    label: "Software",
-    hint: "Issues, bugs, releases",
-    firstView: { kind: "scope", scope: "inbox" },
-    rows: "detailed",
-    duePerWeek: false,
-    starter: null,
-  },
-  pm: {
-    label: "Projects for a team",
-    hint: "Plans, milestones, who does what",
-    firstView: { kind: "project-board" },
-    rows: "standard",
-    duePerWeek: false,
-    starter: "kickoff",
-  },
-  founder: {
-    label: "A company or its operations",
-    hint: "Everything that keeps it running",
-    firstView: { kind: "scope", scope: "inbox" },
-    rows: "standard",
-    duePerWeek: false,
-    starter: "monthly_close",
-  },
   client_work: {
-    label: "Client work",
-    hint: "Clients, deliverables, time",
     firstView: { kind: "scope", scope: "all" },
     rows: "standard",
     duePerWeek: false,
     starter: "client_onboarding",
   },
+  founder: {
+    firstView: { kind: "scope", scope: "inbox" },
+    rows: "standard",
+    duePerWeek: false,
+    starter: "monthly_close",
+  },
+  developer: {
+    firstView: { kind: "scope", scope: "inbox" },
+    rows: "detailed",
+    duePerWeek: false,
+    starter: null,
+  },
   creator: {
-    label: "Content",
-    hint: "Ideas, episodes, publishing",
     firstView: { kind: "project-board" },
     rows: "standard",
     duePerWeek: false,
     starter: "episode",
+  },
+  student: {
+    firstView: { kind: "scope", scope: "upcoming" },
+    rows: "standard",
+    duePerWeek: true,
+    starter: null,
+  },
+  personal: {
+    firstView: { kind: "scope", scope: "inbox" },
+    rows: "standard",
+    duePerWeek: false,
+    starter: null,
   },
 };
 
@@ -114,32 +103,9 @@ export function firstViewFor(
   return project ? { selection: project, board: true } : { selection: "all", board: false };
 }
 
-/** What the welcome's automatic open needs to know. */
-export type WelcomeGate = {
-  /** The person's synced preferences have been read this session. */
-  prefsReady: boolean;
-  /** The task copy has reached the server this session (an empty device copy proves nothing). */
-  tasksReady: boolean;
-  welcomeSeen: boolean;
-  /** The person already made tasks in this workspace: they know Tasks. */
-  hasOwnTasks: boolean;
-};
-
-export type WelcomeDecision = "wait" | "show" | "skip-experienced" | "none";
-
-/**
- * Whether Tasks' welcome opens by itself (REPLAN 34: once per person, no
- * forced steps). It waits for the person's preferences and the server's
- * tasks, so a new device never flashes it and an empty copy isn't mistaken
- * for a new person. Someone who already made tasks here is marked as having
- * seen it, quietly ("stay out of the way for experienced people").
- */
-export function welcomeDecision(gate: WelcomeGate): WelcomeDecision {
-  if (!gate.prefsReady) return "wait";
-  if (gate.welcomeSeen) return "none";
-  if (!gate.tasksReady) return "wait";
-  return gate.hasOwnTasks ? "skip-experienced" : "show";
-}
+// When Tasks' welcome opens by itself is the first-visit rule now (AO-10):
+// features/first-visit/first-visit.ts firstVisitDecision, with Tasks' own
+// facts (its tasks read from the server, tasks of your own).
 
 /**
  * The three teaching tasks (REPLAN 34) for whoever creates the workspace:

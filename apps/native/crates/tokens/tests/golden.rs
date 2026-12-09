@@ -1,5 +1,5 @@
 //! The resolver against Chromium: `golden.json` is what the browser computes for every token in
-//! nine appearances (`bun scripts/native/tokens-golden.ts` writes it). A colour must match within
+//! ten appearances (`bun scripts/native/tokens-golden.ts` writes it). A colour must match within
 //! 1/255 per channel; a length, a time and a number must match exactly (to rounding).
 
 use std::collections::BTreeSet;
@@ -40,9 +40,45 @@ fn clamp(c: [f32; 4]) -> [f32; 4] {
     c.map(|v| v.clamp(0.0, 1.0))
 }
 
-/// "rgba(0, 0, 0, 0.45) 0px 4px 12px 0px" → (rgba 0–1, [x, y, blur, spread]).
-fn chrome_shadow(text: &str) -> ([f32; 4], [f32; 4]) {
-    let (color, rest) = text.split_at(text.find(')').unwrap() + 1);
+/// Chrome's shadow colour: "rgba(0, 0, 0, 0.45)", or "oklab(0 0 0 / 0.6)" when the token mixes
+/// in oklab (`--shadow-crop-mask`) → sRGB 0–1.
+fn chrome_shadow_color(color: &str) -> [f32; 4] {
+    if let Some(inner) = color.strip_prefix("oklab(") {
+        let (lab, alpha) = inner
+            .trim_end_matches(')')
+            .split_once('/')
+            .unwrap_or((inner, "1"));
+        let lab: Vec<f64> = lab
+            .split_whitespace()
+            .map(|s| s.trim_end_matches(')').parse().unwrap())
+            .collect();
+        let (l, a, b) = (lab[0], lab[1], lab[2]);
+        let lms = [
+            (l + 0.396_337_777_4 * a + 0.215_803_757_3 * b).powi(3),
+            (l - 0.105_561_345_8 * a - 0.063_854_172_8 * b).powi(3),
+            (l - 0.089_484_177_5 * a - 1.291_485_548 * b).powi(3),
+        ];
+        let linear = [
+            4.076_741_662_1 * lms[0] - 3.307_711_591_3 * lms[1] + 0.230_969_929_2 * lms[2],
+            -1.268_438_004_6 * lms[0] + 2.609_757_401_1 * lms[1] - 0.341_319_396_5 * lms[2],
+            -0.004_196_086_3 * lms[0] - 0.703_418_614_7 * lms[1] + 1.707_614_701 * lms[2],
+        ];
+        let gamma = |v: f64| {
+            let x = v.abs();
+            let s = if x <= 0.003_130_8 {
+                12.92 * x
+            } else {
+                1.055 * x.powf(1.0 / 2.4) - 0.055
+            };
+            s.copysign(v) as f32
+        };
+        return [
+            gamma(linear[0]),
+            gamma(linear[1]),
+            gamma(linear[2]),
+            alpha.trim().parse().unwrap(),
+        ];
+    }
     let channels: Vec<f32> = color
         .trim_start_matches("rgba(")
         .trim_start_matches("rgb(")
@@ -50,18 +86,23 @@ fn chrome_shadow(text: &str) -> ([f32; 4], [f32; 4]) {
         .split(',')
         .map(|s| s.trim().parse().unwrap())
         .collect();
-    let a = channels.get(3).copied().unwrap_or(1.0);
+    [
+        channels[0] / 255.0,
+        channels[1] / 255.0,
+        channels[2] / 255.0,
+        channels.get(3).copied().unwrap_or(1.0),
+    ]
+}
+
+/// "rgba(0, 0, 0, 0.45) 0px 4px 12px 0px" → (rgba 0–1, [x, y, blur, spread]).
+fn chrome_shadow(text: &str) -> ([f32; 4], [f32; 4]) {
+    let (color, rest) = text.split_at(text.find(')').unwrap() + 1);
     let lengths: Vec<f32> = rest
         .split_whitespace()
         .map(|s| s.trim_end_matches("px").parse().unwrap())
         .collect();
     (
-        [
-            channels[0] / 255.0,
-            channels[1] / 255.0,
-            channels[2] / 255.0,
-            a,
-        ],
+        clamp(chrome_shadow_color(color)),
         [
             lengths[0],
             lengths[1],

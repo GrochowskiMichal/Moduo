@@ -26,6 +26,8 @@ export type SidebarFooterItem = {
   /** Always the icon alone (named, with its tooltip): a secondary item that
    * must not push the main ones' words into truncation. */
   iconOnly?: boolean;
+  /** Sits at the far end, apart from the rest (Mail's Recently seen). */
+  push?: boolean;
 };
 
 // One item's box, shared by the real row and its measuring twin so the two
@@ -74,7 +76,7 @@ export function SidebarFooter({
     >
       <ul ref={rowRef} data-slot="sidebar-footer-row" className={cn(ROW, "min-w-0")}>
         {items.map((item) => (
-          <li key={item.label} className="flex min-w-0">
+          <li key={item.label} className={cn("flex min-w-0", item.push && "ml-auto")}>
             <Tooltip>
               <TooltipTrigger asChild>
                 <button

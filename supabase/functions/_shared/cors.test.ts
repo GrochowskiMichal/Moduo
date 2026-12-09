@@ -164,7 +164,15 @@ describe("withAppCors", () => {
 
 // Functions that may answer any origin: public pages and MCP clients live anywhere.
 // A new function joins this list only on purpose; the rest go through withAppCors.
-const PUBLIC_CORS = new Set(["booking-public", "notes-public", "moduo-mcp", "waitlist-join"]);
+// waitlist-join and waitlist-bump (AO-S3) answer the waitlist allowlist
+// (_shared/waitlist-origin.ts), which also lets in the landing page.
+const PUBLIC_CORS = new Set([
+  "booking-public",
+  "notes-public",
+  "moduo-mcp",
+  "waitlist-join",
+  "waitlist-bump",
+]);
 const FUNCTIONS_DIR = path.resolve(__dirname, "..");
 
 /**

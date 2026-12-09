@@ -500,7 +500,11 @@ describe("a date cleared by hand (MOD-133)", () => {
 });
 
 describe("Create (AC10.3, AC5.4)", () => {
-  async function createWith(context: Partial<CaptureContext>, removeSource = false) {
+  async function createWith(
+    context: Partial<CaptureContext>,
+    removeSource = false,
+    takeOffer = false,
+  ) {
     saveDraft(ME, WS, {
       segments: [
         { text: "Reply to the launch thread " },
@@ -514,6 +518,7 @@ describe("Create (AC10.3, AC5.4)", () => {
     const { onDone } = renderBody(context);
     await screen.findByText(/Draft restored/);
     if (removeSource) fireEvent.click(screen.getByRole("button", { name: "Don't link it" }));
+    if (takeOffer) fireEvent.click(screen.getByRole("button", { name: /^Link to: / }));
     fireEvent.click(screen.getByRole("button", { name: /^Create\s*⏎$/ }));
     await waitFor(() => expect(fake.saved.length).toBe(2));
     return onDone;
@@ -552,6 +557,21 @@ describe("Create (AC10.3, AC5.4)", () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(fake.links).toEqual([]);
+  });
+
+  it("an offered email (Mail v4, AC52) links nothing until its Link to: is clicked", async () => {
+    const offered = { ...source, offer: true };
+    await createWith({ source: offered });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(fake.links).toEqual([]);
+  });
+
+  it("an offered email links once its Link to: is clicked", async () => {
+    await createWith({ source: { ...source, offer: true } }, false, true);
+    await waitFor(() => expect(fake.links.length).toBe(1));
+    expect(fake.links[0]).toMatchObject({ target: { type: "email_thread", id: "e-1" } });
   });
 });
 

@@ -13,6 +13,7 @@ describe("SETTINGS_GROUPS (grouped nav — DF-19a)", () => {
       "account",
       "billing",
       "appearance",
+      "keyboard",
       "preferences",
       "timeregion",
       "focus",

@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "version": "1.10.0",
+      "date": "2026-12-08",
+      "highlights": [
+        "Signing in and getting started are redesigned: a cleaner code screen, then your name and photo, what you'll use Moduo for, and who to invite."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "When you connect an agent like Claude, you choose which workspaces it can use and whether it can view or edit, and you can change that later in Settings."
+        },
+        {
+          "type": "new",
+          "text": "Workspace owners can allow agents, limit them to viewing, or turn them off, and see who connected each one."
+        },
+        {
+          "type": "new",
+          "text": "Signing in and getting started are redesigned: a cleaner code screen, then your name and photo, what you'll use Moduo for, and who to invite."
+        },
+        {
+          "type": "improved",
+          "text": "Meeting invitations in Mail now answer Yes, No or Maybe, the same words Calendar uses."
+        }
+      ]
+    },
+    {
       "version": "1.9.3",
       "date": "2026-12-02",
       "highlights": [

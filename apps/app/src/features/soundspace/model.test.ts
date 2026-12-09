@@ -13,6 +13,7 @@ import {
   freeSpot,
   fromStageXY,
   metersFor,
+  nextMixScene,
   R_MIN,
   removeVoice,
   restoreVoice,
@@ -131,6 +132,15 @@ describe("scene edits", () => {
     const removed = removeVoice(moved, "rainfall");
     const back = restoreVoice(removed, moved.voices[1], 1);
     expect(back.voices.map((v) => v.id)).toEqual(["fire", "rainfall", "keys"]);
+  });
+
+  it("steps to the next mix, wrapping round, keeping the volume (LC-1)", () => {
+    const first = sceneFromMix(MIXES[0]!.id, 0.4);
+    expect(nextMixScene(first).mixName).toBe(MIXES[1]!.name);
+    expect(nextMixScene(first).master).toBe(0.4);
+    const last = sceneFromMix(MIXES[MIXES.length - 1]!.id, 0.4);
+    expect(nextMixScene(last).mixName).toBe(MIXES[0]!.name);
+    expect(nextMixScene({ ...EMPTY_SCENE, mixName: null }).mixName).toBe(MIXES[0]!.name);
   });
 
   it("builds every mix within the cap", () => {

@@ -18,6 +18,9 @@
     "functions/_shared/email",
     "functions/_shared/account-erasure.ts",
     "functions/_shared/account-erasure.test.ts",
+    "functions/_shared/account-erasure-email.ts",
+    "functions/_shared/account-erasure-email.test.ts",
+    "functions/_shared/account-erasure.fakes.ts",
     "functions/_shared/analytics-forget.ts",
     "functions/_shared/analytics-forget.test.ts",
     "functions/_shared/app-origin.ts",
@@ -46,6 +49,8 @@
     "functions/_shared/description-markdown.test.ts",
     "functions/email-worker/handler.ts",
     "functions/email-worker/handler.test.ts",
+    "functions/_shared/trial-request.ts",
+    "functions/_shared/trial-request.test.ts",
     "rstest.config.ts",
     "../apps/app/src/types/**/*.d.ts"
   ],
