@@ -50,7 +50,17 @@ import {
 const STAND_IN = new Map(
   ["*", "_", "`", "~", "\\"].map((char, i) => [char, String.fromCharCode(0xe000 + i)]),
 );
-const FROM_STAND_IN = new Map([...STAND_IN].map(([char, standIn]) => [standIn, char]));
+/** Character references written here. Lexical 0.53+ escapes an `&` that
+ * starts a numeric reference itself, so a reference handed to it as text came
+ * back as `&#38;#38;`: each goes through as a stand-in too. */
+const REFERENCE_STAND_IN = new Map([
+  ["&#38;", String.fromCharCode(0xe005)],
+  ["&#91;", String.fromCharCode(0xe006)],
+]);
+const FROM_STAND_IN = new Map<string, string>([
+  ...[...STAND_IN].map(([char, standIn]): [string, string] => [standIn, char]),
+  ...[...REFERENCE_STAND_IN].map(([reference, standIn]): [string, string] => [standIn, reference]),
+]);
 
 /** Formats written as markers around a run, and the marker's character. */
 const MARKERS: [TextFormatType, string][] = [
@@ -381,8 +391,8 @@ function $literalMarks(node: TextNode, text: string): boolean[] {
  * a stand-in backslash, and `[` opening a link is a reference (Lexical's
  * link import ignores a backslash there, and leaves it behind). */
 function stagedChar(char: string, marked: boolean, opensLink: boolean): string {
-  if (char === "&") return marked ? "&#38;" : char;
-  if (char === "[" && opensLink) return "&#91;";
+  if (char === "&") return marked ? REFERENCE_STAND_IN.get("&#38;")! : char;
+  if (char === "[" && opensLink) return REFERENCE_STAND_IN.get("&#91;")!;
   const standIn = STAND_IN.get(char);
   if (standIn !== undefined) return marked ? char : standIn;
   return marked ? STAND_IN.get("\\")! + char : char;
@@ -393,6 +403,47 @@ function staged(text: string, marks: boolean[]): string {
   let out = "";
   for (let i = 0; i < text.length; i++) out += stagedChar(text[i]!, marks[i]!, i < linkEnd);
   return out;
+}
+
+/** Whether a formatted run's text starts (`forward`) or ends inside its edge
+ * spaces in punctuation by either reader. */
+function punctuationAtInnerEdge(node: TextNode, atStart: boolean): boolean {
+  if (!hasMarkers(node)) return false;
+  const trimmed = node.getTextContent().trim();
+  if (trimmed === "") return false;
+  const side = sideOf(atStart ? trimmed[0]! : trimmed[trimmed.length - 1]!);
+  return side.lexical === "punct" || side.page === "punct";
+}
+
+/** A formatted run whose inner edge is punctuation, with a word character
+ * right outside its markers: the other half of the pair above. */
+function $flankedByPunctuationBesideWord(node: TextNode): boolean {
+  const outside = (sibling: LexicalNode | null, atStart: boolean) => {
+    if (!$isTextNode(sibling) || sibling.hasFormat("code")) return false;
+    const text = sibling.getTextContent();
+    const side = sideOf(atStart ? (text[0] ?? " ") : (text[text.length - 1] ?? " "));
+    return side.lexical === "word" || side.page === "word";
+  };
+  return (
+    (punctuationAtInnerEdge(node, true) && outside(node.getPreviousSibling(), false)) ||
+    (punctuationAtInnerEdge(node, false) && outside(node.getNextSibling(), true))
+  );
+}
+
+/** A word character (by either reader) right against a formatted
+ * neighbour's markers where that neighbour's inner edge is punctuation. */
+function $besideFlankingPunctuation(node: TextNode, text: string): boolean {
+  const isWord = (unit: string | undefined) => {
+    if (unit === undefined) return false;
+    const side = sideOf(unit);
+    return side.lexical === "word" || side.page === "word";
+  };
+  const previous = node.getPreviousSibling();
+  const next = node.getNextSibling();
+  return (
+    ($isTextNode(previous) && isWord(text[0]) && punctuationAtInnerEdge(previous, false)) ||
+    ($isTextNode(next) && isWord(text[text.length - 1]) && punctuationAtInnerEdge(next, true))
+  );
 }
 
 /** `NOTES_TRANSFORMERS`' text export: a run inside its format markers, with
@@ -406,6 +457,12 @@ export const STORED_TEXT_EXPORT: TextMatchTransformer = {
     if (!$isTextNode(node) || node.hasFormat("code")) return null;
     const text = node.getTextContent();
     if ([...FROM_STAND_IN.keys()].some((standIn) => text.includes(standIn))) return null;
+    // A formatted neighbour whose inner edge is punctuation flanks only if the
+    // word character beside its markers is a character reference
+    // (`*:*&#49;`), which Lexical 0.54's own escaping writes.
+    if ($besideFlankingPunctuation(node, text) || $flankedByPunctuationBesideWord(node)) {
+      return null;
+    }
     const out = exportFormat(node, staged(text, $literalMarks(node, text)));
     return Array.from(out, (char) => FROM_STAND_IN.get(char) ?? char).join("");
   },
