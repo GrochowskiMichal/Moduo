@@ -15,6 +15,7 @@
 import { appendFileSync } from "node:fs";
 
 import { readNativeApi } from "../ci/native-api";
+import { tagForVersion } from "./version.mjs";
 
 /** What the native app is built from, apart from the UI (apps/app, packages, assets: OTA). */
 export const SHELL_PATHS = [
@@ -42,16 +43,29 @@ export type DesktopFacts = {
   /** The version production desktop runs (the update server's latest.json), if known. */
   live: string | null;
   liveTagExists: boolean;
-  /** Files under SHELL_PATHS that differ between v<live> and this commit. */
+  /** Files under SHELL_PATHS that differ between the live release's tag and this commit. */
   changedShellFiles: string[];
-  /** NATIVE_API at v<live>; null when that shell predates it (no OTA there). */
+  /** NATIVE_API at the live release's tag; null when that shell predates it (no OTA there). */
   liveNativeApi: number | null;
   nativeApi: number;
-  /** Days since v<live> was tagged; null when unknown. */
+  /** Days since the live release was tagged; null when unknown. */
   liveTagAgeDays: number | null;
 };
 
 export type DesktopDecision = { desktop: boolean; reason: string };
+
+/**
+ * The release tag of the version production desktop runs: v2026.12.9.0 for 2026.1209.0 (VER-2,
+ * specs/calver.md), v1.9.3 for a 1.x version. A version that is neither keeps the old v<version>,
+ * which no tag has, so the release builds.
+ */
+export function liveTag(live: string): string {
+  try {
+    return tagForVersion(live);
+  } catch {
+    return `v${live}`;
+  }
+}
 
 /** The rules, first match wins. */
 export function decideDesktop(f: DesktopFacts): DesktopDecision {
@@ -61,35 +75,36 @@ export function decideDesktop(f: DesktopFacts): DesktopDecision {
       reason: "the update server didn't say which version production desktop runs",
     };
   }
+  const tag = liveTag(f.live);
   if (!f.liveTagExists) {
     return { desktop: true, reason: `production desktop runs ${f.live}, which has no tag` };
   }
   if (f.changedShellFiles.length > 0) {
     return {
       desktop: true,
-      reason: `${f.changedShellFiles.length} shell file(s) changed since v${f.live}`,
+      reason: `${f.changedShellFiles.length} shell file(s) changed since ${tag}`,
     };
   }
   // NATIVE_API lives under apps/desktop, so a change is a shell change above; these two rules are a
   // defence in case the file ever moves out of SHELL_PATHS.
   if (f.liveNativeApi === null) {
-    return { desktop: true, reason: `v${f.live} predates OTA bundles (no NATIVE_API)` };
+    return { desktop: true, reason: `${tag} predates OTA bundles (no NATIVE_API)` };
   }
   if (f.liveNativeApi !== f.nativeApi) {
     return {
       desktop: true,
-      reason: `NATIVE_API is ${f.nativeApi}, production desktop (v${f.live}) runs ${f.liveNativeApi}`,
+      reason: `NATIVE_API is ${f.nativeApi}, production desktop (${tag}) runs ${f.liveNativeApi}`,
     };
   }
   if (f.liveTagAgeDays === null || f.liveTagAgeDays >= WEEKLY_REFRESH_DAYS) {
     return {
       desktop: true,
-      reason: `the downloadable app (v${f.live}) is a week old or more: refreshing its built-in UI`,
+      reason: `the downloadable app (${tag}) is a week old or more: refreshing its built-in UI`,
     };
   }
   return {
     desktop: false,
-    reason: `UI-only since v${f.live} (shell and NATIVE_API ${f.nativeApi} unchanged): it reaches desktop as an OTA bundle`,
+    reason: `UI-only since ${tag} (shell and NATIVE_API ${f.nativeApi} unchanged): it reaches desktop as an OTA bundle`,
   };
 }
 
@@ -127,7 +142,7 @@ async function liveVersion(server: string): Promise<string | null> {
 export function gatherFacts(sha: string, live: string | null, cwd?: string): DesktopFacts {
   const nativeApi = nativeApiAt(sha, cwd);
   if (nativeApi === null) throw new Error(`no NATIVE_API in ${NATIVE_API_FILE} at ${sha}`);
-  const tag = live ? `v${live}` : "";
+  const tag = live ? liveTag(live) : "";
   const liveTagExists =
     Boolean(live) && git(["rev-parse", "--verify", "--quiet", `${tag}^{commit}`], cwd).ok;
   if (!live || !liveTagExists) {

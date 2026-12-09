@@ -4,6 +4,7 @@
 // DF-19g). No React here.
 
 import { publicConfig } from "../../lib/public-config";
+import { buildNumber } from "../../lib/versions";
 
 /** App version — baked from package.json at build time; "0.0.0" in tests/dev. */
 export const APP_VERSION: string = (import.meta.env.MODUO_VERSION as string | undefined) ?? "0.0.0";
@@ -119,12 +120,14 @@ export function versionLabel(version: string = APP_VERSION, build: string = APP_
   return `${version} · build ${build}`;
 }
 
-export type AboutVersionLine = { label: string; value: string };
+export type AboutVersionLine = { label: "Version" | "Build" | "UI"; value: string };
 
 /**
- * The version lines About shows (SF-5, AC13). Once OTA bundles apply, the desktop app's native
- * shell and its UI can differ: "App" is the shell's version, "UI" the running UI's version and
- * build. On the web, or before the shell's version is read, one "Version" line.
+ * The version lines About shows (VER-3, specs/calver.md; replaces SF-5's App/UI pair). Desktop:
+ * "Version" is the native shell's, "Build" its build number (calendar versions only, so none for
+ * a staging `-rc` or a 1.x shell), and "UI" the running UI's version and build, only when an OTA
+ * bundle runs a different version than the shell. On the web, or before the shell's version is
+ * read, one "Version" line with the build id.
  */
 export function aboutVersionLines(input: {
   desktop: boolean;
@@ -134,10 +137,11 @@ export function aboutVersionLines(input: {
 }): AboutVersionLine[] {
   const ui = versionLabel(input.ui, input.build);
   if (!input.desktop || !input.shell) return [{ label: "Version", value: ui }];
-  return [
-    { label: "App", value: input.shell },
-    { label: "UI", value: ui },
-  ];
+  const lines: AboutVersionLine[] = [{ label: "Version", value: input.shell }];
+  const build = buildNumber(input.shell);
+  if (build) lines.push({ label: "Build", value: build });
+  if (input.ui !== input.shell) lines.push({ label: "UI", value: ui });
+  return lines;
 }
 
 /** The version `min_build` compares (TV-D8): the running UI's, which OTA bundles update, not the shell's. */

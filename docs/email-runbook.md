@@ -38,7 +38,7 @@ Run in this order. Steps 2–3 are agent steps that need Maciej's OK in the sess
    ```bash
    for f in lockup-light lockup-dark mark-light mark-dark; do curl -sIL "https://app.moduo.app/email/$f@2x.png" | grep -i '^content-type'; done
    ```
-   If any says `text/html`, the web app hasn't been deployed since BRAND-1 merged. Deploy it first; don't switch the hook on, or every code email shows a broken logo. app.moduo.app deploys from `vX.Y.Z` tags through `/release` (docs/release.md; this step predates it). The files reached `staging-app` on 2026-10-08, and Vercel's build of it served all four as PNGs at the contracted sizes, so one promotion is all step 1 needs. Steps 4 and 5 are safe before that (the hook stays off); 6 and 7 wait for it.
+   If any says `text/html`, the web app hasn't been deployed since BRAND-1 merged. Deploy it first; don't switch the hook on, or every code email shows a broken logo. app.moduo.app deploys from `vYYYY.M.D.N` tags through `/release` (docs/release.md; this step predates it). The files reached `staging-app` on 2026-10-08, and Vercel's build of it served all four as PNGs at the contracted sizes, so one promotion is all step 1 needs. Steps 4 and 5 are safe before that (the hook stays off); 6 and 7 wait for it.
 1b. **The privacy policy says it first.** Once the hook is on, Resend sends sign-in codes and `email_outbox` keeps a 30-day record, so moduo.app/privacy must already say both. The lines ship through PR #319 into `prod-landing` (Mike merges it with a merge commit). Check that the page shows the "Emails we sent you" entry:
    ```bash
    curl -s https://moduo.app/privacy | grep -c 'Emails we sent you'

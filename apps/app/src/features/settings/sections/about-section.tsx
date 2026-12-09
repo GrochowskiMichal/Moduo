@@ -42,10 +42,10 @@ function useShellVersion(): string | null {
 
 /** About's version labels: fixed chrome, written out so the small-caps check can read them. */
 function VersionLabel({ label, className }: { label: string; className?: string }) {
-  if (label === "App") {
+  if (label === "Build") {
     return (
       <Eyebrow as="dt" className={className}>
-        App
+        Build
       </Eyebrow>
     );
   }

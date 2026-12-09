@@ -28,6 +28,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { compareVersions, versionForTag } from "../release/version.mjs";
 import { bridgeFile, exitIfMissing, moduoFile, NeedCall } from "./connector-bridge";
 import type { Rpc } from "./moduo-sync";
 import { assertPublishable, isoDay, weekWindow, type Window } from "./numbers";
@@ -263,13 +264,23 @@ export interface WatchFacts {
 const SHARED = new Set(["develop", "mike", "maciej"]);
 const RED = new Set(["failure", "timed_out", "startup_failure"]);
 
+/** A release tag: calendar (vYYYY.M.D.N) or 1.x (vX.Y.Z). */
+function isReleaseTag(ref: string): boolean {
+  try {
+    versionForTag(ref);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Red runs that concern production or a shared branch: not a task branch's own CI. */
 export function prodRelevantFailures(runs: readonly WorkflowRun[]): WorkflowRun[] {
   return runs.filter(
     (r) =>
       RED.has(r.conclusion ?? "") &&
       (SHARED.has(r.head_branch ?? "") ||
-        /^v\d+\.\d+\.\d+$/.test(r.head_branch ?? "") ||
+        isReleaseTag(r.head_branch ?? "") ||
         ["schedule", "release", "workflow_dispatch"].includes(r.event)),
   );
 }
@@ -283,7 +294,7 @@ export function renderWatch(f: WatchFacts): string {
   const lines = [
     `**Prod watch · ${f.at.slice(0, 16).replace("T", " ")} UTC · ${status === "ok" ? "all clear" : "needs a look"}**`,
     "",
-    `Release: ${f.release ? `${f.release.tag} (${f.release.sha.slice(0, 7)})` : "no vX.Y.Z tag found"}`,
+    `Release: ${f.release ? `${f.release.tag} (${f.release.sha.slice(0, 7)})` : "no release tag found"}`,
     "",
     "| | Check | Result |",
     "| --- | --- | --- |",
@@ -314,21 +325,29 @@ async function timed(name: string, run: () => Promise<string>): Promise<Check> {
   }
 }
 
-/** The latest vX.Y.Z tag on the remote and the commit it points at. */
+/**
+ * The latest release tag on the remote and the commit it points at: calendar tags (vYYYY.M.D.N,
+ * VER-2) and the 1.x tags before them (vX.Y.Z), newest by the app version each ships.
+ */
 export function latestRelease(lsRemote: string): { tag: string; sha: string } | null {
   const peeled = new Map<string, string>();
   const plain = new Map<string, string>();
+  const versions = new Map<string, string>();
   for (const line of lsRemote.split("\n")) {
-    const m = /^([0-9a-f]{40})\s+refs\/tags\/(v\d+\.\d+\.\d+)(\^\{\})?$/.exec(line.trim());
-    if (m) (m[3] ? peeled : plain).set(m[2]!, m[1]!);
+    const m = /^([0-9a-f]{40})\s+refs\/tags\/(v[0-9.]+)(\^\{\})?$/.exec(line.trim());
+    if (!m) continue;
+    let version: string;
+    try {
+      version = versionForTag(m[2]!);
+    } catch {
+      continue; // not a release tag
+    }
+    versions.set(m[2]!, version);
+    (m[3] ? peeled : plain).set(m[2]!, m[1]!);
   }
-  const tags = [...new Set([...plain.keys(), ...peeled.keys()])];
+  const tags = [...versions.keys()];
   if (tags.length === 0) return null;
-  const num = (t: string) => t.slice(1).split(".").map(Number);
-  tags.sort((a, b) => {
-    const [x, y] = [num(a), num(b)];
-    return y[0]! - x[0]! || y[1]! - x[1]! || y[2]! - x[2]!;
-  });
+  tags.sort((a, b) => compareVersions(versions.get(b)!, versions.get(a)!));
   const tag = tags[0]!;
   return { tag, sha: peeled.get(tag) ?? plain.get(tag)! };
 }
