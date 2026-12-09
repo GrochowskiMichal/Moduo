@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-08, evening):** one decision sheet replaces the scattered calls: `prototypes/decision-sheet.html`, published at https://claude.ai/artifact/ShS9uAfoNrC5TmWiA4htVQ. Maciej's answers save into its database (collection `answers`, one document per call; read with `db_list`). It holds what he settled today (corners follow the app, H44; widgets responsive at every size, H46/H47), the agent's responsive rule with a live demo (§11), seven calls that need him (H43, H36, H37, H39, H41, H38, H48) and four that go ahead on the recommendation unless he objects (H34, H45, H40, H42).
+- **Now (2026-12-09):** Maciej answered all eleven calls on the sheet (§6). Round 2 of the same sheet (same link) records them, answers his H41 question, shows stretched cells working (§11.1, round 2) and asks two font calls, H49 and H50 (§11.3). Next: read `answers/H49`, `answers/H50` and `answers/rule` from its database, then the kit prototype.
+- **Before that (2026-12-08, evening):** one decision sheet replaces the scattered calls: `prototypes/decision-sheet.html`, published at https://claude.ai/artifact/ShS9uAfoNrC5TmWiA4htVQ. Maciej's answers save into its database (collection `answers`, one document per call; read with `db_list`). It holds what he settled today (corners follow the app, H44; widgets responsive at every size, H46/H47), the agent's responsive rule with a live demo (§11), seven calls that need him (H43, H36, H37, H39, H41, H38, H48) and four that go ahead on the recommendation unless he objects (H34, H45, H40, H42).
 - **Before that (overnight pass):** A1 (a day on Home), A2 (command-centre references), A3 (the configuration test sheet), idea scouting, eight new widget concepts (W53–W60) and five new faces, all drawn (§10).
 - **History:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). On 2026-12-01 he also answered H26 (a) and round 2 (H4 b, H7 b, H16 as proposed, H17 b, H18 by module, H19 ok). New calls H27–H29 and a proposed research pass are in §7. Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4, H7 and H16–H19 (§7), answered 2026-12-01.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
@@ -29,7 +30,7 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers on the decision sheet (§11). Read his answers from its database before anything else.
+  1. Maciej answers H49 and H50 on the decision sheet (§11.3). Read them from its database before anything else.
   2. Step 3: the widget kit prototype and its rules as calls, run through the pairwise contact sheet (§9.2).
   3. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
   4. The spec.
@@ -499,6 +500,20 @@ Answered 2026-12-08, evening (after the overnight pass):
 - H46 and H47: "we should figure out a responsive way to make the widgets look good on any size. I can imagine that some people will use moduo as a very large widow on high resolutions, and some will have a small window on small resolutions. Each widget has to look perfect on each setting and resolution." → direction settled: widgets are responsive to their size in pixels at every window. The agent drafts the rule (§11) and shows it working. H46 and H47 are folded into that rule rather than asked again.
 - "I can't see the nice fonts on the new artifacts anymore." → the new pages drew faces only in Geist, and the concepts page never loaded Fraunces. The decision sheet shows real face-font specimens (H38).
 - "It's a bit too chaotic to go through everything now and I'm not sure what you're expecting me to decide on." → one decision sheet (§11) with only the calls that need him; the rest go ahead on the recommendation unless he objects.
+
+Answered 2026-12-09, on the decision sheet (read from its database):
+
+- H43: "a" with the note "I still want to stretch. Keeping shape looks weird, and no one can guarantee that people won't use moduo as free floating windows with multiple different sizes. Keeping shape would look weird. We should focus on finding a way to make the widgets look good on any reasonable size and scale with the stretch." → cells stretch at every window, as the 2026-07-08 rule says. Keep shape is dropped. The responsive rule gains rule 8 (shape decides the layout) and the stretched-cell layouts (§11.1).
+- H36: "b" → a page can have a "when" (weekday mornings, evenings, focusing, in a meeting). Home opens on the matching page and never switches while you're looking.
+- H37: "b" → Home runs fully from the keyboard: move between widgets and rows, one key checks off, Enter expands, ⌘Enter opens in the module. The keys come from the command bar project (#5).
+- H39: "a" with the note "We already have tints and app customization. I don't want to add another layer on top of that." → no backdrop. Home sits on the surface colour.
+- H41: "b" with the note "What do you mean that agents are on only in the team workspace?" → Mike's Board widget gets the design pass and agents' rows look like people's rows; an agent's proposed change shows dashed in the widget that shows that item. His question is answered on the sheet: the agent's earlier line was wrong. Agents (ANW) sit behind a switch per workspace, off by default and turned on only by an operator command (`workspace_features`, migration 20261130190000); there's no in-app setting. While it's off, the Board isn't offered and nothing about agents shows on Home.
+- H38: "a" with the note "Let's make it the default one that is picked for the entire app plus 5 alternative fonts made just for faces. Give me more suggestions. So far, I like fraunces italic, big shoulders, nunito, geist and geist mono. Should we also allow them to change weight? It could drastically impact how their dashboard looks like." → a face's font defaults to the app font, plus five face fonts. Which five: call H49. Weight: call H50 (§11.3).
+- H48: W53, W56, W57, the five faces and W59 → wave 2 is Close the day, Pulse, Pick up, the five new faces (week ahead, project progress, day load, since, by urgency) and Agent output pin. At risk (W54) and On this day (W58) wait. W59 needs H41, now answered.
+- H34: "a" → Clock gains a 2×2: dial, stacked numerals or four time zones.
+- H45: no option picked; the note "The widget numbers should follow the app font, unless those are faces or big numbers of course" → numbers in rows follow the app font picker. Faces and big numbers keep their own font (Geist display or the face's font). This is the agent's reading of the note, close to (b).
+- H40: "a" with the note "Sounds good but not for alpha or beta. Will add it in the future, skip for now." → no Display mode in alpha or beta; parked for later.
+- H42: "a" → judgment and research only. No usage diary, no usage counts.
 
 ## 7. Round 2: open calls
 
@@ -1079,6 +1094,19 @@ It builds on H2 (c), H4 (b) and H35. In short:
 
 **Cell shape (H43):** up to 2560×1440 cells are already near square (0.85 to 1.0 wide to tall), so (a) and (b) only differ at ultrawide windows. At 3440×1440 a cell is 1.30 wide to tall; at 5120×1440 it's 1.95.
 
+**Round 2 (2026-12-09), after H43 (a):** keep shape is gone from the demo. Two additions keep stretched tiles good:
+
+- **Rule 8: shape decides too.** A small widget wider than about 1.7 times its height lays out side by side: the number on the left, its words on the right (Countdown, Clock at 1×1 on 5120×1440).
+- **Rule 3, widened.** A wide list with no first item to lift puts its key number on the left (Waiting on, Northwind, Inbox past 600 px), and past about 900 px its rows go to two columns. The key number above the rows is now allowed in a split tile too (Today).
+
+**Tested again:** seven windows × two densities × title rows on and off, 28 runs, all with stretched cells. Nothing cut off, no text under 11 px. Today's half-empty gap is gone. The emptiest list is now Northwind 2×2 at 3440 and 5120 (about 60% empty below its rows), because it holds three tasks in a tall tile; that's honest content, not a layout fault, but round 3 should draw what a short list does in a tall tile. Still not tested: Light and Black surfaces, other app fonts, worst-case content.
+
 ### 11.2 Fonts
 
 On the live artifacts, Geist loads (its 1 has the base stroke). The "nice fonts" missing from the overnight pages were the face fonts: the concepts page drew faces only in Geist and never loaded Fraunces. The sheet shows six face-font specimens for H38 (Geist 200, Fraunces italic, Big Shoulders Display, Nunito, Doto, Geist Mono), and a footer line confirms with `document.fonts.check` that all six loaded in the published page.
+
+### 11.3 Round 2 calls (sent 2026-12-09)
+
+- **H49 ★ The five face fonts** (multi-select, specimens on the sheet). His five from H38 are the recommendation: Geist, Fraunces italic, Big Shoulders, Nunito, Geist Mono (a sans, a serif, a condensed, a rounded and a mono). Ten new candidates are shown for a swap: Instrument Serif italic (one weight only), Bodoni Moda, Playfair Display italic, Oswald, Quicksand, Space Grotesk, Unbounded, Bricolage Grotesque, Outfit, Azeret Mono. Doto is dropped (he didn't pick it). Geist counts as a face font so it stays available when someone picks another app font (Inter, Source Serif, Geist Mono).
+- **H50 ★ Can you change a face's weight?** (a) no, the face sets it; (b) three weights, Light, Regular and Bold, as a face setting, Light by default, hidden for one-weight fonts (rec); (c) any weight on a slider. Why (b): weight changes a face as much as the font; three steps keep every choice looking designed. Bold digits run wider, so the kit must fit-check each face at Bold.
+- A note field under the responsive rule (document `rule`) for any line he disagrees with.

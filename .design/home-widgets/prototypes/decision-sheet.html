@@ -7,7 +7,7 @@
 <meta name="claude:search" content="One decision sheet for Moduo's Home dashboard widgets. It shows what is already settled, a responsive rule for widgets with a live demo across window sizes from a small laptop to an ultrawide monitor, and the open calls, each with options to pick and a note field. Dark tiles drawn at true size, face font specimens.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@200..700&family=Geist+Mono:wght@300..500&family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Big+Shoulders+Display:wght@300..600&family=Nunito:wght@300..700&family=Doto:wght@400..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@100..900&family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Big+Shoulders+Display:wght@100..900&family=Nunito:wght@200..1000&family=Instrument+Serif:ital@0;1&family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Oswald:wght@200..700&family=Quicksand:wght@300..700&family=Space+Grotesk:wght@300..700&family=Unbounded:wght@200..900&family=Bricolage+Grotesque:opsz,wght@12..96,200..800&family=Outfit:wght@100..900&family=Azeret+Mono:wght@100..900&display=swap">
 <style>
 /* VOICE: a designer's working sheet. Quiet, exact, nothing to read twice.
    IDEA: a call sheet on a desk: what's settled, the one rule to check, then the open calls with boxes to tick.
@@ -115,6 +115,9 @@ code { font-family: "Geist Mono", ui-monospace, monospace; font-size: 13px; colo
 .cb { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; min-height: 44px; }
 .cb input { width: 18px; height: 18px; margin-top: 2px; accent-color: oklch(0.97 0 0); flex: none; }
 .pickS { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
+.spcs { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.spc .n { font-size: 46px; line-height: 1.05; white-space: nowrap; overflow: hidden; }
+.wrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .cbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
 footer { color: var(--subtle); font-size: 12px; display: grid; gap: 4px; }
 @media (max-width: 600px) { h1 { font-size: 28px; } .card { padding: 16px; } }
@@ -126,12 +129,23 @@ footer { color: var(--subtle); font-size: 12px; display: grid; gap: 4px; }
 
 <header>
   <h1>Home widgets: what I need from you</h1>
-  <p class="lead">Seven calls need you. Four more go ahead on my pick unless you say otherwise. Everything else from the last rounds is either settled or folded into the responsive rule below. Pick an option on each card; it saves as you click, and I read it from here.</p>
+  <p class="lead">Round 2. Your answers from this morning are recorded below. Two calls are left, both about face fonts, plus your question on agents, answered. Cells stretch, as you chose, and the demo now shows how stretched tiles stay good. Picks save as you click.</p>
   <div class="tally" id="tally"></div>
 </header>
 
 <section class="sec">
-  <h2>Settled today, in your words</h2>
+  <h2>Settled on 9 December</h2>
+  <div class="card">
+    <ul class="rules" id="settled9"></ul>
+  </div>
+  <div class="card">
+    <h3>Your question on H41: "What do you mean that agents are on only in the team workspace?"</h3>
+    <p class="muted">That line was wrong; I'm sorry for it. Agents (Mike's ANW work) aren't tied to a team workspace. They're behind a switch per workspace that's off by default. Only an operator command turns it on, and there's no setting in the app for it yet. While a workspace's switch is off, the Board widget isn't offered and nothing about agents shows on Home. So H41 (b) applies in every workspace where the switch is on. Who gets the switch, and when, is Mike's and your call outside this project.</p>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>Settled on 8 December, in your words</h2>
   <div class="settled">
     <div class="card">
       <h3>Corners follow the app (was H44)</h3>
@@ -153,17 +167,19 @@ footer { color: var(--subtle); font-size: 12px; display: grid; gap: 4px; }
   <ol class="rules">
     <li><b>A widget picks its layout from its size in pixels, not cells.</b> The same 2×2 is a different drawing at 1024×700 and at 2560×1440.</li>
     <li><b>Bigger shows more: first more items, then more about each item.</b> A list uses the richest row that fits all its items: one line, then a date line, then a detail line (subtasks, last comment). If even one-line rows can't fit them all, it shows whole rows and a "more" line. A row is never cut in half.</li>
-    <li><b>Wide tiles split in two.</b> Past about 600 px wide, a list widget puts its first item large on the left (the next task with Start, the next event with Join) and the rest on the right.</li>
+    <li><b>Wide tiles split in two.</b> Past about 600 px wide, a list widget puts its first item large on the left (the next task with Start, the next event with Join) and the rest on the right. A list with no first item to lift puts its key number on the left instead. Past about 900 px, the rows go to two columns.</li>
     <li><b>Text never scales with the window.</b> Row text follows density. Only a big number scales, snapping to 32, 48, 64, 88 or 120 px, whichever is the largest that fits.</li>
     <li><b>Short tiles drop the title row.</b> Below 160 px tall, the title row hides and the "more" line carries the name ("Focus, 7 more"). Your title setting holds everywhere else.</li>
     <li><b>Nothing under 11 px, and the date comes first.</b> In a second line the date or time keeps its full width and the rest ends in an ellipsis.</li>
     <li><b>Room left over goes to the key number, then to air.</b> When every item fits in its richest row, a short list shows its one number above the rows (4 waiting, 62% done) and then spaces its rows a little wider. Never filler, never stretched text.</li>
+    <li><b>Shape decides too, because cells stretch (H43 a).</b> A small widget wider than about 1.7 times its height lays out side by side: the number on the left, its words on the right. Try 3440 and 5120, where a 1×1 is 1.3 and 2 times wider than tall.</li>
   </ol>
+  <textarea class="note" rows="1" data-note="rule" placeholder="Is any line of the rule wrong? A note, if you want one"></textarea>
+  <div class="saved" data-saved="rule"></div>
 
   <div class="card">
     <div class="ctrls">
       <span><span class="lab">Window</span><span class="seg" id="segWin"></span></span>
-      <span><span class="lab">Cells (H43)</span><span class="seg" id="segCell"></span></span>
       <span><span class="lab">Density</span><span class="seg" id="segDen"></span></span>
       <span><span class="lab">Title rows</span><span class="seg" id="segTitle"></span></span>
       <span><span class="lab">Corners</span><span class="seg" id="segRad"></span></span>
@@ -179,15 +195,10 @@ footer { color: var(--subtle); font-size: 12px; display: grid; gap: 4px; }
   <div id="needs" class="sec"></div>
 </section>
 
-<section class="sec">
-  <h2>Going ahead on my pick unless you object</h2>
-  <p class="muted">Click a different option only if you disagree.</p>
-  <div id="defaults" class="sec"></div>
-</section>
 
 <footer>
   <span id="fontNote"></span>
-  <span>Drawn by the agent, 8 December 2026. Sample content throughout. Every recommendation is the agent's proposal; the record is REPLAN.md §6 and §11.</span>
+  <span>Drawn by the agent, 8 December 2026; round 2 on 9 December. Sample content throughout. Every recommendation is the agent's proposal; the record is REPLAN.md §6 and §11.</span>
 </footer>
 </div>
 
@@ -246,7 +257,7 @@ const INBOX = [
 
 /* ---------- state ---------- */
 const WINS = [[1024, 700], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [5120, 1440]];
-const S = { win: 2, cell: "stretch", den: "comfortable", title: "on", rad: "soft" };
+const S = { win: 2, den: "comfortable", title: "on", rad: "soft" };
 const DEN = { comfortable: { fs: 14, ms: 12, h: [28, 44, 62], more: 24 }, compact: { fs: 13, ms: 12, h: [26, 40, 56], more: 22 } };
 
 /* layout: 8x4, shell bars 48, page padding 16, gaps 8 */
@@ -262,13 +273,7 @@ const LAYOUT = [
 ];
 
 function geometry(W, H) {
-  let CW = (W - 88) / 8, CH = (H - 152) / 4, ox = 16;
-  if (S.cell === "keep") {
-    const lo = 0.8, hi = 1.15, r = CW / CH;
-    if (r > hi) { const nw = hi * CH; ox = 16 + (CW - nw) * 4; CW = nw; }
-    else if (r < lo) { CH = CW / lo; }
-  }
-  return { CW, CH, ox, oy: 64 };
+  return { CW: (W - 88) / 8, CH: (H - 152) / 4, ox: 16, oy: 64 };
 }
 
 /* ---------- row renderers ---------- */
@@ -328,14 +333,21 @@ function renderTile(w, px) {
         heroHTML = `<div class="pane inner" style="flex:none;width:${hw}px;padding:14px;justify-content:space-between"><div style="display:grid;gap:4px"><div style="font-size:12px;color:var(--subtle)">Next</div><div class="hero" style="font-size:${heroStep(innerH * 0.4, hw - 28, 5)}px">${esc(first[0])}</div><div style="font-size:15px;font-weight:550;margin-top:6px">${esc(first[1])}</div><div style="font-size:12px;color:var(--muted)">${esc(first[3])}, ${esc(first[2])}</div></div></div>`;
       }
     }
-    const cols = w.cols && listW >= 560 ? 2 : 1;
+    /* rule 3: a wide list with no first item to lift puts its key number on the left */
+    let sumLeft = "";
+    if (!split && w.sum && innerW >= 600) {
+      const sw = Math.round((innerW - 16) * 0.34); listW = innerW - 16 - sw;
+      const hs = heroStep(Math.min(innerH - 64, 120), sw - 8, w.sum[0].length);
+      sumLeft = `<div class="pane" style="flex:none;width:${sw}px"><div class="hero" style="font-size:${hs}px">${esc(w.sum[0])}</div><div style="font-size:13px;color:var(--muted);margin-top:8px">${esc(w.sum[1])}</div><div style="font-size:12px;color:var(--subtle)">${esc(w.sum[2])}</div></div>`;
+    }
+    const cols = (w.cols && listW >= 560) || listW >= 900 ? 2 : 1;
     let f = fitList(items, innerH, d, cols);
     /* rule 7: room left after the richest rows goes to the key number, then to calmer spacing */
     let sumHTML = "", gap = 0;
     if (!f.more) {
       const perCol = Math.ceil(items.length / cols), rh = d.h[f.v - 1];
       let left = innerH - perCol * rh;
-      if (w.sum && !split && left >= 110) {
+      if (w.sum && !sumLeft && left >= 110) {
         const hs = heroStep(Math.min(left - 64, 88), listW * 0.6, w.sum[0].length);
         const hh = Math.round(hs * 0.95) + 44 + 16;
         if (hh <= left) {
@@ -355,7 +367,14 @@ function renderTile(w, px) {
     if (gap) rows = rows.replaceAll('class="row" style="', `class="row" style="margin-bottom:${gap}px;`);
     const moreTxt = f.more ? (showTitle ? `${f.more} more` : `${w.name}, ${f.more} more`) : (!showTitle && S.title === "on" ? "" : "");
     const moreHTML = f.more ? `<div class="more" style="height:${d.more}px;font-size:${d.ms}px">${esc(moreTxt)}</div>` : "";
-    body = `<div class="body">${heroHTML}<div class="pane" style="width:${listW}px;flex:none">${sumHTML}${rows}${moreHTML}</div></div>`;
+    body = `<div class="body">${heroHTML}${sumLeft}<div class="pane" style="width:${listW}px;flex:none">${sumHTML}${rows}${moreHTML}</div></div>`;
+  } else if (w.kind === "count" && innerW / innerH > 1.7) {
+    /* rule 8: a stretched small widget lays out side by side */
+    const s = heroStep(innerH - 4, innerW * 0.5, 2);
+    body = `<div class="body" style="align-items:flex-end;justify-content:space-between"><div class="hero" style="font-size:${s}px">12</div><div style="text-align:right;display:grid;gap:2px"><div style="font-size:13px;color:var(--muted);white-space:nowrap">days to Lisbon</div><div style="font-size:12px;color:var(--subtle);white-space:nowrap">Sun 20 Dec</div></div></div>`;
+  } else if (w.kind === "clock" && innerW / innerH > 1.7) {
+    const s = heroStep(innerH - 4, innerW * 0.7, 5);
+    body = `<div class="body" style="align-items:flex-end;justify-content:space-between"><div class="hero" style="font-size:${s}px">10:37</div><div style="font-size:12px;color:var(--subtle);white-space:nowrap">Tue 8 Dec</div></div>`;
   } else if (w.kind === "count") {
     const lines = innerH > 150 ? 2 : 1;
     const s = heroStep(innerH - (innerH > 110 ? 20 : 0) - 24 - (lines > 1 ? 20 : 0) - 6, innerW, 2);
@@ -390,8 +409,7 @@ function drawStage() {
   const k = box.clientWidth / W;
   stage.style.transform = `scale(${k})`;
   box.style.height = Math.round(H * k) + "px";
-  const cellNote = S.cell === "keep" && g.ox > 16 ? ` Cells kept near square: ${Math.round(g.ox - 16)} px of margin each side.` : "";
-  $("#stageNote").textContent = `Drawn at ${W}×${H} and scaled to ${Math.round(k * 100)}% to fit. One cell is ${Math.round(g.CW)}×${Math.round(g.CH)} px.${cellNote}`;
+  $("#stageNote").textContent = `Drawn at ${W}×${H} and scaled to ${Math.round(k * 100)}% to fit. One cell is ${Math.round(g.CW)}×${Math.round(g.CH)} px, ${(g.CW / g.CH).toFixed(2)} times wider than tall.`;
   check(k);
 }
 
@@ -417,7 +435,7 @@ function check(k) {
   empty.sort((a, b) => b[2] - a[2]);
   const top = empty[0];
   $("#checks").innerHTML = `<span class="${cut ? "bad" : "ok"}">${cut ? cut + " tiles cut off" : "Nothing cut off"}</span><span class="${small ? "bad" : "ok"}">${small ? small + " texts under 11 px" : "No text under 11 px"}</span><span>Emptiest list: ${esc(top[0])} ${esc(top[1])}, ${top[2]}% empty</span>`;
-  window.__demo = window.__demo || {}; window.__demo[WINS[S.win].join("x") + "/" + S.cell + "/" + S.den + "/" + S.title] = { cut, small, empty };
+  window.__demo = window.__demo || {}; window.__demo[WINS[S.win].join("x") + "/" + S.den + "/" + S.title] = { cut, small, empty };
 }
 
 function seg(el, key, opts, onChange) {
@@ -426,7 +444,6 @@ function seg(el, key, opts, onChange) {
   draw();
 }
 seg($("#segWin"), "win", WINS.map((w, i) => [i, `${w[0]}×${w[1]}`]), drawStage);
-seg($("#segCell"), "cell", [["stretch", "Stretch (a)"], ["keep", "Keep shape (b)"]], drawStage);
 seg($("#segDen"), "den", [["comfortable", "Comfortable"], ["compact", "Compact"]], drawStage);
 seg($("#segTitle"), "title", [["on", "On"], ["off", "Off"]], drawStage);
 seg($("#segRad"), "rad", [["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]], drawStage);
@@ -434,54 +451,58 @@ const ro = new ResizeObserver(() => drawStage()); ro.observe($("#stageBox"));
 
 /* ---------- calls ---------- */
 const mp = (cells, extra = "") => `<div class="mp" style="${extra}">${cells}</div>`;
+const SETTLED9 = [
+  ["H43", "Cells stretch", "\"I still want to stretch… We should focus on finding a way to make the widgets look good on any reasonable size and scale with the stretch.\" Keep shape is dropped; rule 8 above is the first answer to that."],
+  ["H36", "A page can have a \"when\"", "Home opens on the page that matches the time; it never switches while you're looking."],
+  ["H37", "Full keyboard", "Move between widgets and rows, check off, expand, open. The keys come from the command bar project."],
+  ["H39", "No backdrop", "\"We already have tints and app customization. I don't want to add another layer on top of that.\""],
+  ["H41", "Agents look like people, proposals show in place", "Your question about it is answered just below."],
+  ["H38", "Faces default to the app font, plus five face fonts", "Which five and whether weight changes are H49 and H50 below."],
+  ["H48", "Wave 2: Close the day, Pulse, Pick up, the five new faces and Agent output pin", "At risk and On this day wait."],
+  ["H34", "Clock gets a 2×2", "Dial, stacked numerals or four time zones."],
+  ["H45", "Numbers in rows follow the app font", "\"unless those are faces or big numbers of course\": faces and big numbers keep their own font."],
+  ["H40", "No Display mode for now", "\"Sounds good but not for alpha or beta.\" Parked for later."],
+  ["H42", "Judgment and research only", "No usage diary."],
+];
+/* face fonts: [id, name, kind, css, [light, regular, bold]] */
+const FACEFONTS = [
+  ["geist", "Geist", "The app's own sans; a face option even if you pick another app font", "font-family:Geist;letter-spacing:-0.04em", [200, 400, 700]],
+  ["fraunces", "Fraunces italic", "Soft display serif", "font-family:Fraunces;font-style:italic;letter-spacing:-0.03em", [300, 450, 700]],
+  ["bigshoulders", "Big Shoulders", "Tall and condensed", "font-family:'Big Shoulders Display'", [300, 500, 800]],
+  ["nunito", "Nunito", "Rounded", "font-family:Nunito", [300, 500, 800]],
+  ["geistmono", "Geist Mono", "Digital", "font-family:'Geist Mono';letter-spacing:-0.04em", [200, 400, 700]],
+  ["instrument", "Instrument Serif italic", "Fine, editorial serif. One weight only", "font-family:'Instrument Serif';font-style:italic;letter-spacing:-0.02em", [400, 400, 400]],
+  ["bodoni", "Bodoni Moda", "High contrast, like a fashion masthead", "font-family:'Bodoni Moda';letter-spacing:-0.02em", [400, 500, 800]],
+  ["playfair", "Playfair Display italic", "Warmer high-contrast serif", "font-family:'Playfair Display';font-style:italic", [400, 500, 800]],
+  ["oswald", "Oswald", "Condensed, firmer than Big Shoulders", "font-family:Oswald", [200, 400, 600]],
+  ["quicksand", "Quicksand", "Rounded and lighter than Nunito", "font-family:Quicksand", [300, 500, 700]],
+  ["spacegrotesk", "Space Grotesk", "Grotesk with quirky numerals", "font-family:'Space Grotesk';letter-spacing:-0.03em", [300, 400, 700]],
+  ["unbounded", "Unbounded", "Wide and round, very bold at Bold", "font-family:Unbounded;letter-spacing:-0.03em", [200, 400, 700]],
+  ["bricolage", "Bricolage Grotesque", "Grotesk with a hand-cut feel", "font-family:'Bricolage Grotesque';letter-spacing:-0.03em", [200, 400, 700]],
+  ["outfit", "Outfit", "Geometric, like a watch dial", "font-family:Outfit;letter-spacing:-0.03em", [200, 400, 700]],
+  ["azeret", "Azeret Mono", "Mono with an instrument-panel feel", "font-family:'Azeret Mono';letter-spacing:-0.05em", [200, 400, 700]],
+];
+const LIKED = ["geist", "fraunces", "bigshoulders", "nunito", "geistmono"];
 const CALLS = [
-  { id: "H43", star: 1, group: "needs", title: "Very wide windows",
-    q: "On an ultrawide, should a 1×1 stretch into a wide strip, or keep its shape with margins around the grid?",
-    opts: [["a", "Stretch", "As today: cells take any shape the window gives."], ["b", "Keep shape", "Cells stay near square (0.8 to 1.15 wide to tall); past that, even margins of surface grow at the sides. Same layout at every window."], ["c", "More columns", "Wide windows get more columns. Breaks the fixed 8×4 layout."]],
-    rec: "b", why: "Try it above at 3440 and 5120: with Stretch, Clock and Countdown become wide strips. Up to 2560 nothing changes either way, since cells are already near square there. Reopens the 2026-07-08 rule that cells stretch with the window." },
-  { id: "H36", star: 1, group: "needs", title: "Pages that follow the day",
-    q: "Should Home open on the page that fits the time of day, or always on the page you left?",
-    opts: [["a", "The page you left", "Pages are places; nothing chooses for you."], ["b", "A page can have a \"when\"", "Weekday mornings, evenings, focusing, in a meeting. Home opens on the matching page; it never switches while you're looking."], ["c", "(b) plus reordering", "Widgets also rearrange themselves by relevance."]],
-    rec: "b", why: "A morning Plan page and a Friday Review page make Home follow the day without anything moving under you. Self-moving widgets break the spatial memory the grid is for.",
-    pic: () => `<div class="mini">${[["Plan", "Weekday mornings"], ["Work", "Always"], ["Review", "Fridays after 15:00"]].map(([n, w]) => `<div>${mp('<i class="w2 h2"></i><i></i><i></i><i class="w2"></i>')}<div class="cap"><b>${n}</b>, ${w}</div></div>`).join("")}</div>` },
-  { id: "H37", star: 1, group: "needs", title: "Home without the mouse",
-    q: "Should you be able to run Home fully from the keyboard?",
-    opts: [["a", "As today", "Arrow keys turn pages, Esc leaves edit mode, one key joins the meeting."], ["b", "Full keyboard", "Move between widgets and rows, one key checks off, Enter expands, ⌘Enter opens in the module."]],
-    rec: "b", why: "A command centre is where your hands rest. One ⌘K list shows every action for the focused thing with its key beside it. The actual keys come from the command bar project." },
-  { id: "H39", star: 1, group: "needs", title: "A backdrop for Home",
-    q: "Can Home sit on a backdrop of your choosing, with the widgets as opaque cards on top?",
-    opts: [["a", "No", "Home sits on the surface colour."], ["b", "Yes, off by default", "A quiet tint gradient, a small curated set of images, or your own picture. No blur."], ["c", "(b) that follows the time", "The backdrop shifts from day to dusk to night."]],
-    rec: "b", why: "It's the biggest \"this is my place\" lever, and cards stay opaque so content never fights it. The themes project owns the setting.",
-    pic: () => `<div class="mini"><div>${mp('<i class="w2 h2"></i><i></i><i></i><i class="w2"></i>')}<div class="cap">(a) surface</div></div><div>${mp('<i class="w2 h2"></i><i></i><i></i><i class="w2"></i>', "background:linear-gradient(160deg,oklch(0.3 0.06 230),oklch(0.16 0.03 280))")}<div class="cap">(b) tint backdrop</div></div><div>${mp('<i class="w2 h2"></i><i></i><i></i><i class="w2"></i>', "background:radial-gradient(circle at 70% 20%,oklch(0.55 0.1 60),oklch(0.25 0.06 30) 55%,oklch(0.14 0.02 260))")}<div class="cap">(b) a picture</div></div></div>` },
-  { id: "H41", star: 0, group: "needs", title: "Agents on Home",
-    q: "How should agents show up on Home?",
-    opts: [["a", "Board widget redesigned", "Mike's Board widget gets the same design pass; agents' rows look like people's rows."], ["b", "(a) plus proposals in place", "An agent's proposed change shows dashed inside the widget that shows that item, as Calendar draws it."], ["c", "Leave the Board as built", ""]],
-    rec: "b", why: "Proposals belong where the work is. No AI colour or badge either way. Agents are on only in the team workspace today.",
-    pic: () => `<div style="max-width:340px;display:grid;gap:8px;font-size:14px"><div class="row"><span class="ck"></span><div class="tx"><div>Prepare the board update</div><div class="subtle">Fri, Operations</div></div></div><div class="row" style="border:1.5px dashed var(--subtle);border-radius:8px;padding:6px 8px"><span class="ck" style="border-style:dashed"></span><div class="tx"><div>Move to Thursday 14:00</div><div class="subtle">Proposed by Planner. Accept or dismiss.</div></div></div></div>` },
-  { id: "H38", star: 0, group: "needs", title: "Fonts for the faces",
-    q: "Which fonts may the clock, weather and countdown faces use? Content never uses them.",
-    opts: [["a", "A set made for faces", "About four families picked for numerals, loaded only when a face uses one. Pick favourites below in your note."], ["b", "Only what the app ships", "Fraunces and Geist Mono, already bundled for the font picker."]],
-    rec: "a", why: "It's what you described in H30: widget fonts that aren't the app's fonts. Each costs one small download, only when used.",
-    pic: () => `<div class="spec">${[["Geist", "Geist, weight 200", "font-family:Geist;font-weight:200;letter-spacing:-0.04em"], ["Fraunces", "Fraunces italic, a display serif", "font-family:Fraunces;font-style:italic;font-weight:300;letter-spacing:-0.03em"], ["Big Shoulders", "Big Shoulders, condensed", "font-family:'Big Shoulders Display';font-weight:400"], ["Nunito", "Nunito, rounded", "font-family:Nunito;font-weight:300"], ["Doto", "Doto, dot matrix", "font-family:Doto;font-weight:700"], ["Geist Mono", "Geist Mono, digital", "font-family:'Geist Mono';font-weight:300;letter-spacing:-0.04em"]].map(([n, k, st]) => `<div class="sp"><div class="n" style="${st}">10:37</div><div class="k">${k}</div></div>`).join("")}</div>` },
-  { id: "H48", star: 0, group: "needs", multi: true, title: "Which new widgets join the catalogue",
-    q: "Tick the ones you want in wave 2. Each reads two or more modules.",
-    opts: [["W53", "Close the day", "In the evening: what's still open across modules, each with its one-step action."], ["W54", "At risk", "Tasks whose estimate won't fit your free time before the due date."], ["W56", "Pulse", "Every touchpoint with one client as a grid of days; also a Portfolio face."], ["W57", "Pick up", "Where you left off: an unsent draft, a paused Focus run, a half-written note."], ["W58", "On this day", "A year ago today, across modules."], ["faces", "The five new faces", "Week ahead, project progress, day load, since, by urgency."], ["W55", "My promises", "Things you said you'd do in sent mail and chat, offered as tasks. Needs agents (H41)."], ["W59", "Agent output pin", "One agent's latest result. Needs agents (H41)."], ["W60", "People who matter", "Chosen people's latest mail or chat and their open tasks. Overlaps Portfolio and Inbox."]],
-    rec: ["W53", "W54", "W56", "W57", "W58", "faces"], why: "My picks are the first six. The rest wait for H41 or for the Portfolio and Inbox redraws. All are drawn on the concepts page." },
-
-  { id: "H34", group: "def", title: "Clock gains a 2×2", q: "Can the clock take a 2×2 for an analog dial?",
-    opts: [["a", "Yes", "Dial, stacked numerals or four time zones."], ["b", "No", "It stays 1×1 and 2×1."]], rec: "a", why: "An analog dial needs a square; at 2×1 it's a small circle in a wide box." },
-  { id: "H45", group: "def", title: "Big numbers and the font picker", q: "If you pick another app font, do widget numbers change too?",
-    opts: [["a", "Everything follows the picker", ""], ["b", "Numbers stay in Geist", "Row text follows the picker; big numbers stay Geist or the face's own font."]], rec: "b", why: "Big light numbers are a face's look. Tested: it changes nothing about what fits." },
-  { id: "H40", group: "def", title: "Display mode", q: "Later, a full-screen mode for one page on a second monitor?",
-    opts: [["a", "No", ""], ["b", "Yes, after wave 1", "No app chrome; faces and Up next drawn large. Any key leaves."], ["c", "(b) in its own window", "Mike's call on cost."]], rec: "b", why: "It turns the faces into a desk object, like StandBy." },
-  { id: "H42", group: "def", title: "Real usage for the design", q: "Should real use feed the design?",
-    opts: [["a", "Judgment and research only", ""], ["b", "A one-week Home diary", "From you, and Mike if you ask him."], ["c", "(b) plus usage counts", "Opt-in counts, once analytics keys are set."]], rec: "c", why: "A week of two founders' real use catches more than another reference board. Starting with (b)." },
+  { id: "H49", star: 1, group: "needs", multi: true, spec: true, title: "The five face fonts",
+    q: "Which fonts may faces use, next to the app font? Tick about five.",
+    opts: FACEFONTS.map(([v, n, k, css, w]) => [v, n, k, css, w]),
+    rec: LIKED, why: "Your five from this morning are ticked as my pick: a serif, a condensed, a rounded, a sans and a mono, so they already cover the range. I'd swap one in only if a new one beats it outright. Bodoni Moda and Instrument Serif are the strongest new ones; Instrument Serif has one weight, so H50 wouldn't apply to it. Doto is gone, since you didn't pick it." },
+  { id: "H50", star: 1, group: "needs", title: "Can you change a face's weight?",
+    q: "Should a face let you pick how heavy its numbers are?",
+    opts: [["a", "No, the face sets it", "Each face ships at one weight."], ["b", "Three weights", "Light, Regular and Bold, as a face setting. Light by default. Hidden for fonts with one weight."], ["c", "Any weight, on a slider", "Every step from thin to black."]],
+    rec: "b", why: "You're right that weight changes a dashboard as much as the font does: compare the rows above. Three steps keep every choice looking designed; a slider makes in-between weights that look like mistakes. Bold digits run wider, so the kit fits each face at Bold before it ships.",
+    pic: () => `<div style="display:grid;gap:10px">${["geist", "fraunces", "bigshoulders"].map((id) => { const f = FACEFONTS.find((x) => x[0] === id); return `<div class="wrow">${["Light", "Regular", "Bold"].map((l, i) => `<div class="sp"><div class="n" style="${f[3]};font-weight:${f[4][i]}">10:37</div><div class="k">${esc(f[1])}, ${l}</div></div>`).join("")}</div>`; }).join("")}</div>` },
 ];
 
 const ANS = {};
 let db = null;
 function optHTML(c, o) {
   const [v, l, d] = o; const isRec = c.multi ? c.rec.includes(v) : c.rec === v;
+  if (c.spec) {
+    const on = (ANS[c.id]?.choice || []).includes(v);
+    return `<label class="cb spc"><input type="checkbox" data-call="${c.id}" data-v="${v}" ${on ? "checked" : ""}><span style="display:grid;gap:4px;width:100%"><span class="n" style="${o[3]};font-weight:${o[4][0]}">10:37</span><span><span style="font-weight:600">${esc(l)}</span>${isRec ? ' <span class="pickS">You liked</span>' : ""}</span><span class="muted" style="font-size:13px">${esc(d)}</span></span></label>`;
+  }
   if (c.multi) {
     const on = (ANS[c.id]?.choice || []).includes(v);
     return `<label class="cb"><input type="checkbox" data-call="${c.id}" data-v="${v}" ${on ? "checked" : ""}><span><span style="font-weight:600">${esc(l)}</span>${isRec ? ' <span class="pickS">My pick</span>' : ""}<br><span class="muted" style="font-size:14px">${esc(d)}</span></span></label>`;
@@ -495,21 +516,22 @@ function callHTML(c) {
     <div class="callHead"><h3>${c.star ? "★ " : ""}${esc(c.title)}</h3><span class="id">${c.id}</span></div>
     <p class="q">${esc(c.q)}</p>
     ${c.pic ? `<div class="pic">${c.pic()}</div>` : ""}
-    <div class="${c.multi ? "cbs" : "opts"}">${c.opts.map((o) => optHTML(c, o)).join("")}</div>
+    <div class="${c.spec ? "cbs spcs" : c.multi ? "cbs" : "opts"}">${c.opts.map((o) => optHTML(c, o)).join("")}</div>
     <p class="why"><b>Why my pick:</b> ${esc(c.why)}</p>
-    ${c.multi ? `<div><button type="button" class="btn" data-take="${c.id}">Take my picks</button></div>` : ""}
+    ${c.multi ? `<div><button type="button" class="btn" data-take="${c.id}">${c.spec ? "Keep the five you liked" : "Take my picks"}</button></div>` : ""}
     <textarea class="note" rows="1" data-note="${c.id}" placeholder="A note, if you want one">${esc(a?.note || "")}</textarea>
     <div class="saved" data-saved="${c.id}">${a?.at ? "Saved" : ""}</div>
   </div>`;
 }
 function drawCalls() {
   $("#needs").innerHTML = CALLS.filter((c) => c.group === "needs").map(callHTML).join("");
-  $("#defaults").innerHTML = CALLS.filter((c) => c.group === "def").map(callHTML).join("");
+  const rn = document.querySelector('[data-note="rule"]');
+  if (rn && ANS.rule && document.activeElement !== rn) rn.value = ANS.rule.note || "";
   tally();
 }
 function tally() {
   const needs = CALLS.filter((c) => c.group === "needs"), done = needs.filter((c) => ANS[c.id]?.choice && (!c.multi || ANS[c.id].choice.length)).length;
-  $("#tally").innerHTML = `<span class="chip"><b>${done} of ${needs.length}</b> answered</span><span class="chip">4 on my pick unless you object</span><span class="chip">${db ? "Answers save here" : "Answers can't save in this view; tell me in chat"}</span>`;
+  $("#tally").innerHTML = `<span class="chip"><b>${done} of ${needs.length}</b> answered</span><span class="chip"><b>11</b> settled this morning</span><span class="chip">${db ? "Answers save here" : "Answers can't save in this view; tell me in chat"}</span>`;
 }
 async function save(id, patch) {
   ANS[id] = { ...(ANS[id] || {}), ...patch, at: new Date().toISOString() };
@@ -535,6 +557,7 @@ document.addEventListener("input", (e) => {
   const n = e.target.closest("[data-note]"); if (!n) return;
   const id = n.dataset.note; clearTimeout(noteT[id]); noteT[id] = setTimeout(() => save(id, { note: n.value }), 700);
 });
+$("#settled9").innerHTML = SETTLED9.map(([id, t, d]) => `<li><b>${esc(t)}</b> <span class="subtle">${id}</span><br><span class="muted">${esc(d)}</span></li>`).join("");
 drawCalls();
 
 /* answers: read once, then live */
@@ -556,11 +579,11 @@ drawCalls();
 })();
 
 /* fonts: prove the face fonts loaded */
-const FONTS = [["Geist", "200"], ["Fraunces", "italic 300"], ["Big Shoulders Display", "400"], ["Nunito", "300"], ["Doto", "700"], ["Geist Mono", "300"]];
+const FONTS = FACEFONTS.map((f) => [f[3].match(/font-family:'?([^;']+)/)[1], (f[3].includes("italic") ? "italic " : "") + f[4][0]]);
 document.fonts.ready.then(() => {
   const ok = FONTS.filter(([f, w]) => document.fonts.check(`${w} 20px "${f}"`)).map(([f]) => f);
   const miss = FONTS.filter(([f]) => !ok.includes(f)).map(([f]) => f);
-  $("#fontNote").textContent = miss.length ? `Fonts not loaded in this view: ${miss.join(", ")}. The specimens fall back to the system font.` : `All six specimen fonts loaded.`;
+  $("#fontNote").textContent = miss.length ? `Fonts not loaded in this view: ${miss.join(", ")}. The specimens fall back to the system font.` : `All ${FONTS.length} face fonts loaded.`;
   drawStage();
 });
 drawStage();
