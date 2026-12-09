@@ -1,4 +1,4 @@
-// The spike-4 corpus (docs/build/chat-v2/CV-0-S4.md): editor states built
+// The spike-4 corpus (docs/archive/chat-v2/CV-0-S4.md): editor states built
 // straight from Lexical's API (never through the bridge's import, so the round
 // trip is checked against an independent construction), each with the stored
 // text it must export to. `canonical: true` marks the cases where the editor

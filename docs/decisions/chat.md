@@ -25,7 +25,7 @@ status: current
 
 status: current
 
-Migration `20261017123000_chat_v2_agents.sql`; see [the record](../build/chat-v2/CV-21.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. CV21-1…CV21-5 are open calls for Maciej. The record holds the rest.
+Migration `20261017123000_chat_v2_agents.sql`; see [the record](../archive/chat-v2/CV-21.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. CV21-1…CV21-5 are open calls for Maciej. The record holds the rest.
 
 - **CV21-1 · ❓ A key's reply switch lives in the person's preferences (Settings → Preferences → Chat), on by default** → ❓ Maciej
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
@@ -72,7 +72,7 @@ Migration `20261017123000_chat_v2_agents.sql`; see [the record](../build/chat-v2
 
 status: current
 
-Migration `20261017122000_chat_v2_custom_emoji.sql`; see [the record](../build/chat-v2/CV-20.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
+Migration `20261017122000_chat_v2_custom_emoji.sql`; see [the record](../archive/chat-v2/CV-20.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
 
 - **CV20-1 · A name is 2–32 characters of a–z 0–9 - _ with a letter, no `+`; never a standard shortcode** → CV-20
   - Who: agent's choice, deferred — confirmed for building, revisitable.
@@ -114,7 +114,7 @@ Migration `20261017122000_chat_v2_custom_emoji.sql`; see [the record](../build/c
 
 status: current
 
-Migration `20261017121000_chat_v2_decisions.sql`; see [the record](../build/chat-v2/CV-14.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
+Migration `20261017121000_chat_v2_decisions.sql`; see [the record](../archive/chat-v2/CV-14.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
 
 - **CV14-1 · Marking a decision needs post rights in the conversation, nothing more; any poster may unmark anyone's** → CV-14
   - Who: agent's choice, deferred — confirmed for building, revisitable.
@@ -156,7 +156,7 @@ Migration `20261017121000_chat_v2_decisions.sql`; see [the record](../build/chat
 
 status: current
 
-Migration `20261017120000_chat_v2_home_export.sql`; see [the record](../build/chat-v2/CV-22.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
+Migration `20261017120000_chat_v2_home_export.sql`; see [the record](../archive/chat-v2/CV-22.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
 
 - **CV22-1 · `user_statuses` and `chat_members` are keyed by their own id** → CV-22
   - Who: agent's choice, accepted by the orchestrator; deferred to by Maciej, 2026-10-16.
@@ -203,7 +203,7 @@ Migration `20261017120000_chat_v2_home_export.sql`; see [the record](../build/ch
 
 status: current
 
-Migration `20261017119000_chat_v2_quiet_hours.sql`; see [the record](../build/chat-v2/CV-18.md). The pause table is CV18-0 below. Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
+Migration `20261017119000_chat_v2_quiet_hours.sql`; see [the record](../archive/chat-v2/CV-18.md). The pause table is CV18-0 below. Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
 
 - **CV18-1 · Do not disturb drops pings instead of holding them** → CV-18
   - Who: agent's choice (the brief binds drop), deferred — confirmed for building, revisitable.
@@ -250,7 +250,7 @@ Migration `20261017119000_chat_v2_quiet_hours.sql`; see [the record](../build/ch
 
 status: current
 
-Migration `20261017118000_chat_v2_move_messages.sql`; see [the record](../build/chat-v2/CV-16.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
+Migration `20261017118000_chat_v2_move_messages.sql`; see [the record](../archive/chat-v2/CV-16.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
 
 - **CV16-1 · "Mentioned in" follows the moved message, written as its author** → CV-10-fix
   - Who: orchestrator (brief §4.4), deferred to by Maciej — confirmed for building, revisitable.
@@ -312,7 +312,7 @@ status: current
 
 status: current
 
-Migration `20261017117000_chat_v2_search.sql`; see [the record](../build/chat-v2/CV-19.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
+Migration `20261017117000_chat_v2_search.sql`; see [the record](../archive/chat-v2/CV-19.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
 
 - **CV19-1 · The toolbar's Search opens the find bar; the bar's "See all" opens Chat's Search** → ❓ Maciej
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
@@ -349,7 +349,7 @@ Migration `20261017117000_chat_v2_search.sql`; see [the record](../build/chat-v2
 
 status: current
 
-Migration `20261017116000_chat_v2_linked_channels.sql`; see [the record](../build/chat-v2/CV-13.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16, unless marked.
+Migration `20261017116000_chat_v2_linked_channels.sql`; see [the record](../archive/chat-v2/CV-13.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16, unless marked.
 
 - **CV13-1 · Linking needs being in the conversation, able to post in it and edit rights on the item; unlinking needs only being a poster** → CV-14
   - Who: orchestrator's rule over the brief's "see", deferred to by Maciej, 2026-10-16.
@@ -386,7 +386,7 @@ Migration `20261017116000_chat_v2_linked_channels.sql`; see [the record](../buil
 
 status: current
 
-Migration `20261017115000_chat_v2_files.sql`; see [the record](../build/chat-v2/CV-9.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16, unless marked.
+Migration `20261017115000_chat_v2_files.sql`; see [the record](../archive/chat-v2/CV-9.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16, unless marked.
 
 - **CV9-1 · A PDF is a document card, not a rendered page** → ❓ Maciej (deviates from the drawn frame)
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
@@ -423,7 +423,7 @@ Migration `20261017115000_chat_v2_files.sql`; see [the record](../build/chat-v2/
 
 status: current
 
-Migration `20261017114000_chat_v2_statuses.sql`; see [the record](../build/chat-v2/CV-17.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. Two designer calls stay open: Focusing and do not disturb still show while "Show me as online" is off, and "until" from a counted estimate (AC11.3) isn't built.
+Migration `20261017114000_chat_v2_statuses.sql`; see [the record](../archive/chat-v2/CV-17.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. Two designer calls stay open: Focusing and do not disturb still show while "Show me as online" is off, and "until" from a counted estimate (AC11.3) isn't built.
 
 - **CV17-1 · One status for every workspace; "no status" is an empty row** → CV-18
   - Who: agent's choice, deferred to by Maciej, 2026-10-16.
@@ -455,7 +455,7 @@ Migration `20261017114000_chat_v2_statuses.sql`; see [the record](../build/chat-
 
 status: current
 
-Migration `20261017113000_chat_v2_later.sql`; see [the record](../build/chat-v2/CV-11.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
+Migration `20261017113000_chat_v2_later.sql`; see [the record](../archive/chat-v2/CV-11.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
 
 - **CV11-1 · Catch up's list is a server read (`chat_catchup_open`), and Nothing still lists** → CV-23
   - Who: agent's choice, deferred to by Maciej, 2026-10-16.
@@ -487,7 +487,7 @@ Migration `20261017113000_chat_v2_later.sql`; see [the record](../build/chat-v2/
 
 status: current
 
-Migration `20261017112000_chat_v2_mention_rows.sql`; see [the record](../build/chat-v2/CV-10-fix.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. One call is open.
+Migration `20261017112000_chat_v2_mention_rows.sql`; see [the record](../archive/chat-v2/CV-10-fix.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. One call is open.
 
 - **CV10fix-1 · Only Chat's send and edit write a "Mentioned in" row; the rows are history** → CV-13
   - Who: agent's choice, deferred to by Maciej, 2026-10-16.
@@ -509,7 +509,7 @@ Migration `20261017112000_chat_v2_mention_rows.sql`; see [the record](../build/c
 
 status: current
 
-Migration `20261017111000_chat_v2_channel_lifecycle.sql`, Tier 2; see [the record](../build/chat-v2/CV-15.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
+Migration `20261017111000_chat_v2_channel_lifecycle.sql`, Tier 2; see [the record](../archive/chat-v2/CV-15.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
 
 - **CV15-1 · A removal from a public channel sticks** → CV-23
   - Who: agent's choice, deferred to by Maciej, 2026-10-16.
@@ -546,7 +546,7 @@ Migration `20261017111000_chat_v2_channel_lifecycle.sql`, Tier 2; see [the recor
 
 status: current
 
-Migration `20261017110000_chat_v2_references.sql`; see [the record](../build/chat-v2/CV-10.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
+Migration `20261017110000_chat_v2_references.sql`; see [the record](../archive/chat-v2/CV-10.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
 
 - **CV10-1 · "Mentioned in" counts only items in the registry the sender can open** → CV-13
   - Who: agent's choice, deferred to by Maciej, 2026-10-16.
@@ -578,7 +578,7 @@ Migration `20261017110000_chat_v2_references.sql`; see [the record](../build/cha
 
 status: current
 
-Migration `20261017109000_chat_v2_chains.sql`; see [the record](../build/chat-v2/CV-12.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
+Migration `20261017109000_chat_v2_chains.sql`; see [the record](../archive/chat-v2/CV-12.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
 
 - **CV12-1 · Reply shows "Replying to Name · excerpt" above the main box until sent or Esc; "N replies ›" opens the chain** → none
   - Who: agent's choice, deferred to by Maciej, 2026-10-16.
@@ -615,7 +615,7 @@ Migration `20261017109000_chat_v2_chains.sql`; see [the record](../build/chat-v2
 
 status: current
 
-Client-only; see [the record](../build/chat-v2/CV-8b.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
+Client-only; see [the record](../archive/chat-v2/CV-8b.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
 
 - **CV8b-1 · Browse channels is a centre surface at `/chat?view=browse`, not a dialog** → CV-19
   - Who: agent's choice, deferred to by Maciej, 2026-10-16.
@@ -652,7 +652,7 @@ Client-only; see [the record](../build/chat-v2/CV-8b.md). Each choice is the bui
 
 status: current
 
-Client-only; see [the record](../build/chat-v2/CV-8a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
+Client-only; see [the record](../archive/chat-v2/CV-8a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16.
 
 - **CV8a-1 · A paused plan keeps the store running** → CV-17
   - Who: agent's choice, deferred to by Maciej, 2026-10-16.
@@ -689,7 +689,7 @@ Client-only; see [the record](../build/chat-v2/CV-8a.md). Each choice is the bui
 
 status: current · supersedes: 2026-10-15 "CV-7a (the stream) — the agent"
 
-Client-only; see [the record](../build/chat-v2/CV-7b.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15. The record holds the rest (`@channel` offered to everyone and decided by the server, the UTF-16 limit, tool buttons, emoji up to version 15).
+Client-only; see [the record](../archive/chat-v2/CV-7b.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15. The record holds the rest (`@channel` offered to everyone and decided by the server, the UTF-16 limit, tool buttons, emoji up to version 15).
 
 - **CV7b-1 · A prefilled capture starts fresh in its own draft, kept per open in the shell** → CV-10
   - Who: agent's choice, deferred to by Maciej, 2026-10-15.
@@ -716,7 +716,7 @@ Client-only; see [the record](../build/chat-v2/CV-7b.md). Each choice is the bui
 
 status: current
 
-One migration (`20261017108000_chat_v2_reactions.sql`), Tier 2; see [the record](../build/chat-v2/CV-7c.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15, unless marked.
+One migration (`20261017108000_chat_v2_reactions.sql`), Tier 2; see [the record](../archive/chat-v2/CV-7c.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15, unless marked.
 
 - **CV7c-1 · A reaction key is a closed set of emoji code points, one spelling each, as Emojibase writes it** → CV-20
   - Who: agent's choice, deferred to by Maciej, 2026-10-15.
@@ -748,7 +748,7 @@ One migration (`20261017108000_chat_v2_reactions.sql`), Tier 2; see [the record]
 
 status: current
 
-Client-only; see [the record](../build/chat-v2/CV-6b.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15. Two are marked as awaiting the orchestrator (CV6b-5, CV6b-6).
+Client-only; see [the record](../archive/chat-v2/CV-6b.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15. Two are marked as awaiting the orchestrator (CV6b-5, CV6b-6).
 
 - **CV6b-1 · Each client asks the server as the notice arrives, and rings only on `latest`; unknown never rings** → CV-18
   - Who: agent's choice, deferred to by Maciej, 2026-10-15.
@@ -785,7 +785,7 @@ Client-only; see [the record](../build/chat-v2/CV-6b.md). Each choice is the bui
 
 status: current · by: 2026-10-15 "CV-7b (the composer) — the age"
 
-Client-only; see [the record](../build/chat-v2/CV-7a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
+Client-only; see [the record](../archive/chat-v2/CV-7a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
 
 - **CV7a-1 · The stream goes into today's Chat page** → CV-8a
   - Who: agent's choice, deferred to by Maciej, 2026-10-15.
@@ -812,7 +812,7 @@ Client-only; see [the record](../build/chat-v2/CV-7a.md). Each choice is the bui
 
 status: current
 
-One migration (`20261017107000_chat_v2_device_notices.sql`); see [the record](../build/chat-v2/CV-6a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
+One migration (`20261017107000_chat_v2_device_notices.sql`); see [the record](../archive/chat-v2/CV-6a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
 
 - **CV6a-1 · The title is "Sender · #channel · Workspace" (a DM: "Sender · Workspace"); a burst reads "N messages: <newest text>"** → CV-6b
   - Who: agent's choice, deferred to by Maciej, 2026-10-15.
@@ -839,7 +839,7 @@ One migration (`20261017107000_chat_v2_device_notices.sql`); see [the record](..
 
 status: current
 
-Client-only, no migration; see [the record](../build/chat-v2/CV-3.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
+Client-only, no migration; see [the record](../archive/chat-v2/CV-3.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
 
 - **CV3-1 · Device rows are keyed by person and workspace, and none are persisted for conversations the store doesn't hold** → CV-8a
   - Who: agent's choice, deferred to by Maciej, 2026-10-15.
@@ -881,7 +881,7 @@ Client-only, no migration; see [the record](../build/chat-v2/CV-3.md). Each choi
 
 status: current
 
-One migration (`20261017106000_chat_v2_catchup.sql`), Tier 2 (`/code-review high` ran, the security scan found nothing at its threshold); see [the record](../build/chat-v2/CV-5.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
+One migration (`20261017106000_chat_v2_catchup.sql`), Tier 2 (`/code-review high` ran, the security scan found nothing at its threshold); see [the record](../archive/chat-v2/CV-5.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
 
 - **CV5-1 · One reason per person per message, by precedence** → CV-6a, CV-11
   - Who: agent's choice, deferred to by Maciej, 2026-10-15.
@@ -918,7 +918,7 @@ One migration (`20261017106000_chat_v2_catchup.sql`), Tier 2 (`/code-review high
 
 status: current
 
-One migration (`20261017105000_chat_v2_rules_fix.sql`), `chat_rules.test.sql` (69 checks); see [the record](../build/chat-v2/CV-2-fix.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
+One migration (`20261017105000_chat_v2_rules_fix.sql`), `chat_rules.test.sql` (69 checks); see [the record](../archive/chat-v2/CV-2-fix.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
 
 - **CV2fix-1 · A channel's name clashes with every live channel its creator or renamer can see** → CV-15
   - Who: agent's choice (refines CH3a), deferred to by Maciej, 2026-10-15.
@@ -940,7 +940,7 @@ One migration (`20261017105000_chat_v2_rules_fix.sql`), `chat_rules.test.sql` (6
 
 status: current
 
-One migration (`20261017104000_chat_v2_conversation_ops.sql`), `chat_ops.test.sql` (262 checks) and `chat_counts.test.sql` (45); see [the record](../build/chat-v2/CV-2b.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15, unless marked. The record lists the rest (about 25).
+One migration (`20261017104000_chat_v2_conversation_ops.sql`), `chat_ops.test.sql` (262 checks) and `chat_counts.test.sql` (45); see [the record](../archive/chat-v2/CV-2b.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15, unless marked. The record lists the rest (about 25).
 
 - **CV2b-1 · General is named "General" in new workspaces; bootstrap puts everyone without a row into it, chat access or not** → CV-4, CV-15
   - Who: agent's choice (the second part the orchestrator's), deferred to by Maciej, 2026-10-15.
@@ -989,7 +989,7 @@ Written into the briefs and the runbook after checkpoint 1 (BR-1…BR-4 are furt
   - Decision: the sending limit doesn't count event lines (CV2a-4), so each op that writes them (moving messages, marking a decision) refuses more than a few per 10 seconds per person with `PT429`, the limit's own code, and has a test for it.
   - Why: event lines are left out of the limit so that moving many messages doesn't lock the mover out; the ops therefore hold their own pace.
   - Rejected: counting event lines in the sending limit.
-- **BR-7 · The research workspace was converted to v2 on the local stack** → the runbook (`docs/agents/chat-v2-build.md`)
+- **BR-7 · The research workspace was converted to v2 on the local stack** → the runbook (`docs/archive/agents/chat-v2-build.md`)
   - Who: Maciej's call, 2026-10-14.
   - Decision: CV-1's conversion migration was applied once to the local stack, so "Chat replan research" (3,032 messages) holds v2 data now. The v1 dump is in the git-ignored `docs/local/chat-v1-fixture/`. The conversion refuses to run again once v2 data exists (CV1-1).
   - Why: the round trip over this workspace had come out clean, and the blocks after CV-1 build against v2 messages.
@@ -999,7 +999,7 @@ Written into the briefs and the runbook after checkpoint 1 (BR-1…BR-4 are furt
 
 status: current
 
-One migration (`20261017102000_chat_v2_plan_source.sql`), a drift gate and an API-level spec; see [the record](../build/chat-v2/CV-4.md). Proven in rolled-back transactions, then applied to the local stack. Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable. BR-2 above fixed the lookup's name; these are the rest.
+One migration (`20261017102000_chat_v2_plan_source.sql`), a drift gate and an API-level spec; see [the record](../archive/chat-v2/CV-4.md). Proven in rolled-back transactions, then applied to the local stack. Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable. BR-2 above fixed the lookup's name; these are the rest.
 
 - **CV4-1 · The owner's plan is asked first, and the grant only when the plan doesn't include chat** → CV-4, TX-9b
   - Who: agent's choice, deferred to by Maciej: confirmed for building, revisitable, 2026-10-14.
@@ -1031,7 +1031,7 @@ One migration (`20261017102000_chat_v2_plan_source.sql`), a drift gate and an AP
 
 status: current
 
-One migration (`20261017103000_chat_v2_core_ops.sql`), proven by `chat_ops.test.sql` (143 checks) and `chat_wrappers.test.sql` (23), and by a parity run of the mentions reader against the client's parser on 23,367 bodies (0 differences); see [the record](../build/chat-v2/CV-2a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, unless marked.
+One migration (`20261017103000_chat_v2_core_ops.sql`), proven by `chat_ops.test.sql` (143 checks) and `chat_wrappers.test.sql` (23), and by a parity run of the mentions reader against the client's parser on 23,367 bodies (0 differences); see [the record](../archive/chat-v2/CV-2a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, unless marked.
 
 - **CV2a-1 · Mentions are read on the server by a SQL twin of the client's parser** → CV-5, CV-7a, CV-10
   - Who: agent's choice, deferred to by Maciej: confirmed for building, revisitable, 2026-10-14.
@@ -1093,7 +1093,7 @@ One migration (`20261017103000_chat_v2_core_ops.sql`), proven by `chat_ops.test.
 
 status: current
 
-Two migrations (`20261017100000_chat_v2_foundation.sql`, `20261017101000_chat_v2_convert_v1.sql`) and the contracts; see [the record](../build/chat-v2/CV-1.md). The conversion was proven in a rolled-back round trip: 3,111 bodies in 0.49 s, a second pass that changed no row, and the research workspace's 3,032 messages drawn as v1 drew them (BR-7 says it was then applied). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, unless marked.
+Two migrations (`20261017100000_chat_v2_foundation.sql`, `20261017101000_chat_v2_convert_v1.sql`) and the contracts; see [the record](../archive/chat-v2/CV-1.md). The conversion was proven in a rolled-back round trip: 3,111 bodies in 0.49 s, a second pass that changed no row, and the research workspace's 3,032 messages drawn as v1 drew them (BR-7 says it was then applied). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, unless marked.
 
 - **CV1-1 · The conversion runs once, before the v2 ops, and refuses rather than truncates** → CV-2a, the release train
   - Who: agent's choice (validator round 1), deferred to by Maciej: confirmed for building, revisitable, 2026-10-14.
@@ -1160,7 +1160,7 @@ Two migrations (`20261017100000_chat_v2_foundation.sql`, `20261017101000_chat_v2
 
 status: current
 
-Measured with the harness in `scripts/spikes/chat/s1/` (nothing in `src/`), in Chromium 153 and in WebKit through a plain WKWebView host, React Compiler on; see [the spike's record](../build/chat-v2/CV-0-S1.md) for the table. **Verdict: TanStack Virtual stays (decision #16 holds).** Every bar the harness can measure passes in both engines. Not measured yet: the Tauri window itself and real trackpad momentum (both are in the checklist). Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable.
+Measured with the harness in `scripts/spikes/chat/s1/` (nothing in `src/`), in Chromium 153 and in WebKit through a plain WKWebView host, React Compiler on; see [the spike's record](../archive/chat-v2/CV-0-S1.md) for the table. **Verdict: TanStack Virtual stays (decision #16 holds).** Every bar the harness can measure passes in both engines. Not measured yet: the Tauri window itself and real trackpad momentum (both are in the checklist). Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable.
 
 - **S1-1 · TanStack Virtual runs the stream, with four settings** → CV-7a (`scripts/spikes/chat/s1/harness/tanstack-stream.tsx`)
   - Who: agent's choice, deferred to by Maciej: confirmed for building, revisitable, 2026-10-14.
@@ -1212,7 +1212,7 @@ Measured with the harness in `scripts/spikes/chat/s1/` (nothing in `src/`), in C
 
 status: current
 
-Measured in [the spike's record](../build/chat-v2/CV-0-S2.md) on the local stack, with no migration: the harness is `scripts/spikes/chat/s2/`, the server half a draft in `docs/build/chat-v2/drafts/store.sql`. Every bar passed. Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable. Not measured yet: WebKit (Tauri's macOS webview).
+Measured in [the spike's record](../archive/chat-v2/CV-0-S2.md) on the local stack, with no migration: the harness is `scripts/spikes/chat/s2/`, the server half a draft in `docs/build/chat-v2/drafts/store.sql` (removed 2026-12-09; in git history). Every bar passed. Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable. Not measured yet: WebKit (Tauri's macOS webview).
 
 - **S2-1 · The device copy is plain IndexedDB, no library** → CV-3 (`scripts/spikes/chat/s2/page/device-copy.ts`)
   - Who: agent's choice, deferred to by Maciej: confirmed for building, revisitable, 2026-10-14.
@@ -1249,7 +1249,7 @@ Measured in [the spike's record](../build/chat-v2/CV-0-S2.md) on the local stack
 
 status: current
 
-Measured in [the spike's record](../build/chat-v2/CV-0-S3.md) against the local stack, with no migration: the harness is `scripts/spikes/chat/realtime-load.ts`. Four of five bars passed; the latency bar missed by 20–85 ms. The Free-or-Pro call (CH31) stays Maciej and Mike's: the record's recommendation is Pro before the hackathon (peak 200 sockets, Free's cap). Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable.
+Measured in [the spike's record](../archive/chat-v2/CV-0-S3.md) against the local stack, with no migration: the harness is `scripts/spikes/chat/realtime-load.ts`. Four of five bars passed; the latency bar missed by 20–85 ms. The Free-or-Pro call (CH31) stays Maciej and Mike's: the record's recommendation is Pro before the hackathon (peak 200 sockets, Free's cap). Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable.
 
 - **S3-1 · The latency bar is recorded as a miss, with its cause, not tuned away** → CV-3, and BR-1 below
   - Who: agent's choice, deferred to by Maciej: confirmed for building, revisitable, 2026-10-14.
@@ -1266,7 +1266,7 @@ Measured in [the spike's record](../build/chat-v2/CV-0-S3.md) against the local 
 
 status: current
 
-Built as the pure module `src/features/chat/markup-v2/` (nothing wired into the app) and the SQL converter draft `docs/build/chat-v2/drafts/chat_v1_to_v2.sql`; see [the spike's record](../build/chat-v2/CV-0-S4.md) for the list of supported constructs and the canonical form. All four bars passed, and the converter turned the research workspace's 3,032 messages into text that draws exactly as v1 drew them. Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable.
+Built as the pure module `src/features/chat/markup-v2/` (nothing wired into the app) and the SQL converter draft `docs/build/chat-v2/drafts/chat_v1_to_v2.sql` (removed 2026-12-09; in git history); see [the spike's record](../archive/chat-v2/CV-0-S4.md) for the list of supported constructs and the canonical form. All four bars passed, and the converter turned the research workspace's 3,032 messages into text that draws exactly as v1 drew them. Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable.
 
 - **S4-1 · People and teams are references like everything else** → CV-1, CV-7a, CV-7b
   - Who: agent's choice, deferred to by Maciej: confirmed for building, revisitable, 2026-10-14.
@@ -1328,7 +1328,7 @@ Built as the pure module `src/features/chat/markup-v2/` (nothing wired into the 
 
 status: current
 
-Measured in [the spike's record](../build/chat-v2/CV-0-S5.md) in a scratch schema on the local stack (dropped), with drafts for CV-1 and CV-19 in `docs/build/chat-v2/drafts/search.sql`. Assumption #9 holds: p95 4.3 ms against a 150 ms bar, "zolw" finds "żółw", and a private conversation's message never reaches a non-member. Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable.
+Measured in [the spike's record](../archive/chat-v2/CV-0-S5.md) in a scratch schema on the local stack (dropped), with drafts for CV-1 and CV-19 in `docs/build/chat-v2/drafts/search.sql` (removed 2026-12-09; in git history). Assumption #9 holds: p95 4.3 ms against a 150 ms bar, "zolw" finds "żółw", and a private conversation's message never reaches a non-member. Each choice is the spike builder's, deferred to by Maciej: confirmed for building, revisitable.
 
 - **S5-1 · Words of three letters or more are prefixes; one- and two-letter words match whole words only** → CV-19
   - Who: agent's choice, deferred to by Maciej: confirmed for building, revisitable, 2026-10-14.
@@ -1365,7 +1365,7 @@ Measured in [the spike's record](../build/chat-v2/CV-0-S5.md) in a scratch schem
 
 status: current
 
-Written into the block briefs ([docs/build/chat-v2/briefs/](../build/chat-v2/briefs/)) while the spikes ran. Each is the orchestrator's choice, deferred to by Maciej: confirmed for building, revisitable.
+Written into the block briefs (`docs/build/chat-v2/briefs/`, (removed 2026-12-09; in git history)) while the spikes ran. Each is the orchestrator's choice, deferred to by Maciej: confirmed for building, revisitable.
 
 - **BR-1 · CV-3 keeps Postgres Changes for message rows behind one adapter until delivery is measured on the real project** → CV-3 (`briefs/CV-3.md` §6)
   - Who: orchestrator's choice, deferred to by Maciej: confirmed for building, revisitable, 2026-10-14.
