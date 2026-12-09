@@ -66,7 +66,7 @@ analogous UI rule: workspace-level, shared component, module-agnostic.)
       tokens, see build log.)*
 - [x] Verify all module surfaces respond (FeaturePanelsShell, rails, rows,
       Settings preview); Storybook spot-check + visual snapshots
-      (`scripts/density-snapshots.mjs` + a density/text-size Storybook toolbar).
+      (a density/text-size Storybook toolbar).
 
 ### ☑ 2 — Cloud consolidation *(platform · unblocks every schema change after it)*
 

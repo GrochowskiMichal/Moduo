@@ -122,9 +122,6 @@ storybook-static/
 # Deno writes a lock wherever it runs; the real one is supabase/functions/deno.lock.
 /deno.lock
 
-# A/B rig results, transcripts and diffs (scripts/harness-ab/)
-.harness-ab/
-
 # Mail integration harness data (scripts/mail/test-server.sh)
 .mail-it/
 # The agent's local session and screenshots (scripts/agent/look.ts).

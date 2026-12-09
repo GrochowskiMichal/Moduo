@@ -1,5 +1,5 @@
 /**
- * Connector sign-in probe (MCPO-3, specs/mcp-oauth.md AC3, AC4, AC9, AC10): a
+ * Connector sign-in probe (MCPO-3, docs/decisions/mcp.md): a
  * real OAuth 2.1 code flow against Supabase Auth on the local stack, the
  * consent screen's Approve made by hand (workspace_api_keys_connect_oauth as
  * the person, for the pending sign-in), then the app's real token against moduo-mcp: discovery, tools

@@ -1,5 +1,5 @@
 /**
- * Builds the notes-doc bundle the MCP connector imports (specs/notes-refresh.md
+ * Builds the notes-doc bundle the MCP connector imports (docs/decisions/notes.md
  * NR-6): `apps/app/src/features/notes/editor/agent-write.ts` plus Lexical and Yjs, as
  * one dependency-free ES module Deno can load without an import map.
  *

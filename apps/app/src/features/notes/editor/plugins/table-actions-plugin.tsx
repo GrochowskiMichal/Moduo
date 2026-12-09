@@ -177,7 +177,10 @@ export function TableActionsPlugin() {
           event.preventDefault();
           $insertTableRowAtSelection(true);
           const added = row.getNextSibling();
-          if ($isTableRowNode(added)) added.getFirstChild<TableCellNode>()?.selectStart();
+          if ($isTableRowNode(added)) {
+            const first = added.getFirstChild();
+            if ($isTableCellNode(first)) first.selectStart();
+          }
           return true;
         },
         COMMAND_PRIORITY_CRITICAL,

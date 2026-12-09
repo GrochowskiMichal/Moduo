@@ -1,4 +1,4 @@
-// GitHub → Moduo sync (Harness v3, HV-7, specs/harness-v3.md AC11): GitHub
+// GitHub → Moduo sync (Harness v3, HV-7, docs/decisions/workflow.md): GitHub
 // events move a block's Moduo task through its stages, with no model call.
 //
 //   draft PR "[ID] …" opened or reopened, or converted to draft → Building

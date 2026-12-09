@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { deadSymbols, readFrom } from "./rule-symbols.ts";
 
-// HV-10 (specs/harness-v3.md AC28, AC31): path rules live in .claude/rules/,
+// HV-10 (docs/decisions/workflow.md): path rules live in .claude/rules/,
 // each with `paths:`, `incident:` and `expires:` frontmatter; and no rule or
 // agent doc names a file or `bun run` script that doesn't exist. What loads
 // without being asked for is budgeted in bytes (the 2026-11-26 context diet):

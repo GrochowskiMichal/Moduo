@@ -17,8 +17,6 @@
     "node_modules",
     "dist",
     "**/node_modules",
-    // Frozen doc copies a harness arm swaps in; never run from here.
-    "scripts/harness-ab/overlays",
     // ast-grep fixtures: pre-fix code kept exactly as the rule must see it.
     "tools/ast-grep/rules"
   ]

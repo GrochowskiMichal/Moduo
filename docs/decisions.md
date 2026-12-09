@@ -10,6 +10,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-12-09 · The harness A/B rig and the docs/MCP evals are retired: `scripts/harness-ab/` (the rig, its arms, task sets, overlays and the MCP agent-experience eval) and `scripts/evals/docs/` are gone, with `bun run ab`, `mcp-eval` and `eval:docs`.
 - 2026-12-09 · Session titles are per session, not per checkout.
 - 2026-12-09 · The nightly variant hunt is retired: the `variant-hunt` routine and skill, `bun run routine seed` and `bug`, and the `benchmarks/escapes/` seed folder are gone.
 - 2026-12-09 · The weekly numbers job is retired: the desktop scheduled task on Mike's Mac and `scripts/agent/numbers.ts` are gone, and the 45k first-call budget is checked by hand with `bun scripts/agent/context-stats.ts`.
@@ -27,12 +28,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-11-26 · The context diet: what a session carries without asking is budgeted in bytes, and knowledge is opened in slices. *(partly superseded)*
 - 2026-10-27 · HV-30: Harness v3 is closed out; work runs in two lanes, and AGENTS.md maps what landed rather than what was planned.
 - 2026-10-27 · HV-22: the hunt, retro and prod watch are Claude cloud routines and the weekly numbers a desktop scheduled task on Mike's Mac; each routine's deterministic half is `bun run routine <command>`, and the agent only judges and writes. *(partly superseded)*
-- 2026-10-27 · HV-29: the MCP agent-experience eval runs on its own Supabase stack (project `moduo-mcp-eval`, ports 553xx), and its agent has no tools but the connector.
-- 2026-10-27 · HV-13: the docs eval grades answers with regex keys, not a model judge, and keeps the key out of the agent's sight.
 - 2026-10-26 · HV-27: catching tests on Tier 2 PRs into develop run in four jobs, so the Claude token and PR code never share one.
 - 2026-10-26 · HV-23: the router is a command hook with keyword rules by default and Haiku as a budget-bound opt-in, not a `type: "prompt"` hook; the scout is its own read-only Haiku agent.
 - 2026-10-26 · HV-24: the Haiku risk hook is an async command hook that calls `claude -p --model haiku` itself and logs to the git common dir, not a `type: "prompt"` hook.
-- 2026-10-26 · HV-20: the A/B rig runs each attempt in a remote-less `git clone --shared` at the task's commit, inside srt through `srt-offline.mjs`, with the oracle copied in from the fix commit after the agent stops.
 - 2026-10-26 · HV-26: Tier 2 blocks race three drafts from a frozen contract commit, and `bun run drafts` keeps the smallest passing diff within 5 points of the best mutant kill rate.
 - 2026-10-26 · HV-8: the block queue is Moduo; specs keep the dependencies, `bun run queue` joins them with open PRs, and `bun run queue:import` is the only way blocks enter it.
 - 2026-10-26 · HV-28: the app Worker ships as a canary driven by our own script over Cloudflare's deployments API, judged by probes against the new version plus Workers analytics, and it needs zone-level version affinity to split.
@@ -79,7 +77,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-11 · Onboarding handoff + backend-refactor decision memo written (`docs/archive/onboarding/`), for Mike picking the project back up.
 - 2026-06-25 · Claude Code workflow upgrade.
 
-2 superseded or dropped entries are left out; they stay in the area file.
+5 superseded or dropped entries are left out; they stay in the area file.
 
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 

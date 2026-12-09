@@ -1,5 +1,5 @@
 /**
- * Routines (Harness v3, HV-22, specs/harness-v3.md AC35): the scheduled jobs of the learn
+ * Routines (Harness v3, HV-22, docs/decisions/workflow.md): the scheduled jobs of the learn
  * loop, their prompts (`.claude/routines/<id>.md`) and the deterministic halves they call.
  *
  *   retro         weekly, cloud    the week's lessons compiled into checks; stale path rules
@@ -386,7 +386,7 @@ export interface RuleActivity {
 /**
  * Path-rule activity over 30 days. A rule whose paths no commit touched and that no commit cites
  * can't have been loaded by an edit or used in a fix: the retro proposes deleting it unless a
- * person renews `expires:` (specs/harness-v3.md §Knowledge).
+ * person renews `expires:` (docs/decisions/workflow.md).
  */
 export function ruleActivity(
   rules: readonly Rule[],
@@ -513,7 +513,7 @@ export function gatherRetro(w: Window, now = new Date(), root = ROOT): RetroFact
 export const RETRO_PARENT = {
   title: "Harness weekly retro",
   intro:
-    "One child note per week: what the weekly retro routine (specs/harness-v3.md HV-22) compiled into checks, and the path rules it proposes to delete.",
+    "One child note per week: what the weekly retro routine (docs/decisions/workflow.md HV-22) compiled into checks, and the path rules it proposes to delete.",
 };
 
 interface Channel {

@@ -1,5 +1,5 @@
 // Writes the reference mailbox (apps/app/src/features/email/testing/fixture.ts)
-// for the other test layers (specs/mail-rebuild.md decision 18):
+// for the other test layers (docs/decisions/email.md):
 //   --format jsonl   → apps/desktop/src-tauri/target/mail-fixture/messages.jsonl (Rust perf)
 //   --format maildir → .mail-it/maildir/<account>/ (Dovecot harness, one Maildir per account)
 // Options: --messages N (default 100000), --seed N, --out <path>.
