@@ -24,6 +24,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isReleaseVersion } from "./version.mjs";
+
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export const NOTE_TYPES = ["new", "improved", "fixed", "security"] as const;
@@ -406,7 +408,9 @@ export function releasesShapeProblems(data: unknown): string[] {
   const versions = new Set<string>();
   file.releases.forEach((r, i) => {
     const at = `releases[${i}]`;
-    if (!/^\d+\.\d+\.\d+$/.test(r?.version ?? "")) problems.push(`${at}.version is not X.Y.Z`);
+    if (!isReleaseVersion(r?.version ?? "")) {
+      problems.push(`${at}.version is not YYYY.MMDD.N (or a 1.x X.Y.Z)`);
+    }
     if (versions.has(r?.version)) problems.push(`${at}: version ${r.version} appears twice`);
     versions.add(r?.version);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r?.date ?? "")) problems.push(`${at}.date is not YYYY-MM-DD`);
