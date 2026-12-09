@@ -168,8 +168,10 @@ export function supabaseCollectionOptions<R extends LandingRow & object>(
     utils,
     sync: {
       rowUpdateMode: "full",
-      sync: ({ begin, write, commit, markReady, markError, truncate }) => {
+      sync: ({ collection, begin, write, commit, markReady, fail: markFailed, truncate }) => {
         let stopped = false;
+        // TanStack DB 1.0: a run that `fail()`ed never turns ready; a new run (reload) does.
+        let failed = false;
         let ready = false;
         let buffering = true;
         // Held in arrival order: a delete then a re-insert of one id stays inserted.
@@ -258,8 +260,10 @@ export function supabaseCollectionOptions<R extends LandingRow & object>(
 
         const fail = (error: unknown) => {
           if (stopped) return;
-          if (!ready) markError(error);
-          else opts.onError?.(error);
+          if (!ready) {
+            failed = true;
+            markFailed(error);
+          } else opts.onError?.(error);
         };
 
         let reading: Promise<void> | null = null;
@@ -282,8 +286,11 @@ export function supabaseCollectionOptions<R extends LandingRow & object>(
               await kernel.readChanges(Date.now());
               settle();
               // A first read that failed earlier left `error`: a good one makes it ready
-              // (the first run's start path does that itself, after the flush).
-              if (!buffering) markReadyOnce();
+              // (the first run's start path does that itself, after the flush). Since
+              // TanStack DB 1.0 only a new sync run leaves `error`: reload starts one,
+              // which lands the kernel's rows and marks itself ready.
+              if (failed && !stopped) await collection.reload();
+              else if (!buffering) markReadyOnce();
             } catch (error) {
               settle();
               if (stopped) return;

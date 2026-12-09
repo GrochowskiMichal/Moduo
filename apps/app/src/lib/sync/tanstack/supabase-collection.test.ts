@@ -337,7 +337,7 @@ describe("supabaseCollectionOptions", () => {
     const tx = h.collection.update("a", (d) => {
       d.v = 7;
     });
-    await tx.isPersisted.promise;
+    await tx.when("settled");
     expect(h.rows()).toEqual(["a:7"]);
     h.live().rows([{ id: "a", updatedAt: at(2), v: 7 }]);
     expect(h.kernel.rows.get("a")?.updatedAt).toBe(at(2));
@@ -359,7 +359,7 @@ describe("supabaseCollectionOptions", () => {
       d.v = 5;
     });
     expect(h.rows()).toEqual(["a:5"]);
-    await tx.isPersisted.promise;
+    await tx.when("settled");
     expect(sent).toEqual([[{ id: "a", changes: { v: 5 } }]]);
     expect(h.kernel.rows.get("a")?.updatedAt).toBe(at(2));
     expect(h.rows()).toEqual(["a:5"]);
