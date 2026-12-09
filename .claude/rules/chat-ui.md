@@ -6,7 +6,7 @@ expires: 2027-01-31
 
 # Chat UI: stream, composer, notices
 
-Compiled from the UI and notes gotchas (HV-14b). Editor (Lexical) rules: `.claude/rules/notes-editor.md`. Spike record: [docs/build/chat-v2/CV-0-S1.md](../../docs/build/chat-v2/CV-0-S1.md).
+Compiled from the UI and notes gotchas (HV-14b). Editor (Lexical) rules: `.claude/rules/notes-editor.md`. Spike record: [CV-0-S1](../../docs/archive/chat-v2/CV-0-S1.md).
 
 ## The stream (TanStack Virtual)
 - The stream file is `"use no memo"`; build its rows with `useMemo`, since TanStack's measurement memo keys on `estimateSize` / `getItemKey`.

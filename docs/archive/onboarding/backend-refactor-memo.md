@@ -69,7 +69,7 @@ These are *not* sufficient reasons to refactor a working pre-alpha backend:
 
 **The governing principle for a pre-alpha, two-person product: you refactor a backend when it *blocks* you, not before you have users, for cleanliness.** Every week spent re-implementing working, in-prod, invariant-verified infrastructure is a week not spent getting the alpha in front of people — which is the only thing that tells you whether any of this backend was even the right shape. Rebuilding it *before* that signal risks rebuilding it *wrong*, twice.
 
-And the concrete re-litigation cost of proposal A specifically: 43 migrations to re-express, every intent-op invariant to re-verify against live data, the RLS model to reproduce, the entire MCP/agent-access layer (a product pillar) to rebuild, and every gotcha in [`docs/gotchas.md`](../gotchas.md) to re-discover. That's the months of grilling and decisions in [`docs/decisions.md`](../decisions.md), paid again.
+And the concrete re-litigation cost of proposal A specifically: 43 migrations to re-express, every intent-op invariant to re-verify against live data, the RLS model to reproduce, the entire MCP/agent-access layer (a product pillar) to rebuild, and every gotcha in [`docs/gotchas.md`](../../gotchas.md) to re-discover. That's the months of grilling and decisions in [`docs/decisions.md`](../../decisions.md), paid again.
 
 ---
 

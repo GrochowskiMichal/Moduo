@@ -12,7 +12,7 @@
 // opener never closed is text. `_` means nothing (v1's `_italic_` is
 // rewritten to `*italic*` by the conversion). CommonMark's own algorithm was
 // tried first and mis-pairs runs the composer can produce (`**a***b**c***`).
-// See docs/build/chat-v2/CV-0-S4.md §Constructs.
+// See docs/archive/chat-v2/CV-0-S4.md §Constructs.
 
 import { isAllowedHref } from "./canonical";
 import { tokenizeLeaves } from "./tokens";

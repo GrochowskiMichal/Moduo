@@ -1,7 +1,7 @@
 # CV-0-S5 — Spike 5: message search at 100,000 messages
 
 > Branch `t/maciej/cv-0-s5-search` · head: the commit that adds this file (base `e066e2d6`) · status: built, not landed
-> Migration: none. Draft SQL for CV-1 and CV-19 in [`drafts/search.sql`](drafts/search.sql); the 100,000-row fixture generator in [`drafts/search-fixture.py`](drafts/search-fixture.py). `unaccent` is now installed on the local stack (schema `extensions`; CV-1 needs it anyway). The scratch schema `spike_s5` is dropped; nothing in `public` was written.
+> Migration: none. Draft SQL for CV-1 and CV-19 in `drafts/search.sql`; the 100,000-row fixture generator in `drafts/search-fixture.py` (both removed 2026-12-09; in git history). `unaccent` is now installed on the local stack (schema `extensions`; CV-1 needs it anyway). The scratch schema `spike_s5` is dropped; nothing in `public` was written.
 
 ## Delivered against the row
 

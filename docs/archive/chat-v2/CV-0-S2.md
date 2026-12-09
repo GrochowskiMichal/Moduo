@@ -1,7 +1,7 @@
 # CV-0 spike 2 — the chat store and its device copy
 
 > Branch `t/maciej/cv-0-s2-store` · harness at `d54379a7` · status: built, not landed
-> Migration: none. The server half is a draft, [`drafts/store.sql`](drafts/store.sql), proven in the scratch schema `spike_s2` on the local stack and dropped after every run (checked: no `spike_s2` left). Nothing in `src/`, `supabase/migrations` or `public`.
+> Migration: none. The server half is a draft, `drafts/store.sql` (removed 2026-12-09; in git history), proven in the scratch schema `spike_s2` on the local stack and dropped after every run (checked: no `spike_s2` left). Nothing in `src/`, `supabase/migrations` or `public`.
 
 ## Delivered against the row
 

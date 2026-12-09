@@ -74,7 +74,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-07 · Claude Code is the only harness, on Anthropic models, and AGENTS.md is the single instruction file. *(partly superseded)*
 - 2026-08-17 · Agents land bigger chunks on `develop` (standing), Entire default is `develop`, domain values go through `@contracts`.
 - 2026-08-14 · DOC-1 (doc reconcile) — the doc set now declares an explicit authority hierarchy, and stale *status* claims are neutralized by banner, not by rewriting history.
-- 2026-07-11 · Onboarding handoff + backend-refactor decision memo written (`docs/onboarding/`), for Mike picking the project back up.
+- 2026-07-11 · Onboarding handoff + backend-refactor decision memo written (`docs/archive/onboarding/`), for Mike picking the project back up.
 - 2026-06-25 · Claude Code workflow upgrade.
 
 5 superseded or dropped entries are left out; they stay in the area file.
