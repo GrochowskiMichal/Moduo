@@ -3,7 +3,7 @@
 // Sources and assumptions (mirrored in DESIGN.md):
 // - Lines the brand fixes are verbatim (.design/brand/BRAND_BRIEF.md §11): the campaign line,
 //   the brand line, the boilerplate. Hero subcopy, FAQ answers, plans and the founders' quotes
-//   are the strings shipped on apps/landing (vetted there).
+//   are the strings shipped on apps/landing-legacy (vetted there).
 // - Every product claim maps to shipped behavior: email → task (features/email/convert.ts, T),
 //   note checkbox lines → tasks (notes/editor/plugins/task-line-plugin.tsx, ⌘⇧T), event notes
 //   with @ and / (calendar/ui/event-detail-panel.tsx), the contact roll-up, channels linked to a
@@ -676,7 +676,7 @@ export const faq = {
   ],
 } as const;
 
-// The footer is the production landing's spec-sheet grid (apps/landing), carried over: six lists
+// The footer is the production landing's spec-sheet grid (apps/landing-legacy), carried over: six lists
 // in six cells (components/Footer.astro). A link without an href is a page that doesn't exist
 // yet: it shows a "Soon" tag.
 export type FooterLink = { label: string; href?: string; external?: boolean };
@@ -1533,7 +1533,7 @@ export const consent = {
   settings: "Cookie settings",
 } as const;
 
-// ── Manifesto (the founders' text from apps/landing/manifesto.html; the dropped overclaim,
+// ── Manifesto (the founders' text from apps/landing-legacy/manifesto.html; the dropped overclaim,
 // brand decision 61, is left out) ─────────────────────────────────────────────────────────
 
 export const manifesto = {

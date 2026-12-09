@@ -1,5 +1,5 @@
 ---
-paths: ["infra/**", "apps/*/wrangler.jsonc", "apps/landing/edge/**", "scripts/smoke-hosting.ts", "scripts/release/canary.ts"]
+paths: ["infra/**", "apps/*/wrangler.jsonc", "apps/landing-legacy/edge/**", "scripts/smoke-hosting.ts", "scripts/release/canary.ts"]
 incident: "The moduo.app move (PLAT-8, 2026-10-17): runners got 403 from Bot Fight Mode, wrangler wouldn't take the apex, and the DKIM CNAMEs went proxied"
 expires: 2027-01-31
 ---

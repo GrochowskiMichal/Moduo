@@ -3,7 +3,7 @@
 import type { APIRoute } from "astro";
 
 import releasesJson from "../../../../release-notes/releases.json";
-import { changelogReleases } from "../../../landing/changelog.mjs";
+import { changelogReleases } from "../../../landing-legacy/changelog.mjs";
 import { site } from "../data/site";
 
 const esc = (s: string) =>

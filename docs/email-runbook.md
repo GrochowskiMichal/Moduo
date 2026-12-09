@@ -323,7 +323,7 @@ All agent steps, each needing Maciej's OK in the session, as part of a `/release
    ```
    then `bun run functions:reconcile`.
 4. **Settings → Preferences → Email** ships with the app (`develop`, then a `vYYYY.M.D.N` tag through `/release`).
-5. **Policy:** the privacy policy needs its TX-8 lines before step 3 goes live: "Email settings" (the two switches and Build updates) and, under account deletion, the last email and that the do-not-email entry also goes. PR #387 carried them into the old `prod-landing` branch and was closed unmerged on 2026-10-19 after the landing moved into `apps/landing/`; redo them there (branch `t/maciej/tx-8-privacy-lines` has the text).
+5. **Policy:** the privacy policy needs its TX-8 lines before step 3 goes live: "Email settings" (the two switches and Build updates) and, under account deletion, the last email and that the do-not-email entry also goes. PR #387 carried them into the old `prod-landing` branch and was closed unmerged on 2026-10-19 after the landing moved into `apps/landing-legacy/`; redo them there (branch `t/maciej/tx-8-privacy-lines` has the text).
 6. **Live check** (throwaway account): turn Bookings off, book one of its links from another browser, and read the rows; then delete the account and look for A2 in the inbox and for no rows left:
    ```sql
    select kind, status from public.email_outbox where to_email = '<address>' order by created_at desc;

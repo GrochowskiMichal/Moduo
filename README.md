@@ -64,7 +64,7 @@ Rust-first desktop app using React + Rspack (Rsbuild) + TanStack Router + Tauri 
 
 ## Architecture
 
-- Bun workspaces + Turborepo: the app in `apps/app`, the Tauri shell in `apps/desktop`, the landing in `apps/landing`, Storybook in `apps/storybook`, Edge Functions and migrations in `supabase/`, Playwright in `e2e/` (details: `docs/architecture.md`)
+- Bun workspaces + Turborepo: the app in `apps/app`, the Tauri shell in `apps/desktop`, the landing in `apps/landing-legacy`, Storybook in `apps/storybook`, Edge Functions and migrations in `supabase/`, Playwright in `e2e/` (details: `docs/architecture.md`)
 - Routing: TanStack Router (`apps/app/src/router.tsx`)
 - Shared app providers/features remain in `apps/app/src`
 - Rust/Tauri command and persistence scaffold in `apps/desktop/src-tauri`

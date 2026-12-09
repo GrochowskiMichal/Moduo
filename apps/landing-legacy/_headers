@@ -1,4 +1,4 @@
-# Response headers for the landing's files (apps/landing/wrangler.jsonc); build.mjs copies this
+# Response headers for the landing's files (apps/landing-legacy/wrangler.jsonc); build.mjs copies this
 # into dist. /book and /static/* come from the app Worker with its own headers. HTML keeps the
 # static-assets default (public, max-age=0, must-revalidate), so a deploy shows at once.
 # CSP is report-only until Phase 3: the pages use inline scripts and styles, PostHog,

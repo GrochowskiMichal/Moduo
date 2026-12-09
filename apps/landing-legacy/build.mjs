@@ -1,7 +1,7 @@
 /**
- * Builds what the landing Worker serves into apps/landing/dist.
+ * Builds what the landing Worker serves into apps/landing-legacy/dist.
  *
- * Since 2026-11-25 the pages are the product site in apps/landing_awwwards (Astro): this script
+ * Since 2026-11-25 the pages are the product site in apps/site (Astro): this script
  * builds it and adds the files only this Worker carries (/assets, /.well-known). This folder keeps
  * the Worker (wrangler.jsonc, edge/ for /book), the legal pages and changelog.mjs the site reads,
  * and the staging portal.
@@ -20,7 +20,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const site = path.join(root, "..", "landing_awwwards");
+const site = path.join(root, "..", "site");
 const outDir = path.join(root, "dist");
 const staging = process.argv.includes("--staging");
 const noindex = staging || process.argv.includes("--noindex");
@@ -59,5 +59,5 @@ if (noindex) {
 fs.writeFileSync(headersFile, headers);
 
 console.log(
-  `[landing] Built ${staging ? "staging" : "prod"} landing${noindex ? " (noindex)" : ""} → apps/landing/dist`,
+  `[landing] Built ${staging ? "staging" : "prod"} landing${noindex ? " (noindex)" : ""} → apps/landing-legacy/dist`,
 );

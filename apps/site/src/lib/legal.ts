@@ -1,10 +1,10 @@
-// The legal pages are single-sourced from apps/landing: the build reads each page's <article>
+// The legal pages are single-sourced from apps/landing-legacy: the build reads each page's <article>
 // (and its title and description) so a legal edit lands on both sites at once. Comments, the old
 // "next" footer and inline icons are dropped; the markup's own classes are styled in legal.css.
-import aup from "../../../landing/aup.html?raw";
-import dpa from "../../../landing/dpa.html?raw";
-import privacy from "../../../landing/privacy.html?raw";
-import terms from "../../../landing/terms.html?raw";
+import aup from "../../../landing-legacy/aup.html?raw";
+import dpa from "../../../landing-legacy/dpa.html?raw";
+import privacy from "../../../landing-legacy/privacy.html?raw";
+import terms from "../../../landing-legacy/terms.html?raw";
 
 const sources = { privacy, terms, dpa, aup } as const;
 export type LegalSlug = keyof typeof sources;
