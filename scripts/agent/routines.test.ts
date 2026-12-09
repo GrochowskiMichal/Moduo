@@ -34,8 +34,11 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SCRIPTS = Object.keys(
-  (JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as { scripts: object })
-    .scripts,
+  (
+    JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
+      scripts: object;
+    }
+  ).scripts,
 );
 
 function fakeRpc(answers: Record<string, unknown>) {
@@ -49,7 +52,12 @@ function fakeRpc(answers: Record<string, unknown>) {
 
 describe("the four routines", () => {
   it("are the hunt, the retro, the prod watch and the numbers, each with a prompt", () => {
-    expect(ROUTINES.map((r) => r.id)).toEqual(["variant-hunt", "retro", "prod-watch", "numbers"]);
+    expect(ROUTINES.map((r) => r.id)).toEqual([
+      "variant-hunt",
+      "retro",
+      "prod-watch",
+      "numbers",
+    ]);
     for (const r of ROUTINES) {
       const prompt = readPrompt(r.id, ROOT);
       expect(prompt.length).toBeGreaterThan(200);
@@ -77,7 +85,9 @@ describe("the four routines", () => {
       "mcp__claude_ai_Moduo__chat_post",
     ]);
     const prompt = readPrompt("prod-watch", ROOT);
-    const runs = [...prompt.matchAll(/`bun run (?:--silent )?routine (\S+)/g)].map((m) => m[1]);
+    const runs = [
+      ...prompt.matchAll(/`bun run (?:--silent )?routine (\S+)/g),
+    ].map((m) => m[1]);
     expect(new Set(runs)).toEqual(new Set(["watch", "post"]));
     expect(prompt).toMatch(/Never apply a migration, deploy/);
   });
@@ -100,16 +110,29 @@ describe("the four routines", () => {
 describe("createBody / localTask", () => {
   it("prints the RemoteTrigger create shape with the prompt as a user message", () => {
     const r = routine("prod-watch");
-    const body = createBody(r, "hello", { environmentId: "env_x", uuid: "u-1" }) as {
+    const body = createBody(r, "hello", {
+      environmentId: "env_x",
+      uuid: "u-1",
+    }) as {
       cron_expression: string;
       job_config: { ccr: Record<string, unknown> };
     };
-    expect(body).toMatchObject({ name: r.name, cron_expression: "0 6 * * *", enabled: true });
+    expect(body).toMatchObject({
+      name: r.name,
+      cron_expression: "0 6 * * *",
+      enabled: true,
+    });
     expect(body.job_config.ccr).toEqual({
       environment_id: "env_x",
       session_context: {
         model: "claude-haiku-5-5",
-        sources: [{ git_repository: { url: "https://github.com/GrochowskiMichal/Moduo" } }],
+        sources: [
+          {
+            git_repository: {
+              url: "https://github.com/GrochowskiMichal/Moduo",
+            },
+          },
+        ],
         allowed_tools: [
           "Bash",
           "Read",
@@ -187,6 +210,36 @@ describe("prod watch", () => {
     expect(latestRelease("")).toBeNull();
   });
 
+  // VER-2 AC6 (specs/calver.md) · latest release calver: calendar tags (vYYYY.M.D.N) are newer than
+  // every 1.x tag, and order by their app version.
+  it("latest release calver", () => {
+    const ls = [
+      `${"a".repeat(40)}\trefs/tags/v1.10.0`,
+      `${"b".repeat(40)}\trefs/tags/v2026.12.9.1`,
+      `${"c".repeat(40)}\trefs/tags/v2026.12.31.3`,
+      `${"d".repeat(40)}\trefs/tags/v2027.1.5.0`,
+      `${"e".repeat(40)}\trefs/tags/v2027.1.5.0^{}`,
+      `${"f".repeat(40)}\trefs/tags/v2026.12.10.0`,
+      `${"0".repeat(40)}\trefs/tags/v2027.13.1.0`,
+    ].join("\n");
+    expect(latestRelease(ls)).toEqual({
+      tag: "v2027.1.5.0",
+      sha: "e".repeat(40),
+    });
+    const dec = [
+      `${"a".repeat(40)}\trefs/tags/v1.10.0`,
+      `${"b".repeat(40)}\trefs/tags/v2026.12.9.1`,
+      `${"f".repeat(40)}\trefs/tags/v2026.12.10.0`,
+    ].join("\n");
+    expect(latestRelease(dec)).toEqual({
+      tag: "v2026.12.10.0",
+      sha: "f".repeat(40),
+    });
+    expect(
+      latestRelease(`${"a".repeat(40)}\trefs/tags/v2026.12.9.0`)?.tag,
+    ).toBe("v2026.12.9.0");
+  });
+
   const run = (o: Partial<WorkflowRun>): WorkflowRun => ({
     name: "checks",
     event: "push",
@@ -216,7 +269,9 @@ describe("prod watch", () => {
   it("checks the app serves the release's commit", () => {
     const rel = { tag: "v1.4.0", sha: "668a65d6a065ff27" };
     expect(buildMatches("668a65d", rel)).toBe("build 668a65d = v1.4.0");
-    expect(() => buildMatches("7e41f30", rel)).toThrow(/build 7e41f30, but v1.4.0 is 668a65d/);
+    expect(() => buildMatches("7e41f30", rel)).toThrow(
+      /build 7e41f30, but v1.4.0 is 668a65d/,
+    );
     expect(() => buildMatches(undefined, rel)).toThrow(/no build/);
     expect(buildMatches("668a65d", null)).toMatch(/no release tag/);
   });
@@ -232,8 +287,13 @@ describe("prod watch", () => {
     expect(renderWatch(facts)).toMatch(/all clear[\s\S]*v1\.4\.0 \(668a65d\)/);
     const bad = { ...facts, failedRuns: [run({})] };
     expect(watchStatus(bad)).toBe("attention");
-    expect(renderWatch(bad)).toMatch(/needs a look[\s\S]*checks · push · develop · failure/);
-    const down = { ...facts, checks: [{ name: "x", ok: false, detail: "HTTP 503" }] };
+    expect(renderWatch(bad)).toMatch(
+      /needs a look[\s\S]*checks · push · develop · failure/,
+    );
+    const down = {
+      ...facts,
+      checks: [{ name: "x", ok: false, detail: "HTTP 503" }],
+    };
     expect(watchStatus(down)).toBe("attention");
   });
 });
@@ -259,7 +319,10 @@ describe("retro facts", () => {
         message: "Fix grants\n\nSee .claude/rules/supabase.md",
         files: ["supabase/migrations/1.sql"],
       },
-      { message: "Tweak button", files: ["apps/app/src/components/ui/button.tsx"] },
+      {
+        message: "Tweak button",
+        files: ["apps/app/src/components/ui/button.tsx"],
+      },
     ]);
     const out = ruleActivity(
       [
@@ -270,7 +333,9 @@ describe("retro facts", () => {
       commits,
       "2026-10-27",
     );
-    expect(out.map((r) => [r.file, r.touched, r.cited, r.expired, isStale(r)])).toEqual([
+    expect(
+      out.map((r) => [r.file, r.touched, r.cited, r.expired, isStale(r)]),
+    ).toEqual([
       [".claude/rules/supabase.md", 1, 1, false, false],
       [".claude/rules/desktop-rust.md", 0, 0, false, true],
       [".claude/rules/old.md", 1, 0, true, false],
@@ -298,14 +363,25 @@ describe("Moduo writes", () => {
       ],
     });
     expect(await postToChannel(rpc, "prod-watch", "all clear")).toBe("c-1");
-    expect(calls.at(-1)).toEqual(["chat_post", { channel: "c-1", text: "all clear" }]);
+    expect(calls.at(-1)).toEqual([
+      "chat_post",
+      { channel: "c-1", text: "all clear" },
+    ]);
   });
 
   it("never creates a channel, and never posts a secret or an oversized message", async () => {
-    const { rpc, calls } = fakeRpc({ chat_list_channels: [{ id: "g", name: "general" }] });
-    await expect(postToChannel(rpc, "prod-watch", "hi")).rejects.toThrow(/a person creates it/);
-    await expect(postToChannel(rpc, "general", `sk-${"x".repeat(30)}`)).rejects.toThrow(/secret/);
-    await expect(postToChannel(rpc, "general", "x".repeat(8001))).rejects.toThrow(/8,000/);
+    const { rpc, calls } = fakeRpc({
+      chat_list_channels: [{ id: "g", name: "general" }],
+    });
+    await expect(postToChannel(rpc, "prod-watch", "hi")).rejects.toThrow(
+      /a person creates it/,
+    );
+    await expect(
+      postToChannel(rpc, "general", `sk-${"x".repeat(30)}`),
+    ).rejects.toThrow(/secret/);
+    await expect(
+      postToChannel(rpc, "general", "x".repeat(8001)),
+    ).rejects.toThrow(/8,000/);
     expect(calls.map(([t]) => t)).toEqual(["chat_list_channels"]);
   });
 
@@ -317,7 +393,9 @@ describe("Moduo writes", () => {
       ],
       tasks_create: { id: "t", handle: "MOD-700" },
     });
-    expect(await fileBug(rpc, "509-1", "Layout lost (variant of 509-1)", "damage")).toBe("MOD-700");
+    expect(
+      await fileBug(rpc, "509-1", "Layout lost (variant of 509-1)", "damage"),
+    ).toBe("MOD-700");
     expect(calls.at(-1)).toEqual([
       "tasks_create",
       {
@@ -325,16 +403,30 @@ describe("Moduo writes", () => {
         description: "damage",
         project_id: "p-moduo",
         tags: ["bug", "variant-hunt"],
-        imported_from: { source: "variant-hunt", key: "509-1:Layout lost (variant of 509-1)" },
+        imported_from: {
+          source: "variant-hunt",
+          key: "509-1:Layout lost (variant of 509-1)",
+        },
       },
     ]);
   });
 
   it("writes the retro note under its own parent", async () => {
-    const { rpc, calls } = fakeRpc({ notes_search: [], notes_create: { id: "n" } });
+    const { rpc, calls } = fakeRpc({
+      notes_search: [],
+      notes_create: { id: "n" },
+    });
     await writeNote(rpc, "Weekly retro · w", "body", RETRO_PARENT);
-    const creates = calls.filter(([t]) => t === "notes_create").map(([, a]) => a);
-    expect(creates[0]).toEqual({ title: "Harness weekly retro", markdown: RETRO_PARENT.intro });
-    expect(creates[1]).toMatchObject({ title: "Weekly retro · w", parent_id: "n" });
+    const creates = calls
+      .filter(([t]) => t === "notes_create")
+      .map(([, a]) => a);
+    expect(creates[0]).toEqual({
+      title: "Harness weekly retro",
+      markdown: RETRO_PARENT.intro,
+    });
+    expect(creates[1]).toMatchObject({
+      title: "Weekly retro · w",
+      parent_id: "n",
+    });
   });
 });
