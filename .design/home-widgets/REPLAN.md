@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-09):** every open call is answered. Maciej answered all eleven calls on the sheet and then round 2 (H49: eight face fonts; H50: three weights), and left the responsive rule as drawn (§6). Nothing waits on him. Next: the widget kit prototype (step 1 below).
+- **Now (2026-12-09, later):** Maciej wants every widget to be "a work of art", one at a time. The widget studio (`prototypes/widget-studio.html`, https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh) draws Inbox at true size at 4×2 and 4×4 in all seven windows, plus its states (§12). His notes save per frame into its database (collection `notes`). Next: read his Inbox notes, fix them, then the next widget (Focus) to the same bar.
+- **Before that (2026-12-09):** every open call is answered. Maciej answered all eleven calls on the sheet and then round 2 (H49: eight face fonts; H50: three weights), and left the responsive rule as drawn (§6). Nothing waits on him. Next: the widget kit prototype (step 1 below).
 - **Before that (2026-12-08, evening):** one decision sheet replaces the scattered calls: `prototypes/decision-sheet.html`, published at https://claude.ai/artifact/ShS9uAfoNrC5TmWiA4htVQ. Maciej's answers save into its database (collection `answers`, one document per call; read with `db_list`). It holds what he settled today (corners follow the app, H44; widgets responsive at every size, H46/H47), the agent's responsive rule with a live demo (§11), seven calls that need him (H43, H36, H37, H39, H41, H38, H48) and four that go ahead on the recommendation unless he objects (H34, H45, H40, H42).
 - **Before that (overnight pass):** A1 (a day on Home), A2 (command-centre references), A3 (the configuration test sheet), idea scouting, eight new widget concepts (W53–W60) and five new faces, all drawn (§10).
 - **History:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). On 2026-12-01 he also answered H26 (a) and round 2 (H4 b, H7 b, H16 as proposed, H17 b, H18 by module, H19 ok). New calls H27–H29 and a proposed research pass are in §7. Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4, H7 and H16–H19 (§7), answered 2026-12-01.
@@ -519,6 +520,10 @@ Round 2 answered 2026-12-09 (decision sheet, same day):
 - H49: ticked Geist, Fraunces italic, Big Shoulders, Nunito, Geist Mono, Bodoni Moda, Space Grotesk and Unbounded → faces default to the app font, and eight face fonts join it: his five plus Bodoni Moda, Space Grotesk and Unbounded. "About five" was the agent's guide, not his limit, so the set is eight. Each loads only when a face uses it. Instrument Serif, Playfair Display, Oswald, Quicksand, Bricolage Grotesque, Outfit, Azeret Mono and Doto are out.
 - H50: "b" → three weights per face (Light, Regular, Bold) as a face setting, Light by default, hidden for one-weight fonts (none of the eight has only one). The kit fit-checks every face at Bold, Unbounded and Bodoni Moda first, since their Bold digits run widest.
 - No note on the responsive rule → rules 1–8 stand as drawn (§11.1).
+
+After round 2, 2026-12-09:
+
+- "some layouts look weird. as an example, the inbox widget has so much space to give us the start of the emails' contents in each row, but we end up with something that scales weirdly. I want to go through them one by one and make sure all of them are very very good. I want the experience to be 10x the design quality from what we have now. We're going in the right direction but I expect every single widget to be a work of art." → this overrides "rules 1–8 stand as drawn". The key-number-on-the-left fallback (rule 3, widened in round 2) is withdrawn for every widget: it was what made the wide Inbox weird. The rest of the rule stays as the frame, and each widget now gets its own drawing at every size and window, one at a time, in the widget studio (§12). Inbox goes first; the bar for the rest waits for his verdict on Inbox.
 
 ## 7. Round 2: open calls
 
@@ -1115,3 +1120,18 @@ On the live artifacts, Geist loads (its 1 has the base stroke). The "nice fonts"
 - **H49 ★ The five face fonts** (multi-select, specimens on the sheet). His five from H38 are the recommendation: Geist, Fraunces italic, Big Shoulders, Nunito, Geist Mono (a sans, a serif, a condensed, a rounded and a mono). Ten new candidates are shown for a swap: Instrument Serif italic (one weight only), Bodoni Moda, Playfair Display italic, Oswald, Quicksand, Space Grotesk, Unbounded, Bricolage Grotesque, Outfit, Azeret Mono. Doto is dropped (he didn't pick it). Geist counts as a face font so it stays available when someone picks another app font (Inter, Source Serif, Geist Mono).
 - **H50 ★ Can you change a face's weight?** (a) no, the face sets it; (b) three weights, Light, Regular and Bold, as a face setting, Light by default, hidden for one-weight fonts (rec); (c) any weight on a slider. Why (b): weight changes a face as much as the font; three steps keep every choice looking designed. Bold digits run wider, so the kit must fit-check each face at Bold.
 - A note field under the responsive rule (document `rule`) for any line he disagrees with.
+
+## 12. The widget studio: one widget at a time (2026-12-09)
+
+Maciej found the round-2 layouts weird (the wide Inbox above all) and asked for every widget to be "a work of art", one by one (§6). The studio draws one widget at true size (nothing scaled) at each supported size in all seven windows, with density, title row, corners and accounts switches, and a note field under every frame. Notes save to the artifact's database, collection `notes`, one document per frame id (for example `inbox-4x2-1440`).
+
+### 12.1 Inbox, round 1 (agent's drawing)
+
+- **A row is Mail's row** (`features/email/v4/mail-list-row.tsx`): initials on the person's hue (automated senders grey), the unread dot in the gap left of the name, name and message count, subject, first words (`MailThreadRow.snippet`, already in the data), flags as chips, and the date slot that swaps for Done, Snooze, Set aside and Task on hover. With two accounts, the account ring.
+- **Width goes to the first words.** Under 560 px: stacked rows (name and date; subject and first words; a third line for the first words when it fits). From 560 px: the name in a 172 px column, the subject on one line and the first words on their own line under it. From 1100 px a row may fold into one line (Mail's Compact) when that's what it takes to fit.
+- **Height:** more emails first, then more of each: when every email fits, the first words run to two or three lines. "N more" opens the expanded view.
+- **Three parts, as W49:** Unread, Back today, Waiting for a reply. Unread must show at least five (or all) before the other two get rows; otherwise they become two links on the bottom line, next to "N more". When Unread shows everything, leftover room goes to the others' rows. Past 1500 px wide, Back today and Waiting for a reply move to a 440–620 px column on the right.
+- **One count per part**, none in the title row.
+- **States drawn:** hover, long names and subjects, no first words, one unread, few, nothing unread ("Nothing new." with the last email's time, then the other two parts), not connected on the web.
+- **Checks:** 21 frames × density × title row × accounts × corners, all at true size: nothing cut off, no text under 11 px. Every frame was also looked at at 100% by the agent. Known: a "1 more" can still appear when the last row misses by a few pixels (4×4 at 1024 and 1920).
+- **Not drawn yet:** the expanded view, Light and Black surfaces, the keyboard focus ring (H37 b).

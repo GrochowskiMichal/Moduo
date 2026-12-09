@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home widget studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Geist+Mono:wght@300..500&display=swap">
+<style>
+/* VOICE: a designer's bench. One widget at a time, at true size, nothing scaled.
+   COLOUR and TYPE: Moduo Dark surfaces, Geist, Mail's row anatomy.
+   LAYOUT: one column; each frame is 1:1 in its own horizontal scroller. */
+:root {
+  color-scheme: dark;
+  --bg: oklch(0.12 0 0); --card: oklch(0.17 0 0); --card2: oklch(0.205 0 0); --line: oklch(0.27 0 0);
+  --fg: oklch(0.97 0 0); --muted: oklch(0.74 0 0); --subtle: oklch(0.6 0 0);
+  --hover: oklch(0.225 0 0); --chip: oklch(0.235 0 0); --hair: oklch(0.32 0 0);
+  --ok: oklch(0.78 0.12 150); --warn: oklch(0.8 0.13 75);
+  --tile: oklch(0.18 0 0);
+  --r-xl: 16px; --r-md: 8px;
+  --ui: "Geist", "Inter", system-ui, sans-serif;
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 var(--ui); overflow-x: clip;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 80px; }
+.wrap { max-width: 1100px; margin: 0 auto; display: grid; gap: 40px; }
+h1 { font-size: 34px; line-height: 1.08; font-weight: 600; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+h2 { font-size: 22px; line-height: 1.2; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+h3 { font-size: 15px; font-weight: 600; margin: 0; }
+p { margin: 0; max-width: 72ch; }
+.lead { color: var(--muted); font-size: 16px; margin-top: 10px; }
+.muted { color: var(--muted); } .subtle { color: var(--subtle); font-size: 13px; }
+b { font-weight: 600; }
+.sec { display: grid; gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: grid; gap: 12px; }
+.rules { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 80ch; }
+.rules li::marker { color: var(--subtle); }
+.nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.nav span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--subtle); }
+.nav span.on { color: var(--fg); border-color: var(--muted); }
+.ctrls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 10px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; background: var(--bg); flex-wrap: wrap; }
+.seg button { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; border-radius: 7px; padding: 6px 10px; cursor: pointer; min-height: 32px; }
+.seg button[aria-pressed="true"] { background: var(--card2); color: var(--fg); }
+.seg button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.lab { font-size: 12px; color: var(--subtle); margin-right: 6px; }
+/* frames */
+.frame { display: grid; gap: 8px; }
+.fhead { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+.fhead .k { font: 500 12px "Geist Mono", ui-monospace, monospace; color: var(--subtle); }
+.scroller { overflow-x: auto; border-radius: 12px; background: oklch(0.1 0 0); border: 1px solid var(--line); padding: 16px; }
+.checks { font-size: 12px; color: var(--subtle); display: flex; gap: 12px; flex-wrap: wrap; }
+.checks .ok { color: var(--ok); } .checks .bad { color: var(--warn); }
+.note { width: 100%; font: inherit; font-size: 15px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-height: 40px; resize: vertical; }
+.note:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.saved { font-size: 12px; color: var(--subtle); min-height: 14px; }
+
+/* ---------- the widget ---------- */
+.w { background: var(--tile); border-radius: var(--r-xl); color: var(--fg); font-family: var(--ui); display: flex; flex-direction: column; overflow: hidden; position: relative; flex: none; }
+.w .tt { height: 30px; flex: none; display: flex; align-items: flex-start; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.w .tt .acct { color: var(--subtle); font-weight: 500; font-size: 12px; }
+.w .body { flex: 1; min-height: 0; display: flex; gap: 24px; }
+.w .col { display: flex; flex-direction: column; min-height: 0; }
+.w .side { border-left: 1px solid oklch(0.235 0 0); padding-left: 24px; }
+.sl { height: 28px; flex: none; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.sl span { color: var(--subtle); font-weight: 500; font-variant-numeric: tabular-nums; }
+.sec2 { margin-top: 8px; }
+/* a row: Mail's row */
+.mr { display: flex; align-items: flex-start; gap: 14px; flex: none; border-radius: var(--r-md); padding: 0 8px; margin: 0 -8px; }
+.avw { position: relative; display: flex; flex: none; }
+.mr.hov { background: var(--hover); }
+.av { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--fg); flex: none; letter-spacing: -0.01em; }
+.ring { padding: 2px; border-radius: 50%; flex: none; display: flex; }
+.ring > span { padding: 1px; border-radius: 50%; background: var(--tile); display: flex; }
+.ring .av { width: 18px; height: 18px; font-size: 11px; letter-spacing: -0.04em; }
+.dot { position: absolute; right: -10px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--fg); }
+.ring + .dot { top: 9px; right: -9px; }
+.who { font-size: 14px; font-weight: 500; color: var(--muted); display: flex; gap: 6px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.who .n { overflow: hidden; text-overflow: ellipsis; }
+.who .c { color: var(--subtle); font-weight: 400; flex: none; font-variant-numeric: tabular-nums; }
+.u .who { color: var(--fg); font-weight: 600; }
+.subj { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.u .subj { color: var(--fg); font-weight: 600; }
+.snip { font-size: 14px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.when { font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; text-align: right; }
+.flags { display: flex; gap: 6px; flex: none; }
+.flag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 5px; background: var(--chip); color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.flag.warn { color: var(--warn); }
+.flag svg, .acts svg, .ic { width: 12px; height: 12px; flex: none; }
+.acts { display: flex; gap: 2px; flex: none; }
+.acts span { width: 24px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: var(--muted); }
+.acts span:first-child { background: var(--chip); color: var(--fg); }
+.more { height: 24px; flex: none; display: flex; align-items: center; font-size: 12px; color: var(--subtle); }
+.links { height: 26px; flex: none; display: flex; align-items: flex-end; gap: 16px; font-size: 12px; color: var(--muted); }
+.links b { font-weight: 600; color: var(--fg); }
+.links span { color: var(--subtle); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.flag-out { outline: 2px solid var(--warn); outline-offset: -2px; }
+@media (max-width: 600px) { h1 { font-size: 28px; } .card { padding: 16px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Home widget studio</h1>
+  <p class="lead">One widget at a time, drawn at true size at every window: nothing on this page is scaled. Inbox is first. Leave a note under any frame that isn't right; when Inbox is right, the next widget gets the same treatment.</p>
+  <div class="nav" id="nav"></div>
+</header>
+
+<section class="sec">
+  <h2>Inbox, round 1</h2>
+  <div class="card">
+    <h3>What changed from the decision sheet</h3>
+    <p class="muted">You were right: the wide Inbox wasted its room. It put a big "10" on the left and spread short rows over two columns, while it had space to show what each email says. That fallback is gone for every widget, and each one gets its own wide layout in this pass.</p>
+  </div>
+  <ol class="rules">
+    <li><b>A row is Mail's row.</b> The same avatar, unread dot, name and message count, subject, the email's first words, the same flags, and the date that turns into Done, Snooze, Set aside and Task on hover. Moving between Mail and Home never changes how an email looks.</li>
+    <li><b>Width goes to the email's first words.</b> Under about 560 px a row stacks: name and date, then the subject, then the first words. From 560 px the name moves into its own column and the subject and first words get a line each, the full width of the tile. Only past about 1100 px, where one line has room for both, does a row fold into a single line, as Mail's Compact rows do.</li>
+    <li><b>Height goes to more emails first, then to more of each.</b> When every email fits, spare room lets the first words run to two or three lines. Rows are never cut in half; whatever doesn't fit becomes "7 more", which opens the expanded view.</li>
+    <li><b>Three parts, as W49 says.</b> Unread, Back today (snoozed mail returning) and Waiting for a reply. They stack. Unread comes first: unless it can show at least five emails (or all of them), Back today and Waiting for a reply shrink to two links at the bottom, next to "7 more". Past about 1500 px wide they move into a column on the right, so the unread list keeps the full width it needs.</li>
+    <li><b>One count each, nothing repeated.</b> Each part shows its own count next to its name, and the title row carries no count.</li>
+  </ol>
+</section>
+
+<section class="sec">
+  <div class="ctrls">
+    <span><span class="lab">Density</span><span class="seg" id="segDen"></span></span>
+    <span><span class="lab">Title row</span><span class="seg" id="segTitle"></span></span>
+    <span><span class="lab">Corners</span><span class="seg" id="segRad"></span></span>
+    <span><span class="lab">Accounts</span><span class="seg" id="segAcc"></span></span>
+  </div>
+  <div class="sec" id="frames"></div>
+  <span class="subtle" id="sum"></span>
+</section>
+
+<section class="sec">
+  <h2>States and the worst cases</h2>
+  <p class="muted">All at 4×2 in a 1440×900 window (700×382 px).</p>
+  <div class="sec" id="states"></div>
+</section>
+
+<footer class="subtle">Drawn by the agent, 9 December 2026. Sample content. The rows follow Mail v4's list row (mail-list-row.tsx); the data the widget needs (first words, flags, message count) is already in Mail's thread rows. Record: REPLAN.md §12.</footer>
+</div>
+
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* icons (lucide paths) */
+const I = {
+  clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  mark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+  task: '<path d="M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6"/>',
+  cal: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  reply: '<path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+};
+const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
+
+/* ---------- content ---------- */
+/* [name, automated, message count, subject, first words, when, flags, account] */
+const HUE = { "Jonas Schmidt": 250, "Ana Nowak": 300, "Marta Kowalczyk": 30, "Lisbon Hotel": 195, "Tomasz Lewandowski": 150, "Łukasz Wiśniewski": 75, "Northwind Holdings": 250, "Paulina Zielińska": 340, "Ana": 300 };
+const UNREAD = [
+  ["Jonas Schmidt", 0, 3, "Re: Revised scope, two small notes", "Looks good overall. Two things before I sign: the March milestone should say \"draft\", not \"final\", and can we move the review call to Thursday?", "10:12", [], "w"],
+  ["Ana Nowak", 0, 1, "Q1 hiring plan comments", "I left comments on the second tab. Short version: one designer in January, the engineer can wait until we know the February numbers.", "09:58", [["clip", "Q1 plan.xlsx"]], "w"],
+  ["Stripe", 1, 1, "Your November invoice is ready", "Invoice INV-2026-1184 for 49.00 EUR is now available. It will be charged to the card ending 4242 on 1 December.", "09:31", [], "w"],
+  ["Marta Kowalczyk", 0, 2, "Logo files, round two", "Here are the four directions we talked about. I like the second one most, but the third works better small. Your call!", "Yesterday", [["clip", "4 files"]], "w"],
+  ["Lisbon Hotel", 0, 1, "Your booking request", "Thank you for choosing us. Your request for 20 to 23 December is confirmed; check-in is from 15:00.", "Yesterday", [], "p"],
+  ["Tomasz Lewandowski", 0, 1, "Coffee next week?", "I'm in town Tuesday to Thursday. Want to catch up? Anywhere near the old office works for me.", "Mon", [], "p"],
+  ["Figma", 1, 1, "3 new comments on Home widgets", "Ana Nowak and 2 others commented on Home widgets: \"Can the clock face go darker at night?\"", "Mon", [], "w"],
+  ["Northwind Holdings", 0, 4, "Kick-off agenda for January", "Attached is the draft agenda. Please add anything we missed by Friday so we can send it to the wider team.", "Sun", [["cal", "Invite"], ["clip", "Agenda.pdf"]], "w"],
+  ["Łukasz Wiśniewski", 0, 1, "Faktury za październik i listopad", "Dzień dobry, w załączeniu przesyłam faktury za październik i listopad. Proszę o potwierdzenie otrzymania.", "Sat", [["clip", "2 files"]], "w"],
+  ["Cloudflare", 1, 1, "Domain renewal in 30 days", "moduo.app renews on 8 January for 10.11 USD. Auto-renew is on; no action is needed.", "Fri", [], "w"],
+];
+const BACK = [
+  ["Paulina Zielińska", 0, 2, "Contract for the January workshop", "Attaching the signed contract. Let me know if the invoice should go to the company or to me.", "Back 14:00", [["clip", "Contract.pdf"]], "w"],
+  ["Ana Nowak", 0, 5, "Offsite venues shortlist", "Three options left. The second one has the big kitchen and a garden, but it's an hour out of town.", "Back 09:00", [], "w"],
+];
+const WAIT = [
+  ["To Jonas Schmidt", 0, 1, "Signed contract", "Hi Jonas, attaching the contract with the changes from Monday. Could you sign and send it back this week?", "3 days", [["reply", "Due today", "warn"]], "w"],
+  ["To Marta Kowalczyk", 0, 1, "Final logo files", "Thanks for round two! Could you send the final files in SVG and PNG once you've made the last tweak?", "5 days", [], "w"],
+  ["To Lisbon Hotel", 0, 1, "Early check-in on the 20th", "Hello, we land at 10:00. Would an early check-in be possible? We're happy to pay the fee.", "Today", [], "p"],
+];
+
+/* ---------- state ---------- */
+const WINS = [[1024, 700], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [5120, 1440]];
+const S = { den: "comfortable", title: "on", rad: "soft", acc: "1" };
+/* row heights per layout and variant: [one line, two lines, three lines] */
+const ROWH = {
+  comfortable: { stack: [32, 50, 70], line: [34, 54] },
+  compact: { stack: [28, 44, 62], line: [30, 48] },
+};
+const LABEL = 28, MORE = 24, LINKS = 26;
+const cell = (W, H) => ({ CW: (W - 88) / 8, CH: (H - 152) / 4 });
+const tileSize = (W, H, w, h) => { const c = cell(W, H); return { w: Math.round(w * c.CW + (w - 1) * 8), h: Math.round(h * c.CH + (h - 1) * 8) }; };
+
+/* ---------- a row ---------- */
+function avatar(r, unread) { return `<span class="avw">${avatar0(r)}${unread ? '<span class="dot"></span>' : ""}</span>`; }
+function avatar0(r) {
+  const [name, auto] = r; const nm = name.replace(/^To /, "");
+  const ini = nm.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+  const hue = HUE[nm];
+  const bg = auto || hue === undefined ? "oklch(0.3 0 0)" : `oklch(0.36 0.07 ${hue})`;
+  const a = `<span class="av" style="background:${bg}">${esc(ini)}</span>`;
+  if (S.acc !== "2") return a;
+  const ring = r[7] === "p" ? "oklch(0.72 0.13 150)" : "oklch(0.68 0.13 250)";
+  return `<span class="ring" style="background:${ring}"><span>${a}</span></span>`;
+}
+function flagsHTML(fl) { return fl.length ? `<span class="flags">${fl.map(([ic, t, k]) => `<span class="flag ${k || ""}">${svg(ic)}${esc(t)}</span>`).join("")}</span>` : ""; }
+function whenHTML(r, hov, w) { return hov ? `<span class="acts" style="width:${w}px;justify-content:flex-end"><span>${svg("check")}</span><span>${svg("clock")}</span><span>${svg("mark")}</span><span>${svg("task")}</span></span>` : `<span class="when" style="width:${w}px">${esc(r[5])}</span>`; }
+function who(r, unread) {
+  return `<span class="who"><span class="n">${esc(r[0])}</span>${r[2] > 1 ? `<span class="c">${r[2]}</span>` : ""}</span>`;
+}
+/* layout "stack" (narrow) or "line" (wide); v = 1, 2 or 3 lines */
+function rowHTML(r, layout, v, h, unread, opt = {}) {
+  const sn = opt.snip || 1;
+  const snipStyle = sn > 1 ? `line-height:20px;white-space:normal;display:-webkit-box;-webkit-line-clamp:${sn};-webkit-box-orient:vertical` : "line-height:20px";
+  const hov = !!opt.hover, snip = opt.noSnippet ? "" : r[4];
+  const cls = `mr${unread ? " u" : ""}${hov ? " hov" : ""}`;
+  if (layout === "line") {
+    const pt = v === 1 ? (h - 22) / 2 : (h - 44 - (sn - 1) * 20) / 2;
+    const sub = `<span class="subj" style="flex:none;max-width:45%">${esc(r[3])}</span>`;
+    if (v === 1) {
+      return `<div class="${cls}" style="height:${h}px;align-items:center">${avatar(r, unread)}<span style="width:172px;flex:none;overflow:hidden">${who(r)}</span><span style="flex:1;display:flex;gap:10px;overflow:hidden;align-items:baseline">${sub}${snip ? `<span class="snip" style="flex:1">${esc(snip)}</span>` : ""}</span>${flagsHTML(r[6])}${whenHTML(r, hov, hov ? 104 : 72)}</div>`;
+    }
+    return `<div class="${cls}" style="height:${h}px;padding-top:${pt}px">${avatar(r, unread)}<span style="width:172px;flex:none;overflow:hidden;line-height:22px">${who(r)}</span><span style="flex:1;display:grid;overflow:hidden"><span style="display:flex;gap:10px;align-items:center;line-height:22px"><span class="subj" style="flex:1">${esc(r[3])}</span>${flagsHTML(r[6])}</span><span class="snip" style="${sn > 1 ? snipStyle : "line-height:22px"}">${esc(snip)}</span></span>${whenHTML(r, hov, hov ? 104 : 72)}</div>`;
+  }
+  const pt = Math.max(0, (h - v * 20 - (sn - 1) * 20) / 2);
+  const line1 = `<span style="display:flex;gap:10px;align-items:center;line-height:20px">${who(r)}<span style="flex:1"></span>${v === 1 ? "" : flagsHTML(r[6].slice(0, 1))}${whenHTML(r, hov, hov ? 104 : 64)}</span>`;
+  let rest = "";
+  if (v === 1) {
+    return `<div class="${cls}" style="height:${h}px;align-items:center">${avatar(r, unread)}<span style="width:40%;flex:none;overflow:hidden">${who(r)}</span><span class="subj" style="flex:1">${esc(r[3])}</span>${whenHTML(r, hov, hov ? 104 : 64)}</div>`;
+  }
+  if (v === 2) rest = `<span style="display:flex;gap:8px;overflow:hidden;line-height:20px"><span class="subj" style="flex:none;max-width:60%">${esc(r[3])}</span>${snip ? `<span class="snip" style="flex:1">${esc(snip)}</span>` : ""}</span>`;
+  else rest = `<span class="subj" style="line-height:20px">${esc(r[3])}</span>${snip ? `<span class="snip" style="${snipStyle}">${esc(snip)}</span>` : ""}`;
+  return `<div class="${cls}" style="height:${h}px;padding-top:${pt}px">${avatar(r, unread)}<span style="flex:1;display:grid;overflow:hidden">${line1}${rest}</span></div>`;
+}
+
+/* ---------- fitting ---------- */
+/* parts: [{key,name,rows}], returns plan per part */
+function fit(parts, H, layout, d, forceLabels = false, oneLineOK = true) {
+  const live = parts.filter((p) => p.rows.length);
+  const labels = forceLabels || live.length > 1 || S.title === "off";
+  const variants = layout === "line" ? (oneLineOK ? [2, 1] : [2]) : [3, 2, 1];
+  const hs = ROWH[d][layout];
+  for (const v of variants) {
+    const need = live.reduce((t, p) => t + (labels ? LABEL : 0) + p.rows.length * hs[v - 1], 0) + (live.length - 1) * 8;
+    if (need <= H) {
+      let left = H - need; const total = live.reduce((t, p) => t + p.rows.length, 0);
+      /* room to spare: more of each email's first words, up to three lines */
+      const hasSnip = (layout === "line" && v === 2) || (layout === "stack" && v === 3);
+      const snip = hasSnip ? 1 + Math.min(2, Math.floor(left / (total * 20))) : 1;
+      left -= (snip - 1) * 20 * total;
+      const hh = hs[v - 1] + (snip - 1) * 20;
+      const gap = Math.max(0, Math.min(Math.floor(left / total), Math.round(hh * 0.3)));
+      return { v, h: hh, snip, gap, labels, parts: live.map((p) => ({ ...p, n: p.rows.length, more: 0 })), links: [] };
+    }
+  }
+  /* not everything fits: unread first, the others get up to two rows, else become links */
+  const v = layout === "line" ? (oneLineOK ? 1 : 2) : 2, h = hs[v - 1];
+  const [first, ...others] = live;
+  const minFirst = Math.min(first.rows.length, 5);
+  let room = H - (labels ? LABEL : 0);
+  const plan = [{ ...first }], links = [];
+  let othersCost = others.reduce((t, p) => t + 8 + LABEL + Math.min(p.rows.length, 2) * h + (p.rows.length > 2 ? MORE : 0), 0);
+  if (room - othersCost >= minFirst * h + MORE) {
+    for (const p of others) { const n = Math.min(p.rows.length, 2); plan.push({ ...p, n, more: p.rows.length - n }); }
+    room -= othersCost;
+  } else {
+    for (const p of others) links.push(p);
+  }
+  const lab2 = S.title === "off" || forceLabels || plan.length > 1;
+  if (links.length) {
+    room = H - (lab2 ? LABEL : 0) - LINKS;
+    const n1 = Math.max(1, Math.min(first.rows.length, Math.floor(room / h)));
+    plan[0].n = n1; plan[0].more = first.rows.length - n1; plan[0].moreInLinks = true;
+    let left = room - n1 * h;
+    /* the first part shows everything: spend what's left on the next parts' rows */
+    if (!plan[0].more) {
+      let lab = lab2 ? 0 : LABEL;
+      while (links.length) {
+        const p = links[0], last = links.length === 1;
+        const cost = 8 + LABEL + lab;
+        const k = Math.min(p.rows.length, Math.floor((left + (last ? LINKS : 0) - cost - MORE) / h));
+        const all = p.rows.length <= Math.floor((left + (last ? LINKS : 0) - cost) / h);
+        if (!all && k < 1) break;
+        const n = all ? p.rows.length : k;
+        plan.push({ ...p, n, more: p.rows.length - n }); links.shift();
+        left += (last ? LINKS : 0) - cost - n * h - (p.rows.length > n ? MORE : 0);
+        lab = 0;
+      }
+      if (plan.length > 1) return { v, h, gap: 0, labels: true, parts: plan.map((p, i) => i === 0 ? { ...p, moreInLinks: false } : p), links };
+    }
+    return { v, h, gap: Math.max(0, Math.min(Math.floor(left / n1), Math.round(h * 0.3))), labels: lab2, parts: plan, links };
+  }
+  let n1 = Math.max(1, Math.min(first.rows.length, Math.floor((room - MORE) / h)));
+  let spare = room - n1 * h - (first.rows.length > n1 ? MORE : 0);
+  /* never "1 more": trade the more line for the last row when it fits */
+  if (first.rows.length - n1 === 1 && spare + MORE >= h) { n1++; spare -= h - MORE; }
+  for (const p of plan.slice(1)) {
+    if (p.more !== 1) continue;
+    if (spare + MORE < h && n1 > 5 && first.rows.length - n1 !== 0) { n1--; spare += h; }
+    if (spare + MORE >= h) { p.n++; p.more = 0; spare -= h - MORE; }
+  }
+  plan[0].n = n1; plan[0].more = first.rows.length - n1;
+  return { v, h, gap: 0, labels: lab2, parts: plan, links };
+}
+
+function partHTML(p, f, layout, first, opt) {
+  const rows = p.rows.slice(0, p.n).map((r, i) => {
+    const html = rowHTML(r, layout, f.v, f.h, p.key === "unread", { hover: opt.hoverRow === i && first, noSnippet: opt.noSnippet, snip: f.snip });
+    return f.gap ? html.replace('style="', `style="margin-bottom:${f.gap}px;`) : html;
+  }).join("");
+  const label = f.labels ? `<div class="sl">${esc(p.name)}<span>${p.rows.length}</span></div>` : "";
+  const more = p.more && !p.moreInLinks ? `<div class="more">${p.more} more</div>` : "";
+  return `<div class="col${first ? "" : " sec2"}" style="flex:none">${label}${rows}${more}</div>`;
+}
+
+function inbox(tw, th, opt = {}) {
+  const pad = th < 160 ? 12 : 16;
+  const showTitle = S.title === "on";
+  const W = tw - pad * 2, H = th - pad * 2 - (showTitle ? 30 : 0);
+  const unread = opt.unread || UNREAD, back = opt.back ?? BACK, wait = opt.wait ?? WAIT;
+  const title = showTitle ? `<div class="tt">Inbox<span class="acct">${S.acc === "2" ? "" : ""}</span></div>` : "";
+  if (opt.state === "empty" || opt.state === "web") {
+    const msg = opt.state === "empty"
+      ? `<div style="display:grid;gap:4px"><div style="font-size:15px;font-weight:550">Nothing new.</div><div class="subtle" style="font-size:13px">The last email came at 09:12, from Ana Nowak.</div></div>`
+      : `<div style="display:grid;gap:4px;max-width:340px"><div style="font-size:15px;font-weight:550">Your mail lives on your computer.</div><div class="subtle" style="font-size:13px">Open Moduo for Mac to see your inbox here.</div></div>`;
+    let below = "";
+    if (opt.state === "empty") {
+      const lay = W >= 560 ? "line" : "stack";
+      const ps = [{ key: "back", name: "Back today", rows: back }, { key: "wait", name: "Waiting for a reply", rows: wait }];
+      const f = fit(ps, H - 66, lay, S.den, true, W >= 1100);
+      below = `<div class="col" style="flex:1;justify-content:space-between"><div class="col">${f.parts.map((p, i) => partHTML(p, f, lay, i === 0, {})).join("")}</div>${f.links.length ? linksHTML(f.links) : ""}</div>`;
+      return { html: `<div class="w" style="width:${tw}px;height:${th}px;padding:${pad}px">${title}<div class="body" style="flex-direction:column;gap:18px"><div style="flex:none">${msg}</div>${below}</div></div>`, layout: "" };
+    }
+    return { html: `<div class="w" style="width:${tw}px;height:${th}px;padding:${pad}px">${title}<div class="body" style="align-items:center">${msg}</div></div>`, layout: "" };
+  }
+  const parts = [{ key: "unread", name: "Unread", rows: unread }, { key: "back", name: "Back today", rows: back }, { key: "wait", name: "Waiting for a reply", rows: wait }];
+  let body = "", layout = "";
+  if (W >= 1500 && (back.length || wait.length)) {
+    const sideW = Math.round(Math.max(440, Math.min(620, W * 0.3))), mainW = W - 24 - sideW - 25;
+    layout = `Wide rows with a ${sideW} px column on the right`;
+    const fm = fit([{ ...parts[0] }], H, "line", S.den, true, mainW >= 1100);
+    const fs = fit(parts.slice(1), H, "stack", S.den, true);
+    const side = fs.parts.map((p, i) => partHTML(p, fs, "stack", i === 0, opt)).join("") + (fs.links.length ? linksHTML(fs.links) : "");
+    body = `<div class="col" style="width:${mainW}px">${partHTML(fm.parts[0], fm, "line", true, opt)}</div><div class="col side" style="width:${sideW + 25}px">${side}</div>`;
+    layout += `, unread in ${fm.v === 2 ? "two lines" : "one line"} per email`;
+  } else {
+    const lay = W >= 560 ? "line" : "stack";
+    const f = fit(parts, H, lay, S.den, false, W >= 1100);
+    layout = `${lay === "line" ? "Wide rows" : "Stacked rows"}, ${["one line", "two lines", "three lines"][f.v - 1]} per email${f.links.length ? ", Back today and Waiting for a reply as links" : ""}`;
+    body = `<div class="col" style="flex:1;justify-content:space-between"><div class="col">${f.parts.map((p, i) => partHTML(p, f, lay, i === 0, opt)).join("")}</div>${f.links.length ? linksHTML(f.links, f.parts[0].more) : ""}</div>`;
+  }
+  return { html: `<div class="w" style="width:${tw}px;height:${th}px;padding:${pad}px">${title}<div class="body">${body}</div></div>`, layout };
+}
+function linksHTML(ps, more = 0) { return `<div class="links">${more ? `<span style="color:var(--subtle);margin:0;flex:1">${more} more</span>` : '<span style="flex:1;margin:0"></span>'}${ps.map((p) => `<b>${esc(p.name)}<span>${p.rows.length}</span></b>`).join("")}</div>`; }
+
+/* ---------- checks: at true size ---------- */
+function check(frame) {
+  const t = frame.querySelector(".w"); if (!t) return { cut: 0, small: 0 };
+  const tr = t.getBoundingClientRect(); let cut = 0, small = 0;
+  t.classList.remove("flag-out");
+  for (const el of t.querySelectorAll("*")) {
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    if (el.children.length === 0 && el.textContent.trim()) {
+      if (r.bottom - tr.bottom > 0.5 || r.right - tr.right > 0.5) cut++;
+      if (parseFloat(getComputedStyle(el).fontSize) < 11) small++;
+    }
+  }
+  if (cut) t.classList.add("flag-out");
+  return { cut, small };
+}
+
+/* ---------- notes (saved to the artifact's database) ---------- */
+let db = null; const NOTES = {};
+async function saveNote(id, note) {
+  NOTES[id] = note; const el = document.querySelector(`[data-saved="${id}"]`);
+  if (!db) { if (el) el.textContent = "Not saved in this view; tell me in chat"; return; }
+  try { if (el) el.textContent = "Saving"; await db.doc("notes/" + id).set({ note, at: new Date().toISOString() }); if (el) el.textContent = "Saved"; }
+  catch (e) { if (el) el.textContent = "Couldn't save. Tell me in chat."; }
+}
+const noteHTML = (id) => `<textarea class="note" rows="1" data-note="${id}" placeholder="What's wrong with this one?">${esc(NOTES[id] || "")}</textarea><div class="saved" data-saved="${id}"></div>`;
+let noteT = {};
+document.addEventListener("input", (e) => { const n = e.target.closest("[data-note]"); if (!n) return; const id = n.dataset.note; clearTimeout(noteT[id]); noteT[id] = setTimeout(() => saveNote(id, n.value), 700); });
+
+/* ---------- draw ---------- */
+function frameHTML(id, head, tw, th, built) {
+  return `<div class="frame" data-frame="${id}"><div class="fhead"><h3>${head}</h3><span class="k">${tw}×${th} px, 100%</span></div><div class="subtle">${esc(built.layout || "")}</div><div class="scroller">${built.html}</div><div class="checks" data-checks></div>${noteHTML(id)}</div>`;
+}
+function draw() {
+  const r = { sharp: [0, 0], soft: [16, 8], round: [24, 16] }[S.rad];
+  document.documentElement.style.setProperty("--r-xl", r[0] + "px"); document.documentElement.style.setProperty("--r-md", r[1] + "px");
+  let html = "";
+  for (const [sw, sh] of [[4, 2], [4, 4]]) {
+    html += `<h2 style="margin-top:12px">Inbox at ${sw}×${sh}</h2>`;
+    for (const [W, H] of WINS) {
+      const t = tileSize(W, H, sw, sh);
+      html += frameHTML(`inbox-${sw}x${sh}-${W}`, `${W}×${H} window`, t.w, t.h, inbox(t.w, t.h));
+    }
+  }
+  $("#frames").innerHTML = html;
+  const t = tileSize(1440, 900, 4, 2);
+  const states = [
+    ["hover", "Hover on the first row: the date turns into Done, Snooze, Set aside and Task", inbox(t.w, t.h, { hoverRow: 0 })],
+    ["long", "Long names and subjects", inbox(t.w, t.h, { unread: UNREAD.map((x, i) => i % 2 ? x : [x[0] === "Jonas Schmidt" ? "Northwind Holdings International Procurement" : "Łukasz Wiśniewski-Kowalczyk", x[1], x[2], x[3] + ", and the follow-up from last week's call about the January schedule", x[4], x[5], x[6], x[7]]) })],
+    ["nosnip", "No first words (an email with only an attachment, or a calendar invite)", inbox(t.w, t.h, { noSnippet: true })],
+    ["one", "One unread email, nothing back today, nothing waiting", inbox(t.w, t.h, { unread: UNREAD.slice(0, 1), back: [], wait: [] })],
+    ["few", "Three unread, one back today, one waiting", inbox(t.w, t.h, { unread: UNREAD.slice(0, 3), back: BACK.slice(0, 1), wait: WAIT.slice(0, 1) })],
+    ["empty", "Nothing unread", inbox(t.w, t.h, { state: "empty" })],
+    ["web", "Not connected (Moduo on the web)", inbox(t.w, t.h, { state: "web" })],
+  ];
+  $("#states").innerHTML = states.map(([id, head, b]) => frameHTML("state-" + id, head, t.w, t.h, b)).join("");
+  let bad = 0, n = 0;
+  for (const f of document.querySelectorAll("[data-frame]")) {
+    const c = check(f); n++; if (c.cut || c.small) bad++;
+    f.querySelector("[data-checks]").innerHTML = `<span class="${c.cut ? "bad" : "ok"}">${c.cut ? c.cut + " texts cut off" : "Nothing cut off"}</span><span class="${c.small ? "bad" : "ok"}">${c.small ? c.small + " texts under 11 px" : "No text under 11 px"}</span>`;
+  }
+  $("#sum").textContent = `${n} frames checked at true size: ${bad ? bad + " with a problem" : "none cut off, no text under 11 px"}.`;
+  window.__studio = { n, bad, den: S.den, title: S.title, acc: S.acc };
+}
+
+function seg(el, key, opts) {
+  const paint = () => { el.innerHTML = opts.map(([v, l]) => `<button type="button" aria-pressed="${S[key] === v}" data-v="${v}">${esc(l)}</button>`).join(""); };
+  el.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S[key] = b.dataset.v; paint(); draw(); });
+  paint();
+}
+seg($("#segDen"), "den", [["comfortable", "Comfortable"], ["compact", "Compact"]]);
+seg($("#segTitle"), "title", [["on", "On"], ["off", "Off"]]);
+seg($("#segRad"), "rad", [["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]]);
+seg($("#segAcc"), "acc", [["1", "One"], ["2", "Two"]]);
+$("#nav").innerHTML = ["Inbox", "Focus", "Today", "Waiting on", "Next meeting", "Project", "Clock", "Countdown"].map((n, i) => `<span class="${i ? "" : "on"}">${i ? "" : "Now: "}${n}</span>`).join("");
+
+draw();
+document.fonts.ready.then(draw);
+(async () => {
+  try {
+    if (!window.claude || !window.claude.use) return;
+    const d = await window.claude.use("db"); if (!d) return; db = d;
+    db.collection("notes").onSnapshot((snap) => {
+      for (const doc of snap.docs) { NOTES[doc.id] = doc.data().note || ""; const t = document.querySelector(`[data-note="${doc.id}"]`); if (t && document.activeElement !== t) t.value = NOTES[doc.id]; }
+    }, () => {});
+  } catch (e) { /* works without saving */ }
+})();
+}
+</script>
+</body>
+</html>
