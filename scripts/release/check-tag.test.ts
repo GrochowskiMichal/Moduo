@@ -18,8 +18,7 @@ function sh(cwd: string, cmd: string[]) {
       GIT_COMMITTER_EMAIL: "t@t",
     },
   });
-  if (r.exitCode !== 0)
-    throw new Error(`${cmd.join(" ")}: ${r.stderr.toString()}`);
+  if (r.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${r.stderr.toString()}`);
   return r.stdout.toString().trim();
 }
 
@@ -144,9 +143,7 @@ describe("check-tag.sh: calver tag", () => {
   });
 
   it("refuses a tag whose version has no releases.json entry", () => {
-    const r = check(
-      fixture({ tag: "v2026.12.9.0", version: "2026.1209.0", listed: "1.9.0" }),
-    );
+    const r = check(fixture({ tag: "v2026.12.9.0", version: "2026.1209.0", listed: "1.9.0" }));
     expect(r.code).toBe(1);
     expect(r.out).toContain("has no 2026.1209.0 entry");
   });

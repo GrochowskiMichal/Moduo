@@ -56,8 +56,10 @@ name: Desktop Release (shared)
 #   MODUO_CALENDAR_MICROSOFT_CLIENT_ID. Unset → that Connect says it isn't set up in this build.
 #   Only installed-app clients go here: never a server app's secret (Zoom, Meet).
 #
-# Version: the built branch's VERSION file (scripts/release/version.mjs). Production ships it as is,
-# staging as <VERSION>-rc.<run number>. The updater only installs a higher version, so the
+# Version: the built branch's VERSION file (scripts/release/version.mjs), a calendar version
+# YYYY.MMDD.N since VER-2 (specs/calver.md). Production ships it as is, with the macOS build number
+# YYYYMMDDNNNN; staging as <VERSION>-rc.<run number>. Windows ships NSIS only: an MSI can't carry a
+# major version above 255. The updater only installs a higher version, so the
 # `version` job fails the release up front when VERSION isn't newer than what the channel published
 # (on GitHub or on the update server), or when the update server already has that version.
 
@@ -446,6 +448,16 @@ jobs:
           }
           EOF
           jq -c .plugins.updater.endpoints "$RUNNER_TEMP/ci-tauri-config.json"
+
+      # Production only: the macOS build number (CFBundleVersion) of the calendar version, 2026.1209.0
+      # → 202612090000 (VER-2, specs/calver.md; version.mjs build). Staging's rc version has none, so
+      # Tauri falls back to the version.
+      - name: Stamp the macOS build number (production)
+        if: inputs.channel == 'production'
+        run: |
+          BUILD_NUMBER="$(node .ci/scripts/release/version.mjs build "$MODUO_VERSION")"
+          node -e 'const fs = require("fs"); const [file, build] = process.argv.slice(1); const c = JSON.parse(fs.readFileSync(file, "utf8")); c.bundle.macOS = { ...c.bundle.macOS, bundleVersion: build }; fs.writeFileSync(file, JSON.stringify(c, null, 2));' "$RUNNER_TEMP/ci-tauri-config.json" "$BUILD_NUMBER"
+          echo "macOS build number: $BUILD_NUMBER" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The persistent target dir still holds earlier versions' bundles; staging picks the first .dmg it finds.
       - name: Clear old bundles (moduo-mac)

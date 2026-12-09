@@ -5,7 +5,7 @@
 //   PR opened or reopened ready, or marked ready for review      → In review
 //   PR merged                                                     → Awaiting release
 //   PR closed unmerged (no other open PR for the ID)              → To do, with a comment
-//   release vX.Y.Z (release.yml succeeded)                        → Shipped, for every
+//   release tag (release.yml succeeded)                           → Shipped, for every
 //                                                                   "[ID]" merged since the
 //                                                                   previous v* tag
 //
@@ -23,6 +23,8 @@
 
 import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+import { versionForTag } from "../release/version.mjs";
 
 export type Stage = "Building" | "In review" | "Awaiting release" | "To do" | "Shipped";
 
@@ -122,7 +124,15 @@ export function planRelease(tag: string, ids: readonly string[]): Move[] {
   return ids.map((id) => ({ id, status: "Shipped" as const, reason: `released in ${tag}` }));
 }
 
-const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
+/** A release tag: a calendar tag vYYYY.M.D.N (VER-2, specs/calver.md) or a 1.x tag vX.Y.Z. */
+function isReleaseTag(tag: string): boolean {
+  try {
+    versionForTag(tag);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function gitTagsAt(sha: string): string {
   const r = Bun.spawnSync(["git", "tag", "--points-at", sha, "--list", "v*", "--sort=-v:refname"]);
@@ -130,9 +140,12 @@ function gitTagsAt(sha: string): string {
   return r.stdout.toString();
 }
 
-/** The commit messages between the previous v* tag and `tag` (all history for the first one). */
+/**
+ * The commit messages between the previous release tag (1.x or calendar: any v<digit> tag) and `tag`
+ * (all history for the first one).
+ */
 export function releaseLog(tag: string, cwd?: string): string {
-  if (!RELEASE_TAG.test(tag)) throw new Error(`Not a release tag: ${tag}`);
+  if (!isReleaseTag(tag)) throw new Error(`Not a release tag: ${tag}`);
   const git = (...args: string[]) => {
     const r = Bun.spawnSync(["git", ...args], { cwd });
     if (!r.success) throw new Error(`git ${args.join(" ")} failed: ${r.stderr.toString()}`);
@@ -140,7 +153,7 @@ export function releaseLog(tag: string, cwd?: string): string {
   };
   let range = tag;
   try {
-    const prev = git("describe", "--tags", "--abbrev=0", "--match", "v*", `${tag}^`).trim();
+    const prev = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", `${tag}^`).trim();
     if (prev) range = `${prev}..${tag}`;
   } catch {
     // No earlier tag: the whole history is this release.
@@ -306,10 +319,10 @@ function releaseTagOf(run: Record<string, any>, gh: GitHubFacts): string {
   if (run.conclusion !== "success" || run.event !== "push") return "";
   // A tag push's run names the tag as its head_branch; else find the tag on its commit.
   const named = String(run.head_branch ?? "");
-  if (RELEASE_TAG.test(named)) return named;
+  if (isReleaseTag(named)) return named;
   const sha = String(run.head_sha ?? "");
   if (!/^[0-9a-f]{40}$/.test(sha)) return "";
-  return (gh.tagsAt?.(sha) ?? []).find((t) => RELEASE_TAG.test(t)) ?? "";
+  return (gh.tagsAt?.(sha) ?? []).find((t) => isReleaseTag(t)) ?? "";
 }
 
 /** The moves one GitHub event makes. Unknown events make none. */
@@ -325,8 +338,7 @@ export async function planEvent(
   }
   if (name === "workflow_dispatch") {
     const tag = String(event.inputs?.tag ?? "");
-    if (!RELEASE_TAG.test(tag))
-      throw new Error(`workflow_dispatch needs a release tag, got "${tag}"`);
+    if (!isReleaseTag(tag)) throw new Error(`workflow_dispatch needs a release tag, got "${tag}"`);
     return planRelease(tag, blockIdsInLog(gh.log(tag)));
   }
   return [];

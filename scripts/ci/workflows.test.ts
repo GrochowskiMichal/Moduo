@@ -5,10 +5,7 @@ import path from "node:path";
 // Contract tests for SF-2 (specs/ship-fast.md): release.yml's `supabase` job. Text checks, like
 // config-traps.test.ts: the repo has no YAML parser.
 const root = path.resolve(import.meta.dirname, "../..");
-const release = fs.readFileSync(
-  path.join(root, ".github/workflows/release.yml"),
-  "utf8",
-);
+const release = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
 
 // Comments may say anything; the checks are about what runs.
 const code = (text: string) =>
@@ -56,12 +53,8 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
   const supabase = job(release, "supabase");
 
   it("resolve decides whether the release needs it, with db-release.ts plan", () => {
-    expect(resolve).toMatch(
-      /^\s+supabase:\s*\$\{\{\s*steps\.[\w-]+\.outputs\.supabase\s*\}\}/m,
-    );
-    expect(resolve).toMatch(
-      /^\s+base:\s*\$\{\{\s*steps\.[\w-]+\.outputs\.base\s*\}\}/m,
-    );
+    expect(resolve).toMatch(/^\s+supabase:\s*\$\{\{\s*steps\.[\w-]+\.outputs\.supabase\s*\}\}/m);
+    expect(resolve).toMatch(/^\s+base:\s*\$\{\{\s*steps\.[\w-]+\.outputs\.base\s*\}\}/m);
     expect(resolve).toMatch(/bun scripts\/release\/db-release\.ts plan\b/);
   });
 
@@ -69,9 +62,7 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
     expect(supabase).not.toBe("");
     expect(needs(supabase)).toEqual(["resolve"]);
     // A job-level `if`: when it's false the job is skipped before its environment asks anyone.
-    expect(condition(supabase)).toContain(
-      "needs.resolve.outputs.supabase == 'true'",
-    );
+    expect(condition(supabase)).toContain("needs.resolve.outputs.supabase == 'true'");
     expect(supabase).toMatch(/^ {4}environment:\s*supabase-production\s*$/m);
   });
 
@@ -93,9 +84,7 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
     // A job naming a missing environment creates it with no rules: a secret added to that one
     // later would let CI write to prod with no approval.
     const all = steps(supabase);
-    const check = all.findIndex((s) =>
-      s.includes("environments/supabase-production"),
-    );
+    const check = all.findIndex((s) => s.includes("environments/supabase-production"));
     const apply = all.findIndex((s) => /db-release\.ts apply\b/.test(s));
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(apply);
@@ -103,22 +92,16 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
   });
 
   it("gives the Supabase token to the apply step alone", () => {
-    const withToken = steps(supabase).filter((s) =>
-      s.includes("SUPABASE_ACCESS_TOKEN"),
-    );
+    const withToken = steps(supabase).filter((s) => s.includes("SUPABASE_ACCESS_TOKEN"));
     expect(withToken).toHaveLength(1);
     expect(withToken[0]).toMatch(/db-release\.ts apply\b/);
   });
 
   it("gives the session pooler URL (it holds the database password) to the apply step alone", () => {
-    const withUrl = steps(supabase).filter((s) =>
-      s.includes("SUPABASE_DB_URL"),
-    );
+    const withUrl = steps(supabase).filter((s) => s.includes("SUPABASE_DB_URL"));
     expect(withUrl).toHaveLength(1);
     expect(withUrl[0]).toMatch(/db-release\.ts apply\b/);
-    expect(withUrl[0]).toMatch(
-      /SUPABASE_DB_URL:\s*\$\{\{\s*secrets\.SUPABASE_DB_URL\s*\}\}/,
-    );
+    expect(withUrl[0]).toMatch(/SUPABASE_DB_URL:\s*\$\{\{\s*secrets\.SUPABASE_DB_URL\s*\}\}/);
     // The CLI lets TLS fall back to plaintext unless told otherwise (validator, #1076).
     expect(withUrl[0]).toMatch(/PGSSLMODE:\s*require\b/);
   });
@@ -155,9 +138,7 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
   }
 
   it("desktop still builds only when resolve says so", () => {
-    expect(condition(job(release, "desktop"))).toContain(
-      "needs.resolve.outputs.desktop == 'true'",
-    );
+    expect(condition(job(release, "desktop"))).toContain("needs.resolve.outputs.desktop == 'true'");
   });
 });
 
@@ -178,13 +159,9 @@ describe("release.yml: bundle publishes after web", () => {
 
   it("runs the shared bundle workflow for production, from the commit resolve checked", () => {
     expect(bundle).not.toBe("");
-    expect(bundle).toMatch(
-      /uses:\s*\.\/\.github\/workflows\/_publish-bundle\.yml/,
-    );
+    expect(bundle).toMatch(/uses:\s*\.\/\.github\/workflows\/_publish-bundle\.yml/);
     expect(bundle).toMatch(/channel:\s*production\b/);
-    expect(bundle).toMatch(
-      /ref:\s*\$\{\{\s*needs\.resolve\.outputs\.sha\s*\}\}/,
-    );
+    expect(bundle).toMatch(/ref:\s*\$\{\{\s*needs\.resolve\.outputs\.sha\s*\}\}/);
     expect(bundle).toMatch(/web_origin:\s*"?https:\/\/app\.moduo\.app"?/);
     expect(bundle).toMatch(/secrets:\s*inherit/);
   });
@@ -202,13 +179,7 @@ describe("_publish-bundle.yml: build and sign apart from the upload", () => {
 
   it("is a reusable workflow with a channel, a ref and the desktop build's public values", () => {
     expect(publishBundle).toMatch(/^on:\s*\n\s+workflow_call:/m);
-    for (const input of [
-      "channel",
-      "ref",
-      "web_origin",
-      "staging_portal",
-      "desktop_channel",
-    ]) {
+    for (const input of ["channel", "ref", "web_origin", "staging_portal", "desktop_channel"]) {
       expect(publishBundle).toMatch(new RegExp(`^\\s{6}${input}:\\s*$`, "m"));
     }
   });
@@ -251,9 +222,7 @@ describe("_publish-bundle.yml: build and sign apart from the upload", () => {
     const pointer = publish.lastIndexOf("bundle.json");
     expect(files).toBeGreaterThan(-1);
     expect(pointer).toBeGreaterThan(files);
-    expect(publish).toMatch(
-      /r2 object get[^\n]*bundle\.json|bundle\.json[^\n]*r2 object get/,
-    );
+    expect(publish).toMatch(/r2 object get[^\n]*bundle\.json|bundle\.json[^\n]*r2 object get/);
   });
 
   it("only the build job ever sees the OTA signing keys", () => {
@@ -261,9 +230,7 @@ describe("_publish-bundle.yml: build and sign apart from the upload", () => {
     for (const name of fs.readdirSync(dir)) {
       const text = code(fs.readFileSync(path.join(dir, name), "utf8"));
       if (name === "_publish-bundle.yml") {
-        expect(code(publishBundle).replace(build, "")).not.toContain(
-          "MODUO_OTA_KEY",
-        );
+        expect(code(publishBundle).replace(build, "")).not.toContain("MODUO_OTA_KEY");
       } else {
         expect(text).not.toContain("MODUO_OTA_KEY");
       }
@@ -277,16 +244,10 @@ describe("app-staging.yml: staging publishes a bundle after its deploy", () => {
   it("runs the shared workflow for staging from the deployed commit", () => {
     expect(bundle).not.toBe("");
     expect(needs(bundle)).toContain("deploy");
-    expect(bundle).toMatch(
-      /uses:\s*\.\/\.github\/workflows\/_publish-bundle\.yml/,
-    );
+    expect(bundle).toMatch(/uses:\s*\.\/\.github\/workflows\/_publish-bundle\.yml/);
     expect(bundle).toMatch(/channel:\s*staging\b/);
-    expect(bundle).toMatch(
-      /ref:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha\s*\}\}/,
-    );
-    expect(bundle).toMatch(
-      /web_origin:\s*"?https:\/\/app\.staging\.moduo\.app"?/,
-    );
+    expect(bundle).toMatch(/ref:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha\s*\}\}/);
+    expect(bundle).toMatch(/web_origin:\s*"?https:\/\/app\.staging\.moduo\.app"?/);
     expect(bundle).toMatch(/staging_portal:\s*true/);
     expect(bundle).toMatch(/secrets:\s*inherit/);
   });
@@ -325,19 +286,11 @@ describe("desktop-rollout.yml: bundle rollout, pause and revoke apart from nativ
 // SF-4 review follow-ups (validator, 2026-11-30).
 describe("SF-4 guards", () => {
   it("production is never signed with the staging key", () => {
-    const key =
-      /MODUO_OTA_KEY:\s*(.+)$/m.exec(code(job(publishBundle, "build")))?.[1] ??
-      "";
-    expect(key).toContain(
-      "inputs.channel == 'production' && secrets.MODUO_OTA_KEY_PRODUCTION",
-    );
+    const key = /MODUO_OTA_KEY:\s*(.+)$/m.exec(code(job(publishBundle, "build")))?.[1] ?? "";
+    expect(key).toContain("inputs.channel == 'production' && secrets.MODUO_OTA_KEY_PRODUCTION");
     // An unset production secret must not fall through to the staging one.
-    expect(key).not.toMatch(
-      /MODUO_OTA_KEY_PRODUCTION\s*\|\|\s*secrets\.MODUO_OTA_KEY_STAGING/,
-    );
-    expect(key).toMatch(
-      /inputs\.channel == 'staging' && secrets\.MODUO_OTA_KEY_STAGING/,
-    );
+    expect(key).not.toMatch(/MODUO_OTA_KEY_PRODUCTION\s*\|\|\s*secrets\.MODUO_OTA_KEY_STAGING/);
+    expect(key).toMatch(/inputs\.channel == 'staging' && secrets\.MODUO_OTA_KEY_STAGING/);
   });
 
   it("stamps the bundle build from the commit's time, the same in the native build", () => {
@@ -380,9 +333,7 @@ describe("release.yml: native build skipped for UI-only", () => {
 
   it("resolve decides with desktop-needed.ts, from the live production version", () => {
     expect(resolve).toMatch(/bun scripts\/release\/desktop-needed\.ts\b/);
-    expect(resolve).toMatch(
-      /^\s+desktop:\s*\$\{\{\s*steps\.desktop\.outputs\.desktop\s*\}\}/m,
-    );
+    expect(resolve).toMatch(/^\s+desktop:\s*\$\{\{\s*steps\.desktop\.outputs\.desktop\s*\}\}/m);
     // The UI paths no longer decide it inline.
     expect(resolve).not.toMatch(/paths=\(apps\/app /);
   });
@@ -396,10 +347,7 @@ describe("release.yml: native build skipped for UI-only", () => {
 // release. MSI can't carry a 2026.x version (its major is at most 255), so no build makes one.
 describe("VER-2: calendar versions in the release pipeline", () => {
   const tauri = JSON.parse(
-    fs.readFileSync(
-      path.join(root, "apps/desktop/src-tauri/tauri.conf.json"),
-      "utf8",
-    ),
+    fs.readFileSync(path.join(root, "apps/desktop/src-tauri/tauri.conf.json"), "utf8"),
   ) as { bundle: { targets: unknown } };
 
   it("a local build makes no MSI, and Windows ships NSIS", () => {
@@ -425,9 +373,7 @@ describe("VER-2: calendar versions in the release pipeline", () => {
 
   it("the GitHub release is titled with the app version, on the tag that shipped", () => {
     const notes = job(release, "notes");
-    expect(notes).toMatch(
-      /VERSION: \$\{\{ needs\.resolve\.outputs\.version \}\}/,
-    );
+    expect(notes).toMatch(/VERSION: \$\{\{ needs\.resolve\.outputs\.version \}\}/);
     expect(notes).toMatch(/--title "Moduo \$VERSION"/);
     expect(code(release)).toMatch(/check-tag\.sh "\$TAG"/);
   });

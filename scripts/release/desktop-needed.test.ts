@@ -3,11 +3,7 @@
 
 import { describe, expect, it } from "bun:test";
 
-import {
-  decideDesktop,
-  SHELL_PATHS,
-  WEEKLY_REFRESH_DAYS,
-} from "./desktop-needed";
+import { decideDesktop, SHELL_PATHS, WEEKLY_REFRESH_DAYS } from "./desktop-needed";
 
 const base = {
   live: "1.4.0",
@@ -52,11 +48,7 @@ describe("decideDesktop", () => {
   });
 
   it("every answer says why", () => {
-    for (const input of [
-      base,
-      { ...base, live: null },
-      { ...base, changedShellFiles: ["x"] },
-    ]) {
+    for (const input of [base, { ...base, live: null }, { ...base, changedShellFiles: ["x"] }]) {
       expect(decideDesktop(input).reason.length).toBeGreaterThan(10);
     }
   });
@@ -65,15 +57,13 @@ describe("decideDesktop", () => {
 describe("SHELL_PATHS", () => {
   it("is the shell, its build inputs and its toolchain, not the UI", () => {
     expect(SHELL_PATHS).toContain("apps/desktop");
-    for (const ui of ["apps/app", "packages", "assets"])
-      expect(SHELL_PATHS).not.toContain(ui);
+    for (const ui of ["apps/app", "packages", "assets"]) expect(SHELL_PATHS).not.toContain(ui);
   });
 });
 
 // SF-6 review: the facts from a real repository, not only the pure rules.
 describe("gatherFacts on a real repository", () => {
-  const { mkdtempSync, mkdirSync, writeFileSync } =
-    require("node:fs") as typeof import("node:fs");
+  const { mkdtempSync, mkdirSync, writeFileSync } = require("node:fs") as typeof import("node:fs");
   const { tmpdir } = require("node:os") as typeof import("node:os");
   const path = require("node:path") as typeof import("node:path");
 
@@ -95,10 +85,7 @@ describe("gatherFacts on a real repository", () => {
     git("init", "-q");
     git("config", "user.email", "t@example.com");
     git("config", "user.name", "t");
-    write(
-      "apps/desktop/src-tauri/src/native_api.rs",
-      "pub const NATIVE_API: u32 = 3;\n",
-    );
+    write("apps/desktop/src-tauri/src/native_api.rs", "pub const NATIVE_API: u32 = 3;\n");
     write("apps/app/src/a.ts", "1");
     git("add", ".");
     git("commit", "-qm", "base");
@@ -134,8 +121,7 @@ describe("gatherFacts on a real repository", () => {
 // VER-2 AC6 (specs/calver.md) · live calver: production desktop reports its app version
 // (2026.1209.0); its tag is v2026.12.9.0, and 1.x versions keep their vX.Y.Z tags.
 describe("live calver", () => {
-  const { mkdtempSync, mkdirSync, writeFileSync } =
-    require("node:fs") as typeof import("node:fs");
+  const { mkdtempSync, mkdirSync, writeFileSync } = require("node:fs") as typeof import("node:fs");
   const { tmpdir } = require("node:os") as typeof import("node:os");
   const path = require("node:path") as typeof import("node:path");
 
@@ -157,10 +143,7 @@ describe("live calver", () => {
     git("init", "-q");
     git("config", "user.email", "t@example.com");
     git("config", "user.name", "t");
-    write(
-      "apps/desktop/src-tauri/src/native_api.rs",
-      "pub const NATIVE_API: u32 = 3;\n",
-    );
+    write("apps/desktop/src-tauri/src/native_api.rs", "pub const NATIVE_API: u32 = 3;\n");
     write("apps/app/src/a.ts", "1");
     git("add", ".");
     git("commit", "-qm", "base");
@@ -177,9 +160,7 @@ describe("live calver", () => {
     const facts = gatherFacts(r.git("rev-parse", "HEAD"), "2026.1209.0", r.dir);
     expect(facts.liveTagExists).toBe(true);
     expect(facts.liveNativeApi).toBe(3);
-    expect(facts.changedShellFiles).toEqual([
-      "apps/desktop/src-tauri/src/lib.rs",
-    ]);
+    expect(facts.changedShellFiles).toEqual(["apps/desktop/src-tauri/src/lib.rs"]);
   });
 
   it("a UI-only change since a calendar release skips the native build", async () => {
@@ -195,9 +176,7 @@ describe("live calver", () => {
   it("still finds a 1.x release's tag", async () => {
     const { gatherFacts } = await import("./desktop-needed");
     const r = repo("v1.9.3");
-    expect(
-      gatherFacts(r.git("rev-parse", "HEAD"), "1.9.3", r.dir).liveTagExists,
-    ).toBe(true);
+    expect(gatherFacts(r.git("rev-parse", "HEAD"), "1.9.3", r.dir).liveTagExists).toBe(true);
   });
 
   it("names the release by its tag in the reason", () => {
