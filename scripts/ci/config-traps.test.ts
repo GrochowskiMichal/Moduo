@@ -240,6 +240,14 @@ describe("workspaces", () => {
     }
   });
 
+  // .bun-version pins Bun for CI (setup-bun's bun-version-file) and the Mac runner; package.json's
+  // packageManager pins it locally. Bumping one alone would run two Bun versions.
+  it("pins the same Bun in .bun-version and package.json", () => {
+    const pinned = read(".bun-version").trim();
+    const pm = (JSON.parse(read("package.json")) as { packageManager?: string }).packageManager;
+    expect(pm).toBe(`bun@${pinned}`);
+  });
+
   it("keeps typescript installed", () => {
     // It supplies tsc for every typecheck script and `tsc --lsp` for the ts7-lsp plugin.
     expect(JSON.parse(read("package.json")).devDependencies).toHaveProperty("typescript");
