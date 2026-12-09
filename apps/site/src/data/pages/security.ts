@@ -1,7 +1,7 @@
 // /security: where your work is kept, who can reach it, and how you take it back. Every line here
 // is true of the code that runs Moduo on 27 October 2026 (the database's region, sign-in, the
 // keychain, the access rules and their tests, key storage, signing) or quotes the published
-// privacy policy and DPA (apps/landing/privacy.html, dpa.html). What isn't built yet is said so.
+// privacy policy and DPA (apps/landing-legacy/privacy.html, dpa.html). What isn't built yet is said so.
 
 export const security = {
   title: "Security: where your work lives",

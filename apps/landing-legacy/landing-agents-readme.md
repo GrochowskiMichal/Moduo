@@ -3,7 +3,7 @@
 
 **Theme:** dark (`data-theme="dark"` `data-shade="black"` `data-accent="mono"` `data-radius="soft"` `data-font="geist"` `data-density="comfortable"`)
 
-This file is the prompt for Moduo's marketing pages: the landing (`apps/landing/index.html`), the manifesto and the legal pages. It keeps the *shape* of a product landing (hero, then one idea per section) and takes every visual decision from the app's own system in `apps/app/src/styles/tokens.css`. Hex values below are the sRGB landing equivalents of those oklch tokens: paint with the hex, name them with the token. Don't import Linear's palette, Inter feature settings, acid lime or a gradient floor.
+This file is the prompt for Moduo's marketing pages: the landing (`apps/landing-legacy/index.html`), the manifesto and the legal pages. It keeps the *shape* of a product landing (hero, then one idea per section) and takes every visual decision from the app's own system in `apps/app/src/styles/tokens.css`. Hex values below are the sRGB landing equivalents of those oklch tokens: paint with the hex, name them with the token. Don't import Linear's palette, Inter feature settings, acid lime or a gradient floor.
 
 **Sources of truth.** Brand (logo, lockup, colors, type, motion, voice, lines, imagery): `.design/brand/BRAND_BRIEF.md` and `.design/brand/DECISIONS.md` (numbered decisions, cited below in brackets like (40)). The app: `apps/app/src/styles/tokens.css`, `docs/DESIGN_RULES.md`, `docs/DESIGN_SYSTEM.md`, `docs/PRODUCT_BRIEF.md`. If this file and the brand brief disagree, the brief wins and this file gets fixed.
 
@@ -48,7 +48,7 @@ Sentence case everywhere else. "Join the waitlist", "How it connects", "Make it 
 ### Do not put on the page
 
 - **Lies.** No invented customer logos, quotes, counts, testimonials or "trusted by" strips. No mock changelog: the "Shipping every week" section stays commented out until it can link to a real changelog.
-- **Replicas of the real app UI.** The app UI isn't final, so every product picture is a stylized demo built in HTML/CSS, never a screenshot or a pixel copy (the live-app hero is parked at `apps/landing/parked/live-hero.html` for later).
+- **Replicas of the real app UI.** The app UI isn't final, so every product picture is a stylized demo built in HTML/CSS, never a screenshot or a pixel copy (the live-app hero is parked at `apps/landing-legacy/parked/live-hero.html` for later).
 - Notion-style databases, a graph view, or "define your object type". Say **linked**, never graph, database, object type or relations (64).
 - An auto-scheduling robot, bank-connection finance, a whiteboard or a mind map.
 - AI sparkle, an AI badge, an AI color or an "AI dot" (40a). AI is a trust message ("bring your own AI; Moduo never trains on your data"), never a visual theme. An assistant shows up by name, like a person.
@@ -68,7 +68,7 @@ The logo files come from the BRAND-1 pipeline (`brand/exports/` on `maciej`, gen
 | Landing nav (`index.html`) | **Lockup**, Paper (`currentColor`) | 22px tall, 98px wide, on every width |
 | Manifesto, privacy, terms nav | **Lockup**, `currentColor` (Ink in light mode, Paper in dark) | 17px tall, 76px wide |
 | Footer, top of the first cell | **Lockup**, Paper, above the brand line | 22px tall |
-| OG image (`apps/landing/assets/og.png`) | **Lockup**, Paper, top-left, left edge on the headline's left edge | 40px tall |
+| OG image (`apps/landing-legacy/assets/og.png`) | **Lockup**, Paper, top-left, left edge on the headline's left edge | 40px tall |
 | Hero mock's app bar, the close section, the waitlist dialog | **Mark alone** | as drawn |
 | Footer plate | **Wordmark alone**, drawn as construction (the mod + duo story is landing content only, 8) | as drawn |
 | Footer "Depth 14" cell | The wireframe extruded mark: a **landing one-off**, never reused anywhere (16) | as drawn |
@@ -382,10 +382,10 @@ A surface is higher when it is one step lighter and closed by a hairline. The he
 
 The product is the only picture (67): HTML-drawn, stylized product frames. No stock, no 3D, no abstract shapes, no AI-generated images.
 
-- **People** (68): only real people with consent, meaning the founders' photos in `apps/landing/assets/makers/`.
+- **People** (68): only real people with consent, meaning the founders' photos in `apps/landing-legacy/assets/makers/`.
 - **Illustration** (69): none.
 - **Diagrams** (70): hairlines and small dots in Paper and gray. No color coding beyond module icons.
-- **OG image** (72): `apps/landing/assets/og.png` is the template: Canvas black, faint grid, the lockup top-left, the campaign line in Geist 600, a stylized product frame on the right. Every page uses it today; one per page comes later (home, manifesto, privacy, terms, press), each starting from `brand/exports/og/og-base.svg` (Canvas black with the lockup, 40px tall).
+- **OG image** (72): `apps/landing-legacy/assets/og.png` is the template: Canvas black, faint grid, the lockup top-left, the campaign line in Geist 600, a stylized product frame on the right. Every page uses it today; one per page comes later (home, manifesto, privacy, terms, press), each starting from `brand/exports/og/og-base.svg` (Canvas black with the lockup, 40px tall).
 
 ---
 

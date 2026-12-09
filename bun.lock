@@ -120,11 +120,11 @@
         "@tauri-apps/cli": "2.13.0",
       },
     },
-    "apps/landing": {
-      "name": "@moduo/landing",
+    "apps/landing-legacy": {
+      "name": "@moduo/landing-legacy",
     },
-    "apps/landing_awwwards": {
-      "name": "@moduo/landing-awwwards",
+    "apps/site": {
+      "name": "@moduo/site",
       "dependencies": {
         "@astrojs/sitemap": "^3.7.7",
         "astro": "7.4.14",
@@ -557,11 +557,11 @@
 
     "@moduo/e2e": ["@moduo/e2e@workspace:e2e"],
 
-    "@moduo/landing": ["@moduo/landing@workspace:apps/landing"],
-
-    "@moduo/landing-awwwards": ["@moduo/landing-awwwards@workspace:apps/landing_awwwards"],
+    "@moduo/landing-legacy": ["@moduo/landing-legacy@workspace:apps/landing-legacy"],
 
     "@moduo/mcp-proxy": ["@moduo/mcp-proxy@workspace:infra/mcp-proxy"],
+
+    "@moduo/site": ["@moduo/site@workspace:apps/site"],
 
     "@moduo/storybook": ["@moduo/storybook@workspace:apps/storybook"],
 

@@ -1,4 +1,4 @@
-// The landing's router Worker (apps/landing/wrangler.jsonc, specs/platform-v2.md PLAT-5).
+// The landing's router Worker (apps/landing-legacy/wrangler.jsonc, specs/platform-v2.md PLAT-5).
 //
 // The landing is static files: Workers static assets serve them without this Worker. It runs only
 // for the app's paths on the landing host (`run_worker_first`): /book, /book/* (public booking)

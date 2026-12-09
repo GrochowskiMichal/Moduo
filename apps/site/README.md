@@ -10,17 +10,17 @@ word is set in Modus, Moduo's own typeface (`public/fonts/modus-300_700.woff2`).
 From the repo root (Bun workspaces), or from this folder:
 
 ```bash
-bun run --cwd apps/landing_awwwards dev
+bun run --cwd apps/site dev
 ```
 
 Dev server on http://127.0.0.1:4321. A production build and a local preview:
 
 ```bash
-bun run --cwd apps/landing_awwwards build
+bun run --cwd apps/site build
 ```
 
 ```bash
-bun run --cwd apps/landing_awwwards preview
+bun run --cwd apps/site preview
 ```
 
 ## Where things live
@@ -40,18 +40,18 @@ bun run --cwd apps/landing_awwwards preview
 | The typeface's outlines (type page, footer plate, share card) | `src/data/modus/*.json`, written by `node scripts/modus-data.mjs` from the Modus UFO masters; read through `src/lib/modus.ts` |
 | The type page's 3D name (one driver, raw WebGL) | `src/motion/modus-hero.ts` + `src/components/modus/Hero.astro` |
 
-Checks: `bun run --cwd apps/landing_awwwards typecheck` (also part of the root `bun run verify`),
+Checks: `bun run --cwd apps/site typecheck` (also part of the root `bun run verify`),
 and the root `bun run lint:js` covers this folder's TypeScript.
 
 Single-sourced from the rest of the repo at build time, so nothing is copied by hand:
 
 - the logo artwork from `brand/exports/svg/` (`src/lib/brand.ts`),
-- the legal pages from `apps/landing/{privacy,terms,dpa,aup}.html` (`src/lib/legal.ts`),
-- the changelog from `release-notes/releases.json`, ordered by `apps/landing/changelog.mjs`.
+- the legal pages from `apps/landing-legacy/{privacy,terms,dpa,aup}.html` (`src/lib/legal.ts`),
+- the changelog from `release-notes/releases.json`, ordered by `apps/landing-legacy/changelog.mjs`.
 
 ## Deploy
 
-moduo.app is this site. `apps/landing/build.mjs` builds it into `apps/landing/dist`, and the
+moduo.app is this site. `apps/landing-legacy/build.mjs` builds it into `apps/landing-legacy/dist`, and the
 landing Worker there (with the `/book` router) is what ships: PR previews (`landing-preview.yml`),
 staging after `checks` on develop (`landing-deploy.yml`, home at `/landing`), and production from a
 `/release` release tag (`_deploy-web.yml`).
@@ -67,16 +67,16 @@ privacy policy's link).
 
 ## Deploy
 
-Cloudflare Workers static assets, like `apps/landing` (`wrangler.jsonc`, `public/_headers`). It is
+Cloudflare Workers static assets, like `apps/landing-legacy` (`wrangler.jsonc`, `public/_headers`). It is
 not wired to a workflow. A private, never-indexed preview:
 
 ```bash
-bun run --cwd apps/landing_awwwards build:preview
+bun run --cwd apps/site build:preview
 ```
 
 ```bash
-cd apps/landing_awwwards && bunx wrangler deploy --env preview
+cd apps/site && bunx wrangler deploy --env preview
 ```
 
-Moving moduo.app over means carrying `apps/landing/wrangler.jsonc`'s production env (custom
+Moving moduo.app over means carrying `apps/landing-legacy/wrangler.jsonc`'s production env (custom
 domain, the `/book` and `/static` routes to the app Worker) into this Worker first.

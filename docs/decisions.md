@@ -10,6 +10,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-12-09 · The site apps are renamed: `apps/site` (moduo.app) and `apps/landing-legacy`.
 - 2026-12-09 · The harness A/B rig and the docs/MCP evals are retired: `scripts/harness-ab/` (the rig, its arms, task sets, overlays and the MCP agent-experience eval) and `scripts/evals/docs/` are gone, with `bun run ab`, `mcp-eval` and `eval:docs`.
 - 2026-12-09 · Session titles are per session, not per checkout.
 - 2026-12-09 · The nightly variant hunt is retired: the `variant-hunt` routine and skill, `bun run routine seed` and `bug`, and the `benchmarks/escapes/` seed folder are gone.
@@ -47,7 +48,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-23 · HV-4: the SQL/RLS tests, Rust gates and an e2e smoke run in CI, each only on its paths; the test DB is built from a prod schema snapshot kept in the Actions cache.
 - 2026-10-23 · Harness v3: the flow board becomes the harness, all of it before the closed alpha (Mike's call).
 - 2026-10-23 · `oven-sh/setup-bun` is pinned to a commit like every other third-party action; the CodeQL backlog was triaged once and dismissed with reasons.
-- 2026-10-22 · MOD-60: the landing Worker answers unknown paths with a real 404 (`not_found_handling: "404-page"` + `apps/landing/404.html`), not index.html with a 200.
+- 2026-10-22 · MOD-60: the landing Worker answers unknown paths with a real 404 (`not_found_handling: "404-page"` + `apps/landing-legacy/404.html`), not index.html with a 200.
 - 2026-10-20 · Cross-person hand-offs go as a comment on the Moduo task, addressed to the person; an agent never instructs another person's agent. Phase 0 of "agents as workspace members" mirrors `/s2` and `/s3` into Moduo through our own connector. *(partly superseded)*
 - 2026-10-19 · The sensitive CI secrets live in environments, behind their branch policy.
 - 2026-10-19 · REL-6: mirror branches retired; `mike` and `maciej` get a ruleset so delete-on-merge can't remove them; `guard-git.sh` guards the three long-lived branches, not the mirrors (agent's choices inside the approved spec)
@@ -190,7 +191,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-08 · Subframe is removed.
 - 2026-10-08 · Storybook is 10.6.1, with `@storybook/addon-mcp`.
 - 2026-10-08 · Claude Code gets TypeScript code intelligence from TypeScript 7's own language server, through a project plugin.
-- 2026-10-07 · Biome doesn't lint `apps/landing/**/*.html`, and `bun run lint:js` gates CI.
+- 2026-10-07 · Biome doesn't lint `apps/landing-legacy/**/*.html`, and `bun run lint:js` gates CI.
 - 2026-10-07 · The rest of the JS libraries move to their newest stable release, with four majors left on the line already in use. *(partly superseded)*
 - 2026-10-07 · Drag and drop stays on `@dnd-kit/core` 6.3.1, `@dnd-kit/sortable` 10.0.0, and `@dnd-kit/utilities` 3.2.2.
 - 2026-10-07 · The Lexical pack is 0.52.0, and Yjs is 13.6.33.

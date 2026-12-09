@@ -1,6 +1,6 @@
 # Moduo product site: design
 
-The planning record for `apps/landing_awwwards`. Later passes read this before changing
+The planning record for `apps/site`. Later passes read this before changing
 anything. The brand rules it follows live in `.design/brand/BRAND_BRIEF.md` and
 `.design/brand/DECISIONS.md` (numbers in brackets below cite them).
 
@@ -18,12 +18,12 @@ anything. The brand rules it follows live in `.design/brand/BRAND_BRIEF.md` and
 
 ### Assumptions (also listed in the hand-off)
 
-- Production URL is `https://moduo.app`. This site would replace `apps/landing` only when the founders decide; until then it deploys to its own Worker.
+- Production URL is `https://moduo.app`. This site would replace `apps/landing-legacy` only when the founders decide; until then it deploys to its own Worker.
 - Prices are the planned launch prices published on the current landing (Free, Pro $12/$10, Duo $20/$16, Team $15/$12 a seat; founding prices $8, $13, $10).
 - Shipped strings the brand fixes are reused verbatim: the campaign line (brand 61: the page title, the press kit, the specimen; the hero carried it until 30 October, §5), the brand line, the boilerplate, the FAQ answers, the founders' quotes. The hero's subcopy was cut on 28 October to two sentences (§5); the shipped promise stays word for word.
 - The five links in the signature are real product behavior, checked in code: email → task (`features/email/convert.ts`, the T key), note checkbox lines → tasks (`notes/editor/plugins/task-line-plugin.tsx`), `/` links inside event notes (`calendar/ui/event-detail-panel.tsx`), events on the contact page (contacts roll-up), a chat channel linked to a client (`chat/linking.ts`, relation kind `conversation-of`).
 - Module shortcuts are positional in the app (`Mod+1…6` follow the sidebar order), so the site never pins a number to a module.
-- The legal pages, the manifesto and the changelog are ported from `apps/landing` and `release-notes/releases.json`, not rewritten. The manifesto's last line, "The last productivity app you'll ever set up", is dropped as brand decision 61 requires.
+- The legal pages, the manifesto and the changelog are ported from `apps/landing-legacy` and `release-notes/releases.json`, not rewritten. The manifesto's last line, "The last productivity app you'll ever set up", is dropped as brand decision 61 requires.
 - Analytics: the same PostHog EU project as the current landing, loaded only after the visitor accepts.
 
 ## 1. Concept
@@ -266,7 +266,7 @@ the header is what the scene grows from (§5).
 ## 4. Stack
 
 Astro 7 (static), GSAP 3 (ScrollTrigger, SplitText, CustomEase), Lenis, plain CSS with the
-tokens above. Static HTML with little JS, served the way `apps/landing` already is: Cloudflare
+tokens above. Static HTML with little JS, served the way `apps/landing-legacy` already is: Cloudflare
 Workers static assets (`wrangler.jsonc`, `_headers`). The waitlist posts to the existing
 `waitlist-join` Edge Function (its origin allowlist covers moduo.app).
 
@@ -1807,7 +1807,7 @@ A pass over every page (the crawl's nine, plus a static sweep of the other fourt
   wrapped a word a line at the plate's edge.
 - **Colophon.** The subject in the first window ("Final deck notes") is set smaller and on the
   windows' middles, clear of their diagonal sides.
-- **Legal pages** (lib/legal.ts, the source in apps/landing untouched): "sp. z o.o." and postal
+- **Legal pages** (lib/legal.ts, the source in apps/landing-legacy untouched): "sp. z o.o." and postal
   codes never break across lines; a paragraph inside a table cell runs to the cell's edge.
 - **Lists.** Security's and Import's markers are the site's dot (a short rule read as a dash
   before every line). About's ticks stay: they join each line to its spine.

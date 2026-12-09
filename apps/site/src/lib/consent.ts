@@ -1,6 +1,6 @@
 // Analytics consent. PostHog (EU cloud, the current landing's project; the token is public) is
 // loaded only after the visitor accepts, and never on a local host. The choice is kept under the
-// same key as apps/landing, so a visitor is asked once on moduo.app.
+// same key as apps/landing-legacy, so a visitor is asked once on moduo.app.
 import { onPage, onScroll } from "../engine";
 
 const KEY = "moduo:consent";
@@ -87,7 +87,7 @@ function loadAnalytics() {
   });
 }
 
-// Browsers sending Do Not Track are never asked, as on apps/landing: analytics stays off unless
+// Browsers sending Do Not Track are never asked, as on apps/landing-legacy: analytics stays off unless
 // the visitor opens Cookie settings themselves.
 const dnt = () =>
   navigator.doNotTrack === "1" || (window as unknown as { doNotTrack?: string }).doNotTrack === "1";

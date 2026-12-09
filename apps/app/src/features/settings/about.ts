@@ -98,10 +98,10 @@ export const ABOUT_RUNTIME_LINE = "Web & desktop (Tauri 2) · React 19";
 
 export type AboutLink = { label: string; href: string; kind: "changelog" | "legal" | "support" };
 
-/** The privacy policy (apps/landing/privacy.html). */
+/** The privacy policy (apps/landing-legacy/privacy.html). */
 export const PRIVACY_POLICY_URL = "https://moduo.app/privacy";
 
-/** Every release's notes, newest first (apps/landing renders it from release-notes/releases.json). */
+/** Every release's notes, newest first (apps/landing-legacy renders it from release-notes/releases.json). */
 export const CHANGELOG_URL = "https://moduo.app/changelog";
 
 /**

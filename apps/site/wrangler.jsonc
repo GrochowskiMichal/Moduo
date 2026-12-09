@@ -1,9 +1,9 @@
-// The product site on Cloudflare Workers static assets, the same hosting as apps/landing.
+// The product site on Cloudflare Workers static assets, the same hosting as apps/landing-legacy.
 // `bun run build` writes ./dist; html_handling serves pricing.html at /pricing, and a path with
 // no file gets 404.html with a real 404 status.
 //
-// moduo.app and staging.moduo.app serve this site through apps/landing (since 2026-11-25):
-// apps/landing/build.mjs builds it into apps/landing/dist, and that Worker (with its /book and
+// moduo.app and staging.moduo.app serve this site through apps/landing-legacy (since 2026-11-25):
+// apps/landing-legacy/build.mjs builds it into apps/landing-legacy/dist, and that Worker (with its /book and
 // /static router) is what the workflows deploy. This config is only for a private hand preview
 // on workers.dev (after a `bun run build:preview`):
 //   bunx wrangler deploy --env preview

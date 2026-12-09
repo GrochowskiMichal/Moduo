@@ -1,5 +1,5 @@
 // The one shape every graphic on the site is made of: the middle stroke of Moduo's mark
-// (`#mk-stroke` in apps/landing, the mark's 1000-unit box). Vertical sides, 44.9° edges,
+// (`#mk-stroke` in apps/landing-legacy, the mark's 1000-unit box). Vertical sides, 44.9° edges,
 // rounded acute corners. The mark is three of these, one offset apart, and where two overlap
 // the overlap cancels into a window: visible = (left ∪ right) XOR middle (brand brief §3).
 //

@@ -12,8 +12,8 @@ Since PLAT-2 (2026-10-17) the repo is a Bun workspace run by Turborepo (`turbo.j
 
 - `apps/app` (`@moduo/app`): the Rsbuild SPA for web and desktop (`src/`, `public/`, `index.html`, `rsbuild.config.ts`, `rstest.*`). Its own `tsconfig.json` keeps the `@/*`, `@contracts/*` and `@email/*` aliases.
 - `apps/desktop` (`@moduo/desktop`): the Tauri shell. `src-tauri/` lives inside it, and the Tauri CLI runs from `apps/desktop`; `beforeBuildCommand` builds the app's desktop bundle (`apps/app/dist`).
-- `apps/landing` (`@moduo/landing`): the static marketing site.
-- `apps/landing_awwwards` (`@moduo/landing-awwwards`): the Astro product site for moduo.app (its `README.md` and `DESIGN.md`).
+- `apps/landing-legacy` (`@moduo/landing-legacy`): the static marketing site.
+- `apps/site` (`@moduo/site`): the Astro product site for moduo.app (its `README.md` and `DESIGN.md`).
 - `apps/native`: the native desktop app on GPUI, a Cargo workspace (`crates/*`, `tests`), not a Bun package ([specs/native-foundation.md](../specs/native-foundation.md)).
 - `apps/storybook` (`@moduo/storybook`): Storybook for the app's stories (`.storybook/`).
 - `supabase/` (`@moduo/backend`): migrations and Edge Functions, plus their Rstest suite (`supabase/rstest.config.ts`). It stays at the root because the Supabase CLI expects it there.
@@ -109,7 +109,7 @@ Tauri 2 + React 19 + Rsbuild + TanStack Router + Tailwind CSS v4, TypeScript 7, 
 - **Local stack first:** `bun run local:up` (Supabase + functions + Mailpit on this Mac, `.env.local` switched to it), test a migration by applying it on top (`psql … -1 -f <file>`, rule 13; `bun run local:reset` only with the user's OK), `bun run env:cloud` to go back. **Releasing to prod is `/release` only** (release PR + `vYYYY.M.D.N` tag; `guard-release.sh` blocks tags and prod workflows started any other way; the app Worker rolls out as a canary with automatic rollback, `scripts/release/canary.ts`); migrations and Edge Functions stay manual and `/release` stops until they are applied: [docs/release.md](./release.md). See [docs/local-dev.md](./local-dev.md).
 - `bun run verify` = typecheck (`bun check`) + `bun lint` + `bun fmt --check` + lint:tw + lint:boundaries (only `lib/runtime*` talks to Supabase; `lib` never imports `features`) + lint:ast + lint:css + lint:notes + lint:ratchets + lint:decisions + lint:rules (rule frontmatter, dead file/script references, AGENTS.md under 6 KB, path rules within their size budget) + size + tests (the `verify` script in `package.json` is the list), run through Turborepo across every workspace: **the block-done gate**. It covers no Rust: see `.claude/rules/desktop-rust.md`.
 - `bun run test` (all suites) · `bun run --cwd apps/app test <path>` (one app test) · `bun run e2e`
-- **Workspaces** (Bun + Turborepo; run every root script from the root): `apps/app` (`@moduo/app`, the Rsbuild SPA) · `apps/desktop` (`@moduo/desktop`, Tauri: `src-tauri/` inside, the CLI runs from `apps/desktop`) · `apps/landing` · `apps/landing_awwwards` (Astro product site) · `apps/native` (GPUI, Cargo) · `apps/storybook` · `infra/*` (mcp-proxy, turbo-cache, update-server) · `supabase/` (`@moduo/backend`, function and contract tests) · `e2e/` (`@moduo/e2e`, Playwright). `scripts/` and `tools/` are root tooling.
+- **Workspaces** (Bun + Turborepo; run every root script from the root): `apps/app` (`@moduo/app`, the Rsbuild SPA) · `apps/desktop` (`@moduo/desktop`, Tauri: `src-tauri/` inside, the CLI runs from `apps/desktop`) · `apps/landing-legacy` · `apps/site` (Astro product site) · `apps/native` (GPUI, Cargo) · `apps/storybook` · `infra/*` (mcp-proxy, turbo-cache, update-server) · `supabase/` (`@moduo/backend`, function and contract tests) · `e2e/` (`@moduo/e2e`, Playwright). `scripts/` and `tools/` are root tooling.
 
 ## Repo layout (short)
 

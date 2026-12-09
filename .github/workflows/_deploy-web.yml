@@ -15,7 +15,7 @@ name: Deploy web (shared)
 # by itself and fails the job, so the landing, desktop and the release notes don't ship.
 #
 # Manual rollback: Cloudflare dashboard → Workers → moduo-app-production → Deployments → Rollback,
-# or `npx wrangler rollback --env production` in apps/app (same for apps/landing). See docs/release.md.
+# or `npx wrangler rollback --env production` in apps/app (same for apps/landing-legacy). See docs/release.md.
 on:
   workflow_call:
     inputs:
@@ -216,15 +216,15 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      # The pages are an Astro build (apps/landing_awwwards), so the landing needs dependencies.
+      # The pages are an Astro build (apps/site), so the landing needs dependencies.
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Build the landing
-        run: node apps/landing/build.mjs
+        run: node apps/landing-legacy/build.mjs
 
       - name: Deploy
-        working-directory: apps/landing
+        working-directory: apps/landing-legacy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

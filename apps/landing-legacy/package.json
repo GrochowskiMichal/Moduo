@@ -1,5 +1,5 @@
 {
-  "name": "@moduo/landing",
+  "name": "@moduo/landing-legacy",
   "private": true,
   "type": "module",
   "scripts": {
