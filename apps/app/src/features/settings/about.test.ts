@@ -106,24 +106,52 @@ describe("resolveAppEnvironment (analytics' and feature flags' `environment`)", 
   });
 });
 
-// SF-5 (AC13): with OTA UI bundles the desktop app's shell and UI can differ, so About shows both.
-describe("shows shell and UI versions", () => {
-  it("desktop: the app (native shell) version and the UI build", () => {
+// VER-3 (AC8, specs/calver.md): desktop shows the shell's Version and its Build number; a UI line
+// only when an OTA bundle runs another UI version. Web shows one Version line.
+describe("version lines", () => {
+  it("desktop: Version and Build from the shell, no UI line when the UI matches", () => {
     expect(
-      aboutVersionLines({ desktop: true, shell: "1.3.0", ui: "1.4.0", build: "abc1234" }),
+      aboutVersionLines({ desktop: true, shell: "2026.1209.0", ui: "2026.1209.0", build: "abc1234" }),
     ).toEqual([
-      { label: "App", value: "1.3.0" },
-      { label: "UI", value: "1.4.0 · build abc1234" },
+      { label: "Version", value: "2026.1209.0" },
+      { label: "Build", value: "202612090000" },
     ]);
   });
 
-  it("desktop before the shell version is known, and web: one line", () => {
+  it("desktop: a UI line with its build when the UI differs from the shell", () => {
     expect(
-      aboutVersionLines({ desktop: true, shell: null, ui: "1.4.0", build: "abc1234" }),
-    ).toEqual([{ label: "Version", value: "1.4.0 · build abc1234" }]);
+      aboutVersionLines({ desktop: true, shell: "2026.1209.0", ui: "2027.105.1", build: "abc1234" }),
+    ).toEqual([
+      { label: "Version", value: "2026.1209.0" },
+      { label: "Build", value: "202612090000" },
+      { label: "UI", value: "2027.105.1 · build abc1234" },
+    ]);
+  });
+
+  it("desktop: no Build line for a staging (-rc) or a 1.x shell", () => {
     expect(
-      aboutVersionLines({ desktop: false, shell: "1.3.0", ui: "1.4.0", build: "abc1234" }),
-    ).toEqual([{ label: "Version", value: "1.4.0 · build abc1234" }]);
+      aboutVersionLines({
+        desktop: true,
+        shell: "2026.1209.0-rc.12",
+        ui: "2026.1209.0-rc.12",
+        build: "abc1234",
+      }),
+    ).toEqual([{ label: "Version", value: "2026.1209.0-rc.12" }]);
+    expect(
+      aboutVersionLines({ desktop: true, shell: "1.9.3", ui: "2026.1209.0", build: "abc1234" }),
+    ).toEqual([
+      { label: "Version", value: "1.9.3" },
+      { label: "UI", value: "2026.1209.0 · build abc1234" },
+    ]);
+  });
+
+  it("desktop before the shell version is known, and web: one Version line", () => {
+    expect(
+      aboutVersionLines({ desktop: true, shell: null, ui: "2026.1209.0", build: "abc1234" }),
+    ).toEqual([{ label: "Version", value: "2026.1209.0 · build abc1234" }]);
+    expect(
+      aboutVersionLines({ desktop: false, shell: "1.9.3", ui: "2026.1209.0", build: "abc1234" }),
+    ).toEqual([{ label: "Version", value: "2026.1209.0 · build abc1234" }]);
   });
 
   it("min_build compares the UI's version, not the shell's", () => {
