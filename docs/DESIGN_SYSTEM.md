@@ -83,7 +83,7 @@ User preferences map to `data-*` attributes on `<html>`. The cascade does the wo
 
 There is no text-size setting or attribute (deleted in TH-4): density is the size axis, and the desktop app zooms (TH-6).
 
-### Themes: surfaces, tints, accents and contrast (specs/themes.md)
+### Themes: surfaces, tints, accents and contrast
 
 One model, [`apps/app/src/lib/theme-model.ts`](../apps/app/src/lib/theme-model.ts), decides every surface colour. **Lightness comes from the surface; a tint is only a hue and an amount.** So no tint can make text unreadable, and the model's sweep (`theme-model.test.ts`) proves it for Black, Dark and Light × tint hues every 5° at amounts up to the cap × accent hues every 5° × contrast. The focus ring is drawn at full strength (`ring-ring`, never `ring-ring/50`), as the sweep measures it; `components/focus-ring.test.ts` keeps a faded ring out.
 

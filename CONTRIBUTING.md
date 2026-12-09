@@ -118,7 +118,7 @@ billing, the updater) are recommended for a hand-off to the other founder.
 
 ## Release tags
 
-Calendar versions (since 2026-12-09, `specs/calver.md`): the tag `vYYYY.M.D.N`
+Calendar versions (since 2026-12-09, decision in `docs/decisions/desktop-release.md`): the tag `vYYYY.M.D.N`
 (`v2026.12.9.0`) ships the app version `YYYY.MMDD.N` (`2026.1209.0`, in
 `VERSION`, the single source), whose build number is `YYYYMMDDNNNN`
 (`202612090000`). The date is the release day in Warsaw and N that day's next
