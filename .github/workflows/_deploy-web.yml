@@ -220,11 +220,18 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # A rollback can deploy a tag cut before 2026-12-09, when the folder was still apps/landing.
+      - name: Locate the landing
+        run: |
+          d=apps/landing-legacy
+          [ -d "$d" ] || d=apps/landing
+          echo "LANDING_DIR=$d" >> "$GITHUB_ENV"
+
       - name: Build the landing
-        run: node apps/landing-legacy/build.mjs
+        run: node "$LANDING_DIR/build.mjs"
 
       - name: Deploy
-        working-directory: apps/landing-legacy
+        working-directory: ${{ env.LANDING_DIR }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
