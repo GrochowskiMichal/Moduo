@@ -711,6 +711,8 @@ chat_op_open_dm
 chat_op_react
 chat_op_remind
 chat_op_restore_channel
+chat_op_schedule
+chat_op_schedule_edit
 chat_op_set_prefs
 chat_op_typing
 chat_op_wrap_up
