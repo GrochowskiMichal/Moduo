@@ -256,7 +256,7 @@ jobs:
             esac
             case "$f" in
               # The web app, what it imports through aliases, and the toolchain it builds with.
-              apps/app/*|e2e/*|assets/*|release-notes/*|supabase/functions/_shared/*|scripts/agent/e2e-env.ts|VERSION|tsconfig*.json|package.json|bun.lock|.nvmrc|.bun-version) e2e=true ;;
+              apps/app/*|e2e/*|release-notes/*|supabase/functions/_shared/*|scripts/agent/e2e-env.ts|VERSION|tsconfig*.json|package.json|bun.lock|.nvmrc|.bun-version) e2e=true ;;
             esac
             if [ "$f" = .github/workflows/checks.yml ] && [ "$EVENT" != "pull_request" ]; then
               db=true rust=true native=true e2e=true
