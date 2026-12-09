@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff, LogOut, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import defaultProfilePic from "../../../../../../assets/icon.png";
+import { Avatar, AvatarFallback, AvatarImage } from "../../../components/ui/avatar";
 import { Button } from "../../../components/ui/button";
 import { Eyebrow } from "../../../components/ui/eyebrow";
 import { Input } from "../../../components/ui/input";
@@ -326,26 +326,15 @@ export function AccountSection() {
           <button
             type="button"
             onClick={() => avatarInputRef.current?.click()}
-            className="relative h-16 w-16 overflow-hidden rounded-full border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-avatar focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Change profile picture"
           >
-            <img
-              src={avatarDataUrl ?? defaultProfilePic}
-              alt=""
-              className={
-                avatarDataUrl
-                  ? "h-full w-full object-cover opacity-100"
-                  : "h-full w-full object-cover opacity-30"
-              }
-            />
-            {!avatarDataUrl ? (
-              <span
-                className="absolute inset-0 flex items-center justify-center font-display text-xl text-foreground"
-                aria-hidden
-              >
+            <Avatar className="size-16 border border-border">
+              {avatarDataUrl ? <AvatarImage src={avatarDataUrl} alt="" /> : null}
+              <AvatarFallback className="font-display text-xl" aria-hidden>
                 {avatarInitial}
-              </span>
-            ) : null}
+              </AvatarFallback>
+            </Avatar>
           </button>
           <div className="flex items-center gap-2">
             <Button

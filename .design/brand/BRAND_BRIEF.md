@@ -124,7 +124,7 @@ Moduo lockup, a 1px hairline divider, the partner logo at equal optical height. 
 | **App icon** (27, 29) | White mark on a near-black tile. One icon for everyone; it never follows the user's accent. macOS 26 Liquid Glass bundle (`scripts/icons/source/Moduo.icon`) keeps Apple's automatic fill; light/dark/clear/tinted already look right (28). Re-check them only when the mark master changes. Pre-26 `.icns` and Windows/Linux PNGs come from the same source. |
 | **Favicon** (30) | The same black tile (rounded, mark in paper) on the landing and the web app. Kept opaque so it reads in light and dark tab bars. Small master at 16/32px once drawn. |
 | **Staging favicon** (31) | Inverted: white tile, black mark, so staging tabs are recognisable. |
-| **Default profile picture** (32) | **Initials on a neutral circle**, never the Moduo mark. Today it's an Expo template placeholder (`assets/icon.png`); BRAND-2 replaces it. |
+| **Default profile picture** (32) | **Initials on a neutral circle**, never the Moduo mark. Done (2026-12-09): Settings → Account and the sign-in profile step show the initials circle; the Expo placeholder (`assets/icon.png`) is deleted. |
 | **Sender avatar** for hello@moduo.app (33) | Paper mark on a Canvas-black square, mark at **~55%** of the width so it survives every client's circle crop. v1 via the Google Workspace profile + Gravatar for that address; BIMI (needs a paid certificate) later, if ever. |
 | **Social avatars** (34) | Same file family as the sender avatar, one master square. Personal accounts keep personal photos. |
 | **Social banners** (35) | Canvas black, small lockup, the brand line (§11). No product screenshots until the app UI is final. |
@@ -330,7 +330,7 @@ Built in BRAND-1 (2026-10-08). The details live in [brand/README.md](../../brand
 
 A test in `bun run verify` (`scripts/brand/brand.test.ts`) fails if these consumers drift from the masters. Everything displayed under 24 px (browser-tab favicons, the email footer badge, `<ModuoMark small />`) switches to `mark-small.svg` automatically once that master exists.
 
-**Deleted** (76). In BRAND-1: `assets/moduo_logo_white.svg`, `moduo_sign_white.svg`, `logo_d-w.png`, `moduo_favicon.png`, the Expo leftovers `adaptive-icon.png`, `splash-icon.png`, `favicon.png`, and `image.jpg` (§12). `assets/icon.png` goes in BRAND-2, together with the initials avatar that replaces its last use (the default profile picture). Git history keeps them.
+**Deleted** (76). In BRAND-1: `assets/moduo_logo_white.svg`, `moduo_sign_white.svg`, `logo_d-w.png`, `moduo_favicon.png`, the Expo leftovers `adaptive-icon.png`, `splash-icon.png`, `favicon.png`, and `image.jpg` (§12). `assets/icon.png` went on 2026-12-09, replaced by the initials avatar (the default profile picture). Git history keeps them.
 
 ---
 
