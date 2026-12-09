@@ -16,7 +16,7 @@ import {
   testCommand,
 } from "./drafts.ts";
 
-// Best-of-3 drafts (HV-26, specs/harness-v3.md AC18): the drafts of a Tier 2 block are
+// Best-of-3 drafts (HV-26, docs/decisions/workflow.md): the drafts of a Tier 2 block are
 // scored on their check, their diff size and how many planted mutants the contract tests
 // kill; a draft that edited a frozen test can't win.
 

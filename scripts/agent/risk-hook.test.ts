@@ -25,7 +25,7 @@ function spawnText(
   return { status: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
 }
 
-// The Haiku risk hook in shadow (HV-24, specs/harness-v3.md AC36): it logs a decision
+// The Haiku risk hook in shadow (HV-24, docs/decisions/workflow.md): it logs a decision
 // for prod-touching commands and risky edits and never returns a block.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const HOOK = path.join(ROOT, "scripts/agent/risk-hook.ts");

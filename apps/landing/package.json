@@ -5,7 +5,6 @@
   "scripts": {
     "build": "node build.mjs",
     "build:staging": "node build.mjs --staging",
-    "preview": "bun ../../scripts/preview-landing.ts",
     "typecheck": "bun check",
     "test": "rstest"
   }
