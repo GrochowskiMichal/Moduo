@@ -1,6 +1,5 @@
 {
-  "name": "moduo2.0",
-  "version": "1.0.0",
+  "name": "moduo",
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.4",

@@ -39,7 +39,7 @@ sync uses several non-default mechanisms. Read this before re-syncing.
   `storybook build -c .design-sync/sb-ref -o .design-sync/sb-reference`.
 - Both `main.ts` alias `@`→`src` (the repo's own `.storybook/main.ts` aliases `@`→repo
   root, which is buggy — `@/lib/utils` wouldn't resolve under strict rollup) and
-  `moduo2.0`→`.design-sync/entry.tsx`.
+  `moduo`→`.design-sync/entry.tsx`.
 
 ## [GENERAL] fixes baked into config / scoped configs
 
@@ -52,7 +52,7 @@ sync uses several non-default mechanisms. Read this before re-syncing.
   `Fragment` undefined, so `<>{children}</>` renders as an invalid element. `AppearanceSync`
   returns `children` directly.
 - **Context identity.** The decorator imports `AuthContext`/`WorkspaceContext`/
-  `TooltipProvider` from `"moduo2.0"` (→ `window.ModuoDS` via the converter dsShim; → the
+  `TooltipProvider` from `"moduo"` (→ `window.ModuoDS` via the converter dsShim; → the
   barrel via the vite alias) so the providers are the SAME instances the bundled components
   read. Importing them from `@/` source paths makes separate instances →
   "useWorkspace/Tooltip must be used within Provider".
