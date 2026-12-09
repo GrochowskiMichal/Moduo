@@ -102,18 +102,18 @@
     "perf": "bun scripts/perf/seed-tasks-10k.ts && bun run --cwd e2e perf"
   },
   "devDependencies": {
-    "@ast-grep/cli": "0.51.0",
+    "@ast-grep/cli": "0.51.3",
     "@resvg/resvg-js": "^2.6.2",
-    "@rstest/core": "^0.12.3",
+    "@rstest/core": "^0.12.6",
     "@types/bun": "1.4.5",
     "oxc-parser": "0.127.0",
-    "postcss": "^8.5.29",
+    "postcss": "^8.5.34",
     "postcss-value-parser": "^4.2.0",
-    "stripe": "23.0.0",
+    "stripe": "23.2.0",
     "stylelint": "^17.16.0",
     "stylelint-config-standard": "^40.0.0",
-    "stylelint-declaration-strict-value": "^1.12.1",
-    "turbo": "2.11.7",
+    "stylelint-declaration-strict-value": "^1.13.0",
+    "turbo": "2.11.14",
     "typescript": "7.0.2"
   }
 }
