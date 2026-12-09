@@ -18,6 +18,7 @@
   --hover: oklch(0.225 0 0); --chip: oklch(0.235 0 0); --hair: oklch(0.32 0 0);
   --ok: oklch(0.78 0.12 150); --warn: oklch(0.8 0.13 75);
   --tile: oklch(0.18 0 0);
+  --il: oklch(0.52 0 0); --il2: oklch(0.8 0 0); --ilf1: oklch(0.235 0 0); --ilf2: oklch(0.3 0 0); --ilf3: oklch(0.42 0 0);
   --r-xl: 16px; --r-md: 8px;
   --ui: "Geist", "Inter", system-ui, sans-serif;
 }
@@ -43,29 +44,50 @@ b { font-weight: 600; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; background: var(--bg); flex-wrap: wrap; }
 .seg button { font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0; border-radius: 7px; padding: 6px 10px; cursor: pointer; min-height: 32px; }
 .seg button[aria-pressed="true"] { background: var(--card2); color: var(--fg); }
-.seg button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.seg button:focus-visible, .pick button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .lab { font-size: 12px; color: var(--subtle); margin-right: 6px; }
+.notes { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.notes li { display: grid; gap: 4px; padding-left: 14px; border-left: 2px solid var(--line); }
+.notes .k, .fhead .k { font: 500 12px "Geist Mono", ui-monospace, monospace; color: var(--subtle); }
+/* calls */
+.call { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.call:first-of-type { border-top: 0; padding-top: 0; }
+.call ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.pick button { font: inherit; font-size: 13px; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-height: 32px; cursor: pointer; }
+.pick button[aria-pressed="true"] { color: var(--fg); border-color: var(--fg); background: var(--card2); }
 /* frames */
 .frame { display: grid; gap: 8px; }
 .fhead { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
-.fhead .k { font: 500 12px "Geist Mono", ui-monospace, monospace; color: var(--subtle); }
 .scroller { overflow-x: auto; border-radius: 12px; background: oklch(0.1 0 0); border: 1px solid var(--line); padding: 16px; }
 .checks { font-size: 12px; color: var(--subtle); display: flex; gap: 12px; flex-wrap: wrap; }
 .checks .ok { color: var(--ok); } .checks .bad { color: var(--warn); }
+.old { font-size: 13px; color: var(--muted); border-left: 2px solid var(--hair); padding: 2px 0 2px 12px; display: grid; gap: 2px; }
+.old .k { font-size: 12px; color: var(--subtle); }
 .note { width: 100%; font: inherit; font-size: 15px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; min-height: 40px; resize: vertical; }
 .note:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
 .saved { font-size: 12px; color: var(--subtle); min-height: 14px; }
+.trio { display: grid; gap: 24px; }
 
 /* ---------- the widget ---------- */
 .w { background: var(--tile); border-radius: var(--r-xl); color: var(--fg); font-family: var(--ui); display: flex; flex-direction: column; overflow: hidden; position: relative; flex: none; }
 .w .tt { height: 30px; flex: none; display: flex; align-items: flex-start; justify-content: space-between; font-size: 13px; font-weight: 600; }
-.w .tt .acct { color: var(--subtle); font-weight: 500; font-size: 12px; }
-.w .body { flex: 1; min-height: 0; display: flex; gap: 24px; }
+.w .body { flex: 1; min-height: 0; display: flex; gap: 40px; }
 .w .col { display: flex; flex-direction: column; min-height: 0; }
-.w .side { border-left: 1px solid oklch(0.235 0 0); padding-left: 24px; }
 .sl { height: 28px; flex: none; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .sl span { color: var(--subtle); font-weight: 500; font-variant-numeric: tabular-nums; }
 .sec2 { margin-top: 8px; }
+/* the counts column (wide tiles) */
+.cc { flex: none; display: flex; flex-direction: column; }
+.big { font-weight: 250; letter-spacing: -0.045em; line-height: 0.86; font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: -0.04em; }
+.cap { font-size: 14px; color: var(--muted); margin-top: 10px; }
+.cnav { display: grid; gap: 2px; margin-top: 28px; }
+.cn { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin: 0 -8px; border-radius: var(--r-md); font-size: 13px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.cn:hover, .cn.hov { background: var(--hover); color: var(--fg); }
+.cn .l { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.cn .c { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cn svg { width: 14px; height: 14px; flex: none; color: var(--subtle); }
+.cn svg:last-child { width: 12px; height: 12px; }
 /* a row: Mail's row */
 .mr { display: flex; align-items: flex-start; gap: 14px; flex: none; border-radius: var(--r-md); padding: 0 8px; margin: 0 -8px; }
 .avw { position: relative; display: flex; flex: none; }
@@ -79,9 +101,12 @@ b { font-weight: 600; }
 .who { font-size: 14px; font-weight: 500; color: var(--muted); display: flex; gap: 6px; align-items: baseline; white-space: nowrap; overflow: hidden; }
 .who .n { overflow: hidden; text-overflow: ellipsis; }
 .who .c { color: var(--subtle); font-weight: 400; flex: none; font-variant-numeric: tabular-nums; }
-.u .who { color: var(--fg); font-weight: 600; }
 .subj { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.u .subj { color: var(--fg); font-weight: 600; }
+.u .who, .u .subj { color: var(--fg); }
+/* H53: which part of an unread row is strong */
+:root[data-wt="name"] .u .who { font-weight: 600; }
+:root[data-wt="both"] .u .who, :root[data-wt="both"] .u .subj { font-weight: 600; }
+:root[data-wt="subject"] .u .subj { font-weight: 600; }
 .snip { font-size: 14px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .when { font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; text-align: right; }
 .flags { display: flex; gap: 6px; flex: none; }
@@ -92,10 +117,58 @@ b { font-weight: 600; }
 .acts span { width: 24px; height: 22px; border-radius: 5px; display: grid; place-items: center; color: var(--muted); }
 .acts span:first-child { background: var(--chip); color: var(--fg); }
 .more { height: 24px; flex: none; display: flex; align-items: center; font-size: 12px; color: var(--subtle); }
-.links { height: 26px; flex: none; display: flex; align-items: flex-end; gap: 16px; font-size: 12px; color: var(--muted); }
-.links b { font-weight: 600; color: var(--fg); }
-.links span { color: var(--subtle); font-variant-numeric: tabular-nums; margin-left: 4px; }
+/* the bottom line on narrower tiles: "7 more" and the counts as buttons */
+.foot { height: 32px; flex: none; display: flex; align-items: flex-end; gap: 8px; font-size: 12px; }
+.foot .m { color: var(--subtle); flex: 1; align-self: center; margin-top: 8px; white-space: nowrap; }
+.pill { height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: var(--r-md); background: var(--chip); color: var(--muted); white-space: nowrap; flex: none; cursor: pointer; }
+.pill svg { width: 12px; height: 12px; flex: none; color: var(--subtle); }
+.pill b { color: var(--fg); font-variant-numeric: tabular-nums; }
+/* empty states */
+.zero { display: flex; gap: 16px; align-items: center; flex: none; }
+.zero.v { flex-direction: column; align-items: flex-start; gap: 18px; }
+.zero.c { flex-direction: column; align-items: center; text-align: center; gap: 14px; margin: auto; max-width: 380px; }
+.zt { font-size: 15px; font-weight: 550; }
+.zs { font-size: 13px; color: var(--subtle); margin-top: 2px; text-wrap: pretty; }
+.zero svg { flex: none; display: block; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: var(--r-md); background: var(--fg); color: var(--bg); font-size: 13px; font-weight: 550; white-space: nowrap; }
+.btn.q { background: var(--chip); color: var(--fg); }
+.btn svg { width: 13px; height: 13px; }
+/* system lines (Mail's own copy) */
+.sysl { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-md); background: var(--card2); margin-bottom: 8px; }
+.sysl > svg { width: 14px; height: 14px; flex: none; color: var(--subtle); }
+.sysl.warn > svg { color: var(--warn); }
+.sysl .t { flex: 1; display: grid; font-size: 13px; line-height: 18px; }
+.sysl .t span { color: var(--subtle); font-size: 12px; }
+.sysl .btn { height: 26px; font-size: 12px; }
+.skel { display: flex; gap: 14px; align-items: flex-start; height: 54px; padding-top: 5px; flex: none; }
+.skel i { display: block; height: 10px; border-radius: 5px; background: var(--chip); }
+.skel .a { width: 22px; height: 22px; border-radius: 50%; flex: none; }
 .flag-out { outline: 2px solid var(--warn); outline-offset: -2px; }
+
+/* ---------- the expanded view (H22 a: one box, about 960×640, over a dimmed Home) ---------- */
+.win { position: relative; background: var(--bg); overflow: hidden; flex: none; border-radius: 10px; }
+.win .ft { position: absolute; background: var(--tile); border-radius: var(--r-xl); }
+.win .scrim { position: absolute; inset: 0; background: oklch(0 0 0 / 0.55); }
+.xbox { position: absolute; background: var(--tile); border: 1px solid var(--line); border-radius: var(--r-xl); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px oklch(0 0 0 / 0.5); }
+.xh { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
+.xh .xt { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.xh .sp { flex: 1; }
+.xseg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); }
+.xseg span { font-size: 12px; color: var(--muted); padding: 3px 9px; border-radius: 6px; white-space: nowrap; display: inline-flex; gap: 6px; }
+.xseg span.on { background: var(--card2); color: var(--fg); }
+.xseg span i { font-style: normal; color: var(--subtle); font-variant-numeric: tabular-nums; }
+.xseg span.on i { color: var(--muted); }
+.xi { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); flex: none; }
+.xi svg, .xq svg { width: 15px; height: 15px; }
+.xq { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.xb { flex: 1; min-height: 0; overflow: hidden; padding: 10px 16px 16px; display: flex; flex-direction: column; }
+.xb .w { box-shadow: 0 0 0 1px var(--line); }
+.xform { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; margin-top: 24px; }
+.xform .fl { font-size: 12px; color: var(--subtle); margin-bottom: 6px; }
+.xform .row { display: flex; gap: 14px; font-size: 13px; color: var(--muted); align-items: center; flex-wrap: wrap; }
+.cbx { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--hair); display: inline-grid; place-items: center; vertical-align: -2px; margin-right: 6px; }
+.cbx.on { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.cbx svg { width: 10px; height: 10px; }
 @media (max-width: 600px) { h1 { font-size: 28px; } .card { padding: 16px; } }
 </style>
 </head>
@@ -109,44 +182,70 @@ b { font-weight: 600; }
 </header>
 
 <section class="sec">
-  <h2>Inbox, round 1</h2>
+  <h2>Inbox, round 2</h2>
   <div class="card">
-    <h3>What changed from the decision sheet</h3>
-    <p class="muted">You were right: the wide Inbox wasted its room. It put a big "10" on the left and spread short rows over two columns, while it had space to show what each email says. That fallback is gone for every widget, and each one gets its own wide layout in this pass.</p>
+    <h3>Your five notes, and what each one changed</h3>
+    <ul class="notes">
+      <li><span class="k">4×2, 1024 · too much bold</span><span>Mail's list makes both the name and the subject strong when a mail is unread, which is where round 1 got it. Mail's Cards rows already make only the name strong, with the subject quiet, so the widget now follows Cards. You can compare all three with the Weights switch. Call H53.</span></li>
+      <li><span class="k">4×2, 1280 · "it's a counter"</span><span>Back today and Waiting for a reply now look like what they are. Wide tiles list them as counts under the big number. Narrower tiles show them as buttons, each with its icon and number. Clicking one opens the expanded view on that list. Whether the widget needs them at all is call H51.</span></li>
+      <li><span class="k">4×2, 2560 · the left part</span><span>It's back on wide tiles, as the home of the counts: Unread large and light, the other two under it. The list beside it keeps at least 640 px, so the first words keep their room.</span></li>
+      <li><span class="k">4×4, 2560 · the empty spaces</span><span>The gaps came from spreading rows apart to fill the tile. Rows now stack from the top and keep their own height; at inbox zero the bottom stays empty. The check below every frame now flags a row taller than its text. Inbox zero, the error states and three illustration styles are drawn below.</span></li>
+      <li><span class="k">Web state · unappealing, and the open state</span><span>The web state and the other whole-tile states now have an illustration and one clear button. Pick the illustration style in H52. The open state (the expanded view, H22 a) is drawn at the end: the list, and its settings with the live tile.</span></li>
+    </ul>
+  </div>
+  <div class="card" id="calls">
+    <h3>Three calls</h3>
   </div>
   <ol class="rules">
-    <li><b>A row is Mail's row.</b> The same avatar, unread dot, name and message count, subject, the email's first words, the same flags, and the date that turns into Done, Snooze, Set aside and Task on hover. Moving between Mail and Home never changes how an email looks.</li>
-    <li><b>Width goes to the email's first words.</b> Under about 560 px a row stacks: name and date, then the subject, then the first words. From 560 px the name moves into its own column and the subject and first words get a line each, the full width of the tile. Only past about 1100 px, where one line has room for both, does a row fold into a single line, as Mail's Compact rows do.</li>
-    <li><b>Height goes to more emails first, then to more of each.</b> When every email fits, spare room lets the first words run to two or three lines. Rows are never cut in half; whatever doesn't fit becomes "7 more", which opens the expanded view.</li>
-    <li><b>Three parts, as W49 says.</b> Unread, Back today (snoozed mail returning) and Waiting for a reply. They stack. Unread comes first: unless it can show at least five emails (or all of them), Back today and Waiting for a reply shrink to two links at the bottom, next to "7 more". Past about 1500 px wide they move into a column on the right, so the unread list keeps the full width it needs.</li>
-    <li><b>One count each, nothing repeated.</b> Each part shows its own count next to its name, and the title row carries no count.</li>
+    <li><b>A row is Mail's row.</b> The avatar, unread dot, name and message count, subject, first words, flags, and the date that turns into Done, Snooze, Set aside and Task on hover. When a mail is unread, the name is strong and the subject stays regular, as in Mail's Cards rows (H53).</li>
+    <li><b>Width goes to the email's first words.</b> Under 560 px a row stacks: name and date, then the subject, then the first words. From 560 px the name gets its own column, with the subject and the first words on their own lines. Rows fold into Mail's single Compact line only when the list is at least 1100 px wide and the tile can't show every email otherwise.</li>
+    <li><b>Rows stack from the top, and the bottom may stay empty.</b> A row is only as tall as its text. Nothing spreads rows apart to fill a tile; for most people inbox zero is the normal state. Rows are never cut in half, and whatever doesn't fit becomes "7 more", which opens the expanded view.</li>
+    <li><b>Wide tiles keep the left part.</b> From 860 px inside the tile, a column on the left shows the unread count large and light, with Back today and Waiting for a reply under it as counts you can click. The list next to it keeps at least 640 px; on ultrawide tiles, where one row would run past 1700 px, it splits into two columns, newest first down the left.</li>
+    <li><b>Narrower tiles stack the parts.</b> Back today and Waiting for a reply show as their own short lists when they fit below Unread, and otherwise as buttons on the bottom line next to "7 more". Clicking a count opens the expanded view on that list (H21 b).</li>
+    <li><b>One count each.</b> A count shows once: under the big number, on its button or next to its list's name. The title row carries none.</li>
   </ol>
 </section>
 
 <section class="sec">
   <div class="ctrls">
+    <span><span class="lab">Mail</span><span class="seg" id="segContent"></span></span>
+    <span><span class="lab">Weights</span><span class="seg" id="segWt"></span></span>
     <span><span class="lab">Density</span><span class="seg" id="segDen"></span></span>
     <span><span class="lab">Title row</span><span class="seg" id="segTitle"></span></span>
     <span><span class="lab">Corners</span><span class="seg" id="segRad"></span></span>
     <span><span class="lab">Accounts</span><span class="seg" id="segAcc"></span></span>
+    <span><span class="lab">Illustrations</span><span class="seg" id="segIll"></span></span>
   </div>
   <div class="sec" id="frames"></div>
   <span class="subtle" id="sum"></span>
 </section>
 
 <section class="sec">
-  <h2>States and the worst cases</h2>
-  <p class="muted">All at 4×2 in a 1440×900 window (700×382 px).</p>
+  <h2>H52: three illustration styles</h2>
+  <p class="muted">The same inbox-zero tile (4×2 in a 1440×900 window) in each style, drawn only from the app's greys, so they follow the theme. Every empty and error state on this page uses the style picked in the Illustrations switch above.</p>
+  <div class="trio" id="ills"></div>
+</section>
+
+<section class="sec">
+  <h2>States, errors and the worst cases</h2>
+  <p class="muted">All at 4×2 in a 1440×900 window (700×382 px). The account lines use Mail's own words (system-lines.tsx), so a broken account reads the same on Home and in Mail.</p>
   <div class="sec" id="states"></div>
 </section>
 
-<footer class="subtle">Drawn by the agent, 9 December 2026. Sample content. The rows follow Mail v4's list row (mail-list-row.tsx); the data the widget needs (first words, flags, message count) is already in Mail's thread rows. Record: REPLAN.md §12.</footer>
+<section class="sec">
+  <h2>The open state: the expanded view</h2>
+  <p class="muted">Ratified in round 2: one box about 960×640 over a dimmed Home (H22 a), holding the whole list, one-step actions and settings, but no email itself; an email opens in Mail (H23 a). Settings sit inside, next to the tile at its true size (H24 a). Drawn at 100% in a 1440×900 window and in the smallest, 1024×700, where the box still fits.</p>
+  <div class="sec" id="expanded"></div>
+</section>
+
+<footer class="subtle">Drawn by the agent, 9 December 2026. Sample content. The rows follow Mail v4's list row (mail-list-row.tsx). Mail's thread rows already carry the first words, flags and message count; the widget's own row type doesn't yet, which is a task for the build. Record: REPLAN.md §12.</footer>
 </div>
 
 <script>
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clamp = (a, v, b) => Math.max(a, Math.min(b, v));
 
 /* icons (lucide paths) */
 const I = {
@@ -157,12 +256,43 @@ const I = {
   task: '<path d="M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6"/>',
   cal: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   reply: '<path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+  chev: '<path d="m9 18 6-6-6-6"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+  off: '<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.2"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 9.5 5.06"/>',
+  sync: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  ext: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
 
+/* ---------- illustrations: three styles (H52), drawn from the app's greys only ---------- */
+const ILL = {
+  /* a: hairline drawings, one lighter detail */
+  line: {
+    zero: '<g fill="none" stroke="var(--il)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M14 44 24 24h48l10 20"/><path d="M14 44v14a4 4 0 0 0 4 4h60a4 4 0 0 0 4-4V44H63l-4 6H37l-4-6Z"/><path d="M27 10v6M24 13h6M70 8v4M68 10h4"/></g><path d="m40 33 5.5 5.5L57 27" fill="none" stroke="var(--il2)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+    connect: '<g fill="none" stroke="var(--il)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="16" width="56" height="38" rx="4"/><path d="m15 19 27 19 27-19"/></g><circle cx="72" cy="54" r="11" fill="var(--tile)" stroke="var(--il2)" stroke-width="1.25"/><path d="M72 49v10M67 54h10" stroke="var(--il2)" stroke-width="1.5" stroke-linecap="round"/>',
+    web: '<g fill="none" stroke="var(--il)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="10" width="56" height="38" rx="3"/><path d="M10 54h76l-3 6H13Z"/></g><g fill="none" stroke="var(--il2)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect x="37" y="21" width="22" height="15" rx="2"/><path d="m38 23 10 7 10-7"/></g>',
+  },
+  /* b: soft solid shapes, two greys */
+  soft: {
+    zero: '<circle cx="48" cy="38" r="30" fill="var(--ilf1)"/><path d="M20 44 28 26h40l8 18Z" fill="var(--ilf2)"/><path d="M18 44h16l4 6h20l4-6h16v14a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4Z" fill="var(--ilf3)"/><path d="m41 34 5 5 10-10" fill="none" stroke="var(--fg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    connect: '<circle cx="46" cy="36" r="30" fill="var(--ilf1)"/><rect x="18" y="18" width="54" height="36" rx="5" fill="var(--ilf3)"/><path d="m20 21 25 17 25-17" fill="none" stroke="var(--ilf2)" stroke-width="2"/><circle cx="72" cy="54" r="11" fill="var(--fg)"/><path d="M72 49v10M67 54h10" stroke="var(--tile)" stroke-width="2" stroke-linecap="round"/>',
+    web: '<circle cx="48" cy="34" r="30" fill="var(--ilf1)"/><rect x="21" y="11" width="54" height="37" rx="4" fill="var(--ilf3)"/><rect x="25" y="15" width="46" height="29" rx="2" fill="var(--ilf2)"/><path d="M12 53h72l-3 6H15Z" fill="var(--ilf3)"/><rect x="38" y="22" width="20" height="14" rx="2" fill="var(--fg)"/><path d="m39 24 9 6 9-6" fill="none" stroke="var(--ilf3)" stroke-width="1.5"/>',
+  },
+  /* c: geometry: the rows themselves, cleared */
+  geo: {
+    zero: '<g fill="none" stroke="var(--il)" stroke-width="1.25" stroke-dasharray="3 4" stroke-linecap="round"><rect x="12" y="12" width="72" height="12" rx="6"/><rect x="12" y="30" width="72" height="12" rx="6"/><rect x="12" y="48" width="56" height="12" rx="6"/></g><circle cx="78" cy="54" r="10" fill="var(--fg)"/><path d="m74 54 3 3 5-6" fill="none" stroke="var(--tile)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>',
+    connect: '<g fill="none" stroke="var(--il)" stroke-width="1.25" stroke-dasharray="3 4" stroke-linecap="round"><rect x="12" y="12" width="72" height="12" rx="6"/><rect x="12" y="30" width="72" height="12" rx="6"/><rect x="12" y="48" width="56" height="12" rx="6"/></g><circle cx="78" cy="54" r="10" fill="var(--fg)"/><path d="M78 50v8M74 54h8" stroke="var(--tile)" stroke-width="1.75" stroke-linecap="round"/>',
+    web: '<g fill="none" stroke="var(--il)" stroke-width="1.25" stroke-dasharray="3 4" stroke-linecap="round"><rect x="12" y="12" width="72" height="12" rx="6"/><rect x="12" y="30" width="72" height="12" rx="6"/><rect x="12" y="48" width="56" height="12" rx="6"/></g><circle cx="78" cy="54" r="10" fill="var(--fg)"/><path d="M74 55h8M78 51l4 4-4 4" fill="none" stroke="var(--tile)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>',
+  },
+};
+const ill = (kind, w, style) => `<svg viewBox="0 0 96 72" width="${w}" height="${Math.round(w * 0.75)}" aria-hidden="true">${ILL[style || S.ill][kind]}</svg>`;
+
 /* ---------- content ---------- */
 /* [name, automated, message count, subject, first words, when, flags, account] */
-const HUE = { "Jonas Schmidt": 250, "Ana Nowak": 300, "Marta Kowalczyk": 30, "Lisbon Hotel": 195, "Tomasz Lewandowski": 150, "Łukasz Wiśniewski": 75, "Northwind Holdings": 250, "Paulina Zielińska": 340, "Ana": 300 };
+const HUE = { "Jonas Schmidt": 250, "Ana Nowak": 300, "Marta Kowalczyk": 30, "Lisbon Hotel": 195, "Tomasz Lewandowski": 150, "Łukasz Wiśniewski": 75, "Northwind Holdings": 250, "Paulina Zielińska": 340 };
 const UNREAD = [
   ["Jonas Schmidt", 0, 3, "Re: Revised scope, two small notes", "Looks good overall. Two things before I sign: the March milestone should say \"draft\", not \"final\", and can we move the review call to Thursday?", "10:12", [], "w"],
   ["Ana Nowak", 0, 1, "Q1 hiring plan comments", "I left comments on the second tab. Short version: one designer in January, the engineer can wait until we know the February numbers.", "09:58", [["clip", "Q1 plan.xlsx"]], "w"],
@@ -184,16 +314,23 @@ const WAIT = [
   ["To Marta Kowalczyk", 0, 1, "Final logo files", "Thanks for round two! Could you send the final files in SVG and PNG once you've made the last tweak?", "5 days", [], "w"],
   ["To Lisbon Hotel", 0, 1, "Early check-in on the 20th", "Hello, we land at 10:00. Would an early check-in be possible? We're happy to pay the fee.", "Today", [], "p"],
 ];
+const CONTENT = {
+  busy: { unread: UNREAD, back: BACK, wait: WAIT },
+  few: { unread: UNREAD.slice(0, 3), back: BACK.slice(0, 1), wait: WAIT.slice(0, 1) },
+  zero: { unread: [], back: BACK, wait: WAIT },
+};
+const PARTS = { back: ["Back today", "clock"], wait: ["Waiting for a reply", "reply"] };
 
 /* ---------- state ---------- */
 const WINS = [[1024, 700], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [5120, 1440]];
-const S = { den: "comfortable", title: "on", rad: "soft", acc: "1" };
-/* row heights per layout and variant: [one line, two lines, three lines] */
+const S = { content: "busy", wt: "name", den: "comfortable", title: "on", rad: "soft", acc: "1", ill: "line" };
+/* row heights per layout: [one line, two lines, three lines]. Fixed: spare height never stretches a row. */
 const ROWH = {
   comfortable: { stack: [32, 50, 70], line: [34, 54] },
   compact: { stack: [28, 44, 62], line: [30, 48] },
 };
-const LABEL = 28, MORE = 24, LINKS = 26;
+const LABEL = 28, MORE = 24, FOOT = 32, SECGAP = 8;
+const COLMIN = 860; /* inside width from which the counts column appears */
 const cell = (W, H) => ({ CW: (W - 88) / 8, CH: (H - 152) / 4 });
 const tileSize = (W, H, w, h) => { const c = cell(W, H); return { w: Math.round(w * c.CW + (w - 1) * 8), h: Math.round(h * c.CH + (h - 1) * 8) }; };
 
@@ -211,90 +348,78 @@ function avatar0(r) {
 }
 function flagsHTML(fl) { return fl.length ? `<span class="flags">${fl.map(([ic, t, k]) => `<span class="flag ${k || ""}">${svg(ic)}${esc(t)}</span>`).join("")}</span>` : ""; }
 function whenHTML(r, hov, w) { return hov ? `<span class="acts" style="width:${w}px;justify-content:flex-end"><span>${svg("check")}</span><span>${svg("clock")}</span><span>${svg("mark")}</span><span>${svg("task")}</span></span>` : `<span class="when" style="width:${w}px">${esc(r[5])}</span>`; }
-function who(r, unread) {
-  return `<span class="who"><span class="n">${esc(r[0])}</span>${r[2] > 1 ? `<span class="c">${r[2]}</span>` : ""}</span>`;
-}
+function who(r) { return `<span class="who"><span class="n">${esc(r[0])}</span>${r[2] > 1 ? `<span class="c">${r[2]}</span>` : ""}</span>`; }
 /* layout "stack" (narrow) or "line" (wide); v = 1, 2 or 3 lines */
 function rowHTML(r, layout, v, h, unread, opt = {}) {
-  const sn = opt.snip || 1;
-  const snipStyle = sn > 1 ? `line-height:20px;white-space:normal;display:-webkit-box;-webkit-line-clamp:${sn};-webkit-box-orient:vertical` : "line-height:20px";
   const hov = !!opt.hover, snip = opt.noSnippet ? "" : r[4];
   const cls = `mr${unread ? " u" : ""}${hov ? " hov" : ""}`;
   if (layout === "line") {
-    const pt = v === 1 ? (h - 22) / 2 : (h - 44 - (sn - 1) * 20) / 2;
-    const sub = `<span class="subj" style="flex:none;max-width:45%">${esc(r[3])}</span>`;
+    const pt = v === 1 ? 0 : (h - 44) / 2;
     if (v === 1) {
-      return `<div class="${cls}" style="height:${h}px;align-items:center">${avatar(r, unread)}<span style="width:172px;flex:none;overflow:hidden">${who(r)}</span><span style="flex:1;display:flex;gap:10px;overflow:hidden;align-items:baseline">${sub}${snip ? `<span class="snip" style="flex:1">${esc(snip)}</span>` : ""}</span>${flagsHTML(r[6])}${whenHTML(r, hov, hov ? 104 : 72)}</div>`;
+      return `<div class="${cls}" style="height:${h}px;align-items:center">${avatar(r, unread)}<span style="width:172px;flex:none;overflow:hidden">${who(r)}</span><span style="flex:1;display:flex;gap:10px;overflow:hidden;align-items:baseline"><span class="subj" style="flex:none;max-width:45%">${esc(r[3])}</span>${snip ? `<span class="snip" style="flex:1">${esc(snip)}</span>` : ""}</span>${flagsHTML(r[6])}${whenHTML(r, hov, hov ? 104 : 72)}</div>`;
     }
-    return `<div class="${cls}" style="height:${h}px;padding-top:${pt}px">${avatar(r, unread)}<span style="width:172px;flex:none;overflow:hidden;line-height:22px">${who(r)}</span><span style="flex:1;display:grid;overflow:hidden"><span style="display:flex;gap:10px;align-items:center;line-height:22px"><span class="subj" style="flex:1">${esc(r[3])}</span>${flagsHTML(r[6])}</span><span class="snip" style="${sn > 1 ? snipStyle : "line-height:22px"}">${esc(snip)}</span></span>${whenHTML(r, hov, hov ? 104 : 72)}</div>`;
+    return `<div class="${cls}" style="height:${h}px;padding-top:${pt}px">${avatar(r, unread)}<span style="width:172px;flex:none;overflow:hidden;line-height:22px">${who(r)}</span><span style="flex:1;display:grid;overflow:hidden"><span style="display:flex;gap:10px;align-items:center;line-height:22px"><span class="subj" style="flex:1">${esc(r[3])}</span>${flagsHTML(r[6])}</span>${snip ? `<span class="snip" style="line-height:22px">${esc(snip)}</span>` : ""}</span>${whenHTML(r, hov, hov ? 104 : 72)}</div>`;
   }
-  const pt = Math.max(0, (h - v * 20 - (sn - 1) * 20) / 2);
-  const line1 = `<span style="display:flex;gap:10px;align-items:center;line-height:20px">${who(r)}<span style="flex:1"></span>${v === 1 ? "" : flagsHTML(r[6].slice(0, 1))}${whenHTML(r, hov, hov ? 104 : 64)}</span>`;
-  let rest = "";
+  const lines = v === 3 && !snip ? 2 : v;
+  const pt = Math.max(0, (h - lines * 20) / 2);
   if (v === 1) {
     return `<div class="${cls}" style="height:${h}px;align-items:center">${avatar(r, unread)}<span style="width:40%;flex:none;overflow:hidden">${who(r)}</span><span class="subj" style="flex:1">${esc(r[3])}</span>${whenHTML(r, hov, hov ? 104 : 64)}</div>`;
   }
-  if (v === 2) rest = `<span style="display:flex;gap:8px;overflow:hidden;line-height:20px"><span class="subj" style="flex:none;max-width:60%">${esc(r[3])}</span>${snip ? `<span class="snip" style="flex:1">${esc(snip)}</span>` : ""}</span>`;
-  else rest = `<span class="subj" style="line-height:20px">${esc(r[3])}</span>${snip ? `<span class="snip" style="${snipStyle}">${esc(snip)}</span>` : ""}`;
+  const line1 = `<span style="display:flex;gap:10px;align-items:center;line-height:20px">${who(r)}<span style="flex:1"></span>${flagsHTML(r[6].slice(0, 1))}${whenHTML(r, hov, hov ? 104 : 64)}</span>`;
+  const rest = v === 2
+    ? `<span style="display:flex;gap:8px;overflow:hidden;line-height:20px"><span class="subj" style="flex:none;max-width:60%">${esc(r[3])}</span>${snip ? `<span class="snip" style="flex:1">${esc(snip)}</span>` : ""}</span>`
+    : `<span class="subj" style="line-height:20px">${esc(r[3])}</span>${snip ? `<span class="snip" style="line-height:20px">${esc(snip)}</span>` : ""}`;
   return `<div class="${cls}" style="height:${h}px;padding-top:${pt}px">${avatar(r, unread)}<span style="flex:1;display:grid;overflow:hidden">${line1}${rest}</span></div>`;
 }
 
-/* ---------- fitting ---------- */
-/* parts: [{key,name,rows}], returns plan per part */
-function fit(parts, H, layout, d, forceLabels = false, oneLineOK = true) {
+/* ---------- fitting: rows keep their height; what doesn't fit becomes "N more" or a count button ---------- */
+function fit(parts, H, layout, o = {}) {
   const live = parts.filter((p) => p.rows.length);
-  const labels = forceLabels || live.length > 1 || S.title === "off";
-  const variants = layout === "line" ? (oneLineOK ? [2, 1] : [2]) : [3, 2, 1];
-  const hs = ROWH[d][layout];
+  const hs = ROWH[S.den][layout];
+  if (!live.length) return { v: 2, h: hs[1], labels: false, parts: [], links: [] };
+  const labels = !o.noLabels && (o.forceLabels || live.length > 1 || S.title === "off");
+  const variants = o.noSnip ? (layout === "line" ? [1] : [2, 1]) : layout === "line" ? (o.oneLineOK ? [2, 1] : [2]) : [3, 2, 1];
   for (const v of variants) {
-    const need = live.reduce((t, p) => t + (labels ? LABEL : 0) + p.rows.length * hs[v - 1], 0) + (live.length - 1) * 8;
-    if (need <= H) {
-      let left = H - need; const total = live.reduce((t, p) => t + p.rows.length, 0);
-      /* room to spare: more of each email's first words, up to three lines */
-      const hasSnip = (layout === "line" && v === 2) || (layout === "stack" && v === 3);
-      const snip = hasSnip ? 1 + Math.min(2, Math.floor(left / (total * 20))) : 1;
-      left -= (snip - 1) * 20 * total;
-      const hh = hs[v - 1] + (snip - 1) * 20;
-      const gap = Math.max(0, Math.min(Math.floor(left / total), Math.round(hh * 0.3)));
-      return { v, h: hh, snip, gap, labels, parts: live.map((p) => ({ ...p, n: p.rows.length, more: 0 })), links: [] };
-    }
+    const need = live.reduce((t, p) => t + (labels ? LABEL : 0) + p.rows.length * hs[v - 1], 0) + (live.length - 1) * SECGAP;
+    if (need <= H) return { v, h: hs[v - 1], labels, parts: live.map((p) => ({ ...p, n: p.rows.length, more: 0 })), links: [] };
   }
-  /* not everything fits: unread first, the others get up to two rows, else become links */
-  const v = layout === "line" ? (oneLineOK ? 1 : 2) : 2, h = hs[v - 1];
+  /* not everything fits: the first part first, the others get up to two rows, else become buttons */
+  const v = layout === "line" ? (o.oneLineOK || o.noSnip ? 1 : 2) : 2, h = hs[v - 1];
   const [first, ...others] = live;
   const minFirst = Math.min(first.rows.length, 5);
   let room = H - (labels ? LABEL : 0);
   const plan = [{ ...first }], links = [];
-  let othersCost = others.reduce((t, p) => t + 8 + LABEL + Math.min(p.rows.length, 2) * h + (p.rows.length > 2 ? MORE : 0), 0);
-  if (room - othersCost >= minFirst * h + MORE) {
-    for (const p of others) { const n = Math.min(p.rows.length, 2); plan.push({ ...p, n, more: p.rows.length - n }); }
+  const cap = (p) => (p.rows.length <= 3 ? p.rows.length : 2); /* up to two rows each, three rather than "1 more" */
+  const othersCost = others.reduce((t, p) => t + SECGAP + LABEL + cap(p) * h + (p.rows.length > cap(p) ? MORE : 0), 0);
+  if (others.length && room - othersCost >= minFirst * h + MORE) {
+    for (const p of others) { const n = cap(p); plan.push({ ...p, n, more: p.rows.length - n }); }
     room -= othersCost;
-  } else {
-    for (const p of others) links.push(p);
-  }
-  const lab2 = S.title === "off" || forceLabels || plan.length > 1;
+  } else for (const p of others) links.push(p);
+  const lab2 = !o.noLabels && (S.title === "off" || o.forceLabels || plan.length > 1);
   if (links.length) {
-    room = H - (lab2 ? LABEL : 0) - LINKS;
-    const n1 = Math.max(1, Math.min(first.rows.length, Math.floor(room / h)));
-    plan[0].n = n1; plan[0].more = first.rows.length - n1; plan[0].moreInLinks = true;
+    room = H - (lab2 ? LABEL : 0) - FOOT;
+    let n1 = Math.max(1, Math.min(first.rows.length, Math.floor(room / h)));
+    /* never "1 more" next to the buttons: show one row fewer instead */
+    if (first.rows.length - n1 === 1 && n1 > 2) n1--;
+    plan[0].n = n1; plan[0].more = first.rows.length - n1; plan[0].moreInFoot = true;
     let left = room - n1 * h;
     /* the first part shows everything: spend what's left on the next parts' rows */
     if (!plan[0].more) {
       let lab = lab2 ? 0 : LABEL;
       while (links.length) {
         const p = links[0], last = links.length === 1;
-        const cost = 8 + LABEL + lab;
-        const k = Math.min(p.rows.length, Math.floor((left + (last ? LINKS : 0) - cost - MORE) / h));
-        const all = p.rows.length <= Math.floor((left + (last ? LINKS : 0) - cost) / h);
+        const cost = SECGAP + LABEL + lab;
+        const k = Math.min(p.rows.length, Math.floor((left + (last ? FOOT : 0) - cost - MORE) / h));
+        const all = p.rows.length <= Math.floor((left + (last ? FOOT : 0) - cost) / h);
         if (!all && k < 1) break;
         const n = all ? p.rows.length : k;
         plan.push({ ...p, n, more: p.rows.length - n }); links.shift();
-        left += (last ? LINKS : 0) - cost - n * h - (p.rows.length > n ? MORE : 0);
+        left += (last ? FOOT : 0) - cost - n * h - (p.rows.length > n ? MORE : 0);
         lab = 0;
       }
-      if (plan.length > 1) return { v, h, gap: 0, labels: true, parts: plan.map((p, i) => i === 0 ? { ...p, moreInLinks: false } : p), links };
+      if (plan.length > 1) return { v, h, labels: true, parts: plan.map((p, i) => (i === 0 ? { ...p, moreInFoot: false } : p)), links };
     }
-    return { v, h, gap: Math.max(0, Math.min(Math.floor(left / n1), Math.round(h * 0.3))), labels: lab2, parts: plan, links };
+    return { v, h, labels: lab2, parts: plan, links };
   }
   let n1 = Math.max(1, Math.min(first.rows.length, Math.floor((room - MORE) / h)));
   let spare = room - n1 * h - (first.rows.length > n1 ? MORE : 0);
@@ -306,63 +431,138 @@ function fit(parts, H, layout, d, forceLabels = false, oneLineOK = true) {
     if (spare + MORE >= h) { p.n++; p.more = 0; spare -= h - MORE; }
   }
   plan[0].n = n1; plan[0].more = first.rows.length - n1;
-  return { v, h, gap: 0, labels: lab2, parts: plan, links };
+  return { v, h, labels: lab2, parts: plan, links };
 }
 
 function partHTML(p, f, layout, first, opt) {
-  const rows = p.rows.slice(0, p.n).map((r, i) => {
-    const html = rowHTML(r, layout, f.v, f.h, p.key === "unread", { hover: opt.hoverRow === i && first, noSnippet: opt.noSnippet, snip: f.snip });
-    return f.gap ? html.replace('style="', `style="margin-bottom:${f.gap}px;`) : html;
-  }).join("");
+  const rows = p.rows.slice(0, p.n).map((r, i) => rowHTML(r, layout, f.v, f.h, p.key === "unread", { hover: opt.hoverRow === i && first, noSnippet: opt.noSnippet })).join("");
   const label = f.labels ? `<div class="sl">${esc(p.name)}<span>${p.rows.length}</span></div>` : "";
-  const more = p.more && !p.moreInLinks ? `<div class="more">${p.more} more</div>` : "";
+  const more = p.more && !p.moreInFoot ? `<div class="more">${p.more} more</div>` : "";
   return `<div class="col${first ? "" : " sec2"}" style="flex:none">${label}${rows}${more}</div>`;
+}
+const pill = (p) => `<span class="pill">${svg(PARTS[p.key][1])}${esc(p.name)}<b>${p.rows.length}</b></span>`;
+function footHTML(links, more) { return `<div class="foot">${more ? `<span class="m">${more} more</span>` : ""}${links.map(pill).join("")}</div>`; }
+
+/* the counts column on wide tiles: Unread large and light, the other two as counts you can click */
+function countsCol(n, back, wait, H, cw, opt) {
+  const fs = Math.round(clamp(64, Math.min(H * 0.3, cw * 0.56), 132));
+  const nav = [["back", back], ["wait", wait]].filter(([, r]) => r.length)
+    .map(([k, r], i) => `<span class="cn${opt.hoverCount === i ? " hov" : ""}">${svg(PARTS[k][1])}<span class="l">${PARTS[k][0]}</span><span class="c">${r.length}</span>${svg("chev")}</span>`).join("");
+  return `<div class="cc" style="width:${cw}px"><div class="big" style="font-size:${fs}px">${n}</div><div class="cap">unread</div>${nav ? `<div class="cnav">${nav}</div>` : ""}</div>`;
+}
+const zeroHTML = (mode, w) => `<div class="zero ${mode}">${ill("zero", w)}<div><div class="zt">Nothing new.</div><div class="zs">The last email came at 09:12, from Ana Nowak.</div></div></div>`;
+
+function shell(tw, th, pad, body, bodyStyle = "") {
+  const title = S.title === "on" ? `<div class="tt">Inbox</div>` : "";
+  return `<div class="w" style="width:${tw}px;height:${th}px;padding:${pad}px">${title}<div class="body" style="${bodyStyle}">${body}</div></div>`;
 }
 
 function inbox(tw, th, opt = {}) {
-  const pad = th < 160 ? 12 : 16;
-  const showTitle = S.title === "on";
-  const W = tw - pad * 2, H = th - pad * 2 - (showTitle ? 30 : 0);
-  const unread = opt.unread || UNREAD, back = opt.back ?? BACK, wait = opt.wait ?? WAIT;
-  const title = showTitle ? `<div class="tt">Inbox<span class="acct">${S.acc === "2" ? "" : ""}</span></div>` : "";
-  if (opt.state === "empty" || opt.state === "web") {
-    const msg = opt.state === "empty"
-      ? `<div style="display:grid;gap:4px"><div style="font-size:15px;font-weight:550">Nothing new.</div><div class="subtle" style="font-size:13px">The last email came at 09:12, from Ana Nowak.</div></div>`
-      : `<div style="display:grid;gap:4px;max-width:340px"><div style="font-size:15px;font-weight:550">Your mail lives on your computer.</div><div class="subtle" style="font-size:13px">Open Moduo for Mac to see your inbox here.</div></div>`;
-    let below = "";
-    if (opt.state === "empty") {
-      const lay = W >= 560 ? "line" : "stack";
-      const ps = [{ key: "back", name: "Back today", rows: back }, { key: "wait", name: "Waiting for a reply", rows: wait }];
-      const f = fit(ps, H - 66, lay, S.den, true, W >= 1100);
-      below = `<div class="col" style="flex:1;justify-content:space-between"><div class="col">${f.parts.map((p, i) => partHTML(p, f, lay, i === 0, {})).join("")}</div>${f.links.length ? linksHTML(f.links) : ""}</div>`;
-      return { html: `<div class="w" style="width:${tw}px;height:${th}px;padding:${pad}px">${title}<div class="body" style="flex-direction:column;gap:18px"><div style="flex:none">${msg}</div>${below}</div></div>`, layout: "" };
-    }
-    return { html: `<div class="w" style="width:${tw}px;height:${th}px;padding:${pad}px">${title}<div class="body" style="align-items:center">${msg}</div></div>`, layout: "" };
-  }
+  const pad = 16;
+  const W = tw - pad * 2, H = th - pad * 2 - (S.title === "on" ? 30 : 0);
+  const c = CONTENT[opt.content || S.content];
+  const unread = opt.unread || c.unread, back = opt.back ?? c.back, wait = opt.wait ?? c.wait;
+  if (opt.state) return stateTile(tw, th, pad, W, H, opt);
   const parts = [{ key: "unread", name: "Unread", rows: unread }, { key: "back", name: "Back today", rows: back }, { key: "wait", name: "Waiting for a reply", rows: wait }];
-  let body = "", layout = "";
-  if (W >= 1500 && (back.length || wait.length)) {
-    const sideW = Math.round(Math.max(440, Math.min(620, W * 0.3))), mainW = W - 24 - sideW - 25;
-    layout = `Wide rows with a ${sideW} px column on the right`;
-    const fm = fit([{ ...parts[0] }], H, "line", S.den, true, mainW >= 1100);
-    const fs = fit(parts.slice(1), H, "stack", S.den, true);
-    const side = fs.parts.map((p, i) => partHTML(p, fs, "stack", i === 0, opt)).join("") + (fs.links.length ? linksHTML(fs.links) : "");
-    body = `<div class="col" style="width:${mainW}px">${partHTML(fm.parts[0], fm, "line", true, opt)}</div><div class="col side" style="width:${sideW + 25}px">${side}</div>`;
-    layout += `, unread in ${fm.v === 2 ? "two lines" : "one line"} per email`;
-  } else {
-    const lay = W >= 560 ? "line" : "stack";
-    const f = fit(parts, H, lay, S.den, false, W >= 1100);
-    layout = `${lay === "line" ? "Wide rows" : "Stacked rows"}, ${["one line", "two lines", "three lines"][f.v - 1]} per email${f.links.length ? ", Back today and Waiting for a reply as links" : ""}`;
-    body = `<div class="col" style="flex:1;justify-content:space-between"><div class="col">${f.parts.map((p, i) => partHTML(p, f, lay, i === 0, opt)).join("")}</div>${f.links.length ? linksHTML(f.links, f.parts[0].more) : ""}</div>`;
+  /* wide: the counts column, then the unread list */
+  if (W >= COLMIN) {
+    const cw = Math.round(clamp(200, W * 0.2, 300)), LW = W - cw - 40;
+    let right = "", desc;
+    if (!unread.length) { right = zeroHTML("v", 96); desc = "Counts on the left; inbox zero on the right"; }
+    else {
+      const HH = H - (opt.sys ? opt.sys.h : 0);
+      if (LW >= 1700) {
+        /* ultrawide: two columns of rows, newest first down the left, like a newspaper */
+        const colW = Math.floor((LW - 40) / 2), h = ROWH[S.den].line[1];
+        const all = unread.length <= 2 * Math.floor(HH / h);
+        const per = all ? Math.ceil(unread.length / 2) : Math.floor((HH - MORE) / h);
+        const shown = unread.slice(0, 2 * per), more = unread.length - shown.length;
+        const col = (rows, off) => `<div class="col" style="width:${colW}px">${rows.map((r, i) => rowHTML(r, "line", 2, h, true, { hover: opt.hoverRow === off + i })).join("")}</div>`;
+        right = (opt.sys ? opt.sys.html : "") + `<div style="display:flex;gap:40px">${col(shown.slice(0, per), 0)}${col(shown.slice(per), per)}</div>${more ? `<div class="more">${more} more</div>` : ""}`;
+        desc = `Counts on the left (${cw} px); the list in two columns of ${colW} px, two lines per email`;
+      } else {
+        const f = fit([parts[0]], HH, "line", { noLabels: true, oneLineOK: LW >= 1100 });
+        const p = f.parts[0];
+        right = (opt.sys ? opt.sys.html : "") + partHTML(p, f, "line", true, opt);
+        desc = `Counts on the left (${cw} px); the list keeps ${LW} px, ${f.v === 2 ? "two lines" : "one line"} per email${p.more ? `, ${p.more} more` : ""}`;
+      }
+    }
+    return { html: shell(tw, th, pad, countsCol(unread.length, back, wait, H, cw, opt) + `<div class="col" style="width:${LW}px">${right}</div>`), layout: desc };
   }
-  return { html: `<div class="w" style="width:${tw}px;height:${th}px;padding:${pad}px">${title}<div class="body">${body}</div></div>`, layout };
+  /* narrower: the parts stack; what doesn't fit becomes buttons on the bottom line */
+  const lay = W >= 560 ? "line" : "stack";
+  if (!unread.length) {
+    const zh = 72 + 16;
+    let f = fit(parts.slice(1), H - zh, lay, { forceLabels: true });
+    /* a part that can't show all its rows here becomes a button too */
+    if (f.parts[0] && f.parts[0].more) f = { ...f, parts: [], links: parts.slice(1).filter((p) => p.rows.length) };
+    const body = `<div class="col" style="flex:1">${zeroHTML("", 72)}<div style="height:16px;flex:none"></div>${f.parts.map((p, i) => partHTML(p, f, lay, i === 0, {})).join("")}${f.links.length ? footHTML(f.links, f.parts[0] && f.parts[0].moreInFoot ? f.parts[0].more : 0) : ""}</div>`;
+    return { html: shell(tw, th, pad, body), layout: `Inbox zero on top; ${f.links.length ? "the rest as buttons" : "Back today and Waiting for a reply under it"}` };
+  }
+  const sysH = opt.sys ? opt.sys.h : 0;
+  const f = fit(parts, H - sysH, lay, { oneLineOK: W >= 1100, noSnip: opt.noSnippet });
+  const body = `<div class="col" style="flex:1">${opt.sys ? opt.sys.html : ""}${f.parts.map((p, i) => partHTML(p, f, lay, i === 0, opt)).join("")}${f.links.length ? footHTML(f.links, f.parts[0].more) : ""}</div>`;
+  const desc = `${lay === "line" ? "Wide rows" : "Stacked rows"}, ${["one line", "two lines", "three lines"][f.v - 1]} per email${f.links.length ? `; ${f.links.map((p) => p.name).join(" and ")} as buttons` : ""}`;
+  return { html: shell(tw, th, pad, body), layout: desc };
 }
-function linksHTML(ps, more = 0) { return `<div class="links">${more ? `<span style="color:var(--subtle);margin:0;flex:1">${more} more</span>` : '<span style="flex:1;margin:0"></span>'}${ps.map((p) => `<b>${esc(p.name)}<span>${p.rows.length}</span></b>`).join("")}</div>`; }
+
+/* whole-tile states: no account, Moduo on the web, first sync */
+function stateTile(tw, th, pad, W, H, opt) {
+  if (opt.state === "connect") {
+    return { html: shell(tw, th, pad, `<div class="zero c">${ill("connect", 104)}<div><div class="zt">Connect your mail</div><div class="zs">Mail stays on this Mac. The newest mail is readable in about ten seconds.</div></div><span class="btn">Connect an account</span></div>`), layout: "No account yet (Mail's own words, mail-states.tsx)" };
+  }
+  if (opt.state === "web") {
+    return { html: shell(tw, th, pad, `<div class="zero c">${ill("web", 104)}<div><div class="zt">Mail lives on your Mac.</div><div class="zs">Open Moduo for Mac to see your inbox here.</div></div><span class="btn q">Open Moduo for Mac${svg("ext")}</span></div>`), layout: "Moduo on the web (Mail's web view says the same)" };
+  }
+  if (opt.state === "first") {
+    const n = Math.floor((H - 28) / 54);
+    const sk = Array.from({ length: n }, (_, i) => `<div class="skel"><i class="a"></i><span style="display:grid;gap:12px;flex:1;padding-top:5px"><i style="width:${[38, 30, 44, 34, 40][i % 5]}%"></i><i style="width:${[72, 60, 80, 66, 58][i % 5]}%;opacity:.6"></i></span></div>`).join("");
+    return { html: shell(tw, th, pad, `<div class="col" style="flex:1"><div class="sl" style="font-weight:500;gap:8px"><span style="display:inline-flex;color:var(--subtle)">${svg("sync").replace("<svg", '<svg width="13" height="13"')}</span><span style="color:var(--muted)">Getting your newest mail. History follows in the background.</span></div>${sk}</div>`), layout: "First sync (Mail's own words)" };
+  }
+}
+const sysLine = (icon, title, body, btn, warn) => ({ h: body ? 60 : 44, html: `<div class="sysl${warn ? " warn" : ""}">${svg(icon)}<span class="t"><b style="font-weight:550">${esc(title)}</b>${body ? `<span>${esc(body)}</span>` : ""}</span>${btn ? `<span class="btn ${warn ? "" : "q"}">${esc(btn)}</span>` : ""}</div>` });
+
+/* ---------- the expanded view ---------- */
+function homeBehind(W, H) {
+  let t = "";
+  const c = cell(W, H);
+  const L = [[0, 0, 2, 2], [2, 0, 2, 2], [4, 0, 4, 2], [0, 2, 2, 2], [2, 2, 2, 2], [4, 2, 2, 2], [6, 2, 2, 2]];
+  for (const [x, y, w, h] of L) t += `<div class="ft" style="left:${Math.round(16 + x * (c.CW + 8))}px;top:${Math.round(60 + y * (c.CH + 8))}px;width:${Math.round(w * c.CW + (w - 1) * 8)}px;height:${Math.round(h * c.CH + (h - 1) * 8)}px"></div>`;
+  return t;
+}
+function expanded(W, H, opt = {}) {
+  const bw = Math.min(960, W - 64), bh = Math.min(640, H - 60);
+  const x = Math.round((W - bw) / 2), y = Math.round((H - bh) / 2);
+  const tab = opt.tab || "unread";
+  const c = CONTENT.busy;
+  const rowsOf = { unread: c.unread, back: c.back, wait: c.wait };
+  let head, body;
+  if (opt.settings) {
+    head = `<div class="xh"><span class="xi">${svg("back")}</span><span class="xt">Inbox settings</span><span class="sp"></span><span class="xi">${svg("x")}</span></div>`;
+    const t = tileSize(W, H, 4, 2);
+    const saved = S.title; S.title = "on";
+    const tile = inbox(t.w, t.h, { content: "busy" }).html; S.title = saved;
+    const cb = (on, l) => `<span><span class="cbx${on ? " on" : ""}">${on ? svg("check") : ""}</span>${l}</span>`;
+    const sg = (opts, on) => `<span class="xseg">${opts.map((o) => `<span class="${o === on ? "on" : ""}">${o}</span>`).join("")}</span>`;
+    body = `<div class="xb"><div class="fl" style="font-size:12px;color:var(--subtle);margin-bottom:8px">At rest on Home (4×2). It changes as you edit.</div>${tile}<div class="xform">
+      <div><div class="fl">Show</div><div class="row">${cb(1, "Unread")}${cb(1, "Back today")}${cb(1, "Waiting for a reply")}</div></div>
+      <div><div class="fl">Accounts</div><div class="row">${sg(["All accounts", "Work", "Personal"], "All accounts")}</div></div>
+      <div><div class="fl">Rows</div><div class="row">${sg(["Comfortable", "Compact"], "Comfortable")}</div></div>
+      <div><div class="fl">Title row</div><div class="row">${sg(["On", "Off"], "On")}</div></div></div></div>`;
+  } else {
+    const tabs = [["unread", "Unread"], ["back", "Back today"], ["wait", "Waiting for a reply"]].map(([k, l]) => `<span class="${k === tab ? "on" : ""}">${l}<i>${rowsOf[k].length}</i></span>`).join("");
+    const acc = S.acc === "2" ? `<span class="xseg"><span class="on">All</span><span>Work</span><span>Personal</span></span>` : "";
+    head = `<div class="xh"><span class="xt">Inbox</span><span class="xseg">${tabs}</span><span class="sp"></span>${acc}<span class="xi">${svg("gear")}</span><span class="xq">Open in Mail${svg("ext")}</span><span class="xi">${svg("x")}</span></div>`;
+    const h = ROWH.comfortable.line[1];
+    body = `<div class="xb">${rowsOf[tab].map((r, i) => rowHTML(r, "line", 2, h, tab === "unread", { hover: i === (opt.hoverRow ?? -1) })).join("")}</div>`;
+  }
+  return `<div class="win" style="width:${W}px;height:${H}px">${homeBehind(W, H)}<div class="scrim"></div><div class="xbox" style="left:${x}px;top:${y}px;width:${bw}px;height:${bh}px">${head}${body}</div></div>`;
+}
 
 /* ---------- checks: at true size ---------- */
 function check(frame) {
-  const t = frame.querySelector(".w"); if (!t) return { cut: 0, small: 0 };
-  const tr = t.getBoundingClientRect(); let cut = 0, small = 0;
+  const t = frame.querySelector(".w"); if (!t || frame.dataset.nocheck) return null;
+  const tr = t.getBoundingClientRect(); let cut = 0, small = 0, loose = 0;
   t.classList.remove("flag-out");
   for (const el of t.querySelectorAll("*")) {
     const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
@@ -371,56 +571,113 @@ function check(frame) {
       if (parseFloat(getComputedStyle(el).fontSize) < 11) small++;
     }
   }
+  /* a row taller than its text: the round-1 "empty spaces" */
+  for (const mr of t.querySelectorAll(".mr")) {
+    const r = mr.getBoundingClientRect(); let top = Infinity, bot = -Infinity;
+    for (const k of mr.children) { const b = k.getBoundingClientRect(); if (!b.height) continue; top = Math.min(top, b.top); bot = Math.max(bot, b.bottom); }
+    if (r.height - (bot - top) > 16) loose++;
+  }
   if (cut) t.classList.add("flag-out");
-  return { cut, small };
+  return { cut, small, loose };
 }
 
-/* ---------- notes (saved to the artifact's database) ---------- */
+/* ---------- notes and picks (saved to the artifact's database) ---------- */
 let db = null; const NOTES = {};
-async function saveNote(id, note) {
-  NOTES[id] = note; const el = document.querySelector(`[data-saved="${id}"]`);
+async function saveDoc(id, data) {
+  NOTES[id] = { ...(NOTES[id] || {}), ...data };
+  const el = document.querySelector(`[data-saved="${id}"]`);
   if (!db) { if (el) el.textContent = "Not saved in this view; tell me in chat"; return; }
-  try { if (el) el.textContent = "Saving"; await db.doc("notes/" + id).set({ note, at: new Date().toISOString() }); if (el) el.textContent = "Saved"; }
+  try { if (el) el.textContent = "Saving"; await db.doc("notes/" + id).set({ ...NOTES[id], at: new Date().toISOString() }); if (el) el.textContent = "Saved"; }
   catch (e) { if (el) el.textContent = "Couldn't save. Tell me in chat."; }
 }
-const noteHTML = (id) => `<textarea class="note" rows="1" data-note="${id}" placeholder="What's wrong with this one?">${esc(NOTES[id] || "")}</textarea><div class="saved" data-saved="${id}"></div>`;
-let noteT = {};
-document.addEventListener("input", (e) => { const n = e.target.closest("[data-note]"); if (!n) return; const id = n.dataset.note; clearTimeout(noteT[id]); noteT[id] = setTimeout(() => saveNote(id, n.value), 700); });
+const noteHTML = (id, ph) => `<textarea class="note" rows="1" data-note="${id}" placeholder="${esc(ph || "What's wrong with this one?")}">${esc((NOTES[id] && NOTES[id].note) || "")}</textarea><div class="saved" data-saved="${id}"></div>`;
+const noteT = {};
+document.addEventListener("input", (e) => { const n = e.target.closest("[data-note]"); if (!n) return; const id = n.dataset.note; clearTimeout(noteT[id]); noteT[id] = setTimeout(() => saveDoc(id, { note: n.value }), 700); });
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pick]"); if (!b) return;
+  const [id, v] = b.dataset.pick.split(":");
+  for (const x of document.querySelectorAll(`[data-pick^="${id}:"]`)) x.setAttribute("aria-pressed", String(x === b));
+  saveDoc(id, { pick: v });
+});
+
+/* round-1 notes, shown under the frame they were left on, with what changed */
+const ROUND1 = {
+  "4x2-1024": ["inbox-4x2-1024", "Only the name is strong now, as in Mail's Cards rows (H53, and the Weights switch)."],
+  "4x2-1280": ["inbox-4x2-1280", "Back today and Waiting for a reply are buttons with an icon and their number now; H51 asks whether to keep them."],
+  "4x2-2560": ["inbox-4x2-2560", "The left part is back here, holding the three counts."],
+  "4x4-2560": ["inbox-4x4-2560", "Rows keep their height and stack from the top; the bottom stays empty."],
+};
+function oldHTML(key) {
+  const m = ROUND1[key]; if (!m) return "";
+  const n = NOTES[m[0]] && NOTES[m[0]].note;
+  return n ? `<div class="old"><span class="k">Your round-1 note</span><span>"${esc(n)}"</span><span class="k">Now: ${esc(m[1])}</span></div>` : "";
+}
+
+/* ---------- calls ---------- */
+const CALLS = [
+  ["H51", "Back today and Waiting for a reply in the Inbox widget", "You asked whether we need them. They're W49's three parts; the Waiting on widget also lists mail waiting for a reply.", [["a", "Keep both, as counts that open their list (recommended): one glance says what's coming back today and who owes you an answer."], ["b", "Keep Back today, drop Waiting for a reply: the Waiting on widget covers it."], ["c", "Drop both: Inbox shows unread only."]]],
+  ["H52", "Illustration style for empty and error states", "Drawn below on the same inbox-zero tile; the Illustrations switch puts each style on every state on this page. It becomes the style for every widget's empty states.", [["a", "Line: hairline drawings with one lighter detail, closest to Linear (recommended)."], ["b", "Soft: solid shapes in two greys."], ["c", "Geometry: the rows themselves, cleared."]]],
+  ["H53", "Which part of an unread row is strong", "Mail's list makes both strong; Mail's Cards rows make only the name strong. Compare them with the Weights switch.", [["a", "The name only, as in Mail's Cards rows (recommended): the name is what you scan for, and the subject reads calmer."], ["b", "Both, as in Mail's list."], ["c", "The subject only."]]],
+];
+function drawCalls() {
+  $("#calls").innerHTML = `<h3>Three calls</h3>` + CALLS.map(([id, t, why, opts]) => {
+    const pick = NOTES["call-" + id] && NOTES["call-" + id].pick;
+    return `<div class="call"><b>${id} ${esc(t)}</b><p class="muted" style="font-size:14px">${esc(why)}</p><ol type="a">${opts.map(([, l]) => `<li>${esc(l)}</li>`).join("")}</ol><div class="pick">${opts.map(([v]) => `<button type="button" data-pick="call-${id}:${v}" aria-pressed="${pick === v}">${v}</button>`).join("")}</div>${noteHTML("call-" + id, "Anything to add?")}</div>`;
+  }).join("");
+}
 
 /* ---------- draw ---------- */
-function frameHTML(id, head, tw, th, built) {
-  return `<div class="frame" data-frame="${id}"><div class="fhead"><h3>${head}</h3><span class="k">${tw}×${th} px, 100%</span></div><div class="subtle">${esc(built.layout || "")}</div><div class="scroller">${built.html}</div><div class="checks" data-checks></div>${noteHTML(id)}</div>`;
+function frameHTML(id, head, tw, th, built, extra = "") {
+  return `<div class="frame" data-frame="${id}"><div class="fhead"><h3>${head}</h3><span class="k">${tw}×${th} px, 100%</span></div><div class="subtle">${esc(built.layout || "")}</div><div class="scroller">${built.html}</div><div class="checks" data-checks></div>${extra}${noteHTML(id)}</div>`;
 }
 function draw() {
+  document.documentElement.dataset.wt = S.wt;
   const r = { sharp: [0, 0], soft: [16, 8], round: [24, 16] }[S.rad];
   document.documentElement.style.setProperty("--r-xl", r[0] + "px"); document.documentElement.style.setProperty("--r-md", r[1] + "px");
   let html = "";
   for (const [sw, sh] of [[4, 2], [4, 4]]) {
-    html += `<h2 style="margin-top:12px">Inbox at ${sw}×${sh}</h2>`;
+    html += `<h2 style="margin-top:12px">Inbox at ${sw}×${sh}${S.content === "zero" ? ", inbox zero" : S.content === "few" ? ", a quiet day" : ""}</h2>`;
     for (const [W, H] of WINS) {
       const t = tileSize(W, H, sw, sh);
-      html += frameHTML(`inbox-${sw}x${sh}-${W}`, `${W}×${H} window`, t.w, t.h, inbox(t.w, t.h));
+      const key = `${sw}x${sh}-${W}`;
+      html += frameHTML(`r2-${S.content}-${key}`, `${W}×${H} window`, t.w, t.h, inbox(t.w, t.h), S.content === "busy" ? oldHTML(key) : "");
     }
   }
   $("#frames").innerHTML = html;
   const t = tileSize(1440, 900, 4, 2);
+  $("#ills").innerHTML = [["line", "a. Line"], ["soft", "b. Soft"], ["geo", "c. Geometry"]].map(([k, l]) => {
+    const saved = S.ill; S.ill = k; const b = inbox(t.w, t.h, { content: "zero" }); S.ill = saved;
+    return frameHTML("r2-ill-" + k, l, t.w, t.h, { html: b.html, layout: "" });
+  }).join("");
+  const big = tileSize(2560, 1440, 4, 2);
   const states = [
-    ["hover", "Hover on the first row: the date turns into Done, Snooze, Set aside and Task", inbox(t.w, t.h, { hoverRow: 0 })],
-    ["long", "Long names and subjects", inbox(t.w, t.h, { unread: UNREAD.map((x, i) => i % 2 ? x : [x[0] === "Jonas Schmidt" ? "Northwind Holdings International Procurement" : "Łukasz Wiśniewski-Kowalczyk", x[1], x[2], x[3] + ", and the follow-up from last week's call about the January schedule", x[4], x[5], x[6], x[7]]) })],
-    ["nosnip", "No first words (an email with only an attachment, or a calendar invite)", inbox(t.w, t.h, { noSnippet: true })],
-    ["one", "One unread email, nothing back today, nothing waiting", inbox(t.w, t.h, { unread: UNREAD.slice(0, 1), back: [], wait: [] })],
-    ["few", "Three unread, one back today, one waiting", inbox(t.w, t.h, { unread: UNREAD.slice(0, 3), back: BACK.slice(0, 1), wait: WAIT.slice(0, 1) })],
-    ["empty", "Nothing unread", inbox(t.w, t.h, { state: "empty" })],
-    ["web", "Not connected (Moduo on the web)", inbox(t.w, t.h, { state: "web" })],
+    ["hover", "Hover on the first row: the date turns into Done, Snooze, Set aside and Task", inbox(t.w, t.h, { hoverRow: 0, content: "busy" })],
+    ["hovercount", "Wide tile, hover on a count (4×2 in a 2560×1440 window)", inbox(big.w, big.h, { hoverCount: 0, content: "busy" }), big],
+    ["connect", "No account connected yet", inbox(t.w, t.h, { state: "connect" })],
+    ["first", "First sync: the newest mail is on its way", inbox(t.w, t.h, { state: "first" })],
+    ["reconnect", "One of two accounts needs you to sign in again", (() => { const a = S.acc; S.acc = "2"; const b = inbox(t.w, t.h, { content: "busy", unread: UNREAD.filter((x) => x[7] === "w"), sys: sysLine("alert", "Personal needs you to sign in again", "Its new mail is paused until you sign in; other accounts keep syncing.", "Reconnect", true) }); S.acc = a; b.layout = "The line comes first; Work's mail carries on below it (Mail's own words, system-lines.tsx)"; return b; })()],
+    ["error", "An account couldn't sync", (() => { const b = inbox(t.w, t.h, { content: "busy", sys: sysLine("alert", "Work couldn't sync", "", "Retry now", true) }); b.layout = "Mail's own words; the list shows what's already on this Mac"; return b; })()],
+    ["offline", "Offline", (() => { const b = inbox(t.w, t.h, { content: "busy", sys: sysLine("off", "Offline, changes will sync", "", "", false) }); b.layout = "Reading works from what's on this Mac (Mail's own words)"; return b; })()],
+    ["web", "Moduo on the web", inbox(t.w, t.h, { state: "web" })],
+    ["long", "Long names and subjects", inbox(t.w, t.h, { content: "busy", unread: UNREAD.map((x, i) => (i % 2 ? x : [x[0] === "Jonas Schmidt" ? "Northwind Holdings International Procurement" : "Łukasz Wiśniewski-Kowalczyk", x[1], x[2], x[3] + ", and the follow-up from last week's call about the January schedule", x[4], x[5], x[6], x[7]])) })],
+    ["nosnip", "No first words (an email with only an attachment, or a calendar invite)", inbox(t.w, t.h, { content: "busy", noSnippet: true })],
+    ["one", "One unread email, nothing else", inbox(t.w, t.h, { unread: UNREAD.slice(0, 1), back: [], wait: [] })],
   ];
-  $("#states").innerHTML = states.map(([id, head, b]) => frameHTML("state-" + id, head, t.w, t.h, b)).join("");
+  $("#states").innerHTML = states.map(([id, head, b, sz]) => frameHTML("r2-state-" + id, head, (sz || t).w, (sz || t).h, b, id === "web" && NOTES["state-web"] ? `<div class="old"><span class="k">Your round-1 note</span><span>"${esc(NOTES["state-web"].note)}"</span><span class="k">Now: an illustration, Mail's web wording and one button; the open state is drawn at the end.</span></div>` : "")).join("");
+  const X = [
+    ["list-1440", "Unread, hover on the second row (1440×900 window)", 1440, 900, { hoverRow: 1 }],
+    ["back-1024", "Back today, in the smallest window (1024×700)", 1024, 700, { tab: "back" }],
+    ["settings-1440", "Settings: the tile at its true size next to the controls (1440×900)", 1440, 900, { settings: true }],
+  ];
+  $("#expanded").innerHTML = X.map(([id, head, W, H, o]) => `<div class="frame" data-frame="r2-x-${id}" data-nocheck="1"><div class="fhead"><h3>${head}</h3><span class="k">${W}×${H} window, 100%</span></div><div class="scroller">${expanded(W, H, o)}</div>${noteHTML("r2-x-" + id)}</div>`).join("");
   let bad = 0, n = 0;
   for (const f of document.querySelectorAll("[data-frame]")) {
-    const c = check(f); n++; if (c.cut || c.small) bad++;
-    f.querySelector("[data-checks]").innerHTML = `<span class="${c.cut ? "bad" : "ok"}">${c.cut ? c.cut + " texts cut off" : "Nothing cut off"}</span><span class="${c.small ? "bad" : "ok"}">${c.small ? c.small + " texts under 11 px" : "No text under 11 px"}</span>`;
+    const c = check(f); if (!c) continue; n++; if (c.cut || c.small || c.loose) bad++;
+    f.querySelector("[data-checks]").innerHTML = `<span class="${c.cut ? "bad" : "ok"}">${c.cut ? c.cut + " texts cut off" : "Nothing cut off"}</span><span class="${c.small ? "bad" : "ok"}">${c.small ? c.small + " texts under 11 px" : "No text under 11 px"}</span><span class="${c.loose ? "bad" : "ok"}">${c.loose ? c.loose + " rows taller than their text" : "No row taller than its text"}</span>`;
   }
-  $("#sum").textContent = `${n} frames checked at true size: ${bad ? bad + " with a problem" : "none cut off, no text under 11 px"}.`;
-  window.__studio = { n, bad, den: S.den, title: S.title, acc: S.acc };
+  $("#sum").textContent = `${n} frames checked at true size: ${bad ? bad + " with a problem" : "nothing cut off, no text under 11 px, no row taller than its text"}.`;
+  window.__studio = { n, bad, ...S };
+  drawCalls();
 }
 
 function seg(el, key, opts) {
@@ -428,10 +685,13 @@ function seg(el, key, opts) {
   el.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S[key] = b.dataset.v; paint(); draw(); });
   paint();
 }
+seg($("#segContent"), "content", [["busy", "Busy"], ["few", "Quiet"], ["zero", "Inbox zero"]]);
+seg($("#segWt"), "wt", [["name", "Name strong"], ["both", "Both strong"], ["subject", "Subject strong"]]);
 seg($("#segDen"), "den", [["comfortable", "Comfortable"], ["compact", "Compact"]]);
 seg($("#segTitle"), "title", [["on", "On"], ["off", "Off"]]);
 seg($("#segRad"), "rad", [["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]]);
 seg($("#segAcc"), "acc", [["1", "One"], ["2", "Two"]]);
+seg($("#segIll"), "ill", [["line", "Line"], ["soft", "Soft"], ["geo", "Geometry"]]);
 $("#nav").innerHTML = ["Inbox", "Focus", "Today", "Waiting on", "Next meeting", "Project", "Clock", "Countdown"].map((n, i) => `<span class="${i ? "" : "on"}">${i ? "" : "Now: "}${n}</span>`).join("");
 
 draw();
@@ -440,8 +700,13 @@ document.fonts.ready.then(draw);
   try {
     if (!window.claude || !window.claude.use) return;
     const d = await window.claude.use("db"); if (!d) return; db = d;
+    let first = true;
     db.collection("notes").onSnapshot((snap) => {
-      for (const doc of snap.docs) { NOTES[doc.id] = doc.data().note || ""; const t = document.querySelector(`[data-note="${doc.id}"]`); if (t && document.activeElement !== t) t.value = NOTES[doc.id]; }
+      for (const doc of snap.docs) {
+        const data = doc.data(); NOTES[doc.id] = { ...(NOTES[doc.id] || {}), ...data };
+        const t = document.querySelector(`[data-note="${doc.id}"]`); if (t && document.activeElement !== t) t.value = data.note || "";
+      }
+      if (first) { first = false; draw(); }
     }, () => {});
   } catch (e) { /* works without saving */ }
 })();
