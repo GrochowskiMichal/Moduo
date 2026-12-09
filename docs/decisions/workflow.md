@@ -2,6 +2,10 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-09 · Session titles are per session, not per checkout.** A title lives in `.claude/session-titles/<session_id>` (gitignored). `session-title.sh` runs on SessionStart, where it exports `MODUO_SESSION_ID` and the absolute `MODUO_SESSION_TITLE_FILE` through `$CLAUDE_ENV_FILE` (absolute, so a session working in a worktree writes where the hook reads) and re-applies the session's own title on resume, and on UserPromptSubmit, so a title the agent writes shows from the next prompt instead of only after a resume. A fork has a new id and starts untitled. As before, the file wins over a picker rename, now on every prompt. The old `.claude/SESSION_TITLE` is no longer read. Why: every agent wrote that one file per checkout, and the hook applied it on startup too, so in the shared main checkout every new session (any seat, terminal or the desktop app) opened with the last session's title. A session whose hook didn't run (the variable empty) stays untitled. Format unchanged: `[<Module>] <title>` planning, `[<Module> <BLOCK-ID>] <block>` building.
+  - status: current · supersedes: 2026-07-02 "Session naming convention + title hook"
+  → `.claude/hooks/session-title.sh` · [AGENTS.md](../../AGENTS.md) §Session start
+
 - **2026-12-09 · The nightly variant hunt is retired: the `variant-hunt` routine and skill, `bun run routine seed` and `bug`, and the `benchmarks/escapes/` seed folder are gone.** Mike's call. The hunt opened a draft PR of parked proof tests most nights and nobody acted on them, so they piled up unread. The regression tests it produced in `apps/` stay: they guard real bugs (their headers still name the escape they were a variant of). The weekly retro no longer reads escapes, and the frozen-tests profile (`.claude/settings.implement.json`, `.claude/sandbox/implement.srt.json`) no longer lists `benchmarks/`. The retro and the prod watch stay as they were. This replaces the hunt half of HV-22 (2026-10-27); the rest stands.
   - status: current · supersedes: 2026-10-27 "HV-22: the hunt, retro and prod watch"
   → `scripts/agent/routines.ts` · [docs/agent-setup.md](../agent-setup.md) §Routines
@@ -303,7 +307,7 @@ Full entries for this area, newest first. The one-line index of every area, [doc
   - status: current
 
 - **2026-07-02 · Session naming convention + title hook.** Parallel sessions self-title via a worktree-local `.claude/SESSION_TITLE` file (gitignored) picked up by a `SessionStart` hook on start/resume — format `[<Module>] <title>` for planning, `[<Module> <BLOCK-ID>] <block name>` for execution; `/plan` and `/execute` write it as a step. Chosen over manual renaming because Claude Code exposes no live-rename API to the agent; the file is the source of truth over picker renames. → [AGENTS.md](../../AGENTS.md) §Session start
-  - status: current
+  - status: superseded · by: 2026-12-09 "Session titles are per session, not per checkout"
 
 - **2026-06-25 · Claude Code workflow upgrade.** Repo-local `/plan` · `/execute` · `/wrap` skills + the `moduo-design-quality` enforcement skill (`.claude/skills`/`hooks`/`settings.json` are now versioned, not gitignored); `specs/_template.md` with a Definition-of-Ready gate + execution-block decomposition; `DESIGN_RULES.md` (R1–R10) as the relational rule source; hardened `lint:tw` gate; `bun run verify` + a CI unit-test gate; Stop/Notification hooks; this `decisions.md` + `gotchas.md`. Global design skills (impeccable/emil/taste) left untouched (shared with Junction). → [CLAUDE.md](../../CLAUDE.md) · [docs/claude-code-setup.md](../claude-code-setup.md)
   - status: current

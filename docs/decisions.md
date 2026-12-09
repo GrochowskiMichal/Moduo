@@ -10,6 +10,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-12-09 · Session titles are per session, not per checkout.
 - 2026-12-09 · The nightly variant hunt is retired: the `variant-hunt` routine and skill, `bun run routine seed` and `bug`, and the `benchmarks/escapes/` seed folder are gone.
 - 2026-12-09 · The weekly numbers job is retired: the desktop scheduled task on Mike's Mac and `scripts/agent/numbers.ts` are gone, and the 45k first-call budget is checked by hand with `bun scripts/agent/context-stats.ts`.
 - 2026-12-01 · The release's migration push goes through the session pooler (`SUPABASE_DB_URL`); reads and function deploys stay on the token.
@@ -76,10 +77,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-08-17 · Agents land bigger chunks on `develop` (standing), Entire default is `develop`, domain values go through `@contracts`.
 - 2026-08-14 · DOC-1 (doc reconcile) — the doc set now declares an explicit authority hierarchy, and stale *status* claims are neutralized by banner, not by rewriting history.
 - 2026-07-11 · Onboarding handoff + backend-refactor decision memo written (`docs/onboarding/`), for Mike picking the project back up.
-- 2026-07-02 · Session naming convention + title hook.
 - 2026-06-25 · Claude Code workflow upgrade.
 
-1 superseded or dropped entry is left out; they stay in the area file.
+2 superseded or dropped entries are left out; they stay in the area file.
 
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 

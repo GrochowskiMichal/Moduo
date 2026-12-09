@@ -42,7 +42,7 @@ type Line = {
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 /** Code Mode edits through a script: `edit(…)` or `write(…)`. Scratch files and memory don't count. */
 const SCRIPT_EDIT = /\bedit\(|[^.\w]write\(/;
-const NOT_PROJECT = /scratchpad|SESSION_TITLE|\/memory\//;
+const NOT_PROJECT = /scratchpad|SESSION_TITLE|session-titles|\/memory\//;
 
 const inputOf = (u: Usage) =>
   (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);

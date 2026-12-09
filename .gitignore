@@ -79,6 +79,9 @@ ds-bundle/
 .design-sync/node_modules
 .design-sync/ds-types/
 .design-sync/*.log
+# Session titles, one file per Claude session id (session-title.sh)
+.claude/session-titles/
+# The old per-checkout title file (no longer read), so a leftover copy is never committed
 .claude/SESSION_TITLE
 # The Moduo task this worktree's agent claimed (moduo-agent skill; /s3 reads it)
 .claude/MODUO_TASK
