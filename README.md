@@ -1,4 +1,4 @@
-# moduo2.0
+# moduo
 
 Rust-first desktop app using React + Rspack (Rsbuild) + TanStack Router + Tauri + Redb.
 

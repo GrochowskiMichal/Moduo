@@ -42,7 +42,7 @@ export { WorkspaceSwitcher } from "@/components/workspace-switcher";
 // App contexts exposed on window.ModuoDS so the preview decorator chain wraps
 // stories in the SAME context instances the components consume (otherwise
 // useWorkspace/useAuth/Tooltip throw "must be used within Provider"). The
-// decorator imports these from "moduo2.0" (-> window.ModuoDS via the converter's
+// decorator imports these from "moduo" (-> window.ModuoDS via the converter's
 // dsShim; -> this barrel via a vite alias in the reference build).
 export { AuthContext } from "@/providers/auth-provider";
 export { WorkspaceContext } from "@/features/workspaces/workspace-context";

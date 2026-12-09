@@ -1,7 +1,7 @@
 {
   "shape": "storybook",
   "projectId": "8092ac4d-ef72-4bf2-aa45-de1346052a3f",
-  "pkg": "moduo2.0",
+  "pkg": "moduo",
   "globalName": "ModuoDS",
   "buildCmd": "bash .design-sync/regen.sh",
   "readmeHeader": ".design-sync/conventions.md",

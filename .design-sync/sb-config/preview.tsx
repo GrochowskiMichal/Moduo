@@ -23,10 +23,10 @@ import type { Decorator, Preview } from "@storybook/react";
 // pulls in global.css through the sibling sb-ref/preview.tsx instead.
 // Import the providers from the DS package entry, NOT from @/ source paths, so
 // they share React-context identity with the components: the converter's dsShim
-// rewrites "moduo2.0" -> window.ModuoDS (the same instances the bundled
-// components read), and the reference build aliases "moduo2.0" -> the barrel.
+// rewrites "moduo" -> window.ModuoDS (the same instances the bundled
+// components read), and the reference build aliases "moduo" -> the barrel.
 // Types still come from source (erased at build, no runtime/identity impact).
-import { AuthContext, WorkspaceContext, TooltipProvider } from "moduo2.0";
+import { AuthContext, WorkspaceContext, TooltipProvider } from "moduo";
 import type { AuthContextValue } from "@/providers/auth-provider";
 import type { WorkspaceContextValue } from "@/features/workspaces/workspace-context";
 

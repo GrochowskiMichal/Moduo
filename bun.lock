@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "moduo2.0",
+      "name": "moduo",
       "devDependencies": {
         "@ast-grep/cli": "0.51.0",
         "@resvg/resvg-js": "^2.6.2",
@@ -22,7 +22,6 @@
     },
     "apps/app": {
       "name": "@moduo/app",
-      "version": "0.0.0",
       "dependencies": {
         "@dnd-kit/core": "^6.3.1",
         "@dnd-kit/sortable": "^10.0.0",
@@ -116,18 +115,15 @@
     },
     "apps/desktop": {
       "name": "@moduo/desktop",
-      "version": "0.0.0",
       "devDependencies": {
         "@tauri-apps/cli": "2.12.1",
       },
     },
     "apps/landing": {
       "name": "@moduo/landing",
-      "version": "0.0.0",
     },
     "apps/landing_awwwards": {
       "name": "@moduo/landing-awwwards",
-      "version": "0.0.0",
       "dependencies": {
         "@astrojs/sitemap": "^3.7.4",
         "astro": "7.4.2",
@@ -143,7 +139,6 @@
     },
     "apps/storybook": {
       "name": "@moduo/storybook",
-      "version": "0.0.0",
       "devDependencies": {
         "@storybook/addon-docs": "10.6.2",
         "@storybook/addon-mcp": "10.6.2",
