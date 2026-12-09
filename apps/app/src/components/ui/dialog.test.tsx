@@ -53,6 +53,8 @@ describe("DialogContent", () => {
     render(<Harness />);
     await armed();
     press(screen.getByText("Elsewhere"));
+    // Radix 1.8 dismisses on the click that ends the press, a microtask later for a synthetic one.
+    await act(async () => {});
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
