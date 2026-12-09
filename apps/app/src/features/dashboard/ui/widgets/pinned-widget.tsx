@@ -77,7 +77,7 @@ export function PinnedWidget({ widget, updateConfig }: WidgetComponentProps) {
         {picker(
           <button
             type="button"
-            className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Pin className="size-icon-sm" aria-hidden />
             Pin something

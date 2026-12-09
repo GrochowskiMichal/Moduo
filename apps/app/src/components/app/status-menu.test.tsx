@@ -96,3 +96,68 @@ describe("status menu: saved statuses", () => {
     expect(screen.queryByText("Ana's secret status")).toBeNull();
   });
 });
+
+// Help moves into your menu (dock and island DI3.2, LC-3): a submenu above
+// Settings with Docs, Keyboard shortcuts, Show me around and Contact support.
+// Report a bug has its own button in the top bar now.
+describe("status menu: Help", () => {
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  it("Help is a submenu above Settings", async () => {
+    render(
+      <TooltipProvider>
+        <StatusMenu
+          userId="ana"
+          workspaceId="ws"
+          profileInitial="A"
+          onOpenSettings={() => {}}
+          onShowMeAround={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    openMenu();
+    const panel = document.querySelector('[data-slot="status-menu"]') as HTMLElement;
+    const rows = Array.from(panel.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    const help = rows.indexOf("Help");
+    expect(help).toBeGreaterThan(-1);
+    expect(rows[help + 1]).toBe("Settings");
+
+    const trigger = screen.getByRole("button", { name: "Help" });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    await settle();
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
+      "Docs",
+      "Keyboard shortcuts?",
+      "Show me around",
+      "Contact support",
+    ]);
+  });
+
+  it("a press inside Help's submenu keeps your menu open; Escape closes only the submenu", async () => {
+    render(menu("ana"));
+    openMenu();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Help" }), { key: "Enter" });
+    await settle();
+    const docs = screen.getByRole("menuitem", { name: "Docs" });
+    fireEvent.pointerDown(docs);
+    await settle();
+    expect(document.querySelector('[data-slot="status-menu"]')).not.toBeNull();
+    fireEvent.keyDown(docs, { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.querySelector('[data-slot="status-menu"]')).not.toBeNull();
+  });
+
+  it("without Tasks access, Help leaves out Show me around", async () => {
+    render(menu("ana"));
+    openMenu();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Help" }), { key: "Enter" });
+    await settle();
+    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
+      "Docs",
+      "Keyboard shortcuts?",
+      "Contact support",
+    ]);
+  });
+});

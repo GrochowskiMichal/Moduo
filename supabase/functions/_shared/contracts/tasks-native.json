@@ -137,12 +137,12 @@
       "conversation-of"
     ],
     "tasks_roles": [
-      "student",
-      "developer",
-      "pm",
-      "founder",
       "client_work",
-      "creator"
+      "founder",
+      "developer",
+      "creator",
+      "student",
+      "personal"
     ],
     "task_view_scopes": [
       "all",

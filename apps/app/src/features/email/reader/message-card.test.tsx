@@ -5,9 +5,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { MailMessage } from "@/lib/runtime.types.mail-engine";
 
 import { message, NOW, oneThreadEngine, row } from "../testing/reader-kit";
+import { EMAIL_IFRAME_LINK_MESSAGE } from "../utils/email-html";
 import { MailReader, type MailReaderApi } from "./mail-reader";
 import { MessageCard } from "./message-card";
 import { shortDay } from "./reader-format";
+import { messageNonce } from "./sanitize";
 
 afterEach(cleanup);
 
@@ -180,5 +182,62 @@ describe("collapsed row name (AC17)", () => {
     screen.getByRole("button", {
       name: `Jonas Weber, ${day}: Following up on today's call, collapsed`,
     });
+  });
+});
+
+describe("an HTML body's frame", () => {
+  const html: MailMessage = {
+    ...msg,
+    id: "mh",
+    html: "<p>Hi <a href='https://x.example'>x</a></p>",
+  };
+  const frameOf = () => document.querySelector("iframe") as HTMLIFrameElement;
+  const post = (data: Record<string, unknown>, source: Window | null) =>
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", { data, source }));
+    });
+
+  it("opens a clicked link only from its own frame, under its nonce, and only on the web or mail (E1)", () => {
+    const opened: string[] = [];
+    const open = rs.spyOn(window, "open").mockImplementation((url) => {
+      opened.push(String(url));
+      return null;
+    });
+    try {
+      render(<MessageCard message={html} expanded />);
+      const frame = frameOf();
+      const nonce = messageNonce("mh");
+      const link = (href: string, n = nonce, source: Window | null = frame.contentWindow) =>
+        post({ type: EMAIL_IFRAME_LINK_MESSAGE, nonce: n, href }, source);
+      link("https://x.example/a", "wrong");
+      link("https://x.example/b", nonce, window);
+      link("javascript:alert(1)");
+      link("data:text/html,x");
+      link("/relative");
+      link("https://x.example/ok");
+      link("mailto:bob@x.example?subject=Hi");
+      expect(opened).toEqual(["https://x.example/ok", "mailto:bob@x.example?subject=Hi"]);
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("sanitizes once per message and images state, not on every render (W24)", () => {
+    const parse = rs.spyOn(DOMParser.prototype, "parseFromString");
+    const images = () => ({
+      policy: "block" as const,
+      senderIsContact: false,
+      senderAllowed: false,
+      loadedForMessage: false,
+    });
+    const { rerender } = render(<MessageCard message={html} expanded images={images()} />);
+    const first = parse.mock.calls.length;
+    expect(first).toBeGreaterThan(0);
+    rerender(<MessageCard message={html} expanded images={images()} />);
+    rerender(<MessageCard message={html} expanded images={images()} />);
+    expect(parse.mock.calls.length).toBe(first);
+    rerender(<MessageCard message={html} expanded images={{ ...images(), senderAllowed: true }} />);
+    expect(parse.mock.calls.length).toBeGreaterThan(first);
+    parse.mockRestore();
   });
 });

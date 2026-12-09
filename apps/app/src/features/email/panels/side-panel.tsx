@@ -8,10 +8,11 @@
 // an overlay over the reader (Esc closes it). This follows live resizes; widening
 // restores the panel as the person left it.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { RightPanel } from "@/components/app/right-panel";
 import { IconButton } from "@/components/ui/icon-button";
+import { dispatchLayoutPanelsSet, useFeaturePanelState } from "@/features/layout/panel-events";
 import type { MailEngine, MailThreadRow, MailView } from "@/lib/runtime.types.mail-engine";
 
 import { emailPanelViews } from "../panel-views";
@@ -31,6 +32,42 @@ import { TodayPanel, type TodayPanelProps } from "./today-panel";
 export const SIDE_PANEL_MIN_VIEWPORT = 1180;
 
 const lastView = new WeakMap<MailStore, MailPanelView>();
+/** The view a store's panel opens on before the person picks one: Today, or Mail v4's
+ *  Contact (specs/mail-v4.md §8, "opens first"). */
+const firstView = new WeakMap<MailStore, MailPanelView>();
+
+/** Mail v4: its panel opens on Contact (once per store, before the person picks a view). */
+export function useMailPanelFirstView(store: MailStore, enabled: boolean): void {
+  useLayoutEffect(() => {
+    if (!enabled || firstView.has(store)) return;
+    firstView.set(store, "contact");
+    const s = store.getState();
+    if (s.panelAsked === 0 && s.panel === "today" && !lastView.has(store))
+      store.setState({ panel: "contact" });
+  }, [enabled, store]);
+}
+
+/** The view the panel comes back with: the last one shown, else the store's first. */
+export function mailPanelComeback(store: MailStore): MailPanelView {
+  return lastView.get(store) ?? firstView.get(store) ?? "today";
+}
+
+/** Mail v4's views in its menu's order (⌥1 is the first). */
+export const MAIL_V4_PANEL_ORDER: readonly MailPanelView[] = [
+  "contact",
+  "today",
+  "task",
+  "details",
+  "note",
+];
+const V3_ORDER: readonly MailPanelView[] = ["today", "contact", "task", "details", "note"];
+
+/** What ⌥1–⌥5 open while the panel is hidden: the registry names today's views, so v4
+ *  reads them by position; today's Mail has no Details or Note (null leaves the key). */
+export function panelForKey(view: MailPanelView, v4: boolean): MailPanelView | null {
+  if (!v4) return view === "details" || view === "note" ? null : view;
+  return MAIL_V4_PANEL_ORDER[V3_ORDER.indexOf(view)] ?? null;
+}
 
 /** Shows `view`, remembering it for the next toggle. */
 export function showMailPanel(store: MailStore, view: MailPanelView): void {
@@ -44,7 +81,7 @@ export function toggleMailPanel(store: MailStore): void {
   if (open) {
     lastView.set(store, open);
     store.setState({ panel: null });
-  } else showMailPanel(store, lastView.get(store) ?? "today");
+  } else showMailPanel(store, mailPanelComeback(store));
 }
 
 /** "Create event from this email" makes sense only for a received conversation (AC18). */
@@ -203,6 +240,41 @@ export function MailSidePanel(props: MailSidePanelProps) {
       />
     </aside>
   );
+}
+
+/** Mail v4 (MV4-3): Today on an invite's date, as the right panel shows it. */
+export type MailPanelDay = { key: string; title: string; body: ReactNode };
+
+/**
+ * Mail v4 (MV4-1): the right card has two switches, Mail's (⌥0, ⌥1–⌥5, the reader's
+ * panel button, the title row's Hide) and the bottom bar's chevron (the shell's
+ * panel state). Each follows the other, so either one press shows or hides it.
+ * At mount Mail follows the shell, whose state the bar shows.
+ */
+export function useMailPanelFrame(store: MailStore, enabled: boolean): void {
+  const panels = useFeaturePanelState("email");
+  const open = useMailStore((s) => s.panel !== null, store);
+  const lastOpen = useRef<boolean | null>(null);
+  // Set when Mail follows the shell, so that change isn't read back as Mail's own
+  // move (the shell can change again before it lands: the narrow window's hide).
+  const following = useRef(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const changed = lastOpen.current !== null && lastOpen.current !== open;
+    const mailMoved = changed && !following.current;
+    if (changed) following.current = false;
+    lastOpen.current = open;
+    if (open === panels.right) return;
+    // Mail's switch moved: the shell follows. Else (the bar's chevron, the narrow
+    // window's hide, or the first run) Mail follows the shell.
+    if (mailMoved) {
+      dispatchLayoutPanelsSet({ feature: "email", left: panels.left, right: open });
+      return;
+    }
+    following.current = true;
+    if (panels.right) showMailPanel(store, mailPanelComeback(store));
+    else toggleMailPanel(store);
+  }, [enabled, open, panels.left, panels.right, store]);
 }
 
 function TodayBody({ today, nowMs }: MailSidePanelProps) {

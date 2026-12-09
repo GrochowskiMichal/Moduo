@@ -77,9 +77,16 @@ function sourcesUnder(dir: string): string[] {
   });
 }
 
-/** Every lucide component imported by the source folders. */
+/**
+ * Icons the native app draws that the web no longer imports. The native top bar's
+ * Quick capture button (`apps/native/crates/app/src/panels.rs`) still uses
+ * SquarePen; the web bar dropped it in LC-3. Remove once the native bar ports LC-3.
+ */
+export const NATIVE_ONLY_ICONS = ["SquarePen"];
+
+/** Every lucide component imported by the source folders, plus the native-only ones. */
 export function importedIcons(): string[] {
-  const names = new Set<string>();
+  const names = new Set<string>(NATIVE_ONLY_ICONS);
   for (const file of SOURCE_DIRS.flatMap(sourcesUnder)) {
     for (const name of iconsIn(readFileSync(join(root, file), "utf8"))) names.add(name);
   }

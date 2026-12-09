@@ -32,18 +32,23 @@ import { firstRow, selectCapped } from "./runtime.web.shared";
 // snake_case legacy column names (start_time/end_time/recurrence_rule) stay in
 // the DB; the model speaks the Wave-2 vocabulary (startsAt/endsAt/rrule).
 
-/** The people on a row: only objects with a string email; name and status get their defaults. */
+/**
+ * The people on a row: only objects with a string email; name and status get
+ * their defaults. Your own place keeps its `self` mark (the mirror and
+ * bookings write it), so a declined invitation reads as declined (LC-2).
+ */
 function attendeesOf(raw: unknown): CalendarAttendee[] {
   if (!Array.isArray(raw)) return [];
   const out: CalendarAttendee[] = [];
   for (const person of raw) {
     if (!person || typeof person !== "object") continue;
-    const { email, name, status } = person as Record<string, unknown>;
+    const { email, name, status, self } = person as Record<string, unknown>;
     if (typeof email !== "string") continue;
     out.push({
       email,
       name: typeof name === "string" ? name : "",
       status: typeof status === "string" ? status : "needsAction",
+      ...(self === true ? { self: true } : {}),
     });
   }
   return out;

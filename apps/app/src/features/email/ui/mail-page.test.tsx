@@ -147,7 +147,7 @@ describe("/email on the engine (MR-16 cutover)", () => {
     press("j");
     press("j");
     expect(cursor()).toBe(before[1]);
-    press("s");
+    press("h");
     await tick();
     fireEvent.click(screen.getByRole("button", { name: /Tomorrow/ }));
     await tick();

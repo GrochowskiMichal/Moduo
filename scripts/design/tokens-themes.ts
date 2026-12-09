@@ -15,7 +15,7 @@ import {
   readGeneratedRegion,
   spliceGeneratedRegion,
   themeTokensCss,
-} from "../../apps/app/src/lib/theme-model";
+} from "../../apps/app/src/lib/theme-tokens";
 
 export const TOKENS_CSS = join(import.meta.dir, "../../apps/app/src/styles/tokens.css");
 

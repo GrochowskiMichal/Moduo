@@ -113,9 +113,10 @@ async function hashIp(ip: string): Promise<string> {
  * Counts this booking and says whether it may go ahead: 10 per IP per hour,
  * then 30 per host per hour, enforced atomically in SQL. No platform-wide
  * cap, so a burst can only ever throttle one host. Called once the request is
- * a valid booking of an offered slot, just before anything is created or
- * sent, so junk requests and a guest's own typos don't use up anyone's
- * budget. Only a missing function (deployed before its migration) lets
+ * a valid booking of a slot the cached read offers, before the live re-read
+ * and anything created or sent, so junk requests and a guest's own typos
+ * don't use up anyone's budget, and only a gated booking reads every calendar
+ * live (a slot taken by then still counts). Only a missing function (deployed before its migration) lets
  * bookings through unchecked; any other error or answer stops them.
  */
 async function bookingGate(
@@ -219,9 +220,8 @@ async function availability(
   span: { now: Date; end: Date },
   action: string,
   base: object,
+  fresh = false,
 ): Promise<Date[] | "paused" | Response> {
-  // A booking re-reads every calendar live right before it commits.
-  const fresh = action === "book";
   try {
     const open = found
       ? await offerOpenSlots(db, link, found, span.now, fresh)
@@ -238,6 +238,22 @@ async function availability(
     const offer = found && { offer: { status: "open" } };
     return json({ ...base, calendarUnavailable: true, slots: [], ...offer });
   }
+}
+
+/** A booking's live re-read: null when the slot is still open, else the answer. */
+async function liveSlotCheck(
+  db: SupabaseClient,
+  link: LinkRow,
+  found: LoadedOffer<LinkRow> | null,
+  span: { now: Date; end: Date },
+  base: object,
+  start: Date,
+): Promise<Response | null> {
+  const live = await availability(db, link, found, span, "book", base, true);
+  if (live instanceof Response) return live;
+  if (live === "paused") return json({ error: "paused" }, 409);
+  const open = live.some((slot) => Math.abs(slot.getTime() - start.getTime()) < 1000);
+  return open ? null : json({ error: "slot_taken" }, 409);
 }
 
 function publicAvatar(value: unknown): string | null {
@@ -578,6 +594,11 @@ Deno.serve(async (req: Request) => {
     return json({ error: gate }, 429, { "Retry-After": "3600" });
   }
   if (gate === "error") return json({ error: "book_failed" }, 500);
+
+  // The checks above ran on the cached read; a booking that passed them and the
+  // gate re-reads every calendar live right before it commits.
+  const stillOpen = await liveSlotCheck(db, link, found, span, base, start);
+  if (stillOpen) return stillOpen;
 
   const end = new Date(start.getTime() + link.duration_minutes * 60_000);
   const cancelToken = crypto.randomUUID();

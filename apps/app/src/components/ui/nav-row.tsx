@@ -230,14 +230,15 @@ const LEVEL_PAD = { 0: "pl-2", 1: "pl-6", 2: "pl-10" } as const;
 // Naming something in a rail (a rename, a new project or area) never moves a
 // row: the field is the label's own text, set in the label's type with no box
 // or padding of its own, so the caret sits where the label's first letter did
-// and the row keeps its height, padding and icon. The row rings while it is
-// edited, the way a keyboard-focused row does (MOD-160).
+// and the row keeps its height, padding and icon. While it is edited the row
+// takes a field's 1 px focus edge (MOD-160), not the keyboard's 2 px ring:
+// typing never wears the keyboard's mark (themes call 22).
 const FIELD_TEXT = {
   row: "font-display text-base font-medium",
   header: "font-display text-sm font-medium",
 } as const;
-const FIELD_RING =
-  "has-[[data-slot=nav-row-input]:focus]:ring-2 has-[[data-slot=nav-row-input]:focus]:ring-ring";
+const FIELD_EDGE =
+  "has-[[data-slot=nav-row-input]:focus]:ring-1 has-[[data-slot=nav-row-input]:focus]:ring-ring";
 
 type NavRowInputProps = Omit<React.ComponentProps<"input">, "type"> & {
   /** Whose text it stands in for: a row's label or a section header's. */
@@ -245,7 +246,7 @@ type NavRowInputProps = Omit<React.ComponentProps<"input">, "type"> & {
 };
 
 // Not `Input variant="bare"`: that sets its own inline --ctrl-h height and the
-// bare field's ring, and this one must be the row's height with the ring on
+// bare field's chrome, and this one must be the row's height with the edge on
 // the row.
 function NavRowInput({ kind = "row", className, ...props }: NavRowInputProps) {
   return (
@@ -285,7 +286,7 @@ function NavRowField({ kind = "row", icon, level = 0, className, ...props }: Nav
         "relative flex min-w-0 items-center gap-2.5 rounded-md pr-1.5 text-muted-foreground",
         "transition-shadow duration-(--motion-fade) ease-(--ease-out)",
         kind === "header" ? "h-(--row-h-sm) pl-2" : ["h-(--row-h)", LEVEL_PAD[level]],
-        FIELD_RING,
+        FIELD_EDGE,
         className,
       )}
     >
@@ -356,7 +357,7 @@ function NavRow({
         "font-display text-base font-medium select-none",
         "transition-[color,background-color,box-shadow,opacity] duration-(--motion-fade) ease-(--ease-out)",
         "has-[[data-slot=nav-row-main]:focus-visible]:ring-2 has-[[data-slot=nav-row-main]:focus-visible]:ring-ring",
-        FIELD_RING,
+        FIELD_EDGE,
         LEVEL_PAD[level],
         current
           ? "bg-state-active text-foreground"

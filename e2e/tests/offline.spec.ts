@@ -140,7 +140,7 @@ test("AC12.2 — with the server out of reach, Tasks opens from the device copy,
   await page.route(`${url}/**`, (route) => route.abort("internetdisconnected"));
   await page.reload();
   await expect(page.getByRole("button", { name: seeded.title })).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('[data-slot="sync-status"]')).toContainText("Offline");
+  await expect(page.locator('[data-live="offline"]')).toContainText("Offline");
 
   // Read-only: an edit other than a capture or a check-off says "Offline".
   await page.getByRole("button", { name: seeded.title }).click({ button: "right" });
@@ -161,7 +161,7 @@ test("AC12.2 — a capture and a check-off made offline wait, then sync in order
   await expect(row).toBeVisible({ timeout: 20_000 });
 
   await context.setOffline(true);
-  const status = page.locator('[data-slot="sync-status"]');
+  const status = page.locator('[data-live="offline"]');
   await expect(status).toContainText("Offline");
 
   // A capture (⌘⇧K): kept on the device, shown at once.
@@ -178,7 +178,8 @@ test("AC12.2 — a capture and a check-off made offline wait, then sync in order
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Mark done" }).click();
   await page.getByLabel("Search tasks").fill("");
-  await expect(status).toContainText("Offline · 2 waiting to sync");
+  // The Offline capsule (LC-1) says "Offline"; the count is in its name and card.
+  await expect(status).toHaveAttribute("aria-label", "Offline, 2 changes waiting");
   expect(await tasksTitled(captured)).toHaveLength(0);
 
   // Back online: sent in order, once each.

@@ -36,6 +36,7 @@ export default defineConfig({
         "billing/**",
         "smoke/**",
         "parity/**",
+        "themes/**",
       ],
       // One spec at a time: every spec signs in as the same seed person in
       // the same workspace on the local stack, so parallel files read each
@@ -83,6 +84,22 @@ export default defineConfig({
         actionTimeout: 15_000,
       },
     },
+    // The themes visual pass (specs/themes.md, TH-7, AC14): every anchor page
+    // on Black, Dark and Light at both contrasts, from its own seeded
+    // workspace on the local stack, saved to .themes/ and audited for
+    // invisible text and hard-coded surfaces (e2e/themes/). A bare `bun run e2e`
+    // runs it too (it writes only its own two people's rows); run it alone with
+    // `scripts/agent/e2e.sh --project=themes`.
+    {
+      name: "themes",
+      testMatch: ["themes/**/*.spec.ts"],
+      timeout: 240_000,
+      workers: 1,
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL: APP_URL,
+      },
+    },
     // Tasks' welcome clips (TV-U17): frames of the real app, written to
     // public/welcome. Only with MODUO_CLIPS=1, so a plain `playwright test`
     // (bun run e2e) never rewrites them; run by hand when the UI changes.
@@ -117,7 +134,7 @@ export default defineConfig({
     : [
         // Playwright starts every entry whatever `--project` says, so each
         // server boots only when a project that needs it is part of the run.
-        ...(["e2e", "smoke", "perf", "clips", "parity"].some((name) => runsProject(name))
+        ...(["e2e", "smoke", "perf", "clips", "parity", "themes"].some((name) => runsProject(name))
           ? [
               {
                 // Rsbuild directly (not `bun run dev:web`): that script pins

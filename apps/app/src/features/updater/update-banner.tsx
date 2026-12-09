@@ -102,9 +102,9 @@ export function UpdateBanner({ state, onCheck, onDownload, onRestart }: Props) {
   if (state.phase === "error") {
     return (
       <div className="mt-4 flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
-        <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />
+        <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger-text" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-destructive">{state.message}</p>
+          <p className="text-sm text-danger-text">{state.message}</p>
           <button
             onClick={onCheck}
             className="mt-1.5 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"

@@ -123,7 +123,7 @@ export function RoleCell({
         checked
           ? "border-foreground/20 bg-foreground/10 text-foreground"
           : "border-border bg-transparent text-muted-foreground",
-        !disabled && !checked && "hover:bg-accent",
+        !disabled && !checked && "hover:bg-state-hover",
         disabled && "cursor-not-allowed opacity-60",
       )}
     >
@@ -173,7 +173,7 @@ export function PersonCell({
         visual === "on" && "border-border bg-muted text-foreground",
         visual === "off" && "border-border bg-transparent text-muted-foreground",
         visual === "allow" && "border-success/40 bg-success/10 text-success",
-        visual === "block" && "border-destructive/40 bg-destructive/10 text-destructive",
+        visual === "block" && "border-destructive/40 bg-destructive/10 text-danger-text",
         (visual === "locked" || visual === "needs-view") &&
           "border-dashed border-border bg-transparent text-muted-foreground",
         interactive ? "hover:border-foreground/30" : "cursor-default",

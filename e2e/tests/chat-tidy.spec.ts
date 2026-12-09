@@ -8,7 +8,7 @@ import { rest, rpc, runTag, signInPage } from "./support/local-stack";
  * the local stack:
  *   scripts/agent/e2e.sh tests/chat-tidy.spec.ts
  * A Duo room of its own (tidy-owner@ and tidy-member@moduo.local). ⌘-click
- * picks messages and the bottom bar shows "2 selected · Esc" with Move ·
+ * picks messages and the bottom bar shows "2 selected, Esc clears" with Move ·
  * Task · Delete; M asks where to; moving into a conversation the member
  * couldn't read before says so first ("1 person who isn't in … will see
  * this"); both conversations get a quiet line naming who moved them; Undo
@@ -73,7 +73,7 @@ test.describe("Move to…", () => {
     const mod = process.platform === "darwin" ? "Meta" : "Control";
     await row(page, `Draft budget ${tag}`).click({ modifiers: [mod] });
     await row(page, `Numbers from Q3 ${tag}`).click({ modifiers: [mod] });
-    await expect(modeRow(page)).toContainText("2 selected · Esc");
+    await expect(modeRow(page)).toContainText("2 selected, Esc clears");
     await expect(modeRow(page).getByRole("button", { name: /Move/ })).toBeVisible();
     await expect(modeRow(page).getByRole("button", { name: /Task/ })).toBeVisible();
     await expect(modeRow(page).getByRole("button", { name: /Delete/ })).toBeVisible();

@@ -104,27 +104,51 @@ export function AttachmentStrip({
           </li>
         ))}
       </ul>
-      <Dialog open={preview !== null} onOpenChange={(o) => (o ? null : setPreview(null))}>
-        <DialogContent>
-          {preview ? (
-            <>
-              <DialogHeader>
-                <DialogTitle>{preview.filename}</DialogTitle>
-                <DialogDescription>
-                  {ATTACHMENT_TYPE_LABEL[attachmentType(preview)]} · {formatBytes(preview.size)}
-                </DialogDescription>
-              </DialogHeader>
-              {previewUrl && preview.mime.startsWith("image/") ? (
-                <img
-                  src={previewUrl}
-                  alt={preview.filename}
-                  className="max-h-96 w-full object-contain"
-                />
-              ) : null}
-            </>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <AttachmentPreviewDialog
+        attachment={preview}
+        previewUrl={previewUrl}
+        onClose={() => setPreview(null)}
+      />
     </>
+  );
+}
+
+/** The Quick-Look-style preview: the file's name, its kind and size, an image itself.
+ *  Mail v4 (MV4-8) opens it from search's file rows with Space, joined by a comma. */
+export function AttachmentPreviewDialog({
+  attachment,
+  previewUrl,
+  onClose,
+  separator = " · ",
+}: {
+  attachment: MailAttachment | null;
+  previewUrl: string | null;
+  onClose: () => void;
+  separator?: string;
+}) {
+  return (
+    <Dialog open={attachment !== null} onOpenChange={(o) => (o ? null : onClose())}>
+      <DialogContent>
+        {attachment ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{attachment.filename}</DialogTitle>
+              <DialogDescription>
+                {ATTACHMENT_TYPE_LABEL[attachmentType(attachment)]}
+                {separator}
+                {formatBytes(attachment.size)}
+              </DialogDescription>
+            </DialogHeader>
+            {previewUrl && attachment.mime.startsWith("image/") ? (
+              <img
+                src={previewUrl}
+                alt={attachment.filename}
+                className="max-h-96 w-full object-contain"
+              />
+            ) : null}
+          </>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -12,12 +12,18 @@ import { cn } from "@/lib/utils";
 function Slider({
   className,
   size = "default",
+  track = "default",
   thumbLabel,
+  thumbValueText,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root> & {
   size?: "sm" | "default";
+  /** `hue`: the track is the OKLCH hue circle (`--hue-track`) and has no filled part. */
+  track?: "default" | "hue";
   /** Accessible name of the value, e.g. "Rainfall volume". */
   thumbLabel: string;
+  /** What a screen reader announces instead of the raw number, e.g. "75%". */
+  thumbValueText?: string;
 }) {
   return (
     <SliderPrimitive.Root
@@ -34,20 +40,24 @@ function Slider({
       <SliderPrimitive.Track
         data-slot="slider-track"
         className={cn(
-          "relative grow overflow-hidden rounded-full bg-state-active",
+          "relative grow overflow-hidden rounded-full",
+          track === "hue" ? "bg-(image:--hue-track)" : "bg-state-active",
           "group-data-[size=default]/slider:h-1.5 group-data-[size=sm]/slider:h-1",
         )}
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
-          className="absolute h-full bg-foreground/85"
+          className={cn("absolute h-full", track === "hue" ? "hidden" : "bg-foreground/85")}
         />
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
         data-slot="slider-thumb"
         aria-label={thumbLabel}
+        aria-valuetext={thumbValueText}
         className={cn(
           "block rounded-full bg-foreground shadow-sm outline-none",
+          // On the hue circle a ring in the panel colour keeps the thumb apart from every hue.
+          track === "hue" && "ring-2 ring-card",
           "transition-transform duration-(--motion-fast) ease-(--ease-out) hover:scale-110 active:scale-95",
           "focus-visible:ring-2 focus-visible:ring-ring",
           "group-data-[size=default]/slider:size-3.5 group-data-[size=sm]/slider:size-3",
