@@ -35,7 +35,6 @@ import { cn } from "../../../../lib/utils";
 import { resolveEntityIcon } from "../../icon-map";
 import { useCanEditTasks, useReference, useReferenceHost, useReferenceStore } from "../context";
 import {
-  archivedLabel,
   canShowAsCard,
   deletedLabel,
   PRIVATE_ITEM_LABEL,
@@ -84,9 +83,10 @@ export function Reference({
   }
   if (state.status === "archived") {
     return (
-      <DeletedReference
+      <ArchivedReference
+        type={type}
         kind={state.kind}
-        label={archivedLabel(state.kind, state.title)}
+        title={state.title}
         display={shown}
         className={className}
       />
@@ -271,9 +271,10 @@ function ReferencePreview({
     return <DeletedReference kind={state.kind} display="card" bare />;
   if (state?.status === "archived")
     return (
-      <DeletedReference
+      <ArchivedReference
+        type={reference.type}
         kind={state.kind}
-        label={archivedLabel(state.kind, state.title)}
+        title={state.title}
         display="card"
         bare
       />
@@ -444,17 +445,60 @@ export function PrivateReference({
   );
 }
 
+/**
+ * An archived item (a project): it stays a chip, dimmed, with its name and
+ * "Archived" (chat-final call 34, app-wide). Whoever could open it keeps its
+ * name; it opens nothing, since an archived project is out of the way.
+ */
+export function ArchivedReference({
+  type,
+  kind,
+  title,
+  display,
+  bare = false,
+  className,
+}: {
+  type: string;
+  kind: ReferenceKind;
+  title: string;
+  display: ReferenceDisplay;
+  bare?: boolean;
+  className?: string;
+}) {
+  // A static chip: nothing here is worth the compiler's memo cache (first-load size).
+  "use no memo";
+  const Icon = resolveEntityIcon(type);
+  return (
+    <DeletedReference
+      kind={kind}
+      slot="reference-archived"
+      display={display}
+      bare={bare}
+      className={cn("text-muted-foreground", className)}
+      label={
+        <>
+          <Icon aria-hidden className="size-icon-xs shrink-0" />
+          {title.trim() || referenceNoun(kind)}
+          <span className="text-xs text-subtle-foreground"> Archived</span>
+        </>
+      }
+    />
+  );
+}
+
 /** "Deleted task": tertiary words, no title (call 55; default u: never struck through). */
 export function DeletedReference({
   kind,
   label,
+  slot = "reference-deleted",
   display,
   bare = false,
   className,
 }: {
   kind: ReferenceKind;
-  /** The tombstone's words (an archived item's); "Deleted <kind>" when absent. */
-  label?: string;
+  /** The tombstone's words (an archived item's chip, call 34); "Deleted <kind>" when absent. */
+  label?: ReactNode;
+  slot?: string;
   display: ReferenceDisplay;
   bare?: boolean;
   className?: string;
@@ -462,13 +506,13 @@ export function DeletedReference({
   if (display === "card" && !bare) {
     return (
       <CardFrame className={cn("text-subtle-foreground", className)}>
-        <span data-slot="reference-deleted">{label ?? deletedLabel(kind)}</span>
+        <span data-slot={slot}>{label ?? deletedLabel(kind)}</span>
       </CardFrame>
     );
   }
   return (
     <span
-      data-slot="reference-deleted"
+      data-slot={slot}
       className={cn(
         display === "chip" && !bare ? chipClasses({ size: "xs" }) : "inline",
         "mx-px align-baseline text-subtle-foreground",

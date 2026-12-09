@@ -44,13 +44,32 @@ export function filesFromDataTransfer(dt: DataTransfer | null | undefined): File
 }
 
 /**
+ * A clipboard's HTML that is a picture and nothing else: a browser's "Copy
+ * image" puts the picture's file beside an `<img>` (in whatever wrapper markup
+ * the browser adds), with no words and no other content.
+ */
+export function htmlIsOnlyImage(html: string): boolean {
+  if (!html.trim() || typeof DOMParser === "undefined") return false;
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  if (body.querySelectorAll("img").length !== 1) return false;
+  if ((body.textContent ?? "").trim()) return false;
+  return !body.querySelector("table, video, audio, iframe, object, embed, svg, canvas, picture");
+}
+
+/**
  * Files a paste should attach: only when the clipboard holds files and no text
- * (a copied screenshot), so pasting text into a field stays a text paste.
+ * (a copied screenshot), so pasting text into a field stays a text paste. A
+ * copied web picture counts too: its HTML is only the `<img>`, and any plain
+ * text beside it is blank or the picture's own address.
  */
 export function pastedFiles(dt: DataTransfer | null | undefined): File[] {
   if (!dt) return [];
   const types = Array.from(dt.types ?? []);
-  if (types.includes("text/plain") || types.includes("text/html")) return [];
+  if (types.includes("text/html")) {
+    if (!htmlIsOnlyImage(dt.getData("text/html"))) return [];
+    const plain = types.includes("text/plain") ? dt.getData("text/plain").trim() : "";
+    if (plain && !/^https?:\/\/\S+$/i.test(plain)) return [];
+  } else if (types.includes("text/plain")) return [];
   return filesFromDataTransfer(dt);
 }
 

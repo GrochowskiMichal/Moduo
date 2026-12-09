@@ -91,7 +91,7 @@ export function BrowseChannels({
             {r.channel.name}
           </p>
           {facts.length > 0 ? (
-            <p className="truncate text-xs text-muted-foreground">{facts.join(" · ")}</p>
+            <p className="truncate text-xs text-muted-foreground">{facts.join(", ")}</p>
           ) : null}
         </div>
         {join ? (

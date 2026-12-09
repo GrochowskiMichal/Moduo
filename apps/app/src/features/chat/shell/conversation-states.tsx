@@ -14,7 +14,7 @@ import { COMPOSER_LINE_COPY, type ComposerLine } from "./composer-state";
 /** The welcome in General until its first message (the spec's line, CH37). */
 export const WELCOME_COPY = {
   reply: "Reply",
-  replyRest: " to keep answers together · ",
+  replyRest: " to keep answers together, ",
   at: "@",
   atRest: " links anything in Moduo",
 } as const;
@@ -74,7 +74,14 @@ export function ConversationStart({
           )}
         </span>
       )}
-      <h2 className="font-display text-lg font-semibold text-foreground">{heading}</h2>
+      {/* Words, not a heading: the stream is a feed, which holds only its
+          articles (axe, CF-12); the conversation's name heads the toolbar. */}
+      <p
+        data-slot="conversation-start-title"
+        className="font-display text-lg font-semibold text-foreground"
+      >
+        {heading}
+      </p>
       {line ? <p className="max-w-prose text-sm text-muted-foreground">{line}</p> : null}
       {welcome ? (
         <p
@@ -150,7 +157,7 @@ export function ComposerLineView({
           {COMPOSER_LINE_COPY.announcement}
           {onReplyPrivately ? (
             <>
-              {" · "}
+              {", "}
               <button
                 type="button"
                 onClick={onReplyPrivately}

@@ -10,6 +10,7 @@ import { useCallback, useMemo } from "react";
 import type { SearchParams } from "../../features/chat/find/model";
 import type { ChatPerson } from "../../features/chat/model";
 import type { ChatSearch } from "../../features/chat/search";
+import { ChatErrorBoundary } from "../../features/chat/shell/chat-error-boundary";
 import { ChatScreen } from "../../features/chat/shell/chat-screen";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -90,28 +91,31 @@ export function ChatPage() {
   }, [navigate, search.c]);
 
   return (
-    <ChatScreen
-      key={selectedWorkspaceId ?? "none"}
-      runtime={runtime}
-      userId={userId}
-      workspaceId={selectedWorkspaceId}
-      workspaceName={selectedWorkspace?.name ?? null}
-      role={selectedWorkspace?.role ?? null}
-      readOnly={modulePermissions.chat === "view"}
-      members={people}
-      ownerName={ownerName}
-      conversationId={search.c ?? null}
-      // A chain's link (`t`) lands on its root and opens the chain on the right.
-      messageId={search.m ?? search.t ?? null}
-      chainId={search.t ?? null}
-      browsing={search.view === "browse"}
-      catchup={search.view === "catchup"}
-      onOpenCatchup={onOpenCatchup}
-      onLeaveCatchup={onLeaveCatchup}
-      onOpen={onOpen}
-      onBrowse={onBrowse}
-      search={searchParams}
-      onSearch={onSearch}
-    />
+    // A crash inside Chat stays inside Chat (MOD-408).
+    <ChatErrorBoundary resetKey={selectedWorkspaceId ?? "none"}>
+      <ChatScreen
+        key={selectedWorkspaceId ?? "none"}
+        runtime={runtime}
+        userId={userId}
+        workspaceId={selectedWorkspaceId}
+        workspaceName={selectedWorkspace?.name ?? null}
+        role={selectedWorkspace?.role ?? null}
+        readOnly={modulePermissions.chat === "view"}
+        members={people}
+        ownerName={ownerName}
+        conversationId={search.c ?? null}
+        // A chain's link (`t`) lands on its root and opens the chain on the right.
+        messageId={search.m ?? search.t ?? null}
+        chainId={search.t ?? null}
+        browsing={search.view === "browse"}
+        catchup={search.view === "catchup"}
+        onOpenCatchup={onOpenCatchup}
+        onLeaveCatchup={onLeaveCatchup}
+        onOpen={onOpen}
+        onBrowse={onBrowse}
+        search={searchParams}
+        onSearch={onSearch}
+      />
+    </ChatErrorBoundary>
   );
 }

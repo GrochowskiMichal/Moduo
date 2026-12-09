@@ -34,7 +34,7 @@ describe("chat waiting (CV-6a)", () => {
     expect(doc.subject).toBe("3 messages are waiting in Moduo Studio");
     expect(doc.preheader).toBe("Open Moduo to read it.");
     const { text } = renderEmail(doc);
-    expect(text).toContain("3 messages for you in #plans, the newest from Sofia Ortiz.");
+    expect(text).toContain("3 messages for you in plans, the newest from Sofia Ortiz.");
     expect(text).not.toContain("logo");
   });
 

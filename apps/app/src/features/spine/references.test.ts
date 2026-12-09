@@ -381,7 +381,7 @@ describe("the facts behind the forms", () => {
 });
 
 describe("an archived project (CV-13: a linked conversation's chip)", () => {
-  it("reads as its tombstone, 'Website · archived', and opens nothing", async () => {
+  it("stays a chip, dimmed, with its name and 'Archived' (call 34), and opens nothing", async () => {
     const id = "55555555-5555-4555-8555-555555555555";
     const { previews } = fakePreviews({});
     previews.projects = (async ({ ids }: { ids: string[] }) =>
@@ -408,13 +408,20 @@ describe("an archived project (CV-13: a linked conversation's chip)", () => {
         store,
         createElement(Reference, { type: "project", id, display }),
       );
-      await screen.findByText("Website · archived");
-      expect(container.querySelector('[data-slot="reference-deleted"]')).toBeTruthy();
+      await screen.findByText("Website");
+      const shown = container.querySelector('[data-slot="reference-archived"]');
+      expect(shown?.textContent).toBe("Website Archived");
+      // Not the tombstone: the name stays, with the item's glyph.
+      expect(container.querySelector('[data-slot="reference-deleted"]')).toBeNull();
+      expect(shown?.querySelector("svg")).toBeTruthy();
+      if (display === "chip") {
+        expect(shown?.className).toContain("text-muted-foreground");
+      }
       expect(screen.queryByRole("button", { name: /Website/ })).toBeNull();
       unmount();
     }
     expect(plainReferenceName({ type: "project", id }, store.read({ type: "project", id }))).toBe(
-      "Website · archived",
+      "Website, archived",
     );
   });
 });

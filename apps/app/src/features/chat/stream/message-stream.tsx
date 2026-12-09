@@ -14,7 +14,6 @@
 // without taking focus; ↑↓ step through messages and the message keys act on
 // the selected one.
 
-import { canonicalReactionKey } from "@contracts/vocabularies";
 import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown } from "lucide-react";
 import {
@@ -28,6 +27,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 
@@ -43,67 +43,43 @@ import { formatPastDay } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 import { useDiNames } from "../../anw/di-names";
-import { dispatchOpenSettings } from "../../settings/settings-events";
 import { useQuickReactions } from "../../spine/hooks/use-quick-reactions";
 import { useCustomEmoji } from "../emoji/context";
 import { quickRowUsable } from "../emoji/model";
+import { usePrefetchFiles } from "../files/read-cache";
+import { fileHintsVersion, subscribeFileHints } from "../files/shape-hints";
 import type { ChatMessage, ChatPerson } from "../model";
+import { removePreviewVerb } from "../previews/message-link-preview";
+import { isMarkUnreadClick } from "../shell/escape-keys";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
-import { HoverToolbar, type MessageVerbs } from "./message-actions";
+import {
+  EDGE_PX,
+  END_PX,
+  estimate,
+  freshKeyOf,
+  rememberSizes,
+  sizeCache,
+  type StreamRow,
+  TARGET_MS,
+  withEnds,
+} from "./estimate";
+import { justArrived, type LiveState, liveState, liveStream } from "./live-arrivals";
+import {
+  hoverFromMove,
+  HoverToolbar,
+  keepsNativeMenu,
+  type MessageVerbs,
+  toolbarRow,
+} from "./message-actions";
 import type { BodyContext } from "./message-body";
+import { useStreamOverlays } from "./overlays";
+import { useQuoted } from "./quoted";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
+import { useStayAtEnd } from "./stay-at-end";
+import { messageVerbs, type VerbHandlers } from "./verbs";
 
-type Row = StreamItem | { type: "intro"; key: "intro" };
-
-/** Measured heights per conversation and density (the measurement cache). */
-const sizeCache = new Map<string, Map<string, number>>();
-const SIZE_CACHE_CONVERSATIONS = 30;
-
-function rememberSizes(key: string, sizes: Map<string, number>): void {
-  sizeCache.delete(key);
-  sizeCache.set(key, sizes);
-  if (sizeCache.size > SIZE_CACHE_CONVERSATIONS) {
-    const oldest = sizeCache.keys().next().value;
-    if (oldest !== undefined) sizeCache.delete(oldest);
-  }
-}
-
-/** Load the next page when the reader is this close to an edge. */
-const EDGE_PX = 600;
-/** "At the end": within this of the bottom (spike 1's scrollEndThreshold). */
-const END_PX = 80;
-/** How long a jump's target stays lit. */
-const TARGET_MS = 2500;
-
-function estimate(row: Row | undefined): number {
-  if (!row) return 40;
-  switch (row.type) {
-    case "intro":
-      return 120;
-    case "day":
-      return 42;
-    case "new":
-      return 36;
-    case "event":
-      return 30;
-    case "deleted":
-      return 58;
-    default: {
-      const m = row.message;
-      const lines = Math.max(1, Math.ceil(m.body.length / 90)) + (m.body.match(/\n/g)?.length ?? 0);
-      let h = 6 + lines * 22.5;
-      if (row.first) h += 18 + 23;
-      if (Object.keys(m.reactions).length > 0) h += 30;
-      if (m.replyCount > 0) h += 32;
-      if (m.replyToId) h += 20;
-      // CV-9: a picture's box is at most 240 tall (--feed-media-max-h), plus its space.
-      if ((m.fileCount ?? 0) > 0) h += 256;
-      if (m.sendState === "failed" || m.sendState === "waiting") h += 30;
-      return Math.round(h);
-    }
-  }
-}
+type Row = StreamRow;
 
 function currentDensity(): string {
   if (typeof document === "undefined") return "comfortable";
@@ -119,7 +95,7 @@ export type MessageStreamHandle = {
   jumpTo: (messageId: string) => boolean;
 };
 
-export type MessageStreamProps = {
+export type MessageStreamProps = VerbHandlers & {
   conversationId: string;
   window: ChatWindow;
   selfId: string | null;
@@ -138,6 +114,12 @@ export type MessageStreamProps = {
   canUseTools?: boolean;
   /** The conversation's beginning (drawn above the oldest message). */
   intro?: ReactNode;
+  /**
+   * Drawn after the newest message, once the window reaches the present
+   * (CF-8: your scheduled messages, grey, `schedule/scheduled-rows.tsx`).
+   * Never a message: keys, reading and selection skip it.
+   */
+  tail?: ReactNode;
   onLoadOlder: () => void;
   onLoadNewer: () => void;
   onJumpToLatest: () => void;
@@ -188,6 +170,8 @@ export type MessageStreamProps = {
   /** Managers and admins may move other people's messages too (else your own only). */
   canMoveOthers?: boolean;
   onTaskMany?: (ms: ChatMessage[]) => void;
+  /** "Make a note" (CF-11): ⋯ on one message, Note on the mode row. Absent: no item. */
+  onNoteMany?: (ms: ChatMessage[]) => void;
   /** Your own picked messages only (absent: Delete isn't offered). */
   onDeleteMany?: (ms: ChatMessage[]) => void;
 };
@@ -205,6 +189,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       canWrite,
       canUseTools = canWrite,
       intro,
+      tail,
     } = props;
     // Handlers change identity every render; the effects read the latest.
     const live = useRef(props);
@@ -222,17 +207,41 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // One rows array per change of the window: the virtualizer's measurement
     // memo is keyed on `estimateSize` / `getItemKey`, which are keyed on it.
     const hasIntro = !win.hasOlder && !!intro;
+    // What landed while on screen: no pill for it at the end (call 3), a fade (call 5).
+    const liveRef = useRef<LiveState>(liveState());
+    const atEndRef = useRef(true);
+    const pinEnd = useRef(false);
+    const hasTail = !win.hasNewer && !!tail;
     const rows: Row[] = useMemo(() => {
-      const items = buildStream(win.rows, {
-        hasOlder: win.hasOlder,
-        newAfter: win.newAfter,
+      const { items, pinEnd: pin } = liveStream(liveRef.current, {
+        conv: conversationId,
+        win,
+        atEnd: atEndRef.current,
         selfId,
         hidden,
       });
-      return hasIntro ? [{ type: "intro", key: "intro" }, ...items] : items;
-    }, [win.rows, win.hasOlder, win.newAfter, selfId, hidden, hasIntro]);
+      // The pill left (you sent) while you were at the end: stay there.
+      if (pin) pinEnd.current = true;
+      return withEnds(items, hasIntro, hasTail);
+    }, [
+      conversationId,
+      win.loaded,
+      win.rows,
+      win.hasOlder,
+      win.hasNewer,
+      win.newAfter,
+      selfId,
+      hidden,
+      hasIntro,
+      hasTail,
+    ]);
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
+    const freshKey = freshKeyOf(rows);
+    // A reply's quote: a held row, else its original fetched in one batch (U17).
+    const quoteOf = useQuoted(win.rows, rowById);
+    // The window's files in one batch: rows draw at their files' height (U3).
+    usePrefetchFiles(win.rows);
 
     // ── sticky day separator ────────────────────────────────────────────────
     const activeSticky = useRef(-1);
@@ -254,14 +263,18 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       if (active >= 0 && !shown.includes(active)) shown.unshift(active);
       // The message being edited stays drawn wherever it is, so its box (and
       // what's typed in it) never unmounts while you scroll.
-      const editing = editIndex.current;
-      if (editing >= 0 && !shown.includes(editing)) {
-        shown.push(editing);
-        shown.sort((a, b) => a - b);
+      // So does the row whose ⋯ menu or emoji picker is open: it never
+      // unmounts under them (which would leave them stuck open).
+      for (const keep of [editIndex.current, overlayIndex.current]) {
+        if (keep >= 0 && !shown.includes(keep)) {
+          shown.push(keep);
+          shown.sort((a, b) => a - b);
+        }
       }
       return shown;
     };
     const editIndex = useRef(-1);
+    const overlayIndex = useRef(-1);
     editIndex.current = editingId ? rows.findIndex((r) => r.key === editingId) : -1;
 
     // Follow new messages only in a window that reaches the present: a newer
@@ -273,12 +286,15 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     });
 
     // Stable per rows: the virtualizer's measurement memo is keyed on them.
+    const hintsVersion = useSyncExternalStore(subscribeFileHints, fileHintsVersion);
     const estimateSize = useCallback(
       (index: number) => {
         const row = rows[index];
         return (row && sizes.current.get(row.key)) ?? estimate(row);
       },
-      [rows],
+      // A file shape that lands (U3) re-estimates the rows not measured yet.
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the hints' version is the trigger
+      [rows, hintsVersion],
     );
     const getItemKey = useCallback((index: number) => rows[index]?.key ?? index, [rows]);
 
@@ -396,6 +412,9 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       // intro alone, under the skeleton, isn't).
       if (win.rows.length === 0 || !scrollRef.current) return;
       const target = win.target;
+      // The window let go of its target (back to the present): the next jump
+      // to the same message lands again.
+      if (!target) landedOn.current = null;
       if (target && landedOn.current !== target) {
         const i = indexOfKey(target);
         if (i >= 0) {
@@ -414,6 +433,9 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       }
       hadNewer.current = win.hasNewer;
     });
+    // A wider or narrower stream (the panel beside it resized) keeps its end.
+    const toEnd = useCallback(() => virtualizer.scrollToEnd(), [virtualizer]);
+    useStayAtEnd(scrollRef, atEndRef, toEnd, pinEnd);
     useEffect(() => {
       if (!lit) return;
       const t = setTimeout(() => setLit(null), TARGET_MS);
@@ -422,7 +444,6 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
 
     // ── where the reader is: the end, the edges, the read mark ──────────────
     const [atEnd, setAtEnd] = useState(true);
-    const atEndRef = useRef(true);
     const newestId = (() => {
       for (let i = win.rows.length - 1; i >= 0; i--) {
         const m = win.rows[i]!;
@@ -441,8 +462,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         if (v.start + v.size <= bottom && v.index > last) last = v.index;
       }
       if (last < 0) return;
-      const list = rowsRef.current.filter((r): r is StreamItem => r.type !== "intro");
-      const shift = rowsRef.current.length - list.length;
+      const list = rowsRef.current.filter(
+        (r): r is StreamItem => r.type !== "intro" && r.type !== "tail",
+      );
+      // Only the intro comes before the items (the tail, after them, is clamped).
+      const shift = rowsRef.current[0]?.type === "intro" ? 1 : 0;
       const seen = lastSeenMessage(list, last - shift);
       if (seen) live.current.onSeen(seen.id);
     }, [virtualizer]);
@@ -503,7 +527,9 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // ── pointer, selection, the menu ────────────────────────────────────────
     const [hovered, setHovered] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
-    const [menu, setMenu] = useState<{ key: string; reactions: boolean } | null>(null);
+    // The ⋯ menu, the toolbar's picker and a reactions row's "Add reaction".
+    const { menu, setMenu, picker, setPicker, chip, setChip, overlayKey } = useStreamOverlays(rows);
+    overlayIndex.current = overlayKey ? rows.findIndex((r) => r.key === overlayKey) : -1;
     // Your quick row (CV-7c): the hover shows its first three, the menu all six.
     // A custom `:name:` in it shows only while it's live here (CV-20).
     const customEmoji = useCustomEmoji();
@@ -520,6 +546,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
 
     const select = (key: string | null) => {
       setSelected(key);
+      // The keyboard moved: its row's toolbar shows until the pointer moves again.
+      setHovered(null);
       if (key) {
         const i = indexOfKey(key);
         if (i >= 0) virtualizer.scrollToIndex(i, { align: "auto" });
@@ -630,6 +658,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
             ? () => p.onMoveMany?.(ms)
             : undefined,
         task: p.onTaskMany && canUseTools ? () => p.onTaskMany?.(ms) : undefined,
+        note: p.onNoteMany && canUseTools ? () => p.onNoteMany?.(ms) : undefined,
         remove: p.onDeleteMany && canWrite && allOwn ? () => p.onDeleteMany?.(ms) : undefined,
       };
     };
@@ -654,6 +683,15 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
           keyHint: "T",
           run: () => {
             manyVerbs().task?.();
+            after();
+          },
+        });
+      if (v.note)
+        actions.push({
+          id: "note",
+          label: "Note",
+          run: () => {
+            manyVerbs().note?.();
             after();
           },
         });
@@ -683,39 +721,28 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       !!props.onMoveMany,
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection (by its ids) and the rights are the triggers
       !!props.canMoveOthers,
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection (by its ids) and the rights are the triggers
+      !!props.onNoteMany,
     ]);
     useBottomBarModeOwner(mode);
 
-    const verbsFor = (m: ChatMessage): MessageVerbs => {
+    // ⋯ → Make a note (CF-11): one message, as the mode row's Note does a pick.
+    const noteFor = (m: ChatMessage) => {
       const p = live.current;
-      return {
-        onReact: (picked) => {
-          const key = canonicalReactionKey(picked);
-          const mine = !!selfId && (m.reactions[key] ?? []).includes(selfId);
-          p.onReact(m, key, !mine);
-        },
-        onReply: () => p.onReply(m),
-        onReplyTo: p.replyToFor?.(m),
-        onWrapUp: p.wrapUpFor?.(m),
-        onMoveTo:
-          p.onMoveMany && canWrite && !m.sendState && (own(m) || p.canMoveOthers)
-            ? () => p.onMoveMany?.([m])
-            : undefined,
-        onReplyPrivately:
-          p.onReplyPrivately && m.authorId && m.authorKind === "user" && !own(m)
-            ? () => p.onReplyPrivately?.(m)
-            : undefined,
-        onTask: () => p.onTask(m),
-        onRemind: p.onRemind && !m.sendState ? () => p.onRemind?.(m) : undefined,
-        onEdit: canWrite && own(m) ? () => p.onStartEdit(m) : undefined,
-        onDelete: canWrite && own(m) ? () => p.onDelete(m) : undefined,
-        onPin: canWrite ? () => p.onPin(m) : undefined,
-        onDecision: p.onDecision && canWrite && !m.sendState ? () => p.onDecision?.(m) : undefined,
-        onCopyLink: () => p.onCopyLink(m),
-        onMarkUnread: () => p.onMarkUnread(m),
-        onCustomize: () => dispatchOpenSettings({ section: "chat" }),
-      };
+      return p.onNoteMany && canUseTools && pickable(m) ? () => p.onNoteMany?.([m]) : undefined;
     };
+    const verbsFor = (m: ChatMessage): MessageVerbs =>
+      messageVerbs(m, live.current, {
+        selfId,
+        canWrite,
+        // Link previews: the sender can remove the preview (call 13).
+        onRemovePreview: removePreviewVerb(m.id, canWrite, own(m)),
+        onNote: noteFor(m),
+        onAnyEmoji: () => {
+          setMenu(null);
+          setPicker(m.id);
+        },
+      });
 
     const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (e.target !== e.currentTarget) return; // a button, the edit box
@@ -878,7 +905,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // ── drawing ─────────────────────────────────────────────────────────────
     const ctx: BodyContext = { selfId, personOf, onPersonClick: props.onPersonClick, diName };
     const handlers = {
-      onReact: (m: ChatMessage, key: string, on: boolean) => live.current.onReact(m, key, on),
+      // Reacting is a message tool: none in an archived conversation (the
+      // chips then only say who reacted, with no "Add reaction").
+      onReact: canUseTools
+        ? (m: ChatMessage, key: string, on: boolean) => live.current.onReact(m, key, on)
+        : undefined,
       onOpenChain: (m: ChatMessage) => live.current.onOpenChain(m),
       onJumpTo: (m: ChatMessage) => live.current.onJumpTo?.(m),
       onRetry: (m: ChatMessage) => live.current.onRetry(m),
@@ -886,14 +917,21 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       onPersonClick: props.onPersonClick,
       personPreview: props.personPreview,
       renderFiles: props.renderFiles,
+      // "Add reaction" at a reactions row's end: its picker is the stream's to know.
+      reactionPickerOpen: (m: ChatMessage) => chip === m.id,
+      onReactionPickerOpenChange: (m: ChatMessage, open: boolean) => setChip(open ? m.id : null),
     };
 
-    const draw = (row: Row): ReactNode => {
+    // The one row whose toolbar shows (it finds its own place: U9, message-actions).
+    const toolsKey = toolbarRow({ menu: overlayKey, picker: null, hovered, selected });
+    const draw = (row: Row, stuck = false): ReactNode => {
       switch (row.type) {
         case "intro":
           return intro;
+        case "tail":
+          return tail;
         case "day":
-          return <DaySeparator at={row.at} />;
+          return <DaySeparator at={row.at} stuck={stuck} />;
         case "new":
           return <NewPill />;
         case "event":
@@ -923,14 +961,10 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
           const m = row.message;
           const person = m.authorId ? personOf(m.authorId) : undefined;
           const settled = m.settledId ? rowById(m.settledId) : undefined;
-          const quoted = m.replyToId ? rowById(m.replyToId) : undefined;
+          const quoted = m.replyToId ? quoteOf(m.replyToId) : undefined;
           const quotedPerson = quoted?.authorId ? personOf(quoted.authorId) : undefined;
           const editing = editingId === m.id;
-          const showTools =
-            canUseTools &&
-            !editing &&
-            !m.sendState &&
-            (hovered === row.key || selected === row.key || menu?.key === row.key);
+          const showTools = canUseTools && !editing && !m.sendState && toolsKey === row.key;
           return (
             <MessageRow
               message={m}
@@ -940,9 +974,21 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               quotedName={quoted ? authorName(quoted, quotedPerson) : undefined}
               settled={settled}
               ctx={ctx}
-              selected={selected === row.key}
+              selected={selected === row.key || chip === row.key}
               picked={picked.has(row.key)}
+              fresh={row.key === freshKey}
+              quoteStub
+              inRun={row.inRun}
+              arriving={justArrived(liveRef.current, m.id, Date.now())}
               onClick={(e) => {
+                // A click inside something portaled out of the row (a picker) isn't the row's.
+                if (!e.currentTarget.contains(e.target as Node)) return;
+                // ⌥-click: mark unread from here (call 16).
+                if (canUseTools && !m.sendState && isMarkUnreadClick(e)) {
+                  e.preventDefault();
+                  live.current.onMarkUnread(m);
+                  return;
+                }
                 if (!(e.metaKey || e.ctrlKey) || m.sendState) return;
                 // ⌘-click on a link, chip or button inside keeps its own meaning.
                 const inner = (e.target as Element).closest(
@@ -958,9 +1004,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               position={positions.get(row.key)}
               setSize={win.hasOlder || win.hasNewer ? -1 : positions.size}
               handlers={handlers}
-              onPointerEnter={() => setHovered(row.key)}
               onContextMenu={(e) => {
-                if (m.sendState) return;
+                if (!e.currentTarget.contains(e.target as Node)) return;
+                // No toolbar can draw here (editing, sending, an archived
+                // conversation), or the browser's menu is the useful one: keep it.
+                if (!canUseTools || editing || m.sendState || keepsNativeMenu(e.target)) return;
                 e.preventDefault();
                 setMenu({ key: row.key, reactions: true });
               }}
@@ -975,6 +1023,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
                     onMenuOpenChange={(open) =>
                       setMenu(open ? { key: row.key, reactions: false } : null)
                     }
+                    emojiOpen={picker === row.key}
+                    onEmojiOpenChange={(open) => setPicker(open ? row.key : null)}
                   />
                 ) : undefined
               }
@@ -983,6 +1033,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
           );
         }
       }
+    };
+
+    const onItemPointer = (key: string) => (e: React.PointerEvent<HTMLDivElement>) => {
+      const next = hoverFromMove(e.currentTarget, e.target, key);
+      if (next !== undefined) setHovered(next);
     };
 
     const loadingFirst = !win.loaded && win.rows.length === 0;
@@ -1016,7 +1071,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
             onKeyDown={onKeyDown}
             onPointerLeave={() => setHovered(null)}
             onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !menu) {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !overlayKey) {
                 setSelected(null);
               }
             }}
@@ -1032,17 +1087,26 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
                 const row = rows[v.index];
                 if (!row) return null;
                 const sticky = v.index === activeSticky.current;
+                // Stuck (a pill) only once the stream has scrolled past its own place.
+                const stuck = sticky && v.start < (virtualizer.scrollOffset ?? 0);
                 return (
                   <div
                     key={v.key}
                     data-key={row.key}
                     data-index={v.index}
                     data-sticky={sticky ? "" : undefined}
+                    data-stuck={stuck ? "" : undefined}
                     ref={virtualizer.measureElement}
                     className="chat-stream-item"
+                    // Every item says what the pointer is over: a message, or
+                    // nothing (a day line, an event, the gap before a person).
+                    // `pointerover` too: a wheel scroll under a still pointer
+                    // sends no move, only the boundary events.
+                    onPointerMove={onItemPointer(row.key)}
+                    onPointerOver={onItemPointer(row.key)}
                     style={sticky ? undefined : { transform: `translateY(${v.start}px)` }}
                   >
-                    {draw(row)}
+                    {draw(row, stuck)}
                   </div>
                 );
               })}

@@ -78,12 +78,9 @@ export function messageBody(text: string, from: EntityRef | null): string {
   return serializeBlocks(blocks);
 }
 
-function destinationLabel(d: MessageDestination): string {
-  return d.kind === "conversation"
-    ? d.channel.kind === "channel"
-      ? `#${d.title}`
-      : d.title
-    : d.person.name;
+/** Where a Message capture goes, as its picker and "Sent to" read: a name as typed (call 33). */
+export function destinationLabel(d: MessageDestination): string {
+  return d.kind === "conversation" ? d.title : d.person.name;
 }
 
 function MessageCaptureBody({
@@ -210,11 +207,8 @@ function MessageCaptureBody({
   const SourceIcon = MessageSquare;
   return (
     <div className="flex flex-col">
-      <div className="flex min-w-0 items-center gap-1 px-2 pt-2">
+      <div className="flex min-w-0 items-center gap-2 px-2 pt-2">
         {typeChip}
-        <span className="text-muted-foreground" aria-hidden>
-          ·
-        </span>
         {dest ? (
           <Chip
             size="sm"

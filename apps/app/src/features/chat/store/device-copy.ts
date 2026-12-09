@@ -129,7 +129,8 @@ function waitingOnlyMeta(outbox: ChatOutboxEntry[]): ChatMeta {
 export interface ChatDeviceCopy {
   readMeta(owner: string): Promise<ChatMeta | null>;
   /** Read and write the meta record in one step (two tabs can't drop each other's outbox). */
-  updateMeta(owner: string, next: (stored: ChatMeta | null) => ChatMeta): Promise<void>;
+  /** Answers whether the write landed (a full or blocked disk: false). */
+  updateMeta(owner: string, next: (stored: ChatMeta | null) => ChatMeta): Promise<boolean>;
   /** A conversation's newest rows, oldest first. */
   newest(owner: string, channelId: string, limit: number): Promise<ChatMessage[]>;
   /** Upsert rows by id; keep only the newest `keep` of each conversation touched.
@@ -198,6 +199,7 @@ export function memoryChatCopy(): ChatDeviceCopy & {
     async updateMeta(owner, next) {
       const stored = metas.get(owner);
       metas.set(owner, clone(next(stored ? clone(stored) : null)));
+      return true;
     },
     async newest(owner, channelId, limit) {
       const list = [...of(owner).values()].filter((r) => r.channelId === channelId);
@@ -316,8 +318,10 @@ export function idbChatCopy(factory: IDBFactory): ChatDeviceCopy {
           store.put(next((get.result as ChatMeta | undefined) ?? null), owner);
         };
         await done(tx);
+        return true;
       } catch {
         // A full or blocked disk: the copy is a convenience.
+        return false;
       }
     },
     async newest(owner, channelId, limit) {

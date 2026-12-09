@@ -2,6 +2,41 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries. Earlier chat lines (v1 ships as the 7th tab, 2026-10-06; chat + calls become a planned module, 2026-10-02) stay under Billing and Product in the index.
 
+## 2026-12-08 · Leaving a private channel asks first; Unmute restores your earlier level (call 12 follow-ups)
+
+status: current
+
+- **Who:** the builder's choice on the coordinator's ask after cf-456's review, deferred: confirmed for building, revisitable.
+- **Leave:** from the sidebar row, the toolbar's ⋯ and Details, a private channel asks "Leave Q?" first, because only a manager can add you back. A public channel leaves at once with "Left Q" and Undo, which joins it again. Rejoining runs the server's usual join, which marks the channel read and closes its Catch up items there (`chat__enter`). Why: one step you can't take back gets a confirm; one you can gets Undo. Rejected: confirming every leave.
+- **Unmute:** goes back to the level you had before you muted from the row, kept on this device; with nothing kept, the default (every message in a direct message, mentions and replies in a channel). Rejected: a server column for the earlier level (a migration for a convenience).
+
+## 2026-12-08 · Scheduled send (CF-8, call 14): one author-only table, sent by a minute job through chat_op_send as the author
+
+status: current
+
+Migration `20261208205000_chat_scheduled_send.sql`. Call 14 itself (Send later on the Send button: Tomorrow 9:00, Monday 9:00, Pick; grey rows with Send now, Edit, Cancel) is Maciej's, 2026-12-08. The rest is the builder's, confirmed for building, revisitable.
+
+- **Where they live** → `chat_scheduled_messages` (RLS: the author reads their own rows; every write is a `chat_op_schedule*` op, person-only, keys refused). They never enter `chat_messages`, the sync, the device copy or anyone's stream; the app reads them per conversation (`features/chat/schedule/scheduled-store.ts`) on open, on focus and just after the soonest is due. Rejected: a hidden `chat_messages` row (every read path and count would need a filter, and a missed one leaks the text).
+- **How they go** → `chat__send_scheduled()`, every minute (`chat-send-scheduled`, as `chat-fire-later`): each due row runs `chat_op_send` with the request's claims set to its author (as `calendar_sync__write`), under the row's own id. So every permission, the plan, the sending limit, mentions, fan-out, notices and Catch up apply at that moment, and Send now and the job can't double-send. Rejected: a worker or Edge Function (one more moving part for a minute's precision). The job is a procedure (`chat__send_scheduled_run`) that commits row by row, oldest time first, for at most 40 s: each sent message gets its own `created_at`, so messages set for the same time go in the order they were scheduled. The send doesn't read the conversation for its author: their read mark and Catch up items there are put back after it.
+- **When it can't go** → the sending limit or a lock holds a row to the next minute (30 tries); any other refusal keeps the row with `failed_at` and the server's reason (the text stays recoverable: drafts live on the device, so the server can't write one) and writes one quiet Catch up line, `send_failed` ("Couldn't send your scheduled message to Q"): listed even when the conversation is no longer readable, never counted, never a ping (§11's quiet line, like `removed`). On the failed row, Edit puts the text back in the composer as a draft, Send now tries again, Cancel drops it. Rejected: a bell row (the bell's `module_activity` is readable by the conversation's readers) and a device notice (not quiet).
+- **Text only** → Send later is off while files are attached ("Send later works for messages without files"): unsent uploads are dropped after a day, so a file couldn't wait for Monday.
+- **A reply** whose message is deleted or moved by then goes as a plain message.
+- **Limits** → in the future, within a year (Later's bounds), 8,000 characters, at most 100 rows per person and workspace, failed ones included. A failed row goes 30 days after it failed (`chat__purge_scheduled`, hourly, as `chat-purge-deleted`).
+- **The name** → a row keeps the conversation's name from when it was scheduled, and its `send_failed` line uses that name.
+- **Losing the conversation** → when the author is removed or can no longer read it (left a private one, the channel deleted or made private), their waiting rows there fail in the same transaction, with the same quiet line (deferred triggers on `chat_members` and `chat_channels`: the removing op closes the person's Catch up items in the conversation after its update). Leaving the workspace deletes their rows in it.
+- **The grey rows** draw through one `tail` slot on `MessageStream` (after the newest message, only when the window reaches the present), so the stream's keys, reading and selection never see them.
+
+## 2026-12-08 · Chat final pass, calls 15, 26, 33 and 34 as built (CF-9 and the small calls)
+
+status: current
+
+- **Who:** Maciej decided the calls ("all as recommended", 2026-12-08); the choices below are the builder's, deferred: confirmed for building, revisitable.
+- **Search (call 15):** a date range of days you pick ("Nov 1 to Nov 30", the Pick dates button beside Filter) and typed `from:`, `in:`, `has:file` in Chat's Search; a typed name that names nobody or several says so and the search waits. Why: never search quietly without a filter the person typed. Rejected: guessing the first match.
+- **⌘K (call 15):** `search_all` takes no Chat filters, so with typed tokens ⌘K's Messages come from Chat's own search and show alone. On the Chat chip always; with All only once every token names a Chat person or conversation; on the Email chip never, since Mail reads the same operators (MR-13). Days you pick have no typed form in ⌘K. Rejected: changing `search_all` (a server change across modules).
+- **Storage (call 26):** a chat file is listed with its conversation's name and opens its message, but it can't be deleted there: it goes with its message (delete the message in Chat). Why: deleting a file out of a sent message isn't a Chat gesture. Rejected: deleting the file alone from Settings.
+- **"#" (call 33):** gone from notice and Later titles, a conversation's name in notice text, the Message capture, exports, references and their glyph (one bubble, as Chat draws it). The titles keep their " · " separators for now (call 29's dots on the server side are a separate pass).
+- **Call 34:** the toolbar's Search stays the find bar; an archived project is a dimmed chip with its name and "Archived" (app-wide, opens nothing; in words "Website, archived"); `@conversation` in a note or task writes a plain reference (`references` / `mention`) on save, listed in the conversation's Details under "Mentioned in" for readers who can open the item.
+
 ## 2026-11-30 · The "D.I." channel carries ANW's agent threads, questions and approvals (ANW-7, ANW-8, ANW-11, Mike's engineer-mode call)
 
 status: current
@@ -27,27 +62,27 @@ status: current
 
 Migration `20261017123000_chat_v2_agents.sql`; see [the record](../build/chat-v2/CV-21.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. CV21-1…CV21-5 are open calls for Maciej. The record holds the rest.
 
-- **CV21-1 · ❓ A key's reply switch lives in the person's preferences (Settings → Preferences → Chat), on by default** → ❓ Maciej
+- **CV21-1 · A key's reply switch lives in the person's preferences (Settings → Preferences → Chat), on by default** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: one switch per key of yours that reads chat, "Replies to posts by <key>", stored as `chatKeyReplies.<key id>`; off means a reply doesn't reach the creator at all (no Catch up item, bell or notice) unless it mentions them; on makes it an ordinary reply.
   - Why: it's the creator's own notification, and a column on the key would let any key manager change it; held items would still pile up CI chatter.
   - Rejected: a column on `workspace_api_keys`; a held Catch up item.
-- **CV21-2 · ❓ Only the key's creator turns "Include private channels I'm in" on; any key manager turns it off** → ❓ Maciej
+- **CV21-2 · Only the key's creator turns "Include private channels I'm in" on; any key manager turns it off** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: `workspace_api_keys_set_private_chat(key, on)` enforces it; a key reads a private channel only with the switch on while its creator is a member, and never a direct message; Details' People section names the apps that can read a private channel.
   - Why: the switch opens the creator's own channels.
   - Rejected: any manager turning it on.
-- **CV21-3 · ❓ An announcement channel refuses a key's post unless its creator manages the channel** → ❓ Maciej
+- **CV21-3 · An announcement channel refuses a key's post unless its creator manages the channel** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: an agent's `@channel` from a creator who may not use it is sent as plain text, but a post in an announcement channel can't be turned into plain text, so it is refused.
   - Why: the key posts with the creator's rights and no more.
   - Rejected: letting a key post where its creator can't.
-- **CV21-4 · ❓ A key creates a private channel only with its private switch on** → ❓ Maciej
+- **CV21-4 · A key creates a private channel only with its private switch on** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: a key without the switch checks name clashes against public channels only.
   - Why: otherwise it couldn't read what it made.
   - Rejected: creating channels the key then can't read.
-- **CV21-5 · ❓ The creator gets no reply item for their own agent's replies** → ❓ Maciej
+- **CV21-5 · The creator gets no reply item for their own agent's replies** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: orchestrator's call, revisitable (open call for Maciej).
   - Decision: a reply posted through the creator's own key gives them no Catch up "reply" item, bell row or notice, and doesn't count as addressed to them; it still counts as unread. Someone else's reply in that chain reaches them as usual.
   - Why: the creator shouldn't be told of their own agent's work.
@@ -240,7 +275,7 @@ Migration `20261017119000_chat_v2_quiet_hours.sql`; see [the record](../build/ch
   - Decision: `user_status_changes` counts sets and clears; past it, `PT429`.
   - Why: each change reaches every teammate live.
   - Rejected: a per-minute limit (presets clicked in a row).
-- **CV18-8 · ❓ "Back 9:00" is shown on the reader's clock; do not disturb's line wins over quiet hours'** → ❓ Maciej
+- **CV18-8 · "Back 9:00" is shown on the reader's clock; do not disturb's line wins over quiet hours'** → accepted as built by Maciej, 2026-10-16 ("agreed with calls")
   - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
   - Decision: "Sofia's quiet hours · back 9:00" reads on the reader's own clock.
   - Why: spec §15 draws the line with a time; the reader needs it in their own clock.
@@ -314,8 +349,8 @@ status: current
 
 Migration `20261017117000_chat_v2_search.sql`; see [the record](../build/chat-v2/CV-19.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
 
-- **CV19-1 · The toolbar's Search opens the find bar; the bar's "See all" opens Chat's Search** → ❓ Maciej
-  - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
+- **CV19-1 · The toolbar's Search opens the find bar; the bar's "See all" opens Chat's Search** → decided (chat-final call 34)
+  - Who: Maciej, 2026-12-08 ("all as recommended"): keep it as built.
   - Decision: the toolbar's Search is round 5 frame 2's "find" bar under the toolbar (n of m, ↑/↓, Esc), and its "See all" opens Chat's Search scoped to the conversation. The brief lists the toolbar among Chat's Search openers.
   - Why: the frame draws the bar, and both entry points exist this way.
   - Rejected: the toolbar opening Chat's Search directly (the bar would have no entry).
@@ -366,8 +401,8 @@ Migration `20261017116000_chat_v2_linked_channels.sql`; see [the record](../buil
   - Decision: people who can't open the item see "Private item" on the chip and card, get no "Conversation:" line on it, and capture never files into it for them.
   - Why: the common agency case (a client record only its owner sees, the client's channel open to the team).
   - Rejected: refusing the link and asking for a private conversation.
-- **CV13-4 · An archived project reads "Website · archived" in RF-1's tombstone look, app-wide** → ❓ Maciej (a spine decision to keep app-wide)
-  - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
+- **CV13-4 · An archived project reads "Website · archived" in RF-1's tombstone look, app-wide** → superseded (chat-final call 34)
+  - Who: Maciej, 2026-12-08 ("all as recommended"): the chip stays visible, dimmed, with its name and "Archived", app-wide (the shared reference renderer); it still opens nothing; in words "Website, archived". Built on t/maciej/chat-cf-9x.
   - Decision: whoever could open the project keeps its name; a deleted one stays "Deleted project". Because it is RF-1's shared resolver, every project reference (notes, comments, task text, chat) reads this way, matching Tasks hiding archived projects; an archived project can't be linked.
   - Why: a chip that opens an archived project would mislead.
   - Rejected: "Archived project" with no name.
@@ -393,8 +428,8 @@ Migration `20261017115000_chat_v2_files.sql`; see [the record](../build/chat-v2/
   - Decision: a PDF draws as a card the size of the media box and opens in the app's viewer.
   - Why: bytes of an uploaded file are not drawn inside a frame in the app, and browsers won't draw a PDF in a locked-down frame.
   - Rejected: an embedded PDF frame. A first-page picture made at upload would give a real preview later.
-- **CV9-2 · Chat files don't show in Settings → Storage's largest files** → ❓ Maciej
-  - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
+- **CV9-2 · Chat files don't show in Settings → Storage's largest files** → superseded (chat-final call 26)
+  - Who: Maciej, 2026-12-08: they show, with the conversation's name (see the 2026-12-08 entry).
   - Decision: chat files count in the owner's pool but `attachments_largest` lists task files only.
   - Why: there is no way from that list to open their conversation.
   - Rejected: listing them without a way to open them.
@@ -494,8 +529,8 @@ Migration `20261017112000_chat_v2_mention_rows.sql`; see [the record](../build/c
   - Decision: link creation, contact and email linking refuse relation `mentions` or origin `ref` when either end is a conversation or message; delete, unlink and set-kind refuse to change them; "Mark as duplicate" leaves Chat's rows on the duplicate. The rule also covers `links_op_set_kind`, `contacts_op_link`, `contacts_op_unlink` and `email_op_link`, since the pair key ignores direction. One shared helper (`isChatEnd` / `isChatOwnedLink`, `src/lib/entity-links.ts`) decides it in the app.
   - Why: the line itself is the signal and must only ever come from a chat send.
   - Rejected: guarding `links_op_*` only; a table trigger (Chat's own server paths, like CV-13's "conversation of" link, must still write).
-- **CV10fix-2 · A conversation picked with `@` in a note or task stays a chip with no link** → ❓ Maciej
-  - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
+- **CV10fix-2 · A conversation picked with `@` in a note or task stays a chip with no link** → superseded (chat-final call 34)
+  - Who: Maciej, 2026-12-08 ("all as recommended"): saving the note or task writes a plain reference (references / mention, spine__sync_refs in 20261208202000), and the conversation's Details lists it under "Mentioned in" for readers who can open it. A message stays a chip with no link. Built on t/maciej/chat-cf-9x.
   - Decision: the server refuses the mention, so the picker leaves a chip and writes nothing. Open: should `@conversation` write a plain reference link instead?
   - Why: the choice is a product call.
   - Rejected: quietly writing a plain reference.
@@ -814,7 +849,7 @@ status: current
 
 One migration (`20261017107000_chat_v2_device_notices.sql`); see [the record](../build/chat-v2/CV-6a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
 
-- **CV6a-1 · The title is "Sender · #channel · Workspace" (a DM: "Sender · Workspace"); a burst reads "N messages: <newest text>"** → CV-6b
+- **CV6a-1 · The title is "Sender · #channel · Workspace" (a DM: "Sender · Workspace"); a burst reads "N messages: <newest text>"** → CV-6b; the "#" is gone (chat-final call 33, 2026-12-08: "Sender · channel · Workspace")
   - Who: agent's choice, deferred to by Maciej, 2026-10-15.
   - Decision: a row is skipped once a newer row on its tag is due or acknowledged, so a quiet burst rings once and a steady stream still rings about every 8 s; `push_claimed_at` makes a claimed row its run's for a minute.
   - Why: the spec's example plus the conversation it asks for; every chat insert kicks a run and overlapping runs must not send twice.

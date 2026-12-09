@@ -1426,6 +1426,7 @@ export type Database = {
           id: string
           kind: string
           last_reply_at: string | null
+          link_preview_hidden_at: string | null
           mentioned_team_ids: string[]
           mentioned_user_ids: string[]
           mentions_everyone: boolean
@@ -1470,6 +1471,7 @@ export type Database = {
           id?: string
           kind?: string
           last_reply_at?: string | null
+          link_preview_hidden_at?: string | null
           mentioned_team_ids?: string[]
           mentioned_user_ids?: string[]
           mentions_everyone?: boolean
@@ -1514,6 +1516,7 @@ export type Database = {
           id?: string
           kind?: string
           last_reply_at?: string | null
+          link_preview_hidden_at?: string | null
           mentioned_team_ids?: string[]
           mentioned_user_ids?: string[]
           mentions_everyone?: boolean
@@ -1582,6 +1585,90 @@ export type Database = {
           },
           {
             foreignKeyName: "chat_messages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_scheduled_messages: {
+        Row: {
+          attempts: number
+          author_id: string
+          body: string
+          channel_id: string
+          channel_name: string | null
+          created_at: string
+          failed_at: string | null
+          failed_reason: string | null
+          id: string
+          reply_to_id: string | null
+          send_at: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          attempts?: number
+          author_id: string
+          body: string
+          channel_id: string
+          channel_name: string | null
+          created_at?: string
+          failed_at?: string | null
+          failed_reason?: string | null
+          id: string
+          reply_to_id?: string | null
+          send_at: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          attempts?: number
+          author_id?: string
+          body?: string
+          channel_id?: string
+          channel_name?: string | null
+          created_at?: string
+          failed_at?: string | null
+          failed_reason?: string | null
+          id?: string
+          reply_to_id?: string | null
+          send_at?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_scheduled_messages_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_scheduled_messages_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "user_entitlements"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "chat_scheduled_messages_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "chat_channels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_scheduled_messages_reply_to_id_fkey"
+            columns: ["reply_to_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_scheduled_messages_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -5244,6 +5331,7 @@ export type Database = {
           focus: Json
           focus_updated_at: string
           hour_cycle: string | null
+          link_previews: boolean
           notice_show_text: boolean
           preferences: Json
           preferences_updated_at: string
@@ -5274,6 +5362,7 @@ export type Database = {
           focus?: Json
           focus_updated_at?: string
           hour_cycle?: string | null
+          link_previews?: boolean
           notice_show_text?: boolean
           preferences?: Json
           preferences_updated_at?: string
@@ -5304,6 +5393,7 @@ export type Database = {
           focus?: Json
           focus_updated_at?: string
           hour_cycle?: string | null
+          link_previews?: boolean
           notice_show_text?: boolean
           preferences?: Json
           preferences_updated_at?: string
@@ -6204,13 +6294,18 @@ export type Database = {
         Args: { p_limit?: number | null; p_workspace_id: string | null }
         Returns: {
           can_delete: boolean
+          chain_id: string | null
+          channel_id: string | null
+          conversation_name: string | null
           created_at: string
+          entity_type: string
           file_name: string
           id: string
+          message_id: string | null
           mime: string
           size_bytes: number
-          task_id: string
-          task_title: string
+          task_id: string | null
+          task_title: string | null
           uploader_id: string
         }[]
       }
@@ -7486,6 +7581,10 @@ export type Database = {
         Returns: boolean
       }
       chat__excerpt: { Args: { p_body: string | null }; Returns: string }
+      chat__fail_scheduled_unreadable: {
+        Args: { p_channel_id: string | null; p_reason: string | null; p_user: string | null }
+        Returns: number
+      }
       chat__fan_out: {
         Args: {
           p_actor: string | null
@@ -7758,6 +7857,7 @@ export type Database = {
         }
       }
       chat__purge_deleted: { Args: { p_limit?: number | null }; Returns: number }
+      chat__purge_scheduled: { Args: { p_limit?: number | null }; Returns: number }
       chat__queue_waiting_emails: { Args: { p_now?: string | null }; Returns: number }
       chat__quiet_line: {
         Args: {
@@ -7952,6 +8052,18 @@ export type Database = {
         }[]
       }
       chat__search_query: { Args: { p_query: string | null }; Returns: unknown }
+      chat__scheduled_reply: {
+        Args: { p_row: Database["public"]["Tables"]["chat_scheduled_messages"]["Row"] | null }
+        Returns: string
+      }
+      chat__send_scheduled: {
+        Args: { p_limit?: number | null; p_now?: string | null }
+        Returns: number
+      }
+      chat__send_scheduled_one: {
+        Args: { p_row: Database["public"]["Tables"]["chat_scheduled_messages"]["Row"] | null }
+        Returns: string
+      }
       chat__sender_label: {
         Args: {
           p_actor: string | null
@@ -8155,6 +8267,13 @@ export type Database = {
         Args: { p_caps: Json | null; p_role_key: string | null; p_workspace_id: string | null }
         Returns: undefined
       }
+      chat_catchup_counts: {
+        Args: { p_workspace_ids: string[] | null }
+        Returns: {
+          catchup: number
+          workspace_id: string
+        }[]
+      }
       chat_catchup_open: {
         Args: { p_workspace_id: string | null }
         Returns: {
@@ -8233,6 +8352,10 @@ export type Database = {
           size_bytes: number
           width: number
         }[]
+      }
+      chat_forward_audience: {
+        Args: { p_message_id: string; p_target_channel_id: string }
+        Returns: number
       }
       chat_find_conversations: {
         Args: { p_limit?: number | null; p_query: string | null; p_workspace_id: string | null }
@@ -9214,6 +9337,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      chat_op_remove_link_preview: {
+        Args: { p_message_id: string | null }
+        Returns: Database["public"]["Tables"]["chat_messages"]["Row"]
+      }
       chat_op_react: {
         Args: { p_key: string | null; p_message_id: string | null; p_on: boolean | null }
         Returns: {
@@ -9418,6 +9545,117 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "chat_channels"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      chat_op_schedule: {
+        Args: {
+          p_body: string | null
+          p_channel_id: string | null
+          p_id: string | null
+          p_reply_to_id?: string | null
+          p_send_at: string | null
+        }
+        Returns: {
+          attempts: number
+          author_id: string
+          body: string
+          channel_id: string
+          channel_name: string | null
+          created_at: string
+          failed_at: string | null
+          failed_reason: string | null
+          id: string
+          reply_to_id: string | null
+          send_at: string
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "chat_scheduled_messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      chat_op_schedule_cancel: {
+        Args: { p_id: string | null }
+        Returns: boolean
+      }
+      chat_op_schedule_edit: {
+        Args: { p_body: string | null; p_id: string | null }
+        Returns: {
+          attempts: number
+          author_id: string
+          body: string
+          channel_id: string
+          channel_name: string | null
+          created_at: string
+          failed_at: string | null
+          failed_reason: string | null
+          id: string
+          reply_to_id: string | null
+          send_at: string
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "chat_scheduled_messages"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      chat_op_schedule_send_now: {
+        Args: { p_id: string | null }
+        Returns: {
+          api_key_id: string | null
+          author_id: string | null
+          author_kind: string
+          author_label: string | null
+          body: string
+          body_text: string
+          channel_id: string
+          client_id: string | null
+          created_at: string
+          decision_at: string | null
+          decision_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          edited_at: string | null
+          event: Json | null
+          file_count: number
+          format_version: number
+          id: string
+          kind: string
+          last_reply_at: string | null
+          mentioned_team_ids: string[]
+          mentioned_user_ids: string[]
+          mentions_everyone: boolean
+          moved_at: string | null
+          moved_by: string | null
+          moved_from_channel_id: string | null
+          parent_id: string | null
+          pinned_at: string | null
+          pinned_by: string | null
+          reactions: Json
+          reopened_at: string | null
+          reopened_by: string | null
+          reply_count: number
+          reply_to_id: string | null
+          reply_user_ids: string[]
+          search_tsv: unknown
+          settled_id: string | null
+          updated_at: string
+          v1_thread_reply: boolean
+          workspace_id: string
+          wrapped_at: string | null
+          wrapped_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "chat_messages"
           isOneToOne: true
           isSetofReturn: false
         }
@@ -11657,6 +11895,17 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      notes_op_capture_from_chat: {
+        Args: {
+          p_body_md: string | null
+          p_body_text: string | null
+          p_doc_state_b64: string | null
+          p_message_ids: string[] | null
+          p_note_id: string | null
+          p_title: string | null
+        }
+        Returns: Json
       }
       notes_op_create: {
         Args: {

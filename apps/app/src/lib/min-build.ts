@@ -136,6 +136,8 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "chat_files",
   // CV-19: ⌘K's Conversations by name.
   "chat_find_conversations",
+  // Chat final, call 10: Forward's audience warning.
+  "chat_forward_audience",
   // CV-13: whether capture from a linked channel files into its project.
   "chat_link_files_here",
   "chat_message_refs",
@@ -149,6 +151,8 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "chat_sync_ids",
   "chat_unread_counts",
   "chat_catchup_open",
+  // The switcher's and the dock's Catch up counts for the other workspaces.
+  "chat_catchup_counts",
   "chat_workspace_enabled",
   // TX-8: the Email switches in Settings → Preferences.
   "email_prefs",
