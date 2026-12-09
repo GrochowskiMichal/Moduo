@@ -264,13 +264,23 @@ export interface WatchFacts {
 const SHARED = new Set(["develop", "mike", "maciej"]);
 const RED = new Set(["failure", "timed_out", "startup_failure"]);
 
+/** A release tag: calendar (vYYYY.M.D.N) or 1.x (vX.Y.Z). */
+function isReleaseTag(ref: string): boolean {
+  try {
+    versionForTag(ref);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Red runs that concern production or a shared branch: not a task branch's own CI. */
 export function prodRelevantFailures(runs: readonly WorkflowRun[]): WorkflowRun[] {
   return runs.filter(
     (r) =>
       RED.has(r.conclusion ?? "") &&
       (SHARED.has(r.head_branch ?? "") ||
-        /^v\d+\.\d+\.\d+$/.test(r.head_branch ?? "") ||
+        isReleaseTag(r.head_branch ?? "") ||
         ["schedule", "release", "workflow_dispatch"].includes(r.event)),
   );
 }
@@ -284,7 +294,7 @@ export function renderWatch(f: WatchFacts): string {
   const lines = [
     `**Prod watch · ${f.at.slice(0, 16).replace("T", " ")} UTC · ${status === "ok" ? "all clear" : "needs a look"}**`,
     "",
-    `Release: ${f.release ? `${f.release.tag} (${f.release.sha.slice(0, 7)})` : "no vX.Y.Z tag found"}`,
+    `Release: ${f.release ? `${f.release.tag} (${f.release.sha.slice(0, 7)})` : "no release tag found"}`,
     "",
     "| | Check | Result |",
     "| --- | --- | --- |",

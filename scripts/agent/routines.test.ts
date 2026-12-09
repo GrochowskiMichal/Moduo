@@ -257,6 +257,14 @@ describe("prod watch", () => {
     ]);
   });
 
+  it("keeps a red run on a calendar release tag (VER-2)", () => {
+    const kept = prodRelevantFailures([
+      run({ head_branch: "v2026.12.9.0", event: "push" }),
+      run({ head_branch: "v2026.13.9.0", event: "push" }),
+    ]);
+    expect(kept.map((r) => r.head_branch)).toEqual(["v2026.12.9.0"]);
+  });
+
   it("checks the app serves the release's commit", () => {
     const rel = { tag: "v1.4.0", sha: "668a65d6a065ff27" };
     expect(buildMatches("668a65d", rel)).toBe("build 668a65d = v1.4.0");

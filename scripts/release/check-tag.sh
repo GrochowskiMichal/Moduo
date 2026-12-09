@@ -43,7 +43,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 problems=()
 version=""
 if [[ "$tag" =~ ^v[0-9]{4}\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  version="$(node "$here/version.mjs" version "$tag" 2>/dev/null)" || version=""
+  command -v node > /dev/null || refuse "node is missing on this runner: check-tag.sh needs it to read $tag."
+  version="$(node "$here/version.mjs" version "$tag")" || version=""
 fi
 [ -n "$version" ] \
   || problems+=("$tag is not a release tag: release tags are vYYYY.M.D.N, the release date and that day's revision (tag the release commit with /release).")

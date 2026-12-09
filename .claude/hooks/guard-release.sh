@@ -121,7 +121,7 @@ while IFS= read -r seg; do
     args="${seg#* workflow}"; args="${args#* run}"
     if printf '%s' "$args" | grep -Eq "(^|[ \"'=])(release|deploy-prod|desktop-release-prod)(\.ya?ml)?([ \"']|$)|Desktop Release \(production\)|(^|[ \"'])[0-9]+([ \"']|$)"; then
       tag=$(printf '%s' "$args" | grep -oE "(-f|-F|--field|--raw-field)[ =][\"']?tag=[\"']?v[0-9][^ \"']*" | head -1 | sed -E 's/.*tag=["'\'']?//')
-      [ -n "$tag" ] || block "Running a production workflow (or one by numeric ID) without -f tag=vX.Y.Z."
+      [ -n "$tag" ] || block "Running a production workflow (or one by numeric ID) without -f tag=<release tag>."
       v=$(tag_version "$tag") || block "$tag is not a release tag (vYYYY.M.D.N)."
       need "$v" "Running a production workflow for $tag"
     fi
