@@ -22,7 +22,8 @@ if (!SECRET_KEY.startsWith("sk_")) {
   process.exit(1);
 }
 
-const stripe = new Stripe(SECRET_KEY, { apiVersion: "2023-10-16" });
+// Pinned to the account's API version, older than the one this SDK's types name.
+const stripe = new Stripe(SECRET_KEY, { apiVersion: "2023-10-16" as Stripe.LatestApiVersion });
 
 type PriceRow = {
   envKey: string;

@@ -229,7 +229,7 @@ describe("parseVerdict", () => {
 
 describe("runShadow", () => {
   it("logs the model's decision and never enforces it", () => {
-    const rows: RiskDecision[] = [];
+    const rows: (RiskDecision | null)[] = [];
     let prompt = "";
     const row = runShadow(bash("SUPABASE_ACCESS_TOKEN=sbp_secretsecret123 supabase db push"), {
       ask: (p) => {
@@ -384,7 +384,7 @@ describe("settings.json", () => {
   const settings = JSON.parse(readFileSync(path.join(ROOT, ".claude/settings.json"), "utf8"));
   const hooks = (
     settings.hooks.PreToolUse as { matcher: string; hooks: Record<string, unknown>[] }[]
-  ).flatMap((e) => e.hooks.map((h) => ({ ...h, matcher: e.matcher })));
+  ).flatMap((e): Record<string, unknown>[] => e.hooks.map((h) => ({ ...h, matcher: e.matcher })));
   const risk = hooks.filter((h) => String(h.command).includes("scripts/agent/risk-hook.ts"));
 
   it("runs the risk hook async, fail-open, on Bash, edits and Supabase MCP writes", () => {

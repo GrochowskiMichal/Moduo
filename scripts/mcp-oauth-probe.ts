@@ -231,6 +231,7 @@ try {
     `HTTP ${first.status}`,
   );
   check(!!APP, "the app gets a token");
+  if (!first.row) throw new Error("no connection row came back; nothing further can be probed");
 
   // A token that predates any connection row would be refused; this one has one.
   const init = await mcp(APP, "initialize", {
