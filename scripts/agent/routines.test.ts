@@ -34,8 +34,11 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SCRIPTS = Object.keys(
-  (JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as { scripts: object })
-    .scripts,
+  (
+    JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
+      scripts: object;
+    }
+  ).scripts,
 );
 
 function fakeRpc(answers: Record<string, unknown>) {
@@ -100,16 +103,29 @@ describe("the four routines", () => {
 describe("createBody / localTask", () => {
   it("prints the RemoteTrigger create shape with the prompt as a user message", () => {
     const r = routine("prod-watch");
-    const body = createBody(r, "hello", { environmentId: "env_x", uuid: "u-1" }) as {
+    const body = createBody(r, "hello", {
+      environmentId: "env_x",
+      uuid: "u-1",
+    }) as {
       cron_expression: string;
       job_config: { ccr: Record<string, unknown> };
     };
-    expect(body).toMatchObject({ name: r.name, cron_expression: "0 6 * * *", enabled: true });
+    expect(body).toMatchObject({
+      name: r.name,
+      cron_expression: "0 6 * * *",
+      enabled: true,
+    });
     expect(body.job_config.ccr).toEqual({
       environment_id: "env_x",
       session_context: {
         model: "claude-haiku-5-5",
-        sources: [{ git_repository: { url: "https://github.com/GrochowskiMichal/Moduo" } }],
+        sources: [
+          {
+            git_repository: {
+              url: "https://github.com/GrochowskiMichal/Moduo",
+            },
+          },
+        ],
         allowed_tools: [
           "Bash",
           "Read",
@@ -187,6 +203,34 @@ describe("prod watch", () => {
     expect(latestRelease("")).toBeNull();
   });
 
+  // VER-2 AC6 (specs/calver.md) · latest release calver: calendar tags (vYYYY.M.D.N) are newer than
+  // every 1.x tag, and order by their app version.
+  it("latest release calver", () => {
+    const ls = [
+      `${"a".repeat(40)}\trefs/tags/v1.10.0`,
+      `${"b".repeat(40)}\trefs/tags/v2026.12.9.1`,
+      `${"c".repeat(40)}\trefs/tags/v2026.12.31.3`,
+      `${"d".repeat(40)}\trefs/tags/v2027.1.5.0`,
+      `${"e".repeat(40)}\trefs/tags/v2027.1.5.0^{}`,
+      `${"f".repeat(40)}\trefs/tags/v2026.12.10.0`,
+      `${"0".repeat(40)}\trefs/tags/v2027.13.1.0`,
+    ].join("\n");
+    expect(latestRelease(ls)).toEqual({
+      tag: "v2027.1.5.0",
+      sha: "e".repeat(40),
+    });
+    const dec = [
+      `${"a".repeat(40)}\trefs/tags/v1.10.0`,
+      `${"b".repeat(40)}\trefs/tags/v2026.12.9.1`,
+      `${"f".repeat(40)}\trefs/tags/v2026.12.10.0`,
+    ].join("\n");
+    expect(latestRelease(dec)).toEqual({
+      tag: "v2026.12.10.0",
+      sha: "f".repeat(40),
+    });
+    expect(latestRelease(`${"a".repeat(40)}\trefs/tags/v2026.12.9.0`)?.tag).toBe("v2026.12.9.0");
+  });
+
   const run = (o: Partial<WorkflowRun>): WorkflowRun => ({
     name: "checks",
     event: "push",
@@ -213,6 +257,14 @@ describe("prod watch", () => {
     ]);
   });
 
+  it("keeps a red run on a calendar release tag (VER-2)", () => {
+    const kept = prodRelevantFailures([
+      run({ head_branch: "v2026.12.9.0", event: "push" }),
+      run({ head_branch: "v2026.13.9.0", event: "push" }),
+    ]);
+    expect(kept.map((r) => r.head_branch)).toEqual(["v2026.12.9.0"]);
+  });
+
   it("checks the app serves the release's commit", () => {
     const rel = { tag: "v1.4.0", sha: "668a65d6a065ff27" };
     expect(buildMatches("668a65d", rel)).toBe("build 668a65d = v1.4.0");
@@ -233,7 +285,10 @@ describe("prod watch", () => {
     const bad = { ...facts, failedRuns: [run({})] };
     expect(watchStatus(bad)).toBe("attention");
     expect(renderWatch(bad)).toMatch(/needs a look[\s\S]*checks · push · develop · failure/);
-    const down = { ...facts, checks: [{ name: "x", ok: false, detail: "HTTP 503" }] };
+    const down = {
+      ...facts,
+      checks: [{ name: "x", ok: false, detail: "HTTP 503" }],
+    };
     expect(watchStatus(down)).toBe("attention");
   });
 });
@@ -259,7 +314,10 @@ describe("retro facts", () => {
         message: "Fix grants\n\nSee .claude/rules/supabase.md",
         files: ["supabase/migrations/1.sql"],
       },
-      { message: "Tweak button", files: ["apps/app/src/components/ui/button.tsx"] },
+      {
+        message: "Tweak button",
+        files: ["apps/app/src/components/ui/button.tsx"],
+      },
     ]);
     const out = ruleActivity(
       [
@@ -302,7 +360,9 @@ describe("Moduo writes", () => {
   });
 
   it("never creates a channel, and never posts a secret or an oversized message", async () => {
-    const { rpc, calls } = fakeRpc({ chat_list_channels: [{ id: "g", name: "general" }] });
+    const { rpc, calls } = fakeRpc({
+      chat_list_channels: [{ id: "g", name: "general" }],
+    });
     await expect(postToChannel(rpc, "prod-watch", "hi")).rejects.toThrow(/a person creates it/);
     await expect(postToChannel(rpc, "general", `sk-${"x".repeat(30)}`)).rejects.toThrow(/secret/);
     await expect(postToChannel(rpc, "general", "x".repeat(8001))).rejects.toThrow(/8,000/);
@@ -325,16 +385,28 @@ describe("Moduo writes", () => {
         description: "damage",
         project_id: "p-moduo",
         tags: ["bug", "variant-hunt"],
-        imported_from: { source: "variant-hunt", key: "509-1:Layout lost (variant of 509-1)" },
+        imported_from: {
+          source: "variant-hunt",
+          key: "509-1:Layout lost (variant of 509-1)",
+        },
       },
     ]);
   });
 
   it("writes the retro note under its own parent", async () => {
-    const { rpc, calls } = fakeRpc({ notes_search: [], notes_create: { id: "n" } });
+    const { rpc, calls } = fakeRpc({
+      notes_search: [],
+      notes_create: { id: "n" },
+    });
     await writeNote(rpc, "Weekly retro · w", "body", RETRO_PARENT);
     const creates = calls.filter(([t]) => t === "notes_create").map(([, a]) => a);
-    expect(creates[0]).toEqual({ title: "Harness weekly retro", markdown: RETRO_PARENT.intro });
-    expect(creates[1]).toMatchObject({ title: "Weekly retro · w", parent_id: "n" });
+    expect(creates[0]).toEqual({
+      title: "Harness weekly retro",
+      markdown: RETRO_PARENT.intro,
+    });
+    expect(creates[1]).toMatchObject({
+      title: "Weekly retro · w",
+      parent_id: "n",
+    });
   });
 });

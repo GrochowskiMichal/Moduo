@@ -5,17 +5,20 @@
 #   scripts/release/check-tag.sh <tag> [--wait-checks <minutes>]
 #
 # A tag ships only when all of these hold; every failing one is reported, then it exits 1:
-#   - the tag is vX.Y.Z and exists in this checkout (fetch-depth 0 brings tags and origin/develop)
+#   - the tag is a calendar tag vYYYY.M.D.N (specs/calver.md) and exists in this checkout (fetch-depth
+#     0 brings tags and origin/develop). It ships the app version it converts to (v2026.12.9.0 →
+#     2026.1209.0, scripts/release/version.mjs); 1.x tags (vX.Y.Z) are history and never ship again
 #   - its commit is on origin/develop
-#   - VERSION at that commit is X.Y.Z, and release-notes/releases.json there has an X.Y.Z entry
-#     (the updater manifest and the release page are rendered from it)
+#   - VERSION at that commit is that app version, and release-notes/releases.json there has its
+#     entry (the updater manifest and the release page are rendered from it)
 #   - `checks` passed on a push of that commit. With --wait-checks, a run still going is waited
 #     for up to that many minutes (/release tags the release PR's merge commit while develop's checks
 #     run on it); without, it must have passed already. Or the commit is the merge of a release PR
 #     that changed nothing on the way in (its tree is the PR head's, which contains its first
 #     parent) and `checks` passed on that PR's head: the same tree, already tested, so the push run
 #     isn't waited for (it would test the same diff again).
-# Needs GH_TOKEN (actions: read). Writes sha= and version= to $GITHUB_OUTPUT when set.
+# Needs GH_TOKEN (actions: read) and node. Writes sha= and version= (the app version) to
+# $GITHUB_OUTPUT when set.
 set -euo pipefail
 
 tag="${1:?usage: check-tag.sh <tag> [--wait-checks <minutes>]}"
@@ -35,19 +38,26 @@ refuse() {
 
 sha="$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}")" \
   || refuse "There is no tag $tag in this repo."
-version="${tag#v}"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 problems=()
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-  || problems+=("$tag is not a release tag: release tags are vX.Y.Z (tag the release commit with /release).")
+version=""
+if [[ "$tag" =~ ^v[0-9]{4}\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  command -v node > /dev/null || refuse "node is missing on this runner: check-tag.sh needs it to read $tag."
+  version="$(node "$here/version.mjs" version "$tag")" || version=""
+fi
+[ -n "$version" ] \
+  || problems+=("$tag is not a release tag: release tags are vYYYY.M.D.N, the release date and that day's revision (tag the release commit with /release).")
 git merge-base --is-ancestor "$sha" origin/develop \
   || problems+=("$tag points at ${sha::7}, which is not on develop. Release only commits merged into develop.")
-file_version="$(git show "$sha:VERSION" 2>/dev/null | tr -d '[:space:]' || true)"
-[ "$file_version" = "$version" ] \
-  || problems+=("VERSION at ${sha::7} is '${file_version:-missing}', not $version. The release PR bumps VERSION; tag its merge commit.")
-git show "$sha:release-notes/releases.json" 2>/dev/null \
-  | jq -e --arg v "$version" 'any(.releases[]; .version == $v)' > /dev/null 2>&1 \
-  || problems+=("release-notes/releases.json at ${sha::7} has no $version entry. The release PR adds it (changes.ts prepare).")
+if [ -n "$version" ]; then
+  file_version="$(git show "$sha:VERSION" 2>/dev/null | tr -d '[:space:]' || true)"
+  [ "$file_version" = "$version" ] \
+    || problems+=("VERSION at ${sha::7} is '${file_version:-missing}', not $version (the app version of $tag). The release PR bumps VERSION; tag its merge commit.")
+  git show "$sha:release-notes/releases.json" 2>/dev/null \
+    | jq -e --arg v "$version" 'any(.releases[]; .version == $v)' > /dev/null 2>&1 \
+    || problems+=("release-notes/releases.json at ${sha::7} has no $version entry. The release PR adds it (changes.ts prepare).")
+fi
 
 # No point waiting for checks on a commit that is refused anyway.
 [ "${#problems[@]}" -eq 0 ] || wait_minutes=0
