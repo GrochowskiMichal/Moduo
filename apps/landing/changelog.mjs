@@ -47,7 +47,7 @@ function formatDate(date) {
   if (!y || !m || !d) return String(date);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
     day: "numeric",
-    month: "long",
+    month: "short",
     year: "numeric",
     timeZone: "UTC",
   });

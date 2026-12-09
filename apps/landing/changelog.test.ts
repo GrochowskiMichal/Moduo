@@ -49,7 +49,7 @@ describe("changelog page from releases.json", () => {
     const headings = [...section.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
     expect(headings).toEqual(["New", "Improved", "Fixed"]);
     expect(section).toContain("<li>Security and reliability improvements.</li>");
-    expect(section).toContain('<time datetime="2026-10-18">18 October 2026</time>');
+    expect(section).toContain('<time datetime="2026-10-18">18 Oct 2026</time>');
   });
 
   it("escapes the notes' text", () => {
@@ -103,11 +103,11 @@ describe("calver entry", () => {
       '<section class="clause" id="v2026-1209-0" aria-labelledby="h-v2026-1209-0">',
     );
     expect(html).toContain('<h2 id="h-v2026-1209-0">Moduo 2026.1209.0</h2>');
-    expect(html).toContain('<time datetime="2026-12-09">9 December 2026</time>');
+    expect(html).toContain('<time datetime="2026-12-09">9 Dec 2026</time>');
   });
 
   it("leaves the 1.x entries as they were", () => {
     expect(html).toContain('<h2 id="h-v1-1-0">Moduo 1.1.0</h2>');
-    expect(html).toContain('<time datetime="2026-10-18">18 October 2026</time>');
+    expect(html).toContain('<time datetime="2026-10-18">18 Oct 2026</time>');
   });
 });
