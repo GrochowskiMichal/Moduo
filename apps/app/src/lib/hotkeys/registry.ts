@@ -50,6 +50,11 @@ export type HotkeySequenceKey = readonly [Hotkey, Hotkey];
 
 /** A key, one that exists only on one platform (fullscreen: ⌃⌘F on a Mac, F11
  *  elsewhere), or a two-step chord written as a nested pair (`[["G", "I"]]`). */
+/** `?` reported as `key === "/"` with Shift. Hotkeys 0.30 types reject Shift
+ * with a symbol (write `?`), but the string still matches that press at run
+ * time, which `?` alone doesn't. */
+const SHIFT_SLASH = "Shift+/" as Hotkey;
+
 export type HotkeyKey = Hotkey | { key: Hotkey; only: "mac" | "other" } | HotkeySequenceKey;
 
 /** What a binding listens for on one platform: one key, or a chord's two steps. */
@@ -84,9 +89,9 @@ export const HOTKEYS = {
   settings: { scope: "global", label: "Settings", keys: ["Mod+,"] },
   "workspace-switcher": { scope: "global", label: "Workspace switcher", keys: ["Mod+Shift+W"] },
   notifications: { scope: "global", label: "Notifications", keys: ["Mod+/"] },
-  // Shift+/ matches both `key === "?"` and `key === "/"` with Shift (some layouts
-  // and synthetic events deliver the latter; docs/gotchas/ui.md).
-  help: { scope: "global", label: "Keyboard shortcuts", keys: ["Shift+/"] },
+  // `?`, plus `key === "/"` with Shift (some layouts and synthetic events
+  // deliver that; docs/gotchas/ui.md).
+  help: { scope: "global", label: "Keyboard shortcuts", keys: ["?", SHIFT_SLASH] },
   // ⌘1–7: the Nth visible module tab (7 = the most tabs the top bar shows).
   "module-1": { scope: "global", label: "Module 1", keys: ["Mod+1"] },
   "module-2": { scope: "global", label: "Module 2", keys: ["Mod+2"] },
@@ -307,7 +312,7 @@ export const HOTKEYS = {
   "email.legend": {
     scope: "email",
     label: "Triage keys",
-    keys: ["Shift+/"],
+    keys: ["?", SHIFT_SLASH],
     overrides: true,
   },
   "email.search": { scope: "email", label: "Search mail", keys: ["/"] },

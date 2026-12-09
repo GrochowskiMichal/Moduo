@@ -239,7 +239,8 @@ export function mailKeys(isMac = true): MailKeyEntry[] {
     .map(([id, def]) => ({
       id: id as MailKeyId,
       label: def.label,
-      keys: keysFor(def, isMac).map((k) => formatMailKey(k, isMac)),
+      // Deduped: `?` is bound twice (`?` and Shift+/, registry.ts), and reads once.
+      keys: [...new Set(keysFor(def, isMac).map((k) => formatMailKey(k, isMac)))],
     }));
 }
 
