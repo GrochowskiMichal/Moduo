@@ -110,7 +110,7 @@ impl<S: 'static> EditField<S> {
             .border(
                 1.0,
                 if focused {
-                    focus::ring_color()
+                    focus::edge_color()
                 } else {
                     theme::c(Token::Border)
                 },

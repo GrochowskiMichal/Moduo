@@ -96,6 +96,10 @@ impl CompleteToggle {
                         .key(format!("{}-check", self.key))
                         .transition(Self::pop()),
                 );
+            // Filled when done: the inner gap keeps the full ring visible (TH-2).
+            if !self.disabled {
+                circle = circle.child(focus::inner_gap(&self.key, size / 2.0));
+            }
         } else {
             circle = circle.border(1.0, theme::c_alpha(Token::MutedForeground, 50.0));
             if !self.disabled {

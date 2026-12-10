@@ -63,16 +63,18 @@ pub(crate) fn row<S: 'static>(
     let c = theme::c;
     let lit = highlighted || open_sub;
     let (fg, bg) = match (item.destructive, lit) {
+        // A destructive word sits on its own wash: the text step that holds 4.5:1 there
+        // (`text-danger-text`, themes call 18).
         (true, true) => (
-            c(Token::Destructive),
+            c(Token::DangerText),
             Some(theme::c_alpha(Token::Destructive, 10.0)),
         ),
-        (true, false) => (c(Token::Destructive), None),
+        (true, false) => (c(Token::DangerText), None),
         (false, true) => (c(Token::Foreground), Some(c(Token::StateActive))),
         (false, false) => (c(Token::PopoverForeground), None),
     };
     let muted = if item.destructive {
-        c(Token::Destructive)
+        c(Token::DangerText)
     } else {
         c(Token::MutedForeground)
     };

@@ -11,9 +11,10 @@ use crate::theme;
 pub enum EyebrowTone {
     #[default]
     Default,
-    /// At 70% of muted.
+    /// The tertiary text level (`text-subtle-foreground`, themes call 17): a step quieter than
+    /// default, still 4.5:1 on every surface.
     Muted,
-    /// A tag-like label: regular weight, 70% muted.
+    /// A tag-like label: regular weight, on the tertiary text level.
     Tag,
     /// Louder: semibold.
     Strong,
@@ -77,7 +78,7 @@ impl Eyebrow {
         style.weight = theme::number(weight);
         let color = match self.tone {
             EyebrowTone::Default | EyebrowTone::Strong => theme::c(Token::MutedForeground),
-            EyebrowTone::Muted | EyebrowTone::Tag => theme::c_alpha(Token::MutedForeground, 70.0),
+            EyebrowTone::Muted | EyebrowTone::Tag => theme::c(Token::SubtleForeground),
             EyebrowTone::Inherit => self.color.unwrap_or_else(|| theme::c(Token::Foreground)),
         };
         let el = rune::text(self.text.to_uppercase())

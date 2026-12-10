@@ -462,7 +462,8 @@ fn name_row<S: TasksHost>(key: &str, edit: &TextEdit, placeholder: &str) -> El {
             .placeholder(placeholder, theme::c(Token::MutedForeground))
             .label(placeholder);
     }
-    rune::row()
+    // A field's 1 px focus edge (`FIELD_EDGE`), not the keyboard's 2 px ring (themes call 22).
+    moduo_ui::focus::within_edge(rune::row())
         .key(format!("{key}-row"))
         .w_full()
         .min_w(0.0)
@@ -471,7 +472,6 @@ fn name_row<S: TasksHost>(key: &str, edit: &TextEdit, placeholder: &str) -> El {
         .pl(sp(2.))
         .pr(sp(1.5))
         .radius(theme::px(Token::RadiusMd))
-        .focus_within_ring(2.0, 0.0, theme::c(Token::Ring)) // design-literal: ring-2
         .child(focus_on_mount::<S>(input))
 }
 

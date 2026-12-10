@@ -70,8 +70,9 @@ impl Checkbox {
         } else {
             Token::Input
         };
+        let key = self.key;
         let mut el = rune::row()
-            .key(self.key)
+            .key(key.clone())
             .role("checkbox")
             .checked(self.checked)
             .center()
@@ -91,6 +92,10 @@ impl Checkbox {
         }
         if self.disabled {
             return el.opacity(0.5).disabled(true);
+        }
+        // Filled when checked: the inner gap keeps the full ring visible (TH-2).
+        if self.checked {
+            el = el.child(focus::inner_gap(&key, theme::px(Token::RadiusSm)));
         }
         let el = focus::ring(el.focusable(true).press_on_return());
         match self.on_change {

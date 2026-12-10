@@ -7,6 +7,7 @@ use rune::{Color, El, Shadow, Tx};
 
 use super::kbd::{Kbd, KbdTone};
 use super::pressable::{pressable, Press};
+use crate::focus;
 use crate::icon::{self, IconName, IconSize};
 use crate::space::sp;
 use crate::text::{self, Family};
@@ -357,6 +358,16 @@ impl Button {
         }
         if self.disabled {
             el = el.opacity(0.5);
+        }
+        // The filled variants add an inner gap in the panel colour, or the full-strength ring
+        // would vanish into a fill of its own colour (TH-2).
+        if let (false, Some(key)) = (busy, self.key.as_deref()) {
+            if matches!(
+                self.variant,
+                ButtonVariant::Default | ButtonVariant::Destructive
+            ) {
+                el = el.child(focus::inner_gap(key, theme::px(Token::RadiusMd)));
+            }
         }
         if self.invalid {
             el = el.invalid(true).box_shadow(invalid_ring());
