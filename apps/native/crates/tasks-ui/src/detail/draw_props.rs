@@ -37,6 +37,11 @@ fn lead_el(id: &str, lead: &Lead) -> El {
             .color(muted)
             .build(),
         Lead::Calendar => lead_icon("detail-due-icon", "Due date", IconName::CalendarDays),
+        Lead::CalendarClock => lead_icon(
+            "detail-scheduled-icon",
+            "Scheduled",
+            IconName::CalendarClock,
+        ),
         Lead::Ring => lead_icon("detail-assignee-avatar", "Unassigned", IconName::UserRound),
         Lead::Face(_) => {
             let mut a = AssigneeAvatar::new("detail-assignee-face").size(AssigneeSize::Icon);

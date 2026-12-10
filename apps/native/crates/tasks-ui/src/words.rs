@@ -128,6 +128,20 @@ pub fn format_stamp(iso: &str, clock: &Clock) -> String {
         .unwrap_or_default()
 }
 
+/// "Today, 3:00 PM", "Fri, 9:00 AM", "Oct 7, 9:00 AM" (`formatDayTime`).
+pub fn format_day_time(iso: &str, clock: &Clock) -> String {
+    clock
+        .local(iso)
+        .map(|d| {
+            format!(
+                "{}, {}",
+                format_day(d.date(), clock.today()),
+                clock.time(&d)
+            )
+        })
+        .unwrap_or_default()
+}
+
 /// "3:00 PM" today, else "Fri, 9:00 AM" (`formatWhen`).
 pub fn format_when(iso: &str, clock: &Clock) -> String {
     let Some(d) = clock.local(iso) else {

@@ -85,6 +85,22 @@ pub fn session_menu(s: &TaskSession, clock: &Clock) -> Choices {
     Choices::new(items)
 }
 
+/// The Scheduled value's menu (`SessionsValue`'s popover): each session's moves, named by
+/// its day when there is more than one, then adding another.
+pub fn sessions_menu(t: &Task, sessions: &[&TaskSession], clock: &Clock) -> Choices {
+    let mut items = Vec::new();
+    for s in sessions {
+        if sessions.len() > 1 {
+            items.push(Choice::label(format_short_date(&s.starts_at, clock)));
+        }
+        items.extend(session_menu(s, clock).items);
+        items.push(Choice::separator());
+    }
+    items.push(Choice::label("Add session"));
+    items.extend(add_session_menu(t, clock).items);
+    Choices::new(items)
+}
+
 /// "1 day before due" · "Oct 14, 3:00 PM".
 pub fn reminder_label(r: &TaskReminder, clock: &Clock) -> String {
     match r.kind {

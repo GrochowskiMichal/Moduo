@@ -22,7 +22,7 @@ use crate::pickers::{
     status_menu, tag_menu, team_menu,
 };
 use crate::ui::Ctx;
-use crate::words::{format_duration, format_short_date, handle_label};
+use crate::words::{format_day_time, format_duration, format_short_date, handle_label, Clock};
 
 /// The optional rows, in panel order, and their names.
 pub const OPTIONAL_PROPERTIES: [(&str, &str); 6] = [
@@ -150,7 +150,12 @@ impl DetailState {
             DetailMenu::Due => due_menu(t, c),
             DetailMenu::DueTime => due_time_menu(t, c),
             DetailMenu::Energy | DetailMenu::AddEnergy => energy_menu(t),
-            DetailMenu::Scheduled | DetailMenu::AddScheduled => schedule_menu(t, c),
+            DetailMenu::Scheduled => {
+                let mut mine: Vec<_> = s.sessions.iter().filter(|x| x.task_id == t.id).collect();
+                mine.sort_by(|a, b| a.starts_at.cmp(&b.starts_at));
+                crate::date_pickers::sessions_menu(t, &mine, c)
+            }
+            DetailMenu::AddScheduled => schedule_menu(t, c),
             DetailMenu::Session(id) => s
                 .sessions
                 .iter()
@@ -184,6 +189,8 @@ pub enum Lead {
     Priority(u8),
     Energy(u8),
     Calendar,
+    /// A work session's calendar-and-clock (`SessionsValue`).
+    CalendarClock,
 }
 
 /// One value in a property row.
@@ -307,6 +314,37 @@ fn energy_bars(e: EnergyLevel) -> u8 {
     }
 }
 
+/// The session the row shows: the next one not ended, else the latest (`shownSession`).
+fn shown_session<'a>(
+    sorted: &[&'a moduo_contracts::model::TaskSession],
+    clock: &Clock,
+) -> Option<&'a moduo_contracts::model::TaskSession> {
+    let now = clock.now.timestamp();
+    let ended = |iso: &str| {
+        iso.parse::<jiff::Timestamp>()
+            .map(|e| e <= now)
+            .unwrap_or(true)
+    };
+    sorted
+        .iter()
+        .find(|s| !ended(&s.ends_at))
+        .or(sorted.last())
+        .copied()
+}
+
+/// "Oct 7, 9:00 AM · 2h" (`sessionLabel`: `formatDayTime` and the length).
+fn session_words(s: &moduo_contracts::model::TaskSession, clock: &Clock) -> String {
+    let day_time = format_day_time(&s.starts_at, clock);
+    let minutes = match (
+        s.starts_at.parse::<jiff::Timestamp>(),
+        s.ends_at.parse::<jiff::Timestamp>(),
+    ) {
+        (Ok(a), Ok(b)) => (b.as_second() - a.as_second()).div_euclid(60),
+        _ => 0,
+    };
+    format!("{day_time} · {}", format_duration(minutes))
+}
+
 /// Words a value shows while not set (drawn muted).
 fn is_empty_word(shown: &str) -> bool {
     matches!(
@@ -318,6 +356,7 @@ fn is_empty_word(shown: &str) -> bool {
             | "Set priority"
             | "Set energy"
             | "Add reminder"
+            | "Add session"
             | "Team"
             | "Unassigned"
     )
@@ -527,36 +566,40 @@ pub fn top_facts(t: &Task, ctx: &Ctx, task_key: Option<&str>) -> TopFacts {
         });
     }
     if set.contains(&"scheduled") {
-        let when = t
-            .scheduled_at
-            .as_deref()
-            .map(|at| format_short_date(at, clock))
-            .unwrap_or_default();
-        let mut values = vec![value(
-            "detail-scheduled",
-            format!("Scheduled: {when}"),
-            when,
-            None,
-            menu(DetailMenu::Scheduled),
-        )];
-        for ss in s.sessions.iter().filter(|x| x.task_id == t.id) {
-            let when = format_short_date(&ss.starts_at, clock);
-            values.push(value(
-                &format!("session-{}", ss.id),
-                format!("Session: {when}"),
-                when,
-                None,
-                menu(DetailMenu::Session(ss.id.clone())),
-            ));
-        }
-        if edit {
-            values.push(value(
-                "add-session",
+        // `SessionsValue`: one value, the session it shows ("Oct 7, 9:00 AM · 2h"), "+n" for
+        // the others; "Add session" while there is none.
+        let mut mine: Vec<_> = s.sessions.iter().filter(|x| x.task_id == t.id).collect();
+        mine.sort_by(|a, b| a.starts_at.cmp(&b.starts_at));
+        let shown = shown_session(&mine, clock);
+        let mut values = vec![match shown {
+            Some(ss) => {
+                let words = session_words(ss, clock);
+                value(
+                    "detail-scheduled",
+                    format!("Scheduled: {words}"),
+                    words,
+                    Some(Lead::CalendarClock),
+                    menu(DetailMenu::Scheduled),
+                )
+            }
+            None => value(
+                "detail-scheduled",
+                "Scheduled: add a session".into(),
                 "Add session".into(),
-                "+ Session".into(),
+                Some(Lead::CalendarClock),
+                edit.then_some(DetailMenu::AddSession),
+            ),
+        }];
+        if mine.len() > 1 {
+            let mut more = value(
+                "detail-scheduled-more",
+                format!("{} more sessions", mine.len() - 1),
+                format!("+{}", mine.len() - 1),
                 None,
-                Some(DetailMenu::AddSession),
-            ));
+                None,
+            );
+            more.empty = true;
+            values.push(more);
         }
         rows.push(Row {
             name: "Scheduled",
