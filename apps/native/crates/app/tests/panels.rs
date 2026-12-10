@@ -75,30 +75,32 @@ fn a_toggle_hides_a_panel_and_gives_focus_to_the_centre() {
     );
 }
 
-/// NV-7 (AC5): the bottom bar's centre holds Search, Quick capture and Create new, each named
-/// with its key, and each hands its stand-in to the module.
+/// LC-3: New and Search sit in the top bar, each named with its key, and hand their stand-ins to
+/// the module; the bottom bar keeps none of them, and Quick capture keeps only its key (⌘⇧K).
 #[test]
-fn the_bottom_bar_buttons_open_their_stand_ins() {
-    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 800.0));
+fn new_and_search_moved_to_the_top_bar_and_capture_keeps_its_key() {
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
     if cfg!(target_os = "macos") {
-        assert_eq!(label(&rt, "bar-search").as_deref(), Some("Search (⌘K)"));
-        assert_eq!(
-            label(&rt, "bar-compose").as_deref(),
-            Some("Quick capture (⌘⇧K)")
-        );
-        assert_eq!(label(&rt, "bar-create").as_deref(), Some("Create new (⌘N)"));
+        assert_eq!(label(&rt, "top-search").as_deref(), Some("Search (⌘K)"));
+        assert_eq!(label(&rt, "top-new").as_deref(), Some("Create new (⌘N)"));
     }
-    // Quick capture opens a dialog over the bar: one window per button.
+    for gone in ["bar-search", "bar-compose", "bar-create"] {
+        assert!(!shown(&rt, gone), "{gone} left the bottom bar");
+    }
     for (key, want) in [
-        ("bar-search", BarAction::Search),
-        ("bar-compose", BarAction::Compose),
-        ("bar-create", BarAction::Create),
+        ("top-search", BarAction::Search),
+        ("top-new", BarAction::Create),
     ] {
-        let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 800.0));
+        let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
         click(&mut rt, key);
         assert_eq!(rt.state.bar_requests, [want], "{key}");
     }
-    click(&mut rt, "bar-compose");
+    chord(&mut rt, 'k', true);
+    assert_eq!(
+        rt.state.bar_requests,
+        [BarAction::Compose],
+        "⌘⇧K still captures"
+    );
     use moduo_tasks_ui::TasksHost as _;
     assert_eq!(
         rt.state.tasks().place(),

@@ -67,6 +67,8 @@ pub const ROOT_KEY: &str = "overlay-root";
 pub struct Overlays {
     layer: Vec<El>,
     toasts: Option<El>,
+    /// The toasts step under the floating surfaces (a bottom-bar card is open into their spot).
+    toasts_under: bool,
 }
 
 impl Overlays {
@@ -88,6 +90,7 @@ impl Overlays {
         self.layer.extend(nested.layer);
         if nested.toasts.is_some() {
             self.toasts = nested.toasts;
+            self.toasts_under = nested.toasts_under;
         }
     }
 
@@ -97,8 +100,9 @@ impl Overlays {
     }
 
     /// Sets the toast host (`super::toast` does, through `Overlays::toasts`).
-    pub(crate) fn set_toasts(&mut self, region: Option<El>) {
+    pub(crate) fn set_toasts(&mut self, region: Option<El>, under: bool) {
         self.toasts = region;
+        self.toasts_under = under;
     }
 
     /// One surface of a window (a rail, a centre, a pane) as a Rune `region`: `build` runs again
@@ -151,21 +155,32 @@ thread_local! {
 }
 
 /// Mounts `overlays` above `body`, which fills the window: the body and its floating surfaces in
-/// the modal host ([`MODAL_HOST`]), the toast host above and outside it.
+/// the modal host ([`MODAL_HOST`]), the toast host above and outside it; or, while a surface has
+/// opened into the toasts' spot, under the floating surfaces (`ToastPlace::AboveBar`).
 pub fn root(body: El, overlays: Overlays) -> El {
-    let Overlays { layer, toasts } = overlays;
+    let Overlays {
+        layer,
+        toasts,
+        toasts_under,
+    } = overlays;
+    let (under, over) = if toasts_under {
+        (toasts, None)
+    } else {
+        (None, toasts)
+    };
     let host = rune::el()
         .key(MODAL_HOST)
         .w_full()
         .h_full()
         .child(body.w_full().h_full())
+        .children(under)
         .children(layer);
     rune::el()
         .key(ROOT_KEY)
         .w_full()
         .h_full()
         .child(host)
-        .children(toasts)
+        .children(over)
 }
 
 /// Which side of the trigger the surface opens on.
