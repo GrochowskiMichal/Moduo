@@ -378,8 +378,8 @@ impl<S: 'static> NavRow<S> {
             .is_some_and(|r| r.state.row.as_deref() == Some(id.as_str()));
         if editing {
             let r = self.rename.as_ref().expect("editing");
-            row_el = style::with_shadow(row_el, Token::ShadowXs)
-                .focus_within_ring(2.0, 0.0, theme::c(Token::Ring)) // design-literal: ring-2
+            // A field's 1 px focus edge, not the keyboard's 2 px ring (themes call 22).
+            row_el = crate::focus::within_edge(style::with_shadow(row_el, Token::ShadowXs))
                 .children(self.icon.map(icon_slot))
                 .child(rename_field(&id, r, weight));
         } else {

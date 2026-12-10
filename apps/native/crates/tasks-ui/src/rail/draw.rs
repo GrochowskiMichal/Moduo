@@ -472,9 +472,10 @@ fn name_input<S: TasksHost>(
     input
 }
 
-/// The field ring (`FIELD_RING`): ring-2 just outside the row's box, the row's radius.
+/// The field edge (`FIELD_EDGE`): ring-1 just outside the row's box, the row's radius. Typing
+/// never wears the keyboard's 2 px ring (themes call 22).
 fn ringed(row: El) -> El {
-    row.focus_within_ring(2.0, 0.0, theme::c(Token::Ring)) // design-literal: ring-2
+    moduo_ui::focus::within_edge(row)
 }
 
 /// A field that a handler without a `Tx` opened (a `+`, a press) takes the focus it asked for
