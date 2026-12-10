@@ -8,7 +8,7 @@ use std::sync::Arc;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use moduo_contracts::model::{Bucket, ProjectStatus, Task};
-use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory, TasksRole};
+use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::dialogs::{dialogs_view, export::export_menu_view, OpenDialog};
 use moduo_tasks_ui::intent::{
@@ -428,72 +428,55 @@ fn delete_project_asks_then_deletes() {
 }
 
 #[test]
-fn welcome_role_then_basics_then_steps() {
-    let mut rt = mount(
-        snapshot(vec![], vec![]),
-        Some(OpenDialog::Welcome {
-            role_answered: false,
-        }),
-    );
+fn welcome_shows_the_highlights_with_dots_skip_and_next() {
+    let mut rt = mount(snapshot(vec![], vec![]), Some(OpenDialog::Welcome));
     assert!(shown(&rt, "tasks-welcome"));
+    // Never asks the role (AO-5): no role cards, the first highlight instead.
+    assert!(!shown(&rt, "welcome-role-developer"));
     assert_eq!(
-        label(&rt, "tasks-welcome-dialog").as_deref(),
-        Some("Welcome to Tasks")
+        label(&rt, "first-visit-title").as_deref(),
+        Some("Above the line is yours")
     );
+    assert!(shown(&rt, "first-visit-media-yours"));
+    assert_eq!(label(&rt, "first-visit-dots").as_deref(), Some("1 of 3"));
+    assert!(
+        !shown(&rt, "tasks-welcome-dialog-close"),
+        "no ×: Skip closes it"
+    );
+    click(&mut rt, "first-visit-next");
     assert_eq!(
-        label(&rt, "welcome-role-developer").as_deref(),
-        Some("Software"),
-        "the role question comes first"
+        label(&rt, "first-visit-title").as_deref(),
+        Some("Line things up in Focus")
     );
-    click(&mut rt, "welcome-role-developer");
+    assert_eq!(label(&rt, "first-visit-dots").as_deref(), Some("2 of 3"));
+    click(&mut rt, "first-visit-next");
+    assert_eq!(label(&rt, "first-visit-next").as_deref(), Some("Done"));
+    click(&mut rt, "first-visit-next");
     assert_eq!(
         rt.state.ran,
-        vec![TasksIntent::Welcome(WelcomeIntent::ChooseRole(Some(
-            TasksRole::Developer
-        )))]
-    );
-    assert!(shown(&rt, "welcome-explore") && shown(&rt, "welcome-learn"));
-    click(&mut rt, "welcome-learn");
-    assert_eq!(
-        label(&rt, "welcome-progress").as_deref(),
-        Some("Step 1 of 3")
-    );
-    click(&mut rt, "welcome-back");
-    assert!(
-        shown(&rt, "welcome-learn"),
-        "Back from the first step: the basics"
-    );
-    click(&mut rt, "welcome-learn");
-    click(&mut rt, "welcome-next");
-    click(&mut rt, "welcome-next");
-    assert_eq!(label(&rt, "welcome-next").as_deref(), Some("Done"));
-    click(&mut rt, "welcome-next");
-    assert_eq!(
-        rt.state.ran.last(),
-        Some(&TasksIntent::Welcome(WelcomeIntent::Close)),
-        "Done closes it"
+        vec![TasksIntent::Welcome(WelcomeIntent::Close)],
+        "Done closes it for good"
     );
     assert!(!shown(&rt, "tasks-welcome"));
 }
 
 #[test]
-fn welcome_skip_answers_none() {
-    let mut rt = mount(
-        snapshot(vec![], vec![]),
-        Some(OpenDialog::Welcome {
-            role_answered: false,
-        }),
-    );
-    click(&mut rt, "welcome-skip");
+fn welcome_skip_and_esc_close_it_for_good() {
+    let mut rt = mount(snapshot(vec![], vec![]), Some(OpenDialog::Welcome));
+    click(&mut rt, "first-visit-skip");
     assert_eq!(
         rt.state.ran,
-        vec![TasksIntent::Welcome(WelcomeIntent::ChooseRole(None))]
+        vec![TasksIntent::Welcome(WelcomeIntent::Close)]
     );
-    click(&mut rt, "welcome-close");
+    assert!(!shown(&rt, "tasks-welcome"));
+
+    let mut rt = mount(snapshot(vec![], vec![]), Some(OpenDialog::Welcome));
+    press(&mut rt, Key::Escape);
     assert_eq!(
-        rt.state.ran.last(),
-        Some(&TasksIntent::Welcome(WelcomeIntent::Close))
+        rt.state.ran,
+        vec![TasksIntent::Welcome(WelcomeIntent::Close)]
     );
+    assert!(!shown(&rt, "tasks-welcome"));
 }
 
 #[test]

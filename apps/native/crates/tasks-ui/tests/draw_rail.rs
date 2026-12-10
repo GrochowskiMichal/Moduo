@@ -383,9 +383,16 @@ fn the_hairline_menu_holds_templates_import_and_new() {
         "rail-import",
         "rail-wontdo",
         "rail-templates",
+        "rail-show-me-around",
     ] {
         assert!(shown(&rt, item), "{item} is in the ⋯ menu");
     }
+    assert_eq!(
+        live(&rt, "rail-show-me-around")
+            .and_then(|e| e.label)
+            .as_deref(),
+        Some("Show me around")
+    );
     click(&mut rt, "rail-templates");
     assert_eq!(picks(&mut rt), "templates");
 

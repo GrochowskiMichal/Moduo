@@ -24,7 +24,6 @@ use moduo_tasks_ui::words::clock;
 use moduo_tasks_ui::{Reply, TasksHost, TasksIntent, TasksUi, UiRequest};
 use moduo_ui::primitives::{Toast, ToastKind};
 use moduo_ui::rune::{FileDialogOptions, Tx};
-use serde_json::json;
 
 use crate::panels::BarAction;
 use crate::prefs_domain::{project_order, set_project_order, set_tasks_fold, tasks_folds};
@@ -35,8 +34,8 @@ use crate::tasks_engine::{Job, LiveConfig, StoreEvent, TasksEngine, TasksMsg};
 use crate::tasks_jobs::{job_of, JobArgs};
 use crate::tasks_open::{LinkAsk, OpenEntity};
 use crate::tasks_prefs::{
-    csv_bytes, patch_onboarding, read_picked, role_answered, set_snooze, snoozes_of, stamps_seen,
-    welcome, PickedFile, TasksFiles,
+    csv_bytes, first_visit, mark_tasks_visit_seen, read_picked, set_snooze, snoozes_of,
+    stamps_seen, tasks_role, PickedFile, TasksFiles,
 };
 use crate::tasks_slot::TasksSlot;
 use crate::window::{AppState, Signed};
@@ -205,14 +204,11 @@ fn one(s: &mut AppState, intent: TasksIntent) {
             let snoozed = snoozes_of(s.synced.value(), &ws);
             reply(s, Reply::Snoozed(snoozed));
         }
-        TasksIntent::Welcome(WelcomeIntent::ChooseRole(role)) => {
-            let role = serde_json::to_value(role).unwrap_or_default();
+        // Skip, Esc or Done: seen for good (a stamp lost on the way is written again).
+        TasksIntent::Welcome(WelcomeIntent::Close) => {
             let at = now_iso();
-            update_prefs(s, |v| {
-                patch_onboarding(v, json!({ "role": role, "roleAt": at }))
-            });
+            update_prefs(s, |v| mark_tasks_visit_seen(v, &at));
         }
-        TasksIntent::Welcome(WelcomeIntent::Close) => {}
         TasksIntent::Export(ExportIntent::Csv { file_name, csv }) => {
             s.tasks.os.push(Os::SaveCsv { file_name, csv })
         }
@@ -405,6 +401,10 @@ fn with_opener(
 
 /// Open a task or a project by id or handle (search results, in-app links; NT-55).
 pub fn open_entity(s: &mut AppState, open: OpenEntity) {
+    // Tasks arrived on a link: its first visit keeps this place (`holdFirstView`).
+    if let Some(slot) = slot_of(&mut s.signed) {
+        slot.arrived_by_link = true;
+    }
     with_opener(s, |o, t, key, ask| o.open(t, open, Some(key), ask));
 }
 
@@ -501,35 +501,65 @@ fn take_snapshot(s: &mut AppState) -> bool {
     true
 }
 
-/// On every snapshot: decide the welcome once per person here (NT-55). Decided once, it returns
-/// before reading anything.
-fn check_welcome(s: &mut AppState) {
-    use moduo_tasks_core::onboarding::WelcomeDecision;
+/// Tasks' first visit (AO-10, `use-first-visit.ts`, `use-tasks-welcome.ts`): only once Tasks was
+/// opened on purpose (its tab or ⌘ number), decided once the person's prefs and the server's tasks
+/// are in. Shown or skipped, it is stamped seen; shown, the role answered in onboarding (O3) opens
+/// its first view, unless Tasks arrived on a link. Returns whether the modal opened.
+fn check_welcome(s: &mut AppState) -> bool {
+    use moduo_tasks_core::onboarding::{first_view_for, FirstVisitDecision};
+    let Some(chrome) = s.signed.as_mut().and_then(|g| g.gate.chrome_mut()) else {
+        return false;
+    };
+    let Some(intent) = chrome.visit_intent else {
+        return false;
+    };
+    // It lapses once another tab shows first; a module with no first visit here spends it.
+    if chrome.active != Some(intent) || intent != "tasks" {
+        chrome.visit_intent = None;
+        return false;
+    }
     let (Some(user), Some(slot)) = (s.user_id(), slot_ref(s)) else {
-        return;
+        return false;
     };
-    if slot.welcome_decided {
-        return;
-    }
     let value = s.synced.value();
-    let decision = welcome(value, s.synced.ready(), &slot.ui.ctx.snapshot, user);
-    if decision == WelcomeDecision::Wait {
-        return;
+    let decision = first_visit(value, s.synced.ready(), &slot.ui.ctx.snapshot, user);
+    if decision == FirstVisitDecision::Wait {
+        return false;
     }
-    let shown = (decision == WelcomeDecision::Show).then(|| role_answered(value));
-    let Some(slot) = slot_of(&mut s.signed) else {
-        return;
-    };
-    slot.welcome_decided = true;
-    if let Some(role_answered) = shown {
-        let d = moduo_tasks_ui::dialogs::OpenDialog::Welcome { role_answered };
-        slot.ui.out.request(UiRequest::OpenDialog(d));
+    let first_view = (decision == FirstVisitDecision::Show && !slot.arrived_by_link)
+        .then(|| tasks_role(value))
+        .flatten()
+        .map(|role| first_view_for(Some(role), &slot.ui.inputs.bucket_ids));
+    if let Some(chrome) = s.signed.as_mut().and_then(|g| g.gate.chrome_mut()) {
+        chrome.visit_intent = None;
     }
     if stamps_seen(decision) {
         let at = now_iso();
-        update_prefs(s, |v| patch_onboarding(v, json!({ "welcomeSeenAt": at })));
+        update_prefs(s, |v| mark_tasks_visit_seen(v, &at));
     }
+    if decision != FirstVisitDecision::Show {
+        return false;
+    }
+    let Some(slot) = slot_of(&mut s.signed) else {
+        return false;
+    };
+    let t = &mut slot.ui;
+    if let Some(view) = first_view {
+        t.page.close();
+        t.pick(&view.selection);
+        if view.board {
+            t.list.set_layout(
+                moduo_tasks_core::display::TaskLayout::Board,
+                &t.ctx,
+                &mut t.out,
+            );
+        }
+    }
+    t.out.request(UiRequest::OpenDialog(
+        moduo_tasks_ui::dialogs::OpenDialog::Welcome,
+    ));
     drain_ui(s);
+    true
 }
 
 /// A store's toast: a refusal, a command's words, or one with Undo (or its own action).
@@ -739,6 +769,8 @@ pub fn poll(s: &mut AppState, tx: &mut Tx) -> bool {
         changed |= s.tasks().set_clock(clock());
     }
     drain_ui(s);
+    // A tab press or ⌘ number since the last frame: Tasks' first visit may open now.
+    changed |= check_welcome(s);
     if let Some(key) = s.tasks().take_focus() {
         tx.focus(key, false);
     }

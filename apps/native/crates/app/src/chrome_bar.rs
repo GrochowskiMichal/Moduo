@@ -102,30 +102,42 @@ fn link<S: 'static>(id: &str, label: &str, glyph: IconName, url: String) -> Menu
 }
 
 /// Help, a submenu of your menu above Log out (`help-menu.tsx` HelpSubmenu, LC-3): Docs,
-/// Keyboard shortcuts and Contact support. The shortcuts sheet isn't native yet: it opens the web.
-fn help_submenu<S: 'static>() -> MenuItem<S> {
-    MenuItem::submenu(
-        "help-menu",
-        "Help",
-        vec![
-            link::<S>("help-docs", "Docs", IconName::BookOpen, DOCS_URL.into()),
-            link::<S>(
-                "help-shortcuts",
-                "Keyboard shortcuts",
-                IconName::Keyboard,
-                web_url("/tasks"),
-            )
-            .shortcut(crate::hotkeys::shown("help")),
-            MenuItem::separator(),
-            link::<S>(
-                "help-support",
-                "Contact support",
-                IconName::LifeBuoy,
-                format!("mailto:{SUPPORT_EMAIL}?subject=Moduo%20support"),
-            ),
-        ],
-    )
-    .icon(IconName::CircleQuestionMark)
+/// Keyboard shortcuts, Show me around (where the open module has a first visit: Tasks, AO-10)
+/// and Contact support. The shortcuts sheet isn't native yet: it opens the web.
+fn help_submenu<S: ChromeHost>(in_tasks: bool) -> MenuItem<S> {
+    let mut items = vec![
+        link::<S>("help-docs", "Docs", IconName::BookOpen, DOCS_URL.into()),
+        link::<S>(
+            "help-shortcuts",
+            "Keyboard shortcuts",
+            IconName::Keyboard,
+            web_url("/tasks"),
+        )
+        .shortcut(crate::hotkeys::shown("help")),
+    ];
+    if in_tasks {
+        items.push(
+            MenuItem::action("help-show-me-around", "Show me around")
+                .icon(IconName::Compass)
+                .after_close()
+                .on_select(|s: &mut S| {
+                    s.tasks()
+                        .out
+                        .request(moduo_tasks_ui::ui::UiRequest::OpenDialog(
+                            moduo_tasks_ui::dialogs::OpenDialog::Welcome,
+                        ));
+                    s.run(Vec::new());
+                }),
+        );
+    }
+    items.push(MenuItem::separator());
+    items.push(link::<S>(
+        "help-support",
+        "Contact support",
+        IconName::LifeBuoy,
+        format!("mailto:{SUPPORT_EMAIL}?subject=Moduo%20support"),
+    ));
+    MenuItem::submenu("help-menu", "Help", items).icon(IconName::CircleQuestionMark)
 }
 
 /// The bell: its panel stays empty until notifications are native.
@@ -173,6 +185,7 @@ fn avatar_lens<S: ChromeHost>(s: &mut S) -> &mut MenuState {
 /// The avatar: who is signed in, and Log out.
 pub fn avatar<S: ChromeHost>(
     person: &Person,
+    in_tasks: bool,
     ui: &crate::chrome::ChromeUi,
     ov: &mut Overlays,
 ) -> El {
@@ -197,7 +210,7 @@ pub fn avatar<S: ChromeHost>(
     let model = MenuModel::new(vec![
         MenuItem::label(person.shown()),
         MenuItem::separator(),
-        help_submenu::<S>(),
+        help_submenu::<S>(in_tasks),
         MenuItem::action("log-out", "Log out")
             .icon(IconName::LogOut)
             .after_close()

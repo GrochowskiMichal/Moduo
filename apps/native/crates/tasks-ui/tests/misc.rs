@@ -1,6 +1,6 @@
 //! NT-49 contract, the rail's agent's part: the view's ⋯ exports what it shows as CSV
-//! (`view-export-menu.tsx`, `list-export.ts`); the welcome shows once (`use-tasks-welcome.ts`,
-//! `onboarding.ts` `welcomeDecision`). Recently deleted and the full page are tested with their
+//! (`view-export-menu.tsx`, `list-export.ts`); Tasks' welcome is its first-visit highlights
+//! (`tasks-welcome-dialog.test.tsx`). Recently deleted and the full page are tested with their
 //! own surfaces.
 
 use moduo_tasks_core::table::Table;
@@ -9,14 +9,11 @@ use std::sync::Arc;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use moduo_contracts::model::{Bucket, Task};
-use moduo_contracts::vocab::{TaskStatusCategory, TasksRole};
+use moduo_contracts::vocab::TaskStatusCategory;
 use moduo_tasks_core::list_export::ListExportContext;
-use moduo_tasks_core::onboarding::{
-    marks_seen, should_show_welcome, welcome_decision, WelcomeDecision, WelcomeGate,
-};
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::dialogs::export::csv_intent;
-use moduo_tasks_ui::dialogs::{export_choices, OpenDialog, WelcomeStep};
+use moduo_tasks_ui::dialogs::{export_choices, OpenDialog, HIGHLIGHTS};
 use moduo_tasks_ui::intent::{ExportIntent, TasksIntent, WelcomeIntent};
 use moduo_tasks_ui::words::Clock;
 use moduo_tasks_ui::{TasksUi, UiRequest};
@@ -165,102 +162,42 @@ fn the_export_menu_follows_the_place() {
 }
 
 #[test]
-fn the_welcome_shows_once() {
-    let fresh = WelcomeGate {
-        prefs_ready: true,
-        tasks_ready: true,
-        welcome_seen: false,
-        has_own_tasks: false,
-    };
-    assert!(should_show_welcome(fresh));
-    assert!(marks_seen(welcome_decision(fresh)), "shown means seen");
-    let seen_gate = WelcomeGate {
-        welcome_seen: true,
-        ..fresh
-    };
-    assert_eq!(
-        welcome_decision(seen_gate),
-        WelcomeDecision::None,
-        "never again by itself"
-    );
-    assert_eq!(
-        welcome_decision(WelcomeGate {
-            has_own_tasks: true,
-            ..fresh
-        }),
-        WelcomeDecision::SkipExperienced
-    );
-    assert_eq!(
-        welcome_decision(WelcomeGate {
-            prefs_ready: false,
-            ..fresh
-        }),
-        WelcomeDecision::Wait
-    );
-
+fn the_welcome_is_the_first_visit_highlights_never_the_role() {
     let mut t = mount();
-    t.act(|t| {
-        t.out.request(UiRequest::OpenDialog(OpenDialog::Welcome {
-            role_answered: false,
-        }))
-    });
+    t.act(|t| t.out.request(UiRequest::OpenDialog(OpenDialog::Welcome)));
     assert!(t.dialogs.welcome.open);
+    // Never asks the role (AO-5): the highlights come first.
+    assert_eq!(t.dialogs.welcome.index, 0);
     assert_eq!(
-        t.dialogs.welcome.step,
-        WelcomeStep::Role,
-        "the role question comes first"
+        t.dialogs.welcome.highlight().title,
+        "Above the line is yours"
     );
-    t.act(|t| t.dialogs.welcome.choose(None, &mut t.out));
     assert_eq!(
-        t.take_intents(),
-        [TasksIntent::Welcome(WelcomeIntent::ChooseRole(None))]
+        HIGHLIGHTS.map(|h| h.title),
+        [
+            "Above the line is yours",
+            "Line things up in Focus",
+            "@, # and / work everywhere"
+        ]
     );
-    t.dialogs.welcome.learn();
-    assert_eq!(t.dialogs.welcome.progress().as_deref(), Some("Step 1 of 3"));
     t.act(|t| t.dialogs.welcome.next(&mut t.out));
+    assert_eq!(t.dialogs.welcome.progress(), "2 of 3");
     t.act(|t| t.dialogs.welcome.next(&mut t.out));
     assert_eq!(t.dialogs.welcome.next_label(), "Done");
     t.act(|t| t.dialogs.welcome.next(&mut t.out));
     assert_eq!(
-        t.take_intents().last(),
-        Some(&TasksIntent::Welcome(WelcomeIntent::Close)),
-        "Done closes it"
+        t.take_intents(),
+        [TasksIntent::Welcome(WelcomeIntent::Close)],
+        "Done closes it for good"
     );
     assert!(!t.dialogs.welcome.open);
-}
-
-#[test]
-fn closing_the_role_question_skips_it() {
-    let mut t = mount();
-    t.act(|t| {
-        t.out.request(UiRequest::OpenDialog(OpenDialog::Welcome {
-            role_answered: false,
-        }))
-    });
-    t.act(|t| t.dialogs.welcome.dismiss(&mut t.out));
+    // "Show me around" reopens it at the first highlight.
+    t.act(|t| t.out.request(UiRequest::OpenDialog(OpenDialog::Welcome)));
+    assert!(t.dialogs.welcome.open);
+    assert_eq!(t.dialogs.welcome.index, 0);
+    t.act(|t| t.dialogs.welcome.close(&mut t.out));
     assert_eq!(
         t.take_intents(),
-        [
-            TasksIntent::Welcome(WelcomeIntent::ChooseRole(None)),
-            TasksIntent::Welcome(WelcomeIntent::Close)
-        ]
-    );
-    // Answered before: it opens at the basics, and a role answer goes out as chosen.
-    t.act(|t| {
-        t.out.request(UiRequest::OpenDialog(OpenDialog::Welcome {
-            role_answered: true,
-        }))
-    });
-    assert_eq!(t.dialogs.welcome.step, WelcomeStep::Basics);
-    t.act(|t| {
-        t.dialogs
-            .welcome
-            .choose(Some(TasksRole::Developer), &mut t.out)
-    });
-    assert_eq!(
-        t.take_intents(),
-        [TasksIntent::Welcome(WelcomeIntent::ChooseRole(Some(
-            TasksRole::Developer
-        )))]
+        [TasksIntent::Welcome(WelcomeIntent::Close)]
     );
 }

@@ -24,7 +24,7 @@ pub use archive::{project_delete_lines, project_delete_text, ArchiveState, Delet
 pub use export::{export_choices, ExportState};
 pub use statuses::StatusesState;
 pub use triage::TriageState;
-pub use welcome::{role_words, WelcomeState, WelcomeStep};
+pub use welcome::{WelcomeState, HIGHLIGHTS};
 
 /// A dialog a surface (or the app) asks to open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,8 +37,9 @@ pub enum OpenDialog {
     Archive(String),
     /// Delete project…: says where its tasks go, then asks.
     DeleteProject(String),
-    /// The welcome, at the role question unless it was answered (the app decides when).
-    Welcome { role_answered: bool },
+    /// Tasks' welcome, at its first highlight (the app decides when; the rail's ⋯ → Show me
+    /// around reopens it).
+    Welcome,
 }
 
 /// Every dialog's state.
@@ -60,7 +61,7 @@ impl Dialogs {
             OpenDialog::Triage(id) => self.triage.open(&id, ctx),
             OpenDialog::Archive(id) => self.archive.open(&id, ctx, out),
             OpenDialog::DeleteProject(id) => self.delete.open(&id, ctx),
-            OpenDialog::Welcome { role_answered } => self.welcome.open(role_answered),
+            OpenDialog::Welcome => self.welcome.open(),
         }
     }
 

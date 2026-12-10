@@ -1,6 +1,6 @@
 //! The rail's menus as data (old `rail_view.rs` `menu`, `area_menu`, `hairline`): a project's ⋯
 //! and right-click, an area's ⋯, and the hairline's ⋯ (New project, New area, New view, Import,
-//! Won't do, Templates). The Inbox's menu offers only New project and New from template.
+//! Won't do, Templates, Show me around). The Inbox's menu offers only New project and New from template.
 
 use moduo_tasks_core::sidebar::{bucket_color_options, stored_bucket_color};
 
@@ -117,7 +117,8 @@ pub fn area_menu(t: &TasksUi, id: &str) -> Choices {
 }
 
 /// The hairline's ⋯ (`SidebarHairline`, `bucket-rail.tsx` :749): above it is yours, below it is
-/// shared. New project, New area, New view, Import, Won't do and Templates.
+/// shared. New project, New area, New view, Import, Won't do, Templates and "Show me around"
+/// (reopens Tasks' first-visit modal, AO-10).
 pub fn hairline_menu(t: &TasksUi) -> Choices {
     let can_edit = *t.ctx.can_edit;
     let mut items = Vec::new();
@@ -157,6 +158,13 @@ pub fn hairline_menu(t: &TasksUi) -> Choices {
     items.push(Choice::action("rail-wontdo", "Won’t do").ui(|t| t.rail.pick("wontdo", &mut t.out)));
     items.push(
         Choice::action("rail-templates", "Templates").ui(|t| t.rail.pick("templates", &mut t.out)),
+    );
+    items.push(Choice::separator());
+    // Opens a dialog: after the menu closes.
+    items.push(
+        Choice::action("rail-show-me-around", "Show me around")
+            .after_close()
+            .ui(|t| t.out.request(UiRequest::OpenDialog(OpenDialog::Welcome))),
     );
     Choices::new(items)
 }
