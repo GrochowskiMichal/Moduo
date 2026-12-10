@@ -16,7 +16,9 @@ pub use due::{due_clear, due_menu, due_panel_presets, due_panel_view, due_time_m
 pub use estimate::estimate_menu;
 pub use late::{is_late_row, move_menu};
 pub use schedule::schedule_menu;
-pub use sessions::{add_session_menu, is_paused, reminder_label, reminder_menu, session_menu};
+pub use sessions::{
+    add_session_menu, is_paused, reminder_label, reminder_menu, session_menu, sessions_menu,
+};
 
 use crate::choices::Choice;
 use jiff::civil::{Date, Time};

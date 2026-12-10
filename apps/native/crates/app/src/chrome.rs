@@ -1,6 +1,7 @@
 //! The signed-in window's chrome (`app-chrome.tsx`): the top bar (the workspace switcher left,
-//! the module tabs centred, the sync status, Help, the bell and the avatar menu right) over the
-//! active module's panels shell, all driven by one module table. A module is added by adding its
+//! the module tabs centred, New, Search, Report a bug, the bell and your avatar menu right; LC-3)
+//! over the active module's panels shell, whose bottom bar holds Live, all driven by one module
+//! table. A module is added by adding its
 //! row here: the tab, its ⌘N by position, its permission and its panels layout follow. A module
 //! not native yet still shows its tab and opens a quiet placeholder.
 
@@ -9,12 +10,13 @@ use std::sync::Arc;
 use moduo_ui::primitives::{
     initials_of, DropdownMenu, MenuItem, MenuModel, MenuState, Overlays, PanelGroupState,
 };
-use moduo_ui::rune::{self, El};
+use moduo_ui::rune::{self, El, Tx};
 use moduo_ui::text::{self, Family};
 use moduo_ui::{icon, sp, style, theme, IconName, IconSize, Token};
 
+use crate::live::LiveKind;
+use crate::live_view::Live;
 use crate::panels::{self, Layouts, PanelsHost};
-use crate::sync_status::SyncInput;
 use crate::tasks_slot::TasksSlot;
 use crate::workspaces::{Access, Module, Workspace, WorkspaceState, WorkspaceStore};
 
@@ -163,6 +165,9 @@ pub struct Chrome {
     read_only: bool,
     /// The Tasks module, while the open workspace grants it.
     pub tasks: Option<TasksSlot>,
+    /// The tab opened on purpose (its tab or ⌘ number) whose first visit is still to be decided
+    /// (`noteOpenedOnPurpose`). A link never notes it; it lapses once another tab opens first.
+    pub visit_intent: Option<&'static str>,
 }
 
 impl Chrome {
@@ -179,6 +184,7 @@ impl Chrome {
             active: None,
             read_only,
             tasks: None,
+            visit_intent: None,
         };
         chrome.active = chrome.first_tab();
         chrome.mount_tasks();
@@ -230,11 +236,23 @@ impl Chrome {
     pub fn open_nth(&mut self, n: usize) -> bool {
         match self.visible().get(n) {
             Some(row) => {
-                self.active = Some(row.key);
+                self.open_on_purpose(row.key);
                 true
             }
             None => false,
         }
+    }
+
+    /// A tab or its ⌘ number opens `key` on purpose (`noteOpenedOnPurposeAt`): its first-visit
+    /// modal may open. Tasks reached this way from another tab is no longer "opened on a link".
+    pub fn open_on_purpose(&mut self, key: &'static str) {
+        if self.active != Some(key) {
+            if let (Some(slot), true) = (self.tasks.as_mut(), key == "tasks") {
+                slot.arrived_by_link = false;
+            }
+        }
+        self.active = Some(key);
+        self.visit_intent = Some(key);
     }
 
     /// Edit rights to Tasks here (a viewer sees write controls disabled); none in a read-only
@@ -275,6 +293,8 @@ impl Chrome {
             let _ = store.select(&self.person.id, &ws.id);
         }
         self.state.selected = Some(ws);
+        // A tab press meant for the workspace left behind decides nothing here.
+        self.visit_intent = None;
         self.mount_tasks();
         if !self.visible().iter().any(|r| Some(r.key) == self.active) {
             self.active = self.first_tab();
@@ -288,8 +308,9 @@ impl Chrome {
 pub struct ChromeUi {
     pub switcher: MenuState,
     pub avatar: MenuState,
-    pub help: MenuState,
     pub bell_open: bool,
+    /// The Live capsule whose card is open.
+    pub live_open: Option<LiveKind>,
     /// Log out was asked while this many changes wait: the warning is up.
     pub logout_warning: Option<usize>,
     /// The open module's panel group.
@@ -305,8 +326,12 @@ pub trait ChromeHost: PanelsHost + moduo_tasks_ui::TasksHost {
     fn waiting(&self) -> usize;
     /// Log out, now (the warning, when there was one, has been answered).
     fn log_out(&mut self);
-    /// "Not up to date" was pressed: read the server again.
+    /// "Not up to date" or Live's Try now was pressed: read the server again.
     fn retry_sync(&mut self);
+    /// A Live agents row: open its task (`seen`: the report to quiet, Ready and Failed).
+    fn open_live_task(&mut self, task_id: &str, seen: Option<String>, tx: &mut Tx);
+    /// Live's Focus card: Open in Focus.
+    fn open_focus(&mut self, tx: &mut Tx);
 }
 
 /// Log out, after a warning when changes still wait to sync.
@@ -432,7 +457,7 @@ fn tab<S: ChromeHost>(row: &'static ModuleRow, active: bool) -> El {
         ))
         .on_press(move |s: &mut S| {
             if let Some(c) = s.chrome() {
-                c.active = Some(row.key);
+                c.open_on_purpose(row.key);
             }
         });
     style::state_layer(
@@ -450,7 +475,7 @@ fn tab<S: ChromeHost>(row: &'static ModuleRow, active: bool) -> El {
 pub fn view<S: ChromeHost>(
     c: &Chrome,
     ui: &ChromeUi,
-    sync: &SyncInput,
+    live: &Live,
     layouts: &Layouts,
     ov: &mut Overlays,
 ) -> El {
@@ -470,18 +495,22 @@ pub fn view<S: ChromeHost>(
         .center_y()
         .gap(sp(1.0))
         .children(tabs);
+    // New, Search, Report a bug, the bell, you (LC-3): what's going on is Live, in the bottom bar.
     let right = rune::row()
         .key("top-bar-right")
         .label("Status")
         .center_y()
         .gap(sp(1.0))
-        // The Tasks store's sync status (NT-8): empty while all is sent.
-        .child(crate::sync_status::element::<S>(sync, |s: &mut S| {
-            s.retry_sync()
-        }))
-        .child(crate::chrome_bar::help::<S>(ui, ov))
+        .child(crate::chrome_bar::new_button::<S>())
+        .child(crate::chrome_bar::search_button::<S>())
+        .child(crate::chrome_bar::report_bug_button::<S>())
         .child(crate::chrome_bar::bell::<S>(ui, ov))
-        .child(crate::chrome_bar::avatar::<S>(&c.person, ui, ov));
+        .child(crate::chrome_bar::avatar::<S>(
+            &c.person,
+            c.active_module() == Some(Module::Tasks),
+            ui,
+            ov,
+        ));
     let bar = rune::row()
         .key("top-bar")
         .label("Workspace navigation")
@@ -507,7 +536,9 @@ pub fn view<S: ChromeHost>(
                 (Some(slot), "tasks") => crate::tasks_slot::panes::<S>(slot, ov),
                 _ => crate::chrome_bar::placeholder_panes::<S>(row),
             };
-            panels::shell::<S>(row.key, layouts.get(row.key), &ui.panels, panes)
+            // Beside a page's mode, Live goes compact.
+            let live = crate::live_view::row::<S>(live, panes.mode.is_some(), ui, ov);
+            panels::shell::<S>(row.key, layouts.get(row.key), &ui.panels, panes, live)
         }
     };
     crate::chrome_bar::logout_warning::<S>(ui, ov);

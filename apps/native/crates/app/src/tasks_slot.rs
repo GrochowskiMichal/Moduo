@@ -31,8 +31,9 @@ pub struct TasksSlot {
     /// The store's snapshots, once its store is open for `opened_for` (the person).
     pub feed: Option<watch::Receiver<Arc<Snapshot>>>,
     pub opened_for: Option<String>,
-    /// The welcome was decided for this person here (NT-55).
-    pub welcome_decided: bool,
+    /// Tasks opened on a link (an open-by-id, a task or a place) and not from its tab since: the
+    /// first visit keeps the place, the role's first view never moves it (`holdFirstView`).
+    pub arrived_by_link: bool,
     /// The workspace's people have been read (or their read failed).
     pub people_read: bool,
 }
@@ -50,7 +51,7 @@ impl TasksSlot {
             opener: Opener::default(),
             feed: None,
             opened_for: None,
-            welcome_decided: false,
+            arrived_by_link: false,
             people_read: false,
         }
     }
@@ -77,7 +78,6 @@ impl TasksSlot {
         self.ui = ui;
         self.opener = Opener::default();
         self.opened_for = Some(user.to_string());
-        self.welcome_decided = false;
     }
 }
 

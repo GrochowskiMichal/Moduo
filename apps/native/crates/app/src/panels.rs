@@ -1,6 +1,6 @@
 //! The three-panel shell every module renders in (`feature-panels-shell.tsx`, `panel-events.ts`):
 //! the left rail, the centre and the right panel, resizable (left at least 240, right at least
-//! 280), with a bottom bar holding both toggles. Each module keeps its own sizes and open state in
+//! 280), with a bottom bar holding both toggles and, in its centre, a page's mode and Live. Each module keeps its own sizes and open state in
 //! `panels.json`; the layouts live in the window state, so they survive the shell being built
 //! again on a workspace switch. Density never changes the frame.
 
@@ -11,7 +11,6 @@ use moduo_ui::primitives::{
     Button, ButtonSize, ButtonVariant, IconButton, Panel, PanelGroup, PanelGroupState, Press,
 };
 use moduo_ui::rune::{self, El, Tx};
-use moduo_ui::text;
 use moduo_ui::{sp, theme, IconName, Token};
 use serde::{Deserialize, Serialize};
 
@@ -102,7 +101,8 @@ impl Layouts {
     }
 }
 
-/// What a bottom-bar tool asks the module for (`global-bottom-bar.tsx` GlobalTools).
+/// What New, Search or a key asks the module for. The bottom bar's tools moved to the top bar in
+/// LC-3 (New and Search); Quick capture keeps only its key (⌘⇧K).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarAction {
     /// Search: the module's own search.
@@ -113,31 +113,6 @@ pub enum BarAction {
     Create,
 }
 
-/// The bar's tools: action, key, icon, label and the binding whose chord the label shows.
-const TOOLS: [(BarAction, &str, IconName, &str, &str); 3] = [
-    (
-        BarAction::Search,
-        "bar-search",
-        IconName::Search,
-        "Search",
-        "palette",
-    ),
-    (
-        BarAction::Compose,
-        "bar-compose",
-        IconName::SquarePen,
-        "Quick capture",
-        "capture",
-    ),
-    (
-        BarAction::Create,
-        "bar-create",
-        IconName::Plus,
-        "Create new",
-        "new-item",
-    ),
-];
-
 /// One action of a bar mode: its label, then its key (`bottom-bar-mode.ts` BottomBarAction).
 pub struct BarModeAction {
     pub id: String,
@@ -146,7 +121,7 @@ pub struct BarModeAction {
     pub press: Press,
 }
 
-/// A page's mode (the Inbox's triage): its actions take the bar's centre in place of the tools.
+/// A page's mode (the Inbox's triage): its actions take the bar's centre, Live compact beside.
 pub struct BarMode {
     /// The toolbar's name ("Triage").
     pub label: String,
@@ -157,7 +132,7 @@ pub struct BarMode {
 pub trait PanelsHost: 'static {
     fn layouts(&mut self) -> &mut Layouts;
     fn panel_group(&mut self) -> &mut PanelGroupState;
-    /// A bottom-bar tool was pressed.
+    /// New, Search or Quick capture was asked for.
     fn bar(&mut self, action: BarAction, tx: &mut Tx);
 }
 
@@ -214,12 +189,14 @@ fn toggle<S: PanelsHost>(module: &'static str, left: bool) -> impl Fn(&mut S, &m
     }
 }
 
-/// One module's shell: the panel group above the bottom bar.
+/// One module's shell: the panel group above the bottom bar, whose centre holds the page's mode
+/// and `live` (the capsules, compact beside a mode).
 pub fn shell<S: PanelsHost>(
     module: &'static str,
     layout: PanelLayout,
     group: &PanelGroupState,
     panes: Panes,
+    live: El,
 ) -> El {
     let Panes {
         left,
@@ -276,10 +253,15 @@ pub fn shell<S: PanelsHost>(
     } else {
         (IconName::ChevronsLeft, "Expand right panel")
     };
-    let middle = match mode {
-        Some(mode) => mode_row(mode),
-        None => tools::<S>(),
-    };
+    // What's going on (`GlobalBottomBar`): the mode, then Live; nothing of either, empty.
+    let middle = rune::row()
+        .key("bar-centre")
+        .h(theme::px(Token::BarH))
+        .center_y()
+        .justify_center()
+        .gap(sp(4.0))
+        .children(mode.map(mode_row))
+        .child(live);
     let bar = rune::row()
         .key("bottom-bar")
         .h(theme::px(Token::BarH))
@@ -320,49 +302,26 @@ pub fn shell<S: PanelsHost>(
         .child(bar)
 }
 
-/// Search · Quick capture · Create new, each with its key (`global-bottom-bar.tsx` GlobalTools).
-fn tools<S: PanelsHost>() -> El {
-    rune::row()
-        .key("bar-tools")
-        .label("Global actions")
-        .h(theme::px(Token::BarH))
-        .center_y()
-        .gap(sp(2.0))
-        .children(
-            TOOLS
-                .into_iter()
-                .map(|(action, key, icon, label, binding)| {
-                    IconButton::new(icon, label)
-                        .key(key)
-                        .hint(crate::hotkeys::shown(binding))
-                        .quiet(true)
-                        .on_press_tx(move |s: &mut S, tx: &mut Tx| s.bar(action, tx))
-                        .build()
-                        // `h-8 w-8`: the bar's tools are full control height.
-                        .size(theme::px(Token::CtrlH), theme::px(Token::CtrlH))
-                }),
-        )
-}
-
-/// A page's mode: its actions with their keys, a quiet dot between (`global-bottom-bar.tsx`).
+/// A page's mode: its actions with their keys, a short hairline between (`global-bottom-bar.tsx`
+/// ModeRow: no middle dot in copy).
 fn mode_row(mode: BarMode) -> El {
     let mut row = rune::row()
         .key("bar-mode")
         .label(mode.label)
+        .role("toolbar")
         .h(theme::px(Token::BarH))
         .center_y()
-        .gap(sp(1.0));
+        .gap(sp(2.0));
     for (i, action) in mode.actions.into_iter().enumerate() {
         if i > 0 {
-            row = row.child(text::styled(
-                "·",
-                text::font(
-                    moduo_ui::Family::Sans,
-                    Token::TextSm,
-                    Token::FontWeightRegular,
-                ),
-                Token::SubtleForeground,
-            ));
+            // `<Separator orientation="vertical" className="bg-hairline h-4">`.
+            row = row.child(
+                rune::el()
+                    .key(format!("bar-mode-divider-{i}"))
+                    .w(sp(0.25))
+                    .h(sp(4.0))
+                    .fill(theme::c(Token::Hairline)),
+            );
         }
         row = row.child(
             Button::new(action.label)

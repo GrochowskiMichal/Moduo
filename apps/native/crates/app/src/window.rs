@@ -12,7 +12,7 @@ use std::sync::Arc;
 use moduo_auth::{Auth, AuthEvent, MemoryStore, SessionStore, SystemClock};
 use moduo_config::backend::Backend;
 use moduo_supabase::Client;
-use moduo_ui::primitives::{root, Overlays, PanelGroupState, TextFieldState, Toasts};
+use moduo_ui::primitives::{root, Overlays, PanelGroupState, TextFieldState, ToastPlace, Toasts};
 use moduo_ui::rune::{self, Cx, El, KeyEvent, Tx, Waker};
 use moduo_ui::{theme, Token};
 use serde_json::Value;
@@ -20,6 +20,7 @@ use serde_json::Value;
 use crate::chrome::{self, Chrome, ChromeHost, ChromeUi, Person};
 use crate::gate::{self, Gate, GateHost};
 use crate::hotkeys::{self, Action};
+use crate::live_feed::{AgentsSeen, LiveTick};
 use crate::panels::{self, BarAction, Layouts, PanelsHost};
 use crate::prefs_domain::SyncedPrefs;
 use crate::runtime::{Inbox, Io};
@@ -111,8 +112,12 @@ pub struct AppState {
     pub data: DeviceDataRegistry,
     pub layouts: Layouts,
     pub synced: SyncedPrefs,
-    /// The Tasks store's sync state, for the top bar.
+    /// The Tasks store's sync state, for Live's Offline capsule.
     pub sync: SyncInput,
+    /// The Agents card's opened reports, per person (`live_feed`).
+    pub agents_seen: AgentsSeen,
+    /// What Live last drew of its clock.
+    pub live_tick: LiveTick,
     pub toasts: Toasts<AppState>,
     pub now: f64,
     /// The first poll starts sign-in (scenes set it so nothing reaches the network).
@@ -138,6 +143,8 @@ impl AppState {
             layouts: data_dir.map_or_else(Layouts::in_memory, Layouts::new),
             synced: data_dir.map_or_else(SyncedPrefs::in_memory, SyncedPrefs::load),
             sync: SyncInput::default(),
+            agents_seen: AgentsSeen::new(data_dir),
+            live_tick: LiveTick::default(),
             toasts: Toasts::default(),
             now: 0.0,
             started: false,
@@ -399,6 +406,7 @@ pub fn poll(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
     changed |= s.take_session_msgs();
     s.seed_panels();
     changed |= crate::tasks_host::poll(s, tx);
+    changed |= crate::live_feed::tick(s, now, tx);
     changed |= s.toasts.poll(now, tx);
     s.io.rethrow();
     changed
@@ -422,8 +430,9 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             s.ui.bell_open = !s.ui.bell_open;
             true
         }
+        // Help is a submenu of your menu (LC-3): `?` opens that menu.
         Action::Help => {
-            s.ui.help.open();
+            s.ui.avatar.open();
             true
         }
         Action::Palette => bar(s, BarAction::Search, Some(tx)),
@@ -446,7 +455,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let body = match &s.signed {
         None => signin::view::<AppState>(&s.signin),
         Some(signed) => gate::view::<AppState>(&signed.gate, |c| {
-            chrome::view::<AppState>(c, &s.ui, &s.sync, &s.layouts, &mut ov)
+            let live = crate::live_feed::live_of(s);
+            chrome::view::<AppState>(c, &s.ui, &live, &s.layouts, &mut ov)
         }),
     };
     let strip = s.cloud.then(|| {
@@ -466,7 +476,16 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .wrap(),
             )
     });
-    ov.toasts(&s.toasts, |s| &mut s.toasts);
+    // Just above the bottom bar's centre where it shows; under a Live card opened into their spot.
+    let bar = s.chrome_ref().is_some_and(|c| c.active_row().is_some());
+    let place = if bar {
+        ToastPlace::AboveBar {
+            under_surface: s.ui.live_open.is_some(),
+        }
+    } else {
+        ToastPlace::Edge
+    };
+    ov.toasts_at(&s.toasts, |s| &mut s.toasts, place);
     let page = rune::col()
         .w_full()
         .h_full()
@@ -527,6 +546,21 @@ impl ChromeHost for AppState {
     }
     fn retry_sync(&mut self) {
         crate::tasks_host::retry_sync(self);
+    }
+    fn open_live_task(&mut self, task_id: &str, seen: Option<String>, _tx: &mut Tx) {
+        if let (Some(user), Some(key)) = (self.user_id().map(str::to_string), seen) {
+            self.agents_seen.mark(&user, key);
+        }
+        if let Some(c) = self.chrome() {
+            c.active = Some("tasks");
+        }
+        crate::tasks_host::open_entity(self, crate::tasks_open::OpenEntity::task(task_id));
+    }
+    fn open_focus(&mut self, _tx: &mut Tx) {
+        if let Some(c) = self.chrome() {
+            c.active = Some("tasks");
+        }
+        crate::tasks_host::open_place(self, "focus");
     }
 }
 

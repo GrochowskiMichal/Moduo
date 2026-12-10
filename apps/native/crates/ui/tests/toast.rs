@@ -1,11 +1,12 @@
-//! NF-15 toasts: a host at the bottom right, stacked, timed, with an action; pressable over dialogs.
+//! NF-15, LC-4 toasts: a host at the bottom centre (above the bottom bar where there is one), two
+//! at once stacked upward, timed, with an action; pressable over dialogs (`sonner.test.tsx`).
 
 mod overlay_support;
 
 use std::time::Duration;
 
 use moduo_ui::primitives::{
-    root, Button, Dialog, Overlays, Toast, Toasts, TOAST_DURATION, UNDO_TOAST_DURATION,
+    root, Button, Dialog, Overlays, Toast, ToastPlace, Toasts, TOAST_DURATION, UNDO_TOAST_DURATION,
 };
 use moduo_ui::rune::{self, Cx, El, Env, Runtime, Tx};
 use overlay_support::*;
@@ -92,10 +93,13 @@ fn toasts_stack_newest_on_top_and_leave_after_their_time() {
     let a = rect(&rt, "t1");
     let b = rect(&rt, "t2");
     assert!(
-        b[0] + b[2] <= 1024.0 && b[0] + b[2] > 512.0,
-        "the host sits at the right"
+        (b[0] + b[2] / 2.0 - 512.0).abs() < 1.0,
+        "the host sits at the centre"
     );
-    assert!(b[1] + b[3] > 350.0, "and at the bottom");
+    assert!(
+        (700.0 - (b[1] + b[3]) - 16.0).abs() < 1.0,
+        "16 px up from the window's edge without a bar"
+    );
     assert!(
         b[1] > a[1],
         "the newest sits nearest the corner, older ones above"
@@ -140,5 +144,60 @@ fn undo_runs_once_and_dismisses() {
     assert!(
         UNDO_TOAST_DURATION > TOAST_DURATION,
         "the undo window is the long one"
+    );
+}
+
+#[derive(Default)]
+struct Barred {
+    toasts: Toasts<Barred>,
+    under: bool,
+}
+
+fn barred_view(s: &Barred, cx: &mut Cx<Barred>) -> El {
+    let mut ov = Overlays::new(cx);
+    ov.toasts_at(
+        &s.toasts,
+        |s| &mut s.toasts,
+        ToastPlace::AboveBar {
+            under_surface: s.under,
+        },
+    );
+    root(rune::el(), ov)
+}
+
+/// LC-4 (`sonner.test.tsx`): just above the bottom bar's centre, two at once, the newest nearest
+/// the bar, 6 px apart.
+#[test]
+fn above_the_bar_two_show_and_the_newest_is_nearest_it() {
+    let mut rt = Runtime::new(
+        Barred::default(),
+        barred_view,
+        (1024.0, 700.0),
+        Env::new(true, 2.0),
+    );
+    rt.frame(0.0);
+    rt.update(|s, _| {
+        for id in ["t1", "t2", "t3"] {
+            s.toasts.show(Toast::new(id).id(id));
+        }
+    });
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(
+        !is_open(&rt, "t1"),
+        "a third pushes the oldest out of sight"
+    );
+    let (b, c) = (rect(&rt, "t2"), rect(&rt, "t3"));
+    let bar_h = moduo_ui::theme::px(moduo_ui::Token::BarH);
+    let gap = moduo_ui::theme::px(moduo_ui::Token::PanelGap);
+    assert!(
+        (700.0 - (c[1] + c[3]) - (bar_h + gap)).abs() < 1.0,
+        "the newest sits just above the bar"
+    );
+    assert!(((c[1] - (b[1] + b[3])) - 6.0).abs() < 1.0, "6 px apart");
+    assert!(
+        (c[0] + c[2] / 2.0 - 512.0).abs() < 1.0,
+        "over the bar's centre"
     );
 }

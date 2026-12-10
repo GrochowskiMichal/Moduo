@@ -165,7 +165,7 @@ impl<'a, S: 'static> TextField<'a, S> {
             invalid: false,
             disabled: false,
             placeholder: String::new(),
-            ring: true,
+            ring: false,
             flush: false,
             face: (Family::Sans, Token::FontWeightRegular),
             text_size: Token::TextBase,
@@ -210,7 +210,9 @@ impl<'a, S: 'static> TextField<'a, S> {
         self
     }
 
-    /// Off: no focus ring (the field heads a command list, whose highlighted row shows focus).
+    /// On: a frameless (`Bare`) field draws the controls' ring while focused. Off by default:
+    /// a frameless field's caret is its focus mark (themes call 22); only a read-only one, which
+    /// draws no caret, keeps the ring. Edged fields always mark focus on their edge.
     pub fn focus_ring(mut self, on: bool) -> Self {
         self.ring = on;
         self
@@ -330,7 +332,7 @@ impl<'a, S: 'static> TextField<'a, S> {
             Some(_) if self.flush => shell,
             Some(_) => shell.py(sp(2.0)),
         };
-        let edge_focus = focus::ring_color();
+        let edge_focus = focus::edge_color();
         shell = match self.variant {
             FieldVariant::Filled => shell
                 .border(

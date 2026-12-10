@@ -1,18 +1,19 @@
-//! The top bar's right cluster and the module placeholder (NV-6, `app-chrome.tsx` :521-606): Help
-//! (`help-menu.tsx`), the bell (`notification-center.tsx` :317-334, empty until notifications are
-//! native), the avatar menu with Log out (and its warning while changes wait), and the quiet page
-//! a module that is not native yet opens in the centre.
+//! The top bar's right cluster and the module placeholder (NV-6, LC-3; `top-bar-right.tsx`):
+//! New, Search and Report a bug (`top-bar-button.tsx`), the bell (`notification-center.tsx`,
+//! empty until notifications are native), your avatar menu with Help as a submenu
+//! (`help-menu.tsx`, `status-menu.tsx`) and Log out (and its warning while changes wait), and the
+//! quiet page a module that is not native yet opens in the centre.
 
 use moduo_ui::primitives::{
-    AlertDialog, Align, Button, ButtonVariant, DropdownMenu, MenuItem, MenuModel, MenuState,
-    Overlays, Popover,
+    AlertDialog, Align, Button, ButtonVariant, DropdownMenu, IconButton, MenuItem, MenuModel,
+    MenuState, Overlays, Popover,
 };
 use moduo_ui::rune::{self, El, Tx};
 use moduo_ui::text::{self, Family};
 use moduo_ui::{icon, sp, style, theme, IconName, IconSize, Token};
 
 use crate::chrome::{ask_log_out, ChromeHost, ModuleRow, Person};
-use crate::panels::Panes;
+use crate::panels::{BarAction, Panes};
 
 /// The web app (`_shared/app-origin.ts` CANONICAL_APP_ORIGIN).
 pub const WEB_APP: &str = "https://app.moduo.app";
@@ -25,7 +26,7 @@ pub fn web_url(href: &str) -> String {
     format!("{WEB_APP}{href}")
 }
 
-/// A square bar button, muted until hovered (`help-menu.tsx`, `notification-center.tsx`).
+/// A square bar button, muted until hovered (`notification-center.tsx`).
 fn square(key: &'static str, label: &'static str, glyph: IconName) -> El {
     style::state_layer(
         rune::el()
@@ -42,6 +43,56 @@ fn square(key: &'static str, label: &'static str, glyph: IconName) -> El {
     )
 }
 
+/// One icon button of the top bar's right group (`top-bar-button.tsx`): the 32 px rung with a
+/// 14 px icon, named with its key when it has one.
+fn top_button(
+    key: &'static str,
+    glyph: IconName,
+    label: &'static str,
+    binding: Option<&str>,
+) -> IconButton {
+    let mut b = IconButton::new(glyph, label).key(key).quiet(true);
+    if let Some(binding) = binding {
+        b = b.hint(crate::hotkeys::shown(binding));
+    }
+    b
+}
+
+fn sized(el: El) -> El {
+    // `h-8 w-8`: full control height.
+    el.size(theme::px(Token::CtrlH), theme::px(Token::CtrlH))
+}
+
+/// New (+): a new item in the module you're in (⌘N).
+pub fn new_button<S: ChromeHost>() -> El {
+    sized(
+        top_button("top-new", IconName::Plus, "Create new", Some("new-item"))
+            .on_press_tx(|s: &mut S, tx: &mut Tx| s.bar(BarAction::Create, tx))
+            .build(),
+    )
+}
+
+/// Search: the module's own search (⌘K).
+pub fn search_button<S: ChromeHost>() -> El {
+    sized(
+        top_button("top-search", IconName::Search, "Search", Some("palette"))
+            .on_press_tx(|s: &mut S, tx: &mut Tx| s.bar(BarAction::Search, tx))
+            .build(),
+    )
+}
+
+/// Report a bug (`ReportBugButton`): the web app's form, until the native app has its own.
+pub fn report_bug_button<S: ChromeHost>() -> El {
+    let url = web_url("/");
+    sized(
+        top_button("report-bug", IconName::Bug, "Report a bug", None)
+            .on_press_tx(move |_: &mut S, tx: &mut Tx| {
+                let _ = tx.open_url(&url);
+            })
+            .build(),
+    )
+}
+
 fn link<S: 'static>(id: &str, label: &str, glyph: IconName, url: String) -> MenuItem<S> {
     MenuItem::action(id, label)
         .icon(glyph)
@@ -50,43 +101,43 @@ fn link<S: 'static>(id: &str, label: &str, glyph: IconName, url: String) -> Menu
         })
 }
 
-fn help_lens<S: ChromeHost>(s: &mut S) -> &mut MenuState {
-    &mut s.ui().help
-}
-
-/// Help: the same menu as React; the items that need unported features open the web app.
-pub fn help<S: ChromeHost>(ui: &crate::chrome::ChromeUi, ov: &mut Overlays) -> El {
-    let model = MenuModel::new(vec![
+/// Help, a submenu of your menu above Log out (`help-menu.tsx` HelpSubmenu, LC-3): Docs,
+/// Keyboard shortcuts, Show me around (where the open module has a first visit: Tasks, AO-10)
+/// and Contact support. The shortcuts sheet isn't native yet: it opens the web.
+fn help_submenu<S: ChromeHost>(in_tasks: bool) -> MenuItem<S> {
+    let mut items = vec![
         link::<S>("help-docs", "Docs", IconName::BookOpen, DOCS_URL.into()),
         link::<S>(
             "help-shortcuts",
             "Keyboard shortcuts",
             IconName::Keyboard,
             web_url("/tasks"),
-        ),
-        link::<S>(
-            "help-whats-in-tasks",
-            "What’s in Tasks",
-            IconName::ListChecks,
-            web_url("/tasks"),
-        ),
-        MenuItem::separator(),
-        link::<S>(
-            "help-support",
-            "Contact support",
-            IconName::LifeBuoy,
-            format!("mailto:{SUPPORT_EMAIL}?subject=Moduo%20support"),
-        ),
-        link::<S>("help-bug", "Report a bug", IconName::Bug, web_url("/")),
-    ]);
-    DropdownMenu::new(
-        "help-list",
-        square("help-menu", "Help", IconName::CircleQuestionMark),
-        model,
-        &ui.help,
-        help_lens::<S>,
-    )
-    .build(ov)
+        )
+        .shortcut(crate::hotkeys::shown("help")),
+    ];
+    if in_tasks {
+        items.push(
+            MenuItem::action("help-show-me-around", "Show me around")
+                .icon(IconName::Compass)
+                .after_close()
+                .on_select(|s: &mut S| {
+                    s.tasks()
+                        .out
+                        .request(moduo_tasks_ui::ui::UiRequest::OpenDialog(
+                            moduo_tasks_ui::dialogs::OpenDialog::Welcome,
+                        ));
+                    s.run(Vec::new());
+                }),
+        );
+    }
+    items.push(MenuItem::separator());
+    items.push(link::<S>(
+        "help-support",
+        "Contact support",
+        IconName::LifeBuoy,
+        format!("mailto:{SUPPORT_EMAIL}?subject=Moduo%20support"),
+    ));
+    MenuItem::submenu("help-menu", "Help", items).icon(IconName::CircleQuestionMark)
 }
 
 /// The bell: its panel stays empty until notifications are native.
@@ -134,6 +185,7 @@ fn avatar_lens<S: ChromeHost>(s: &mut S) -> &mut MenuState {
 /// The avatar: who is signed in, and Log out.
 pub fn avatar<S: ChromeHost>(
     person: &Person,
+    in_tasks: bool,
     ui: &crate::chrome::ChromeUi,
     ov: &mut Overlays,
 ) -> El {
@@ -158,6 +210,7 @@ pub fn avatar<S: ChromeHost>(
     let model = MenuModel::new(vec![
         MenuItem::label(person.shown()),
         MenuItem::separator(),
+        help_submenu::<S>(in_tasks),
         MenuItem::action("log-out", "Log out")
             .icon(IconName::LogOut)
             .after_close()

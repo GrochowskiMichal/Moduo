@@ -212,3 +212,52 @@ fn a_first_reminder_is_added_from_the_add_property_line() {
         }]
     );
 }
+
+#[test]
+fn scheduled_shows_one_session_with_its_time_and_length_and_counts_the_rest() {
+    // `SessionsValue`: the next session not ended ("Today, …:00 PM · 1h"), "+1" for the other.
+    let mut later = session("s2", "t1");
+    later.starts_at = utc(2026, 10, 12, 9);
+    later.ends_at = utc(2026, 10, 12, 11);
+    let t = pane_with(vec![later, session("s1", "t1")], vec![]);
+    let top = t.detail.top(&t.ctx).expect("the pane's facts");
+    let row = top
+        .rows
+        .iter()
+        .find(|r| r.name == "Scheduled")
+        .expect("a Scheduled row");
+    let shown: Vec<&str> = row.values.iter().map(|v| v.shown.as_str()).collect();
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert!(
+        shown[0].starts_with("Today, ") && shown[0].ends_with(" · 1h"),
+        "{shown:?}"
+    );
+    assert_eq!(shown[1], "+1");
+    assert_eq!(row.values[0].menu, Some(DetailMenu::Scheduled));
+}
+
+#[test]
+fn the_scheduled_menu_moves_removes_and_adds_sessions() {
+    let mut t = pane_with(vec![session("s1", "t1")], vec![]);
+    pick(&mut t, DetailMenu::Scheduled, "session-s1-tomorrow");
+    pick(&mut t, DetailMenu::Scheduled, "session-s1-remove");
+    pick(&mut t, DetailMenu::Scheduled, "session-add-tomorrow");
+    assert_eq!(
+        edits(&mut t),
+        vec![
+            TaskEdit::UpdateSession {
+                session_id: "s1".into(),
+                starts_at: utc(2026, 10, 10, 15),
+                ends_at: utc(2026, 10, 10, 16)
+            },
+            TaskEdit::RemoveSession {
+                session_id: "s1".into()
+            },
+            TaskEdit::AddSession {
+                id: "t1".into(),
+                starts_at: utc(2026, 10, 10, 9),
+                ends_at: utc(2026, 10, 10, 10)
+            },
+        ]
+    );
+}

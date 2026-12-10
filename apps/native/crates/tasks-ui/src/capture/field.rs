@@ -50,7 +50,7 @@ impl<'a, S: 'static> EditField<'a, S> {
             variant: FieldVariant::Filled,
             size: FieldSize::Md,
             placeholder: String::new(),
-            ring: true,
+            ring: false,
             face: (Family::Sans, Token::FontWeightRegular),
             text_size: Token::TextBase,
             multi: None,
@@ -186,7 +186,7 @@ impl<'a, S: 'static> EditField<'a, S> {
                 .border(
                     1.0,
                     if focused {
-                        focus::ring_color()
+                        focus::edge_color()
                     } else {
                         theme::c(Token::Border)
                     },
@@ -195,7 +195,7 @@ impl<'a, S: 'static> EditField<'a, S> {
             FieldVariant::Ghost => {
                 let hover = theme::c(Token::StateHover);
                 let shell = if focused {
-                    shell.border(1.0, focus::ring_color()).fill(hover)
+                    shell.border(1.0, focus::edge_color()).fill(hover)
                 } else {
                     shell.border(1.0, rune::Color::TRANSPARENT)
                 };

@@ -10,6 +10,7 @@ use moduo_tokens::Token;
 use rune::{col, el, row, El, Key, KeyEvent, Shadow, Tx};
 
 use crate::dates::{grid_start, month_name, spoken_day, weekday_index, weekday_name};
+use crate::focus;
 use crate::icon::{icon_in, IconName, IconSize};
 use crate::region::time_region;
 use crate::space::sp;
@@ -196,6 +197,10 @@ impl<S: 'static> Calendar<S> {
                 color: c(Token::Ring),
                 inset: false,
             });
+            // The selected day is filled: an inner gap keeps the full ring visible (TH-2).
+            if selected {
+                cell = cell.box_shadow(focus::inner_gap_shadow());
+            }
         }
         let (lens, pick) = (self.lens.clone(), self.on_select.clone());
         cell.on_press_tx(move |s: &mut S, tx: &mut Tx| {

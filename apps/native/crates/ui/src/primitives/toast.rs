@@ -1,7 +1,9 @@
-//! Toasts (`sonner.tsx`, `undo-toast.tsx`): a host at the bottom right of every window. Toasts
-//! stack with the newest nearest the corner, leave after their time (held while the pointer is
-//! over them), and carry an optional action. They draw above the modal layer and a press on one
-//! never counts as outside a dialog.
+//! Toasts (`sonner.tsx`, `undo-toast.tsx`; LC-4): a host at the bottom centre of every window,
+//! just above the bottom bar's centre where there is one, else 16 px in from the window's edge.
+//! Two show at once, 6 px apart, the newest nearest the bar; they leave after their time (held
+//! while the pointer is over them) and carry an optional action. They draw above the modal layer
+//! and a press on one never counts as outside a dialog; while a bar surface (a Live card) is open
+//! into their spot they step under the floating surfaces.
 //!
 //! The toasts live in the window's state as a [`Toasts`]; a handler shows one with
 //! [`Toasts::show`] or [`Toasts::undo`]. The view mounts the host with [`Overlays::toasts`], and
@@ -30,8 +32,8 @@ use crate::{motion, style, theme};
 pub const TOAST_DURATION: Duration = Duration::from_millis(4000);
 /// The one undo window (`UNDO_TOAST_MS`).
 pub const UNDO_TOAST_DURATION: Duration = Duration::from_millis(8000);
-/// How many toasts show at once (sonner's `visibleToasts`).
-const VISIBLE: usize = 3;
+/// How many toasts show at once (`TOASTS_VISIBLE`): a third pushes the oldest out of sight.
+const VISIBLE: usize = 2;
 /// The key of the toast host.
 pub const TOAST_HOST: &str = "toast-host";
 
@@ -275,12 +277,41 @@ fn card<S: 'static>(item: &Item<S>, lens: fn(&mut S) -> &mut Toasts<S>) -> El {
     style::with_shadow(el, Token::ShadowLg)
 }
 
+/// Where the toasts sit (`sonner.tsx` offset).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToastPlace {
+    /// No bottom bar (sign-in, the workspace step): the window's 16 px edge inset.
+    #[default]
+    Edge,
+    /// Just above the bottom bar's centre. `under_surface`: a bar surface is open into this spot,
+    /// so the toasts step under the floating surfaces.
+    AboveBar { under_surface: bool },
+}
+
 impl Overlays {
-    /// Mounts the toast host at the bottom right, outside the modal host, so a press on a toast
-    /// never counts as outside a dialog. `lens` finds the toasts in the window's state.
+    /// Mounts the toast host at the window's bottom centre ([`ToastPlace::Edge`]). `lens` finds
+    /// the toasts in the window's state.
     pub fn toasts<S: 'static>(&mut self, toasts: &Toasts<S>, lens: fn(&mut S) -> &mut Toasts<S>) {
+        self.toasts_at(toasts, lens, ToastPlace::Edge);
+    }
+
+    /// Mounts the toast host at the bottom centre, `place` saying how far up. Outside the modal
+    /// host, so a press on a toast never counts as outside a dialog, unless it steps under.
+    pub fn toasts_at<S: 'static>(
+        &mut self,
+        toasts: &Toasts<S>,
+        lens: fn(&mut S) -> &mut Toasts<S>,
+        place: ToastPlace,
+    ) {
+        let (bottom, under) = match place {
+            ToastPlace::Edge => (theme::px(Token::PanelGap) * 2.0, false),
+            ToastPlace::AboveBar { under_surface } => (
+                theme::px(Token::BarH) + theme::px(Token::PanelGap),
+                under_surface,
+            ),
+        };
         if toasts.items.is_empty() {
-            self.set_toasts(None);
+            self.set_toasts(None, false);
             return;
         }
         let spec = motion::spec(motion::Pattern::Panel, &theme::tokens());
@@ -290,10 +321,10 @@ impl Overlays {
             .map(|item| slide_in(card(item, lens), 0., spec.shift_from, spec.movement));
         let host = rune::col()
             .key(TOAST_HOST)
-            .pin(None, None, Some(sp(4.)), Some(sp(4.)))
-            .gap(sp(2.))
-            .items_end()
+            .pin(Some(0.), None, Some(0.), Some(bottom))
+            .gap(sp(1.5))
+            .items_center()
             .children(cards);
-        self.set_toasts(Some(host));
+        self.set_toasts(Some(host), under);
     }
 }

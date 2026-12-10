@@ -210,6 +210,7 @@ fn the_hairline_menu_holds_templates_import_and_new() {
         "rail-import",
         "rail-wontdo",
         "rail-templates",
+        "rail-show-me-around",
     ] {
         assert!(menu.find(item).is_some(), "{item} is in the ⋯ menu");
     }
@@ -239,7 +240,10 @@ fn a_reader_gets_no_writes_in_the_hairline_menu() {
     let mut t = mount(vec![]);
     t.set_can_edit(false);
     let menu = hairline_menu(&t);
-    assert_eq!(menu.labels(), ["New view", "Won’t do", "Templates"]);
+    assert_eq!(
+        menu.labels(),
+        ["New view", "Won’t do", "Templates", "Show me around"]
+    );
 }
 
 #[test]
@@ -355,4 +359,17 @@ fn a_task_dropped_on_the_rail() {
         took && t.take_intents().is_empty(),
         "the Inbox swallows a drop"
     );
+}
+
+#[test]
+fn show_me_around_reopens_the_welcome_at_its_first_highlight() {
+    let mut t = mount(vec![]);
+    let menu = hairline_menu(&t);
+    assert_eq!(
+        menu.find("rail-show-me-around").map(|c| c.label.as_str()),
+        Some("Show me around")
+    );
+    pick(&mut t, &menu, "rail-show-me-around");
+    assert!(t.dialogs.welcome.open, "the first-visit modal opens");
+    assert_eq!(t.dialogs.welcome.index, 0);
 }

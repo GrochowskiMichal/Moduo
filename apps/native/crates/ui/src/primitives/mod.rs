@@ -109,7 +109,7 @@ pub use modal::{
 };
 pub mod toast;
 pub use toast::{
-    Toast, ToastId, ToastKind, Toasts, TOAST_DURATION, TOAST_HOST, UNDO_TOAST_DURATION,
+    Toast, ToastId, ToastKind, ToastPlace, Toasts, TOAST_DURATION, TOAST_HOST, UNDO_TOAST_DURATION,
 };
 pub mod select;
 pub use select::{Select, SelectSize};

@@ -230,7 +230,7 @@ impl<S: TasksHost> EditField<S> {
 /// border that takes the focus colour, `px-2.5`, `--ctrl-h-sm`.
 pub fn filled_shell(key: &str, input: El, focused: bool) -> El {
     let edge = if focused {
-        moduo_ui::focus::ring_color()
+        moduo_ui::focus::edge_color()
     } else {
         theme::c(Token::Border)
     };

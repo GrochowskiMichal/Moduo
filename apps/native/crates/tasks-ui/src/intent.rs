@@ -8,7 +8,7 @@
 //! The rule (see the crate doc): a change inside `TasksUi` is a method call; a change outside it is
 //! an intent. Nothing here holds a closure, so every intent is data a test can compare.
 
-use moduo_contracts::vocab::{ProjectState, TaskStatusCategory, TasksRole, TemplateKind};
+use moduo_contracts::vocab::{ProjectState, TaskStatusCategory, TemplateKind};
 use moduo_tasks_core::bulk::BulkChange;
 use moduo_tasks_core::display::{TasksDisplay, TasksViewPrefs};
 use moduo_tasks_core::drops::RailDropAction;
@@ -577,12 +577,10 @@ pub enum TrashIntent {
     DeleteForever { kind: TrashKind, id: String },
 }
 
-/// The welcome dialog (NT-55).
+/// Tasks' welcome, the first-visit modal (NT-55, AO-10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WelcomeIntent {
-    /// The role answer (None: Skip). The owner stores it and opens its first view.
-    ChooseRole(Option<TasksRole>),
-    /// Close the dialog.
+    /// Skip, Esc or Done: closed for good (the owner stamps it seen).
     Close,
 }
 

@@ -55,8 +55,6 @@ pub enum Reply {
     ImportUndone(Option<String>),
     /// The reader's own project order (MOD-38), from the synced prefs.
     ProjectOrder(Vec<String>),
-    /// The starter template a role answer added (the welcome says where it is).
-    StarterTemplate(Option<String>),
     /// An import run finished: its outcome and the names of the projects it made or filled.
     ImportFinished {
         outcome: ImportOutcome,
@@ -132,7 +130,6 @@ pub fn apply(t: &mut TasksUi, reply: Reply) {
         Reply::ImportProgress { done, total } => t.import.set_progress(done, total),
         Reply::ImportUndone(said) => t.import.undone(said),
         Reply::ProjectOrder(order) => t.rail.set_order(order, ctx),
-        Reply::StarterTemplate(name) => t.dialogs.welcome.set_starter_name(name),
         Reply::ImportFinished { outcome, names } => t.import.finished(outcome, names),
         Reply::PastImports(runs) => t.import.set_past_imports(runs),
         Reply::ProjectOverview {

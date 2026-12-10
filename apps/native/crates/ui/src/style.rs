@@ -50,7 +50,7 @@ pub fn state_layer(el: El, tone: Tone, disabled: bool) -> El {
     ring(el).hover_fill(hover).press(active)
 }
 
-/// The keyboard focus ring (`focus-visible:ring-2 ring-ring/50`): one definition, in `focus`.
+/// The keyboard focus ring (`focus-visible:ring-2 ring-ring`): one definition, in `focus`.
 pub fn ring(el: El) -> El {
     crate::focus::ring(el)
 }

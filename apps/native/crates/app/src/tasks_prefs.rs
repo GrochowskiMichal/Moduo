@@ -1,22 +1,25 @@
 //! What Tasks keeps outside the store: on this device, where you left Tasks per person and
 //! workspace (`tasks-places.json`) and the Display chosen per place (`tasks-display.json`); in the
 //! synced preferences, the Inbox's snoozes (`tasksInbox.snoozed`), the folds
-//! (`prefs_domain::tasks_folds`), the project order (MOD-38) and the welcome's stamps
-//! (`tasksOnboarding`).
+//! (`prefs_domain::tasks_folds`), the project order (MOD-38) and the first visit's stamps
+//! (`firstVisit.tasks`, `tasksOnboarding.welcomeSeenAt`).
 //!
 //! The traps this file exists for:
 //!   - **One person's place never leaks to another on the same device**: every device entry is
 //!     keyed `<user>:<workspace>` (or `<user>:<display key>`).
-//!   - **The welcome is decided once per person** (`welcome_decision`), and only once the synced
+//!   - **The first visit is decided once per person** (`first_visit_decision`), and only once the synced
 //!     preferences have reconciled (`SyncedPrefs::ready`): before that a new device's copy says
 //!     "never seen", and the stamp would outdate the account's copy.
 
 use std::collections::HashMap;
 use std::path::Path;
 
+use moduo_contracts::vocab::TasksRole;
 use moduo_tasks_core::display::{tasks_display_key, TasksDisplay};
 use moduo_tasks_core::inbox::InboxSnooze;
-use moduo_tasks_core::onboarding::{marks_seen, welcome_decision, WelcomeDecision, WelcomeGate};
+use moduo_tasks_core::onboarding::{
+    first_visit_decision, marks_seen, FirstVisitDecision, FirstVisitGate,
+};
 use moduo_tasks_store::store::Snapshot;
 use serde_json::{json, Map, Value};
 
@@ -135,9 +138,34 @@ fn onboarding(value: &Value) -> Value {
     value.get("tasksOnboarding").cloned().unwrap_or(Value::Null)
 }
 
-/// Whether the role question was answered (`roleAt`).
-pub fn role_answered(value: &Value) -> bool {
-    stamped(&onboarding(value), "roleAt")
+/// The role answered in onboarding's O3 (`tasksOnboarding.role`), if any.
+pub fn tasks_role(value: &Value) -> Option<TasksRole> {
+    onboarding(value)
+        .get("role")
+        .and_then(Value::as_str)
+        .and_then(TasksRole::parse)
+}
+
+/// When this person saw Tasks' first-visit modal (`firstVisitSeenAt`): `firstVisit.tasks`, or
+/// the older `tasksOnboarding.welcomeSeenAt`, which counts as its stamp.
+pub fn tasks_visit_seen(value: &Value) -> bool {
+    value.get("firstVisit").is_some_and(|v| stamped(v, "tasks"))
+        || stamped(&onboarding(value), "welcomeSeenAt")
+}
+
+/// `markFirstVisitSeen("tasks")`: stamps `firstVisit.tasks` and, for devices on an older build,
+/// `tasksOnboarding.welcomeSeenAt`; the first stamp of each stays.
+pub fn mark_tasks_visit_seen(value: &mut Value, at: &str) {
+    if !value.is_object() {
+        return;
+    }
+    let visits = object_at(value, "firstVisit");
+    if !stamped(visits, "tasks") {
+        visits["tasks"] = json!(at);
+    }
+    if !stamped(&onboarding(value), "welcomeSeenAt") {
+        patch_onboarding(value, json!({ "welcomeSeenAt": at }));
+    }
 }
 
 /// `patchOnboarding`: the keys given, over what's there.
@@ -156,18 +184,24 @@ pub fn patch_onboarding(value: &mut Value, fields: Value) {
     }
 }
 
-/// What the welcome does for this person now: wait, show, or skip (stamped either way).
-pub fn welcome(value: &Value, prefs_ready: bool, snap: &Snapshot, user: &str) -> WelcomeDecision {
-    welcome_decision(WelcomeGate {
+/// What an on-purpose open of Tasks does for this person now (`firstVisitDecision` with Tasks'
+/// facts: its tasks came from the server, tasks of their own here).
+pub fn first_visit(
+    value: &Value,
+    prefs_ready: bool,
+    snap: &Snapshot,
+    user: &str,
+) -> FirstVisitDecision {
+    first_visit_decision(FirstVisitGate {
         prefs_ready,
-        tasks_ready: snap.loaded && !snap.from_cache && snap.rest_loaded,
-        welcome_seen: stamped(&onboarding(value), "welcomeSeenAt"),
-        has_own_tasks: snap.tasks.iter().any(|t| t.creator_id == user),
+        module_ready: snap.loaded && !snap.from_cache && snap.rest_loaded,
+        seen: tasks_visit_seen(value),
+        experienced: snap.tasks.iter().any(|t| t.creator_id == user),
     })
 }
 
-/// Whether a decision stamps `welcomeSeenAt` (shown once, so seen the moment it shows).
-pub fn stamps_seen(d: WelcomeDecision) -> bool {
+/// Whether a decision stamps the first visit (shown once, so seen the moment it shows).
+pub fn stamps_seen(d: FirstVisitDecision) -> bool {
     marks_seen(d)
 }
 
@@ -285,6 +319,46 @@ mod tests {
             )]
         );
         assert!(snoozes_of(&v, "w2").is_empty());
+    }
+
+    #[test]
+    fn tasks_older_welcome_stamp_counts_as_its_first_visit_and_both_are_written() {
+        // `first-visit.test.ts`: "Tasks' earlier welcome counts as its first visit, and Tasks
+        // keeps writing it".
+        let older = json!({ "tasksOnboarding": { "welcomeSeenAt": "2026-10-13T09:00:00Z" } });
+        assert!(tasks_visit_seen(&older));
+        assert!(!tasks_visit_seen(&json!({})));
+        assert!(tasks_visit_seen(
+            &json!({ "firstVisit": { "tasks": "2026-12-01T09:00:00Z" } })
+        ));
+
+        let mut v = json!({ "tasksOnboarding": { "role": "creator" } });
+        mark_tasks_visit_seen(&mut v, "2026-12-10T09:00:00Z");
+        assert_eq!(v["firstVisit"]["tasks"], "2026-12-10T09:00:00Z");
+        assert_eq!(
+            v["tasksOnboarding"]["welcomeSeenAt"],
+            "2026-12-10T09:00:00Z"
+        );
+        assert_eq!(v["tasksOnboarding"]["role"], "creator", "the rest stays");
+        // The first stamp stays.
+        mark_tasks_visit_seen(&mut v, "2026-12-11T09:00:00Z");
+        assert_eq!(v["firstVisit"]["tasks"], "2026-12-10T09:00:00Z");
+    }
+
+    #[test]
+    fn reads_the_role_onboarding_answered() {
+        let v = json!({ "tasksOnboarding": { "role": "personal", "roleAt": "2026-12-01" } });
+        assert_eq!(tasks_role(&v), Some(TasksRole::Personal));
+        // "Something else", or a joiner never asked: no role.
+        assert_eq!(
+            tasks_role(&json!({ "tasksOnboarding": { "role": null } })),
+            None
+        );
+        // A word this build doesn't know (the removed "pm") is no role.
+        assert_eq!(
+            tasks_role(&json!({ "tasksOnboarding": { "role": "pm" } })),
+            None
+        );
     }
 
     #[test]

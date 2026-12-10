@@ -127,7 +127,7 @@ pub fn name_field<S: TasksHost>(
         .border(
             1.0,
             if focused {
-                moduo_ui::focus::ring_color()
+                moduo_ui::focus::edge_color()
             } else {
                 theme::c(Token::Border)
             },

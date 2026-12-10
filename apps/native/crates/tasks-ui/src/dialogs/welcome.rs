@@ -1,357 +1,274 @@
-//! Tasks' welcome (`tasks-welcome-dialog.tsx`, `use-tasks-welcome.ts`, TV-U17; old `welcome.rs`
-//! and the app's `tasks_welcome.rs`): the role question once per person, then the basics with
-//! "Learn more" / "Explore on your own", then three steps with Back / Next and progress dots. The
-//! app decides when (`moduo_tasks_core::onboarding::welcome_decision`), stamps the seen flag and
-//! opens it with `OpenDialog::Welcome`; the role answer goes out as `WelcomeIntent::ChooseRole`.
+//! Tasks' welcome on the first-visit modal (`tasks-welcome-dialog.tsx`, `first-visit-modal.tsx`,
+//! `first-visit/registry.tsx`, AO-10, frame M1): Tasks' three highlights, each a media box with a
+//! title and a line or two, then dots, Skip and Next (Done on the last). Skip, Esc, a press outside
+//! or Done closes it for good. It never asks the role: that moved to onboarding's O3 (AO-5). The
+//! app decides when it opens by itself (`moduo_tasks_core::onboarding::first_visit_decision`) and
+//! stamps it seen; the rail's ⋯ → "Show me around" reopens it at the first highlight.
 //!
-//! The traps: closing the role question skips it (it's asked once), and the step clips are the
-//! web app's recorded frames, not ported here: the words carry each step.
+//! The trap: the web's clips are recorded frames, not ported here, so the media box stays empty as
+//! the web's does when a clip can't load (`AuthCardMedia`'s muted fill); the words carry each one.
 
-use moduo_contracts::vocab::TasksRole;
-use moduo_ui::primitives::{ButtonVariant, IconButton, IconButtonSize, Overlays};
+use moduo_ui::primitives::{Button, ButtonVariant, Dialog, Kbd, Overlays};
 use moduo_ui::rune::{self, El};
 use moduo_ui::space::sp;
-use moduo_ui::{style, theme, IconName, Token};
+use moduo_ui::text::{self, Family};
+use moduo_ui::{theme, Token};
 
-use super::draw;
 use crate::host::{on, TasksHost};
 use crate::intent::{TasksIntent, WelcomeIntent};
 use crate::ui::{Out, TasksUi};
 
-/// The dialog's pages (`WelcomeStep`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum WelcomeStep {
-    #[default]
-    Role,
-    Basics,
-    Learn(u8),
+/// A piece of a highlight's line: words, or a key cap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seg {
+    Words(&'static str),
+    Key(&'static str),
 }
 
-/// A role's words (`ROLE_DEFAULTS[role].label`, `.hint`).
-pub fn role_words(role: TasksRole) -> (&'static str, &'static str) {
-    match role {
-        TasksRole::Student => ("School or study", "Courses, assignments, exams"),
-        TasksRole::Developer => ("Software", "Issues, bugs, releases"),
-        TasksRole::Personal => ("My life outside work", "Home, plans, errands"),
-        TasksRole::Founder => (
-            "A company or its operations",
-            "Everything that keeps it running",
-        ),
-        TasksRole::ClientWork => ("Client work", "Clients, deliverables, time"),
-        TasksRole::Creator => ("Content", "Ideas, episodes, publishing"),
-    }
+/// One highlight (`FirstVisitHighlight`): its title, its sentence, and a short list of keys.
+#[derive(Clone, Copy, Debug)]
+pub struct Highlight {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub body: &'static str,
+    pub list: &'static [&'static [Seg]],
 }
 
-/// The three steps' titles.
-pub const STEP_TITLES: [&str; 3] = [
-    "Above the line is yours",
-    "Line things up in Focus",
-    "@, # and / work everywhere",
+use Seg::{Key as K, Words as W};
+
+/// Tasks' highlights (`registry.tsx` TASKS): the three steps of the earlier welcome.
+pub const HIGHLIGHTS: [Highlight; 3] = [
+    Highlight {
+        id: "yours",
+        title: "Above the line is yours",
+        body: "Inbox, Focus, Upcoming and My tasks are yours alone. Below the line, All and your projects hold the work you share. File a task from your Inbox into a project, or assign it, and it moves there.",
+        list: &[],
+    },
+    Highlight {
+        id: "focus",
+        title: "Line things up in Focus",
+        // `FOCUS_WHAT_IT_IS` and `FocusKeyHints where="to Focus"`.
+        body: "Focus shows one task at a time, with the rest waiting in Up next. The timer is yours to use or turn off.",
+        list: &[
+            &[W("Press"), K("Q"), W("on any task to add it to Focus.")],
+            &[W("Press"), K("⇧F"), W("on a task to focus on it alone.")],
+        ],
+    },
+    Highlight {
+        id: "keys",
+        title: "@, # and / work everywhere",
+        body: "Type them in a task’s name or in capture. They work the same everywhere in Moduo.",
+        list: &[
+            &[K("@"), W("assigns, files and links")],
+            &[K("#"), W("tags")],
+            &[K("/"), W("runs commands, like"), K("/tomorrow")],
+        ],
+    },
 ];
 
-/// A step's lines: the first muted, the rest plain.
-pub fn step_lines(step: u8) -> &'static [&'static str] {
-    match step {
-        1 => &["Inbox, Focus, Upcoming and My tasks are yours alone. Below the line, All and your projects hold the work you share. File a task from your Inbox into a project, or assign it, and it moves there."],
-        2 => &[
-            "Focus shows one task at a time, with the rest waiting in Up next. The timer is yours to use or turn off.",
-            "Press Q on any task to add it to Focus.",
-            "Press ⇧F on a task to focus on it alone.",
-        ],
-        _ => &[
-            "Type them in a task’s name or in capture. They work the same everywhere in Moduo.",
-            "@ assigns, files and links",
-            "# tags",
-            "/ runs commands, like /tomorrow",
-        ],
-    }
-}
-
-/// The welcome's state.
-#[derive(Clone, Debug)]
+/// The welcome's state (`FirstVisitState`): open, and the highlight shown, from 0.
+#[derive(Clone, Debug, Default)]
 pub struct WelcomeState {
     pub open: bool,
-    pub step: WelcomeStep,
-    /// The starter template a role answer added, to say where it is (`Reply::StarterTemplate`).
-    pub starter_name: Option<String>,
-    /// The capture shortcut, as the basics say it.
-    pub capture_keys: String,
-}
-
-impl Default for WelcomeState {
-    fn default() -> Self {
-        Self {
-            open: false,
-            step: WelcomeStep::Role,
-            starter_name: None,
-            capture_keys: "⌘⇧K".into(),
-        }
-    }
+    pub index: usize,
 }
 
 impl WelcomeState {
-    /// Opens at the role question unless it was answered, then at the basics.
-    pub fn open(&mut self, role_answered: bool) {
+    /// Opens at the first highlight (by itself, or "Show me around").
+    pub fn open(&mut self) {
         self.open = true;
-        self.step = if role_answered {
-            WelcomeStep::Basics
-        } else {
-            WelcomeStep::Role
-        };
+        self.index = 0;
     }
 
-    pub fn set_starter_name(&mut self, name: Option<String>) {
-        self.starter_name = name;
+    /// The highlight shown.
+    pub fn highlight(&self) -> &'static Highlight {
+        &HIGHLIGHTS[self.index.min(HIGHLIGHTS.len() - 1)]
     }
 
-    fn say(out: &mut Out, intent: WelcomeIntent) {
-        out.push(TasksIntent::Welcome(intent));
+    fn last(&self) -> bool {
+        self.index + 1 >= HIGHLIGHTS.len()
     }
 
-    /// A role card, or Skip (None): the answer goes out, the basics follow.
-    pub fn choose(&mut self, role: Option<TasksRole>, out: &mut Out) {
-        Self::say(out, WelcomeIntent::ChooseRole(role));
-        self.step = WelcomeStep::Basics;
-    }
-
-    /// The close (×), Esc, "Explore on your own" or the last step's Done: at the role question
-    /// it skips it, then closes.
-    pub fn dismiss(&mut self, out: &mut Out) {
+    /// Skip, Esc, a press outside or Done: closed for good (the app stamps it seen).
+    pub fn close(&mut self, out: &mut Out) {
         if !self.open {
             return;
         }
-        if self.step == WelcomeStep::Role {
-            Self::say(out, WelcomeIntent::ChooseRole(None));
-            self.step = WelcomeStep::Basics;
-        }
         self.open = false;
-        Self::say(out, WelcomeIntent::Close);
+        out.push(TasksIntent::Welcome(WelcomeIntent::Close));
     }
 
-    /// "Learn more": the first step.
-    pub fn learn(&mut self) {
-        self.step = WelcomeStep::Learn(1);
-    }
-
-    /// Back: the step before, the basics before the first.
-    pub fn back(&mut self) {
-        self.step = match self.step {
-            WelcomeStep::Learn(1) => WelcomeStep::Basics,
-            WelcomeStep::Learn(n) => WelcomeStep::Learn(n - 1),
-            other => other,
-        };
-    }
-
-    /// Next, or Done on the last step.
+    /// Next, or Done on the last highlight.
     pub fn next(&mut self, out: &mut Out) {
-        match self.step {
-            WelcomeStep::Learn(n) if n >= 3 => self.dismiss(out),
-            WelcomeStep::Learn(n) => self.step = WelcomeStep::Learn(n + 1),
-            _ => {}
-        }
-    }
-
-    /// "Step 1 of 3", on a step.
-    pub fn progress(&self) -> Option<String> {
-        match self.step {
-            WelcomeStep::Learn(n) => Some(format!("Step {n} of 3")),
-            _ => None,
+        if self.last() {
+            self.close(out);
+        } else {
+            self.index += 1;
         }
     }
 
     /// The Next button's label.
     pub fn next_label(&self) -> &'static str {
-        match self.step {
-            WelcomeStep::Learn(n) if n >= 3 => "Done",
-            _ => "Next",
+        if self.last() {
+            "Done"
+        } else {
+            "Next"
         }
     }
 
-    /// The basics' lines: (text, muted).
-    pub fn basics_lines(&self) -> Vec<(String, bool)> {
-        let mut out = vec![
-            ("Welcome to Tasks".to_string(), false),
-            (
-                "Everything you and your team need to do, from a quick note to a whole project."
-                    .into(),
-                true,
-            ),
-            (
-                format!(
-                    "{} captures a task from anywhere in Moduo. It lands in your Inbox.",
-                    self.capture_keys
-                ),
-                false,
-            ),
-            (
-                "Click a task, or press ⏎, to open it beside the list.".into(),
-                false,
-            ),
-            (
-                "Focus lines up what you’ll do next and works through it, one task at a time."
-                    .into(),
-                false,
-            ),
-        ];
-        if let Some(name) = &self.starter_name {
-            out.push((
-                format!(
-                    "{name} is in your templates: the sidebar’s ⋯, then New project from template…"
-                ),
-                true,
-            ));
-        }
-        out
-    }
-
-    /// The role question's lines: (text, muted).
-    pub fn role_lines() -> [(&'static str, bool); 3] {
-        [
-            ("Welcome to Moduo", true),
-            ("What will you run in Moduo?", false),
-            ("Your answer sets a few defaults, like where Tasks opens. Nothing is turned on or off.", true),
-        ]
+    /// The dots' words for a reader ("1 of 3").
+    pub fn progress(&self) -> String {
+        format!("{} of {}", self.index + 1, HIGHLIGHTS.len())
     }
 }
 
-/// One role card: the role's words, a press answers with it.
-fn role_card<S: TasksHost>(role: TasksRole) -> El {
-    let (label, hint) = role_words(role);
-    style::ring(
-        rune::col()
-            .key(format!("welcome-role-{}", role.as_str()))
-            .role("button")
-            .label(label)
-            .focusable(true)
-            .press_on_return()
-            .px(sp(3.))
-            .py(sp(2.))
-            .radius(theme::px(Token::RadiusMd))
-            .border(1.0, theme::c(Token::Border))
-            .hover_fill(theme::c(Token::StateHover))
-            .on_press(on::<S>(move |t| {
-                t.dialogs.welcome.choose(Some(role), &mut t.out)
-            }))
-            .child(draw::line(label, false))
-            .child(draw::line(hint, true)),
+fn words(w: &str, size: Token) -> El {
+    text::styled(
+        w,
+        text::font(Family::Sans, size, Token::FontWeightRegular),
+        Token::MutedForeground,
+    )
+    .wrap()
+}
+
+/// One line of the list: words and key caps, a space's width apart (`<li>` with `<Kbd>`).
+fn list_line(segs: &[Seg]) -> El {
+    segs.iter().fold(
+        rune::row().items_center().flex_wrap().gap(sp(1.)),
+        |row, seg| match *seg {
+            Seg::Words(w) => row.child(words(w, Token::TextBase)),
+            Seg::Key(k) => row.child(Kbd::new(k).inline().build()),
+        },
     )
 }
 
-fn lines(list: impl IntoIterator<Item = (String, bool)>) -> Vec<El> {
-    list.into_iter()
-        .map(|(words, muted)| draw::line(words, muted))
-        .collect()
-}
-
-/// The page the welcome is on.
-fn body<S: TasksHost>(w: &WelcomeState) -> El {
-    let ghost = ButtonVariant::Ghost;
-    let col = rune::col().gap(sp(3.));
-    match w.step {
-        WelcomeStep::Role => {
-            let roles = TasksRole::ALL
-                .iter()
-                .fold(rune::row().flex_wrap().gap(sp(2.)), |r, &role| {
-                    r.child(role_card::<S>(role))
-                });
-            col.children(lines(
-                WelcomeState::role_lines()
-                    .iter()
-                    .map(|(t, m)| ((*t).to_string(), *m)),
-            ))
-            .child(roles)
-            .child(
-                rune::row().child(
-                    draw::button::<S>("welcome-skip", "Skip", ghost, |t| {
-                        t.dialogs.welcome.choose(None, &mut t.out)
-                    })
-                    .build(),
-                ),
+/// The dots (`Dots`): the shown one in the foreground, the rest a hairline.
+fn dots(w: &WelcomeState) -> El {
+    let dot = sp(1.5);
+    (0..HIGHLIGHTS.len()).fold(
+        rune::row()
+            .key("first-visit-dots")
+            .label(w.progress())
+            .items_center()
+            .gap(sp(1.5)),
+        |row, n| {
+            let ink = if n == w.index {
+                Token::Foreground
+            } else {
+                Token::Hairline
+            };
+            row.child(
+                rune::el()
+                    .w(dot)
+                    .h(dot)
+                    .radius(dot / 2.)
+                    .fill(theme::c(ink))
+                    .a11y_hidden(),
             )
-        }
-        WelcomeStep::Basics => col.children(lines(w.basics_lines())).child(
-            rune::row()
-                .justify_end()
-                .gap(sp(2.))
-                .child(
-                    draw::button::<S>("welcome-explore", "Explore on your own", ghost, |t| {
-                        t.dialogs.welcome.dismiss(&mut t.out)
-                    })
-                    .build(),
-                )
-                .child(
-                    draw::button::<S>("welcome-learn", "Learn more", ButtonVariant::Default, |t| {
-                        t.dialogs.welcome.learn()
-                    })
-                    .build(),
-                ),
-        ),
-        WelcomeStep::Learn(step) => {
-            let title = STEP_TITLES[usize::from(step.clamp(1, 3) - 1)];
-            let progress = w.progress().unwrap_or_default();
-            col.child(draw::line(title, false))
-                .children(
-                    step_lines(step)
-                        .iter()
-                        .enumerate()
-                        .map(|(i, l)| draw::line(*l, i == 0)),
-                )
-                .child(
-                    rune::row()
-                        .justify_between()
-                        .items_center()
-                        .child(draw::keyed_line("welcome-progress", &progress, true))
-                        .child(
-                            rune::row()
-                                .gap(sp(2.))
-                                .child(
-                                    draw::button::<S>("welcome-back", "Back", ghost, |t| {
-                                        t.dialogs.welcome.back()
-                                    })
-                                    .build(),
-                                )
-                                .child(
-                                    draw::button::<S>(
-                                        "welcome-next",
-                                        w.next_label(),
-                                        ButtonVariant::Default,
-                                        |t| t.dialogs.welcome.next(&mut t.out),
-                                    )
-                                    .build(),
-                                ),
-                        ),
-                )
-        }
-    }
+        },
+    )
 }
 
-/// The welcome dialog (`tasks-welcome-dialog`, its body `tasks-welcome`): its own ×, then the
-/// role question, the basics or a step. The ×, Esc and a press outside dismiss it.
+fn button<S: TasksHost>(
+    key: &str,
+    label: &str,
+    variant: ButtonVariant,
+    f: impl Fn(&mut TasksUi) + 'static,
+) -> El {
+    Button::new(label)
+        .key(key)
+        .variant(variant)
+        .on_press(on::<S>(f))
+        .build()
+}
+
+/// The card's content (`FirstVisitModal`): the media box 6 px inside the card, then the words and
+/// the controls on the card's 24 px edge.
+fn card<S: TasksHost>(w: &WelcomeState) -> El {
+    let h = w.highlight();
+    let inset = sp(1.5); // --inset-media
+    let title_style = text::font(Family::Display, Token::TextXl, Token::FontWeightRegular);
+    // leading-tight (1.2).
+    let title_style = title_style.lh(title_style.size * 1.2);
+    let mut said = rune::col()
+        .gap(sp(1.5))
+        .child(
+            text::styled(h.title, title_style, Token::Foreground)
+                .wrap()
+                .key("first-visit-title")
+                .label(h.title),
+        )
+        .child(
+            words(h.body, Token::TextBase)
+                .key("first-visit-body")
+                .label(h.body),
+        );
+    if !h.list.is_empty() {
+        said = said.child(
+            h.list
+                .iter()
+                .fold(rune::col().pt(sp(2.)).gap(sp(1.5)), |col, l| {
+                    col.child(list_line(l))
+                }),
+        );
+    }
+    let controls = rune::row()
+        .justify_between()
+        .items_center()
+        .gap(sp(2.))
+        .child(dots(w))
+        .child(
+            rune::row()
+                .items_center()
+                .gap(sp(2.))
+                .child(button::<S>(
+                    "first-visit-skip",
+                    "Skip",
+                    ButtonVariant::Outline,
+                    |t| t.dialogs.welcome.close(&mut t.out),
+                ))
+                .child(button::<S>(
+                    "first-visit-next",
+                    w.next_label(),
+                    ButtonVariant::Default,
+                    |t| t.dialogs.welcome.next(&mut t.out),
+                )),
+        );
+    rune::col()
+        .key("tasks-welcome")
+        .w_full()
+        .padding(inset)
+        .child(
+            rune::el()
+                .key(format!("first-visit-media-{}", h.id))
+                .w_full()
+                .h(sp(55.)) // --first-visit-media-h (220)
+                .radius(theme::px(Token::RadiusXl) - inset) // --radius-media
+                .fill(theme::c(Token::Muted))
+                .a11y_hidden(),
+        )
+        .child(
+            // --pad-media-body: the card's 24 px edge less the media's inset.
+            rune::col()
+                .padding(sp(6.) - inset)
+                .gap(sp(6.))
+                .child(said)
+                .child(controls),
+        )
+}
+
+/// The welcome dialog (`data-slot=first-visit`, `data-module=tasks`): no ×; Esc and a press
+/// outside close it as Skip does.
 pub fn welcome_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
     let w = &t.dialogs.welcome;
     if !w.open {
         return;
     }
-    let content = rune::col()
-        .key("tasks-welcome")
-        .label("Welcome to Tasks")
-        .gap(sp(3.))
-        .child(
-            rune::row().justify_end().child(
-                IconButton::new(IconName::X, "Close")
-                    .key("welcome-close")
-                    .size(IconButtonSize::Sm)
-                    .on_press(on::<S>(|t| t.dialogs.welcome.dismiss(&mut t.out)))
-                    .build(),
-            ),
-        )
-        .child(body::<S>(w));
-    draw::dialog::<S>(
-        "tasks-welcome-dialog",
-        "Welcome to Tasks",
-        content,
-        |t| t.dialogs.welcome.dismiss(&mut t.out),
-        false,
-        ov,
-    );
+    Dialog::<S>::new("tasks-welcome-dialog")
+        .title(w.highlight().title)
+        .bare(sp(120.), None) // --auth-card-w-lg (480)
+        .close_button(false)
+        .content(card::<S>(w))
+        .on_close(on::<S>(|t| t.dialogs.welcome.close(&mut t.out)))
+        .build(ov);
 }
