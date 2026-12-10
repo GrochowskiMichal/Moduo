@@ -22,7 +22,7 @@ use crate::pickers::{
     status_menu, tag_menu, team_menu,
 };
 use crate::ui::Ctx;
-use crate::words::{due_label, format_duration, format_short_date, handle_label};
+use crate::words::{format_duration, format_short_date, handle_label};
 
 /// The optional rows, in panel order, and their names.
 pub const OPTIONAL_PROPERTIES: [(&str, &str); 6] = [
@@ -451,7 +451,13 @@ pub fn top_facts(t: &Task, ctx: &Ctx, task_key: Option<&str>) -> TopFacts {
             menu(DetailMenu::Team),
         ));
     }
-    let due = due_label(t, clock);
+    // The property's date field reads the day only ("Oct 6"), as `DateField` does: the
+    // row's "· late" lives in the list, not in the detail pane.
+    let due = t
+        .due_date
+        .as_deref()
+        .map(|d| format_short_date(d, clock))
+        .filter(|s| !s.is_empty());
     let mut due_values = vec![value(
         "detail-due",
         format!("Due: {}", due.clone().unwrap_or_else(|| "none".into())),
