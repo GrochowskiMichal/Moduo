@@ -20,6 +20,7 @@ pub const SCENES: &[Scene] = &[
     ("loading", loading),
     ("onboarding", onboarding),
     ("app", app),
+    ("tasks-welcome", tasks_welcome),
     ("update", update),
 ];
 
@@ -85,6 +86,25 @@ fn chrome_gate() -> Gate {
 
 fn app(s: &mut AppState) {
     signed(s, chrome_gate());
+}
+
+/// Tasks' first-visit modal over the module (AO-10).
+fn tasks_welcome(s: &mut AppState) {
+    use moduo_tasks_ui::dialogs::OpenDialog;
+    use moduo_tasks_ui::{TasksHost as _, UiRequest};
+    app(s);
+    // Opened for this person already, so the first poll keeps the views (and the dialog).
+    let user = s.user_id().map(str::to_string);
+    if let Some(slot) = s
+        .signed
+        .as_mut()
+        .and_then(|g| g.gate.chrome_mut())
+        .and_then(|c| c.tasks.as_mut())
+    {
+        slot.opened_for = user;
+    }
+    let t = s.tasks();
+    t.act(|t| t.out.request(UiRequest::OpenDialog(OpenDialog::Welcome)));
 }
 
 fn update(s: &mut AppState) {
