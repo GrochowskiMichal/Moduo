@@ -165,6 +165,15 @@ fn the_pane_names_its_parts() {
 }
 
 #[test]
+fn the_done_circle_has_a_name_a_screen_reader_can_say() {
+    let rt = run(described(""), false);
+    assert_eq!(
+        label_of(&rt, "detail-complete").as_deref(),
+        Some("Mark as done")
+    );
+}
+
+#[test]
 fn the_complete_toggle_saves_done() {
     let mut rt = run(described(""), false);
     click(&mut rt, "detail-complete");

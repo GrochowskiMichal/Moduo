@@ -47,7 +47,7 @@ impl CompleteToggle {
         self
     }
 
-    /// Its accessible name ("Complete task").
+    /// Its accessible name; "Mark as done" / "Mark as not done" when none is given.
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
         self
@@ -116,9 +116,16 @@ impl CompleteToggle {
             .mx(-reach)
             .my(-reach)
             .child(circle);
-        if let Some(label) = self.label {
-            el = el.label(label);
-        }
+        // Web's default name (complete-toggle.tsx) when the caller gives none.
+        let label = self.label.unwrap_or_else(|| {
+            if self.done {
+                "Mark as not done"
+            } else {
+                "Mark as done"
+            }
+            .to_string()
+        });
+        el = el.label(label);
         if self.disabled {
             return el.opacity(0.5).disabled(true);
         }
