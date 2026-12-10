@@ -14,7 +14,7 @@ publish = false
 # Rune is pre-release: one `dev` rev, the same in every Rune line below and in every
 # `[patch.crates-io]` entry (Cargo does not inherit a git dependency's patches). Bump in a
 # block of its own and re-copy the patch list from Rune's root Cargo.toml at the new rev;
-# `tests/boundaries.rs` fails when the revs drift apart.
+# keep them equal by hand (`cargo check` prints "patch was not used" when a patch rev drifts).
 rune = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7", default-features = false }
 moduo-ui = { path = "crates/ui" }

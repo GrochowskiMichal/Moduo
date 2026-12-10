@@ -3,9 +3,9 @@
 //! the 32 KB ratchet.
 //!
 //! The trap it exists for: **only changed rows are written.** A whole read names the rows it
-//! changed (a row that landed equal to the held one isn't one), so a daily full read or a restore
-//! writes nothing new. A write that failed, or a copy that wasn't read, makes the next write
-//! whole.
+//! changed (a row that landed equal to the held one isn't one), so a restore writes nothing new.
+//! A write that failed, a copy that wasn't read, or a whole read from the server (first load and
+//! the daily full read) makes the next write whole, so a copy that drifted heals once a day.
 
 use moduo_sync_kernel::collection::{CollectionCopy, Touched};
 use moduo_sync_kernel::landing::SyncRow;
@@ -15,7 +15,7 @@ use crate::device_copy::{CopyMeta, CopyRow, CopyWrite, TableWrite, COPY_VERSION}
 
 impl<S: TasksServer> Store<S> {
     /// The device copy may lack what the tables hold: every table's next write is whole.
-    fn mark_unwritten(&self) {
+    pub(super) fn mark_unwritten(&self) {
         for t in self.inner.borrow_mut().tables.values_mut() {
             t.mark_unwritten();
         }

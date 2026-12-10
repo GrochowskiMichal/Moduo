@@ -319,9 +319,14 @@ impl<S: TasksServer> Store<S> {
         for (table, read) in landed {
             self.land_whole(table, read, started, true);
         }
-        let mut i = self.inner.borrow_mut();
-        i.rest_loaded = true;
-        i.full_read_at = started;
+        {
+            let mut i = self.inner.borrow_mut();
+            i.rest_loaded = true;
+            i.full_read_at = started;
+        }
+        // A whole read is when the device copy is written whole again: rows it never held, or
+        // an older version a racing write left, don't outlive a day (validator, PR #1175).
+        self.mark_unwritten();
         Ok(())
     }
 

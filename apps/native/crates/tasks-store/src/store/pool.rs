@@ -187,12 +187,19 @@ impl<T: PartialEq> Pool<T> {
     }
 
     /// Number the rows a journal names: a new one goes last, as the held rows put it; one gone
-    /// leaves. (One that went and came back is a move: the caller numbers every row again.)
+    /// leaves. One that went and came back is last in the held rows too, so it takes a fresh
+    /// number even while an overlay hides it (the caller also numbers every row again when
+    /// it is held).
     fn number(
         &mut self,
         journal: &moduo_sync_kernel::journal::Journal,
         rows: &IndexMap<String, Row>,
     ) {
+        for id in journal.removed.iter() {
+            if journal.upserted.contains(id) {
+                self.seq.remove(id.as_str());
+            }
+        }
         let mut fresh: Vec<(usize, &str)> = Vec::new();
         for id in journal.ids() {
             match rows.get_index_of(id) {
@@ -294,11 +301,11 @@ impl<T: PartialEq> Pool<T> {
                 (Some(_), None) => out.removed.push(id),
             }
         }
-        // A held row that went and came back is shown at the end now.
+        // A held row that went and came back is at the end now, shown or hidden.
         if journal
             .removed
             .iter()
-            .any(|id| journal.upserted.contains(id) && self.get(id).is_some())
+            .any(|id| journal.upserted.contains(id) && rows.contains_key(id.as_str()))
         {
             out.moved = true;
         }
