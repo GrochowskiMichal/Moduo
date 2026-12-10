@@ -1,5 +1,30 @@
 /** The runtime port's workspace (implemented in runtime.web.workspace.ts). */
 
+import type { SystemRoleKey } from "@contracts/vocabularies";
+
+/** Who sent the invite and where it leads; the context card's two lines. */
+export type InviteNames = { workspaceName: string; inviterName: string | null };
+
+/**
+ * An invite as the join page may show it before accepting (AO-S2). `expired`
+ * covers withdrawn too (Moduo doesn't say which). `unavailable` is the app's
+ * own: the read failed or answered something unexpected, and the page shows
+ * I1 without the context card, never a blank (AO-7). Parsed by
+ * `parseInvitePreview` (features/workspaces/invite-join.ts).
+ */
+export type InvitePreview =
+  | (InviteNames & {
+      state: "valid";
+      /** The invited address, for I1's filled-in field. */
+      email: string;
+      roleName: string;
+      /** The system role, or null for a custom one (then `roleName` names it). */
+      roleKey: SystemRoleKey | null;
+    })
+  | (InviteNames & { state: "other_address"; maskedEmail: string })
+  | (InviteNames & { state: "used" | "expired" })
+  | { state: "not_found" | "rate_limited" | "unavailable" };
+
 /**
  * A workspace-scoped API key for the Moduo MCP connector
  * (docs/moduo-mcp-connector.md). The secret is returned exactly once from
@@ -34,6 +59,11 @@ export type WorkspaceApiKey = {
    * as its creator, or on a backend without the column yet.
    */
   diId?: string | null;
+  /**
+   * AO-S4: the connection this row belongs to (one row per workspace it
+   * reaches). Null for a backend without the column; a key has its own.
+   */
+  connectionId?: string | null;
 };
 
 /**
@@ -56,11 +86,15 @@ export type OAuthConsentRequest = {
   /** The person's live connection to this app (a reconnect), in whichever workspace. */
   connection: {
     id: string;
+    /** AO-S4: the connection every workspace row shares; null before AO-S4's migration. */
+    connectionId: string | null;
     workspaceId: string;
     name: string;
     scopes: Record<string, string>;
     expiresAt: string | null;
     includePrivateChat: boolean;
+    /** AO-S4: every workspace it reaches, with its levels there (the reconnect pre-fill). */
+    workspaces: OAuthConnectionWorkspace[];
   } | null;
   /** Workspaces the person manages keys in that are at the 20 cap. */
   fullWorkspaceIds: string[];
@@ -74,10 +108,31 @@ export type OAuthConsentRequest = {
   heldRedirect: string | null;
 };
 
+/** A connection's row in one workspace: what it holds there. */
+export type OAuthConnectionWorkspace = {
+  workspaceId: string;
+  scopes: Record<string, string>;
+  diId: string | null;
+};
+
 /** One of the person's other connections to the app being approved, offered for replacing. */
 export type OAuthOtherConnection = {
   id: string;
+  /** AO-S4: its connection; null before AO-S4's migration. */
+  connectionId: string | null;
+  /** Its most recently used workspace row's workspace. */
   workspaceId: string;
+  /** AO-S4: every workspace it reaches (just `workspaceId` before the migration). */
+  workspaceIds: string[];
+  /**
+   * Its levels in each workspace, read from the person's own connections, so
+   * replacing it can restate a workspace where agents are paused (AO-11).
+   * Empty when that read fails.
+   */
+  workspaces: OAuthConnectionWorkspace[];
+  /** Its expiry and private channels, read with its levels; absent when they weren't. */
+  expiresAt?: string | null;
+  includePrivateChat?: boolean;
   name: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -121,6 +176,11 @@ export type WorkspaceRuntime = {
     },
   ): Promise<any>;
   joinInvite(token: string): Promise<any>;
+  /**
+   * An invite's workspace, inviter, role and state before accepting, signed in
+   * or not (AO-S2). Never throws: a failed read is `{ state: "unavailable" }`.
+   */
+  previewInvite(token: string): Promise<InvitePreview>;
   listMembers(workspaceId: string): Promise<any[]>;
   listInvites(workspaceId: string): Promise<any[]>;
   updateInvite(
@@ -168,6 +228,11 @@ export type WorkspaceRuntime = {
    * account-deletion flow — an owner must hand off before deleting.
    */
   transferOwnership(memberId: string): Promise<void>;
+  /**
+   * AO-S1's `billing_plan_state`: the signed-in person's trial state and the
+   * workspace's seats, unparsed (`features/billing/plan-state.ts` parses it).
+   */
+  planState(workspaceId: string): Promise<unknown>;
   /** Shareable `/join?invite=<token>` accept link (web origin, tauri-safe). */
   inviteUrl(token: string): string;
   listNotifications(): Promise<any[]>;
@@ -202,28 +267,43 @@ export type WorkspaceRuntime = {
   /** Rename a key or connection (its trail name). Only the person it acts as. Resolves to the stored name. */
   renameApiKey(keyId: string, name: string): Promise<string>;
   /**
-   * Disconnect a connected app: revokes its row (the connector refuses it at
-   * once) and, when it is the caller's own, withdraws their grant so the app
-   * can't refresh silently. The grant step is best effort.
+   * Disconnect a connected app. The caller's own ends the whole connection in
+   * every workspace (AO-S4) and withdraws their grant so the app can't refresh
+   * silently (best effort); someone else's revokes only this row.
    */
-  disconnectApp(key: Pick<WorkspaceApiKey, "id" | "oauthClientId" | "createdBy">): Promise<void>;
+  disconnectApp(
+    key: Pick<WorkspaceApiKey, "id" | "oauthClientId" | "createdBy" | "connectionId">,
+  ): Promise<void>;
   /**
    * Read an app's sign-in for the consent screen (this binds it to the
    * signed-in person). Null when it is unknown, used up or expired.
    */
   readOAuthRequest(authorizationId: string): Promise<OAuthConsentRequest | null>;
-  /** The consent screen's Approve, before Supabase's: creates, updates or moves the connection. */
+  /**
+   * The consent screen's Allow, before Supabase's (AO-11 on AO-S4's
+   * workspace_api_keys_connect_oauth_grant): one connection covering exactly
+   * these workspaces, each at its levels; any workspace it reached before and
+   * isn't listed ends.
+   */
   connectOAuthApp(input: {
     authorizationId: string;
-    workspaceId: string;
-    scopes: Record<string, string>;
+    workspaces: Array<{
+      workspaceId: string;
+      scopes: Record<string, string>;
+      /** ANW-3: bind this workspace's row to my D.I. there; sent only when set. */
+      diId?: string | null;
+    }>;
     expiresInDays: number | null;
     includePrivateChat: boolean;
     /** The person's other connections to the same app to end with this approve. */
     replaceIds?: string[];
-    /** ANW-3: bind the connection to my D.I.; sent as `p_di_id` only when set. */
-    diId?: string | null;
-  }): Promise<{ id: string; created: boolean; movedFrom: string | null; replaced: string[] }>;
+  }): Promise<{
+    connectionId: string;
+    created: boolean;
+    workspaces: Array<{ id: string; workspaceId: string; added: boolean }>;
+    removed: Array<{ id: string; workspaceId: string }>;
+    replaced: string[];
+  }>;
   /** Supabase's approve; resolves to the URL that returns to the app with its code. */
   approveOAuthRequest(authorizationId: string): Promise<string>;
   /** Supabase's deny; resolves to the URL that tells the app no. */

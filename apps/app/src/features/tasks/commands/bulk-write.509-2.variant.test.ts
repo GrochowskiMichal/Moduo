@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-2-outbox-overtaken: a bulk status
+// HV-15 variant of 509-2-outbox-overtaken: a bulk status
 // change (and a board drop) goes straight to the server while an older
 // check-off for the same task still waits in the outbox, so the older one
 // lands last and wins. Fixed by MOD-561: the bulk status part waits in the

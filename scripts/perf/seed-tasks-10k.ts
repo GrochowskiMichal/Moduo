@@ -47,7 +47,7 @@ function supabaseStatusJson(): string {
 }
 
 export function psql(dbUrl: string, sql: string): string {
-  let run: ReturnType<typeof Bun.spawnSync>;
+  let run: Bun.SyncSubprocess<"pipe", "pipe">;
   try {
     run = Bun.spawnSync(["psql", dbUrl, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"], {
       stdin: Buffer.from(sql),

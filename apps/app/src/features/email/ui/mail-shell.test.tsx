@@ -301,7 +301,7 @@ describe("triage shows one undo toast; hint line keeps keys (AC10)", () => {
     await settle();
     await screen.findByText("Done · in Archive");
     const undo = screen.getByRole("button", { name: /^Undo/ });
-    expect(undo.textContent).toContain(isMacPlatform() ? "⌘Z" : "Ctrl+Z");
+    expect(undo.textContent).toContain(isMacPlatform() ? "⌘Z" : "Ctrl Z");
     const hint = ui.container.querySelector('[data-slot="mail-hint-line"]')!.textContent;
     expect(hint).toBe("j k to move · e Done · s Snooze · t Task · ? all keys");
   });

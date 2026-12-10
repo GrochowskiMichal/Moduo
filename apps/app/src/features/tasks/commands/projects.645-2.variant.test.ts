@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/645-2-queue-bypass: Archive (or Done)
+// HV-15 variant of 645-2-queue-bypass: Archive (or Done)
 // with "Move the open tasks" sends each open task's move straight to the
 // server, including a task whose capture still waits in the outbox (being
 // flushed). The server doesn't have it yet, refuses the move, and the archive

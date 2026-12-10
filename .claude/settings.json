@@ -194,6 +194,16 @@
             "command": "sh -c 'command -v bun >/dev/null 2>&1 && bun \"${CLAUDE_PROJECT_DIR}/scripts/agent/router.ts\" 2>/dev/null; exit 0'"
           }
         ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 5,
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/session-title.sh\""
+          }
+        ]
       }
     ]
   },

@@ -24,7 +24,7 @@ const config: StorybookConfig = {
     // tsconfig maps `@/*` -> `./src/*`; mirror that here so `@/lib/utils` and
     // `@/components/...` resolve correctly in the reference build.
     const aliasMap: Record<string, string> = {
-      "moduo2.0": path.resolve(projectRoot, ".design-sync/entry.tsx"),
+      "moduo": path.resolve(projectRoot, ".design-sync/entry.tsx"),
       "@contracts": path.resolve(projectRoot, "supabase/functions/_shared/contracts"),
       "@": path.resolve(projectRoot, "apps/app/src"),
     };

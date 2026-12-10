@@ -240,6 +240,14 @@ describe("workspaces", () => {
     }
   });
 
+  // .bun-version pins Bun for CI (setup-bun's bun-version-file) and the Mac runner; package.json's
+  // packageManager pins it locally. Bumping one alone would run two Bun versions.
+  it("pins the same Bun in .bun-version and package.json", () => {
+    const pinned = read(".bun-version").trim();
+    const pm = (JSON.parse(read("package.json")) as { packageManager?: string }).packageManager;
+    expect(pm).toBe(`bun@${pinned}`);
+  });
+
   it("keeps typescript installed", () => {
     // It supplies tsc for every typecheck script and `tsc --lsp` for the ts7-lsp plugin.
     expect(JSON.parse(read("package.json")).devDependencies).toHaveProperty("typescript");
@@ -343,10 +351,7 @@ describe("Bun process APIs", () => {
   it("keeps node:child_process out of Bun-run tooling", () => {
     // Bun scripts use Bun.spawnSync, Bun.spawn or Bun.$. Only Node-run files may import it:
     // Playwright specs (e2e/) and plain Node .mjs scripts.
-    const nodeRun = new Set([
-      "scripts/harness-ab/srt-offline.mjs",
-      "apps/landing_awwwards/scripts/typeface-data.mjs",
-    ]);
+    const nodeRun = new Set(["apps/site/scripts/typeface-data.mjs"]);
     const res = Bun.spawnSync(
       ["git", "grep", "-l", "-E", "child_process", "--", "scripts", "tools", "apps/*/scripts"],
       { cwd: root },

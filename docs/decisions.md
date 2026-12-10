@@ -10,6 +10,11 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-12-09 · The site apps are renamed: `apps/site` (moduo.app) and `apps/landing-legacy`.
+- 2026-12-09 · The harness A/B rig and the docs/MCP evals are retired: `scripts/harness-ab/` (the rig, its arms, task sets, overlays and the MCP agent-experience eval) and `scripts/evals/docs/` are gone, with `bun run ab`, `mcp-eval` and `eval:docs`.
+- 2026-12-09 · Session titles are per session, not per checkout.
+- 2026-12-09 · The nightly variant hunt is retired: the `variant-hunt` routine and skill, `bun run routine seed` and `bug`, and the `benchmarks/escapes/` seed folder are gone.
+- 2026-12-09 · The weekly numbers job is retired: the desktop scheduled task on Mike's Mac and `scripts/agent/numbers.ts` are gone, and the 45k first-call budget is checked by hand with `bun scripts/agent/context-stats.ts`.
 - 2026-12-01 · The release's migration push goes through the session pooler (`SUPABASE_DB_URL`); reads and function deploys stay on the token.
 - 2026-11-30 · Migrations and Edge Functions ship from `release.yml` after one founder approval; prod's migration history is repaired once to match the repo (SF-1, SF-2, `specs/ship-fast.md`).
 - 2026-11-29 · Every business service gets one MCP server in `.mcp.json` (Cloudflare, Stripe, Resend, PostHog beside Moduo and Supabase), each the vendor's remote server with OAuth; a `stack` skill says what each is for; writes through them ask first.
@@ -21,15 +26,12 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-11-26 · `docs/ROADMAP.md` and `specs/BUILD_ORDER.md` are removed; what to build and in what order lives only in the Moduo queue.
 - 2026-11-26 · Six project skills and the product lab are removed.
 - 2026-11-26 · Diet, second pass: the path rules were audited line by line, the router speaks only for the bug and block lanes, superseded decisions and unreferenced shipped specs are deleted. *(partly superseded)*
-- 2026-11-26 · The context diet: what a session carries without asking is budgeted in bytes, and knowledge is opened in slices.
+- 2026-11-26 · The context diet: what a session carries without asking is budgeted in bytes, and knowledge is opened in slices. *(partly superseded)*
 - 2026-10-27 · HV-30: Harness v3 is closed out; work runs in two lanes, and AGENTS.md maps what landed rather than what was planned.
-- 2026-10-27 · HV-22: the hunt, retro and prod watch are Claude cloud routines and the weekly numbers a desktop scheduled task on Mike's Mac; each routine's deterministic half is `bun run routine <command>`, and the agent only judges and writes.
-- 2026-10-27 · HV-29: the MCP agent-experience eval runs on its own Supabase stack (project `moduo-mcp-eval`, ports 553xx), and its agent has no tools but the connector.
-- 2026-10-27 · HV-13: the docs eval grades answers with regex keys, not a model judge, and keeps the key out of the agent's sight.
+- 2026-10-27 · HV-22: the hunt, retro and prod watch are Claude cloud routines and the weekly numbers a desktop scheduled task on Mike's Mac; each routine's deterministic half is `bun run routine <command>`, and the agent only judges and writes. *(partly superseded)*
 - 2026-10-26 · HV-27: catching tests on Tier 2 PRs into develop run in four jobs, so the Claude token and PR code never share one.
 - 2026-10-26 · HV-23: the router is a command hook with keyword rules by default and Haiku as a budget-bound opt-in, not a `type: "prompt"` hook; the scout is its own read-only Haiku agent.
 - 2026-10-26 · HV-24: the Haiku risk hook is an async command hook that calls `claude -p --model haiku` itself and logs to the git common dir, not a `type: "prompt"` hook.
-- 2026-10-26 · HV-20: the A/B rig runs each attempt in a remote-less `git clone --shared` at the task's commit, inside srt through `srt-offline.mjs`, with the oracle copied in from the fix commit after the agent stops.
 - 2026-10-26 · HV-26: Tier 2 blocks race three drafts from a frozen contract commit, and `bun run drafts` keeps the smallest passing diff within 5 points of the best mutant kill rate.
 - 2026-10-26 · HV-8: the block queue is Moduo; specs keep the dependencies, `bun run queue` joins them with open PRs, and `bun run queue:import` is the only way blocks enter it.
 - 2026-10-26 · HV-28: the app Worker ships as a canary driven by our own script over Cloudflare's deployments API, judged by probes against the new version plus Workers analytics, and it needs zone-level version affinity to split.
@@ -46,7 +48,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-23 · HV-4: the SQL/RLS tests, Rust gates and an e2e smoke run in CI, each only on its paths; the test DB is built from a prod schema snapshot kept in the Actions cache.
 - 2026-10-23 · Harness v3: the flow board becomes the harness, all of it before the closed alpha (Mike's call).
 - 2026-10-23 · `oven-sh/setup-bun` is pinned to a commit like every other third-party action; the CodeQL backlog was triaged once and dismissed with reasons.
-- 2026-10-22 · MOD-60: the landing Worker answers unknown paths with a real 404 (`not_found_handling: "404-page"` + `apps/landing/404.html`), not index.html with a 200.
+- 2026-10-22 · MOD-60: the landing Worker answers unknown paths with a real 404 (`not_found_handling: "404-page"` + `apps/landing-legacy/404.html`), not index.html with a 200.
 - 2026-10-20 · Cross-person hand-offs go as a comment on the Moduo task, addressed to the person; an agent never instructs another person's agent. Phase 0 of "agents as workspace members" mirrors `/s2` and `/s3` into Moduo through our own connector. *(partly superseded)*
 - 2026-10-19 · The sensitive CI secrets live in environments, behind their branch policy.
 - 2026-10-19 · REL-6: mirror branches retired; `mike` and `maciej` get a ruleset so delete-on-merge can't remove them; `guard-git.sh` guards the three long-lived branches, not the mirrors (agent's choices inside the approved spec)
@@ -60,7 +62,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-17 · PLAT-4: the web app on Cloudflare: the Worker serves the SPA shell itself (`not_found_handling: "none"`), config is injected per environment, previews are versions of the staging Worker, no preview redirect allowlist. *(partly superseded)*
 - 2026-10-17 · PLAT-3: CI skips work through the Turborepo cache, not `--affected`; PR runs read the cache with the signing key but can't write.
 - 2026-10-17 · The workspace layout as built in PLAT-2 (agent's choices inside the approved spec).
-- 2026-10-19 · Release v2: a release is `/ship` → a `vX.Y.Z` tag → one workflow for web, landing and desktop; agent-written release notes behind a leak check; mirror branches retired.
+- 2026-10-19 · Release v2: a release is `/ship` → a `vX.Y.Z` tag → one workflow for web, landing and desktop; agent-written release notes behind a leak check; mirror branches retired. *(partly superseded)*
 - 2026-10-17 · Platform v2: GitHub Pro (personal, private repo) + Cloudflare, Mike's Mac as the first-choice desktop runner, Bun workspaces + Turborepo.
 - 2026-10-17 · The release runbook lives in [docs/release.md](../release.md); prod migrations go one of two ways.
 - 2026-10-16 · Lean mode: the process is trimmed to a pre-alpha pace, with a list of what to re-tighten before the first external beta. *(partly superseded)*
@@ -73,11 +75,10 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-07 · Claude Code is the only harness, on Anthropic models, and AGENTS.md is the single instruction file. *(partly superseded)*
 - 2026-08-17 · Agents land bigger chunks on `develop` (standing), Entire default is `develop`, domain values go through `@contracts`.
 - 2026-08-14 · DOC-1 (doc reconcile) — the doc set now declares an explicit authority hierarchy, and stale *status* claims are neutralized by banner, not by rewriting history.
-- 2026-07-11 · Onboarding handoff + backend-refactor decision memo written (`docs/onboarding/`), for Mike picking the project back up.
-- 2026-07-02 · Session naming convention + title hook.
+- 2026-07-11 · Onboarding handoff + backend-refactor decision memo written (`docs/archive/onboarding/`), for Mike picking the project back up.
 - 2026-06-25 · Claude Code workflow upgrade.
 
-1 superseded or dropped entry is left out; they stay in the area file.
+5 superseded or dropped entries are left out; they stay in the area file.
 
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 
@@ -86,6 +87,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-11-30 · ANW is switched on per workspace by an operator; off, nothing of it is visible or callable (ANW-1, Mike's engineer-mode call).
 - 2026-11-30 · Feature flags are edited in PostHog and evaluated by our `feature-flags` Edge Function, so no person's data goes to PostHog for them (SF-7, SF-8, `specs/ship-fast.md`).
 - 2026-11-29 · Tasks read rules are set-based: small visibility sets computed once per statement replace the per-row `can_access` call (RLS-1..4, Mike's engineer-mode call).
+- 2026-12-01 · An invite is previewed before accepting, signed in or not, through the `workspace-invite-preview` Edge Function over a server-only SQL read (AO-S2; agent's choice in Mike's area, which Mike agreed to have built).
 - 2026-11-27 · The signed-in Edge Functions answer only Moduo's own origins; public ones keep `*` (MOD-75, Mike's engineer-mode call).
 - 2026-11-27 · `manage-integration` takes only a desktop Google Calendar token and has no disconnect; the desktop has no Zoom/Meet sign-in (EB-1, Mike's engineer-mode call).
 - 2026-11-22 · Stored OAuth tokens are written only for the signed-in person, and the token encryption secret stays on the server; a CalDAV password goes only to its server's own domain (MOD-554, MOD-551, Mike's engineer-mode call). *(partly superseded)*
@@ -114,7 +116,11 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Billing, plans, trials, waitlist → [decisions/billing.md](decisions/billing.md)
 
+- 2026-12-08 · Trial, waitlist and plan follow-ups before alpha: a read-only notice, a privacy-policy line and a paid-plan seats link are later tasks; the waitlist's "already" hint stays.
 - 2026-11-30 · A failed first trial start is asked again next launch (EB-3); `start-trial` refuses any customer that ever had a subscription.
+- 2026-12-01 · Tobi's "Good boy" moves a pending waitlist row up 10 places once, through `waitlist-bump`; the answer comes from a hashed ledger, so it is the same for any address
+- 2026-12-01 · The app's sign-in joins the waitlist through `waitlist-join`, with the source `app`
+- 2026-12-01 · The no-card trial follows who it's for; members read only after a Duo or Team plan ends
 - 2026-10-07 · The Early Founders form is gone for good: `founders-apply` is removed from the repo and deleted from Supabase; `issue-founder-coupon` and `founders_interest` stay, closed to clients
 - 2026-10-06 · Chat v1 ships as the 7th tab (`/chat`, ⌘7) for Duo / Team / Founder workspaces.
 - 2026-10-06 · Billing runs on the Stripe Sync Engine; Free is a real tier; four plans (Free / Pro $12 / Duo $20 / Team $15-per-seat).
@@ -128,13 +134,15 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-12-09 · Releases are numbered by calendar date (CalVer): tag `vYYYY.M.D.N`, app version `YYYY.MMDD.N`, build number `YYYYMMDDNNNN`; Maciej approved.
 - 2026-12-07 · `moduo-releases` is retired: release notes are GitHub releases in the Moduo repo, desktop builds publish only to R2, and the releases repo is archived with its two frozen bridge manifests (Mike's call).
 - 2026-12-07 · NV-19 look sweep, closed at "looks the same" rather than the strict budget (Mike's call). Result: 19 of 27 scenes pass the NV-4 budget on the default look; the 21-look sweep was not run.
+- 2026-12-01 · The screen edge and the menu-bar dock are built in Moduo Native (GPUI), not in the Tauri app.
 - 2026-11-30 (re-measured 2026-12-01, NV-5) · The parity diff budget (NV-4): antialiasing forgiven, then per region at most 0.4% of pixels, 5% of any 32 px window, and no straight line of differing pixels over 18 px.
 - 2026-11-30 · Native Tasks visual parity is judged by a whole-window screenshot diff against the web app on one seeded workspace (NV, `specs/native-visual-parity.md`). Mike's calls on the native shell's looks.
 - 2026-11-30 · The desktop app runs a person's D.I. by launching their own Claude Code; it never touches their Claude sign-in (ANW-16, ANW-17, Mike's engineer-mode call).
 - 2026-11-30 · SF-6: a release builds the native desktop app only when the shell changes, or weekly.
-- 2026-11-30 · SF-5: how the desktop app checks for, downloads and applies OTA bundles.
+- 2026-11-30 · SF-5: how the desktop app checks for, downloads and applies OTA bundles. *(partly superseded)*
 - 2026-11-30 · SF-4: how OTA bundles are built, signed and published.
 - 2026-11-30 · SF-3: how the shell serves and health-checks OTA bundles.
 - 2026-11-30 · The Tauri desktop app takes signed OTA UI bundles: a web release reaches desktop users without a native build (SF-3 to SF-6, `specs/ship-fast.md`).
@@ -147,7 +155,6 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-19 · Download links follow the update server's current version, not the frozen GitHub bridge.
 - 2026-10-19 · Mac updater bundles are per-arch; the website `.dmg` stays universal (REL-5).
 - 2026-10-17 · Desktop updates come from our own update server on R2; GitHub freezes at a per-channel bridge release (PLAT-6). *(partly superseded)*
-- 2026-10-17 · Web and desktop take one version from the committed `VERSION` file, starting at 1.1.0.
 - 2026-10-07 · Both desktop release channels run one shared workflow, and only the `.dmg` is notarized. *(partly superseded)*
 - 2026-10-07 · Rust crates and Rsbuild move to the newest stable, not their pre-releases.
 - 2026-10-07 · Desktop Rust is pinned to nightly-2026-10-06, with the parallel front end on.
@@ -159,6 +166,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-03 · Calendar CAL-8b landed — CalDAV/ICS connect UX + rail grouping; Wave-2 CalDAV/ICS fast-follow COMPLETE (migration APPLIED to prod + round-tripped same day; live-verify is the designer's desktop pass).
 - 2026-07-02 · Calendar CAL-6b landed — desktop sync-writer re-point + cloud-prefs transport; CAL-6 now fully complete (AC12).
 - 2026-07-02 · Calendar CAL-6 external-mirror WEB half landed (desktop sync writer + cloud-prefs deferred); no new migration (rides CAL-2's applied `calendar_accounts`/mirror ops).
+
+1 superseded or dropped entry is left out; they stay in the area file.
 
 ## Toolchain and libraries → [decisions/toolchain.md](decisions/toolchain.md)
 
@@ -183,7 +192,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-08 · Subframe is removed.
 - 2026-10-08 · Storybook is 10.6.1, with `@storybook/addon-mcp`.
 - 2026-10-08 · Claude Code gets TypeScript code intelligence from TypeScript 7's own language server, through a project plugin.
-- 2026-10-07 · Biome doesn't lint `apps/landing/**/*.html`, and `bun run lint:js` gates CI.
+- 2026-10-07 · Biome doesn't lint `apps/landing-legacy/**/*.html`, and `bun run lint:js` gates CI.
 - 2026-10-07 · The rest of the JS libraries move to their newest stable release, with four majors left on the line already in use. *(partly superseded)*
 - 2026-10-07 · Drag and drop stays on `@dnd-kit/core` 6.3.1, `@dnd-kit/sortable` 10.0.0, and `@dnd-kit/utilities` 3.2.2.
 - 2026-10-07 · The Lexical pack is 0.52.0, and Yjs is 13.6.33.
@@ -197,6 +206,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Email and import of mail → [decisions/email.md](decisions/email.md)
 
+- 2026-12-07 · Mail v4 calls 66–171 settled on Maciej's go-ahead to build the recommendations once cross-checked against other mail clients, user complaints and the product brief ([specs/mail-v4.md](../../specs/mail-v4.md) "Calls settled 2026-12-07").
+- 2026-12-01 · Mail v4 (MV4-2…13 built, final pass): behind the per-person flag `mail-v4`, on the fixture engine first, with optional engine port methods the UI degrades without ([specs/mail-v4.md](../../specs/mail-v4.md), §Final pass and §Engine and server lane).
 - 2026-11-08 · MI (built): Mail, improved closes the 17 holes as a polish pass, no migration and no contract change ([specs/mail-improve.md](../../specs/mail-improve.md), PR GrochowskiMichal/Moduo#804).
 - 2026-11-06 · MV (built): Mail v3's screens sit on engine reads, not page-side guesses ([specs/mail-v3.md](../../specs/mail-v3.md), PR GrochowskiMichal/Moduo#797).
 - 2026-11-06 · MV (plan): Mail v3 lands as one refactor on `t/mike/mail-v3`, on a local store v2 with no Supabase migration and no contracts change ([specs/mail-v3.md](../../specs/mail-v3.md)).
@@ -241,6 +252,11 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## MCP connector → [decisions/mcp.md](decisions/mcp.md)
 
+- 2026-12-08 · Agent consent and controls before alpha: reconnect starts from what the app reaches, All workspaces offers View and Edit only, one Acts-as choice, and the consent screen has no Change link (17b).
+- 2026-12-01 · AO-12: Settings shows K6 as a card in Workspace settings and Connected apps as a group at the top of API keys; both read and write through a runtime namespace of their own (`agentAccess`), and Disconnect on my own connection ends it in every workspace.
+- 2026-12-01 · AO-11: the consent screen sends one list of workspaces, the same list it shows and names; a returning app starts from what it reaches now and restates any workspace where agents are paused.
+- 2026-12-01 · AO-S5: each workspace has an agent policy (Allowed, View only, Off) that caps every key and connection there, in the database and in the connector; it never rewrites a key's own levels.
+- 2026-12-01 · AO-S4: one app connection covers several workspaces, as a key row per workspace sharing `connection_id`; the connector takes a `workspace` argument, not a switch tool.
 - 2026-11-30 · ANW-13: how the capsule ranks, counts and bounds (spec decision 16 left these open; Mike's engineer-mode call).
 - 2026-10-23 · The connector's address is `https://mcp.moduo.app`: a forwarding Worker in front of the unchanged Edge Function, so Claude shows Moduo's icon.
 - 2026-10-24 · MCPO-5 follow-ups: duplicate "Claude" connections can be told apart and replaced; the connector speaks MCP 2026-07-28.
@@ -478,7 +494,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-13 · TV-D16 Agents and MCP v3 — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-U12 Multi-select and the bottom-bar mode pattern — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-D14 Time entries, the time report, Time & region — the agent's choices (deferred to by Maciej)
-- 2026-10-13 · TV-U17 Onboarding and welcome (tasks-v3 block 34) — the agent's choices (deferred to by Maciej)
+- 2026-10-13 · TV-U17 Onboarding and welcome (tasks-v3 block 34) — the agent's choices (deferred to by Maciej) *(partly superseded)*
 - 2026-10-13 · TV-U11 Board v3 — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-U15 Upcoming, Inbox, My tasks, All (tasks-v3 block 20) — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-D13 follow-up: who changes a team
@@ -586,15 +602,37 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-08 · Mono selects at 16% on Light; every other accent keeps 18%
+- 2026-12-08 · A mode row too long for the bar's centre moves its last actions under More ▾; Live keeps its width
+- 2026-12-08 · A text field marks focus with its edge at full strength, and a frameless field shows only its caret
+- 2026-12-08 · The themes alpha pass: an off Switch's track holds 3:1, quiet small caps sit on the tertiary text level, status words have text tokens of their own, and accent swatches take the filled controls' inner focus gap
+- 2026-12-08 · The shortcut sheet lists the desktop zoom keys; the window colour follows surface changes latest-wins; a cloud value can't snap a slider back mid-drag
+- 2026-12-07 · Live and toasts alpha polish: a quiet Offline capsule, one linked task opens itself, two toasts that step under the bar's menus, no middle dot in the bar
+- 2026-12-01 · The themes visual pass shoots every anchor page on Black, Dark and Light at both contrasts from its own seeded workspace, and fails on invisible text or a hard-coded surface; it never compares pixels
+- 2026-12-01 · Settings → Appearance shows Surface with Match system, Tint, Contrast, Accent and a desktop Zoom row; every swatch is a scoped preview, and one store holds the appearance
+- 2026-12-01 · The desktop app zooms its webview with ⌘+ ⌘− ⌘0 and opens on the stored canvas; NATIVE_API 4 *(partly superseded)*
+- 2026-12-01 · Live capsules take the top bar's sync status, Focus timer and Soundspace chip into the bottom bar's centre; one pure model says their words
+- 2026-12-01 · Appearance stores a surface, tint, accent and contrast, follows the system, and migrates the old theme and shade
+- 2026-12-01 · Light is a ladder on the theme model: white panels, a third of the tint, 18% selection and darker status colours
+- 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-12-01 · Accents come from the theme model: four root properties per accent, composed tokens, and the focus ring at full strength
+- 2026-12-01 · Every module's first visit is one modal frame, opened only from its tab or ⌘ number, once per person; Tasks' welcome moved onto it and Calendar ships a still
+- 2026-12-01 · A person can hide module tabs from the top bar: right-click a tab, Undo in the toast, a Top bar list in Settings → Preferences; a hidden module keeps its route and ⌘ number
+- 2026-12-01 · /join reads the invite first and signs in on the same page; the code accepts the invite before onboarding, and a joiner gets two steps
+- 2026-12-01 · The code step tells a wrong code from an expired one by its age; the mail button is a web table plus a Mac command
+- 2026-12-01 · The sign-in screens S0–S8 are views over one panel; a refused code is a state, never Auth's text
+- 2026-12-01 · Onboarding ends on Invite for two or a team: a row per address, seats from the server, and O6 when the trial is used
+- 2026-12-01 · Onboarding asks who it's for and what you'll run on the card; the role leaves Tasks' welcome; the trial line reads start-trial's answer
+- 2026-12-01 · Onboarding's profile photo is cropped in the card by a hand-rolled pan-and-zoom, exported as a 512 px JPEG and uploaded only on Continue
+- 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
 - 2026-10-27 · `/product-studio` is the only product-quality command, and its output is always one Claude Artifact, never code
 - 2026-10-23 · Product UI quality is measured by a lab and scored by blind critics: `/product-lab`, `/product-jury`, `/product-studio`
 - 2026-10-17 · Long waits get a grey Thinking orb instead of a spinner, starting with the data export
 - 2026-10-16 · A collection header's count is the tertiary text level, and 4 px sit between a header and its rows
 - 2026-10-16 · 8 px between two panels, 16 at the window's edges, and the resize handle still grabs over 16 px
-- 2026-10-16 · A text field marks focus on its own edge; the 2 px ring stays the keyboard's mark on controls, and no focus ring is offset
-- 2026-10-16 · Naming something in a rail never moves a row: the field is the label's own text in the row's own box
+- 2026-10-16 · A text field marks focus on its own edge; the 2 px ring stays the keyboard's mark on controls, and no focus ring is offset *(partly superseded)*
+- 2026-10-16 · Naming something in a rail never moves a row: the field is the label's own text in the row's own box *(partly superseded)*
 - 2026-10-16 · The app never scrolls sideways: a sideways swipe stops at the page, and the shell clips instead of hiding
 - 2026-10-16 · A picker's group headings use the eyebrow recipe in a popover too, not only in the ⌘K palette
 - 2026-10-16 · A small-rung row whose title wraps puts its marks on the first line: `--row-first-line-pad`
@@ -621,6 +659,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Brand → [decisions/brand.md](decisions/brand.md)
 
+- 2026-12-01 · Brand decision 39 amended: the app defaults to Dark, its panels on the Reading black; brand surfaces keep the pure Canvas black
 - 2026-11-26 · The app's top bar has no Moduo mark; the workspace switcher leads it
 - 2026-10-08 · BRAND-4: the landing uses the lockup artwork, and the mark reveals itself in the nav on a first visit
 - 2026-10-08 · BRAND-1: every brand file is generated from `brand/masters/` by `bun run brand:export`
@@ -629,9 +668,12 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Product scope, alpha, settings, cross-cutting fixes → [decisions/product.md](decisions/product.md)
 
+- 2026-12-08 · Auth and onboarding before alpha: the open calls on invites (AO-6) and the invite path (AO-7) are settled as recommended, with a warning on I1 when the address changes (8b).
 - 2026-10-21 · Mindmap removed from the product
+- 2026-10-15 · TX-9a: the welcome is remembered on the profile, a waiting welcome follows the trial, and "no-card" means no card anywhere in the Stripe mirror
 - 2026-10-15 · TX-7: workspace emails are queued by the database, the inviter is whoever is signed in, and the daily cap counts queued emails
 - 2026-10-14 · TX-6: reminders and the host's cancel are queued by Postgres triggers from an email context saved on the booking
+- 2026-10-15 · TX-8: email switches live in their own table behind three RPCs, the worker's claim skips switched-off kinds, and account deletion erases the address's email records and then sends A2 directly
 - 2026-10-10 · TX-5: booking emails are queued by `booking-public` and rendered by the worker; the bell names the guest
 - 2026-10-10 · TX-4: invite-only is a before-user-created hook over three allow sources, a waitlist invite is one queued B1, and a build-updates request outlives the waitlist row
 - 2026-10-09 · TX-3: the outbox queues, retries and suppresses, and the worker's secret lives only in Vault

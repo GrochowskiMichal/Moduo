@@ -24,6 +24,18 @@
   color: var(--foreground);
 }
 
+/* A note in a side panel (Mail v4's Note view, NoteEditor's `compact`): the title line
+   at the body's emphasis, as the panel's frame draws it. */
+.notes-editor-v2.notes-editor-compact [contenteditable] > .notes-p:first-child,
+.notes-editor-v2.notes-editor-compact [contenteditable] > .notes-h1:first-child,
+.notes-editor-v2.notes-editor-compact [contenteditable] > .notes-h2:first-child,
+.notes-editor-v2.notes-editor-compact [contenteditable] > .notes-h3:first-child {
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  letter-spacing: normal;
+  line-height: var(--leading-snug);
+}
+
 .notes-p,
 .notes-public-prose p {
   margin: 0 0 0.625rem;

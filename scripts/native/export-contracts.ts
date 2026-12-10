@@ -153,7 +153,11 @@ export function buildTasksNative() {
   }
   const out: Record<
     string,
-    { schema: Schema & { properties: Record<string, Schema> }; example: unknown }
+    {
+      schema: Schema & { properties: Record<string, Schema> };
+      example: unknown;
+      example_full: unknown;
+    }
   > = {};
   for (const [name, schema] of ROWS) {
     const json = z.toJSONSchema(schema, { target: "draft-7", unrepresentable: "any" }) as Schema & {

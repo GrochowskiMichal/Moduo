@@ -1,6 +1,6 @@
 # Release notes: how to write them
 
-Release notes are written by agents as blocks land and are published **with no human review**: in the app's What's new, the desktop update toast, `moduo.app/changelog`, `CHANGELOG.md` and the updater manifest. The automated leak check is the only gate. Spec: specs/release-v2.md.
+Release notes are written by agents as blocks land and are published **with no human review**: in the app's What's new, the desktop update toast, `moduo.app/changelog`, `CHANGELOG.md` and the updater manifest. The automated leak check is the only gate. Spec: specs/release-v2.md (removed 2026-11-26; in git history); decisions in [decisions/workflow.md](decisions/workflow.md).
 
 ## When to write one
 
@@ -64,6 +64,6 @@ A PR that adds only a note still runs the check in CI: `.changes/`, `release-not
 
 ## What happens at release
 
-`/release` runs `bun scripts/release/changes.ts prepare`: it computes the version (any public `new` note → minor, otherwise patch), adds the release to `release-notes/releases.json` (newest first, public items grouped New, Improved, Fixed, Security, all security notes collapsed into the one line, at most two highlights: marked ones, else the first `new` items, else the first improved and fixed items), rewrites `CHANGELOG.md` from it and deletes the consumed note files. With only internal notes pending it refuses, unless `--reliability` ships a patch with the one item "Reliability improvements." `releases.json` is the source of truth; never edit `CHANGELOG.md` by hand (a test checks it matches).
+`/release` runs `bun scripts/release/changes.ts prepare`: it computes the version from the date (the day in Europe/Warsaw, or `--date`): `YYYY.MMDD.N`, where N is that day's next free revision in `releases.json`, from 0, adds the release to `release-notes/releases.json` (newest first, public items grouped New, Improved, Fixed, Security, all security notes collapsed into the one line, at most two highlights: marked ones, else the first `new` items, else the first improved and fixed items), rewrites `CHANGELOG.md` from it and deletes the consumed note files. With only internal notes pending it refuses, unless `--reliability` ships a release with the one item "Reliability improvements." `releases.json` is the source of truth; never edit `CHANGELOG.md` by hand (a test checks it matches).
 
-Other commands: `status` (pending notes and the next version), `notes <X.Y.Z>` (the updater Markdown for a release), `coming-next` (the staging updater Markdown for pending notes), `changelog` (rewrite `CHANGELOG.md`).
+Other commands: `status` (pending notes and the next version), `notes <version>` (the updater Markdown for a release), `coming-next` (the staging updater Markdown for pending notes), `changelog` (rewrite `CHANGELOG.md`).

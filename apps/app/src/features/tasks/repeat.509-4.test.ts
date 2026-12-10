@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-4-stale-derived-field (fixed): a repeat's
+// HV-15 variant of 509-4-stale-derived-field (fixed): a repeat's
 // "Ends on Dec 15" is written as `UNTIL=20261215T235959Z`, the person's wall clock at
 // the end of that day (`specToRrule`). The engine used to float that again as if it
 // were a UTC instant, so west of UTC the last day's evening occurrence never came and

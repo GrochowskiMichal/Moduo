@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-4-stale-derived-field (fixed): `relativeTimeAgo`
+// HV-15 variant of 509-4-stale-derived-field (fixed): `relativeTimeAgo`
 // printed an old instant as `on ${iso.slice(0, 10)}`, its UTC day, not the day on this
 // device (note snippets "Edited on …", email "Received on …", note meta). It now reads
 // `localDayOf` (lib/task-rows.ts). Any zone: 00:30 local moves a UTC-day reading east of

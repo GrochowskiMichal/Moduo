@@ -1,7 +1,7 @@
 /**
  * Tauri desktop implementation of ModuoRuntime.
  *
- * Cloud-first composition (improvement-plan Session 2): auth, workspaces and
+ * Cloud-first composition (docs/archive/improvement-plan.md Session 2): auth, workspaces and
  * tasks reuse the Supabase-backed web runtime — the exact same code path as
  * the web app. Everything else (notes, email, time-tracking, calendar OAuth,
  * graph) stays on Tauri `invoke()` to the Rust core; those
@@ -313,6 +313,7 @@ export const tauriRuntime: ModuoRuntime = {
 
   // Cloud-first: ANW's switch is Supabase-direct on both surfaces.
   anw: webRuntime.anw,
+  agentAccess: webRuntime.agentAccess,
 
   // ANW-16: Claude Code on this computer, through the di_runner commands.
   diRunner: createTauriDiRunner(),

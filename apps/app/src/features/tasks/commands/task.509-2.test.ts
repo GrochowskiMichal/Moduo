@@ -1,4 +1,4 @@
-// Regression test for the HV-15 variant of benchmarks/escapes/509-2-outbox-
+// Regression test for the HV-15 variant of 509-2-outbox-
 // overtaken: a field edit (`writeTask`'s field-level save), a delete or a
 // drop's field part for a task whose capture still waits in the outbox (or is
 // being flushed) went straight to the server, which doesn't have the task

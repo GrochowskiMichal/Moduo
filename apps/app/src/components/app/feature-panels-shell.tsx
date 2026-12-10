@@ -44,12 +44,24 @@ type Props = {
    * surfaces that own their own scroller + sticky chrome (Chat's conversation).
    */
   flushCenter?: boolean;
+  /**
+   * Opt-in (Mail v4, call 46 a): below this window width the right card hides by
+   * default, and the bottom bar's right toggle shows it over the centre card
+   * instead of beside it, so the centre never narrows. Widening restores the
+   * person's own setting, kept across reloads. Absent: today's rule only (the
+   * 900 px sheets).
+   */
+  rightOverlayBelow?: number;
 };
 
 type RailMode = "full" | "sheet" | "hidden";
 type Layout = Record<string, number>;
+/** full: cards side by side; overlay: the right card floats over the centre; sheet: both slide over. */
+type ViewportMode = "full" | "overlay" | "sheet";
 
 const BP_NARROW = 900;
+// The right panel's setting for a wide window, while a narrow one hides it.
+const WIDE_RIGHT_PREFIX = "moduo:panels-right-wide:v1";
 const LAYOUT_STORAGE_PREFIX = "moduo:panels-layout:v2";
 // The left rail's floor, and the right panel's: never narrower than 280 px, so
 // property values wrap instead of truncating (tasks-v3 call 89, SH-1).
@@ -101,12 +113,96 @@ function writePersistedLayout(key: string, layout: Layout): void {
   }
 }
 
+/** The person's wide-window right panel setting, saved while a narrow window hides it. */
+function readWideRight(feature: FeatureLayoutKey): boolean | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`${WIDE_RIGHT_PREFIX}:${feature}`);
+    return raw === "1" ? true : raw === "0" ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeWideRight(feature: FeatureLayoutKey, value: boolean | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    const key = `${WIDE_RIGHT_PREFIX}:${feature}`;
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value ? "1" : "0");
+  } catch {
+    /* storage disabled: the setting lives for this mount only */
+  }
+}
+
+function viewportModeFor(viewport: number, overlayBelow: number | undefined): ViewportMode {
+  if (viewport < BP_NARROW) return "sheet";
+  if (overlayBelow !== undefined && viewport < overlayBelow) return "overlay";
+  return "full";
+}
+
+type Panels = { left: boolean; right: boolean };
+
+/**
+ * What moving between viewport modes does: the panels to set, the wide-window
+ * snapshot to keep (`pref`), and the right card's saved wide setting (`wide`:
+ * a value to save, null to clear, absent to leave). Null: nothing to do.
+ */
+type ModeChange = { panels: Panels; pref: Panels; wide?: boolean | null };
+type ModeContext = { cur: Panels; pref: Panels; wide: boolean | null; optIn: boolean };
+
+function modeChange(
+  prev: ViewportMode | "init",
+  next: ViewportMode,
+  ctx: ModeContext,
+): ModeChange | null {
+  if (prev === "init") return modeAtMount(next, ctx);
+  if (next === "overlay") return intoOverlay(prev, ctx);
+  if (next === "sheet") {
+    const right = prev === "overlay" ? (ctx.wide ?? false) : ctx.cur.right;
+    return { panels: { left: false, right: false }, pref: { left: ctx.cur.left, right } };
+  }
+  return intoFull(prev, ctx);
+}
+
+/** Mounting: wide, a setting saved while narrow comes back; narrow, the right card hides. */
+function modeAtMount(next: ViewportMode, { cur, wide, optIn }: ModeContext): ModeChange | null {
+  if (next === "overlay")
+    return { panels: { ...cur, right: false }, pref: cur, wide: wide ?? cur.right };
+  if (next !== "full") return null;
+  if (!optIn || wide === null) return { panels: cur, pref: cur };
+  const panels = { ...cur, right: wide };
+  return { panels, pref: panels, wide: null };
+}
+
+/** Narrowing under the overlay width: the right card hides, its setting saved. */
+function intoOverlay(prev: ViewportMode, { cur, pref, wide }: ModeContext): ModeChange {
+  if (prev === "full") return { panels: { ...cur, right: false }, pref: cur, wide: cur.right };
+  // Up from the sheets: the left card returns, the right stays hidden.
+  return { panels: { left: pref.left, right: false }, pref, wide: wide ?? pref.right };
+}
+
+/** Widening: the right card's own setting returns. */
+function intoFull(prev: ViewportMode, { cur, pref, wide, optIn }: ModeContext): ModeChange {
+  if (prev === "overlay") {
+    const panels = { ...cur, right: wide ?? cur.right };
+    return { panels, pref: panels, wide: null };
+  }
+  const panels = { left: pref.left, right: wide ?? pref.right };
+  return optIn ? { panels, pref, wide: null } : { panels, pref };
+}
+
 const RAIL_WRAPPER =
   "min-h-0 min-w-0 h-full w-full rounded-xl border border-border bg-card flex flex-col overflow-hidden";
 const CENTER_WRAPPER =
   "min-h-0 min-w-0 h-full w-full rounded-xl border border-border bg-card overflow-auto relative";
 const CENTER_WRAPPER_FLUSH =
   "min-h-0 min-w-0 h-full w-full rounded-xl border border-border bg-card overflow-hidden relative flex flex-col";
+// The right card over the centre (rightOverlayBelow): where it would sit, at the
+// window's 16 px edge, the rail's width, lifted by a shadow; no scrim, so the
+// bar's toggle beside it stays in reach.
+const RAIL_OVERLAY =
+  "absolute inset-y-0 right-4 z-(--z-rail) w-(--width-rail) min-h-0 rounded-xl border border-border bg-card flex flex-col overflow-hidden shadow-lg";
 
 // One inset system for the three panels (MOD-121, tokens.css §10), fixed across
 // densities. Side panels hold their fills --panel-pad from the edge (concentric
@@ -126,6 +222,7 @@ export function FeaturePanelsShell({
   notice,
   resizable = true,
   flushCenter = false,
+  rightOverlayBelow,
 }: Props) {
   const [panelState, setPanelState] = useState(() => readFeaturePanelState(feature));
   const viewport = useViewportWidth();
@@ -137,7 +234,8 @@ export function FeaturePanelsShell({
     left: panelState.left,
     right: panelState.right,
   });
-  const lastViewportModeRef = useRef<"full" | "sheet" | "init">("init");
+  const lastViewportModeRef = useRef<ViewportMode | "init">("init");
+  const mountChangeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [leftSheetOpen, setLeftSheetOpen] = useState(false);
   const [rightSheetOpen, setRightSheetOpen] = useState(false);
@@ -154,45 +252,68 @@ export function FeaturePanelsShell({
   }, [feature]);
 
   const showRight = panelState.right && !hideRight;
-  const viewportMode: "full" | "sheet" = viewport < BP_NARROW ? "sheet" : "full";
+  const overlayOptIn = rightOverlayBelow !== undefined;
+  const viewportMode = viewportModeFor(viewport, rightOverlayBelow);
 
-  // Drive transitions between full and sheet viewport modes.
+  // Drive transitions between the viewport modes (modeChange). The overlay mode
+  // keeps the person's wide setting for the right card in storage, so a reload
+  // while narrow doesn't turn the hidden card into their setting.
   useEffect(() => {
     const prev = lastViewportModeRef.current;
     lastViewportModeRef.current = viewportMode;
-
-    if (prev === "init") {
-      if (viewportMode === "full") {
-        fullModePreferenceRef.current = {
-          left: panelState.left,
-          right: panelState.right,
-        };
-      }
-      return;
-    }
-
-    if (prev === "full" && viewportMode === "sheet") {
-      fullModePreferenceRef.current = {
-        left: panelState.left,
-        right: panelState.right,
-      };
+    if (prev === viewportMode) return;
+    const wide = overlayOptIn ? readWideRight(feature) : null;
+    const change = modeChange(prev, viewportMode, {
+      cur: panelState,
+      pref: fullModePreferenceRef.current,
+      wide,
+      optIn: overlayOptIn,
+    });
+    if (!change) return;
+    fullModePreferenceRef.current = change.pref;
+    if (viewportMode === "sheet") {
       // Force-close in sheet mode so the sheet doesn't pop open just because
       // the panel was open at full width. User re-opens via the toggle.
       setLeftSheetOpen(false);
       setRightSheetOpen(false);
-      if (panelState.left || panelState.right) {
-        dispatchLayoutPanelsSet({ feature, left: false, right: false });
-      }
-      return;
     }
+    const { left, right } = change.panels;
+    const send = () => {
+      // The saved setting changes with the panels, never ahead of them.
+      if (change.wide !== undefined) writeWideRight(feature, change.wide);
+      if (left !== panelState.left || right !== panelState.right) {
+        dispatchLayoutPanelsSet({ feature, left, right });
+      }
+    };
+    // At mount the app chrome may not listen yet (its effect runs after this
+    // child's on a cold load): the first change waits a turn.
+    if (prev !== "init") return send();
+    mountChangeRef.current = setTimeout(() => {
+      mountChangeRef.current = null;
+      send();
+    }, 0);
+  }, [feature, overlayOptIn, panelState, viewportMode]);
+  // Unmounted before it was sent: drop it, and plan again if mounted again.
+  useEffect(
+    () => () => {
+      if (mountChangeRef.current === null) return;
+      clearTimeout(mountChangeRef.current);
+      mountChangeRef.current = null;
+      lastViewportModeRef.current = "init";
+    },
+    [],
+  );
 
-    if (prev === "sheet" && viewportMode === "full") {
-      const restored = fullModePreferenceRef.current;
-      if (panelState.left !== restored.left || panelState.right !== restored.right) {
-        dispatchLayoutPanelsSet({ feature, left: restored.left, right: restored.right });
-      }
-    }
-  }, [feature, panelState.left, panelState.right, viewportMode]);
+  // The overlay opens only from a toggle while narrow: the forced hide on the way
+  // in, and the stored setting at mount, never show it on their own.
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const prevRightRef = useRef(panelState.right);
+  useEffect(() => {
+    const was = prevRightRef.current;
+    prevRightRef.current = panelState.right;
+    if (viewportMode !== "overlay") setOverlayOpen(false);
+    else if (was !== panelState.right) setOverlayOpen(panelState.right);
+  }, [panelState.right, viewportMode]);
 
   // In full mode, snapshot the user's panel preference so a later
   // sheet-mode transition has the right values to restore.
@@ -248,8 +369,9 @@ export function FeaturePanelsShell({
     [feature, panelState.left, panelState.right],
   );
 
-  const showLeftFull = viewportMode === "full" && panelState.left;
+  const showLeftFull = viewportMode !== "sheet" && panelState.left;
   const showRightFull = viewportMode === "full" && showRight;
+  const showRightOverlay = viewportMode === "overlay" && overlayOpen && showRight;
 
   // A side panel that just opened slides and fades in (motion pattern 1); the
   // panels a page mounts with, and the side that didn't change, stay still.
@@ -362,15 +484,33 @@ export function FeaturePanelsShell({
     </ResizablePanelGroup>
   );
 
+  // Outside the panel group, so opening it never resizes the centre.
+  const overlay = showRightOverlay ? (
+    <aside
+      className={cn(RAIL_OVERLAY, "motion-panel")}
+      data-side="right"
+      data-rail-mode="overlay"
+      style={RAIL_PAD}
+    >
+      {rightSlot}
+    </aside>
+  ) : null;
+
   return (
     <>
       {notice ? (
         <div className="flex h-full min-h-0 flex-col bg-background px-4">
           {notice}
-          <div className="flex min-h-0 flex-1">{panels}</div>
+          <div className={cn("flex min-h-0 flex-1", overlayOptIn && "relative")}>
+            {panels}
+            {overlay}
+          </div>
         </div>
       ) : (
-        <div className="flex h-full min-h-0 bg-background px-4">{panels}</div>
+        <div className={cn("flex h-full min-h-0 bg-background px-4", overlayOptIn && "relative")}>
+          {panels}
+          {overlay}
+        </div>
       )}
 
       <Sheet open={leftSheetOpen} onOpenChange={onLeftSheetOpenChange}>

@@ -1,0 +1,11 @@
+{
+  "name": "@moduo/landing-legacy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:staging": "node build.mjs --staging",
+    "typecheck": "bun check",
+    "test": "rstest"
+  }
+}

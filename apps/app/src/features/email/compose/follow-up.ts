@@ -18,3 +18,25 @@ export function followUpDueMs(choice: FollowUpChoice, nowMs: number): number {
   d.setHours(9, 0, 0, 0);
   return d.getTime();
 }
+
+/** A reminder a send set (call 157): `undo` puts back the conversation's reminder from
+ *  before (or none), `redo` sets the send's again. */
+export type SentReminder = { undo: () => Promise<void>; redo: () => Promise<void> };
+
+// By the email's draft id, which it keeps while queued, scheduled or failed: taking the
+// send back (its Undo, the Outbox's Edit or Delete) undoes the reminder that came with
+// it, so nothing waits on a reply to an email that never went. Kept for this run of the
+// app only (the draft doesn't store the reminder).
+const sentReminders = new Map<string, SentReminder>();
+
+export function rememberSentReminder(draftId: string, reminder: SentReminder): void {
+  sentReminders.set(draftId, reminder);
+}
+
+/** The reminder the send set, once: taking it forgets it. */
+export function takeSentReminder(draftId: string | null | undefined): SentReminder | null {
+  if (!draftId) return null;
+  const r = sentReminders.get(draftId) ?? null;
+  sentReminders.delete(draftId);
+  return r;
+}

@@ -4,6 +4,9 @@
  * (switch a trial in place, open the portal, or open Checkout); this just carries it out.
  */
 
+import type { StartTrialAnswer } from "@contracts/http-bodies";
+import { isPlanState, type MadeFor } from "@contracts/vocabularies";
+
 import { SUPABASE_URL } from "../../lib/runtime.web.client";
 import type { BillingInterval, PaidPlan } from "./plans";
 import { openStripeUrl } from "./stripe-url";
@@ -62,21 +65,54 @@ export async function extendTrialIfEligible(accessToken: string | null): Promise
   }
 }
 
+export type TrialAnswer = StartTrialAnswer;
+
 /**
- * First sign-in starts the no-card Pro trial. Idempotent server-side; founders are skipped.
- * Returns whether the server took the request (any 2xx, `started: false` included).
+ * Starts the no-card 14-day trial on the plan who it's for picks (AO-S1):
+ * solo → Pro, duo → Duo, team → Team. Call it after the person's own
+ * workspace exists: a person who owns none (a joiner) starts nothing. The
+ * answer carries the state for onboarding's last line. Null when the call
+ * failed (non-fatal: the server is idempotent, so asking again is safe).
  */
-export async function ensureTrial(accessToken: string | null): Promise<boolean> {
-  if (!accessToken) return false;
-  let ok = false;
+export async function startTrial(
+  accessToken: string | null,
+  madeFor?: MadeFor,
+): Promise<TrialAnswer | null> {
+  if (!accessToken) return null;
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/start-trial`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(madeFor ? { madeFor } : {}),
     });
-    ok = res.ok;
+    const payload = (await res.json().catch(() => null)) as TrialAnswer | null;
+    if (
+      !res.ok ||
+      !payload ||
+      typeof payload.started !== "boolean" ||
+      !isPlanState(payload.state)
+    ) {
+      return null;
+    }
+    return payload;
   } catch (err) {
     console.warn("[billing] start-trial failed (non-fatal):", err);
+    return null;
   }
-  return ok;
+}
+
+/**
+ * First sign-in asks for the trial; founders, people who had a plan, and
+ * people without a workspace of their own are skipped by the server. Resolves
+ * true once the answer is final, so the caller stops asking: a person with no
+ * workspace yet (a joiner, call 26a) is asked again on a later load, after
+ * they may have made their own.
+ */
+export async function ensureTrial(
+  accessToken: string | null,
+  /** Who it's for, when onboarding asked (AO-5): a retry keeps the plan it picked. */
+  madeFor?: MadeFor,
+): Promise<boolean> {
+  const answer = await startTrial(accessToken, madeFor);
+  return answer !== null && answer.reason !== "no_workspace";
 }

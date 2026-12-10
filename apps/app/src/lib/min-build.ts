@@ -119,6 +119,8 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "anw_workspace_state_get",
   // AT-3: Settings → Storage's largest-files list.
   "attachments_largest",
+  // AO-S1: onboarding's trial state and the workspace's seats.
+  "billing_plan_state",
   "booking_google_connected",
   "calendar_busy_blocks",
   // CALR-15: the masked week.
@@ -148,6 +150,8 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "chat_unread_counts",
   "chat_catchup_open",
   "chat_workspace_enabled",
+  // TX-8: the Email switches in Settings → Preferences.
+  "email_prefs",
   "focus_claims",
   "links_suggest",
   "notes_list_unmaterialized",
@@ -182,6 +186,9 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "workspace_notice_pauses",
   // MCPO-4: the consent screen reads an app's sign-in.
   "workspace_api_keys_oauth_request",
+  // AO-12: my app connections by workspace, and a workspace's agents (K6).
+  "workspace_api_keys_my_connections",
+  "workspace_agent_connections",
 ]);
 
 /**
@@ -219,7 +226,9 @@ function describe(input: RequestInfo | URL, init?: RequestInit): { method: strin
 }
 
 /** A fetch that refuses writes while this build is below the minimum. */
-export function readOnlyFetch(base: typeof fetch): typeof fetch {
+export function readOnlyFetch(
+  base: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+): typeof fetch {
   const guarded = (input: RequestInfo | URL, init?: RequestInit) => {
     if (state.readOnly) {
       const { method, url } = describe(input, init);

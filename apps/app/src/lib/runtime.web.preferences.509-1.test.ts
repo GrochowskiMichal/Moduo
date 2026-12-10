@@ -1,4 +1,4 @@
-// Regression test (un-parked HV-15 proof) for a variant of benchmarks/escapes/509-1-error-read-as-empty: the web `dashboard.get()`
+// Regression test (un-parked HV-15 proof) for a variant of 509-1-error-read-as-empty: the web `dashboard.get()`
 // answers `null` ("no layout") when `getAuthedUser()` fails (offline, a 5xx, a mid-refresh
 // 401), and `dashboard.save()` returns quietly. So a new device that opens Home offline seeds
 // the default with a fresh stamp instead of a placeholder; back online it outranks the

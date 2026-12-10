@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-4-stale-derived-field (fixed): a task created
+// HV-15 variant of 509-4-stale-derived-field (fixed): a task created
 // with a due date (makeTask, used by capture and createTask) carries `dueDate` but not
 // the derived `dueOn` until its create comes back, and the Calendar's due-chip lens read
 // only `dueOn`, so a captured task due Saturday never showed on Saturday while its

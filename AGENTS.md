@@ -15,7 +15,7 @@ What must hold every time lives in hooks, lint and CI. No `CLAUDE.md`, no folder
 5. Applied migrations are history: never edit one, add a new one.
 6. Always `getRuntime()`, never a bare `{ runtime }` import. redb is paused: nothing new depends on it.
 7. No new top-level routes and no IA refactors without the designer's explicit ask.
-8. ⛔ Production ships only from a `vX.Y.Z` tag cut by `/release`. Never merge or close unrelated PRs.
+8. ⛔ Production ships only from a `vYYYY.M.D.N` tag cut by `/release`. Never merge or close unrelated PRs.
 9. ⛔ Never commit `docs/local/`, never push `refs/entire/*`, never wipe local Entire data.
 10. Never read a teammate's private Moduo data through the admin or service-role connection.
 11. ⛔ Supabase writes ask first; CI writes only after a founder's approval.
@@ -25,7 +25,7 @@ What must hold every time lives in hooks, lint and CI. No `CLAUDE.md`, no folder
 ## Session start
 
 - The SessionStart hook says whether you are behind the personal branch. Reconcile before editing, and note whether `origin/develop` moved.
-- Title the session once its purpose is clear: one line in `.claude/SESSION_TITLE`,
+- Title the session once its purpose is clear: one line in `$MODUO_SESSION_TITLE_FILE`,
   `[<Module>] <title>` when planning or `[<Module> <BLOCK-ID>] <block>` when building.
 - One task per session; `/clear` or a fresh session for an unrelated one.
 
@@ -90,5 +90,5 @@ Report once, at the end, short: **Status**, **Changed · Test this**, and
 
 ## Out of scope right now
 
-Mobile and tablet layouts (desktop only, min 1024×700) · light-mode tuning · visuals of
+Mobile and tablet layouts (desktop only, min 1024×700) · visuals of
 non-anchor pages · route renames and page merges.

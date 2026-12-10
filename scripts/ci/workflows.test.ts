@@ -343,3 +343,38 @@ describe("release.yml: native build skipped for UI-only", () => {
     expect(condition(bundle)).not.toContain("outputs.desktop");
   });
 });
+// VER-2 (specs/calver.md) AC5 and AC7: calendar versions through the desktop build and the GitHub
+// release. MSI can't carry a 2026.x version (its major is at most 255), so no build makes one.
+describe("VER-2: calendar versions in the release pipeline", () => {
+  const tauri = JSON.parse(
+    fs.readFileSync(path.join(root, "apps/desktop/src-tauri/tauri.conf.json"), "utf8"),
+  ) as { bundle: { targets: unknown } };
+
+  it("a local build makes no MSI, and Windows ships NSIS", () => {
+    const targets = tauri.bundle.targets;
+    expect(Array.isArray(targets)).toBe(true);
+    expect(targets as string[]).not.toContain("msi");
+    expect(targets as string[]).toContain("nsis");
+    expect(targets as string[]).toContain("dmg");
+    const windows = job(desktopRelease, "build-windows");
+    expect(windows).toMatch(/--bundles nsis/);
+    expect(windows).not.toMatch(/\bmsi\b/);
+  });
+
+  it("a production Mac build stamps the build number from version.mjs build; staging none", () => {
+    const mac = job(desktopRelease, "build-mac");
+    expect(mac).toMatch(/version\.mjs build/);
+    expect(mac).toMatch(/bundleVersion/);
+    // Only production: an rc version is no calendar version and has no build number.
+    expect(mac).toMatch(
+      /inputs\.channel == 'production'|CHANNEL" = production|channel }} = production/,
+    );
+  });
+
+  it("the GitHub release is titled with the app version, on the tag that shipped", () => {
+    const notes = job(release, "notes");
+    expect(notes).toMatch(/VERSION: \$\{\{ needs\.resolve\.outputs\.version \}\}/);
+    expect(notes).toMatch(/--title "Moduo \$VERSION"/);
+    expect(code(release)).toMatch(/check-tag\.sh "\$TAG"/);
+  });
+});

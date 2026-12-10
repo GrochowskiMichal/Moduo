@@ -358,7 +358,7 @@ export function EventDetailPanel({
           <Button
             variant="ghost"
             size="sm"
-            className="justify-start gap-1.5 text-destructive hover:bg-destructive/10"
+            className="justify-start gap-1.5 text-danger-text hover:bg-destructive/10"
             onClick={() => onDeleteRequest(event.id)}
           >
             <Trash2 aria-hidden />

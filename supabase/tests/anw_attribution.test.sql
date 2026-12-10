@@ -152,8 +152,12 @@ BEGIN
     to_regprocedure('public.workspace_api_keys_connect_oauth(uuid,text,jsonb,integer,boolean,uuid[],uuid)') IS NOT NULL
     AND to_regprocedure('public.workspace_api_keys_connect_oauth(uuid,text,jsonb,integer,boolean,uuid[])') IS NULL
     AND to_regprocedure('public.workspace_api_keys_create(uuid,text,jsonb,integer)') IS NULL
+    -- AO-S4: the one-workspace connect hands its di_id to the multi-workspace
+    -- Approve, which checks each workspace's binding.
     AND (SELECT prosrc FROM pg_proc WHERE oid = 'public.workspace_api_keys_connect_oauth(uuid,text,jsonb,integer,boolean,uuid[],uuid)'::regprocedure)
-        LIKE '%anw__check_binding(p_workspace_id, v_me, p_di_id)%',
+        LIKE '%workspace_api_keys_connect_oauth_grant(%''di_id'', p_di_id%'
+    AND (SELECT prosrc FROM pg_proc WHERE oid = 'public.workspace_api_keys_connect_oauth_grant(text,jsonb,integer,boolean,uuid[])'::regprocedure)
+        LIKE '%anw__check_binding(v_ws[v_i], v_me, v_dis[v_i])%',
     'the OAuth connect takes p_di_id, checks it, and the old signatures are gone');
   PERFORM test.ok(
     has_function_privilege('authenticated', 'public.workspace_api_keys_create(uuid,text,jsonb,integer,uuid)', 'EXECUTE')

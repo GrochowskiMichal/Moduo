@@ -195,7 +195,7 @@ function sh(cwd: string, cmd: string, timeoutMs?: number): boolean {
 export function testCommand(files: readonly string[]): string | null {
   const groups = new Map<string, string[]>();
   for (const file of files) {
-    const ws = ["apps/app", "apps/landing", "supabase/functions"].find((w) =>
+    const ws = ["apps/app", "apps/landing-legacy", "supabase/functions"].find((w) =>
       file.startsWith(`${w}/`),
     );
     if (ws) {

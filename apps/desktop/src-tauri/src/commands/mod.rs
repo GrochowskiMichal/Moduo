@@ -7,6 +7,7 @@ pub mod di_runner;
 pub mod di_terminal;
 pub mod local_store;
 pub mod mail_accounts;
+pub mod mail_app;
 pub mod mail_compose;
 pub mod mail_engine;
 pub mod mail_events;

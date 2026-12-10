@@ -54,14 +54,14 @@ describe("the hotkey registry", () => {
 
   it("requires overrides when a route or surface reuses a wider key", () => {
     const bad: HotkeyRegistry = {
-      help: { scope: "global", label: "Help", keys: ["Shift+/"] },
+      help: { scope: "global", label: "Help", keys: ["?"] },
       list: { scope: "tasks", label: "Close", keys: ["Escape"] },
       page: { scope: "task-page", label: "Close", keys: ["Escape"] },
-      legend: { scope: "email", label: "Legend", keys: ["Shift+/"] },
+      legend: { scope: "email", label: "Legend", keys: ["?"] },
     };
     expect(findUndeclaredShadows(bad)).toEqual([
       "page shadows list on Escape without overrides: true",
-      "legend shadows help on Shift+/ without overrides: true",
+      "legend shadows help on ? without overrides: true",
     ]);
   });
 
@@ -122,7 +122,7 @@ describe("registry chords (specs/mail-v3.md decision 15, AC21)", () => {
     expect(inbox).toHaveBeenCalledTimes(1);
     expect(result.current).toBeNull();
 
-    // The second step belongs to the chord: g then s is not Snooze.
+    // The second step belongs to the chord: g then t is not a key of its own.
     press("g");
     press("t");
     expect(sent).toHaveBeenCalledTimes(1);
@@ -135,7 +135,7 @@ describe("registry chords (specs/mail-v3.md decision 15, AC21)", () => {
     });
     expect(result.current).toBeNull();
     press("i");
-    press("s");
+    press("h");
     expect(inbox).toHaveBeenCalledTimes(1);
     expect(snooze).toHaveBeenCalledTimes(1);
 

@@ -50,6 +50,11 @@ export type HotkeySequenceKey = readonly [Hotkey, Hotkey];
 
 /** A key, one that exists only on one platform (fullscreen: ⌃⌘F on a Mac, F11
  *  elsewhere), or a two-step chord written as a nested pair (`[["G", "I"]]`). */
+/** `?` reported as `key === "/"` with Shift. Hotkeys 0.30 types reject Shift
+ * with a symbol (write `?`), but the string still matches that press at run
+ * time, which `?` alone doesn't. */
+const SHIFT_SLASH = "Shift+/" as Hotkey;
+
 export type HotkeyKey = Hotkey | { key: Hotkey; only: "mac" | "other" } | HotkeySequenceKey;
 
 /** What a binding listens for on one platform: one key, or a chord's two steps. */
@@ -84,9 +89,9 @@ export const HOTKEYS = {
   settings: { scope: "global", label: "Settings", keys: ["Mod+,"] },
   "workspace-switcher": { scope: "global", label: "Workspace switcher", keys: ["Mod+Shift+W"] },
   notifications: { scope: "global", label: "Notifications", keys: ["Mod+/"] },
-  // Shift+/ matches both `key === "?"` and `key === "/"` with Shift (some layouts
-  // and synthetic events deliver the latter; docs/gotchas/ui.md).
-  help: { scope: "global", label: "Keyboard shortcuts", keys: ["Shift+/"] },
+  // `?`, plus `key === "/"` with Shift (some layouts and synthetic events
+  // deliver that; docs/gotchas/ui.md).
+  help: { scope: "global", label: "Keyboard shortcuts", keys: ["?", SHIFT_SLASH] },
   // ⌘1–7: the Nth visible module tab (7 = the most tabs the top bar shows).
   "module-1": { scope: "global", label: "Module 1", keys: ["Mod+1"] },
   "module-2": { scope: "global", label: "Module 2", keys: ["Mod+2"] },
@@ -95,6 +100,13 @@ export const HOTKEYS = {
   "module-5": { scope: "global", label: "Module 5", keys: ["Mod+5"] },
   "module-6": { scope: "global", label: "Module 6", keys: ["Mod+6"] },
   "module-7": { scope: "global", label: "Module 7", keys: ["Mod+7"] },
+  // Desktop zoom (specs/themes.md, TH-6): bound only in the desktop app, where no
+  // browser zooms; from fields too, like any app-level view key. ⌘= is the unshifted
+  // ⌘+ (a US Mac), ⌘+ the shifted one and the keypad's; Mod+= also takes ⌘⇧= sent
+  // as "=" with Shift, so a separate Mod+Shift+= would be redundant.
+  "zoom-in": { scope: "global", label: "Zoom in", keys: ["Mod+=", "Mod++"], inInputs: true },
+  "zoom-out": { scope: "global", label: "Zoom out", keys: ["Mod+-"], inInputs: true },
+  "zoom-reset": { scope: "global", label: "Actual size", keys: ["Mod+0"], inInputs: true },
   fullscreen: {
     scope: "global",
     label: "Toggle full screen",
@@ -238,7 +250,9 @@ export const HOTKEYS = {
   "email.pin": { scope: "email", label: "Pin", keys: ["P"] },
   "email.delete": { scope: "email", label: "Delete", keys: ["Shift+3", "Backspace"] },
   "email.move": { scope: "email", label: "Move", keys: ["M"] },
-  "email.snooze": { scope: "email", label: "Snooze", keys: ["S"] },
+  "email.snooze": { scope: "email", label: "Snooze", keys: ["H"] },
+  // Mail v4 (specs/mail-v4.md §16, MV4-6): Set aside, or back to the Inbox on its page.
+  "email.set-aside": { scope: "email", label: "Set aside", keys: ["Shift+S"] },
   "email.convert": { scope: "email", label: "Make a task", keys: ["T"] },
   "email.reply": { scope: "email", label: "Reply", keys: ["R"] },
   // MR-9: the rebuilt shell's keys; the `?` legend and ⌘K list them from here (AC42).
@@ -266,6 +280,10 @@ export const HOTKEYS = {
   "email.panel-today": { scope: "email", label: "Today panel", keys: ["Alt+1"] },
   "email.panel-contact": { scope: "email", label: "Contact panel", keys: ["Alt+2"] },
   "email.panel-task": { scope: "email", label: "Task panel", keys: ["Alt+3"] },
+  // Mail v4 (specs/mail-v4.md §16): ⌥1–⌥5 follow its menu (Contact, Today, Task, Details,
+  // Note); these two open Details and Note while the panel is hidden.
+  "email.panel-details": { scope: "email", label: "Details panel", keys: ["Alt+4"] },
+  "email.panel-note": { scope: "email", label: "Note panel", keys: ["Alt+5"] },
   // specs/mail-improve.md §6: ⌥0 shows or hides the panel; F6 / ⇧F6 cycle the panes.
   "email.panel-toggle": { scope: "email", label: "Show or hide the side panel", keys: ["Alt+0"] },
   "email.pane-next": { scope: "email", label: "Next pane", keys: ["F6"] },
@@ -277,6 +295,10 @@ export const HOTKEYS = {
   "email.go-archive": { scope: "email", label: "Go to Archive", keys: [["G", "A"]] },
   "email.go-sent": { scope: "email", label: "Go to Sent", keys: [["G", "T"]] },
   "email.go-drafts": { scope: "email", label: "Go to Drafts", keys: [["G", "D"]] },
+  // Mail v4 (MV4-6): Set aside's page.
+  "email.go-set-aside": { scope: "email", label: "Go to Set aside", keys: [["G", "H"]] },
+  // Mail v4 (MV4-9): Recently seen.
+  "email.go-recent": { scope: "email", label: "Go to Recently seen", keys: [["G", "R"]] },
   // The inbox tabs (specs/mail-improve.md §6); `g v` is the first custom tab.
   "email.go-personal": { scope: "email", label: "Go to Personal", keys: [["G", "P"]] },
   "email.go-custom": { scope: "email", label: "Go to your first tab", keys: [["G", "V"]] },
@@ -290,7 +312,7 @@ export const HOTKEYS = {
   "email.legend": {
     scope: "email",
     label: "Triage keys",
-    keys: ["Shift+/"],
+    keys: ["?", SHIFT_SLASH],
     overrides: true,
   },
   "email.search": { scope: "email", label: "Search mail", keys: ["/"] },
@@ -298,6 +320,14 @@ export const HOTKEYS = {
   "email.expand-all": { scope: "email", label: "Expand all messages", keys: ["O"] },
   "email.allow": { scope: "email", label: "Allow this new sender", keys: ["Y"] },
   "email.block": { scope: "email", label: "Block this new sender", keys: ["B"] },
+  // Mail v4's reader (specs/mail-v4.md §16, MV4-3): y above answers an invite outside New
+  // senders; ⇧N No, ⇧Y Maybe; ⇧M Schedule, ⇧C Discuss in chat, @ Assign, ⌘P Print.
+  "email.maybe": { scope: "email", label: "Invite: Maybe", keys: ["Shift+Y"] },
+  "email.decline": { scope: "email", label: "Invite: No", keys: ["Shift+N"] },
+  "email.schedule": { scope: "email", label: "Schedule", keys: ["Shift+M"] },
+  "email.discuss": { scope: "email", label: "Discuss in chat", keys: ["Shift+C"] },
+  "email.assign": { scope: "email", label: "Assign to a teammate", keys: ["Shift+2"] },
+  "email.print": { scope: "email", label: "Print or Save as PDF", keys: ["Mod+P"] },
 } as const satisfies Record<string, HotkeyDef>;
 
 export type HotkeyId = keyof typeof HOTKEYS;

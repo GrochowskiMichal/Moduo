@@ -77,7 +77,7 @@ fn pick(map: &Map<String, Value>, key: &str, allowed: &[&str], default: &str) ->
 }
 
 /// The look (`Appearance` in `appearance.ts`). Theme, shade, accent, radius and font follow the
-/// person once Settings syncs them; density, text size and tabs stay on the device.
+/// person once Settings syncs them; density and tabs stay on the device (there is no text size).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AppearancePrefs {
     pub theme: String,
@@ -86,7 +86,6 @@ pub struct AppearancePrefs {
     pub density: String,
     pub radius: String,
     pub font: String,
-    pub text_size: String,
     pub tabs: String,
 }
 
@@ -100,7 +99,6 @@ const RADII: &[&str] = &["sharp", "soft", "round"];
 const FONTS: &[&str] = &[
     "geist", "inter", "pilat", "cal", "fraunces", "serif", "mono",
 ];
-const TEXT_SIZES: &[&str] = &["small", "normal", "large"];
 const TABS: &[&str] = &["auto", "icons"];
 
 impl Default for AppearancePrefs {
@@ -112,7 +110,6 @@ impl Default for AppearancePrefs {
             density: "comfortable".into(),
             radius: "soft".into(),
             font: "geist".into(),
-            text_size: "normal".into(),
             tabs: "auto".into(),
         }
     }
@@ -129,7 +126,6 @@ impl<'de> Deserialize<'de> for AppearancePrefs {
             density: pick(&map, "density", DENSITIES, &def.density),
             radius: pick(&map, "radius", RADII, &def.radius),
             font: pick(&map, "font", FONTS, &def.font),
-            text_size: pick(&map, "text_size", TEXT_SIZES, &def.text_size),
             tabs: pick(&map, "tabs", TABS, &def.tabs),
         })
     }

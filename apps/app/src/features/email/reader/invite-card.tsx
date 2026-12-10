@@ -1,6 +1,7 @@
 // The invite card (MR-10, AC18): an iMIP invite's event above the message,
-// with Accept / Maybe / Decline (the engine builds the iTIP REPLY from the
-// PARTSTAT, `mail/invite.rs`) and Add to calendar (a linked event).
+// with Yes / No / Maybe, the app's one set of answer words (Calendar C54 a; the engine
+// builds the iTIP REPLY from the PARTSTAT, `mail/invite.rs`), and Add to calendar (a
+// linked event).
 
 import { Button } from "@/components/ui/button";
 
@@ -18,9 +19,9 @@ export type MailInvite = {
 };
 
 const ANSWERS: { status: MailPartstat; label: string }[] = [
-  { status: "ACCEPTED", label: "Accept" },
+  { status: "ACCEPTED", label: "Yes" },
+  { status: "DECLINED", label: "No" },
   { status: "TENTATIVE", label: "Maybe" },
-  { status: "DECLINED", label: "Decline" },
 ];
 
 function when(startMs: number, endMs: number): string {

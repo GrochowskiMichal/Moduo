@@ -40,7 +40,7 @@ describe("Eyebrow", () => {
         <Eyebrow tone="inherit">Selected</Eyebrow>
       </>,
     );
-    expect(screen.getByText("Buckets").className).toContain("text-muted-foreground/70");
+    expect(screen.getByText("Buckets").className).toContain("text-subtle-foreground");
     const inherit = screen.getByText("Selected").className;
     expect(inherit).not.toContain("text-muted-foreground");
   });
@@ -87,7 +87,8 @@ describe("Eyebrow", () => {
   it("exposes the recipe for controls that must own their own element", () => {
     // The collapsible timeline section headers are <button>s wearing the eyebrow.
     expect(eyebrowVariants()).toContain("text-2xs");
-    expect(eyebrowVariants({ tone: "muted" })).toContain("text-muted-foreground/70");
+    expect(eyebrowVariants({ tone: "muted" })).toContain("text-subtle-foreground");
+    expect(eyebrowVariants({ tone: "tag" })).toContain("text-subtle-foreground");
   });
 });
 

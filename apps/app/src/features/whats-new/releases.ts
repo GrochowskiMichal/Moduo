@@ -81,13 +81,13 @@ export function groupItems(release: Release): ReleaseGroup[] {
     .map((key) => ({ key, label: GROUP_LABELS[key], items: by[key] }));
 }
 
-/** "18 October 2026" from "2026-10-18" (read as a calendar date, not a moment). */
+/** "18 Oct 2026" from "2026-10-18" (read as a calendar date, not a moment). */
 export function formatReleaseDate(date: string): string {
   const [y, m, d] = date.split("-").map(Number);
   if (!y || !m || !d) return date;
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
     day: "numeric",
-    month: "long",
+    month: "short",
     year: "numeric",
     timeZone: "UTC",
   });

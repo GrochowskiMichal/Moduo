@@ -1,6 +1,6 @@
 # Moduo MCP Connector — One Server, Per-Module Registration
 
-**Purpose:** the single MCP surface for Moduo (improvement-plan Session 9),
+**Purpose:** the single MCP surface for Moduo ([improvement-plan](./archive/improvement-plan.md) Session 9),
 built on the module contract ([moduo-module-contract.md](./moduo-module-contract.md)).
 Agents and API clients read module state and mutate it **exclusively through
 intent ops** — never raw rows. Tasks is module #1; onboarding module N+1 is a
@@ -49,7 +49,7 @@ This is a living spec. When a decision changes, update this file first, then cod
 ## Connecting by sign-in (OAuth)
 
 How an app such as Claude connects with only the URL
-(specs/mcp-oauth.md, decisions in
+(specs/mcp-oauth.md, removed 2026-11-26; decisions in
 [decisions/mcp.md](decisions/mcp.md)):
 
 1. The app calls the connector with no credentials and gets 401 with
@@ -72,6 +72,26 @@ How an app such as Claude connects with only the URL
 4. The app swaps the code for a token. Each call: the connector verifies the
    token, loads the live connection for `(sub, client_id)` with the key checks
    (revoked, expired, creator still a member), then runs as that key.
+
+**One connection, several workspaces (AO-S4).** A connection is one
+`workspace_api_keys` row per workspace it reaches, sharing `connection_id`;
+each row keeps its own module levels, capped by the person's access there.
+`workspace_api_keys_connect_oauth_grant(authorization_id, [{workspace_id,
+scopes, di_id?}], expires_in_days, include_private_chat, replace_ids)` is the
+multi-workspace Approve: the connection then covers exactly the listed
+workspaces (so "All workspaces" never grows by itself), with one expiry and
+one private-channel setting. The old one-workspace `connect_oauth` is a
+wrapper around it. Settings uses `workspace_api_keys_my_connections`,
+`_connection_set_workspace` (add a workspace or change its levels),
+`_connection_remove` and `_disconnect`.
+
+The connector looks the token up with `workspace_api_keys__app_connection`
+(live, unexpired rows in workspaces the person is still in; `grant.ts`). With
+one workspace, nothing changes. With several, every tool lists a required
+`workspace` argument (name or id), the tools listed are those any workspace
+allows, and each call runs with the named workspace's key. Any other
+workspace answers "Not connected to this workspace…" as a tool error (never
+a 401, which would reopen consent). A pasted key ignores `workspace`.
 
 Prod settings (Authentication in the Supabase dashboard): OAuth server on,
 authorization path `/oauth/consent`, Site URL `https://app.moduo.app`, dynamic
@@ -133,7 +153,7 @@ created it and never gets more than they can do:
   merges (`scopes || p_scopes`), so a module missing from the payload keeps its
   level; the UI always sends all seven.
 - Settings → API keys mirrors these rules to explain and disable
-  ([`api-keys.ts`](../src/features/settings/api-keys.ts): `keyScopeCap`,
+  ([`api-keys.ts`](../apps/app/src/features/settings/api-keys.ts): `keyScopeCap`,
   `scopeCeiling`), shows what each key acts as, and what it can do today.
 
 **Cross-module tools.** A tool appears only when the key holds its own level
@@ -196,7 +216,7 @@ the person (like chat messages).
 
 ## Tools (Tasks, module #1) — v3 (TV-D16)
 
-The surface of specs/tasks-v3.md §Assumptions #14, in
+The surface of specs/tasks-v3.md §Assumptions #14 (removed 2026-11-26; in git history), in
 [`modules/tasks.ts`](../supabase/functions/moduo-mcp/modules/tasks.ts)
 (shared reads in [`tasks-helpers.ts`](../supabase/functions/moduo-mcp/tasks-helpers.ts),
 argument schemas in `_shared/contracts/mcp-tool-args.ts`). Every tool goes
@@ -295,7 +315,7 @@ its re-run, Undo, a session and a cascade, in a disposable workspace.
 ## Tools (Notes, module #5) — NR-6
 
 In [`modules/notes.ts`](../supabase/functions/moduo-mcp/modules/notes.ts), the
-connector-side mirror of `src/features/notes/ops-manifest.ts`. Key scope:
+connector-side mirror of `apps/app/src/features/notes/ops-manifest.ts`. Key scope:
 `scopes->>'notes'`.
 
 | Tool | Access | Does |
@@ -322,8 +342,8 @@ pull it (the `note_updates` commit trigger, NR-7) and offer Undo. Run
 ## Tools (Chat, module #7) — v2 (CV-21)
 
 In [`modules/chat.ts`](../supabase/functions/moduo-mcp/modules/chat.ts), the
-connector-side mirror of `src/features/chat/ops-manifest.ts` (specs/chat-v2.md
-§14). Every tool is one RPC; none reads a chat table itself.
+connector-side mirror of `apps/app/src/features/chat/ops-manifest.ts` (specs/chat-v2.md
+§14, removed 2026-11-26; decisions in [decisions/chat.md](decisions/chat.md)). Every tool is one RPC; none reads a chat table itself.
 
 - **Its own key scope:** `scopes->>'chat'`, none by default.
 - **A key acts as its creator** ("Alex · via CI key"), inside the key's rules,
@@ -374,7 +394,7 @@ Prereq: the module satisfies the contract (intent ops + activity + manifest —
 see "A module isn't done until" in the contract doc). Then:
 
 1. **App side** — add the module's manifest to
-   [`src/lib/module-registry.ts`](../src/lib/module-registry.ts) (done already
+   [`apps/app/src/lib/module-registry.ts`](../apps/app/src/lib/module-registry.ts) (done already
    if the contract checklist passed).
 2. **Permission lane** — the module gets PERM-1 keys (`<module>.view|create|edit|delete`
    in `perm_all_keys()`), and its `<module>_module_permission()` gets the same
@@ -393,7 +413,7 @@ see "A module isn't done until" in the contract doc). Then:
    `ctx.key.workspaceId` — reads run as service_role, RLS does not scope them.
 5. **Scope picker** — add the module to `MCP_KEY_MODULES` (contracts) and the
    `workspace_api_key_scopes_valid()` CHECK list in a migration, and give it a
-   hint in [`api-keys.ts`](../src/features/settings/api-keys.ts); Settings →
+   hint in [`api-keys.ts`](../apps/app/src/features/settings/api-keys.ts); Settings →
    API keys renders one None / View / Edit row per module. `api-keys.test.ts`
    fails until the lists agree with the app registry and the connector's
    modules. A tool that also needs another module goes in `MCP_TOOL_NEEDS` and

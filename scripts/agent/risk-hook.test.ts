@@ -25,7 +25,7 @@ function spawnText(
   return { status: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
 }
 
-// The Haiku risk hook in shadow (HV-24, specs/harness-v3.md AC36): it logs a decision
+// The Haiku risk hook in shadow (HV-24, docs/decisions/workflow.md): it logs a decision
 // for prod-touching commands and risky edits and never returns a block.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const HOOK = path.join(ROOT, "scripts/agent/risk-hook.ts");
@@ -229,7 +229,7 @@ describe("parseVerdict", () => {
 
 describe("runShadow", () => {
   it("logs the model's decision and never enforces it", () => {
-    const rows: RiskDecision[] = [];
+    const rows: (RiskDecision | null)[] = [];
     let prompt = "";
     const row = runShadow(bash("SUPABASE_ACCESS_TOKEN=sbp_secretsecret123 supabase db push"), {
       ask: (p) => {
@@ -384,7 +384,7 @@ describe("settings.json", () => {
   const settings = JSON.parse(readFileSync(path.join(ROOT, ".claude/settings.json"), "utf8"));
   const hooks = (
     settings.hooks.PreToolUse as { matcher: string; hooks: Record<string, unknown>[] }[]
-  ).flatMap((e) => e.hooks.map((h) => ({ ...h, matcher: e.matcher })));
+  ).flatMap((e): Record<string, unknown>[] => e.hooks.map((h) => ({ ...h, matcher: e.matcher })));
   const risk = hooks.filter((h) => String(h.command).includes("scripts/agent/risk-hook.ts"));
 
   it("runs the risk hook async, fail-open, on Bash, edits and Supabase MCP writes", () => {

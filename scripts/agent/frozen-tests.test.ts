@@ -18,7 +18,7 @@ const json = (file: string) => JSON.parse(readFileSync(path.join(ROOT, file), "u
 const implement = json(".claude/settings.implement.json");
 const srt = json(".claude/sandbox/implement.srt.json");
 
-const FROZEN = ["**/*.test.*", "**/*.spec.*", "supabase/tests/**", "benchmarks/**"];
+const FROZEN = ["**/*.test.*", "**/*.spec.*", "supabase/tests/**"];
 const TESTS = [
   "scripts/agent/frozen-tests.test.ts",
   "apps/app/src/lib/sync/store.fake.spec.ts",
@@ -26,7 +26,6 @@ const TESTS = [
   "supabase/tests/access_check.test.sql",
   "supabase/tests/_setup.sql",
   "supabase/functions/_shared/contracts/vocabularies.test.ts",
-  "benchmarks/escapes/README.md",
 ];
 const CODE = [
   "scripts/agent/lane.sh",
@@ -101,7 +100,6 @@ describe("scripts/agent/lane.sh --implement", () => {
         path.join(ROOT, "**/*.test.*"),
         path.join(ROOT, "**/*.spec.*"),
         path.join(ROOT, "supabase/tests"),
-        path.join(ROOT, "benchmarks"),
         path.join(ROOT, ".claude/hooks"),
       ]),
     );
@@ -120,7 +118,7 @@ describe.skipIf(process.platform !== "darwin" || !haveSrt)("srt with the impleme
   it("blocks shell writes to tests and allows them to code", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "frozen-"));
     try {
-      for (const d of ["src", "supabase/tests", "benchmarks/escapes"]) {
+      for (const d of ["src", "supabase/tests"]) {
         mkdirSync(path.join(dir, d), { recursive: true });
       }
       writeFileSync(path.join(dir, "src/a.test.ts"), "keep\n");
@@ -146,7 +144,6 @@ describe.skipIf(process.platform !== "darwin" || !haveSrt)("srt with the impleme
         "rm src/a.test.ts",
         "echo x > src/new.spec.ts",
         "echo x > supabase/tests/new.sql",
-        "echo x > benchmarks/escapes/new.md",
       ]) {
         expect({ cmd, status: sh(cmd).status }).not.toEqual({ cmd, status: 0 });
       }

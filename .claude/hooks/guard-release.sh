@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # PreToolUse (Bash): a production release starts only through /release (specs/release-v2.md, REL-3,
-# AC6). Fails closed. Blocks, unless /release wrote the one-time marker .claude/release-approved/<X.Y.Z>:
-#   - `git … push` of a vX.Y… tag (by name, tags/…, refs/tags/…, src:dst)
+# AC6). Fails closed. Blocks, unless /release wrote the one-time marker
+# .claude/release-approved/<version>, named by the app version the tag ships (VER-2, specs/calver.md:
+# v2026.12.9.0 → 2026.1209.0; a 1.x tag vX.Y.Z → X.Y.Z):
+#   - `git … push` of a vN.N… tag (by name, tags/…, refs/tags/…, src:dst)
 #   - `gh … workflow run` of release, deploy-prod or Desktop Release (production), by file, name
-#     or numeric ID, keyed by -f tag=vX.Y.Z
+#     or numeric ID, keyed by -f tag=<tag>
+# A vN.N… tag that is neither a calendar tag nor a 1.x tag is always blocked.
 # Always blocks (no marker helps): pushes with --tags, --follow-tags, --mirror, a glob or a shell
 # variable in the refspecs, `gh api …/actions/workflows/…/dispatches`, and approving a run's pending
 # deployment through the API (…/pending_deployments or …/deployment_protection_rule with a body, a
@@ -25,7 +28,7 @@ roots=()
 top=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null) && roots+=("$top")
 
 block() {
-  echo "Blocked: $1 A production release starts only through /release, after the person answers its ship-now-or-hand-off question. Don't write the release marker yourself: ask the person to run /release (or /release vX.Y.Z for an open release PR). docs/release.md §1." >&2
+  echo "Blocked: $1 A production release starts only through /release, after the person answers its ship-now-or-hand-off question. Don't write the release marker yourself: ask the person to run /release (or /release <tag> for an open release PR). docs/release.md §1." >&2
   exit 2
 }
 
@@ -40,6 +43,23 @@ marker_for() {
     fi
   done
   return 1
+}
+
+# The app version a release tag ships, as scripts/release/version.mjs versionForTag (kept in bash: a
+# hook can't count on node): v2026.12.9.0 → 2026.1209.0, v1.9.3 → 1.9.3; fails on anything else.
+tag_version() {
+  local t="${1#v}" n='(0|[1-9][0-9]*)'
+  if [[ "$t" =~ ^([0-9]{4})\.$n\.$n\.$n$ ]]; then
+    local y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]})) r=$((10#${BASH_REMATCH[4]}))
+    local days=(0 31 28 31 30 31 30 31 31 30 31 30 31)
+    if (( y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) )); then days[2]=29; fi
+    (( y >= 2000 && m >= 1 && m <= 12 && d >= 1 && d <= days[m] && r <= 9999 )) || return 1
+    printf '%s.%s.%s\n' "$y" "$((m * 100 + d))" "$r"
+  elif [[ "$t" =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ ]] && (( 10#${BASH_REMATCH[1]} < 2000 )); then
+    printf '%s\n' "$t"
+  else
+    return 1
+  fi
 }
 
 consume=()
@@ -86,7 +106,8 @@ while IFS= read -r seg; do
       case "$t" in :*) continue ;; esac # :refs/tags/v… deletes the tag
       dst="${t##*:}"; dst="${dst#+}"; dst="${dst#refs/}"; dst="${dst#tags/}"
       if printf '%s' "$dst" | grep -Eq '^v[0-9]+\.[0-9]+'; then
-        need "${dst#v}" "Pushing the tag $dst"
+        v=$(tag_version "$dst") || block "$dst is not a release tag (vYYYY.M.D.N)."
+        need "$v" "Pushing the tag $dst"
       fi
     done
   fi
@@ -100,8 +121,9 @@ while IFS= read -r seg; do
     args="${seg#* workflow}"; args="${args#* run}"
     if printf '%s' "$args" | grep -Eq "(^|[ \"'=])(release|deploy-prod|desktop-release-prod)(\.ya?ml)?([ \"']|$)|Desktop Release \(production\)|(^|[ \"'])[0-9]+([ \"']|$)"; then
       tag=$(printf '%s' "$args" | grep -oE "(-f|-F|--field|--raw-field)[ =][\"']?tag=[\"']?v[0-9][^ \"']*" | head -1 | sed -E 's/.*tag=["'\'']?//')
-      [ -n "$tag" ] || block "Running a production workflow (or one by numeric ID) without -f tag=vX.Y.Z."
-      need "${tag#v}" "Running a production workflow for $tag"
+      [ -n "$tag" ] || block "Running a production workflow (or one by numeric ID) without -f tag=<release tag>."
+      v=$(tag_version "$tag") || block "$tag is not a release tag (vYYYY.M.D.N)."
+      need "$v" "Running a production workflow for $tag"
     fi
   fi
 done <<< "$pieces"

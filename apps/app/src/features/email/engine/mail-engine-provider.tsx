@@ -3,7 +3,7 @@
 // on the web there is no engine and it renders nothing and does nothing.
 // `/email` only renders from the store.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { showAppBadgeSource } from "@/lib/notices/app-badge";
 import { getRuntime } from "@/lib/runtime";
@@ -13,24 +13,14 @@ import type { MailEngine } from "@/lib/runtime.types.mail-engine";
 import { useAuth } from "../../../providers/auth-provider";
 import { startEmailSettingsMirror } from "../settings/mirror";
 import { type MailStore, mailStore } from "../store/mail-store";
+import { onMailV4, readMailV4 } from "../v4/flag";
 import {
   mailEngineMode,
   mailFixtureMessages,
   mailFixtureScenario,
   readMailBehavior,
 } from "./behavior";
-import { createMailController, type MailControllerDeps } from "./controller";
-
-async function notifyDesktop(title: string, body: string): Promise<void> {
-  try {
-    const notification = await import("@tauri-apps/plugin-notification");
-    let granted = await notification.isPermissionGranted();
-    if (!granted) granted = (await notification.requestPermission()) === "granted";
-    if (granted) notification.sendNotification({ title, body });
-  } catch {
-    /* no notifications on this platform */
-  }
-}
+import { createMailController, type MailController, type MailControllerDeps } from "./controller";
 
 type FixturePorts = {
   engine: MailEngine;
@@ -58,7 +48,10 @@ function useFixturePorts(wanted: boolean): FixturePorts | null {
       if (gone) return;
       const scenario = mailFixtureScenario();
       const engine = fake.createFakeMailEngine({
-        fixture: fx.generateFixture({ messages: mailFixtureMessages() }),
+        // `v4` brings its own small mailbox (MV4-2a): skip generating the big one.
+        fixture: scenario.includes("v4")
+          ? undefined
+          : fx.generateFixture({ messages: mailFixtureMessages() }),
         now: () => Date.now(),
         scenario: scenario.filter(fake.isMailFixtureScenario),
         classify: settings.fixtureClassify(scenario),
@@ -102,6 +95,7 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
           ? (fixture?.engine ?? null)
           : null;
   const depsRef = useRef(deps);
+  const live = useRef<MailController | null>(null);
   useEffect(() => {
     depsRef.current = deps;
   });
@@ -113,14 +107,37 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
       store,
       behavior: deps?.behavior ?? readMailBehavior(),
       setDockBadge: (n) => showAppBadgeSource("mail", n),
-      notify: (title, body) => void notifyDesktop(title, body),
+      notify: (title, body, id) =>
+        void import("./notify-desktop").then((m) =>
+          // Mail v4 only: the click opens the conversation (flag off sends as before).
+          m.notifyDesktop(title, body, readMailV4() ? id : undefined),
+        ),
+      v4: readMailV4,
       ...deps,
     });
+    live.current = controller;
     void controller.start().catch((error) => {
       console.warn("[mail] engine start failed:", error);
     });
     return () => controller.stop();
   }, [resolved, store]);
+  const { userId } = useAuth();
+  // The flag as `?mailv4=` flips it mid-session: the modes follow it on and off (S20).
+  const v4 = useSyncExternalStore(onMailV4, readMailV4, () => false);
+  // Mail v4: each account's notification mode decides what notifies and the badge (MV4-12).
+  useEffect(() => {
+    if (!resolved || !userId || !v4) return;
+    let stop = () => {};
+    let gone = false;
+    void import("../v4/notify-modes").then((m) => {
+      if (!gone)
+        stop = m.followNotifyModes({ userId, engine: resolved, store, controller: live.current });
+    });
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, [resolved, store, userId, v4]);
   // The fixture's compose port, for the page to read beside the fixture engine.
   const fixtureCompose = fixture?.compose ?? null;
   useEffect(() => {
@@ -130,7 +147,6 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
   }, [fixtureCompose, store]);
   // The engine classifies new mail by your rules, tabs, Priority people and
   // blocks: the settings mirror pushes them to it (only the real engine).
-  const { userId } = useAuth();
   const real = engine === undefined && mode === "on" && resolved !== null;
   useEffect(() => {
     if (!real || !userId) return;

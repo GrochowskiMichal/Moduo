@@ -3,8 +3,9 @@
 // which items an event gets, their keys, and where "Move to another calendar"
 // may take it (one event, never two: only moves Moduo can undo whole).
 
-import { describe, expect, it } from "@rstest/core";
+import { afterEach, describe, expect, it } from "@rstest/core";
 
+import { setKeyMap } from "../../lib/hotkeys/preset";
 import { eventMenuItems, menuShortcut, moveTargets } from "./event-menu";
 import type { CalendarAccountModel, CalendarEventModel } from "./events";
 
@@ -209,6 +210,13 @@ describe("eventMenuItems", () => {
 });
 
 describe("menuShortcut", () => {
+  afterEach(() => setKeyMap(null));
+
+  it("says a keyboard preset's key when one is on", () => {
+    setKeyMap({ "calendar.copy": ["Mod+Shift+C"] });
+    expect(menuShortcut("calendar.copy", true)).toBe("⇧⌘C");
+  });
+
   it("says each key as the keys sheet does", () => {
     expect(menuShortcut("calendar.copy", true)).toBe("⌘C");
     expect(menuShortcut("calendar.duplicate", true)).toBe("⌘D");

@@ -18,7 +18,7 @@ import {
   sizeProblems,
 } from "./rules.ts";
 
-// HV-10 (specs/harness-v3.md AC28, AC31): path rules carry paths, an incident
+// HV-10 (docs/decisions/workflow.md): path rules carry paths, an incident
 // and an expiry; no rule or agent doc names a missing file or script; root
 // AGENTS.md and each path rule stay inside a byte budget.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -118,7 +118,7 @@ describe("dead references (AC31)", () => {
     expect(
       deadRefs(
         ".claude/rules/x.md",
-        "[r](../docs/release.md) · `.claude/SESSION_TITLE`",
+        "[r](../docs/release.md) · `.claude/session-titles/x`",
         gitignored,
       ),
     ).toEqual([

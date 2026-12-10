@@ -1,13 +1,13 @@
 /**
- * The Haiku risk hook, in shadow (HV-24, specs/harness-v3.md AC36).
+ * The Haiku risk hook, in shadow (HV-24, docs/decisions/workflow.md).
  *
  * A PreToolUse hook (async in .claude/settings.json) that asks Haiku whether a
  * prod-touching command or a risky edit should run, and appends the answer to a
  * decision log. It never blocks and never asks: it prints nothing, always exits 0,
  * and every failure (no `claude`, a timeout, a quota error, a garbled answer) is
  * logged as decision "error". The guards (guard-git, guard-release, guard-prod-db, …)
- * stay the only enforcement; this log is the data the A/B rig (HV-20) reads to decide
- * whether the hook ever earns the right to ask.
+ * stay the only enforcement; this log is the data for deciding whether the hook ever
+ * earns the right to ask (`--summary` counts it).
  *
  * In scope:
  *   - Bash that reaches production or publishes (BASH_TRIGGERS below)
@@ -366,7 +366,7 @@ export function appendDecision(file: string, row: RiskDecision): void {
   appendFileSync(file, `${JSON.stringify(row)}\n`, { mode: 0o600 });
 }
 
-/** Every row of a decision log; malformed lines are skipped. The A/B rig reads through this. */
+/** Every row of a decision log; malformed lines are skipped. */
 export function readDecisions(file: string): RiskDecision[] {
   if (!existsSync(file)) return [];
   const rows: RiskDecision[] = [];

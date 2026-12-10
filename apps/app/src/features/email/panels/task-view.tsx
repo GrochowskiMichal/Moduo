@@ -22,6 +22,11 @@ export type MailTaskDetail = {
   due: string | null;
   project: string | null;
   notes: string;
+  /** In a Done-category status (any of Tasks' done statuses, whatever its name). */
+  done?: boolean;
+  /** Who it's assigned to ("You" when it's yours); absent or null when unassigned or
+   *  not known. */
+  assignee?: { name: string; you: boolean } | null;
 };
 
 export type TaskViewProps = {
