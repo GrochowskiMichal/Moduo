@@ -1,79 +1,74 @@
+//! NF-10 tooltips: Moduo's look on Rune's help tooltips, shown after the delay; an icon button's
+//! label is its tooltip and its accessible name.
+
+mod overlay_support;
+
 use std::time::Duration;
 
-use gpui_kit::test::{TestSupportExt as _, TestWindowExt as _};
-use moduo_ui::gpui::{self, div, prelude::*, Context, TestAppContext, Window};
 use moduo_ui::icon::IconName;
-use moduo_ui::primitives::{Button, IconButton, TOOLTIP_DELAY};
+use moduo_ui::primitives::{root, Button, IconButton, Overlays, TOOLTIP_DELAY};
+use moduo_ui::rune::{self, Cx, El, Env, Runtime};
+use overlay_support::*;
 
-struct Harness;
+struct App;
 
-impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .gap_4()
-            .child(Button::new("save", "Save").tooltip("Save the task"))
-            .child(IconButton::new("add", IconName::Plus, "Add a task"))
-            .child(div().id("away").test_support().size_8())
+fn view(_: &App, cx: &mut Cx<App>) -> El {
+    let ov = Overlays::new(cx);
+    let body = rune::row()
+        .gap(16.0)
+        .padding(16.0)
+        .child(
+            Button::new("Save")
+                .key("save")
+                .tooltip("Save the task")
+                .build(),
+        )
+        .child(
+            IconButton::new(IconName::Plus, "Add a task")
+                .key("add")
+                .build(),
+        )
+        .child(rune::el().key("away").w(32.0).h(32.0));
+    root(body, ov)
+}
+
+fn mount() -> Runtime<App> {
+    let mut rt = Runtime::new(App, view, (1024.0, 700.0), Env::new(true, 2.0));
+    settle(&mut rt);
+    rt
+}
+
+/// Runs frames for `d` of the window's clock.
+fn wait(rt: &mut Runtime<App>, d: Duration) {
+    let frames = (d.as_secs_f64() * 60.0).ceil() as usize;
+    for _ in 0..frames {
+        rt.frame(1.0 / 60.0);
     }
 }
 
-#[gpui::test]
-fn opens_after_the_delay(cx: &mut TestAppContext) {
-    cx.update(moduo_ui::init);
-    let window = cx.add_window(|_, _| Harness);
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    // Let activation land first: it resets the window's pointer to the origin.
-    cx.run_until_parked();
-    let h: gpui::AnyWindowHandle = window.into();
+#[test]
+fn opens_after_the_delay() {
     assert_eq!(TOOLTIP_DELAY, Duration::from_millis(150));
-    cx.update_window(h, |_, window, cx| window.hover("save", cx))
-        .unwrap();
-    let shown = |cx: &mut TestAppContext| {
-        cx.update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find("tooltip").is_some()
-        })
-        .unwrap()
-    };
-    assert!(!shown(cx), "not before the delay");
-    cx.executor()
-        .advance_clock(TOOLTIP_DELAY + Duration::from_millis(10));
-    cx.run_until_parked();
-    assert!(shown(cx), "after the delay");
+    let mut rt = mount();
+    hover(&mut rt, "save");
+    assert!(rt.help_tooltip().is_none(), "not before the delay");
+    wait(&mut rt, TOOLTIP_DELAY + Duration::from_millis(50));
+    assert_eq!(
+        rt.help_tooltip().map(|(t, _)| t.to_string()).as_deref(),
+        Some("Save the task"),
+        "after the delay"
+    );
 }
 
-#[gpui::test]
-fn the_icon_buttons_label_is_its_tooltip_and_accessible_name(cx: &mut TestAppContext) {
-    cx.update(moduo_ui::init);
-    let window = cx.add_window(|_, _| Harness);
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    // Let activation land first: it resets the window's pointer to the origin.
-    cx.run_until_parked();
-    let h: gpui::AnyWindowHandle = window.into();
-    let label = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            window.find("add").label().map(str::to_owned)
-        })
-        .unwrap();
+#[test]
+fn the_icon_buttons_label_is_its_tooltip_and_accessible_name() {
+    let mut rt = mount();
+    let label = live(&rt, "add").and_then(|e| e.label);
     assert_eq!(label.as_deref(), Some("Add a task"));
-    cx.update_window(h, |_, window, cx| window.hover("add", cx))
-        .unwrap();
-    cx.executor()
-        .advance_clock(TOOLTIP_DELAY + Duration::from_millis(10));
-    cx.run_until_parked();
-    let text = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            window
-                .try_find("tooltip")
-                .and_then(|t| t.label().map(str::to_owned))
-        })
-        .unwrap();
-    assert_eq!(text.as_deref(), Some("Add a task"));
+    hover(&mut rt, "add");
+    wait(&mut rt, TOOLTIP_DELAY + Duration::from_millis(50));
+    assert_eq!(
+        rt.help_tooltip().map(|(t, _)| t.to_string()).as_deref(),
+        Some("Add a task")
+    );
 }

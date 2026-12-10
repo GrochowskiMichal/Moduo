@@ -2,49 +2,56 @@
 //! Enter, all from the keyboard); each condition is a chip that reads as a sentence, whose operator
 //! and values are menus of their own and whose × removes it (focus goes to "+ Filter"). "N of M ·
 //! Clear" follows. The bar knows nothing about what it filters: dimensions come from the caller.
+//!
+//! Controlled: the owner keeps the conditions and hears every change as the whole next list. The
+//! "+ Filter" menu keeps a [`MenuState`]; the chips share one [`FilterBarState`] (one chip menu is
+//! open at a time).
 
-use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{div, prelude::*, App, ElementId, FocusHandle, Global, Role, SharedString, Window};
 use moduo_tokens::Token;
+use rune::{el, row, El, Tx};
 
 use super::filter::{
     condition_value_text, describe_condition, operators_for, replace_condition,
     toggle_filter_value, FilterCondition, FilterDimension,
 };
-use super::menu::{DropdownMenu, MenuItem, MenuModel};
-use super::pressable::pressable;
+use super::menu::{DropdownMenu, MenuItem, MenuLens, MenuModel, MenuState};
+use super::popover::Overlays;
 use super::{Button, ButtonSize, ButtonVariant};
-use crate::icon::{Icon, IconName, IconSize};
+use crate::icon::{icon_in, IconName, IconSize};
 use crate::space::sp;
+use crate::style::{self, Tone};
 use crate::text::{self, Family};
-use crate::{style, theme};
+use crate::theme::{self, c};
 
-type OnChange = Rc<dyn Fn(Vec<FilterCondition>, &mut Window, &mut App)>;
+/// The owner's change handler: the whole next list of conditions.
+type OnChange<S> = Rc<dyn Fn(&mut S, Vec<FilterCondition>, &mut Tx)>;
 
-/// Where "+ Filter" buttons are, by id, so a removed chip can hand focus to one.
-#[derive(Default)]
-struct AddButtons(HashMap<SharedString, FocusHandle>);
-impl Global for AddButtons {}
+/// What a bar's chips keep between view passes: the one chip menu that can be open, and which
+/// segment opened it (`{bar}-{dimension}-op` or `-values`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FilterBarState {
+    pub menu: MenuState,
+    pub open: Option<String>,
+}
 
 /// "+ Filter": the field → value menu.
-#[derive(IntoElement)]
-pub struct FilterButton {
-    id: SharedString,
+pub struct FilterButton<S> {
+    id: String,
     dimensions: Rc<Vec<FilterDimension>>,
     value: Vec<FilterCondition>,
-    on_change: OnChange,
+    on_change: OnChange<S>,
     icon_only: bool,
 }
 
-impl FilterButton {
+impl<S: 'static> FilterButton<S> {
+    /// `id` keys the trigger (the key [`FilterBar::focus_after_remove`] names).
     pub fn new(
-        id: impl Into<SharedString>,
+        id: impl Into<String>,
         dimensions: Vec<FilterDimension>,
         value: Vec<FilterCondition>,
-        on_change: impl Fn(Vec<FilterCondition>, &mut Window, &mut App) + 'static,
+        on_change: impl Fn(&mut S, Vec<FilterCondition>, &mut Tx) + 'static,
     ) -> Self {
         Self {
             id: id.into(),
@@ -60,89 +67,107 @@ impl FilterButton {
         self.icon_only = on;
         self
     }
-}
 
-impl RenderOnce for FilterButton {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let (el, handle) = pressable(ElementId::Name(self.id.clone()), false, None, window, cx);
-        cx.default_global::<AddButtons>()
-            .0
-            .insert(self.id.clone(), handle);
-        let hover = theme::color(cx, Token::StateHover);
-        let h = theme::px(cx, Token::CtrlHSm);
-        let trigger = text::font(
-            el.role(Role::Button)
-                .aria_label("Add filter")
-                .h(h)
-                .flex()
-                .items_center()
-                .gap(sp(1.5))
-                .when(self.icon_only, |el| el.w(h).justify_center())
-                .when(!self.icon_only, |el| el.px(sp(2.)))
-                .rounded(theme::px(cx, Token::RadiusMd))
-                .text_color(theme::color(cx, Token::Foreground))
-                .hover(move |s| s.bg(hover)),
-            Family::Display,
-            Token::TextBase,
-            Token::FontWeightMedium,
-            cx,
-        )
-        .child(Icon::new(IconName::ListFilter).size(IconSize::Sm))
-        .when(!self.icon_only, |el| el.child("Filter"));
-        let (id, dims, value, change) = (
-            self.id.clone(),
-            self.dimensions.clone(),
-            self.value.clone(),
-            self.on_change.clone(),
-        );
-        DropdownMenu::new(self.id.clone(), trigger, move |_, _| {
-            let items = dims
-                .iter()
-                .map(|d| {
-                    let picked = value.iter().find(|c| c.dimension == d.id);
-                    let children = d
-                        .options
-                        .iter()
-                        .map(|o| {
-                            let on = picked.is_some_and(|c| c.values.contains(&o.value));
-                            let (dim, val, now, change) =
-                                (d.clone(), o.value.clone(), value.clone(), change.clone());
-                            MenuItem::checkbox(
-                                format!("{id}-val-{}-{}", d.id, o.value),
-                                o.label.clone(),
-                                on,
-                            )
+    /// The trigger, with its menu pushed into `overlays` while `menu` is open.
+    pub fn build(self, menu: &MenuState, lens: MenuLens<S>, overlays: &mut Overlays) -> El {
+        let h = theme::px(Token::CtrlHSm);
+        let mut trigger = row()
+            .key(self.id.clone())
+            .role("button")
+            .label("Add filter")
+            .focusable(true)
+            .h(h)
+            .items_center()
+            .gap(sp(1.5))
+            .radius(theme::px(Token::RadiusMd))
+            .child(icon_in(
+                IconName::ListFilter,
+                IconSize::Sm,
+                Token::Foreground,
+            ));
+        trigger = if self.icon_only {
+            trigger.w(h).justify_center()
+        } else {
+            trigger.px(sp(2.0)).child(
+                rune::text("Filter")
+                    .font(text::font(
+                        Family::Display,
+                        Token::TextBase,
+                        Token::FontWeightMedium,
+                    ))
+                    .color(c(Token::Foreground)),
+            )
+        };
+        let trigger = style::state_layer(trigger, Tone::Quiet, false);
+        let id = &self.id;
+        let items = self
+            .dimensions
+            .iter()
+            .map(|d| {
+                let picked = self.value.iter().find(|c| c.dimension == d.id);
+                let children = d
+                    .options
+                    .iter()
+                    .map(|o| {
+                        let on = picked.is_some_and(|c| c.values.contains(&o.value));
+                        let (dim, val, now, change) = (
+                            d.clone(),
+                            o.value.clone(),
+                            self.value.clone(),
+                            self.on_change.clone(),
+                        );
+                        MenuItem::checkbox(format!("{id}-val-{}-{}", d.id, o.value), &o.label, on)
                             .keep_open()
-                            .on_select(move |window, cx| {
-                                change(toggle_filter_value(&now, &dim, &val), window, cx)
+                            .on_select_tx(move |s: &mut S, tx: &mut Tx| {
+                                change(s, toggle_filter_value(&now, &dim, &val), tx)
                             })
-                        })
-                        .collect();
-                    MenuItem::submenu(format!("{id}-dim-{}", d.id), d.label.clone(), children)
-                })
-                .collect();
-            MenuModel::new(items)
-        })
+                    })
+                    .collect();
+                MenuItem::submenu(format!("{id}-dim-{}", d.id), &d.label, children)
+            })
+            .collect();
+        DropdownMenu::new(id.clone(), trigger, MenuModel::new(items), menu, lens).build(overlays)
     }
 }
 
 /// The active conditions as chips; nothing while none is active.
-#[derive(IntoElement)]
-pub struct FilterBar {
-    id: SharedString,
+pub struct FilterBar<S> {
+    id: String,
     dimensions: Rc<Vec<FilterDimension>>,
     value: Vec<FilterCondition>,
-    on_change: OnChange,
+    on_change: OnChange<S>,
     counts: Option<(usize, usize)>,
-    focus_after_remove: Option<SharedString>,
+    focus_after_remove: Option<String>,
 }
 
-impl FilterBar {
+/// One pressable segment of a chip (the operator, the values): a menu's trigger.
+fn segment(key: &str, label: String) -> El {
+    let seg = el()
+        .key(key.to_string())
+        .role("button")
+        .label(label.clone())
+        .focusable(true)
+        .h_full()
+        .px(sp(1.5))
+        .items_center()
+        .child(
+            rune::text(label)
+                .font(text::font(
+                    Family::Display,
+                    Token::TextSm,
+                    Token::FontWeightRegular,
+                ))
+                .color(c(Token::Foreground)),
+        );
+    style::state_layer(seg, Tone::Quiet, false)
+}
+
+impl<S: 'static> FilterBar<S> {
     pub fn new(
-        id: impl Into<SharedString>,
+        id: impl Into<String>,
         dimensions: Vec<FilterDimension>,
         value: Vec<FilterCondition>,
-        on_change: impl Fn(Vec<FilterCondition>, &mut Window, &mut App) + 'static,
+        on_change: impl Fn(&mut S, Vec<FilterCondition>, &mut Tx) + 'static,
     ) -> Self {
         Self {
             id: id.into(),
@@ -160,165 +185,173 @@ impl FilterBar {
         self
     }
 
-    /// The "+ Filter" button (its id) that takes focus when a chip is removed.
-    pub fn focus_after_remove(mut self, add_button: impl Into<SharedString>) -> Self {
+    /// The "+ Filter" button (its key) that takes focus when a chip is removed.
+    pub fn focus_after_remove(mut self, add_button: impl Into<String>) -> Self {
         self.focus_after_remove = Some(add_button.into());
         self
     }
-}
 
-fn segment(id: String, label: SharedString, window: &mut Window, cx: &mut App) -> impl IntoElement {
-    let (el, _) = pressable(ElementId::Name(id.into()), false, None, window, cx);
-    let hover = theme::color(cx, Token::StateHover);
-    el.h_full()
-        .flex()
-        .items_center()
-        .px(sp(1.5))
-        .hover(move |s| s.bg(hover))
-        .child(text::Label::new(label))
-}
-
-impl RenderOnce for FilterBar {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if self.value.is_empty() {
-            return div().into_any_element();
+    /// A segment that opens `model`: the live menu when it is the one open, else a trigger
+    /// that opens it. Both sit in the same `{key}-anchor` row, so focus stays put.
+    #[allow(clippy::too_many_arguments)]
+    fn menu_segment(
+        key: String,
+        label: String,
+        model: MenuModel<S>,
+        state: &FilterBarState,
+        lens: fn(&mut S) -> &mut FilterBarState,
+        menu: MenuLens<S>,
+        overlays: &mut Overlays,
+    ) -> El {
+        let trigger = segment(&key, label);
+        if state.menu.is_open() && state.open.as_deref() == Some(key.as_str()) {
+            return DropdownMenu::new(key, trigger, model, &state.menu, menu).build(overlays);
         }
-        let muted = theme::color(cx, Token::MutedForeground);
-        let mut row = text::font(
-            div().flex().flex_wrap().items_center().gap(sp(1.5)),
-            Family::Display,
-            Token::TextSm,
-            Token::FontWeightRegular,
-            cx,
-        );
-        for (index, c) in self.value.iter().enumerate() {
+        let opener = key.clone();
+        row()
+            .key(format!("{key}-anchor"))
+            .h_full()
+            .child(trigger.on_press(move |s: &mut S| {
+                let st = lens(s);
+                st.open = Some(opener.clone());
+                st.menu.open();
+            }))
+    }
+
+    /// The chips, with an open chip menu pushed into `overlays`. `lens` finds `state` again in
+    /// handlers and `menu` its `menu` (`|s| &mut s.bar.menu`).
+    pub fn build(
+        self,
+        state: &FilterBarState,
+        lens: fn(&mut S) -> &mut FilterBarState,
+        menu: MenuLens<S>,
+        overlays: &mut Overlays,
+    ) -> El {
+        if self.value.is_empty() {
+            return el().key(self.id.clone());
+        }
+        let muted = Token::MutedForeground;
+        let body = text::font(Family::Display, Token::TextSm, Token::FontWeightRegular);
+        let mut bar = row()
+            .key(self.id.clone())
+            .flex_wrap()
+            .items_center()
+            .gap(sp(1.5));
+        for (index, cond) in self.value.iter().enumerate() {
             // A stale dimension gets no chip; Clear still drops it.
-            let Some(dim) = self.dimensions.iter().find(|d| d.id == c.dimension) else {
+            let Some(dim) = self.dimensions.iter().find(|d| d.id == cond.dimension) else {
                 continue;
             };
             let base = format!("{}-{}", self.id, dim.id);
+            let sentence = describe_condition(cond, dim);
+
+            let ops = operators_for(dim, cond.values.len())
+                .into_iter()
+                .map(|op| {
+                    let (now, change, d) =
+                        (self.value.clone(), self.on_change.clone(), dim.clone());
+                    MenuItem::radio(
+                        format!("{base}-op-{}", op.key()),
+                        op.label(),
+                        op == cond.operator,
+                    )
+                    .on_select_tx(move |s: &mut S, tx: &mut Tx| {
+                        let mut next = now[index].clone();
+                        next.operator = op;
+                        change(s, replace_condition(&now, index, Some(next), &d), tx)
+                    })
+                })
+                .collect();
+            let values = dim
+                .options
+                .iter()
+                .map(|o| {
+                    let (now, change, d, v) = (
+                        self.value.clone(),
+                        self.on_change.clone(),
+                        dim.clone(),
+                        o.value.clone(),
+                    );
+                    MenuItem::checkbox(
+                        format!("{base}-v-{}", o.value),
+                        &o.label,
+                        cond.values.contains(&o.value),
+                    )
+                    .keep_open()
+                    .on_select_tx(move |s: &mut S, tx: &mut Tx| {
+                        change(s, toggle_filter_value(&now, &d, &v), tx)
+                    })
+                })
+                .collect();
+
             let (now, change, d) = (self.value.clone(), self.on_change.clone(), dim.clone());
-            let op_menu = {
-                let (now, change, d, base) = (now.clone(), change.clone(), d.clone(), base.clone());
-                let current = c.operator;
-                let count = c.values.len();
-                move |_: &mut Window, _: &mut App| {
-                    MenuModel::new(
-                        operators_for(&d, count)
-                            .into_iter()
-                            .map(|op| {
-                                let (now, change, d) = (now.clone(), change.clone(), d.clone());
-                                MenuItem::radio(
-                                    format!("{base}-op-{}", op.key()),
-                                    op.label(),
-                                    op == current,
-                                )
-                                .on_select(move |window, cx| {
-                                    let mut next = now[index].clone();
-                                    next.operator = op;
-                                    change(
-                                        replace_condition(&now, index, Some(next), &d),
-                                        window,
-                                        cx,
-                                    )
-                                })
-                            })
-                            .collect(),
-                    )
-                }
-            };
-            let values_menu = {
-                let (now, change, d, base) = (now.clone(), change.clone(), d.clone(), base.clone());
-                let picked = c.values.clone();
-                move |_: &mut Window, _: &mut App| {
-                    MenuModel::new(
-                        d.options
-                            .iter()
-                            .map(|o| {
-                                let (now, change, d, v) =
-                                    (now.clone(), change.clone(), d.clone(), o.value.clone());
-                                MenuItem::checkbox(
-                                    format!("{base}-v-{}", o.value),
-                                    o.label.clone(),
-                                    picked.contains(&o.value),
-                                )
-                                .keep_open()
-                                .on_select(move |window, cx| {
-                                    change(toggle_filter_value(&now, &d, &v), window, cx)
-                                })
-                            })
-                            .collect(),
-                    )
-                }
-            };
             let target = self.focus_after_remove.clone();
-            let (remove, _) = pressable(
-                ElementId::Name(format!("{base}-remove").into()),
-                false,
-                Some(Rc::new(move |window: &mut Window, cx: &mut App| {
-                    change(replace_condition(&now, index, None, &d), window, cx);
-                    let handle = target
-                        .as_ref()
-                        .and_then(|t| cx.default_global::<AddButtons>().0.get(t).cloned());
-                    if let Some(h) = handle {
-                        h.focus(window, cx);
-                    }
-                })),
-                window,
-                cx,
-            );
-            let sentence: SharedString = describe_condition(c, dim).into();
-            let op_trigger = segment(format!("{base}-op"), c.operator.label().into(), window, cx);
-            let values_trigger = segment(
-                format!("{base}-values"),
-                condition_value_text(c, dim).into(),
-                window,
-                cx,
-            );
-            let chip = div()
-                .id(ElementId::Name(base.clone().into()))
-                .test_support()
-                .role(Role::Group)
-                .aria_label(sentence.clone())
-                .flex()
+            let remove = el()
+                .key(format!("{base}-remove"))
+                .role("button")
+                .label(format!("Remove filter: {sentence}"))
+                .focusable(true)
+                .h_full()
+                .px(sp(1.5))
                 .items_center()
-                .h(theme::px(cx, Token::CtrlHSm))
-                .overflow_hidden()
-                .rounded(theme::px(cx, Token::RadiusMd))
-                .shadow(vec![style::inset_ring(theme::color(cx, Token::Hairline))])
-                .text_color(theme::color(cx, Token::Foreground))
-                .child(div().px(sp(2.)).text_color(muted).child(dim.label.clone()))
-                .child(DropdownMenu::new(format!("{base}-op"), op_trigger, op_menu))
-                .child(DropdownMenu::new(
-                    format!("{base}-values"),
-                    values_trigger,
-                    values_menu,
-                ))
+                .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                    change(s, replace_condition(&now, index, None, &d), tx);
+                    if let Some(t) = &target {
+                        tx.focus(t.clone(), true);
+                    }
+                })
+                .child(icon_in(IconName::X, IconSize::Sm, muted));
+
+            let chip = row()
+                .key(base.clone())
+                .role("group")
+                .label(sentence)
+                .items_center()
+                .h(theme::px(Token::CtrlHSm))
+                .clip_rounded(theme::px(Token::RadiusMd))
+                .radius(theme::px(Token::RadiusMd))
+                .box_shadow(style::inset_ring(c(Token::Hairline)))
                 .child(
-                    remove
-                        .aria_label(SharedString::from(format!("Remove filter: {sentence}")))
-                        .h_full()
-                        .px(sp(1.5))
-                        .flex()
-                        .items_center()
-                        .text_color(muted)
-                        .child(Icon::new(IconName::X).size(IconSize::Sm)),
-                );
-            row = row.child(chip);
+                    el().px(sp(2.0))
+                        .child(rune::text(dim.label.clone()).font(body).color(c(muted))),
+                )
+                .child(Self::menu_segment(
+                    format!("{base}-op"),
+                    cond.operator.label().to_string(),
+                    MenuModel::new(ops),
+                    state,
+                    lens,
+                    menu,
+                    overlays,
+                ))
+                .child(Self::menu_segment(
+                    format!("{base}-values"),
+                    condition_value_text(cond, dim),
+                    MenuModel::new(values),
+                    state,
+                    lens,
+                    menu,
+                    overlays,
+                ))
+                .child(style::state_layer(remove, Tone::Quiet, false));
+            bar = bar.child(chip);
         }
         if let Some((m, t)) = self.counts {
-            row = row.child(div().text_color(muted).child(format!("{m} of {t}")));
+            bar = bar.child(
+                rune::text(format!("{m} of {t}"))
+                    .key(format!("{}-counts", self.id))
+                    .font(body)
+                    .color(c(muted)),
+            );
         }
         let clear = self.on_change.clone();
-        row.child(
-            Button::new(
-                ElementId::Name(format!("{}-clear", self.id).into()),
-                "Clear",
-            )
-            .variant(ButtonVariant::Ghost)
-            .size(ButtonSize::Sm)
-            .on_click(move |window, cx| clear(Vec::new(), window, cx)),
+        bar.child(
+            Button::new("Clear")
+                .key(format!("{}-clear", self.id))
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .on_press_tx(move |s: &mut S, tx: &mut Tx| clear(s, Vec::new(), tx))
+                .build(),
         )
-        .into_any_element()
     }
 }

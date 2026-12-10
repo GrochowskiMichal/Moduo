@@ -1,19 +1,22 @@
-//! The property menus (`task-detail-properties.tsx`, `task-row-cells.tsx` `ProjectMenu`): one model
-//! per property, drawn under the pane's value or on the cursor's row (⇧S, b). Each item reports a
-//! `TaskEdit`; item ids are `<property>-<value>`.
+//! The property menus (`task-detail-properties.tsx`, `task-row-cells.tsx` `ProjectMenu`): one menu
+//! per property, opened under the pane's value or on the cursor's row (⇧S, b). Each row sends a
+//! `TaskEdit`; row ids are `<property>-<value>`. Shared by the detail pane, the List's row menus
+//! and quick add (old `pickers.rs`).
 
-use moduo_contracts::model::Task;
-use moduo_contracts::vocab::PriorityLevel;
+use moduo_contracts::model::{ProjectStatus, Task};
+use moduo_contracts::vocab::{EnergyLevel, PriorityLevel};
 use moduo_tasks_core::change::TaskChange;
-use moduo_tasks_core::statuses::{first_status_of, StatusKey, StatusTarget, CATEGORIES};
+use moduo_tasks_core::statuses::{
+    first_status_of, status_key_of, StatusKey, StatusTarget, CATEGORIES,
+};
 use moduo_tasks_store::store::Snapshot;
-use moduo_ui::primitives::{MenuItem, MenuModel};
 
-use crate::edit::{OnEdit, TaskEdit};
+use crate::choices::{Choice, Choices};
+use crate::edit::TaskEdit;
+use crate::facts::Glyph;
 
-fn item(id: String, label: String, checked: bool, on: &OnEdit, edit: TaskEdit) -> MenuItem {
-    let on = on.clone();
-    MenuItem::radio(id, label, checked).on_select(move |w, cx| on(edit.clone(), w, cx))
+fn item(id: String, label: String, checked: bool, edit: TaskEdit) -> Choice {
+    Choice::radio(id, label, checked).edit(edit)
 }
 
 fn patch(id: &str, change: TaskChange) -> TaskEdit {
@@ -23,11 +26,8 @@ fn patch(id: &str, change: TaskChange) -> TaskEdit {
     }
 }
 
-/// The task's project's statuses, or the categories where it has none of its own.
-pub fn project_statuses<'a>(
-    t: &Task,
-    s: &'a Snapshot,
-) -> Vec<&'a moduo_contracts::model::ProjectStatus> {
+/// The task's project's statuses, or none where it has no set of its own.
+pub fn project_statuses<'a>(t: &Task, s: &'a Snapshot) -> Vec<&'a ProjectStatus> {
     let mut v: Vec<_> = s
         .statuses
         .iter()
@@ -64,39 +64,11 @@ pub fn shown_status(t: &Task, s: &Snapshot) -> (Option<String>, String) {
     if let Some(first) = first_status_of(&set, t.category()) {
         return (Some(first.id.clone()), first.name);
     }
-    (
-        None,
-        moduo_tasks_core::statuses::status_key_of(t)
-            .label()
-            .to_string(),
-    )
+    (None, status_key_of(t).label().to_string())
 }
 
-/// A status's glyph before its name, muted (`<StatusIcon className="text-muted-foreground">`).
-fn status_lead(
-    category: moduo_contracts::vocab::TaskStatusCategory,
-) -> impl Fn(&moduo_ui::gpui::App) -> moduo_ui::gpui::AnyElement {
-    use moduo_contracts::vocab::TaskStatusCategory as C;
-    use moduo_ui::gpui::IntoElement as _;
-    use moduo_ui::primitives::{StatusGlyph, StatusIcon};
-    let glyph = match category {
-        C::Backlog => StatusGlyph::Backlog,
-        C::Todo => StatusGlyph::Todo,
-        C::InProgress => StatusGlyph::InProgress,
-        C::Done => StatusGlyph::Done,
-        _ => StatusGlyph::WontDo,
-    };
-    move |cx| {
-        StatusIcon::new(glyph)
-            .color(moduo_ui::theme::color(
-                cx,
-                moduo_tokens::Token::MutedForeground,
-            ))
-            .into_any_element()
-    }
-}
-
-pub fn status_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
+/// Status: the project's own set grouped by category, or the five defaults.
+pub fn status_menu(t: &Task, s: &Snapshot) -> Choices {
     let own = project_statuses(t, s);
     let (current, _) = shown_status(t, s);
     let items = if own.is_empty() {
@@ -112,14 +84,13 @@ pub fn status_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
             item(
                 format!("status-{}", k.as_str()),
                 k.label().into(),
-                moduo_tasks_core::statuses::status_key_of(t) == *k,
-                on,
+                status_key_of(t) == *k,
                 TaskEdit::Status {
                     id: t.id.clone(),
                     target: StatusTarget::Category(k.category()),
                 },
             )
-            .leading(status_lead(k.category()))
+            .glyph(Glyph::of(k.category()))
         })
         .collect()
     } else {
@@ -128,7 +99,7 @@ pub fn status_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
         let mut last = None;
         for st in own {
             if last.is_some_and(|c| c != st.category) {
-                items.push(MenuItem::separator());
+                items.push(Choice::separator());
             }
             last = Some(st.category);
             items.push(
@@ -136,29 +107,28 @@ pub fn status_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
                     format!("status-{}", st.id),
                     st.name.clone(),
                     current.as_deref() == Some(st.id.as_str()),
-                    on,
                     TaskEdit::Status {
                         id: t.id.clone(),
                         target: StatusTarget::StatusId(st.id.clone()),
                     },
                 )
-                .leading(status_lead(st.category)),
+                .glyph(Glyph::of(st.category)),
             );
         }
         items
     };
-    MenuModel::new(items)
+    Choices::new(items)
 }
 
-pub fn project_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
+/// Project: the Inbox first, then the rail's order.
+pub fn project_menu(t: &Task, s: &Snapshot) -> Choices {
     let mut buckets: Vec<_> = s
         .buckets
         .iter()
         .filter(|b| b.deleted_at.is_none())
         .collect();
-    // The Inbox first, then the rail's order.
     buckets.sort_by_key(|b| !b.is_system);
-    MenuModel::new(
+    Choices::new(
         buckets
             .into_iter()
             .map(|b| {
@@ -171,7 +141,6 @@ pub fn project_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
                     format!("project-{}", b.id),
                     name,
                     b.id == t.bucket_id,
-                    on,
                     patch(
                         &t.id,
                         TaskChange {
@@ -185,14 +154,14 @@ pub fn project_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
     )
 }
 
-pub fn priority_menu(t: &Task, on: &OnEdit) -> MenuModel {
+pub fn priority_menu(t: &Task) -> Choices {
     let levels = [
         (None, "none", "None"),
         (Some(PriorityLevel::Low), "low", "Low"),
         (Some(PriorityLevel::Medium), "medium", "Medium"),
         (Some(PriorityLevel::High), "high", "High"),
     ];
-    MenuModel::new(
+    Choices::new(
         levels
             .iter()
             .map(|(v, key, label)| {
@@ -200,7 +169,6 @@ pub fn priority_menu(t: &Task, on: &OnEdit) -> MenuModel {
                     format!("priority-{key}"),
                     label.to_string(),
                     t.priority == *v,
-                    on,
                     patch(
                         &t.id,
                         TaskChange {
@@ -214,15 +182,14 @@ pub fn priority_menu(t: &Task, on: &OnEdit) -> MenuModel {
     )
 }
 
-pub fn energy_menu(t: &Task, on: &OnEdit) -> MenuModel {
-    use moduo_contracts::vocab::EnergyLevel as E;
+pub fn energy_menu(t: &Task) -> Choices {
     let levels = [
         (None, "none", "None"),
-        (Some(E::Low), "low", "Low"),
-        (Some(E::Medium), "medium", "Medium"),
-        (Some(E::High), "high", "High"),
+        (Some(EnergyLevel::Low), "low", "Low"),
+        (Some(EnergyLevel::Medium), "medium", "Medium"),
+        (Some(EnergyLevel::High), "high", "High"),
     ];
-    MenuModel::new(
+    Choices::new(
         levels
             .iter()
             .map(|(v, key, label)| {
@@ -230,7 +197,6 @@ pub fn energy_menu(t: &Task, on: &OnEdit) -> MenuModel {
                     format!("energy-{key}"),
                     label.to_string(),
                     t.energy_level == *v,
-                    on,
                     patch(
                         &t.id,
                         TaskChange {
@@ -244,14 +210,13 @@ pub fn energy_menu(t: &Task, on: &OnEdit) -> MenuModel {
     )
 }
 
-pub fn assignee_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
+pub fn assignee_menu(t: &Task, s: &Snapshot) -> Choices {
     let me = s.user_id.clone();
-    MenuModel::new(vec![
+    Choices::new(vec![
         item(
             "assignee-me".into(),
             "You".into(),
             t.assignee_id.as_deref() == Some(me.as_str()),
-            on,
             patch(
                 &t.id,
                 TaskChange {
@@ -264,7 +229,6 @@ pub fn assignee_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
             "assignee-none".into(),
             "Unassigned".into(),
             t.assignee_id.is_none(),
-            on,
             patch(
                 &t.id,
                 TaskChange {
@@ -276,13 +240,12 @@ pub fn assignee_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
     ])
 }
 
-pub fn team_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
+pub fn team_menu(t: &Task, s: &Snapshot) -> Choices {
     let current = t.team_id.clone().flatten();
     let mut items = vec![item(
         "team-none".into(),
         "No team".into(),
         current.is_none(),
-        on,
         patch(
             &t.id,
             TaskChange {
@@ -296,7 +259,6 @@ pub fn team_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
             format!("team-{}", tm.id),
             tm.name.clone(),
             current.as_deref() == Some(tm.id.as_str()),
-            on,
             patch(
                 &t.id,
                 TaskChange {
@@ -306,10 +268,10 @@ pub fn team_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
             ),
         )
     }));
-    MenuModel::new(items)
+    Choices::new(items)
 }
 
-pub fn section_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
+pub fn section_menu(t: &Task, s: &Snapshot) -> Choices {
     let current = t.section_id.clone().flatten();
     let mut sections: Vec<_> = s
         .sections
@@ -325,7 +287,6 @@ pub fn section_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
         "section-none".into(),
         "No section".into(),
         current.is_none(),
-        on,
         patch(
             &t.id,
             TaskChange {
@@ -339,7 +300,6 @@ pub fn section_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
             format!("section-{}", x.id),
             x.name.clone(),
             current.as_deref() == Some(x.id.as_str()),
-            on,
             patch(
                 &t.id,
                 TaskChange {
@@ -349,7 +309,7 @@ pub fn section_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
             ),
         )
     }));
-    MenuModel::new(items)
+    Choices::new(items)
 }
 
 /// The tags attached to a task.
@@ -361,24 +321,23 @@ pub fn task_tag_ids(t: &Task, s: &Snapshot) -> Vec<String> {
         .collect()
 }
 
-pub fn tag_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
+/// Tags: a checkbox per live tag; picking toggles it, the menu stays open.
+pub fn tag_menu(t: &Task, s: &Snapshot) -> Choices {
     let attached = task_tag_ids(t, s);
-    MenuModel::new(
+    Choices::new(
         s.tags
             .iter()
             .filter(|tg| tg.deleted_at.is_none())
             .map(|tg| {
-                let on = on.clone();
-                let edit = TaskEdit::ToggleTag {
-                    id: t.id.clone(),
-                    tag_id: tg.id.clone(),
-                };
-                MenuItem::checkbox(
+                Choice::checkbox(
                     format!("tag-{}", tg.id),
                     tg.name.clone(),
                     attached.contains(&tg.id),
                 )
-                .on_select(move |w, cx| on(edit.clone(), w, cx))
+                .edit(TaskEdit::ToggleTag {
+                    id: t.id.clone(),
+                    tag_id: tg.id.clone(),
+                })
             })
             .collect(),
     )

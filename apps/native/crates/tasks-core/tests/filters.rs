@@ -12,6 +12,7 @@
 #![allow(unused_imports, dead_code)]
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
@@ -115,16 +116,16 @@ fn d() -> Task {
         ..task("d")
     }
 }
-fn all() -> Vec<Task> {
-    vec![a(), b(), c(), d()]
+fn all() -> Vec<Arc<Task>> {
+    vec![a(), b(), c(), d()].into_iter().map(Arc::new).collect()
 }
 
-fn ids(tasks: &[Task]) -> Vec<String> {
+fn ids(tasks: &[Arc<Task>]) -> Vec<String> {
     tasks.iter().map(|t| t.id.clone()).collect()
 }
 
 fn run_with(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     conditions: &[FilterCondition],
     ctx: &TaskFilterContext,
 ) -> Vec<String> {
@@ -202,7 +203,7 @@ fn project_mod_141_the_tasks_project_the_readers_own_inbox_as_inbox() {
     );
     // Someone else's Inbox (a task handed on) is just its id.
     assert_eq!(values(&in_inbox, "project", &ctx()), strs(&["inbox-1"]));
-    let tasks = [in_inbox.clone(), in_project.clone()];
+    let tasks = [Arc::new(in_inbox), Arc::new(in_project)];
     let only = |values: &[&str], operator: FilterOperator| {
         let cond = FilterCondition {
             dimension: TaskFilterDimension::Project,
@@ -342,7 +343,7 @@ fn team_tv_d13_a_teams_tasks_no_team() {
     let cx = ctx();
     assert_eq!(values(&routed, "team", &cx), strs(&["team-ds"]));
     assert_eq!(values(&task("n"), "team", &cx), strs(&["none"]));
-    let tasks = [routed, task("n")];
+    let tasks = [Arc::new(routed), Arc::new(task("n"))];
     assert_eq!(
         run_with(&tasks, &[is("team", &["team-ds"])], &cx),
         strs(&["r"])
@@ -544,9 +545,9 @@ fn project_task(id: &str, status_id: Option<&str>) -> Task {
 }
 fn run_project(conditions: &[FilterCondition]) -> Vec<String> {
     let tasks = [
-        project_task("building", Some("building")),
-        project_task("review", Some("review")),
-        project_task("legacy", None),
+        Arc::new(project_task("building", Some("building"))),
+        Arc::new(project_task("review", Some("review"))),
+        Arc::new(project_task("legacy", None)),
     ];
     run_with(&tasks, conditions, &ctx())
 }

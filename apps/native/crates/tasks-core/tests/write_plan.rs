@@ -629,7 +629,7 @@ fn moving_a_parent_shows_its_subtasks_there_too_done_and_wont_do_ones_as_well() 
 #[test]
 fn a_subtask_still_saving_holds_the_move() {
     let mut saving = family();
-    saving.push(child("tmp-c", "p"));
+    saving.push(Arc::new(child("tmp-c", "p")));
     assert_eq!(
         plan_task_write(&task("p"), &to_p2(), &ctx_of(&saving, &[])),
         refused(WriteRefusal::StillSaving, None)
@@ -874,7 +874,7 @@ fn handed_before() -> Task {
 }
 
 fn handed_ctx() -> WritePlanContext {
-    let live = vec![
+    let live = [
         handed_before(),
         Task {
             bucket_id: "inbox".into(),
@@ -884,7 +884,8 @@ fn handed_ctx() -> WritePlanContext {
             bucket_id: "p1".into(),
             ..child("s2", "t1")
         },
-    ];
+    ]
+    .map(Arc::new);
     ctx_of(&live, &[])
 }
 
@@ -894,7 +895,7 @@ fn someone_elses_task_handed_into_an_inbox_i_cant_see_goes_with_its_steps_there(
     let saved = Task {
         bucket_id: "their-inbox".into(),
         assignee_id: s("u3"),
-        ..before.clone()
+        ..handed_before()
     };
     assert_eq!(
         handed_out_of_sight(&saved, &before, &handed_ctx()),
@@ -908,19 +909,19 @@ fn one_that_stays_lands_where_i_can_see_or_is_mine_stays() {
     let c = handed_ctx();
     let stays = Task {
         assignee_id: s("u3"),
-        ..before.clone()
+        ..handed_before()
     };
     assert!(handed_out_of_sight(&stays, &before, &c).is_empty());
     let seen = Task {
         bucket_id: "p2".into(),
         assignee_id: s("u3"),
-        ..before.clone()
+        ..handed_before()
     };
     assert!(handed_out_of_sight(&seen, &before, &c).is_empty());
     let mine = Task {
         bucket_id: "their-inbox".into(),
         assignee_id: s(ME),
-        ..before.clone()
+        ..handed_before()
     };
     assert!(handed_out_of_sight(&mine, &before, &c).is_empty());
 }
@@ -929,14 +930,14 @@ fn one_that_stays_lands_where_i_can_see_or_is_mine_stays() {
 
 #[test]
 fn parity_one_tasks_change_plans_the_same_single_or_bulk() {
-    let live = vec![with_rule(task("t1"), &daily()), child("c1", "t1")];
+    let live = [with_rule(task("t1"), &daily()), child("c1", "t1")].map(Arc::new);
     let rows = [queue_row("t1", ME), queue_row("t1", "u2")];
     let t1 = live[0].clone();
     let bulk = |task_id: &str| BulkWrite {
         task_id: task_id.into(),
         ..BulkWrite::default()
     };
-    let cases: Vec<(&str, Task, TaskChange, BulkWrite)> = vec![
+    let cases: Vec<(&str, Arc<Task>, TaskChange, BulkWrite)> = vec![
         (
             "a check-off",
             t1.clone(),
@@ -1005,7 +1006,7 @@ fn parity_one_tasks_change_plans_the_same_single_or_bulk() {
         ),
         (
             "an assignee on a backlog task",
-            backlog("b1"),
+            Arc::new(backlog("b1")),
             TaskChange {
                 assignee_id: ss("u2"),
                 ..change()
@@ -1017,7 +1018,7 @@ fn parity_one_tasks_change_plans_the_same_single_or_bulk() {
         ),
         (
             "a reschedule of a backlog task",
-            backlog("b1"),
+            Arc::new(backlog("b1")),
             TaskChange {
                 scheduled_at: ss("2026-11-12T09:00:00.000Z"),
                 ..change()
@@ -1045,7 +1046,7 @@ fn parity_one_tasks_change_plans_the_same_single_or_bulk() {
         ),
         (
             "a refused one",
-            task("tmp-x"),
+            Arc::new(task("tmp-x")),
             set_status(TaskStatus::Done),
             BulkWrite {
                 status: Some(StatusKey::Done),

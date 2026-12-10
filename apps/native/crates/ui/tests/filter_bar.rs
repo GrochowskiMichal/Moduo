@@ -1,18 +1,21 @@
 //! NF-21 FilterBar: a field, a value and an operator picked from keyboard-complete menus; a chip
 //! removes its condition and focus goes to "+ Filter".
 
-use std::cell::RefCell;
-use std::rc::Rc;
+mod overlay_support;
 
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::AnyWindowHandle;
-use moduo_ui::gpui::{self, div, prelude::*, Context, TestAppContext, Window};
 use moduo_ui::primitives::filter::{
     FilterCondition, FilterDimension, FilterOperator, FilterOption,
 };
-use moduo_ui::primitives::{FilterBar, FilterButton};
+use moduo_ui::primitives::{root, FilterBar, FilterBarState, FilterButton, MenuState, Overlays};
+use moduo_ui::rune::{self, Cx, El, Env, Key, KeyEvent, Mods, Runtime};
+use overlay_support::{click, focused_key, live, settle};
 
-type State = Rc<RefCell<Vec<FilterCondition>>>;
+#[derive(Default)]
+struct State {
+    value: Vec<FilterCondition>,
+    add: MenuState,
+    bar: FilterBarState,
+}
 
 fn dims() -> Vec<FilterDimension> {
     vec![
@@ -27,118 +30,111 @@ fn dims() -> Vec<FilterDimension> {
     ]
 }
 
-struct Harness {
-    state: State,
+fn view(s: &State, cx: &mut Cx<State>) -> El {
+    let mut ov = Overlays::new(cx);
+    let add = FilterButton::new(
+        "fb-add",
+        dims(),
+        s.value.clone(),
+        |s: &mut State, next, _| s.value = next,
+    )
+    .build(&s.add, |s: &mut State| &mut s.add, &mut ov);
+    let bar = FilterBar::new("fb", dims(), s.value.clone(), |s: &mut State, next, _| {
+        s.value = next
+    })
+    .counts(23, 76)
+    .focus_after_remove("fb-add")
+    .build(
+        &s.bar,
+        |s: &mut State| &mut s.bar,
+        |s: &mut State| &mut s.bar.menu,
+        &mut ov,
+    );
+    root(
+        rune::col().gap(8.0).padding(16.0).child(add).child(bar), // design-literal: test layout
+        ov,
+    )
 }
 
-impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let value = self.state.borrow().clone();
-        let (a, b) = (self.state.clone(), self.state.clone());
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(FilterButton::new(
-                "fb-add",
-                dims(),
-                value.clone(),
-                move |next, window, _| {
-                    *a.borrow_mut() = next;
-                    window.refresh();
-                },
-            ))
-            .child(
-                FilterBar::new("fb", dims(), value, move |next, window, _| {
-                    *b.borrow_mut() = next;
-                    window.refresh();
-                })
-                .counts(23, 76)
-                .focus_after_remove("fb-add"),
-            )
-    }
+fn mount(value: Vec<FilterCondition>) -> Runtime<State> {
+    let state = State {
+        value,
+        ..State::default()
+    };
+    let mut rt = Runtime::new(state, view, (800.0, 600.0), Env::new(true, 2.0));
+    rt.set_full_keyboard_access(true);
+    rt.frame(0.0);
+    rt
 }
 
-fn mount(cx: &mut TestAppContext, initial: Vec<FilterCondition>) -> (AnyWindowHandle, State) {
-    cx.update(moduo_ui::init);
-    let state = Rc::new(RefCell::new(initial));
-    let s = state.clone();
-    let window = cx.add_window(move |_, _| Harness { state: s });
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    cx.run_until_parked();
-    (window.into(), state)
-}
-
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, window, cx| f(window, cx)).unwrap();
-    cx.run_until_parked();
-}
-
-fn press(cx: &mut TestAppContext, h: AnyWindowHandle, key: &'static str) {
-    act(cx, h, move |w, cx| w.press(key, cx));
+fn press(rt: &mut Runtime<State>, key: Key) {
+    rt.key(KeyEvent {
+        key,
+        mods: Mods::default(),
+    });
+    settle(rt);
 }
 
 fn cond(d: &str, op: FilterOperator, v: &[&str]) -> FilterCondition {
     FilterCondition::new(d, op, v.iter().map(|s| s.to_string()).collect())
 }
 
-#[gpui::test]
-fn pick_a_field_a_value_and_an_operator_by_keyboard(cx: &mut TestAppContext) {
-    let (h, state) = mount(cx, vec![]);
-    act(cx, h, |w, cx| w.click("fb-add", cx));
-    press(cx, h, "down"); // Assignee
-    press(cx, h, "right"); // its values, the first highlighted
-    press(cx, h, "down"); // Ola
-    press(cx, h, "enter");
+#[test]
+fn pick_a_field_a_value_and_an_operator_by_keyboard() {
+    let mut rt = mount(vec![]);
+    click(&mut rt, "fb-add");
+    press(&mut rt, Key::Down); // Assignee
+    press(&mut rt, Key::Right); // its values, the first highlighted
+    press(&mut rt, Key::Down); // Ola
+    press(&mut rt, Key::Enter);
     assert_eq!(
-        *state.borrow(),
+        rt.state.value,
         [cond("assignee", FilterOperator::Is, &["ola"])],
         "a value picked from the keyboard"
     );
-    press(cx, h, "escape");
+    press(&mut rt, Key::Escape);
+    press(&mut rt, Key::Escape);
 
-    act(cx, h, |w, cx| w.click("fb-assignee-op", cx));
-    press(cx, h, "down"); // is
-    press(cx, h, "down"); // is not
-    press(cx, h, "enter");
+    click(&mut rt, "fb-assignee-op");
+    press(&mut rt, Key::Down); // is
+    press(&mut rt, Key::Down); // is not
+    press(&mut rt, Key::Enter);
     assert_eq!(
-        *state.borrow(),
+        rt.state.value,
         [cond("assignee", FilterOperator::IsNot, &["ola"])],
         "the operator too"
     );
+
+    click(&mut rt, "fb-assignee-values");
+    click(&mut rt, "fb-assignee-v-me");
+    assert_eq!(
+        rt.state.value,
+        [cond("assignee", FilterOperator::IsNot, &["ola", "me"])],
+        "and more values, the menu staying open"
+    );
+    assert!(live(&rt, "fb-assignee-v-ola").is_some());
 }
 
-#[gpui::test]
-fn a_chip_removes_its_condition(cx: &mut TestAppContext) {
-    let (h, state) = mount(
-        cx,
-        vec![
-            cond("assignee", FilterOperator::Is, &["me"]),
-            cond("tag", FilterOperator::Is, &["ui"]),
-        ],
-    );
-    let label = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            window.find("fb-assignee").label().map(|l| l.to_string())
-        })
-        .unwrap();
+#[test]
+fn a_chip_removes_its_condition() {
+    let mut rt = mount(vec![
+        cond("assignee", FilterOperator::Is, &["me"]),
+        cond("tag", FilterOperator::Is, &["ui"]),
+    ]);
     assert_eq!(
-        label.as_deref(),
+        live(&rt, "fb-assignee").and_then(|e| e.label).as_deref(),
         Some("Assignee is You"),
         "a chip reads as a sentence"
     );
-    act(cx, h, |w, cx| w.click("fb-assignee-remove", cx));
-    assert_eq!(*state.borrow(), [cond("tag", FilterOperator::Is, &["ui"])]);
-    let focused = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            window.find("fb-add").focused()
-        })
-        .unwrap();
-    assert_eq!(focused, Some(true), "focus goes to + Filter");
-    act(cx, h, |w, cx| w.click("fb-clear", cx));
-    assert!(state.borrow().is_empty(), "Clear drops them all");
+    assert!(live(&rt, "fb-counts").is_some(), "N of M follows");
+    click(&mut rt, "fb-assignee-remove");
+    assert_eq!(rt.state.value, [cond("tag", FilterOperator::Is, &["ui"])]);
+    assert_eq!(
+        focused_key(&rt).as_deref(),
+        Some("fb-add"),
+        "focus goes to + Filter"
+    );
+    click(&mut rt, "fb-clear");
+    assert!(rt.state.value.is_empty(), "Clear drops them all");
+    assert!(live(&rt, "fb-clear").is_none(), "and the bar goes");
 }

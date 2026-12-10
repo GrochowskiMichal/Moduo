@@ -13,6 +13,8 @@
 //!     task to another project stays a deliberate Move (call 85). A column without a field (an
 //!     area) takes nothing either.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::{ProjectStatus, Task};
 use moduo_contracts::vocab::TaskWaitingKind;
 
@@ -46,7 +48,7 @@ pub struct BoardCellRef {
     pub column: BoardCellColumn,
     pub lane: Option<BoardCellLane>,
     /// Every task in the cell, in order, hidden completed ones included.
-    pub all: Vec<Task>,
+    pub all: Vec<Arc<Task>>,
 }
 
 /// The Waiting on entry a drop adds (TV-U12).

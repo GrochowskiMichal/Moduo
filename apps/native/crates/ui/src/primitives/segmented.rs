@@ -2,22 +2,25 @@
 //! stop; the arrows move the choice (wrapping on its own, handing over at its edge inside a
 //! toolbar). The chosen segment is a neutral raised plate on the muted track, no accent. Size xs
 //! is only for a switch inside a section header.
+//!
+//! The control itself takes focus and answers its arrows (`on_key`); its segments are presses,
+//! not Tab stops. Inside a toolbar it joins the toolbar's [`Roving`] row and lets an arrow past
+//! its edge go on to the row.
 
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    div, prelude::*, App, ElementId, KeyDownEvent, MouseButton, Role, SharedString, Toggled, Window,
-};
 use moduo_tokens::Token;
+use rune::{El, KeyEvent};
 
 use super::roving::{Roving, Step};
-use crate::icon::{Icon, IconName, IconSize};
+use crate::icon::{icon_in, IconName, IconSize};
 use crate::space::sp;
 use crate::text::{self, Family};
-use crate::{style, theme};
+use crate::{focus, style, theme};
 
-type OnChange = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+type PressAttach = Rc<dyn Fn(El, String) -> El>;
+type KeysAttach = Box<dyn FnOnce(El, Vec<String>, Option<usize>, bool) -> El>;
+type Attach = Box<dyn FnOnce(El) -> El>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SegmentedSize {
@@ -30,32 +33,43 @@ pub enum SegmentedSize {
 
 impl SegmentedSize {
     pub const ALL: [SegmentedSize; 3] = [Self::Xs, Self::Sm, Self::Default];
+
+    /// The control's height token.
+    pub fn height(self) -> Token {
+        match self {
+            SegmentedSize::Xs => Token::CtrlHXs,
+            SegmentedSize::Sm => Token::CtrlHSm,
+            SegmentedSize::Default => Token::CtrlH,
+        }
+    }
 }
 
 struct Segment {
-    value: SharedString,
-    label: SharedString,
+    value: String,
+    label: String,
     icon: Option<IconName>,
     disabled: bool,
 }
 
-#[derive(IntoElement)]
+/// A segmented control (`SegmentedControl`). Controlled: the caller owns the value.
 pub struct SegmentedControl {
-    id: SharedString,
-    value: SharedString,
+    key: String,
+    value: String,
     items: Vec<Segment>,
     size: SegmentedSize,
     icon_only: bool,
     full_width: bool,
     disabled: bool,
-    roving: Option<Roving>,
-    on_change: Option<OnChange>,
+    roving: Option<Attach>,
+    on_press: Option<PressAttach>,
+    on_keys: Option<KeysAttach>,
 }
 
 impl SegmentedControl {
-    pub fn new(id: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
+    /// Segments are keyed `<key>-<value>`.
+    pub fn new(key: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
-            id: id.into(),
+            key: key.into(),
             value: value.into(),
             items: Vec::new(),
             size: SegmentedSize::default(),
@@ -63,12 +77,13 @@ impl SegmentedControl {
             full_width: false,
             disabled: false,
             roving: None,
-            on_change: None,
+            on_press: None,
+            on_keys: None,
         }
     }
 
     /// A text segment.
-    pub fn item(mut self, value: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+    pub fn item(mut self, value: impl Into<String>, label: impl Into<String>) -> Self {
         self.items.push(Segment {
             value: value.into(),
             label: label.into(),
@@ -82,9 +97,9 @@ impl SegmentedControl {
     /// it is the tooltip).
     pub fn icon_item(
         mut self,
-        value: impl Into<SharedString>,
+        value: impl Into<String>,
         icon: IconName,
-        label: impl Into<SharedString>,
+        label: impl Into<String>,
     ) -> Self {
         self.items.push(Segment {
             value: value.into(),
@@ -126,90 +141,69 @@ impl SegmentedControl {
     }
 
     /// A control in a toolbar's roving row: one stop, and its edge hands the arrows on.
-    pub fn roving(mut self, roving: &Roving) -> Self {
-        self.roving = Some(roving.clone());
+    pub fn roving<S: 'static>(mut self, roving: &Roving<S>) -> Self {
+        let roving = roving.clone();
+        let key = self.key.clone();
+        self.roving = Some(Box::new(move |el: El| roving.item(&key, el)));
         self
     }
 
-    pub fn on_change(mut self, f: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
-        self.on_change = Some(Rc::new(f));
-        self
-    }
-}
-
-impl RenderOnce for SegmentedControl {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let id = ElementId::Name(self.id.clone());
-        let handle = window
-            .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone()
-            .tab_index(0);
-        let stop = !self.disabled && self.roving.as_ref().is_none_or(|r| r.join(&handle, cx));
-        // Before `track_focus`: the element keeps a copy of the handle as it is then.
-        let handle = handle.tab_stop(stop);
-        let height = theme::px(
-            cx,
-            match self.size {
-                SegmentedSize::Xs => Token::CtrlHXs,
-                SegmentedSize::Sm => Token::CtrlHSm,
-                SegmentedSize::Default => Token::CtrlH,
-            },
-        );
-        let inset = sp(0.5);
-        let radius = theme::px(cx, Token::RadiusMd);
-        let change = self.on_change.clone().filter(|_| !self.disabled);
-        let open: Vec<(usize, SharedString)> = self
-            .items
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| !s.disabled)
-            .map(|(i, s)| (i, s.value.clone()))
-            .collect();
-        let current = self.items.iter().position(|s| s.value == self.value);
-        let wrap = self.roving.is_none();
-
-        let mut root = div()
-            .id(id)
-            .test_support()
-            .role(Role::RadioGroup)
-            .aria_label(self.id.clone())
-            .track_focus(&handle)
-            .h(height)
-            .p(inset)
-            .gap(inset)
-            .items_center()
-            .rounded(radius)
-            .bg(theme::color(cx, Token::Muted))
-            .when(self.full_width, |el| el.flex().w_full())
-            .when(!self.full_width, |el| el.flex().flex_none())
-            .when(self.disabled, |el| el.opacity(0.5));
-        if !self.disabled {
-            root = crate::focus::ring(root.tab_index(0).tab_stop(stop), cx);
-        }
-        if let Some(change) = change.clone() {
-            root = root.on_key_down(move |e: &KeyDownEvent, window, cx| {
-                if e.keystroke.modifiers.modified() {
-                    return;
+    /// Called with the chosen value.
+    pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, &str) + 'static) -> Self {
+        let f = Rc::new(f);
+        let press = f.clone();
+        self.on_press = Some(Rc::new(move |el: El, value: String| {
+            let f = press.clone();
+            el.on_press(move |s: &mut S| f(s, &value))
+        }));
+        self.on_keys = Some(Box::new(move |el: El, open, current, wrap| {
+            el.on_key(move |s: &mut S, ev: &KeyEvent, _| {
+                if ev.mods != Default::default() {
+                    return false;
                 }
-                let Some(step) = Step::from_key(&e.keystroke.key) else {
-                    return;
+                let Some(step) = Step::from_key(&ev.key) else {
+                    return false;
                 };
-                let from = current
-                    .and_then(|c| open.iter().position(|(i, _)| *i == c))
-                    .unwrap_or(0);
+                let from = current.unwrap_or(0);
                 // Past the edge inside a toolbar: let the toolbar move on.
                 let Some(to) = step.apply(from, open.len(), wrap) else {
-                    return;
+                    return false;
                 };
-                cx.stop_propagation();
-                change(&open[to].1, window, cx);
-            });
-        }
+                f(s, &open[to]);
+                true
+            })
+        }));
+        self
+    }
+
+    pub fn build(self) -> El {
+        let height = theme::px(self.size.height());
+        let inset = sp(0.5);
+        let radius = theme::px(Token::RadiusMd);
+        let open: Vec<String> = self
+            .items
+            .iter()
+            .filter(|s| !s.disabled)
+            .map(|s| s.value.clone())
+            .collect();
+        let current = open.iter().position(|v| *v == self.value);
+        let wrap = self.roving.is_none();
+
+        let mut root = rune::row()
+            .key(self.key.clone())
+            .role("radiogroup")
+            .label(self.key.clone())
+            .h(height)
+            .padding(inset)
+            .gap(inset)
+            .items_center()
+            .radius(radius)
+            .fill(theme::c(Token::Muted));
+        root = if self.full_width { root.w_full() } else { root };
 
         let item_radius = radius - inset;
         let pad = if self.size == SegmentedSize::Xs {
-            sp(2.)
+            sp(2.0)
         } else {
             sp(2.5)
         };
@@ -218,74 +212,80 @@ impl RenderOnce for SegmentedControl {
         } else {
             Token::TextBase
         };
-        let raised = theme::color(cx, Token::ControlRaised);
-        let raised_shadow = style::shadow(cx, Token::ShadowControlRaised);
+        let face = text::font(Family::Sans, type_size, Token::FontWeightMedium);
+        let fg = theme::c(Token::Foreground);
         for seg in self.items {
             let chosen = seg.value == self.value;
-            let item_id = ElementId::Name(format!("{}-{}", self.id, seg.value).into());
-            let mut item = div()
-                .id(item_id)
-                .test_support()
-                .role(Role::RadioButton)
-                .aria_label(seg.label.clone())
-                .aria_toggled(if chosen {
-                    Toggled::True
-                } else {
-                    Toggled::False
-                })
+            let ink = if chosen {
+                Token::Foreground
+            } else {
+                Token::MutedForeground
+            };
+            let live = !(seg.disabled || self.disabled);
+            let mut item = rune::row()
+                .key(format!("{}-{}", self.key, seg.value))
+                .role("radio")
+                .label(seg.label.clone())
+                .checked(chosen)
                 .h_full()
-                .flex()
                 .items_center()
                 .justify_center()
                 .gap(sp(1.5))
-                .rounded(item_radius)
-                .text_color(theme::color(
-                    cx,
-                    if chosen {
-                        Token::Foreground
-                    } else {
-                        Token::MutedForeground
-                    },
-                ))
-                .when(chosen, |el| el.bg(raised).shadow(raised_shadow.clone()))
-                .when(self.full_width, |el| el.flex_1())
-                .when(self.icon_only, |el| el.w(height - inset * 2.))
-                .when(!self.icon_only, |el| el.px(pad))
-                .when(seg.disabled, |el| el.opacity(0.5))
-                .children(seg.icon.map(|i| Icon::new(i).size(IconSize::Sm)))
-                // Exact advance widths (`text::Label`), so a row of segments adds up as Chromium's does.
-                .when(!self.icon_only, |el| {
-                    el.child(text::Label::new(seg.label.clone()))
-                });
-            if self.icon_only {
-                item = item
-                    .tooltip(super::tooltip::tooltip(seg.label.clone()))
-                    .tooltip_show_delay(super::tooltip::TOOLTIP_DELAY);
+                .radius(item_radius);
+            if chosen {
+                item = style::with_shadow(
+                    item.fill(theme::c(Token::ControlRaised)),
+                    Token::ShadowControlRaised,
+                );
             }
-            if !(seg.disabled || self.disabled) {
-                let fg = theme::color(cx, Token::Foreground);
-                item = item.hover(move |s| s.text_color(fg));
-                if let Some(change) = change.clone() {
-                    let focus = handle.clone();
-                    let value = seg.value.clone();
-                    item = item
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                            focus.focus(window, cx)
-                        })
-                        .on_click(move |_, window, cx| {
-                            cx.stop_propagation();
-                            change(&value, window, cx);
-                        });
+            item = if self.full_width {
+                item.grow(1.0)
+            } else {
+                item
+            };
+            item = if self.icon_only {
+                item.w(height - inset * 2.0).help(seg.label.clone())
+            } else {
+                item.px(pad)
+            };
+            if let Some(i) = seg.icon {
+                let mut glyph = icon_in(i, IconSize::Sm, ink);
+                if live {
+                    glyph = glyph.group_color(fg);
+                }
+                item = item.child(glyph);
+            }
+            if !self.icon_only {
+                let mut words = rune::text(seg.label.clone())
+                    .font(face)
+                    .color(theme::c(ink));
+                if live {
+                    words = words.group_color(fg);
+                }
+                item = item.child(words);
+            }
+            if seg.disabled {
+                item = item.opacity(0.5);
+            }
+            if live {
+                item = item.hover_group();
+                if let Some(attach) = &self.on_press {
+                    item = attach(item, seg.value.clone());
                 }
             }
-            root = root.child(text::font(
-                item,
-                Family::Sans,
-                type_size,
-                Token::FontWeightMedium,
-                cx,
-            ));
+            root = root.child(item);
         }
-        root
+
+        if self.disabled {
+            return root.opacity(0.5).disabled(true);
+        }
+        root = focus::ring(root.focusable(true));
+        if let Some(attach) = self.on_keys {
+            root = attach(root, open, current, wrap);
+        }
+        match self.roving {
+            Some(attach) => attach(root),
+            None => root,
+        }
     }
 }

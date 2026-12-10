@@ -8,6 +8,8 @@
 //! The traps: a project task never goes into the Inbox by a drag, and a drop on a project row
 //! carries the subtasks to the end of that project.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::drops::{
@@ -214,7 +216,7 @@ fn a_subtask_moved_on_its_own_comes_out_of_its_parent() {
 
 // ── bucketEndPosition ───────────────────────────────────────────────────────
 
-fn end_all() -> Vec<Task> {
+fn end_all() -> Vec<Arc<Task>> {
     vec![
         task("p", "0000000010"),
         Task {
@@ -227,6 +229,9 @@ fn end_all() -> Vec<Task> {
         },
         task("y", "0000000050"),
     ]
+    .into_iter()
+    .map(Arc::new)
+    .collect()
 }
 
 #[test]
@@ -260,12 +265,12 @@ fn ids(list: &[&str]) -> Vec<String> {
 
 #[test]
 fn copies_a_status_to_every_selected_task_skipping_one_already_there() {
-    let (a, b) = (mtask("a"), mtask("b"));
-    let c = Task {
+    let (a, b) = (Arc::new(mtask("a")), Arc::new(mtask("b")));
+    let c = Arc::new(Task {
         status: TaskStatus::InProgress,
         status_category: Some(TaskStatusCategory::InProgress),
         ..mtask("c")
-    };
+    });
     let write = BulkWrite {
         status: Some(StatusKey::InProgress),
         ..w("a")
@@ -286,7 +291,12 @@ fn copies_a_status_to_every_selected_task_skipping_one_already_there() {
 
 #[test]
 fn lines_the_rest_up_right_behind_the_held_tasks_new_place() {
-    let all = vec![mtask("a"), mtask("b"), mtask("c"), mtask("d")];
+    let all = vec![
+        Arc::new(mtask("a")),
+        Arc::new(mtask("b")),
+        Arc::new(mtask("c")),
+        Arc::new(mtask("d")),
+    ];
     let write = BulkWrite {
         position: Some("c5".into()),
         ..w("c")
@@ -307,7 +317,7 @@ fn nests_the_rest_under_the_target_but_never_a_parent_or_the_target_itself() {
         parent_id: Some("parent".into()),
         ..mtask("child")
     };
-    let lone = mtask("loose");
+    let lone = Arc::new(mtask("loose"));
     let write = BulkWrite {
         parent_id: Some(Some("target".into())),
         ..w("loose")
@@ -316,7 +326,12 @@ fn nests_the_rest_under_the_target_but_never_a_parent_or_the_target_itself() {
         &write,
         &lone,
         &ids(&["loose", "parent", "target"]),
-        &[target, parent, child, lone.clone()],
+        &[
+            Arc::new(target),
+            Arc::new(parent),
+            Arc::new(child),
+            lone.clone(),
+        ],
     );
     let got: Vec<&str> = got.iter().map(|w| w.task_id.as_str()).collect();
     assert_eq!(got, vec!["loose"]);
@@ -324,11 +339,11 @@ fn nests_the_rest_under_the_target_but_never_a_parent_or_the_target_itself() {
 
 #[test]
 fn moves_a_selection_into_another_project_each_to_the_projects_end() {
-    let end = Task {
+    let end = Arc::new(Task {
         bucket_id: "p2".into(),
         ..mtask("z")
-    };
-    let (a, b) = (mtask("a"), mtask("b"));
+    });
+    let (a, b) = (Arc::new(mtask("a")), Arc::new(mtask("b")));
     let write = BulkWrite {
         bucket_id: Some("p2".into()),
         ..w("a")
@@ -364,9 +379,9 @@ fn moves_a_selection_into_another_project_each_to_the_projects_end() {
 #[test]
 fn step_position_lands_past_the_neighbour_or_nowhere_at_an_end() {
     let all = vec![
-        task("a", "0000000010"),
-        task("b", "0000000020"),
-        task("c", "0000000030"),
+        Arc::new(task("a", "0000000010")),
+        Arc::new(task("b", "0000000020")),
+        Arc::new(task("c", "0000000030")),
     ];
     let down = step_position(&all, &all, &all[0], 1).unwrap();
     assert!(

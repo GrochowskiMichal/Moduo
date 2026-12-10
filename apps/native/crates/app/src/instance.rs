@@ -7,10 +7,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
-
-use moduo_ui::gpui::App;
 
 const LOCK: &str = "instance.lock";
 const SOCKET: &str = "instance.sock";
@@ -71,37 +68,37 @@ pub fn claim(dir: &Path) -> io::Result<Claim> {
     }
 }
 
-/// Brings the app forward whenever a later launch asks. Keeps listening through a bad message.
-pub fn listen(owner: Owner, cx: &mut App) {
-    let owner = Arc::new(owner);
-    cx.spawn(async move |cx| loop {
-        let o = owner.clone();
-        let message = cx
-            .background_executor()
-            .spawn(async move {
-                let (stream, _) = o.accept()?;
-                // Only accept() failing ends the loop. macOS refuses setsockopt on a socket whose
-                // peer has already closed (EINVAL), which is the normal case for a quick launch.
-                // A peer that never closes must not hold the next launch back.
+/// Brings the app forward whenever a later launch asks: `activate` runs on a thread of its own
+/// (the window's `AppHandle::open`, which shows, restores and fronts it). Keeps listening through a
+/// bad message; only `accept` failing ends it.
+///
+/// Rune's own `rune::single_instance` does the same for a bundled build through Launch Services,
+/// but an unbundled one (`cargo run`, the dev loop) claims a socket per app id, not per data
+/// folder; this lock is per data folder, so a dev and a release build, or two test folders, never
+/// see each other, and a test can prove the hand-over.
+pub fn listen(owner: Owner, activate: impl Fn() + Send + 'static) {
+    let spawned = std::thread::Builder::new()
+        .name("moduo-instance".into())
+        .spawn(move || loop {
+            let message = owner.accept().map(|(stream, _)| {
+                // macOS refuses setsockopt on a socket whose peer has already closed (EINVAL),
+                // the normal case for a quick launch. A peer that never closes must not hold the
+                // next launch back.
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
                 let mut bytes = Vec::new();
                 let _ = stream.take(64).read_to_end(&mut bytes);
-                io::Result::Ok(bytes)
-            })
-            .await;
-        match message {
-            Ok(bytes) if bytes.trim_ascii() == ACTIVATE.as_bytes() => cx.update(|cx| {
-                cx.activate(true);
-                for window in cx.windows() {
-                    let _ = window.update(cx, |_, window, _| window.activate_window());
+                bytes
+            });
+            match message {
+                Ok(bytes) if bytes.trim_ascii() == ACTIVATE.as_bytes() => activate(),
+                Ok(_) => {}
+                Err(err) => {
+                    tracing::warn!("single-instance socket closed: {err}");
+                    break;
                 }
-            }),
-            Ok(_) => {}
-            Err(err) => {
-                tracing::warn!("single-instance socket closed: {err}");
-                break;
             }
-        }
-    })
-    .detach();
+        });
+    if let Err(err) = spawned {
+        tracing::warn!("no single-instance listener: {err}");
+    }
 }

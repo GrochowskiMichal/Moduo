@@ -4,19 +4,19 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{prelude::*, App, ElementId, Role, SharedString, Window};
 use moduo_tokens::Token;
+use rune::El;
 
-use super::menu::{DropdownMenu, MenuItem, MenuModel};
-use super::pressable::pressable_in;
-use super::roving::Roving;
+use super::menu::{DropdownMenu, MenuItem, MenuLens, MenuModel, MenuState};
+use super::popover::Overlays;
+use super::pressable::pressable;
 use super::text_field::FieldVariant;
-use crate::icon::{Icon, IconName, IconSize};
+use crate::icon::{icon, IconName, IconSize};
 use crate::space::sp;
 use crate::text::{self, Family};
 use crate::theme;
 
-type OnChange = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+type OnChange<S> = Rc<dyn Fn(&mut S, &str)>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SelectSize {
@@ -29,24 +29,31 @@ impl SelectSize {
     pub const ALL: [SelectSize; 2] = [Self::Sm, Self::Default];
 }
 
-#[derive(IntoElement)]
-pub struct Select {
-    id: SharedString,
-    value: SharedString,
-    options: Vec<(SharedString, SharedString)>,
-    placeholder: Option<SharedString>,
+pub struct Select<S> {
+    id: String,
+    value: String,
+    options: Vec<(String, String)>,
+    placeholder: Option<String>,
     size: SelectSize,
     variant: FieldVariant,
     /// The display panel's trigger: bare, on `bg-state-active`, `px-2 gap-1`.
     filled_quiet: bool,
     full_width: bool,
     disabled: bool,
-    roving: Option<Roving>,
-    on_change: Option<OnChange>,
+    state: MenuState,
+    lens: MenuLens<S>,
+    on_change: Option<OnChange<S>>,
 }
 
-impl Select {
-    pub fn new(id: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
+impl<S: 'static> Select<S> {
+    /// `id` keys the trigger (`{id}`), the list (`{id}-menu`) and each option (`{id}-{value}`);
+    /// `state` is the list's open state in the window's state, `lens` finds it there.
+    pub fn new(
+        id: impl Into<String>,
+        value: impl Into<String>,
+        state: &MenuState,
+        lens: MenuLens<S>,
+    ) -> Self {
         Self {
             id: id.into(),
             value: value.into(),
@@ -57,23 +64,20 @@ impl Select {
             filled_quiet: false,
             full_width: false,
             disabled: false,
-            roving: None,
+            state: state.clone(),
+            lens,
             on_change: None,
         }
     }
 
     /// One choice: its value and its label.
-    pub fn option(
-        mut self,
-        value: impl Into<SharedString>,
-        label: impl Into<SharedString>,
-    ) -> Self {
+    pub fn option(mut self, value: impl Into<String>, label: impl Into<String>) -> Self {
         self.options.push((value.into(), label.into()));
         self
     }
 
     /// Shown, muted, while nothing is chosen.
-    pub fn placeholder(mut self, text: impl Into<SharedString>) -> Self {
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         self.placeholder = Some(text.into());
         self
     }
@@ -88,7 +92,6 @@ impl Select {
         self
     }
 
-    /// The trigger fills its container instead of fitting its text.
     /// Bare on the active fill, `px-2 gap-1` (the display panel's Group by and Order by,
     /// `display-menu.tsx`).
     pub fn filled_quiet(mut self) -> Self {
@@ -97,6 +100,7 @@ impl Select {
         self
     }
 
+    /// The trigger fills its container instead of fitting its text.
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
         self
@@ -107,125 +111,100 @@ impl Select {
         self
     }
 
-    /// A control in a toolbar's roving row.
-    pub fn roving(mut self, roving: &Roving) -> Self {
-        self.roving = Some(roving.clone());
-        self
-    }
-
-    pub fn on_change(mut self, f: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
+    pub fn on_change(mut self, f: impl Fn(&mut S, &str) + 'static) -> Self {
         self.on_change = Some(Rc::new(f));
         self
     }
-}
 
-impl RenderOnce for Select {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn trigger(&self) -> El {
         let chosen = self
             .options
             .iter()
             .find(|(v, _)| *v == self.value)
             .map(|(_, l)| l.clone());
-        let (shown, muted) = match (&chosen, &self.placeholder) {
-            (Some(l), _) => (l.clone(), false),
+        let (shown, muted) = match (chosen, &self.placeholder) {
+            (Some(l), _) => (l, false),
             (None, Some(p)) => (p.clone(), true),
-            (None, None) => (SharedString::default(), true),
+            (None, None) => (String::new(), true),
         };
-        let height = theme::px(
-            cx,
-            match self.size {
-                SelectSize::Sm => Token::CtrlHSm,
-                SelectSize::Default => Token::CtrlH,
-            },
-        );
-        let (el, _) = pressable_in(
-            ElementId::Name(self.id.clone()),
-            self.disabled,
-            None,
-            self.roving.as_ref(),
-            window,
-            cx,
-        );
-        let fg = theme::color(
-            cx,
-            if muted {
-                Token::MutedForeground
-            } else {
-                Token::Foreground
-            },
-        );
-        let el = el
-            .role(Role::ComboBox)
-            .aria_label(shown.clone())
+        let height = theme::px(match self.size {
+            SelectSize::Sm => Token::CtrlHSm,
+            SelectSize::Default => Token::CtrlH,
+        });
+        let fg = if muted {
+            Token::MutedForeground
+        } else {
+            Token::Foreground
+        };
+        let mut el = pressable(Some(&self.id), self.disabled, None)
+            .role("combobox")
+            .label(shown.clone())
             .h(height)
-            .flex()
             .items_center()
             .justify_between()
             .gap(if self.filled_quiet { sp(1.) } else { sp(2.) })
             .px(if self.filled_quiet { sp(2.) } else { sp(3.) })
-            .whitespace_nowrap()
-            .rounded(theme::px(cx, Token::RadiusMd))
-            .text_color(fg)
-            .when(self.full_width, |el| el.w_full())
-            .when(self.disabled, |el| el.opacity(0.5));
-        let el = match self.variant {
+            .radius(theme::px(Token::RadiusMd));
+        if self.full_width {
+            el = el.w_full();
+        }
+        if self.disabled {
+            el = el.opacity(0.5);
+        }
+        el = match self.variant {
             FieldVariant::Filled => el
-                .border_1()
-                .border_color(theme::color(cx, Token::Border))
-                .bg(theme::color(cx, Token::Input)),
-            FieldVariant::Ghost => {
-                let edge = theme::color(cx, Token::Hairline);
-                let fill = theme::color(cx, Token::StateHover);
-                el.border_1()
-                    .border_color(gpui_kit::transparent_black())
-                    .hover(move |s| s.border_color(edge).bg(fill))
-            }
-            FieldVariant::Bare if self.filled_quiet => {
-                let hover = theme::color(cx, Token::StateActiveHover);
-                el.bg(theme::color(cx, Token::StateActive))
-                    .hover(move |s| s.bg(hover))
-            }
+                .border(1.0, theme::c(Token::Border))
+                .fill(theme::c(Token::Input)),
+            FieldVariant::Ghost => el
+                .border(1.0, theme::c_alpha(Token::Hairline, 0.0))
+                .hover_border(theme::c(Token::Hairline))
+                .hover_fill(theme::c(Token::StateHover)),
+            FieldVariant::Bare if self.filled_quiet => el
+                .fill(theme::c(Token::StateActive))
+                .hover_fill(theme::c(Token::StateActiveHover)),
             FieldVariant::Bare => el,
         };
         // `field-shell.ts`: a trigger's text is text-base.
-        let el = text::font(
-            el,
-            Family::Sans,
-            Token::TextBase,
-            Token::FontWeightRegular,
-            cx,
-        )
-        .child(shown)
-        .child(
-            Icon::new(IconName::ChevronDown)
-                .size(IconSize::Sm)
-                .color(theme::color_alpha(cx, Token::MutedForeground, 70.0)),
-        );
+        el.child(text::styled(
+            shown,
+            text::font(Family::Sans, Token::TextBase, Token::FontWeightRegular),
+            fg,
+        ))
+        .child(icon(
+            IconName::ChevronDown,
+            IconSize::Sm,
+            theme::c_alpha(Token::MutedForeground, 70.0),
+        ))
+    }
+
+    /// Pushes the open list into `overlays` and returns the trigger.
+    pub fn build(self, overlays: &mut Overlays) -> El {
+        let trigger = self.trigger();
         if self.disabled {
-            return el.into_any_element();
+            return trigger;
         }
-        let id = self.id.clone();
-        let value = self.value.clone();
-        let options = self.options.clone();
-        let change = self.on_change.clone();
-        DropdownMenu::new(self.id.clone(), el, move |_, _| {
-            let items = options
+        let items =
+            self.options
                 .iter()
                 .map(|(v, l)| {
-                    let change = change.clone();
+                    let change = self.on_change.clone();
                     let picked = v.clone();
-                    MenuItem::radio(format!("{id}-{v}"), l.clone(), *v == value).on_select(
-                        move |window, cx| {
+                    MenuItem::radio(format!("{}-{v}", self.id), l.clone(), *v == self.value)
+                        .on_select(move |s: &mut S| {
                             if let Some(f) = &change {
-                                f(&picked, window, cx);
+                                f(s, &picked);
                             }
-                        },
-                    )
+                        })
                 })
                 .collect();
-            MenuModel::new(items).select_list()
-        })
+        DropdownMenu::new(
+            self.id.clone(),
+            trigger,
+            MenuModel::new(items).select_list(),
+            &self.state,
+            self.lens,
+        )
         .full_width(self.full_width)
-        .into_any_element()
+        .build(overlays)
     }
 }

@@ -1,12 +1,10 @@
 //! An icon-only button (`icon-button.tsx`): a ghost button whose label is required, shown as its
 //! tooltip and read as its name.
 
-use std::rc::Rc;
-
-use gpui_kit::{prelude::*, App, ElementId, SharedString, Window};
+use rune::{El, Tx};
 
 use super::button::{Button, ButtonSize, ButtonVariant};
-use super::pressable::OnPress;
+use super::pressable::Press;
 use crate::icon::IconName;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -18,34 +16,42 @@ pub enum IconButtonSize {
     Md,
 }
 
-#[derive(IntoElement)]
+/// An icon-only button (`<IconButton>`).
+#[derive(Clone, Debug)]
 pub struct IconButton {
-    id: ElementId,
+    key: Option<String>,
     icon: IconName,
-    label: SharedString,
+    label: String,
     size: IconButtonSize,
     variant: ButtonVariant,
-    pressed: bool,
+    pressed: Option<bool>,
     disabled: bool,
-    hint: Option<SharedString>,
+    hint: Option<String>,
     quiet: bool,
-    on_click: Option<OnPress>,
+    press: Option<Press>,
 }
 
 impl IconButton {
-    pub fn new(id: impl Into<ElementId>, icon: IconName, label: impl Into<SharedString>) -> Self {
+    /// `label` is required: it is the tooltip and the accessible name.
+    pub fn new(icon: IconName, label: impl Into<String>) -> Self {
         Self {
-            id: id.into(),
+            key: None,
             icon,
             label: label.into(),
             size: IconButtonSize::default(),
             variant: ButtonVariant::Ghost,
-            pressed: false,
+            pressed: None,
             disabled: false,
             hint: None,
             quiet: false,
-            on_click: None,
+            press: None,
         }
+    }
+
+    /// The element key: keeps focus and hover across view passes; tests find the button by it.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
     }
 
     pub fn size(mut self, size: IconButtonSize) -> Self {
@@ -58,8 +64,9 @@ impl IconButton {
         self
     }
 
+    /// A toggle, on or off (`aria-pressed`).
     pub fn pressed(mut self, pressed: bool) -> Self {
-        self.pressed = pressed;
+        self.pressed = Some(pressed);
         self
     }
 
@@ -69,7 +76,7 @@ impl IconButton {
     }
 
     /// Its key, after the tooltip's text and in its name ("Search (⌘K)").
-    pub fn hint(mut self, keys: impl Into<SharedString>) -> Self {
+    pub fn hint(mut self, keys: impl Into<String>) -> Self {
         self.hint = Some(keys.into());
         self
     }
@@ -80,30 +87,51 @@ impl IconButton {
         self
     }
 
-    pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f));
+    /// What a press does, on the caller's window state.
+    pub fn on_press<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.press = Some(Press::new(f));
         self
     }
-}
 
-impl RenderOnce for IconButton {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let mut button = Button::icon(self.id, self.icon, self.label.clone())
+    /// What a press does, with the transaction (focus moves, windows).
+    pub fn on_press_tx<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.press = Some(Press::tx(f));
+        self
+    }
+
+    /// A handler built elsewhere.
+    pub fn press(mut self, press: Press) -> Self {
+        self.press = Some(press);
+        self
+    }
+
+    /// The equivalent [`Button`], for a caller that wants to add more to it.
+    pub fn button(self) -> Button {
+        let mut b = Button::icon_only(self.icon, self.label.clone())
             .size(match self.size {
                 IconButtonSize::Sm => ButtonSize::IconSm,
                 IconButtonSize::Md => ButtonSize::Icon,
             })
             .variant(self.variant)
-            .pressed(self.pressed)
             .disabled(self.disabled)
             .tooltip(self.label)
             .quiet(self.quiet);
+        if let Some(k) = self.key {
+            b = b.key(k);
+        }
+        if let Some(p) = self.pressed {
+            b = b.pressed(p);
+        }
         if let Some(h) = self.hint {
-            button = button.hint(h);
+            b = b.hint(h);
         }
-        if let Some(f) = self.on_click {
-            button = button.on_click(move |w, cx| f(w, cx));
+        if let Some(p) = self.press {
+            b = b.press(p);
         }
-        button
+        b
+    }
+
+    pub fn build(self) -> El {
+        self.button().build()
     }
 }

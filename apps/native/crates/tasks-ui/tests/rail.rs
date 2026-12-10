@@ -1,25 +1,24 @@
 //! NV-8 contract (AC6): the rail as React draws it (`bucket-rail.tsx` :464-736): Inbox, Focus,
-//! Upcoming and My tasks, the hairline with its ⋯, All, Views, the loose projects, each area with its
-//! open count, the quiet "+ New project" row, and the footer with Archived and Recently deleted.
-//! Templates and "Import tasks…" live in the hairline's ⋯ (`SidebarHairline` :749-880).
+//! Upcoming and My tasks, the hairline with its ⋯, All, Views, the loose projects, each area with
+//! its open count, the quiet "+ New project" row, and the footer with Archived and Recently
+//! deleted. Templates and "Import tasks…" live in the hairline's ⋯ (`SidebarHairline` :749-880).
 //!
 //! The traps: saved views are rail rows (`ViewRow`), never buttons; New project is a quiet row.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
+use jiff::civil::date;
+use jiff::tz::TimeZone;
 use moduo_contracts::model::{Area, Bucket, Task, TaskQueueEntry};
-use moduo_tasks_core::views::{task_view_from_row, TaskView};
 use moduo_tasks_store::store::Snapshot;
-use moduo_tasks_ui::rail::RailModel;
-use moduo_tasks_ui::rail_view::{RailIntent, RailView};
-use moduo_tasks_ui::saved_views::{SavedViews, ViewIntent};
-use moduo_ui::gpui::test::TestWindowExt as _;
-use moduo_ui::gpui::{
-    self, div, prelude::*, px, AnyWindowHandle, Context, Entity, TestAppContext, Window,
-};
-use serde_json::json;
+use moduo_tasks_ui::intent::{RailIntent, TasksIntent, ViewIntent};
+use moduo_tasks_ui::rail::{area_key, hairline_menu, RailModel};
+use moduo_tasks_ui::saved_views::view_menu;
+use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::TasksUi;
+use moduo_ui::rune::TextEdit;
+use serde_json::{json, Value};
 
 fn bucket(id: &str, name: &str, area: Option<&str>) -> Bucket {
     Bucket {
@@ -83,58 +82,89 @@ fn queued(task: &str) -> TaskQueueEntry {
     }
 }
 
-fn view(id: &str, name: &str) -> TaskView {
-    task_view_from_row(&json!({
+fn view_row(id: &str, name: &str) -> Value {
+    json!({
         "id": id, "workspace_id": "w", "owner_id": "u1", "name": name, "scope": "all",
         "project_id": null, "filters": [], "display": {}, "shared": false, "position": 1,
         "seed": null, "created_at": "2026-10-01T00:00:00Z", "updated_at": "2026-10-01T00:00:00Z",
         "deleted_at": null,
-    }))
-    .unwrap()
+    })
+}
+
+fn clock() -> Clock {
+    Clock {
+        now: date(2026, 10, 9)
+            .at(12, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .unwrap(),
+        hour12: true,
+    }
 }
 
 /// Inbox (1 open), a loose project, and two areas: Product (Website 2 open, Mobile 1, drifted)
 /// and Personal (Side project, nothing open). One task is lined up in Focus.
-fn snapshot() -> Arc<Snapshot> {
+fn snapshot(views: Vec<Value>) -> Arc<Snapshot> {
     let mut drifted = task("t5", "mobile");
     drifted.scheduled_at = Some("2020-01-01T09:00:00Z".into());
     let mut done = task("t6", "web");
     done.status = moduo_contracts::vocab::TaskStatus::Done;
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        rest_loaded: true,
-        buckets: Arc::new(vec![
-            bucket("inbox", "Inbox", None),
-            bucket("loose", "Loose", None),
-            Bucket {
-                position: "a-web".into(),
-                ..bucket("web", "Website", Some("a1"))
-            },
-            bucket("mobile", "Mobile app", Some("a1")),
-            bucket("side", "Side project", Some("a2")),
-        ]),
-        areas: Arc::new(vec![
-            area("a1", "Product", 1.0),
-            area("a2", "Personal", 2.0),
-        ]),
-        tasks: Arc::new(vec![
-            task("t1", "inbox"),
-            task("t2", "web"),
-            task("t3", "web"),
-            task("t4", "loose"),
-            drifted,
-            done,
-        ]),
-        queue: Arc::new(vec![queued("t2")]),
-        ..Snapshot::default()
-    })
+    Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            buckets: Arc::new(vec![
+                bucket("inbox", "Inbox", None),
+                bucket("loose", "Loose", None),
+                Bucket {
+                    position: "a-web".into(),
+                    ..bucket("web", "Website", Some("a1"))
+                },
+                bucket("mobile", "Mobile app", Some("a1")),
+                bucket("side", "Side project", Some("a2")),
+            ]),
+            areas: Arc::new(vec![
+                area("a1", "Product", 1.0),
+                area("a2", "Personal", 2.0),
+            ]),
+            tasks: Table::from(vec![
+                task("t1", "inbox"),
+                task("t2", "web"),
+                task("t3", "web"),
+                task("t4", "loose"),
+                drifted,
+                done,
+            ]),
+            queue: Arc::new(vec![queued("t2")]),
+            views: Arc::new(views),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
+}
+
+fn mount(views: Vec<Value>) -> TasksUi {
+    let mut t = TasksUi::new("w", None, None, clock());
+    t.set_snapshot(snapshot(views));
+    t.act(|t| t.pick("all"));
+    t.take_intents();
+    t
+}
+
+fn pick(t: &mut TasksUi, choices: &moduo_tasks_ui::choices::Choices, id: &str) {
+    let p = choices
+        .find(id)
+        .unwrap_or_else(|| panic!("{id} is in the menu"))
+        .pick
+        .clone()
+        .expect("it does something");
+    t.act(|t| p.run(t));
 }
 
 #[test]
 fn the_model_counts_focus_all_areas_and_drift() {
-    let m = RailModel::of(&snapshot());
+    let m = RailModel::of(&snapshot(vec![]), clock().now.timestamp());
     assert_eq!(m.inbox_open, 1);
     assert_eq!(m.focus_open, 1, "Focus counts my open lined-up tasks");
     assert_eq!(m.all_open, 4, "All counts the open tasks outside the Inbox");
@@ -147,141 +177,32 @@ fn the_model_counts_focus_all_areas_and_drift() {
     assert_eq!(mobile.drift, 1, "a project knows its drifted tasks");
 }
 
-struct Host {
-    rail: Entity<RailView>,
-}
-
-impl Render for Host {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(256.)).h(px(1000.)).child(self.rail.clone())
-    }
-}
-
-type Seen = Rc<RefCell<Vec<RailIntent>>>;
-type Picks = Rc<RefCell<Vec<String>>>;
-
-fn mount(
-    cx: &mut TestAppContext,
-    views: Vec<TaskView>,
-) -> (
-    AnyWindowHandle,
-    Entity<RailView>,
-    Entity<SavedViews>,
-    Seen,
-    Picks,
-) {
-    cx.update(moduo_ui::init);
-    let snap = snapshot();
-    let window = cx.add_window(move |_, cx| {
-        let saved = cx.new(|_| SavedViews::new(views, Some("u1".into())));
-        let rail = cx.new(|_| RailView::new(snap, "all"));
-        rail.update(cx, |r, cx| r.set_saved_views(Some(saved), cx));
-        Host { rail }
-    });
-    let host = window.root(cx).unwrap();
-    let rail = cx.update(|cx| host.read(cx).rail.clone());
-    let saved = cx.update(|cx| {
-        rail.read(cx)
-            .saved_views()
-            .cloned()
-            .expect("the views slot")
-    });
-    let (seen, picks): (Seen, Picks) = (Rc::default(), Rc::default());
-    let (s, p) = (seen.clone(), picks.clone());
-    rail.update(cx, |r, _| {
-        r.on_intent(move |i, _, _| s.borrow_mut().push(i));
-        r.on_pick(move |place, _, _| p.borrow_mut().push(place.to_string()));
-    });
-    window.update(cx, |_, w, _| w.activate_window()).unwrap();
-    cx.run_until_parked();
-    (window.into(), rail, saved, seen, picks)
-}
-
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, w, cx| {
-        f(w, cx);
-        w.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-}
-
-fn shown(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> bool {
-    let id = gpui::SharedString::from(id.to_string());
-    cx.update_window(h, |_, w, cx| {
-        w.render_frame(cx);
-        w.try_find(id).is_some()
-    })
-    .unwrap()
-}
-
-fn top(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> f32 {
-    let key = gpui::SharedString::from(id.to_string());
-    cx.update_window(h, |_, w, cx| {
-        w.render_frame(cx);
-        let b = w
-            .try_find(key)
-            .unwrap_or_else(|| panic!("{id} is drawn"))
-            .bounds();
-        f32::from(b.origin.y)
-    })
-    .unwrap()
-}
-
-#[gpui::test]
-fn the_rail_runs_in_reacts_order(cx: &mut TestAppContext) {
-    let (h, ..) = mount(cx, vec![view("v1", "Website board")]);
-    let order = [
-        "rail-inbox",
-        "rail-today",
-        "rail-upcoming",
-        "rail-mine",
-        "rail-hairline",
-        "rail-all",
-        "views",
-        "view-v1",
-        "rail-loose",
-        "rail-area-a1",
-        "rail-web",
-        "rail-mobile",
-        "rail-area-a2",
-        "rail-side",
-        "rail-new-project",
-    ];
-    let tops: Vec<f32> = order.iter().map(|id| top(cx, h, id)).collect();
-    for (i, pair) in tops.windows(2).enumerate() {
-        assert!(
-            pair[0] < pair[1],
-            "{} sits above {} ({} vs {})",
-            order[i],
-            order[i + 1],
-            pair[0],
-            pair[1]
-        );
-    }
-    // The footer is pinned under the rows; its items are icon buttons named for what they open.
-    assert!(top(cx, h, "rail-archived") > top(cx, h, "rail-new-project"));
-    assert_eq!(top(cx, h, "rail-archived"), top(cx, h, "rail-trash"));
-    // Drift shows on its project; the old "Projects" header and the buttons are gone.
-    assert!(shown(cx, h, "rail-mobile-drift"));
-    for gone in [
-        "rail-projects",
-        "rail-templates",
-        "rail-import",
-        "views-save",
-    ] {
-        assert!(!shown(cx, h, gone), "{gone} is not drawn in the rail");
-    }
-}
-
-#[gpui::test]
-fn the_hairline_menu_holds_templates_import_and_new(cx: &mut TestAppContext) {
-    let (h, _, _, seen, picks) = mount(cx, vec![]);
+#[test]
+fn the_rail_runs_in_reacts_order() {
+    let t = mount(vec![view_row("v1", "Website board")]);
+    let m = &t.rail.model;
+    let loose: Vec<&str> = m.loose.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(loose, ["loose"], "the Inbox is a place, not a project row");
+    let areas: Vec<&str> = m.areas.iter().map(|a| a.id.as_str()).collect();
+    assert_eq!(areas, ["a1", "a2"]);
+    let product: Vec<&str> = m.areas[0].projects.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(product, ["web", "mobile"]);
+    let rows = t.views.rows(&t.ctx);
+    assert_eq!(rows.len(), 1, "a saved view is a rail row");
     assert!(
-        !shown(cx, h, "views"),
+        t.views.has_views(&t.ctx),
+        "the Views group shows once there's a view"
+    );
+}
+
+#[test]
+fn the_hairline_menu_holds_templates_import_and_new() {
+    let mut t = mount(vec![]);
+    assert!(
+        !t.views.has_views(&t.ctx),
         "no Views header before the first view"
     );
-    act(cx, h, |w, cx| w.click("rail-hairline-more", cx));
+    let menu = hairline_menu(&t);
     for item in [
         "rail-menu-new-project",
         "rail-menu-new-area",
@@ -290,71 +211,148 @@ fn the_hairline_menu_holds_templates_import_and_new(cx: &mut TestAppContext) {
         "rail-wontdo",
         "rail-templates",
     ] {
-        assert!(shown(cx, h, item), "{item} is in the ⋯ menu");
+        assert!(menu.find(item).is_some(), "{item} is in the ⋯ menu");
     }
-    act(cx, h, |w, cx| w.click("rail-templates", cx));
-    assert_eq!(picks.borrow().last().map(String::as_str), Some("templates"));
+    pick(&mut t, &menu, "rail-templates");
+    assert_eq!(t.selection(), "templates");
 
-    act(cx, h, |w, cx| w.click("rail-hairline-more", cx));
-    act(cx, h, |w, cx| w.click("rail-import", cx));
-    assert_eq!(seen.borrow().last(), Some(&RailIntent::Import));
+    let menu = hairline_menu(&t);
+    // "Import tasks…" opens the import dialog inside Tasks (it reads the past runs).
+    pick(&mut t, &menu, "rail-import");
+    assert!(t.import.open, "the import dialog opens");
+    t.take_intents();
 
-    act(cx, h, |w, cx| w.click("rail-hairline-more", cx));
-    act(cx, h, |w, cx| w.click("rail-new-view", cx));
-    assert_eq!(seen.borrow().last(), Some(&RailIntent::NewView));
+    pick(&mut t, &menu, "rail-new-view");
+    assert_eq!(
+        t.take_intents().last(),
+        Some(&TasksIntent::Rail(RailIntent::NewView))
+    );
+    assert!(
+        t.views.naming.is_some(),
+        "the name field opens under the views"
+    );
+    assert_eq!(t.take_focus().as_deref(), Some("views-name"));
 }
 
-#[gpui::test]
-fn footer_and_new_project_row(cx: &mut TestAppContext) {
-    let (h, _, _, seen, picks) = mount(cx, vec![]);
-    act(cx, h, |w, cx| w.click("rail-trash", cx));
-    assert_eq!(picks.borrow().last().map(String::as_str), Some("trash"));
+#[test]
+fn a_reader_gets_no_writes_in_the_hairline_menu() {
+    let mut t = mount(vec![]);
+    t.set_can_edit(false);
+    let menu = hairline_menu(&t);
+    assert_eq!(menu.labels(), ["New view", "Won’t do", "Templates"]);
+}
 
-    act(cx, h, |w, cx| w.click("rail-new-project", cx));
-    act(cx, h, |w, cx| w.input("Launch", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
+#[test]
+fn footer_and_new_project_row() {
+    let mut t = mount(vec![]);
+    t.act(|t| t.rail.pick("trash", &mut t.out));
+    assert_eq!(t.selection(), "trash");
+
+    t.act(|t| t.rail.start_new_project(&t.ctx, &mut t.out));
+    assert_eq!(t.take_focus().as_deref(), Some("rail-new-project-field"));
+    t.rail.creating.as_mut().unwrap().edit = TextEdit::new("Launch");
+    t.act(|t| t.rail.commit_new(&t.ctx, &mut t.out));
     assert_eq!(
-        seen.borrow().last(),
-        Some(&RailIntent::CreateProject {
+        t.take_intents().last(),
+        Some(&TasksIntent::Rail(RailIntent::CreateProject {
             name: "Launch".into()
-        })
+        }))
+    );
+    assert!(t.rail.creating.is_none());
+
+    // A blank name, or Esc, creates nothing.
+    t.act(|t| t.rail.start_new_area(&t.ctx, &mut t.out));
+    t.act(|t| t.rail.commit_new(&t.ctx, &mut t.out));
+    t.act(|t| t.rail.start_new_area(&t.ctx, &mut t.out));
+    t.rail.cancel_new();
+    assert!(t.take_intents().is_empty());
+
+    // Archived opens and closes under the rows.
+    t.rail.toggle_archived();
+    assert!(t.rail.archived_open);
+}
+
+#[test]
+fn an_area_folds_away_its_projects() {
+    let mut t = mount(vec![]);
+    assert!(!t.rail.is_collapsed(&area_key("a1")));
+    t.rail.toggle(&area_key("a1"));
+    assert!(t.rail.is_collapsed(&area_key("a1")));
+    assert!(
+        !t.rail.is_collapsed(&area_key("a2")),
+        "other areas stay open"
+    );
+    t.rail.toggle(&area_key("a1"));
+    assert!(!t.rail.is_collapsed(&area_key("a1")));
+}
+
+#[test]
+fn an_area_renames_in_place() {
+    let mut t = mount(vec![]);
+    let menu = moduo_tasks_ui::rail::area_menu(&t, "a1");
+    pick(&mut t, &menu, "rail-area-a1-rename");
+    let r = t
+        .rail
+        .renaming
+        .as_mut()
+        .expect("the header turns into a field");
+    assert_eq!(r.edit.text, "Product");
+    r.edit = TextEdit::new("Products");
+    t.act(|t| t.rail.commit_rename(&t.ctx, &mut t.out));
+    assert_eq!(
+        t.take_intents().last(),
+        Some(&TasksIntent::Rail(RailIntent::RenameArea {
+            id: "a1".into(),
+            name: "Products".into()
+        }))
     );
 }
 
-#[gpui::test]
-fn an_area_folds_away_its_projects(cx: &mut TestAppContext) {
-    let (h, ..) = mount(cx, vec![]);
-    assert!(shown(cx, h, "rail-web"));
-    act(cx, h, |w, cx| w.click("rail-area-a1", cx));
-    assert!(!shown(cx, h, "rail-web") && !shown(cx, h, "rail-mobile"));
-    assert!(shown(cx, h, "rail-side"), "other areas stay open");
-    act(cx, h, |w, cx| w.click("rail-area-a1", cx));
-    assert!(shown(cx, h, "rail-web"));
+#[test]
+fn a_saved_view_is_a_rail_row_with_a_menu() {
+    let mut t = mount(vec![view_row("v1", "Website board")]);
+    let row = t.views.rows(&t.ctx).remove(0);
+    assert!(row.mine && row.first && row.last);
+    t.act(|t| t.views.open(&row.selection, &t.ctx, &mut t.out));
+    assert_eq!(t.selection(), "view:v1");
+    assert_eq!(t.place(), "all", "a view shows its place");
+    assert!(t.views.rows(&t.ctx)[0].current);
+
+    let menu = view_menu(&row);
+    assert_eq!(
+        menu.labels(),
+        ["Rename", "Move up", "Move down", "Delete view"]
+    );
+    assert!(
+        menu.find("view-v1-up").unwrap().disabled,
+        "the only view moves nowhere"
+    );
+    pick(&mut t, &menu, "view-v1-delete");
+    assert_eq!(
+        t.take_intents().last(),
+        Some(&TasksIntent::View(ViewIntent::Delete { id: "v1".into() }))
+    );
 }
 
-#[gpui::test]
-fn a_saved_view_is_a_rail_row_with_a_menu(cx: &mut TestAppContext) {
-    let (h, _, saved, ..) = mount(cx, vec![view("v1", "Website board")]);
-    let views: Rc<RefCell<Vec<ViewIntent>>> = Rc::default();
-    let v = views.clone();
-    saved.update(cx, |s, _| {
-        s.on_intent(move |i, _, _| v.borrow_mut().push(i))
-    });
-    for gone in ["view-v1-up", "view-v1-delete", "view-v1-rename"] {
-        assert!(!shown(cx, h, gone), "{gone} waits in the row's menu");
-    }
-    act(cx, h, |w, cx| w.click("view-v1", cx));
-    assert_eq!(
-        views.borrow().last(),
-        Some(&ViewIntent::Open {
-            selection: "view:v1".into()
-        })
-    );
-    act(cx, h, |w, cx| w.right_click("view-v1", cx));
-    assert!(shown(cx, h, "view-v1-rename") && shown(cx, h, "view-v1-delete"));
-    act(cx, h, |w, cx| w.click("view-v1-delete", cx));
-    assert_eq!(
-        views.borrow().last(),
-        Some(&ViewIntent::Delete { id: "v1".into() })
+#[test]
+fn a_task_dropped_on_the_rail() {
+    let mut t = mount(vec![]);
+    let took = {
+        let mut took = false;
+        t.act(|t| took = t.rail.drop_task("web", "t4", &t.ctx, &mut t.out));
+        took
+    };
+    assert!(took);
+    assert!(matches!(
+        t.take_intents().last(),
+        Some(TasksIntent::RailDrop(_))
+    ));
+    let mut took = true;
+    t.act(|t| took = t.rail.drop_task("upcoming", "t4", &t.ctx, &mut t.out));
+    assert!(!took, "Upcoming is no drop zone");
+    t.act(|t| took = t.rail.drop_task("inbox", "t4", &t.ctx, &mut t.out));
+    assert!(
+        took && t.take_intents().is_empty(),
+        "the Inbox swallows a drop"
     );
 }

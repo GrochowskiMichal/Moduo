@@ -1,5 +1,5 @@
 //! The pure half of the filter bar (`filter-model.ts`): the condition shape, its normalising edits
-//! and a generic matcher. No GPUI here, so a module can filter rows and persist conditions without
+//! and a generic matcher. Nothing here draws, so a module can filter rows and persist conditions without
 //! drawing anything. Values are the caller's data; the model knows nothing about Tasks.
 
 /// is / is not / is any of. "is any of" is never picked by hand: "is" becomes it at a second value

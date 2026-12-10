@@ -5,18 +5,13 @@
 //! The traps this file exists for:
 //!   - **The order.** Offline first; then a copy that couldn't be refreshed (a refused session, an
 //!     ended trial: never shown as if it were live); then what is being sent.
-//!   - **Fed, not owned.** The store runs where the Tasks module starts it (NT-14); it publishes
-//!     its offline flag, its outbox length and its sync error into `TasksSync` (`publish` redraws the windows), and
-//!     this reads them. The retry click (`reload`) is wired there too.
+//!   - **Fed, not owned.** The Tasks store publishes its offline flag, outbox length and sync
+//!     error into the window state's [`SyncInput`] (from `poll`); this only reads it. The retry
+//!     press is the caller's (the Tasks host reads the server again).
 
-use std::sync::{Arc, Mutex};
-
-use moduo_ui::gpui::{div, prelude::*, App, Global, SharedString};
-use moduo_ui::icon::{Icon, IconName, IconSize};
-use moduo_ui::space::sp;
+use moduo_ui::rune::{self, El};
 use moduo_ui::text::{self, Family};
-use moduo_ui::theme;
-use moduo_ui::tokens::Token;
+use moduo_ui::{icon, sp, theme, IconName, IconSize, Token};
 
 /// What the status reads from the store's snapshot.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -98,86 +93,44 @@ pub fn status_of(input: &SyncInput) -> Option<SyncStatus> {
     })
 }
 
-/// The Tasks store's sync state for the session (the store publishes into it).
-#[derive(Clone, Default)]
-pub struct TasksSync(Arc<Mutex<SyncInput>>);
-
-impl Global for TasksSync {}
-
-impl TasksSync {
-    /// The store's new state: kept, and every window redraws (the top bar reads it). Observers
-    /// of the global are told too.
-    pub fn publish(cx: &mut App, input: SyncInput) {
-        let sync = cx.default_global::<TasksSync>().clone();
-        let changed = sync.0.lock().map(|mut now| {
-            let changed = *now != input;
-            *now = input;
-            changed
-        });
-        if changed.unwrap_or(true) {
-            cx.update_global::<TasksSync, _>(|_, _| {});
-            cx.refresh_windows();
-        }
-    }
-
-    pub fn get(&self) -> SyncInput {
-        self.0.lock().map(|s| s.clone()).unwrap_or_default()
-    }
-}
-
-/// The retry click's target: the open workspace's store reads the server now (`sync_now`).
-/// Set by the Tasks frame for the store it shows.
-#[derive(Clone)]
-pub struct SyncRetry(pub Arc<dyn Fn() + Send + Sync>);
-
-impl Global for SyncRetry {}
-
-/// The status element for the top bar's slot (empty while all is sent).
-pub fn element(cx: &App) -> impl IntoElement {
-    let status = cx
-        .try_global::<TasksSync>()
-        .and_then(|s| status_of(&s.get()));
-    let label: SharedString = status
+/// The status element for the top bar's slot (empty while all is sent). `on_retry` runs when
+/// "Not up to date" is pressed.
+pub fn element<S: 'static>(input: &SyncInput, on_retry: impl Fn(&mut S) + 'static) -> El {
+    let status = status_of(input);
+    let label = status
         .as_ref()
-        .map_or_else(|| "Sync status".to_string(), SyncStatus::label)
-        .into();
+        .map_or_else(|| "Sync status".to_string(), SyncStatus::label);
     let retry = status.as_ref().is_some_and(|s| s.retry);
-    let shown = status.map(|status| {
-        let icon = match status.glyph {
+    let mut inner = rune::row().key("sync-status").label(label).center_y();
+    if let Some(status) = status {
+        let glyph = match status.glyph {
             Glyph::CloudOff => IconName::CloudOff,
             Glyph::Syncing => IconName::RefreshCw,
         };
-        let words: SharedString = status.words.into();
-        div()
-            .flex()
-            .items_center()
-            .h(sp(8.))
+        inner = inner
+            .h(theme::px(Token::CtrlH))
             .gap(sp(1.5))
-            .px(sp(2.))
-            .text_color(theme::color(cx, Token::MutedForeground))
-            .child(Icon::new(icon).size(IconSize::Xs))
-            .child(text::font(
-                div().child(words),
-                Family::Sans,
-                Token::TextXs,
-                Token::FontWeightMedium,
-                cx,
-            ))
-    });
-    let status = moduo_ui::findable(div().id("sync-status").aria_label(label))
-        .flex()
-        .items_center()
-        .children(shown);
-    // "Not up to date": a click reads the server again.
-    div()
-        .id("sync-status-retry")
-        .flex()
-        .when(retry, |el| {
-            el.cursor_pointer().on_click(|_, _, cx| {
-                if let Some(retry) = cx.try_global::<SyncRetry>() {
-                    (retry.0)();
-                }
-            })
-        })
-        .child(status)
+            .px(sp(2.0))
+            .child(icon::icon_in(glyph, IconSize::Xs, Token::MutedForeground))
+            .child(text::styled(
+                status.words,
+                text::font(Family::Sans, Token::TextXs, Token::FontWeightMedium),
+                Token::MutedForeground,
+            ));
+    }
+    let outer = rune::row().key("sync-status-retry").child(inner);
+    if retry {
+        // "Not up to date": a press reads the server again.
+        moduo_ui::style::state_layer(
+            outer
+                .role("button")
+                .focusable(true)
+                .radius(theme::px(Token::RadiusMd))
+                .on_press(on_retry),
+            moduo_ui::style::Tone::Quiet,
+            false,
+        )
+    } else {
+        outer
+    }
 }

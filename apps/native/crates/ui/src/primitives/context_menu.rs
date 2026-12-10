@@ -1,37 +1,43 @@
-//! The context menu (`context-menu.tsx`): a `MenuModel` at the pointer, opened by a right press on
-//! its area. The model, the surface and the keys are `menu.rs`'s.
+//! The context menu (`context-menu.tsx`): a [`MenuModel`] at the pointer, opened by a right press
+//! on its area. The model, the surface and the keys are `menu.rs`'s.
 
 use std::rc::Rc;
 
-use gpui_kit::{
-    div, prelude::*, AnyElement, App, ElementId, MouseButton, MouseDownEvent, SharedString, Window,
-};
+use rune::{El, PointerPress, Tx};
 
-use super::{open, root, use_state, Build, MenuModel, Place};
+use super::menu::{push_levels, MenuLens, MenuModel, MenuState, Place};
+use super::popover::Overlays;
+use crate::space::sp;
 
-type Gate = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
+type Gate<S> = Rc<dyn Fn(&mut S, PointerPress) -> bool>;
 
 /// A menu at the pointer, opened by a right press on its area.
-#[derive(IntoElement)]
-pub struct ContextMenu {
-    id: SharedString,
-    area: AnyElement,
-    build: Build,
+pub struct ContextMenu<S> {
+    id: String,
+    area: El,
+    model: MenuModel<S>,
+    state: MenuState,
+    lens: MenuLens<S>,
     grow: bool,
     fill: bool,
-    gate: Option<Gate>,
+    gate: Option<Gate<S>>,
 }
 
-impl ContextMenu {
+impl<S: 'static> ContextMenu<S> {
+    /// `id` keys the area (`{id}-context`) and the menu (`{id}-menu`).
     pub fn new(
-        id: impl Into<SharedString>,
-        area: impl IntoElement,
-        model: impl Fn(&mut Window, &mut App) -> MenuModel + 'static,
+        id: impl Into<String>,
+        area: El,
+        model: MenuModel<S>,
+        state: &MenuState,
+        lens: MenuLens<S>,
     ) -> Self {
         Self {
             id: id.into(),
-            area: area.into_any_element(),
-            build: Rc::new(model),
+            area,
+            model,
+            state: state.clone(),
+            lens,
             grow: true,
             fill: false,
             gate: None,
@@ -51,47 +57,67 @@ impl ContextMenu {
     }
 
     /// A right press opens the menu only when this says yes (one menu for many rows opens over a
-    /// row, not the space between them); a press it refuses goes on to the elements below.
-    pub fn open_if(mut self, gate: impl Fn(&mut Window, &mut App) -> bool + 'static) -> Self {
+    /// row, not the space between them). The point is in window coordinates.
+    pub fn open_if(mut self, gate: impl Fn(&mut S, PointerPress) -> bool + 'static) -> Self {
         self.gate = Some(Rc::new(gate));
         self
     }
-}
 
-impl RenderOnce for ContextMenu {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let el_id = ElementId::Name(format!("{}-context", self.id).into());
-        let state = use_state(&el_id, window, cx);
-        let opener = state.clone();
+    /// Pushes the open menu into `overlays` and returns the area.
+    pub fn build(self, overlays: &mut Overlays) -> El {
+        let lens = self.lens;
         let gate = self.gate.clone();
-        let wrapper = div()
-            .id(el_id)
-            .relative()
-            .flex()
-            .flex_col()
-            .when(self.grow && !self.fill, |el| el.flex_1())
-            .when(self.fill, |el| el.size_full())
-            .child(self.area)
-            .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
-                if gate.as_ref().is_some_and(|g| !g(window, cx)) {
+        let mut area = rune::col()
+            .key(format!("{}-context", self.id))
+            .child(self.area.grow(1.0))
+            .on_secondary_press(move |s: &mut S, p: PointerPress, _: &mut Tx| {
+                if gate.as_ref().is_some_and(|g| !g(s, p)) {
                     return;
                 }
-                cx.stop_propagation();
-                open(&opener, Place::At(e.position), window, cx);
+                lens(s).open_at(p.x, p.y);
             });
-        if !state.read(cx).open {
-            return wrapper;
+        if self.fill {
+            area = area.w_full().h_full();
+        } else if self.grow {
+            area = area.grow(1.0);
         }
-        let menu = root(&self.id, &state, &self.build, window, cx);
-        wrapper.child(menu)
+        if let (true, Some((x, y))) = (self.state.is_open(), self.state.point()) {
+            let point = format!("{}-point", self.id);
+            // Radix's context menu sits 2 px off the pointer (`alignOffset`).
+            overlays.push(
+                rune::el()
+                    .key(point.clone())
+                    .absolute(x + sp(0.5), y)
+                    .w(0.0)
+                    .h(0.0)
+                    .a11y_hidden(),
+            );
+            push_levels(
+                &self.id,
+                self.model,
+                &self.state,
+                lens,
+                Place {
+                    anchor: point,
+                    side: rune::Side::Bottom,
+                    align: rune::Align::Start,
+                    gap: 0.0,
+                    focus_return: false,
+                },
+                overlays,
+            );
+        }
+        area
     }
 }
 
 /// A context menu over an area (the web app's `ContextMenu`).
-pub fn context_menu(
-    id: impl Into<SharedString>,
-    area: impl IntoElement,
-    model: impl Fn(&mut Window, &mut App) -> MenuModel + 'static,
-) -> ContextMenu {
-    ContextMenu::new(id, area, model)
+pub fn context_menu<S: 'static>(
+    id: impl Into<String>,
+    area: El,
+    model: MenuModel<S>,
+    state: &MenuState,
+    lens: MenuLens<S>,
+) -> ContextMenu<S> {
+    ContextMenu::new(id, area, model, state, lens)
 }

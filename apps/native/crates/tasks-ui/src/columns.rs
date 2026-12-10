@@ -4,6 +4,8 @@
 //! width computed per row would make columns jump as rows scroll in, so widths come from every
 //! row the view can show, once per list.
 
+use std::sync::Arc;
+
 use std::collections::HashSet;
 
 use crate::words::row_time;
@@ -26,7 +28,7 @@ pub enum RowPreset {
 }
 
 /// Which columns the rows of one view render.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct RowColumns {
     pub detailed: bool,
     pub priority: bool,
@@ -76,9 +78,9 @@ fn unfinished(t: &Task) -> bool {
 }
 
 /// The columns for a view, from every row it can render (`rowColumns`).
-pub fn row_columns(tasks: &[Task], ctx: &RowColumnsContext) -> RowColumns {
+pub fn row_columns(tasks: &[Arc<Task>], ctx: &RowColumnsContext) -> RowColumns {
     let on: HashSet<&str> = ctx.properties.iter().map(String::as_str).collect();
-    let any = |test: &dyn Fn(&Task) -> bool| tasks.iter().any(test);
+    let any = |test: &dyn Fn(&Task) -> bool| tasks.iter().any(|t| test(t));
     let detailed = ctx.rows == RowPreset::Detailed;
     let col = |c: &str| {
         detailed

@@ -1,153 +1,36 @@
-//! NF-28 (AC12): shortcuts come from one registry. The narrowest scope wins, a handled key never
-//! reaches a wider scope, and a key typed into a field is the field's unless the shortcut says it
-//! works in fields.
+//! The shortcut registry: every binding labelled and shown; no two share a key in one scope; the
+//! menu bar's keys stay out; fields swallow plain keys but not ⌘K; the narrowest scope wins.
 
-use std::cell::Cell;
+mod support;
+
 use std::collections::HashSet;
-use std::rc::Rc;
 
-use moduo_app::hotkeys::{self, display, Help, Palette, PanelBack, Scope, BINDINGS};
-use moduo_ui::gpui::test::TestWindowExt as _;
-use moduo_ui::gpui::{
-    self, div, prelude::*, AnyWindowHandle, Context, Entity, FocusHandle, KeyBinding,
-    TestAppContext, Window,
-};
-use moduo_ui::primitives::TextField;
+use moduo_app::hotkeys::{display, global, lookup, Action, Scope, BINDINGS};
+use moduo_app::panels::BarAction;
+use moduo_app::workspaces::Access;
+use moduo_ui::rune::{Chord, Key, KeyEvent, Mods};
+use support::*;
 
-#[derive(Default)]
-struct Counts {
-    help: Cell<u32>,
-    palette_global: Cell<u32>,
-    palette_panel: Cell<u32>,
-    back: Cell<u32>,
-}
-
-/// The app's root (the global scope) holding a panel (the panel scope) holding a text field.
-struct Root {
-    counts: Rc<Counts>,
-    panel: FocusHandle,
-    field: Entity<TextField>,
-    panel_takes_palette: bool,
-}
-
-impl Render for Root {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let (c1, c2, c3, c4) = (
-            self.counts.clone(),
-            self.counts.clone(),
-            self.counts.clone(),
-            self.counts.clone(),
-        );
-        let takes = self.panel_takes_palette;
-        div()
-            .size_full()
-            .key_context(Scope::Global.context())
-            .on_action(move |_: &Help, _, _| c1.help.set(c1.help.get() + 1))
-            .on_action(move |_: &Palette, _, _| c2.palette_global.set(c2.palette_global.get() + 1))
-            .child(
-                div()
-                    .id("panel")
-                    .key_context(Scope::Panel.context())
-                    .track_focus(&self.panel)
-                    .size_64()
-                    .on_action(move |_: &PanelBack, _, _| c3.back.set(c3.back.get() + 1))
-                    .on_action(move |_: &Palette, _, cx| {
-                        if takes {
-                            c4.palette_panel.set(c4.palette_panel.get() + 1);
-                        } else {
-                            cx.propagate();
-                        }
-                    })
-                    .child(div().w_64().child(self.field.clone())),
-            )
+fn ev(spec: &str) -> KeyEvent {
+    let chord = Chord::parse(spec).expect("a chord");
+    let mut mods = Mods::default();
+    let key = spec.rsplit('+').next().unwrap();
+    for part in spec.split('+') {
+        match part {
+            "mod" => mods = cmd(mods),
+            "shift" => mods.shift = true,
+            "alt" => mods.alt = true,
+            _ => {}
+        }
     }
-}
-
-fn mount(
-    cx: &mut TestAppContext,
-    panel_takes_palette: bool,
-) -> (AnyWindowHandle, Rc<Counts>, Entity<Root>) {
-    cx.update(moduo_ui::init);
-    cx.update(hotkeys::init);
-    let counts = Rc::new(Counts::default());
-    let c = counts.clone();
-    let window = cx.add_window(move |window, cx| Root {
-        counts: c,
-        panel: cx.focus_handle(),
-        field: cx.new(|cx| TextField::single_line("field", window, cx)),
-        panel_takes_palette,
-    });
-    let root = window.root(cx).unwrap();
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    cx.run_until_parked();
-    (window.into(), counts, root)
-}
-
-fn focus_panel(cx: &mut TestAppContext, handle: AnyWindowHandle, root: &Entity<Root>) {
-    let panel = cx.update(|cx| root.read(cx).panel.clone());
-    cx.update_window(handle, |_, window, cx| panel.focus(window, cx))
-        .unwrap();
-    cx.run_until_parked();
-}
-
-#[gpui::test]
-fn narrowest_scope_wins_fields_swallow_plain_keys(cx: &mut TestAppContext) {
-    let (handle, counts, root) = mount(cx, false);
-    // The same key in the global scope too: the panel's Escape must win it.
-    cx.update(|cx| {
-        cx.bind_keys([KeyBinding::new(
-            "escape",
-            Help,
-            Some(Scope::Global.context()),
-        )])
-    });
-    focus_panel(cx, handle, &root);
-    cx.update_window(handle, |_, window, cx| window.press("escape", cx))
-        .unwrap();
-    assert_eq!(counts.back.get(), 1, "the panel's Escape fires");
-    assert_eq!(counts.help.get(), 0, "the wider scope's Escape does not");
-
-    // From the panel, ? reaches the global scope.
-    cx.update_window(handle, |_, window, cx| window.press("shift-/", cx))
-        .unwrap();
-    assert_eq!(counts.help.get(), 1);
-
-    // Typed into the field, ? is the field's.
-    cx.update_window(handle, |_, window, cx| {
-        window.click("field", cx);
-        window.press("shift-/", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert_eq!(
-        counts.help.get(),
-        1,
-        "a plain shortcut does nothing inside a field"
-    );
-}
-
-#[gpui::test]
-fn a_shortcut_marked_for_fields_fires_inside_one(cx: &mut TestAppContext) {
-    let (handle, counts, _) = mount(cx, false);
-    cx.update_window(handle, |_, window, cx| {
-        window.click("field", cx);
-        window.press("cmd-k", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    assert_eq!(counts.palette_global.get(), 1, "⌘K reaches you mid-typing");
-}
-
-#[gpui::test]
-fn a_handled_key_does_not_reach_a_wider_scope(cx: &mut TestAppContext) {
-    let (handle, counts, root) = mount(cx, true);
-    focus_panel(cx, handle, &root);
-    cx.update_window(handle, |_, window, cx| window.press("cmd-k", cx))
-        .unwrap();
-    assert_eq!(counts.palette_panel.get(), 1);
-    assert_eq!(counts.palette_global.get(), 0, "the panel handled it");
+    let key = match key {
+        "escape" => Key::Escape,
+        k if mods.cmd || mods.ctrl => Key::Command(k.chars().next().unwrap()),
+        k => Key::Text(k.into()),
+    };
+    let e = KeyEvent { key, mods };
+    assert!(chord.matches(&e), "{spec} builds a matching event");
+    e
 }
 
 #[test]
@@ -157,6 +40,7 @@ fn every_binding_has_a_label_and_a_display_string() {
         assert!(!b.label.is_empty(), "{} has a label", b.id);
         assert!(!b.keys.is_empty(), "{} has a key", b.id);
         for k in b.keys {
+            assert!(Chord::parse(k).is_ok(), "{} {k} parses", b.id);
             assert!(!display(k, true).is_empty(), "{} {k} shows on macOS", b.id);
             assert!(
                 !display(k, false).is_empty(),
@@ -165,12 +49,12 @@ fn every_binding_has_a_label_and_a_display_string() {
             );
         }
     }
-    assert_eq!(display("secondary-shift-k", true), "⌘⇧K");
-    assert_eq!(display("secondary-shift-k", false), "Ctrl Shift K");
-    assert_eq!(display("secondary-,", true), "⌘,");
-    assert_eq!(display("shift-/", true), "?");
-    assert_eq!(display("alt-3", true), "⌥3");
-    assert_eq!(display("alt-3", false), "Alt 3");
+    assert_eq!(display("mod+shift+k", true), "⌘⇧K");
+    assert_eq!(display("mod+shift+k", false), "Ctrl Shift K");
+    assert_eq!(display("mod+,", true), "⌘,");
+    assert_eq!(display("shift+/", true), "?");
+    assert_eq!(display("alt+3", true), "⌥3");
+    assert_eq!(display("alt+3", false), "Alt 3");
     assert_eq!(display("escape", true), "Esc");
 }
 
@@ -190,17 +74,81 @@ fn no_two_bindings_in_one_scope_share_a_key() {
     }
     // macOS keeps these for the menu bar (NF-29), never the registry.
     for reserved in [
-        "cmd-h",
-        "cmd-m",
-        "cmd-q",
-        "ctrl-cmd-f",
-        "secondary-h",
-        "secondary-m",
-        "secondary-q",
+        "mod+h",
+        "mod+m",
+        "mod+q",
+        "mod+w",
+        "ctrl+mod+f",
+        "cmd+h",
+        "cmd+q",
     ] {
         assert!(
             BINDINGS.iter().all(|b| !b.keys.contains(&reserved)),
             "{reserved} belongs to the menu"
         );
     }
+}
+
+#[test]
+fn fields_swallow_plain_keys_but_not_the_palette() {
+    let k = ev("mod+k");
+    assert_eq!(
+        global(&k, true).map(|b| b.id),
+        Some("palette"),
+        "⌘K reaches you mid-typing"
+    );
+    assert_eq!(
+        global(&ev("mod+1"), true).map(|b| b.id),
+        None,
+        "⌘1 does not, in a field"
+    );
+    assert_eq!(
+        global(&ev("mod+1"), false).map(|b| b.action),
+        Some(Action::Module(0))
+    );
+}
+
+#[test]
+fn the_narrowest_scope_wins() {
+    let esc = ev("escape");
+    assert_eq!(
+        lookup(Scope::Panel, &esc, false).map(|b| b.id),
+        Some("panel.back")
+    );
+    assert!(
+        global(&esc, false).is_none(),
+        "Escape is the panel's, never the window's"
+    );
+    assert_eq!(
+        lookup(Scope::Panel, &ev("alt+3"), false).map(|b| b.action),
+        Some(Action::PanelView(2))
+    );
+}
+
+#[test]
+fn window_shortcuts_reach_the_chrome() {
+    // Each tool focuses a Tasks field, where ⌘K and ⌘N (not `in_inputs`) stay the field's: one
+    // window per chord.
+    for (c, shift, want) in [
+        ('k', false, BarAction::Search),
+        ('k', true, BarAction::Compose),
+        ('n', false, BarAction::Create),
+    ] {
+        let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+        chord(&mut rt, c, shift);
+        assert_eq!(rt.state.bar_requests, [want], "{c} shift={shift}");
+    }
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+    chord(&mut rt, 'k', true);
+    {
+        use moduo_tasks_ui::TasksHost as _;
+        assert_eq!(
+            rt.state.tasks().place(),
+            "inbox",
+            "⇧⌘K captures into the Inbox"
+        );
+    }
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+    chord(&mut rt, '/', false);
+    assert!(rt.state.ui.bell_open, "⌘/ opens the bell");
 }

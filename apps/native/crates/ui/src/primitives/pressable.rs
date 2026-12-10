@@ -1,70 +1,62 @@
-//! What every pressable control shares: a focus handle that lives across renders, a Tab stop, the
-//! ring, and a press from the pointer, Enter or Space (GPUI turns the keys into a click on the
-//! focused element). A disabled control is not a Tab stop and answers nothing.
+//! What every pressable control shares: a key that keeps focus and hover across view passes, a
+//! Tab stop, the ring, and a press from the pointer, Space or Enter. A disabled control is not a
+//! Tab stop and answers nothing.
 
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    div, prelude::*, App, Div, ElementId, FocusHandle, MouseButton, Role, Stateful, Window,
-};
+use rune::{El, Tx};
 
-/// The element every pressable control builds on (observed, so tests can find it by id).
-pub(crate) type Pressable = gpui_kit::base::ObservedElement<Stateful<Div>>;
+/// A press handler, erased over the window state it runs on, so a builder that holds one is not
+/// generic (`Button::new("Save").build()` needs no state type when nothing is pressed).
+#[derive(Clone)]
+pub struct Press(Rc<dyn Fn(El) -> El>);
 
-/// A press handler.
-pub type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
+impl Press {
+    /// A handler on the caller's window state (`|s: &mut S| ..`).
+    pub fn new<S: 'static>(f: impl Fn(&mut S) + 'static) -> Self {
+        let f = Rc::new(f);
+        Press(Rc::new(move |el: El| {
+            let f = f.clone();
+            el.on_press(move |s: &mut S| f(s))
+        }))
+    }
 
-pub(crate) fn pressable(
-    id: ElementId,
-    disabled: bool,
-    on_press: Option<OnPress>,
-    window: &mut Window,
-    cx: &mut App,
-) -> (Pressable, FocusHandle) {
-    pressable_in(id, disabled, on_press, None, window, cx)
+    /// A handler that also gets the transaction (to move focus, open a window, …).
+    pub fn tx<S: 'static>(f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        let f = Rc::new(f);
+        Press(Rc::new(move |el: El| {
+            let f = f.clone();
+            el.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, tx))
+        }))
+    }
+
+    /// Puts the handler on `el`.
+    pub fn apply(&self, el: El) -> El {
+        (self.0)(el)
+    }
 }
 
-/// A pressable that may sit in a roving row: focusable always, a Tab stop only when it is the
-/// row's stop.
-pub(crate) fn pressable_in(
-    id: ElementId,
-    disabled: bool,
-    on_press: Option<OnPress>,
-    roving: Option<&super::Roving>,
-    window: &mut Window,
-    cx: &mut App,
-) -> (Pressable, FocusHandle) {
-    let handle = window
-        .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
-        .read(cx)
-        .clone()
-        // GPUI takes Tab order from a tracked handle, not from the element's `tab_index`.
-        .tab_index(0);
-    let stop = !disabled && roving.is_none_or(|r| r.join(&handle, cx));
-    // Before `track_focus`: the element keeps a copy of the handle as it is then.
-    let handle = handle.tab_stop(stop);
-    // `test_support` is inert outside tests; it lets a test find the control by its id.
-    let el = div()
-        .id(id)
-        .test_support()
-        .role(Role::Button)
-        .track_focus(&handle);
-    if disabled {
-        return (el, handle);
+impl std::fmt::Debug for Press {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Press")
     }
-    let focus = handle.clone();
-    let el = crate::focus::ring(el.tab_index(0).tab_stop(stop), cx)
-        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            focus.focus(window, cx)
-        });
-    let el = match on_press {
-        Some(press) => el.on_click(move |_, window, cx| {
-            // A press inside a row must not also select the row.
-            cx.stop_propagation();
-            press(window, cx)
-        }),
+}
+
+/// The element every pressable control builds on: a button to assistive technology, keyed when
+/// `key` is given (tests and focus find it by it), a Tab stop with the focus ring, pressed by a
+/// click, Space or Enter. Disabled, it takes no focus and runs no handler.
+pub fn pressable(key: Option<&str>, disabled: bool, press: Option<&Press>) -> El {
+    let el = rune::el().role("button");
+    let el = match key {
+        Some(k) => el.key(k),
         None => el,
     };
-    (el, handle)
+    if disabled {
+        return el.focusable(false).disabled(true);
+    }
+    let el = crate::style::ring(el.focusable(true).press_on_return());
+    match press {
+        Some(p) => p.apply(el),
+        None => el,
+    }
 }

@@ -1,36 +1,59 @@
 //! Keyboard focus: a ring only when focus came from the keyboard (`focus-visible`), outside the
 //! box in the ring colour at half strength (`focus-visible:ring-2 ring-ring/50`, button.tsx).
-//! Drawn as an outset shadow, so it moves nothing and keeps a control's own border.
+//! Rune draws it outside the border box, so it moves nothing and keeps a control's own border.
+//!
+//! Rune tracks focus-visible itself: a press focuses without a ring, Tab and the arrows with
+//! one. A handler that needs to know asks [`ring_visible`]; tests read `focus_visible` on the
+//! element.
 
-use gpui_kit::{prelude::*, App, BoxShadow, FocusHandle, Hsla, Window};
 use moduo_tokens::Token;
+use rune::{Color, El, Shadow, Tx};
 
 use crate::theme;
 
-/// Whether the element should show its ring now: focused, and the last input was a key.
-pub fn ring_visible(handle: &FocusHandle, window: &Window) -> bool {
-    handle.is_focused(window) && window.last_input_was_keyboard()
+/// The ring's width (`ring-2`).
+pub const RING_WIDTH: f32 = 2.0; // design-literal: ring-2
+
+/// Whether a focus change a handler sees should show the ring: focused, and the last input
+/// was a key.
+pub fn ring_visible(focused: bool, tx: &Tx) -> bool {
+    focused && tx.focus_visible()
 }
 
-/// The ring's colour.
-pub fn ring_color(cx: &App) -> Hsla {
-    theme::color_alpha(cx, Token::Ring, 50.0)
+/// The ring's colour (`ring-ring/50`).
+pub fn ring_color() -> Color {
+    theme::c_alpha(Token::Ring, 50.0)
 }
 
-/// The ring as a shadow: two pixels outside the box.
-pub fn ring_shadow(cx: &App) -> BoxShadow {
-    BoxShadow {
-        color: ring_color(cx),
-        offset: gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(0.)), // design-literal: a ring has no offset
-        blur_radius: gpui_kit::px(0.), // design-literal: a ring is sharp
-        spread_radius: gpui_kit::px(2.), // design-literal: ring-2
+/// The ring as a shadow: two points outside the box, sharp (for a box that draws its own
+/// focus, such as a text field's shell).
+pub fn ring_shadow() -> Shadow {
+    shadow_in(ring_color())
+}
+
+/// The invalid ring (`aria-invalid:ring-destructive/40`), as a shadow.
+pub fn invalid_ring_shadow() -> Shadow {
+    shadow_in(theme::c_alpha(Token::Destructive, 40.0))
+}
+
+fn shadow_in(color: Color) -> Shadow {
+    Shadow {
+        x: 0.0,
+        y: 0.0,
+        blur: 0.0,
+        spread: RING_WIDTH,
+        color,
         inset: false,
     }
 }
 
-/// Shows the ring on an element that tracks focus, when focus came from the keyboard. A parent
-/// that clips needs room for it (`.claude/rules/tasks-ui.md`: 4px in the detail panel).
-pub fn ring<E: InteractiveElement + Styled>(element: E, cx: &App) -> E {
-    let shadow = ring_shadow(cx);
-    element.focus_visible(move |s| s.shadow(vec![shadow]))
+/// Shows the ring on a focusable element while it has keyboard focus.
+pub fn ring(el: El) -> El {
+    el.focus_ring(RING_WIDTH, 0.0, ring_color()) // design-literal: no offset, outside the box
+}
+
+/// Shows the ring on a box while focus is anywhere inside it, from the pointer or the keyboard
+/// (a text field's shell: `focus-within`).
+pub fn within_ring(el: El) -> El {
+    el.focus_within_ring(RING_WIDTH, 0.0, ring_color()) // design-literal: no offset, outside the box
 }

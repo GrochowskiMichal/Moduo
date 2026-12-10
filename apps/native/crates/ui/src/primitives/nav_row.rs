@@ -2,178 +2,214 @@
 //! `[icon] label ……… [indicator] [count ⇄ + ⋯]`.
 //!
 //! - The count and the actions share one trailing slot: on hover the count fades out and the
-//!   actions fade in where it was, so nothing reflows. ⋯ is a Tab stop, and a right press opens
-//!   the same menu, so it is never hover-only.
+//!   actions fade in where it was, so nothing reflows. Keyboard focus in the row shows them too.
+//!   ⋯ is a Tab stop, and a right press opens the same menu, so it is never hover-only.
 //! - The current destination is not a selection: the neutral `state-active`, never the accent.
 //! - F2, a double press or the menu's Rename edit the name in place: Enter saves, Esc throws the
-//!   draft away, leaving the field saves; an empty name keeps the old one. Focus goes back to the row.
+//!   draft away, leaving the field saves; an empty name keeps the old one. Focus goes back to the
+//!   row.
+//!
+//! Controlled, as every primitive: the caller keeps the menus' [`MenuState`]s and one
+//! [`NavRenameState`] for the rail in its window state and passes them in with their lenses.
 
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    div, prelude::*, App, ClickEvent, ElementId, Entity, FocusHandle, Hsla, KeyDownEvent,
-    MouseButton, Role, SharedString, Subscription, Window,
-};
 use moduo_tokens::Token;
+use rune::{el, row, text, text_input, Color, Current, El, Key, KeyEvent, TextEdit, Tx};
 
-use super::menu::{ContextMenu, DropdownMenu, MenuModel};
-use super::pressable::pressable;
-use super::text_field::{FieldVariant, TextField, TextFieldEvent};
-use super::AvatarHue;
-use crate::icon::{Icon, IconName, IconSize};
+use super::avatar::AvatarHue;
+use super::context_menu::ContextMenu;
+use super::menu::{DropdownMenu, MenuLens, MenuModel, MenuState};
+use super::popover::Overlays;
+use crate::icon::{icon_in, IconName, IconSize};
 use crate::space::sp;
-use crate::text::{self, Family};
+use crate::text::{self as type_, Family};
 use crate::{style, theme};
 
-type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
-type OnRename = Rc<dyn Fn(&str, &mut Window, &mut App)>;
-type BuildMenu = Rc<dyn Fn(RenameHandle) -> MenuModel>;
+type Handler<S> = Rc<dyn Fn(&mut S)>;
+type RenameLens<S> = Rc<dyn for<'a> Fn(&'a mut S) -> &'a mut NavRenameState>;
+type OnRename<S> = Rc<dyn Fn(&mut S, &str)>;
 
 /// A rail row's fill: the current destination and a drop target take `state-active`.
-pub fn nav_row_fill(current: bool, drop_target: bool, cx: &App) -> Option<Hsla> {
-    (current || drop_target).then(|| theme::color(cx, Token::StateActive))
+pub fn nav_row_fill(current: bool, drop_target: bool) -> Option<Color> {
+    (current || drop_target).then(|| theme::c(Token::StateActive))
 }
 
-/// What a row keeps between frames: whether its name is being edited, and the field.
-#[derive(Default)]
-pub struct NavRowState {
-    field: Option<Entity<TextField>>,
-    seen_focus: bool,
-    label: SharedString,
-    main: Option<FocusHandle>,
-    /// Focus goes back to the row on its next frame (the row is not drawn while editing).
-    refocus: bool,
-    on_rename: Option<OnRename>,
-    _sub: Option<Subscription>,
+/// The leading dot for a row without an icon (a bucket, a calendar) (`NavRowDot`).
+pub fn nav_row_dot(hue: AvatarHue) -> El {
+    el().size(sp(2.0), sp(2.0))
+        .radius(sp(1.0))
+        .fill(hue.color())
 }
 
-/// Starts the row's inline rename (hand it to a menu item with `after_close`).
-#[derive(Clone)]
-pub struct RenameHandle {
-    state: Entity<NavRowState>,
-    field_id: SharedString,
+/// The rail's inline rename: which row's name is being edited, and the draft. One per rail, in
+/// the window state; at most one row edits at a time.
+#[derive(Clone, Debug)]
+pub struct NavRenameState {
+    row: Option<String>,
+    original: String,
+    edit: TextEdit,
 }
 
-impl RenameHandle {
-    pub fn start(&self, window: &mut Window, cx: &mut App) {
-        start(&self.state, &self.field_id, window, cx);
-    }
-}
-
-fn start(state: &Entity<NavRowState>, field_id: &SharedString, window: &mut Window, cx: &mut App) {
-    if state.read(cx).on_rename.is_none() || state.read(cx).field.is_some() {
-        return;
-    }
-    let label = state.read(cx).label.clone();
-    let id = ElementId::Name(field_id.clone());
-    let field = cx.new(|cx| {
-        TextField::single_line(id, window, cx)
-            .variant(FieldVariant::Bare)
-            .with_value(label, window, cx)
-    });
-    let owner = state.clone();
-    let sub = window.subscribe(
-        &field,
-        cx,
-        move |field, event: &TextFieldEvent, window, cx| match event {
-            TextFieldEvent::Commit(_) => {
-                let enter = field.read(cx).focus_handle(cx).is_focused(window);
-                finish(&owner, true, enter, window, cx);
-            }
-            TextFieldEvent::Cancel => finish(&owner, false, true, window, cx),
-            TextFieldEvent::Change(_) => {}
-        },
-    );
-    state.update(cx, |s, cx| {
-        s.field = Some(field.clone());
-        s.seen_focus = false;
-        s._sub = Some(sub);
-        cx.notify();
-    });
-    window.defer(cx, move |window, cx| {
-        let handle = field.read(cx).focus_handle(cx);
-        handle.focus(window, cx);
-        window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
-    });
-    window.refresh();
-}
-
-/// Ends a rename: saves a changed, non-empty name, and puts focus back on the row when asked.
-fn finish(
-    state: &Entity<NavRowState>,
-    save: bool,
-    refocus: bool,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let Some(field) = state.read(cx).field.clone() else {
-        return;
-    };
-    let next = field.read(cx).value(cx).trim().to_string();
-    let (label, rename, main) = state.update(cx, |s, cx| {
-        s.field = None;
-        s._sub = None;
-        cx.notify();
-        (s.label.clone(), s.on_rename.clone(), s.main.clone())
-    });
-    if save && !next.is_empty() && next != label.as_ref() {
-        if let Some(f) = rename {
-            f(&next, window, cx);
+impl Default for NavRenameState {
+    fn default() -> Self {
+        Self {
+            row: None,
+            original: String::new(),
+            edit: TextEdit::new(""),
         }
     }
-    let _ = main;
-    if refocus {
-        state.update(cx, |s, _| s.refocus = true);
+}
+
+impl NavRenameState {
+    pub fn new() -> Self {
+        Self::default()
     }
-    window.refresh();
-}
 
-/// The leading dot for a row without an icon (a bucket, a calendar).
-#[derive(IntoElement)]
-pub struct NavRowDot {
-    hue: AvatarHue,
-}
+    /// Starts editing row `row`'s name, `label` selected in a focused field (hand this to a menu
+    /// item's `on_select_tx` with `after_close`).
+    pub fn start(&mut self, tx: &mut Tx, row: &str, label: &str) {
+        if self.row.is_some() {
+            return;
+        }
+        self.row = Some(row.to_string());
+        self.original = label.to_string();
+        self.edit = TextEdit::new(label);
+        tx.focus_when_shown(field_key(row), false);
+    }
 
-impl NavRowDot {
-    pub fn new(hue: AvatarHue) -> Self {
-        Self { hue }
+    /// The row being renamed.
+    pub fn editing(&self) -> Option<&str> {
+        self.row.as_deref()
+    }
+
+    /// The draft, as typed.
+    pub fn draft(&self) -> &str {
+        &self.edit.text
     }
 }
 
-impl RenderOnce for NavRowDot {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        div()
-            .flex_none()
-            .size(sp(2.))
-            .rounded_full()
-            .bg(self.hue.color(cx))
+fn field_key(row: &str) -> String {
+    format!("{row}-name")
+}
+
+/// The ⋯ trigger or the + action: a 20 px slot button, fading in on the row's hover.
+pub(crate) fn slot_button(key: String, icon: IconName, label: String) -> El {
+    style::ring(
+        row()
+            .key(key)
+            .role("button")
+            .label(label.clone())
+            .help(label)
+            .focusable(true)
+            .size(sp(5.0), sp(5.0))
+            .items_center()
+            .justify_center()
+            .radius(theme::px(Token::RadiusSm))
+            .fill(Color::default())
+            .hover_fill(theme::c(Token::StateActive))
+            .group_opacity(0.0, 1.0)
+            .child(icon_in(icon, IconSize::Sm, Token::MutedForeground)),
+    )
+}
+
+/// The trailing slot: the count (`<id>-count`, hidden at 0), with room for `actions` buttons
+/// that fade in over it. Push the buttons with [`slot_at`].
+pub(crate) fn count_slot(id: &str, count: Option<u32>, actions: usize) -> El {
+    let swaps = actions > 0;
+    let mut slot = row().h(sp(5.0)).items_center().justify_end();
+    if swaps {
+        slot = slot.min_w(sp(5.0) * actions as f32);
+    }
+    if let Some(n) = count.filter(|n| *n > 0) {
+        let mut c = type_::styled(
+            n.to_string(),
+            type_::font(Family::Sans, Token::TextXs, Token::FontWeightRegular),
+            Token::MutedForeground,
+        )
+        .key(format!("{id}-count"));
+        if swaps {
+            c = c.group_opacity(1.0, 0.0);
+        }
+        slot = slot.child(c);
+    }
+    slot
+}
+
+/// A slot button placed `right` points from the slot's end.
+pub(crate) fn slot_at(button: El, right: f32) -> El {
+    el().pin(None, Some(0.0), Some(right), None).child(button)
+}
+
+/// The ⋯ dropdown and the right-press menu: one model, two states (one each).
+pub(crate) struct RowMenu<S> {
+    pub(crate) model: MenuModel<S>,
+    pub(crate) more: (MenuState, MenuLens<S>),
+    pub(crate) context: (MenuState, MenuLens<S>),
+}
+
+impl<S: 'static> RowMenu<S> {
+    /// The ⋯ trigger with its dropdown, placed at the slot's end.
+    pub(crate) fn dropdown(&self, id: &str, label: &str, overlays: &mut Overlays) -> El {
+        let trigger = slot_button(
+            format!("{id}-more"),
+            IconName::Ellipsis,
+            format!("{label} options"),
+        );
+        let menu = DropdownMenu::new(
+            format!("{id}-more"),
+            trigger,
+            self.model.clone(),
+            &self.more.0,
+            self.more.1,
+        )
+        .build(overlays);
+        slot_at(menu, 0.0)
+    }
+
+    /// `area` with the same menu on a right press.
+    pub(crate) fn context(self, id: &str, area: El, overlays: &mut Overlays) -> El {
+        ContextMenu::new(
+            format!("{id}-ctx"),
+            area,
+            self.model,
+            &self.context.0,
+            self.context.1,
+        )
+        .grow(false)
+        .build(overlays)
     }
 }
 
-/// One rail row.
-#[derive(IntoElement)]
-pub struct NavRow {
-    id: SharedString,
-    label: SharedString,
-    icon: Option<gpui_kit::AnyElement>,
+struct Rename<S> {
+    state: NavRenameState,
+    lens: RenameLens<S>,
+    on_rename: OnRename<S>,
+}
+
+/// One rail row (`NavRow`). Keys: `<id>` (the row's button), `<id>-row`, `<id>-count`,
+/// `<id>-add`, `<id>-more` (its menu `<id>-more-menu`), `<id>-ctx-menu`, `<id>-name` (the
+/// rename field).
+pub struct NavRow<S> {
+    id: String,
+    label: String,
+    icon: Option<El>,
     count: Option<u32>,
     current: bool,
     unread: bool,
     disabled: bool,
-    indicator: Option<gpui_kit::AnyElement>,
-    menu: Option<BuildMenu>,
-    on_select: Option<OnPress>,
-    on_rename: Option<OnRename>,
-    on_add: Option<OnPress>,
-    add_label: Option<SharedString>,
+    indicator: Option<El>,
+    menu: Option<RowMenu<S>>,
+    on_select: Option<Handler<S>>,
+    rename: Option<Rename<S>>,
+    on_add: Option<(String, Handler<S>)>,
     level: u8,
     drop_target: bool,
     dragging: bool,
 }
 
-impl NavRow {
-    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+impl<S: 'static> NavRow<S> {
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
@@ -185,18 +221,17 @@ impl NavRow {
             indicator: None,
             menu: None,
             on_select: None,
-            on_rename: None,
+            rename: None,
             on_add: None,
-            add_label: None,
             level: 0,
             drop_target: false,
             dragging: false,
         }
     }
 
-    /// A 16 px icon or a `NavRowDot`; keeps labels aligned.
-    pub fn icon(mut self, el: impl IntoElement) -> Self {
-        self.icon = Some(el.into_any_element());
+    /// A 16 px icon or a [`nav_row_dot`]; keeps labels aligned.
+    pub fn icon(mut self, el: El) -> Self {
+        self.icon = Some(el);
         self
     }
 
@@ -224,36 +259,51 @@ impl NavRow {
     }
 
     /// An always-visible mark before the slot (drift, unread); it never swaps.
-    pub fn indicator(mut self, el: impl IntoElement) -> Self {
-        self.indicator = Some(el.into_any_element());
+    pub fn indicator(mut self, el: El) -> Self {
+        self.indicator = Some(el);
         self
     }
 
-    /// The row's actions, drawn as the ⋯ dropdown and as the context menu.
-    pub fn menu(mut self, build: impl Fn(RenameHandle) -> MenuModel + 'static) -> Self {
-        self.menu = Some(Rc::new(build));
+    /// The row's actions, drawn as the ⋯ dropdown (`more`) and as the context menu (`context`):
+    /// each keeps its own [`MenuState`]. A Rename item calls [`NavRenameState::start`].
+    pub fn menu(
+        mut self,
+        model: MenuModel<S>,
+        more: (&MenuState, MenuLens<S>),
+        context: (&MenuState, MenuLens<S>),
+    ) -> Self {
+        self.menu = Some(RowMenu {
+            model,
+            more: (more.0.clone(), more.1),
+            context: (context.0.clone(), context.1),
+        });
         self
     }
 
-    pub fn on_select(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+    pub fn on_select(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_select = Some(Rc::new(f));
         self
     }
 
-    /// Enables inline rename (F2, a double press, or the menu's Rename).
-    pub fn on_rename(mut self, f: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
-        self.on_rename = Some(Rc::new(f));
+    /// Enables inline rename (F2, a double press, or the menu's Rename): `on_rename` hears a
+    /// changed, non-empty name.
+    pub fn rename(
+        mut self,
+        state: &NavRenameState,
+        lens: impl for<'a> Fn(&'a mut S) -> &'a mut NavRenameState + 'static,
+        on_rename: impl Fn(&mut S, &str) + 'static,
+    ) -> Self {
+        self.rename = Some(Rename {
+            state: state.clone(),
+            lens: Rc::new(lens),
+            on_rename: Rc::new(on_rename),
+        });
         self
     }
 
-    /// A hover "+" just before ⋯.
-    pub fn on_add(
-        mut self,
-        label: impl Into<SharedString>,
-        f: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.add_label = Some(label.into());
-        self.on_add = Some(Rc::new(f));
+    /// A hover "+" just before ⋯; `label` names it ("Add to Inbox" when empty).
+    pub fn on_add(mut self, label: impl Into<String>, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_add = Some((label.into(), Rc::new(f)));
         self
     }
 
@@ -272,323 +322,220 @@ impl NavRow {
         self.dragging = v;
         self
     }
-}
 
-/// The ⋯ trigger: a slot button with no press of its own (its menu opens it).
-pub(crate) fn slot_button(
-    id: SharedString,
-    icon: IconName,
-    label: SharedString,
-    group: SharedString,
-    reveal: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement {
-    let (el, _) = pressable(ElementId::Name(id), false, None, window, cx);
-    let hover = theme::color(cx, Token::StateActive);
-    let fg = theme::color(cx, Token::Foreground);
-    el.aria_label(label.clone())
-        .size(sp(5.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(theme::px(cx, Token::RadiusSm))
-        .text_color(theme::color(cx, Token::MutedForeground))
-        .opacity(if reveal { 1. } else { 0. })
-        .group_hover(group, |s| s.opacity(1.))
-        .hover(move |s| s.bg(hover).text_color(fg))
-        .tooltip(super::tooltip::tooltip(label))
-        .tooltip_show_delay(super::tooltip::TOOLTIP_DELAY)
-        .child(Icon::new(icon).size(IconSize::Sm))
-}
-
-/// A 20 px slot action (⋯, +), fading in on the row's hover, placed over the count.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn slot_action(
-    id: SharedString,
-    icon: IconName,
-    label: SharedString,
-    group: SharedString,
-    right: gpui_kit::Pixels,
-    on_press: Option<OnPress>,
-    reveal: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement {
-    let (el, _) = pressable(ElementId::Name(id), false, on_press, window, cx);
-    let hover = theme::color(cx, Token::StateActive);
-    let fg = theme::color(cx, Token::Foreground);
-    let el = el
-        .aria_label(label.clone())
-        .size(sp(5.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(theme::px(cx, Token::RadiusSm))
-        .text_color(theme::color(cx, Token::MutedForeground))
-        .opacity(if reveal { 1. } else { 0. })
-        .group_hover(group, |s| s.opacity(1.))
-        .hover(move |s| s.bg(hover).text_color(fg))
-        .tooltip(super::tooltip::tooltip(label))
-        .tooltip_show_delay(super::tooltip::TOOLTIP_DELAY)
-        .child(Icon::new(icon).size(IconSize::Sm));
-    div().absolute().top_0().right(right).child(el)
-}
-
-/// The trailing slot: the count, and the actions that fade in over it.
-pub(crate) fn count_slot(
-    id: &SharedString,
-    count: Option<u32>,
-    group: &SharedString,
-    actions: usize,
-    reveal: bool,
-    cx: &App,
-) -> gpui_kit::Div {
-    let swaps = actions > 0;
-    let show = count.filter(|n| *n > 0);
-    text::font(
-        div()
-            .relative()
-            .flex_none()
-            .h(sp(5.))
-            .flex()
-            .items_center()
-            .justify_end()
-            .when(swaps, |el| el.min_w(sp(5.) * actions as f32)),
-        Family::Sans,
-        Token::TextXs,
-        Token::FontWeightRegular,
-        cx,
-    )
-    .text_color(theme::color(cx, Token::MutedForeground))
-    .children(show.map(|n| {
-        div()
-            .id(ElementId::Name(format!("{id}-count").into()))
-            .test_support()
-            .when(swaps && reveal, |el| el.opacity(0.))
-            .when(swaps, |el| el.group_hover(group.clone(), |s| s.opacity(0.)))
-            .child(n.to_string())
-    }))
-}
-
-impl RenderOnce for NavRow {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state(
-            ElementId::Name(format!("{}-nav", self.id).into()),
-            cx,
-            |_, _| NavRowState::default(),
-        );
-        let field_id = SharedString::from(format!("{}-name", self.id));
-        let rename = RenameHandle {
-            state: state.clone(),
-            field_id: field_id.clone(),
+    /// The row; its open menus go into `overlays`.
+    pub fn build(self, overlays: &mut Overlays) -> El {
+        let id = self.id.clone();
+        let fill = nav_row_fill(self.current, self.drop_target);
+        let fg = if self.current || self.unread || self.drop_target {
+            Token::Foreground
+        } else {
+            Token::MutedForeground
         };
-        let group = SharedString::from(format!("nav-{}", self.id));
-        let editing = state.read(cx).field.clone();
-        let fill = nav_row_fill(self.current, self.drop_target, cx);
-        let fg = theme::color(
-            cx,
-            if self.current || self.unread || self.drop_target {
-                Token::Foreground
-            } else {
-                Token::MutedForeground
-            },
-        );
-        let hover_fill = theme::color(cx, Token::StateHover);
-        let hover_fg = theme::color(cx, Token::Foreground);
         let pad = match self.level {
-            0 => sp(2.),
-            1 => sp(6.),
-            _ => sp(10.),
+            0 => sp(2.0),
+            1 => sp(6.0),
+            _ => sp(10.0),
         };
-        let icon_slot = |icon: gpui_kit::AnyElement, cx: &App| {
-            div()
-                .flex_none()
-                .w(theme::px(cx, Token::Icon))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(icon)
-        };
-
-        let mut row = div()
-            .id(ElementId::Name(format!("{}-row", self.id).into()))
-            .group(group.clone())
-            .relative()
-            .flex()
+        let mut row_el = row()
+            .key(format!("{id}-row"))
+            .hover_group()
             .items_center()
             .gap(sp(2.5))
-            .min_w_0()
-            .h(theme::px(cx, Token::RowH))
+            .min_w(0.0)
+            .h(theme::px(Token::RowH))
             .pl(pad)
             .pr(sp(1.5))
-            .rounded(theme::px(cx, Token::RadiusMd))
-            .text_color(fg)
-            .when_some(fill, |el, f| el.bg(f))
-            .when(fill.is_none() && !self.disabled, |el| {
-                el.hover(move |s| s.bg(hover_fill).text_color(hover_fg))
-            })
-            .when(self.drop_target, |el| {
-                el.shadow(vec![style::inset_ring(theme::color_alpha(
-                    cx,
-                    Token::Primary,
-                    60.0,
-                ))])
-            })
-            .when(self.dragging, |el| el.opacity(super::DRAG_SOURCE_OPACITY))
-            .when(self.disabled, |el| el.opacity(0.5));
+            .radius(theme::px(Token::RadiusMd))
+            .fill(fill.unwrap_or_default());
+        if fill.is_none() && !self.disabled {
+            row_el = row_el.hover_fill(theme::c(Token::StateHover));
+        }
+        if self.drop_target {
+            row_el = row_el.box_shadow(style::inset_ring(theme::c_alpha(Token::Primary, 60.0)));
+        }
+        if self.dragging {
+            row_el = row_el.opacity(super::list::DRAG_SOURCE_OPACITY);
+        }
+        if self.disabled {
+            row_el = row_el.opacity(0.5);
+        }
         let weight = if self.unread {
             Token::FontWeightSemibold
         } else {
             Token::FontWeightMedium
         };
-
-        if let Some(field) = editing {
-            // Leaving the field saves (Enter and Esc arrive as its events).
-            let focused = field.read(cx).focus_handle(cx).is_focused(window);
-            let seen = state.read(cx).seen_focus;
-            if focused && !seen {
-                state.update(cx, |s, _| s.seen_focus = true);
-            } else if !focused && seen {
-                finish(&state, true, false, window, cx);
-            }
-            row = row
-                .shadow(vec![crate::focus::ring_shadow(cx)])
-                .children(self.icon.map(|i| icon_slot(i, cx)))
-                .child(
-                    text::font(
-                        div().flex_1().min_w_0().h_full().flex().items_center(),
-                        Family::Display,
-                        Token::TextBase,
-                        Token::FontWeightMedium,
-                        cx,
-                    )
-                    .child(field),
-                );
+        let icon_slot = |icon: El| {
+            row()
+                .w(theme::px(Token::Icon))
+                .items_center()
+                .justify_center()
+                .child(icon)
+        };
+        let editing = self
+            .rename
+            .as_ref()
+            .is_some_and(|r| r.state.row.as_deref() == Some(id.as_str()));
+        if editing {
+            let r = self.rename.as_ref().expect("editing");
+            row_el = style::with_shadow(row_el, Token::ShadowXs)
+                .focus_within_ring(2.0, 0.0, theme::c(Token::Ring)) // design-literal: ring-2
+                .children(self.icon.map(icon_slot))
+                .child(rename_field(&id, r, weight));
         } else {
-            let (main, handle) = pressable(
-                ElementId::Name(self.id.clone()),
-                self.disabled,
-                None,
-                window,
-                cx,
-            );
-            let refocus = state.update(cx, |s, _| {
-                s.label = self.label.clone();
-                s.main = Some(handle.clone());
-                s.on_rename = self.on_rename.clone();
-                std::mem::take(&mut s.refocus)
-            });
-            if refocus {
-                handle.focus(window, cx);
-            }
-            let select = self.on_select.clone();
-            let dbl = state.clone();
-            let f2 = state.clone();
-            let can_rename = self.on_rename.is_some() && !self.disabled;
-            let (dbl_id, f2_id) = (field_id.clone(), field_id.clone());
-            let focus_right = handle.clone();
-            let main = text::font(
-                main.role(Role::Button)
-                    .aria_selected(self.current)
-                    .aria_label(self.label.clone())
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .gap(sp(2.5))
-                    .when(!self.disabled, |el| {
-                        el.on_click(move |e: &ClickEvent, window, cx| {
-                            if can_rename && e.click_count() >= 2 {
-                                start(&dbl, &dbl_id, window, cx);
-                            } else if let Some(f) = &select {
-                                f(window, cx);
-                            }
-                        })
-                        .on_key_down(move |e: &KeyDownEvent, window, cx| {
-                            if can_rename
-                                && e.keystroke.key == "f2"
-                                && !e.keystroke.modifiers.modified()
-                            {
-                                cx.stop_propagation();
-                                start(&f2, &f2_id, window, cx);
-                            }
-                        })
-                        // A right press puts focus on the row first, so the menu hands it back here.
-                        .on_mouse_down(MouseButton::Right, move |_, window, cx| {
-                            focus_right.focus(window, cx)
-                        })
-                    }),
-                Family::Display,
-                Token::TextBase,
-                weight,
-                cx,
-            )
-            .children(self.icon.map(|i| icon_slot(i, cx)))
-            .child(text::line(self.label.clone()).flex_1());
-            row = row.child(main);
+            row_el = row_el.child(self.main(weight, fg, icon_slot));
         }
 
         let actions = usize::from(self.menu.is_some()) + usize::from(self.on_add.is_some());
-        // Keyboard focus in the row shows the actions too, so they are never hover-only.
-        let reveal = window.last_input_was_keyboard()
-            && state
-                .read(cx)
-                .main
-                .as_ref()
-                .is_some_and(|m| m.is_focused(window));
-        let mut slot = count_slot(&self.id, self.count, &group, actions, reveal, cx);
+        let mut slot = count_slot(&id, self.count, actions);
         if !self.disabled {
-            if let Some(add) = self.on_add.clone() {
-                let label = self
-                    .add_label
-                    .clone()
-                    .unwrap_or_else(|| format!("Add to {}", self.label).into());
-                let right = if self.menu.is_some() { sp(5.) } else { sp(0.) };
-                slot = slot.child(slot_action(
-                    format!("{}-add", self.id).into(),
-                    IconName::Plus,
-                    label,
-                    group.clone(),
+            if let Some((label, add)) = self.on_add {
+                let label = if label.is_empty() {
+                    format!("Add to {}", self.label)
+                } else {
+                    label
+                };
+                let right = if self.menu.is_some() { sp(5.0) } else { 0.0 };
+                slot = slot.child(slot_at(
+                    slot_button(format!("{id}-add"), IconName::Plus, label)
+                        .on_press(move |s: &mut S| add(s)),
                     right,
-                    Some(add),
-                    reveal,
-                    window,
-                    cx,
                 ));
             }
-            if let Some(build) = self.menu.clone() {
-                let trigger = slot_button(
-                    format!("{}-more", self.id).into(),
-                    IconName::Ellipsis,
-                    format!("{} options", self.label).into(),
-                    group.clone(),
-                    reveal,
-                    window,
-                    cx,
-                );
-                let r = rename.clone();
-                slot = slot.child(div().absolute().top_0().right_0().size(sp(5.)).child(
-                    DropdownMenu::new(format!("{}-more", self.id), trigger, move |_, _| {
-                        build(r.clone())
-                    }),
-                ));
+            if let Some(menu) = &self.menu {
+                slot = slot.child(menu.dropdown(&id, &self.label, overlays));
             }
         }
-        let row = row
-            .children(
-                self.indicator
-                    .map(|i| div().flex_none().flex().items_center().child(i)),
-            )
+        let row_el = row_el
+            .children(self.indicator.map(|i| row().items_center().child(i)))
             .child(slot);
         match self.menu.filter(|_| !self.disabled) {
-            Some(build) => ContextMenu::new(format!("{}-ctx", self.id), row, move |_, _| {
-                build(rename.clone())
-            })
-            .grow(false)
-            .into_any_element(),
-            None => row.into_any_element(),
+            Some(menu) => menu.context(&id, row_el, overlays),
+            None => row_el,
         }
+    }
+
+    /// The row's button: the icon and the label, select on a press, rename on F2 or a double press.
+    fn main(&self, weight: Token, fg: Token, icon_slot: impl Fn(El) -> El) -> El {
+        let id = self.id.clone();
+        let mut main = row()
+            .key(id.clone())
+            .role("button")
+            .label(self.label.clone())
+            .a11y_selected(self.current)
+            .focus_selected(self.current)
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .items_center()
+            .gap(sp(2.5));
+        if self.current {
+            main = main.current(Current::Page);
+        }
+        if let Some(icon) = &self.icon {
+            main = main.child(icon_slot(icon.clone()));
+        }
+        main = main.child(
+            text(self.label.clone())
+                .font(type_::font(Family::Display, Token::TextBase, weight))
+                .color(theme::c(fg))
+                .group_color(theme::c(Token::Foreground))
+                .truncate()
+                .grow(1.0),
+        );
+        if self.disabled {
+            return main.focusable(false).disabled(true);
+        }
+        main = style::ring(main.focusable(true).press_on_return());
+        if let Some(menu) = &self.menu {
+            // A right press puts focus on the row first, so the menu hands it back here.
+            let (key, lens) = (id.clone(), menu.context.1);
+            main = main.on_secondary_press(move |s: &mut S, p: rune::PointerPress, tx: &mut Tx| {
+                tx.focus(key.clone(), false);
+                lens(s).open_at(p.x, p.y);
+            });
+        }
+        if let Some(f) = self.on_select.clone() {
+            main = main.on_press(move |s: &mut S| f(s));
+        }
+        if let Some(r) = &self.rename {
+            let (dbl, f2) = (r.lens.clone(), r.lens.clone());
+            let (label, label2, id2) = (self.label.clone(), self.label.clone(), id.clone());
+            main = main
+                .on_double_press_tx(move |s: &mut S, tx: &mut Tx| dbl(s).start(tx, &id, &label))
+                .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                    if ev.key == Key::Function(2) && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt {
+                        f2(s).start(tx, &id2, &label2);
+                        return true;
+                    }
+                    false
+                });
+        }
+        main
+    }
+}
+
+/// The name field while renaming: Enter saves, Esc throws the draft away, leaving saves.
+fn rename_field<S: 'static>(id: &str, r: &Rename<S>, weight: Token) -> El {
+    let (edit, submit, key, blur) = (
+        r.lens.clone(),
+        r.lens.clone(),
+        r.lens.clone(),
+        r.lens.clone(),
+    );
+    let (save, save_blur) = (r.on_rename.clone(), r.on_rename.clone());
+    let (row_a, row_b) = (id.to_string(), id.to_string());
+    let field = text_input(
+        &r.state.edit,
+        type_::font(Family::Display, Token::TextBase, weight),
+    )
+    .key(field_key(id))
+    .single_line()
+    .grow(1.0)
+    .min_w(0.0)
+    .color(theme::c(Token::Foreground))
+    .caret(
+        theme::caret(theme::c(Token::Foreground)),
+        theme::c(Token::TextSelection),
+    )
+    .select_all_on_focus(true)
+    .on_edit(move |s: &mut S| &mut edit(s).edit)
+    .on_submit(move |s: &mut S, tx: &mut Tx| {
+        finish(s, &*submit, &*save);
+        tx.focus(row_a.clone(), false);
+    })
+    .on_input_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+        if ev.key != Key::Escape {
+            return false;
+        }
+        key(s).row = None;
+        tx.focus(row_b.clone(), false);
+        true
+    })
+    .on_focus_change(move |s: &mut S, focused: bool, _: &mut Tx| {
+        if !focused {
+            finish(s, &*blur, &*save_blur);
+        }
+    });
+    row()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .items_center()
+        .child(field)
+}
+
+/// Ends a rename: saves a changed, non-empty name.
+fn finish<S>(
+    s: &mut S,
+    lens: &dyn for<'a> Fn(&'a mut S) -> &'a mut NavRenameState,
+    save: &dyn Fn(&mut S, &str),
+) {
+    let st = lens(s);
+    let Some(_) = st.row.take() else { return };
+    let next = st.edit.text.trim().to_string();
+    st.edit = TextEdit::new("");
+    if !next.is_empty() && next != st.original {
+        save(s, &next);
     }
 }

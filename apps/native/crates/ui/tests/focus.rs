@@ -1,39 +1,55 @@
-use moduo_ui::focus;
-use moduo_ui::gpui::{
-    self, div, point, prelude::*, px, Context, FocusHandle, Modifiers, TestAppContext, Window,
-};
+//! The focus ring shows when focus came from the keyboard, not from a press.
 
-struct Field {
-    handle: FocusHandle,
+use moduo_tokens::Token;
+use moduo_ui::rune::{self, Cx, El, Env, Key, KeyEvent, Mods, Runtime};
+use moduo_ui::{focus, theme};
+
+fn view(_: &(), _: &mut Cx<()>) -> El {
+    rune::row()
+        .child(
+            focus::ring(rune::el().key("before").size(40.0, 40.0).focusable(true)), // design-literal: test box
+        )
+        .child(
+            focus::ring(rune::el().key("field").size(40.0, 40.0).focusable(true)), // design-literal: test box
+        )
 }
 
-impl Render for Field {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let ring = focus::ring_visible(&self.handle, window);
-        div()
-            .id("field")
-            .size_full()
-            .track_focus(&self.handle)
-            .children(ring.then(|| div().debug_selector(|| "ring".into()).size_full()))
-    }
+fn ring(rt: &Runtime<()>, key: &str) -> (bool, bool) {
+    let e = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .unwrap();
+    (e.focused, e.focus_visible)
 }
 
-#[gpui::test]
-fn the_ring_shows_on_tab_not_on_click(cx: &mut TestAppContext) {
-    cx.update(moduo_ui::init);
-    let (view, cx) = cx.add_window_view(|_, cx| Field {
-        handle: cx.focus_handle(),
-    });
+#[test]
+fn the_ring_shows_on_tab_not_on_click() {
+    let mut rt = Runtime::new((), view, (200.0, 100.0), Env::new(true, 2.0));
+    rt.set_full_keyboard_access(true);
+    rt.frame(0.0);
 
     // Focus arrives from the keyboard: the ring shows.
-    cx.update(|window, cx| view.read(cx).handle.clone().focus(window, cx));
-    cx.simulate_keystrokes("tab");
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("ring").is_some(), "no ring after a key");
+    rt.click("before");
+    rt.frame(0.0);
+    rt.key(KeyEvent {
+        key: Key::Tab,
+        mods: Mods::default(),
+    });
+    rt.frame(0.0);
+    assert_eq!(ring(&rt, "field"), (true, true), "no ring after a key");
 
     // The same element pressed with the pointer: focused, no ring.
-    cx.simulate_click(point(px(10.), px(10.)), Modifiers::none());
-    cx.run_until_parked();
-    assert!(cx.update(|window, cx| view.read(cx).handle.is_focused(window)));
-    assert!(cx.debug_bounds("ring").is_none(), "a ring after a click");
+    rt.click("before");
+    rt.frame(0.0);
+    rt.click("field");
+    rt.frame(0.0);
+    assert_eq!(ring(&rt, "field"), (true, false), "a ring after a click");
+}
+
+#[test]
+fn the_ring_is_the_ring_token_at_half_strength() {
+    let c = focus::ring_color();
+    assert!((c.a - theme::c(Token::Ring).a * 0.5).abs() < 1e-3);
+    assert_eq!(focus::ring_shadow().spread, focus::RING_WIDTH);
 }

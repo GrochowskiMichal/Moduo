@@ -12,33 +12,26 @@ mod late;
 mod schedule;
 mod sessions;
 
-pub use due::{due_menu, due_panel, due_time_menu, presets_rounding};
+pub use due::{due_clear, due_menu, due_panel_presets, due_panel_view, due_time_menu, shown_day};
 pub use estimate::estimate_menu;
 pub use late::{is_late_row, move_menu};
 pub use schedule::schedule_menu;
 pub use sessions::{add_session_menu, is_paused, reminder_label, reminder_menu, session_menu};
 
-use jiff::civil::Date;
+use crate::choices::Choice;
+use jiff::civil::{Date, Time};
 use moduo_contracts::task_rows::{due_on_to_local_instant, iso_string};
 use moduo_tasks_core::change::TaskChange;
-use moduo_ui::primitives::MenuItem;
 
-use crate::edit::{OnEdit, TaskEdit};
+use crate::edit::TaskEdit;
 use crate::words::Clock;
 
-pub(crate) fn item(
-    id: String,
-    label: &str,
-    on: &OnEdit,
-    task_id: &str,
-    change: TaskChange,
-) -> MenuItem {
-    let on = on.clone();
-    let edit = TaskEdit::Patch {
+/// A row whose pick patches the task.
+pub(crate) fn item(id: String, label: &str, task_id: &str, change: TaskChange) -> Choice {
+    Choice::action(id, label.to_string()).edit(TaskEdit::Patch {
         id: task_id.into(),
         change,
-    };
-    MenuItem::action(id, label.to_string()).on_select(move |w, cx| on(edit.clone(), w, cx))
+    })
 }
 
 /// Days from today in the person's zone.
@@ -68,8 +61,11 @@ pub(crate) fn due_change(day: Date, clock: &Clock) -> TaskChange {
 
 /// A local clock time on a day, as the instant the server stores.
 pub(crate) fn at_local(day: Date, hour: i8, minute: i8, clock: &Clock) -> Option<String> {
+    // `Date::at` panics on a time past the day (a 22:xx "later today" slot ends at 24:00):
+    // a slot that doesn't fit the day is no choice at all.
+    let time = Time::new(hour, minute, 0, 0).ok()?;
     let z = day
-        .at(hour, minute, 0, 0)
+        .to_datetime(time)
         .to_zoned_datetime(clock.now.time_zone().clone())
         .ok()?;
     Some(iso_string(z.timestamp()))

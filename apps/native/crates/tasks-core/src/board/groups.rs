@@ -1,6 +1,8 @@
 //! The other columns: sections, people, teams, priorities (the List's groups and labels),
 //! projects, areas and Waiting on (TV-U12).
 
+use std::sync::Arc;
+
 use std::collections::HashMap;
 
 use moduo_contracts::model::{Task, TaskWaitingEntry};
@@ -41,7 +43,7 @@ fn column(id: String, key: &str, label: String) -> BoardColumn {
     }
 }
 
-pub(super) fn section_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
+pub(super) fn section_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
     let project = board_project(ctx).map(|p| p.id.as_str());
     let mut sections: Vec<_> = ctx
         .sections
@@ -49,7 +51,7 @@ pub(super) fn section_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardCo
         .filter(|s| Some(s.project_id.as_str()) == project)
         .collect();
     sections.sort_by(|a, b| a.position.total_cmp(&b.position));
-    let mut by_section: HashMap<String, Vec<Task>> = HashMap::new();
+    let mut by_section: HashMap<String, Vec<Arc<Task>>> = HashMap::new();
     for task in tasks {
         let key = task
             .section_id
@@ -82,7 +84,7 @@ pub(super) fn section_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardCo
 /// in their order (empty ones too), then whatever else has tasks (a former member, a team gone),
 /// with the no-value group last.
 fn list_group_columns(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     ctx: &BoardContext,
     group_by: GroupBy,
     candidates: &[String],
@@ -150,7 +152,7 @@ pub(super) fn team_target(ctx: &BoardContext, key: &str) -> Option<BoardTarget> 
         })
 }
 
-pub(super) fn assignee_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
+pub(super) fn assignee_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
     let mut candidates: Vec<String> = ctx.assignees.iter().map(|p| p.user_id.clone()).collect();
     candidates.push(NONE.into());
     list_group_columns(
@@ -172,7 +174,7 @@ pub(super) fn assignee_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardC
     )
 }
 
-pub(super) fn team_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
+pub(super) fn team_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
     let mut teams = ctx.teams.clone();
     teams.sort_by(|a, b| a.1.cmp(&b.1));
     let mut candidates: Vec<String> = teams.iter().map(|t| t.0.clone()).collect();
@@ -196,7 +198,7 @@ pub(super) fn team_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColum
     )
 }
 
-pub(super) fn priority_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
+pub(super) fn priority_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
     let candidates: Vec<String> = ["high", "medium", "low", "unset"]
         .iter()
         .map(|s| s.to_string())
@@ -224,8 +226,8 @@ pub(super) fn priority_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardC
     )
 }
 
-pub(super) fn project_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
-    let mut by_project: HashMap<String, Vec<Task>> = HashMap::new();
+pub(super) fn project_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
+    let mut by_project: HashMap<String, Vec<Arc<Task>>> = HashMap::new();
     let mut seen: Vec<String> = vec![];
     for task in tasks {
         if !seen.contains(&task.bucket_id) {
@@ -256,10 +258,10 @@ pub(super) fn project_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardCo
         .collect()
 }
 
-pub(super) fn area_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
+pub(super) fn area_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
     let mut areas: Vec<_> = ctx.areas.iter().collect();
     areas.sort_by(|a, b| a.position.total_cmp(&b.position));
-    let mut by_area: HashMap<String, Vec<Task>> = HashMap::new();
+    let mut by_area: HashMap<String, Vec<Arc<Task>>> = HashMap::new();
     for task in tasks {
         let key = ctx
             .bucket(&task.bucket_id)
@@ -305,7 +307,7 @@ fn waiting_key_of(entry: &TaskWaitingEntry) -> String {
 /// several sits under the newest (a drop adds a newer one, so the card follows the drop). Columns
 /// hide when empty (default o); "Not waiting" takes no drops: a wait ends when what it waits on
 /// arrives, or from the panel.
-pub(super) fn waiting_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
+pub(super) fn waiting_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
     let mut newest: HashMap<&str, &TaskWaitingEntry> = HashMap::new();
     for entry in &ctx.waiting {
         if !tasks.iter().any(|t| t.id == entry.task_id) {
@@ -318,7 +320,7 @@ pub(super) fn waiting_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardCo
             }
         }
     }
-    let mut order: Vec<(String, &TaskWaitingEntry, Vec<Task>)> = vec![];
+    let mut order: Vec<(String, &TaskWaitingEntry, Vec<Arc<Task>>)> = vec![];
     let mut none = vec![];
     for task in tasks {
         let Some(entry) = newest.get(task.id.as_str()) else {

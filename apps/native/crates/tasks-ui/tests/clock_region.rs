@@ -2,7 +2,6 @@
 //! (`time-region.ts`): the saved hour cycle when there is one, else the device's locale; the
 //! Tasks clock (`words::clock()`) follows the app's time region, never a fixed 24 hours.
 
-use moduo_ui::gpui::{self, TestAppContext};
 use moduo_ui::region::{hour12_for_locale, resolve_hour12, set_time_region, TimeRegion};
 
 #[test]
@@ -25,26 +24,17 @@ fn a_saved_hour_cycle_wins_over_the_device() {
     assert!(!resolve_hour12(None, false));
 }
 
-#[gpui::test]
-fn the_tasks_clock_reads_the_time_region(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        set_time_region(
-            cx,
-            TimeRegion {
-                hour12: true,
-                ..TimeRegion::default()
-            },
-        )
+#[test]
+fn the_tasks_clock_reads_the_time_region() {
+    // The time region is a UI-thread thread-local in moduo-ui (no `App` global on Rune).
+    set_time_region(TimeRegion {
+        hour12: true,
+        ..TimeRegion::default()
     });
     assert!(moduo_tasks_ui::words::clock().hour12);
-    cx.update(|cx| {
-        set_time_region(
-            cx,
-            TimeRegion {
-                hour12: false,
-                ..TimeRegion::default()
-            },
-        )
+    set_time_region(TimeRegion {
+        hour12: false,
+        ..TimeRegion::default()
     });
     assert!(!moduo_tasks_ui::words::clock().hour12);
 }

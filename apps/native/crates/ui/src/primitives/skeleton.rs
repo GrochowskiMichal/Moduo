@@ -1,59 +1,60 @@
 //! A placeholder while something loads (`skeleton.tsx`: rounded-md bg-state-active, pulsing;
 //! still under reduced motion).
 
-use std::time::Duration;
-
-use gpui_kit::{div, prelude::*, Animation, AnimationExt, App, Window};
 use moduo_tokens::Token;
+use rune::El;
 
 use crate::space::sp;
 use crate::theme;
 
-#[derive(IntoElement)]
+/// A loading block (`<Skeleton>`), as wide as its parent, one line tall unless told otherwise.
+#[derive(Clone, Debug, Default)]
 pub struct Skeleton {
-    id: &'static str,
+    key: Option<String>,
+    height: Option<f32>,
 }
 
 impl Skeleton {
     pub fn new() -> Self {
-        Self { id: "skeleton" }
+        Self::default()
     }
 
-    /// A distinct id when several skeletons animate side by side.
-    pub fn id(mut self, id: &'static str) -> Self {
-        self.id = id;
+    /// A key, when several skeletons sit side by side or a test looks for one.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Its height (`h-4` by default).
+    pub fn height(mut self, h: f32) -> Self {
+        self.height = Some(h);
         self
     }
 
     /// Whether it pulses now: not under reduced motion (the movement tokens read 0 there).
-    pub fn pulses(cx: &App) -> bool {
-        !theme::duration(cx, Token::MotionBase).is_zero()
+    pub fn pulses() -> bool {
+        !theme::reduced_motion()
     }
-}
 
-impl Default for Skeleton {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl RenderOnce for Skeleton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let block = div()
-            .w_full()
-            .h(sp(4.))
-            .rounded(theme::px(cx, Token::RadiusMd))
-            .bg(theme::color(cx, Token::StateActive));
-        if !Self::pulses(cx) {
-            return block.into_any_element();
+    pub fn build(self) -> El {
+        let el = if Self::pulses() {
+            // Tailwind's animate-pulse (2s, opacity 1 → 0.5 → 1), as the kit draws it.
+            rune_kit::Skeleton::new()
+                .color(theme::c(Token::StateActive))
+                .radius(theme::px(Token::RadiusMd))
+                .height(self.height.unwrap_or(sp(4.)))
+                .build(&crate::kit::kit())
+        } else {
+            rune::el()
+                .w_full()
+                .h(self.height.unwrap_or(sp(4.)))
+                .radius(theme::px(Token::RadiusMd))
+                .fill(theme::c(Token::StateActive))
+                .a11y_hidden()
+        };
+        match self.key {
+            Some(k) => el.key(k),
+            None => el,
         }
-        // Tailwind's animate-pulse: 2s, opacity 1 → 0.5 → 1.
-        let period = Duration::from_secs(2); // design-literal: Tailwind's animate-pulse period
-        block
-            .with_animation(self.id, Animation::new(period).repeat(), |el, t| {
-                let wave = (t * std::f32::consts::TAU).cos() * 0.25 + 0.75;
-                el.opacity(wave)
-            })
-            .into_any_element()
     }
 }

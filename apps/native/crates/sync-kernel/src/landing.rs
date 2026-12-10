@@ -16,6 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use indexmap::IndexMap;
 
+use crate::journal::Note;
 use crate::stamps::{is_newer_stamp, MissingStamp};
 
 /// A row as the kernel sees it: an id, maybe a stamp and a soft-delete stamp, and the field
@@ -27,6 +28,12 @@ pub trait SyncRow: Clone {
     fn updated_at(&self) -> Option<&str>;
     fn deleted_at(&self) -> Option<&str>;
     fn apply(&mut self, fields: &Self::Fields);
+    /// Whether `other` is this very row (a landing that changes nothing tells no journal). The
+    /// default says no: every landing counts.
+    fn same(&self, other: &Self) -> bool {
+        let _ = other;
+        false
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +121,18 @@ impl<R: SyncRow> LandedRows<R> {
         rule: LandingRule,
         read_started_at: Option<i64>,
     ) -> bool {
+        self.land(rows.iter().cloned(), rule, read_started_at, &mut ())
+    }
+
+    /// `apply_rows` with the rows moved in (none is copied), telling `note` which ids changed: a
+    /// row equal to the one held lands without a note.
+    pub fn land(
+        &mut self,
+        rows: impl IntoIterator<Item = R>,
+        rule: LandingRule,
+        read_started_at: Option<i64>,
+        note: &mut impl Note,
+    ) -> bool {
         let now = self.now();
         let mut touched = false;
         for row in rows {
@@ -133,7 +152,8 @@ impl<R: SyncRow> LandedRows<R> {
                     continue;
                 }
             }
-            if let Some(held) = self.rows.get(id) {
+            let held = self.rows.get(id);
+            if let Some(held) = held {
                 if !lands(
                     rule,
                     row.updated_at(),
@@ -146,6 +166,7 @@ impl<R: SyncRow> LandedRows<R> {
             if row.deleted_at().is_some_and(|d| !d.is_empty()) {
                 if self.rows.shift_remove(id).is_some() {
                     touched = true;
+                    note.removed(id);
                 }
                 self.seen_at.remove(id);
                 self.gone_at.insert(id.to_string(), now);
@@ -160,10 +181,15 @@ impl<R: SyncRow> LandedRows<R> {
                 }
                 continue;
             }
-            self.rows.insert(id.to_string(), row.clone());
-            self.seen_at.insert(id.to_string(), now);
-            self.gone_at.remove(id);
-            self.tombstones.remove(id);
+            let changed = held.is_none_or(|held| !held.same(&row));
+            let id = id.to_string();
+            if changed {
+                note.upserted(&id);
+            }
+            self.seen_at.insert(id.clone(), now);
+            self.gone_at.remove(&id);
+            self.tombstones.remove(&id);
+            self.rows.insert(id, row);
             touched = true;
         }
         touched
@@ -173,37 +199,111 @@ impl<R: SyncRow> LandedRows<R> {
     /// began. A read cut at its ceiling (`complete` false) can't tell absent from not-reached, so
     /// it drops nothing.
     pub fn apply_whole(&mut self, rows: &[R], started_at: i64, complete: bool) {
+        self.land_whole(
+            rows.to_vec(),
+            &[] as &[String],
+            started_at,
+            complete,
+            &mut (),
+        );
+    }
+
+    /// `apply_whole` with the rows moved in. `kept`: ids the read also holds that already landed
+    /// (a first load's open tasks): they count as read again, without a copy of their rows.
+    pub fn land_whole(
+        &mut self,
+        rows: Vec<R>,
+        kept: &[impl AsRef<str>],
+        started_at: i64,
+        complete: bool,
+        note: &mut impl Note,
+    ) {
         self.prune();
-        let fresh: Vec<R> = rows
-            .iter()
-            .filter(|r| self.gone_at.get(r.id()).copied().unwrap_or(-1) < started_at)
-            .cloned()
-            .collect();
-        self.apply_rows(&fresh, LandingRule::Answer, Some(started_at));
+        // Held rows the read lacks, named before the rows move in (landing them takes out only
+        // rows the read has, so it changes nothing here).
+        let absent: Vec<String> = if complete {
+            let present: HashSet<&str> = rows
+                .iter()
+                .map(|r| r.id())
+                .chain(kept.iter().map(AsRef::as_ref))
+                .collect();
+            self.rows
+                .keys()
+                .filter(|id| !present.contains(id.as_str()))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.read_again(kept, &rows, started_at);
+        self.land(rows, LandingRule::Answer, Some(started_at), note);
         if !complete {
             return;
         }
-        let present: HashSet<&str> = rows.iter().map(|r| r.id()).collect();
-        let dropped: Vec<String> = self
-            .rows
-            .keys()
-            .filter(|id| !present.contains(id.as_str()))
-            .filter(|id| self.seen_at.get(*id).copied().unwrap_or(0) < started_at)
-            .cloned()
+        let dropped: HashSet<String> = absent
+            .into_iter()
+            .filter(|id| self.seen_at.get(id).copied().unwrap_or(0) < started_at)
             .collect();
-        for id in dropped {
-            self.rows.shift_remove(&id);
-            self.seen_at.remove(&id);
+        if dropped.is_empty() {
+            return;
+        }
+        for id in &dropped {
+            self.seen_at.remove(id);
+            note.removed(id);
+        }
+        self.rows.retain(|id, _| !dropped.contains(id));
+    }
+
+    /// Held rows a whole read holds too, without their rows in it: as if each landed again (the
+    /// same row: its marks, never a change).
+    fn read_again(&mut self, kept: &[impl AsRef<str>], rows: &[R], started_at: i64) {
+        if kept.is_empty() {
+            return;
+        }
+        let now = self.now();
+        let incoming: HashSet<&str> = rows.iter().map(|r| r.id()).collect();
+        for id in kept {
+            let id = id.as_ref();
+            if incoming.contains(id) || self.gone_at.get(id).copied().unwrap_or(-1) >= started_at {
+                continue;
+            }
+            let Some(held) = self.rows.get(id) else {
+                continue;
+            };
+            if let (Some(tomb), Some(stamp)) = (self.tombstones.get(id), held.updated_at()) {
+                if !lands(
+                    LandingRule::Live,
+                    Some(stamp),
+                    Some(&tomb.stamp),
+                    MissingStamp::Newer,
+                ) {
+                    continue;
+                }
+            }
+            self.seen_at.insert(id.to_string(), now);
+            self.gone_at.remove(id);
+            self.tombstones.remove(id);
         }
     }
 
     /// Remove rows the server says are gone. `read_started_at`: they come from a read that began
     /// then, so a row applied since (restored meanwhile) stays.
     pub fn forget(&mut self, ids: &[impl AsRef<str>], read_started_at: Option<i64>) -> bool {
+        self.forget_noted(ids, read_started_at, &mut ())
+    }
+
+    /// `forget`, telling `note` which held rows went.
+    pub fn forget_noted(
+        &mut self,
+        ids: &[impl AsRef<str>],
+        read_started_at: Option<i64>,
+        note: &mut impl Note,
+    ) -> bool {
         if ids.is_empty() {
             return false;
         }
         let now = self.now();
+        let mut gone: Vec<&str> = Vec::new();
         for id in ids {
             let id = id.as_ref();
             if let Some(started) = read_started_at {
@@ -211,16 +311,43 @@ impl<R: SyncRow> LandedRows<R> {
                     continue;
                 }
             }
-            self.rows.shift_remove(id);
+            if self.rows.contains_key(id) {
+                gone.push(id);
+                note.removed(id);
+            }
             self.seen_at.remove(id);
             self.gone_at.insert(id.to_string(), now);
         }
+        self.remove_all(&gone);
         true
+    }
+
+    /// Take these held rows out, keeping the order of the rest: one at a time for a few, one pass
+    /// for many (each `shift_remove` moves every row after it).
+    fn remove_all(&mut self, ids: &[&str]) {
+        if ids.len() <= 8 {
+            for id in ids {
+                self.rows.shift_remove(*id);
+            }
+            return;
+        }
+        let gone: HashSet<&str> = ids.iter().copied().collect();
+        self.rows.retain(|id, _| !gone.contains(id.as_str()));
     }
 
     /// The server's answer is the whole of one slice (`in_slice`): held rows of the slice it
     /// lacks go (and stay gone from reads already on their way), its rows land as they are.
     pub fn replace_slice(&mut self, in_slice: impl Fn(&R) -> bool, rows: &[R]) {
+        self.replace_slice_noted(in_slice, rows, &mut ());
+    }
+
+    /// `replace_slice`, telling `note` what changed.
+    pub fn replace_slice_noted(
+        &mut self,
+        in_slice: impl Fn(&R) -> bool,
+        rows: &[R],
+        note: &mut impl Note,
+    ) {
         let now = self.now();
         let kept: HashSet<&str> = rows.iter().map(|r| r.id()).collect();
         let slice: Vec<String> = self
@@ -229,14 +356,19 @@ impl<R: SyncRow> LandedRows<R> {
             .filter(|(_, r)| in_slice(r))
             .map(|(id, _)| id.clone())
             .collect();
+        {
+            let ids: Vec<&str> = slice.iter().map(String::as_str).collect();
+            self.remove_all(&ids);
+        }
         for id in slice {
-            self.rows.shift_remove(&id);
+            note.removed(&id);
             self.seen_at.remove(&id);
             if !kept.contains(id.as_str()) {
                 self.gone_at.insert(id, now);
             }
         }
         for row in rows {
+            note.upserted(row.id());
             self.rows.insert(row.id().to_string(), row.clone());
             self.seen_at.insert(row.id().to_string(), now);
             self.gone_at.remove(row.id());
@@ -257,8 +389,15 @@ impl<R: SyncRow> LandedRows<R> {
 
     /// Rows read from the device: each lands unless something is held for it already.
     pub fn restore(&mut self, rows: Vec<R>) {
+        self.restore_noted(rows, &mut ());
+    }
+
+    /// `restore`, telling `note` which rows came in.
+    pub fn restore_noted(&mut self, rows: Vec<R>, note: &mut impl Note) {
+        self.rows.reserve(rows.len());
         for row in rows {
             if !self.rows.contains_key(row.id()) {
+                note.upserted(row.id());
                 self.rows.insert(row.id().to_string(), row);
             }
         }

@@ -171,8 +171,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Toolchain and libraries → [decisions/toolchain.md](decisions/toolchain.md)
 
+- 2026-12-08 · The native app's snapshot tables and indexes are persistent maps from `imbl` (=7.0.2, exactly pinned, in `moduo-tasks-core`).
+- 2026-12-07 · The native app draws with Rune (one `dev` rev, git-pinned), not GPUI; blaze is the fast check loop beside cargo.
 - 2026-11-29 · The Supabase CLI is 3: CI pins 3.4.0, and `scripts/local/stack.sh` refuses anything older.
-- 2026-11-28 · GPUI comes from crates.io, exactly pinned (`gpui-kit = "=0.11.0"` on its `gpui-pre` snapshot), and stays behind one crate, `moduo-ui`.
 - 2026-11-26 · The `scripts/` and `tools/ast-grep` tests run on `bun test`, not Rstest; the app, backend and infra suites stay on Rstest.
 - 2026-10-22 · Biome is gone: `bun lint` (a pinned canary) lints, `bun fmt` formats.
 - 2026-10-22 · Bun 1.4.4: `bun check` type-checks, `bun fmt` formats, Biome only lints (MOD-517). *(partly superseded)*
@@ -200,6 +201,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-07 · Unit tests run on Rstest 0.12, not Vitest.
 - 2026-07-29 · Compiler-codegen violations fixed app-wide; heavy routes code-split.
 - 2026-07-28 · React Compiler v1.0 enabled — automatic memoization across the app.
+
+1 superseded or dropped entry is left out; they stay in the area file.
 
 ## Email and import of mail → [decisions/email.md](decisions/email.md)
 

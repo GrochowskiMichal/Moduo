@@ -4,46 +4,92 @@
 
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    div, prelude::*, App, ElementId, FocusHandle, KeyDownEvent, MouseButton, Role, SharedString,
-    Window,
-};
 use jiff::civil::Date;
 use jiff::ToSpan;
 use moduo_tokens::Token;
+use rune::{col, el, row, El, Key, KeyEvent, Shadow, Tx};
 
-use super::pressable::pressable;
-use crate::dates::{grid_start, month_name, spoken_day, weekday_name};
-use crate::icon::{Icon, IconName, IconSize};
+use crate::dates::{grid_start, month_name, spoken_day, weekday_index, weekday_name};
+use crate::icon::{icon_in, IconName, IconSize};
 use crate::region::time_region;
 use crate::space::sp;
+use crate::style::{self, Tone};
 use crate::text::{self, Family};
-use crate::theme;
+use crate::theme::{self, c};
 
-type OnSelect = Rc<dyn Fn(Date, &mut Window, &mut App)>;
-
-/// What a calendar keeps between frames: the day the keys move and the month shown.
+/// What a calendar keeps between frames: the day the keys move (and so the month shown), and
+/// whether the grid has keyboard focus. The owner keeps one in its state per calendar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CalendarState {
-    cursor: Option<Date>,
-    focus: FocusHandle,
-    focused_once: bool,
+    /// The keyboard's day; `None` until the grid is first drawn or moved (the selected day, else
+    /// today).
+    pub cursor: Option<Date>,
+    /// Whether the grid holds focus (the cursor day is drawn only then).
+    pub focused: bool,
 }
 
-#[derive(IntoElement)]
-pub struct Calendar {
-    id: SharedString,
+impl CalendarState {
+    /// The day the keys move from: the cursor, else the selected day, else today.
+    pub fn at(&self, selected: Option<Date>, today: Date) -> Date {
+        self.cursor.or(selected).unwrap_or(today)
+    }
+}
+
+type Lens<S> = Rc<dyn Fn(&mut S) -> &mut CalendarState>;
+type OnSelect<S> = Rc<dyn Fn(&mut S, Date, &mut Tx)>;
+
+/// The month grid. Controlled: the owner holds the selected day and a [`CalendarState`], and
+/// hears each pick through [`Calendar::on_select`].
+pub struct Calendar<S> {
+    id: String,
     selected: Option<Date>,
+    state: CalendarState,
+    lens: Lens<S>,
     today: Option<Date>,
     autofocus: bool,
-    on_select: Option<OnSelect>,
+    on_select: Option<OnSelect<S>>,
 }
 
-impl Calendar {
-    pub fn new(id: impl Into<SharedString>, selected: Option<Date>) -> Self {
+/// Today on this device (or the frozen clock's day).
+pub fn device_today() -> Date {
+    crate::clock::now().date()
+}
+
+/// Where a key moves the cursor from `d`, for a week starting on `week_start`.
+pub fn step(d: Date, key: &Key, week_start: u8) -> Option<Date> {
+    let wd = weekday_index(d);
+    let into_week = i64::from((wd + 7 - week_start % 7) % 7);
+    match key {
+        Key::Left => d.checked_sub(1.day()).ok(),
+        Key::Right => d.checked_add(1.day()).ok(),
+        Key::Up => d.checked_sub(7.days()).ok(),
+        Key::Down => d.checked_add(7.days()).ok(),
+        Key::PageUp => d.checked_sub(1.month()).ok(),
+        Key::PageDown => d.checked_add(1.month()).ok(),
+        Key::Home => d.checked_sub(into_week.days()).ok(),
+        Key::End => d.checked_add((6 - into_week).days()).ok(),
+        _ => None,
+    }
+}
+
+fn plain(ev: &KeyEvent) -> bool {
+    let m = ev.mods;
+    !(m.shift || m.cmd || m.alt || m.ctrl || m.logo)
+}
+
+impl<S: 'static> Calendar<S> {
+    /// A grid keyed `id`, showing `selected`, with the owner's `state` and the lens to it.
+    pub fn new(
+        id: impl Into<String>,
+        selected: Option<Date>,
+        state: &CalendarState,
+        lens: impl Fn(&mut S) -> &mut CalendarState + 'static,
+    ) -> Self {
         Self {
             id: id.into(),
             selected,
+            state: *state,
+            lens: Rc::new(lens),
             today: None,
             autofocus: false,
             on_select: None,
@@ -62,273 +108,208 @@ impl Calendar {
         self
     }
 
-    pub fn on_select(mut self, f: impl Fn(Date, &mut Window, &mut App) + 'static) -> Self {
+    /// A day was picked (pressed, or Enter / Space on the cursor).
+    pub fn on_select(mut self, f: impl Fn(&mut S, Date, &mut Tx) + 'static) -> Self {
         self.on_select = Some(Rc::new(f));
         self
     }
-}
 
-/// Today on this device.
-pub fn device_today() -> Date {
-    crate::clock::now().date()
-}
-
-fn step(d: Date, key: &str, week_start: u8) -> Option<Date> {
-    let wd = crate::dates::weekday_index(d);
-    let into_week = i64::from((wd + 7 - week_start % 7) % 7);
-    match key {
-        "left" => d.checked_sub(1.day()).ok(),
-        "right" => d.checked_add(1.day()).ok(),
-        "up" => d.checked_sub(7.days()).ok(),
-        "down" => d.checked_add(7.days()).ok(),
-        "pageup" => d.checked_sub(1.month()).ok(),
-        "pagedown" => d.checked_add(1.month()).ok(),
-        "home" => d.checked_sub(into_week.days()).ok(),
-        "end" => d.checked_add((6 - into_week).days()).ok(),
-        _ => None,
-    }
-}
-
-impl RenderOnce for Calendar {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let today = self.today.unwrap_or_else(device_today);
-        let state = window.use_keyed_state(
-            ElementId::Name(format!("{}-state", self.id).into()),
-            cx,
-            |_, cx| CalendarState {
-                cursor: None,
-                focus: cx.focus_handle(),
-                focused_once: false,
-            },
-        );
-        let (cursor, focus) = state.update(cx, |s, _| {
-            let c = *s.cursor.get_or_insert(self.selected.unwrap_or(today));
-            (c, s.focus.clone())
-        });
-        if self.autofocus && !state.read(cx).focused_once {
-            state.update(cx, |s, _| s.focused_once = true);
-            focus.focus(window, cx);
-        }
-        let region = time_region(cx);
-        let month = cursor.first_of_month();
-        let start = grid_start(month, region.week_start);
-        let focused = focus.is_focused(window);
-
-        let keys_state = state.clone();
-        let keys_select = self.on_select.clone();
-        let week_start = region.week_start;
-        let press_focus = focus.clone();
-        let mut root = div()
-            .id(ElementId::Name(self.id.clone()))
-            .test_support()
-            .role(Role::Grid)
-            .track_focus(&focus)
-            .flex()
-            .flex_col()
-            .gap(sp(3.))
-            .p(sp(3.))
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                press_focus.focus(window, cx)
+    fn nav(&self, which: &str, delta: i64) -> El {
+        let lens = self.lens.clone();
+        let (selected, today) = (self.selected, self.today.unwrap_or_else(device_today));
+        let (label, name) = if delta < 0 {
+            ("Previous month", IconName::ChevronLeft)
+        } else {
+            ("Next month", IconName::ChevronRight)
+        };
+        let button = el()
+            .key(format!("{}-{which}", self.id))
+            .role("button")
+            .label(label)
+            .size(sp(7.0), sp(7.0))
+            .items_center()
+            .justify_center()
+            .radius(theme::px(Token::RadiusMd))
+            .on_press(move |s: &mut S| {
+                let st = lens(s);
+                let at = st.at(selected, today);
+                st.cursor = at.checked_add(delta.months()).ok().or(Some(at));
             })
-            .on_key_down(move |e: &KeyDownEvent, window, cx| {
-                if e.keystroke.modifiers.modified() {
-                    return;
-                }
-                let key = e.keystroke.key.as_str();
-                let at = keys_state.read(cx).cursor.unwrap_or(today);
-                if key == "enter" || key == "space" {
-                    cx.stop_propagation();
-                    if let Some(f) = &keys_select {
-                        f(at, window, cx);
-                    }
-                    return;
-                }
-                if let Some(next) = step(at, key, week_start) {
-                    cx.stop_propagation();
-                    keys_state.update(cx, |s, cx| {
-                        s.cursor = Some(next);
-                        cx.notify();
-                    });
-                    window.refresh();
-                }
-            });
-        root = crate::focus::ring(root.tab_index(0), cx);
+            .child(icon_in(name, IconSize::Sm, Token::MutedForeground));
+        style::state_layer(button, Tone::Quiet, false)
+    }
 
-        let nav =
-            |dir: &'static str, icon: IconName, delta: i64, window: &mut Window, cx: &mut App| {
-                let st = state.clone();
-                let (el, _) = pressable(
-                    ElementId::Name(format!("{}-{dir}", self.id).into()),
-                    false,
-                    Some(Rc::new(move |window: &mut Window, cx: &mut App| {
-                        st.update(cx, |s, cx| {
-                            s.cursor = s.cursor.and_then(|d| d.checked_add(delta.months()).ok());
-                            cx.notify();
-                        });
-                        window.refresh();
-                    })),
-                    window,
-                    cx,
-                );
-                let hover = theme::color(cx, Token::StateHover);
-                el.aria_label(if delta < 0 {
-                    "Previous month"
-                } else {
-                    "Next month"
-                })
-                .size(sp(7.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(theme::px(cx, Token::RadiusMd))
-                .text_color(theme::color(cx, Token::MutedForeground))
-                .hover(move |s| s.bg(hover))
-                .child(Icon::new(icon).size(IconSize::Sm))
-            };
-        let caption_text: SharedString =
-            format!("{} {}", month_name(month.month()), month.year()).into();
+    fn cell(&self, n: i64, day: Date, month: i8, today: Date, cursor: Date) -> El {
+        let selected = self.selected == Some(day);
+        let outside = day.month() != month;
+        let is_cursor = self.state.focused && day == cursor;
+        let ink = if selected {
+            Token::PrimaryForeground
+        } else if outside {
+            Token::SubtleForeground
+        } else {
+            Token::Foreground
+        };
+        let mut cell = el()
+            .key(format!("{}-cell-{n}", self.id))
+            .role("gridcell")
+            .label(spoken_day(day))
+            .focus_selected(selected)
+            .size(sp(8.0), sp(8.0))
+            .items_center()
+            .justify_center()
+            .radius(theme::px(Token::RadiusMd))
+            .child(
+                rune::text(day.day().to_string())
+                    .font(text::font(
+                        Family::Sans,
+                        Token::TextSm,
+                        Token::FontWeightRegular,
+                    ))
+                    .color(c(ink)),
+            );
+        if selected {
+            cell = cell.fill(c(Token::Primary));
+        } else {
+            cell = cell.hover_fill(c(Token::StateHover));
+        }
+        // `today: [&>button]:ring-1 ring-ring`: a pixel outside the day's box.
+        if day == today && !selected {
+            cell = cell.box_shadow(Shadow {
+                x: 0.0,
+                y: 0.0,
+                blur: 0.0,
+                spread: 1.0, // design-literal: ring-1 is one pixel
+                color: c(Token::Ring),
+                inset: false,
+            });
+        }
+        if is_cursor {
+            if !selected {
+                cell = cell.fill(c(Token::StateActive));
+            }
+            cell = cell.box_shadow(Shadow {
+                x: 0.0,
+                y: 0.0,
+                blur: 0.0,
+                spread: 2.0, // design-literal: the focus ring is ring-2
+                color: c(Token::Ring),
+                inset: false,
+            });
+        }
+        let (lens, pick) = (self.lens.clone(), self.on_select.clone());
+        cell.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+            lens(s).cursor = Some(day);
+            if let Some(f) = &pick {
+                f(s, day, tx);
+            }
+        })
+    }
+
+    /// The grid as an element.
+    pub fn build(self) -> El {
+        let today = self.today.unwrap_or_else(device_today);
+        let cursor = self.state.at(self.selected, today);
+        let week_start = time_region().week_start;
+        let month = cursor.first_of_month();
+        let start = grid_start(month, week_start);
+
+        let caption_text = format!("{} {}", month_name(month.month()), month.year());
         // The nav overlays the caption row `px-1` in from its ends (`nav` in `calendar.tsx`).
-        let caption = div()
-            .h(sp(7.))
-            .px(sp(1.))
-            .flex()
+        let caption = row()
+            .h(sp(7.0))
+            .px(sp(1.0))
             .items_center()
             .justify_between()
-            .child(nav("prev", IconName::ChevronLeft, -1, window, cx))
+            .child(self.nav("prev", -1))
             .child(
-                text::font(
-                    div()
-                        .id(ElementId::Name(format!("{}-caption", self.id).into()))
-                        .test_support()
-                        .aria_label(caption_text.clone()),
-                    Family::Display,
-                    Token::TextSm,
-                    Token::FontWeightMedium,
-                    cx,
-                )
-                .text_color(theme::color(cx, Token::Foreground))
-                .child(caption_text),
+                rune::text(caption_text.clone())
+                    .key(format!("{}-caption", self.id))
+                    .label(caption_text)
+                    .font(text::font(
+                        Family::Display,
+                        Token::TextSm,
+                        Token::FontWeightMedium,
+                    ))
+                    .color(c(Token::Foreground)),
             )
-            .child(nav("next", IconName::ChevronRight, 1, window, cx));
+            .child(self.nav("next", 1));
 
-        // The weekdays' line is 16.5 px; Chromium paints every edge under it snapped to a whole
-        // pixel, the half rounded up, so the weeks, the separator and the panel's foot all sit
-        // half a pixel lower than the layout says. The row takes the whole pixel itself.
-        let heads_h = {
-            let line = f32::from(theme::px(cx, Token::Text2xs))
-                * text::companion_leading(Token::Text2xs, theme::tokens(cx));
-            gpui_kit::Pixels::from((line + 0.5).floor())
-        };
-        let mut heads = div().flex().h(heads_h).gap(sp(0.5));
+        let mut heads = row().gap(sp(0.5));
         for i in 0..7u8 {
-            let name: SharedString = weekday_name(week_start + i)[..2].to_string().into();
+            let name = weekday_name(week_start + i)[..2].to_string();
             heads = heads.child(
-                text::font(
-                    div()
-                        .id(ElementId::Name(format!("{}-wd-{i}", self.id).into()))
-                        .test_support()
-                        .aria_label(name.clone())
-                        .w(sp(8.))
-                        .flex()
-                        .justify_center(),
-                    Family::Sans,
-                    Token::Text2xs,
-                    Token::FontWeightRegular,
-                    cx,
-                )
-                .text_color(theme::color(cx, Token::MutedForeground))
-                .child(name),
+                el().key(format!("{}-wd-{i}", self.id))
+                    .label(name.clone())
+                    .w(sp(8.0))
+                    .justify_center()
+                    .child(
+                        rune::text(name)
+                            .font(text::font(
+                                Family::Sans,
+                                Token::Text2xs,
+                                Token::FontWeightRegular,
+                            ))
+                            .color(c(Token::MutedForeground)),
+                    ),
             );
         }
 
-        let mut weeks = div().flex().flex_col().gap(sp(1.));
         // As many weeks as the month spans (react-day-picker without `fixedWeeks`).
-        let last = month.last_of_month();
-        let span = (last - start).get_days() + 1;
+        let span = (month.last_of_month() - start).get_days() + 1;
         let rows = (span + 6) / 7;
-        for w in 0..rows {
-            let mut row = div().flex().gap(sp(0.5));
+        let mut weeks = col().gap(sp(1.0));
+        for w in 0..i64::from(rows) {
+            let mut week = row().gap(sp(0.5));
             for d in 0..7 {
                 let n = w * 7 + d;
-                let Ok(day) = start.checked_add(i64::from(n).days()) else {
+                let Ok(day) = start.checked_add(n.days()) else {
                     continue;
                 };
-                let selected = self.selected == Some(day);
-                let outside = day.month() != month.month();
-                let is_cursor = focused && day == cursor;
-                let pick = self.on_select.clone();
-                let st = state.clone();
-                let hover = theme::color(cx, Token::StateHover);
-                let cell = div()
-                    .id(ElementId::Name(format!("{}-cell-{n}", self.id).into()))
-                    .test_support()
-                    .role(Role::GridCell)
-                    .aria_label(SharedString::from(spoken_day(day)))
-                    .aria_selected(selected)
-                    .size(sp(8.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(theme::px(cx, Token::RadiusMd))
-                    .text_color(if selected {
-                        theme::color(cx, Token::PrimaryForeground)
-                    } else if outside {
-                        theme::color(cx, Token::SubtleForeground)
-                    } else {
-                        theme::color(cx, Token::Foreground)
-                    })
-                    .when(selected, |el| el.bg(theme::color(cx, Token::Primary)))
-                    .when(!selected, |el| el.hover(move |s| s.bg(hover)))
-                    // `today: [&>button]:ring-1 ring-ring`: a pixel outside the day's 32 px, its
-                    // corners a pixel rounder (a spread shadow; GPUI fills under an outer one).
-                    .when(day == today && !selected, |el| {
-                        let ring = gpui_kit::px(1.); // design-literal: ring-1 is one pixel
-                        el.relative().child(
-                            div()
-                                .absolute()
-                                .top(-ring)
-                                .left(-ring)
-                                .right(-ring)
-                                .bottom(-ring)
-                                .border_1()
-                                .border_color(theme::color(cx, Token::Ring))
-                                .rounded(theme::px(cx, Token::RadiusMd) + ring),
-                        )
-                    })
-                    .when(is_cursor && !selected, |el| {
-                        el.bg(theme::color(cx, Token::StateActive))
-                    })
-                    .when(is_cursor, |el| {
-                        el.shadow(vec![crate::focus::ring_shadow(cx)])
-                    })
-                    .on_click(move |_, window, cx| {
-                        st.update(cx, |s, cx| {
-                            s.cursor = Some(day);
-                            cx.notify();
-                        });
-                        if let Some(f) = &pick {
-                            f(day, window, cx);
-                        }
-                    })
-                    .child(day.day().to_string());
-                row = row.child(text::font(
-                    cell,
-                    Family::Sans,
-                    Token::TextSm,
-                    Token::FontWeightRegular,
-                    cx,
-                ));
+                week = week.child(self.cell(n, day, month.month(), today, cursor));
             }
-            weeks = weeks.child(row);
+            weeks = weeks.child(week);
         }
-        // The grid (`month_grid`): the weekdays, then each week `mt-1` under the one before.
-        root.child(caption).child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(sp(1.))
-                .child(heads)
-                .child(weeks),
-        )
+
+        let (keys_lens, focus_lens) = (self.lens.clone(), self.lens.clone());
+        let pick = self.on_select.clone();
+        let selected = self.selected;
+        let mut root = col()
+            .key(self.id.clone())
+            .role("grid")
+            .label(format!("{} {}", month_name(month.month()), month.year()))
+            .focusable(true)
+            .gap(sp(3.0))
+            .padding(sp(3.0))
+            .radius(theme::px(Token::RadiusMd))
+            .on_focus_change(move |s: &mut S, focused, _| focus_lens(s).focused = focused)
+            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                if !plain(ev) {
+                    return false;
+                }
+                let at = keys_lens(s).at(selected, today);
+                let picks =
+                    matches!(&ev.key, Key::Enter) || matches!(&ev.key, Key::Text(t) if t == " ");
+                if picks {
+                    keys_lens(s).cursor = Some(at);
+                    if let Some(f) = &pick {
+                        f(s, at, tx);
+                    }
+                    return true;
+                }
+                match step(at, &ev.key, week_start) {
+                    Some(next) => {
+                        keys_lens(s).cursor = Some(next);
+                        true
+                    }
+                    None => false,
+                }
+            })
+            .child(caption)
+            .child(col().gap(sp(1.0)).child(heads).child(weeks));
+        if self.autofocus {
+            root = root.autofocus();
+        }
+        root
     }
 }

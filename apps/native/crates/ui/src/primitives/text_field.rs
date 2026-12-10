@@ -1,19 +1,25 @@
-//! Text fields (`input.tsx`, `textarea.tsx`, `field-shell.ts`): one draft-and-commit field on the
-//! component library's text engine (selection, clipboard, undo, input methods). The draft commits
-//! on Enter (⌘Enter in a multi-line field) or when focus leaves, and Esc puts back the last
-//! committed text (`useDraftField`).
+//! Text fields (`input.tsx`, `textarea.tsx`, `field-shell.ts`): one draft-and-commit field on
+//! Rune's text engine (`rune::TextEdit`: selection, clipboard, undo, input methods, the Edit
+//! shortcuts). The draft commits on Enter (⌘Enter in a multi-line field) or when focus leaves,
+//! and Esc puts back the last committed text (`useDraftField`).
+//!
+//! The caller keeps a [`TextFieldState`] in its window state, passes it to the view, and hands
+//! the builder a lens that finds it again in handlers:
+//!
+//! ```ignore
+//! TextField::new("name", &s.name, |s: &mut App| &mut s.name)
+//!     .on_commit(|s: &mut App, text| s.rename(text))
+//!     .build()
+//! ```
 
-use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    div, prelude::*, App, Context, ElementId, ElementInputHandler, Entity, EventEmitter,
-    FocusHandle, Focusable, KeyDownEvent, SharedString, Subscription, Window,
-};
+use std::rc::Rc;
+
 use moduo_tokens::Token;
+use rune::{edit_access, El, Key, KeyEvent, TextEdit, Tx};
 
 use crate::space::sp;
 use crate::text::{self, Family};
-use crate::theme;
+use crate::{focus, theme};
 
 /// The field's surface (`field-shell.ts`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -35,96 +41,172 @@ pub enum FieldSize {
     Md,
 }
 
-/// What a field tells its owner.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TextFieldEvent {
-    /// The draft changed.
-    Change(SharedString),
-    /// The draft was committed (Enter, ⌘Enter, or focus leaving with a change).
-    Commit(SharedString),
-    /// Esc: the draft was dropped and the committed text put back.
-    Cancel,
+impl FieldSize {
+    pub fn height(self) -> Token {
+        match self {
+            FieldSize::Sm => Token::CtrlHSm,
+            FieldSize::Md => Token::CtrlH,
+        }
+    }
 }
 
-enum Engine {
-    Line(Entity<InputState>),
-    Area(Entity<TextareaState>),
+/// What a field keeps between view passes: Rune's editor (the draft, caret, selection, undo,
+/// composition) and the last committed text.
+#[derive(Clone, Debug, Default)]
+pub struct TextFieldState {
+    /// The editor. Read `edit.text` for the draft; set text through [`Self::set_value`].
+    pub edit: TextEdit,
+    committed: String,
 }
 
-pub struct TextField {
-    id: ElementId,
-    engine: Engine,
-    committed: SharedString,
+impl TextFieldState {
+    /// A field holding `value`, committed.
+    pub fn new(value: impl Into<String>) -> Self {
+        let value = value.into();
+        Self {
+            edit: TextEdit::new(value.clone()),
+            committed: value,
+        }
+    }
+
+    /// The text in the field now (the draft).
+    pub fn value(&self) -> &str {
+        &self.edit.text
+    }
+
+    /// The last committed text.
+    pub fn committed(&self) -> &str {
+        &self.committed
+    }
+
+    /// Puts a value in, committed (the owner's value changed). Undo starts afresh.
+    pub fn set_value(&mut self, value: impl Into<String>) {
+        let value = value.into();
+        self.edit.replace_text(value.clone());
+        self.committed = value;
+    }
+
+    /// Whether the field has focus.
+    pub fn is_focused(&self) -> bool {
+        self.edit.focused
+    }
+
+    /// Asks for focus on the next view pass (or use `Tx::focus(key)` in a handler).
+    pub fn focus(&mut self) {
+        self.edit.focused = true;
+    }
+
+    /// Commits the draft: the new committed text when it changed (or always, `force`).
+    pub fn commit(&mut self, force: bool) -> Option<String> {
+        if force || self.edit.text != self.committed {
+            self.committed = self.edit.text.clone();
+            return Some(self.committed.clone());
+        }
+        None
+    }
+
+    /// Drops the draft and puts the committed text back.
+    pub fn cancel(&mut self) {
+        let committed = self.committed.clone();
+        let focused = self.edit.focused;
+        self.edit.replace_text(committed);
+        self.edit.focused = focused;
+    }
+}
+
+/// Pins a closure to the lens signature, so Rust ties the returned borrow to the state:
+/// `field_access(move |s: &mut App| &mut s.rows[i].title)`.
+pub fn field_access<S, F: for<'a> Fn(&'a mut S) -> &'a mut TextFieldState>(f: F) -> F {
+    f
+}
+
+type Lens<S> = Rc<dyn for<'a> Fn(&'a mut S) -> &'a mut TextFieldState>;
+type OnText<S> = Rc<dyn Fn(&mut S, &str)>;
+type OnTextTx<S> = Rc<dyn Fn(&mut S, &str, &mut Tx)>;
+type OnUnit<S> = Rc<dyn Fn(&mut S)>;
+
+/// A text field (`Input`, `Textarea`). One line unless [`Self::multi_line`].
+pub struct TextField<'a, S> {
+    key: String,
+    state: &'a TextFieldState,
+    lens: Lens<S>,
+    multi: Option<(usize, usize)>,
     variant: FieldVariant,
     size: FieldSize,
     invalid: bool,
     disabled: bool,
-    /// Set by the builder, handed to the engine on the first render (it needs a window).
-    pending_placeholder: Option<SharedString>,
-    /// The bare variant's focus ring; off inside a command list, whose row is the focus.
+    placeholder: String,
     ring: bool,
-    /// A multi-line field with no inset of its own (`p-0`): the capture's description.
     flush: bool,
-    /// The face and weight of its text (`font-sans` regular unless it stands in for a label).
     face: (Family, Token),
-    /// Its text size: `text-base` as `field-shell.ts`, `text-sm` where React's box says so.
     text_size: Token,
-    _subscriptions: Vec<Subscription>,
+    on_change: Option<OnText<S>>,
+    on_submit: Option<OnTextTx<S>>,
+    on_commit: Option<OnText<S>>,
+    on_cancel: Option<OnUnit<S>>,
+    on_blur: Option<OnText<S>>,
+    input_hook: Option<Box<dyn FnOnce(El) -> El>>,
 }
 
-impl EventEmitter<TextFieldEvent> for TextField {}
-
-impl TextField {
-    /// A one-line field.
-    pub fn single_line(
-        id: impl Into<ElementId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
+impl<'a, S: 'static> TextField<'a, S> {
+    /// A one-line field keyed `key` (the editor's key; its box is `<key>-shell`).
+    pub fn new(
+        key: impl Into<String>,
+        state: &'a TextFieldState,
+        lens: impl for<'b> Fn(&'b mut S) -> &'b mut TextFieldState + 'static,
     ) -> Self {
-        let state = cx.new(|cx| InputState::new(window, cx));
-        let subscription = cx.subscribe_in(&state, window, Self::on_input);
-        Self::with_engine(id.into(), Engine::Line(state), subscription)
-    }
-
-    /// A field that grows from `min_rows` to `max_rows`, then scrolls.
-    pub fn multi_line(
-        id: impl Into<ElementId>,
-        min_rows: usize,
-        max_rows: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let state = cx.new(|cx| TextareaState::new(window, cx).auto_grow(min_rows, max_rows));
-        let subscription = cx.subscribe_in(&state, window, Self::on_input);
-        Self::with_engine(id.into(), Engine::Area(state), subscription)
-    }
-
-    fn with_engine(id: ElementId, engine: Engine, subscription: Subscription) -> Self {
         Self {
-            id,
-            engine,
-            committed: SharedString::default(),
+            key: key.into(),
+            state,
+            lens: Rc::new(lens),
+            multi: None,
             variant: FieldVariant::default(),
             size: FieldSize::default(),
             invalid: false,
             disabled: false,
-            pending_placeholder: None,
+            placeholder: String::new(),
             ring: true,
             flush: false,
             face: (Family::Sans, Token::FontWeightRegular),
             text_size: Token::TextBase,
-            _subscriptions: vec![subscription],
+            on_change: None,
+            on_submit: None,
+            on_commit: None,
+            on_cancel: None,
+            on_blur: None,
+            input_hook: None,
         }
     }
 
-    /// Starts with a committed value.
-    pub fn with_value(
-        mut self,
-        value: impl Into<SharedString>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        self.set_value(value, window, cx);
+    /// A field that grows from `min_rows` to `max_rows`, then scrolls. Return breaks a line;
+    /// ⌘Return submits.
+    pub fn multi_line(mut self, min_rows: usize, max_rows: usize) -> Self {
+        self.multi = Some((min_rows, max_rows));
+        self
+    }
+
+    pub fn variant(mut self, variant: FieldVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: FieldSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
         self
     }
 
@@ -154,251 +236,192 @@ impl TextField {
         self
     }
 
-    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
-        self.pending_placeholder = Some(placeholder.into());
+    /// The draft changed (each edit).
+    pub fn on_change(mut self, f: impl Fn(&mut S, &str) + 'static) -> Self {
+        self.on_change = Some(Rc::new(f));
         self
     }
 
-    /// Changes the placeholder after the field exists (taken on its next frame).
-    pub fn set_placeholder(
-        &mut self,
-        placeholder: impl Into<SharedString>,
-        cx: &mut Context<Self>,
-    ) {
-        self.pending_placeholder = Some(placeholder.into());
-        cx.notify();
-    }
-
-    pub fn variant(mut self, variant: FieldVariant) -> Self {
-        self.variant = variant;
+    /// Enter (⌘Enter in a multi-line field): the draft is committed first.
+    pub fn on_submit(mut self, f: impl Fn(&mut S, &str) + 'static) -> Self {
+        self.on_submit = Some(Rc::new(move |s: &mut S, t: &str, _: &mut Tx| f(s, t)));
         self
     }
 
-    pub fn size(mut self, size: FieldSize) -> Self {
-        self.size = size;
+    /// [`Self::on_submit`] with the transaction (to move focus on).
+    pub fn on_submit_tx(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
+        self.on_submit = Some(Rc::new(f));
         self
     }
 
-    pub fn set_invalid(&mut self, invalid: bool, cx: &mut Context<Self>) {
-        self.invalid = invalid;
-        cx.notify();
+    /// The draft was committed: Enter, or focus leaving with a change (`TextFieldEvent::Commit`).
+    pub fn on_commit(mut self, f: impl Fn(&mut S, &str) + 'static) -> Self {
+        self.on_commit = Some(Rc::new(f));
+        self
     }
 
-    pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
-        self.disabled = disabled;
-        match &self.engine {
-            Engine::Line(s) => s.update(cx, |s, cx| s.set_disabled(disabled, cx)),
-            Engine::Area(s) => s.update(cx, |s, cx| s.set_disabled(disabled, cx)),
+    /// Esc: the draft was dropped and the committed text put back.
+    pub fn on_cancel(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_cancel = Some(Rc::new(f));
+        self
+    }
+
+    /// Focus left the field (after any commit), with the committed text.
+    pub fn on_blur(mut self, f: impl Fn(&mut S, &str) + 'static) -> Self {
+        self.on_blur = Some(Rc::new(f));
+        self
+    }
+
+    /// Something more on the editor element itself (a number field's arrow steps).
+    pub(crate) fn input_hook(mut self, f: impl FnOnce(El) -> El + 'static) -> Self {
+        self.input_hook = Some(Box::new(f));
+        self
+    }
+
+    pub fn build(self) -> El {
+        let focused = self.state.edit.focused && !self.disabled;
+        let style = text::font(self.face.0, self.text_size, self.face.1);
+        let fg = theme::c(Token::Foreground);
+        let mut input = rune::text_input(&self.state.edit, style)
+            .key(self.key.clone())
+            .color(fg)
+            .placeholder(self.placeholder.clone(), theme::c(Token::MutedForeground))
+            .caret(theme::caret(fg), theme::c(Token::TextSelection))
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0);
+        if !self.placeholder.is_empty() {
+            input = input.label(self.placeholder.clone());
         }
-        cx.notify();
-    }
-
-    /// The text in the field now (the draft).
-    pub fn value(&self, cx: &App) -> SharedString {
-        match &self.engine {
-            Engine::Line(s) => s.read(cx).value(),
-            Engine::Area(s) => s.read(cx).value(),
-        }
-    }
-
-    /// The last committed text.
-    pub fn committed(&self) -> &SharedString {
-        &self.committed
-    }
-
-    /// Puts a value in, committed (the owner's value changed).
-    pub fn set_value(
-        &mut self,
-        value: impl Into<SharedString>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let value = value.into();
-        self.committed = value.clone();
-        match &self.engine {
-            Engine::Line(s) => s.update(cx, |s, cx| s.set_value(value, window, cx)),
-            Engine::Area(s) => s.update(cx, |s, cx| s.set_value(value, window, cx)),
-        }
-    }
-
-    pub fn focus_handle(&self, cx: &App) -> FocusHandle {
-        match &self.engine {
-            Engine::Line(s) => s.read(cx).focus_handle(cx),
-            Engine::Area(s) => s.read(cx).focus_handle(cx),
-        }
-    }
-
-    pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        self.focus_handle(cx).focus(window, cx);
-    }
-
-    /// The platform's text-input protocol for this field (marked text from an input method).
-    /// What the window installs while the field is focused; tests drive input methods with it.
-    pub fn ime_handler(&self, _: &mut Window, cx: &App) -> Box<dyn gpui_kit::InputHandler> {
-        match &self.engine {
-            Engine::Line(s) => Box::new(ElementInputHandler::new(
-                s.read(cx).input_bounds(),
-                s.clone(),
-            )),
-            Engine::Area(s) => Box::new(ElementInputHandler::new(
-                s.read(cx).input_bounds(),
-                s.clone(),
-            )),
-        }
-    }
-
-    fn multi(&self) -> bool {
-        matches!(self.engine, Engine::Area(_))
-    }
-
-    fn commit(&mut self, force: bool, cx: &mut Context<Self>) {
-        let draft = self.value(cx);
-        if force || draft != self.committed {
-            self.committed = draft.clone();
-            cx.emit(TextFieldEvent::Commit(draft));
-        }
-    }
-
-    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let committed = self.committed.clone();
-        self.set_value(committed, window, cx);
-        cx.emit(TextFieldEvent::Cancel);
-        cx.notify();
-    }
-
-    fn on_input<S: 'static>(
-        &mut self,
-        _: &Entity<S>,
-        event: &InputEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match event {
-            InputEvent::Change => {
-                let draft = self.value(cx);
-                cx.emit(TextFieldEvent::Change(draft));
-            }
-            InputEvent::PressEnter { secondary, .. } if !self.multi() || *secondary => {
-                self.commit(true, cx)
-            }
-            InputEvent::PressEnter { .. } => {}
-            InputEvent::Blur => {
-                self.commit(false, cx);
-                cx.notify();
-            }
-            InputEvent::Focus => cx.notify(),
-        }
-    }
-}
-
-impl Render for TextField {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(p) = self.pending_placeholder.take() {
-            match &self.engine {
-                Engine::Line(s) => s.update(cx, |s, cx| s.set_placeholder(p, window, cx)),
-                Engine::Area(s) => s.update(cx, |s, cx| s.set_placeholder(p, window, cx)),
-            }
-        }
-        let focused = self.focus_handle(cx).is_focused(window);
-        let height = match self.size {
-            FieldSize::Sm => theme::px(cx, Token::CtrlHSm),
-            FieldSize::Md => theme::px(cx, Token::CtrlH),
+        input = match self.multi {
+            None => input.single_line(),
+            Some(_) => input.return_inserts_newline(true),
         };
+        if self.invalid {
+            input = input.invalid(true);
+        }
+        if self.disabled {
+            input = input.disabled(true);
+        } else {
+            input = self.wire(input);
+        }
+        if let Some(hook) = self.input_hook {
+            input = hook(input);
+        }
+        let input = match self.multi {
+            Some((min, max)) => rune::auto_grow(input, min, max),
+            None => input,
+        };
+
         let pad = match (self.variant, self.size) {
-            (FieldVariant::Bare, _) => sp(0.),
+            (FieldVariant::Bare, _) => 0.0,
             (_, FieldSize::Sm) => sp(2.5),
-            (_, FieldSize::Md) => sp(3.),
+            (_, FieldSize::Md) => sp(3.0),
         };
-        let font_px = theme::px(cx, self.text_size);
-        let edge_focus = theme::color_alpha(cx, Token::Ring, 50.0);
-        // A line field's engine carries the id; a multi-line one has none, so its shell does.
-        let shell_id = match self.engine {
-            Engine::Line(_) => ElementId::Name(format!("{}-shell", self.id).into()),
-            Engine::Area(_) => self.id.clone(),
-        };
-        let shell = div()
-            .id(shell_id)
-            .test_support()
+        let mut shell = rune::row()
+            .key(format!("{}-shell", self.key))
             .w_full()
-            .min_w_0()
-            .flex()
+            .min_w(0.0)
             .items_center()
             .px(pad)
-            .rounded(theme::px(cx, Token::RadiusMd))
-            .text_color(theme::color(cx, Token::Foreground))
-            .when(self.disabled, |el| el.opacity(0.5))
-            .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                if e.keystroke.key == "escape" && !e.keystroke.modifiers.modified() {
-                    this.cancel(window, cx);
-                    cx.stop_propagation();
-                }
-            }));
-        let shell = match self.variant {
+            .radius(theme::px(Token::RadiusMd));
+        shell = match self.multi {
+            None => shell.h(theme::px(self.size.height())),
+            Some(_) if self.flush => shell,
+            Some(_) => shell.py(sp(2.0)),
+        };
+        let edge_focus = focus::ring_color();
+        shell = match self.variant {
             FieldVariant::Filled => shell
-                .border_1()
-                .border_color(if focused {
-                    edge_focus
-                } else {
-                    theme::color(cx, Token::Border)
-                })
-                .bg(theme::color(cx, Token::Input)),
-            FieldVariant::Ghost => {
-                let hover_edge = theme::color(cx, Token::Hairline);
-                let hover_fill = theme::color(cx, Token::StateHover);
-                shell
-                    .border_1()
-                    .border_color(if focused {
+                .border(
+                    1.0,
+                    if focused {
                         edge_focus
                     } else {
-                        gpui_kit::transparent_black()
-                    })
-                    .when(focused, |el| el.bg(hover_fill))
-                    .hover(move |s| s.border_color(hover_edge).bg(hover_fill))
+                        theme::c(Token::Border)
+                    },
+                )
+                .fill(theme::c(Token::Input)),
+            FieldVariant::Ghost => {
+                let hover_fill = theme::c(Token::StateHover);
+                let shell = if focused {
+                    shell.border(1.0, edge_focus).fill(hover_fill)
+                } else {
+                    shell.border(1.0, rune::Color::TRANSPARENT)
+                };
+                shell
+                    .hover_border(theme::c(Token::Hairline))
+                    .hover_fill(hover_fill)
             }
-            FieldVariant::Bare => shell.when(focused && self.ring, |el| {
-                el.shadow(vec![crate::focus::ring_shadow(cx)])
-            }),
+            FieldVariant::Bare if focused && self.ring => shell.box_shadow(focus::ring_shadow()),
+            FieldVariant::Bare => shell,
         };
-        let shell = if self.invalid {
-            let mut ring = crate::focus::ring_shadow(cx);
-            ring.color = theme::color_alpha(cx, Token::Destructive, 40.0);
-            shell
-                .border_color(theme::color(cx, Token::Destructive))
-                .shadow(vec![ring])
-        } else {
-            shell
-        };
-        let shell = match &self.engine {
-            // The engine carries the field's id: tests and accessibility find the text by it.
-            Engine::Line(state) => shell.h(height).child(
-                Input::new(state)
-                    .id(self.id.clone())
-                    .appearance(false)
-                    // The kit sizes its text in rems, and the theme's rem is text-base: its
-                    // `text_sm` would come out at 12.25 px. The field's token wins.
-                    .text_size(font_px)
-                    .w_full()
-                    // Bare is the label's own text: no inset of the kit's either (NavRowInput p-0).
-                    .when(self.variant == FieldVariant::Bare, |i| i.px_0()),
-            ),
-            Engine::Area(state) => shell.when(!self.flush, |el| el.py(sp(2.))).child(
-                Textarea::new(state)
-                    .appearance(false)
-                    .text_size(font_px)
-                    .w_full()
-                    // The kit's editor insets its text by its size's padding (10 × 8 px at
-                    // Medium) whatever the style says: pull it back onto the column's edge.
-                    .when(self.flush, |t| {
-                        let (x, y) = (10., 8.); // design-literal: kit Medium input_px, input_py
-                        t.mx(-gpui_kit::px(x)).my(-gpui_kit::px(y))
-                    }),
-            ),
-        };
-        text::font(shell, self.face.0, self.text_size, self.face.1, cx)
+        if self.invalid {
+            shell = shell
+                .border(1.0, theme::c(Token::Destructive))
+                .box_shadow(focus::invalid_ring_shadow());
+        }
+        if self.disabled {
+            shell = shell.opacity(0.5);
+        }
+        shell.child(input)
     }
-}
 
-/// The text-editing actions every field answers: the Edit menu's items (NF-29).
-pub mod edit {
-    pub use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+    /// The editor's handlers: edits, Enter, Esc and blur.
+    fn wire(&self, input: El) -> El {
+        let lens = self.lens.clone();
+        let mut input = input.on_edit(edit_access(move |s: &mut S| &mut lens(s).edit));
+
+        if let Some(f) = self.on_change.clone() {
+            let lens = self.lens.clone();
+            input = input.on_input_change(move |s: &mut S, _| {
+                let text = lens(s).value().to_string();
+                f(s, &text);
+            });
+        }
+
+        let (lens, commit, submit) = (
+            self.lens.clone(),
+            self.on_commit.clone(),
+            self.on_submit.clone(),
+        );
+        input = input.on_submit(move |s: &mut S, tx: &mut Tx| {
+            let text = lens(s).commit(true).unwrap_or_default();
+            if let Some(f) = &commit {
+                f(s, &text);
+            }
+            if let Some(f) = &submit {
+                f(s, &text, tx);
+            }
+        });
+
+        let (lens, cancel) = (self.lens.clone(), self.on_cancel.clone());
+        input = input.on_input_key(move |s: &mut S, ev: &KeyEvent, _| {
+            if ev.key != Key::Escape || ev.mods != Default::default() {
+                return false;
+            }
+            lens(s).cancel();
+            if let Some(f) = &cancel {
+                f(s);
+            }
+            true
+        });
+
+        let (lens, commit, blur) = (
+            self.lens.clone(),
+            self.on_commit.clone(),
+            self.on_blur.clone(),
+        );
+        input.on_focus_lost(move |s: &mut S, _| {
+            if let Some(text) = lens(s).commit(false) {
+                if let Some(f) = &commit {
+                    f(s, &text);
+                }
+            }
+            if let Some(f) = &blur {
+                let text = lens(s).committed().to_string();
+                f(s, &text);
+            }
+        })
+    }
 }

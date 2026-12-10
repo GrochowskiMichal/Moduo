@@ -732,7 +732,7 @@ async fn sets_an_archived_project_and_its_tasks_apart_and_keeps_each_lists_ident
         &second.archived_buckets,
         &first.archived_buckets
     ));
-    assert!(Arc::ptr_eq(&second.archived_tasks, &first.archived_tasks));
+    assert!(second.archived_tasks.ptr_eq(&first.archived_tasks));
 
     // A project rename (the archived set unchanged): both task lists stay.
     store.answer(
@@ -751,6 +751,6 @@ async fn sets_an_archived_project_and_its_tasks_apart_and_keeps_each_lists_ident
             .map(|b| b.name.as_str()),
         Some("Live!")
     );
-    assert!(Arc::ptr_eq(&third.tasks, &second.tasks));
-    assert!(Arc::ptr_eq(&third.archived_tasks, &second.archived_tasks));
+    assert!(third.tasks.ptr_eq(&second.tasks));
+    assert!(third.archived_tasks.ptr_eq(&second.archived_tasks));
 }

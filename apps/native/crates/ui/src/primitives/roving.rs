@@ -1,12 +1,15 @@
 //! Roving focus (`toolbar.tsx` `useRovingFocus`): a row of controls that is one Tab stop. The
-//! stop is the control used last (the first one until then); the arrows move between the controls,
-//! Home and End jump. A control that roves itself (a segmented control) is one stop and keeps its
-//! own arrows until it reaches its edge.
+//! stop is the control used last (the first one until then); the arrows move between the
+//! controls, Home and End jump. A control that roves itself (a segmented control) is one stop and
+//! keeps its own arrows until it reaches its edge.
 //!
-//! GPUI has no DOM to query, so each control joins the row while it renders: `Roving::join` records
-//! its focus handle in render order and says whether it is the row's Tab stop.
+//! On Rune this is `focus_group`: the row's arrows, Home and End, and Tab visiting one item are
+//! Rune's. What Rune doesn't keep is which item was used last once focus leaves the row, so the
+//! row remembers it in a [`RovingState`] the caller holds, and [`Roving::item`] marks that item
+//! as the row's stop (`focus_selected`). A control that roves itself answers its own arrows in
+//! `on_key` and returns false at its edge, and the row moves on.
 
-use gpui_kit::{App, Entity, FocusHandle, Window};
+use rune::{El, Key};
 
 /// Which way a key moves along a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,12 +22,12 @@ pub enum Step {
 
 impl Step {
     /// The step a key asks for along a horizontal row, if any.
-    pub fn from_key(key: &str) -> Option<Self> {
+    pub fn from_key(key: &Key) -> Option<Self> {
         match key {
-            "left" => Some(Self::Prev),
-            "right" => Some(Self::Next),
-            "home" => Some(Self::First),
-            "end" => Some(Self::Last),
+            Key::Left => Some(Self::Prev),
+            Key::Right => Some(Self::Next),
+            Key::Home => Some(Self::First),
+            Key::End => Some(Self::Last),
             _ => None,
         }
     }
@@ -45,79 +48,70 @@ impl Step {
     }
 }
 
-#[derive(Default)]
+/// What a roving row remembers between view passes: the control used last. Keep one per row in
+/// the window state.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RovingState {
-    /// This frame's controls, in render order.
-    order: Vec<FocusHandle>,
-    /// The last frame's, for keys and focus between frames.
-    last: Vec<FocusHandle>,
-    active: Option<FocusHandle>,
+    active: Option<String>,
 }
 
-/// One row's roving focus; clone it into each control of the row.
-#[derive(Clone)]
-pub struct Roving(Entity<RovingState>);
-
-impl Roving {
-    pub(crate) fn new(state: Entity<RovingState>) -> Self {
-        Self(state)
+impl RovingState {
+    /// The key of the control used last, if any.
+    pub fn active(&self) -> Option<&str> {
+        self.active.as_deref()
     }
 
-    /// Starts a frame: the controls rendered last time become the row, and whichever holds focus
-    /// becomes the stop. A stop that left the row falls back to the first control.
-    pub(crate) fn begin(&self, window: &Window, cx: &mut App) {
-        let row = self.0.update(cx, |s, _| {
-            let order = std::mem::take(&mut s.order);
-            if !order.is_empty() {
-                s.last = order;
-            }
-            s.last.clone()
-        });
-        let focused = row.iter().find(|h| h.contains_focused(window, cx)).cloned();
-        self.0.update(cx, |s, _| {
-            if focused.is_some() {
-                s.active = focused;
-            } else if s.active.as_ref().is_some_and(|a| !s.last.contains(a)) {
-                s.active = None;
-            }
-        });
+    /// Makes `key` the row's stop (focus went there some other way).
+    pub fn set_active(&mut self, key: impl Into<String>) {
+        self.active = Some(key.into());
+    }
+}
+
+/// One row's roving focus for a view pass: hand it to each control of the row.
+pub struct Roving<S> {
+    active: Option<String>,
+    lens: fn(&mut S) -> &mut RovingState,
+}
+
+impl<S> Clone for Roving<S> {
+    fn clone(&self) -> Self {
+        Self {
+            active: self.active.clone(),
+            lens: self.lens,
+        }
+    }
+}
+
+impl<S: 'static> Roving<S> {
+    /// The row as `state` remembers it; `lens` finds that state in the window's.
+    pub fn new(state: &RovingState, lens: fn(&mut S) -> &mut RovingState) -> Self {
+        Self {
+            active: state.active.clone(),
+            lens,
+        }
     }
 
-    /// Joins the row while rendering; true when this control is the row's Tab stop.
-    pub fn join(&self, handle: &FocusHandle, cx: &mut App) -> bool {
-        self.0.update(cx, |s, _| {
-            let first = s.order.is_empty();
-            if !s.order.contains(handle) {
-                s.order.push(handle.clone());
-            }
-            match &s.active {
-                Some(a) => a == handle,
-                None => first,
-            }
-        })
+    /// Whether `key` is the row's remembered stop.
+    pub fn is_stop(&self, key: &str) -> bool {
+        self.active.as_deref() == Some(key)
     }
 
-    /// Moves focus along the row from the control holding it. False when focus is not in the row
-    /// or the step leaves it unchanged.
-    pub(crate) fn step(&self, step: Step, window: &mut Window, cx: &mut App) -> bool {
-        let row = {
-            let s = self.0.read(cx);
-            if s.order.is_empty() {
-                s.last.clone()
-            } else {
-                s.order.clone()
-            }
-        };
-        let Some(from) = row.iter().position(|h| h.contains_focused(window, cx)) else {
-            return false;
-        };
-        let Some(to) = step.apply(from, row.len(), true) else {
-            return false;
-        };
-        let target = row[to].clone();
-        self.0.update(cx, |s, _| s.active = Some(target.clone()));
-        target.focus(window, cx);
-        window.refresh();
-        true
+    /// Joins `el` (a focusable control keyed `key`) to the row: it is the row's Tab stop when it
+    /// was used last, and taking focus makes it so.
+    pub fn item(&self, key: &str, el: El) -> El {
+        let lens = self.lens;
+        let owned = key.to_string();
+        el.focus_selected(self.is_stop(key))
+            .chain_on_focus_change(move |s: &mut S, focused, _| {
+                if focused {
+                    lens(s).active = Some(owned.clone());
+                }
+            })
     }
+}
+
+/// Makes `el` a roving row: its focusable descendants are one Tab stop, the arrows, Home and End
+/// move between them.
+pub fn roving_row(el: El) -> El {
+    el.focus_group()
 }
