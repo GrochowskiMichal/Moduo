@@ -163,6 +163,9 @@ pub struct Chrome {
     read_only: bool,
     /// The Tasks module, while the open workspace grants it.
     pub tasks: Option<TasksSlot>,
+    /// The tab opened on purpose (its tab or ⌘ number) whose first visit is still to be decided
+    /// (`noteOpenedOnPurpose`). A link never notes it; it lapses once another tab opens first.
+    pub visit_intent: Option<&'static str>,
 }
 
 impl Chrome {
@@ -179,6 +182,7 @@ impl Chrome {
             active: None,
             read_only,
             tasks: None,
+            visit_intent: None,
         };
         chrome.active = chrome.first_tab();
         chrome.mount_tasks();
@@ -230,11 +234,23 @@ impl Chrome {
     pub fn open_nth(&mut self, n: usize) -> bool {
         match self.visible().get(n) {
             Some(row) => {
-                self.active = Some(row.key);
+                self.open_on_purpose(row.key);
                 true
             }
             None => false,
         }
+    }
+
+    /// A tab or its ⌘ number opens `key` on purpose (`noteOpenedOnPurposeAt`): its first-visit
+    /// modal may open. Tasks reached this way from another tab is no longer "opened on a link".
+    pub fn open_on_purpose(&mut self, key: &'static str) {
+        if self.active != Some(key) {
+            if let (Some(slot), true) = (self.tasks.as_mut(), key == "tasks") {
+                slot.arrived_by_link = false;
+            }
+        }
+        self.active = Some(key);
+        self.visit_intent = Some(key);
     }
 
     /// Edit rights to Tasks here (a viewer sees write controls disabled); none in a read-only
@@ -275,6 +291,8 @@ impl Chrome {
             let _ = store.select(&self.person.id, &ws.id);
         }
         self.state.selected = Some(ws);
+        // A tab press meant for the workspace left behind decides nothing here.
+        self.visit_intent = None;
         self.mount_tasks();
         if !self.visible().iter().any(|r| Some(r.key) == self.active) {
             self.active = self.first_tab();
@@ -432,7 +450,7 @@ fn tab<S: ChromeHost>(row: &'static ModuleRow, active: bool) -> El {
         ))
         .on_press(move |s: &mut S| {
             if let Some(c) = s.chrome() {
-                c.active = Some(row.key);
+                c.open_on_purpose(row.key);
             }
         });
     style::state_layer(

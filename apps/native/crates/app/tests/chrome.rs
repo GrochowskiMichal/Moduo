@@ -6,6 +6,7 @@
 mod support;
 
 use moduo_app::chrome::workspace_label;
+use moduo_app::tasks_open::OpenEntity;
 use moduo_app::workspaces::Access;
 use support::*;
 
@@ -141,4 +142,60 @@ fn the_bell_opens_an_empty_panel() {
         label(&rt, "notifications-empty").as_deref(),
         Some("You’re all caught up")
     );
+}
+
+#[test]
+fn a_tab_press_notes_an_on_purpose_open_a_link_never_does() {
+    // AO-10: only the tab or its ⌘ number may open a module's first-visit modal.
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+    let intent = |rt: &Rt| rt.state.chrome_ref().unwrap().visit_intent;
+    let by_link = |rt: &Rt| {
+        rt.state
+            .chrome_ref()
+            .unwrap()
+            .tasks
+            .as_ref()
+            .unwrap()
+            .arrived_by_link
+    };
+    assert_eq!(
+        intent(&rt),
+        None,
+        "the window opening on Tasks notes nothing"
+    );
+    click(&mut rt, "module-tab-notes");
+    assert_eq!(
+        intent(&rt),
+        None,
+        "a module with no first visit here spends it"
+    );
+    click(&mut rt, "module-tab-tasks");
+    assert_eq!(
+        intent(&rt),
+        Some("tasks"),
+        "waits for the person's prefs and Tasks' server read"
+    );
+    assert!(
+        !rt.state
+            .chrome_ref()
+            .unwrap()
+            .tasks
+            .as_ref()
+            .unwrap()
+            .ui
+            .dialogs
+            .welcome
+            .open
+    );
+
+    // A link holds the place; the tab pressed on the open Tasks keeps it held.
+    moduo_app::tasks_host::open_entity(&mut rt.state, OpenEntity::task("t1"));
+    step(&mut rt);
+    assert!(by_link(&rt));
+    click(&mut rt, "module-tab-tasks");
+    assert!(by_link(&rt), "Tasks was already open on the link");
+    // Away and back by the tab: opened on purpose, no longer on the link.
+    click(&mut rt, "module-tab-notes");
+    click(&mut rt, "module-tab-tasks");
+    assert!(!by_link(&rt));
 }
