@@ -1,5 +1,6 @@
 //! A switch (`switch.tsx`): a pill track, the accent when on, the thumb sliding across. A press,
-//! Space or Return flips it.
+//! Space or Return flips it. Off, the track is `--control-track` (3:1 on any ground, themes call
+//! 16), not the well; on, the keyboard ring gets the filled controls' inner gap (TH-2).
 
 use moduo_tokens::Token;
 use rune::El;
@@ -87,7 +88,7 @@ impl Switch {
         let (track, knob) = if self.on {
             (Token::Primary, Token::PrimaryForeground)
         } else {
-            (Token::Muted, Token::Foreground)
+            (Token::ControlTrack, Token::Foreground)
         };
         let mut el = rune::row()
             .key(self.key.clone())
@@ -110,6 +111,9 @@ impl Switch {
         }
         if self.disabled {
             return el.opacity(0.5).disabled(true);
+        }
+        if self.on {
+            el = el.child(focus::inner_gap(&self.key, h / 2.0));
         }
         let el = focus::ring(el.focusable(true).press_on_return());
         match self.on_change {
