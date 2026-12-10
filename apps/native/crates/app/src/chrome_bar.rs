@@ -66,7 +66,7 @@ pub fn help<S: ChromeHost>(ui: &crate::chrome::ChromeUi, ov: &mut Overlays) -> E
         ),
         link::<S>(
             "help-whats-in-tasks",
-            "What’s in Tasks",
+            "Show me around",
             IconName::ListChecks,
             web_url("/tasks"),
         ),
