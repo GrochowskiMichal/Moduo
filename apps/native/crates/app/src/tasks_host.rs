@@ -489,11 +489,9 @@ fn take_snapshot(s: &mut AppState) -> bool {
             .then(|| feed.borrow_and_update().clone())
     });
     let Some(snap) = snap else { return false };
-    s.sync = crate::sync_status::SyncInput {
-        offline: snap.offline,
-        pending: snap.pending,
-        sync_error: snap.sync_error.clone(),
-    };
+    s.sync = s
+        .sync
+        .next(snap.offline, snap.pending, snap.sync_error.clone(), s.now);
     let tasks = snap.tasks.len();
     s.tasks().set_snapshot(snap);
     let rows = s.tasks().list.order().len();
@@ -794,6 +792,17 @@ pub fn bar(s: &mut AppState, action: BarAction, tx: Option<&mut Tx>) -> bool {
         tx.focus(key, false);
     }
     true
+}
+
+/// Live's Focus card: a place in Tasks (Open in Focus).
+pub fn open_place(s: &mut AppState, place: &str) {
+    if slot_ref(s).is_none() {
+        return;
+    }
+    let t = s.tasks();
+    t.pick(place);
+    t.flush();
+    drain_ui(s);
 }
 
 /// "Not up to date" was pressed: the open store reads the server now.
