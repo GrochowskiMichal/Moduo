@@ -57,6 +57,13 @@ pub fn launched() {
     }
 }
 
+/// The updater threw away `build` (ND-6).
+pub fn update_rejected(build: u64, reason: &str) {
+    if let Some(health) = HEALTH.get() {
+        health.update_rejected(build, reason);
+    }
+}
+
 /// A normal quit (`App::on_quit`).
 pub fn quit() {
     if let Some(health) = HEALTH.get() {

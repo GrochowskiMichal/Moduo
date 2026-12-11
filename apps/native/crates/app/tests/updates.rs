@@ -1,0 +1,61 @@
+//! ND-6: what the window shows for a check's outcome. A scheduled check with nothing new says
+//! nothing; a manual one answers; a staged update is kept and announced with Restart.
+
+use std::path::PathBuf;
+
+use moduo_app::updates;
+use moduo_app::window::AppState;
+use moduo_updater::{Outcome, Refusal, Rejection, Staged, Trigger};
+
+fn staged(build: u64) -> Staged {
+    let dir = PathBuf::from(format!("/tmp/.Moduo Native.app.update-{build}"));
+    Staged {
+        build,
+        version: "2026.1211.0-rc.9".into(),
+        app: dir.join("Moduo Native.app"),
+        dir,
+    }
+}
+
+#[test]
+fn a_scheduled_check_with_nothing_new_shows_nothing() {
+    let mut s = AppState::bare();
+    for outcome in [
+        Outcome::UpToDate,
+        Outcome::Offline,
+        Outcome::Unavailable("HTTP 500".into()),
+        Outcome::NotApplied { build: 200 },
+        Outcome::Rejected {
+            build: 200,
+            why: Rejection::Download(Refusal::ChecksumMismatch),
+        },
+    ] {
+        updates::answer(&mut s, Trigger::Scheduled, outcome);
+    }
+    assert!(s.toasts.is_empty());
+    assert!(s.updates.staged.is_none());
+}
+
+#[test]
+fn a_manual_check_always_answers() {
+    for outcome in [
+        Outcome::UpToDate,
+        Outcome::Offline,
+        Outcome::Rejected {
+            build: 200,
+            why: Rejection::Team,
+        },
+    ] {
+        let mut s = AppState::bare();
+        updates::answer(&mut s, Trigger::Manual, outcome);
+        assert!(!s.toasts.is_empty());
+    }
+}
+
+#[test]
+fn a_staged_update_is_kept_and_announced() {
+    let mut s = AppState::bare();
+    updates::answer(&mut s, Trigger::Scheduled, Outcome::Staged(staged(200)));
+    assert_eq!(s.updates.staged, Some(staged(200)));
+    assert!(!s.toasts.is_empty());
+}

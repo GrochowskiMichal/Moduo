@@ -1,6 +1,7 @@
 //! Crash and launch health (ND-2, specs/native-distribution.md): a release build reports panics
 //! to PostHog Error Tracking, one `native_launch` per launch that reaches its window, and a hard
-//! crash on the next launch as `native_unclean_exit`. Every event is personless: its distinct id
+//! crash on the next launch as `native_unclean_exit`; an update the updater threw away is one
+//! `native_update_rejected` (ND-6). Every event is personless: its distinct id
 //! is a random install id kept in the data folder, never the person or the workspace.
 //!
 //! Sending sits behind [`Sender`]: PostHog ([`posthog_sender`]) in a release build with a baked
@@ -175,6 +176,15 @@ impl Health {
         if !self.launched.swap(true, Ordering::SeqCst) {
             self.send("native_launch", Map::new());
         }
+    }
+
+    /// The updater threw away `build` (ND-6): one `native_update_rejected`, with why (a
+    /// short code such as `Download(ChecksumMismatch)`, never a path or a message).
+    pub fn update_rejected(&self, build: u64, reason: &str) {
+        let mut props = Map::new();
+        props.insert("rejected_build".into(), build.into());
+        props.insert("reason".into(), reason.into());
+        self.send("native_update_rejected", props);
     }
 
     /// The app quits normally: this run is no crash.

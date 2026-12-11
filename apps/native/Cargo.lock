@@ -2441,6 +2441,7 @@ dependencies = [
  "moduo-tasks-store",
  "moduo-tasks-ui",
  "moduo-ui",
+ "moduo-updater",
  "rustls",
  "serde",
  "serde_json",
@@ -2648,9 +2649,13 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

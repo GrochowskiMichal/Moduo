@@ -39,6 +39,7 @@ pub mod tasks_slot;
 pub mod tasks_time;
 pub mod tasks_timeline;
 pub mod time_region;
+pub mod updates;
 pub mod window;
 pub mod workspaces;
 
@@ -126,7 +127,7 @@ pub fn run() {
         ..moduo_ui::spec(title, window::DEFAULT_SIZE, AppState::bare, window::view)
     };
     let dir = data_dir.clone();
-    let app = rune::App::new(spec)
+    let mut app = rune::App::new(spec)
         .init(move || {
             // An agent's local login keeps its session in memory: the person's Keychain item
             // stays. A tooling run (snapshots) never touches the Keychain either.
@@ -162,9 +163,20 @@ pub fn run() {
         })
         .on_close(window::on_quit)
         .on_quit(window::on_app_quit)
-        .on_ready(|_| health::launched())
-        .standard_menus()
-        .menu_item(about::menu_item());
+        .standard_menus();
+    for item in updates::menu(false) {
+        app = app.menu_item(item);
+    }
+    // The update checks start with the window (ND-6); a tooling run never checks.
+    let ready = app.handle();
+    let updates_dir = data_dir.clone();
+    app = app.on_ready(move |_| {
+        health::launched();
+        if !tooling {
+            let (menu, dir) = (ready.clone(), updates_dir.clone());
+            ready.update(move |s, _| updates::start(s, menu, &dir));
+        }
+    });
     if let Some(owner) = owner {
         let handle = app.handle();
         instance::listen(owner, move || handle.open());

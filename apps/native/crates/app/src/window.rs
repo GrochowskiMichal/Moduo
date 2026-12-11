@@ -142,6 +142,8 @@ pub struct AppState {
     pub bar_requests: Vec<BarAction>,
     /// The Tasks machinery (`tasks_host`).
     pub tasks: TasksRun,
+    /// The update checks and what they found (ND-6).
+    pub updates: crate::updates::Updates,
 }
 
 impl AppState {
@@ -166,6 +168,7 @@ impl AppState {
             spare: TextFieldState::default(),
             bar_requests: Vec::new(),
             tasks: TasksRun::new(data_dir),
+            updates: crate::updates::Updates::default(),
         }
     }
 
@@ -425,6 +428,7 @@ pub fn poll(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
     s.seed_panels();
     changed |= crate::tasks_host::poll(s, tx);
     changed |= crate::live_feed::tick(s, now, tx);
+    changed |= crate::updates::poll(s);
     changed |= s.toasts.poll(now, tx);
     s.io.rethrow();
     changed

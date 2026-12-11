@@ -2,14 +2,26 @@
 //!
 //! ND-3 is the trust half: the signed manifest an update ships with ([`manifest`]), the
 //! channel key sets compiled into the app ([`keys`]) and the checks an offer and its download
-//! must pass before anything is applied ([`verify`]). The network, the download and the
-//! apply protocol come later (ND-6, ND-7).
+//! must pass before anything is applied ([`verify`]). ND-6 is the network half: the check loop,
+//! the download and staging beside the app ([`check`], [`download`], [`http`], [`platform`]).
+//! The apply protocol comes later (ND-7).
 
+pub mod check;
+pub mod download;
+pub mod http;
 pub mod keys;
 pub mod manifest;
+pub mod platform;
 pub mod verify;
 
+pub use check::{
+    run, server_origin, Answer, NetError, Outcome, Rejection, Settings, Staged, Transport, Trigger,
+    Updater, CHECK_EVERY, FIRST_CHECK, SERVER, TARGET,
+};
+pub use download::{download, Body, DownloadError};
+pub use http::HttpTransport;
 pub use manifest::{Manifest, MANIFEST_KIND, MANIFEST_SCHEMA};
+pub use platform::{parse_team_id, running_bundle, MacPlatform, Platform};
 pub use verify::{
     verify_download, verify_file, verify_offer, Context, Offer, Refusal, MAX_FILE_BYTES,
 };
@@ -30,7 +42,7 @@ impl Channel {
         }
     }
 
-    /// The channel a name stands for, or `None`.
+    /// The channel a name stands for, or `None` (a `dev` build has none, so never checks).
     pub fn parse(name: &str) -> Option<Channel> {
         match name {
             "staging" => Some(Channel::Staging),
