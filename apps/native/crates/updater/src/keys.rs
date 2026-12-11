@@ -22,10 +22,22 @@ use crate::Channel;
 pub type TrustedKey = (&'static str, [u8; 32]);
 
 /// Staging's keys. None yet: Mike runs the keygen (ND-3's trap), then pastes its lines here.
-const STAGING: &[TrustedKey] = &[];
+const STAGING: &[TrustedKey] = &[(
+    "5851ec8b",
+    [
+        110, 52, 79, 104, 189, 122, 130, 158, 246, 66, 239, 123, 143, 88, 208, 22, 70, 145, 95, 64,
+        24, 124, 76, 158, 226, 41, 224, 133, 128, 142, 59, 80,
+    ],
+)];
 
 /// Production's keys. None yet, as for staging.
-const PRODUCTION: &[TrustedKey] = &[];
+const PRODUCTION: &[TrustedKey] = &[(
+    "65a0b529",
+    [
+        25, 137, 176, 40, 214, 119, 211, 156, 4, 108, 1, 46, 161, 15, 238, 208, 165, 124, 16, 167,
+        235, 178, 165, 243, 230, 241, 126, 161, 146, 200, 110, 159,
+    ],
+)];
 
 /// The keys a channel's manifests may be signed with; empty while it has none.
 pub fn channel_keys(channel: Channel) -> &'static [TrustedKey] {

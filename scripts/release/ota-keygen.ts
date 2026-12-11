@@ -14,10 +14,21 @@
 //
 // The private halves never reach stdout. Delete the files once uploaded, or keep them offline.
 //
-//   bun scripts/release/ota-keygen.ts [--product ota|native] [--out <dir>]
+//   bun scripts/release/ota-keygen.ts [--product ota|native] [--out <dir>] [--install]
 //       (default product ota; default out ~/.moduo-ota-keys or ~/.moduo-native-keys)
+//
+// --install (native only) does steps 4's instructions itself: uploads each file with
+// `gh secret set … --env desktop-signing` (the key goes through stdin, never argv or stdout) and
+// adds the two tuples to apps/native/crates/updater/src/keys.rs. Commit that file afterwards.
 import { generateKeyPairSync } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -111,10 +122,58 @@ export function generateKeys(input: {
   return keys;
 }
 
-const USAGE = "usage: bun scripts/release/ota-keygen.ts [--product ota|native] [--out <dir>]";
+/**
+ * `rs` (apps/native/crates/updater/src/keys.rs) with `line` added to the `name` list
+ * (`STAGING` or `PRODUCTION`): a set, so an existing key stays (a rotation adds).
+ */
+export function addNativeKey(rs: string, name: "STAGING" | "PRODUCTION", line: string): string {
+  const empty = `const ${name}: &[TrustedKey] = &[];`;
+  if (rs.includes(empty))
+    return rs.replace(empty, `const ${name}: &[TrustedKey] = &[\n    ${line}\n];`);
+  const open = `const ${name}: &[TrustedKey] = &[\n`;
+  const start = rs.indexOf(open);
+  if (start < 0) throw new Error(`keys.rs has no ${name} list`);
+  const end = rs.indexOf("\n];", start);
+  return `${rs.slice(0, end)}\n    ${line}${rs.slice(end)}`;
+}
+
+/** Uploads `file` as an environment secret; the value goes through stdin only. */
+function uploadSecret(name: string, file: string) {
+  const res = Bun.spawnSync(["gh", "secret", "set", name, "--env", "desktop-signing"], {
+    cwd: REPO,
+    stdin: Bun.file(file),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (res.exitCode !== 0)
+    throw new Error(`gh secret set ${name} failed: ${res.stderr.toString().trim()}`);
+}
+
+/** Uploads both native keys and adds their public halves to the updater's keys.rs. */
+function installNative(
+  out: string,
+  keys: Record<Channel, Uint8Array>,
+  log: (line: string) => void,
+) {
+  for (const channel of CHANNELS) {
+    uploadSecret(secretFor("native", channel), fileFor("native", realPathOf(out), channel));
+    log(`Uploaded ${secretFor("native", channel)} to desktop-signing.`);
+  }
+  const rsPath = path.join(REPO, "apps/native/crates/updater/src/keys.rs");
+  let rs = readFileSync(rsPath, "utf8");
+  rs = addNativeKey(rs, "STAGING", keysRsLine(keys.staging));
+  rs = addNativeKey(rs, "PRODUCTION", keysRsLine(keys.production));
+  writeFileSync(rsPath, rs);
+  log(`Added both public keys to ${path.relative(REPO, rsPath)}: run cargo fmt and commit it.`);
+}
+
+const USAGE =
+  "usage: bun scripts/release/ota-keygen.ts [--product ota|native] [--out <dir>] [--install]";
 
 if (import.meta.main) {
-  const args = process.argv.slice(2);
+  const all = process.argv.slice(2);
+  const install = all.includes("--install");
+  const args = all.filter((a) => a !== "--install");
   const flags: Record<string, string> = {};
   for (let i = 0; i < args.length; i += 2) {
     const name = args[i]!;
@@ -131,8 +190,14 @@ if (import.meta.main) {
     process.exit(2);
   }
   const out = flags.out ?? path.join(os.homedir(), `.moduo-${product}-keys`);
+  if (install && product !== "native") {
+    console.error("--install is for --product native");
+    process.exit(2);
+  }
   try {
-    generateKeys({ product, out, log: (line) => console.log(line) });
+    const log = (line: string) => console.log(line);
+    const keys = generateKeys({ product, out, log });
+    if (install) installNative(out, keys, log);
   } catch (err) {
     console.error((err as Error).message);
     process.exit(1);
