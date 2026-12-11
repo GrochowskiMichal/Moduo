@@ -134,6 +134,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-12-11 · Moduo Native ships through the existing release system as a second product, with its own signed-manifest updater that rolls back a build that doesn't start (spec 12, `specs/native-distribution.md`, Mike's calls).
 - 2026-12-09 · Releases are numbered by calendar date (CalVer): tag `vYYYY.M.D.N`, app version `YYYY.MMDD.N`, build number `YYYYMMDDNNNN`; Maciej approved.
 - 2026-12-07 · `moduo-releases` is retired: release notes are GitHub releases in the Moduo repo, desktop builds publish only to R2, and the releases repo is archived with its two frozen bridge manifests (Mike's call).
 - 2026-12-07 · NV-19 look sweep, closed at "looks the same" rather than the strict budget (Mike's call). Result: 19 of 27 scenes pass the NV-4 budget on the default look; the 21-look sweep was not run.
