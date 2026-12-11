@@ -12,10 +12,14 @@ workspace = true
 moduo-config = { path = "../config" }
 # The blocking client: its worker is a thread of its own, so the app needs no runtime for it
 # before its window opens. `error-tracking` brings the panic hook and the stack walk.
-posthog = { version = "1.20", default-features = false, features = ["error-tracking", "tls"] }
+# `tls-no-provider`, never `tls`: `tls` turns on rustls' aws-lc-rs beside the ring the rest of
+# the workspace uses, and with two providers rustls can't pick one, so the realtime socket's
+# `ClientConfig::builder()` panics. `posthog_sender::start` installs ring as the default.
+posthog = { version = "1.20", default-features = false, features = ["error-tracking", "tls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 serde_json = "1"
 tracing = "0.1"
-uuid = { version = "=1.29.3", features = ["v4"] }
+uuid = { version = "=1.29.3", features = ["v4", "v7"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -3,6 +3,7 @@
 //! [`report::shape`] in `before_send`, so nothing outside the allowlist leaves the app. A panic
 //! waits at most the SDK's bounded 2 s flush.
 
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,8 +20,17 @@ const QUIT_FLUSH: Duration = Duration::from_secs(2);
 pub struct PostHog;
 
 /// Starts the global client and its panic hook. None when the SDK refuses (already started, a
-/// bad option): health is then off for this run.
-pub fn start(key: &Key, facts: Facts, install_id: String) -> Option<Arc<dyn Sender>> {
+/// bad option): health is then off for this run. `home` is written as `~` in every path a
+/// panic's frames and loaded images name.
+pub fn start(
+    key: &Key,
+    facts: Facts,
+    install_id: String,
+    home: Option<PathBuf>,
+) -> Option<Arc<dyn Sender>> {
+    // The SDK's HTTP client needs a process-wide rustls provider (`tls-no-provider`): ring, the
+    // one the rest of the workspace uses. Already installed is fine.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let errors = ErrorTrackingOptionsBuilder::default()
         .capture_panics(true)
         .build()
@@ -31,7 +41,7 @@ pub fn start(key: &Key, facts: Facts, install_id: String) -> Option<Arc<dyn Send
         .disable_geoip(true)
         .is_server(false)
         .error_tracking(errors)
-        .before_send(move |event| reshape(event, &facts, &install_id));
+        .before_send(move |event| reshape(event, &facts, &install_id, home.as_deref()));
     if let Some(host) = &key.host {
         options.host(host.clone());
     }
@@ -46,22 +56,34 @@ pub fn start(key: &Key, facts: Facts, install_id: String) -> Option<Arc<dyn Send
 }
 
 /// The SDK's event, shaped; None drops it.
-fn reshape(event: Event, facts: &Facts, install_id: &str) -> Option<Event> {
+fn reshape(
+    event: Event,
+    facts: &Facts,
+    install_id: &str,
+    home: Option<&std::path::Path>,
+) -> Option<Event> {
     let properties: Map<_, _> = event
         .properties()
         .iter()
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let shaped = report::shape(event.event_name(), properties, facts, install_id)?;
+    let mut shaped = report::shape(event.event_name(), properties, facts, install_id)?;
+    for value in shaped.properties.values_mut() {
+        report::redact_home(value, home);
+    }
     to_posthog(shaped)
 }
 
+/// The SDK event for a shaped one: personless, no GeoIP (the SDK's `$geoip_disable` is not
+/// carried over by the rebuild, so it is set again), with a fresh uuid PostHog dedupes by.
 fn to_posthog(event: HealthEvent) -> Option<Event> {
     let mut out = Event::new(event.name, event.distinct_id);
     for (key, value) in event.properties {
         out.insert_prop(key, value).ok()?;
     }
+    out.insert_prop("$geoip_disable", true).ok()?;
     out.insert_option("process_person_profile", false).ok()?;
+    out.set_uuid(uuid::Uuid::now_v7());
     Some(out)
 }
 
@@ -109,14 +131,23 @@ mod tests {
         let mut event = Event::new_anon("$exception");
         event.insert_prop("$exception_level", "error").unwrap();
         event.insert_prop("workspace_id", "ws-1").unwrap();
-        let out = reshape(event, &facts(), "install-1").expect("sent");
+        event
+            .insert_prop("$debug_images", serde_json::json!([{"code_file": "/Users/alice/Applications/Moduo Native.app/Contents/MacOS/moduo-app"}]))
+            .unwrap();
+        let home = std::path::Path::new("/Users/alice");
+        let out = reshape(event, &facts(), "install-1", Some(home)).expect("sent");
         assert_eq!(out.event_name(), "$exception");
         assert_eq!(out.distinct_id(), "install-1");
         assert_eq!(out.options()["process_person_profile"], false);
         assert!(out.properties().get("workspace_id").is_none());
         assert_eq!(out.properties()["build"], 7);
+        assert_eq!(out.properties()["$geoip_disable"], true, "no GeoIP");
+        assert_eq!(
+            out.properties()["$debug_images"][0]["code_file"],
+            "~/Applications/Moduo Native.app/Contents/MacOS/moduo-app"
+        );
 
         let other = Event::new("$identify", "user-1");
-        assert!(reshape(other, &facts(), "install-1").is_none());
+        assert!(reshape(other, &facts(), "install-1", None).is_none());
     }
 }

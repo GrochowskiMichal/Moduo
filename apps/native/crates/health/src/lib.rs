@@ -18,6 +18,8 @@ use std::time::SystemTime;
 
 use serde_json::{Map, Value};
 
+use crate::unclean::LeftBehind;
+
 /// The install id's file in the data folder.
 pub const INSTALL_ID: &str = "install-id";
 
@@ -96,6 +98,8 @@ pub struct Health {
     install_id: String,
     sender: Arc<dyn Sender>,
     launched: AtomicBool,
+    /// This process marked the run (it owns the app), so it may rewrite or clear the marker.
+    began: AtomicBool,
 }
 
 impl Health {
@@ -107,12 +111,20 @@ impl Health {
             install_id: install_id(data_dir),
             sender,
             launched: AtomicBool::new(false),
+            began: AtomicBool::new(false),
         }
     }
 
     /// Crash reports quote paths; the home folder in them becomes `~`.
     pub fn with_home(mut self, home: &Path) -> Health {
         self.home = Some(home.to_path_buf());
+        self
+    }
+
+    /// The install id the sender was started with, so every event carries the same one even
+    /// when the data folder can't keep it.
+    pub fn with_install_id(mut self, install_id: String) -> Health {
+        self.install_id = install_id;
         self
     }
 
@@ -127,20 +139,34 @@ impl Health {
     /// The app owns this launch: report the last run if it never quit, then mark this one.
     /// Only the launch that owns the app calls this; a second launch never touches the marker.
     pub fn begin_run(&self, reports_dir: &Path, now: SystemTime) {
-        if let Some(crashed_build) = unclean::left_behind(&self.data_dir) {
+        // A run that ended in a panic was sent as `$exception` then; it is no unclean exit.
+        if let Some(LeftBehind::Crashed(crashed_build)) = unclean::left_behind(&self.data_dir) {
             let mut props = Map::new();
             if let Some(build) = crashed_build {
                 props.insert("crashed_build".into(), build.into());
             }
-            if let Some((file, excerpt)) = unclean::newest_report(reports_dir, now) {
+            let report = unclean::newest_report(reports_dir, now)
+                .filter(|(file, _)| !unclean::already_sent(&self.data_dir, file));
+            if let Some((file, excerpt)) = report {
                 let excerpt = report::without_home(&excerpt, self.home.as_deref());
+                let excerpt = report::without_machine_ids(&excerpt);
                 props.insert("crash_report_file".into(), file.into());
                 props.insert("crash_report".into(), excerpt.into());
             }
             self.send("native_unclean_exit", props);
         }
-        if let Err(err) = unclean::mark(&self.data_dir, self.facts.build) {
-            tracing::warn!("no health marker: {err}");
+        match unclean::mark(&self.data_dir, self.facts.build) {
+            Ok(()) => self.began.store(true, Ordering::SeqCst),
+            Err(err) => tracing::warn!("no health marker: {err}"),
+        }
+    }
+
+    /// The run is ending in a panic (called from a panic hook): the marker says so, so the next
+    /// launch doesn't count the panic again as an unclean exit. Nothing when this process never
+    /// began the run (a second launch). Must not panic or block.
+    pub fn note_panic(&self) {
+        if self.began.load(Ordering::SeqCst) {
+            let _ = unclean::mark_panicked(&self.data_dir, self.facts.build);
         }
     }
 
@@ -153,8 +179,10 @@ impl Health {
 
     /// The app quits normally: this run is no crash.
     pub fn clean_quit(&self) {
-        if let Err(err) = unclean::clear(&self.data_dir) {
-            tracing::warn!("health marker stays: {err}");
+        if self.began.swap(false, Ordering::SeqCst) {
+            if let Err(err) = unclean::clear(&self.data_dir) {
+                tracing::warn!("health marker stays: {err}");
+            }
         }
         self.sender.flush();
     }

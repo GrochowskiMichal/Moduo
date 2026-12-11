@@ -21,10 +21,45 @@ pub fn reports_dir(home: &Path) -> PathBuf {
     home.join("Library/Logs/DiagnosticReports")
 }
 
-/// The build in a marker left behind, or None when there is no marker.
-pub fn left_behind(data_dir: &Path) -> Option<Option<u64>> {
+/// Remembers the crash report last sent, so a later crash without a report of its own never
+/// sends the same one again.
+const LAST_REPORT: &str = "health.last-report";
+/// A marker the panic hook rewrote: the run ended in a panic, already sent as `$exception`.
+const PANICKED: &str = "panic";
+
+/// What the last run left in the data folder.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LeftBehind {
+    /// It never quit: a hard crash (with the build that set the marker, when readable).
+    Crashed(Option<u64>),
+    /// It ended in a panic, already reported.
+    Panicked,
+}
+
+/// What the last run left, or None when it quit normally.
+pub fn left_behind(data_dir: &Path) -> Option<LeftBehind> {
     let text = fs::read_to_string(data_dir.join(MARKER)).ok()?;
-    Some(text.trim().parse().ok())
+    let text = text.trim();
+    Some(if text.starts_with(PANICKED) {
+        LeftBehind::Panicked
+    } else {
+        LeftBehind::Crashed(text.parse().ok())
+    })
+}
+
+/// The run is ending in a panic (the panic hook): the next launch must not count it again.
+pub fn mark_panicked(data_dir: &Path, build: u64) -> std::io::Result<()> {
+    fs::write(data_dir.join(MARKER), format!("{PANICKED}:{build}"))
+}
+
+/// Whether `file` is the crash report sent last; remembers it either way.
+pub fn already_sent(data_dir: &Path, file: &str) -> bool {
+    let path = data_dir.join(LAST_REPORT);
+    let sent = fs::read_to_string(&path).is_ok_and(|last| last.trim() == file);
+    if !sent {
+        let _ = fs::write(path, file);
+    }
+    sent
 }
 
 /// Marks this run as running.

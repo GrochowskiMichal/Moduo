@@ -275,7 +275,9 @@ function main() {
     MODUO_CHANNEL: opts.channel,
     PUBLIC_SUPABASE_URL: backend.url,
     PUBLIC_SUPABASE_PUBLISHABLE_KEY: backend.key,
-    ...posthog,
+    // Always set, so a value dropped as an env file's never reaches cargo through process.env.
+    PUBLIC_POSTHOG_KEY: posthog.PUBLIC_POSTHOG_KEY ?? "",
+    PUBLIC_POSTHOG_HOST: posthog.PUBLIC_POSTHOG_HOST ?? "",
   };
   const targetDir = process.env.CARGO_TARGET_DIR
     ? resolve(NATIVE, process.env.CARGO_TARGET_DIR)

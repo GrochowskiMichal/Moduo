@@ -72,10 +72,60 @@ impl Facts {
     }
 }
 
-/// `text` with the home folder written as `~` (crash reports quote paths under it).
+/// `text` with the home folder written as `~`, plain and JSON-escaped (`.ips` reports write
+/// `\/Users\/name`): crash reports and stack frames quote paths under it.
 pub fn without_home(text: &str, home: Option<&std::path::Path>) -> String {
-    let Some(home) = home.and_then(|h| h.to_str()).filter(|h| h.len() > 1) else {
+    let Some(home) = home
+        .and_then(|h| h.to_str())
+        .map(|h| h.trim_end_matches('/'))
+        .filter(|h| h.len() > 1)
+    else {
         return text.to_string();
     };
-    text.replace(home.trim_end_matches('/'), "~")
+    text.replace(home, "~")
+        .replace(&home.replace('/', "\\/"), "~")
+}
+
+/// Every string in `value` [`without_home`] (a panic's frames and loaded images name files).
+pub fn redact_home(value: &mut Value, home: Option<&std::path::Path>) {
+    match value {
+        Value::String(text) => {
+            if home.is_some() {
+                *text = without_home(text, home);
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| redact_home(v, home)),
+        Value::Object(map) => map.values_mut().for_each(|v| redact_home(v, home)),
+        _ => {}
+    }
+}
+
+/// Identifiers in an `.ips` report that outlive this install (one per Mac, or per boot): their
+/// values are blanked so the report can't be linked beyond the install id.
+const MACHINE_IDS: [&str; 3] = ["crashReporterKey", "bootSessionUUID", "sleepWakeUUID"];
+
+/// `text` with [`MACHINE_IDS`]' values blanked (`"key" : "value"` in the report's JSON).
+pub fn without_machine_ids(text: &str) -> String {
+    let mut out = text.to_string();
+    for key in MACHINE_IDS {
+        let quoted = format!("\"{key}\"");
+        let mut from = 0;
+        while let Some(found) = out[from..].find(&quoted) {
+            let after_key = from + found + quoted.len();
+            let rest = &out[after_key..];
+            let value_at = rest
+                .find(|c: char| !c.is_whitespace() && c != ':')
+                .map(|i| after_key + i);
+            from = after_key;
+            let Some(open) = value_at.filter(|&i| out[i..].starts_with('"')) else {
+                continue;
+            };
+            let Some(len) = out[open + 1..].find('"') else {
+                break;
+            };
+            out.replace_range(open + 1..open + 1 + len, "");
+            from = open + 2;
+        }
+    }
+    out
 }
