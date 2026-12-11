@@ -313,6 +313,39 @@ fn refusals_come_in_order() {
 }
 
 #[test]
+fn refuses_an_offer_over_the_size_cap_before_downloading() {
+    let fixture = Fixture::new(&[1]);
+    let mut m = manifest(1);
+    m.size = MAX_FILE_BYTES + 1;
+    assert_eq!(
+        verify_offer(&fixture.ctx(), &offer(&m, 1)),
+        Err(Refusal::TooLarge)
+    );
+}
+
+#[test]
+fn refuses_fields_the_signer_would_not_write() {
+    let fixture = Fixture::new(&[1]);
+    let changes: [fn(&mut Manifest); 6] = [
+        |m| m.version = "2026 1211".to_owned(),
+        |m| m.version = "2026\"1211".to_owned(),
+        |m| m.version = "2026.1211.0-ü".to_owned(),
+        |m| m.git_sha = "abc".to_owned(),
+        |m| m.git_sha = "0123ABCD".to_owned(),
+        |m| m.min_os = "13.0-beta".to_owned(),
+    ];
+    for change in changes {
+        let mut m = manifest(1);
+        change(&mut m);
+        assert_eq!(
+            verify_offer(&fixture.ctx(), &offer(&m, 1)),
+            Err(Refusal::BadManifest),
+            "{m:?}"
+        );
+    }
+}
+
+#[test]
 fn verify_file_accepts_the_file_its_manifest_names() {
     assert_eq!(verify_file(ZIP, &manifest(1)), Ok(()));
 }

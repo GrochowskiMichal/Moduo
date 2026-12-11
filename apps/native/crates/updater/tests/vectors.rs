@@ -30,6 +30,17 @@ struct Case {
 }
 
 #[test]
+fn the_test_key_is_no_channel_key() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).expect("vectors.json parses");
+    for channel in [Channel::Staging, Channel::Production] {
+        let set = keys::channel_keys(channel);
+        assert!(set
+            .iter()
+            .all(|(_, public)| public.as_slice() != vectors.public_key));
+    }
+}
+
+#[test]
 fn verifies_the_typescript_vectors() {
     let vectors: Vectors = serde_json::from_str(VECTORS).expect("vectors.json parses");
     let public: [u8; 32] = vectors.public_key.as_slice().try_into().expect("32 bytes");

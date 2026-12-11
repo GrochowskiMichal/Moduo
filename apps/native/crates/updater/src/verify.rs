@@ -86,7 +86,9 @@ pub struct Context<'a> {
 /// target, arch (`WrongChannel`, `WrongTarget`, `WrongArch`); the offer's build and version
 /// equal the manifest's (`OfferMismatch`); the build isn't one this install rolled back
 /// (`MarkedBad`) and is newer than the running one (`NotNewer`); the URL is exactly the
-/// server's own path for it (`BadUrl`). Returns the verified manifest.
+/// server's own path for it (`BadUrl`); the file it names is within [`MAX_FILE_BYTES`]
+/// (`TooLarge`, so nothing that big is downloaded). Returns the verified manifest. The
+/// download must still stop at `manifest.size` bytes and pass [`verify_download`].
 ///
 /// The signature is checked before the manifest is parsed, so nothing unsigned is read.
 pub fn verify_offer(ctx: &Context<'_>, offer: &Offer) -> Result<Manifest, Refusal> {
@@ -128,6 +130,9 @@ pub fn verify_offer(ctx: &Context<'_>, offer: &Offer) -> Result<Manifest, Refusa
     }
     if offer.url != download_url(ctx.server_origin, ctx.channel, &manifest) {
         return Err(Refusal::BadUrl);
+    }
+    if manifest.size > MAX_FILE_BYTES {
+        return Err(Refusal::TooLarge);
     }
     Ok(manifest)
 }

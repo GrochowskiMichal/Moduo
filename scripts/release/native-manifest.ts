@@ -70,6 +70,11 @@ const NAME = /^[a-z0-9_]+$/;
 const FILE = /^(?!\.)[A-Za-z0-9._-]{1,128}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const KEY_ID = /^[0-9a-f]{8}$/;
+// Printable ASCII without quotes or backslashes, so JSON.stringify and serde_json write the
+// same bytes (no escapes); a git sha is 7 to 40 hex; a macOS version is dotted numbers.
+const VERSION = /^[\x21\x23-\x5b\x5d-\x7e]{1,64}$/;
+const GIT_SHA = /^[0-9a-f]{7,40}$/;
+const MIN_OS = /^\d{1,3}(\.\d{1,3}){0,2}$/;
 
 function fail(name: string, value: unknown, rule: string): never {
   throw new Error(`${name} must be ${rule}, got ${JSON.stringify(value)}`);
@@ -84,11 +89,6 @@ function positiveInteger(name: string, value: unknown): number {
 
 function matching(name: string, value: unknown, re: RegExp, rule: string): string {
   if (typeof value !== "string" || !re.test(value)) fail(name, value, rule);
-  return value;
-}
-
-function nonEmpty(name: string, value: unknown): string {
-  if (typeof value !== "string" || value === "") fail(name, value, "a non-empty string");
   return value;
 }
 
@@ -118,12 +118,12 @@ function checked(m: NativeManifest): NativeManifest {
     target: matching("target", m.target, NAME, "lowercase letters, digits and _"),
     arch: matching("arch", m.arch, NAME, "lowercase letters, digits and _"),
     build: positiveInteger("build", m.build),
-    version: nonEmpty("version", m.version),
-    gitSha: nonEmpty("gitSha", m.gitSha),
+    version: matching("version", m.version, VERSION, "printable ASCII without quotes"),
+    gitSha: matching("gitSha", m.gitSha, GIT_SHA, "7 to 40 lowercase hex"),
     file: matching("file", m.file, FILE, "one plain file name"),
     size: positiveInteger("size", m.size),
     sha256: matching("sha256", m.sha256, SHA256, "64 lowercase hex"),
-    minOs: nonEmpty("minOs", m.minOs),
+    minOs: matching("minOs", m.minOs, MIN_OS, "a dotted macOS version"),
     keyId: matching("keyId", m.keyId, KEY_ID, "8 lowercase hex"),
   };
 }
@@ -219,7 +219,7 @@ export function nativeKeysOf(channel: Channel, keysRsText?: string): NativeKey[]
   const list = new RegExp(`const ${name}: &\\[TrustedKey\\] = &\\[([^;]*)\\];`).exec(text);
   if (!list) throw new Error(`keys.rs has no const ${name} list`);
   const keys: NativeKey[] = [];
-  for (const t of list[1]!.matchAll(/\(\s*"([^"]*)"\s*,\s*\[([^\]]*)\]\s*\)/g)) {
+  for (const t of list[1]!.matchAll(/\(\s*"([^"]*)"\s*,\s*\[([^\]]*)\]\s*,?\s*\)/g)) {
     const bytes = t[2]!
       .split(",")
       .map((s) => s.trim())
@@ -234,7 +234,7 @@ export function nativeKeysOf(channel: Channel, keysRsText?: string): NativeKey[]
     }
     keys.push({ id: t[1]!, publicKey });
   }
-  if (list[1]!.replace(/\(\s*"[^"]*"\s*,\s*\[[^\]]*\]\s*\)\s*,?/g, "").trim() !== "") {
+  if (list[1]!.replace(/\(\s*"[^"]*"\s*,\s*\[[^\]]*\]\s*,?\s*\)\s*,?/g, "").trim() !== "") {
     throw new Error(`keys.rs ${name} has something other than ("<id>", [<bytes>]) tuples`);
   }
   return keys;
@@ -298,6 +298,7 @@ function checkManifest(dir: string, name: string, channel: Channel, keys: Native
   const errors: string[] = [];
   if (m.keyId !== signer.id) errors.push(`${name}: names key ${m.keyId}, signed by ${signer.id}`);
   if (m.channel !== channel) errors.push(`${name}: channel ${m.channel}, not ${channel}`);
+  if (name !== `manifest-${m.arch}.json`) errors.push(`${name}: names arch ${m.arch}`);
 
   // 3. The zip it names, beside it.
   const zip = path.join(dir, m.file);

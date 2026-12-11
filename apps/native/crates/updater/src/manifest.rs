@@ -43,8 +43,10 @@ pub struct Manifest {
 impl Manifest {
     /// Parse a manifest's exact bytes. `None` unless they are a manifest's canonical JSON
     /// (no other order, spacing or field), `kind` and `schema` are this app's, and every
-    /// field is well formed: a known channel, a positive build and size, a plain file name,
-    /// a lowercase hex sha256 and an 8-hex key id.
+    /// field is well formed, by the same rules as `native-manifest.ts`: a known channel, a
+    /// positive build and size, a version of printable ASCII without quotes or backslashes
+    /// (so neither side escapes anything), a 7-40 hex git sha, a plain file name, a lowercase
+    /// hex sha256, a dotted macOS version and an 8-hex key id.
     pub fn parse(bytes: &[u8]) -> Option<Manifest> {
         let m: Manifest = serde_json::from_slice(bytes).ok()?;
         let well_formed = m.kind == MANIFEST_KIND
@@ -53,12 +55,13 @@ impl Manifest {
             && is_name(&m.target)
             && is_name(&m.arch)
             && m.build > 0
-            && !m.version.is_empty()
-            && !m.git_sha.is_empty()
+            && is_version(&m.version)
+            && (7..=40).contains(&m.git_sha.len())
+            && is_lower_hex(&m.git_sha, m.git_sha.len())
             && is_file_name(&m.file)
             && m.size > 0
             && is_lower_hex(&m.sha256, 64)
-            && !m.min_os.is_empty()
+            && is_os_version(&m.min_os)
             && is_lower_hex(&m.key_id, 8);
         (well_formed && m.canonical().as_bytes() == bytes).then_some(m)
     }
@@ -83,6 +86,22 @@ fn is_file_name(s: &str) -> bool {
         && !s.starts_with('.')
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// Printable ASCII without `"` or `\\`, 1 to 64 characters.
+fn is_version(s: &str) -> bool {
+    (1..=64).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\')
+}
+
+/// `13`, `13.0` or `13.0.1`: one to three dot-separated numbers of up to 3 digits.
+fn is_os_version(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('.').collect();
+    parts.len() <= 3
+        && parts
+            .iter()
+            .all(|p| (1..=3).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn is_lower_hex(s: &str, len: usize) -> bool {

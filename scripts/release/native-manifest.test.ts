@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "bun:test";
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -179,5 +179,48 @@ describe("native-manifest", () => {
     for (const c of vectors.cases) {
       expect(verifyManifest(c.manifest, c.signature, publicKey)).toBe(c.verifies);
     }
+  });
+
+  it("reads keys.rs as rustfmt lays it out", () => {
+    const a = freshKey();
+    const rs = [
+      "const STAGING: &[TrustedKey] = &[(",
+      `    "${a.id}",`,
+      "    [",
+      `        ${Array.from(a.publicKey).join(", ")},`,
+      "    ],",
+      ")];",
+      "const PRODUCTION: &[TrustedKey] = &[];",
+    ].join("\n");
+    expect(nativeKeysOf("staging", rs)).toEqual([{ id: a.id, publicKey: a.publicKey }]);
+    expect(nativeKeysOf("production", rs)).toEqual([]);
+  });
+
+  it("refuses version, gitSha and minOs the Rust side would refuse", () => {
+    const id = freshKey().id;
+    for (const change of [
+      { version: "2026 1211" },
+      { version: '2026"1211' },
+      { version: "2026.1211.0-ü" },
+      { gitSha: "abc" },
+      { gitSha: "0123ABCD" },
+      { minOs: "13.0-beta" },
+    ]) {
+      expect(() => nativeManifestFor({ ...input(id), ...change })).toThrow();
+    }
+  });
+
+  it("flags a manifest whose file name names another arch", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "native-pack-"));
+    const file = path.join(dir, "Moduo-Native_aarch64.zip");
+    writeFileSync(file, BYTES);
+    const key = freshKey();
+    const { manifestPath, sigPath } = packNative({ ...input(key.id), file, privateKey: key.pem });
+    renameSync(manifestPath, path.join(dir, "manifest-x86_64.json"));
+    renameSync(sigPath, path.join(dir, "manifest-x86_64.sig"));
+    const keys = [{ id: key.id, publicKey: key.publicKey }];
+    expect(verifyNativeDir({ dir, channel: "staging", keys })).toEqual([
+      "manifest-x86_64.json: names arch aarch64",
+    ]);
   });
 });
