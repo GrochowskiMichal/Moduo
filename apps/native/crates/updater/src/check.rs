@@ -99,12 +99,24 @@ pub enum Rejection {
     Offer(Refusal),
     /// The download didn't match its manifest.
     Download(Refusal),
-    /// The zip didn't unpack to one app.
+    /// The zip unpacked to no app, or to more than one.
     Archive,
     /// `codesign --verify --deep --strict` failed.
     Signature,
     /// Signed by another Apple team than the running app, or by none.
     Team,
+}
+
+impl Rejection {
+    /// A verdict on a build whose manifest a channel key signed, so its number is real: these
+    /// are remembered across launches. The others (no key, a bad signature or manifest) hold
+    /// for this run only.
+    pub fn is_signed_verdict(self) -> bool {
+        !matches!(
+            self,
+            Rejection::Offer(Refusal::NoKey | Refusal::BadSignature | Refusal::BadManifest)
+        )
+    }
 }
 
 impl fmt::Display for Rejection {
@@ -155,8 +167,11 @@ pub enum Trigger {
 
 #[derive(Default)]
 struct State {
-    /// Builds not to fetch again: refused, or not applicable here.
+    /// Builds not to fetch again this run: refused, or not applicable here.
     skipped: BTreeSet<u64>,
+    /// Refusals of signed builds, kept in the data folder for the next launches. An unsigned
+    /// offer's build number proves nothing, so it is skipped for this run only.
+    remembered: BTreeSet<u64>,
     staged: Option<Staged>,
     /// The running app's team, once asked (`None` inside: ad hoc).
     running_team: Option<Option<String>>,
@@ -172,7 +187,7 @@ pub struct Updater<T, P> {
 
 impl<T: Transport, P: Platform> Updater<T, P> {
     pub fn new(settings: Settings, transport: T, platform: P) -> Self {
-        let skipped = settings
+        let remembered: BTreeSet<u64> = settings
             .data_dir
             .as_deref()
             .map(read_rejected)
@@ -182,7 +197,8 @@ impl<T: Transport, P: Platform> Updater<T, P> {
             transport,
             platform: Arc::new(platform),
             state: Mutex::new(State {
-                skipped,
+                skipped: remembered.clone(),
+                remembered,
                 ..State::default()
             }),
         }
@@ -220,6 +236,23 @@ impl<T: Transport, P: Platform> Updater<T, P> {
         self.beside("update", build)
     }
 
+    /// Deletes downloads an earlier run left behind (it quit mid-way).
+    fn clear_old_downloads(&self) {
+        let bundle = &self.settings.bundle;
+        let (Some(parent), Some(name)) = (bundle.parent(), bundle.file_name()) else {
+            return;
+        };
+        let prefix = format!(".{}.download-", name.to_string_lossy());
+        let Ok(entries) = std::fs::read_dir(parent) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
     /// The temp file a build downloads to, beside the app.
     pub fn download_path(&self, build: u64) -> PathBuf {
         self.beside("download", build)
@@ -247,8 +280,11 @@ impl<T: Transport, P: Platform> Updater<T, P> {
             Outcome::Rejected { build, why } => {
                 tracing::warn!(build, %why, "update thrown away");
                 state.skipped.insert(*build);
-                if let Some(dir) = &self.settings.data_dir {
-                    remember_rejected(dir, &state.skipped);
+                if why.is_signed_verdict() {
+                    state.remembered.insert(*build);
+                    if let Some(dir) = &self.settings.data_dir {
+                        remember_rejected(dir, &state.remembered);
+                    }
                 }
             }
             Outcome::NotApplied { build } => {
@@ -301,6 +337,7 @@ impl<T: Transport, P: Platform> Updater<T, P> {
             Err(NetError::Server(why)) => return Outcome::Unavailable(why),
         };
         let zip = self.download_path(build);
+        self.clear_old_downloads();
         match download(body, &manifest, &zip).await {
             Ok(()) => {}
             Err(DownloadError::Refused(refusal)) => {
@@ -379,7 +416,9 @@ impl<P: Platform> Unpack<P> {
         std::fs::create_dir_all(&self.dir).map_err(io)?;
         self.platform
             .extract(&self.zip, &self.dir)
-            .map_err(|_| Unpacked::Rejected(Rejection::Archive))?;
+            // The zip already matched its signed sha256: a failure here is this Mac's (a full
+            // disk, a process that didn't start), so it is retried, never held against the build.
+            .map_err(Unpacked::Io)?;
         let app = only_app(&self.dir).ok_or(Unpacked::Rejected(Rejection::Archive))?;
         self.platform
             .verify_signature(&app)

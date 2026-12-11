@@ -146,7 +146,8 @@ pub fn poll(s: &mut AppState) -> bool {
     changed
 }
 
-fn answer(s: &mut AppState, trigger: Trigger, outcome: Outcome) {
+/// Shows what one check came to: the toast and the app menu (`poll` calls it per outcome).
+pub fn answer(s: &mut AppState, trigger: Trigger, outcome: Outcome) {
     let manual = trigger == Trigger::Manual;
     match outcome {
         Outcome::Staged(staged) => {
