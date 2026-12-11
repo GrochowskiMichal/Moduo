@@ -29,6 +29,13 @@ on:
         description: "pick | watchdog"
         required: true
         type: string
+      avoid_workflows:
+        description: >-
+          Space-separated workflow files (e.g. desktop-release.yml): while a run of any of them is
+          queued or in progress, pick GitHub's Mac, leaving moduo-mac to that run. Empty: no check.
+        required: false
+        type: string
+        default: ""
       build_job:
         description: "The caller's Mac build job id the watchdog waits for"
         required: false
@@ -73,6 +80,7 @@ jobs:
           REF: ${{ github.ref }}
           ACTOR: ${{ github.triggering_actor }}
           OWNER: ${{ github.repository_owner }}
+          AVOID: ${{ inputs.avoid_workflows }}
         run: |
           pick() {
             if [ "$1" = mac ]; then
@@ -93,6 +101,15 @@ jobs:
             *) pick macos-latest "$EVENT on $REF never uses the Mac" ;;
           esac
           [ -n "$GH_TOKEN" ] || pick macos-latest "RUNNER_STATUS_TOKEN is not set"
+          # Another pipeline that may want the Mac right now gets it (the caller's avoid_workflows).
+          for wf in $AVOID; do
+            for state in queued in_progress; do
+              if ! n="$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$state&per_page=1" --jq .total_count)"; then
+                pick macos-latest "could not tell whether $wf is running"
+              fi
+              [ "$n" = 0 ] || pick macos-latest "a $wf run is $state and may want moduo-mac"
+            done
+          done
           # Online and not running a job, with all four labels (runs-on labels are case-insensitive).
           # shellcheck disable=SC2016 # $l and $x are jq variables
           if ! idle="$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '

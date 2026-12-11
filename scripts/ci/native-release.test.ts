@@ -320,3 +320,42 @@ describe("_native-release.yml: build, sign, notarize, symbols, publish", () => {
     expect(version).toMatch(/\[ "\$CHANNEL" = staging \]/);
   });
 });
+
+// ND-5 review (validator, 2026-12-11).
+describe("_native-release.yml: review guards", () => {
+  const symbols = job(shared, "symbols");
+  const publish = job(shared, "publish");
+  const build = job(shared, "build-native");
+
+  it("uploads symbols from a GitHub Mac (posthog-cli needs Xcode's dwarfdump) and fails when none went", () => {
+    expect(symbols).toMatch(/runs-on: macos-latest/);
+    expect(symbols).toMatch(/Failed to process dSYM/);
+  });
+
+  it("keeps the symbols even when Apple rejects the build", () => {
+    const upload = build.search(/name: native-symbols/);
+    const submit = build.search(/ci-macos-notarize\.sh submit/);
+    expect(upload).toBeGreaterThan(-1);
+    expect(upload).toBeLessThan(submit);
+  });
+
+  it("checks a 204 against the channel's settings from KV", () => {
+    const read = publish.search(/kv key get[^\n]*"\$KEY"/);
+    const check = publish.search(/native-publish\.ts check\b/);
+    expect(read).toBeGreaterThan(-1);
+    expect(check).toBeGreaterThan(read);
+    expect(publish).toMatch(/--channel-config/);
+  });
+
+  it("publishes nothing in a cancelled run", () => {
+    expect(condition(publish)).toMatch(/^!cancelled\(\)/);
+  });
+
+  it("leaves moduo-mac to a Tauri build that may want it; the Tauri pipeline asks nothing of the kind", () => {
+    const pick = job(shared, "pick-runner");
+    expect(pick).toMatch(/avoid_workflows: [^\n]*desktop-release\.yml/);
+    expect(pick).toMatch(/avoid_workflows: [^\n]*\brelease\.yml/);
+    expect(job(desktop, "pick-runner")).not.toContain("avoid_workflows");
+    expect(code(picker)).toMatch(/for wf in \$AVOID; do/);
+  });
+});

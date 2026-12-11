@@ -12,6 +12,7 @@ import {
   type Bucket,
   currentBuild,
   DMG,
+  mayWithhold,
   parsePointer,
   pointerJson,
   postPublishChecks,
@@ -409,5 +410,60 @@ describe("currentBuild", () => {
     await expect(
       currentBuild({ origin: ORIGIN, channel: "staging", fetch: broken }),
     ).rejects.toThrow();
+  });
+});
+
+// ND-5 review (validator, 2026-12-11): a 204 the channel's settings don't explain is a failed
+// publish, since the server answers 204 for a manifest or signature it can't read too.
+describe("post-publish checks with the channel's settings", () => {
+  it("fail on a 204 when the channel is neither paused nor partly rolled out", async () => {
+    const { dir, objects } = await published(200);
+    const { fetcher } = fakeServer(objects, { paused: true });
+    for (const config of [null, '{"rollout":100,"paused":false}', "{}"]) {
+      const r = await postPublishChecks({
+        origin: ORIGIN,
+        channel: "staging",
+        dir,
+        archs: ARCHS,
+        fetch: fetcher,
+        sleep: noSleep,
+        channelConfig: config,
+      });
+      expect(r.errors.join("\n")).toMatch(/204/);
+    }
+  });
+
+  it("only warn on a 204 when the channel is paused, partly rolled out or unreadable", async () => {
+    const { dir, objects } = await published(200);
+    const { fetcher } = fakeServer(objects, { paused: true });
+    for (const config of ['{"paused":true}', '{"rollout":0}', '{"rollout":40}', "{"]) {
+      const r = await postPublishChecks({
+        origin: ORIGIN,
+        channel: "staging",
+        dir,
+        archs: ARCHS,
+        fetch: fetcher,
+        sleep: noSleep,
+        channelConfig: config,
+      });
+      expect(r.errors).toEqual([]);
+      expect(r.warnings.join("\n")).toMatch(/204/);
+    }
+  });
+
+  it("mayWithhold reads the settings as the server does", () => {
+    expect(mayWithhold(null)).toBe(false);
+    expect(mayWithhold('{"rollout":100}')).toBe(false);
+    expect(mayWithhold('{"rollout":99}')).toBe(true);
+    expect(mayWithhold('{"paused":true}')).toBe(true);
+    expect(mayWithhold('{"rollout":"100"}')).toBe(true);
+    expect(mayWithhold("nope")).toBe(true);
+  });
+
+  it("r2Missing reads only R2's own wording as a missing pointer", () => {
+    expect(r2Missing("bash: wrangler: command not found")).toBe(false);
+    expect(r2Missing("npm error 404 Not Found - GET https://registry.npmjs.org/wrangler")).toBe(
+      false,
+    );
   });
 });

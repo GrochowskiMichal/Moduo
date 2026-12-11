@@ -14,7 +14,9 @@
 //   bun scripts/release/native-publish.ts publish --dir <dir> --channel <c>
 //       uploads with `$WRANGLER r2 object …` into `$BUCKET`, or a notice when the pointer is at or past the build
 //   bun scripts/release/native-publish.ts check --dir <dir> --channel <c> --origin <url>
-//       the post-publish checks against the live server
+//       [--channel-config <the KV value native:<c>, or none>]
+//       the post-publish checks against the live server; with the channel's settings, a 204 from
+//       the update check fails unless the channel is paused or partly rolled out
 //   bun scripts/release/native-publish.ts current --channel <c> --origin <url>
 //       the channel's published build (from the latest .dmg redirect), empty when none
 //   bun scripts/release/native-publish.ts key-id
@@ -81,7 +83,9 @@ export function shouldPublish(current: number | null, build: number): boolean {
 
 /** True when wrangler's error says the object isn't there, as opposed to any other failure. */
 export function r2Missing(stderr: string): boolean {
-  return /does not exist|not found|NoSuchKey|10007/i.test(stderr);
+  // Only R2's own wording: a looser match ("command not found", an npm 404) would read as "no
+  // pointer", the one case that could move the pointer backwards.
+  return /The specified key does not exist|NoSuchKey|\b10007\b/.test(stderr);
 }
 
 /** One manifest's build, after checking its channel, arch and file. */
@@ -220,7 +224,7 @@ async function settledBuild(
       if (i === input.tries - 1) report.errors.push((err as Error).message);
     }
     if (current !== null && current >= build) return current;
-    await sleep(input.sleep);
+    if (i < input.tries - 1) await sleep(input.sleep);
   }
   return current;
 }
@@ -229,7 +233,13 @@ const sleep = (fn: (ms: number) => Promise<void>) => fn(10_000);
 
 /** The offer the update check makes to one arch, against the manifest and signature published. */
 async function checkOffer(
-  input: { origin: string; channel: string; dir: string; fetch: Fetch },
+  input: {
+    origin: string;
+    channel: string;
+    dir: string;
+    fetch: Fetch;
+    channelConfig?: string | null;
+  },
   build: number,
   arch: string,
   report: Report,
@@ -237,9 +247,18 @@ async function checkOffer(
   const url = `${input.origin}/native/${input.channel}/${TARGET}/${arch}?build=0&install=ci-post-publish`;
   const res = await input.fetch(url);
   if (res.status === 204) {
-    report.warnings.push(
-      `${arch}: the update check answers 204 (the channel is paused or rolled out to 0%?)`,
-    );
+    // The server answers 204 for a pause or a partial rollout, and also for a pointer, manifest or
+    // signature it can't read. Only the first two are fine, so with the channel's settings known
+    // (the KV value `native:<channel>`), a 204 they don't explain is an error.
+    if (input.channelConfig !== undefined && !mayWithhold(input.channelConfig)) {
+      report.errors.push(
+        `${arch}: the update check answers 204 though the channel is neither paused nor partly rolled out`,
+      );
+    } else {
+      report.warnings.push(
+        `${arch}: the update check answers 204 (the channel is paused or not rolled out to everyone)`,
+      );
+    }
     return;
   }
   if (res.status !== 200) {
@@ -253,6 +272,26 @@ async function checkOffer(
   }
   const problem = offerProblem(input, build, arch, body);
   if (problem) report.errors.push(`${arch}: ${problem}`);
+}
+
+/**
+ * True when the channel's settings (the raw KV value, null when unset) let the server withhold an
+ * offer: paused, or rolled out to less than everyone. As the server reads them
+ * (infra/update-server/src/server.ts parseConfig): unset is 100% and unpaused, unreadable is paused.
+ */
+export function mayWithhold(raw: string | null): boolean {
+  if (raw === null) return false;
+  try {
+    const value = JSON.parse(raw) as { rollout?: unknown; paused?: unknown } | null;
+    if (typeof value !== "object" || value === null) return true;
+    const rollout = value.rollout ?? 100;
+    const paused = value.paused ?? false;
+    if (typeof rollout !== "number" || !Number.isFinite(rollout) || typeof paused !== "boolean")
+      return true;
+    return paused || rollout < 100;
+  } catch {
+    return true;
+  }
 }
 
 function offerProblem(
@@ -286,6 +325,8 @@ export async function postPublishChecks(input: {
   fetch?: Fetch;
   sleep?: (ms: number) => Promise<void>;
   tries?: number;
+  /** The KV value `native:<channel>` (null when unset); left out, a 204 is only a warning. */
+  channelConfig?: string | null;
 }): Promise<{ build: number } & Report> {
   const ctx = {
     ...input,
@@ -383,7 +424,7 @@ function flags(args: string[]): Record<string, string> {
 
 const USAGE = `usage:
   bun scripts/release/native-publish.ts publish --dir <dir> --channel <staging|production>
-  bun scripts/release/native-publish.ts check --dir <dir> --channel <c> --origin <url>
+  bun scripts/release/native-publish.ts check --dir <dir> --channel <c> --origin <url> [--channel-config <kv value|none>]
   bun scripts/release/native-publish.ts current --channel <c> --origin <url>
   bun scripts/release/native-publish.ts key-id`;
 
@@ -422,11 +463,13 @@ async function runPublish(f: Record<string, string>): Promise<number> {
 }
 
 async function runCheck(f: Record<string, string>): Promise<number> {
+  const config = f["channel-config"];
   const r = await postPublishChecks({
     origin: f.origin!,
     channel: f.channel!,
     dir: f.dir!,
     archs: ARCHS,
+    channelConfig: config === undefined ? undefined : config === "none" ? null : config,
   });
   for (const w of r.warnings) console.log(`::warning::${w}`);
   for (const e of r.errors) console.error(`::error::${e}`);
