@@ -209,7 +209,8 @@ fn the_literal_check_bites() {
 const SWAP_CRATE: &str = "swap";
 
 /// Every crate but `crates/swap` inherits the workspace's `unsafe_code = "forbid"` and never
-/// opts out; `crates/swap` sets `deny` and allows at most two audited calls.
+/// opts out; `crates/swap` sets `deny` and allows its one audited call (`renamex_np`; the lock
+/// is std's `flock`).
 #[test]
 fn only_the_swap_crate_may_use_unsafe() {
     let mut offenders = Vec::new();
@@ -268,9 +269,9 @@ fn only_the_swap_crate_may_use_unsafe() {
                 }
             }
         }
-        if allows > 2 {
+        if allows > 1 {
             offenders.push(format!(
-                "crates/{SWAP_CRATE}: {allows} unsafe allowances; two audited calls at most"
+                "crates/{SWAP_CRATE}: {allows} unsafe allowances; one audited call at most"
             ));
         }
     }

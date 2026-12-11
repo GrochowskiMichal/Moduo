@@ -26,7 +26,8 @@ pub use check::{
 pub use download::{download, Body, DownloadError};
 pub use http::HttpTransport;
 pub use launch::{
-    at_launch, mark_bad, note_rolled_back, rejected_builds, take_rolled_back, Launch, VERIFIED,
+    at_launch, mark_bad, note_rolled_back, rejected_builds, release_retained, take_rolled_back,
+    Launch, VERIFIED,
 };
 pub use manifest::{Manifest, MANIFEST_KIND, MANIFEST_SCHEMA};
 pub use platform::{parse_team_id, running_bundle, MacPlatform, Platform};

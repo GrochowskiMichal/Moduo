@@ -96,6 +96,22 @@ mod tests {
     }
 
     #[test]
+    fn a_child_process_never_inherits_the_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".App.app.install.lock");
+        let held = InstallLock::try_acquire(&path).unwrap().expect("free");
+        let mut child = std::process::Command::new("/bin/sleep")
+            .arg("1")
+            .spawn()
+            .unwrap();
+        drop(held);
+        let again = InstallLock::try_acquire(&path).unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(again.is_some(), "the child kept the lock alive");
+    }
+
+    #[test]
     fn the_lock_is_held_once() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(".App.app.install.lock");

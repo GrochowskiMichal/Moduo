@@ -1,7 +1,8 @@
 //! Applying a staged update (ND-7, specs/native-distribution.md AC8 and "Apply protocol"):
 //! Rune's install protocol (`scripts/mac-app.md`, `mac_app_install.py`) in Rust. The app
 //! starts its own binary as a detached supervisor, `moduo-app --apply-update <job>`, and quits
-//! normally (never forced). The supervisor takes the install lock, waits for the old process to
+//! normally (never forced). The supervisor starts from the installed path; its file moves with
+//! the old app into the staging folder at the swap, and it runs on from there. The supervisor takes the install lock, waits for the old process to
 //! exit, swaps the staged app with the installed one in one `renamex_np(RENAME_SWAP)` (the
 //! old app now waits in the staging folder), opens the new one with its own `RUNE_READY_DIR`
 //! and waits up to 15 s for its Rune ready receipt (`<bundle id>.<pid>`, JSON naming both).
@@ -125,6 +126,8 @@ pub enum ApplyError {
     OldStillRunning(u32),
     /// The staging folder holds no verified app of this build.
     NotStaged,
+    /// The volume refused the atomic swap (one that can't do `RENAME_SWAP`).
+    Swap(String),
     Io(String),
     /// Swapping back failed: the installed path holds the new app, the old one is kept at the
     /// path given.
@@ -142,14 +145,15 @@ impl std::fmt::Display for ApplyError {
 
 impl std::error::Error for ApplyError {}
 
-/// Whether process `pid` runs (a zombie counts as gone).
+/// Whether process `pid` runs (a zombie counts as gone). When `ps` can't be asked, it
+/// counts as running: nothing is swapped under an app that may not have quit.
 pub fn alive(pid: u32) -> bool {
     let Ok(out) = Command::new("/bin/ps")
         .args(["-o", "stat=", "-p"])
         .arg(pid.to_string())
         .output()
     else {
-        return false;
+        return true;
     };
     let stat = String::from_utf8_lossy(&out.stdout);
     let stat = stat.trim();
@@ -206,37 +210,21 @@ pub fn apply(
     launcher: &impl Launcher,
     ready_timeout: Duration,
 ) -> Result<Applied, ApplyError> {
-    let io = |e: std::io::Error| ApplyError::Io(e.to_string());
-    let lock_path = install_lock_path(&job.live).ok_or(ApplyError::NotStaged)?;
-    let mut lock = None;
-    let mut failed = None;
-    wait_until(LOCK_WAIT, || match InstallLock::try_acquire(&lock_path) {
-        Ok(Some(held)) => {
-            lock = Some(held);
-            true
-        }
-        Ok(None) => false,
-        Err(err) => {
-            failed = Some(err);
-            true
-        }
-    });
-    if let Some(err) = failed {
-        return Err(io(err));
-    }
-    let Some(_lock) = lock else {
-        return Err(ApplyError::Busy);
+    let lock = install_lock_path(&job.live)
+        .ok_or(ApplyError::NotStaged)
+        .and_then(|path| take_lock(&path));
+    let _lock = match lock {
+        Ok(lock) => lock,
+        Err(err) => return Err(unchanged(job, launcher, err)),
     };
-    if let Some(pid) = job.after {
-        if !wait_until(OLD_QUIT_WAIT, || !alive(pid)) {
-            return Err(ApplyError::OldStillRunning(pid));
-        }
+    let (staged, bundle_id, receipts) = match prepare(job) {
+        Ok(prepared) => prepared,
+        Err(err) => return Err(unchanged(job, launcher, err)),
+    };
+    if let Err(err) = exchange(&staged, &job.live) {
+        let _ = std::fs::remove_dir_all(&receipts);
+        return Err(unchanged(job, launcher, ApplyError::Swap(err.to_string())));
     }
-    let staged = verified_app(&job.dir, job.build).ok_or(ApplyError::NotStaged)?;
-    let bundle_id = plist_value(&staged, "CFBundleIdentifier").ok_or(ApplyError::NotStaged)?;
-    let receipts = ready_dir(&job.data_dir, job.build).map_err(io)?;
-
-    exchange(&staged, &job.live).map_err(io)?;
     tracing::info!(build = job.build, "update swapped in; opening it");
     // From here `staged` holds the old app: kept until the new one is ready or the old one
     // is back.
@@ -271,12 +259,76 @@ pub fn apply(
     roll_back(job, launcher, &staged, reason)
 }
 
+/// The install lock, waiting up to [`LOCK_WAIT`] for another installer.
+fn take_lock(path: &Path) -> Result<InstallLock, ApplyError> {
+    let mut lock = None;
+    let mut failed = None;
+    wait_until(LOCK_WAIT, || match InstallLock::try_acquire(path) {
+        Ok(Some(held)) => {
+            lock = Some(held);
+            true
+        }
+        Ok(None) => false,
+        Err(err) => {
+            failed = Some(err);
+            true
+        }
+    });
+    match (lock, failed) {
+        (Some(lock), _) => Ok(lock),
+        (None, Some(err)) => Err(ApplyError::Io(err.to_string())),
+        (None, None) => Err(ApplyError::Busy),
+    }
+}
+
+/// Before the swap: the old app has quit, the staged app is verified; its bundle id and a fresh
+/// receipt folder.
+fn prepare(job: &Job) -> Result<(PathBuf, String, PathBuf), ApplyError> {
+    if let Some(pid) = job.after {
+        if !wait_until(OLD_QUIT_WAIT, || !alive(pid)) {
+            return Err(ApplyError::OldStillRunning(pid));
+        }
+    }
+    let staged = verified_app(&job.dir, job.build).ok_or(ApplyError::NotStaged)?;
+    let bundle_id = plist_value(&staged, "CFBundleIdentifier").ok_or(ApplyError::NotStaged)?;
+    let receipts =
+        ready_dir(&job.data_dir, job.build).map_err(|e| ApplyError::Io(e.to_string()))?;
+    Ok((staged, bundle_id, receipts))
+}
+
+/// Nothing was swapped. The old app quit for this, so it is opened again (unless it never
+/// quit), and a build that can't be applied here (no verified app in its folder, a volume that
+/// refuses the swap) is marked bad and deleted, so no launch hands it over again.
+fn unchanged(job: &Job, launcher: &impl Launcher, err: ApplyError) -> ApplyError {
+    tracing::warn!(
+        build = job.build,
+        "update not applied, nothing changed: {err}"
+    );
+    if matches!(err, ApplyError::OldStillRunning(_)) {
+        return err;
+    }
+    if matches!(err, ApplyError::NotStaged | ApplyError::Swap(_)) {
+        mark_bad(&job.data_dir, job.build);
+        let _ = std::fs::remove_dir_all(&job.dir);
+    }
+    if job.after.is_some() {
+        let receipts = ready_dir(&job.data_dir, job.build).unwrap_or_else(|_| std::env::temp_dir());
+        if let Err(open) = launcher.open(&job.live, &receipts, None) {
+            tracing::warn!("the app wasn't reopened: {open}");
+        }
+    }
+    err
+}
+
 fn roll_back(
     job: &Job,
     launcher: &impl Launcher,
     staged: &Path,
     reason: String,
 ) -> Result<Applied, ApplyError> {
+    // Marked first: should the swap back fail, the build is still never offered again, and a
+    // launch keeps the old app it holds (`launch::release_retained`).
+    mark_bad(&job.data_dir, job.build);
     // Asked, never forced: one that refuses keeps running, but the old app goes back anyway.
     let quit = launcher.quit(&job.live);
     if let Err(err) = exchange(staged, &job.live) {
@@ -285,7 +337,6 @@ fn roll_back(
             why: err.to_string(),
         });
     }
-    mark_bad(&job.data_dir, job.build);
     note_rolled_back(&job.data_dir, job.build);
     if quit {
         let reopen = ready_dir(&job.data_dir, job.build)
@@ -294,7 +345,10 @@ fn roll_back(
             tracing::warn!("the old app wasn't reopened: {err}");
         }
     } else {
-        tracing::warn!("the failed update refused to quit; the old app is back but not reopened");
+        tracing::warn!(
+            build = job.build,
+            "the failed update refused to quit; the old app is back but not reopened"
+        );
     }
     if let Err(err) = std::fs::remove_dir_all(&job.dir) {
         tracing::warn!("the failed update wasn't deleted: {err}");
@@ -317,7 +371,8 @@ function run(a) {
 /// How long a running copy has to quit once asked.
 const QUIT_WAIT: Duration = Duration::from_secs(10);
 
-/// The pids running `exe`.
+/// The pids running `exe`, but this one: the supervisor runs the same binary (moved with the
+/// old app, but `ps` still names the path it started from).
 fn running(exe: &Path) -> Vec<u32> {
     let Ok(out) = Command::new("/bin/ps")
         .args(["-axo", "pid=,command="])
@@ -335,6 +390,7 @@ fn running(exe: &Path) -> Vec<u32> {
                 .then(|| pid.parse().ok())
                 .flatten()
         })
+        .filter(|pid| *pid != std::process::id())
         .collect()
 }
 
@@ -372,5 +428,28 @@ impl Launcher for OpenLauncher {
             }
         }
         wait_until(QUIT_WAIT, || running(&exe).is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn running_leaves_out_the_supervisor_itself() {
+        // This test binary stands in for the supervisor: it runs the app's own executable.
+        let exe = std::env::current_exe().unwrap();
+        assert!(!running(&exe).contains(&std::process::id()));
+        let mut other = Command::new("/bin/sleep").arg("2").spawn().unwrap();
+        let found = running(Path::new("/bin/sleep"));
+        let _ = other.kill();
+        let _ = other.wait();
+        assert!(found.contains(&other.id()), "another copy is found");
+    }
+
+    #[test]
+    fn a_process_that_is_gone_is_not_alive() {
+        assert!(alive(std::process::id()));
+        assert!(!alive(4_000_000));
     }
 }

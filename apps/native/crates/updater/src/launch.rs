@@ -2,7 +2,8 @@
 //! and staged beside the app, to hand it to the supervisor at once, and deletes what earlier
 //! runs left beside the app (cut-off downloads, staging folders, retained bundles). Only our
 //! own `.<App>.app.update-*`, `.download-*` and `.install-*` names, and never while another
-//! process holds the install lock (a supervisor mid-apply keeps the old app in its folder).
+//! process holds the install lock (a supervisor mid-apply keeps the old app in its folder), and
+//! never the old app a swap kept for the running build before that build drew its window.
 //! Also the data-folder files the apply leaves for the app: the builds this Mac refused or
 //! rolled back (`update-rejected`, ND-6's file) and the note a rollback leaves for the
 //! reopened app.
@@ -10,6 +11,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use moduo_swap::InstallLock;
 
@@ -24,6 +26,19 @@ pub(crate) const REJECTED_FILE: &str = "update-rejected";
 const REJECTED_KEPT: usize = 50;
 /// The build a rollback put back, for the reopened app to say so once.
 const ROLLED_BACK_FILE: &str = "update-rolled-back";
+
+/// The install lock, looked for a little while: another process's `fork` holds a copy of the
+/// lock for a moment before its `exec` closes it, which mustn't read as an install under way.
+fn lock_soon(path: &Path, within: Duration) -> std::io::Result<Option<InstallLock>> {
+    let until = Instant::now() + within;
+    loop {
+        match InstallLock::try_acquire(path)? {
+            Some(lock) => return Ok(Some(lock)),
+            None if Instant::now() >= until => return Ok(None),
+            None => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
 
 /// The builds this install refused or rolled back.
 pub fn rejected_builds(data_dir: &Path) -> BTreeSet<u64> {
@@ -112,6 +127,47 @@ pub(crate) fn verified_app(dir: &Path, build: u64) -> Option<PathBuf> {
     (version.parse::<u64>().ok()? == build).then_some(app)
 }
 
+/// A folder ND-6 verified as `build` that holds an older app: the old app a swap to `build`
+/// keeps until `build` proves ready (the supervisor stopped mid-wait, or a swap back failed).
+fn retained_app(dir: &Path, build: u64) -> bool {
+    let marked = std::fs::read_to_string(dir.join(VERIFIED))
+        .ok()
+        .and_then(|m| m.trim().parse::<u64>().ok());
+    if marked != Some(build) {
+        return false;
+    }
+    only_app(dir)
+        .and_then(|app| plist_value(&app, "CFBundleVersion"))
+        .and_then(|v| v.parse::<u64>().ok())
+        .is_some_and(|older| older < build)
+}
+
+/// This build drew its window, so the old app a swap kept for it is no longer needed: deleted,
+/// unless an install holds the lock or this build was marked bad (a swap back that failed; the
+/// old app is then all there is to go back to).
+pub fn release_retained(bundle: &Path, current_build: u64, data_dir: &Path) {
+    let (Some(parent), Some(name), Some(lock_path)) = (
+        bundle.parent(),
+        bundle.file_name().map(|n| n.to_string_lossy().into_owned()),
+        install_lock_path(bundle),
+    ) else {
+        return;
+    };
+    if rejected_builds(data_dir).contains(&current_build) {
+        return;
+    }
+    let Ok(Some(_lock)) = lock_soon(&lock_path, Duration::from_secs(2)) else {
+        return;
+    };
+    let dir = parent.join(format!(".{name}.update-{current_build}"));
+    if retained_app(&dir, current_build) {
+        tracing::info!(path = %dir.display(), "updates: this build is ready; deleting the kept old app");
+        if let Err(err) = std::fs::remove_dir_all(&dir) {
+            tracing::warn!("updates: the kept old app wasn't deleted: {err}");
+        }
+    }
+}
+
 /// What a launch goes on to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Launch {
@@ -132,7 +188,7 @@ pub fn at_launch(bundle: &Path, current_build: u64, data_dir: &Path) -> Launch {
     ) else {
         return Launch::Run;
     };
-    let _lock = match InstallLock::try_acquire(&lock_path) {
+    let _lock = match lock_soon(&lock_path, Duration::from_millis(250)) {
         Ok(Some(lock)) => lock,
         Ok(None) => {
             tracing::info!("updates: an install is under way; nothing cleaned at launch");
@@ -154,6 +210,10 @@ pub fn at_launch(bundle: &Path, current_build: u64, data_dir: &Path) -> Launch {
         };
         let path = entry.path();
         if let Some(build) = rest.strip_prefix("update-") {
+            if build.parse() == Ok(current_build) && retained_app(&path, current_build) {
+                // Kept until this build proves ready ([`release_retained`]).
+                continue;
+            }
             let usable = build
                 .parse::<u64>()
                 .ok()

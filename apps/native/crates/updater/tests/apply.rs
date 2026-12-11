@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use common::{good_offer, settings, Fake, FakeMac, BUNDLE_NAME};
 use moduo_updater::{
-    apply, at_launch, rejected_builds, take_rolled_back, Answer, Applied, Job, Launch, Launcher,
-    Outcome, Updater,
+    apply, at_launch, rejected_builds, release_retained, take_rolled_back, Answer, Applied,
+    ApplyError, Job, Launch, Launcher, Outcome, Updater,
 };
 
 const ID: &str = "com.moduo.test";
@@ -336,4 +336,42 @@ fn a_launch_skips_a_bad_or_older_update_and_an_install_in_progress() {
         s.dir.exists(),
         "a retained bundle is never swept during an install"
     );
+}
+
+#[test]
+fn a_failure_before_the_swap_reopens_the_old_app_and_drops_the_build() {
+    let s = setup(READY);
+    std::fs::remove_file(s.dir.join(".verified")).unwrap(); // cut off before it was verified
+    let launch = FakeLaunch::new(&s.root);
+    // The old app quit for this (its pid is gone).
+    let result = apply(&job(&s, Some(4_000_000)), &launch, Duration::from_secs(1));
+    assert_eq!(result, Err(ApplyError::NotStaged));
+    assert_eq!(which(&s.live), "old", "nothing was swapped");
+    assert_eq!(*launch.opened.lock().unwrap(), vec!["old".to_owned()]);
+    assert!(
+        rejected_builds(&s.data).contains(&200),
+        "no launch tries it again"
+    );
+    assert!(!s.dir.exists());
+    launch.stop_all();
+}
+
+#[test]
+fn the_old_app_kept_for_a_build_goes_only_once_that_build_is_ready() {
+    // A swap to 200 whose supervisor stopped mid-wait: 200 is live, 100 kept in the folder.
+    let s = setup(READY);
+    moduo_swap::exchange(&s.dir.join(BUNDLE_NAME), &s.live).unwrap();
+    assert_eq!(which(&s.live), "new");
+    assert!(matches!(at_launch(&s.live, 200, &s.data), Launch::Run));
+    assert!(s.dir.exists(), "kept at launch, before 200 drew its window");
+    release_retained(&s.live, 200, &s.data);
+    assert!(!s.dir.exists(), "deleted once 200 is ready");
+
+    // A build marked bad (its swap back failed) keeps the old app: it's all there is.
+    let s = setup(READY);
+    moduo_swap::exchange(&s.dir.join(BUNDLE_NAME), &s.live).unwrap();
+    moduo_updater::mark_bad(&s.data, 200);
+    release_retained(&s.live, 200, &s.data);
+    assert!(matches!(at_launch(&s.live, 200, &s.data), Launch::Run));
+    assert!(s.dir.exists());
 }

@@ -20,9 +20,9 @@ use std::time::Duration;
 use moduo_config::{build_info, identity};
 use moduo_ui::primitives::Toast;
 use moduo_updater::{
-    apply, at_launch, keys, run, running_bundle, server_origin, take_rolled_back, Applied, Channel,
-    HttpTransport, Job, Launch, MacPlatform, OpenLauncher, Outcome, Settings, Staged, Trigger,
-    Updater, APPLY_FLAG, READY_TIMEOUT,
+    apply, at_launch, keys, release_retained, run, running_bundle, server_origin, take_rolled_back,
+    Applied, Channel, HttpTransport, Job, Launch, MacPlatform, OpenLauncher, Outcome, Settings,
+    Staged, Trigger, Updater, APPLY_FLAG, READY_TIMEOUT,
 };
 use tokio::sync::mpsc;
 
@@ -92,6 +92,13 @@ pub fn start(s: &mut AppState, menu: rune::AppHandle<AppState>, data_dir: &Path)
     s.updates.menu = Some(menu);
     s.updates.data_dir = Some(data_dir.to_path_buf());
     say_if_rolled_back(s, data_dir);
+    // This build drew its window: the old app a swap kept for it can go.
+    if let Some(bundle) = this_bundle() {
+        let (build, dir) = (build_info::current().build, data_dir.to_path_buf());
+        let _ = std::thread::Builder::new()
+            .name("moduo-update-cleanup".into())
+            .spawn(move || release_retained(&bundle, build, &dir));
+    }
     let Some(settings) = settings(data_dir) else {
         return;
     };
