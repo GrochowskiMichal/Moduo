@@ -2476,6 +2476,7 @@ dependencies = [
  "moduo-auth",
  "moduo-config",
  "moduo-contracts",
+ "moduo-health",
  "moduo-realtime",
  "moduo-supabase",
  "moduo-sync-kernel",

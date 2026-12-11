@@ -1,0 +1,122 @@
+//! The release build's sender: PostHog's global client, with its panic hook (`capture_panics`),
+//! which chains to the hook installed before it. Every event, panics included, goes through
+//! [`report::shape`] in `before_send`, so nothing outside the allowlist leaves the app. A panic
+//! waits at most the SDK's bounded 2 s flush.
+
+use std::sync::mpsc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use posthog::{ClientOptionsBuilder, ErrorTrackingOptionsBuilder, Event};
+use serde_json::Map;
+
+use crate::baked::Key;
+use crate::{report, Facts, HealthEvent, Sender};
+
+/// How long quitting waits for queued events.
+const QUIT_FLUSH: Duration = Duration::from_secs(2);
+
+pub struct PostHog;
+
+/// Starts the global client and its panic hook. None when the SDK refuses (already started, a
+/// bad option): health is then off for this run.
+pub fn start(key: &Key, facts: Facts, install_id: String) -> Option<Arc<dyn Sender>> {
+    let errors = ErrorTrackingOptionsBuilder::default()
+        .capture_panics(true)
+        .build()
+        .ok()?;
+    let mut options = ClientOptionsBuilder::default();
+    options
+        .api_key(key.key.clone())
+        .disable_geoip(true)
+        .is_server(false)
+        .error_tracking(errors)
+        .before_send(move |event| reshape(event, &facts, &install_id));
+    if let Some(host) = &key.host {
+        options.host(host.clone());
+    }
+    let options = options.build().ok()?;
+    match posthog::init_global(options) {
+        Ok(()) => Some(Arc::new(PostHog)),
+        Err(err) => {
+            tracing::warn!("health is off: {err}");
+            None
+        }
+    }
+}
+
+/// The SDK's event, shaped; None drops it.
+fn reshape(event: Event, facts: &Facts, install_id: &str) -> Option<Event> {
+    let properties: Map<_, _> = event
+        .properties()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let shaped = report::shape(event.event_name(), properties, facts, install_id)?;
+    to_posthog(shaped)
+}
+
+fn to_posthog(event: HealthEvent) -> Option<Event> {
+    let mut out = Event::new(event.name, event.distinct_id);
+    for (key, value) in event.properties {
+        out.insert_prop(key, value).ok()?;
+    }
+    out.insert_option("process_person_profile", false).ok()?;
+    Some(out)
+}
+
+impl Sender for PostHog {
+    fn send(&self, event: HealthEvent) {
+        if let Some(event) = to_posthog(event) {
+            posthog::capture(event);
+        }
+    }
+
+    /// The SDK's flush waits on the network; quitting waits for it at most [`QUIT_FLUSH`].
+    fn flush(&self) {
+        let (done, wait) = mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("health-flush".into())
+            .spawn(move || {
+                posthog::flush();
+                let _ = done.send(());
+            });
+        if spawned.is_ok() {
+            let _ = wait.recv_timeout(QUIT_FLUSH);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn facts() -> Facts {
+        Facts {
+            version: "2026.1211.0".into(),
+            build: 7,
+            git_sha: "abc1234".into(),
+            channel: "staging".into(),
+            arch: "aarch64".into(),
+            os_version: "15.2".into(),
+        }
+    }
+
+    /// The SDK's own panic event (anonymous, with a random distinct id) leaves as the install's,
+    /// personless and shaped; anything else the SDK would send is dropped.
+    #[test]
+    fn the_sdk_event_is_reshaped_before_it_is_sent() {
+        let mut event = Event::new_anon("$exception");
+        event.insert_prop("$exception_level", "error").unwrap();
+        event.insert_prop("workspace_id", "ws-1").unwrap();
+        let out = reshape(event, &facts(), "install-1").expect("sent");
+        assert_eq!(out.event_name(), "$exception");
+        assert_eq!(out.distinct_id(), "install-1");
+        assert_eq!(out.options()["process_person_profile"], false);
+        assert!(out.properties().get("workspace_id").is_none());
+        assert_eq!(out.properties()["build"], 7);
+
+        let other = Event::new("$identify", "user-1");
+        assert!(reshape(other, &facts(), "install-1").is_none());
+    }
+}

@@ -386,6 +386,12 @@ pub fn on_quit(_: &mut AppState, _: &mut Tx) {
     crate::prefs_writer::flush();
 }
 
+/// The app quits normally: as [`on_quit`], and this run is no crash (ND-2).
+pub fn on_app_quit(s: &mut AppState, tx: &mut Tx) {
+    on_quit(s, tx);
+    crate::health::quit();
+}
+
 /// `AppSpec::poll`: drains every inbox; true when something changed.
 pub fn poll(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
     s.now = now;

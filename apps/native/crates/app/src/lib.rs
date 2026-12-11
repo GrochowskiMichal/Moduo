@@ -5,6 +5,7 @@ pub mod agent_login;
 pub mod chrome;
 pub mod chrome_bar;
 pub mod gate;
+pub mod health;
 pub mod hotkeys;
 pub mod instance;
 pub mod live;
@@ -84,13 +85,17 @@ pub fn run() {
     let tooling = tooling_run();
     if !tooling {
         logging::init(&data_dir);
+        health::init(&data_dir);
     }
     perf::log_start();
     let owner = if tooling {
         None
     } else {
         match instance::claim(&data_dir) {
-            Ok(instance::Claim::First(owner)) => Some(owner),
+            Ok(instance::Claim::First(owner)) => {
+                health::begin_run();
+                Some(owner)
+            }
             Ok(instance::Claim::Second) => {
                 // An agent run must never drive the person's own window (it may be on cloud).
                 if std::env::var_os("MODUO_AGENT_LOGIN").is_some() {
@@ -156,7 +161,8 @@ pub fn run() {
             drag_regions: false,
         })
         .on_close(window::on_quit)
-        .on_quit(window::on_quit)
+        .on_quit(window::on_app_quit)
+        .on_ready(|_| health::launched())
         .standard_menus()
         .menu_item(about::menu_item());
     if let Some(owner) = owner {
