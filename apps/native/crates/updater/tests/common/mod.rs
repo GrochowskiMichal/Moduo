@@ -13,8 +13,8 @@ use base64::Engine as _;
 use ed25519_dalek::{Signer as _, SigningKey};
 use moduo_updater::keys::{self, TrustedKey};
 use moduo_updater::{
-    Answer, Body, Channel, Manifest, NetError, Offer, Platform, Settings, Transport,
-    MANIFEST_KIND, MANIFEST_SCHEMA,
+    Answer, Body, Channel, Manifest, NetError, Offer, Platform, Settings, Transport, MANIFEST_KIND,
+    MANIFEST_SCHEMA,
 };
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
@@ -158,7 +158,10 @@ impl Transport for Fake {
 
     async fn check(&self, url: &str) -> Result<Answer, NetError> {
         let s = &self.0;
-        s.checks.lock().unwrap().push((Instant::now(), url.to_owned()));
+        s.checks
+            .lock()
+            .unwrap()
+            .push((Instant::now(), url.to_owned()));
         let now = s.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
         s.most_at_once.fetch_max(now, Ordering::SeqCst);
         let delay = *s.delay.lock().unwrap();

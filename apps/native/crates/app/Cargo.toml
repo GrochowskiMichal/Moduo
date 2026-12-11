@@ -25,6 +25,7 @@ moduo-tasks-commands = { path = "../tasks-commands" }
 moduo-tasks-core = { path = "../tasks-core" }
 moduo-tasks-store = { path = "../tasks-store" }
 moduo-tasks-ui = { path = "../tasks-ui" }
+moduo-updater = { path = "../updater" }
 moduo-ui = { workspace = true }
 jiff = "=1.0.3"
 futures = "0.3"

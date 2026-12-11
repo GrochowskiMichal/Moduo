@@ -197,8 +197,9 @@ impl Gate {
 }
 
 /// "Update Moduo" (`min-build-banner.tsx`): this build may not save. It cannot be dismissed,
-/// since every save would fail without it. There is no native updater yet, so it points at the
-/// web page.
+/// since every save would fail without it. It points at the web page: the native updater (ND-6)
+/// fetches new builds by itself, but not for a build that can't update itself (a local build,
+/// one run from the disk image, a folder the person can't write).
 pub fn update_line(minimum: Option<&str>) -> String {
     let version = moduo_supabase::BUILD_VERSION;
     let newer = minimum

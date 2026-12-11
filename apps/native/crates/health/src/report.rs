@@ -10,10 +10,15 @@ use crate::{Facts, HealthEvent};
 pub const MESSAGE_LIMIT: usize = 200;
 
 /// The events that may leave the app.
-pub const EVENTS: [&str; 3] = ["$exception", "native_launch", "native_unclean_exit"];
+pub const EVENTS: [&str; 4] = [
+    "$exception",
+    "native_launch",
+    "native_unclean_exit",
+    "native_update_rejected",
+];
 
 /// The properties the SDK or this crate set that may leave the app, beside [`Facts`]'.
-const KEPT: [&str; 12] = [
+const KEPT: [&str; 14] = [
     "$exception_list",
     "$exception_level",
     "$exception_fingerprint",
@@ -26,6 +31,8 @@ const KEPT: [&str; 12] = [
     "crash_report",
     "crash_report_file",
     "crashed_build",
+    "rejected_build",
+    "reason",
 ];
 
 /// The event as it may leave the app, or None when it is not a health event.

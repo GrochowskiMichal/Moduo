@@ -8,10 +8,24 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Lets a release build take `MODUO_UPDATE_SERVER` (the end-to-end run against a local update
+# server, ND-10). A debug build always may; a shipped build never has this feature.
+test-server = []
+
 [dependencies]
 # The same majors as the Tauri crate's bundle verifier (apps/desktop/src-tauri/Cargo.toml).
 base64 = "0.23"
 ed25519-dalek = "3"
+# The same client and TLS features as moduo-auth and moduo-supabase: rustls on ring, the one
+# crypto provider in the workspace (docs/gotchas/desktop.md, the second-provider trap).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }

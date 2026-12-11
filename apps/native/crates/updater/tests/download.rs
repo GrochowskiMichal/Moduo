@@ -6,8 +6,7 @@
 mod common;
 
 use common::{
-    beside_bundle, good_offer, manifest_for, offer_for, settings, Fake, FakeMac, BUNDLE_NAME,
-    ZIP,
+    beside_bundle, good_offer, manifest_for, offer_for, settings, Fake, FakeMac, BUNDLE_NAME, ZIP,
 };
 use moduo_updater::{
     download, parse_team_id, running_bundle, Answer, DownloadError, NetError, Outcome, Refusal,
@@ -69,8 +68,11 @@ async fn a_wrong_download_is_rejected_once_and_leaves_nothing_beside_the_app() {
     let dir = tempfile::tempdir().unwrap();
     let s = settings(dir.path());
     let mac = FakeMac::signed(&s);
-    let fake = Fake::answering(vec![Ok(Answer::Offer(good_offer())), Ok(Answer::Offer(good_offer()))])
-        .with_body(vec![Ok(vec![b'x'; ZIP.len()])]);
+    let fake = Fake::answering(vec![
+        Ok(Answer::Offer(good_offer())),
+        Ok(Answer::Offer(good_offer())),
+    ])
+    .with_body(vec![Ok(vec![b'x'; ZIP.len()])]);
     let updater = Updater::new(s, fake.clone(), mac);
 
     assert_eq!(
@@ -103,7 +105,10 @@ async fn a_refused_offer_is_never_downloaded() {
     let mut sig: Vec<char> = offer.signature.chars().collect();
     sig[0] = if sig[0] == 'A' { 'B' } else { 'A' };
     offer.signature = sig.into_iter().collect();
-    let fake = Fake::answering(vec![Ok(Answer::Offer(offer.clone())), Ok(Answer::Offer(offer))]);
+    let fake = Fake::answering(vec![
+        Ok(Answer::Offer(offer.clone())),
+        Ok(Answer::Offer(offer)),
+    ]);
     let updater = Updater::new(s, fake.clone(), mac);
 
     assert_eq!(
@@ -122,8 +127,11 @@ async fn a_verified_update_is_staged_beside_the_app() {
     let dir = tempfile::tempdir().unwrap();
     let s = settings(dir.path());
     let mac = FakeMac::signed(&s);
-    let fake = Fake::answering(vec![Ok(Answer::Offer(good_offer())), Ok(Answer::Offer(good_offer()))])
-        .with_body(vec![ok(ZIP)]);
+    let fake = Fake::answering(vec![
+        Ok(Answer::Offer(good_offer())),
+        Ok(Answer::Offer(good_offer())),
+    ])
+    .with_body(vec![ok(ZIP)]);
     let updater = Updater::new(s, fake.clone(), mac);
 
     let staging = dir.path().join(".Moduo Native.app.update-200");
@@ -135,12 +143,19 @@ async fn a_verified_update_is_staged_beside_the_app() {
     };
     assert_eq!(updater.check().await, Outcome::Staged(staged.clone()));
     // Only the staging folder is left: the zip is gone and the running app untouched.
-    assert_eq!(beside_bundle(dir.path()), vec![".Moduo Native.app.update-200"]);
+    assert_eq!(
+        beside_bundle(dir.path()),
+        vec![".Moduo Native.app.update-200"]
+    );
     assert_eq!(
         std::fs::read(staged.app.join("Contents/payload")).unwrap(),
         ZIP
     );
-    assert!(!dir.path().join(BUNDLE_NAME).join("Contents/payload").exists());
+    assert!(!dir
+        .path()
+        .join(BUNDLE_NAME)
+        .join("Contents/payload")
+        .exists());
     // Offered again while staged: not downloaded again.
     assert_eq!(updater.check().await, Outcome::Staged(staged));
     assert_eq!(fake.download_count(), 1);
@@ -160,8 +175,14 @@ async fn a_newer_offer_replaces_the_staged_one() {
     let updater = Updater::new(s, fake.clone(), mac);
     assert!(matches!(updater.check().await, Outcome::Staged(_)));
     *fake.0.body.lock().unwrap() = vec![ok(newer)];
-    assert!(matches!(updater.check().await, Outcome::Staged(Staged { build: 300, .. })));
-    assert_eq!(beside_bundle(dir.path()), vec![".Moduo Native.app.update-300"]);
+    assert!(matches!(
+        updater.check().await,
+        Outcome::Staged(Staged { build: 300, .. })
+    ));
+    assert_eq!(
+        beside_bundle(dir.path()),
+        vec![".Moduo Native.app.update-300"]
+    );
 }
 
 #[tokio::test]
@@ -189,8 +210,11 @@ async fn an_ad_hoc_app_checks_but_never_stages() {
     let s = settings(dir.path());
     let mut mac = FakeMac::signed(&s);
     mac.running_team = None;
-    let fake = Fake::answering(vec![Ok(Answer::Offer(good_offer())), Ok(Answer::Offer(good_offer()))])
-        .with_body(vec![ok(ZIP)]);
+    let fake = Fake::answering(vec![
+        Ok(Answer::Offer(good_offer())),
+        Ok(Answer::Offer(good_offer())),
+    ])
+    .with_body(vec![ok(ZIP)]);
     let updater = Updater::new(s, fake.clone(), mac);
     assert_eq!(updater.check().await, Outcome::NotApplied { build: 200 });
     assert!(beside_bundle(dir.path()).is_empty());

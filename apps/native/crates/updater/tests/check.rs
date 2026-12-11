@@ -141,7 +141,9 @@ async fn serve(answers: Vec<&'static str>) -> (String, Arc<Mutex<Vec<String>>>) 
                 request.extend_from_slice(&buf[..n]);
             }
             let text = String::from_utf8_lossy(&request);
-            log.lock().unwrap().push(text.lines().next().unwrap_or("").to_owned());
+            log.lock()
+                .unwrap()
+                .push(text.lines().next().unwrap_or("").to_owned());
             socket.write_all(answer.as_bytes()).await.unwrap();
             socket.shutdown().await.unwrap();
         }
@@ -198,8 +200,10 @@ async fn up_to_date_and_offline_answers_over_http() {
     let gone = format!("http://{}", closed.local_addr().unwrap());
     drop(closed);
     assert_eq!(
-        http.check(&format!("{gone}/native/staging/darwin/aarch64?build=100&install=abc"))
-            .await,
+        http.check(&format!(
+            "{gone}/native/staging/darwin/aarch64?build=100&install=abc"
+        ))
+        .await,
         Err(NetError::Offline)
     );
     let mut s = settings(dir.path());
