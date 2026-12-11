@@ -2548,6 +2548,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "moduo-swap"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "moduo-sync-kernel"
 version = "0.0.0"
 dependencies = [
@@ -2649,6 +2656,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
+ "moduo-swap",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

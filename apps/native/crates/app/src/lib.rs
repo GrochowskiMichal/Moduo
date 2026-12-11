@@ -61,6 +61,13 @@ fn tooling_run() -> bool {
 /// Starts the app and opens its window. Returns when the app quits, or at once when another
 /// launch already owns the app (it is brought forward instead).
 pub fn run() {
+    // The update supervisor (ND-7): this binary, started detached by the app it replaces.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == moduo_updater::APPLY_FLAG)
+    {
+        std::process::exit(updates::supervise(std::env::args_os().skip(2)));
+    }
     perf::mark_start();
     let backend = match backend::from_process() {
         Ok(backend) => backend,
@@ -94,6 +101,12 @@ pub fn run() {
     } else {
         match instance::claim(&data_dir) {
             Ok(instance::Claim::First(owner)) => {
+                // A verified update waits beside the app: hand it to the supervisor now, before
+                // the window, and quit (ND-7). Leftovers of earlier updates are cleaned here.
+                if updates::hand_off_at_launch(&data_dir) {
+                    drop(owner);
+                    return;
+                }
                 health::begin_run();
                 Some(owner)
             }

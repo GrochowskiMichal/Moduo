@@ -41,16 +41,12 @@ fn a_relaunch_waits_for_the_old_process() {
     let Claim::First(old_owner) = claim(&dir).unwrap() else {
         panic!("the old app owns it first")
     };
-    // The old process is quitting: it lets go of the lock a moment later, then exits.
-    let mut old = std::process::Command::new("/bin/sleep")
-        .arg("0.6")
-        .spawn()
-        .unwrap();
-    let old_pid = old.id();
+    // The old process (this one stands in: it runs) is quitting and lets go of the lock a
+    // moment later. No child process: one spawned now could inherit another test's lock.
+    let old_pid = std::process::id();
     let releaser = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(300));
         drop(old_owner);
-        old.wait().unwrap();
     });
     let began = std::time::Instant::now();
     let claimed = claim_after(&dir, Some(old_pid)).unwrap();
@@ -68,9 +64,8 @@ fn a_relaunch_after_a_gone_process_still_hands_over_to_a_running_app() {
     let Claim::First(_owner) = claim(&dir).unwrap() else {
         panic!()
     };
-    let mut gone = std::process::Command::new("/usr/bin/true").spawn().unwrap();
-    let gone_pid = gone.id();
-    gone.wait().unwrap();
+    // Above macOS's highest pid: no such process.
+    let gone_pid = 4_000_000;
     assert!(matches!(
         claim_after(&dir, Some(gone_pid)).unwrap(),
         Claim::Second

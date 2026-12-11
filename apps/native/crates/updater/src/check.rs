@@ -3,8 +3,9 @@
 //! (`GET <server>/native/<channel>/darwin/<arch>?build=&install=`). A 204 is nothing new. An
 //! offer is verified ([`verify_offer`]), downloaded beside the app with its size and sha256
 //! checked, unpacked with `ditto` into `<bundle parent>/.<App>.app.update-<build>/`, and
-//! staged only once `codesign` passes and the Apple team equals the running app's. Applying it
-//! is ND-7's. A refused build is reported once and never fetched again on this install.
+//! staged only once `codesign` passes and the Apple team equals the running app's (then marked
+//! [`VERIFIED`]); ND-7 applies it. A refused build is reported once and never fetched again on
+//! this install, as is a build this Mac rolled back.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -18,6 +19,7 @@ use tokio::time::Instant;
 
 use crate::download::{download, Body, DownloadError};
 use crate::keys::TrustedKey;
+use crate::launch::{only_app, rejected_builds, remember_rejected, VERIFIED};
 use crate::platform::Platform;
 use crate::verify::{verify_offer, Context, Offer, Refusal};
 use crate::Channel;
@@ -30,10 +32,6 @@ pub const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
 pub const TARGET: &str = "darwin";
 /// The update server every shipped build asks.
 pub const SERVER: &str = "https://updates.moduo.app";
-/// Builds this install refused, one per line, in the data folder.
-const REJECTED_FILE: &str = "update-rejected";
-/// How many refused builds are remembered.
-const REJECTED_KEPT: usize = 50;
 
 /// The server to ask: [`SERVER`], or `MODUO_UPDATE_SERVER` in a debug build or one built
 /// with the `test-server` feature (never a shipped build).
@@ -190,7 +188,7 @@ impl<T: Transport, P: Platform> Updater<T, P> {
         let remembered: BTreeSet<u64> = settings
             .data_dir
             .as_deref()
-            .map(read_rejected)
+            .map(rejected_builds)
             .unwrap_or_default();
         Self {
             settings,
@@ -310,8 +308,8 @@ impl<T: Transport, P: Platform> Updater<T, P> {
     /// Verifies, downloads and stages `offer`.
     async fn take(&self, offer: &Offer, state: &mut State) -> Outcome {
         let s = &self.settings;
-        // Rolled-back builds join this set with ND-7.
-        let bad = BTreeSet::new();
+        // Refused and rolled-back builds (ND-7) are skipped before this; a check is cheap.
+        let bad = state.remembered.clone();
         let ctx = Context {
             channel: s.channel,
             keys: s.keys,
@@ -355,6 +353,7 @@ impl<T: Transport, P: Platform> Updater<T, P> {
             platform: self.platform.clone(),
             zip: zip.clone(),
             dir: self.staging_dir(build),
+            build,
             bundle: s.bundle.clone(),
             running_team: state.running_team.clone(),
         };
@@ -390,6 +389,7 @@ struct Unpack<P> {
     platform: Arc<P>,
     zip: PathBuf,
     dir: PathBuf,
+    build: u64,
     bundle: PathBuf,
     running_team: Option<Option<String>>,
 }
@@ -429,39 +429,9 @@ impl<P: Platform> Unpack<P> {
         if self.platform.team_id(&app).as_deref() != Some(running_team) {
             return Err(Unpacked::Rejected(Rejection::Team));
         }
+        // Last: a folder without it was cut off, and a launch never applies it.
+        std::fs::write(self.dir.join(VERIFIED), format!("{}\n", self.build)).map_err(io)?;
         Ok(app)
-    }
-}
-
-/// The one `.app` folder in `dir`, or `None`.
-fn only_app(dir: &Path) -> Option<PathBuf> {
-    let apps: Vec<PathBuf> = std::fs::read_dir(dir)
-        .ok()?
-        .filter_map(|e| e.ok())
-        .map(|e| e.path())
-        .filter(|p| p.is_dir() && p.extension().is_some_and(|e| e == "app"))
-        .collect();
-    match apps.as_slice() {
-        [app] => Some(app.clone()),
-        _ => None,
-    }
-}
-
-fn read_rejected(data_dir: &Path) -> BTreeSet<u64> {
-    std::fs::read_to_string(data_dir.join(REJECTED_FILE))
-        .map(|text| text.lines().filter_map(|l| l.trim().parse().ok()).collect())
-        .unwrap_or_default()
-}
-
-fn remember_rejected(data_dir: &Path, skipped: &BTreeSet<u64>) {
-    let mut builds: Vec<u64> = skipped.iter().copied().collect();
-    let cut = builds.len().saturating_sub(REJECTED_KEPT);
-    builds.drain(..cut);
-    let text: String = builds.iter().map(|b| format!("{b}\n")).collect();
-    let saved = std::fs::create_dir_all(data_dir)
-        .and_then(|()| std::fs::write(data_dir.join(REJECTED_FILE), text));
-    if let Err(err) = saved {
-        tracing::warn!("refused updates not remembered: {err}");
     }
 }
 
