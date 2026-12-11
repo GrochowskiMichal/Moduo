@@ -4,7 +4,8 @@
 //! channel key sets compiled into the app ([`keys`]) and the checks an offer and its download
 //! must pass before anything is applied ([`verify`]). ND-6 is the network half: the check loop,
 //! the download and staging beside the app ([`check`], [`download`], [`http`], [`platform`]).
-//! ND-7 applies a staged update with rollback ([`apply`], [`launch`]).
+//! ND-7 applies a staged update with rollback ([`apply`], [`launch`]). ND-8 decides from where
+//! the app runs whether it may update itself at all ([`location`]).
 
 pub mod apply;
 pub mod check;
@@ -12,6 +13,7 @@ pub mod download;
 pub mod http;
 pub mod keys;
 pub mod launch;
+pub mod location;
 pub mod manifest;
 pub mod platform;
 pub mod verify;
@@ -28,6 +30,10 @@ pub use http::HttpTransport;
 pub use launch::{
     at_launch, mark_bad, note_rolled_back, rejected_builds, release_retained, take_rolled_back,
     Launch, VERIFIED,
+};
+pub use location::{
+    applications_dir, clear_move_snooze, download_url, folder_writable, locate, move_into,
+    move_snoozed, open_after_exit, snooze_move, Location, MOVE_SNOOZE,
 };
 pub use manifest::{Manifest, MANIFEST_KIND, MANIFEST_SCHEMA};
 pub use platform::{parse_team_id, running_bundle, MacPlatform, Platform};

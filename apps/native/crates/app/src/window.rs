@@ -513,7 +513,9 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .h_full()
         .fill(theme::c(Token::Background))
         .children(strip)
+        .children(crate::app_location::download_strip(s))
         .child(rune::el().w_full().grow(1.0).min_h(0.0).child(body));
+    crate::app_location::move_dialog(s, &mut ov);
     root(page, ov)
 }
 
