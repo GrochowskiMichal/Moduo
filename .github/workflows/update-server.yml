@@ -1,7 +1,7 @@
 name: update-server
 
 # Deploys the desktop update server (infra/update-server: a Worker that answers the Tauri updater
-# and serves installers from the R2 bucket moduo-releases). Runs when the Worker changes on develop
+# and Moduo Native's, and serves their files from the R2 bucket moduo-releases). Runs when the Worker changes on develop
 # or mike, or by hand. The bucket and the KV namespace that holds rollout and kill-switch settings
 # are created on first run. Rollout changes go through desktop-rollout.yml, never a redeploy.
 on:

@@ -39,6 +39,8 @@
 //   GET /download/native/<channel>/builds/<build>/<file>              a native build's files
 //   GET /download/native/<channel>/latest/Moduo-Native.dmg            302 to the current build's .dmg
 
+import { routeNative } from "./native";
+
 /** The slice of the R2 binding this Worker uses (keeps the package free of Cloudflare types). */
 export interface Bucket {
   get(key: string): Promise<StoredObject | null>;
@@ -91,8 +93,8 @@ interface Manifest {
   platforms: Record<string, Platform>;
 }
 
-const TARGET = /^(darwin|windows|linux)$/;
-const ARCH = /^(aarch64|x86_64|i686|armv7)$/;
+export const TARGET = /^(darwin|windows|linux)$/;
+export const ARCH = /^(aarch64|x86_64|i686|armv7)$/;
 const INSTALL_ID = /^[A-Za-z0-9-]{8,64}$/;
 const FILE = /^[A-Za-z0-9._-]{1,128}$/;
 const SEMVER =
@@ -101,19 +103,19 @@ const SEMVER =
 const DEFAULT_CONFIG: ChannelConfig = { rollout: 100, paused: false };
 const PAUSED: ChannelConfig = { rollout: 0, paused: true };
 
-const isChannel = (value: string): value is Channel =>
+export const isChannel = (value: string): value is Channel =>
   (CHANNELS as readonly string[]).includes(value);
 
-const noUpdate = () =>
+export const noUpdate = () =>
   new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 
-const json = (body: unknown, status = 200) =>
+export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
-const notFound = () => json({ error: "not_found" }, 404);
+export const notFound = () => json({ error: "not_found" }, 404);
 
 /** Semver precedence: -1, 0 or 1. Build metadata is ignored; null when either side isn't semver. */
 export function compareVersions(a: string, b: string): number | null {
@@ -182,7 +184,7 @@ export async function rolloutBucket(seed: string, version: string): Promise<numb
  * without it (a production build that predates the change) falls back to the connecting
  * IP, hashed with the version and never stored.
  */
-function rolloutSeed(request: Request, installParam?: string | null): string {
+export function rolloutSeed(request: Request, installParam?: string | null): string {
   // The bundle check (SF-5) may send the id as `install=`; the native updater sends the header.
   for (const id of [installParam ?? "", request.headers.get(INSTALL_ID_HEADER) ?? ""]) {
     if (INSTALL_ID.test(id)) return `install:${id}`;
@@ -251,13 +253,13 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 /** A plain file name: one path segment, no leading dot. */
-const plainFile = (file: string) => FILE.test(file) && !file.startsWith(".");
+export const plainFile = (file: string) => FILE.test(file) && !file.startsWith(".");
 
 /**
  * Streams `<prefix>/<file>` from R2 with immutable caching (every such folder is written once).
  * An installer (.dmg, .exe) downloads as an attachment and logs `log` with the file name.
  */
-async function serveFile(
+export async function serveFile(
   request: Request,
   env: Env,
   prefix: string,
@@ -286,7 +288,7 @@ async function serveFile(
 }
 
 /** A no-store 302 to a path on this server. */
-const redirectTo = (request: Request, path: string) =>
+export const redirectTo = (request: Request, path: string) =>
   new Response(null, {
     status: 302,
     headers: { location: new URL(path, request.url).toString(), "cache-control": "no-store" },
@@ -374,7 +376,7 @@ async function downloadLatest(
 
 // ── OTA UI bundles (SF-4) ──────────────────────────────────────────────────────────────────────
 
-const BUILD = /^(0|[1-9]\d{0,15})$/;
+export const BUILD = /^(0|[1-9]\d{0,15})$/;
 const BUNDLE_FILES: Record<string, string> = {
   "bundle.zip": "application/zip",
   "manifest.json": "application/json",
@@ -382,14 +384,14 @@ const BUNDLE_FILES: Record<string, string> = {
 };
 
 /** A non-negative integer query value, or null. */
-function wholeNumber(value: string | null): number | null {
+export function wholeNumber(value: string | null): number | null {
   if (value === null || !BUILD.test(value)) return null;
   const n = Number(value);
   return Number.isSafeInteger(n) ? n : null;
 }
 
 /** The revoked builds. Missing → none; anything but an array of integers → null (unreadable). */
-function parseRevoked(raw: string | null): number[] | null {
+export function parseRevoked(raw: string | null): number[] | null {
   if (raw === null) return [];
   try {
     const value: unknown = JSON.parse(raw);
@@ -442,7 +444,7 @@ interface Published {
 }
 
 /** The build a pointer object (`{"build": N}`) names, if it is a positive integer. */
-async function pointerBuild(env: Env, key: string): Promise<number | null> {
+export async function pointerBuild(env: Env, key: string): Promise<number | null> {
   const pointer = await env.RELEASES.get(key);
   if (!pointer) return null;
   try {
@@ -574,177 +576,6 @@ function routeBundle(parts: string[], request: Request, env: Env): Promise<Respo
     const [, , channel, , build, file] = parts as [string, string, string, string, string, string];
     if (!isChannel(channel)) return Promise.resolve(notFound());
     return downloadBundle(request, env, channel, build, file);
-  }
-  return null;
-}
-
-// ── Moduo Native (ND-4, specs/native-distribution.md) ──────────────────────────────────────────
-
-const NATIVE_KIND = "moduo-native-app";
-const NATIVE_DMG = "Moduo-Native.dmg";
-const NATIVE_TYPES: Record<string, string> = { ...CONTENT_TYPES, ".zip": "application/zip" };
-
-interface NativeBuild {
-  build: number;
-  version: string;
-  file: string;
-  manifestText: string;
-  signature: string;
-}
-
-/**
- * The fields the server decides on, from a manifest-<arch>.json for the asked channel, target,
- * arch and build, or null. The app checks the signature and every other field itself
- * (apps/native/crates/updater/src/manifest.rs).
- */
-function parseNativeManifest(
-  text: string,
-  want: { channel: Channel; target: string; arch: string; build: number },
-): { version: string; file: string } | null {
-  try {
-    const m = JSON.parse(text) as Record<string, unknown>;
-    if (typeof m !== "object" || m === null) return null;
-    if (m.kind !== NATIVE_KIND || m.schema !== 1) return null;
-    if (m.channel !== want.channel || m.target !== want.target || m.arch !== want.arch) return null;
-    if (m.build !== want.build || typeof m.version !== "string") return null;
-    if (typeof m.file !== "string" || !plainFile(m.file)) return null;
-    return { version: m.version, file: m.file };
-  } catch {
-    return null;
-  }
-}
-
-/** The channel's current build for an arch (pointer, manifest, signature), or null when any is missing or broken. */
-async function readNativeBuild(
-  env: Env,
-  channel: Channel,
-  target: string,
-  arch: string,
-): Promise<NativeBuild | null> {
-  const build = await pointerBuild(env, `native/${channel}/latest.json`);
-  if (build === null) return null;
-  const prefix = `native/${channel}/builds/${build}`;
-  const manifestObject = await env.RELEASES.get(`${prefix}/manifest-${arch}.json`);
-  const sigObject = await env.RELEASES.get(`${prefix}/manifest-${arch}.sig`);
-  if (!manifestObject || !sigObject) return null;
-  const manifestText = await manifestObject.text();
-  const signature = (await sigObject.text()).trim();
-  const fields = parseNativeManifest(manifestText, { channel, target, arch, build });
-  if (!fields || signature === "") return null;
-  return { build, ...fields, manifestText, signature };
-}
-
-/**
- * GET /native/<channel>/<target>/<arch>?build=&install= (Moduo Native's update check). Each step
- * in order, the first answer wins:
- *   1. a malformed check: 404 (target, arch) or 400 (build)
- *   2. paused or at 0% (`native:<channel>`): 204
- *   3. an unreadable revoked list (`native-revoked:<channel>`): 204, never an offer
- *   4. nothing published, or the pointer, manifest or signature broken: 204
- *   5. the published build is revoked, or isn't newer than the install's: 204
- *   6. the install is outside the rollout share (bucket salted with the build): 204
- *   7. 200 {status: "update", build, version, manifest, signature, url}
- * An install running a revoked build is offered the next one like any other.
- */
-async function checkForNative(
-  request: Request,
-  env: Env,
-  channel: Channel,
-  target: string,
-  arch: string,
-): Promise<Response> {
-  if (!TARGET.test(target) || !ARCH.test(arch)) return notFound();
-  const query = new URL(request.url).searchParams;
-  const current = wholeNumber(query.get("build"));
-  if (current === null) return json({ error: "bad_query" }, 400);
-
-  const config = parseConfig(await env.UPDATE_CONFIG.get(`native:${channel}`));
-  if (config.paused || config.rollout <= 0) return noUpdate();
-
-  const revoked = parseRevoked(await env.UPDATE_CONFIG.get(`native-revoked:${channel}`));
-  if (revoked === null) return noUpdate();
-
-  const published = await readNativeBuild(env, channel, target, arch);
-  if (!published) return noUpdate();
-  const { build, version, file, manifestText, signature } = published;
-  if (revoked.includes(build) || build <= current) return noUpdate();
-
-  if (config.rollout < 100) {
-    const bucket = await rolloutBucket(rolloutSeed(request, query.get("install")), String(build));
-    if (bucket >= config.rollout) return noUpdate();
-  }
-
-  return json({
-    status: "update",
-    build,
-    version,
-    manifest: manifestText,
-    signature,
-    // The app accepts only this exact URL (updater/src/verify.rs download_url).
-    url: new URL(`/download/native/${channel}/builds/${build}/${file}`, request.url).toString(),
-  });
-}
-
-/**
- * /download/native/<channel>/latest/Moduo-Native.dmg: a 302 to the .dmg in the channel's current
- * build, for the website. Like the Tauri one it follows the pointer as published and ignores the
- * rollout, the kill switch and the revoked list; to stop handing out a bad build, point
- * latest.json back. Any other name is a 404 without reading the bucket.
- */
-async function downloadNativeLatest(
-  request: Request,
-  env: Env,
-  channel: Channel,
-  file: string,
-): Promise<Response> {
-  if (file !== NATIVE_DMG) return notFound();
-  const build = await pointerBuild(env, `native/${channel}/latest.json`);
-  if (build === null) return notFound();
-  const path = `native/${channel}/builds/${build}/${file}`;
-  if (!(await env.RELEASES.head(path))) return notFound();
-  return redirectTo(request, `/download/${path}`);
-}
-
-/**
- * The native routes, or null for any other path:
- *   /native/<channel>/<target>/<arch>?build=&install=     the check
- *   /download/native/<channel>/builds/<build>/<file>      a build's file
- *   /download/native/<channel>/latest/Moduo-Native.dmg    the current build's .dmg
- */
-function routeNative(parts: string[], request: Request, env: Env): Promise<Response> | null {
-  if (parts.length === 4 && parts[0] === "native") {
-    const [, channel, target, arch] = parts as [string, string, string, string];
-    if (!isChannel(channel)) return Promise.resolve(notFound());
-    // Fail closed: any error is "no update", never a 5xx.
-    return checkForNative(request, env, channel, target, arch).catch((err: unknown) => {
-      console.error(JSON.stringify({ event: "native_check_failed", channel, error: String(err) }));
-      return noUpdate();
-    });
-  }
-  if (parts[0] === "download" && parts[1] === "native")
-    return routeNativeDownload(parts, request, env);
-  return null;
-}
-
-/** /download/native/<channel>/builds/<build>/<file> and …/latest/Moduo-Native.dmg, or null. */
-function routeNativeDownload(
-  parts: string[],
-  request: Request,
-  env: Env,
-): Promise<Response> | null {
-  const channel = parts[2] ?? "";
-  if (parts.length === 6 && parts[3] === "builds") {
-    const [, , , , build, file] = parts as [string, string, string, string, string, string];
-    if (!isChannel(channel) || !BUILD.test(build)) return Promise.resolve(notFound());
-    return serveFile(request, env, `native/${channel}/builds/${build}`, file, NATIVE_TYPES, {
-      app: "native",
-      channel,
-      build,
-    });
-  }
-  if (parts.length === 5 && parts[3] === "latest") {
-    if (!isChannel(channel)) return Promise.resolve(notFound());
-    return downloadNativeLatest(request, env, channel, parts[4]!);
   }
   return null;
 }

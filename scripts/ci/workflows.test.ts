@@ -270,7 +270,7 @@ describe("_desktop-release.yml: the built-in UI carries its bundle manifest", ()
 });
 
 describe("desktop-rollout.yml: bundle rollout, pause and revoke apart from native", () => {
-  it("takes a kind, native or bundle, and writes the matching key", () => {
+  it("takes a kind, native, bundle or app, and writes the matching key", () => {
     expect(rollout).toMatch(/^\s{6}kind:\s*$/m);
     expect(rollout).toMatch(/options:\s*\[\s*native\s*,\s*bundle\s*,\s*app\s*\]/);
     expect(code(rollout)).toContain("channel:$CHANNEL");
@@ -292,8 +292,8 @@ describe("desktop-rollout.yml: kind app for Moduo Native", () => {
 
   it("revokes an app build into native-revoked:<channel>, and a bundle build as before", () => {
     const run = code(rollout);
-    expect(run).toContain("native-revoked:$CHANNEL");
-    expect(run).toContain("bundle-revoked:$CHANNEL");
+    expect(run).toMatch(/app\)\s*LIST_KEY="native-revoked:\$CHANNEL"/);
+    expect(run).toMatch(/bundle\)\s*LIST_KEY="bundle-revoked:\$CHANNEL"/);
     expect(run).not.toContain("revoke is for kind bundle only");
   });
 });
