@@ -1,5 +1,6 @@
 //! The native Moduo desktop app: one window, no webview, drawn with Rune through `moduo-ui`.
 
+pub mod about;
 pub mod agent_login;
 pub mod chrome;
 pub mod chrome_bar;
@@ -141,7 +142,12 @@ pub fn run() {
             }
             let conn =
                 Conn::with_auth(Arc::new(auth), &backend.url, &backend.publishable_key, &dir);
-            AppState::new(runtime::Io::new(), Some(conn), Some(&dir), cloud)
+            AppState::new(
+                runtime::Io::new(),
+                Some(conn),
+                Some(&dir),
+                window::shows_cloud_strip(cloud, !cfg!(debug_assertions)),
+            )
         })
         // A native title bar, as the GPUI app had.
         .chrome(rune::Chrome {
@@ -151,7 +157,8 @@ pub fn run() {
         })
         .on_close(window::on_quit)
         .on_quit(window::on_quit)
-        .standard_menus();
+        .standard_menus()
+        .menu_item(about::menu_item());
     if let Some(owner) = owner {
         let handle = app.handle();
         instance::listen(owner, move || handle.open());

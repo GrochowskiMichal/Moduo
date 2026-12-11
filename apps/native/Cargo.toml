@@ -30,6 +30,17 @@ accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "105be317a9
 accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
 accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
 
+# A release build (ND-1, specs/native-distribution.md): one optimised unit with thin LTO, line
+# tables in a packed .dSYM beside the binary (PostHog's `hog` uploads it for readable crash
+# stacks), symbols kept, and unwinding panics (Rune's panic recovery needs them).
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+split-debuginfo = "packed"
+strip = "none"
+panic = "unwind"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
