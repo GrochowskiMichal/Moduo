@@ -39,8 +39,14 @@ pub const MIN_SIZE: (f32, f32) = moduo_ui::MIN_WINDOW;
 
 /// "Moduo", and where it is when that is the cloud: changes there are real.
 pub fn title(backend: Option<&Backend>) -> String {
+    title_for(backend, !cfg!(debug_assertions))
+}
+
+/// The title for a debug or a `release` build: only a debug build names a cloud backend, so a
+/// developer always sees when they're on production data; a person's app just says Moduo.
+pub fn title_for(backend: Option<&Backend>, release: bool) -> String {
     match backend {
-        Some(b) if b.is_cloud() => format!("{TITLE} · {}", b.label()),
+        Some(b) if b.is_cloud() && !release => format!("{TITLE} · {}", b.label()),
         _ => TITLE.to_owned(),
     }
 }
