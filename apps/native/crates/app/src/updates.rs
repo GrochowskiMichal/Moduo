@@ -2,18 +2,27 @@
 //! the window is ready (a release build on a channel, run from its `.app`; a `dev` build never
 //! checks), its outcomes arrive in an inbox `poll` drains, and they show as toasts and the app
 //! menu's items. Check for Updates… asks for a check now; a staged update offers Restart (the
-//! swap itself is ND-7, so Restart only logs for now and Restart to Update stays disabled).
-//! A thrown-away update is reported once as `native_update_rejected`.
+//! toast) and Restart to Update (the menu). A thrown-away update is reported once as
+//! `native_update_rejected`.
+//!
+//! Applying (ND-7, `moduo_updater::apply`): Restart starts this binary as the detached
+//! supervisor (`--apply-update`) and quits normally, so the window's quit hooks (the prefs
+//! flush, the clean-quit mark) run; a launch that finds a verified update hands it over before
+//! its window. After a rollback the reopened app says it stayed on its version.
 
-use std::path::Path;
+use std::ffi::OsString;
+use std::os::unix::process::CommandExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
 use moduo_config::{build_info, identity};
 use moduo_ui::primitives::Toast;
 use moduo_updater::{
-    keys, run, running_bundle, server_origin, Channel, HttpTransport, MacPlatform, Outcome,
-    Settings, Staged, Trigger, Updater,
+    apply, at_launch, keys, release_retained, run, running_bundle, server_origin, take_rolled_back,
+    Applied, Channel, HttpTransport, Job, Launch, MacPlatform, OpenLauncher, Outcome, Settings,
+    Staged, Trigger, Updater, APPLY_FLAG, READY_TIMEOUT,
 };
 use tokio::sync::mpsc;
 
@@ -37,6 +46,8 @@ pub struct Updates {
     /// The update waiting beside the app.
     pub staged: Option<Staged>,
     menu: Option<rune::AppHandle<AppState>>,
+    /// The data folder, once started (the supervisor's job names it).
+    data_dir: Option<PathBuf>,
     started: bool,
 }
 
@@ -79,6 +90,15 @@ pub fn start(s: &mut AppState, menu: rune::AppHandle<AppState>, data_dir: &Path)
     }
     s.updates.started = true;
     s.updates.menu = Some(menu);
+    s.updates.data_dir = Some(data_dir.to_path_buf());
+    say_if_rolled_back(s, data_dir);
+    // This build drew its window: the old app a swap kept for it can go.
+    if let Some(bundle) = this_bundle() {
+        let (build, dir) = (build_info::current().build, data_dir.to_path_buf());
+        let _ = std::thread::Builder::new()
+            .name("moduo-update-cleanup".into())
+            .spawn(move || release_retained(&bundle, build, &dir));
+    }
     let Some(settings) = settings(data_dir) else {
         return;
     };
@@ -101,20 +121,124 @@ pub fn check_now(s: &mut AppState) {
     }
 }
 
-/// Restart (the toast) and Restart to Update: the swap and relaunch are ND-7's.
+/// After a rollback reopened this app (the supervisor's note in the data folder): says it
+/// stayed on its version, once.
+pub fn say_if_rolled_back(s: &mut AppState, data_dir: &Path) {
+    if let Some(build) = take_rolled_back(data_dir) {
+        tracing::info!(build, "updates: the last update was rolled back");
+        s.toasts.show(Toast::new(rolled_back_line(
+            product(),
+            build_info::current().version,
+        )));
+    }
+}
+
+/// The toast on an app a rollback reopened.
+pub fn rolled_back_line(product: &str, version: &str) -> String {
+    format!("The update didn't start, so {product} stayed on {version}.")
+}
+
+/// Starts this binary as the supervisor for `job`, detached (its own process group, no
+/// terminal), so it outlives this process.
+fn spawn_supervisor(job: &Job) -> std::io::Result<()> {
+    let exe = std::env::current_exe()?;
+    Command::new(exe)
+        .arg(APPLY_FLAG)
+        .args(job.to_args())
+        .env_remove("RUNE_READY_DIR")
+        .env_remove("RUNE_RELAUNCH_AFTER")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map(drop)
+}
+
+/// Restart (the toast) and Restart to Update: hands the staged update to the supervisor, then
+/// quits the app the usual way (never forced), which the supervisor waits for.
 pub fn restart(s: &mut AppState) {
-    match &s.updates.staged {
-        Some(staged) => tracing::info!(
-            build = staged.build,
-            path = %staged.app.display(),
-            "updates: Restart asked; applying arrives with ND-7"
-        ),
-        None => tracing::info!("updates: Restart asked with nothing staged"),
+    let (Some(staged), Some(bundle), Some(data_dir)) =
+        (&s.updates.staged, this_bundle(), &s.updates.data_dir)
+    else {
+        tracing::info!("updates: Restart asked with nothing staged");
+        return;
+    };
+    let job = Job {
+        live: bundle,
+        dir: staged.dir.clone(),
+        build: staged.build,
+        after: Some(std::process::id()),
+        data_dir: data_dir.clone(),
+    };
+    match spawn_supervisor(&job) {
+        Ok(()) => {
+            tracing::info!(build = job.build, "updates: restarting to apply");
+            if let Some(handle) = &s.updates.menu {
+                handle.quit();
+            }
+        }
+        Err(err) => tracing::warn!("updates: the supervisor didn't start: {err}"),
+    }
+}
+
+/// Before the window, in the launch that owns the app: cleans leftovers of earlier updates and,
+/// when a verified update waits beside the app, hands it to the supervisor. True when it did:
+/// this launch then quits at once.
+pub fn hand_off_at_launch(data_dir: &Path) -> bool {
+    if !available() {
+        return false;
+    }
+    let Some(bundle) = this_bundle() else {
+        return false;
+    };
+    let Launch::Apply(job) = at_launch(&bundle, build_info::current().build, data_dir) else {
+        return false;
+    };
+    match spawn_supervisor(&job) {
+        Ok(()) => {
+            tracing::info!(
+                build = job.build,
+                "updates: applying the staged update at launch"
+            );
+            true
+        }
+        Err(err) => {
+            tracing::warn!("updates: the supervisor didn't start: {err}");
+            false
+        }
+    }
+}
+
+/// `moduo-app --apply-update <job>`: the supervisor's whole life. Its exit code: 0 applied,
+/// 1 rolled back, 2 stopped before anything changed (or a restore failed).
+pub fn supervise(args: impl IntoIterator<Item = OsString>) -> i32 {
+    let job = match Job::from_args(args) {
+        Ok(job) => job,
+        Err(err) => {
+            eprintln!("moduo: --apply-update: {err}");
+            return 2;
+        }
+    };
+    crate::logging::init(&job.data_dir);
+    match apply(&job, &OpenLauncher, READY_TIMEOUT) {
+        Ok(Applied::Ready { pid }) => {
+            tracing::info!(build = job.build, pid, "update applied");
+            0
+        }
+        Ok(Applied::RolledBack { reason }) => {
+            tracing::warn!(build = job.build, "update rolled back: {reason}");
+            1
+        }
+        Err(err) => {
+            tracing::warn!(build = job.build, "update not applied: {err}");
+            2
+        }
     }
 }
 
 /// The app menu's custom items: About, Check for Updates… and, once an update is staged,
-/// Restart to Update (disabled until ND-7 applies updates).
+/// Restart to Update.
 pub fn menu(staged: bool) -> Vec<rune::MenuItem<AppState>> {
     let mut items = vec![
         about::menu_item(),
@@ -125,8 +249,7 @@ pub fn menu(staged: bool) -> Vec<rune::MenuItem<AppState>> {
     if staged {
         items.push(
             rune::MenuItem::new("Restart to Update", |s: &mut AppState, _| restart(s))
-                .id("restart-to-update")
-                .enabled(false),
+                .id("restart-to-update"),
         );
     }
     items

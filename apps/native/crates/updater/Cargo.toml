@@ -14,6 +14,7 @@ workspace = true
 test-server = []
 
 [dependencies]
+moduo-swap = { path = "../swap" }
 # The same majors as the Tauri crate's bundle verifier (apps/desktop/src-tauri/Cargo.toml).
 base64 = "0.23"
 ed25519-dalek = "3"

@@ -204,3 +204,84 @@ fn the_literal_check_bites() {
     assert!(!is_shorthand("col().gap(sp(2.0)).min_h(0.0)"));
     assert!(!is_shorthand("el().w_full().h_full()"));
 }
+
+/// The one crate that may call into C (`renamex_np` and `flock`, ND-7).
+const SWAP_CRATE: &str = "swap";
+
+/// Every crate but `crates/swap` inherits the workspace's `unsafe_code = "forbid"` and never
+/// opts out; `crates/swap` sets `deny` and allows its one audited call (`renamex_np`; the lock
+/// is std's `flock`).
+#[test]
+fn only_the_swap_crate_may_use_unsafe() {
+    let mut offenders = Vec::new();
+    let mut seen_swap = false;
+    for entry in fs::read_dir(crates_dir())
+        .expect("apps/native/crates")
+        .flatten()
+    {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let manifest = fs::read_to_string(path.join("Cargo.toml")).unwrap_or_default();
+        let swap = path.file_name().is_some_and(|n| n == SWAP_CRATE);
+        let inherits = manifest
+            .split("[lints]")
+            .nth(1)
+            .is_some_and(|rest| rest.trim_start().starts_with("workspace = true"));
+        if swap {
+            seen_swap = true;
+            if inherits || !manifest.contains("unsafe_code = \"deny\"") {
+                offenders.push(format!(
+                    "{}: crates/{SWAP_CRATE} must set unsafe_code = \"deny\"",
+                    path.display()
+                ));
+            }
+        } else {
+            if !inherits || manifest.contains("unsafe_code") {
+                offenders.push(format!(
+                    "{}/Cargo.toml: must inherit the workspace lints ([lints] workspace = true)",
+                    path.display()
+                ));
+            }
+        }
+        let mut files = Vec::new();
+        files_under(&path, &mut files);
+        let mut allows = 0;
+        for file in files
+            .iter()
+            .filter(|f| f.extension().is_some_and(|e| e == "rs"))
+        {
+            let text = fs::read_to_string(file).expect("a readable source file");
+            for (number, line) in text.lines().enumerate() {
+                let code = line.split("//").next().unwrap_or_default();
+                if code.contains("unsafe_code") {
+                    if swap && code.contains("#[allow(unsafe_code)]") {
+                        allows += 1;
+                    } else if !swap || !code.contains("deny(unsafe_code)") {
+                        offenders.push(format!(
+                            "{}:{}: {}",
+                            file.display(),
+                            number + 1,
+                            line.trim()
+                        ));
+                    }
+                }
+            }
+        }
+        if allows > 1 {
+            offenders.push(format!(
+                "crates/{SWAP_CRATE}: {allows} unsafe allowances; one audited call at most"
+            ));
+        }
+    }
+    assert!(
+        seen_swap,
+        "crates/{SWAP_CRATE} is missing: this test would pass on anything"
+    );
+    assert!(
+        offenders.is_empty(),
+        "unsafe code lives only in crates/{SWAP_CRATE}:\n{}",
+        offenders.join("\n")
+    );
+}

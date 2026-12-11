@@ -1,5 +1,6 @@
 //! ND-6: what the window shows for a check's outcome. A scheduled check with nothing new says
 //! nothing; a manual one answers; a staged update is kept and announced with Restart.
+//! ND-7: an app a rollback reopened says it stayed on its version, once.
 
 use std::path::PathBuf;
 
@@ -58,4 +59,32 @@ fn a_staged_update_is_kept_and_announced() {
     updates::answer(&mut s, Trigger::Scheduled, Outcome::Staged(staged(200)));
     assert_eq!(s.updates.staged, Some(staged(200)));
     assert!(!s.toasts.is_empty());
+}
+
+#[test]
+fn a_rolled_back_update_is_announced_once() {
+    let dir = std::env::temp_dir().join(format!("moduo-rolled-back-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let dir = dir.as_path();
+    let mut s = AppState::bare();
+    updates::say_if_rolled_back(&mut s, dir);
+    assert!(s.toasts.is_empty(), "no rollback, no toast");
+    moduo_updater::note_rolled_back(dir, 200);
+    updates::say_if_rolled_back(&mut s, dir);
+    assert!(!s.toasts.is_empty());
+    let mut again = AppState::bare();
+    updates::say_if_rolled_back(&mut again, dir);
+    assert!(again.toasts.is_empty(), "said once");
+    assert_eq!(
+        updates::rolled_back_line("Moduo Native", "2026.1211.0-rc.8"),
+        "The update didn't start, so Moduo Native stayed on 2026.1211.0-rc.8."
+    );
+}
+
+#[test]
+fn restart_with_nothing_staged_does_nothing() {
+    let mut s = AppState::bare();
+    updates::restart(&mut s);
+    assert!(s.toasts.is_empty());
 }
