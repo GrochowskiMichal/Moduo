@@ -77,7 +77,7 @@ Copy is provisional; Maciej ratifies it with the rest of native's chrome.
 | `apps/native/crates/updater/tests/verify.rs` · `accepts_only_a_manifest_a_channel_key_signed` (+ one test per refusal) | AC4 | Every refusal reason (key, channel, arch, older, bad, URL, size, hash) bites. |
 | `apps/native/crates/updater/tests/vectors.rs` · `verifies_the_typescript_vectors` | AC4 | Rust verifies what the TS signer signed, byte for byte. |
 | `scripts/release/native-manifest.test.ts` · "signs canonical JSON and verifies it" | AC4 | The signer's output round-trips and the vectors file is current. |
-| `infra/update-server/src/server.test.ts` · "native check: …" (update, 204s, rollout, revoked, downloads, latest redirect) | AC5 | The new routes answer like the Tauri ones, apart from them. |
+| `infra/update-server/src/native.test.ts` · "native check: …" (update, 204s, rollout, revoked, downloads, latest redirect) | AC5 | The new routes answer like the Tauri ones, apart from them. |
 | `.github/workflows/native-release.yml` run on `mike` · post-publish checks step | AC6 | After publishing, the server offers the new build and every file answers. |
 | `scripts/release/native-publish.test.ts` · "never moves the pointer backwards" | AC6 | Publishing an older or equal build is a no-op. |
 | `apps/native/crates/updater/tests/check.rs` · `checks_at_8s_then_hourly` / `up_to_date_and_offline_answers` | AC7 | Timing and the manual check's answers, on a fake clock and server. |
@@ -161,7 +161,7 @@ Copy is provisional; Maciej ratifies it with the rest of native's chrome.
 
 - **Goal:** the Worker answers native update checks and downloads under `/native/`, with its own rollout, pause and revoked list, and `desktop-rollout.yml` can set them.
 - **Acceptance criteria:** AC5 — The update server answers `/native/<channel>/<target>/<arch>?build=&install=` with 204 or an `update` offer; obeys pause, rollout share and a revoked list kept apart from the Tauri app's; serves build files and a `latest` .dmg redirect. `desktop-rollout.yml` sets them with kind `app`.
-- **Tests:** `infra/update-server/src/server.test.ts` · "native check: …" (offer; 204 when paused, 0%, outside share, nothing newer, revoked, broken manifest; downloads; `latest/Moduo-Native.dmg` redirect; Tauri routes unchanged).
+- **Tests:** `infra/update-server/src/native.test.ts` · "native check: …" (offer; 204 when paused, 0%, outside share, nothing newer, revoked, broken manifest; downloads; `latest/Moduo-Native.dmg` redirect; Tauri routes unchanged).
 - **Start here:** `infra/update-server/src/server.ts:548-600` (`handle`: add `routeNative` before the `desktop` branches) · `:192-233` (`checkForUpdate` shape to mirror) · `:162-181` (rollout bucket, salt with the build) · `:142-156` (`parseConfig`) · `:243-268`, `:313-340` (downloads; take a prefix argument rather than copying) · R2: `native/<ch>/latest.json` = `{build}`, `native/<ch>/builds/<build>/{manifest-<arch>.json, manifest-<arch>.sig, Moduo-Native_<arch>.zip, Moduo-Native.dmg}` · offer `{status:"update", build, version, manifest, signature, url}` · `.github/workflows/desktop-rollout.yml:16-42`, `:71-109` (kind `app` → `native:<ch>`, revoke → `native-revoked:<ch>`).
 - **Decisions that apply:** 2026-12-07 R2 only (`desktop-release.md:7`) · SF-4 server order (`:26`) · this spec's "One release system".
 - **Traps:** fail closed (any error is a 204); a malformed revoked list is a 204, never an offer; deploy goes through `update-server.yml` (Cloudflare write: ask Mike before the first deploy); `workers_dev` must stay on.
