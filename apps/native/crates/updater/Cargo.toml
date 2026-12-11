@@ -1,0 +1,17 @@
+[package]
+name = "moduo-updater"
+description = "The native app's updater, plain Rust: signed update manifests, the channel key sets and the checks an offer and its download pass before anything is applied."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The same majors as the Tauri crate's bundle verifier (apps/desktop/src-tauri/Cargo.toml).
+base64 = "0.23"
+ed25519-dalek = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
