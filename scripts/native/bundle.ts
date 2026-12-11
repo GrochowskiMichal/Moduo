@@ -65,7 +65,8 @@ export function parseArgs(argv: string[]): Options {
     if (flag === "--universal") opts.archs = [...ARCHS];
     else if (flag === "--arch") {
       const a = value();
-      if (!ARCHS.includes(a as Arch)) throw new UsageError(`--arch is aarch64 or x86_64, not ${a}`);
+      if (!ARCHS.includes(a as Arch))
+        throw new UsageError(`--arch is aarch64 or x86_64, not ${a}`);
       opts.archs = [a as Arch];
     } else if (flag === "--sign") opts.sign = value();
     else if (flag === "--out") opts.out = resolve(value());
@@ -86,11 +87,17 @@ export function parseArgs(argv: string[]): Options {
  * `--no-env-file`.
  */
 export function envFileValues(cwd: string): Map<string, string> {
-  const res = Bun.spawnSync([process.execPath, "-e", "console.log(JSON.stringify(process.env))"], {
-    cwd,
-    env: {},
-  });
-  const loaded = JSON.parse(res.stdout.toString() || "{}") as Record<string, string>;
+  const res = Bun.spawnSync(
+    [process.execPath, "-e", "console.log(JSON.stringify(process.env))"],
+    {
+      cwd,
+      env: {},
+    },
+  );
+  const loaded = JSON.parse(res.stdout.toString() || "{}") as Record<
+    string,
+    string
+  >;
   return new Map(Object.entries(loaded));
 }
 
@@ -98,8 +105,16 @@ export function envFileValues(cwd: string): Map<string, string> {
 export function shellEnv(env: Record<string, string | undefined>, cwd: string) {
   const files = envFileValues(cwd);
   const out: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(env)) if (v === undefined || files.get(k) !== v) out[k] = v;
+  for (const [k, v] of Object.entries(env))
+    if (v === undefined || files.get(k) !== v) out[k] = v;
   return out;
+}
+
+/** The PostHog project a release build reports crashes to (ND-2); empty when there is no key. */
+export function posthogEnv(
+  _env: Record<string, string | undefined>,
+): Record<string, string> {
+  throw new Error("not built yet");
 }
 
 /** The backend a release build bakes in; throws naming the first missing value. */
@@ -109,7 +124,9 @@ export function requireBackend(env: Record<string, string | undefined>): {
 } {
   const url = env.PUBLIC_SUPABASE_URL?.trim();
   if (!url)
-    throw new UsageError("PUBLIC_SUPABASE_URL is not set: a release build bakes in its backend");
+    throw new UsageError(
+      "PUBLIC_SUPABASE_URL is not set: a release build bakes in its backend",
+    );
   const key = env.PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
   if (!key)
     throw new UsageError(
@@ -126,7 +143,13 @@ const xml = (s: string) =>
     .replaceAll('"', "&quot;");
 
 /** The bundle's Info.plist. `build` is CFBundleVersion: the number the updater orders by. */
-export function infoPlist({ version, build }: { version: string; build: number }): string {
+export function infoPlist({
+  version,
+  build,
+}: {
+  version: string;
+  build: number;
+}): string {
   const entries: [string, string | boolean][] = [
     ["CFBundleDevelopmentRegion", "en"],
     ["CFBundleDisplayName", APP.name],
@@ -161,20 +184,31 @@ ${body}
 `;
 }
 
-function run(cmd: string[], opts: { cwd?: string; env?: Record<string, string> } = {}): string {
+function run(
+  cmd: string[],
+  opts: { cwd?: string; env?: Record<string, string> } = {},
+): string {
   const res = Bun.spawnSync(cmd, {
     cwd: opts.cwd ?? ROOT,
     env: { ...process.env, ...opts.env },
     stdout: "pipe",
     stderr: "inherit",
   });
-  if (res.exitCode !== 0) throw new Error(`${cmd.join(" ")} exited ${res.exitCode}`);
+  if (res.exitCode !== 0)
+    throw new Error(`${cmd.join(" ")} exited ${res.exitCode}`);
   return res.stdout.toString();
 }
 
 /** Signs `app` with the hardened runtime (`-` is ad hoc; a real identity adds a secure timestamp). */
 export function signBundle(app: string, identity: string) {
-  const cmd = ["codesign", "--force", "--options", "runtime", "--sign", identity];
+  const cmd = [
+    "codesign",
+    "--force",
+    "--options",
+    "runtime",
+    "--sign",
+    identity,
+  ];
   if (identity !== "-") cmd.push("--timestamp");
   run([...cmd, app]);
 }
@@ -195,15 +229,24 @@ function setup(): { opts: Options; backend: { url: string; key: string } } {
 
 /** The version, build number and commit: CI's values, else VERSION and git. */
 function stamp() {
-  const version = process.env.MODUO_VERSION ?? readFileSync(join(ROOT, "VERSION"), "utf8").trim();
-  const build = Number(process.env.MODUO_BUILD ?? run(["git", "log", "-1", "--format=%ct"]).trim());
-  const sha = process.env.MODUO_GIT_SHA ?? run(["git", "rev-parse", "--short=7", "HEAD"]).trim();
-  if (!Number.isSafeInteger(build) || build <= 0) throw new Error(`bad build number ${build}`);
+  const version =
+    process.env.MODUO_VERSION ??
+    readFileSync(join(ROOT, "VERSION"), "utf8").trim();
+  const build = Number(
+    process.env.MODUO_BUILD ?? run(["git", "log", "-1", "--format=%ct"]).trim(),
+  );
+  const sha =
+    process.env.MODUO_GIT_SHA ??
+    run(["git", "rev-parse", "--short=7", "HEAD"]).trim();
+  if (!Number.isSafeInteger(build) || build <= 0)
+    throw new Error(`bad build number ${build}`);
   return { version, build, sha };
 }
 
 function requireTargets(archs: Arch[]) {
-  const installed = run(["rustup", "target", "list", "--installed"], { cwd: NATIVE });
+  const installed = run(["rustup", "target", "list", "--installed"], {
+    cwd: NATIVE,
+  });
   const missing = archs.filter((a) => !installed.includes(`${a}-apple-darwin`));
   if (missing.length === 0) return;
   console.error(
@@ -215,17 +258,29 @@ function requireTargets(archs: Arch[]) {
 /** Copies each arch's .dSYM beside the bundle (the crash-report symbols). */
 function copySymbols(targetDir: string, out: string, archs: Arch[]) {
   for (const arch of archs) {
-    const dsym = join(targetDir, `${arch}-apple-darwin/release/${APP.exe}.dSYM`);
+    const dsym = join(
+      targetDir,
+      `${arch}-apple-darwin/release/${APP.exe}.dSYM`,
+    );
     const dest = join(out, "symbols", arch, `${APP.exe}.dSYM`);
     rmSync(dest, { recursive: true, force: true });
     // Cargo's dSYM is a symlink into build/: copy what it points at.
-    if (existsSync(dsym)) cpSync(dsym, dest, { recursive: true, dereference: true });
-    else console.warn(`native:bundle: no ${dsym}: crash stacks for ${arch} will be unreadable`);
+    if (existsSync(dsym))
+      cpSync(dsym, dest, { recursive: true, dereference: true });
+    else
+      console.warn(
+        `native:bundle: no ${dsym}: crash stacks for ${arch} will be unreadable`,
+      );
   }
 }
 
 /** Lays out `<out>/Moduo Native.app` from the built binaries; returns the app and its executable. */
-function assemble(binaries: string[], out: string, version: string, build: number) {
+function assemble(
+  binaries: string[],
+  out: string,
+  version: string,
+  build: number,
+) {
   const app = join(out, `${APP.name}.app`);
   rmSync(app, { recursive: true, force: true });
   mkdirSync(join(app, "Contents/MacOS"), { recursive: true });
@@ -238,7 +293,10 @@ function assemble(binaries: string[], out: string, version: string, build: numbe
   run(["strip", "-x", exe]);
   cpSync(join(ICONS, "icon.icns"), join(app, "Contents/Resources/icon.icns"));
   cpSync(join(ICONS, "Assets.car"), join(app, "Contents/Resources/Assets.car"));
-  writeFileSync(join(app, "Contents/Info.plist"), infoPlist({ version, build }));
+  writeFileSync(
+    join(app, "Contents/Info.plist"),
+    infoPlist({ version, build }),
+  );
   writeFileSync(join(app, "Contents/PkgInfo"), "APPL????");
   return { app, exe };
 }
@@ -274,7 +332,9 @@ function main() {
     run(cmd, { cwd: NATIVE, env });
   }
   const seconds = Math.round((Date.now() - started) / 1000);
-  const binaries = opts.archs.map((a) => join(targetDir, `${a}-apple-darwin/release/${APP.exe}`));
+  const binaries = opts.archs.map((a) =>
+    join(targetDir, `${a}-apple-darwin/release/${APP.exe}`),
+  );
   const { app, exe } = assemble(binaries, opts.out, version, build);
   copySymbols(targetDir, opts.out, opts.archs);
   signBundle(app, opts.sign);

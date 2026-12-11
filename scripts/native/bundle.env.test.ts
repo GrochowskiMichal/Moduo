@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { parseArgs, shellEnv } from "./bundle";
+import { parseArgs, posthogEnv, shellEnv } from "./bundle";
 
 // ND-1 (AC2): values Bun loaded from an env file never reach a release build, in every format
 // Bun reads (quotes, comments, export).
@@ -25,6 +25,29 @@ describe("native bundle env", () => {
     expect(env.PUBLIC_SUPABASE_URL).toBeUndefined();
     expect(env.PUBLIC_SUPABASE_PUBLISHABLE_KEY).toBeUndefined();
     expect(env.MODUO_VERSION).toBe("2026.1211.0");
+  });
+
+  // ND-2: the PostHog key and host are baked in when the shell has them; no key, no health.
+  it("passes the PostHog key and host through only when they are set", () => {
+    expect(posthogEnv({})).toEqual({});
+    expect(
+      posthogEnv({
+        PUBLIC_POSTHOG_KEY: "  ",
+        PUBLIC_POSTHOG_HOST: "https://eu.i.posthog.com",
+      }),
+    ).toEqual({});
+    expect(posthogEnv({ PUBLIC_POSTHOG_KEY: " phc_x " })).toEqual({
+      PUBLIC_POSTHOG_KEY: "phc_x",
+    });
+    expect(
+      posthogEnv({
+        PUBLIC_POSTHOG_KEY: "phc_x",
+        PUBLIC_POSTHOG_HOST: "https://eu.i.posthog.com",
+      }),
+    ).toEqual({
+      PUBLIC_POSTHOG_KEY: "phc_x",
+      PUBLIC_POSTHOG_HOST: "https://eu.i.posthog.com",
+    });
   });
 
   it("accepts only the known channels", () => {
