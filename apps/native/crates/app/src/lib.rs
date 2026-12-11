@@ -142,7 +142,12 @@ pub fn run() {
             }
             let conn =
                 Conn::with_auth(Arc::new(auth), &backend.url, &backend.publishable_key, &dir);
-            AppState::new(runtime::Io::new(), Some(conn), Some(&dir), cloud)
+            AppState::new(
+                runtime::Io::new(),
+                Some(conn),
+                Some(&dir),
+                window::shows_cloud_strip(cloud, !cfg!(debug_assertions)),
+            )
         })
         // A native title bar, as the GPUI app had.
         .chrome(rune::Chrome {

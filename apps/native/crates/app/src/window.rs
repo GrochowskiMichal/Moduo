@@ -42,6 +42,12 @@ pub fn title(backend: Option<&Backend>) -> String {
     title_for(backend, !cfg!(debug_assertions))
 }
 
+/// Whether the red "Cloud backend" strip shows: on the cloud, in a debug build only. A release
+/// build is always on the cloud, and the strip is a developer's warning.
+pub fn shows_cloud_strip(cloud: bool, release: bool) -> bool {
+    cloud && !release
+}
+
 /// The title for a debug or a `release` build: only a debug build names a cloud backend, so a
 /// developer always sees when they're on production data; a person's app just says Moduo.
 pub fn title_for(backend: Option<&Backend>, release: bool) -> String {
