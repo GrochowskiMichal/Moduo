@@ -92,8 +92,12 @@ describe("native-manifest", () => {
       expect(() => nativeManifestFor({ ...input(id), ...change } as never)).toThrow();
     }
     const text = canonicalNativeManifest(nativeManifestFor(input(id)));
-    expect(() => parseNativeManifest(text.replace("moduo-native-app", "moduo-ota-bundle"))).toThrow();
-    expect(() => parseNativeManifest(text.replace(/"sha256":"[0-9a-f]+"/, '"sha256":"ABC"'))).toThrow();
+    expect(() =>
+      parseNativeManifest(text.replace("moduo-native-app", "moduo-ota-bundle")),
+    ).toThrow();
+    expect(() =>
+      parseNativeManifest(text.replace(/"sha256":"[0-9a-f]+"/, '"sha256":"ABC"')),
+    ).toThrow();
   });
 
   it("builds the update server's own download URL", () => {
@@ -119,7 +123,9 @@ describe("native-manifest", () => {
     expect(verifyNativeDir({ dir, channel: "staging", keys })).toEqual([]);
     // Another channel's set, an empty set, a changed zip: refused.
     expect(verifyNativeDir({ dir, channel: "production", keys }).length).toBeGreaterThan(0);
-    expect(verifyNativeDir({ dir, channel: "staging", keys: [freshKey()] }).length).toBeGreaterThan(0);
+    expect(verifyNativeDir({ dir, channel: "staging", keys: [freshKey()] }).length).toBeGreaterThan(
+      0,
+    );
     writeFileSync(file, new TextEncoder().encode("moduo native zap"));
     expect(verifyNativeDir({ dir, channel: "staging", keys }).length).toBeGreaterThan(0);
   });

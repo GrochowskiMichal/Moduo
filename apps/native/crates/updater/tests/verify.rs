@@ -164,7 +164,11 @@ fn refuses_a_bad_manifest() {
         canonical.replace("\"schema\":1", "\"schema\":2"),
         // Not canonical: whitespace, then reordered keys.
         canonical.replace(",\"schema\"", ", \"schema\""),
-        canonical.replacen("{\"kind\":\"moduo-native-app\",\"schema\":1", "{\"schema\":1,\"kind\":\"moduo-native-app\"", 1),
+        canonical.replacen(
+            "{\"kind\":\"moduo-native-app\",\"schema\":1",
+            "{\"schema\":1,\"kind\":\"moduo-native-app\"",
+            1,
+        ),
         // A file name that leaves its folder, an uppercase hash, a zero build.
         canonical.replace("Moduo-Native_aarch64.zip", "../Moduo-Native_aarch64.zip"),
         canonical.replace(&m.sha256, &m.sha256.to_uppercase()),
@@ -223,10 +227,16 @@ fn refuses_an_offer_that_differs_from_its_manifest() {
     let m = manifest(1);
     let mut o = offer(&m, 1);
     o.build = 201;
-    assert_eq!(verify_offer(&fixture.ctx(), &o), Err(Refusal::OfferMismatch));
+    assert_eq!(
+        verify_offer(&fixture.ctx(), &o),
+        Err(Refusal::OfferMismatch)
+    );
     let mut o = offer(&m, 1);
     o.version = "2026.1211.1-rc.7".to_owned();
-    assert_eq!(verify_offer(&fixture.ctx(), &o), Err(Refusal::OfferMismatch));
+    assert_eq!(
+        verify_offer(&fixture.ctx(), &o),
+        Err(Refusal::OfferMismatch)
+    );
 }
 
 #[test]
@@ -271,7 +281,11 @@ fn refuses_a_url_not_the_servers_own() {
     for url in urls {
         let mut o = offer(&m, 1);
         o.url = url.clone();
-        assert_eq!(verify_offer(&fixture.ctx(), &o), Err(Refusal::BadUrl), "{url}");
+        assert_eq!(
+            verify_offer(&fixture.ctx(), &o),
+            Err(Refusal::BadUrl),
+            "{url}"
+        );
     }
 }
 
@@ -342,5 +356,7 @@ fn the_shipped_channel_keys_are_valid_points_named_by_their_ids() {
     }
     let staging = keys::channel_keys(Channel::Staging);
     let production = keys::channel_keys(Channel::Production);
-    assert!(staging.iter().all(|s| production.iter().all(|p| s.1 != p.1)));
+    assert!(staging
+        .iter()
+        .all(|s| production.iter().all(|p| s.1 != p.1)));
 }

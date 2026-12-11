@@ -7,8 +7,8 @@ import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { generateKeys, generateOtaKeys } from "./ota-keygen";
 import { keyIdOf } from "./native-manifest";
+import { generateKeys, generateOtaKeys } from "./ota-keygen";
 import { canonicalManifest, manifestFor, signManifest, verifyManifest } from "./ota-manifest";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
