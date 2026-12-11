@@ -7,7 +7,8 @@
 //   bun run native:bundle --out <dir> --channel staging
 //
 // Needs PUBLIC_SUPABASE_URL and PUBLIC_SUPABASE_PUBLISHABLE_KEY in the environment: a release
-// build bakes them in and never reads the repo's env files. Version and build come from
+// build bakes them in and never reads the repo's env files. PUBLIC_POSTHOG_KEY / _HOST are baked
+// in too when set (crash and launch health, ND-2); without them the build reports nothing. Version and build come from
 // MODUO_VERSION / MODUO_BUILD / MODUO_GIT_SHA when set (CI), else from VERSION and git. Writes
 // <out>/Moduo Native.app and <out>/symbols/<arch>/moduo-app.dSYM (the crash-report symbols).
 import {
@@ -102,6 +103,19 @@ export function shellEnv(env: Record<string, string | undefined>, cwd: string) {
   return out;
 }
 
+/**
+ * The PostHog project a release build reports crashes and launches to (ND-2): the web's
+ * `PUBLIC_POSTHOG_KEY` / `_HOST`, baked in when the shell has them. No key, no health.
+ */
+export function posthogEnv(env: Record<string, string | undefined>): Record<string, string> {
+  const key = env.PUBLIC_POSTHOG_KEY?.trim();
+  if (!key) return {};
+  const host = env.PUBLIC_POSTHOG_HOST?.trim();
+  return host
+    ? { PUBLIC_POSTHOG_KEY: key, PUBLIC_POSTHOG_HOST: host }
+    : { PUBLIC_POSTHOG_KEY: key };
+}
+
 /** The backend a release build bakes in; throws naming the first missing value. */
 export function requireBackend(env: Record<string, string | undefined>): {
   url: string;
@@ -180,11 +194,16 @@ export function signBundle(app: string, identity: string) {
 }
 
 /** Flags and backend, or exit 2 with the reason. */
-function setup(): { opts: Options; backend: { url: string; key: string } } {
+function setup(): {
+  opts: Options;
+  backend: { url: string; key: string };
+  posthog: Record<string, string>;
+} {
   try {
     return {
       opts: parseArgs(process.argv.slice(2)),
       backend: requireBackend(shellEnv(process.env, process.cwd())),
+      posthog: posthogEnv(shellEnv(process.env, process.cwd())),
     };
   } catch (err) {
     if (!(err instanceof UsageError)) throw err;
@@ -244,7 +263,9 @@ function assemble(binaries: string[], out: string, version: string, build: numbe
 }
 
 function main() {
-  const { opts, backend } = setup();
+  const { opts, backend, posthog } = setup();
+  if (!posthog.PUBLIC_POSTHOG_KEY)
+    console.warn("native:bundle: PUBLIC_POSTHOG_KEY is not set: this build reports no crashes");
   const { version, build, sha } = stamp();
   requireTargets(opts.archs);
   const env = {
@@ -254,6 +275,9 @@ function main() {
     MODUO_CHANNEL: opts.channel,
     PUBLIC_SUPABASE_URL: backend.url,
     PUBLIC_SUPABASE_PUBLISHABLE_KEY: backend.key,
+    // Always set, so a value dropped as an env file's never reaches cargo through process.env.
+    PUBLIC_POSTHOG_KEY: posthog.PUBLIC_POSTHOG_KEY ?? "",
+    PUBLIC_POSTHOG_HOST: posthog.PUBLIC_POSTHOG_HOST ?? "",
   };
   const targetDir = process.env.CARGO_TARGET_DIR
     ? resolve(NATIVE, process.env.CARGO_TARGET_DIR)

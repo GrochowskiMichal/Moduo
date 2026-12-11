@@ -17,6 +17,7 @@ parity = []
 moduo-auth = { path = "../auth" }
 moduo-config = { path = "../config" }
 moduo-contracts = { path = "../contracts" }
+moduo-health = { path = "../health" }
 moduo-realtime = { path = "../realtime" }
 moduo-supabase = { path = "../supabase" }
 moduo-sync-kernel = { path = "../sync-kernel" }
@@ -35,6 +36,7 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["fmt"] }
 
 [dev-dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 moduo-supabase = { path = "../supabase", features = ["testing"] }
 moduo-realtime = { path = "../realtime", features = ["testing"] }
