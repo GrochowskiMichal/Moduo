@@ -15,14 +15,14 @@ use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use moduo_config::{build_info, identity};
 use moduo_ui::primitives::Toast;
 use moduo_updater::{
-    apply, at_launch, keys, release_retained, run, running_bundle, server_origin, take_rolled_back,
-    Applied, Channel, HttpTransport, Job, Launch, MacPlatform, OpenLauncher, Outcome, Settings,
-    Staged, Trigger, Updater, APPLY_FLAG, READY_TIMEOUT,
+    apply, at_launch, keys, locate, release_retained, run, running_bundle, server_origin,
+    take_rolled_back, Applied, Channel, HttpTransport, Job, Launch, Location, MacPlatform,
+    OpenLauncher, Outcome, Settings, Staged, Trigger, Updater, APPLY_FLAG, READY_TIMEOUT,
 };
 use tokio::sync::mpsc;
 
@@ -45,13 +45,20 @@ pub struct Updates {
     manual: Option<mpsc::UnboundedSender<()>>,
     /// The update waiting beside the app.
     pub staged: Option<Staged>,
-    menu: Option<rune::AppHandle<AppState>>,
+    pub(crate) menu: Option<rune::AppHandle<AppState>>,
     /// The data folder, once started (the supervisor's job names it).
-    data_dir: Option<PathBuf>,
+    pub(crate) data_dir: Option<PathBuf>,
     started: bool,
+    /// A newer build's version, on a copy that can't update itself (ND-8's download line).
+    pub newer: Option<String>,
+    /// "Move … to Applications?" is up (ND-8).
+    pub move_offer: bool,
+    /// A Move is copying.
+    pub(crate) moving: bool,
+    pub(crate) moved: Inbox<crate::app_location::Moved>,
 }
 
-/// What this app checks with, or `None` (with why, logged) when it doesn't update itself.
+/// What this app checks with, or `None` (with why, logged) when it doesn't check at all.
 fn settings(data_dir: &Path) -> Option<Settings> {
     let info = build_info::current();
     let Some(channel) = Channel::parse(info.channel) else {
@@ -74,7 +81,7 @@ fn settings(data_dir: &Path) -> Option<Settings> {
     })
 }
 
-fn this_bundle() -> Option<std::path::PathBuf> {
+pub(crate) fn this_bundle() -> Option<std::path::PathBuf> {
     running_bundle(&std::env::current_exe().ok()?)
 }
 
@@ -102,9 +109,22 @@ pub fn start(s: &mut AppState, menu: rune::AppHandle<AppState>, data_dir: &Path)
     let Some(settings) = settings(data_dir) else {
         return;
     };
+    // Where the app runs decides whether it may update itself (ND-8).
+    let location = locate(&settings.bundle);
+    if location != Location::Installed {
+        tracing::info!(
+            ?location,
+            "updates: this copy can't update itself; checks only"
+        );
+    }
+    crate::app_location::offer_move(s, location, data_dir, SystemTime::now());
     let (ask, asked) = mpsc::unbounded_channel();
     s.updates.manual = Some(ask);
-    let updater = Arc::new(Updater::new(settings, HttpTransport::new(), MacPlatform));
+    let mut updater = Updater::new(settings, HttpTransport::new(), MacPlatform);
+    if !location.updatable() {
+        updater = updater.without_download();
+    }
+    let updater = Arc::new(updater);
     let post = s.io.poster(&s.updates.inbox);
     s.io.detach(run(updater, asked, move |trigger, outcome| {
         post.post(Checked(trigger, outcome))
@@ -255,7 +275,7 @@ pub fn menu(staged: bool) -> Vec<rune::MenuItem<AppState>> {
     items
 }
 
-fn product() -> &'static str {
+pub(crate) fn product() -> &'static str {
     identity::current().product_name
 }
 
@@ -266,7 +286,7 @@ pub fn poll(s: &mut AppState) -> bool {
     for Checked(trigger, outcome) in arrived {
         answer(s, trigger, outcome);
     }
-    changed
+    changed | crate::app_location::poll(s)
 }
 
 /// Shows what one check came to: the toast and the app menu (`poll` calls it per outcome).
@@ -294,6 +314,16 @@ pub fn answer(s: &mut AppState, trigger: Trigger, outcome: Outcome) {
             up_to_date(s, manual);
         }
         Outcome::UpToDate | Outcome::NotApplied { .. } => up_to_date(s, manual),
+        // A copy that can't update itself (ND-8): the download line, and a word when asked.
+        Outcome::Newer { version, .. } => {
+            if manual {
+                s.toasts.show(Toast::new(format!(
+                    "{} {version} is available to download",
+                    product()
+                )));
+            }
+            s.updates.newer = Some(version);
+        }
         // The spec groups a server that's down with being offline: silent, retried hourly.
         Outcome::Offline | Outcome::Unavailable(_) => {
             if let Outcome::Unavailable(why) = &outcome {

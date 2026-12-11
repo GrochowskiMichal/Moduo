@@ -63,7 +63,10 @@ fn move_is_offered_from_the_disk_image_until_not_now() {
     );
     click(&mut rt, "move-to-applications-cancel");
     assert!(!shown(&rt, "move-to-applications"));
-    assert!(move_snoozed(&dir, SystemTime::now()), "Not now is remembered");
+    assert!(
+        move_snoozed(&dir, SystemTime::now()),
+        "Not now is remembered"
+    );
 
     let mut again = AppState::bare();
     app_location::offer_move(&mut again, Location::Translocated, &dir, SystemTime::now());

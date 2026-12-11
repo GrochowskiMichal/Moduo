@@ -153,6 +153,12 @@ pub enum Outcome {
     NotApplied {
         build: u64,
     },
+    /// A newer signed build exists, but this copy can't update itself (ND-8: translocated, on
+    /// the disk image, or in a folder the person can't write), so nothing was downloaded.
+    Newer {
+        build: u64,
+        version: String,
+    },
 }
 
 /// What started a check.
@@ -181,6 +187,8 @@ pub struct Updater<T, P> {
     transport: T,
     platform: Arc<P>,
     state: Mutex<State>,
+    /// False for a copy that can't update itself: checks verify offers, never download.
+    downloads: bool,
 }
 
 impl<T: Transport, P: Platform> Updater<T, P> {
@@ -199,7 +207,14 @@ impl<T: Transport, P: Platform> Updater<T, P> {
                 remembered,
                 ..State::default()
             }),
+            downloads: true,
         }
+    }
+
+    /// Checks only (ND-8): a verified offer comes back as [`Outcome::Newer`], never downloaded.
+    pub fn without_download(mut self) -> Self {
+        self.downloads = false;
+        self
     }
 
     pub fn settings(&self) -> &Settings {
@@ -329,6 +344,12 @@ impl<T: Transport, P: Platform> Updater<T, P> {
             }
         };
         let build = manifest.build;
+        if !self.downloads {
+            return Outcome::Newer {
+                build,
+                version: manifest.version,
+            };
+        }
         let body = match self.transport.download(&offer.url).await {
             Ok(body) => body,
             Err(NetError::Offline) => return Outcome::Offline,

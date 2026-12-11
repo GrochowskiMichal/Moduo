@@ -2,6 +2,7 @@
 
 pub mod about;
 pub mod agent_login;
+pub mod app_location;
 pub mod chrome;
 pub mod chrome_bar;
 pub mod gate;

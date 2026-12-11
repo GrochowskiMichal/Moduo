@@ -33,7 +33,10 @@ fn translocated_and_dmg_paths_are_not_updatable() {
     assert_eq!(locate(dmg), Location::DiskImage);
     for location in [Location::Translocated, Location::DiskImage] {
         assert!(!location.updatable(), "{location:?} never updates itself");
-        assert!(location.offers_move(), "{location:?} offers Move to Applications");
+        assert!(
+            location.offers_move(),
+            "{location:?} offers Move to Applications"
+        );
     }
 }
 
@@ -60,8 +63,14 @@ fn an_unwritable_folder_falls_back() {
     chmod(&folder, 0o755);
 
     assert_eq!(located, Location::ReadOnly);
-    assert!(!located.updatable(), "a folder the person can't write never updates");
-    assert!(!located.offers_move(), "an installed copy is not asked to move");
+    assert!(
+        !located.updatable(),
+        "a folder the person can't write never updates"
+    );
+    assert!(
+        !located.offers_move(),
+        "an installed copy is not asked to move"
+    );
     // Move's target: /Applications when the person can write it, else ~/Applications.
     assert_eq!(target, home.join("Applications"));
     let open = dir.path().join("open");
@@ -140,7 +149,10 @@ fn move_copies_the_app_and_replaces_an_old_copy() {
         std::fs::read_to_string(moved.join("Contents/marker")).unwrap(),
         "new"
     );
-    assert!(!moved.join("Contents/stale").exists(), "the old copy is replaced whole");
+    assert!(
+        !moved.join("Contents/stale").exists(),
+        "the old copy is replaced whole"
+    );
     assert!(from.join("Contents/marker").exists(), "the source stays");
     assert_eq!(beside_bundle(&apps), Vec::<String>::new(), "no leftovers");
 }
