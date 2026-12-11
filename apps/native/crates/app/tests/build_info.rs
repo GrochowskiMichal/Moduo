@@ -39,3 +39,9 @@ fn this_binary_carries_the_repo_version() {
             .expect("VERSION");
     assert_eq!(build_info::current().version, version.trim());
 }
+
+/// The version About shows is the one the read-only gate compares (one source).
+#[test]
+fn about_and_the_min_build_gate_read_one_version() {
+    assert_eq!(build_info::current().version, moduo_supabase::BUILD_VERSION);
+}

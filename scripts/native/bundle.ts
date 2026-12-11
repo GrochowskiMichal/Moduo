@@ -35,6 +35,8 @@ export const APP = {
 
 export type Arch = "aarch64" | "x86_64";
 const ARCHS: Arch[] = ["aarch64", "x86_64"];
+/** What the binary may say it is (`MODUO_CHANNEL`): the updater trusts it. */
+const CHANNELS = ["dev", "staging", "production"];
 
 export interface Options {
   archs: Arch[];
@@ -67,41 +69,36 @@ export function parseArgs(argv: string[]): Options {
       opts.archs = [a as Arch];
     } else if (flag === "--sign") opts.sign = value();
     else if (flag === "--out") opts.out = resolve(value());
-    else if (flag === "--channel") opts.channel = value();
-    else throw new UsageError(`unknown flag ${flag}`);
+    else if (flag === "--channel") {
+      const c = value();
+      if (!CHANNELS.includes(c))
+        throw new UsageError(`--channel is ${CHANNELS.join(", ")}, not ${c}`);
+      opts.channel = c;
+    } else throw new UsageError(`unknown flag ${flag}`);
   }
   return opts;
 }
 
-/** The env files Bun loads by itself from the working directory. */
-const ENV_FILES = [".env", ".env.local", ".env.production", ".env.production.local"];
-
 /**
- * The values Bun read from env files in `cwd`. A release build must not bake those in (a
- * developer's `.env.local` points at the local stack), so they count as not set; the
- * `native:bundle` script runs with `--no-env-file` anyway.
+ * The values Bun would load from env files in `cwd`, read with Bun's own parser (quotes,
+ * comments, `export`). A release build must not bake those in (a developer's `.env.local`
+ * points at the local stack), so they count as not set; `native:bundle` also runs with
+ * `--no-env-file`.
  */
-export function envFileValues(cwd: string): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>();
-  for (const name of ENV_FILES) {
-    const path = join(cwd, name);
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, "utf8").split("\n")) {
-      const m = /^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
-      if (!m) continue;
-      const value = m[2]!.replace(/^(['"])(.*)\1$/, "$2");
-      out.set(m[1]!, (out.get(m[1]!) ?? new Set()).add(value));
-    }
-  }
-  return out;
+export function envFileValues(cwd: string): Map<string, string> {
+  const res = Bun.spawnSync([process.execPath, "-e", "console.log(JSON.stringify(process.env))"], {
+    cwd,
+    env: {},
+  });
+  const loaded = JSON.parse(res.stdout.toString() || "{}") as Record<string, string>;
+  return new Map(Object.entries(loaded));
 }
 
 /** `env` without the values that came from an env file in `cwd`. */
 export function shellEnv(env: Record<string, string | undefined>, cwd: string) {
   const files = envFileValues(cwd);
   const out: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(env))
-    if (v === undefined || !files.get(k)?.has(v)) out[k] = v;
+  for (const [k, v] of Object.entries(env)) if (v === undefined || files.get(k) !== v) out[k] = v;
   return out;
 }
 
@@ -259,7 +256,7 @@ function main() {
     PUBLIC_SUPABASE_PUBLISHABLE_KEY: backend.key,
   };
   const targetDir = process.env.CARGO_TARGET_DIR
-    ? resolve(process.env.CARGO_TARGET_DIR)
+    ? resolve(NATIVE, process.env.CARGO_TARGET_DIR)
     : join(NATIVE, "target");
   const started = Date.now();
   for (const arch of opts.archs) {

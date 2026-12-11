@@ -14,7 +14,7 @@ pub struct AboutValues {
     pub build: String,
 }
 
-/// The panel's values for `info`, under the release product name.
+/// The panel's values for `info`, under this build's product name.
 pub fn panel_values(info: &BuildInfo) -> AboutValues {
     AboutValues {
         name: identity::RELEASE.product_name.to_owned(),
@@ -36,7 +36,7 @@ pub fn menu_item<S: 'static>() -> rune::MenuItem<S> {
 fn show() {
     let values = panel_values(&build_info::current());
     let panel = rune::AboutPanel::new()
-        .name(identity::current().product_name)
+        .name(values.name)
         .version(values.version)
         .build(values.build);
     if let Err(err) = panel.show() {
