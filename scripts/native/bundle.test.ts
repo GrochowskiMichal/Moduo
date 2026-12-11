@@ -10,7 +10,8 @@ const root = join(import.meta.dir, "../..");
 describe("native bundle", () => {
   it("writes Info.plist with version, build and identity", () => {
     const plist = infoPlist({ version: "2026.1211.0-rc.12", build: 1765460000 });
-    const key = (k: string) => new RegExp(`<key>${k}</key>\\s*<string>([^<]*)</string>`).exec(plist)?.[1];
+    const key = (k: string) =>
+      new RegExp(`<key>${k}</key>\\s*<string>([^<]*)</string>`).exec(plist)?.[1];
     expect(key("CFBundleIdentifier")).toBe("com.moduo.native");
     expect(key("CFBundleName")).toBe("Moduo Native");
     expect(key("CFBundleDisplayName")).toBe("Moduo Native");
@@ -41,7 +42,10 @@ describe("native bundle", () => {
       /PUBLIC_SUPABASE_PUBLISHABLE_KEY/,
     );
     expect(
-      requireBackend({ PUBLIC_SUPABASE_URL: "https://x.supabase.co", PUBLIC_SUPABASE_PUBLISHABLE_KEY: "k" }),
+      requireBackend({
+        PUBLIC_SUPABASE_URL: "https://x.supabase.co",
+        PUBLIC_SUPABASE_PUBLISHABLE_KEY: "k",
+      }),
     ).toEqual({ url: "https://x.supabase.co", key: "k" });
   });
 
@@ -55,7 +59,10 @@ describe("native bundle", () => {
   });
 
   it("reads its flags", () => {
-    expect(parseArgs([])).toMatchObject({ archs: [process.arch === "arm64" ? "aarch64" : "x86_64"], sign: "-" });
+    expect(parseArgs([])).toMatchObject({
+      archs: [process.arch === "arm64" ? "aarch64" : "x86_64"],
+      sign: "-",
+    });
     expect(parseArgs(["--universal", "--sign", "Developer ID Application: X (T)"])).toMatchObject({
       archs: ["aarch64", "x86_64"],
       sign: "Developer ID Application: X (T)",

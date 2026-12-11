@@ -10,7 +10,15 @@
 // build bakes them in and never reads the repo's env files. Version and build come from
 // MODUO_VERSION / MODUO_BUILD / MODUO_GIT_SHA when set (CI), else from VERSION and git. Writes
 // <out>/Moduo Native.app and <out>/symbols/<arch>/moduo-app.dSYM (the crash-report symbols).
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -18,7 +26,12 @@ const NATIVE = join(ROOT, "apps/native");
 const ICONS = join(ROOT, "apps/desktop/src-tauri/icons");
 
 /** Who the app is to macOS: the release identity in apps/native/crates/config/src/identity.rs. */
-export const APP = { name: "Moduo Native", id: "com.moduo.native", exe: "moduo-app", minOs: "14.0" };
+export const APP = {
+  name: "Moduo Native",
+  id: "com.moduo.native",
+  exe: "moduo-app",
+  minOs: "14.0",
+};
 
 export type Arch = "aarch64" | "x86_64";
 const ARCHS: Arch[] = ["aarch64", "x86_64"];
@@ -34,7 +47,12 @@ class UsageError extends Error {}
 
 export function parseArgs(argv: string[]): Options {
   const here: Arch = process.arch === "arm64" ? "aarch64" : "x86_64";
-  const opts: Options = { archs: [here], sign: "-", out: join(NATIVE, "target/bundle"), channel: "dev" };
+  const opts: Options = {
+    archs: [here],
+    sign: "-",
+    out: join(NATIVE, "target/bundle"),
+    channel: "dev",
+  };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]!;
     const value = () => {
@@ -82,21 +100,33 @@ export function envFileValues(cwd: string): Map<string, Set<string>> {
 export function shellEnv(env: Record<string, string | undefined>, cwd: string) {
   const files = envFileValues(cwd);
   const out: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(env)) if (v === undefined || !files.get(k)?.has(v)) out[k] = v;
+  for (const [k, v] of Object.entries(env))
+    if (v === undefined || !files.get(k)?.has(v)) out[k] = v;
   return out;
 }
 
 /** The backend a release build bakes in; throws naming the first missing value. */
-export function requireBackend(env: Record<string, string | undefined>): { url: string; key: string } {
+export function requireBackend(env: Record<string, string | undefined>): {
+  url: string;
+  key: string;
+} {
   const url = env.PUBLIC_SUPABASE_URL?.trim();
-  if (!url) throw new UsageError("PUBLIC_SUPABASE_URL is not set: a release build bakes in its backend");
+  if (!url)
+    throw new UsageError("PUBLIC_SUPABASE_URL is not set: a release build bakes in its backend");
   const key = env.PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
-  if (!key) throw new UsageError("PUBLIC_SUPABASE_PUBLISHABLE_KEY is not set: a release build bakes in its backend");
+  if (!key)
+    throw new UsageError(
+      "PUBLIC_SUPABASE_PUBLISHABLE_KEY is not set: a release build bakes in its backend",
+    );
   return { url, key };
 }
 
 const xml = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 
 /** The bundle's Info.plist. `build` is CFBundleVersion: the number the updater orders by. */
 export function infoPlist({ version, build }: { version: string; build: number }): string {
@@ -119,7 +149,10 @@ export function infoPlist({ version, build }: { version: string; build: number }
     ["NSSupportsAutomaticGraphicsSwitching", true],
   ];
   const body = entries
-    .map(([k, v]) => `\t<key>${k}</key>\n\t${typeof v === "boolean" ? (v ? "<true/>" : "<false/>") : `<string>${xml(v)}</string>`}`)
+    .map(
+      ([k, v]) =>
+        `\t<key>${k}</key>\n\t${typeof v === "boolean" ? (v ? "<true/>" : "<false/>") : `<string>${xml(v)}</string>`}`,
+    )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -149,30 +182,74 @@ export function signBundle(app: string, identity: string) {
   run([...cmd, app]);
 }
 
-function main() {
-  let opts: Options;
-  let backend: { url: string; key: string };
+/** Flags and backend, or exit 2 with the reason. */
+function setup(): { opts: Options; backend: { url: string; key: string } } {
   try {
-    opts = parseArgs(process.argv.slice(2));
-    backend = requireBackend(shellEnv(process.env, process.cwd()));
+    return {
+      opts: parseArgs(process.argv.slice(2)),
+      backend: requireBackend(shellEnv(process.env, process.cwd())),
+    };
   } catch (err) {
     if (!(err instanceof UsageError)) throw err;
     console.error(`native:bundle: ${err.message}`);
     process.exit(2);
   }
+}
+
+/** The version, build number and commit: CI's values, else VERSION and git. */
+function stamp() {
   const version = process.env.MODUO_VERSION ?? readFileSync(join(ROOT, "VERSION"), "utf8").trim();
   const build = Number(process.env.MODUO_BUILD ?? run(["git", "log", "-1", "--format=%ct"]).trim());
   const sha = process.env.MODUO_GIT_SHA ?? run(["git", "rev-parse", "--short=7", "HEAD"]).trim();
   if (!Number.isSafeInteger(build) || build <= 0) throw new Error(`bad build number ${build}`);
+  return { version, build, sha };
+}
 
+function requireTargets(archs: Arch[]) {
   const installed = run(["rustup", "target", "list", "--installed"], { cwd: NATIVE });
-  for (const arch of opts.archs) {
-    if (!installed.includes(`${arch}-apple-darwin`)) {
-      console.error(`native:bundle: run \`cd apps/native && rustup target add ${arch}-apple-darwin\` first`);
-      process.exit(2);
-    }
-  }
+  const missing = archs.filter((a) => !installed.includes(`${a}-apple-darwin`));
+  if (missing.length === 0) return;
+  console.error(
+    `native:bundle: run \`cd apps/native && rustup target add ${missing.map((a) => `${a}-apple-darwin`).join(" ")}\` first`,
+  );
+  process.exit(2);
+}
 
+/** Copies each arch's .dSYM beside the bundle (the crash-report symbols). */
+function copySymbols(targetDir: string, out: string, archs: Arch[]) {
+  for (const arch of archs) {
+    const dsym = join(targetDir, `${arch}-apple-darwin/release/${APP.exe}.dSYM`);
+    const dest = join(out, "symbols", arch, `${APP.exe}.dSYM`);
+    rmSync(dest, { recursive: true, force: true });
+    // Cargo's dSYM is a symlink into build/: copy what it points at.
+    if (existsSync(dsym)) cpSync(dsym, dest, { recursive: true, dereference: true });
+    else console.warn(`native:bundle: no ${dsym}: crash stacks for ${arch} will be unreadable`);
+  }
+}
+
+/** Lays out `<out>/Moduo Native.app` from the built binaries; returns the app and its executable. */
+function assemble(binaries: string[], out: string, version: string, build: number) {
+  const app = join(out, `${APP.name}.app`);
+  rmSync(app, { recursive: true, force: true });
+  mkdirSync(join(app, "Contents/MacOS"), { recursive: true });
+  mkdirSync(join(app, "Contents/Resources"), { recursive: true });
+  const exe = join(app, "Contents/MacOS", APP.exe);
+  if (binaries.length === 1) cpSync(binaries[0]!, exe);
+  else run(["lipo", "-create", "-output", exe, ...binaries]);
+  // Local symbols go: the .dSYM beside the bundle holds them, matched by the same Mach-O UUID
+  // (about 17% of the binary).
+  run(["strip", "-x", exe]);
+  cpSync(join(ICONS, "icon.icns"), join(app, "Contents/Resources/icon.icns"));
+  cpSync(join(ICONS, "Assets.car"), join(app, "Contents/Resources/Assets.car"));
+  writeFileSync(join(app, "Contents/Info.plist"), infoPlist({ version, build }));
+  writeFileSync(join(app, "Contents/PkgInfo"), "APPL????");
+  return { app, exe };
+}
+
+function main() {
+  const { opts, backend } = setup();
+  const { version, build, sha } = stamp();
+  requireTargets(opts.archs);
   const env = {
     MODUO_VERSION: version,
     MODUO_BUILD: String(build),
@@ -181,39 +258,34 @@ function main() {
     PUBLIC_SUPABASE_URL: backend.url,
     PUBLIC_SUPABASE_PUBLISHABLE_KEY: backend.key,
   };
-  const targetDir = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(NATIVE, "target");
+  const targetDir = process.env.CARGO_TARGET_DIR
+    ? resolve(process.env.CARGO_TARGET_DIR)
+    : join(NATIVE, "target");
   const started = Date.now();
   for (const arch of opts.archs) {
-    const cmd = ["cargo", "build", "--release", "--locked", "-p", "moduo-app", "--target", `${arch}-apple-darwin`];
+    const cmd = [
+      "cargo",
+      "build",
+      "--release",
+      "--locked",
+      "-p",
+      "moduo-app",
+      "--target",
+      `${arch}-apple-darwin`,
+    ];
     console.log(cmd.join(" "));
     run(cmd, { cwd: NATIVE, env });
   }
   const seconds = Math.round((Date.now() - started) / 1000);
-
-  const app = join(opts.out, `${APP.name}.app`);
-  rmSync(app, { recursive: true, force: true });
-  mkdirSync(join(app, "Contents/MacOS"), { recursive: true });
-  mkdirSync(join(app, "Contents/Resources"), { recursive: true });
   const binaries = opts.archs.map((a) => join(targetDir, `${a}-apple-darwin/release/${APP.exe}`));
-  const exe = join(app, "Contents/MacOS", APP.exe);
-  if (binaries.length === 1) cpSync(binaries[0]!, exe);
-  else run(["lipo", "-create", "-output", exe, ...binaries]);
-  cpSync(join(ICONS, "icon.icns"), join(app, "Contents/Resources/icon.icns"));
-  cpSync(join(ICONS, "Assets.car"), join(app, "Contents/Resources/Assets.car"));
-  writeFileSync(join(app, "Contents/Info.plist"), infoPlist({ version, build }));
-  writeFileSync(join(app, "Contents/PkgInfo"), "APPL????");
-
-  for (const arch of opts.archs) {
-    const dsym = join(targetDir, `${arch}-apple-darwin/release/${APP.exe}.dSYM`);
-    const dest = join(opts.out, "symbols", arch, `${APP.exe}.dSYM`);
-    rmSync(dest, { recursive: true, force: true });
-    if (existsSync(dsym)) cpSync(dsym, dest, { recursive: true });
-    else console.warn(`native:bundle: no ${dsym}: crash stacks for ${arch} will be unreadable`);
-  }
-
+  const { app, exe } = assemble(binaries, opts.out, version, build);
+  copySymbols(targetDir, opts.out, opts.archs);
   signBundle(app, opts.sign);
   const mb = (statSync(exe).size / 1e6).toFixed(1);
-  console.log(`${app}\n  ${version} · build ${build} · ${sha} · ${opts.archs.join("+")} · binary ${mb} MB · cargo ${seconds}s · signed ${opts.sign === "-" ? "ad hoc" : opts.sign}`);
+  const signed = opts.sign === "-" ? "ad hoc" : opts.sign;
+  console.log(
+    `${app}\n  ${version} · build ${build} · ${sha} · ${opts.archs.join("+")} · binary ${mb} MB · cargo ${seconds}s · signed ${signed}`,
+  );
 }
 
 if (import.meta.main) main();

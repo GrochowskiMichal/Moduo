@@ -34,7 +34,8 @@ fn a_local_build_says_so_instead_of_a_number() {
 
 #[test]
 fn this_binary_carries_the_repo_version() {
-    let version = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../VERSION"))
-        .expect("VERSION");
+    let version =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../VERSION"))
+            .expect("VERSION");
     assert_eq!(build_info::current().version, version.trim());
 }

@@ -112,7 +112,14 @@ fn user_info_never_reads_as_local() {
 #[test]
 fn a_release_build_reads_only_baked_and_process_values() {
     use moduo_config::backend::repo_file;
-    assert!(repo_file("VERSION", false).is_some(), "a debug build reads the repo's files");
-    assert_eq!(repo_file("VERSION", true), None, "a release build never does");
+    assert!(
+        repo_file("VERSION", false).is_some(),
+        "a debug build reads the repo's files"
+    );
+    assert_eq!(
+        repo_file("VERSION", true),
+        None,
+        "a release build never does"
+    );
     assert_eq!(repo_file(".env.local", true), None);
 }

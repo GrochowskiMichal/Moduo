@@ -35,6 +35,13 @@ The native module first ported the web's TypeScript design: one big snapshot reb
 - `poll` redraws only when a message was actually applied. A minute tick recomputes only time labels; midnight regroups.
 - Settings are written off the UI thread, debounced.
 
+## Release build (ND-1, `bun run native:bundle`)
+Measured 2026-12-11 on an M-series MacBook, cold target dir, `[profile.release]` thin LTO, one codegen unit, line tables in a packed .dSYM:
+- **Build:** about 7 min for `aarch64` and 6 min for `x86_64` from cold (`--universal` runs both, then `lipo`).
+- **Size:** 53.7 MB per arch before `strip -x`, 44.6 MB after (local symbols live in the .dSYM, same UUID); the universal app is 90 MB on disk. The .dSYMs are about 250 MB per arch and never ship.
+- **Launch to Rune's ready receipt** (`ready_ms`, process start to the first window's `on_ready`, signed-out): 2.45 s on the first launch of a new binary (macOS checks it once), then 0.74–0.81 s.
+- Fat LTO wasn't tried: thin already takes 7 min per arch on CI-class hardware.
+
 ## References
 - **Rune** (`~/.cargo/git/checkouts/rune-*/105be31`):
   - `README.md` 104-149: what reruns the view; `Live`, `Latest`, `Derived`
