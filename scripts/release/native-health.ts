@@ -73,7 +73,11 @@ function parseConfig(raw: string | null): { rollout: number; paused: boolean } {
 }
 
 /** The rule. `config` is the KV value native:<channel> (null when unset). */
-export function decide(input: { build: number | null; counts: Counts; config: string | null }): Decision {
+export function decide(input: {
+  build: number | null;
+  counts: Counts;
+  config: string | null;
+}): Decision {
   if (input.build === null) return { action: "none", reason: "nothing published" };
   const rate = crashFreeRate(input.counts);
   if (input.counts.launches < MIN_LAUNCHES || rate === null)
@@ -81,7 +85,11 @@ export function decide(input: { build: number | null; counts: Counts; config: st
   if (rate >= THRESHOLD) return { action: "none", reason: `crash-free ${pct(rate)}` };
   const config = parseConfig(input.config);
   if (config.paused) return { action: "report", rate };
-  return { action: "pause", value: JSON.stringify({ rollout: config.rollout, paused: true }), rate };
+  return {
+    action: "pause",
+    value: JSON.stringify({ rollout: config.rollout, paused: true }),
+    rate,
+  };
 }
 
 const pct = (rate: number) => `${(rate * 100).toFixed(1)}%`;
@@ -212,7 +220,9 @@ async function runCheck(f: Record<string, string>): Promise<number> {
     host: process.env.HOG_HOST ?? "",
   };
   if (!env.key || !/^\d+$/.test(env.project) || !/^https:\/\//.test(env.host)) {
-    console.error("::error::Set the HOG_PERSONAL_API_KEY secret and the HOG_PROJECT_ID and HOG_HOST variables.");
+    console.error(
+      "::error::Set the HOG_PERSONAL_API_KEY secret and the HOG_PROJECT_ID and HOG_HOST variables.",
+    );
     return 1;
   }
   let openIssues: string[] = [];
@@ -235,7 +245,11 @@ function runPlan(f: Record<string, string>): number {
   const r = JSON.parse(f.report!) as Report;
   if (!CHANNEL.test(r.channel)) throw new Error(`not a channel: ${JSON.stringify(r.channel)}`);
   checkBuild(r.build);
-  const d = decide({ build: r.build, counts: r.counts, config: f.config === "none" ? null : f.config! });
+  const d = decide({
+    build: r.build,
+    counts: r.counts,
+    config: f.config === "none" ? null : f.config!,
+  });
   if (d.action === "none") {
     console.log(JSON.stringify({ write: null, title: null, body: null }));
     return 0;

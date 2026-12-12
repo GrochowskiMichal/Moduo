@@ -47,7 +47,11 @@ describe("the rule", () => {
   });
 
   it("keeps the channel's rollout share when it pauses", () => {
-    const d = decide({ build: 7, counts: counts(20, 1, 0), config: '{"rollout":25,"paused":false}' });
+    const d = decide({
+      build: 7,
+      counts: counts(20, 1, 0),
+      config: '{"rollout":25,"paused":false}',
+    });
     expect(d.action).toBe("pause");
     if (d.action !== "pause") throw new Error("unreachable");
     expect(JSON.parse(d.value)).toEqual({ rollout: 25, paused: true });
