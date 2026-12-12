@@ -174,7 +174,7 @@ if (import.meta.main) {
   const all = process.argv.slice(2);
   const install = all.includes("--install");
   const args = all.filter((a) => a !== "--install");
-  const flags: Record<string, string> = {};
+  const flags: Record<string, string> = Object.create(null);
   for (let i = 0; i < args.length; i += 2) {
     const name = args[i]!;
     const value = args[i + 1];

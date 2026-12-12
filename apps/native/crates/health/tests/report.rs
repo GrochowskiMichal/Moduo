@@ -94,15 +94,19 @@ fn a_panic_report_has_no_person_or_content() {
         assert!(ALLOWED.contains(&key.as_str()), "{key} may not be sent");
     }
     let text = serde_json::to_string(&event.properties).expect("json");
-    for secret in [
+    for (i, secret) in [
         "alice@example.com",
         "Alice",
         "ws-7f3a",
         "user-91c2",
         "launch party",
         "203.0.113.9",
-    ] {
-        assert!(!text.contains(secret), "{secret} leaked");
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // The message names which value, never the value itself.
+        assert!(!text.contains(secret), "private value #{i} leaked");
     }
 
     let item = &event.properties["$exception_list"][0];

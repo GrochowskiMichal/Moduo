@@ -98,7 +98,8 @@ export function envFileValues(cwd: string): Map<string, string> {
 /** `env` without the values that came from an env file in `cwd`. */
 export function shellEnv(env: Record<string, string | undefined>, cwd: string) {
   const files = envFileValues(cwd);
-  const out: Record<string, string | undefined> = {};
+  // No prototype: an env name like "__proto__" stays a plain key.
+  const out: Record<string, string | undefined> = Object.create(null);
   for (const [k, v] of Object.entries(env)) if (v === undefined || files.get(k) !== v) out[k] = v;
   return out;
 }

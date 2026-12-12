@@ -164,6 +164,19 @@ fn unix_of(stamp: &str) -> Option<i64> {
     Some(days * 86_400 + h * 3600 + mi * 60 + s)
 }
 
+/// Whether requests to `base_url` must go over https: always in a `release` build, except to
+/// the local stack (localhost, 127.0.0.1, ::1), which serves plain http.
+pub fn https_required(base_url: &str, release: bool) -> bool {
+    if !release {
+        return false;
+    }
+    let Ok(url) = reqwest::Url::parse(base_url) else {
+        return true;
+    };
+    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    !(url.scheme() == "http" && local)
+}
+
 pub struct Auth {
     base: String,
     key: String,
@@ -209,6 +222,8 @@ impl Auth {
             key: publishable_key.to_string(),
             http: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(20))
+                // A release build never sends a password, code or token in the clear.
+                .https_only(https_required(base_url, !cfg!(debug_assertions)))
                 .build()
                 .expect("the HTTP client builds (TLS backend present)"),
             store,
