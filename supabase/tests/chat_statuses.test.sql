@@ -142,7 +142,8 @@ BEGIN
               AND NOT EXISTS (SELECT 1 FROM pg_publication_tables
                            WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'user_saved_statuses'),
     'shape: statuses are published, saved statuses are not');
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'user-statuses-expire' AND schedule = '*/5 * * * *'),
+  -- Every 5 minutes, at whatever offset in the hour DP-0 gave it.
+  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'user-statuses-expire' AND schedule ~ '^(\*|[0-9]+-59)/5 \* \* \* \*$'),
     'shape: the expiry job runs every 5 minutes');
 END;
 $$;
