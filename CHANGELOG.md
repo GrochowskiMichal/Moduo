@@ -5,6 +5,19 @@ https://moduo.app/changelog.
 
 <!-- Generated from release-notes/releases.json by scripts/release/changes.ts. Don't edit by hand. -->
 
+## 2026.1212.0 · 2026-12-12
+
+### Improved
+
+- Release dates now read the same way everywhere, for example 9 Dec 2026.
+- Without a profile photo, your initials now show instead of a placeholder image.
+- Snooze in Mail is now H, the same key that puts things off in Chat.
+- Settings now show the app's version and build as numbers made from the release date, and the changelog dates read shorter.
+
+### Fixed
+
+- The home page shows its opening screen once again, and the logo grows out of it as you scroll.
+
 ## 1.10.0 · 2026-12-08
 
 ### New
