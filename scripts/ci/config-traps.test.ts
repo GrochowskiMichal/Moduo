@@ -23,12 +23,7 @@ const code = (text: string) =>
     .filter((l) => !l.trimStart().startsWith("#"))
     .join("\n");
 
-const SKIP_DIRS = new Set([
-  "node_modules",
-  "dist",
-  "target",
-  "storybook-static",
-]);
+const SKIP_DIRS = new Set(["node_modules", "dist", "target", "storybook-static"]);
 
 function filesUnder(dir: string, match: RegExp): string[] {
   const out: string[] = [];
@@ -118,9 +113,7 @@ describe("workflows", () => {
       });
     }
     const declared = workflows.filter(({ text }) =>
-      /workflow_call:[\s\S]*?\n {4}secrets:/.test(
-        code(text).split("\njobs:")[0] ?? "",
-      ),
+      /workflow_call:[\s\S]*?\n {4}secrets:/.test(code(text).split("\njobs:")[0] ?? ""),
     );
     expect(declared.map((w) => w.file)).toEqual([]);
   });
@@ -132,9 +125,7 @@ describe("workflows", () => {
     const calls = workflows.flatMap(({ file, text }) =>
       code(text)
         .split(/\n(?=  [\w-]+:\n)/)
-        .filter((job) =>
-          /uses:\s*\.\/\.github\/workflows\/_pick-mac-runner\.yml/.test(job),
-        )
+        .filter((job) => /uses:\s*\.\/\.github\/workflows\/_pick-mac-runner\.yml/.test(job))
         .map((job) => ({
           file,
           job: job.split("\n")[0],
@@ -152,10 +143,7 @@ describe("workflows", () => {
       code(text)
         .split("\n")
         .map((l) => /^\s*(?:-\s+)?uses:\s*([^\s#]+)/.exec(l)?.[1])
-        .filter(
-          (u): u is string =>
-            !!u && !u.startsWith("./") && !u.startsWith("actions/"),
-        )
+        .filter((u): u is string => !!u && !u.startsWith("./") && !u.startsWith("actions/"))
         .filter((u) => !/@[0-9a-f]{40}$/.test(u))
         .map((u) => `${file}: ${u}`),
     );
@@ -179,9 +167,7 @@ describe("workflows", () => {
   it("keeps the Rust cache when a desktop build fails", () => {
     // Without cache-on-failure every failed signing run left Windows compiling cold (~17 min).
     const release = read(`${workflowDir}/_desktop-release.yml`);
-    const caches = steps(code(release)).filter((s) =>
-      s.includes("Swatinem/rust-cache@"),
-    );
+    const caches = steps(code(release)).filter((s) => s.includes("Swatinem/rust-cache@"));
     expect(caches.length).toBeGreaterThan(0);
     for (const step of caches) expect(step).toMatch(/cache-on-failure: true/);
   });
@@ -203,18 +189,14 @@ describe("workflows", () => {
     const checks = code(read(`${workflowDir}/checks.yml`));
     const jobs = checks.split(/\n(?=  [\w-]+:\n)/);
     const job = (name: string) =>
-      jobs.find(
-        (j) => j.startsWith(`\n  ${name}:\n`) || j.startsWith(`  ${name}:\n`),
-      ) ?? "";
+      jobs.find((j) => j.startsWith(`\n  ${name}:\n`) || j.startsWith(`  ${name}:\n`)) ?? "";
 
     const paths = job("oracle-paths");
     expect(paths).toMatch(/native: \$\{\{ steps\.paths\.outputs\.native \}\}/);
     expect(paths).toMatch(/apps\/native\/\*[^)]*\) native=true/);
 
     const native = job("native-check");
-    expect(native).toMatch(
-      /if: needs\.oracle-paths\.outputs\.native == 'true'/,
-    );
+    expect(native).toMatch(/if: needs\.oracle-paths\.outputs\.native == 'true'/);
     // GitHub's Mac, never the self-hosted one: this runs on any push (ci-release.md).
     expect(native).toMatch(/runs-on: macos-latest/);
     expect(native).not.toMatch(/self-hosted/);
@@ -236,9 +218,7 @@ describe("workflows", () => {
   });
 
   it("keeps native:check and the CI job running the same commands", () => {
-    const script = JSON.parse(read("package.json")).scripts[
-      "native:check"
-    ] as string;
+    const script = JSON.parse(read("package.json")).scripts["native:check"] as string;
     const native =
       code(read(`${workflowDir}/checks.yml`))
         .split(/\n(?=  [\w-]+:\n)/)
@@ -269,9 +249,7 @@ describe("Workers", () => {
       .filter(Boolean);
     expect(entries.length).toBeGreaterThan(4);
     for (const file of entries) {
-      const exported =
-        read(file).match(/^export\s+(?:const|let|var|class|enum)\s+\w+/gm) ??
-        [];
+      const exported = read(file).match(/^export\s+(?:const|let|var|class|enum)\s+\w+/gm) ?? [];
       expect({ file, exported }).toEqual({ file, exported: [] });
     }
   });
@@ -280,10 +258,7 @@ describe("Workers", () => {
 describe("workspaces", () => {
   it("lets a sparse suite pass an empty CI shard", () => {
     // CI runs every suite as --shard N/3, and rstest fails a shard that gets no files.
-    const configs = Bun.spawnSync(
-      ["git", ...["ls-files", "*rstest.config.ts"]],
-      { cwd: root },
-    )
+    const configs = Bun.spawnSync(["git", ...["ls-files", "*rstest.config.ts"]], { cwd: root })
       .stdout.toString()
       .split("\n")
       .filter(Boolean);
@@ -322,9 +297,7 @@ describe("workspaces", () => {
       { inputs?: string[] }
     >;
     for (const task of ["build", "typecheck", "test"]) {
-      expect(tasks[task]?.inputs ?? []).toContain(
-        "$TURBO_ROOT$/release-notes/**",
-      );
+      expect(tasks[task]?.inputs ?? []).toContain("$TURBO_ROOT$/release-notes/**");
     }
   });
 
@@ -332,16 +305,13 @@ describe("workspaces", () => {
   // packageManager pins it locally. Bumping one alone would run two Bun versions.
   it("pins the same Bun in .bun-version and package.json", () => {
     const pinned = read(".bun-version").trim();
-    const pm = (JSON.parse(read("package.json")) as { packageManager?: string })
-      .packageManager;
+    const pm = (JSON.parse(read("package.json")) as { packageManager?: string }).packageManager;
     expect(pm).toBe(`bun@${pinned}`);
   });
 
   it("keeps typescript installed", () => {
     // It supplies tsc for every typecheck script and `tsc --lsp` for the ts7-lsp plugin.
-    expect(JSON.parse(read("package.json")).devDependencies).toHaveProperty(
-      "typescript",
-    );
+    expect(JSON.parse(read("package.json")).devDependencies).toHaveProperty("typescript");
   });
 });
 
@@ -349,8 +319,7 @@ describe("desktop bundle", () => {
   it("builds the frontend for the desktop target into frontendDist", () => {
     // A web-target build puts index.html in dist/web/ and stubs @tauri-apps/api/core, so the
     // bundle shows "asset not found: index.html". A stale dist/ hides it locally.
-    const conf = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json"))
-      .build as {
+    const conf = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).build as {
       beforeBuildCommand: string;
       frontendDist: string;
     };
@@ -358,9 +327,9 @@ describe("desktop bundle", () => {
     expect(JSON.parse(read("apps/app/package.json")).scripts[script]).toMatch(
       /MODUO_TARGET=desktop/,
     );
-    expect(
-      path.normalize(path.join("apps/desktop/src-tauri", conf.frontendDist)),
-    ).toBe(path.normalize("apps/app/dist"));
+    expect(path.normalize(path.join("apps/desktop/src-tauri", conf.frontendDist))).toBe(
+      path.normalize("apps/app/dist"),
+    );
   });
 
   it("keeps the Liquid Glass app icon source", () => {
@@ -391,15 +360,9 @@ describe("project skills", () => {
       .filter((link) => {
         const target = path.relative(
           root,
-          path.resolve(
-            root,
-            path.dirname(link),
-            fs.readlinkSync(path.join(root, link)),
-          ),
+          path.resolve(root, path.dirname(link), fs.readlinkSync(path.join(root, link))),
         );
-        return ![...tracked].some(
-          (dir) => dir === target || dir.startsWith(`${target}/`),
-        );
+        return ![...tracked].some((dir) => dir === target || dir.startsWith(`${target}/`));
       });
     expect(dangling).toEqual([]);
   });
@@ -408,20 +371,14 @@ describe("project skills", () => {
     // .claude/settings.json caps each description at skillListingMaxDescChars in the listing a
     // session carries, so a trigger clause past the cap is never seen. Third-party copies (they
     // carry a LICENSE) keep their upstream text.
-    const cap = JSON.parse(read(".claude/settings.json"))
-      .skillListingMaxDescChars as number;
+    const cap = JSON.parse(read(".claude/settings.json")).skillListingMaxDescChars as number;
     expect(cap).toBe(300);
     const blind = skills
       .map((e) => e.name)
       .filter((n) => !exists(`.claude/skills/${n}/LICENSE`))
       .filter((n) => {
-        const desc =
-          /^description: (.*)$/m.exec(
-            read(`.claude/skills/${n}/SKILL.md`),
-          )?.[1] ?? "";
-        return !/\b(use|read it) (when|after|before|for|at|it)\b/i.test(
-          desc.slice(0, cap),
-        );
+        const desc = /^description: (.*)$/m.exec(read(`.claude/skills/${n}/SKILL.md`))?.[1] ?? "";
+        return !/\b(use|read it) (when|after|before|for|at|it)\b/i.test(desc.slice(0, cap));
       });
     expect(blind).toEqual([]);
   });
@@ -449,9 +406,7 @@ describe("project skills", () => {
       "model",
       "goal",
     ]);
-    expect(skills.map((e) => e.name).filter((n) => reserved.has(n))).toEqual(
-      [],
-    );
+    expect(skills.map((e) => e.name).filter((n) => reserved.has(n))).toEqual([]);
   });
 });
 
@@ -461,27 +416,14 @@ describe("Bun process APIs", () => {
     // Playwright specs (e2e/) and plain Node .mjs scripts.
     const nodeRun = new Set(["apps/site/scripts/typeface-data.mjs"]);
     const res = Bun.spawnSync(
-      [
-        "git",
-        "grep",
-        "-l",
-        "-E",
-        "child_process",
-        "--",
-        "scripts",
-        "tools",
-        "apps/*/scripts",
-      ],
+      ["git", "grep", "-l", "-E", "child_process", "--", "scripts", "tools", "apps/*/scripts"],
       { cwd: root },
     );
     const offenders = res.stdout
       .toString()
       .split("\n")
       .filter(
-        (f) =>
-          /\.(m?[jt]s)$/.test(f) &&
-          !nodeRun.has(f) &&
-          f !== "scripts/ci/config-traps.test.ts",
+        (f) => /\.(m?[jt]s)$/.test(f) && !nodeRun.has(f) && f !== "scripts/ci/config-traps.test.ts",
       );
     expect(offenders).toEqual([]);
   });
