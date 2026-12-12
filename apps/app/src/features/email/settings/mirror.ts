@@ -4,7 +4,7 @@
 // searches. It pulls rows changed since its high-water mark (tombstones
 // included), merges per row by `updatedAt` (last writer wins), and caches per
 // user in storage for instant first paint. Refresh on change and on focus:
-// `startEmailSettingsMirror` wires the focus listener.
+// `startEmailSettingsMirror` wires the focus listener, once per person.
 
 import type { EmailSettingsKind } from "@contracts/vocabularies";
 
@@ -168,8 +168,40 @@ export function pushClassifyItems(mirror: EmailSettingsMirror, push: ClassifyPus
   return mirror.subscribe(send);
 }
 
-/** Builds the mirror on the runtime and refreshes it now and whenever the window regains focus. */
+/** One mirror per person, shared by every screen that holds it (DP-0): a
+ *  window focus reads once however many hold it. */
+const held = new Map<string, { mirror: EmailSettingsMirror; holds: number; stop: () => void }>();
+
+/** Holds the person's shared mirror, built on first hold; each stop releases
+ *  once, and the last one removes its focus listener and classify push. */
 export function startEmailSettingsMirror(
+  userId: string,
+): { mirror: EmailSettingsMirror; stop: () => void } | null {
+  let shared = held.get(userId);
+  if (!shared) {
+    const started = buildEmailSettingsMirror(userId);
+    if (!started) return null;
+    shared = { ...started, holds: 0 };
+    held.set(userId, shared);
+  }
+  const hold = shared;
+  hold.holds += 1;
+  let released = false;
+  return {
+    mirror: hold.mirror,
+    stop: () => {
+      if (released) return;
+      released = true;
+      hold.holds -= 1;
+      if (hold.holds > 0) return;
+      if (held.get(userId) === hold) held.delete(userId);
+      hold.stop();
+    },
+  };
+}
+
+/** Builds the mirror on the runtime and refreshes it now and whenever the window regains focus. */
+function buildEmailSettingsMirror(
   userId: string,
 ): { mirror: EmailSettingsMirror; stop: () => void } | null {
   const runtime = getRuntime();
