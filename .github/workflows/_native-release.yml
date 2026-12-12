@@ -130,6 +130,11 @@ jobs:
   # ─────────────────────────────────────────────────────────────────
   pick-runner:
     uses: ./.github/workflows/_pick-mac-runner.yml
+    # GitHub checks every job of a called workflow, skipped or not: mac-watchdog in there asks for
+    # actions: write, so each call must grant it or the whole run fails to start.
+    permissions:
+      contents: read
+      actions: write
     secrets: inherit
     with:
       role: pick
