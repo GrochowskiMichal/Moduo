@@ -55,11 +55,6 @@ on:
         description: "staging (production is ND-11)"
         required: true
         type: string
-      ref:
-        description: "Branch, tag or full commit to build (empty = the commit that triggered the run)"
-        required: false
-        type: string
-        default: ""
     outputs:
       published:
         description: "true once the update server offers this build"
@@ -90,7 +85,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
           sparse-checkout: |
             VERSION
