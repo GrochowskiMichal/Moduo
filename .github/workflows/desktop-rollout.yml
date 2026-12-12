@@ -13,6 +13,8 @@ name: Desktop rollout
 #   never offers that Moduo Native build again (installs running it take the next one). A revoke
 #   run changes only that list, and refuses `paused`: for bundle, the server answers a paused
 #   channel before it can tell installs to clear; for app, a pause is a run of its own.
+# native-health.yml (ND-9) also writes `native:<channel>` on its own, unattended: it only ever sets
+# paused: true (keeping the share) when the newest build crashes too often. Resuming is a run here.
 # The native updater never downgrades: pausing stops a bad version spreading but doesn't pull it
 # back. To replace it, ship a newer version (for a bundle, revoke it too).
 on:
