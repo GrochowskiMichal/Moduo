@@ -9,8 +9,9 @@
 //
 //   bun scripts/release/native-health.ts check --origin <update server> [--open-issues <file>]
 //       env HOG_PERSONAL_API_KEY, HOG_PROJECT_ID, HOG_HOST. Prints the unhealthy channels as one
-//       JSON line ([] when none). --open-issues: a `gh issue list --json title` file; a channel
-//       whose issue is still open was reported already and is skipped.
+//       JSON line ([] when none). Exit 3: some channel couldn't be checked (the list still holds
+//       the others). --open-issues: a `gh issue list --author app/github-actions --json title`
+//       file; a channel whose issue (opened by this workflow) is still open is skipped.
 //   bun scripts/release/native-health.ts plan --report <one entry of check's list> --config <the KV value, or none>
 //       prints {"write": <new KV value or null>, "title": ..., "body": ...}
 //
@@ -61,7 +62,7 @@ function parseConfig(raw: string | null): { rollout: number; paused: boolean } {
   if (raw === null) return { rollout: 100, paused: false };
   try {
     const value = JSON.parse(raw) as { rollout?: unknown; paused?: unknown } | null;
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return PAUSED;
+    if (typeof value !== "object" || value === null) return PAUSED;
     const rollout = value.rollout ?? 100;
     const paused = value.paused ?? false;
     if (typeof rollout !== "number" || !Number.isFinite(rollout) || typeof paused !== "boolean")
@@ -141,7 +142,7 @@ export function issueBody(r: Report, wrote: boolean): string {
       : `The channel was already paused (KV \`native:${r.channel}\`); nothing was written.`,
     "",
     "Next: look at the crashes in PostHog Error Tracking, ship a fixed build (or revoke this one), then resume with the *Desktop rollout* workflow (kind app). The gate never resumes by itself.",
-    "Close this issue once handled: while it is open the gate doesn't report this build again.",
+    "Close this issue once a newer build is published: while it is open the gate doesn't report this build again, and closing it earlier asks to pause again.",
   ].join("\n");
 }
 
@@ -152,16 +153,26 @@ export async function checkChannels(input: {
   counts: (channel: string, build: number) => Promise<Counts>;
   openIssues: string[];
   log?: (line: string) => void;
+  /** A channel that couldn't be checked; the others still are. */
+  onError?: (channel: string, err: Error) => void;
 }): Promise<Report[]> {
   const log = input.log ?? (() => {});
   const out: Report[] = [];
   for (const channel of input.channels) {
-    const build = await input.currentBuild(channel);
-    if (build === null) {
-      log(`${channel}: nothing published`);
+    let build: number | null;
+    let counts: Counts;
+    try {
+      build = await input.currentBuild(channel);
+      if (build === null) {
+        log(`${channel}: nothing published`);
+        continue;
+      }
+      counts = await input.counts(channel, build);
+    } catch (err) {
+      if (!input.onError) throw err;
+      input.onError(channel, err as Error);
       continue;
     }
-    const counts = await input.counts(channel, build);
     const d = decide({ build, counts, config: null });
     log(
       `${channel} build ${build}: ${counts.launches} launches, ${counts.panics} panics, ${counts.uncleanExits} unclean exits → ${d.action === "none" ? d.reason : "unhealthy"}`,
@@ -220,25 +231,33 @@ async function runCheck(f: Record<string, string>): Promise<number> {
     host: process.env.HOG_HOST ?? "",
   };
   if (!env.key || !/^\d+$/.test(env.project) || !/^https:\/\//.test(env.host)) {
+    // Like the symbols upload: not set up yet is a notice, not a red run every 30 minutes.
     console.error(
-      "::error::Set the HOG_PERSONAL_API_KEY secret and the HOG_PROJECT_ID and HOG_HOST variables.",
+      "::warning::Health gate off: set the HOG_PERSONAL_API_KEY secret (with query read) and the HOG_PROJECT_ID and HOG_HOST variables.",
     );
-    return 1;
+    console.log("[]");
+    return 0;
   }
   let openIssues: string[] = [];
   if (f["open-issues"]) {
     const list = JSON.parse(readFileSync(f["open-issues"], "utf8")) as Array<{ title?: unknown }>;
     openIssues = list.map((i) => String(i.title ?? ""));
   }
+  let failed = 0;
   const reports = await checkChannels({
     channels: CHANNELS,
     currentBuild: (channel) => currentBuild({ origin: f.origin!, channel }),
     counts: (channel, build) => queryCounts(env, channel, build),
     openIssues,
     log: (line) => console.error(line),
+    onError: (channel, err) => {
+      failed += 1;
+      console.error(`::error::${channel}: ${err.message}`);
+    },
   });
   console.log(JSON.stringify(reports));
-  return 0;
+  // 3: some channel couldn't be checked; the list still holds the ones that could.
+  return failed > 0 ? 3 : 0;
 }
 
 function runPlan(f: Record<string, string>): number {

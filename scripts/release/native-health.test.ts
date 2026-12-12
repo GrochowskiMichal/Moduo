@@ -217,6 +217,10 @@ describe("native-health.yml", () => {
     expect(code).not.toMatch(/--argjson p/);
   });
 
+  it("trusts only issues this workflow opened when it skips a reported build", () => {
+    expect(job("check")).toMatch(/gh issue list[^\n]*\n?[^\n]*--author app\/github-actions/);
+  });
+
   it("gives issues: write to the pause job alone", () => {
     expect(code).toMatch(/^permissions:\n {2}contents: read\n(?! )/m);
     expect(job("pause")).toMatch(/issues: write/);

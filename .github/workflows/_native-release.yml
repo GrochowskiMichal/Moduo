@@ -43,7 +43,8 @@ name: Native Release (shared)
 #   desktop-signing: APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
 #     APPLE_TEAM_ID, APPLE_ID / APPLE_ID_PASSWORD (or APPLE_API_KEY_ID / _ISSUER / _KEY_P8), and the
 #     manifest keys MODUO_NATIVE_KEY_STAGING / _PRODUCTION (ota-keygen.ts --product native).
-#     HOG_PERSONAL_API_KEY here or at repo level (a PostHog personal API key with error tracking write).
+#     HOG_PERSONAL_API_KEY here or at repo level (a PostHog personal API key with error tracking write;
+#     native-health.yml reads it too and needs query read).
 #   cloudflare-deploy: CLOUDFLARE_API_TOKEN. Repo: CLOUDFLARE_ACCOUNT_ID, RUNNER_STATUS_TOKEN.
 #   Variables (optional): PUBLIC_POSTHOG_KEY / PUBLIC_POSTHOG_HOST (baked in: crash and launch
 #     health, ND-2; unset → the build reports nothing), HOG_PROJECT_ID, HOG_HOST, UPDATE_SERVER_URL.
