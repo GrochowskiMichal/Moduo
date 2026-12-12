@@ -19,6 +19,7 @@ import {
   issueTitle,
   MIN_ATTEMPTS,
   parseCounts,
+  queryUrl,
   THRESHOLD,
 } from "./native-health";
 
@@ -303,5 +304,29 @@ describe("native-health.yml", () => {
     expect(code).toMatch(/^permissions:\n {2}contents: read\n(?! )/m);
     expect(job("pause")).toMatch(/issues: write/);
     expect(job("check")).not.toMatch(/issues: write/);
+  });
+});
+
+describe("queryUrl", () => {
+  it("sends the key only to PostHog's cloud over https", () => {
+    expect(queryUrl("https://eu.posthog.com", "295242")).toBe(
+      "https://eu.posthog.com/api/projects/295242/query/",
+    );
+    expect(queryUrl("https://us.posthog.com/", "1")).toBe(
+      "https://us.posthog.com/api/projects/1/query/",
+    );
+    for (const host of [
+      "http://eu.posthog.com",
+      "https://evil.example",
+      "https://posthog.com.evil.example",
+      "https://user:pw@eu.posthog.com",
+      "https://eu.posthog.com:8443",
+    ]) {
+      expect(() => queryUrl(host, "1")).toThrow(/HOG_HOST/);
+    }
+  });
+
+  it("takes only a numeric project id", () => {
+    expect(() => queryUrl("https://eu.posthog.com", "1/../../x")).toThrow(/HOG_PROJECT_ID/);
   });
 });

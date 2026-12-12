@@ -224,6 +224,20 @@ export async function checkChannels(input: {
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
+/**
+ * The query URL, only on PostHog's own cloud: the personal key goes with the request, so a
+ * mistyped or hostile HOG_HOST never receives it.
+ */
+export function queryUrl(host: string, project: string): string {
+  const url = new URL(host);
+  const posthog = url.hostname === "posthog.com" || url.hostname.endsWith(".posthog.com");
+  if (url.protocol !== "https:" || !posthog || url.username || url.password || url.port) {
+    throw new Error(`HOG_HOST must be https://<region>.posthog.com, not ${host}`);
+  }
+  if (!/^\d+$/.test(project)) throw new Error(`HOG_PROJECT_ID must be a number, not ${project}`);
+  return `${url.origin}/api/projects/${project}/query/`;
+}
+
 /** Runs the query through PostHog's query API (the personal key needs query read). */
 export async function queryCounts(
   env: { key: string; project: string; host: string },
@@ -231,7 +245,7 @@ export async function queryCounts(
   build: number,
   f: Fetch = fetch,
 ): Promise<Counts> {
-  const res = await f(`${env.host.replace(/\/+$/, "")}/api/projects/${env.project}/query/`, {
+  const res = await f(queryUrl(env.host, env.project), {
     method: "POST",
     headers: { authorization: `Bearer ${env.key}`, "content-type": "application/json" },
     body: JSON.stringify({
