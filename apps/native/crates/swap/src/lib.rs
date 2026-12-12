@@ -79,6 +79,11 @@ impl InstallLock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    /// The lock tests take turns: a child spawned by one test briefly holds copies of every open
+    /// file (between fork and exec), so another test's lock would read as still held.
+    static LOCK_TESTS: Mutex<()> = Mutex::new(());
 
     #[cfg(target_os = "macos")]
     #[test]
@@ -97,6 +102,7 @@ mod tests {
 
     #[test]
     fn a_child_process_never_inherits_the_lock() {
+        let _turn = LOCK_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(".App.app.install.lock");
         let held = InstallLock::try_acquire(&path).unwrap().expect("free");
@@ -113,6 +119,7 @@ mod tests {
 
     #[test]
     fn the_lock_is_held_once() {
+        let _turn = LOCK_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(".App.app.install.lock");
         let held = InstallLock::try_acquire(&path).unwrap().expect("free");
