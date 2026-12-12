@@ -67,7 +67,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
   - A client subscribes to `chat_catchup` once.
   - Status changes arrive only from people who share a workspace with you, and cause at most one `chat_now` re-read per 2 s.
   - supabase-js never retries a request by itself.
-  - No two 5- or 15-minute cron jobs start in the same minute.
+  - No minute starts more than two of the 5- and 15-minute cron jobs (six 5-minute jobs can't all have their own offset; today :00 starts all ten).
 - **AC2:** catch-ups are coalesced.
   - Any mix of focus, visibility, online and realtime rejoin within 2 s causes at most one catch-up per module.
   - A rejoin's catch-up starts 2–5 s later (jittered).
@@ -113,7 +113,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
 | `apps/app/src/lib/runtime.web.catchup-live.test.ts` · "one subscription, many listeners" | AC1 | chat and the badge counts share one `chat_catchup` subscription |
 | `apps/app/src/lib/statuses/live.test.ts` · "filtered and debounced" | AC1 | the statuses channel filters to co-members and re-reads at most once per 2 s |
 | `apps/app/src/lib/runtime.web.client.test.ts` · "no automatic retries" | AC1, AC4 | the client is created with retries off |
-| `supabase/tests/cron_schedule_offsets.test.sql` | AC1, AC7 | no two 5- or 15-minute jobs (or dispatcher steps) share a minute |
+| `supabase/tests/cron_schedule_offsets.test.sql` | AC1, AC7 | no minute starts more than two 5- or 15-minute jobs (or dispatcher steps) |
 | `apps/app/src/lib/sync/conductor/lifecycle.test.ts` | AC2 | one listener per window event however many sources register |
 | `apps/app/src/lib/sync/conductor/scheduler.test.ts` | AC2 | a burst of reasons within 2 s runs once (plus one trailing run); rejoin waits 2–5 s; a hidden tab runs once when shown |
 | `apps/app/src/lib/sync/conductor/limiter.test.ts` | AC3 | never more than 4 requests in flight; ops jump the read queue |
@@ -202,7 +202,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
   - A client subscribes to `chat_catchup` once.
   - Status changes arrive only from people who share a workspace with you, with at most one `chat_now` re-read per 2 s.
   - supabase-js never retries by itself.
-  - No two 5- or 15-minute cron jobs start in the same minute.
+  - No minute starts more than two of the 5- and 15-minute cron jobs (six 5-minute jobs can't all have their own offset; today :00 starts all ten).
 - **Tests:** `features/email/settings/mirror.test.ts`, `supabase/tests/email_settings_items_rls.test.sql`, `lib/runtime.web.catchup-live.test.ts`, `lib/statuses/live.test.ts`, `lib/runtime.web.client.test.ts`, `supabase/tests/cron_schedule_offsets.test.sql`.
 - **Start here:**
   - **Mirror:** `apps/app/src/features/email/settings/mirror.ts:172` (start, focus listener at :190). Its 4 starters are `features/email/engine/mail-engine-provider.tsx:153`, `features/email/hooks/use-mail-page-wiring.tsx:180`, `features/settings/mail/mail-section.tsx:52` and `features/settings/mail/v4/section-v4.tsx:76`. Make the mirror refcounted per user, with one listener.
@@ -211,7 +211,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
   - **Statuses:** `lib/statuses/live.ts:19-21` gets the filter `user_id=in.(co-members)`, staying unfiltered above 100 ids. Debounce the re-read in `lib/statuses/store.ts:111-124`.
   - **Retries:** `lib/runtime.web.client.ts:25-30` gets `db: { retry: false }`.
   - **Cron:** a migration re-schedules by name (`cron.schedule` with an existing name replaces the job; see `email_outbox_worker.sql:653`).
-    - 5-min jobs (email-outbox-health, chat-waiting-emails, user-statuses-expire, focus-release-stale-holds, anw-questions-due, calendar-server-sync) take offsets 0–4 so no two share a minute.
+    - 5-min jobs (email-outbox-health, chat-waiting-emails, user-statuses-expire, focus-release-stale-holds, anw-questions-due, calendar-server-sync) take offsets 0–4, so at most two share a minute.
     - 15-min jobs (tasks-roll-over, tasks-session-mirror, tasks-team-check-backs, slot-offers-expire) get offsets that avoid those.
 - **Decisions:**
   - DB-PERF-1 (`docs/decisions/data.md:21`)
