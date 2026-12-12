@@ -1,6 +1,36 @@
 {
   "releases": [
     {
+      "version": "2026.1212.0",
+      "date": "2026-12-12",
+      "highlights": [
+        "Release dates now read the same way everywhere, for example 9 Dec 2026.",
+        "Without a profile photo, your initials now show instead of a placeholder image."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Release dates now read the same way everywhere, for example 9 Dec 2026."
+        },
+        {
+          "type": "improved",
+          "text": "Without a profile photo, your initials now show instead of a placeholder image."
+        },
+        {
+          "type": "improved",
+          "text": "Snooze in Mail is now H, the same key that puts things off in Chat."
+        },
+        {
+          "type": "improved",
+          "text": "Settings now show the app's version and build as numbers made from the release date, and the changelog dates read shorter."
+        },
+        {
+          "type": "fixed",
+          "text": "The home page shows its opening screen once again, and the logo grows out of it as you scroll."
+        }
+      ]
+    },
+    {
       "version": "1.10.0",
       "date": "2026-12-08",
       "highlights": [
