@@ -110,6 +110,31 @@ describe("workflows", () => {
     expect(declared.map((w) => w.file)).toEqual([]);
   });
 
+  it("pins third-party actions to commit SHAs", () => {
+    // They run next to the signing keys and deploy tokens: a moved tag would run new code there
+    // (ci-release.md). actions/* and local workflows are exempt.
+    const loose = workflows.flatMap(({ file, text }) =>
+      code(text)
+        .split("\n")
+        .map((l) => /^\s*(?:-\s+)?uses:\s*([^\s#]+)/.exec(l)?.[1])
+        .filter((u): u is string => !!u && !u.startsWith("./") && !u.startsWith("actions/"))
+        .filter((u) => !/@[0-9a-f]{40}$/.test(u))
+        .map((u) => `${file}: ${u}`),
+    );
+    expect(loose).toEqual([]);
+  });
+
+  it("keeps the Rust cache when a Mac build fails", () => {
+    // Without cache-on-failure every failed signing run compiled cold the next time.
+    for (const file of ["_desktop-release.yml", "_native-release.yml"]) {
+      const caches = steps(code(read(`${workflowDir}/${file}`))).filter((s) =>
+        s.includes("Swatinem/rust-cache@"),
+      );
+      expect({ file, caches: caches.length > 0 }).toEqual({ file, caches: true });
+      for (const step of caches) expect(step).toMatch(/cache-on-failure: true/);
+    }
+  });
+
   it("keeps the Rust cache when a desktop build fails", () => {
     // Without cache-on-failure every failed signing run left Windows compiling cold (~17 min).
     const release = read(`${workflowDir}/_desktop-release.yml`);

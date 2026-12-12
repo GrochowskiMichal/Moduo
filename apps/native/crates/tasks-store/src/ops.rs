@@ -237,7 +237,7 @@ impl<'a> TaskOps<'a> {
     /// Create a task under its own id (\`tasks_op_create\`, idempotent on a resent id); no id: a new one.
     pub async fn create_task(&self, task: &Task) -> Result<Task, Error> {
         let at = now();
-        let mut created = task.clone();
+        let mut created = task.to_owned_row();
         if created.id.trim().is_empty() {
             created.id = uuid::Uuid::new_v4().to_string();
         }
@@ -274,7 +274,7 @@ impl<'a> TaskOps<'a> {
                 .next()
                 .ok_or_else(|| empty("The task edit returned nothing."));
         }
-        let mut created = task.clone();
+        let mut created = task.to_owned_row();
         created.bucket_id = bucket_id;
         self.create_task(&created).await
     }

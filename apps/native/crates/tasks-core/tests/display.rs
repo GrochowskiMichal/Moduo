@@ -6,6 +6,8 @@
 //! "sorting first keeps the order inside every group", "Section (TV-U10)", "Section with no
 //! sections yet", "Team: teams by name"). The 28 other cases are below; none was skipped.
 
+use std::sync::Arc;
+
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use moduo_contracts::model::Task;
@@ -39,7 +41,7 @@ fn task(id: &str) -> Task {
     }
 }
 
-fn ids(tasks: &[Task]) -> Vec<String> {
+fn ids(tasks: &[Arc<Task>]) -> Vec<String> {
     tasks.iter().map(|t| t.id.clone()).collect()
 }
 
@@ -491,7 +493,7 @@ fn the_timeline_has_its_own_controls() {
 
 // ── Order by ────────────────────────────────────────────────────────────────
 
-fn abc() -> Vec<Task> {
+fn abc() -> Vec<Arc<Task>> {
     let mut a = task("a");
     a.due_date = day(3);
     a.priority = Some(PriorityLevel::Low);
@@ -507,10 +509,10 @@ fn abc() -> Vec<Task> {
     c.scheduled_at = day(2);
     c.created_at = day(-2).unwrap();
     c.updated_at = day(-2).unwrap();
-    vec![a, b, c]
+    vec![Arc::new(a), Arc::new(b), Arc::new(c)]
 }
 
-fn ordered(list: &[Task], order: TaskOrder, dir: OrderDirection) -> Vec<String> {
+fn ordered(list: &[Arc<Task>], order: TaskOrder, dir: OrderDirection) -> Vec<String> {
     ids(&order_tasks(list, order, dir))
 }
 
@@ -544,7 +546,10 @@ fn ties_keep_the_manual_order() {
     x.priority = Some(PriorityLevel::High);
     let mut y = task("y");
     y.priority = Some(PriorityLevel::High);
-    assert_eq!(ordered(&[x, y], TaskOrder::Priority, ASC), ["x", "y"]);
+    assert_eq!(
+        ordered(&[x, y].map(Arc::new), TaskOrder::Priority, ASC),
+        ["x", "y"]
+    );
 }
 
 #[test]
@@ -556,7 +561,7 @@ fn titles_a_to_z_numbers_in_order_statuses_in_progress_first() {
     let mut blank = task("blank");
     blank.title = String::new();
     assert_eq!(
-        ordered(&[t10, blank, t2], TaskOrder::Title, ASC),
+        ordered(&[t10, blank, t2].map(Arc::new), TaskOrder::Title, ASC),
         ["t2", "t10", "blank"]
     );
     let mut todo = task("todo");
@@ -566,7 +571,7 @@ fn titles_a_to_z_numbers_in_order_statuses_in_progress_first() {
     let mut done = task("done");
     done.status = TaskStatus::Done;
     assert_eq!(
-        ordered(&[done, todo, doing], TaskOrder::Status, ASC),
+        ordered(&[done, todo, doing].map(Arc::new), TaskOrder::Status, ASC),
         ["doing", "todo", "done"]
     );
 }
@@ -595,7 +600,8 @@ fn ids_run_in_number_order_both_ways_unsaved_last() {
         numbered("unsaved", None),
         numbered("m999", Some(999)),
         numbered("m2", Some(2)),
-    ];
+    ]
+    .map(Arc::new);
     assert_eq!(
         ordered(&mixed, TaskOrder::Id, ASC),
         ["m2", "m10", "m999", "unsaved"]

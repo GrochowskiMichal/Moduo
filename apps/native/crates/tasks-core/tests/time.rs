@@ -8,6 +8,8 @@
 //!
 //! The trap: a period starts from the saved zone's day, never the device's or UTC's.
 
+use std::sync::Arc;
+
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
@@ -579,7 +581,7 @@ fn copy_as_text_pastes_cleanly_subtasks_under_their_parent() {
         ..task("Draft numbers")
     };
     assert_eq!(
-        tasks_as_text(&[parent, child], &ctx(), Some("Acme")),
+        tasks_as_text(&[parent, child].map(Arc::new), &ctx(), Some("Acme")),
         [
             "Acme",
             "",
@@ -596,7 +598,8 @@ fn export_view_as_csv_has_one_row_per_task() {
         &[Task {
             number: Some(1),
             ..task("A, the first")
-        }],
+        }]
+        .map(Arc::new),
         &ctx(),
     );
     let lines: Vec<_> = csv.split("\r\n").collect();
@@ -621,7 +624,7 @@ fn a_project_overview_copies_its_state_progress_and_open_tasks() {
             total: 5,
             open: 2,
         },
-        &[task("Open one")],
+        &[task("Open one")].map(Arc::new),
         &ctx(),
         None,
     );

@@ -1,168 +1,88 @@
 //! A pane that scrolls (`.pane-scroll` in global.css): the scrollbar is thin and token-coloured,
-//! and its gutter is always reserved, so content never jumps sideways when it starts to overflow.
+//! hidden at rest like macOS overlay bars, and its gutter is always reserved, so content never jumps sideways when it starts to overflow.
 //! It goes on the element that scrolls, never on a wrapper.
+//!
+//! Drawn with rune-kit's scroll bar (dragging the thumb scrolls, the track pages, the wheel over
+//! the bar scrolls the pane), in Moduo's look: a `--scroll-thumb` pill in a `scroll_gutter()`
+//! strip that turns `--scroll-thumb-hover` under the pointer or while dragged.
+//!
+//! Layout (rune's rule): the pane fills its parent's height, so the parent needs a bounded height
+//! and every column between it and the bounded ancestor needs `.min_h(0.0)`.
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    canvas, div, fill, point, prelude::*, size, AnyElement, App, Bounds, ElementId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, SharedString, Window,
-};
 use moduo_tokens::Token;
+use rune::{col, El, ScrollSpec};
+use rune_kit::{ScrollBar, ScrollBarStyle};
 
 use crate::space::sp;
 use crate::theme;
 
 /// The reserved gutter, as wide as a classic scrollbar (10–11 px).
-pub fn scroll_gutter() -> Pixels {
+pub fn scroll_gutter() -> f32 {
     sp(2.5)
 }
 
-/// The bar's state between frames: the handle, a thumb drag, and hover.
-pub struct PaneScrollState {
-    handle: ScrollHandle,
-    /// Pointer y and scroll offset when a thumb drag began.
-    drag: Option<(Pixels, Pixels)>,
-    hovered: bool,
+/// Moduo's scroll bar on a vertical scroll viewport: a 6 px thumb in the reserved gutter, drawn
+/// over the viewport's own end edge (the content leaves the gutter free), never shorter than
+/// 24 px. Like macOS overlay scroll bars (and the web app on them) it follows the system "Show
+/// scroll bars" setting: hidden at rest, shown while scrolling or with the pointer over the bar.
+pub fn pane_scroll_bar(viewport: El) -> El {
+    let gutter = scroll_gutter();
+    let thumb = sp(1.5);
+    let style = ScrollBarStyle::native(
+        theme::c(Token::ScrollThumb),
+        theme::c(Token::ScrollThumbHover),
+    )
+    .webkit_parts(gutter, (gutter - thumb) / 2.0, 0.0)
+    .min_thumb(sp(6.0))
+    .inside();
+    viewport.scroll_bar_styled(style)
 }
 
-#[derive(IntoElement)]
+/// A scrolling pane. Its parts are keyed `<id>` (the pane), `<id>-viewport` (what scrolls; hand
+/// this key to `Tx::scroll_into_view_in`) and `<id>-content`.
 pub struct PaneScroll {
-    id: SharedString,
-    children: Vec<AnyElement>,
+    id: String,
+    children: Vec<El>,
 }
 
 impl PaneScroll {
-    pub fn new(id: impl Into<SharedString>) -> Self {
+    pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             children: Vec::new(),
         }
     }
-}
 
-impl ParentElement for PaneScroll {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
+    pub fn child(mut self, child: El) -> Self {
+        self.children.push(child);
+        self
     }
-}
 
-impl RenderOnce for PaneScroll {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state(
-            ElementId::Name(format!("{}-scroll", self.id).into()),
-            cx,
-            |_, _| PaneScrollState {
-                handle: ScrollHandle::new(),
-                drag: None,
-                hovered: false,
-            },
-        );
-        let handle = state.read(cx).handle.clone();
-        let lit = state.read(cx).hovered || state.read(cx).drag.is_some();
-        let gutter = scroll_gutter();
-        let thumb_color = theme::color(
-            cx,
-            if lit {
-                Token::ScrollThumbHover
-            } else {
-                Token::ScrollThumb
-            },
-        );
-        let radius = gutter;
-        let watch = handle.clone();
-        div()
-            .id(ElementId::Name(self.id.clone()))
-            .test_support()
-            .relative()
-            .size_full()
-            .child(
-                div()
-                    .id(ElementId::Name(format!("{}-viewport", self.id).into()))
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&handle)
-                    .on_scroll(|_, window, _| window.refresh())
-                    .child(
-                        div()
-                            .id(ElementId::Name(format!("{}-content", self.id).into()))
-                            .test_support()
-                            .mr(gutter)
-                            .children(self.children),
-                    ),
-            )
-            .child({
-                let (down, hover, mv, up) =
-                    (state.clone(), state.clone(), state.clone(), state.clone());
-                let grab = handle.clone();
-                div()
-                    .id(ElementId::Name(format!("{}-bar", self.id).into()))
-                    .test_support()
-                    .absolute()
-                    .top_0()
-                    .right_0()
-                    .bottom_0()
-                    .w(gutter)
-                    .on_hover(move |on, window, cx| {
-                        hover.update(cx, |s, _| s.hovered = *on);
-                        window.refresh();
-                    })
-                    .on_mouse_down(MouseButton::Left, move |e: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        let offset = grab.offset().y;
-                        down.update(cx, |s, _| s.drag = Some((e.position.y, offset)));
-                    })
-                    .child(
-                        canvas(
-                            |_, _, _| {},
-                            move |bounds: Bounds<Pixels>, _, window, _| {
-                                let max = watch.max_offset().y;
-                                // A thumb drag moves the content by the track's ratio, from anywhere in the window.
-                                let (mv, up, track) = (mv.clone(), up.clone(), watch.clone());
-                                let view = bounds.size.height;
-                                window.on_mouse_event(move |e: &MouseMoveEvent, _, window, cx| {
-                                    let Some((y0, off0)) = mv.read(cx).drag else {
-                                        return;
-                                    };
-                                    let max = track.max_offset().y;
-                                    if max <= Pixels::ZERO || view <= Pixels::ZERO {
-                                        return;
-                                    }
-                                    let ratio = (view + max) / view;
-                                    let next = (off0 - (e.position.y - y0) * ratio)
-                                        .min(Pixels::ZERO)
-                                        .max(-max);
-                                    track.set_offset(point(track.offset().x, next));
-                                    window.refresh();
-                                });
-                                window.on_mouse_event(move |_: &MouseUpEvent, _, window, cx| {
-                                    if up.read(cx).drag.is_some() {
-                                        up.update(cx, |s, _| s.drag = None);
-                                        window.refresh();
-                                    }
-                                });
-                                if max <= Pixels::ZERO {
-                                    return;
-                                }
-                                let content = view + max;
-                                let thumb_h = (view * (view / content)).max(sp(6.));
-                                let scrolled = (-watch.offset().y).max(Pixels::ZERO).min(max);
-                                let y = (view - thumb_h) * (scrolled / max);
-                                let w = sp(1.5);
-                                let x = bounds.origin.x + (bounds.size.width - w) / 2.;
-                                window.paint_quad(
-                                    fill(
-                                        Bounds::new(
-                                            point(x, bounds.origin.y + y),
-                                            size(w, thumb_h),
-                                        ),
-                                        thumb_color,
-                                    )
-                                    .corner_radii(radius),
-                                );
-                            },
-                        )
-                        .size_full(),
-                    )
+    pub fn children(mut self, children: impl IntoIterator<Item = El>) -> Self {
+        self.children.extend(children);
+        self
+    }
+
+    pub fn build(self) -> El {
+        let content = col()
+            .key(format!("{}-content", self.id))
+            .w_full()
+            .pr(scroll_gutter())
+            .children(self.children);
+        let viewport = col()
+            .key(format!("{}-viewport", self.id))
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
             })
+            .child(content);
+        col()
+            .key(self.id)
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(pane_scroll_bar(viewport))
     }
 }

@@ -11,6 +11,8 @@
 //! - a CSV cell starting with = + - @ or a tab is a formula to a spreadsheet: it gets an apostrophe;
 //! - a note-only edit of a Focus stretch must not round its seconds to the minute.
 
+use std::sync::Arc;
+
 use std::collections::HashMap;
 
 use jiff::civil::Date;
@@ -759,12 +761,17 @@ fn category_words(task: &Task) -> &'static str {
 }
 
 /// Tasks in order, each subtask right under its parent when the parent is in the list too.
-fn nested(tasks: &[Task]) -> Vec<(&Task, usize)> {
+fn nested(tasks: &[Arc<Task>]) -> Vec<(&Arc<Task>, usize)> {
     let has = |id: &Option<String>| {
         id.as_ref()
             .is_some_and(|p| tasks.iter().any(|t| &t.id == p))
     };
-    fn walk<'t>(t: &'t Task, depth: usize, tasks: &'t [Task], out: &mut Vec<(&'t Task, usize)>) {
+    fn walk<'t>(
+        t: &'t Arc<Task>,
+        depth: usize,
+        tasks: &'t [Arc<Task>],
+        out: &mut Vec<(&'t Arc<Task>, usize)>,
+    ) {
         out.push((t, depth));
         for c in tasks
             .iter()
@@ -781,7 +788,7 @@ fn nested(tasks: &[Task]) -> Vec<(&Task, usize)> {
 }
 
 /// "Copy as text": a title, then "- [ ] Send the quote · due Oct 16 · Anna" per task.
-pub fn tasks_as_text(tasks: &[Task], ctx: &ListExportContext, title: Option<&str>) -> String {
+pub fn tasks_as_text(tasks: &[Arc<Task>], ctx: &ListExportContext, title: Option<&str>) -> String {
     let tz = ctx.now.time_zone();
     let today = ctx.now.date();
     let mut lines: Vec<String> = Vec::new();
@@ -849,7 +856,7 @@ pub struct OverviewExtra {
 pub fn project_overview_text(
     project: &ProjectOverview,
     facts: ProjectFacts,
-    open_tasks: &[Task],
+    open_tasks: &[Arc<Task>],
     ctx: &ListExportContext,
     extra: Option<&OverviewExtra>,
 ) -> String {
@@ -901,7 +908,7 @@ pub fn project_overview_text(
 }
 
 /// "Export view as CSV": the tasks the view shows, one row each.
-pub fn tasks_as_csv(tasks: &[Task], ctx: &ListExportContext) -> String {
+pub fn tasks_as_csv(tasks: &[Arc<Task>], ctx: &ListExportContext) -> String {
     let tz = ctx.now.time_zone();
     let mut out = vec![csv_line(&[
         "ID",
@@ -929,7 +936,7 @@ pub fn tasks_as_csv(tasks: &[Task], ctx: &ListExportContext) -> String {
             tasks
                 .iter()
                 .find(|t| &t.id == p)
-                .map(title_of)
+                .map(|t| title_of(t))
                 .unwrap_or_default()
         });
         let status = ctx

@@ -1,49 +1,39 @@
-//! NF-32: measures every gallery page at the three densities, for comparison with Storybook
-//! (e2e/tests/visual/native-parity.spec.ts). The "Tasks glyphs" page (NV-5) names its elements
-//! with the data-slots of `tasks-primitives.stories.tsx`, so those two compare key for key; its
-//! sizes are also held in CI by `tests/tasks_primitives.rs`. Manual, never CI:
+//! NF-32: measures every gallery section at the three densities, for comparison with Storybook
+//! (e2e/tests/visual/native-parity.spec.ts). Manual, never CI:
 //!   PARITY_OUT=/tmp/native.json cargo test -p moduo-gallery --test parity -- --ignored
+
+mod support;
 
 use std::collections::BTreeMap;
 
-use moduo_tokens::Appearance;
-use moduo_ui::gpui::{self, div, prelude::*, px, size, Context, TestAppContext, Window};
+use moduo_gallery::PAGES;
+use support::*;
 
-/// Page → density → element id → (height, width).
+/// Section → density → element key → (height, width).
 type Boxes = BTreeMap<String, BTreeMap<String, BTreeMap<String, (f32, f32)>>>;
 
-struct Host(usize);
-
-impl Render for Host {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let pages = moduo_gallery::pages();
-        div().size_full().child(pages[self.0].render(window, cx))
-    }
-}
-
-#[gpui::test]
+#[test]
 #[ignore]
-fn measure_every_page(cx: &mut TestAppContext) {
-    cx.update(moduo_ui::init);
+fn measure_every_section() {
     let mut out: Boxes = BTreeMap::new();
-    let count = moduo_gallery::pages().len();
-    for page in 0..count {
-        let name = moduo_gallery::pages()[page].name().to_string();
+    for (i, page) in PAGES.iter().enumerate() {
         for density in ["comfortable", "compact", "dense"] {
-            cx.update(|cx| {
-                moduo_ui::theme::set_appearance(cx, Appearance::default().with("density", density))
-            });
-            let (_, vcx) = cx.add_window_view(move |_, _| Host(page));
-            vcx.simulate_resize(size(px(1280.), px(4000.)));
-            vcx.run_until_parked();
-            let boxes = vcx.update(|window, _| moduo_ui::element_boxes(window));
+            let rt = mount_sized(
+                |g| {
+                    g.select(i);
+                    g.appearance = g.appearance.clone().with("density", density);
+                },
+                (1280.0, 4000.0),
+            );
             let entry = out
-                .entry(name.clone())
+                .entry(page.name.to_string())
                 .or_default()
                 .entry(density.into())
                 .or_default();
-            for (id, h, w) in boxes {
-                entry.entry(id).or_insert((h, w));
+            for e in rt.elements() {
+                if let (Some(k), false) = (e.key, e.exiting) {
+                    entry.entry(k).or_insert((e.rect[3], e.rect[2]));
+                }
             }
         }
     }

@@ -1,15 +1,17 @@
 //! The toolbar (`toolbar.tsx`): one aligned row of controls that is one Tab stop, with roving
-//! focus inside (`Roving`). Groups sit on the left, a spacer, then the one primary action. The
-//! grammar: title and count, then Search · Filter · Display, the view switch, one primary.
+//! focus inside ([`Roving`](super::Roving)). Groups sit on the left, a spacer, then the one
+//! primary action. The grammar: title and count, then Search · Filter · Display, the view switch,
+//! one primary.
+//!
+//! The row is Rune's `focus_group` (role `toolbar`): Left and Right move between its controls
+//! and wrap, Home and End jump, Tab visits one. To make Tab come back to the control used last,
+//! keep a [`RovingState`](super::RovingState) and join each control with
+//! `Roving::item(key, el)`; a [`SegmentedControl`](super::SegmentedControl) joins with
+//! `.roving(&roving)`.
 
-use gpui_kit::{
-    div, prelude::*, AnyElement, App, Div, ElementId, KeyDownEvent, Pixels, Role, Window,
-};
-
-use gpui_kit::TestSupportExt as _;
 use moduo_tokens::Token;
+use rune::El;
 
-use super::roving::{Roving, RovingState, Step};
 use crate::space::sp;
 use crate::theme;
 
@@ -30,92 +32,63 @@ pub enum ToolbarGap {
 impl ToolbarGap {
     pub const ALL: [ToolbarGap; 4] = [Self::Tight, Self::Snug, Self::Default, Self::Row];
 
-    fn px(self) -> Pixels {
+    /// In points.
+    pub fn px(self) -> f32 {
         match self {
             Self::Tight => sp(0.5),
-            Self::Snug => sp(1.),
+            Self::Snug => sp(1.0),
             Self::Default => sp(1.5),
-            Self::Row => sp(2.),
+            Self::Row => sp(2.0),
         }
     }
 }
 
-/// A row of controls, one Tab stop. Make it first, hand `roving()` to each control, then add them.
-#[derive(IntoElement)]
+fn group(gap: ToolbarGap, children: Vec<El>) -> El {
+    children
+        .into_iter()
+        .fold(rune::row().items_center().gap(gap.px()), |row, c| {
+            row.child(c)
+        })
+}
+
+/// A row of controls, one Tab stop.
 pub struct Toolbar {
-    id: ElementId,
-    roving: Roving,
+    key: String,
     gap: ToolbarGap,
-    children: Vec<AnyElement>,
+    children: Vec<El>,
 }
 
 impl Toolbar {
-    pub fn new(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
-        let id = id.into();
-        let state = window.use_keyed_state(
-            ElementId::Name(format!("{id}-roving").into()),
-            cx,
-            |_, _| RovingState::default(),
-        );
+    pub fn new(key: impl Into<String>) -> Self {
         Self {
-            id,
-            roving: Roving::new(state),
+            key: key.into(),
             gap: ToolbarGap::Row,
             children: Vec::new(),
         }
-    }
-
-    /// The row's roving focus, for the controls inside it.
-    pub fn roving(&self) -> Roving {
-        self.roving.clone()
     }
 
     pub fn gap(mut self, gap: ToolbarGap) -> Self {
         self.gap = gap;
         self
     }
-}
 
-impl ParentElement for Toolbar {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
+    pub fn child(mut self, child: El) -> Self {
+        self.children.push(child);
+        self
     }
-}
 
-impl RenderOnce for Toolbar {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        self.roving.begin(window, cx);
-        let roving = self.roving.clone();
-        div()
-            .id(self.id)
-            .role(Role::Toolbar)
-            .flex()
-            .items_center()
-            .gap(self.gap.px())
-            .on_key_down(move |e: &KeyDownEvent, window, cx| {
-                if e.keystroke.modifiers.modified() {
-                    return;
-                }
-                let Some(step) = Step::from_key(&e.keystroke.key) else {
-                    return;
-                };
-                if roving.step(step, window, cx) {
-                    cx.stop_propagation();
-                }
-            })
-            .children(self.children)
+    pub fn build(self) -> El {
+        group(self.gap, self.children)
+            .key(self.key)
+            .role("toolbar")
+            .focus_group()
     }
-}
-
-fn group(gap: ToolbarGap) -> Div {
-    div().flex().items_center().gap(gap.px())
 }
 
 /// View-shaping controls, on the left.
-#[derive(IntoElement)]
 pub struct ToolbarGroup {
     gap: ToolbarGap,
-    children: Vec<AnyElement>,
+    children: Vec<El>,
 }
 
 impl ToolbarGroup {
@@ -130,6 +103,15 @@ impl ToolbarGroup {
         self.gap = gap;
         self
     }
+
+    pub fn child(mut self, child: El) -> Self {
+        self.children.push(child);
+        self
+    }
+
+    pub fn build(self) -> El {
+        group(self.gap, self.children)
+    }
 }
 
 impl Default for ToolbarGroup {
@@ -138,65 +120,49 @@ impl Default for ToolbarGroup {
     }
 }
 
-impl ParentElement for ToolbarGroup {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
-    }
-}
-
-impl RenderOnce for ToolbarGroup {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        group(self.gap).children(self.children)
-    }
-}
-
 /// Pushes what follows to the right.
-#[derive(IntoElement, Default)]
 pub struct ToolbarSpacer;
 
 impl ToolbarSpacer {
     pub fn new() -> Self {
         Self
     }
+
+    pub fn build(self) -> El {
+        rune::el().grow(1.0)
+    }
 }
 
-impl RenderOnce for ToolbarSpacer {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        div().flex_1()
+impl Default for ToolbarSpacer {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
 /// The rule between a toolbar's groups (`plan-view-header.tsx` `ToolbarSeparator`): a vertical
 /// 1 px line, 16 px tall, in the hairline colour, 4 px clear on each side.
-#[derive(IntoElement)]
 pub struct ToolbarSeparator {
-    id: ElementId,
+    key: String,
 }
 
 impl ToolbarSeparator {
-    pub fn new(id: impl Into<ElementId>) -> Self {
-        Self { id: id.into() }
+    pub fn new(key: impl Into<String>) -> Self {
+        Self { key: key.into() }
     }
-}
 
-impl RenderOnce for ToolbarSeparator {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        div()
-            .id(self.id)
-            .test_support()
-            .flex_none()
-            .w(sp(0.25))
-            .h(sp(4.))
-            .mx(sp(1.))
-            .bg(theme::color(cx, Token::Hairline))
+    pub fn build(self) -> El {
+        rune::el()
+            .key(self.key)
+            .size(sp(0.25), sp(4.0))
+            .mx(sp(1.0))
+            .fill(theme::c(Token::Hairline))
     }
 }
 
 /// The one primary action, on the right.
-#[derive(IntoElement)]
 pub struct ToolbarPrimary {
     gap: ToolbarGap,
-    children: Vec<AnyElement>,
+    children: Vec<El>,
 }
 
 impl ToolbarPrimary {
@@ -211,22 +177,19 @@ impl ToolbarPrimary {
         self.gap = gap;
         self
     }
+
+    pub fn child(mut self, child: El) -> Self {
+        self.children.push(child);
+        self
+    }
+
+    pub fn build(self) -> El {
+        group(self.gap, self.children)
+    }
 }
 
 impl Default for ToolbarPrimary {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-impl ParentElement for ToolbarPrimary {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
-    }
-}
-
-impl RenderOnce for ToolbarPrimary {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        group(self.gap).children(self.children)
     }
 }

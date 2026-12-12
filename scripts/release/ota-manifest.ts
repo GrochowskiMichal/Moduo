@@ -175,7 +175,7 @@ function privateKeyOf(secret: string): KeyObject {
 }
 
 /** The raw 32-byte ed25519 public key of a private key (PEM or base64 PEM). */
-export function publicKeyOf(privateKey: string): Uint8Array {
+export function publicKeyOf(privateKey: string): Uint8Array<ArrayBuffer> {
   const jwk = createPublicKey(privateKeyOf(privateKey)).export({ format: "jwk" });
   return Uint8Array.from(Buffer.from(jwk.x!, "base64url"));
 }

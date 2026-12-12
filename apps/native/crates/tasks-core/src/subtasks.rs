@@ -3,15 +3,17 @@
 //! The trap: nothing is ever invisible. A child whose parent isn't in the set reads as top-level,
 //! and an edge from a blocker that isn't live and open blocks nothing.
 
+use std::sync::Arc;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use moduo_contracts::model::{Task, TaskRelation};
 use moduo_contracts::vocab::TaskStatus;
 
 /// Children by parent id among `tasks`, in incoming order (`subtasksByParent`).
-pub fn subtasks_by_parent(tasks: &[Task]) -> HashMap<String, Vec<Task>> {
+pub fn subtasks_by_parent(tasks: &[Arc<Task>]) -> HashMap<String, Vec<Arc<Task>>> {
     let ids: HashSet<&str> = tasks.iter().map(|t| t.id.as_str()).collect();
-    let mut map: HashMap<String, Vec<Task>> = HashMap::new();
+    let mut map: HashMap<String, Vec<Arc<Task>>> = HashMap::new();
     for task in tasks {
         let Some(parent) = task.parent_id.as_deref() else {
             continue;
@@ -33,7 +35,7 @@ pub struct SubtaskProgress {
     pub total: usize,
 }
 
-pub fn subtask_progress(children: &[Task]) -> SubtaskProgress {
+pub fn subtask_progress(children: &[Arc<Task>]) -> SubtaskProgress {
     let mut p = SubtaskProgress::default();
     for child in children {
         if child.status == TaskStatus::Archived {
@@ -48,7 +50,7 @@ pub fn subtask_progress(children: &[Task]) -> SubtaskProgress {
 }
 
 /// The ids hidden from a scope's top level: subtasks whose parent is in the same set.
-pub fn nested_subtask_ids(scope_tasks: &[Task], nest: bool) -> HashSet<String> {
+pub fn nested_subtask_ids(scope_tasks: &[Arc<Task>], nest: bool) -> HashSet<String> {
     if !nest {
         return HashSet::new();
     }
@@ -78,7 +80,7 @@ pub fn is_unfinished(task: &Task) -> bool {
 }
 
 /// Tasks with at least one live, open blocker in `tasks` (`blockedTaskIds`).
-pub fn blocked_task_ids(tasks: &[Task], relations: &[TaskRelation]) -> HashSet<String> {
+pub fn blocked_task_ids(tasks: &[Arc<Task>], relations: &[TaskRelation]) -> HashSet<String> {
     let open: HashSet<&str> = tasks
         .iter()
         .filter(|t| is_unfinished(t))
@@ -94,8 +96,12 @@ pub fn blocked_task_ids(tasks: &[Task], relations: &[TaskRelation]) -> HashSet<S
 }
 
 /// "What's actually next" from a task: its open blockers that aren't blocked (`frontierTasks`).
-pub fn frontier_tasks(task_id: &str, tasks: &[Task], relations: &[TaskRelation]) -> Vec<Task> {
-    let by_id: HashMap<&str, &Task> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
+pub fn frontier_tasks(
+    task_id: &str,
+    tasks: &[Arc<Task>],
+    relations: &[TaskRelation],
+) -> Vec<Arc<Task>> {
+    let by_id: HashMap<&str, &Arc<Task>> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
     let mut blockers_of: HashMap<&str, Vec<&str>> = HashMap::new();
     for r in relations {
         if r.blocker_task_id != r.blocked_task_id {

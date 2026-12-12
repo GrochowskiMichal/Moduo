@@ -6,50 +6,42 @@
 
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{div, prelude::*, svg, AnyElement, App, ElementId, Role, SharedString, Window};
 use moduo_tokens::Token;
+use rune::El;
 
 use super::avatar::AvatarHue;
-use super::pressable::{pressable, OnPress};
-use super::tooltip::tooltip;
-use crate::icon::{Icon, IconName, IconSize};
+use super::pressable::Press;
+use crate::icon::{icon, icon_px, IconName, IconSize};
 use crate::space::sp;
 use crate::text::{self, Family};
-use crate::{style, theme};
+use crate::{focus, style, theme};
 
 /// The hue's dot (`.tag-dot`, `size-1.5`): tags, and projects, accounts and teams beside a name.
-#[derive(IntoElement)]
 pub struct TagDot {
     hue: AvatarHue,
-    id: Option<SharedString>,
+    key: Option<String>,
 }
 
 impl TagDot {
     pub fn new(hue: AvatarHue) -> Self {
-        Self { hue, id: None }
+        Self { hue, key: None }
     }
 
     /// Names it for tests and measures.
-    pub fn id(mut self, id: impl Into<SharedString>) -> Self {
-        self.id = Some(id.into());
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
         self
     }
-}
 
-impl RenderOnce for TagDot {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let dot = div()
-            .flex_none()
-            .size(sp(1.5))
-            .rounded_full()
-            .bg(self.hue.color(cx));
-        match self.id {
-            Some(id) => dot
-                .id(ElementId::Name(id))
-                .test_support()
-                .into_any_element(),
-            None => dot.into_any_element(),
+    pub fn build(self) -> El {
+        let size = sp(1.5);
+        let dot = rune::el()
+            .size(size, size)
+            .radius(size / 2.0)
+            .fill(self.hue.color());
+        match self.key {
+            Some(k) => dot.key(k),
+            None => dot,
         }
     }
 }
@@ -65,17 +57,22 @@ pub enum TagChipSize {
 }
 
 struct Metrics {
-    height: gpui_kit::Pixels,
+    height: f32,
     text: Token,
-    pad_left: gpui_kit::Pixels,
-    pad_right: gpui_kit::Pixels,
-    pad_right_removable: gpui_kit::Pixels,
-    gap: gpui_kit::Pixels,
-    remove_icon: gpui_kit::Pixels,
+    pad_left: f32,
+    pad_right: f32,
+    pad_right_removable: f32,
+    gap: f32,
+    remove_icon: f32,
     add_icon: IconSize,
 }
 
 impl TagChipSize {
+    /// The chip's height in points.
+    pub fn height(self) -> f32 {
+        self.metrics().height
+    }
+
     // `SIZE` and `ADD_SIZE` in tag-chip.tsx.
     fn metrics(self) -> Metrics {
         match self {
@@ -92,53 +89,43 @@ impl TagChipSize {
             Self::Md => Metrics {
                 height: sp(5.5),
                 text: Token::TextSm,
-                pad_left: sp(2.),
+                pad_left: sp(2.0),
                 pad_right: sp(2.25),
-                pad_right_removable: sp(1.),
+                pad_right_removable: sp(1.0),
                 gap: sp(1.5),
-                remove_icon: sp(3.),
+                remove_icon: sp(3.0),
                 add_icon: IconSize::Sm,
             },
         }
     }
 }
 
-/// The dot and the name, in the chip's own gap.
-fn label_content<E: ParentElement + Styled>(
-    el: E,
-    gap: gpui_kit::Pixels,
-    hue: AvatarHue,
-    name: SharedString,
-) -> E {
-    el.flex()
-        .min_w_0()
-        .items_center()
-        .gap(gap)
-        .child(TagDot::new(hue))
-        .child(text::line(name))
-}
-
 /// Name → ×: the ×'s 24 px reach starts clear of the name (`REMOVE_GAP`).
 const REMOVE_GAP: f32 = 1.25;
 
+/// A pressable: a button with the ring, Space and Return.
+fn pressable(el: El) -> El {
+    focus::ring(el.role("button").focusable(true).press_on_return())
+}
+
 /// One tag: dot and name, optionally a button (`on_click`) and removable (`on_remove`).
-#[derive(IntoElement)]
 pub struct TagChip {
-    id: SharedString,
-    name: SharedString,
+    key: String,
+    name: String,
     hue: AvatarHue,
     size: TagChipSize,
     active: bool,
-    max_w: Option<gpui_kit::Pixels>,
-    on_click: Option<OnPress>,
-    on_remove: Option<OnPress>,
+    max_w: Option<f32>,
+    on_click: Option<Press>,
+    on_remove: Option<Press>,
 }
 
 impl TagChip {
-    /// `hue` is the tag's colour (`normalizeLabelColor`; gray when it has none).
-    pub fn new(id: impl Into<SharedString>, name: impl Into<SharedString>, hue: AvatarHue) -> Self {
+    /// `hue` is the tag's colour (`normalizeLabelColor`; gray when it has none). Its parts are
+    /// keyed `<key>-label` and `<key>-remove`.
+    pub fn new(key: impl Into<String>, name: impl Into<String>, hue: AvatarHue) -> Self {
         Self {
-            id: id.into(),
+            key: key.into(),
             name: name.into(),
             hue,
             size: TagChipSize::Sm,
@@ -161,62 +148,66 @@ impl TagChip {
     }
 
     /// The widest it gets; a longer name ends in an ellipsis.
-    pub fn max_w(mut self, max: gpui_kit::Pixels) -> Self {
+    pub fn max_w(mut self, max: f32) -> Self {
         self.max_w = Some(max);
         self
     }
 
     /// Makes the dot and name a button (filter by this tag).
-    pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f));
+    pub fn on_click<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_click = Some(Press::new(f));
+        self
+    }
+
+    /// The same, from an erased press (a list hands each chip its own).
+    pub fn press(mut self, press: Press) -> Self {
+        self.on_click = Some(press);
         self
     }
 
     /// Adds the trailing × that removes the tag.
-    pub fn on_remove(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_remove = Some(Rc::new(f));
+    pub fn on_remove<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_remove = Some(Press::new(f));
         self
     }
-}
 
-impl RenderOnce for TagChip {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn build(self) -> El {
         let m = self.size.metrics();
-        let fg = theme::color(cx, Token::Foreground);
-        let muted = theme::color(cx, Token::MutedForeground);
+        let fg = theme::c(Token::Foreground);
         let name_color = if self.active {
             fg
         } else {
-            fg.opacity(0.9) // design-literal: text-foreground/90
+            theme::c_alpha(Token::Foreground, 90.0)
         };
         let removable = self.on_remove.is_some();
-        let hover_text = SharedString::from(format!("Tag: {}", self.name));
-        let label_id = ElementId::Name(format!("{}-label", self.id).into());
-        let label: AnyElement = match self.on_click.clone() {
-            Some(f) => {
-                let (el, _) = pressable(label_id, false, Some(f), window, cx);
-                el.aria_label(hover_text.clone())
-                    .tooltip(tooltip(hover_text))
-                    .rounded_full()
-                    .hover(move |s| s.text_color(fg))
-                    .map(|el| label_content(el, m.gap, self.hue, self.name.clone()))
-                    .into_any_element()
-            }
-            None => label_content(div().id(label_id), m.gap, self.hue, self.name.clone())
-                .tooltip(tooltip(hover_text))
-                .into_any_element(),
-        };
+        let hover_text = format!("Tag: {}", self.name);
 
-        let chip = div()
-            .id(ElementId::Name(self.id.clone()))
-            .test_support()
-            .aria_label(SharedString::from(format!("Tag: {}", self.name)))
-            .flex_none()
-            .flex()
+        let mut words = rune::text(self.name.clone())
+            .font(text::font(Family::Sans, m.text, Token::FontWeightRegular))
+            .color(name_color)
+            .truncate();
+        if self.on_click.is_some() {
+            words = words.group_color(fg);
+        }
+        let mut label = rune::row()
+            .key(format!("{}-label", self.key))
             .items_center()
-            .min_w_0()
-            .max_w_full()
-            .whitespace_nowrap()
+            .min_w(0.0)
+            .shrink()
+            .gap(m.gap)
+            .radius(m.height / 2.0)
+            .help(hover_text.clone())
+            .child(TagDot::new(self.hue).build())
+            .child(words);
+        if let Some(press) = &self.on_click {
+            label = press.apply(pressable(label.label(hover_text.clone()).hover_group()));
+        }
+
+        let mut chip = rune::row()
+            .key(self.key.clone())
+            .label(hover_text)
+            .items_center()
+            .min_w(0.0)
             .h(m.height)
             .pl(m.pad_left)
             .pr(if removable {
@@ -224,76 +215,60 @@ impl RenderOnce for TagChip {
             } else {
                 m.pad_right
             })
-            .when(removable, |el| el.gap(sp(REMOVE_GAP)))
-            .rounded_full()
-            .bg(theme::color(cx, Token::TagChipSurface))
-            .text_color(name_color)
-            .when(self.active, |el| {
-                el.shadow(vec![style::inset_ring(self.hue.color(cx))])
-            })
-            .when_some(self.max_w, |el, max| el.max_w(max));
-        // `leading-none` sits beside `text-sm`/`text-xs`, whose own line height wins in Tailwind v4
-        // (the web's label measures 18.5625 tall): the size's leading, as `text::font` sets it.
-        let chip =
-            text::font(chip, Family::Sans, m.text, Token::FontWeightRegular, cx).child(label);
-        match self.on_remove {
-            Some(f) => {
-                let (remove, _) = pressable(
-                    ElementId::Name(format!("{}-remove", self.id).into()),
-                    false,
-                    Some(f),
-                    window,
-                    cx,
-                );
-                // `hit-min`: the target reaches --hit-min around the 14 px button without
-                // growing the chip.
-                let button = sp(3.5);
-                let reach = ((theme::px(cx, Token::HitMin) - button) / 2.).max(sp(0.));
-                let active = theme::color(cx, Token::StateActive);
-                chip.child(
-                    remove
-                        .aria_label(SharedString::from(format!("Remove tag {}", self.name)))
-                        .tooltip(tooltip("Remove tag".into()))
-                        .flex_none()
-                        .p(reach)
-                        .m(-reach)
-                        .child(
-                            div()
-                                .size(button)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded_full()
-                                .text_color(muted)
-                                .hover(move |s| s.bg(active).text_color(fg))
-                                .child(
-                                    svg()
-                                        .path(IconName::X.path())
-                                        .size(m.remove_icon)
-                                        .text_color(muted),
-                                ),
-                        ),
-                )
-            }
-            None => chip,
+            .radius(m.height / 2.0)
+            .fill(theme::c(Token::TagChipSurface))
+            .child(label);
+        if removable {
+            chip = chip.gap(sp(REMOVE_GAP));
         }
+        if self.active {
+            chip = chip.box_shadow(style::inset_ring(self.hue.color()));
+        }
+        if let Some(max) = self.max_w {
+            chip = chip.max_w(max);
+        }
+        let Some(remove) = self.on_remove else {
+            return chip;
+        };
+        // `hit-min`: the target reaches --hit-min around the 14 px button without growing the
+        // chip.
+        let button = sp(3.5);
+        let reach = ((theme::px(Token::HitMin) - button) / 2.0).max(0.0);
+        let face = rune::row()
+            .center()
+            .size(button, button)
+            .radius(button / 2.0)
+            .group_fill(theme::c(Token::StateActive))
+            .child(
+                icon_px(IconName::X, m.remove_icon, theme::c(Token::MutedForeground))
+                    .group_color(fg),
+            );
+        let target = rune::row()
+            .key(format!("{}-remove", self.key))
+            .label(format!("Remove tag {}", self.name))
+            .help("Remove tag")
+            .padding(reach)
+            .mx(-reach)
+            .my(-reach)
+            .hover_group()
+            .child(face);
+        chip.child(remove.apply(pressable(target)))
     }
 }
 
 /// The "+" that ends a row of chips (MOD-158): round, at the chips' height, a muted plus that
 /// lights on hover. Its label is its name and its tooltip.
-#[derive(IntoElement)]
 pub struct TagAddButton {
-    id: SharedString,
+    key: String,
     size: TagChipSize,
-    label: SharedString,
-    on_click: Option<OnPress>,
+    label: String,
+    on_click: Option<Press>,
 }
 
 impl TagAddButton {
-    pub fn new(id: impl Into<SharedString>) -> Self {
+    pub fn new(key: impl Into<String>) -> Self {
         Self {
-            id: id.into(),
+            key: key.into(),
             size: TagChipSize::Md,
             label: "Add tag".into(),
             on_click: None,
@@ -306,68 +281,64 @@ impl TagAddButton {
         self
     }
 
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = label.into();
         self
     }
 
-    pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f));
+    pub fn on_click<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_click = Some(Press::new(f));
         self
     }
-}
 
-impl RenderOnce for TagAddButton {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn build(self) -> El {
         let m = self.size.metrics();
-        let (el, _) = pressable(
-            ElementId::Name(self.id.clone()),
-            false,
-            self.on_click,
-            window,
-            cx,
+        let el = pressable(
+            rune::row()
+                .key(self.key)
+                .label(self.label.clone())
+                .help(self.label)
+                .center()
+                .size(m.height, m.height)
+                .radius(m.height / 2.0)
+                .hover_fill(theme::c(Token::StateHover))
+                .hover_group()
+                .child(
+                    icon(IconName::Plus, m.add_icon, theme::c(Token::MutedForeground))
+                        .group_color(theme::c(Token::Foreground)),
+                ),
         );
-        let fg = theme::color(cx, Token::Foreground);
-        let hover = theme::color(cx, Token::StateHover);
-        el.aria_label(self.label.clone())
-            .tooltip(tooltip(self.label))
-            .flex_none()
-            .size(m.height)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .text_color(theme::color(cx, Token::MutedForeground))
-            .hover(move |s| s.bg(hover).text_color(fg))
-            .child(Icon::new(IconName::Plus).size(m.add_icon))
+        match self.on_click {
+            Some(press) => press.apply(el),
+            None => el,
+        }
     }
 }
 
 /// One tag for a `TagChipList`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TagFace {
-    pub id: SharedString,
-    pub name: SharedString,
+    pub id: String,
+    pub name: String,
     pub hue: AvatarHue,
 }
 
-type OnTag = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
+type OnTag = Rc<dyn Fn(String) -> Press>;
 
 /// A capped row of `sm` chips for dense surfaces: the first `max`, each at most 96 px wide, then
 /// a quiet "+n" whose tooltip names the rest. It never wraps.
-#[derive(IntoElement)]
 pub struct TagChipList {
-    id: SharedString,
+    key: String,
     tags: Vec<TagFace>,
     max: usize,
     on_tag: Option<OnTag>,
 }
 
 impl TagChipList {
-    /// A chip's id is `<id>-<tag id>`; the count's is `<id>-more`.
-    pub fn new(id: impl Into<SharedString>, tags: Vec<TagFace>) -> Self {
+    /// A chip's key is `<key>-<tag id>`; the count's is `<key>-more`.
+    pub fn new(key: impl Into<String>, tags: Vec<TagFace>) -> Self {
         Self {
-            id: id.into(),
+            key: key.into(),
             tags,
             max: 3,
             on_tag: None,
@@ -379,67 +350,62 @@ impl TagChipList {
         self
     }
 
-    /// Makes each chip a button (filter by that tag).
-    pub fn on_tag(mut self, f: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
-        self.on_tag = Some(Rc::new(f));
+    /// Makes each chip a button (filter by that tag), called with the tag's id.
+    pub fn on_tag<S: 'static>(mut self, f: impl Fn(&mut S, &str) + 'static) -> Self {
+        let f = Rc::new(f);
+        self.on_tag = Some(Rc::new(move |id: String| {
+            let f = f.clone();
+            Press::new(move |s: &mut S| f(s, &id))
+        }));
         self
     }
-}
 
-impl RenderOnce for TagChipList {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn build(self) -> El {
         if self.tags.is_empty() {
-            return div().into_any_element();
+            return rune::el();
         }
-        let rest: Vec<SharedString> = self
+        let rest: Vec<String> = self
             .tags
             .iter()
             .skip(self.max)
             .map(|t| t.name.clone())
             .collect();
-        let mut row = div()
-            .id(ElementId::Name(self.id.clone()))
-            .flex()
-            .min_w_0()
+        let mut row = rune::row()
+            .key(self.key.clone())
+            .label("Tags")
             .items_center()
-            .gap(sp(1.))
-            .aria_label(SharedString::from("Tags"));
+            .min_w(0.0)
+            .gap(sp(1.0));
         for tag in self.tags.into_iter().take(self.max) {
+            // LIST_CHIP_MAX, max-w-24.
             let mut chip =
-                TagChip::new(format!("{}-{}", self.id, tag.id), tag.name, tag.hue).max_w(sp(24.)); // LIST_CHIP_MAX, max-w-24
-            if let Some(f) = self.on_tag.clone() {
-                let id = tag.id.clone();
-                chip = chip.on_click(move |window, cx| f(&id, window, cx));
+                TagChip::new(format!("{}-{}", self.key, tag.id), tag.name, tag.hue).max_w(sp(24.0));
+            if let Some(f) = &self.on_tag {
+                chip = chip.press(f(tag.id));
             }
-            row = row.child(chip);
+            row = row.child(chip.build());
         }
         if !rest.is_empty() {
-            let names = SharedString::from(rest.join(", "));
+            let names = rest.join(", ");
             let noun = if rest.len() == 1 { "tag" } else { "tags" };
-            let more = div()
-                .id(ElementId::Name(format!("{}-more", self.id).into()))
-                .test_support()
-                .role(Role::Button)
-                .aria_label(SharedString::from(format!(
-                    "{} more {noun}: {names}",
-                    rest.len()
-                )))
-                .tooltip(tooltip(names))
-                .flex_none()
-                .rounded(theme::px(cx, Token::RadiusSm))
-                .text_color(theme::color(cx, Token::SubtleForeground));
             row = row.child(
-                text::font(
-                    more,
-                    Family::Sans,
-                    Token::TextXs,
-                    Token::FontWeightRegular,
-                    cx,
-                )
-                .line_height(sp(4.)) // text-xs's own line height, 1rem
-                .child(format!("+{}", rest.len())),
+                rune::row()
+                    .key(format!("{}-more", self.key))
+                    .role("button")
+                    .label(format!("{} more {noun}: {names}", rest.len()))
+                    .help(names)
+                    .radius(theme::px(Token::RadiusSm))
+                    .child(
+                        // text-xs's own line height, 1rem.
+                        rune::text(format!("+{}", rest.len()))
+                            .font(
+                                text::font(Family::Sans, Token::TextXs, Token::FontWeightRegular)
+                                    .lh(sp(4.0)),
+                            )
+                            .color(theme::c(Token::SubtleForeground)),
+                    ),
             );
         }
-        row.into_any_element()
+        row
     }
 }

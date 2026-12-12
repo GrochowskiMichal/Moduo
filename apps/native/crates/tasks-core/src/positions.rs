@@ -33,6 +33,26 @@ impl Positioned for Task {
     }
 }
 
+/// A shared row reads as the row.
+impl<T: Positioned + ?Sized> Positioned for std::sync::Arc<T> {
+    fn id(&self) -> &str {
+        (**self).id()
+    }
+    fn position(&self) -> &str {
+        (**self).position()
+    }
+}
+
+/// A borrowed row reads as the row.
+impl<T: Positioned + ?Sized> Positioned for &T {
+    fn id(&self) -> &str {
+        (**self).id()
+    }
+    fn position(&self) -> &str {
+        (**self).position()
+    }
+}
+
 impl Positioned for Bucket {
     fn id(&self) -> &str {
         &self.id

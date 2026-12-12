@@ -1,58 +1,74 @@
-//! The native Moduo desktop app: one window, no webview.
+//! The native Moduo desktop app: one window, no webview, drawn with Rune through `moduo-ui`.
 
+pub mod about;
 pub mod agent_login;
+pub mod app_location;
 pub mod chrome;
 pub mod chrome_bar;
 pub mod gate;
+pub mod health;
 pub mod hotkeys;
 pub mod instance;
+pub mod live;
+pub mod live_feed;
+pub mod live_view;
 pub mod logging;
 pub mod panels;
 pub mod parity;
+#[cfg(feature = "parity")]
+pub mod parity_run;
 pub mod perf;
 pub mod prefs;
 pub mod prefs_domain;
 pub mod prefs_sync;
+pub mod prefs_writer;
 pub mod runtime;
+pub mod scenes;
 pub mod session;
 pub mod signin;
 pub mod sync_status;
-pub mod tasks_bar;
-pub mod tasks_board;
-pub mod tasks_confirms;
 pub mod tasks_data;
-pub mod tasks_detail_host;
 pub mod tasks_engine;
 pub mod tasks_feed;
-pub mod tasks_focus;
-pub mod tasks_frame;
-pub mod tasks_import;
-pub mod tasks_inbox;
+pub mod tasks_host;
+pub mod tasks_jobs;
 pub mod tasks_open;
 pub mod tasks_ops;
 pub mod tasks_people;
-pub mod tasks_places;
-pub mod tasks_project;
-pub mod tasks_templates;
+pub mod tasks_prefs;
+pub mod tasks_slot;
 pub mod tasks_time;
 pub mod tasks_timeline;
-pub mod tasks_welcome;
 pub mod time_region;
+pub mod updates;
 pub mod window;
 pub mod workspaces;
 
-use moduo_config::backend::{self, Backend};
+use std::sync::Arc;
+
+use moduo_auth::{KeychainStore, MemoryStore, SessionStore};
+use moduo_config::backend;
 use moduo_config::identity;
-use moduo_ui::gpui::Global;
+use moduo_ui::rune;
 
-/// The backend this run talks to (the window title and the cloud strip read it).
-pub struct CurrentBackend(pub Backend);
+use crate::window::{AppState, Conn};
 
-impl Global for CurrentBackend {}
+/// Whether this run renders headless for tooling (`--snap`, `--tree`, ...): no instance lock,
+/// no Keychain.
+fn tooling_run() -> bool {
+    std::env::args().skip(1).any(|a| a.starts_with("--"))
+}
 
 /// Starts the app and opens its window. Returns when the app quits, or at once when another
 /// launch already owns the app (it is brought forward instead).
 pub fn run() {
+    // The update supervisor (ND-7): this binary, started detached by the app it replaces.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == moduo_updater::APPLY_FLAG)
+    {
+        std::process::exit(updates::supervise(std::env::args_os().skip(2)));
+    }
     perf::mark_start();
     let backend = match backend::from_process() {
         Ok(backend) => backend,
@@ -65,75 +81,120 @@ pub fn run() {
         eprintln!("moduo: HOME is not set, so there is no data folder");
         std::process::exit(2);
     };
-    logging::init(&data_dir);
-    perf::log_start();
-    let owner = match instance::claim(&data_dir) {
-        Ok(instance::Claim::First(owner)) => Some(owner),
-        Ok(instance::Claim::Second) => {
-            // An agent run must never drive the person's own window (it may be on cloud).
-            if std::env::var_os("MODUO_AGENT_LOGIN").is_some() {
-                eprintln!("moduo: MODUO_AGENT_LOGIN set but another copy of the app is running; quit it first");
-                std::process::exit(3);
-            }
-            tracing::info!("another launch owns the app; it was brought forward");
-            return;
+    // A parity capture (NV-3): headless, against the local stack, then quit.
+    if std::env::var_os("MODUO_SCENE").is_some_and(|v| !v.is_empty()) {
+        #[cfg(feature = "parity")]
+        std::process::exit(parity_run::main(&backend, &data_dir));
+        #[cfg(not(feature = "parity"))]
+        {
+            eprintln!("moduo parity: MODUO_SCENE needs a parity build: cargo run -p moduo-app --features parity");
+            std::process::exit(2);
         }
-        Err(err) => {
-            tracing::warn!("no single-instance lock: {err}");
-            None
+    }
+    let tooling = tooling_run();
+    if !tooling {
+        logging::init(&data_dir);
+        health::init(&data_dir);
+    }
+    perf::log_start();
+    let owner = if tooling {
+        None
+    } else {
+        match instance::claim(&data_dir) {
+            Ok(instance::Claim::First(owner)) => {
+                // A verified update waits beside the app: hand it to the supervisor now, before
+                // the window, and quit (ND-7). Leftovers of earlier updates are cleaned here.
+                if updates::hand_off_at_launch(&data_dir) {
+                    drop(owner);
+                    return;
+                }
+                health::begin_run();
+                Some(owner)
+            }
+            Ok(instance::Claim::Second) => {
+                // An agent run must never drive the person's own window (it may be on cloud).
+                if std::env::var_os("MODUO_AGENT_LOGIN").is_some() {
+                    eprintln!("moduo: MODUO_AGENT_LOGIN set but another copy of the app is running; quit it first");
+                    std::process::exit(3);
+                }
+                tracing::info!("another launch owns the app; it was brought forward");
+                return;
+            }
+            Err(err) => {
+                tracing::warn!("no single-instance lock: {err}");
+                None
+            }
         }
     };
     tracing::info!(backend = backend.label(), "starting");
+    // The saved look, before the first frame.
+    let _device = prefs::init(&data_dir);
 
-    moduo_ui::application().run(move |cx| {
-        moduo_ui::init(cx);
-        // The saved look, before the first frame.
-        prefs::init(cx, &data_dir);
-        // A parity capture (NV-3): the frozen clock and the scene's look, before the first frame.
-        if let Err(err) = parity::start(cx, backend.is_cloud()) {
-            eprintln!("moduo parity: {err}");
-            std::process::exit(2);
-        }
-        // The synced preferences (Tasks' folds among them), reconciled at each sign-in (NT-19).
-        prefs_domain::SyncedPrefs::init(cx, &data_dir);
-        panels::init(cx, &data_dir);
-        let device_data = session::DeviceDataRegistry::default();
-        // The Tasks copy and the running stores' outboxes: sign-out counts what waits in both
-        // and keeps that (NT-8).
-        let outboxes = tasks_data::LiveOutboxes::default();
-        if let Some(copies) = moduo_tasks_store::device_copy::DeviceCopies::for_this_build() {
-            device_data.register(std::sync::Arc::new(tasks_data::TasksData::with_live(
-                copies,
-                outboxes.clone(),
-            )));
-        }
-        // The Tasks stores run on a thread of their own; a refused write becomes a toast.
-        let (engine, mut refusals) = tasks_engine::TasksEngine::start(outboxes);
-        cx.set_global(engine);
-        cx.spawn(async move |cx| {
-            while let Some(event) = refusals.recv().await {
-                cx.update(|cx| tasks_ops::show(event, cx));
+    let cloud = backend.is_cloud();
+    let title: &'static str = Box::leak(window::title(Some(&backend)).into_boxed_str());
+    let spec = rune::AppSpec {
+        min_size: Some(window::MIN_SIZE),
+        scenes: scenes::SCENES,
+        setup: Some(window::setup),
+        poll: Some(window::poll),
+        on_key: Some(window::on_key),
+        ..moduo_ui::spec(title, window::DEFAULT_SIZE, AppState::bare, window::view)
+    };
+    let dir = data_dir.clone();
+    let mut app = rune::App::new(spec)
+        .init(move || {
+            // An agent's local login keeps its session in memory: the person's Keychain item
+            // stays. A tooling run (snapshots) never touches the Keychain either.
+            let agent = agent_login::from_env(cloud);
+            let sessions: Arc<dyn SessionStore> = if agent.is_some() || tooling {
+                Arc::new(MemoryStore::default())
+            } else {
+                Arc::new(KeychainStore::for_this_build())
+            };
+            let mut auth = moduo_auth::Auth::new(
+                &backend.url,
+                &backend.publishable_key,
+                sessions,
+                Arc::new(moduo_auth::SystemClock),
+            );
+            if let Some((email, password)) = &agent {
+                auth = auth.with_password_login(email, password);
             }
+            let conn =
+                Conn::with_auth(Arc::new(auth), &backend.url, &backend.publishable_key, &dir);
+            AppState::new(
+                runtime::Io::new(),
+                Some(conn),
+                Some(&dir),
+                window::shows_cloud_strip(cloud, !cfg!(debug_assertions)),
+            )
         })
-        .detach();
-        cx.set_global(device_data);
-        cx.set_global(sync_status::TasksSync::default());
-        runtime::init(cx);
-        hotkeys::init(cx);
-        tasks_open::init(cx);
-        chrome::init_menus(cx);
-        cx.set_global(CurrentBackend(backend));
-        if let Some(owner) = owner {
-            instance::listen(owner, cx);
+        // A native title bar, as the GPUI app had.
+        .chrome(rune::Chrome {
+            full_size_content: false,
+            traffic_lights: None,
+            drag_regions: false,
+        })
+        .on_close(window::on_quit)
+        .on_quit(window::on_app_quit)
+        .standard_menus();
+    for item in updates::menu(false) {
+        app = app.menu_item(item);
+    }
+    // The update checks start with the window (ND-6); a tooling run never checks.
+    let ready = app.handle();
+    let updates_dir = data_dir.clone();
+    app = app.on_ready(move |_| {
+        health::launched();
+        if !tooling {
+            let (menu, dir) = (ready.clone(), updates_dir.clone());
+            ready.update(move |s, _| updates::start(s, menu, &dir));
         }
-        window::open_main_window(cx).expect("the main window opens");
-        // One window: closing it quits.
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        cx.activate(true);
     });
+    if let Some(owner) = owner {
+        let handle = app.handle();
+        instance::listen(owner, move || handle.open());
+    }
+    app.run();
+    prefs_writer::flush();
 }

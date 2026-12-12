@@ -1,5 +1,6 @@
 // Desktop update server on a Cloudflare Worker: the Tauri updater endpoint and the installer
-// downloads, both read from the R2 bucket `moduo-releases`. The entry is ./index.ts.
+// downloads, and Moduo Native's (ND-4), all read from the R2 bucket `moduo-releases`. The entry
+// is ./index.ts.
 //
 // R2 layout (written by .github/workflows/_desktop-release.yml):
 //   desktop/<channel>/<version>/<file>   installers, updater bundles, .sig files and that
@@ -13,11 +14,17 @@
 //   desktop/<channel>/bundle.json        the channel's current bundle, {"build": N}; written last,
 //                                        and only ever forward
 //
+//   native/<channel>/builds/<build>/     a Moduo Native build (specs/native-distribution.md):
+//                                        manifest-<arch>.json and .sig, Moduo-Native_<arch>.zip,
+//                                        Moduo-Native.dmg; written once
+//   native/<channel>/latest.json         the channel's current native build, {"build": N}; written last
+//
 // Rollout and kill switch live in Workers KV under `channel:<channel>`, as JSON
 // {"rollout": 0-100, "paused": false}, so they change without a rebuild (desktop-rollout.yml).
 // No key means everyone gets the update. A value that doesn't parse counts as paused: a typo
 // in the kill switch must not ship an update. Bundles have their own, `bundle:<channel>`, in the
-// same shape, and `bundle-revoked:<channel>`, a JSON array of revoked bundle builds.
+// same shape, and `bundle-revoked:<channel>`, a JSON array of revoked bundle builds. Moduo Native
+// has its own pair, `native:<channel>` and `native-revoked:<channel>`, apart from the Tauri app's.
 //
 // Routes:
 //   GET /health
@@ -28,6 +35,11 @@
 //   GET /download/desktop/<channel>/<version>/<file>                 native files
 //   GET /download/desktop/<channel>/latest/<file>                    302 to the newest installer
 //   GET /download/desktop/<channel>/bundles/<build>/<file>           a bundle's three files
+//   GET /native/<channel>/<target>/<arch>?build=&install=             Moduo Native's update check
+//   GET /download/native/<channel>/builds/<build>/<file>              a native build's files
+//   GET /download/native/<channel>/latest/Moduo-Native.dmg            302 to the current build's .dmg
+
+import { routeNative } from "./native";
 
 /** The slice of the R2 binding this Worker uses (keeps the package free of Cloudflare types). */
 export interface Bucket {
@@ -81,8 +93,8 @@ interface Manifest {
   platforms: Record<string, Platform>;
 }
 
-const TARGET = /^(darwin|windows|linux)$/;
-const ARCH = /^(aarch64|x86_64|i686|armv7)$/;
+export const TARGET = /^(darwin|windows|linux)$/;
+export const ARCH = /^(aarch64|x86_64|i686|armv7)$/;
 const INSTALL_ID = /^[A-Za-z0-9-]{8,64}$/;
 const FILE = /^[A-Za-z0-9._-]{1,128}$/;
 const SEMVER =
@@ -91,19 +103,19 @@ const SEMVER =
 const DEFAULT_CONFIG: ChannelConfig = { rollout: 100, paused: false };
 const PAUSED: ChannelConfig = { rollout: 0, paused: true };
 
-const isChannel = (value: string): value is Channel =>
+export const isChannel = (value: string): value is Channel =>
   (CHANNELS as readonly string[]).includes(value);
 
-const noUpdate = () =>
+export const noUpdate = () =>
   new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 
-const json = (body: unknown, status = 200) =>
+export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
-const notFound = () => json({ error: "not_found" }, 404);
+export const notFound = () => json({ error: "not_found" }, 404);
 
 /** Semver precedence: -1, 0 or 1. Build metadata is ignored; null when either side isn't semver. */
 export function compareVersions(a: string, b: string): number | null {
@@ -172,7 +184,7 @@ export async function rolloutBucket(seed: string, version: string): Promise<numb
  * without it (a production build that predates the change) falls back to the connecting
  * IP, hashed with the version and never stored.
  */
-function rolloutSeed(request: Request, installParam?: string | null): string {
+export function rolloutSeed(request: Request, installParam?: string | null): string {
   // The bundle check (SF-5) may send the id as `install=`; the native updater sends the header.
   for (const id of [installParam ?? "", request.headers.get(INSTALL_ID_HEADER) ?? ""]) {
     if (INSTALL_ID.test(id)) return `install:${id}`;
@@ -240,21 +252,29 @@ const CONTENT_TYPES: Record<string, string> = {
   ".sig": "text/plain; charset=utf-8",
 };
 
-async function download(
+/** A plain file name: one path segment, no leading dot. */
+export const plainFile = (file: string) => FILE.test(file) && !file.startsWith(".");
+
+/**
+ * Streams `<prefix>/<file>` from R2 with immutable caching (every such folder is written once).
+ * An installer (.dmg, .exe) downloads as an attachment and logs `log` with the file name.
+ */
+export async function serveFile(
   request: Request,
   env: Env,
-  channel: Channel,
-  version: string,
+  prefix: string,
   file: string,
+  types: Record<string, string>,
+  log: Record<string, unknown>,
 ): Promise<Response> {
-  if (!SEMVER.test(version) || !FILE.test(file) || file.startsWith(".")) return notFound();
-  const key = `desktop/${channel}/${version}/${file}`;
+  if (!plainFile(file)) return notFound();
+  const key = `${prefix}/${file}`;
   const ext = file.slice(file.lastIndexOf("."));
   const head = request.method === "HEAD";
   const object = head ? await env.RELEASES.head(key) : await env.RELEASES.get(key);
   if (!object) return notFound();
   const headers = new Headers({
-    "content-type": CONTENT_TYPES[ext] ?? "application/octet-stream",
+    "content-type": types[ext] ?? "application/octet-stream",
     "content-length": String(object.size),
     etag: object.httpEtag,
     // Versioned paths are written once and never change.
@@ -262,9 +282,30 @@ async function download(
   });
   if (ext === ".dmg" || ext === ".exe") {
     headers.set("content-disposition", `attachment; filename="${file}"`);
-    console.log(JSON.stringify({ event: "download", channel, version, file }));
+    console.log(JSON.stringify({ event: "download", ...log, file }));
   }
   return new Response(head ? null : (object as StoredObject).body, { headers });
+}
+
+/** A no-store 302 to a path on this server. */
+export const redirectTo = (request: Request, path: string) =>
+  new Response(null, {
+    status: 302,
+    headers: { location: new URL(path, request.url).toString(), "cache-control": "no-store" },
+  });
+
+async function download(
+  request: Request,
+  env: Env,
+  channel: Channel,
+  version: string,
+  file: string,
+): Promise<Response> {
+  if (!SEMVER.test(version)) return notFound();
+  return serveFile(request, env, `desktop/${channel}/${version}`, file, CONTENT_TYPES, {
+    channel,
+    version,
+  });
 }
 
 /**
@@ -330,18 +371,12 @@ async function downloadLatest(
     ? manifest.version
     : await newestWith(env, channel, manifest.version, file);
   if (!version) return notFound();
-  return new Response(null, {
-    status: 302,
-    headers: {
-      location: new URL(`/download/desktop/${channel}/${version}/${file}`, request.url).toString(),
-      "cache-control": "no-store",
-    },
-  });
+  return redirectTo(request, `/download/desktop/${channel}/${version}/${file}`);
 }
 
 // ── OTA UI bundles (SF-4) ──────────────────────────────────────────────────────────────────────
 
-const BUILD = /^(0|[1-9]\d{0,15})$/;
+export const BUILD = /^(0|[1-9]\d{0,15})$/;
 const BUNDLE_FILES: Record<string, string> = {
   "bundle.zip": "application/zip",
   "manifest.json": "application/json",
@@ -349,14 +384,14 @@ const BUNDLE_FILES: Record<string, string> = {
 };
 
 /** A non-negative integer query value, or null. */
-function wholeNumber(value: string | null): number | null {
+export function wholeNumber(value: string | null): number | null {
   if (value === null || !BUILD.test(value)) return null;
   const n = Number(value);
   return Number.isSafeInteger(n) ? n : null;
 }
 
 /** The revoked builds. Missing → none; anything but an array of integers → null (unreadable). */
-function parseRevoked(raw: string | null): number[] | null {
+export function parseRevoked(raw: string | null): number[] | null {
   if (raw === null) return [];
   try {
     const value: unknown = JSON.parse(raw);
@@ -408,9 +443,9 @@ interface Published {
   signature: string;
 }
 
-/** The pointer's build, if it names a positive integer. */
-async function pointerBuild(env: Env, channel: Channel): Promise<number | null> {
-  const pointer = await env.RELEASES.get(`desktop/${channel}/bundle.json`);
+/** The build a pointer object (`{"build": N}`) names, if it is a positive integer. */
+export async function pointerBuild(env: Env, key: string): Promise<number | null> {
+  const pointer = await env.RELEASES.get(key);
   if (!pointer) return null;
   try {
     const value = JSON.parse(await pointer.text()) as { build?: unknown };
@@ -423,7 +458,7 @@ async function pointerBuild(env: Env, channel: Channel): Promise<number | null> 
 
 /** The channel's published bundle (pointer, manifest, signature), or null when any is missing or broken. */
 async function readPublished(env: Env, channel: Channel): Promise<Published | null> {
-  const build = await pointerBuild(env, channel);
+  const build = await pointerBuild(env, `desktop/${channel}/bundle.json`);
   if (build === null) return null;
   const prefix = `desktop/${channel}/bundles/${build}`;
   const manifestObject = await env.RELEASES.get(`${prefix}/manifest.json`);
@@ -569,6 +604,10 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       headers: { "content-type": "application/json", "cache-control": "no-store" },
     });
   }
+
+  // Moduo Native (ND-4): its own paths, before the Tauri app's.
+  const native = routeNative(parts, request, env);
+  if (native) return native;
 
   // OTA UI bundles (SF-4): before the native check, which also has five parts.
   const bundle = routeBundle(parts, request, env);

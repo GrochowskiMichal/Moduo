@@ -17,6 +17,7 @@ use moduo_tasks_core::sidebar::{
     project_order_drop, sidebar_groups, sidebar_projects, split_archived, stored_bucket_color,
     AreaMove, ProjectDeleteSummary,
 };
+use moduo_tasks_core::table::rows_of;
 
 const NOW: &str = "2026-10-01T00:00:00.000Z";
 
@@ -108,7 +109,11 @@ fn ids(projects: &[Bucket]) -> Vec<&str> {
     projects.iter().map(|p| p.id.as_str()).collect()
 }
 
-fn task_ids(tasks: &[Task]) -> Vec<&str> {
+fn arcs(tasks: Vec<Task>) -> Vec<Arc<Task>> {
+    tasks.into_iter().map(Arc::new).collect()
+}
+
+fn task_ids(tasks: &[Arc<Task>]) -> Vec<&str> {
     tasks.iter().map(|t| t.id.as_str()).collect()
 }
 
@@ -341,8 +346,8 @@ fn dropping_on_itself_or_an_unknown_project_changes_nothing() {
 
 // ── what deleting or archiving a project does (REPLAN 78) ───────────────────
 
-fn delete_fixture() -> Vec<Task> {
-    vec![
+fn delete_fixture() -> Vec<Arc<Task>> {
+    arcs(vec![
         assigned(task("open-mine", "p"), Some("me")),
         assigned(task("open-free", "p"), None),
         assigned(task("open-anna", "p"), Some("anna")),
@@ -358,7 +363,7 @@ fn delete_fixture() -> Vec<Task> {
         ),
         child_of(task("open-step", "p"), "done-parent"),
         task("elsewhere", "q"),
-    ]
+    ])
 }
 
 #[test]
@@ -395,7 +400,10 @@ fn the_archive_prompt_counts_every_unfinished_task_and_moves_only_the_tops() {
     let mut tops = task_ids(&work.tops);
     tops.sort_unstable();
     assert_eq!(tops, ["open-anna", "open-free", "open-mine", "open-step"]);
-    let nested = project_open_work(&[task("top", "p"), child_of(task("sub", "p"), "top")], "p");
+    let nested = project_open_work(
+        &[task("top", "p"), child_of(task("sub", "p"), "top")].map(Arc::new),
+        "p",
+    );
     assert_eq!(task_ids(&nested.tops), ["top"]);
 }
 
@@ -406,7 +414,7 @@ fn sets_archived_projects_and_their_tasks_apart_never_the_inbox() {
     let inbox = archived(system(bucket("inbox", "a0")));
     let live = bucket("live", "1");
     let arch = archived(bucket("arch", "2"));
-    let tasks = Arc::new(vec![
+    let tasks = rows_of(vec![
         task("t-live", "live"),
         task("t-arch", "arch"),
         task("t-inbox", "inbox"),
@@ -424,7 +432,7 @@ fn keeps_the_same_lists_when_nothing_is_archived() {
         archived(system(bucket("inbox", "a0"))),
         bucket("live", "1"),
     ]);
-    let tasks = Arc::new(vec![task("t-live", "live")]);
+    let tasks = rows_of(vec![task("t-live", "live")]);
     let split = split_archived(&buckets, &tasks);
     assert!(Arc::ptr_eq(&split.buckets, &buckets));
     assert!(Arc::ptr_eq(&split.tasks, &tasks));
@@ -438,7 +446,7 @@ fn lands_the_open_work_youll_own_in_your_inbox_everything_else_leaves() {
     mine.section_id = Some(Some("s1".into()));
     let mut deleted = task("t-deleted", "d");
     deleted.deleted_at = Some(NOW.into());
-    let tasks = vec![
+    let tasks = arcs(vec![
         task("t-live", "live"),
         mine,
         assigned(task("free", "d"), None),
@@ -449,7 +457,7 @@ fn lands_the_open_work_youll_own_in_your_inbox_everything_else_leaves() {
             TaskStatus::Done,
         ),
         deleted,
-    ];
+    ]);
     let plan = project_delete_plan(&tasks, "d", Some("inbox"), Some("me"));
     assert_eq!(plan.to_inbox, order(&["mine", "free"]));
     // A step goes with its top task (Anna's Inbox); finished work to Recently deleted.
@@ -459,7 +467,7 @@ fn lands_the_open_work_youll_own_in_your_inbox_everything_else_leaves() {
 #[test]
 fn without_an_inbox_to_show_nothing_lands_anywhere_yet() {
     let plan = project_delete_plan(
-        &[assigned(task("mine", "d"), Some("me"))],
+        &[assigned(task("mine", "d"), Some("me"))].map(Arc::new),
         "d",
         None,
         Some("me"),

@@ -1,5 +1,6 @@
-# The native Moduo desktop app (GPUI). Its own workspace: nothing here is part of
-# the Bun workspaces or of the Tauri crate in apps/desktop. Gate: `bun run native:check`.
+# The native Moduo desktop app (Rune). Its own workspace: nothing here is part of
+# the Bun workspaces or of the Tauri crate in apps/desktop. Gate: `bun run native:check`
+# (cargo); `bun run native:blaze` is the fast check/test loop (docs/decisions/toolchain.md).
 [workspace]
 resolver = "2"
 members = ["crates/*", "tests"]
@@ -10,10 +11,35 @@ edition = "2021"
 publish = false
 
 [workspace.dependencies]
-# Exactly pinned: the kit and the GPUI snapshot under it change every week
-# (docs/decisions/toolchain.md, 2026-11-28). Bump in a block of its own.
-gpui-kit = "=0.11.0"
+# Rune is pre-release: one `dev` rev, the same in every Rune line below and in every
+# `[patch.crates-io]` entry (Cargo does not inherit a git dependency's patches). Bump in a
+# block of its own and re-copy the patch list from Rune's root Cargo.toml at the new rev;
+# keep them equal by hand (`cargo check` prints "patch was not used" when a patch rev drifts).
+rune = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7", default-features = false }
 moduo-ui = { path = "crates/ui" }
+
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "105be317a92eb1f86e0dbf113ab6a39add1231c7" }
+
+# A release build (ND-1, specs/native-distribution.md): one optimised unit with thin LTO, line
+# tables in a packed .dSYM beside the binary (PostHog's `hog` uploads it for readable crash
+# stacks), symbols kept, and unwinding panics (Rune's panic recovery needs them).
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+split-debuginfo = "packed"
+strip = "none"
+panic = "unwind"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

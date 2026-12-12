@@ -5,7 +5,7 @@
 //! its first input without keeping it alive, and goes once that input is dropped; the other inputs
 //! are compared by identity (an `Arc`) or value (an id, a day) against the last call.
 
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 /// How the inputs after the first are compared.
 pub trait Same: Clone {
@@ -86,5 +86,59 @@ impl<A, K: Same, R> Memo<A, K, R> {
             out: out.clone(),
         });
         out
+    }
+}
+
+/// A derived table worked out on its first read, then kept (native perf plan, step 4): the views
+/// read few of `TasksData`'s maps, so the rest cost nothing until something asks. A clone shares
+/// the value, worked out or not.
+pub struct Lazy<T> {
+    cell: Arc<OnceLock<Arc<T>>>,
+    init: Arc<dyn Fn() -> T + Send + Sync>,
+}
+
+impl<T> Clone for Lazy<T> {
+    fn clone(&self) -> Self {
+        Self {
+            cell: self.cell.clone(),
+            init: self.init.clone(),
+        }
+    }
+}
+
+impl<T> Lazy<T> {
+    /// Worked out by `init` on the first read.
+    pub fn new(init: impl Fn() -> T + Send + Sync + 'static) -> Self {
+        Self {
+            cell: Arc::new(OnceLock::new()),
+            init: Arc::new(init),
+        }
+    }
+
+    /// The value, worked out now if no read has yet.
+    pub fn get(&self) -> &Arc<T> {
+        self.cell.get_or_init(|| Arc::new((self.init)()))
+    }
+
+    /// Whether a read has worked it out.
+    pub fn is_ready(&self) -> bool {
+        self.cell.get().is_some()
+    }
+}
+
+impl<T> std::ops::Deref for Lazy<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        self.get()
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for Lazy<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.cell.get() {
+            Some(v) => v.fmt(f),
+            None => f.write_str("Lazy(unread)"),
+        }
     }
 }

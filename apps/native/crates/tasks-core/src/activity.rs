@@ -14,6 +14,8 @@ pub enum ActorType {
     Agent,
     ApiKey,
     System,
+    /// A D.I. acting through a key bound to it (ANW-3).
+    Di,
 }
 
 impl ActorType {
@@ -22,18 +24,23 @@ impl ActorType {
             "agent" => ActorType::Agent,
             "api_key" => ActorType::ApiKey,
             "system" => ActorType::System,
+            "di" => ActorType::Di,
             _ => ActorType::User,
         }
     }
 }
 
-/// "You", the recorded name, or a quiet fallback (`activityActorName`).
+/// "You", the recorded name, or a quiet fallback (`activityActorName`). A D.I.'s change reads as
+/// its name ("D.I. Mike"), never "You": its id is the D.I.'s (`isDiActor`, `diActorName`).
 pub fn activity_actor_name(
     kind: ActorType,
     actor_id: Option<&str>,
     label: Option<&str>,
     me: Option<&str>,
 ) -> String {
+    if kind == ActorType::Di {
+        return di_actor_name(label);
+    }
     if actor_id.is_some() && actor_id == me {
         return "You".into();
     }
@@ -45,6 +52,14 @@ pub fn activity_actor_name(
         ActorType::ApiKey => "An API client".into(),
         _ => "Someone".into(),
     }
+}
+
+/// A D.I.'s display name: the server's label ("D.I. Mike", "D.I. Mike G."), else "A D.I."
+/// (`diActorName`).
+pub fn di_actor_name(label: Option<&str>) -> String {
+    label
+        .filter(|l| !l.is_empty())
+        .map_or_else(|| "A D.I.".into(), str::to_string)
 }
 
 fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {

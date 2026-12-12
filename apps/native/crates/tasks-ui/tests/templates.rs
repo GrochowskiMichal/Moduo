@@ -5,78 +5,75 @@
 //! The trap: the views report what the person asked for (`TemplateIntent`); the owner runs the
 //! commands, so a refused write never leaves a view showing it.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::Arc;
 
+use jiff::civil::date;
+use jiff::tz::TimeZone;
 use moduo_contracts::vocab::TemplateKind;
-use moduo_tasks_store::templates::{template_from_row, TemplateBody, TemplateWithBody};
-use moduo_tasks_ui::template_dialogs::{
-    ProjectCopyDialog, SaveTemplateDialog, TaskFromTemplateDialog,
-};
-use moduo_tasks_ui::template_editor::TemplateEditor;
-use moduo_tasks_ui::templates_view::{OnTemplateIntent, TemplateIntent, TemplatesView};
-use moduo_ui::gpui::test::TestWindowExt as _;
-use moduo_ui::gpui::{
-    self, div, prelude::*, px, AnyView, AnyWindowHandle, Context, TestAppContext, Window,
-};
+use moduo_tasks_store::store::Snapshot;
+use moduo_tasks_store::templates::{template_from_row, Template, TemplateBody, TemplateWithBody};
+use moduo_tasks_ui::intent::{TasksIntent, TemplateIntent};
+use moduo_tasks_ui::templates::{share_confirm_text, Line, TemplateAsk};
+use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::{Reply, TasksUi, UiRequest};
 use serde_json::json;
 
-type Seen = Rc<RefCell<Vec<TemplateIntent>>>;
-
-struct Host {
-    view: AnyView,
-}
-
-impl Render for Host {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(800.)).h(px(700.)).child(self.view.clone())
+fn clock() -> Clock {
+    Clock {
+        now: date(2026, 11, 30)
+            .at(12, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .unwrap(),
+        hour12: true,
     }
 }
 
-fn seen_fn() -> (Seen, OnTemplateIntent) {
-    let seen: Seen = Rc::default();
-    let s = seen.clone();
-    (seen, Rc::new(move |i, _, _| s.borrow_mut().push(i)))
-}
-
-/// Mounts a view built with the window, handing it the intent sink.
-fn mount<V: Render>(
-    cx: &mut TestAppContext,
-    make: impl FnOnce(OnTemplateIntent, &mut Window, &mut Context<V>) -> V + 'static,
-) -> (AnyWindowHandle, Seen) {
-    cx.update(moduo_ui::init);
-    let (seen, sink) = seen_fn();
-    let window = cx.add_window(move |w, cx| Host {
-        view: cx.new(|cx| make(sink, w, cx)).into(),
-    });
-    window.update(cx, |_, w, _| w.activate_window()).unwrap();
-    cx.run_until_parked();
-    (window.into(), seen)
-}
-
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, w, cx| {
-        f(w, cx);
-        w.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-}
-
-fn exists(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> bool {
-    let id = gpui::SharedString::from(id.to_string());
-    cx.update_window(h, |_, w, cx| {
-        w.render_frame(cx);
-        w.try_find(id).is_some()
-    })
+fn bucket(id: &str, name: &str) -> moduo_contracts::model::Bucket {
+    moduo_contracts::task_rows::bucket_row_to_model(&json!({
+        "id": id, "workspace_id": "w", "owner_id": "u1", "name": name, "is_system": false,
+        "position": id, "created_at": "", "updated_at": "", "deleted_at": null,
+        "status": "active", "starts_on": "2027-01-04",
+    }))
     .unwrap()
 }
 
-fn last(seen: &Seen) -> TemplateIntent {
-    seen.borrow().last().cloned().expect("an intent")
+/// Tasks for user u1, loaded, with one project.
+fn ui() -> TasksUi {
+    let mut t = TasksUi::new("w", None, None, clock());
+    t.set_snapshot(Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            buckets: Arc::new(vec![bucket("p1", "Season 1")]),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    ));
+    t.take_intents();
+    t
 }
 
-fn task_template() -> moduo_tasks_store::templates::Template {
+fn templates(t: &mut TasksUi, list: Vec<Template>) {
+    t.reply(Reply::Templates(list));
+}
+
+/// The template intents sent since the last call.
+fn sent(t: &mut TasksUi) -> Vec<TemplateIntent> {
+    t.take_intents()
+        .into_iter()
+        .filter_map(|i| match i {
+            TasksIntent::Template(i) => Some(i),
+            _ => None,
+        })
+        .collect()
+}
+
+fn last(t: &mut TasksUi) -> TemplateIntent {
+    sent(t).pop().expect("a template intent")
+}
+
+fn task_template() -> Template {
     template_from_row(
         &json!({"id": "tt1", "workspace_id": "w", "owner_id": "u1", "name": "Brief",
             "shared": false, "shareable": true,
@@ -99,74 +96,73 @@ fn project_template() -> TemplateWithBody {
     TemplateWithBody { template, body }
 }
 
-fn bucket(id: &str, name: &str) -> moduo_contracts::model::Bucket {
-    moduo_contracts::task_rows::bucket_row_to_model(&json!({
-        "id": id, "workspace_id": "w", "owner_id": "u1", "name": name, "is_system": false,
-        "position": id, "created_at": "", "updated_at": "", "deleted_at": null,
-    }))
-    .unwrap()
+#[test]
+fn opening_templates_reads_the_list_and_leaving_closes_the_editor() {
+    let mut t = ui();
+    t.act(|t| t.pick("templates"));
+    assert!(
+        t.take_intents().contains(&TasksIntent::ReadTemplates),
+        "read on demand"
+    );
+    t.reply(Reply::TemplateBody(project_template()));
+    assert!(t.templates.editor.is_some());
+    t.act(|t| t.pick("all"));
+    assert!(
+        t.templates.editor.is_none(),
+        "leaving the place closes the editor"
+    );
+    t.take_intents();
+    t.act(|t| t.pick("templates"));
+    assert!(
+        t.take_intents().contains(&TasksIntent::ReadTemplates),
+        "read again on each open"
+    );
 }
 
-#[gpui::test]
-fn save_a_task_as_a_template_and_apply_it(cx: &mut TestAppContext) {
+#[test]
+fn save_a_task_as_a_template_and_apply_it() {
     // ⋯ → Save as template: the task's title is the name; Save template saves it.
-    let (h, seen) = mount(cx, |sink, w, cx| {
-        let mut d =
-            SaveTemplateDialog::new(TemplateKind::Task, "t1", "Write the brief", true, w, cx);
-        d.on_intent_rc(sink);
-        d
+    let mut t = ui();
+    t.act(|t| {
+        t.out
+            .request(UiRequest::OpenTemplateDialog(TemplateAsk::SaveAs {
+                kind: TemplateKind::Task,
+                source_id: "t1".into(),
+                name: "Write the brief".into(),
+            }))
     });
-    assert!(exists(cx, h, "template-save-title"));
-    act(cx, h, |w, cx| w.click("template-save-name", cx));
-    act(cx, h, |w, cx| w.press("cmd-a", cx));
-    act(cx, h, |w, cx| w.input("Brief", cx));
-    act(cx, h, |w, cx| w.click("template-save", cx));
+    let d = t.templates.save_dialog_mut().expect("the save dialog");
+    assert_eq!(d.name.text, "Write the brief");
+    d.name.replace_text("Brief");
+    t.act(|t| t.templates.submit(&mut t.out));
     assert_eq!(
-        last(&seen),
+        last(&mut t),
         TemplateIntent::SaveAs {
             kind: TemplateKind::Task,
             source_id: "t1".into(),
             name: "Brief".into()
         }
     );
+    assert!(t.templates.dialog.is_none(), "it closes once sent");
 
-    // The Templates place lists it under Tasks; Use… asks to make one.
-    let (h, seen) = mount(cx, |sink, _, _| {
-        let mut v = TemplatesView::new(vec![task_template()], true, Some("u1".into()), true, false);
-        v.on_intent_rc(sink);
-        v
-    });
-    assert!(exists(cx, h, "templates-tasks"));
+    // The Templates place lists it under Tasks; Use… opens New task from it.
+    templates(&mut t, vec![task_template()]);
+    assert_eq!(t.templates.tasks().len(), 1);
     assert!(
-        !exists(cx, h, "templates-projects"),
+        t.templates.projects().is_empty(),
         "no project templates, no section"
     );
-    act(cx, h, |w, cx| w.click("template-tt1-use", cx));
-    assert_eq!(
-        last(&seen),
-        TemplateIntent::Use {
-            id: "tt1".into(),
-            kind: TemplateKind::Task
-        }
-    );
+    t.act(|t| t.templates.use_template("tt1", &t.ctx, &mut t.out));
 
     // New task from “Brief”: its title, into a project, Create.
-    let (h, seen) = mount(cx, |sink, w, cx| {
-        let mut d = TaskFromTemplateDialog::new(
-            task_template(),
-            None,
-            vec![bucket("p1", "Acme")],
-            "2026-11-30".into(),
-            w,
-            cx,
-        );
-        d.on_intent_rc(sink);
-        d
-    });
-    act(cx, h, |w, cx| w.click("template-apply-project-p1", cx));
-    act(cx, h, |w, cx| w.click("template-apply-create", cx));
+    let d = t.templates.apply_dialog_mut().expect("the apply dialog");
+    assert_eq!(d.heading(), "New task from “Brief”");
+    let keys: Vec<String> = d.places().into_iter().map(|p| p.1).collect();
+    assert_eq!(keys, vec!["inbox".to_string(), "p1".into()]);
+    d.set_project(Some("p1".into()));
+    t.act(|t| t.templates.submit(&mut t.out));
     assert_eq!(
-        last(&seen),
+        last(&mut t),
         TemplateIntent::ApplyTask {
             template_id: "tt1".into(),
             title: "Write the brief".into(),
@@ -176,33 +172,29 @@ fn save_a_task_as_a_template_and_apply_it(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
-fn edit_a_project_template(cx: &mut TestAppContext) {
-    let (h, seen) = mount(cx, |sink, w, cx| {
-        let mut e = TemplateEditor::new(Some(project_template()), true, w, cx);
-        e.on_intent_rc(sink);
-        e
-    });
-    assert!(exists(cx, h, "template-section-0-name"));
-    assert!(exists(cx, h, "template-task-0-title"));
-    assert!(!exists(cx, h, "template-dirty"), "nothing changed yet");
+#[test]
+fn edit_a_project_template() {
+    let mut t = ui();
+    t.reply(Reply::TemplateBody(project_template()));
+    let e = t.templates.editor.as_mut().expect("the editor");
+    assert!(e.can_edit, "its owner, with edit rights");
+    assert!(e.field(Line::Section(0)).is_some());
+    assert!(e.field(Line::Task(0)).is_some());
+    assert!(!e.dirty(), "nothing changed yet");
 
     // Rename the template.
-    act(cx, h, |w, cx| w.click("template-name", cx));
-    act(cx, h, |w, cx| w.press("cmd-a", cx));
-    act(cx, h, |w, cx| w.input("Launch kit", cx));
-    assert!(exists(cx, h, "template-dirty"), "Not saved yet");
+    e.name.replace_text("Launch kit");
+    assert!(e.dirty(), "Not saved yet");
+    assert!(e.use_intent().is_none(), "Use… waits for Save");
 
     // Add a section and a task.
-    act(cx, h, |w, cx| w.click("template-add-section", cx));
-    assert!(exists(cx, h, "template-section-1-name"));
-    act(cx, h, |w, cx| w.click("template-add-task", cx));
-    act(cx, h, |w, cx| w.click("template-task-1-title", cx));
-    act(cx, h, |w, cx| w.input("Kickoff", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
+    e.add_section();
+    assert!(e.field(Line::Section(1)).is_some());
+    e.add_task();
+    e.set_line(Line::Task(1), "Kickoff");
 
-    act(cx, h, |w, cx| w.click("template-editor-save", cx));
-    let TemplateIntent::Save { id, kind, patch } = last(&seen) else {
+    t.act(|t| t.templates.save_editor(&mut t.out));
+    let TemplateIntent::Save { id, kind, patch } = last(&mut t) else {
         panic!("a save");
     };
     assert_eq!((id.as_str(), kind), ("pt1", TemplateKind::Project));
@@ -216,24 +208,25 @@ fn edit_a_project_template(cx: &mut TestAppContext) {
     assert_eq!(titles, vec!["Book the venue".to_string(), "Kickoff".into()]);
 }
 
-#[gpui::test]
-fn duplicate_a_project(cx: &mut TestAppContext) {
-    let (h, seen) = mount(cx, |sink, w, cx| {
-        let mut d =
-            ProjectCopyDialog::duplicate("p1", "Season 1", true, true, "2027-01-04".into(), w, cx);
-        d.on_intent_rc(sink);
-        d
+#[test]
+fn duplicate_a_project() {
+    let mut t = ui();
+    t.act(|t| {
+        t.out
+            .request(UiRequest::OpenTemplateDialog(TemplateAsk::Duplicate {
+                project_id: "p1".into(),
+            }))
     });
-    assert!(exists(cx, h, "project-copy-title"));
-    assert!(
-        exists(cx, h, "project-copy-start"),
-        "it has dates: Starts on"
-    );
-    // Keep who's assigned starts on; turn it off.
-    act(cx, h, |w, cx| w.click("project-copy-keep-people", cx));
-    act(cx, h, |w, cx| w.click("project-copy-create", cx));
+    let d = t.templates.copy_dialog_mut().expect("the copy dialog");
+    assert_eq!(d.heading().0, "Duplicate “Season 1”");
+    assert!(d.dated, "it has dates: Starts on");
+    // Keep who's assigned starts on; turn it off. The start is today; pick another.
+    assert!(d.keep_people);
+    d.set_keep_people(false);
+    d.set_start(Some("2027-01-04".into()));
+    t.act(|t| t.templates.submit(&mut t.out));
     assert_eq!(
-        last(&seen),
+        last(&mut t),
         TemplateIntent::CopyProject {
             template_id: None,
             project_id: Some("p1".into()),
@@ -244,34 +237,33 @@ fn duplicate_a_project(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
-fn share_a_template_from_a_private_project_asks_first(cx: &mut TestAppContext) {
+#[test]
+fn share_a_template_from_a_private_project_asks_first() {
     let private = template_from_row(
         &json!({"id": "pt9", "workspace_id": "w", "owner_id": "u1", "name": "Hiring",
             "shared": false, "shareable": true, "private_source": true, "summary": {"tasks": 4}}),
         Some(TemplateKind::Project),
     )
     .unwrap();
-    let (h, seen) = mount(cx, move |sink, _, _| {
-        let mut v = TemplatesView::new(vec![private], true, Some("u1".into()), true, false);
-        v.on_intent_rc(sink);
-        v
-    });
-    act(cx, h, |w, cx| w.click("template-pt9-more", cx));
-    act(cx, h, |w, cx| w.click("template-pt9-share", cx));
-    assert!(
-        seen.borrow().is_empty(),
-        "nothing shared before the confirm"
-    );
-    assert!(exists(cx, h, "template-share-confirm-title"));
-    act(cx, h, |w, cx| w.click("template-share-cancel", cx));
-    assert!(!exists(cx, h, "template-share-confirm-title"));
-    assert!(seen.borrow().is_empty());
-    act(cx, h, |w, cx| w.click("template-pt9-more", cx));
-    act(cx, h, |w, cx| w.click("template-pt9-share", cx));
-    act(cx, h, |w, cx| w.click("template-share-confirm", cx));
+    let mut t = ui();
+    templates(&mut t, vec![private]);
+    t.act(|t| t.templates.toggle_menu("pt9"));
+    let menu = t.templates.row_menu("pt9", &t.ctx);
     assert_eq!(
-        last(&seen),
+        menu.labels(),
+        vec!["Edit", "Share with the workspace…", "Delete template"]
+    );
+    let share = menu.find("share").unwrap().pick.clone().unwrap();
+    t.act(|t| share.run(t));
+    assert!(sent(&mut t).is_empty(), "nothing shared before the confirm");
+    assert!(t.templates.confirm_words().is_some());
+    t.act(|t| t.templates.cancel_share());
+    assert!(t.templates.confirm_words().is_none());
+    assert!(sent(&mut t).is_empty());
+    t.act(|t| t.templates.share("pt9", &t.ctx, &mut t.out));
+    t.act(|t| t.templates.confirm_share(&mut t.out));
+    assert_eq!(
+        last(&mut t),
         TemplateIntent::Share {
             id: "pt9".into(),
             kind: TemplateKind::Project,
@@ -288,7 +280,7 @@ fn the_share_confirm_says_how_many_tasks_come_from_the_private_project() {
         Some(TemplateKind::Project),
     )
     .unwrap();
-    let (title, says) = moduo_tasks_ui::template_dialogs::share_confirm_text(&t);
+    let (title, says) = share_confirm_text(&t);
     assert_eq!(title, "Share “Hiring”?");
     assert_eq!(
         says,

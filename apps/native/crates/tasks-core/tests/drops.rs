@@ -10,6 +10,8 @@
 //! The trap: the hover is resolved from the raw pointer and the row's rect measured now, so what the
 //! line shows is what the drop does.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::PriorityLevel;
 use moduo_tasks_core::drops::{
@@ -59,8 +61,11 @@ fn c() -> Task {
 fn s1() -> Task {
     sub("s1", "0000000040", "c")
 }
-fn all() -> Vec<Task> {
+fn all() -> Vec<Arc<Task>> {
     vec![a(), b(), c(), s1()]
+        .into_iter()
+        .map(Arc::new)
+        .collect()
 }
 
 fn no_children(id: &str) -> bool {
@@ -83,7 +88,7 @@ fn at(x: f32, y: f32) -> Point {
 
 fn row_over(t: Task) -> ListPointerTarget {
     ListPointerTarget::Row {
-        task: t,
+        task: Arc::new(t),
         depth: 0,
         group_key: "all".into(),
         rect: ROW,
@@ -98,7 +103,7 @@ fn row_with(
     let (mut depth, mut group, mut rect, mut last) = (0u8, "all".to_string(), ROW, None);
     f(&mut depth, &mut group, &mut rect, &mut last);
     ListPointerTarget::Row {
-        task: t,
+        task: Arc::new(t),
         depth,
         group_key: group,
         rect,
@@ -644,7 +649,7 @@ fn plan_full(
     active: &Task,
     group_key: &str,
     by: GroupBy,
-    all_by_position: &[Task],
+    all_by_position: &[Arc<Task>],
     groups: &dyn Fn(&str) -> Vec<String>,
 ) -> Option<ListDropPlan> {
     plan_list_drop(&PlanInput {
@@ -705,7 +710,7 @@ fn a_nest_under_a_task_in_another_project_moves_it_there() {
         &a(),
         "b1",
         GroupBy::Bucket,
-        &[a(), b(), other, c(), s1()],
+        &[a(), b(), other, c(), s1()].map(Arc::new),
         &|_| Vec::new(),
     );
     assert_eq!(
@@ -803,7 +808,7 @@ fn a_placed_move_into_another_project_keeps_its_place_when_its_already_there() {
         &a(),
         "b1",
         GroupBy::Bucket,
-        &[a(), b2, c(), s1()],
+        &[a(), b2, c(), s1()].map(Arc::new),
         &|_| vec!["b".into()],
     );
     assert_eq!(
@@ -825,7 +830,7 @@ fn a_header_drop_into_another_project_goes_first_there_even_when_adjacent() {
         &a(),
         "b1",
         GroupBy::Bucket,
-        &[a(), b2, c(), s1()],
+        &[a(), b2, c(), s1()].map(Arc::new),
         &|_| vec!["b".into()],
     );
     assert_eq!(
@@ -840,7 +845,7 @@ fn a_header_drop_into_another_project_goes_first_there_even_when_adjacent() {
 
 #[test]
 fn a_subtask_moved_to_another_project_on_its_own_comes_out_of_its_parent() {
-    let orphan = sub("o", "0000000050", "c");
+    let orphan = Arc::new(sub("o", "0000000050", "c"));
     let mut every = all();
     every.push(orphan.clone());
     let h = into_group("b2", Some("c"), false).unwrap();
@@ -911,11 +916,11 @@ fn is_none_for_an_unknown_anchor() {
 
 #[test]
 fn lands_on_the_right_side_of_a_ref_whose_key_another_projects_task_shares() {
-    let x = in_bucket(task("x", &b().position), "b2");
-    let every = vec![a(), x.clone(), b(), c()];
+    let x = Arc::new(in_bucket(task("x", &b().position), "b2"));
+    let every = vec![Arc::new(a()), x.clone(), Arc::new(b()), Arc::new(c())];
     let before = position_next_to(&every, &r("b", Edge::Before), "c").unwrap();
     assert!(before > a().position && before < b().position);
-    let tied = vec![a(), b(), x, c()];
+    let tied = vec![Arc::new(a()), Arc::new(b()), x, Arc::new(c())];
     let after = position_next_to(&tied, &r("b", Edge::After), "a").unwrap();
     assert!(after > b().position && after < c().position);
 }

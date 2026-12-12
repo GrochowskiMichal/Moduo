@@ -1,14 +1,15 @@
 //! Tasks' own glyphs, drawn from the web app's SVGs (`bun run native:icons`): the status icons
 //! (`status-icon.tsx`: an icon belongs to the category, never to a project's own status), the
 //! priority and energy bars (`level-icons.tsx`: three bars always drawn, the level read by
-//! fill, the rest faint ghosts) and a task's assignee (`assignee-avatar.tsx`). All in the
-//! current text colour, on the icon rung.
+//! fill, the rest faint ghosts) and a task's assignee (`assignee-avatar.tsx`). All on the icon
+//! rung, in the colour the caller gives (Rune has no inherited text colour; the foreground
+//! otherwise).
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{div, prelude::*, px, svg, AnyElement, App, ElementId, Hsla, SharedString, Window};
+use moduo_tokens::Token;
+use rune::{Color, El};
 
 use super::avatar::{AvatarSize, PersonAvatar};
-use crate::icon::{IconName, IconSize};
+use crate::icon::{self, IconName, IconSize};
 use crate::theme;
 
 /// What a status icon draws: one per status category.
@@ -35,7 +36,7 @@ impl StatusGlyph {
         Self::WontDo,
     ];
 
-    fn icon(self) -> IconName {
+    pub fn icon(self) -> IconName {
         match self {
             Self::Backlog => IconName::TaskStatusBacklog,
             Self::Todo => IconName::TaskStatusTodo,
@@ -46,202 +47,150 @@ impl StatusGlyph {
     }
 }
 
-/// The glyph's box: named only when the caller names it (two unnamed glyphs never share an id).
-fn frame(
-    id: Option<SharedString>,
-    size: gpui_kit::Pixels,
-    layers: impl IntoIterator<Item = AnyElement>,
-) -> AnyElement {
-    let el = div().relative().flex_none().size(size).children(layers);
-    match id {
-        Some(id) => el.id(ElementId::Name(id)).test_support().into_any_element(),
-        None => el.into_any_element(),
-    }
+fn ink(color: Option<Color>) -> Color {
+    color.unwrap_or_else(|| theme::c(Token::Foreground))
 }
 
 /// A status category's icon (`size-icon-sm`).
-#[derive(IntoElement)]
+#[derive(Clone, Debug)]
 pub struct StatusIcon {
     glyph: StatusGlyph,
-    id: Option<SharedString>,
-    color: Option<Hsla>,
-    label: Option<SharedString>,
-    style: gpui_kit::StyleRefinement,
-}
-
-impl gpui_kit::Styled for StatusIcon {
-    fn style(&mut self) -> &mut gpui_kit::StyleRefinement {
-        &mut self.style
-    }
+    key: Option<String>,
+    color: Option<Color>,
+    label: Option<String>,
 }
 
 impl StatusIcon {
     pub fn new(glyph: StatusGlyph) -> Self {
         Self {
             glyph,
-            id: None,
+            key: None,
             color: None,
             label: None,
-            style: Default::default(),
         }
     }
 
-    /// The words a reader hears for the glyph; with an `id`, the svg itself carries both, so a
-    /// glyph drawn on every card (the Board) is one element.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+    /// The words a reader hears for the glyph (an image then; decorative otherwise).
+    pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
         self
     }
 
-    pub fn id(mut self, id: impl Into<SharedString>) -> Self {
-        self.id = Some(id.into());
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
         self
     }
 
-    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
-        self.color = Some(color.into());
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
         self
     }
-}
 
-impl RenderOnce for StatusIcon {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let size = px(IconSize::Sm.px(theme::tokens(cx)));
-        let color = self.color.unwrap_or_else(|| window.text_style().color);
-        let icon = svg()
-            .flex_none()
-            .path(self.glyph.icon().path())
-            .size(size)
-            .text_color(color);
-        // One layer needs no frame: the bare svg is the same box, one node less per glyph.
-        // Styles set on the icon (a card's lead offsets) go to the svg; a framed icon keeps its frame.
-        match (self.id, self.label) {
-            (Some(id), Some(label)) => {
-                let mut el = icon
-                    .id(ElementId::Name(id))
-                    .role(gpui_kit::Role::Image)
-                    .aria_label(label)
-                    .test_support();
-                el.style().refine(&self.style);
-                el.into_any_element()
-            }
-            (Some(id), None) => frame(Some(id), size, [icon.into_any_element()]),
-            (None, _) => {
-                let mut el = icon;
-                el.style().refine(&self.style);
-                el.into_any_element()
-            }
+    pub fn build(self) -> El {
+        let mut el = icon::icon(self.glyph.icon(), IconSize::Sm, ink(self.color));
+        if let Some(k) = self.key {
+            el = el.key(k);
+        }
+        match self.label {
+            Some(l) => el.role("img").label(l),
+            None => el,
         }
     }
 }
 
 /// Three bars: `filled` of them in the colour, the rest at a quarter.
-fn bars(
-    id: Option<SharedString>,
-    icons: [IconName; 3],
-    filled: u8,
-    color: Option<Hsla>,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement {
-    let size = px(IconSize::Sm.px(theme::tokens(cx)));
-    let color = color.unwrap_or_else(|| window.text_style().color);
-    let mut layers = Vec::new();
-    for (i, icon) in icons.into_iter().enumerate() {
+fn bars(key: Option<String>, icons: [IconName; 3], filled: u8, color: Option<Color>) -> El {
+    let size = IconSize::Sm.px();
+    let color = ink(color);
+    let mut frame = rune::el().size(size, size);
+    if let Some(k) = key {
+        frame = frame.key(k);
+    }
+    for (i, name) in icons.into_iter().enumerate() {
         let c = if (i as u8) < filled {
             color
         } else {
-            color.opacity(0.25) // design-literal: opacity-25, the unfilled bars
+            Color {
+                a: color.a * 0.25, // design-literal: opacity-25, the unfilled bars
+                ..color
+            }
         };
-        layers.push(
-            svg()
-                .path(icon.path())
-                .absolute()
-                .top_0()
-                .left_0()
-                .size(size)
-                .text_color(c)
-                .into_any_element(),
-        );
+        frame = frame.child(icon::icon(name, IconSize::Sm, c).absolute(0.0, 0.0));
     }
-    frame(id, size, layers)
+    frame
 }
 
 /// Priority: three bars rising left to right, `filled` of them (0 = unset, 1 low … 3 high).
-#[derive(IntoElement)]
+#[derive(Clone, Debug)]
 pub struct PriorityIcon {
     filled: u8,
-    id: Option<SharedString>,
-    color: Option<Hsla>,
+    key: Option<String>,
+    color: Option<Color>,
 }
 
 impl PriorityIcon {
     pub fn new(filled: u8) -> Self {
         Self {
             filled: filled.min(3),
-            id: None,
+            key: None,
             color: None,
         }
     }
 
-    pub fn id(mut self, id: impl Into<SharedString>) -> Self {
-        self.id = Some(id.into());
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
         self
     }
 
-    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
-        self.color = Some(color.into());
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
         self
     }
-}
 
-impl RenderOnce for PriorityIcon {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn build(self) -> El {
         let icons = [
             IconName::TaskPriorityBar1,
             IconName::TaskPriorityBar2,
             IconName::TaskPriorityBar3,
         ];
-        bars(self.id, icons, self.filled, self.color, window, cx)
+        bars(self.key, icons, self.filled, self.color)
     }
 }
 
 /// Energy: three bars stacked, filled from the bottom (0 = unset, 1 low … 3 high).
-#[derive(IntoElement)]
+#[derive(Clone, Debug)]
 pub struct EnergyIcon {
     filled: u8,
-    id: Option<SharedString>,
-    color: Option<Hsla>,
+    key: Option<String>,
+    color: Option<Color>,
 }
 
 impl EnergyIcon {
     pub fn new(filled: u8) -> Self {
         Self {
             filled: filled.min(3),
-            id: None,
+            key: None,
             color: None,
         }
     }
 
-    pub fn id(mut self, id: impl Into<SharedString>) -> Self {
-        self.id = Some(id.into());
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
         self
     }
 
-    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
-        self.color = Some(color.into());
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
         self
     }
-}
 
-impl RenderOnce for EnergyIcon {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn build(self) -> El {
         let icons = [
             IconName::TaskEnergyBar1,
             IconName::TaskEnergyBar2,
             IconName::TaskEnergyBar3,
         ];
-        bars(self.id, icons, self.filled, self.color, window, cx)
+        bars(self.key, icons, self.filled, self.color)
     }
 }
 
@@ -258,24 +207,24 @@ pub enum AssigneeSize {
 /// A task's assignee: their photo, else two initials on the hue keyed on their id ("?" on gray
 /// when they have no name or have left), or the dashed "unassigned" ring for nobody.
 /// Decorative: the name always sits beside it.
-#[derive(IntoElement)]
+#[derive(Clone, Debug)]
 pub struct AssigneeAvatar {
-    id: SharedString,
-    user_id: Option<SharedString>,
-    full_name: Option<SharedString>,
-    src: Option<SharedString>,
+    key: String,
+    user_id: Option<String>,
+    full_name: Option<String>,
+    photo: Option<rune::Pixels>,
     assignee_id: bool,
     size: AssigneeSize,
 }
 
 impl AssigneeAvatar {
-    /// Nobody: the "unassigned" ring.
-    pub fn new(id: impl Into<SharedString>) -> Self {
+    /// Nobody: the "unassigned" ring. `key` is the element key.
+    pub fn new(key: impl Into<String>) -> Self {
         Self {
-            id: id.into(),
+            key: key.into(),
             user_id: None,
             full_name: None,
-            src: None,
+            photo: None,
             assignee_id: false,
             size: AssigneeSize::Sm,
         }
@@ -284,13 +233,13 @@ impl AssigneeAvatar {
     /// A known member: their id (keys the hue), their own name ("" when unset) and photo.
     pub fn person(
         mut self,
-        user_id: impl Into<SharedString>,
-        full_name: impl Into<SharedString>,
-        src: Option<SharedString>,
+        user_id: impl Into<String>,
+        full_name: impl Into<String>,
+        photo: Option<rune::Pixels>,
     ) -> Self {
         self.user_id = Some(user_id.into());
         self.full_name = Some(full_name.into());
-        self.src = src;
+        self.photo = photo;
         self
     }
 
@@ -304,26 +253,24 @@ impl AssigneeAvatar {
         self.size = size;
         self
     }
-}
 
-impl RenderOnce for AssigneeAvatar {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    pub fn build(self) -> El {
         // Initials come from the person's own name, never "You" (MOD-137).
-        let name: Option<SharedString> = match (&self.full_name, self.assignee_id) {
+        let name: Option<String> = match (&self.full_name, self.assignee_id) {
             (Some(n), _) if !n.is_empty() => Some(n.clone()),
             (Some(_), _) | (None, true) => Some("?".into()),
             (None, false) => None,
         };
-        let mut avatar = PersonAvatar::new(self.id, name).size(match self.size {
+        let mut avatar = PersonAvatar::new(self.key, name).size(match self.size {
             AssigneeSize::Icon => AvatarSize::Icon,
             AssigneeSize::Sm => AvatarSize::Sm,
         });
         if let Some(key) = self.user_id {
             avatar = avatar.id_key(key);
         }
-        if let Some(src) = self.src {
-            avatar = avatar.src(src);
+        if let Some(p) = self.photo {
+            avatar = avatar.photo(p);
         }
-        avatar
+        avatar.build()
     }
 }

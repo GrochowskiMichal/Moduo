@@ -6,8 +6,8 @@
 use moduo_supabase::{Client, Order};
 use moduo_tasks_core::activity::ActorType;
 use moduo_tasks_core::feed::{ActivityEntry, Comment};
-use moduo_tasks_ui::feed::FeedData;
-use moduo_ui::gpui::App;
+use moduo_tasks_ui::detail::{Attachment, FeedData, Reaction};
+use moduo_tasks_ui::Reply;
 use serde_json::{json, Value};
 
 fn s(v: &Value, k: &str) -> Option<String> {
@@ -74,7 +74,7 @@ pub async fn read_thread(
     client: Client,
     workspace: String,
     task_id: String,
-) -> (FeedData, Vec<moduo_tasks_ui::feed::Reaction>) {
+) -> (FeedData, Vec<Reaction>) {
     let data = read_feed(client.clone(), workspace.clone(), task_id).await;
     let ids = data.comments.iter().map(|c| c.id.clone()).collect();
     let reactions = read_reactions(client, workspace, ids).await;
@@ -86,7 +86,7 @@ pub async fn read_reactions(
     client: Client,
     workspace: String,
     comment_ids: Vec<String>,
-) -> Vec<moduo_tasks_ui::feed::Reaction> {
+) -> Vec<Reaction> {
     if comment_ids.is_empty() {
         return Vec::new();
     }
@@ -102,7 +102,7 @@ pub async fn read_reactions(
         .unwrap_or_default();
     rows.iter()
         .filter_map(|r| {
-            Some(moduo_tasks_ui::feed::Reaction {
+            Some(Reaction {
                 comment_id: s(r, "comment_id")?,
                 emoji: s(r, "reaction")?,
                 user_id: s(r, "user_id")?,
@@ -116,7 +116,7 @@ pub async fn read_attachments(
     client: Client,
     workspace: String,
     task_id: String,
-) -> Vec<moduo_tasks_ui::detail_attachments::Attachment> {
+) -> Vec<Attachment> {
     let rows: Vec<Value> = client
         .from("attachments")
         .select("id,file_name,mime,size_bytes,preview_path")
@@ -133,7 +133,7 @@ pub async fn read_attachments(
         .unwrap_or_default();
     rows.iter()
         .filter_map(|r| {
-            Some(moduo_tasks_ui::detail_attachments::Attachment {
+            Some(Attachment {
                 id: s(r, "id")?,
                 file_name: s(r, "file_name").unwrap_or_default(),
                 mime: s(r, "mime").unwrap_or_default(),
@@ -144,45 +144,64 @@ pub async fn read_attachments(
         .collect()
 }
 
-/// Read a task's thread and hand it to the pane.
-pub fn load_feed(
-    frame: &moduo_ui::gpui::WeakEntity<crate::tasks_frame::TasksFrame>,
-    task_id: String,
-    cx: &mut App,
-) {
-    let Some(f) = frame.upgrade() else { return };
-    let Some(conn) = cx
-        .try_global::<crate::tasks_frame::TasksConnection>()
-        .cloned()
-    else {
-        return;
-    };
-    let ws = f.read(cx).workspace().to_string();
-    let detail = f.read(cx).detail().clone();
-    let id = task_id.clone();
-    let history = crate::runtime::spawn_io(
-        cx,
-        read_history(conn.client.clone(), ws.clone(), task_id.clone()),
-    );
-    let files = crate::runtime::spawn_io(
-        cx,
-        read_attachments(conn.client.clone(), ws.clone(), task_id.clone()),
-    );
-    let task = crate::runtime::spawn_io(cx, read_thread(conn.client, ws, task_id));
-    cx.spawn(async move |cx| {
-        let (data, reactions) = task.await;
-        let cycles = history.await;
-        let files = files.await;
-        cx.update(|cx| {
-            detail.update(cx, |d, cx| {
-                d.set_feed(&id, data, cx);
-                d.set_reactions(&id, reactions, cx);
-                d.set_history(&id, cycles, cx);
-                d.set_attachments(&id, files, cx);
-            })
-        });
-    })
-    .detach();
+/// The workspace's list's longest read (`listAttachments`): a full list may hold more.
+const FILES_LIMIT: usize = 500;
+
+/// The ready files on a project's tasks, newest first (`useProjectFiles`): the workspace's
+/// list kept to `task_ids`, and whether that list was cut.
+pub async fn read_project_files(
+    client: Client,
+    workspace: String,
+    task_ids: Vec<String>,
+) -> (Vec<moduo_tasks_ui::project_panel::ProjectFile>, bool) {
+    let rows: Vec<Value> = client
+        .from("attachments")
+        .select("id,file_name,entity_id")
+        .eq("workspace_id", &workspace)
+        .eq("entity_type", "task")
+        .eq("status", "ready")
+        .is_null("deleted_at")
+        .order("created_at", Order::Desc)
+        .order("id", Order::Desc)
+        .limit(FILES_LIMIT)
+        .fetch()
+        .await
+        .unwrap_or_default();
+    let ids: std::collections::HashSet<&str> = task_ids.iter().map(String::as_str).collect();
+    let files = rows
+        .iter()
+        .filter_map(|r| {
+            let task_id = s(r, "entity_id")?;
+            ids.contains(task_id.as_str())
+                .then(|| moduo_tasks_ui::project_panel::ProjectFile {
+                    file_name: s(r, "file_name").unwrap_or_default(),
+                    task_id,
+                })
+        })
+        .collect();
+    (files, rows.len() >= FILES_LIMIT)
+}
+
+/// Read a task's thread, its reactions, files and repeat cycles: the pane's four answers.
+pub async fn read_all(client: Client, workspace: String, task_id: String) -> Vec<Reply> {
+    let (data, reactions) = read_thread(client.clone(), workspace.clone(), task_id.clone()).await;
+    let cycles = read_history(client.clone(), workspace.clone(), task_id.clone()).await;
+    let files = read_attachments(client, workspace, task_id.clone()).await;
+    vec![
+        Reply::Feed {
+            task_id: task_id.clone(),
+            data,
+        },
+        Reply::Reactions {
+            task_id: task_id.clone(),
+            reactions,
+        },
+        Reply::History {
+            task_id: task_id.clone(),
+            cycles,
+        },
+        Reply::Attachments { task_id, files },
+    ]
 }
 
 /// A comment op; Err with the server's words when refused.

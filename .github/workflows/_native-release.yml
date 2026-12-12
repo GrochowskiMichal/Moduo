@@ -1,0 +1,688 @@
+name: Native Release (shared)
+
+# Builds, signs, notarizes and publishes one Moduo Native build for a channel (ND-5,
+# specs/native-distribution.md AC6). Called by native-release.yml (staging); production is ND-11.
+#
+#   version          the build number (the commit's time: a re-run of the same commit gets the same
+#                    number, so it never republishes a build under a new one), the version
+#                    (scripts/release/version.mjs desktop <channel> <run>, staging <VERSION>-rc.<run>)
+#                    and whether the channel already has this build or a newer one (then nothing
+#                    else runs).
+#   pick-runner,     which Mac builds: moduo-mac when it may and is idle, else macos-latest, and the
+#   mac-watchdog     6-minute watchdog; shared with the Tauri pipeline (_pick-mac-runner.yml).
+#   build-native     desktop-signing. Bundles Apple Silicon, Intel and universal apps with the
+#                    Developer ID (bun run native:bundle, ND-1), zips each arch with
+#                    `ditto -c -k --keepParent` (the update files; the signature survives), makes the
+#                    website .dmg from the universal app (hdiutil UDZO, signed), packs and signs
+#                    manifest-<arch>.{json,sig} with the channel's key (native-manifest.ts pack, ND-3;
+#                    the key is in that one step only), then sends all three to Apple at once and
+#                    staples the .dmg. The zips are notarized but not stapled: updater-installed apps
+#                    aren't quarantined and Gatekeeper checks their ticket online.
+#   notarize-native  only when Apple is slower than build-native's 20 minutes: waits on the same
+#                    submissions; "Re-run failed jobs" never rebuilds or resubmits.
+#   symbols          uploads each arch's .dSYM to PostHog Error Tracking (posthog-cli dsym upload),
+#                    only once HOG_PERSONAL_API_KEY (secret) and HOG_PROJECT_ID / HOG_HOST (variables)
+#                    exist; until then a notice.
+#   publish          cloudflare-deploy, never sees the signing key. Verifies the manifests against the
+#                    keys compiled into the app (native-manifest.ts verify; exit 3, no key in keys.rs
+#                    yet: a notice, nothing published), then writes R2 moduo-releases
+#                    (native-publish.ts publish):
+#                      native/<channel>/builds/<build>/{Moduo-Native_<arch>.zip, Moduo-Native.dmg,
+#                        manifest-<arch>.sig, manifest-<arch>.json}   immutable, first
+#                      native/<channel>/latest.json {"build": N}      last, and only when N is newer
+#                    then checks the live update server offers it, answers every file and redirects
+#                    /download/native/<channel>/latest/Moduo-Native.dmg to it (native-publish.ts check).
+#
+# Rollout share, pause and revoke: desktop-rollout.yml with kind=app (KV native:<channel>).
+#
+# The Mac runner has no Homebrew, jq or Node (infra/mac-runner/setup.sh): build-native uses only
+# macOS's own tools, Bun and the pinned Rust toolchain. On moduo-mac it keeps its Cargo target dir
+# (CARGO_TARGET_DIR, shared with the Tauri build) under a native/ subfolder of its own.
+#
+# Secrets and variables (the caller passes `secrets: inherit`):
+#   desktop-signing: APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
+#     APPLE_TEAM_ID, APPLE_ID / APPLE_ID_PASSWORD (or APPLE_API_KEY_ID / _ISSUER / _KEY_P8), and the
+#     manifest keys MODUO_NATIVE_KEY_STAGING / _PRODUCTION (ota-keygen.ts --product native).
+#     HOG_PERSONAL_API_KEY here or at repo level (a PostHog personal API key with error tracking write).
+#   cloudflare-deploy: CLOUDFLARE_API_TOKEN. Repo: CLOUDFLARE_ACCOUNT_ID, RUNNER_STATUS_TOKEN.
+#   Variables (optional): PUBLIC_POSTHOG_KEY / PUBLIC_POSTHOG_HOST (baked in: crash and launch
+#     health, ND-2; unset → the build reports nothing), HOG_PROJECT_ID, HOG_HOST, UPDATE_SERVER_URL.
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: "staging (production is ND-11)"
+        required: true
+        type: string
+    outputs:
+      published:
+        description: "true once the update server offers this build"
+        value: ${{ jobs.publish.outputs.published }}
+
+# Jobs get read access only; mac-watchdog alone asks for actions: write (the caller grants it).
+permissions:
+  contents: read
+
+env:
+  UPDATE_SERVER_URL: ${{ vars.UPDATE_SERVER_URL || 'https://updates.moduo.app' }}
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────
+  # Version and build number, and whether the channel still needs this build
+  # ─────────────────────────────────────────────────────────────────
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+      build_sha: ${{ steps.version.outputs.sha }}
+      sha7: ${{ steps.version.outputs.sha7 }}
+      needed: ${{ steps.version.outputs.needed }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            VERSION
+            .bun-version
+            scripts/release
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Number the build and check the channel still needs it
+        id: version
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          [ "$CHANNEL" = staging ] || { echo "::error::Only the staging channel ships from here; production is ND-11."; exit 1; }
+          SHA="$(git rev-parse HEAD)"
+          # The commit's time: a re-run of this commit gets the same number, and the OTA bundle of the
+          # same commit (_publish-bundle.yml) uses the same clock.
+          BUILD="$(git log -1 --format=%ct HEAD)"
+          VERSION="$(node scripts/release/version.mjs desktop "$CHANNEL" "$RUN_NUMBER")"
+          curl -sSf "$UPDATE_SERVER_URL/health" >/dev/null || { echo "::error::The update server at $UPDATE_SERVER_URL is not answering /health. Deploy it (update-server workflow) or re-run."; exit 1; }
+          CURRENT="$(bun scripts/release/native-publish.ts current --channel "$CHANNEL" --origin "$UPDATE_SERVER_URL")"
+          NEEDED=true
+          if [ -n "$CURRENT" ] && [ "$CURRENT" -ge "$BUILD" ]; then
+            NEEDED=false
+            echo "::notice::The $CHANNEL channel already has build $CURRENT, not older than this commit's $BUILD; nothing to build."
+          fi
+          {
+            echo "sha=$SHA"
+            echo "sha7=${SHA::7}"
+            echo "build=$BUILD"
+            echo "version=$VERSION"
+            echo "needed=$NEEDED"
+          } >> "$GITHUB_OUTPUT"
+          echo "Moduo Native \`$VERSION\` · build \`$BUILD\` · \`${SHA::7}\` (channel at \`${CURRENT:-none}\`)" >> "$GITHUB_STEP_SUMMARY"
+
+  # ─────────────────────────────────────────────────────────────────
+  # Which Mac builds, and the watchdog (_pick-mac-runner.yml, shared with the Tauri pipeline)
+  # ─────────────────────────────────────────────────────────────────
+  pick-runner:
+    uses: ./.github/workflows/_pick-mac-runner.yml
+    secrets: inherit
+    with:
+      role: pick
+      # A push that touches apps/desktop too starts the Tauri build at the same moment; both would
+      # see the Mac idle, and the one left queued behind the other gets cancelled by its watchdog.
+      # The native build yields: GitHub's Mac whenever a Tauri build may want moduo-mac.
+      avoid_workflows: desktop-release.yml release.yml desktop-release-prod.yml
+
+  mac-watchdog:
+    # After version too, so a slow version job doesn't eat the watchdog's window.
+    needs: [version, pick-runner]
+    if: >-
+      needs.pick-runner.outputs.self_hosted == 'true' && github.run_attempt == '1' &&
+      needs.version.outputs.needed == 'true'
+    uses: ./.github/workflows/_pick-mac-runner.yml
+    permissions:
+      contents: read
+      actions: write
+    secrets: inherit
+    with:
+      role: watchdog
+      build_job: build-native
+
+  # ─────────────────────────────────────────────────────────────────
+  # macOS: per-arch update zips + universal .dmg, signed, manifests signed, submitted to Apple
+  # ─────────────────────────────────────────────────────────────────
+  build-native:
+    needs: [version, pick-runner]
+    if: needs.version.outputs.needed == 'true'
+    # Any re-run builds on GitHub: "Re-run failed jobs" reuses pick-runner's old answer, and the Mac
+    # that failed or never answered is the likely reason for the re-run.
+    runs-on: ${{ fromJSON(github.run_attempt == '1' && needs.pick-runner.outputs.runner || '"macos-latest"') }}
+    # Signing keys live in this environment (develop, mike, v* only).
+    environment: desktop-signing
+    timeout-minutes: 90
+    env:
+      CHANNEL: ${{ inputs.channel }}
+      MODUO_VERSION: ${{ needs.version.outputs.version }}
+      # The build number (CFBundleVersion, the number the updater orders by), not a commit sha.
+      MODUO_BUILD: ${{ needs.version.outputs.build }}
+      MODUO_GIT_SHA: ${{ needs.version.outputs.sha7 }}
+    outputs:
+      signed: ${{ steps.pack.outputs.signed }}
+      stapled: ${{ steps.wait.outputs.stapled }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.build_sha }}
+          persist-credentials: false
+
+      - name: Runner
+        run: echo "Mac build on \`$RUNNER_NAME\` ($RUNNER_ENVIRONMENT)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # moduo-mac only: its own keychain already holds the Developer ID identity and the notarization
+      # login (infra/mac-runner/setup.sh). Unlock it, make it the job's keychain, and run the same
+      # checks as the import step below, which the Mac skips. As in _desktop-release.yml.
+      - name: Use the runner's signing keychain
+        if: runner.environment == 'self-hosted'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          KEYCHAIN="${MODUO_SIGNING_KEYCHAIN:?not a moduo-mac runner: MODUO_SIGNING_KEYCHAIN is unset}"
+          KEYCHAIN_PASSWORD="$(cat "$HOME/.moduo-ci/keychain-password")"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          security default-keychain -d user -s "$KEYCHAIN"
+          {
+            echo "BUILD_KEYCHAIN=$KEYCHAIN"
+            echo "NOTARY_KEYCHAIN=$KEYCHAIN"
+            echo "NOTARY_KEYCHAIN_PROFILE=${MODUO_NOTARY_PROFILE:-moduo-notary}"
+          } >> "$GITHUB_ENV"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -qF "$APPLE_SIGNING_IDENTITY"; then
+            security find-identity -v -p codesigning "$KEYCHAIN"
+            echo "::error::The runner's keychain has no identity named APPLE_SIGNING_IDENTITY. Re-run infra/mac-runner/setup.sh --reimport-cert on the Mac."
+            exit 1
+          fi
+          cp /usr/bin/true "$RUNNER_TEMP/sign-probe"
+          if ! perl -e 'alarm 90; exec @ARGV' codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" --keychain "$KEYCHAIN" "$RUNNER_TEMP/sign-probe"; then
+            echo "::error::codesign could not use the runner's keychain without a prompt (or timed out reaching Apple's timestamp server)."
+            exit 1
+          fi
+
+      # Seconds, before any compile: a bad Apple login used to surface only after the build.
+      - name: Check Apple notarization login
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: bash scripts/ci-macos-notarize.sh check
+
+      # Import the Developer ID cert into an ephemeral keychain and prove codesign can see it.
+      - name: Import Apple Developer ID certificate
+        if: runner.environment != 'self-hosted'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          # Never auto-lock mid-build (the default 5-minute lock breaks codesign with errSecInternalComponent).
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          # shellcheck disable=SC2046 # one keychain path per word
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s "$KEYCHAIN"
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "BUILD_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -qF "$APPLE_SIGNING_IDENTITY"; then
+            security find-identity -v -p codesigning "$KEYCHAIN"
+            echo "::error::APPLE_SIGNING_IDENTITY is not a valid signing identity in APPLE_CERTIFICATE (expired cert, wrong p12, or name mismatch)."
+            exit 1
+          fi
+          # Sign a throwaway binary with a 90s cap. If codesign would wait on a keychain prompt nobody can
+          # click, this fails now instead of hanging the real signing step for hours.
+          cp /usr/bin/true "$RUNNER_TEMP/sign-probe"
+          if ! perl -e 'alarm 90; exec @ARGV' codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" --keychain "$KEYCHAIN" "$RUNNER_TEMP/sign-probe"; then
+            echo "::error::codesign could not use the certificate without a prompt (or timed out reaching Apple's timestamp server)."
+            exit 1
+          fi
+
+      # The Mac runner installs the Tauri app's pin (apps/desktop/src-tauri/rust-toolchain.toml);
+      # apps/native must use the same one, or the runner compiles with a toolchain nobody set up.
+      - name: Read Rust toolchain
+        id: toolchain
+        run: |
+          pin() { sed -n 's/^channel *= *"\(.*\)"/\1/p' "$1"; }
+          NATIVE="$(pin apps/native/rust-toolchain.toml)"
+          DESKTOP="$(pin apps/desktop/src-tauri/rust-toolchain.toml)"
+          if [ -z "$NATIVE" ] || [ "$NATIVE" != "$DESKTOP" ]; then
+            echo "::error::apps/native/rust-toolchain.toml pins '$NATIVE' but apps/desktop/src-tauri/rust-toolchain.toml pins '$DESKTOP'. They must match (specs/native-distribution.md, CI placement)."
+            exit 1
+          fi
+          echo "channel=$NATIVE" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Rust (+ both Apple targets)
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-16
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      # Saved even when a later step fails, so a signing/notarization failure doesn't force a cold compile next time.
+      - name: Cache Rust dependencies
+        if: runner.environment != 'self-hosted'
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: apps/native
+          shared-key: native-mac
+          cache-on-failure: true
+
+      # moduo-mac keeps one Cargo target dir between runs for the Tauri build; Moduo Native's own
+      # workspace gets a subfolder, so neither build's bundles or binaries land in the other's way.
+      - name: Use a native target dir (moduo-mac)
+        if: runner.environment == 'self-hosted'
+        run: echo "CARGO_TARGET_DIR=${CARGO_TARGET_DIR:?moduo-mac sets CARGO_TARGET_DIR}/native" >> "$GITHUB_ENV"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      # bundle.ts and the manifest scripts use only Bun and node: builtins: no bun install.
+      # Each arch on its own (the update zips), then the universal app for the .dmg: its cargo
+      # builds are the same two, already done, so it only adds lipo.
+      - name: Bundle Apple Silicon, Intel and universal apps (signed)
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          # Public, and the same values apps/app/wrangler.jsonc commits (and _desktop-release.yml bakes in).
+          PUBLIC_SUPABASE_URL: https://wtoonrvuqumihpkbvwvs.supabase.co
+          PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_NAVl-rzFzPOi5ZU84aC3pA_SOIR00so
+          PUBLIC_POSTHOG_KEY: ${{ vars.PUBLIC_POSTHOG_KEY || '' }}
+          PUBLIC_POSTHOG_HOST: ${{ vars.PUBLIC_POSTHOG_HOST || '' }}
+        run: |
+          if [ -z "$PUBLIC_POSTHOG_KEY" ]; then
+            echo "::notice::No PUBLIC_POSTHOG_KEY repo variable: this build reports no crashes or launches (ND-2)."
+          fi
+          OUT="$RUNNER_TEMP/native"
+          rm -rf "$OUT"
+          bun run native:bundle --arch aarch64 --sign "$APPLE_SIGNING_IDENTITY" --channel "$CHANNEL" --out "$OUT/aarch64"
+          bun run native:bundle --arch x86_64 --sign "$APPLE_SIGNING_IDENTITY" --channel "$CHANNEL" --out "$OUT/x86_64"
+          bun run native:bundle --universal --sign "$APPLE_SIGNING_IDENTITY" --channel "$CHANNEL" --out "$OUT/universal"
+
+      # Stable names, so the server's paths don't change between builds: Moduo-Native_<arch>.zip
+      # (the update files) and Moduo-Native.dmg (the website download).
+      - name: Verify signatures and stage the zips and the .dmg
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          OUT="$RUNNER_TEMP/native"
+          DIST="$RUNNER_TEMP/native-dist"
+          SYMBOLS="$RUNNER_TEMP/native-symbols"
+          rm -rf "$DIST" "$SYMBOLS"
+          mkdir -p "$DIST" "$SYMBOLS"
+          # check <app> <expected lipo archs, sorted>
+          check() {
+            local app="$1" bin archs build
+            [ -d "$app" ] || { echo "::error::$app is missing."; exit 1; }
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -q "flags=.*runtime" || { echo "::error::$app is not signed with the hardened runtime; Apple will reject it."; exit 1; }
+            bin="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw -o - "$app/Contents/Info.plist")"
+            archs="$(lipo -archs "$bin" | tr ' ' '\n' | sort | xargs)"
+            [ "$archs" = "$2" ] || { echo "::error::$app's binary is $archs, expected $2."; exit 1; }
+            build="$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist")"
+            [ "$build" = "$MODUO_BUILD" ] || { echo "::error::$app is build $build, expected $MODUO_BUILD."; exit 1; }
+          }
+          for arch in aarch64 x86_64; do
+            app="$OUT/$arch/Moduo Native.app"
+            if [ "$arch" = aarch64 ]; then check "$app" arm64; else check "$app" x86_64; fi
+            ditto -c -k --keepParent "$app" "$DIST/Moduo-Native_$arch.zip"
+            if [ -d "$OUT/$arch/symbols/$arch" ]; then
+              ditto "$OUT/$arch/symbols/$arch" "$SYMBOLS/$arch"
+            else
+              echo "::warning::No $arch .dSYM: crash stacks from this build's $arch app will be unreadable."
+            fi
+          done
+          universal="$OUT/universal/Moduo Native.app"
+          check "$universal" "arm64 x86_64"
+          # The .dmg: the app and a link to /Applications to drag it onto.
+          ROOT="$RUNNER_TEMP/native-dmg"
+          rm -rf "$ROOT"
+          mkdir -p "$ROOT"
+          ditto "$universal" "$ROOT/Moduo Native.app"
+          ln -s /Applications "$ROOT/Applications"
+          # hdiutil now and then fails with "Resource busy" on a fresh runner: try three times.
+          for n in 1 2 3; do
+            if hdiutil create -volname "Moduo Native" -srcfolder "$ROOT" -ov -format UDZO "$DIST/Moduo-Native.dmg"; then break; fi
+            [ "$n" = 3 ] && { echo "::error::hdiutil could not create the .dmg."; exit 1; }
+            sleep $((n * 10))
+          done
+          codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" --keychain "$BUILD_KEYCHAIN" "$DIST/Moduo-Native.dmg"
+          codesign --verify --verbose=2 "$DIST/Moduo-Native.dmg"
+          echo "MIN_OS=$(plutil -extract LSMinimumSystemVersion raw -o - "$universal/Contents/Info.plist")" >> "$GITHUB_ENV"
+          {
+            echo "| File | Bytes |"
+            echo "| --- | --- |"
+            for f in Moduo-Native_aarch64.zip Moduo-Native_x86_64.zip Moduo-Native.dmg; do
+              echo "| \`$f\` | $(stat -f %z "$DIST/$f") |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The channel's own key, in this step only. Each channel names only its own secret, so an
+      # unset production key never falls back to the staging one. The zips don't change after
+      # this: notarization adds a ticket at Apple, nothing to the files.
+      - name: Pack and sign the manifests
+        id: pack
+        env:
+          MODUO_NATIVE_KEY: ${{ inputs.channel == 'production' && secrets.MODUO_NATIVE_KEY_PRODUCTION || inputs.channel == 'staging' && secrets.MODUO_NATIVE_KEY_STAGING || '' }}
+        run: |
+          DIST="$RUNNER_TEMP/native-dist"
+          if [ -z "$MODUO_NATIVE_KEY" ]; then
+            echo "::notice::No $CHANNEL native signing key in desktop-signing (ota-keygen.ts --product native makes it); built but not signed or published."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          KEY_ID="$(bun scripts/release/native-publish.ts key-id)"
+          for arch in aarch64 x86_64; do
+            bun scripts/release/native-manifest.ts pack --file "$DIST/Moduo-Native_$arch.zip" \
+              --channel "$CHANNEL" --target darwin --arch "$arch" --build "$MODUO_BUILD" \
+              --version "$MODUO_VERSION" --git-sha "$MODUO_GIT_SHA" --min-os "$MIN_OS" --key-id "$KEY_ID"
+          done
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # Before Apple sees anything: a rejected build still leaves its symbols to look at.
+      - name: Upload the symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-symbols
+          if-no-files-found: warn
+          retention-days: 14
+          path: ${{ runner.temp }}/native-symbols
+
+      # All three go to Apple before any wait, so Apple works on them at the same time.
+      - name: Submit the .dmg and the per-arch zips to Apple
+        id: submit
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          DIST="$RUNNER_TEMP/native-dist"
+          ID=$(bash scripts/ci-macos-notarize.sh submit "$DIST/Moduo-Native.dmg")
+          echo "$ID" > "$DIST/notary-id.txt"
+          echo "Apple notarization submission (.dmg): \`$ID\`" >> "$GITHUB_STEP_SUMMARY"
+          for arch in aarch64 x86_64; do
+            ID=$(bash scripts/ci-macos-notarize.sh submit "$DIST/Moduo-Native_$arch.zip")
+            echo "$ID" > "$DIST/notary-id-$arch.txt"
+            echo "Apple notarization submission ($arch zip): \`$ID\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      # Most submissions finish in a few minutes. A slower one is handed to notarize-native.
+      - name: Wait for Apple (up to 20 min) and staple the .dmg
+        id: wait
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          NOTARY_WAIT_TIMEOUT: 20m
+        run: |
+          set +e
+          bash scripts/ci-macos-notarize.sh wait-all "$RUNNER_TEMP/native-dist" Moduo-Native.dmg
+          code=$?
+          set -e
+          case $code in
+            0) echo "stapled=true" >> "$GITHUB_OUTPUT" ;;
+            3) echo "stapled=false" >> "$GITHUB_OUTPUT"
+               echo "Apple is still processing; notarize-native keeps waiting on the same submissions." >> "$GITHUB_STEP_SUMMARY" ;;
+            *) exit "$code" ;;
+          esac
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-mac
+          if-no-files-found: error
+          retention-days: 14
+          path: ${{ runner.temp }}/native-dist/*
+
+  # ─────────────────────────────────────────────────────────────────
+  # macOS: only when Apple was slower than build-native's wait. Waits on the same submissions;
+  # re-running this job never rebuilds or resubmits. Only the .dmg is stapled.
+  # ─────────────────────────────────────────────────────────────────
+  notarize-native:
+    needs: build-native
+    if: needs.build-native.outputs.stapled == 'false'
+    runs-on: macos-latest
+    environment: desktop-signing
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout CI scripts
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: Download the build
+        uses: actions/download-artifact@v8
+        with:
+          name: native-mac
+          path: mac
+
+      - name: Wait for Apple (up to 160 min) and staple
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          NOTARY_WAIT_TIMEOUT: 160m
+        run: |
+          set +e
+          bash scripts/ci-macos-notarize.sh wait-all mac Moduo-Native.dmg
+          code=$?
+          set -e
+          if [ "$code" = 3 ]; then
+            echo "::error::Apple still hasn't finished. Use \"Re-run failed jobs\": it waits on the same submissions without rebuilding."
+          fi
+          exit "$code"
+
+      - name: Upload the stapled build
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-mac
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
+          path: mac/*
+
+  # ─────────────────────────────────────────────────────────────────
+  # Symbols: each arch's .dSYM to PostHog Error Tracking, matched to crash stacks by Mach-O UUID
+  # ─────────────────────────────────────────────────────────────────
+  symbols:
+    needs: [version, build-native]
+    if: needs.build-native.result == 'success'
+    # posthog-cli reads each dSYM's UUIDs with Xcode's dwarfdump: macOS only (on Linux it skips every
+    # dSYM and exits 0). GitHub's Mac, which has Node for npx; moduo-mac has none.
+    runs-on: macos-latest
+    # HOG_PERSONAL_API_KEY may live here (develop, mike, v* only) or at repo level.
+    environment: desktop-signing
+    timeout-minutes: 15
+    steps:
+      - name: Check the PostHog CLI's settings
+        id: hog
+        env:
+          HOG_PERSONAL_API_KEY: ${{ secrets.HOG_PERSONAL_API_KEY }}
+          HOG_PROJECT_ID: ${{ vars.HOG_PROJECT_ID }}
+          HOG_HOST: ${{ vars.HOG_HOST }}
+        run: |
+          if [ -z "$HOG_PERSONAL_API_KEY" ] || [ -z "$HOG_PROJECT_ID" ] || [ -z "$HOG_HOST" ]; then
+            echo "::notice::Symbols not uploaded: set the HOG_PERSONAL_API_KEY secret and the HOG_PROJECT_ID and HOG_HOST variables. They stay in the run's native-symbols artifact for 14 days."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download the symbols
+        if: steps.hog.outputs.ready == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: native-symbols
+          path: ${{ runner.temp }}/symbols
+
+      # A pinned CLI: it holds a personal API key. --skip-on-conflict: a re-run uploads the same
+      # symbols again without failing.
+      - name: Upload the symbols to PostHog
+        if: steps.hog.outputs.ready == 'true'
+        env:
+          POSTHOG_CLI_API_KEY: ${{ secrets.HOG_PERSONAL_API_KEY }}
+          POSTHOG_CLI_PROJECT_ID: ${{ vars.HOG_PROJECT_ID }}
+          HOG_HOST: ${{ vars.HOG_HOST }}
+          MODUO_VERSION: ${{ needs.version.outputs.version }}
+          MODUO_BUILD: ${{ needs.version.outputs.build }}
+        run: |
+          set -o pipefail
+          npx --yes @posthog/cli@0.20.2 --host "$HOG_HOST" dsym upload \
+            --directory "$RUNNER_TEMP/symbols" --release-name moduo-native \
+            --release-version "$MODUO_VERSION" --build "$MODUO_BUILD" --skip-on-conflict 2>&1 | tee "$RUNNER_TEMP/hog.txt"
+          # The CLI only warns about a dSYM it can't read and exits 0 when none is left to send.
+          if grep -qiE 'Failed to process dSYM|No dSYMs? to upload' "$RUNNER_TEMP/hog.txt"; then
+            echo "::error::posthog-cli uploaded no usable dSYM (see above)."
+            exit 1
+          fi
+          echo "Symbols for build \`$MODUO_BUILD\` uploaded to PostHog." >> "$GITHUB_STEP_SUMMARY"
+
+  # ─────────────────────────────────────────────────────────────────
+  # Publish to the update server (R2), then check the live server offers it
+  # ─────────────────────────────────────────────────────────────────
+  publish:
+    needs: [version, build-native, notarize-native]
+    if: >-
+      !cancelled() &&
+      needs.build-native.result == 'success' &&
+      (needs.notarize-native.result == 'success' || needs.notarize-native.result == 'skipped') &&
+      needs.build-native.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The Cloudflare token lives in this environment (develop, mike, v* only).
+    environment: cloudflare-deploy
+    env:
+      CHANNEL: ${{ inputs.channel }}
+    outputs:
+      published: ${{ steps.check.outputs.published }}
+
+    steps:
+      # The built commit, for the app's public keys (keys.rs) and the scripts.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.build_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .bun-version
+            .nvmrc
+            scripts/release
+            apps/native/crates/updater/src/keys.rs
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Download the build
+        uses: actions/download-artifact@v8
+        with:
+          name: native-mac
+          path: ${{ runner.temp }}/native
+
+      # Exit 3: keys.rs has no key for this channel yet, so no app would accept the build.
+      - name: Verify against the app's keys
+        id: verify
+        run: |
+          set +e
+          bun scripts/release/native-manifest.ts verify --dir "$RUNNER_TEMP/native" --channel "$CHANNEL"
+          code=$?
+          set -e
+          case "$code" in
+            0) echo "verified=true" >> "$GITHUB_OUTPUT" ;;
+            3) echo "verified=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+
+      # Files first, under the build's own folder, then the pointer, only forward: a re-run, or a
+      # run of an older commit, writes nothing. A pointer read that fails for any reason but "not
+      # there" stops the run before any write.
+      - name: Publish to R2 (update server)
+        if: steps.verify.outputs.verified == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER: npx --yes wrangler@4.147.0
+          BUCKET: moduo-releases
+        run: |
+          set -o pipefail
+          bun scripts/release/native-publish.ts publish --dir "$RUNNER_TEMP/native" --channel "$CHANNEL" | tee "$RUNNER_TEMP/publish.txt"
+          grep -h '^Published\|::notice::' "$RUNNER_TEMP/publish.txt" | sed 's/^::notice:://' >> "$GITHUB_STEP_SUMMARY" || true
+
+      # The update check answers 204 when paused or outside a partial rollout, and also when it
+      # can't read what was published: the channel's settings tell the two apart.
+      - name: Read the channel's rollout and pause
+        id: config
+        if: steps.verify.outputs.verified == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER: npx --yes wrangler@4.147.0
+          KV_TITLE: moduo-update-config
+        run: |
+          KEY="native:$CHANNEL"
+          ID="$($WRANGLER kv namespace list | jq -r --arg t "$KV_TITLE" '.[] | select(.title == $t) | .id')"
+          [ -n "$ID" ] || { echo "::error::KV namespace $KV_TITLE not found."; exit 1; }
+          KEYS="$($WRANGLER kv key list --remote --namespace-id "$ID" --prefix "$KEY")"
+          if jq -e --arg k "$KEY" 'any(.[]; .name == $k)' <<< "$KEYS" > /dev/null; then
+            VALUE="$($WRANGLER kv key get --remote --namespace-id "$ID" "$KEY")"
+          else
+            VALUE=none
+          fi
+          echo "\`$KEY\` = \`$VALUE\`" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "value<<EOF_NATIVE_CONFIG"
+            echo "$VALUE"
+            echo "EOF_NATIVE_CONFIG"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check the update server offers it
+        id: check
+        if: steps.verify.outputs.verified == 'true'
+        env:
+          CHANNEL_CONFIG: ${{ steps.config.outputs.value }}
+        run: |
+          bun scripts/release/native-publish.ts check --dir "$RUNNER_TEMP/native" --channel "$CHANNEL" \
+            --origin "$UPDATE_SERVER_URL" --channel-config "${CHANNEL_CONFIG:-none}"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          echo "Update server: \`$UPDATE_SERVER_URL/download/native/$CHANNEL/latest/Moduo-Native.dmg\`" >> "$GITHUB_STEP_SUMMARY"

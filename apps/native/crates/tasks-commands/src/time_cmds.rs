@@ -124,7 +124,8 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         let out = match sent {
             Ok(result) => {
                 match (result.total_seconds, ctx.find(id)) {
-                    (Some(total), Some(mut task)) => {
+                    (Some(total), Some(task)) => {
+                        let mut task = task.to_owned_row();
                         task.time_spent_seconds = total;
                         write.settle(vec![(SyncTable::Tasks, vec![task_to_row(&task)])]);
                     }

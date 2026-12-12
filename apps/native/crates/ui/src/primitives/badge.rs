@@ -1,7 +1,7 @@
 //! A small status pill (`badge.tsx`: rounded-full px-2 py-0.5 text-xs font-medium).
 
-use gpui_kit::{div, prelude::*, App, SharedString, Window};
 use moduo_tokens::Token;
+use rune::{Color, El};
 
 use crate::space::sp;
 use crate::text::{self, Family};
@@ -31,7 +31,7 @@ impl BadgeVariant {
     ];
 
     /// Fill and text.
-    fn colors(self) -> (Option<Token>, Token) {
+    pub fn colors(self) -> (Option<Token>, Token) {
         match self {
             Self::Default => (Some(Token::Primary), Token::PrimaryForeground),
             Self::Secondary => (Some(Token::StateActive), Token::Foreground),
@@ -44,17 +44,20 @@ impl BadgeVariant {
     }
 }
 
-#[derive(IntoElement)]
+/// A status pill (`<Badge>`).
+#[derive(Clone, Debug)]
 pub struct Badge {
-    text: SharedString,
+    text: String,
     variant: BadgeVariant,
+    key: Option<String>,
 }
 
 impl Badge {
-    pub fn new(text: impl Into<SharedString>) -> Self {
+    pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             variant: BadgeVariant::default(),
+            key: None,
         }
     }
 
@@ -62,29 +65,33 @@ impl Badge {
         self.variant = variant;
         self
     }
-}
 
-impl RenderOnce for Badge {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    pub fn build(self) -> El {
         let (fill, fg) = self.variant.colors();
-        let el = div()
-            .flex_none()
-            .flex()
-            .items_center()
+        let edge = if self.variant == BadgeVariant::Outline {
+            theme::c(Token::Hairline)
+        } else {
+            Color::TRANSPARENT
+        };
+        let style = text::font(Family::Sans, Token::TextXs, Token::FontWeightMedium);
+        let el = rune::row()
+            .center_y()
             .gap(sp(1.))
             .px(sp(2.))
             .py(sp(0.5))
-            .rounded_full()
-            .border_1()
-            .border_color(if self.variant == BadgeVariant::Outline {
-                theme::color(cx, Token::Hairline)
-            } else {
-                gpui_kit::transparent_black()
-            })
-            .text_color(theme::color(cx, fg))
-            .when_some(fill, |el, fill| el.bg(theme::color(cx, fill)))
-            .whitespace_nowrap()
-            .child(text::Label::new(self.text));
-        text::font(el, Family::Sans, Token::TextXs, Token::FontWeightMedium, cx)
+            .radius(theme::px(Token::RadiusFull))
+            .border(1.0, edge)
+            .border_layout()
+            .fill(fill.map(theme::c).unwrap_or(Color::TRANSPARENT))
+            .child(rune::text(self.text).font(style).color(theme::c(fg)));
+        match self.key {
+            Some(k) => el.key(k),
+            None => el,
+        }
     }
 }

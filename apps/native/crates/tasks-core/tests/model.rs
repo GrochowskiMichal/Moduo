@@ -9,6 +9,7 @@
 //! counts from when it was finished" (`completed.ts`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
@@ -206,7 +207,7 @@ fn still_blocks_still_counts_as_unfinished_work() {
     }));
     let waiting = task("waiting");
     let blocked = blocked_task_ids(
-        &[parked, waiting],
+        &[Arc::new(parked), Arc::new(waiting)],
         &[TaskRelation {
             id: "r1".into(),
             workspace_id: "w1".into(),

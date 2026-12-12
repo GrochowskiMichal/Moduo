@@ -1,178 +1,101 @@
-//! The feed (`feed.tsx`): the history under an item. `FeedItem` is a quiet activity line,
-//! `FeedCard` a comment, `FeedComposer` the comment box: a growing text field (Enter is a new
-//! line, cmd-Enter sends) on a hairline card or chat's filled box.
+//! The feed (`feed.tsx`): the history under an item. [`feed_item`] is a quiet activity line,
+//! [`feed_card`] a comment, [`FeedComposer`] the comment box: a growing text field (Enter is a
+//! new line, cmd-Enter sends) on a hairline card or chat's filled box.
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    div, prelude::*, AnyElement, App, Context, ElementId, Entity, EventEmitter, SharedString,
-    Subscription, Window,
-};
+use std::rc::Rc;
+
 use moduo_tokens::Token;
+use rune::{auto_grow, col, el, row, text, text_input, El, TextEdit, Tx};
 
-use super::text_field::{FieldVariant, TextField, TextFieldEvent};
 use crate::space::sp;
-use crate::text::{self, Family};
+use crate::text::{self as type_, Family};
 use crate::{style, theme};
 
-/// One activity line: "**Maciej** set the due date · 2h".
-#[derive(IntoElement)]
-pub struct FeedItem {
-    avatar: Option<AnyElement>,
-    actor: SharedString,
-    text: SharedString,
-    time: Option<SharedString>,
+fn xs(weight: Token) -> rune::tok::TextStyle {
+    type_::font(Family::Sans, Token::TextXs, weight)
 }
 
-impl FeedItem {
-    pub fn new(actor: impl Into<SharedString>, text: impl Into<SharedString>) -> Self {
-        Self {
-            avatar: None,
-            actor: actor.into(),
-            text: text.into(),
-            time: None,
-        }
-    }
-
-    pub fn avatar(mut self, el: impl IntoElement) -> Self {
-        self.avatar = Some(el.into_any_element());
-        self
-    }
-
-    /// The short time ("2h", "Oct 16"), in the date grammar; never truncated.
-    pub fn time(mut self, t: impl Into<SharedString>) -> Self {
-        self.time = Some(t.into());
-        self
-    }
-}
-
-impl RenderOnce for FeedItem {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        text::font(
-            div().flex().items_start().gap(sp(2.)).min_w_0(),
-            Family::Sans,
-            Token::TextXs,
-            Token::FontWeightRegular,
-            cx,
-        )
-        .text_color(theme::color(cx, Token::MutedForeground))
-        .children(self.avatar.map(|a| div().flex_none().child(a)))
+/// One activity line (`FeedItem`): "**Maciej** set the due date · 2h". The time is in the date
+/// grammar and never truncated.
+pub fn feed_item(avatar: Option<El>, actor: &str, what: &str, time: Option<&str>) -> El {
+    let mut words = row()
+        .min_w(0.0)
+        .grow(1.0)
+        .flex_wrap()
+        .gap(sp(1.0))
         .child(
-            div()
-                .min_w_0()
-                .flex()
-                .flex_wrap()
-                .gap(sp(1.))
-                .child(
-                    div()
-                        .font_weight(gpui_kit::FontWeight::MEDIUM)
-                        .text_color(theme::color(cx, Token::Foreground))
-                        .child(text::Label::new(self.actor)),
-                )
-                .child(text::Text::new(self.text))
-                .children(self.time.map(|t| {
-                    div()
-                        .whitespace_nowrap()
-                        .text_color(theme::color(cx, Token::SubtleForeground))
-                        .child(text::Label::new(format!("· {t}")))
-                })),
+            text(actor)
+                .font(xs(Token::FontWeightMedium))
+                .color(theme::c(Token::Foreground)),
         )
+        .child(
+            text(what)
+                .font(xs(Token::FontWeightRegular))
+                .color(theme::c(Token::MutedForeground))
+                .wrap(),
+        );
+    if let Some(t) = time {
+        words = words.child(
+            text(format!("· {t}"))
+                .font(xs(Token::FontWeightRegular))
+                .color(theme::c(Token::SubtleForeground)),
+        );
     }
+    row()
+        .items_start()
+        .gap(sp(2.0))
+        .min_w(0.0)
+        .children(avatar)
+        .child(words)
 }
 
-/// A comment: the author line, then the body.
-#[derive(IntoElement)]
-pub struct FeedCard {
-    avatar: Option<AnyElement>,
-    author: SharedString,
-    time: Option<SharedString>,
-    body: AnyElement,
-    footer: Option<AnyElement>,
+/// A comment (`FeedCard`): the author line, then the body, then an optional footer (the
+/// reactions row).
+pub fn feed_card(
+    avatar: Option<El>,
+    author: &str,
+    time: Option<&str>,
+    body: El,
+    footer: Option<El>,
+) -> El {
+    let mut head = row()
+        .mb(sp(1.0))
+        .min_h(theme::px(Token::CtrlHSm))
+        .flex_wrap()
+        .items_center()
+        .gap(sp(2.0))
+        .children(avatar)
+        .child(
+            text(author)
+                .font(xs(Token::FontWeightMedium))
+                .color(theme::c(Token::Foreground)),
+        );
+    if let Some(t) = time {
+        head = head.child(
+            text(format!("·  {t}"))
+                .font(xs(Token::FontWeightRegular))
+                .color(theme::c(Token::SubtleForeground)),
+        );
+    }
+    col()
+        .radius(theme::px(Token::RadiusLg))
+        .border(1.0, theme::c(Token::Hairline))
+        // The 1 px border takes no room in a rune box: the padding carries it, as the web's does.
+        .px(sp(3.0) + sp(0.25))
+        .py(sp(2.5) + sp(0.25))
+        .child(head)
+        .child(body)
+        .children(footer)
 }
 
-impl FeedCard {
-    pub fn new(author: impl Into<SharedString>, body: impl IntoElement) -> Self {
-        Self {
-            avatar: None,
-            author: author.into(),
-            time: None,
-            body: body.into_any_element(),
-            footer: None,
-        }
-    }
-
-    pub fn avatar(mut self, el: impl IntoElement) -> Self {
-        self.avatar = Some(el.into_any_element());
-        self
-    }
-
-    pub fn time(mut self, t: impl Into<SharedString>) -> Self {
-        self.time = Some(t.into());
-        self
-    }
-
-    /// Under the body: the reactions row.
-    pub fn footer(mut self, el: impl IntoElement) -> Self {
-        self.footer = Some(el.into_any_element());
-        self
-    }
-}
-
-impl RenderOnce for FeedCard {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let quiet = theme::color(cx, Token::SubtleForeground);
-        div()
-            .rounded(theme::px(cx, Token::RadiusLg))
-            .border_1()
-            .border_color(theme::color(cx, Token::Hairline))
-            .px(sp(3.))
-            .py(sp(2.5))
-            .child(
-                text::font(
-                    div()
-                        .mb(sp(1.))
-                        .min_h(theme::px(cx, Token::CtrlHSm))
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(sp(2.)),
-                    Family::Sans,
-                    Token::TextXs,
-                    Token::FontWeightRegular,
-                    cx,
-                )
-                .text_color(theme::color(cx, Token::MutedForeground))
-                .children(self.avatar.map(|a| div().flex_none().child(a)))
-                .child(
-                    div()
-                        .font_weight(gpui_kit::FontWeight::MEDIUM)
-                        .text_color(theme::color(cx, Token::Foreground))
-                        .child(text::Label::new(self.author)),
-                )
-                .children(self.time.map(|t| {
-                    div()
-                        .flex()
-                        .gap(sp(2.))
-                        .whitespace_nowrap()
-                        .text_color(quiet)
-                        .child(text::Label::new("·"))
-                        .child(text::Label::new(t))
-                })),
-            )
-            .child(
-                text::relaxed(
-                    text::font(
-                        div(),
-                        Family::Sans,
-                        Token::TextSm,
-                        Token::FontWeightRegular,
-                        cx,
-                    ),
-                    cx,
-                )
-                .child(self.body),
-            )
-            .children(self.footer)
-    }
+/// A comment's body text (`text-sm leading-relaxed`), wrapping.
+pub fn feed_body(content: impl Into<String>) -> El {
+    let style = type_::font(Family::Sans, Token::TextSm, Token::FontWeightRegular);
+    let lh = style.size * theme::number(Token::LeadingRelaxed);
+    text(content)
+        .font(style.lh(lh))
+        .color(theme::c(Token::Foreground))
+        .wrap()
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -184,42 +107,62 @@ pub enum ComposerVariant {
     Filled,
 }
 
-/// What the composer tells its owner.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FeedEvent {
-    /// cmd-Enter with text: the text, trimmed. The box empties.
-    Send(SharedString),
+/// What the composer keeps between frames: its text. Keep one in the window state.
+#[derive(Clone, Debug)]
+pub struct FeedComposerState {
+    pub edit: TextEdit,
 }
 
-pub struct FeedComposer {
-    id: SharedString,
-    field: Entity<TextField>,
-    variant: ComposerVariant,
-    placeholder: Option<SharedString>,
-    _sub: Subscription,
-}
-
-impl EventEmitter<FeedEvent> for FeedComposer {}
-
-impl FeedComposer {
-    pub fn new(id: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let id = id.into();
-        let field_id = ElementId::Name(format!("{id}-text").into());
-        let field = cx.new(|cx| {
-            TextField::multi_line(field_id, 1, 10, window, cx).variant(FieldVariant::Bare)
-        });
-        let sub = cx.subscribe_in(&field, window, Self::on_text);
+impl Default for FeedComposerState {
+    fn default() -> Self {
         Self {
-            id,
-            field,
+            edit: TextEdit::new(""),
+        }
+    }
+}
+
+impl FeedComposerState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The text as typed.
+    pub fn text(&self) -> &str {
+        &self.edit.text
+    }
+}
+
+type Lens<S> = Rc<dyn for<'a> Fn(&'a mut S) -> &'a mut FeedComposerState>;
+type OnSend<S> = Rc<dyn Fn(&mut S, String)>;
+
+/// The comment box (`FeedComposer`): one to ten lines, growing with its text. cmd-Enter with
+/// text sends it, trimmed, and empties the box. Keys: `<id>` (the box), `<id>-text` (the field).
+pub struct FeedComposer<S> {
+    id: String,
+    edit: TextEdit,
+    lens: Lens<S>,
+    variant: ComposerVariant,
+    placeholder: Option<String>,
+    on_send: Option<OnSend<S>>,
+}
+
+impl<S: 'static> FeedComposer<S> {
+    pub fn new(
+        id: impl Into<String>,
+        state: &FeedComposerState,
+        lens: impl for<'a> Fn(&'a mut S) -> &'a mut FeedComposerState + 'static,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            edit: state.edit.clone(),
+            lens: Rc::new(lens),
             variant: ComposerVariant::Outline,
             placeholder: None,
-            _sub: sub,
+            on_send: None,
         }
     }
 
-    /// Handed to the field on the first frame (it needs a window).
-    pub fn placeholder(mut self, text: impl Into<SharedString>) -> Self {
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         self.placeholder = Some(text.into());
         self
     }
@@ -229,52 +172,60 @@ impl FeedComposer {
         self
     }
 
-    fn on_text(
-        &mut self,
-        field: &Entity<TextField>,
-        event: &TextFieldEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        // cmd-Enter commits while focused; a commit on blur is not a send.
-        if let TextFieldEvent::Commit(text) = event {
-            if !field.read(cx).focus_handle(cx).is_focused(window) {
-                return;
-            }
-            let text = text.trim().to_string();
-            if text.is_empty() {
-                return;
-            }
-            field.update(cx, |f, cx| f.set_value("", window, cx));
-            cx.emit(FeedEvent::Send(text.into()));
-            cx.notify();
-        }
+    /// cmd-Enter with text: the text, trimmed. The box empties.
+    pub fn on_send(mut self, f: impl Fn(&mut S, String) + 'static) -> Self {
+        self.on_send = Some(Rc::new(f));
+        self
     }
-}
 
-impl Render for FeedComposer {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(p) = self.placeholder.take() {
-            self.field.update(cx, |f, cx| f.set_placeholder(p, cx));
+    pub fn build(self) -> El {
+        let style = type_::font(Family::Sans, Token::TextBase, Token::FontWeightRegular);
+        let (edit_lens, send_lens, send) = (self.lens.clone(), self.lens, self.on_send);
+        let mut field = text_input(&self.edit, style)
+            .key(format!("{}-text", self.id))
+            .w_full()
+            .color(theme::c(Token::Foreground))
+            .caret(
+                theme::caret(theme::c(Token::Foreground)),
+                theme::c(Token::TextSelection),
+            )
+            .return_inserts_newline(true)
+            .on_edit(move |s: &mut S| &mut edit_lens(s).edit)
+            .on_submit(move |s: &mut S, _tx: &mut Tx| {
+                let text = send_lens(s).edit.text.trim().to_string();
+                if text.is_empty() {
+                    return;
+                }
+                send_lens(s).edit = TextEdit::new("");
+                if let Some(f) = &send {
+                    f(s, text);
+                }
+            });
+        if let Some(p) = self.placeholder {
+            field = field.placeholder(p, theme::c(Token::MutedForeground));
         }
-        let el = div()
-            .id(ElementId::Name(self.id.clone()))
-            .test_support()
-            .flex()
+        let el = row()
+            .key(self.id)
+            .role("textbox")
             .items_end()
-            .gap(sp(1.))
-            .py(sp(1.))
-            .pr(sp(1.))
-            .pl(sp(3.))
-            .rounded(theme::px(cx, Token::RadiusLg));
-        let el = match self.variant {
+            .gap(sp(1.0))
+            .py(sp(1.0))
+            .pr(sp(1.0))
+            .pl(sp(3.0))
+            .radius(theme::px(Token::RadiusLg))
+            .child(
+                el().grow(1.0)
+                    .min_w(0.0)
+                    .py(sp(1.0))
+                    .child(auto_grow(field, 1, 10)),
+            );
+        match self.variant {
             ComposerVariant::Outline => el
-                .border_1()
-                .border_color(theme::color(cx, Token::Hairline)),
+                .border(1.0, theme::c(Token::Hairline))
+                .focus_within_ring(1.0, -1.0, theme::c(Token::Input)), // design-literal: the 1px border, firmed up
             ComposerVariant::Filled => el
-                .bg(theme::color(cx, Token::StateHover))
-                .shadow(vec![style::inset_ring(theme::color(cx, Token::Hairline))]),
-        };
-        el.child(div().flex_1().min_w_0().child(self.field.clone()))
+                .fill(theme::c(Token::StateHover))
+                .box_shadow(style::inset_ring(theme::c(Token::Hairline))),
+        }
     }
 }

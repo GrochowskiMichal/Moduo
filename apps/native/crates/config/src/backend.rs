@@ -174,23 +174,28 @@ pub fn from_process() -> Result<Backend, ConfigError> {
     let sources = Sources {
         args: &args,
         env: Box::new(|k| std::env::var(k).ok()),
-        file: Box::new(|name| {
-            if !cfg!(debug_assertions) {
-                return None;
-            }
-            let mut dir = std::env::current_dir().ok()?;
-            loop {
-                if dir.join("apps/native/Cargo.toml").is_file() {
-                    return std::fs::read_to_string(dir.join(name)).ok();
-                }
-                if !dir.pop() {
-                    return None;
-                }
-            }
-        }),
+        file: Box::new(|name| repo_file(name, !cfg!(debug_assertions))),
         baked: BAKED,
     };
     resolve(&sources)
+}
+
+/// A file at the root of the repo that holds `apps/native`, found by walking up from the working
+/// directory. Never in a `release` build: one started inside some other project must not pick up
+/// that project's backend (ND-1, AC2).
+pub fn repo_file(name: &str, release: bool) -> Option<String> {
+    if release {
+        return None;
+    }
+    let mut dir = std::env::current_dir().ok()?;
+    loop {
+        if dir.join("apps/native/Cargo.toml").is_file() {
+            return std::fs::read_to_string(dir.join(name)).ok();
+        }
+        if !dir.pop() {
+            return None;
+        }
+    }
 }
 
 #[cfg(test)]

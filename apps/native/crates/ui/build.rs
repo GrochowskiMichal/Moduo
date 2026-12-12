@@ -29,7 +29,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", assets.display());
     let out_dir = env::var("OUT_DIR").expect("OUT_DIR");
 
-    let mut embedded = String::from("/// Every embedded asset, by the path GPUI asks for.\npub(crate) static EMBEDDED: &[(&str, &[u8])] = &[\n");
+    let mut embedded = String::from("/// Every embedded asset, by the path the app names.\npub(crate) static EMBEDDED: &[(&str, &[u8])] = &[\n");
     for sub in ["icons", "brand"] {
         for file in svgs(&assets.join(sub)) {
             let full = assets.join(sub).join(&file);
@@ -63,11 +63,21 @@ fn main() {
         let name = f.trim_end_matches(".svg");
         out += &format!("            IconName::{} => \"{name}\",\n", variant(name));
     }
-    out += "        }\n    }\n\n    /// The asset path GPUI loads it from.\n    pub const fn path(self) -> &'static str {\n        match self {\n";
+    out += "        }\n    }\n\n    /// The asset path.\n    pub const fn path(self) -> &'static str {\n        match self {\n";
     for f in &icons {
         out += &format!(
             "            IconName::{} => \"icons/{f}\",\n",
             variant(f.trim_end_matches(".svg"))
+        );
+    }
+    out += "        }\n    }\n\n    /// The icon, ready for `rune::icon`.\n    pub fn icon(self) -> &'static rune::Icon {\n        match self {\n";
+    for f in &icons {
+        let full = assets.join("icons").join(f);
+        out += &format!(
+            "            IconName::{} => {{ static I: rune::Icon = rune::Icon::svg({:?}, include_str!({:?})); &I }}\n",
+            variant(f.trim_end_matches(".svg")),
+            f.trim_end_matches(".svg"),
+            full.display().to_string()
         );
     }
     out += "        }\n    }\n}\n";

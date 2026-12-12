@@ -1,12 +1,13 @@
 //! A one-pixel rule in the border colour (`separator.tsx`).
 
-use gpui_kit::{div, prelude::*, App, Window};
 use moduo_tokens::Token;
+use rune::El;
 
 use crate::space::sp;
 use crate::theme;
 
-#[derive(IntoElement)]
+/// A rule (`<Separator>`), across its parent or down it.
+#[derive(Clone, Copy, Debug)]
 pub struct Separator {
     vertical: bool,
 }
@@ -19,13 +20,12 @@ impl Separator {
     pub fn vertical() -> Self {
         Self { vertical: true }
     }
-}
 
-impl RenderOnce for Separator {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let line = div().flex_none().bg(theme::color(cx, Token::Border));
+    pub fn build(self) -> El {
+        let line = rune::el().fill(theme::c(Token::Border));
         if self.vertical {
-            line.w(sp(0.25)).h_full()
+            // As tall as the row it sits in.
+            line.w(sp(0.25)).self_stretch()
         } else {
             line.h(sp(0.25)).w_full()
         }

@@ -5,6 +5,7 @@
 #![allow(unused_imports, dead_code)]
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
@@ -108,16 +109,20 @@ fn d() -> Task {
         ..task("d")
     }
 }
-fn all() -> Vec<Task> {
-    vec![a(), b(), c(), d()]
+fn arcs(tasks: Vec<Task>) -> Vec<Arc<Task>> {
+    tasks.into_iter().map(Arc::new).collect()
 }
 
-fn ids(tasks: &[Task]) -> Vec<String> {
+fn all() -> Vec<Arc<Task>> {
+    arcs(vec![a(), b(), c(), d()])
+}
+
+fn ids(tasks: &[Arc<Task>]) -> Vec<String> {
     tasks.iter().map(|t| t.id.clone()).collect()
 }
 
 fn run_with(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     conditions: &[FilterCondition],
     ctx: &TaskFilterContext,
 ) -> Vec<String> {
@@ -272,12 +277,12 @@ fn located(id: &str, bucket: &str) -> Task {
         ..Task::default()
     }
 }
-fn deep_tasks() -> Vec<Task> {
-    vec![
+fn deep_tasks() -> Vec<Arc<Task>> {
+    arcs(vec![
         located("t1", "b1"),
         located("t2", "b-inbox"),
         located("sub1", "b1"),
-    ]
+    ])
 }
 fn buckets() -> Vec<String> {
     strs(&["b1", "b2"])
@@ -330,7 +335,7 @@ fn resolves_an_unknown_stale_id_to_none_graceful_degrade_ac() {
 #[test]
 fn a_task_in_a_project_you_cant_see_opens_in_all_never_inbox_tv_p0_ac1_10() {
     let mut tasks = deep_tasks();
-    tasks.push(located("assigned-to-me", "b-someone-elses"));
+    tasks.push(Arc::new(located("assigned-to-me", "b-someone-elses")));
     assert_eq!(
         resolve_tasks_deep_link("assigned-to-me", &tasks, &buckets(), Some("b-inbox")),
         on_task("assigned-to-me", "all")
@@ -493,8 +498,8 @@ fn numbered_id(id: &str, number: i64) -> Task {
         ..Task::default()
     }
 }
-fn handle_tasks() -> Vec<Task> {
-    vec![numbered_id("a", 142), numbered_id("b", 7)]
+fn handle_tasks() -> Vec<Arc<Task>> {
+    arcs(vec![numbered_id("a", 142), numbered_id("b", 7)])
 }
 
 #[test]
@@ -549,8 +554,8 @@ fn reads_a_space_as_the_hyphen_as_typed_in_cmd_k_mod_144() {
 
 // describe("a task link, either form (MOD-28)")
 
-fn link_tasks() -> Vec<Task> {
-    vec![
+fn link_tasks() -> Vec<Arc<Task>> {
+    arcs(vec![
         Task {
             bucket_id: "p1".into(),
             ..numbered_id("f2968388-7a0f-4cd7-9d01-7b9242ebc1ce", 142)
@@ -559,7 +564,7 @@ fn link_tasks() -> Vec<Task> {
             bucket_id: "inbox".into(),
             ..numbered_id("b", 7)
         },
-    ]
+    ])
 }
 
 #[test]
@@ -582,7 +587,7 @@ fn a_task_without_a_number_yet_is_linked_and_opened_by_its_id() {
     let fresh = located("tmp-1", "inbox");
     assert_eq!(task_link_id(Some("MOD"), &fresh), "tmp-1");
     let mut tasks = link_tasks();
-    tasks.push(fresh);
+    tasks.push(Arc::new(fresh));
     assert_eq!(
         resolve_tasks_deep_link("tmp-1", &tasks, &strs(&["p1"]), Some("inbox")),
         on_task("tmp-1", "inbox")
@@ -597,7 +602,7 @@ fn open_step(id: &str) -> HandleLinkStep {
 
 #[test]
 fn opens_a_loaded_task_at_once_an_archived_projects_too() {
-    let tasks = [numbered_id("open", 1), numbered_id("arch", 2)];
+    let tasks = [numbered_id("open", 1), numbered_id("arch", 2)].map(Arc::new);
     assert_eq!(
         handle_link_step("MOD-1", &tasks, Some("MOD"), false),
         open_step("open")
@@ -610,13 +615,13 @@ fn opens_a_loaded_task_at_once_an_archived_projects_too() {
 
 #[test]
 fn waits_for_done_wont_do_and_backlog_tasks_before_asking_the_server() {
-    let live = [numbered_id("open", 1)];
+    let live = [Arc::new(numbered_id("open", 1))];
     assert_eq!(
         handle_link_step("MOD-3", &live, Some("MOD"), false),
         HandleLinkStep::Wait
     );
     // Loaded now: the Done task opens here, no lookup.
-    let loaded = [numbered_id("open", 1), numbered_id("done", 3)];
+    let loaded = [numbered_id("open", 1), numbered_id("done", 3)].map(Arc::new);
     assert_eq!(
         handle_link_step("MOD-3", &loaded, Some("MOD"), true),
         open_step("done")

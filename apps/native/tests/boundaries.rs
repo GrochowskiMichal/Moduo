@@ -6,8 +6,11 @@ use std::path::{Path, PathBuf};
 /// The crate that wraps the component library, the way `components/ui` wraps shadcn.
 const UI_CRATE: &str = "ui";
 
-/// Names that reach the component library or the GPUI crates under it.
-const LIBRARY_NAMES: [&str; 5] = [
+/// Names that reach the component library (rune-kit). Rune's core is re-exported by moduo-ui
+/// as `moduo_ui::rune`; GPUI's names are banned outright, the port is done with it.
+const LIBRARY_NAMES: [&str; 7] = [
+    "rune_kit",
+    "rune-kit",
     "gpui_kit",
     "gpui-kit",
     "gpui_component",
@@ -82,8 +85,15 @@ fn only_moduo_ui_names_the_component_library() {
     );
 }
 
-/// Patterns that write a design value by hand instead of reading a token.
-const LITERALS: [&str; 6] = ["rgb(", "rgba(", "hsla(", "hsl(", "px(", "rems("];
+/// Calls that write a colour by hand instead of reading a token.
+const LITERALS: [&str; 6] = [
+    "hex(",
+    "oklch(",
+    "oklcha(",
+    "rgb(",
+    "rgba(",
+    "TextStyle::new(",
+];
 
 /// A line may keep a literal only with a reason: `// design-literal: <why>`.
 const ALLOW: &str = "design-literal:";
@@ -92,73 +102,51 @@ fn is_literal_call(line: &str, pattern: &str) -> bool {
     line.match_indices(pattern).any(|(i, _)| {
         let before = line[..i].chars().last();
         let after = line[i + pattern.len()..].trim_start().chars().next();
-        // A whole call (not `.px(` on a builder, not `some_px(`) with a number inside.
+        // A whole call (not a method, not `some_hex(`) with a literal inside.
         !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.')
-            && after.is_some_and(|c| c.is_ascii_digit() || c == '-')
+            && after.is_some_and(|c| c.is_ascii_digit() || c == '-' || c == '"')
     })
 }
 
-/// `.px_4()`, `.gap_2()`, `.text_xs()`: the style shorthands, fixed sizes in disguise. A zero
-/// (`.min_w_0()`) is layout, not a design value.
+/// Rune's sizing and spacing builders (`.h(24.0)`, `.gap(8.0)`, `.radius(6.0)`) given a number:
+/// fixed sizes in disguise. Sizes come from tokens (`theme::px(Token::CtrlH)`) or the 4px scale
+/// (`sp(2.0)`). A zero (`.min_h(0.0)`) is layout, not a design value.
 fn is_shorthand(line: &str) -> bool {
-    let shorthands = [
-        ".p_",
-        ".px_",
-        ".py_",
-        ".pt_",
-        ".pb_",
-        ".pl_",
-        ".pr_",
-        ".m_",
-        ".mx_",
-        ".my_",
-        ".mt_",
-        ".mb_",
-        ".ml_",
-        ".mr_",
-        ".gap_",
-        ".gap_x_",
-        ".gap_y_",
-        ".w_",
-        ".h_",
-        ".size_",
-        ".rounded_",
-        ".shadow_",
-        ".min_w_",
-        ".max_w_",
-        ".min_h_",
-        ".max_h_",
-        ".top_",
-        ".left_",
-        ".right_",
-        ".bottom_",
-        ".inset_",
+    let builders = [
+        ".h(",
+        ".w(",
+        ".size(",
+        ".min_w(",
+        ".max_w(",
+        ".min_h(",
+        ".max_h(",
+        ".gap(",
+        ".padding(",
+        ".px(",
+        ".py(",
+        ".pt(",
+        ".pb(",
+        ".pl(",
+        ".pr(",
+        ".mx(",
+        ".my(",
+        ".mt(",
+        ".mb(",
+        ".ml(",
+        ".mr(",
+        ".radius(",
+        ".border(",
     ];
-    let sized = shorthands.iter().any(|s| {
-        line.match_indices(s).any(|(i, _)| {
-            let rest = &line[i + s.len()..];
-            rest.chars().next().is_some_and(|c| c.is_ascii_digit()) && !rest.starts_with("0(")
+    builders.iter().any(|b| {
+        line.match_indices(b).any(|(i, _)| {
+            let rest = line[i + b.len()..].trim_start();
+            rest.chars().next().is_some_and(|c| c.is_ascii_digit())
+                && !rest.starts_with("0.0)")
+                && !rest.starts_with("0.0,")
+                && !rest.starts_with("0)")
+                && !rest.starts_with("1.0,")
         })
-    });
-    let named = [
-        "text_xs()",
-        "text_sm()",
-        "text_base()",
-        "text_lg()",
-        "text_xl()",
-        "text_2xl()",
-        "text_3xl()",
-        "rounded_sm()",
-        "rounded_md()",
-        "rounded_lg()",
-        "rounded_xl()",
-        "shadow_xs()",
-        "shadow_sm()",
-        "shadow_md()",
-        "shadow_lg()",
-        "shadow_xl()",
-    ];
-    sized || named.iter().any(|t| line.contains(t))
+    })
 }
 
 #[test]
@@ -203,18 +191,97 @@ fn no_design_literals_outside_moduo_tokens() {
 
 #[test]
 fn the_literal_check_bites() {
-    assert!(is_literal_call("div().w(px(12.))", "px("));
-    assert!(is_literal_call("let c = rgba(0x000000ff);", "rgba("));
-    assert!(!is_literal_call("div().w(px(size))", "px("));
+    assert!(is_literal_call("let c = hex(\"#ff0000\");", "hex("));
+    assert!(is_literal_call("let c = oklch(0.5, 0.1, 20.0);", "oklch("));
     assert!(!is_literal_call(
-        "div().px(theme::px(cx, Token::PadX))",
-        "px("
+        "let c = theme::c(Token::Primary);",
+        "hex("
     ));
-    assert!(is_shorthand("div().px_4().py_0p5()"));
-    assert!(is_shorthand("div().text_xs()"));
-    assert!(!is_shorthand("div().size_full().w_full()"));
-    assert!(is_literal_call("div().ml(px(-4.))", "px("));
-    assert!(is_shorthand("div().min_w_8()"));
-    assert!(is_shorthand("div().shadow_md()"));
-    assert!(!is_shorthand("div().min_w_0().min_h_0()"));
+    assert!(is_shorthand("row().h(24.0)"));
+    assert!(is_shorthand("col().gap(8.0).padding(12.0)"));
+    assert!(is_shorthand("el().radius(6.0)"));
+    assert!(!is_shorthand("row().h(theme::px(Token::RowH))"));
+    assert!(!is_shorthand("col().gap(sp(2.0)).min_h(0.0)"));
+    assert!(!is_shorthand("el().w_full().h_full()"));
+}
+
+/// The one crate that may call into C (`renamex_np` and `flock`, ND-7).
+const SWAP_CRATE: &str = "swap";
+
+/// Every crate but `crates/swap` inherits the workspace's `unsafe_code = "forbid"` and never
+/// opts out; `crates/swap` sets `deny` and allows its one audited call (`renamex_np`; the lock
+/// is std's `flock`).
+#[test]
+fn only_the_swap_crate_may_use_unsafe() {
+    let mut offenders = Vec::new();
+    let mut seen_swap = false;
+    for entry in fs::read_dir(crates_dir())
+        .expect("apps/native/crates")
+        .flatten()
+    {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let manifest = fs::read_to_string(path.join("Cargo.toml")).unwrap_or_default();
+        let swap = path.file_name().is_some_and(|n| n == SWAP_CRATE);
+        let inherits = manifest
+            .split("[lints]")
+            .nth(1)
+            .is_some_and(|rest| rest.trim_start().starts_with("workspace = true"));
+        if swap {
+            seen_swap = true;
+            if inherits || !manifest.contains("unsafe_code = \"deny\"") {
+                offenders.push(format!(
+                    "{}: crates/{SWAP_CRATE} must set unsafe_code = \"deny\"",
+                    path.display()
+                ));
+            }
+        } else {
+            if !inherits || manifest.contains("unsafe_code") {
+                offenders.push(format!(
+                    "{}/Cargo.toml: must inherit the workspace lints ([lints] workspace = true)",
+                    path.display()
+                ));
+            }
+        }
+        let mut files = Vec::new();
+        files_under(&path, &mut files);
+        let mut allows = 0;
+        for file in files
+            .iter()
+            .filter(|f| f.extension().is_some_and(|e| e == "rs"))
+        {
+            let text = fs::read_to_string(file).expect("a readable source file");
+            for (number, line) in text.lines().enumerate() {
+                let code = line.split("//").next().unwrap_or_default();
+                if code.contains("unsafe_code") {
+                    if swap && code.contains("#[allow(unsafe_code)]") {
+                        allows += 1;
+                    } else if !swap || !code.contains("deny(unsafe_code)") {
+                        offenders.push(format!(
+                            "{}:{}: {}",
+                            file.display(),
+                            number + 1,
+                            line.trim()
+                        ));
+                    }
+                }
+            }
+        }
+        if allows > 1 {
+            offenders.push(format!(
+                "crates/{SWAP_CRATE}: {allows} unsafe allowances; one audited call at most"
+            ));
+        }
+    }
+    assert!(
+        seen_swap,
+        "crates/{SWAP_CRATE} is missing: this test would pass on anything"
+    );
+    assert!(
+        offenders.is_empty(),
+        "unsafe code lives only in crates/{SWAP_CRATE}:\n{}",
+        offenders.join("\n")
+    );
 }

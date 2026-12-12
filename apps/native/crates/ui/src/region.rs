@@ -4,10 +4,10 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 
-use gpui_kit::{App, Global};
+use std::cell::Cell;
 
 /// How a typed numeric date is read.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DateOrder {
     #[default]
     Mdy,
@@ -15,7 +15,7 @@ pub enum DateOrder {
     Ymd,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TimeRegion {
     /// 0 = Sunday … 6 = Saturday.
     pub week_start: u8,
@@ -35,16 +35,19 @@ impl Default for TimeRegion {
     }
 }
 
-impl Global for TimeRegion {}
-
-pub fn time_region(cx: &App) -> TimeRegion {
-    cx.try_global::<TimeRegion>().copied().unwrap_or_default()
+thread_local! {
+    static REGION: Cell<Option<TimeRegion>> = const { Cell::new(None) };
 }
 
-pub fn set_time_region(cx: &mut App, region: TimeRegion) {
+/// The app's time & region (the person's saved one, else the device's).
+pub fn time_region() -> TimeRegion {
+    REGION.with(Cell::get).unwrap_or_default()
+}
+
+/// Sets it for the whole app: the next view pass reads every date with it.
+pub fn set_time_region(region: TimeRegion) {
     HOUR12.store(if region.hour12 { 2 } else { 1 }, Ordering::Relaxed);
-    cx.set_global(region);
-    cx.refresh_windows();
+    REGION.with(|r| r.set(Some(region)));
 }
 
 /// The clock the app's region reads on, for code that holds no `App` (a view's `Clock`):

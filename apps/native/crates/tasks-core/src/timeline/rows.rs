@@ -2,6 +2,8 @@
 //! what is drawn on it, in day numbers, so the view only turns days into pixels. Pure.
 //! The builder itself is in `build.rs`.
 
+use std::sync::Arc;
+
 use std::collections::HashSet;
 
 use jiff::tz::TimeZone;
@@ -170,9 +172,9 @@ impl TimelineRow<'_> {
 pub struct TimelineRowsInput<'a> {
     pub scope: TimelineScope,
     /// The scope's tasks after Filter and search; done ones included.
-    pub tasks: &'a [Task],
+    pub tasks: &'a [Arc<Task>],
     /// Every task of the workspace (a project's progress line); None: `tasks`.
-    pub all_tasks: Option<&'a [Task]>,
+    pub all_tasks: Option<&'a [Arc<Task>]>,
     /// Projects in the sidebar's order.
     pub projects: &'a [Bucket],
     pub areas: &'a [Area],
@@ -300,7 +302,7 @@ pub(crate) fn parent_of(task: &Task) -> Option<&str> {
 /// The open tasks with no date and no work session (the "No date · n" count); a subtask
 /// whose parent is in the place goes with its parent.
 pub fn undated_tasks<'a>(
-    tasks: &'a [Task],
+    tasks: &'a [Arc<Task>],
     sessions: &[TaskSession],
     today: Day,
     now: Timestamp,
@@ -316,6 +318,7 @@ pub fn undated_tasks<'a>(
                 && !with_sessions.contains(task.id.as_str())
                 && point_of(task, &[], today, now, tz).is_none()
         })
+        .map(|t| &**t)
         .collect()
 }
 

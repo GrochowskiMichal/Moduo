@@ -7,6 +7,8 @@
 //!   - **A drop on a project row carries the subtasks** and lands at the end of that project.
 //!   - **A selection's drop is the held task's change copied** to the rest, as one write.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::Task;
 
 use super::{position_next_to, DropNames, DropRef, Edge, Point};
@@ -134,8 +136,8 @@ pub fn project_move_write(task: &Task, bucket_id: &str, parent: Option<&Task>) -
 }
 
 /// The end of a project's manual order (an empty project takes the very end).
-pub fn bucket_end_position(moving: &[String], bucket_id: &str, all: &[Task]) -> String {
-    let rest: Vec<&Task> = all.iter().filter(|t| !moving.contains(&t.id)).collect();
+pub fn bucket_end_position(moving: &[String], bucket_id: &str, all: &[Arc<Task>]) -> String {
+    let rest: Vec<&Arc<Task>> = all.iter().filter(|t| !moving.contains(&t.id)).collect();
     match rest.iter().rposition(|t| t.bucket_id == bucket_id) {
         None => between_positions(rest.last().map(|t| t.position.as_str()), None),
         Some(i) => between_positions(
@@ -148,19 +150,19 @@ pub fn bucket_end_position(moving: &[String], bucket_id: &str, all: &[Task]) -> 
 /// Every selected task's write for a drop planned on `held`.
 pub fn multi_drop_writes(
     write: &BulkWrite,
-    held: &Task,
+    held: &Arc<Task>,
     ids: &[String],
-    all: &[Task],
+    all: &[Arc<Task>],
 ) -> Vec<BulkWrite> {
     let by_id = |id: &str| all.iter().find(|t| t.id == id);
-    let mut chosen: Vec<&Task> = ids.iter().filter_map(|id| by_id(id)).collect();
+    let mut chosen: Vec<&Arc<Task>> = ids.iter().filter_map(|id| by_id(id)).collect();
     if !chosen.iter().any(|t| t.id == held.id) {
         chosen.insert(0, held);
     }
     let has_children = |id: &str| all.iter().any(|t| t.parent_id.as_deref() == Some(id));
     let moving: Vec<String> = chosen.iter().map(|t| t.id.clone()).collect();
     let new_parent = write.parent_id.clone().flatten();
-    let fits: Vec<&Task> = chosen
+    let fits: Vec<&Arc<Task>> = chosen
         .into_iter()
         .filter(|t| {
             if t.id == held.id {
@@ -183,7 +185,7 @@ pub fn multi_drop_writes(
             true
         })
         .collect();
-    let rest: Vec<&Task> = fits.iter().copied().filter(|t| t.id != held.id).collect();
+    let rest: Vec<&Arc<Task>> = fits.iter().copied().filter(|t| t.id != held.id).collect();
     let places = write
         .position
         .as_ref()
@@ -325,7 +327,12 @@ pub fn many_label(label: &str, n: usize) -> String {
 }
 
 /// ⌥⇧↑ (-1) and ⌥⇧↓ (1): a key past the neighbour among `siblings`, or None at an end.
-pub fn step_position(all: &[Task], siblings: &[Task], task: &Task, step: i32) -> Option<String> {
+pub fn step_position(
+    all: &[Arc<Task>],
+    siblings: &[Arc<Task>],
+    task: &Task,
+    step: i32,
+) -> Option<String> {
     let at = siblings.iter().position(|t| t.id == task.id)?;
     let neighbour = siblings.get(at.checked_add_signed(step as isize)?)?;
     let edge = if step < 0 { Edge::Before } else { Edge::After };

@@ -9,6 +9,8 @@
 //!     subtask has none of its own (`subtasks_to_finish`).
 //!   - **Undo puts back only what is still done**: each row is read when Undo runs.
 
+use std::sync::Arc;
+
 use futures::future::LocalBoxFuture;
 use futures::FutureExt;
 use moduo_contracts::model::Task;
@@ -69,7 +71,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     }
 
     /// "Done · also 2 subtasks" with one Undo for the parent and its subtasks.
-    fn say_finished_with(&self, before: &Task, after: Option<String>, finished: Finished) {
+    fn say_finished_with(&self, before: &Arc<Task>, after: Option<String>, finished: Finished) {
         let label = if finished.count == 1 {
             "Done · also 1 subtask".to_string()
         } else {
@@ -93,7 +95,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
 
     /// After a status write: one that started into Done from an open status finishes the open
     /// subtasks and says so with one Undo.
-    async fn finish_with(&self, before: &Task, plan: Option<WritePlan>) {
+    async fn finish_with(&self, before: &Arc<Task>, plan: Option<WritePlan>) {
         let Some(WritePlan::Write(w)) = plan else {
             return;
         };
@@ -164,7 +166,10 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
 
     pub async fn toggle_done(&self, task: &Task) {
         // The store's row now, not the caller's (it may be a render behind).
-        let before = self.0.find(&task.id).unwrap_or_else(|| task.clone());
+        let before = self
+            .0
+            .find(&task.id)
+            .unwrap_or_else(|| Arc::new(task.to_owned_row()));
         let next = if before.status == TaskStatus::Done {
             TaskStatus::Todo
         } else {

@@ -86,9 +86,12 @@ impl<S: TasksServer> Store<S> {
                     break;
                 };
                 if !got.rows.is_empty() {
-                    let rows: Vec<Row> = got.rows.into_iter().map(Row).collect();
                     if let Some(table) = self.inner.borrow_mut().tables.get_mut(&t.table) {
-                        table.apply_rows(&rows, LandingRule::Answer, Some(started));
+                        table.land(
+                            got.rows.into_iter().map(Row),
+                            LandingRule::Answer,
+                            Some(started),
+                        );
                     }
                     touched = true;
                 }
@@ -271,7 +274,8 @@ impl<S: TasksServer> Store<S> {
                 .map(|r| r.0["id"].as_str().unwrap_or("").to_string())
                 .collect();
             let fresh = present.iter().any(|id| !tasks.rows().contains_key(id));
-            tasks.apply_rows(&rows, LandingRule::Answer, Some(started));
+            let any = !rows.is_empty();
+            tasks.land(rows, LandingRule::Answer, Some(started));
             let landed = &tasks.landed;
             let gone: Vec<String> = ids
                 .iter()
@@ -279,7 +283,7 @@ impl<S: TasksServer> Store<S> {
                 .filter(|id| landed.seen_at.get(*id).copied().unwrap_or(0) < started)
                 .cloned()
                 .collect();
-            (fresh, gone, !rows.is_empty())
+            (fresh, gone, any)
         };
         if !gone.is_empty() {
             self.drop_rows(SyncTable::Tasks, &gone);
@@ -346,10 +350,10 @@ impl<S: TasksServer> Store<S> {
             // A failed read: the ids still narrow what the copy holds.
             if let Ok(got) = self.server.read(input).await {
                 if !got.rows.is_empty() {
-                    let rows: Vec<Row> = got.rows.into_iter().map(Row).collect();
+                    let rows = got.rows.into_iter().map(Row);
                     let landed = match self.inner.borrow_mut().tables.get_mut(&SyncTable::Tasks) {
                         Some(tasks) => {
-                            tasks.apply_rows(&rows, LandingRule::Answer, Some(started));
+                            tasks.land(rows, LandingRule::Answer, Some(started));
                             true
                         }
                         None => false,

@@ -1,146 +1,116 @@
-use gpui_kit::test::{TestSupportExt as _, TestWindowExt as _};
-use gpui_kit::AnyWindowHandle;
-use moduo_ui::gpui::{
-    self, div, point, prelude::*, px, Context, Modifiers, TestAppContext, Window,
-};
-use moduo_ui::primitives::{Align, Button, Popover, Side};
+//! NF-11 the floating layer: a popover from a button, a second popover inside it, the trigger
+//! placed at the bottom (it flips) and a window narrower than the surface (it stays inside).
 
-/// A popover from a button, a second popover inside it, and the trigger placed at the bottom.
-struct Harness {
+mod overlay_support;
+
+use moduo_ui::primitives::{root, Align, Button, Overlays, Popover, Side};
+use moduo_ui::rune::{self, Cx, El, Env, Key, Runtime};
+use overlay_support::*;
+
+#[derive(Default)]
+struct App {
     at_bottom: bool,
+    wide: bool,
+    outer: bool,
+    inner: bool,
 }
 
-fn inner() -> Popover {
-    Popover::new("inner", Button::new("open-inner", "More")).content(|_, _| {
-        div()
-            .id("inner-content")
-            .test_support()
-            .w_32()
-            .h_16()
-            .into_any_element()
-    })
-}
-
-impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let popover = Popover::new("outer", Button::new("open", "Open"))
-            .side(Side::Bottom)
-            .align(Align::Start)
-            .content(|_, _| {
-                div()
-                    .id("content")
-                    .test_support()
-                    .w_48()
-                    .h_32()
-                    .flex()
-                    .flex_col()
-                    .child(inner())
-                    .into_any_element()
-            });
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .when(self.at_bottom, |el| el.justify_end())
-            .child(div().flex().child(popover))
+fn view(s: &App, cx: &mut Cx<App>) -> El {
+    let mut ov = Overlays::new(cx);
+    let mut nested = Overlays::default();
+    let inner = Popover::new("inner", Button::new("More").key("open-inner").build())
+        .open(s.inner)
+        .on_open_change(|s: &mut App, open| s.inner = open)
+        .content(rune::el().key("inner-content").w(128.0).h(64.0))
+        .build(&mut nested);
+    let content = rune::col()
+        .key("content")
+        .w(if s.wide { 1400.0 } else { 192.0 })
+        .h(128.0)
+        .child(inner);
+    let popover = Popover::new("outer", Button::new("Open").key("open").build())
+        .side(Side::Bottom)
+        .align(Align::Start)
+        .open(s.outer)
+        .on_open_change(|s: &mut App, open| s.outer = open)
+        .content(content)
+        .nested(nested)
+        .build(&mut ov);
+    let mut body = rune::col().w_full().h_full();
+    if s.at_bottom {
+        body = body.justify_end();
     }
+    root(body.child(rune::row().child(popover)), ov)
 }
 
-fn mount(cx: &mut TestAppContext, at_bottom: bool) -> AnyWindowHandle {
-    cx.update(moduo_ui::init);
-    let window = cx.add_window(move |_, _| Harness { at_bottom });
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    cx.run_until_parked();
-    window.into()
-}
-
-fn open(cx: &mut TestAppContext, handle: AnyWindowHandle) -> bool {
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        window.try_find("content").is_some_and(|c| c.visible())
-    })
-    .unwrap()
-}
-
-#[gpui::test]
-fn outside_press_closes_press_inside_does_not(cx: &mut TestAppContext) {
-    let h = mount(cx, false);
-    cx.update_window(h, |_, window, cx| window.click("open", cx))
-        .unwrap();
-    assert!(open(cx, h), "the press opens it");
-    cx.update_window(h, |_, window, cx| window.click("content", cx))
-        .unwrap();
-    assert!(open(cx, h), "a press inside keeps it");
-    let mut vcx = gpui::VisualTestContext::from_window(h, cx);
-    vcx.simulate_click(point(px(1500.), px(900.)), Modifiers::none());
-    assert!(!open(cx, h), "a press outside closes it");
-}
-
-#[gpui::test]
-fn esc_closes_the_top_surface_and_returns_focus(cx: &mut TestAppContext) {
-    let h = mount(cx, false);
-    cx.update_window(h, |_, window, cx| window.click("open", cx))
-        .unwrap();
-    assert!(open(cx, h));
-    cx.update_window(h, |_, window, cx| window.press("escape", cx))
-        .unwrap();
-    assert!(!open(cx, h), "Esc closes it");
-    let focused = cx.update_window(h, |_, window, cx| {
-        window.render_frame(cx);
-        window.find("open").focused()
-    });
-    assert_eq!(focused.unwrap(), Some(true), "focus is back on the trigger");
-}
-
-#[gpui::test]
-fn nested_surfaces_close_innermost_first(cx: &mut TestAppContext) {
-    let h = mount(cx, false);
-    cx.update_window(h, |_, window, cx| window.click("open", cx))
-        .unwrap();
-    cx.update_window(h, |_, window, cx| window.click("open-inner", cx))
-        .unwrap();
-    let inner_open = |cx: &mut TestAppContext| {
-        cx.update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            window
-                .try_find("inner-content")
-                .is_some_and(|c| c.visible())
-        })
-        .unwrap()
+fn mount(at_bottom: bool) -> Runtime<App> {
+    let app = App {
+        at_bottom,
+        ..App::default()
     };
-    assert!(inner_open(cx));
-    cx.update_window(h, |_, window, cx| window.press("escape", cx))
-        .unwrap();
-    assert!(!inner_open(cx), "the inner one closes first");
-    assert!(open(cx, h), "the outer one stays");
-    cx.update_window(h, |_, window, cx| window.press("escape", cx))
-        .unwrap();
-    assert!(!open(cx, h));
+    let mut rt = Runtime::new(app, view, (1024.0, 700.0), Env::new(true, 2.0));
+    settle(&mut rt);
+    rt
 }
 
-#[gpui::test]
-fn flips_at_the_window_edge_and_stays_inside(cx: &mut TestAppContext) {
-    let h = mount(cx, true);
-    cx.update_window(h, |_, window, cx| window.click("open", cx))
-        .unwrap();
-    let (content, trigger, viewport) = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            (
-                window.find("content").bounds(),
-                window.find("open").bounds(),
-                window.viewport_size(),
-            )
-        })
-        .unwrap();
+#[test]
+fn outside_press_closes_press_inside_does_not() {
+    let mut rt = mount(false);
+    click(&mut rt, "open");
+    assert!(is_open(&rt, "content"), "the press opens it");
+    click(&mut rt, "content");
+    assert!(is_open(&rt, "content"), "a press inside keeps it");
+    click_at(&mut rt, 1000.0, 680.0);
+    assert!(!is_open(&rt, "content"), "a press outside closes it");
+}
+
+#[test]
+fn esc_closes_the_top_surface_and_returns_focus() {
+    let mut rt = mount(false);
+    click(&mut rt, "open");
+    assert!(is_open(&rt, "content"));
+    key(&mut rt, Key::Escape);
+    assert!(!is_open(&rt, "content"), "Esc closes it");
+    assert!(focused(&rt, "open"), "focus is back on the trigger");
+}
+
+#[test]
+fn nested_surfaces_close_innermost_first() {
+    let mut rt = mount(false);
+    click(&mut rt, "open");
+    click(&mut rt, "open-inner");
+    assert!(is_open(&rt, "inner-content"));
+    key(&mut rt, Key::Escape);
+    assert!(!is_open(&rt, "inner-content"), "the inner one closes first");
+    assert!(is_open(&rt, "content"), "the outer one stays");
+    key(&mut rt, Key::Escape);
+    assert!(!is_open(&rt, "content"));
+}
+
+#[test]
+fn flips_at_the_window_edge_and_stays_inside() {
+    let mut rt = mount(true);
+    click(&mut rt, "open");
+    let content = rect(&rt, "content");
+    let trigger = rect(&rt, "open");
     assert!(
-        content.bottom() <= viewport.height,
-        "{content:?} leaves the window ({viewport:?})"
+        content[1] + content[3] <= 700.0,
+        "{content:?} leaves the window"
     );
     assert!(
-        content.bottom() <= trigger.top(),
+        content[1] + content[3] <= trigger[1],
         "with no room below, it opens above: {content:?} vs {trigger:?}"
+    );
+}
+
+#[test]
+fn a_surface_wider_than_the_window_stays_inside_it() {
+    let mut rt = mount(false);
+    rt.update(|s, _| s.wide = true);
+    click(&mut rt, "open");
+    let surface = rect(&rt, "outer-surface");
+    assert!(
+        surface[0] >= 0.0 && surface[0] + surface[2] <= 1024.0 + 0.5,
+        "{surface:?} leaves the window"
     );
 }

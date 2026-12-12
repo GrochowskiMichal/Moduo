@@ -1,0 +1,164 @@
+name: Pick the Mac runner (shared)
+
+# Which Mac builds a signed Mac release: Mike's (self-hosted runner `moduo-mac`, infra/mac-runner)
+# when it may and is online and idle, else GitHub's macos-latest. Shared by the Tauri pipeline
+# (_desktop-release.yml) and Moduo Native's (_native-release.yml), each calling it twice:
+#
+#   role: pick       the `pick-runner` job, in parallel with the caller's version job. Any doubt
+#                    (no token, API error, timeout) means GitHub's, so a release never waits on the
+#                    Mac. Only a push to develop/mike, a v* tag or the owner's manual run may use the
+#                    Mac (never pull_request or a schedule); the Mac's job-started hook refuses
+#                    anything else too. Any re-run builds on GitHub.
+#   role: watchdog   the `mac-watchdog` job, after the caller's version job and pick-runner, only
+#                    when pick-runner chose the Mac on a first attempt (the caller's `if`). The Mac
+#                    can fall asleep (or get another run's build) between pick-runner and the build
+#                    job, and a self-hosted job then queues for up to a day: if the caller's build job
+#                    (`build_job`) hasn't started within 6 minutes, cancel the run; a re-run builds
+#                    on GitHub's Mac. Needs actions: write (the caller grants it).
+#
+# Two calls rather than one so the watchdog's 6 minutes start after the caller's version job, as
+# they did when both jobs lived in _desktop-release.yml.
+#
+# Secrets (callers pass `secrets: inherit`): RUNNER_STATUS_TOKEN (repo; Administration: read on
+# this repo; unset → always GitHub-hosted).
+
+on:
+  workflow_call:
+    inputs:
+      role:
+        description: "pick | watchdog"
+        required: true
+        type: string
+      avoid_workflows:
+        description: >-
+          Space-separated workflow files (e.g. desktop-release.yml): while a run of any of them is
+          queued or in progress, pick GitHub's Mac, leaving moduo-mac to that run. Empty: no check.
+        required: false
+        type: string
+        default: ""
+      build_job:
+        description: "The caller's Mac build job id the watchdog waits for"
+        required: false
+        type: string
+        default: build-mac
+      wait_for_web:
+        description: >-
+          release.yml builds desktop alongside its web job: the watchdog lets web finish before it
+          cancels a run whose Mac never started (cancelling would cancel the web canary too).
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      runner:
+        description: "runs-on for the Mac build, as JSON"
+        value: ${{ jobs.pick-runner.outputs.runner }}
+      self_hosted:
+        description: "true when the Mac build goes to moduo-mac"
+        value: ${{ jobs.pick-runner.outputs.self_hosted }}
+
+permissions:
+  contents: read
+
+jobs:
+  pick-runner:
+    if: inputs.role == 'pick'
+    runs-on: ubuntu-latest
+    # Not for a secret (RUNNER_STATUS_TOKEN is passed): the gate that stops a task branch
+    # before it queues a signed build (desktop-signing allows develop, mike, v* only).
+    environment: desktop-signing
+    timeout-minutes: 2
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+      self_hosted: ${{ steps.pick.outputs.self_hosted }}
+
+    steps:
+      - name: Pick the Mac runner
+        id: pick
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          AVOID: ${{ inputs.avoid_workflows }}
+        run: |
+          pick() {
+            if [ "$1" = mac ]; then
+              echo 'runner=["self-hosted","macOS","ARM64","moduo-mac"]' >> "$GITHUB_OUTPUT"
+              echo "self_hosted=true" >> "$GITHUB_OUTPUT"
+            else
+              echo 'runner="macos-latest"' >> "$GITHUB_OUTPUT"
+              echo "self_hosted=false" >> "$GITHUB_OUTPUT"
+            fi
+            echo "Mac build runner: **$1** ($2)" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          [ "$GITHUB_RUN_ATTEMPT" = 1 ] || pick macos-latest "re-run $GITHUB_RUN_ATTEMPT builds on GitHub"
+          # Who may use the Mac (AC13). The Mac's job-started hook enforces the same rules.
+          case "$EVENT:$REF" in
+            push:refs/heads/develop | push:refs/heads/mike | push:refs/tags/v*) ;;
+            workflow_dispatch:*) [ "$ACTOR" = "$OWNER" ] || pick macos-latest "manual run by $ACTOR, not the owner" ;;
+            *) pick macos-latest "$EVENT on $REF never uses the Mac" ;;
+          esac
+          [ -n "$GH_TOKEN" ] || pick macos-latest "RUNNER_STATUS_TOKEN is not set"
+          # Another pipeline that may want the Mac right now gets it (the caller's avoid_workflows).
+          for wf in $AVOID; do
+            for state in queued in_progress; do
+              if ! n="$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$state&per_page=1" --jq .total_count)"; then
+                pick macos-latest "could not tell whether $wf is running"
+              fi
+              [ "$n" = 0 ] || pick macos-latest "a $wf run is $state and may want moduo-mac"
+            done
+          done
+          # Online and not running a job, with all four labels (runs-on labels are case-insensitive).
+          # shellcheck disable=SC2016 # $l and $x are jq variables
+          if ! idle="$(timeout 30 gh api "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '
+              [.runners[] | select(.status == "online" and .busy == false)
+               | select([.labels[].name | ascii_downcase] as $l
+                        | ["self-hosted", "macos", "arm64", "moduo-mac"] | all(. as $x | $l | index($x)))]
+              | length')"; then
+            echo "::warning::Could not read the runner list; using GitHub-hosted macOS."
+            pick macos-latest "runner status unavailable"
+          fi
+          if [ "$idle" -gt 0 ]; then pick mac "moduo-mac is online and idle"; fi
+          pick macos-latest "moduo-mac is offline or busy"
+
+  mac-watchdog:
+    if: inputs.role == 'watchdog'
+    runs-on: ubuntu-latest
+    # 6 for the Mac, plus up to 40 for web to finish first when wait_for_web.
+    timeout-minutes: 50
+    permissions:
+      actions: write
+    steps:
+      - name: Wait for moduo-mac to start the build job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_FOR_WEB: ${{ inputs.wait_for_web }}
+          BUILD_JOB: ${{ inputs.build_job }}
+        run: |
+          case "$BUILD_JOB" in ''|*[!a-z0-9-]*) echo "::error::build_job must be a job id, got '$BUILD_JOB'."; exit 1 ;; esac
+          # A called workflow's job is listed as "<caller job> / <job>": match the end of the name.
+          filter='[.jobs[] | select(.name | test("'"$BUILD_JOB"'$")) | .status] | first // "pending"'
+          for _ in $(seq 1 36); do
+            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq "$filter" || echo pending)"
+            case "$status" in
+              in_progress | completed) echo "$BUILD_JOB is $status."; exit 0 ;;
+            esac
+            sleep 10
+          done
+          # Built alongside web (wait_for_web): cancelling the run now would cancel the web canary too,
+          # so let web finish first; desktop then simply fails and a re-run builds on GitHub's Mac.
+          if [ "$WAIT_FOR_WEB" = true ]; then
+            for _ in $(seq 1 120); do
+              web="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
+                --jq '[.jobs[] | select(.name | startswith("web / ")) | .status]' || echo '[]')"
+              if jq -e 'length >= 2 and all(.[]; . == "completed")' <<< "$web" > /dev/null; then break; fi
+              echo "moduo-mac hasn't started $BUILD_JOB; waiting for web to finish before cancelling."
+              sleep 20
+            done
+          fi
+          echo "::error::moduo-mac didn't start $BUILD_JOB within 6 minutes (asleep or busy). Cancelling; use Re-run failed jobs and it builds on GitHub's Mac (on a release run, Re-run all jobs would deploy web again)."
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          exit 1

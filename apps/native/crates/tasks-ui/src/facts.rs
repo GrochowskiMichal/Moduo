@@ -5,12 +5,11 @@
 
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::TaskStatusCategory;
-use moduo_ui::gpui::SharedString;
 
 use crate::words::{handle_label, row_date, Clock, RowDate};
 
 /// The status glyph a row leads with (`StatusIcon`, by category).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Glyph {
     Backlog,
     Todo,
@@ -42,14 +41,14 @@ impl Glyph {
     }
 }
 
-/// What a row draws.
-#[derive(Clone, Debug, PartialEq)]
+/// What a row draws. Hashed whole as part of a row's memo version (`list::view`).
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct RowFacts {
-    pub id: SharedString,
-    pub title: SharedString,
+    pub id: String,
+    pub title: String,
     pub glyph: Glyph,
     /// The status as the glyph names it ("In review" when the project has its own).
-    pub status_name: SharedString,
+    pub status_name: String,
     /// Closed: the row fades and strikes its title through.
     pub done: bool,
     pub handle: Option<String>,
@@ -111,14 +110,13 @@ pub fn row_facts(task: &Task, input: &FactsInput, clock: &Clock) -> RowFacts {
         task.title.clone()
     };
     RowFacts {
-        id: task.id.clone().into(),
-        title: title.into(),
+        id: task.id.clone(),
+        title,
         glyph,
         status_name: input
             .status_name
             .clone()
-            .unwrap_or_else(|| glyph.name().to_string())
-            .into(),
+            .unwrap_or_else(|| glyph.name().to_string()),
         done: task.category().is_closed(),
         handle: handle_label(input.task_key.as_deref(), task.number),
         project: input.project.clone(),

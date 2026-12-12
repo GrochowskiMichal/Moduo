@@ -35,6 +35,8 @@ ignorePatterns = [
   "brand/exports/",
   # ast-grep fixtures: pre-fix code kept exactly as the rule must see it.
   "tools/ast-grep/rules/",
+  # The native updater's shared test vectors, written byte for byte by native-manifest.ts.
+  "apps/native/crates/updater/tests/fixtures/",
   "**/storybook-static/",
   "apps/app/src/types/supabase.ts",
 ]

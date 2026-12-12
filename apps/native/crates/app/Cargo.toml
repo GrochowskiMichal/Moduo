@@ -10,32 +10,34 @@ default-run = "moduo-app"
 workspace = true
 
 [features]
-# Dev-only: the parity capture's hands and camera (NV-3). Never in a release build.
-parity = ["moduo-ui/test-support"]
+# Dev-only: the headless parity capture (NV-3). Never in a release build.
+parity = []
 
 [dependencies]
 moduo-auth = { path = "../auth" }
 moduo-config = { path = "../config" }
+moduo-contracts = { path = "../contracts" }
+moduo-health = { path = "../health" }
+moduo-realtime = { path = "../realtime" }
 moduo-supabase = { path = "../supabase" }
 moduo-sync-kernel = { path = "../sync-kernel" }
-moduo-tasks-store = { path = "../tasks-store" }
-moduo-tasks-core = { path = "../tasks-core" }
-moduo-tasks-ui = { path = "../tasks-ui" }
 moduo-tasks-commands = { path = "../tasks-commands" }
-moduo-contracts = { path = "../contracts" }
-moduo-realtime = { path = "../realtime" }
+moduo-tasks-core = { path = "../tasks-core" }
+moduo-tasks-store = { path = "../tasks-store" }
+moduo-tasks-ui = { path = "../tasks-ui" }
+moduo-updater = { path = "../updater" }
+moduo-ui = { workspace = true }
 jiff = "=1.0.3"
 futures = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-moduo-ui = { workspace = true }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["fmt"] }
 
 [dev-dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-moduo-ui = { workspace = true, features = ["test-support"] }
 moduo-supabase = { path = "../supabase", features = ["testing"] }
 moduo-realtime = { path = "../realtime", features = ["testing"] }
