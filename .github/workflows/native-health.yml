@@ -1,0 +1,131 @@
+name: Native health gate
+
+# The health gate for Moduo Native (ND-9, specs/native-distribution.md AC10). Every 30 minutes it
+# asks PostHog how each channel's newest published build launches (scripts/release/native-health.ts
+# check: personless event counts over 24 h). A crash-free launch rate under 97% with at least 20
+# launches pauses that channel's rollout (KV `native:<channel>`, the key desktop-rollout.yml kind=app
+# writes) and opens a GitHub issue. It only ever pauses: resume by hand with desktop-rollout.yml.
+#
+# - check (desktop-signing, which holds HOG_PERSONAL_API_KEY; it needs query read): read-only. A
+#   channel whose issue is still open was reported already and is skipped, so a paused bad build
+#   doesn't ask for an approval every 30 minutes. Close the issue once handled.
+# - pause (cloudflare-deploy, the founders' approval rule): runs only when check found a channel.
+#   It reads the channel's settings, lets native-health.ts plan decide (already paused: issue only),
+#   writes the pause and opens the issue.
+#
+# A schedule runs the default branch's copy of this file: it takes effect once it is on develop.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: native-health
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UPDATE_SERVER_URL: ${{ vars.UPDATE_SERVER_URL || 'https://updates.moduo.app' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # HOG_PERSONAL_API_KEY lives here (develop, mike, v* only).
+    environment: desktop-signing
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      unhealthy: ${{ steps.check.outputs.unhealthy }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .bun-version
+            scripts/release
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Ask PostHog about each channel's newest build
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOG_PERSONAL_API_KEY: ${{ secrets.HOG_PERSONAL_API_KEY }}
+          HOG_PROJECT_ID: ${{ vars.HOG_PROJECT_ID }}
+          HOG_HOST: ${{ vars.HOG_HOST }}
+        run: |
+          gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "Moduo Native health gate in:title" \
+            --limit 100 --json title > "$RUNNER_TEMP/open-issues.json"
+          UNHEALTHY="$(bun scripts/release/native-health.ts check --origin "$UPDATE_SERVER_URL" --open-issues "$RUNNER_TEMP/open-issues.json")"
+          echo "unhealthy=$UNHEALTHY" >> "$GITHUB_OUTPUT"
+          echo "Unhealthy and not yet reported: \`$UNHEALTHY\`" >> "$GITHUB_STEP_SUMMARY"
+
+  pause:
+    needs: check
+    if: needs.check.outputs.unhealthy != '' && needs.check.outputs.unhealthy != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The Cloudflare token lives in this environment, behind the founders' approval rule.
+    environment: cloudflare-deploy
+    permissions:
+      contents: read
+      issues: write
+    env:
+      WRANGLER: npx --yes wrangler@4.147.0
+      KV_TITLE: moduo-update-config
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .bun-version
+            scripts/release
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Pause each unhealthy channel and open its issue
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          UNHEALTHY: ${{ needs.check.outputs.unhealthy }}
+        run: |
+          ID="$($WRANGLER kv namespace list | jq -r --arg t "$KV_TITLE" '.[] | select(.title == $t) | .id')"
+          [ -n "$ID" ] || { echo "::error::KV namespace $KV_TITLE not found; run the update-server workflow first."; exit 1; }
+          while read -r REPORT; do
+            CHANNEL="$(jq -r .channel <<< "$REPORT")"
+            case "$CHANNEL" in staging|production) ;; *) echo "::error::bad channel $CHANNEL"; exit 1 ;; esac
+            KEY="native:$CHANNEL"
+            # A missing key is the default settings; a read that fails stops the run.
+            KEYS="$($WRANGLER kv key list --remote --namespace-id "$ID" --prefix "$KEY")"
+            if jq -e --arg k "$KEY" 'any(.[]; .name == $k)' <<< "$KEYS" > /dev/null; then
+              CONFIG="$($WRANGLER kv key get --remote --namespace-id "$ID" "$KEY")"
+            else
+              CONFIG=none
+            fi
+            PLAN="$(bun scripts/release/native-health.ts plan --report "$REPORT" --config "$CONFIG")"
+            WRITE="$(jq -r '.write // empty' <<< "$PLAN")"
+            TITLE="$(jq -r '.title // empty' <<< "$PLAN")"
+            [ -n "$TITLE" ] || { echo "::notice::$CHANNEL: nothing to do"; continue; }
+            if [ -n "$WRITE" ]; then
+              $WRANGLER kv key put --remote --namespace-id "$ID" "$KEY" "$WRITE"
+              echo "Paused: \`$KEY\` = \`$WRITE\`" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            jq -r .body <<< "$PLAN" > "$RUNNER_TEMP/issue.md"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$RUNNER_TEMP/issue.md"
+          done < <(jq -c '.[]' <<< "$UNHEALTHY")
