@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use moduo_config::identity::{
-    self, Identity, DEBUG, RELEASE, TAURI_BUNDLE_ID, TAURI_KEYCHAIN_SERVICES,
+    self, Identity, DEBUG, E2E, RELEASE, TAURI_BUNDLE_ID, TAURI_KEYCHAIN_SERVICES,
 };
 
 #[test]
@@ -10,7 +10,7 @@ fn service_bundle_id_and_data_dir_never_equal_the_tauri_apps() {
     let tauri_data = home
         .join("Library/Application Support")
         .join(TAURI_BUNDLE_ID);
-    for id in [&RELEASE, &DEBUG] {
+    for id in [&RELEASE, &DEBUG, &E2E] {
         assert_ne!(id.bundle_id, TAURI_BUNDLE_ID);
         assert!(
             !id.bundle_id.starts_with(&format!("{TAURI_BUNDLE_ID}.")),
@@ -34,12 +34,24 @@ fn debug_and_release_use_different_keychain_services() {
     let current: &Identity = identity::current();
     assert_eq!(
         current,
-        if cfg!(debug_assertions) {
+        if cfg!(feature = "e2e") {
+            &E2E
+        } else if cfg!(debug_assertions) {
             &DEBUG
         } else {
             &RELEASE
         }
     );
+}
+
+/// ND-10's end-to-end builds never share an installed app's bundle id, Keychain items or data.
+#[test]
+fn the_e2e_identity_is_its_own() {
+    for other in [&RELEASE, &DEBUG] {
+        assert_ne!(E2E.bundle_id, other.bundle_id);
+        assert_ne!(E2E.keychain_service, other.keychain_service);
+        assert_ne!(E2E.product_name, other.product_name);
+    }
 }
 
 #[test]

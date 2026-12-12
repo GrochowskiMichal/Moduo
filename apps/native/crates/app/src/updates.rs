@@ -5,13 +5,12 @@
 //! toast) and Restart to Update (the menu). A thrown-away update is reported once as
 //! `native_update_rejected`.
 //!
-//! Applying (ND-7, `moduo_updater::apply`): Restart starts this binary as the detached
-//! supervisor (`--apply-update`) and quits normally, so the window's quit hooks (the prefs
+//! Applying (ND-7, `moduo_updater::apply`): Restart opens this app again as the supervisor
+//! (`--apply-update`, its own Launch Services instance) and quits normally, so the window's quit hooks (the prefs
 //! flush, the clean-quit mark) run; a launch that finds a verified update hands it over before
 //! its window. After a rollback the reopened app says it stayed on its version.
 
 use std::ffi::OsString;
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -158,21 +157,33 @@ pub fn rolled_back_line(product: &str, version: &str) -> String {
     format!("The update didn't start, so {product} stayed on {version}.")
 }
 
-/// Starts this binary as the supervisor for `job`, detached (its own process group, no
-/// terminal), so it outlives this process.
+/// Starts the supervisor for `job` as its own app instance through Launch Services
+/// (`open -n -g -j <app> --args --apply-update …`), so it outlives this process. A plain child
+/// is this app's subordinate process, and macOS (loginwindow) terminates an app's subordinates
+/// when it quits while frontmost: the supervisor died seconds into an apply, before it could
+/// roll a bad build back (found by ND-10's end-to-end run). `open` passes its environment on,
+/// so Rune's launch variables are dropped here, as Rune's own relaunch drops them.
 fn spawn_supervisor(job: &Job) -> std::io::Result<()> {
-    let exe = std::env::current_exe()?;
-    Command::new(exe)
+    let status = Command::new("/usr/bin/open")
+        .args(["-n", "-g", "-j"])
+        .arg(&job.live)
+        .arg("--args")
         .arg(APPLY_FLAG)
         .args(job.to_args())
         .env_remove("RUNE_READY_DIR")
         .env_remove("RUNE_RELAUNCH_AFTER")
+        .env_remove("RUNE_INSTANCE_HANDED")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .map(drop)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "open -n exited with {status}"
+        )))
+    }
 }
 
 /// Restart (the toast) and Restart to Update: hands the staged update to the supervisor, then

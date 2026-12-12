@@ -16,23 +16,22 @@ Workflow invariants that bit once are tested in `scripts/ci/config-traps.test.ts
 - **`ai-review.yml` is advisory and must stay so** (HV-6): never in `static-checks` or a ruleset's required checks. `CLAUDE_CODE_OAUTH_TOKEN` lives only in the `ai-review` environment (no branch policy: any branch's workflow can read it). Setup: `claude setup-token` (Max account), then `gh secret set CLAUDE_CODE_OAUTH_TOKEN --env ai-review`. **Catching tests (HV-27)** run there on Tier 2 PRs: Claude only proposes tests, and a job with no secrets runs them (`scripts/ci/catching-tests.ts`). `scripts/ci/ai-review.test.ts` guards the permissions. The model is pinned to `claude-sonnet-5`; a new action pin can change the effort table, so re-check. Keep the develop ruleset's "require conversation resolution" off, or open AI threads would block merges.
 - **The Turborepo remote cache decides what runs, not `--affected`** (which misses the app's alias inputs). A task whose declared inputs didn't change is restored from the cache. If a task reads a file outside its package, declare it in that package's `turbo.json` `inputs` (`$TURBO_ROOT$/…`), or the cache will replay a stale result.
 - **The desktop app is in `apps/desktop`.** `_desktop-release.yml` locates it (`DESKTOP_DIR`); the root fallback is for pre-move commits.
-- Workflow changes are Tier 2 risk (see `/s3`). Watch a release run with `/loop`, not by polling.
-
+- Workflow changes are Tier 2 risk (see `/s3`).
 ## Release reality
 
 How a release is applied: [docs/release.md](../../docs/release.md).
 
 - Desktop builds publish only to R2 through the update server. Release notes are GitHub releases `<tag>` in this repo (`release.yml` job `notes`); `GrochowskiMichal/moduo-releases` is archived: nothing writes there.
 - **One version, from `VERSION`** (`scripts/release/version.mjs`), `YYYY.MMDD.N` (docs/release.md §1): **bump `VERSION` before every production desktop release**, or the `version` job fails up front.
-- Staging deploys (`app-staging.yml`, `landing-deploy.yml`) run only after `checks` passed on a develop push (`workflow_run`). Production is `release.yml`, on a pushed `vYYYY.M.D.N` tag whose commit is on develop, passed `checks` and has that `VERSION` (`scripts/release/check-tag.sh`); `deploy-prod.yml` and `desktop-release-prod.yml` re-run one half from a tag (owner-only, same check). The web deploy lives once in `_deploy-web.yml`; its app half is a canary (`scripts/release/canary.ts`): never put a plain `wrangler deploy` back there. Runbook: `docs/release.md` §4. Prod is tags only, no mirror branches (REL-6); `scripts/release/branch-audit.ts` lists the remote branches for a cleanup.
-- Third-party actions outside `actions/*` are pinned to commit SHAs, with the tag in a comment (`oven-sh/setup-bun@<sha> # v2.2.0`): they run next to the signing keys and deploy tokens, and a moved tag would run new code there. Bun itself is pinned by `.bun-version`.
+- Staging deploys (`app-staging.yml`, `landing-deploy.yml`) run only after `checks` passed on a develop push (`workflow_run`). Production is `release.yml`, on a pushed `vYYYY.M.D.N` tag whose commit is on develop, passed `checks` and has that `VERSION` (`scripts/release/check-tag.sh`); `deploy-prod.yml` and `desktop-release-prod.yml` re-run one half from a tag (owner-only, same check). The web deploy lives once in `_deploy-web.yml`; its app half is a canary (`scripts/release/canary.ts`): never put a plain `wrangler deploy` back there. Prod is tags only, no mirror branches (REL-6); `scripts/release/branch-audit.ts` lists the remote branches for a cleanup.
+- Third-party actions outside `actions/*` are pinned to commit SHAs, with the tag in a comment: they run next to the signing keys and deploy tokens, and a moved tag would run new code there. Bun itself is pinned by `.bun-version`.
 - After a prod run, confirm the Mac notarize steps actually ran (not skipped) before calling the build shippable.
 
 ## Desktop update server (PLAT-6)
 
 - Installed apps ask `infra/update-server` at https://updates.moduo.app first (the repo variable `UPDATE_SERVER_URL`), the same Worker on workers.dev second (older builds list GitHub third). Builds from rc.43 up to PLAT-8 know only the workers.dev address, so `workers_dev` stays on. Releases go to R2 `moduo-releases` under `desktop/<channel>/<version>/` (never overwritten), and the channel pointer is written last. Deploy: `update-server.yml`.
 - **The GitHub `latest.json` is frozen at each channel's bridge release** (`"bridge": true`) in the archived `moduo-releases` repo. Never delete it or the repo: pre-PLAT-6 installs read only GitHub. Never add a GitHub endpoint or a GitHub publish step back: a moving GitHub manifest would bypass the kill switch. Signing keys per channel and the bridge: [docs/release.md](../../docs/release.md) §7.
-- Rollout and kill switch: `desktop-rollout.yml` (channel, kind native=Tauri|bundle|app=GPUI, rollout 0–100, paused); no downgrades. Bad build: `revoke`.
+- Rollout and kill switch: `desktop-rollout.yml` (channel, kind native=Tauri|bundle|app=GPUI, rollout 0–100, paused); no downgrades. Bad build: `revoke`. `native-health.yml` pauses app by itself (env `native-health`, KV-only token, REST API, never resumes).
 
 ## MCP connector address
 

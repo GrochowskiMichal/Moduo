@@ -12,6 +12,12 @@ workspace = true
 # Lets a release build take `MODUO_UPDATE_SERVER` (the end-to-end run against a local update
 # server, ND-10). A debug build always may; a shipped build never has this feature.
 test-server = []
+# ND-10's end-to-end run, never a shipped build: trusts the ND-3 test key
+# (tests/fixtures/test-key.txt) instead of the channel keys, and stages an ad hoc signed update
+# when the running app is ad hoc signed too (no Apple team to compare). Implies test-server.
+# `bun run native:bundle --features e2e` refuses a real signing identity, and
+# apps/native/tests/boundaries.rs checks that nothing turns it on by default.
+e2e = ["test-server"]
 
 [dependencies]
 moduo-swap = { path = "../swap" }

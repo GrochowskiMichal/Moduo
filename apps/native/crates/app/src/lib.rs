@@ -62,7 +62,12 @@ fn tooling_run() -> bool {
 /// Starts the app and opens its window. Returns when the app quits, or at once when another
 /// launch already owns the app (it is brought forward instead).
 pub fn run() {
-    // The update supervisor (ND-7): this binary, started detached by the app it replaces.
+    // ND-10's never-ready build: it never tells a launcher it got ready. First thing, while
+    // this process has one thread.
+    #[cfg(feature = "e2e-never-ready")]
+    std::env::remove_var("RUNE_READY_DIR");
+    // The update supervisor (ND-7): this binary, opened as its own Launch Services instance by
+    // the app it replaces.
     if std::env::args_os()
         .nth(1)
         .is_some_and(|a| a == moduo_updater::APPLY_FLAG)

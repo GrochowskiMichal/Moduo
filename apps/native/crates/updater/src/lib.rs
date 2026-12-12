@@ -23,7 +23,7 @@ pub use apply::{
 };
 pub use check::{
     run, server_origin, Answer, NetError, Outcome, Rejection, Settings, Staged, Transport, Trigger,
-    Updater, CHECK_EVERY, FIRST_CHECK, SERVER, TARGET,
+    Updater, AD_HOC_UPDATES, CHECK_EVERY, FIRST_CHECK, SERVER, TARGET,
 };
 pub use download::{download, Body, DownloadError};
 pub use http::HttpTransport;
