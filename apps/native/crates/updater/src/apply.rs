@@ -1,7 +1,8 @@
 //! Applying a staged update (ND-7, specs/native-distribution.md AC8 and "Apply protocol"):
 //! Rune's install protocol (`scripts/mac-app.md`, `mac_app_install.py`) in Rust. The app
-//! starts its own binary as a detached supervisor, `moduo-app --apply-update <job>`, and quits
-//! normally (never forced). The supervisor starts from the installed path; its file moves with
+//! opens itself again as the supervisor, `moduo-app --apply-update <job>` in its own Launch
+//! Services instance (a child process would die with the app, ND-10), and quits normally
+//! (never forced). The supervisor starts from the installed path; its file moves with
 //! the old app into the staging folder at the swap, and it runs on from there. The supervisor takes the install lock, waits for the old process to
 //! exit, swaps the staged app with the installed one in one `renamex_np(RENAME_SWAP)` (the
 //! old app now waits in the staging folder), opens the new one with its own `RUNE_READY_DIR`
