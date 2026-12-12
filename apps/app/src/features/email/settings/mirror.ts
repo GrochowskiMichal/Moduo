@@ -4,7 +4,7 @@
 // searches. It pulls rows changed since its high-water mark (tombstones
 // included), merges per row by `updatedAt` (last writer wins), and caches per
 // user in storage for instant first paint. Refresh on change and on focus:
-// `startEmailSettingsMirror` wires the focus listener.
+// `startEmailSettingsMirror` wires the focus listener, once per person.
 
 import type { EmailSettingsKind } from "@contracts/vocabularies";
 
@@ -168,31 +168,69 @@ export function pushClassifyItems(mirror: EmailSettingsMirror, push: ClassifyPus
   return mirror.subscribe(send);
 }
 
-/** Builds the mirror on the runtime and refreshes it now and whenever the window regains focus. */
+/** One mirror per person, shared by every screen that holds it (DP-0): one
+ *  read and one focus listener however many hold it. Built on the runtime's
+ *  email port; a hold after the runtime changed builds a new one (the old
+ *  holders keep theirs until they stop). */
+type SharedMirror = {
+  mirror: EmailSettingsMirror;
+  port: EmailSettingsPort;
+  holds: number;
+  stopFocus: () => void;
+};
+const shared = new Map<string, SharedMirror>();
+
+/** Holds the person's shared mirror and refreshes it now and whenever the
+ *  window regains focus. Each hold pushes the classifier's items and the
+ *  reader prefs to the engine it was started with (the engine may have come up
+ *  after another screen built the mirror). Each stop releases once; the last
+ *  one removes the focus listener. */
 export function startEmailSettingsMirror(
   userId: string,
 ): { mirror: EmailSettingsMirror; stop: () => void } | null {
   const runtime = getRuntime();
   if (!runtime) return null;
+  let held = shared.get(userId);
+  if (!held || held.port !== runtime.email) {
+    held = buildSharedMirror(userId, runtime.email);
+    shared.set(userId, held);
+  }
+  const hold = held;
+  hold.holds += 1;
+  const setClassify = runtime.email.setClassifyItems?.bind(runtime.email);
+  const unpush = setClassify ? pushClassifyItems(hold.mirror, setClassify) : () => {};
+  pushReaderPrefs(runtime.email.engine);
+  let released = false;
+  return {
+    mirror: hold.mirror,
+    stop: () => {
+      if (released) return;
+      released = true;
+      unpush();
+      hold.holds -= 1;
+      if (hold.holds > 0) return;
+      if (shared.get(userId) === hold) shared.delete(userId);
+      hold.stopFocus();
+    },
+  };
+}
+
+function buildSharedMirror(userId: string, port: EmailRuntime): SharedMirror {
   let storage: StorageLike | null = null;
   try {
     storage = typeof window === "undefined" ? null : window.localStorage;
   } catch {
     storage = null;
   }
-  const mirror = createEmailSettingsMirror({ port: runtime.email, storage, userId });
-  const setClassify = runtime.email.setClassifyItems?.bind(runtime.email);
-  const unpush = setClassify ? pushClassifyItems(mirror, setClassify) : () => {};
+  const mirror = createEmailSettingsMirror({ port, storage, userId });
   void mirror.refresh();
-  pushReaderPrefs(runtime.email.engine);
-  if (typeof window === "undefined") return { mirror, stop: unpush };
+  if (typeof window === "undefined") return { mirror, port, holds: 0, stopFocus: () => {} };
   const onFocus = () => void mirror.refresh();
   window.addEventListener("focus", onFocus);
   return {
     mirror,
-    stop: () => {
-      unpush();
-      window.removeEventListener("focus", onFocus);
-    },
+    port,
+    holds: 0,
+    stopFocus: () => window.removeEventListener("focus", onFocus),
   };
 }
