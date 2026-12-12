@@ -1,18 +1,20 @@
 name: Native health gate
 
 # The health gate for Moduo Native (ND-9, specs/native-distribution.md AC10). Every 30 minutes it
-# asks PostHog how each channel's newest published build launches (scripts/release/native-health.ts
-# check: personless event counts over 24 h). A crash-free launch rate under 97% with at least 20
-# launches pauses that channel's rollout (KV `native:<channel>`, the key desktop-rollout.yml kind=app
-# writes) and opens a GitHub issue. It only ever pauses: resume by hand with desktop-rollout.yml.
+# asks PostHog how each channel's newest published build starts (scripts/release/native-health.ts
+# check: personless counts over 24 h). A crash-free rate under 97% over at least 20 attempts opens
+# a GitHub issue asking for a pause, then pauses that channel's rollout once a founder approves
+# (KV `native:<channel>`, the key desktop-rollout.yml kind=app writes). It only ever pauses:
+# resume by hand with desktop-rollout.yml.
 #
-# - check (desktop-signing, which holds HOG_PERSONAL_API_KEY; it needs query read): read-only. A
-#   channel whose issue (opened by this workflow: --author, as anyone may open an issue on a public
-#   repo) is still open was reported already and is skipped, so a paused bad build doesn't ask for
-#   an approval every 30 minutes. Close the issue once a newer build is published.
-# - pause (cloudflare-deploy, the founders' approval rule): runs only when check found a channel.
-#   It reads the channel's settings, lets native-health.ts plan decide (already paused: issue only),
-#   writes the pause and opens the issue.
+# - check (desktop-signing, which holds HOG_PERSONAL_API_KEY; it needs query read): writes no
+#   settings. For each unhealthy build it opens the issue first, saying the pause awaits approval,
+#   so a rejected approval still leaves a record. A build whose issue (opened by this workflow:
+#   --author, as anyone may open an issue on a public repo) is still open is skipped, so a rejected
+#   or done pause doesn't ask again every 30 minutes. Close the issue once a newer build is published.
+# - pause (cloudflare-deploy, the founders' approval rule): runs only when check opened an issue.
+#   It reads the channel's settings, lets native-health.ts plan decide (already paused: no write),
+#   writes the pause and comments on the issue.
 #
 # A schedule runs the default branch's copy of this file: it takes effect once it is on develop.
 
@@ -39,7 +41,7 @@ jobs:
     environment: desktop-signing
     permissions:
       contents: read
-      issues: read
+      issues: write
     outputs:
       unhealthy: ${{ steps.check.outputs.unhealthy }}
     steps:
@@ -74,8 +76,16 @@ jobs:
           CODE=$?
           set -e
           case "$CODE" in 0|3) ;; *) exit "$CODE" ;; esac
-          echo "unhealthy=$UNHEALTHY" >> "$GITHUB_OUTPUT"
-          echo "Unhealthy and not yet reported: \`$UNHEALTHY\`" >> "$GITHUB_STEP_SUMMARY"
+          # The issue goes first: it records the request whether or not the pause is approved.
+          OPENED="[]"
+          while read -r REPORT; do
+            ISSUE="$(bun scripts/release/native-health.ts issue --report "$REPORT")"
+            jq -r .body <<< "$ISSUE" > "$RUNNER_TEMP/issue.md"
+            URL="$(gh issue create --repo "$GITHUB_REPOSITORY" --title "$(jq -r .title <<< "$ISSUE")" --body-file "$RUNNER_TEMP/issue.md")"
+            OPENED="$(jq -c --argjson r "$REPORT" --arg u "$URL" '. + [$r + {issue: $u}]' <<< "$OPENED")"
+          done < <(jq -c '.[]' <<< "$UNHEALTHY")
+          echo "unhealthy=$OPENED" >> "$GITHUB_OUTPUT"
+          echo "Unhealthy, issue opened, pause requested: \`$OPENED\`" >> "$GITHUB_STEP_SUMMARY"
           exit "$CODE"
 
   pause:
@@ -107,7 +117,7 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      - name: Pause each unhealthy channel and open its issue
+      - name: Pause each unhealthy channel and comment on its issue
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -119,6 +129,8 @@ jobs:
           while read -r REPORT; do
             CHANNEL="$(jq -r .channel <<< "$REPORT")"
             case "$CHANNEL" in staging|production) ;; *) echo "::error::bad channel $CHANNEL"; exit 1 ;; esac
+            ISSUE_URL="$(jq -r .issue <<< "$REPORT")"
+            case "$ISSUE_URL" in "https://github.com/$GITHUB_REPOSITORY/issues/"*) ;; *) echo "::error::bad issue $ISSUE_URL"; exit 1 ;; esac
             KEY="native:$CHANNEL"
             # A missing key is the default settings; a read that fails stops the run.
             KEYS="$($WRANGLER kv key list --remote --namespace-id "$ID" --prefix "$KEY")"
@@ -129,12 +141,12 @@ jobs:
             fi
             PLAN="$(bun scripts/release/native-health.ts plan --report "$REPORT" --config "$CONFIG")"
             WRITE="$(jq -r '.write // empty' <<< "$PLAN")"
-            TITLE="$(jq -r '.title // empty' <<< "$PLAN")"
-            [ -n "$TITLE" ] || { echo "::notice::$CHANNEL: nothing to do"; continue; }
+            COMMENT="$(jq -r '.comment // empty' <<< "$PLAN")"
+            [ -n "$COMMENT" ] || { echo "::notice::$CHANNEL: nothing to do"; continue; }
             if [ -n "$WRITE" ]; then
               $WRANGLER kv key put --remote --namespace-id "$ID" "$KEY" "$WRITE"
               echo "Paused: \`$KEY\` = \`$WRITE\`" >> "$GITHUB_STEP_SUMMARY"
             fi
-            jq -r .body <<< "$PLAN" > "$RUNNER_TEMP/issue.md"
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$RUNNER_TEMP/issue.md"
+            printf '%s\n' "$COMMENT" > "$RUNNER_TEMP/comment.md"
+            gh issue comment "$ISSUE_URL" --body-file "$RUNNER_TEMP/comment.md"
           done < <(jq -c '.[]' <<< "$UNHEALTHY")

@@ -1,21 +1,25 @@
 // Contract tests for ND-9 (specs/native-distribution.md, AC10): the health gate. Every 30 minutes
-// native-health.yml asks PostHog how the newest build of each channel launches; a crash-free rate
-// under the threshold, with enough launches to mean something, pauses that channel's native
-// rollout (KV native:<channel>) and opens a GitHub issue. It only ever pauses, never resumes.
+// native-health.yml asks PostHog how the newest build of each channel starts; a crash-free rate
+// under the threshold, over enough attempts to mean something, opens a GitHub issue asking for a
+// pause, and after approval pauses that channel's native rollout (KV native:<channel>) and
+// comments on it. It only ever pauses, never resumes.
 
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
 import {
+  attempts,
   checkChannels,
   type Counts,
   crashFreeRate,
   decide,
   healthQuery,
+  issueBody,
   issueTitle,
-  MIN_LAUNCHES,
+  MIN_ATTEMPTS,
   parseCounts,
+  pauseComment,
   THRESHOLD,
 } from "./native-health";
 
@@ -26,9 +30,36 @@ const counts = (launches: number, panics = 0, uncleanExits = 0): Counts => ({
 });
 
 describe("the rule", () => {
-  it("is the spec's: under 97% with at least 20 launches", () => {
+  it("is the spec's: under 97% over at least 20 attempts", () => {
     expect(THRESHOLD).toBe(0.97);
-    expect(MIN_LAUNCHES).toBe(20);
+    expect(MIN_ATTEMPTS).toBe(20);
+  });
+
+  it("counts attempts as launches plus the crashes that had no launch", () => {
+    expect(attempts(counts(100, 2, 1))).toBe(100);
+    expect(attempts(counts(0, 0, 20))).toBe(20);
+    expect(attempts(counts(5, 10, 5))).toBe(15);
+    expect(attempts(counts(0))).toBe(0);
+  });
+
+  it("a healthy build's rate is unchanged", () => {
+    // While crashes don't outnumber launches, the rate is 1 − crashes / launches, as before.
+    for (const [l, p, u] of [
+      [100, 2, 1],
+      [100, 0, 0],
+      [40, 1, 0],
+      [20, 10, 10],
+    ] as const) {
+      expect(crashFreeRate(counts(l, p, u))).toBeCloseTo(1 - (p + u) / l);
+    }
+  });
+
+  it("a build that crashes before its window pauses after 20 attempts", () => {
+    // Every start crashes before the first window: no native_launch at all.
+    expect(decide({ build: 7, counts: counts(0, 0, 19), config: null }).action).toBe("none");
+    expect(decide({ build: 7, counts: counts(0, 0, 20), config: null }).action).toBe("pause");
+    expect(decide({ build: 7, counts: counts(0, 12, 8), config: null }).action).toBe("pause");
+    expect(crashFreeRate(counts(0, 0, 20))).toBe(0);
   });
 
   it("counts panics and unclean exits as crashed launches", () => {
@@ -62,12 +93,19 @@ describe("the rule", () => {
     expect(decide({ build: 7, counts: counts(500), config: null }).action).toBe("none");
   });
 
-  it("never pauses under 20 launches", () => {
-    for (const launches of [0, 1, 5, 19]) {
-      const d = decide({ build: 7, counts: counts(launches, launches, launches), config: null });
+  it("never pauses under 20 attempts", () => {
+    for (const [l, p, u] of [
+      [0, 0, 0],
+      [1, 1, 0],
+      [5, 3, 2],
+      [19, 19, 0],
+      [10, 9, 9],
+      [0, 10, 9],
+    ] as const) {
+      const d = decide({ build: 7, counts: counts(l, p, u), config: null });
       expect(d.action).toBe("none");
     }
-    expect(decide({ build: 7, counts: counts(MIN_LAUNCHES, 20, 0), config: null }).action).toBe(
+    expect(decide({ build: 7, counts: counts(MIN_ATTEMPTS, 20, 0), config: null }).action).toBe(
       "pause",
     );
   });
@@ -105,7 +143,16 @@ describe("the PostHog query", () => {
   it("counts events, not people: the health events are personless", () => {
     const q = healthQuery("staging", 1797091231);
     expect(q).toMatch(/\bcount(If)?\(/);
-    expect(q).not.toMatch(/person|distinct_id|uniq/i);
+    expect(q).not.toMatch(/person|\$user_id|\$device_id|\$session_id/i);
+  });
+
+  it("counts panics once per install: unique only over the install id", () => {
+    // The app sets each event's distinct_id to its random install id (crates/health report.rs),
+    // never a person: it is the one id a unique count may use.
+    const q = healthQuery("staging", 1797091231);
+    expect(q).toMatch(/uniqIf\(distinct_id, event = '\$exception'/);
+    for (const m of q.matchAll(/uniq\w*\(([^,)]+)/g)) expect(m[1]).toBe("distinct_id");
+    expect(q).toMatch(/countIf\(event = 'native_launch'/);
   });
 
   it("asks about the build's launches, posthog-rs panics and unclean exits in the last 24 h", () => {
@@ -166,6 +213,14 @@ describe("checking every channel", () => {
     expect(reports).toEqual([]);
   });
 
+  it("says in the issue that the pause awaits approval, and comments once paused", () => {
+    const r = { channel: "staging", build: 7, counts: counts(0, 0, 20), rate: 0 };
+    expect(issueBody(r)).toMatch(/awaits approval/);
+    expect(issueBody(r)).toContain("native:staging");
+    expect(pauseComment("staging", '{"rollout":100,"paused":true}')).toMatch(/^Paused/);
+    expect(pauseComment("staging", null)).toMatch(/already paused/);
+  });
+
   it("names the channel and the build in the issue title", () => {
     expect(issueTitle("staging", 1797091231)).toContain("staging");
     expect(issueTitle("staging", 1797091231)).toContain("1797091231");
@@ -196,13 +251,22 @@ describe("native-health.yml", () => {
 
   it("decides with native-health.ts and writes native:<channel> only from cloudflare-deploy", () => {
     expect(job("check")).toMatch(/bun scripts\/release\/native-health\.ts check\b/);
+    expect(job("check")).not.toMatch(/kv key put/);
     const pause = job("pause");
     expect(pause).toMatch(/environment: cloudflare-deploy/);
     expect(pause).toMatch(/needs: check/);
     expect(pause).toMatch(/bun scripts\/release\/native-health\.ts plan\b/);
     expect(pause).toMatch(/"native:\$CHANNEL"/);
     expect(pause).toMatch(/kv key put --remote/);
-    expect(pause).toMatch(/gh issue create/);
+    expect(pause).toMatch(/gh issue comment/);
+  });
+
+  it("opens the issue before the pause waits on approval, so a rejection leaves a record", () => {
+    const check = job("check");
+    expect(check).not.toMatch(/environment: cloudflare-deploy/);
+    expect(check).toMatch(/bun scripts\/release\/native-health\.ts issue\b/);
+    expect(check).toMatch(/gh issue create/);
+    expect(job("pause")).not.toMatch(/gh issue create/);
   });
 
   it("only the pause job sees the Cloudflare token, only the check job the PostHog key", () => {
@@ -221,9 +285,9 @@ describe("native-health.yml", () => {
     expect(job("check")).toMatch(/gh issue list[^\n]*\n?[^\n]*--author app\/github-actions/);
   });
 
-  it("gives issues: write to the pause job alone", () => {
+  it("gives issues: write only to the jobs that open or comment on the issue", () => {
     expect(code).toMatch(/^permissions:\n {2}contents: read\n(?! )/m);
     expect(job("pause")).toMatch(/issues: write/);
-    expect(job("check")).not.toMatch(/issues: write/);
+    expect(job("check")).toMatch(/issues: write/);
   });
 });

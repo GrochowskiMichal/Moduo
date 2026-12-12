@@ -1,10 +1,11 @@
 #!/usr/bin/env bun
 // The health gate (ND-9, specs/native-distribution.md AC10). native-health.yml runs it every 30
 // minutes: for each channel's newest published build it asks PostHog (HogQL, personless counts of
-// events) for the last 24 h of `native_launch`, posthog-rs `$exception` (panics) and
-// `native_unclean_exit` (hard crashes, counted against the build that crashed). A crash-free
-// launch rate under THRESHOLD with at least MIN_LAUNCHES launches pauses the channel's Moduo Native
-// rollout (KV `native:<channel>`, as desktop-rollout.yml kind=app writes it) and opens an issue.
+// events, never people) for the last 24 h of `native_launch`, posthog-rs `$exception` (panics,
+// one per install) and `native_unclean_exit` (hard crashes, counted against the build that
+// crashed). A crash-free rate under THRESHOLD over at least MIN_ATTEMPTS attempts (attempts() below)
+// opens an issue asking for a pause; after the founders' approval the pause job writes KV
+// `native:<channel>` (as desktop-rollout.yml kind=app does) and comments on it.
 // It only ever pauses: nothing here writes `paused: false`. Resume with desktop-rollout.yml.
 //
 //   bun scripts/release/native-health.ts check --origin <update server> [--open-issues <file>]
@@ -12,18 +13,20 @@
 //       JSON line ([] when none). Exit 3: some channel couldn't be checked (the list still holds
 //       the others). --open-issues: a `gh issue list --author app/github-actions --json title`
 //       file; a channel whose issue (opened by this workflow) is still open is skipped.
+//   bun scripts/release/native-health.ts issue --report <one entry of check's list>
+//       prints {"title": ..., "body": ...}: the issue that asks for the pause
 //   bun scripts/release/native-health.ts plan --report <one entry of check's list> --config <the KV value, or none>
-//       prints {"write": <new KV value or null>, "title": ..., "body": ...}
+//       prints {"write": <new KV value or null>, "comment": <text or null>}
 //
 // Exit 0: done. 1: failed. 2: usage.
 import { readFileSync } from "node:fs";
 
 import { currentBuild } from "./native-publish";
 
-/** Pause under this crash-free launch rate... */
+/** Pause under this crash-free rate... */
 export const THRESHOLD = 0.97;
-/** ...but only with at least this many launches of the build in the window. */
-export const MIN_LAUNCHES = 20;
+/** ...but only with at least this many attempts to start the build in the window (attempts()). */
+export const MIN_ATTEMPTS = 20;
 export const WINDOW_HOURS = 24;
 export const CHANNELS = ["staging", "production"] as const;
 
@@ -45,15 +48,32 @@ export interface Report {
 
 export type Decision =
   | { action: "none"; reason: string }
-  /** Write `value` to native:<channel>, then open the issue. */
+  /** Write `value` to native:<channel> (after approval), then comment on the issue. */
   | { action: "pause"; value: string; rate: number }
-  /** Already paused: open the issue, write nothing. */
+  /** Already paused: report it, write nothing. */
   | { action: "report"; rate: number };
 
-/** Crash-free launches over launches, never below 0; null with no launches. */
+const crashes = (c: Counts) => c.panics + c.uncleanExits;
+
+/**
+ * Attempts to start the build: its launches plus the crashes that had no launch. A crash before
+ * the first window sends no `native_launch`, and the events don't say which crashes had one, so
+ * the crashes beyond the launches are taken as crashes without a launch (a lower bound):
+ * attempts = max(launches, crashes).
+ */
+export function attempts(c: Counts): number {
+  return Math.max(c.launches, crashes(c));
+}
+
+/**
+ * Clean launches over attempts: max(0, launches − crashes) / max(launches, crashes); null with
+ * none. While crashes ≤ launches this is 1 − crashes / launches, so a healthy build's rate is as
+ * before; a build that crashes on every start is at 0.
+ */
 export function crashFreeRate(c: Counts): number | null {
-  if (c.launches <= 0) return null;
-  return Math.max(0, 1 - (c.panics + c.uncleanExits) / c.launches);
+  const n = attempts(c);
+  if (n <= 0) return null;
+  return Math.max(0, c.launches - crashes(c)) / n;
 }
 
 /** The channel's settings as the update server reads them (server.ts parseConfig). */
@@ -81,8 +101,9 @@ export function decide(input: {
 }): Decision {
   if (input.build === null) return { action: "none", reason: "nothing published" };
   const rate = crashFreeRate(input.counts);
-  if (input.counts.launches < MIN_LAUNCHES || rate === null)
-    return { action: "none", reason: `${input.counts.launches} launches, under ${MIN_LAUNCHES}` };
+  const n = attempts(input.counts);
+  if (n < MIN_ATTEMPTS || rate === null)
+    return { action: "none", reason: `${n} attempts, under ${MIN_ATTEMPTS}` };
   if (rate >= THRESHOLD) return { action: "none", reason: `crash-free ${pct(rate)}` };
   const config = parseConfig(input.config);
   if (config.paused) return { action: "report", rate };
@@ -99,7 +120,11 @@ function checkBuild(build: number) {
   if (!Number.isSafeInteger(build) || build <= 0) throw new Error(`not a build number: ${build}`);
 }
 
-/** The HogQL that counts the build's launches and crashes: events, never people. */
+/**
+ * The HogQL that counts the build's launches and crashes. Never people: panics are counted once
+ * per install with uniqIf over the event's distinct_id, which the app sets to its random install
+ * id (apps/native/crates/health, report.rs), so one install in a panic loop can't pause alone.
+ */
 export function healthQuery(channel: string, build: number, hours = WINDOW_HOURS): string {
   if (!CHANNEL.test(channel)) throw new Error(`not a channel: ${JSON.stringify(channel)}`);
   checkBuild(build);
@@ -107,7 +132,7 @@ export function healthQuery(channel: string, build: number, hours = WINDOW_HOURS
   return [
     "SELECT",
     `  countIf(event = 'native_launch' AND toInt(properties.build) = ${build}) AS launches,`,
-    `  countIf(event = '$exception' AND properties.$lib = 'posthog-rs' AND toInt(properties.build) = ${build}) AS panics,`,
+    `  uniqIf(distinct_id, event = '$exception' AND properties.$lib = 'posthog-rs' AND toInt(properties.build) = ${build}) AS panics,`,
     `  countIf(event = 'native_unclean_exit' AND coalesce(toInt(properties.crashed_build), toInt(properties.build)) = ${build}) AS unclean_exits`,
     "FROM events",
     `WHERE timestamp > now() - INTERVAL ${hours} HOUR`,
@@ -130,20 +155,25 @@ export function parseCounts(body: unknown): Counts {
 }
 
 export const issueTitle = (channel: string, build: number) =>
-  `Moduo Native health gate: ${channel} build ${build} paused`;
+  `Moduo Native health gate: ${channel} build ${build} is unhealthy`;
 
-export function issueBody(r: Report, wrote: boolean): string {
-  const crashes = r.counts.panics + r.counts.uncleanExits;
+/** The issue the check job opens: the numbers, and that a pause awaits approval. */
+export function issueBody(r: Report): string {
   return [
-    `The newest Moduo Native build on **${r.channel}**, build \`${r.build}\`, launched cleanly ${pct(r.rate)} of the time in the last ${WINDOW_HOURS} h (${crashes} crashes in ${r.counts.launches} launches: ${r.counts.panics} panics, ${r.counts.uncleanExits} unclean exits), under the gate's ${pct(THRESHOLD)}.`,
+    `The newest Moduo Native build on **${r.channel}**, build \`${r.build}\`, started cleanly ${pct(r.rate)} of the time in the last ${WINDOW_HOURS} h, under the gate's ${pct(THRESHOLD)}: ${r.counts.launches} launches, ${r.counts.panics} installs with a panic, ${r.counts.uncleanExits} unclean exits (${attempts(r.counts)} attempts).`,
     "",
-    wrote
-      ? `native-health.yml paused the channel (KV \`native:${r.channel}\`): no install is offered an update until it is resumed.`
-      : `The channel was already paused (KV \`native:${r.channel}\`); nothing was written.`,
+    `native-health.yml asked to pause the channel (KV \`native:${r.channel}\`). **The pause awaits approval** of the \`cloudflare-deploy\` environment in the run; it comments here once it is written. Rejecting it leaves the channel as it is, and this open issue stops the gate asking again.`,
     "",
     "Next: look at the crashes in PostHog Error Tracking, ship a fixed build (or revoke this one), then resume with the *Desktop rollout* workflow (kind app). The gate never resumes by itself.",
     "Close this issue once a newer build is published: while it is open the gate doesn't report this build again, and closing it earlier asks to pause again.",
   ].join("\n");
+}
+
+/** The pause job's comment on that issue, after approval. */
+export function pauseComment(channel: string, wrote: string | null): string {
+  return wrote
+    ? `Paused: KV \`native:${channel}\` = \`${wrote}\`. No install is offered an update until it is resumed.`
+    : `The channel was already paused (KV \`native:${channel}\`); nothing was written.`;
 }
 
 /** Every channel whose newest build is unhealthy and not reported yet (no open issue). */
@@ -175,7 +205,7 @@ export async function checkChannels(input: {
     }
     const d = decide({ build, counts, config: null });
     log(
-      `${channel} build ${build}: ${counts.launches} launches, ${counts.panics} panics, ${counts.uncleanExits} unclean exits → ${d.action === "none" ? d.reason : "unhealthy"}`,
+      `${channel} build ${build}: ${counts.launches} launches, ${counts.panics} installs with a panic, ${counts.uncleanExits} unclean exits → ${d.action === "none" ? d.reason : "unhealthy"}`,
     );
     if (d.action === "none") continue;
     if (input.openIssues.includes(issueTitle(channel, build))) {
@@ -222,6 +252,7 @@ function flags(args: string[]): Record<string, string> {
 
 const USAGE = `usage:
   bun scripts/release/native-health.ts check --origin <url> [--open-issues <gh issue list --json title file>]
+  bun scripts/release/native-health.ts issue --report <json>
   bun scripts/release/native-health.ts plan --report <json> --config <kv value|none>`;
 
 async function runCheck(f: Record<string, string>): Promise<number> {
@@ -260,27 +291,32 @@ async function runCheck(f: Record<string, string>): Promise<number> {
   return failed > 0 ? 3 : 0;
 }
 
-function runPlan(f: Record<string, string>): number {
-  const r = JSON.parse(f.report!) as Report;
+function readReport(text: string): Report {
+  const r = JSON.parse(text) as Report;
   if (!CHANNEL.test(r.channel)) throw new Error(`not a channel: ${JSON.stringify(r.channel)}`);
   checkBuild(r.build);
+  return r;
+}
+
+function runIssue(f: Record<string, string>): number {
+  const r = readReport(f.report!);
+  console.log(JSON.stringify({ title: issueTitle(r.channel, r.build), body: issueBody(r) }));
+  return 0;
+}
+
+function runPlan(f: Record<string, string>): number {
+  const r = readReport(f.report!);
   const d = decide({
     build: r.build,
     counts: r.counts,
     config: f.config === "none" ? null : f.config!,
   });
   if (d.action === "none") {
-    console.log(JSON.stringify({ write: null, title: null, body: null }));
+    console.log(JSON.stringify({ write: null, comment: null }));
     return 0;
   }
-  const report = { ...r, rate: d.rate };
-  console.log(
-    JSON.stringify({
-      write: d.action === "pause" ? d.value : null,
-      title: issueTitle(r.channel, r.build),
-      body: issueBody(report, d.action === "pause"),
-    }),
-  );
+  const write = d.action === "pause" ? d.value : null;
+  console.log(JSON.stringify({ write, comment: pauseComment(r.channel, write) }));
   return 0;
 }
 
@@ -294,6 +330,7 @@ async function main(argv: string[]): Promise<number> {
     return 2;
   }
   if (command === "check" && f.origin) return runCheck(f);
+  if (command === "issue" && f.report) return runIssue(f);
   if (command === "plan" && f.report && f.config !== undefined) return runPlan(f);
   console.error(USAGE);
   return 2;
