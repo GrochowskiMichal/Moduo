@@ -26,7 +26,14 @@ const feeds = new WeakMap<Socket, Map<string, Feed>>();
 function openFeed(socket: Socket, userId: string): Feed {
   const feed: Feed = { listeners: new Set(), joined: false, leave: () => {} };
   const tell = (event: CatchupEvent) => {
-    for (const l of [...feed.listeners]) l.fn(event);
+    // Listeners used to have a channel each: one that throws must not silence the rest.
+    for (const l of [...feed.listeners]) {
+      try {
+        l.fn(event);
+      } catch (error) {
+        console.error("listenCatchup: a listener failed", error);
+      }
+    }
   };
   // A random suffix: realtime-js hands back a channel still leaving when its
   // topic is asked for again, and that one never joins.

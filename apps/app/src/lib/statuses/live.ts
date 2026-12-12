@@ -6,7 +6,7 @@
 // a status change elsewhere doesn't wake every open tab.
 
 import { supabaseClient } from "../runtime.web.client";
-import { readPeopleNow } from "./api";
+import { readPeopleNow, readWorkspaceMemberIds } from "./api";
 import { setDefaultPeopleNowDeps, type StatusChangeSource } from "./store";
 
 let seq = 0;
@@ -62,14 +62,7 @@ setDefaultPeopleNowDeps(() => ({
   live: createStatusesLive({
     client: supabaseClient,
     // A member may read their workspace's members (RLS).
-    memberIds: async (workspaceId) => {
-      const { data, error } = await supabaseClient
-        .from("workspace_members")
-        .select("user_id")
-        .eq("workspace_id", workspaceId);
-      if (error) throw error;
-      return (data ?? []).map((r) => r.user_id);
-    },
+    memberIds: readWorkspaceMemberIds,
   }),
   visible: () => typeof document === "undefined" || document.visibilityState === "visible",
   onVisible: (fn) => {

@@ -12,11 +12,14 @@
 --    more than two of them (six 5-minute jobs share five offsets). Cadence is
 --    unchanged; only the minute moves, by at most 9 minutes. DP-4 replaces
 --    these schedules with one dispatcher.
---    cron.alter_job keeps each job's command; a job this database doesn't
---    have (an older local stack) is skipped. stripe-sync-worker belongs to the
---    Stripe Sync integration and is left alone.
+--    cron.alter_job keeps each job's command (cron.schedule by a role that
+--    doesn't own a job would add a second one: pg_cron keys jobs by name and
+--    owner). A job this database doesn't have (an older local stack) is
+--    skipped; one owned by another role fails the migration loudly. On prod
+--    all ten are owned by postgres (checked 2026-12-12). stripe-sync-worker
+--    belongs to the Stripe Sync integration and is left alone.
 
-SET lock_timeout = '5s';
+SET LOCAL lock_timeout = '5s';
 
 ALTER POLICY email_settings_items_select_own ON public.email_settings_items
   TO authenticated

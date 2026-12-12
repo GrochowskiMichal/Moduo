@@ -193,6 +193,10 @@ export function postgresChangesSource(socket: ChatSocket): ChatLiveSource {
       return channel;
     });
 
+    // The shared feed is often joined already (the app-wide counts hold it),
+    // so its first "joined" says nothing new: the three channels above report
+    // the start's own joins. Only a rejoin after a loss fills a gap.
+    let catchupLost = false;
     const stopCatchup = listenCatchup(
       me,
       (e) => {
@@ -200,7 +204,13 @@ export function postgresChangesSource(socket: ChatSocket): ChatLiveSource {
         // key (no workspace): an extra recount is harmless, so it passes.
         if (e.type === "change") {
           if (e.workspaceId === null || e.workspaceId === ws) sink({ type: "catchup" });
-        } else sink({ type: e.type, source: "catchup" });
+        } else if (e.type === "lost") {
+          catchupLost = true;
+          sink({ type: "lost", source: "catchup" });
+        } else if (catchupLost) {
+          catchupLost = false;
+          sink({ type: "joined", source: "catchup" });
+        }
       },
       socket,
     );
