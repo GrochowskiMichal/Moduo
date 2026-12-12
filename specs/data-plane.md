@@ -66,7 +66,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
   - Its read policy evaluates `auth.uid()` once per statement.
   - A client subscribes to `chat_catchup` once.
   - Status changes arrive only from people who share a workspace with you, and cause at most one `chat_now` re-read per 2 s.
-  - supabase-js never retries a request by itself.
+  - supabase-js never retries a PostgREST request by itself (auth token refresh keeps its own retry).
   - No minute starts more than two of the 5- and 15-minute cron jobs (six 5-minute jobs can't all have their own offset; today :00 starts all ten).
 - **AC2:** catch-ups are coalesced.
   - Any mix of focus, visibility, online and realtime rejoin within 2 s causes at most one catch-up per module.
@@ -210,9 +210,9 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
   - **Catchup:** `components/app/notice-deliveries.tsx:341` and the catchup binding in `features/chat/realtime.ts:177`. Move them to one refcounted feed in `lib/runtime.web.catchup-live.ts` (lib may not import features).
   - **Statuses:** `lib/statuses/live.ts:19-21` gets the filter `user_id=in.(co-members)`, staying unfiltered above 100 ids. Debounce the re-read in `lib/statuses/store.ts:111-124`.
   - **Retries:** `lib/runtime.web.client.ts:25-30` gets `db: { retry: false }`.
-  - **Cron:** a migration re-schedules by name (`cron.schedule` with an existing name replaces the job; see `email_outbox_worker.sql:653`).
+  - **Cron:** a migration moves each job with `cron.alter_job` (keeps its command; `cron.schedule` from a role that doesn't own a job adds a second one, since pg_cron keys jobs by name and owner).
     - 5-min jobs (email-outbox-health, chat-waiting-emails, user-statuses-expire, focus-release-stale-holds, anw-questions-due, calendar-server-sync) take offsets 0–4, so at most two share a minute.
-    - 15-min jobs (tasks-roll-over, tasks-session-mirror, tasks-team-check-backs, slot-offers-expire) get offsets that avoid those.
+    - 15-min jobs (tasks-roll-over, tasks-session-mirror, tasks-team-check-backs, slot-offers-expire) each share a minute with one 5-minute job at most (offsets 0–4 already fill every minute).
 - **Decisions:**
   - DB-PERF-1 (`docs/decisions/data.md:21`)
   - TV-D5 (`tasks.md:3796`)
