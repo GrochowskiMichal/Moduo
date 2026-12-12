@@ -12,7 +12,10 @@ const workflowDir = ".github/workflows";
 const workflows = fs
   .readdirSync(path.join(root, workflowDir))
   .filter((f) => /\.ya?ml$/.test(f))
-  .map((f) => ({ file: `${workflowDir}/${f}`, text: read(`${workflowDir}/${f}`) }));
+  .map((f) => ({
+    file: `${workflowDir}/${f}`,
+    text: read(`${workflowDir}/${f}`),
+  }));
 // Comments may say anything; the checks are about what runs.
 const code = (text: string) =>
   text
@@ -20,12 +23,19 @@ const code = (text: string) =>
     .filter((l) => !l.trimStart().startsWith("#"))
     .join("\n");
 
-const SKIP_DIRS = new Set(["node_modules", "dist", "target", "storybook-static"]);
+const SKIP_DIRS = new Set([
+  "node_modules",
+  "dist",
+  "target",
+  "storybook-static",
+]);
 
 function filesUnder(dir: string, match: RegExp): string[] {
   const out: string[] = [];
   const walk = (rel: string) => {
-    for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+    for (const entry of fs.readdirSync(path.join(root, rel), {
+      withFileTypes: true,
+    })) {
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
       const child = `${rel}/${entry.name}`;
       if (entry.isDirectory()) walk(child);
@@ -49,7 +59,10 @@ describe("workflows", () => {
     const pins = workflows.flatMap(({ file, text }) =>
       steps(text)
         .filter((step) => /uses:\s*supabase\/setup-cli@/.test(step))
-        .map((step) => ({ file, version: step.match(/^\s+version:\s*(\S+)/m)?.[1] })),
+        .map((step) => ({
+          file,
+          version: step.match(/^\s+version:\s*(\S+)/m)?.[1],
+        })),
     );
     expect(pins.length).toBeGreaterThan(0);
     expect([...new Set(pins.map((pin) => pin.version))]).toHaveLength(1);
@@ -105,9 +118,31 @@ describe("workflows", () => {
       });
     }
     const declared = workflows.filter(({ text }) =>
-      /workflow_call:[\s\S]*?\n {4}secrets:/.test(code(text).split("\njobs:")[0] ?? ""),
+      /workflow_call:[\s\S]*?\n {4}secrets:/.test(
+        code(text).split("\njobs:")[0] ?? "",
+      ),
     );
     expect(declared.map((w) => w.file)).toEqual([]);
+  });
+
+  it("grants actions: write to every call of the Mac-runner picker", () => {
+    // GitHub validates every nested job of a called workflow, even one its inputs skip:
+    // _pick-mac-runner.yml's mac-watchdog asks for actions: write, so a call that doesn't grant
+    // it fails the whole run at startup (startup_failure, no jobs).
+    const calls = workflows.flatMap(({ file, text }) =>
+      code(text)
+        .split(/\n(?=  [\w-]+:\n)/)
+        .filter((job) =>
+          /uses:\s*\.\/\.github\/workflows\/_pick-mac-runner\.yml/.test(job),
+        )
+        .map((job) => ({
+          file,
+          job: job.split("\n")[0],
+          grants: /\n {6}actions:\s*write/.test(job),
+        })),
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.filter((c) => !c.grants)).toEqual([]);
   });
 
   it("pins third-party actions to commit SHAs", () => {
@@ -117,7 +152,10 @@ describe("workflows", () => {
       code(text)
         .split("\n")
         .map((l) => /^\s*(?:-\s+)?uses:\s*([^\s#]+)/.exec(l)?.[1])
-        .filter((u): u is string => !!u && !u.startsWith("./") && !u.startsWith("actions/"))
+        .filter(
+          (u): u is string =>
+            !!u && !u.startsWith("./") && !u.startsWith("actions/"),
+        )
         .filter((u) => !/@[0-9a-f]{40}$/.test(u))
         .map((u) => `${file}: ${u}`),
     );
@@ -130,7 +168,10 @@ describe("workflows", () => {
       const caches = steps(code(read(`${workflowDir}/${file}`))).filter((s) =>
         s.includes("Swatinem/rust-cache@"),
       );
-      expect({ file, caches: caches.length > 0 }).toEqual({ file, caches: true });
+      expect({ file, caches: caches.length > 0 }).toEqual({
+        file,
+        caches: true,
+      });
       for (const step of caches) expect(step).toMatch(/cache-on-failure: true/);
     }
   });
@@ -138,7 +179,9 @@ describe("workflows", () => {
   it("keeps the Rust cache when a desktop build fails", () => {
     // Without cache-on-failure every failed signing run left Windows compiling cold (~17 min).
     const release = read(`${workflowDir}/_desktop-release.yml`);
-    const caches = steps(code(release)).filter((s) => s.includes("Swatinem/rust-cache@"));
+    const caches = steps(code(release)).filter((s) =>
+      s.includes("Swatinem/rust-cache@"),
+    );
     expect(caches.length).toBeGreaterThan(0);
     for (const step of caches) expect(step).toMatch(/cache-on-failure: true/);
   });
@@ -160,14 +203,18 @@ describe("workflows", () => {
     const checks = code(read(`${workflowDir}/checks.yml`));
     const jobs = checks.split(/\n(?=  [\w-]+:\n)/);
     const job = (name: string) =>
-      jobs.find((j) => j.startsWith(`\n  ${name}:\n`) || j.startsWith(`  ${name}:\n`)) ?? "";
+      jobs.find(
+        (j) => j.startsWith(`\n  ${name}:\n`) || j.startsWith(`  ${name}:\n`),
+      ) ?? "";
 
     const paths = job("oracle-paths");
     expect(paths).toMatch(/native: \$\{\{ steps\.paths\.outputs\.native \}\}/);
     expect(paths).toMatch(/apps\/native\/\*[^)]*\) native=true/);
 
     const native = job("native-check");
-    expect(native).toMatch(/if: needs\.oracle-paths\.outputs\.native == 'true'/);
+    expect(native).toMatch(
+      /if: needs\.oracle-paths\.outputs\.native == 'true'/,
+    );
     // GitHub's Mac, never the self-hosted one: this runs on any push (ci-release.md).
     expect(native).toMatch(/runs-on: macos-latest/);
     expect(native).not.toMatch(/self-hosted/);
@@ -189,7 +236,9 @@ describe("workflows", () => {
   });
 
   it("keeps native:check and the CI job running the same commands", () => {
-    const script = JSON.parse(read("package.json")).scripts["native:check"] as string;
+    const script = JSON.parse(read("package.json")).scripts[
+      "native:check"
+    ] as string;
     const native =
       code(read(`${workflowDir}/checks.yml`))
         .split(/\n(?=  [\w-]+:\n)/)
@@ -207,7 +256,9 @@ describe("Workers", () => {
   it("export only handlers from their entry module", () => {
     // wrangler refuses a main module that exports a constant ("not of type 'function or
     // ExportedHandler'") though tsc and the tests pass. Logic and constants go in another module.
-    const entries = Bun.spawnSync(["git", ...["ls-files", "*wrangler.jsonc"]], { cwd: root })
+    const entries = Bun.spawnSync(["git", ...["ls-files", "*wrangler.jsonc"]], {
+      cwd: root,
+    })
       .stdout.toString()
       .split("\n")
       .filter(Boolean)
@@ -218,7 +269,9 @@ describe("Workers", () => {
       .filter(Boolean);
     expect(entries.length).toBeGreaterThan(4);
     for (const file of entries) {
-      const exported = read(file).match(/^export\s+(?:const|let|var|class|enum)\s+\w+/gm) ?? [];
+      const exported =
+        read(file).match(/^export\s+(?:const|let|var|class|enum)\s+\w+/gm) ??
+        [];
       expect({ file, exported }).toEqual({ file, exported: [] });
     }
   });
@@ -227,7 +280,10 @@ describe("Workers", () => {
 describe("workspaces", () => {
   it("lets a sparse suite pass an empty CI shard", () => {
     // CI runs every suite as --shard N/3, and rstest fails a shard that gets no files.
-    const configs = Bun.spawnSync(["git", ...["ls-files", "*rstest.config.ts"]], { cwd: root })
+    const configs = Bun.spawnSync(
+      ["git", ...["ls-files", "*rstest.config.ts"]],
+      { cwd: root },
+    )
       .stdout.toString()
       .split("\n")
       .filter(Boolean);
@@ -240,7 +296,10 @@ describe("workspaces", () => {
       const dir = path.dirname(config);
       const tests = filesUnder(dir, /\.test\.tsx?$/).length;
       if (tests >= 3) continue;
-      expect({ config, passWithNoTests: /passWithNoTests:\s*true/.test(read(config)) }).toEqual({
+      expect({
+        config,
+        passWithNoTests: /passWithNoTests:\s*true/.test(read(config)),
+      }).toEqual({
         config,
         passWithNoTests: true,
       });
@@ -251,7 +310,9 @@ describe("workspaces", () => {
     // Workspaces switch Bun to its isolated linker (bundle changes, phantom deps break), and
     // turbo writes its own guidance block into AGENTS.md when it detects an agent.
     expect(read("bunfig.toml")).toMatch(/^linker = "hoisted"$/m);
-    expect(JSON.parse(read("turbo.json"))).toMatchObject({ agentGuidance: false });
+    expect(JSON.parse(read("turbo.json"))).toMatchObject({
+      agentGuidance: false,
+    });
   });
 
   it("rebuilds the app when only the release notes change", () => {
@@ -261,7 +322,9 @@ describe("workspaces", () => {
       { inputs?: string[] }
     >;
     for (const task of ["build", "typecheck", "test"]) {
-      expect(tasks[task]?.inputs ?? []).toContain("$TURBO_ROOT$/release-notes/**");
+      expect(tasks[task]?.inputs ?? []).toContain(
+        "$TURBO_ROOT$/release-notes/**",
+      );
     }
   });
 
@@ -269,13 +332,16 @@ describe("workspaces", () => {
   // packageManager pins it locally. Bumping one alone would run two Bun versions.
   it("pins the same Bun in .bun-version and package.json", () => {
     const pinned = read(".bun-version").trim();
-    const pm = (JSON.parse(read("package.json")) as { packageManager?: string }).packageManager;
+    const pm = (JSON.parse(read("package.json")) as { packageManager?: string })
+      .packageManager;
     expect(pm).toBe(`bun@${pinned}`);
   });
 
   it("keeps typescript installed", () => {
     // It supplies tsc for every typecheck script and `tsc --lsp` for the ts7-lsp plugin.
-    expect(JSON.parse(read("package.json")).devDependencies).toHaveProperty("typescript");
+    expect(JSON.parse(read("package.json")).devDependencies).toHaveProperty(
+      "typescript",
+    );
   });
 });
 
@@ -283,7 +349,8 @@ describe("desktop bundle", () => {
   it("builds the frontend for the desktop target into frontendDist", () => {
     // A web-target build puts index.html in dist/web/ and stubs @tauri-apps/api/core, so the
     // bundle shows "asset not found: index.html". A stale dist/ hides it locally.
-    const conf = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json")).build as {
+    const conf = JSON.parse(read("apps/desktop/src-tauri/tauri.conf.json"))
+      .build as {
       beforeBuildCommand: string;
       frontendDist: string;
     };
@@ -291,9 +358,9 @@ describe("desktop bundle", () => {
     expect(JSON.parse(read("apps/app/package.json")).scripts[script]).toMatch(
       /MODUO_TARGET=desktop/,
     );
-    expect(path.normalize(path.join("apps/desktop/src-tauri", conf.frontendDist))).toBe(
-      path.normalize("apps/app/dist"),
-    );
+    expect(
+      path.normalize(path.join("apps/desktop/src-tauri", conf.frontendDist)),
+    ).toBe(path.normalize("apps/app/dist"));
   });
 
   it("keeps the Liquid Glass app icon source", () => {
@@ -311,7 +378,9 @@ describe("project skills", () => {
     // `npx skills add` symlinks into .claude/skills/ from a local .agents/ folder; committed,
     // every other clone gets dead links. A link to a committed plugin skill is fine.
     const tracked = new Set(
-      Bun.spawnSync(["git", ...["ls-files", "tools/claude-plugins"]], { cwd: root })
+      Bun.spawnSync(["git", ...["ls-files", "tools/claude-plugins"]], {
+        cwd: root,
+      })
         .stdout.toString()
         .split("\n")
         .map((f) => path.dirname(f)),
@@ -322,9 +391,15 @@ describe("project skills", () => {
       .filter((link) => {
         const target = path.relative(
           root,
-          path.resolve(root, path.dirname(link), fs.readlinkSync(path.join(root, link))),
+          path.resolve(
+            root,
+            path.dirname(link),
+            fs.readlinkSync(path.join(root, link)),
+          ),
         );
-        return ![...tracked].some((dir) => dir === target || dir.startsWith(`${target}/`));
+        return ![...tracked].some(
+          (dir) => dir === target || dir.startsWith(`${target}/`),
+        );
       });
     expect(dangling).toEqual([]);
   });
@@ -333,14 +408,20 @@ describe("project skills", () => {
     // .claude/settings.json caps each description at skillListingMaxDescChars in the listing a
     // session carries, so a trigger clause past the cap is never seen. Third-party copies (they
     // carry a LICENSE) keep their upstream text.
-    const cap = JSON.parse(read(".claude/settings.json")).skillListingMaxDescChars as number;
+    const cap = JSON.parse(read(".claude/settings.json"))
+      .skillListingMaxDescChars as number;
     expect(cap).toBe(300);
     const blind = skills
       .map((e) => e.name)
       .filter((n) => !exists(`.claude/skills/${n}/LICENSE`))
       .filter((n) => {
-        const desc = /^description: (.*)$/m.exec(read(`.claude/skills/${n}/SKILL.md`))?.[1] ?? "";
-        return !/\b(use|read it) (when|after|before|for|at|it)\b/i.test(desc.slice(0, cap));
+        const desc =
+          /^description: (.*)$/m.exec(
+            read(`.claude/skills/${n}/SKILL.md`),
+          )?.[1] ?? "";
+        return !/\b(use|read it) (when|after|before|for|at|it)\b/i.test(
+          desc.slice(0, cap),
+        );
       });
     expect(blind).toEqual([]);
   });
@@ -368,7 +449,9 @@ describe("project skills", () => {
       "model",
       "goal",
     ]);
-    expect(skills.map((e) => e.name).filter((n) => reserved.has(n))).toEqual([]);
+    expect(skills.map((e) => e.name).filter((n) => reserved.has(n))).toEqual(
+      [],
+    );
   });
 });
 
@@ -378,14 +461,27 @@ describe("Bun process APIs", () => {
     // Playwright specs (e2e/) and plain Node .mjs scripts.
     const nodeRun = new Set(["apps/site/scripts/typeface-data.mjs"]);
     const res = Bun.spawnSync(
-      ["git", "grep", "-l", "-E", "child_process", "--", "scripts", "tools", "apps/*/scripts"],
+      [
+        "git",
+        "grep",
+        "-l",
+        "-E",
+        "child_process",
+        "--",
+        "scripts",
+        "tools",
+        "apps/*/scripts",
+      ],
       { cwd: root },
     );
     const offenders = res.stdout
       .toString()
       .split("\n")
       .filter(
-        (f) => /\.(m?[jt]s)$/.test(f) && !nodeRun.has(f) && f !== "scripts/ci/config-traps.test.ts",
+        (f) =>
+          /\.(m?[jt]s)$/.test(f) &&
+          !nodeRun.has(f) &&
+          f !== "scripts/ci/config-traps.test.ts",
       );
     expect(offenders).toEqual([]);
   });
