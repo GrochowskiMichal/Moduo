@@ -216,7 +216,8 @@ export function nativeKeysOf(channel: Channel, keysRsText?: string): NativeKey[]
     .map((line) => line.replace(/\/\/.*$/, ""))
     .join("\n");
   const name = channel.toUpperCase();
-  const list = new RegExp(`const ${name}: &\\[TrustedKey\\] = &\\[([^;]*)\\];`).exec(text);
+  const quoted = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const list = new RegExp(`const ${quoted}: &\\[TrustedKey\\] = &\\[([^;]*)\\];`).exec(text);
   if (!list) throw new Error(`keys.rs has no const ${name} list`);
   const keys: NativeKey[] = [];
   for (const t of list[1]!.matchAll(/\(\s*"([^"]*)"\s*,\s*\[([^\]]*)\]\s*,?\s*\)/g)) {
@@ -402,7 +403,8 @@ export function vectorsJson(): string {
 // ── CLI ─────────────────────────────────────────────────────────────────────────────────────────
 
 function flags(args: string[]): Record<string, string> {
-  const out: Record<string, string> = {};
+  // No prototype: a flag named like "__proto__" stays a plain key.
+  const out: Record<string, string> = Object.create(null);
   for (let i = 0; i < args.length; i += 2) {
     const name = args[i]!;
     const value = args[i + 1];
