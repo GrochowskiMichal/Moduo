@@ -1,0 +1,77 @@
+name: Native update e2e
+
+# ND-10 (specs/native-distribution.md AC11): every night, proves the whole Moduo Native update loop
+# on a real Mac (scripts/native/update-e2e.ts): install N, update to N+1 from a local update server
+# (the Worker under `wrangler dev` on a local R2), then a build that never gets ready rolls back to
+# N+1. TEST builds only (`native:bundle --features e2e`: ad hoc signed, the ND-3 test key, their
+# own identity); no notarization, no secrets, nothing published anywhere.
+#
+# GitHub's macos-latest only, never the self-hosted moduo-mac: a scheduled run must not take
+# Mike's Mac. A schedule runs the default branch's copy (develop); run it by hand from mike to try
+# a change before it lands there.
+
+on:
+  schedule:
+    # 03:17 UTC, off the hour when GitHub's scheduler is busiest.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: native-update-e2e
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update-loop:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read Rust toolchain
+        id: toolchain
+        run: echo "channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-10-16
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: apps/native
+          shared-key: native-update-e2e
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      # The e2e build trusts only the test key; a shipped build never does (the default test).
+      - name: The test feature trusts only the test key
+        run: cargo test --locked -p moduo-updater --features e2e --test e2e_feature
+
+      - name: Update loop end to end
+        working-directory: .
+        env:
+          # The same wrangler as the release workflows.
+          WRANGLER: npx --yes wrangler@4.147.0
+        run: bun scripts/native/update-e2e.ts --work "$RUNNER_TEMP/native-update-e2e"
+
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-update-e2e-logs
+          path: |
+            ${{ runner.temp }}/native-update-e2e/logs
+            ${{ runner.temp }}/native-update-e2e/wrangler*.log
+          if-no-files-found: ignore
+          retention-days: 14

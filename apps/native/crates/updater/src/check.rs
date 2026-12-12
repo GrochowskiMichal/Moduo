@@ -33,17 +33,31 @@ pub const TARGET: &str = "darwin";
 /// The update server every shipped build asks.
 pub const SERVER: &str = "https://updates.moduo.app";
 
+/// Whether an ad hoc signed app may stage an ad hoc signed update: only in an `e2e` build
+/// (ND-10), never a shipped one.
+pub const AD_HOC_UPDATES: bool = cfg!(feature = "e2e");
+
 /// The server to ask: [`SERVER`], or `MODUO_UPDATE_SERVER` in a debug build or one built
-/// with the `test-server` feature (never a shipped build).
+/// with the `test-server` feature (never a shipped build). A `test-server` build also takes
+/// the value it was compiled with, so an app the supervisor opens through Launch Services
+/// (which passes no environment on) still asks the local server.
 pub fn server_origin() -> String {
     #[cfg(any(debug_assertions, feature = "test-server"))]
-    if let Ok(value) = std::env::var("MODUO_UPDATE_SERVER") {
-        let value = value.trim().trim_end_matches('/');
-        if !value.is_empty() {
-            return value.to_owned();
-        }
+    if let Some(value) = local_server(std::env::var("MODUO_UPDATE_SERVER").ok()) {
+        return value;
+    }
+    #[cfg(feature = "test-server")]
+    if let Some(value) = local_server(option_env!("MODUO_UPDATE_SERVER").map(str::to_owned)) {
+        return value;
     }
     SERVER.to_owned()
+}
+
+#[cfg(any(debug_assertions, feature = "test-server"))]
+fn local_server(value: Option<String>) -> Option<String> {
+    let value = value?;
+    let value = value.trim().trim_end_matches('/');
+    (!value.is_empty()).then(|| value.to_owned())
 }
 
 /// The server's answer to a check.
@@ -444,11 +458,16 @@ impl<P: Platform> Unpack<P> {
         self.platform
             .verify_signature(&app)
             .map_err(|_| Unpacked::Rejected(Rejection::Signature))?;
-        let Some(running_team) = running_team else {
-            return Err(Unpacked::AdHoc);
-        };
-        if self.platform.team_id(&app).as_deref() != Some(running_team) {
-            return Err(Unpacked::Rejected(Rejection::Team));
+        match running_team {
+            Some(running_team) => {
+                if self.platform.team_id(&app).as_deref() != Some(running_team) {
+                    return Err(Unpacked::Rejected(Rejection::Team));
+                }
+            }
+            // ND-10's ad hoc signed end-to-end builds have no team to compare; the signature
+            // above still had to pass. Every other build refuses to update an ad hoc app.
+            None if AD_HOC_UPDATES => {}
+            None => return Err(Unpacked::AdHoc),
         }
         // Last: a folder without it was cut off, and a launch never applies it.
         std::fs::write(self.dir.join(VERIFIED), format!("{}\n", self.build)).map_err(io)?;

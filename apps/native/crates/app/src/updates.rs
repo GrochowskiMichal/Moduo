@@ -5,13 +5,12 @@
 //! toast) and Restart to Update (the menu). A thrown-away update is reported once as
 //! `native_update_rejected`.
 //!
-//! Applying (ND-7, `moduo_updater::apply`): Restart starts this binary as the detached
-//! supervisor (`--apply-update`) and quits normally, so the window's quit hooks (the prefs
+//! Applying (ND-7, `moduo_updater::apply`): Restart opens this app again as the supervisor
+//! (`--apply-update`, its own Launch Services instance) and quits normally, so the window's quit hooks (the prefs
 //! flush, the clean-quit mark) run; a launch that finds a verified update hands it over before
 //! its window. After a rollback the reopened app says it stayed on its version.
 
 use std::ffi::OsString;
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -158,21 +157,38 @@ pub fn rolled_back_line(product: &str, version: &str) -> String {
     format!("The update didn't start, so {product} stayed on {version}.")
 }
 
-/// Starts this binary as the supervisor for `job`, detached (its own process group, no
-/// terminal), so it outlives this process.
+/// Starts the supervisor for `job` as its own app instance through Launch Services
+/// (`open -n -g -j <app> --args --apply-update …`), so it outlives this process. A plain child
+/// is this app's subordinate process, and macOS (loginwindow) terminates an app's subordinates
+/// when it quits while frontmost, as every Restart does: the supervisor died seconds into an
+/// apply, before it could roll a bad build back (found by ND-10's end-to-end run). Launch
+/// Services passes no environment on, so no `RUNE_*` variable reaches it.
 fn spawn_supervisor(job: &Job) -> std::io::Result<()> {
-    let exe = std::env::current_exe()?;
-    Command::new(exe)
+    let status = Command::new("/usr/bin/open")
+        .args(["-n", "-g", "-j"])
+        .arg(&job.live)
+        .arg("--args")
         .arg(APPLY_FLAG)
         .args(job.to_args())
-        .env_remove("RUNE_READY_DIR")
-        .env_remove("RUNE_RELAUNCH_AFTER")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .map(drop)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "open -n exited with {status}"
+        )))
+    }
+}
+
+/// The supervisor's arguments after [`APPLY_FLAG`], without the `-psn_…` process serial number
+/// an older Launch Services may add to an app it opens.
+pub fn supervisor_args(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
+    args.into_iter()
+        .filter(|a| !a.to_string_lossy().starts_with("-psn_"))
+        .collect()
 }
 
 /// Restart (the toast) and Restart to Update: hands the staged update to the supervisor, then
@@ -233,7 +249,7 @@ pub fn hand_off_at_launch(data_dir: &Path) -> bool {
 /// `moduo-app --apply-update <job>`: the supervisor's whole life. Its exit code: 0 applied,
 /// 1 rolled back, 2 stopped before anything changed (or a restore failed).
 pub fn supervise(args: impl IntoIterator<Item = OsString>) -> i32 {
-    let job = match Job::from_args(args) {
+    let job = match Job::from_args(supervisor_args(args)) {
         Ok(job) => job,
         Err(err) => {
             eprintln!("moduo: --apply-update: {err}");

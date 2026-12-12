@@ -2,7 +2,15 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { APP, infoPlist, parseArgs, requireBackend } from "./bundle";
+import {
+  APP,
+  appFor,
+  E2E_APP,
+  infoPlist,
+  parseArgs,
+  requireBackend,
+  TEST_FEATURES,
+} from "./bundle";
 
 const root = join(import.meta.dir, "../..");
 
@@ -68,5 +76,52 @@ describe("native bundle", () => {
       sign: "Developer ID Application: X (T)",
     });
     expect(() => parseArgs(["--nope"])).toThrow(/--nope/);
+  });
+
+  // ND-10: the update e2e's test builds can never pass for shippable ones.
+  it("takes the test features only ad hoc signed and on staging", () => {
+    expect(parseArgs([]).features).toEqual([]);
+    expect(
+      parseArgs(["--channel", "staging", "--features", "e2e,e2e-never-ready"]).features,
+    ).toEqual(["e2e", "e2e-never-ready"]);
+    expect(() => parseArgs(["--channel", "staging", "--features", "parity"])).toThrow(/--features/);
+    expect(() =>
+      parseArgs([
+        "--channel",
+        "staging",
+        "--features",
+        "e2e",
+        "--sign",
+        "Developer ID Application: X",
+      ]),
+    ).toThrow(/ad hoc/);
+    expect(() => parseArgs(["--channel", "production", "--features", "e2e"])).toThrow(/staging/);
+    expect(() => parseArgs(["--features", "e2e"])).toThrow(/staging/);
+  });
+
+  it("names a test build as the Rust e2e identity does, never as the release", () => {
+    expect(appFor([])).toBe(APP);
+    expect(appFor(["e2e"])).toBe(E2E_APP);
+    expect(E2E_APP.id).not.toBe(APP.id);
+    const identity = readFileSync(join(root, "apps/native/crates/config/src/identity.rs"), "utf8");
+    const e2e = /pub const E2E: Identity = Identity \{([^}]*)\}/.exec(identity)![1]!;
+    expect(e2e).toContain(`bundle_id: "${E2E_APP.id}"`);
+    expect(e2e).toContain(`product_name: "${E2E_APP.name}"`);
+    const plist = infoPlist({ version: "1", build: 2, app: E2E_APP });
+    expect(plist).toContain("<string>com.moduo.native.e2e</string>");
+  });
+
+  it("knows every test feature moduo-app declares", () => {
+    const cargo = readFileSync(join(root, "apps/native/crates/app/Cargo.toml"), "utf8");
+    for (const f of TEST_FEATURES) expect(cargo).toMatch(new RegExp(`^${f} = \\[`, "m"));
+  });
+
+  it("never builds a shipped app with a test feature", () => {
+    // The release workflow is the only place shipped builds come from.
+    const release = readFileSync(join(root, ".github/workflows/_native-release.yml"), "utf8");
+    const bundles = release.split("\n").filter((l) => l.includes("native:bundle"));
+    expect(bundles.length).toBeGreaterThan(0);
+    for (const line of bundles) expect(line).not.toMatch(/--features|e2e/);
+    expect(release).not.toMatch(/--features/);
   });
 });

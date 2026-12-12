@@ -5,6 +5,9 @@
 //   bun run native:bundle --arch x86_64           one arch
 //   bun run native:bundle --sign "Developer ID Application: … (TEAMID)"
 //   bun run native:bundle --out <dir> --channel staging
+//   bun run native:bundle --features e2e[,e2e-never-ready]   a TEST build for ND-10's update
+//       e2e (scripts/native/update-e2e.ts): ad hoc signed and staging only, named "Moduo Native
+//       E2E" (com.moduo.native.e2e); MODUO_UPDATE_SERVER is baked in when set
 //
 // Needs PUBLIC_SUPABASE_URL and PUBLIC_SUPABASE_PUBLISHABLE_KEY in the environment: a release
 // build bakes them in and never reads the repo's env files. PUBLIC_POSTHOG_KEY / _HOST are baked
@@ -36,17 +39,76 @@ export const APP = {
 
 export type Arch = "aarch64" | "x86_64";
 const ARCHS: Arch[] = ["aarch64", "x86_64"];
+/**
+ * A test build's identity (ND-10): the Rust `identity::E2E` the `e2e` feature selects, so a
+ * test run never touches an installed Moduo Native.
+ */
+export const E2E_APP = { ...APP, name: "Moduo Native E2E", id: "com.moduo.native.e2e" };
+
 /** What the binary may say it is (`MODUO_CHANNEL`): the updater trusts it. */
 const CHANNELS = ["dev", "staging", "production"];
+
+/**
+ * moduo-app's test-only Cargo features (ND-10): the test key, ad hoc updates, the local update
+ * server, and a build that never reports ready. Never in a shipped build: a build with any of
+ * them is ad hoc signed and on staging, or this script refuses it.
+ */
+export const TEST_FEATURES = ["e2e", "e2e-never-ready"];
 
 export interface Options {
   archs: Arch[];
   sign: string;
   out: string;
   channel: string;
+  /** Test features (TEST_FEATURES); empty for every real build. */
+  features: string[];
 }
 
 class UsageError extends Error {}
+
+/** One flag's effect on the options; `value` reads the flag's argument. */
+type FlagHandler = (opts: Options, value: () => string) => void;
+
+const FLAGS: Record<string, FlagHandler> = {
+  "--universal": (opts) => {
+    opts.archs = [...ARCHS];
+  },
+  "--arch": (opts, value) => {
+    const a = value();
+    if (!ARCHS.includes(a as Arch)) throw new UsageError(`--arch is aarch64 or x86_64, not ${a}`);
+    opts.archs = [a as Arch];
+  },
+  "--sign": (opts, value) => {
+    opts.sign = value();
+  },
+  "--out": (opts, value) => {
+    opts.out = resolve(value());
+  },
+  "--channel": (opts, value) => {
+    const c = value();
+    if (!CHANNELS.includes(c))
+      throw new UsageError(`--channel is ${CHANNELS.join(", ")}, not ${c}`);
+    opts.channel = c;
+  },
+  "--features": (opts, value) => {
+    const list = value()
+      .split(",")
+      .map((f) => f.trim())
+      .filter(Boolean);
+    const bad = list.find((f) => !TEST_FEATURES.includes(f));
+    if (bad) throw new UsageError(`--features takes ${TEST_FEATURES.join(", ")}, not ${bad}`);
+    opts.features = [...new Set(list)];
+  },
+};
+
+/** A test build trusts the test key and ad hoc updates: it must never look shippable. */
+function checkTestBuild(opts: Options) {
+  if (opts.features.length === 0) return;
+  if (opts.sign !== "-")
+    throw new UsageError("--features makes a test build: it is signed ad hoc only, never --sign");
+  if (opts.channel !== "staging")
+    throw new UsageError("--features makes a test build: it is on --channel staging only");
+}
 
 export function parseArgs(argv: string[]): Options {
   const here: Arch = process.arch === "arm64" ? "aarch64" : "x86_64";
@@ -55,29 +117,25 @@ export function parseArgs(argv: string[]): Options {
     sign: "-",
     out: join(NATIVE, "target/bundle"),
     channel: "dev",
+    features: [],
   };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]!;
-    const value = () => {
+    const handler = Object.hasOwn(FLAGS, flag) ? FLAGS[flag] : undefined;
+    if (!handler) throw new UsageError(`unknown flag ${flag}`);
+    handler(opts, () => {
       const v = argv[++i];
       if (!v) throw new UsageError(`${flag} needs a value`);
       return v;
-    };
-    if (flag === "--universal") opts.archs = [...ARCHS];
-    else if (flag === "--arch") {
-      const a = value();
-      if (!ARCHS.includes(a as Arch)) throw new UsageError(`--arch is aarch64 or x86_64, not ${a}`);
-      opts.archs = [a as Arch];
-    } else if (flag === "--sign") opts.sign = value();
-    else if (flag === "--out") opts.out = resolve(value());
-    else if (flag === "--channel") {
-      const c = value();
-      if (!CHANNELS.includes(c))
-        throw new UsageError(`--channel is ${CHANNELS.join(", ")}, not ${c}`);
-      opts.channel = c;
-    } else throw new UsageError(`unknown flag ${flag}`);
+    });
   }
+  checkTestBuild(opts);
   return opts;
+}
+
+/** Who the bundle is to macOS: the release identity, or the test one with test features. */
+export function appFor(features: string[]) {
+  return features.length > 0 ? E2E_APP : APP;
 }
 
 /**
@@ -141,22 +199,30 @@ const xml = (s: string) =>
     .replaceAll('"', "&quot;");
 
 /** The bundle's Info.plist. `build` is CFBundleVersion: the number the updater orders by. */
-export function infoPlist({ version, build }: { version: string; build: number }): string {
+export function infoPlist({
+  version,
+  build,
+  app = APP,
+}: {
+  version: string;
+  build: number;
+  app?: typeof APP;
+}): string {
   const entries: [string, string | boolean][] = [
     ["CFBundleDevelopmentRegion", "en"],
-    ["CFBundleDisplayName", APP.name],
-    ["CFBundleExecutable", APP.exe],
+    ["CFBundleDisplayName", app.name],
+    ["CFBundleExecutable", app.exe],
     ["CFBundleIconFile", "icon"],
     // The Liquid Glass icon in Assets.car, as the Tauri app ships it.
     ["CFBundleIconName", "Moduo"],
-    ["CFBundleIdentifier", APP.id],
+    ["CFBundleIdentifier", app.id],
     ["CFBundleInfoDictionaryVersion", "6.0"],
-    ["CFBundleName", APP.name],
+    ["CFBundleName", app.name],
     ["CFBundlePackageType", "APPL"],
     ["CFBundleShortVersionString", version],
     ["CFBundleVersion", String(build)],
     ["LSApplicationCategoryType", "public.app-category.productivity"],
-    ["LSMinimumSystemVersion", APP.minOs],
+    ["LSMinimumSystemVersion", app.minOs],
     ["NSHighResolutionCapable", true],
     ["NSSupportsAutomaticGraphicsSwitching", true],
   ];
@@ -245,8 +311,14 @@ function copySymbols(targetDir: string, out: string, archs: Arch[]) {
 }
 
 /** Lays out `<out>/Moduo Native.app` from the built binaries; returns the app and its executable. */
-function assemble(binaries: string[], out: string, version: string, build: number) {
-  const app = join(out, `${APP.name}.app`);
+function assemble(
+  binaries: string[],
+  out: string,
+  stampValues: { version: string; build: number },
+  identity: typeof APP,
+) {
+  const { version, build } = stampValues;
+  const app = join(out, `${identity.name}.app`);
   rmSync(app, { recursive: true, force: true });
   mkdirSync(join(app, "Contents/MacOS"), { recursive: true });
   mkdirSync(join(app, "Contents/Resources"), { recursive: true });
@@ -258,7 +330,7 @@ function assemble(binaries: string[], out: string, version: string, build: numbe
   run(["strip", "-x", exe]);
   cpSync(join(ICONS, "icon.icns"), join(app, "Contents/Resources/icon.icns"));
   cpSync(join(ICONS, "Assets.car"), join(app, "Contents/Resources/Assets.car"));
-  writeFileSync(join(app, "Contents/Info.plist"), infoPlist({ version, build }));
+  writeFileSync(join(app, "Contents/Info.plist"), infoPlist({ version, build, app: identity }));
   writeFileSync(join(app, "Contents/PkgInfo"), "APPL????");
   return { app, exe };
 }
@@ -279,7 +351,12 @@ function main() {
     // Always set, so a value dropped as an env file's never reaches cargo through process.env.
     PUBLIC_POSTHOG_KEY: posthog.PUBLIC_POSTHOG_KEY ?? "",
     PUBLIC_POSTHOG_HOST: posthog.PUBLIC_POSTHOG_HOST ?? "",
+    // Read only by a test build (the updater's `test-server`); empty for every real one.
+    MODUO_UPDATE_SERVER: opts.features.length > 0 ? (process.env.MODUO_UPDATE_SERVER ?? "") : "",
   };
+  const identity = appFor(opts.features);
+  if (opts.features.length > 0)
+    console.warn(`native:bundle: TEST build (${opts.features.join(",")}): never ship it`);
   const targetDir = process.env.CARGO_TARGET_DIR
     ? resolve(NATIVE, process.env.CARGO_TARGET_DIR)
     : join(NATIVE, "target");
@@ -294,13 +371,14 @@ function main() {
       "moduo-app",
       "--target",
       `${arch}-apple-darwin`,
+      ...(opts.features.length > 0 ? ["--features", opts.features.join(",")] : []),
     ];
     console.log(cmd.join(" "));
     run(cmd, { cwd: NATIVE, env });
   }
   const seconds = Math.round((Date.now() - started) / 1000);
   const binaries = opts.archs.map((a) => join(targetDir, `${a}-apple-darwin/release/${APP.exe}`));
-  const { app, exe } = assemble(binaries, opts.out, version, build);
+  const { app, exe } = assemble(binaries, opts.out, { version, build }, identity);
   copySymbols(targetDir, opts.out, opts.archs);
   signBundle(app, opts.sign);
   const mb = (statSync(exe).size / 1e6).toFixed(1);

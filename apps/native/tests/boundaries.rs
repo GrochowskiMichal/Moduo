@@ -285,3 +285,63 @@ fn only_the_swap_crate_may_use_unsafe() {
         offenders.join("\n")
     );
 }
+
+/// The test-only Cargo features (ND-10's end-to-end run): the test key, ad hoc updates, a local
+/// update server, a never-ready build. A shipped build is `cargo build --release -p moduo-app`
+/// with no `--features` (scripts/native/bundle.ts, which refuses them with a real signing
+/// identity), so none may be turned on by default or by another crate's dependency on it.
+const TEST_FEATURES: [&str; 3] = ["e2e", "e2e-never-ready", "test-server"];
+
+#[test]
+fn no_crate_turns_on_a_test_feature() {
+    let root = crates_dir().parent().expect("apps/native").to_path_buf();
+    let mut manifests = vec![root.join("Cargo.toml")];
+    for entry in fs::read_dir(crates_dir())
+        .expect("apps/native/crates")
+        .flatten()
+    {
+        let manifest = entry.path().join("Cargo.toml");
+        if manifest.is_file() {
+            manifests.push(manifest);
+        }
+    }
+    let mut offenders = Vec::new();
+    let mut defined = 0;
+    for manifest in &manifests {
+        let text = fs::read_to_string(manifest).expect("a readable Cargo.toml");
+        let mut section = String::new();
+        for (number, line) in text.lines().enumerate() {
+            let code = line.split('#').next().unwrap_or_default().trim();
+            if code.starts_with('[') {
+                section = code.to_owned();
+                continue;
+            }
+            let names = TEST_FEATURES.iter().any(|f| code.contains(f));
+            let defines = code
+                .split_once('=')
+                .is_some_and(|(key, _)| TEST_FEATURES.contains(&key.trim()));
+            if section == "[features]" && defines {
+                defined += 1;
+            }
+            // A feature may imply another test feature; nothing else may name one.
+            let allowed = section == "[features]" && defines;
+            if names && !allowed {
+                offenders.push(format!(
+                    "{}:{}: {}",
+                    manifest.display(),
+                    number + 1,
+                    line.trim()
+                ));
+            }
+        }
+    }
+    assert!(
+        defined >= 3,
+        "the test features moved: this test would pass on anything"
+    );
+    assert!(
+        offenders.is_empty(),
+        "a test feature is on outside a test build:\n{}",
+        offenders.join("\n")
+    );
+}

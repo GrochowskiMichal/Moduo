@@ -39,12 +39,33 @@ const PRODUCTION: &[TrustedKey] = &[(
     ],
 )];
 
+/// The ND-3 test key (`tests/fixtures/test-key.txt`, id `dbd2a2df`): the only key an `e2e`
+/// build trusts, on either channel (ND-10's end-to-end run). Never in a shipped build.
+#[cfg(feature = "e2e")]
+pub const E2E_TEST_KEY: TrustedKey = (
+    "dbd2a2df",
+    [
+        124, 238, 243, 116, 4, 173, 157, 226, 62, 189, 177, 165, 42, 92, 69, 173, 83, 221, 244,
+        117, 103, 184, 8, 170, 117, 95, 235, 228, 232, 12, 149, 133,
+    ],
+);
+
 /// The keys a channel's manifests may be signed with; empty while it has none.
+#[cfg(not(feature = "e2e"))]
 pub fn channel_keys(channel: Channel) -> &'static [TrustedKey] {
     match channel {
         Channel::Staging => STAGING,
         Channel::Production => PRODUCTION,
     }
+}
+
+/// An `e2e` build trusts only the test key, so a real channel's manifests never verify in it
+/// and its test manifests never verify in a shipped build.
+#[cfg(feature = "e2e")]
+pub fn channel_keys(_channel: Channel) -> &'static [TrustedKey] {
+    // Read so the channel keys stay checked by the compiler in this build too.
+    let _ = (STAGING, PRODUCTION);
+    &[E2E_TEST_KEY]
 }
 
 /// A public key's id: the first 8 lowercase hex characters of its sha256.

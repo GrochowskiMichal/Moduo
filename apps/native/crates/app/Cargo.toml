@@ -12,6 +12,12 @@ workspace = true
 [features]
 # Dev-only: the headless parity capture (NV-3). Never in a release build.
 parity = []
+# ND-10's end-to-end run (scripts/native/update-e2e.ts), never a shipped build: the test key,
+# ad hoc updates, the local update server and its own identity (see each crate's `e2e`).
+e2e = ["moduo-updater/e2e", "moduo-config/e2e"]
+# The e2e run's never-ready build: it drops `RUNE_READY_DIR` before anything starts, so it runs
+# but never writes Rune's ready receipt, and the supervisor rolls it back.
+e2e-never-ready = ["e2e"]
 
 [dependencies]
 moduo-auth = { path = "../auth" }
