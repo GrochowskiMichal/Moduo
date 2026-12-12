@@ -4,8 +4,9 @@
 // events, never people) for the last 24 h of `native_launch`, posthog-rs `$exception` (panics,
 // one per install) and `native_unclean_exit` (hard crashes, counted against the build that
 // crashed). A crash-free rate under THRESHOLD over at least MIN_ATTEMPTS attempts (attempts() below)
-// opens an issue asking for a pause; after the founders' approval the pause job writes KV
-// `native:<channel>` (as desktop-rollout.yml kind=app does) and comments on it.
+// pauses the channel on its own, with no approval: the pause job writes KV `native:<channel>` (the
+// key desktop-rollout.yml kind=app writes) with a KV-only token, then opens an issue saying it
+// paused, or why the pause failed.
 // It only ever pauses: nothing here writes `paused: false`. Resume with desktop-rollout.yml.
 //
 //   bun scripts/release/native-health.ts check --origin <update server> [--open-issues <file>]
@@ -13,10 +14,10 @@
 //       JSON line ([] when none). Exit 3: some channel couldn't be checked (the list still holds
 //       the others). --open-issues: a `gh issue list --author app/github-actions --json title`
 //       file; a channel whose issue (opened by this workflow) is still open is skipped.
-//   bun scripts/release/native-health.ts issue --report <one entry of check's list>
-//       prints {"title": ..., "body": ...}: the issue that asks for the pause
 //   bun scripts/release/native-health.ts plan --report <one entry of check's list> --config <the KV value, or none>
-//       prints {"write": <new KV value or null>, "comment": <text or null>}
+//       prints {"write": <new KV value, or null when the channel is already paused>}
+//   bun scripts/release/native-health.ts issue --report <entry> --outcome paused|already|failed [--value <written>] [--reason <why>]
+//       prints {"title": ..., "body": ...}: the issue that records what the pause job did
 //
 // Exit 0: done. 1: failed. 2: usage.
 import { readFileSync } from "node:fs";
@@ -48,7 +49,7 @@ export interface Report {
 
 export type Decision =
   | { action: "none"; reason: string }
-  /** Write `value` to native:<channel> (after approval), then comment on the issue. */
+  /** Write `value` to native:<channel>, then open the issue. */
   | { action: "pause"; value: string; rate: number }
   /** Already paused: report it, write nothing. */
   | { action: "report"; rate: number };
@@ -157,23 +158,27 @@ export function parseCounts(body: unknown): Counts {
 export const issueTitle = (channel: string, build: number) =>
   `Moduo Native health gate: ${channel} build ${build} is unhealthy`;
 
-/** The issue the check job opens: the numbers, and that a pause awaits approval. */
-export function issueBody(r: Report): string {
+/** What the pause job did for a channel. */
+export type Outcome =
+  { kind: "paused"; value: string } | { kind: "already" } | { kind: "failed"; reason: string };
+
+/** The issue the pause job opens: the numbers, and what happened to the channel. */
+export function issueBody(r: Report, outcome: Outcome): string {
+  const key = `KV \`native:${r.channel}\``;
+  const what =
+    outcome.kind === "paused"
+      ? `native-health.yml **paused** the channel (${key} = \`${outcome.value}\`): no install is offered an update until it is resumed.`
+      : outcome.kind === "already"
+        ? `The channel was **already paused** (${key}); nothing was written.`
+        : `**Pause failed:** ${outcome.reason}. The channel is as it was; pause it by hand with the *Desktop rollout* workflow (kind app, paused). Closing this issue lets the gate try again.`;
   return [
     `The newest Moduo Native build on **${r.channel}**, build \`${r.build}\`, started cleanly ${pct(r.rate)} of the time in the last ${WINDOW_HOURS} h, under the gate's ${pct(THRESHOLD)}: ${r.counts.launches} launches, ${r.counts.panics} installs with a panic, ${r.counts.uncleanExits} unclean exits (${attempts(r.counts)} attempts).`,
     "",
-    `native-health.yml asked to pause the channel (KV \`native:${r.channel}\`). **The pause awaits approval** of the \`cloudflare-deploy\` environment in the run; it comments here once it is written. Rejecting it leaves the channel as it is, and this open issue stops the gate asking again.`,
+    what,
     "",
     "Next: look at the crashes in PostHog Error Tracking, ship a fixed build (or revoke this one), then resume with the *Desktop rollout* workflow (kind app). The gate never resumes by itself.",
-    "Close this issue once a newer build is published: while it is open the gate doesn't report this build again, and closing it earlier asks to pause again.",
+    "Close this issue once a newer build is published: while it is open the gate doesn't report this build again, and closing it earlier makes it act again.",
   ].join("\n");
-}
-
-/** The pause job's comment on that issue, after approval. */
-export function pauseComment(channel: string, wrote: string | null): string {
-  return wrote
-    ? `Paused: KV \`native:${channel}\` = \`${wrote}\`. No install is offered an update until it is resumed.`
-    : `The channel was already paused (KV \`native:${channel}\`); nothing was written.`;
 }
 
 /** Every channel whose newest build is unhealthy and not reported yet (no open issue). */
@@ -252,8 +257,8 @@ function flags(args: string[]): Record<string, string> {
 
 const USAGE = `usage:
   bun scripts/release/native-health.ts check --origin <url> [--open-issues <gh issue list --json title file>]
-  bun scripts/release/native-health.ts issue --report <json>
-  bun scripts/release/native-health.ts plan --report <json> --config <kv value|none>`;
+  bun scripts/release/native-health.ts plan --report <json> --config <kv value|none>
+  bun scripts/release/native-health.ts issue --report <json> --outcome paused|already|failed [--value <v>] [--reason <r>]`;
 
 async function runCheck(f: Record<string, string>): Promise<number> {
   const env = {
@@ -300,7 +305,14 @@ function readReport(text: string): Report {
 
 function runIssue(f: Record<string, string>): number {
   const r = readReport(f.report!);
-  console.log(JSON.stringify({ title: issueTitle(r.channel, r.build), body: issueBody(r) }));
+  let outcome: Outcome;
+  if (f.outcome === "paused" && f.value) outcome = { kind: "paused", value: f.value };
+  else if (f.outcome === "already") outcome = { kind: "already" };
+  else if (f.outcome === "failed" && f.reason) outcome = { kind: "failed", reason: f.reason };
+  else throw new Error("--outcome paused needs --value, failed needs --reason");
+  console.log(
+    JSON.stringify({ title: issueTitle(r.channel, r.build), body: issueBody(r, outcome) }),
+  );
   return 0;
 }
 
@@ -311,12 +323,7 @@ function runPlan(f: Record<string, string>): number {
     counts: r.counts,
     config: f.config === "none" ? null : f.config!,
   });
-  if (d.action === "none") {
-    console.log(JSON.stringify({ write: null, comment: null }));
-    return 0;
-  }
-  const write = d.action === "pause" ? d.value : null;
-  console.log(JSON.stringify({ write, comment: pauseComment(r.channel, write) }));
+  console.log(JSON.stringify({ write: d.action === "pause" ? d.value : null }));
   return 0;
 }
 
@@ -330,7 +337,7 @@ async function main(argv: string[]): Promise<number> {
     return 2;
   }
   if (command === "check" && f.origin) return runCheck(f);
-  if (command === "issue" && f.report) return runIssue(f);
+  if (command === "issue" && f.report && f.outcome) return runIssue(f);
   if (command === "plan" && f.report && f.config !== undefined) return runPlan(f);
   console.error(USAGE);
   return 2;

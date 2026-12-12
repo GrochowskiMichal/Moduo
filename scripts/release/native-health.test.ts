@@ -1,8 +1,8 @@
 // Contract tests for ND-9 (specs/native-distribution.md, AC10): the health gate. Every 30 minutes
 // native-health.yml asks PostHog how the newest build of each channel starts; a crash-free rate
-// under the threshold, over enough attempts to mean something, opens a GitHub issue asking for a
-// pause, and after approval pauses that channel's native rollout (KV native:<channel>) and
-// comments on it. It only ever pauses, never resumes.
+// under the threshold, over enough attempts to mean something, pauses that channel's native
+// rollout (KV native:<channel>) on its own, with no approval, and opens a GitHub issue saying it
+// paused or why the pause failed. It only ever pauses, never resumes.
 
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
@@ -19,7 +19,6 @@ import {
   issueTitle,
   MIN_ATTEMPTS,
   parseCounts,
-  pauseComment,
   THRESHOLD,
 } from "./native-health";
 
@@ -213,12 +212,17 @@ describe("checking every channel", () => {
     expect(reports).toEqual([]);
   });
 
-  it("says in the issue that the pause awaits approval, and comments once paused", () => {
+  it("says in the issue what the pause did: paused, already paused, or why it failed", () => {
     const r = { channel: "staging", build: 7, counts: counts(0, 0, 20), rate: 0 };
-    expect(issueBody(r)).toMatch(/awaits approval/);
-    expect(issueBody(r)).toContain("native:staging");
-    expect(pauseComment("staging", '{"rollout":100,"paused":true}')).toMatch(/^Paused/);
-    expect(pauseComment("staging", null)).toMatch(/already paused/);
+    const value = '{"rollout":100,"paused":true}';
+    const paused = issueBody(r, { kind: "paused", value });
+    expect(paused).toMatch(/\*\*paused\*\*/);
+    expect(paused).toContain("native:staging");
+    expect(paused).toContain(value);
+    expect(issueBody(r, { kind: "already" })).toMatch(/already paused/);
+    const failed = issueBody(r, { kind: "failed", reason: "the token is not set" });
+    expect(failed).toMatch(/Pause failed:\*\* the token is not set/);
+    for (const body of [paused, failed]) expect(body).not.toMatch(/approval/i);
   });
 
   it("names the channel and the build in the issue title", () => {
@@ -249,29 +253,37 @@ describe("native-health.yml", () => {
     expect(code).toMatch(/workflow_dispatch:/);
   });
 
-  it("decides with native-health.ts and writes native:<channel> only from cloudflare-deploy", () => {
+  it("decides with native-health.ts and writes native:<channel> only from native-health", () => {
     expect(job("check")).toMatch(/bun scripts\/release\/native-health\.ts check\b/);
-    expect(job("check")).not.toMatch(/kv key put/);
+    expect(job("check")).not.toMatch(/-X PUT/);
     const pause = job("pause");
-    expect(pause).toMatch(/environment: cloudflare-deploy/);
+    expect(pause).toMatch(/environment: native-health/);
     expect(pause).toMatch(/needs: check/);
     expect(pause).toMatch(/bun scripts\/release\/native-health\.ts plan\b/);
-    expect(pause).toMatch(/"native:\$CHANNEL"/);
-    expect(pause).toMatch(/kv key put --remote/);
-    expect(pause).toMatch(/gh issue comment/);
+    expect(pause).toMatch(/KEY="native%3A\$CHANNEL"/);
+    expect(pause).toMatch(/storage\/kv\/namespaces\/\$UPDATE_CONFIG_KV_ID\/values/);
+    expect(pause).toMatch(/curl -fsS[^\n]*-X PUT[^\n]*--data-binary "\$WRITE" "\$API\/\$KEY"/);
   });
 
-  it("opens the issue before the pause waits on approval, so a rejection leaves a record", () => {
-    const check = job("check");
-    expect(check).not.toMatch(/environment: cloudflare-deploy/);
-    expect(check).toMatch(/bun scripts\/release\/native-health\.ts issue\b/);
-    expect(check).toMatch(/gh issue create/);
-    expect(job("pause")).not.toMatch(/gh issue create/);
+  it("pauses with no approval, through the KV API alone (the token can do nothing else)", () => {
+    expect(code).not.toMatch(/cloudflare-deploy/);
+    expect(code).not.toMatch(/wrangler/);
+    expect(code).not.toMatch(/CLOUDFLARE_API_TOKEN/);
   });
 
-  it("only the pause job sees the Cloudflare token, only the check job the PostHog key", () => {
-    expect(job("check")).not.toMatch(/CLOUDFLARE_API_TOKEN/);
-    expect(job("pause")).toMatch(/CLOUDFLARE_API_TOKEN/);
+  it("opens the issue whatever the pause did, and warns rather than fails without the token", () => {
+    const pause = job("pause");
+    expect(pause).toMatch(
+      /bun scripts\/release\/native-health\.ts issue --report "\$REPORT" --outcome/,
+    );
+    expect(pause).toMatch(/gh issue create/);
+    expect(job("check")).not.toMatch(/gh issue create/);
+    expect(pause).toMatch(/if \[ -z "\$TOKEN" \][^\n]*\n[^\n]*\n\s*echo "::warning::/);
+  });
+
+  it("only the pause job sees the KV token, only the check job the PostHog key", () => {
+    expect(job("check")).not.toMatch(/NATIVE_HEALTH_KV_TOKEN/);
+    expect(job("pause")).toMatch(/TOKEN: \$\{\{ secrets\.NATIVE_HEALTH_KV_TOKEN \}\}/);
     expect(job("pause")).not.toMatch(/HOG_PERSONAL_API_KEY/);
     expect(job("check")).toMatch(/HOG_PERSONAL_API_KEY/);
   });
@@ -279,15 +291,17 @@ describe("native-health.yml", () => {
   it("writes only what the plan says: never a paused false of its own", () => {
     expect(code).not.toMatch(/paused["']?\s*:\s*false/);
     expect(code).not.toMatch(/--argjson p/);
+    expect(job("pause")).toMatch(/--data-binary "\$WRITE"/);
+    expect(job("pause").match(/-X PUT/g)).toHaveLength(1);
   });
 
   it("trusts only issues this workflow opened when it skips a reported build", () => {
     expect(job("check")).toMatch(/gh issue list[^\n]*\n?[^\n]*--author app\/github-actions/);
   });
 
-  it("gives issues: write only to the jobs that open or comment on the issue", () => {
+  it("gives issues: write to the pause job alone", () => {
     expect(code).toMatch(/^permissions:\n {2}contents: read\n(?! )/m);
     expect(job("pause")).toMatch(/issues: write/);
-    expect(job("check")).toMatch(/issues: write/);
+    expect(job("check")).not.toMatch(/issues: write/);
   });
 });

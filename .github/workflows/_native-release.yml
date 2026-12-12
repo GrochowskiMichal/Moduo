@@ -33,7 +33,8 @@ name: Native Release (shared)
 #                    then checks the live update server offers it, answers every file and redirects
 #                    /download/native/<channel>/latest/Moduo-Native.dmg to it (native-publish.ts check).
 #
-# Rollout share, pause and revoke: desktop-rollout.yml with kind=app (KV native:<channel>).
+# Rollout share, pause and revoke: desktop-rollout.yml with kind=app (KV native:<channel>);
+# native-health.yml pauses it on its own when the newest build crashes too often (ND-9).
 #
 # The Mac runner has no Homebrew, jq or Node (infra/mac-runner/setup.sh): build-native uses only
 # macOS's own tools, Bun and the pinned Rust toolchain. On moduo-mac it keeps its Cargo target dir
