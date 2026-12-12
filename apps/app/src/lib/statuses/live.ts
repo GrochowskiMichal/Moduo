@@ -7,7 +7,7 @@
 
 import { supabaseClient } from "../runtime.web.client";
 import { readPeopleNow } from "./api";
-import { type StatusChangeSource, setDefaultPeopleNowDeps } from "./store";
+import { setDefaultPeopleNowDeps, type StatusChangeSource } from "./store";
 
 let seq = 0;
 
