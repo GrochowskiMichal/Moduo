@@ -1,379 +1,600 @@
-//! The main window: what it is called, how big it opens and how small it gets.
+//! The main window: its one state value, its view, and how async results reach it.
+//!
+//! The state ([`AppState`]) holds sign-in, then the signed-in session (the workspace gate and,
+//! once a workspace opens, the chrome). Networked work runs on tokio ([`Io`]); each piece of state
+//! that starts some owns an inbox, and [`poll`] (Rune's `AppSpec::poll`, run at the start of each
+//! frame and after each handler) drains them all. The waker from `AppSpec::setup` wakes the window
+//! when a result arrives, so nothing polls on a timer.
 
+use std::path::Path;
 use std::sync::Arc;
 
-use moduo_auth::{Auth, AuthEvent, KeychainStore, SystemClock};
-
+use moduo_auth::{Auth, AuthEvent, MemoryStore, SessionStore, SystemClock};
+use moduo_config::backend::Backend;
 use moduo_supabase::Client;
+use moduo_ui::primitives::{root, Overlays, PanelGroupState, TextFieldState, ToastPlace, Toasts};
+use moduo_ui::rune::{self, Cx, El, KeyEvent, Tx, Waker};
+use moduo_ui::{theme, Token};
+use serde_json::Value;
 
-use crate::chrome::Person;
-use crate::gate::{GateSignedOut, WorkspaceGate};
+use crate::chrome::{self, Chrome, ChromeHost, ChromeUi, Person};
+use crate::gate::{self, Gate, GateHost};
+use crate::hotkeys::{self, Action};
+use crate::live_feed::{AgentsSeen, LiveTick};
+use crate::panels::{self, BarAction, Layouts, PanelsHost};
+use crate::prefs_domain::SyncedPrefs;
+use crate::runtime::{Inbox, Io};
 use crate::session::{self, AccountCheck, DeviceDataRegistry, Session};
-use crate::signin::{SignIn, SignedIn};
+use crate::signin::{self, SignIn, SignInHost};
+use crate::sync_status::SyncInput;
+use crate::tasks_host::TasksRun;
 use crate::workspaces::WorkspaceStore;
-use crate::CurrentBackend;
-use moduo_ui::gpui::{
-    self, div, prelude::*, px, size, AnyWindowHandle, App, Bounds, Context, Entity, Pixels, Size,
-    Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions,
-};
-use moduo_ui::theme;
-use moduo_ui::tokens::Token;
 
 /// The window title, and the app's name in the Dock.
 pub const TITLE: &str = "Moduo";
-
 /// The size the window opens at (the Tauri app's, `tauri.conf.json`).
-pub fn default_size() -> Size<Pixels> {
-    size(px(1280.), px(840.)) // design-literal: the window size, as the Tauri app's (tauri.conf.json)
-}
-
+pub const DEFAULT_SIZE: (f32, f32) = (1280.0, 840.0);
 /// Layouts are designed down to this size and no further.
-pub fn min_size() -> Size<Pixels> {
-    size(px(1024.), px(700.)) // design-literal: the smallest window layouts are designed for
-}
+pub const MIN_SIZE: (f32, f32) = moduo_ui::MIN_WINDOW;
 
 /// "Moduo", and where it is when that is the cloud: changes there are real.
-fn title(cx: &App) -> String {
-    match cx.try_global::<CurrentBackend>() {
-        Some(CurrentBackend(backend)) if backend.is_cloud() => {
-            format!("{TITLE} · {}", backend.label())
-        }
+pub fn title(backend: Option<&Backend>) -> String {
+    title_for(backend, !cfg!(debug_assertions))
+}
+
+/// Whether the red "Cloud backend" strip shows: on the cloud, in a debug build only. A release
+/// build is always on the cloud, and the strip is a developer's warning.
+pub fn shows_cloud_strip(cloud: bool, release: bool) -> bool {
+    cloud && !release
+}
+
+/// The title for a debug or a `release` build: only a debug build names a cloud backend, so a
+/// developer always sees when they're on production data; a person's app just says Moduo.
+pub fn title_for(backend: Option<&Backend>, release: bool) -> String {
+    match backend {
+        Some(b) if b.is_cloud() && !release => format!("{TITLE} · {}", b.label()),
         _ => TITLE.to_owned(),
     }
 }
 
-/// A native title bar, centred, and hidden until the first frame is drawn.
-pub fn main_window_options(cx: &App) -> WindowOptions {
-    WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-            None,
-            default_size(),
-            cx,
-        ))),
-        window_min_size: Some(min_size()),
-        titlebar: Some(TitlebarOptions {
-            title: Some(title(cx).into()),
-            ..Default::default()
-        }),
-        show: false,
-        ..Default::default()
+/// The backend connection: one auth, one client, the device's workspace memory.
+pub struct Conn {
+    pub auth: Arc<Auth>,
+    /// The backend's URL and publishable key (Realtime joins with them).
+    pub url: String,
+    pub key: String,
+    pub client: Client,
+    pub store: Arc<WorkspaceStore>,
+}
+
+impl Conn {
+    pub fn new(url: &str, key: &str, sessions: Arc<dyn SessionStore>, data_dir: &Path) -> Self {
+        let auth = Arc::new(Auth::new(url, key, sessions, Arc::new(SystemClock)));
+        Self::with_auth(auth, url, key, data_dir)
     }
-}
 
-/// Opens the main window. It shows itself once it has drawn.
-pub fn open_main_window(cx: &mut App) -> gpui::Result<AnyWindowHandle> {
-    let options = main_window_options(cx);
-    let (window, _) = moduo_ui::open_window(options, cx, |window, cx| {
-        cx.new(|cx| {
-            let mut shell = Shell {
-                shown: false,
-                signin: None,
-                gate: None,
-                _sub: None,
-                _gate_sub: None,
-            };
-            shell.start(window, cx);
-            shell
-        })
-    })?;
-    Ok(window)
-}
-
-/// The app: sign-in, then the workspace step (the shell itself grows from NF-29 on).
-struct Shell {
-    shown: bool,
-    signin: Option<Entity<SignIn>>,
-    gate: Option<Entity<WorkspaceGate>>,
-    _sub: Option<Subscription>,
-    _gate_sub: Option<Subscription>,
-}
-
-impl Shell {
-    /// Sign-in against this run's backend, with the session in this build's Keychain item. Nothing
-    /// when there is no backend or no network runtime (a bare window, as in the window test).
-    fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(backend) = cx.try_global::<CurrentBackend>().map(|b| b.0.clone()) else {
-            return;
-        };
-        if !cx.has_global::<crate::runtime::Io>() {
-            return;
+    pub fn with_auth(auth: Arc<Auth>, url: &str, key: &str, data_dir: &Path) -> Self {
+        Self {
+            client: Client::new(url, key, auth.clone()),
+            auth,
+            url: url.to_string(),
+            key: key.to_string(),
+            store: Arc::new(WorkspaceStore::new(data_dir.to_path_buf())),
         }
-        // An agent's local login keeps its session in memory: the person's Keychain item stays.
-        let agent = crate::agent_login::from_env(backend.is_cloud());
-        let store: Arc<dyn moduo_auth::SessionStore> = match agent {
-            Some(_) => Arc::new(moduo_auth::MemoryStore::default()),
-            None => Arc::new(KeychainStore::for_this_build()),
-        };
-        let mut auth = Auth::new(
-            &backend.url,
-            &backend.publishable_key,
-            store,
-            Arc::new(SystemClock),
-        );
-        if let Some((email, password)) = &agent {
-            auth = auth.with_password_login(email, password);
-        }
-        let auth = Arc::new(auth);
-        let client = Client::new(&backend.url, &backend.publishable_key, auth.clone());
-        // The Tasks stores read and listen through the same session (NT-14).
-        cx.set_global(crate::tasks_frame::TasksConnection {
-            client: client.clone(),
-            auth: auth.clone(),
-            url: backend.url.clone(),
-            publishable_key: backend.publishable_key.clone(),
-        });
-        // Without a data folder nothing is remembered (never a shared temp folder).
-        let Some(data_dir) = moduo_config::identity::current_data_dir() else {
-            return;
-        };
-        let store = Arc::new(WorkspaceStore::new(data_dir));
-        self.show_sign_in(auth, client, store, window, cx);
-        // A parity capture (NV-3) plays its scene once the Tasks frame is open.
-        let shell = cx.weak_entity();
-        crate::parity::drive(
-            move |cx| {
-                let shell = shell.upgrade()?;
-                let gate = shell.read(cx).gate.clone()?;
-                let chrome = gate.read(cx).chrome()?.clone();
-                let frame = chrome.read(cx).tasks_frame().cloned();
-                frame
-            },
-            window,
-            cx,
-        );
-    }
-
-    /// Sign-in, then the workspace step once it says who is signed in. Log out comes back here.
-    fn show_sign_in(
-        &mut self,
-        auth: Arc<Auth>,
-        client: Client,
-        store: Arc<WorkspaceStore>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let signin = cx.new(|cx| SignIn::new(auth.clone(), window, cx));
-        self.gate = None;
-        self._gate_sub = None;
-        self._sub = Some(cx.subscribe_in(
-            &signin,
-            window,
-            move |shell, _, e: &SignedIn, window, cx| {
-                // A parity capture never syncs preferences: one scene's folds never reach the next.
-                if !crate::parity::active(cx) {
-                    crate::prefs_domain::SyncedPrefs::signed_in(cx, &e.0.user.id, client.clone());
-                }
-                crate::time_region::load(client.clone(), cx);
-                let person = Person {
-                    id: e.0.user.id.clone(),
-                    name: None,
-                    email: e.0.user.email.clone(),
-                };
-                let (client2, store2) = (client.clone(), store.clone());
-                let gate = cx.new(|cx| WorkspaceGate::new(client2, person, store2, window, cx));
-                let session = Arc::new(Session {
-                    auth: auth.clone(),
-                    client: client.clone(),
-                    store: store.clone(),
-                    data: cx
-                        .try_global::<DeviceDataRegistry>()
-                        .cloned()
-                        .unwrap_or_default(),
-                    user_id: e.0.user.id.clone(),
-                });
-                let (auth, client, store) = (auth.clone(), client.clone(), store.clone());
-                let s = session.clone();
-                shell._gate_sub = Some(cx.subscribe_in(
-                    &gate,
-                    window,
-                    move |shell, _, _: &GateSignedOut, window, cx| {
-                        crate::prefs_domain::SyncedPrefs::signed_out(cx);
-                        // The sign-in screen first; the session ends behind it (offline too).
-                        shell.show_sign_in(auth.clone(), client.clone(), store.clone(), window, cx);
-                        cx.notify();
-                        let s = s.clone();
-                        // The stores stop without writing; what they hold waits for the wipe.
-                        let engine = crate::tasks_engine::engine(cx);
-                        let stopped = engine.as_ref().map(|e| e.sign_out(&s.user_id));
-                        crate::runtime::spawn_io(cx, async move {
-                            if let Some(stopped) = stopped {
-                                let _ = stopped.await;
-                            }
-                            session::log_out(&s, || {}).await;
-                            if let Some(e) = engine {
-                                e.forget_outboxes(&s.user_id);
-                            }
-                        })
-                        .detach();
-                    },
-                ));
-                shell.watch_session(session, window, cx);
-                shell.gate = Some(gate);
-                cx.notify();
-            },
-        ));
-        self.signin = Some(signin);
     }
 }
 
-impl Shell {
-    /// While signed in: a forced sign-out (a refused refresh token) and a deleted account (found by
-    /// the first profile read) both go back to sign-in; a forced one keeps what waits to sync.
-    fn watch_session(&mut self, s: Arc<Session>, window: &mut Window, cx: &mut Context<Self>) {
-        let mut events = s.auth.subscribe();
-        let user = s.user_id.clone();
-        let check = s.clone();
-        let engine = crate::tasks_engine::engine(cx);
-        let account = crate::runtime::spawn_io(cx, async move {
-            // A deleted account: the stores stop without writing before the device is cleared.
-            let (stopper, who) = (engine.clone(), check.user_id.clone());
-            let gone = session::check_account_with(&check, || async move {
-                if let Some(e) = stopper {
-                    let _ = e.sign_out(&who).await;
-                }
-            })
-            .await;
-            if gone == AccountCheck::Gone {
-                if let Some(e) = engine {
-                    e.forget_outboxes(&check.user_id);
-                }
-            }
-            gone
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            if account.await == AccountCheck::Gone {
-                let _ = this.update_in(cx, |shell, window, cx| {
-                    shell.back_to_sign_in(&s, window, cx)
-                });
-                return;
-            }
-            loop {
-                let next = cx.update(|_, cx| {
-                    crate::runtime::spawn_io(cx, async move {
-                        let ev = events.recv().await;
-                        (ev, events)
-                    })
-                });
-                let Ok(next) = next else { return };
-                let (ev, rest) = next.await;
-                events = rest;
-                match ev {
-                    Ok(AuthEvent::SignedOut { forced: true }) => {
-                        let _ = this.update_in(cx, |shell, window, cx| {
-                            shell.back_to_sign_in(&s, window, cx);
-                            end_tasks(s.clone(), cx);
-                        });
-                        return;
-                    }
-                    Ok(AuthEvent::SignedOut { forced: false }) => return,
-                    Ok(AuthEvent::SignedIn(n)) if n.user.id != user => return,
-                    // Open channels get the new token now; later joins carry it.
-                    Ok(AuthEvent::Refreshed(n)) => {
-                        let _ = cx.update(|_, cx| {
-                            if let Some(e) = crate::tasks_engine::engine(cx) {
-                                e.token_refreshed(&n.access_token);
-                            }
-                        });
-                    }
-                    // A lagging receiver reads the session again: gone means it was ended.
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_))
-                        if s.auth.session().is_none() =>
-                    {
-                        let _ = this.update_in(cx, |shell, window, cx| {
-                            shell.back_to_sign_in(&s, window, cx);
-                            end_tasks(s.clone(), cx);
-                        });
-                        return;
-                    }
-                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
-                    Err(_) => return,
-                }
-            }
-        })
-        .detach();
+/// What the session's watchers hand back.
+pub enum SessionMsg {
+    /// The first profile read found no account (deleted elsewhere): the device is already clear.
+    AccountGone,
+    /// The server ended the session (a refused refresh token).
+    Forced,
+    /// A new access token (open Tasks channels take it).
+    Refreshed(String),
+    TimeRegion(Option<Value>),
+}
+
+/// Signed in: the session and the workspace step.
+pub struct Signed {
+    pub session: Arc<Session>,
+    pub gate: Gate,
+    inbox: Inbox<SessionMsg>,
+    /// The latest access token, for the Tasks stores' channels.
+    pub token: Option<String>,
+}
+
+impl Signed {
+    /// A signed-in screen with no watchers (snapshots).
+    pub fn scene(session: Arc<Session>, gate: Gate) -> Self {
+        Self {
+            session,
+            gate,
+            inbox: Inbox::default(),
+            token: None,
+        }
+    }
+}
+
+pub struct AppState {
+    pub io: Io,
+    /// Shown above everything on the cloud backend.
+    pub cloud: bool,
+    conn: Option<Conn>,
+    pub data: DeviceDataRegistry,
+    pub layouts: Layouts,
+    pub synced: SyncedPrefs,
+    /// The Tasks store's sync state, for Live's Offline capsule.
+    pub sync: SyncInput,
+    /// The Agents card's opened reports, per person (`live_feed`).
+    pub agents_seen: AgentsSeen,
+    /// What Live last drew of its clock.
+    pub live_tick: LiveTick,
+    pub toasts: Toasts<AppState>,
+    pub now: f64,
+    /// The first poll starts sign-in (scenes set it so nothing reaches the network).
+    pub started: bool,
+    pub signin: SignIn,
+    pub signed: Option<Box<Signed>>,
+    pub ui: ChromeUi,
+    spare: TextFieldState,
+    /// Bottom-bar presses, as they came (tests read them).
+    pub bar_requests: Vec<BarAction>,
+    /// The Tasks machinery (`tasks_host`).
+    pub tasks: TasksRun,
+    /// The update checks and what they found (ND-6).
+    pub updates: crate::updates::Updates,
+}
+
+impl AppState {
+    /// A window with `conn` behind it (none: a bare window that never signs in).
+    pub fn new(io: Io, conn: Option<Conn>, data_dir: Option<&Path>, cloud: bool) -> Self {
+        Self {
+            io,
+            cloud,
+            conn,
+            data: DeviceDataRegistry::default(),
+            layouts: data_dir.map_or_else(Layouts::in_memory, Layouts::new),
+            synced: data_dir.map_or_else(SyncedPrefs::in_memory, SyncedPrefs::load),
+            sync: SyncInput::default(),
+            agents_seen: AgentsSeen::new(data_dir),
+            live_tick: LiveTick::default(),
+            toasts: Toasts::default(),
+            now: 0.0,
+            started: false,
+            signin: SignIn::idle(signin::Screen::Restoring),
+            signed: None,
+            ui: ChromeUi::default(),
+            spare: TextFieldState::default(),
+            bar_requests: Vec::new(),
+            tasks: TasksRun::new(data_dir),
+            updates: crate::updates::Updates::default(),
+        }
     }
 
-    /// A sign-out without Log out (forced, or the account is gone): the stores stop without
-    /// writing, the device is cleared, then what they published is dropped.
-    fn back_to_sign_in(&mut self, s: &Session, window: &mut Window, cx: &mut Context<Self>) {
-        // Only while this session's person is still on screen (never a newer session's).
-        let shown = self.gate.as_ref().map(|g| g.read(cx).user_id().to_string());
-        if shown.as_deref() != Some(s.user_id.as_str()) {
+    /// A test window against `url` (a fake server), its session kept in `sessions`.
+    pub fn for_test(url: &str, sessions: Arc<dyn SessionStore>, data_dir: &Path) -> Self {
+        let conn = Conn::new(url, "anon", sessions, data_dir);
+        Self::new(Io::new(), Some(conn), Some(data_dir), false)
+    }
+
+    /// A window with nothing behind it.
+    pub fn bare() -> Self {
+        Self::new(Io::new(), None, None, false)
+    }
+
+    pub fn conn(&self) -> Option<&Conn> {
+        self.conn.as_ref()
+    }
+
+    /// Who is signed in and shown.
+    pub fn user_id(&self) -> Option<&str> {
+        self.signed.as_ref().map(|s| s.session.user_id.as_str())
+    }
+
+    pub fn gate_ref(&self) -> Option<&Gate> {
+        self.signed.as_ref().map(|s| &s.gate)
+    }
+
+    pub fn chrome_ref(&self) -> Option<&Chrome> {
+        self.gate_ref().and_then(Gate::chrome)
+    }
+
+    /// The sign-in screen, afresh (its restore finds nobody once the session has ended).
+    fn show_sign_in(&mut self) {
+        self.signed = None;
+        self.ui = ChromeUi::default();
+        self.sync = SyncInput::default();
+        self.synced.signed_out();
+        // What the person changed reaches the disk now, not 300 ms later.
+        crate::prefs_writer::flush_soon();
+        self.signin = match &self.conn {
+            Some(c) => SignIn::new(c.auth.clone(), &self.io),
+            None => SignIn::idle(signin::Screen::Email),
+        };
+    }
+
+    /// Signed in: the workspace step opens, the preferences reconcile, and the session is
+    /// watched for a forced sign-out or a deleted account.
+    fn open_session(&mut self, signed_in: moduo_auth::Session) {
+        let Some(conn) = &self.conn else { return };
+        let user = signed_in.user.id.clone();
+        self.synced.signed_in(&self.io, &user, conn.client.clone());
+        let session = Arc::new(Session {
+            auth: conn.auth.clone(),
+            client: conn.client.clone(),
+            store: conn.store.clone(),
+            data: self.data.clone(),
+            user_id: user.clone(),
+        });
+        let person = Person {
+            id: user,
+            name: None,
+            email: signed_in.user.email.clone(),
+        };
+        let gate = Gate::new(conn.client.clone(), person, conn.store.clone(), &self.io);
+        let inbox = Inbox::default();
+        self.io.send_to(
+            &inbox,
+            crate::time_region::read(conn.client.clone()),
+            SessionMsg::TimeRegion,
+        );
+        watch(&self.io, &inbox, &session);
+        self.ui = ChromeUi::default();
+        self.signed = Some(Box::new(Signed {
+            session,
+            gate,
+            inbox,
+            token: Some(signed_in.access_token.clone()),
+        }));
+    }
+
+    /// Log out: the sign-in screen first; the session ends behind it (offline too).
+    pub fn log_out(&mut self) {
+        let Some(signed) = self.signed.take() else {
             return;
+        };
+        let ended = signed.session.auth.end_local();
+        self.show_sign_in();
+        let s = signed.session.clone();
+        // The Tasks stores stop without persisting before the device copy goes.
+        let stop = self.tasks.stop(&s.user_id);
+        let engine = self.tasks.engine().cloned();
+        self.io.detach(async move {
+            stop.await;
+            session::finish_log_out(&s, ended).await;
+            if let Some(e) = engine {
+                e.forget_outboxes(&s.user_id);
+            }
+        });
+    }
+
+    /// A sign-out without Log out (forced, or the account is gone), only while that person is
+    /// still on screen (never a newer session's).
+    fn back_to_sign_in(&mut self, s: &Arc<Session>) -> bool {
+        if self.user_id() != Some(s.user_id.as_str()) {
+            return false;
         }
         // Ended on this device with the screen, so the sign-in screen's restore finds nobody.
         if session::is_current(s) {
             s.auth.end_local();
         }
-        self.show_sign_in(
-            s.auth.clone(),
-            s.client.clone(),
-            s.store.clone(),
-            window,
-            cx,
-        );
-        cx.notify();
+        self.show_sign_in();
+        true
+    }
+
+    fn take_session_msgs(&mut self) -> bool {
+        let Some(signed) = &mut self.signed else {
+            return false;
+        };
+        let msgs = signed.inbox.drain();
+        let changed = !msgs.is_empty();
+        let s = signed.session.clone();
+        for msg in msgs {
+            match msg {
+                SessionMsg::AccountGone => {
+                    self.back_to_sign_in(&s);
+                }
+                SessionMsg::Forced => {
+                    self.back_to_sign_in(&s);
+                    // What waits to sync stays; the rest of the device copy goes.
+                    let s = s.clone();
+                    let stop = self.tasks.stop(&s.user_id);
+                    let engine = self.tasks.engine().cloned();
+                    self.io.detach(async move {
+                        stop.await;
+                        session::forced_sign_out(&s, || {});
+                        if let Some(e) = engine {
+                            e.forget_outboxes(&s.user_id);
+                        }
+                    });
+                }
+                SessionMsg::Refreshed(token) => {
+                    if let Some(e) = self.tasks.engine() {
+                        e.token_refreshed(&token);
+                    }
+                    if let Some(signed) = &mut self.signed {
+                        signed.token = Some(token);
+                    }
+                }
+                SessionMsg::TimeRegion(Some(row)) => {
+                    crate::time_region::apply(&row);
+                }
+                SessionMsg::TimeRegion(None) => {}
+            }
+        }
+        changed
+    }
+
+    /// The open module's panel group, seeded from its remembered widths when the module changes.
+    fn seed_panels(&mut self) {
+        let active = self.chrome_ref().and_then(|c| c.active);
+        if active != self.ui.panels_for {
+            self.ui.panels_for = active;
+            self.ui.panels = match active {
+                Some(m) => panels::group_state(m, &self.layouts.get(m)),
+                None => PanelGroupState::default(),
+            };
+        }
     }
 }
 
-/// A forced sign-out: the stores stop without writing, then the device is cleared (keeping what
-/// waits), then what they published is dropped.
-fn end_tasks(s: Arc<Session>, cx: &mut App) {
-    let engine = crate::tasks_engine::engine(cx);
-    let stopped = engine.as_ref().map(|e| e.sign_out(&s.user_id));
-    crate::runtime::spawn_io(cx, async move {
-        if let Some(stopped) = stopped {
-            let _ = stopped.await;
+/// Watches a session from tokio: its account (a deleted one signs out) and its auth events (a
+/// forced sign-out, a refreshed token). Both stop when the session's inbox has gone.
+fn watch(io: &Io, inbox: &Inbox<SessionMsg>, s: &Arc<Session>) {
+    let post = io.poster(inbox);
+    let mut events = s.auth.subscribe();
+    let check = s.clone();
+    let gone = post.clone();
+    io.detach(async move {
+        if session::check_account(&check).await == AccountCheck::Gone {
+            gone.post(SessionMsg::AccountGone);
         }
-        session::forced_sign_out(&s, || {});
-        if let Some(e) = engine {
-            e.forget_outboxes(&s.user_id);
+    });
+    let (user, auth) = (s.user_id.clone(), s.auth.clone());
+    io.detach(async move {
+        use tokio::sync::broadcast::error::RecvError;
+        loop {
+            match events.recv().await {
+                Ok(AuthEvent::SignedOut { forced: true }) => {
+                    post.post(SessionMsg::Forced);
+                    return;
+                }
+                Ok(AuthEvent::SignedOut { forced: false }) => return,
+                Ok(AuthEvent::SignedIn(n)) if n.user.id != user => return,
+                Ok(AuthEvent::Refreshed(n)) => {
+                    if !post.post(SessionMsg::Refreshed(n.access_token)) {
+                        return;
+                    }
+                }
+                // A lagging receiver reads the session again: gone means it was ended.
+                Err(RecvError::Lagged(_)) if auth.session().is_none() => {
+                    post.post(SessionMsg::Forced);
+                    return;
+                }
+                Ok(_) | Err(RecvError::Lagged(_)) => {}
+                Err(_) => return,
+            }
         }
-    })
-    .detach();
+    });
 }
 
-impl Render for Shell {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.shown {
-            // A window shown before it has drawn flashes empty.
-            self.shown = true;
-            window.on_next_frame(|window, _| window.activate_window());
+/// `AppSpec::setup`: the waker results use to wake the window.
+pub fn setup(s: &mut AppState, waker: Waker) {
+    s.io.set_waker(waker);
+}
+
+/// The window closes or the app quits: device files still waiting are written now.
+pub fn on_quit(_: &mut AppState, _: &mut Tx) {
+    crate::prefs_writer::flush();
+}
+
+/// The app quits normally: as [`on_quit`], and this run is no crash (ND-2).
+pub fn on_app_quit(s: &mut AppState, tx: &mut Tx) {
+    on_quit(s, tx);
+    crate::health::quit();
+}
+
+/// `AppSpec::poll`: drains every inbox; true when something changed.
+pub fn poll(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
+    s.now = now;
+    let mut changed = false;
+    if !s.started {
+        s.started = true;
+        crate::perf::first_frame();
+        if let Some(c) = &s.conn {
+            s.signin = SignIn::new(c.auth.clone(), &s.io);
+            changed = true;
         }
-        let (background, foreground) = moduo_ui::window_colors(cx);
-        let cloud = cx
-            .try_global::<CurrentBackend>()
-            .is_some_and(|b| b.0.is_cloud());
-        let (alert, alert_text) = moduo_ui::alert_colors(cx);
-        crate::chrome::window_actions(div())
-            .size_full()
-            .key_context(crate::hotkeys::Scope::Global.context())
-            .flex()
-            .flex_col()
-            .bg(background)
-            .text_color(foreground)
-            .children(cloud.then(|| {
-                div()
-                    .w_full()
-                    .px(theme::px(cx, Token::PadX))
-                    .py(theme::px(cx, Token::PadYSm))
-                    .bg(alert)
-                    .text_color(alert_text)
-                    .text_size(theme::px(cx, Token::TextXs))
-                    .child("Cloud backend: every change here is a real change to production data.")
-            }))
-            .children(match &self.gate {
-                Some(gate) => Some(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .child(gate.clone())
-                        .into_any_element(),
-                ),
-                None => self
-                    .signin
-                    .clone()
-                    .map(|s| div().flex_1().min_h_0().child(s).into_any_element()),
-            })
     }
+    let io = s.io.clone();
+    changed |= s.signin.poll(now, &io, tx);
+    if let Some(session) = s.signin.signed_in.take() {
+        s.open_session(session);
+        changed = true;
+    }
+    if s.synced.poll() {
+        crate::tasks_host::prefs_changed(s);
+        changed = true;
+    }
+    if let Some(signed) = &mut s.signed {
+        changed |= signed.gate.poll(&io);
+        if signed.gate.signed_out {
+            s.log_out();
+            changed = true;
+        }
+    }
+    changed |= s.take_session_msgs();
+    s.seed_panels();
+    changed |= crate::tasks_host::poll(s, tx);
+    changed |= crate::live_feed::tick(s, now, tx);
+    changed |= crate::updates::poll(s);
+    changed |= s.toasts.poll(now, tx);
+    s.io.rethrow();
+    changed
+}
+
+/// `AppSpec::on_key`: the window-wide shortcuts, for keys nothing focused took.
+pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(binding) = hotkeys::global(ev, tx.text_focused()) else {
+        return false;
+    };
+    let Some(chrome) = s.signed.as_mut().and_then(|g| g.gate.chrome_mut()) else {
+        return false;
+    };
+    match binding.action {
+        Action::Module(n) => chrome.open_nth(n),
+        Action::WorkspaceSwitcher => {
+            s.ui.switcher.open();
+            true
+        }
+        Action::Notifications => {
+            s.ui.bell_open = !s.ui.bell_open;
+            true
+        }
+        // Help is a submenu of your menu (LC-3): `?` opens that menu.
+        Action::Help => {
+            s.ui.avatar.open();
+            true
+        }
+        Action::Palette => bar(s, BarAction::Search, Some(tx)),
+        Action::Capture => bar(s, BarAction::Compose, Some(tx)),
+        Action::NewItem => bar(s, BarAction::Create, Some(tx)),
+        // Notes and Settings are not native yet; Panel bindings live on the right panel.
+        Action::NewNote | Action::Settings | Action::PanelBack | Action::PanelView(_) => false,
+    }
+}
+
+fn bar(s: &mut AppState, action: BarAction, tx: Option<&mut Tx>) -> bool {
+    s.bar_requests.push(action);
+    crate::tasks_host::bar(s, action, tx);
+    true
+}
+
+/// The window's view: sign-in, or the workspace step and the chrome, under the cloud strip.
+pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
+    let mut ov = Overlays::new(cx);
+    let body = match &s.signed {
+        None => signin::view::<AppState>(&s.signin),
+        Some(signed) => gate::view::<AppState>(&signed.gate, |c| {
+            let live = crate::live_feed::live_of(s);
+            chrome::view::<AppState>(c, &s.ui, &live, &s.layouts, &mut ov)
+        }),
+    };
+    let strip = s.cloud.then(|| {
+        rune::el()
+            .key("cloud-strip")
+            .w_full()
+            .px(theme::px(Token::PadX))
+            .py(theme::px(Token::PadYSm))
+            .fill(theme::c(Token::Destructive))
+            .child(
+                signin::labelled(
+                    "cloud-strip-text",
+                    "Cloud backend: every change here is a real change to production data.",
+                    Token::TextXs,
+                    Token::DestructiveForeground,
+                )
+                .wrap(),
+            )
+    });
+    // Just above the bottom bar's centre where it shows; under a Live card opened into their spot.
+    let bar = s.chrome_ref().is_some_and(|c| c.active_row().is_some());
+    let place = if bar {
+        ToastPlace::AboveBar {
+            under_surface: s.ui.live_open.is_some(),
+        }
+    } else {
+        ToastPlace::Edge
+    };
+    ov.toasts_at(&s.toasts, |s| &mut s.toasts, place);
+    let page = rune::col()
+        .w_full()
+        .h_full()
+        .fill(theme::c(Token::Background))
+        .children(strip)
+        .children(crate::app_location::download_strip(s))
+        .child(rune::el().w_full().grow(1.0).min_h(0.0).child(body));
+    crate::app_location::move_dialog(s, &mut ov);
+    root(page, ov)
+}
+
+impl SignInHost for AppState {
+    fn signin(&mut self) -> &mut SignIn {
+        &mut self.signin
+    }
+    fn io(&self) -> Io {
+        self.io.clone()
+    }
+}
+
+impl GateHost for AppState {
+    fn gate(&mut self) -> Option<&mut Gate> {
+        self.signed.as_mut().map(|s| &mut s.gate)
+    }
+    fn gate_name(&mut self) -> &mut TextFieldState {
+        match &mut self.signed {
+            Some(signed) => &mut signed.gate.name,
+            None => &mut self.spare,
+        }
+    }
+    fn io(&self) -> Io {
+        self.io.clone()
+    }
+}
+
+impl PanelsHost for AppState {
+    fn layouts(&mut self) -> &mut Layouts {
+        &mut self.layouts
+    }
+    fn panel_group(&mut self) -> &mut PanelGroupState {
+        &mut self.ui.panels
+    }
+    fn bar(&mut self, action: BarAction, tx: &mut Tx) {
+        bar(self, action, Some(tx));
+    }
+}
+
+impl ChromeHost for AppState {
+    fn chrome(&mut self) -> Option<&mut Chrome> {
+        self.signed.as_mut().and_then(|s| s.gate.chrome_mut())
+    }
+    fn ui(&mut self) -> &mut ChromeUi {
+        &mut self.ui
+    }
+    fn waiting(&self) -> usize {
+        self.user_id().map_or(0, |u| self.data.waiting(u))
+    }
+    fn log_out(&mut self) {
+        AppState::log_out(self);
+    }
+    fn retry_sync(&mut self) {
+        crate::tasks_host::retry_sync(self);
+    }
+    fn open_live_task(&mut self, task_id: &str, seen: Option<String>, _tx: &mut Tx) {
+        if let (Some(user), Some(key)) = (self.user_id().map(str::to_string), seen) {
+            self.agents_seen.mark(&user, key);
+        }
+        if let Some(c) = self.chrome() {
+            c.active = Some("tasks");
+        }
+        crate::tasks_host::open_entity(self, crate::tasks_open::OpenEntity::task(task_id));
+    }
+    fn open_focus(&mut self, _tx: &mut Tx) {
+        if let Some(c) = self.chrome() {
+            c.active = Some("tasks");
+        }
+        crate::tasks_host::open_place(self, "focus");
+    }
+}
+
+/// A connection that reaches nothing (scenes): its requests fail as offline.
+pub fn offline_conn() -> Conn {
+    let dir = std::env::temp_dir().join("moduo-scenes");
+    Conn::new(
+        "http://127.0.0.1:9",
+        "anon",
+        Arc::new(MemoryStore::default()),
+        &dir,
+    )
 }

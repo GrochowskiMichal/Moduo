@@ -58,9 +58,9 @@ describe("calver decision", () => {
 
   it("one current desktop-release entry supersedes the 1.x VERSION entry", () => {
     const entries = area("desktop-release").entries;
-    const top = entries[0]!;
-    expect(top.status).toBe("current");
-    expect(top.title).toMatch(/calendar/i);
+    // Found by date and title: newer entries go on top of the area.
+    const calver = entries.find((e) => e.date === "2026-12-09" && /calendar/i.test(e.title))!;
+    expect(calver.status).toBe("current");
     const old = entries.find(
       (e) => e.date === "2026-10-17" && e.title.includes("starting at 1.1.0"),
     )!;

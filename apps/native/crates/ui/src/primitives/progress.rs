@@ -1,7 +1,7 @@
 //! A thin progress bar (`progress.tsx`): a hairline track, the done part in muted foreground.
 
-use gpui_kit::{div, prelude::*, relative, App, Role, SharedString, Window};
 use moduo_tokens::Token;
+use rune::El;
 
 use crate::space::sp;
 use crate::theme;
@@ -15,27 +15,36 @@ pub enum ProgressSize {
     Md,
 }
 
-#[derive(IntoElement)]
+/// A progress bar (`<Progress>`), as wide as its parent.
+#[derive(Clone, Debug)]
 pub struct Progress {
     value: f32,
     max: f32,
-    label: SharedString,
+    label: String,
     size: ProgressSize,
+    key: Option<String>,
 }
 
 impl Progress {
     /// `label` is required: a bare bar tells a screen reader nothing.
-    pub fn new(value: f32, max: f32, label: impl Into<SharedString>) -> Self {
+    pub fn new(value: f32, max: f32, label: impl Into<String>) -> Self {
         Self {
             value,
             max,
             label: label.into(),
             size: ProgressSize::default(),
+            key: None,
         }
     }
 
     pub fn size(mut self, size: ProgressSize) -> Self {
         self.size = size;
+        self
+    }
+
+    /// The element key (default `progress-<label>`).
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
         self
     }
 
@@ -46,29 +55,33 @@ impl Progress {
         }
         (value.clamp(0.0, max)) / max
     }
-}
 
-impl RenderOnce for Progress {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn build(self) -> El {
         let height = match self.size {
             ProgressSize::Sm => sp(0.5),
             ProgressSize::Md => sp(1.5),
         };
-        div()
-            .id(SharedString::from(format!("progress-{}", self.label)))
+        let full = theme::px(Token::RadiusFull);
+        let fraction = Self::fraction(self.value, self.max);
+        let key = self
+            .key
+            .unwrap_or_else(|| format!("progress-{}", self.label));
+        rune::row()
+            .key(key)
+            .role("progressbar")
+            .label(self.label)
+            .range_value(f64::from(fraction), 0.0, 1.0)
             .w_full()
             .h(height)
-            .overflow_hidden()
-            .rounded_full()
-            .role(Role::ProgressIndicator)
-            .aria_label(self.label)
-            .bg(theme::color(cx, Token::Hairline))
+            .radius(full)
+            .clip_rounded(full)
+            .fill(theme::c(Token::Hairline))
             .child(
-                div()
+                rune::el()
                     .h_full()
-                    .rounded_full()
-                    .bg(theme::color(cx, Token::MutedForeground))
-                    .w(relative(Self::fraction(self.value, self.max))),
+                    .w_frac(fraction)
+                    .radius(full)
+                    .fill(theme::c(Token::MutedForeground)),
             )
     }
 }

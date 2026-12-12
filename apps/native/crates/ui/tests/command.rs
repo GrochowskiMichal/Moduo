@@ -1,30 +1,26 @@
 //! NF-16 Command: a filtered list with groups, a ranking like cmdk's, keys on the input, and an
 //! empty state; the caller can turn the built-in filter off.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+mod overlay_support;
 
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::AnyWindowHandle;
-use moduo_ui::gpui::{self, div, prelude::*, Context, Entity, TestAppContext, Window};
-use moduo_ui::primitives::{command_score, Command, CommandEntry};
+use moduo_ui::primitives::{command_score, Command, CommandEntry, CommandState};
+use moduo_ui::rune::{self, Cx, El, Env, Key, Runtime};
+use overlay_support::*;
 
-struct Harness {
-    command: Entity<Command>,
+const IDS: [&str; 4] = ["x9f3", "arch-7", "new-task", "tasks-today"];
+
+#[derive(Default)]
+struct App {
+    cmd: CommandState,
+    filter: bool,
+    ran: Vec<String>,
 }
 
-impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.command.clone())
-    }
-}
-
-fn entries(ran: &Rc<RefCell<Vec<String>>>) -> Vec<CommandEntry> {
+fn entries() -> Vec<CommandEntry<App>> {
     let entry = |id: &'static str, label: &'static str, group: &'static str| {
-        let ran = ran.clone();
         CommandEntry::new(id, label)
             .group(group)
-            .on_run(move |_, _| ran.borrow_mut().push(id.to_string()))
+            .on_run(move |s: &mut App| s.ran.push(id.to_string()))
     };
     vec![
         entry("x9f3", "Archive project", "Projects").keywords(["store"]),
@@ -34,82 +30,53 @@ fn entries(ran: &Rc<RefCell<Vec<String>>>) -> Vec<CommandEntry> {
     ]
 }
 
-fn mount(cx: &mut TestAppContext, filter: bool) -> (AnyWindowHandle, Rc<RefCell<Vec<String>>>) {
-    cx.update(moduo_ui::init);
-    let ran = Rc::new(RefCell::new(Vec::new()));
-    let list = entries(&ran);
-    let window = cx.add_window(move |window, cx| {
-        let command = cx.new(|cx| Command::new("cmd", window, cx).entries(list).filter(filter));
-        Harness { command }
-    });
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    cx.run_until_parked();
-    let h: AnyWindowHandle = window.into();
-    act(cx, h, |w, cx| w.click("cmd-input", cx));
-    (h, ran)
+fn view(s: &App, _: &mut Cx<App>) -> El {
+    let list = Command::new("cmd", &s.cmd, |s: &mut App| &mut s.cmd)
+        .entries(entries())
+        .filter(s.filter)
+        .build();
+    rune::col().w_full().h_full().child(list)
 }
 
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, window, cx| f(window, cx)).unwrap();
-    cx.run_until_parked();
-}
-
-fn type_text(cx: &mut TestAppContext, h: AnyWindowHandle, text: &'static str) {
-    for ch in text.chars() {
-        let s: &'static str = Box::leak(ch.to_string().into_boxed_str());
-        act(cx, h, move |w, cx| w.input(s, cx));
-    }
+fn mount(filter: bool) -> Runtime<App> {
+    let app = App {
+        filter,
+        ..App::default()
+    };
+    let mut rt = Runtime::new(app, view, (1024.0, 700.0), Env::new(true, 2.0));
+    settle(&mut rt);
+    click(&mut rt, "cmd-input");
+    rt
 }
 
 /// The ids of the items shown, top to bottom.
-fn shown(cx: &mut TestAppContext, h: AnyWindowHandle) -> Vec<&'static str> {
-    cx.update_window(h, |_, window, cx| {
-        window.render_frame(cx);
-        let mut items: Vec<_> = ["x9f3", "arch-7", "new-task", "tasks-today"]
-            .into_iter()
-            .filter_map(|id| {
-                window
-                    .try_find(id)
-                    .filter(|s| s.visible())
-                    .map(|s| (s.bounds().top(), id))
-            })
-            .collect();
-        items.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
-        items.into_iter().map(|(_, id)| id).collect()
-    })
-    .unwrap()
+fn shown(rt: &Runtime<App>) -> Vec<&'static str> {
+    let mut items: Vec<_> = IDS
+        .into_iter()
+        .filter_map(|id| live(rt, id).map(|e| (e.rect[1], id)))
+        .collect();
+    items.sort_by(|a, b| a.0.total_cmp(&b.0));
+    items.into_iter().map(|(_, id)| id).collect()
 }
 
-fn lit(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> bool {
-    cx.update_window(h, move |_, window, cx| {
-        window.render_frame(cx);
-        window.find(id).selected() == Some(true)
-    })
-    .unwrap()
-}
-
-#[gpui::test]
-fn filters_on_keywords_not_ids(cx: &mut TestAppContext) {
-    let (h, _) = mount(cx, true);
-    type_text(cx, h, "store");
-    assert_eq!(shown(cx, h), ["x9f3"], "a keyword matches");
-    act(cx, h, |w, cx| {
-        for _ in 0..5 {
-            w.press("backspace", cx);
-        }
-    });
-    type_text(cx, h, "arch");
+#[test]
+fn filters_on_keywords_not_ids() {
+    let mut rt = mount(true);
+    type_text(&mut rt, "store");
+    assert_eq!(shown(&rt), ["x9f3"], "a keyword matches");
+    for _ in 0..5 {
+        key(&mut rt, Key::Backspace);
+    }
+    type_text(&mut rt, "arch");
     assert_eq!(
-        shown(cx, h),
+        shown(&rt),
         ["x9f3"],
         "the label matches; an id that happens to contain the letters does not"
     );
 }
 
-#[gpui::test]
-fn ranks_a_prefix_above_a_scattered_match(cx: &mut TestAppContext) {
+#[test]
+fn ranks_a_prefix_above_a_scattered_match() {
     // Table first: the score's order, as cmdk's command-score orders them.
     let s = |label: &str, q: &str| command_score(label, &[], q);
     assert!(
@@ -131,9 +98,9 @@ fn ranks_a_prefix_above_a_scattered_match(cx: &mut TestAppContext) {
         "case does not matter"
     );
 
-    let (h, _) = mount(cx, true);
-    type_text(cx, h, "t");
-    let order = shown(cx, h);
+    let mut rt = mount(true);
+    type_text(&mut rt, "t");
+    let order = shown(&rt);
     assert_eq!(
         order.first(),
         Some(&"tasks-today"),
@@ -141,54 +108,89 @@ fn ranks_a_prefix_above_a_scattered_match(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
-fn arrows_wrap_enter_runs_the_highlighted_item(cx: &mut TestAppContext) {
-    let (h, ran) = mount(cx, true);
-    assert!(lit(cx, h, "x9f3"), "the first item starts highlighted");
-    act(cx, h, |w, cx| w.press("up", cx));
+#[test]
+fn arrows_wrap_enter_runs_the_highlighted_item() {
+    let mut rt = mount(true);
     assert!(
-        lit(cx, h, "tasks-today"),
+        highlighted(&rt, "x9f3"),
+        "the first item starts highlighted"
+    );
+    key(&mut rt, Key::Up);
+    assert!(
+        highlighted(&rt, "tasks-today"),
         "Up from the first wraps to the last"
     );
-    act(cx, h, |w, cx| w.press("down", cx));
-    assert!(lit(cx, h, "x9f3"), "Down from the last wraps to the first");
-    act(cx, h, |w, cx| w.press("down", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
-    assert_eq!(*ran.borrow(), ["arch-7"], "Enter runs the highlighted item");
-    let input_focused = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            window.find("cmd-input").focused()
-        })
-        .unwrap();
-    assert_eq!(
-        input_focused,
-        Some(true),
+    key(&mut rt, Key::Down);
+    assert!(
+        highlighted(&rt, "x9f3"),
+        "Down from the last wraps to the first"
+    );
+    key(&mut rt, Key::Down);
+    key(&mut rt, Key::Enter);
+    assert_eq!(rt.state.ran, ["arch-7"], "Enter runs the highlighted item");
+    assert!(
+        focused(&rt, "cmd-input"),
         "the input keeps focus throughout"
     );
 }
 
-#[gpui::test]
-fn an_empty_filter_shows_the_empty_state(cx: &mut TestAppContext) {
-    let (h, _) = mount(cx, true);
-    type_text(cx, h, "zzq");
-    assert!(shown(cx, h).is_empty());
-    let empty = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find("cmd-empty").is_some_and(|s| s.visible())
-        })
-        .unwrap();
-    assert!(empty, "nothing matches: the empty state shows");
+#[test]
+fn an_empty_filter_shows_the_empty_state() {
+    let mut rt = mount(true);
+    type_text(&mut rt, "zzq");
+    assert!(shown(&rt).is_empty());
+    assert!(
+        is_open(&rt, "cmd-empty"),
+        "nothing matches: the empty state shows"
+    );
 }
 
-#[gpui::test]
-fn with_the_built_in_filter_off_the_callers_order_is_kept(cx: &mut TestAppContext) {
-    let (h, _) = mount(cx, false);
-    type_text(cx, h, "today");
+#[test]
+fn with_the_built_in_filter_off_the_callers_order_is_kept() {
+    let mut rt = mount(false);
+    type_text(&mut rt, "today");
     assert_eq!(
-        shown(cx, h),
-        ["x9f3", "arch-7", "new-task", "tasks-today"],
+        shown(&rt),
+        IDS,
         "the caller filters: every item stays, in its order"
     );
+}
+
+mod palette {
+    use super::*;
+    use moduo_ui::primitives::{root, Overlays};
+
+    #[derive(Default)]
+    struct Pal {
+        open: bool,
+        cmd: CommandState,
+        ran: Vec<String>,
+    }
+
+    fn view(s: &Pal, cx: &mut Cx<Pal>) -> El {
+        let mut ov = Overlays::new(cx);
+        if s.open {
+            Command::new("command", &s.cmd, |s: &mut Pal| &mut s.cmd)
+                .entries(vec![CommandEntry::new("go", "Go to Today")
+                    .on_run(|s: &mut Pal| s.ran.push("go".into()))])
+                .dialog(&mut ov, |s: &mut Pal| s.open = false);
+        }
+        root(rune::col(), ov)
+    }
+
+    #[test]
+    fn the_palette_focuses_its_input_and_closes_on_run_or_esc() {
+        let mut rt = Runtime::new(Pal::default(), view, (1024.0, 700.0), Env::new(true, 2.0));
+        rt.update(|s, _| s.open = true);
+        settle(&mut rt);
+        assert!(is_open(&rt, "command-dialog"));
+        assert!(focused(&rt, "command-input"), "the input takes focus");
+        key(&mut rt, Key::Escape);
+        assert!(!is_open(&rt, "command-dialog"), "Esc closes it");
+        rt.update(|s, _| s.open = true);
+        settle(&mut rt);
+        key(&mut rt, Key::Enter);
+        assert_eq!(rt.state.ran, ["go"]);
+        assert!(!is_open(&rt, "command-dialog"), "running an item closes it");
+    }
 }

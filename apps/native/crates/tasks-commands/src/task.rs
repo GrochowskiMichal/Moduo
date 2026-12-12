@@ -9,6 +9,8 @@
 //!   - **Delete's Undo writes back only the stamp and the parent links** of the subtasks still at
 //!     the top level, so edits made meanwhile survive (TV-D1).
 
+use std::sync::Arc;
+
 use futures::FutureExt;
 use moduo_contracts::model::Task;
 use moduo_contracts::task_rows::{task_row_to_model, TaskFieldPatch};
@@ -404,10 +406,11 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             return;
         }
         // The children before the promotion: Undo re-attaches them.
-        let children: Vec<Task> = ctx
+        let children: Vec<Arc<Task>> = ctx
             .live_tasks()
-            .into_iter()
+            .iter()
             .filter(|t| t.parent_id.as_deref() == Some(id))
+            .cloned()
             .collect();
         let lifted = TaskChange {
             parent_id: Some(None),
@@ -436,10 +439,9 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                     .iter()
                     .filter_map(|c| ctx.find(&c.id))
                     .map(|now| {
-                        task_to_row(&Task {
-                            parent_id: None,
-                            ..now
-                        })
+                        let mut lifted = now.to_owned_row();
+                        lifted.parent_id = None;
+                        task_to_row(&lifted)
                     })
                     .collect();
                 ctx.store.answer(SyncTable::Tasks, promoted);

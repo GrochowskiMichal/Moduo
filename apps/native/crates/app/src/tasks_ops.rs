@@ -1,9 +1,10 @@
-//! The List's writes on the stores' thread (NT-17): a `ListIntent` becomes a Tasks command
-//! (`moduo_tasks_commands`), whose toasts and Undo come back to GPUI as `StoreEvent`s.
+//! The views' writes on the stores' thread (NT-17 on): a `ListIntent`, a bulk change, a drop, a
+//! rail edit or a property edit becomes a Tasks command (`moduo_tasks_commands`), whose toasts and
+//! Undo come back to the window as `StoreEvent`s.
 //!
 //! The traps this file exists for:
 //!   - **An Undo runs once, on the stores' thread** (it reads the store when pressed): the closure
-//!     stays here under an id; GPUI's toast only sends that id back (`TasksEngine::undo`).
+//!     stays here under an id; the window's toast only sends that id back (`TasksIntent::Undo`).
 //!   - **A command reads the store's row when it runs**, never the row the List drew: toggling
 //!     looks the task up in the store's snapshot at that moment.
 
@@ -14,10 +15,9 @@ use std::rc::Rc;
 use moduo_supabase::Client;
 use moduo_tasks_commands::{ClientServer, Notifier, TaskCommands, Toast, Undo};
 use moduo_tasks_core::change::TaskChange;
-use moduo_tasks_ui::list::ListIntent;
-use tokio::sync::mpsc;
+use moduo_tasks_ui::intent::{BulkIntent, ListIntent, RailIntent};
 
-use crate::tasks_engine::StoreEvent;
+use crate::tasks_engine::{Sink, StoreEvent};
 
 /// The commands for one running store.
 pub type Commands = TaskCommands<Client, ClientServer>;
@@ -48,43 +48,57 @@ impl Undos {
     }
 }
 
-/// The commands' toasts, sent to GPUI.
+/// The commands' toasts, sent to the window.
 pub struct EngineNotifier {
-    pub events: mpsc::UnboundedSender<StoreEvent>,
+    pub sink: Sink,
+    pub user: String,
+    pub workspace: String,
     pub undos: Rc<Undos>,
 }
 
 impl Notifier for EngineNotifier {
     fn toast(&self, toast: Toast) {
-        let _ = self.events.send(StoreEvent::Toast {
-            title: toast.title,
-            description: toast.description,
-            error: toast.error,
-        });
+        self.sink.event(
+            &self.user,
+            &self.workspace,
+            StoreEvent::Toast {
+                title: toast.title,
+                description: toast.description,
+                error: toast.error,
+            },
+        );
     }
 
     fn action_toast(&self, label: &str, action: &str, run: Undo) {
         let id = self.undos.keep(run);
-        let _ = self.events.send(StoreEvent::Action {
-            id,
-            label: label.to_string(),
-            action: action.to_string(),
-        });
+        self.sink.event(
+            &self.user,
+            &self.workspace,
+            StoreEvent::Action {
+                id,
+                label: label.to_string(),
+                action: action.to_string(),
+            },
+        );
     }
 
     fn undo_toast(&self, label: &str, undo: Undo) {
         let id = self.undos.keep(undo);
-        let _ = self.events.send(StoreEvent::Undo {
-            id,
-            label: label.to_string(),
-        });
+        self.sink.event(
+            &self.user,
+            &self.workspace,
+            StoreEvent::Undo {
+                id,
+                label: label.to_string(),
+            },
+        );
     }
 }
 
 /// Runs one List intent through the commands.
 pub async fn run(
     commands: &Commands,
-    snapshot_task: Option<moduo_contracts::model::Task>,
+    snapshot_task: Option<std::sync::Arc<moduo_contracts::model::Task>>,
     intent: ListIntent,
 ) {
     match intent {
@@ -116,10 +130,9 @@ pub async fn run(
 pub async fn run_bulk(
     commands: &Commands,
     snap: &moduo_tasks_store::store::Snapshot,
-    intent: moduo_tasks_ui::list::BulkIntent,
+    intent: BulkIntent,
 ) {
     use moduo_tasks_core::bulk::{plan_bulk, BulkContext, BulkNames};
-    use moduo_tasks_ui::list::BulkIntent;
     let (ids, change) = match intent {
         BulkIntent::Delete(ids) => {
             commands.bulk_delete(&ids).await;
@@ -241,7 +254,8 @@ pub async fn run_rail_drop(
             let parent = task
                 .parent_id
                 .as_deref()
-                .and_then(|p| snap.tasks.iter().find(|t| t.id == p));
+                .and_then(|p| snap.tasks.get(p))
+                .map(|t| &**t);
             let write = project_move_write(task, &bucket_id, parent);
             let name = snap
                 .buckets
@@ -265,9 +279,8 @@ pub async fn run_rail_drop(
 }
 
 /// A project edit from the rail (NT-34).
-pub async fn run_rail(commands: &Commands, intent: moduo_tasks_ui::rail_view::RailIntent) {
+pub async fn run_rail(commands: &Commands, intent: RailIntent) {
     use moduo_tasks_commands::CloseChoice;
-    use moduo_tasks_ui::rail_view::RailIntent;
     match intent {
         RailIntent::CreateProject { name } => {
             commands.create_project(&name, None).await;
@@ -292,220 +305,12 @@ pub async fn run_rail(commands: &Commands, intent: moduo_tasks_ui::rail_view::Ra
         RailIntent::CreateArea { name } => commands.create_area(&name).await,
         RailIntent::RenameArea { id, name } => commands.update_area(&id, Some(&name), false).await,
         RailIntent::DeleteArea { id } => commands.update_area(&id, None, true).await,
-        // Dialogs the app opens (`tasks_templates`); their commands come from the dialogs.
+        // Dialogs and places inside Tasks (or the host, `tasks_host`): no command here.
         RailIntent::DuplicateProject { .. }
         | RailIntent::NewProjectFromTemplate
         | RailIntent::Import
         | RailIntent::NewTaskIn { .. }
         | RailIntent::NewView => {}
-    }
-}
-
-/// A project panel, statuses or drift triage edit (NT-35).
-#[derive(Clone, Debug, PartialEq)]
-pub enum StructureCmd {
-    Project(moduo_tasks_ui::project_panel::ProjectIntent),
-    Status {
-        project_id: Option<String>,
-        intent: moduo_tasks_ui::statuses_dialog::StatusIntent,
-    },
-    Triage(moduo_tasks_ui::drift_triage::TriageIntent),
-    /// The Focus place (NT-40).
-    Focus(moduo_tasks_ui::focus_view::FocusIntent),
-    /// q on a row: in or out of my queue.
-    ToggleQueue(String),
-    /// Hand off from Focus (NT-57): waiting on, its check-back, one Undo.
-    HandOff {
-        id: String,
-        hand_off: moduo_tasks_ui::focus_hand_off::HandOff,
-    },
-    /// Archive… answered (NT-57): the open tasks kept, moved or marked Won't do first.
-    Archive {
-        id: String,
-        choice: moduo_tasks_commands::CloseChoice,
-    },
-    /// A Timeline band or diamond (NT-53): one write, one Undo.
-    SectionDates {
-        id: String,
-        starts_on: Option<String>,
-        ends_on: Option<String>,
-        label: String,
-    },
-    /// A Timeline project bar (NT-53): one write, one Undo.
-    ProjectDates {
-        id: String,
-        starts_on: Option<String>,
-        target_on: Option<String>,
-        label: String,
-    },
-}
-
-pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
-    use moduo_tasks_commands::{CloseChoice, StatusEdit};
-    use moduo_tasks_store::ops::StatusPatch;
-    use moduo_tasks_ui::drift_triage::TriageIntent as T;
-    use moduo_tasks_ui::project_panel::ProjectIntent as P;
-    use moduo_tasks_ui::statuses_dialog::StatusIntent as S;
-    match cmd {
-        StructureCmd::Project(P::SetState { project_id, state }) => {
-            commands
-                .set_project_state(&project_id, state, CloseChoice::Keep)
-                .await
-        }
-        StructureCmd::Project(P::AddSection { project_id, name }) => {
-            commands.create_section(&project_id, &name).await
-        }
-        StructureCmd::Project(P::RenameSection { id, name }) => {
-            commands.update_section(&id, Some(&name), false).await
-        }
-        StructureCmd::Project(P::DeleteSection { id }) => {
-            commands.update_section(&id, None, true).await
-        }
-        StructureCmd::Project(P::EditStatuses { .. } | P::Triage { .. }) => {}
-        StructureCmd::Status { project_id, intent } => {
-            let op = match intent {
-                S::Create { category, name } => StatusEdit::Create {
-                    project_id,
-                    category,
-                    name,
-                },
-                S::Rename { id, name } => StatusEdit::Update {
-                    id,
-                    patch: StatusPatch {
-                        name: Some(name),
-                        ..StatusPatch::default()
-                    },
-                },
-                S::SetHidden { id, hidden } => StatusEdit::Update {
-                    id,
-                    patch: StatusPatch {
-                        hidden: Some(hidden),
-                        ..StatusPatch::default()
-                    },
-                },
-                S::Move { id, after } => StatusEdit::Update {
-                    id,
-                    patch: StatusPatch {
-                        after: Some(after),
-                        ..StatusPatch::default()
-                    },
-                },
-                S::Delete { id } => StatusEdit::Delete { id },
-                S::Close => return,
-            };
-            commands.edit_status(op).await;
-        }
-        StructureCmd::Triage(T::Reschedule { ids, days }) => {
-            for id in ids {
-                commands.reschedule_by_days(&id, days).await;
-            }
-        }
-        StructureCmd::Triage(T::Archive { ids }) => {
-            for id in ids {
-                commands.archive_task_status(&id).await;
-            }
-        }
-        StructureCmd::Triage(T::Ignore { ids }) => {
-            for id in ids {
-                commands.clear_schedule(&id).await;
-            }
-        }
-        StructureCmd::Triage(T::Close) => {}
-        StructureCmd::ToggleQueue(id) => commands.toggle_queue(&id).await,
-        StructureCmd::HandOff { id, hand_off } => {
-            let at = hand_off.check_back_at.as_deref();
-            commands.hand_off(&id, &hand_off.target, at).await
-        }
-        StructureCmd::Archive { id, choice } => commands.archive_bucket(&id, choice).await,
-        StructureCmd::SectionDates {
-            id,
-            starts_on,
-            ends_on,
-            label,
-        } => {
-            commands
-                .set_section_dates(&id, starts_on, ends_on, Some(label))
-                .await
-        }
-        StructureCmd::ProjectDates {
-            id,
-            starts_on,
-            target_on,
-            label,
-        } => {
-            commands
-                .set_project_dates(&id, starts_on, target_on, Some(label))
-                .await
-        }
-        StructureCmd::Focus(intent) => {
-            use moduo_tasks_ui::focus_view::FocusIntent as F;
-            match intent {
-                F::Done { id } => commands.mark_done(&id).await,
-                F::Skip { id } => {
-                    commands.move_queued_to_end(&id).await;
-                }
-                F::Promote { id } => {
-                    commands.focus_on_task(&id).await;
-                }
-                F::Remove { id } => {
-                    commands.remove_from_queue(&id).await;
-                }
-                F::Reorder { id, after } => {
-                    commands.reorder_queue(&id, after.as_deref()).await;
-                }
-                F::LineUp { ids } => {
-                    for id in ids {
-                        commands.add_to_queue(&id, false).await;
-                    }
-                }
-                // Capture and Hand off open surfaces of their own (`tasks_focus`).
-                F::Capture | F::HandOff { .. } | F::Check { .. } => {}
-            }
-        }
-    }
-}
-
-/// A store's event as a toast (GPUI side): refusals and command errors in red, Undo with its button.
-pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
-    use moduo_ui::primitives::{toast, undo_toast, Toast as UiToast, ToastKind};
-    match event {
-        StoreEvent::Refused { title, why } => {
-            toast(
-                cx,
-                UiToast::new(title).description(why).kind(ToastKind::Error),
-            );
-        }
-        StoreEvent::Toast {
-            title,
-            description,
-            error,
-        } => {
-            let mut t = UiToast::new(title);
-            if let Some(d) = description {
-                t = t.description(d);
-            }
-            if error {
-                t = t.kind(ToastKind::Error);
-            }
-            toast(cx, t);
-        }
-        StoreEvent::Action { id, label, action } => {
-            toast(
-                cx,
-                UiToast::new(label).action(action, move |_, cx| {
-                    if let Some(engine) = crate::tasks_engine::engine(cx) {
-                        engine.undo(id);
-                    }
-                }),
-            );
-        }
-        StoreEvent::Undo { id, label } => {
-            undo_toast(cx, label, move |_, cx| {
-                if let Some(engine) = crate::tasks_engine::engine(cx) {
-                    engine.undo(id);
-                }
-            });
-        }
     }
 }
 

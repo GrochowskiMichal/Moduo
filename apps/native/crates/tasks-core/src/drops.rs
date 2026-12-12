@@ -13,6 +13,8 @@
 //!   - **A placed move into another project keeps its place** when it's already there, or the move
 //!     would send it to the project's end (#329).
 
+use std::sync::Arc;
+
 use moduo_contracts::model::{ProjectStatus, Task};
 use moduo_contracts::vocab::PriorityLevel;
 
@@ -54,13 +56,9 @@ pub struct RowRect {
 
 /// What the pointer is over in the List, measured at the moment of asking.
 #[derive(Clone, Debug, PartialEq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "one short-lived value per pointer move; boxing would only add an allocation"
-)]
 pub enum ListPointerTarget {
     Row {
-        task: Task,
+        task: Arc<Task>,
         /// 0 = a top-level row, 1 = a subtask nested under its parent here.
         depth: u8,
         /// The group the row is listed in (a subtask: its parent's group).
@@ -360,8 +358,8 @@ pub fn group_field_patch(
 }
 
 /// A key right next to `reference` among every task, wherever it lives.
-pub fn position_next_to(all: &[Task], reference: &DropRef, moving_id: &str) -> Option<String> {
-    let rest: Vec<&Task> = all.iter().filter(|t| t.id != moving_id).collect();
+pub fn position_next_to(all: &[Arc<Task>], reference: &DropRef, moving_id: &str) -> Option<String> {
+    let rest: Vec<&Arc<Task>> = all.iter().filter(|t| t.id != moving_id).collect();
     let i = rest.iter().position(|t| t.id == reference.id)?;
     let at = rest[i].position.as_str();
     // A neighbour with the ref's own key can't be split from it: the nearest different key.
@@ -383,7 +381,7 @@ pub fn position_next_to(all: &[Task], reference: &DropRef, moving_id: &str) -> O
     }
 }
 
-fn already_there(all: &[Task], reference: &DropRef, moving_id: &str) -> bool {
+fn already_there(all: &[Arc<Task>], reference: &DropRef, moving_id: &str) -> bool {
     let i = all.iter().position(|t| t.id == moving_id);
     let j = all.iter().position(|t| t.id == reference.id);
     match (i, j) {
@@ -402,7 +400,7 @@ pub struct PlanInput<'a> {
     pub active_group_key: &'a str,
     pub group_by: GroupBy,
     /// Every task, in position order.
-    pub all_by_position: &'a [Task],
+    pub all_by_position: &'a [Arc<Task>],
     /// Each group's task ids in order, hidden completed ones included.
     pub group_tasks: &'a dyn Fn(&str) -> Vec<String>,
     pub statuses: &'a [ProjectStatus],

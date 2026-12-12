@@ -1,6 +1,8 @@
 //! NT-46: the Timeline's time axis and keys, ported one to one from `timeline-scale.test.ts` (21)
 //! and `timeline-keys.test.ts` (6). The rows' 19 cases are in `timeline_rows.rs`. None skipped.
 
+use std::sync::Arc;
+
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use moduo_tasks_core::timeline::*;
@@ -605,7 +607,12 @@ mod drag_cases {
 
     #[test]
     fn moves_a_due_date_by_days_and_names_the_day_for_one_task() {
-        let plan = plan_shift(&[due("t1", "2026-10-14")], 2, RepeatChoice::One, &now());
+        let plan = plan_shift(
+            &[due("t1", "2026-10-14")].map(Arc::new),
+            2,
+            RepeatChoice::One,
+            &now(),
+        );
         assert_eq!(plan.writes.len(), 1);
         let write = &plan.writes[0];
         assert_eq!(write.task_id, "t1");
@@ -616,7 +623,7 @@ mod drag_cases {
 
     #[test]
     fn moves_a_selection_together_and_says_how_far_when_their_days_differ() {
-        let tasks = [due("a", "2026-10-14"), due("b", "2026-10-20")];
+        let tasks = [due("a", "2026-10-14"), due("b", "2026-10-20")].map(Arc::new);
         let plan = plan_shift(&tasks, -7, RepeatChoice::One, &now());
         let ids: Vec<&str> = plan.writes.iter().map(|w| w.task_id.as_str()).collect();
         assert_eq!(ids, vec!["a", "b"]);
@@ -635,7 +642,12 @@ mod drag_cases {
             scheduled_at: Some(at.clone()),
             ..task("s")
         };
-        let plan = plan_shift(&[session, task("none")], 1, RepeatChoice::One, &now());
+        let plan = plan_shift(
+            &[session, task("none")].map(Arc::new),
+            1,
+            RepeatChoice::One,
+            &now(),
+        );
         assert_eq!(plan.writes.len(), 1);
         let moved = local_day(plan.writes[0].scheduled_at.as_deref().unwrap());
         assert_eq!(moved.day(), 16);
@@ -647,10 +659,10 @@ mod drag_cases {
     #[test]
     fn a_repeat_moves_just_this_occurrence_or_its_pattern() {
         let rule = serde_json::json!({ "rrule": "FREQ=WEEKLY;BYDAY=WE", "nextOccurrence": null });
-        let repeat = Task {
+        let repeat = Arc::new(Task {
             recurrence: Some(rule),
             ..due("t1", "2026-10-14")
-        };
+        });
         assert!(asks_about_repeat(&repeat, &now()));
         assert!(!asks_about_repeat(&due("t1", "2026-10-14"), &now()));
         let one = plan_shift(std::slice::from_ref(&repeat), 1, RepeatChoice::One, &now());

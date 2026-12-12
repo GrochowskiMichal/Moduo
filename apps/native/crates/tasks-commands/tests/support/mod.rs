@@ -810,7 +810,7 @@ pub async fn flushing_capture(m: &Mounted, row: Value) -> tokio::task::JoinHandl
 }
 
 /// A shown task's field (overlays on top).
-pub fn shown(m: &Mounted, id: &str) -> Option<moduo_contracts::model::Task> {
+pub fn shown(m: &Mounted, id: &str) -> Option<std::sync::Arc<moduo_contracts::model::Task>> {
     m.store
         .snapshot()
         .tasks

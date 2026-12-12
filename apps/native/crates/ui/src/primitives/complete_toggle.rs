@@ -1,39 +1,43 @@
-//! The done circle (`complete-toggle.tsx`): a 16px ring that fills with the accent and pops its check
-//! in when a task is done — the one sanctioned delight (`check-pop`, global.css). Under reduced
-//! motion the check just appears.
+//! The done circle (`complete-toggle.tsx`): a 16px ring that fills with the accent and pops its
+//! check in when a task is done — the one sanctioned delight (`check-pop`, global.css). Under
+//! reduced motion the check just appears.
+//!
+//! The pop is the check's entrance: it mounts when the task becomes done and grows from half
+//! size on a bouncy spring over `--motion-base`, overshooting a little before it settles (the
+//! CSS keyframes run 0.5 → 1.15 → 1). Nothing pops on the first frame, so a list that opens with
+//! done tasks shows their checks at rest.
 
-use std::rc::Rc;
-
-use gpui_kit::{prelude::*, svg, Animation, AnimationExt, App, ElementId, Transformation, Window};
 use moduo_tokens::Token;
+use rune::{Effect, El, Spring, SpringPair, Transition};
 
-use super::pressable::{pressable, OnPress};
-use crate::icon::IconName;
+use crate::icon::{icon_px, IconName};
 use crate::space::sp;
-use crate::style;
-use crate::theme;
+use crate::{focus, theme};
 
-#[derive(IntoElement)]
+type Attach = Box<dyn FnOnce(El) -> El>;
+
+/// The spring's bounce: enough to overshoot about as far as `check-pop`'s 1.15.
+const POP_BOUNCE: f32 = 0.35; // design-literal: check-pop's overshoot as a spring bounce
+
+/// The scale the check grows from (`check-pop` 0%).
+const POP_FROM: f32 = 0.5; // design-literal: check-pop's first keyframe
+
+/// The done circle. Controlled: the caller owns `done`.
 pub struct CompleteToggle {
-    id: ElementId,
+    key: String,
     done: bool,
     disabled: bool,
-    on_toggle: Option<OnPress>,
-}
-
-/// What the toggle remembers between renders: whether it was done, and how many times it became
-/// done (each time is a new pop).
-struct Seen {
-    done: bool,
-    pops: usize,
+    label: Option<String>,
+    on_toggle: Option<Attach>,
 }
 
 impl CompleteToggle {
-    pub fn new(id: impl Into<ElementId>, done: bool) -> Self {
+    pub fn new(key: impl Into<String>, done: bool) -> Self {
         Self {
-            id: id.into(),
+            key: key.into(),
             done,
             disabled: false,
+            label: None,
             on_toggle: None,
         }
     }
@@ -43,96 +47,93 @@ impl CompleteToggle {
         self
     }
 
-    pub fn on_toggle(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_toggle = Some(Rc::new(f));
+    /// Its accessible name; "Mark as done" / "Mark as not done" when none is given.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_toggle = Some(Box::new(move |el: El| el.on_press(f)));
         self
     }
 
     /// Whether the check pops when it appears (not under reduced motion).
-    pub fn pops(cx: &App) -> bool {
-        !theme::duration(cx, Token::MotionBase).is_zero()
+    pub fn pops() -> bool {
+        !theme::duration(Token::MotionBase).is_zero()
     }
-}
 
-impl RenderOnce for CompleteToggle {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let seen_id = ElementId::Name(format!("{:?}-seen", self.id).into());
-        let seen = window.use_keyed_state(seen_id, cx, |_, _| Seen {
-            done: self.done,
-            pops: 0,
-        });
-        let became_done = seen.read(cx).done != self.done && self.done;
-        let pops = seen.update(cx, |s, _| {
-            if became_done {
-                s.pops += 1;
-            }
-            s.done = self.done;
-            s.pops
-        });
-        let press = if self.disabled { None } else { self.on_toggle };
-        let (el, _) = pressable(self.id.clone(), self.disabled, press, window, cx);
-        let el = el
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(sp(4.))
-            .rounded_full()
-            .border_1()
-            .when(self.disabled, |el| el.opacity(0.5));
-        let el = style::hit_min_pad(el, cx);
-        let el = if self.done {
-            el.border_color(theme::color(cx, Token::Primary))
-                .bg(theme::color(cx, Token::Primary))
-        } else {
-            let edge = theme::color(cx, Token::Foreground);
-            el.border_color(theme::color_alpha(cx, Token::MutedForeground, 50.0))
-                .when(!self.disabled, |el| el.hover(move |s| s.border_color(edge)))
+    /// How the check enters: the pop, or nothing under reduced motion.
+    pub fn pop() -> Transition {
+        if !Self::pops() {
+            return Transition::none();
+        }
+        let secs = theme::duration(Token::MotionBase).as_secs_f32();
+        let mut t = Transition::identity();
+        t.insertion = Effect {
+            scale: POP_FROM,
+            small_scale: true,
+            ..Effect::IDENTITY
         };
-        if !self.done {
-            return el;
-        }
-        let check = svg()
-            .path(IconName::Check.path())
-            .size(sp(2.5))
-            .text_color(theme::color(cx, Token::PrimaryForeground));
-        if !Self::pops(cx) || pops == 0 {
-            return el.child(check);
-        }
-        // check-pop: 0.5 → 1.15 → 1 over --motion-base on --ease-spring.
-        let duration = theme::duration(cx, Token::MotionBase);
-        let spring = theme::tokens(cx)
-            .bezier(Token::EaseSpring)
-            .unwrap_or([0.0, 0.0, 1.0, 1.0]);
-        let id = ElementId::Name(format!("{:?}-pop-{pops}", self.id).into());
-        el.child(check.with_animation(
-            id,
-            Animation::new(duration).with_easing(move |t| bezier(spring, t)),
-            |c, t| {
-                let scale = if t < 0.6 {
-                    0.5 + (1.15 - 0.5) * (t / 0.6)
-                } else {
-                    1.15 - 0.15 * ((t - 0.6) / 0.4)
-                };
-                c.with_transformation(Transformation::scale(gpui_kit::size(scale, scale)))
-            },
-        ))
+        t.removal = Effect::IDENTITY;
+        t.springs = SpringPair::new(Spring::new(secs, POP_BOUNCE), Spring::NONE);
+        t
     }
-}
 
-/// A CSS cubic-bezier easing at `t` (x solved by bisection, then y).
-fn bezier([x1, y1, x2, y2]: [f32; 4], t: f32) -> f32 {
-    let at = |a: f32, b: f32, s: f32| {
-        3.0 * a * s * (1.0 - s).powi(2) + 3.0 * b * s * s * (1.0 - s) + s.powi(3)
-    };
-    let (mut lo, mut hi) = (0.0_f32, 1.0_f32);
-    for _ in 0..24 {
-        let mid = (lo + hi) / 2.0;
-        if at(x1, x2, mid) < t {
-            lo = mid;
+    pub fn build(self) -> El {
+        let size = sp(4.0);
+        let mut circle = rune::row()
+            .key(format!("{}-circle", self.key))
+            .center()
+            .size(size, size)
+            .radius(size / 2.0);
+        if self.done {
+            circle = circle
+                .border(1.0, theme::c(Token::Primary))
+                .fill(theme::c(Token::Primary))
+                .child(
+                    icon_px(IconName::Check, sp(2.5), theme::c(Token::PrimaryForeground))
+                        .key(format!("{}-check", self.key))
+                        .transition(Self::pop()),
+                );
+            // Filled when done: the inner gap keeps the full ring visible (TH-2).
+            if !self.disabled {
+                circle = circle.child(focus::inner_gap(&self.key, size / 2.0));
+            }
         } else {
-            hi = mid;
+            circle = circle.border(1.0, theme::c_alpha(Token::MutedForeground, 50.0));
+            if !self.disabled {
+                circle = circle.group_border(theme::c(Token::Foreground));
+            }
+        }
+        // The target reaches --hit-min around the circle without moving anything.
+        let reach = ((theme::px(Token::HitMin) - size) / 2.0).max(0.0);
+        let mut el = rune::row()
+            .key(self.key)
+            .role("checkbox")
+            .checked(self.done)
+            .padding(reach)
+            .mx(-reach)
+            .my(-reach)
+            .child(circle);
+        // Web's default name (complete-toggle.tsx) when the caller gives none.
+        let label = self.label.unwrap_or_else(|| {
+            if self.done {
+                "Mark as not done"
+            } else {
+                "Mark as done"
+            }
+            .to_string()
+        });
+        el = el.label(label);
+        if self.disabled {
+            return el.opacity(0.5).disabled(true);
+        }
+        let el = focus::ring(el.hover_group().focusable(true).press_on_return())
+            .focus_ring_radius(size / 2.0 + reach);
+        match self.on_toggle {
+            Some(attach) => attach(el),
+            None => el,
         }
     }
-    at(y1, y2, (lo + hi) / 2.0)
 }

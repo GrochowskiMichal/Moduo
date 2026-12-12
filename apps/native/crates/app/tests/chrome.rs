@@ -1,286 +1,255 @@
-//! NF-29 (AC10, AC11): the signed-in window's top bar and macOS menu. Tabs come from the one module
-//! table, filtered by permission; ⌘1 selects the first; the switcher (⌘⇧W) lists workspaces and
-//! switches; the right cluster keeps its width at the smallest window; the menu has Quit, Edit and
-//! Window.
+//! NF-29 (AC10, AC11): the signed-in window's top bar. Tabs come from the one module table,
+//! filtered by permission; ⌘N selects the n-th; the
+//! switcher (⌘⇧W) lists workspaces and switches; the right cluster keeps its place at the
+//! smallest window; the avatar menu holds Help and logs out without a fetch.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::rc::Rc;
+mod support;
 
-use moduo_app::chrome::{app_menus, Chrome, ChromeEvent, Person, MODULES};
-use moduo_app::workspaces::{Access, Module, Workspace, WorkspaceState};
-use moduo_ui::gpui::test::TestWindowExt as _;
-use moduo_ui::gpui::{
-    self, div, prelude::*, px, size, Context, Entity, MenuItem, TestAppContext, VisualTestContext,
-    Window,
-};
+use moduo_app::chrome::workspace_label;
+use moduo_app::tasks_open::OpenEntity;
+use moduo_app::workspaces::Access;
+use support::*;
 
-fn ws(id: &str, name: &str, tasks: Access) -> Workspace {
-    let mut access = HashMap::new();
-    for m in Module::ALL {
-        access.insert(m, Access::Edit);
-    }
-    access.insert(Module::Tasks, tasks);
-    Workspace {
-        id: id.into(),
-        name: name.into(),
-        role: "owner".into(),
-        access,
-    }
-}
-
-struct Host {
-    chrome: Entity<Chrome>,
-    events: Rc<RefCell<Vec<String>>>,
-    _sub: gpui::Subscription,
-}
-
-impl Render for Host {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.chrome.clone())
-    }
-}
-
-fn mount(cx: &mut TestAppContext, list: Vec<Workspace>) -> (Entity<Host>, &mut VisualTestContext) {
-    cx.update(moduo_ui::init);
-    cx.update(moduo_app::hotkeys::init);
-    let selected = list.first().cloned();
-    let (host, vcx) = cx.add_window_view(move |window, cx| {
-        let chrome = cx.new(|cx| {
-            Chrome::new(
-                WorkspaceState { list, selected },
-                Person {
-                    id: "u-1".into(),
-                    name: Some("Ola Nowak".into()),
-                    email: Some("ola@example.com".into()),
-                },
-                None,
-                window,
-                cx,
-            )
-        });
-        let events = Rc::new(RefCell::new(Vec::new()));
-        let log = events.clone();
-        let _sub = cx.subscribe(&chrome, move |_, _, e: &ChromeEvent, _| {
-            log.borrow_mut().push(match e {
-                ChromeEvent::Switched(w) => format!("switched:{}", w.id),
-                ChromeEvent::LogOut => "logout".into(),
-            });
-        });
-        Host {
-            chrome,
-            events,
-            _sub,
-        }
-    });
-    vcx.simulate_resize(size(px(1024.), px(700.)));
-    vcx.update(|window, _| window.activate_window());
-    vcx.run_until_parked();
-    (host, vcx)
-}
-
-#[gpui::test]
-fn tabs_come_from_the_module_table_cmd_3_selects_tasks(cx: &mut TestAppContext) {
-    let (host, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::Edit)]);
-    // The app opens on Tasks, the one native module, though Home leads the bar.
-    let active = vcx.update(|_, cx| host.read(cx).chrome.read(cx).active_module());
-    assert_eq!(active, Some(Module::Tasks));
-    vcx.update(|window, cx| {
-        assert_eq!(window.find("module-tab-tasks").label(), Some("Tasks"));
-        window.click("module-tab-home", cx);
-    });
-    vcx.run_until_parked();
-    vcx.update(|window, cx| {
-        assert_eq!(window.find("module-tab-tasks").selected(), Some(false));
-        window.press("cmd-3", cx);
-    });
-    vcx.run_until_parked();
-    let active = vcx.update(|_, cx| host.read(cx).chrome.read(cx).active_module());
-    assert_eq!(active, Some(Module::Tasks));
-    vcx.update(|window, _| assert_eq!(window.find("module-tab-tasks").selected(), Some(true)));
-}
-
-/// NV-6: every module tab shows, in the web app's order (`app-chrome-constants.ts`).
-#[gpui::test]
-fn every_module_tab_shows(cx: &mut TestAppContext) {
-    let keys: Vec<&str> = MODULES.iter().map(|r| r.key).collect();
-    assert_eq!(
-        keys,
-        ["home", "notes", "tasks", "calendar", "email", "contacts", "chat"]
-    );
-    let (_, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::Edit)]);
-    vcx.update(|window, _| {
-        for (id, label) in [
-            ("home", "Home"),
-            ("notes", "Notes"),
-            ("tasks", "Tasks"),
-            ("calendar", "Calendar"),
-            ("email", "Email"),
-            ("contacts", "Contacts"),
-            ("chat", "Chat"),
-        ] {
-            let tab = window.find(gpui::ElementId::Name(format!("module-tab-{id}").into()));
-            assert!(tab.visible(), "{id} shows");
-            assert_eq!(tab.label(), Some(label));
-        }
-        // The right cluster in React's order: help, bell, avatar.
-        let help = window.find("help-menu").bounds();
-        let bell = window.find("notifications").bounds();
-        let avatar = window.find("avatar-menu").bounds();
-        assert!(help.right() <= bell.left() && bell.right() <= avatar.left());
-    });
-}
-
-/// NV-6: a module that is not native yet opens a quiet placeholder in the centre.
-#[gpui::test]
-fn an_unported_tab_opens_its_placeholder(cx: &mut TestAppContext) {
-    let (host, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::Edit)]);
-    vcx.update(|window, cx| {
-        assert!(window.try_find("module-placeholder").is_none());
-        window.click("module-tab-notes", cx);
-    });
-    vcx.run_until_parked();
-    let tab = vcx.update(|_, cx| host.read(cx).chrome.read(cx).active_tab());
-    assert_eq!(tab, Some("notes"));
-    vcx.update(|window, _| {
-        assert_eq!(window.find("module-tab-notes").selected(), Some(true));
-        let page = window.find("module-placeholder");
-        assert!(page.visible());
-        assert_eq!(page.label(), Some("Notes · Not in the native app yet"));
-        assert!(window.find("open-in-moduo").visible());
-    });
-}
-
-/// NV-6: "Open in Moduo" opens the web app on that module.
-#[gpui::test]
-fn open_in_moduo_opens_the_web_app_on_that_module(cx: &mut TestAppContext) {
-    let (_, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::Edit)]);
-    vcx.update(|window, cx| window.click("module-tab-calendar", cx));
-    vcx.run_until_parked();
-    vcx.update(|window, cx| window.click("open-in-moduo", cx));
-    vcx.run_until_parked();
-    assert_eq!(
-        vcx.opened_url().as_deref(),
-        Some("https://app.moduo.app/calendar")
-    );
-}
-
-#[gpui::test]
-fn a_module_with_permission_none_has_no_tab(cx: &mut TestAppContext) {
-    let (host, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::None)]);
-    vcx.update(|window, cx| {
-        assert!(window.try_find("module-tab-tasks").is_none());
-        window.press("cmd-3", cx);
-    });
-    let active = vcx.update(|_, cx| host.read(cx).chrome.read(cx).active_module());
-    assert_ne!(active, Some(Module::Tasks), "⌘3 points at no hidden module");
-}
-
-#[gpui::test]
-fn the_switcher_lists_workspaces_and_switches(cx: &mut TestAppContext) {
-    let (host, vcx) = mount(
-        cx,
-        vec![
-            ws("w1", "Alpha", Access::Edit),
-            ws("w2", "Beta", Access::None),
-        ],
-    );
-    vcx.update(|window, cx| {
-        assert_eq!(window.find("workspace-switcher").label(), Some("Alpha"));
-        window.press("cmd-shift-w", cx);
-    });
-    vcx.run_until_parked();
-    vcx.update(|window, cx| {
-        assert!(window.find("workspace-w1").visible());
-        assert!(window.find("workspace-w2").visible());
-        window.click("workspace-w2", cx);
-    });
-    vcx.run_until_parked();
-    let (selected, events) = vcx.update(|_, cx| {
-        let h = host.read(cx);
-        (
-            h.chrome.read(cx).workspace().id.clone(),
-            h.events.borrow().clone(),
-        )
-    });
-    assert_eq!(selected, "w2");
-    assert_eq!(events, ["switched:w2"]);
-    vcx.update(|window, _| {
-        assert_eq!(window.find("workspace-switcher").label(), Some("Beta"));
+#[test]
+fn every_module_tab_shows_and_cmd_3_selects_tasks() {
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+    assert_eq!(label(&rt, "module-tab-tasks").as_deref(), Some("Tasks"));
+    for other in ["home", "notes", "calendar", "email", "contacts", "chat"] {
         assert!(
-            window.try_find("module-tab-tasks").is_none(),
-            "tabs follow the new workspace"
+            shown(&rt, &format!("module-tab-{other}")),
+            "{other} shows its tab"
         );
-    });
-}
-
-#[gpui::test]
-fn the_right_cluster_keeps_its_width_with_the_longest_label(cx: &mut TestAppContext) {
-    let long = "A very long workspace name that goes on and on and on and on";
-    let (_, vcx) = mount(cx, vec![ws("w1", long, Access::Edit)]);
-    vcx.update(|window, _| {
-        let right = window.find("top-bar-right").bounds();
-        let left = window.find("top-bar-left").bounds();
-        let tab = window.find("module-tab-tasks").bounds();
-        assert!(
-            right.size.width <= px(180.),
-            "the right cluster fits 180 px: {:?}",
-            right.size.width
-        );
-        assert!(right.right() <= px(1024.), "and stays in the window");
-        assert!(window.find("avatar-menu").bounds().right() <= px(1024.));
-        assert!(
-            left.right() <= tab.left(),
-            "a long name never runs under the tabs"
-        );
-        assert!(window.find("sync-status").visible() || window.try_find("sync-status").is_some());
-    });
-}
-
-#[gpui::test]
-fn the_avatar_menu_logs_out_without_a_fetch(cx: &mut TestAppContext) {
-    let (host, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::Edit)]);
-    vcx.update(|window, cx| window.click("avatar-menu", cx));
-    vcx.run_until_parked();
-    vcx.update(|window, cx| {
-        assert!(window.find("log-out").visible());
-        window.click("log-out", cx);
-    });
-    vcx.run_until_parked();
-    let events = vcx.update(|_, cx| host.read(cx).events.borrow().clone());
-    assert_eq!(events, ["logout"]);
-}
-
-fn names(items: &[MenuItem]) -> Vec<String> {
-    items
-        .iter()
-        .filter_map(|i| match i {
-            MenuItem::Action { name, .. } => Some(name.to_string()),
-            MenuItem::Submenu(m) => Some(m.name.to_string()),
-            _ => None,
-        })
-        .collect()
+    }
+    rt.state
+        .signed
+        .as_mut()
+        .unwrap()
+        .gate
+        .chrome_mut()
+        .unwrap()
+        .active = None;
+    step(&mut rt);
+    chord(&mut rt, '3', false);
+    assert_eq!(rt.state.chrome_ref().unwrap().active, Some("tasks"));
+    assert!(shown(&rt, "panel-center"), "the Tasks frame is open");
+    assert!(shown(&rt, "tasks-center"));
 }
 
 #[test]
-fn the_menu_has_quit_edit_and_window() {
-    let menus = app_menus();
-    let top: Vec<String> = menus.iter().map(|m| m.name.to_string()).collect();
-    assert_eq!(top, ["Moduo", "File", "Edit", "View", "Window", "Help"]);
-    let items = |name: &str| {
-        names(
-            &menus
-                .iter()
-                .find(|m| m.name.as_ref() == name)
-                .unwrap()
-                .items,
-        )
+fn a_module_with_permission_none_has_no_tab() {
+    let rt = signed_in(vec![ws("w1", "Alpha", Access::None)], (1280.0, 840.0));
+    assert!(!shown(&rt, "module-tab-tasks"));
+    // Home and Email follow no permission: Home opens, as its placeholder.
+    assert!(shown(&rt, "module-tab-home"));
+    assert!(shown(&rt, "module-placeholder"));
+    assert_eq!(rt.state.chrome_ref().unwrap().active, Some("home"));
+    assert!(
+        rt.state.chrome_ref().unwrap().tasks.is_none(),
+        "no Tasks slot opens"
+    );
+}
+
+#[test]
+fn the_switcher_lists_workspaces_and_switches() {
+    let mut rt = signed_in(
+        vec![
+            ws("w1", "Alpha workspace", Access::Edit),
+            ws("w2", "Beta", Access::None),
+        ],
+        (1280.0, 840.0),
+    );
+    assert_eq!(label(&rt, "workspace-switcher").as_deref(), Some("Alpha"));
+    chord(&mut rt, 'w', true);
+    for _ in 0..10 {
+        step(&mut rt);
+    }
+    assert!(shown(&rt, "workspace-w1"));
+    assert!(shown(&rt, "workspace-w2"));
+    click(&mut rt, "workspace-w2");
+    for _ in 0..10 {
+        step(&mut rt);
+    }
+    let chrome = rt.state.chrome_ref().unwrap();
+    assert_eq!(chrome.workspace().id, "w2");
+    assert!(chrome.tasks.is_none(), "no Tasks in Beta: its slot goes");
+    assert_eq!(label(&rt, "workspace-switcher").as_deref(), Some("Beta"));
+    assert!(!shown(&rt, "module-tab-tasks"));
+    assert!(shown(&rt, "module-placeholder"));
+}
+
+#[test]
+fn workspace_names_drop_the_word_workspace() {
+    assert_eq!(workspace_label("Acme workspace"), "Acme");
+    assert_eq!(workspace_label(" Workspace "), "Workspace");
+    assert_eq!(workspace_label("Studio"), "Studio");
+}
+
+#[test]
+fn the_right_cluster_stays_in_the_smallest_window() {
+    let rt = signed_in(
+        vec![ws(
+            "w1",
+            "An extremely long workspace name that would push everything else aside",
+            Access::Edit,
+        )],
+        (1024.0, 700.0),
+    );
+    // New, Search, Report a bug, the bell, you (LC-3).
+    let order = [
+        "top-new",
+        "top-search",
+        "report-bug",
+        "notifications",
+        "avatar-menu",
+    ];
+    for pair in order.windows(2) {
+        let (a, b) = (rect(&rt, pair[0]), rect(&rt, pair[1]));
+        assert!(a[0] + a[2] <= b[0], "{} before {}", pair[0], pair[1]);
+    }
+    assert!(!shown(&rt, "sync-status"), "the sync status is Live's now");
+    let avatar = rect(&rt, "avatar-menu");
+    assert!(
+        avatar[0] + avatar[2] <= 1024.0,
+        "and it stays in the window"
+    );
+    let tab = rect(&rt, "module-tab-tasks");
+    let switcher = rect(&rt, "workspace-switcher");
+    assert!(
+        switcher[0] + switcher[2] <= tab[0],
+        "the name truncates before the tabs"
+    );
+}
+
+#[test]
+fn the_avatar_menu_logs_out_without_a_fetch() {
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+    click(&mut rt, "avatar-menu");
+    for _ in 0..5 {
+        step(&mut rt);
+    }
+    assert!(shown(&rt, "log-out"));
+    click(&mut rt, "log-out");
+    for _ in 0..5 {
+        step(&mut rt);
+    }
+    assert!(rt.state.signed.is_none(), "back to sign-in at once");
+    assert!(shown(&rt, "signin-email"));
+}
+
+#[test]
+fn the_bell_opens_an_empty_panel() {
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+    click(&mut rt, "notifications");
+    for _ in 0..5 {
+        step(&mut rt);
+    }
+    assert_eq!(
+        label(&rt, "notifications-empty").as_deref(),
+        Some("You’re all caught up")
+    );
+}
+
+/// LC-3: Help left the top bar for a submenu of your menu: Docs, Keyboard shortcuts, Contact
+/// support, opening beside it and inside the window.
+#[test]
+fn help_is_a_submenu_of_your_menu() {
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1024.0, 700.0));
+    assert!(!shown(&rt, "help-menu"), "no Help in the top bar");
+    click(&mut rt, "avatar-menu");
+    for _ in 0..5 {
+        step(&mut rt);
+    }
+    let help = rect(&rt, "help-menu");
+    let log_out = rect(&rt, "log-out");
+    assert!(help[1] < log_out[1], "Help above Log out");
+    click(&mut rt, "help-menu");
+    for _ in 0..5 {
+        step(&mut rt);
+    }
+    for item in [
+        "help-docs",
+        "help-shortcuts",
+        "help-show-me-around",
+        "help-support",
+    ] {
+        let r = rect(&rt, item);
+        assert!(r[0] >= 0.0 && r[0] + r[2] <= 1024.0, "{item} in the window");
+    }
+    assert!(
+        !shown(&rt, "help-bug"),
+        "Report a bug is its own button now"
+    );
+}
+
+#[test]
+fn question_mark_opens_your_menu() {
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+    press(
+        &mut rt,
+        moduo_ui::rune::Key::Text("?".into()),
+        moduo_ui::rune::Mods {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..5 {
+        step(&mut rt);
+    }
+    assert!(shown(&rt, "help-menu"));
+}
+
+#[test]
+fn a_tab_press_notes_an_on_purpose_open_a_link_never_does() {
+    // AO-10: only the tab or its ⌘ number may open a module's first-visit modal.
+    let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
+    let intent = |rt: &Rt| rt.state.chrome_ref().unwrap().visit_intent;
+    let by_link = |rt: &Rt| {
+        rt.state
+            .chrome_ref()
+            .unwrap()
+            .tasks
+            .as_ref()
+            .unwrap()
+            .arrived_by_link
     };
-    assert!(items("Moduo").contains(&"Quit Moduo".to_string()));
-    for edit in ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"] {
-        assert!(items("Edit").contains(&edit.to_string()), "Edit has {edit}");
-    }
-    for w in ["Minimize", "Zoom"] {
-        assert!(items("Window").contains(&w.to_string()), "Window has {w}");
-    }
+    assert_eq!(
+        intent(&rt),
+        None,
+        "the window opening on Tasks notes nothing"
+    );
+    click(&mut rt, "module-tab-notes");
+    assert_eq!(
+        intent(&rt),
+        None,
+        "a module with no first visit here spends it"
+    );
+    click(&mut rt, "module-tab-tasks");
+    assert_eq!(
+        intent(&rt),
+        Some("tasks"),
+        "waits for the person's prefs and Tasks' server read"
+    );
+    assert!(
+        !rt.state
+            .chrome_ref()
+            .unwrap()
+            .tasks
+            .as_ref()
+            .unwrap()
+            .ui
+            .dialogs
+            .welcome
+            .open
+    );
+
+    // A link holds the place; the tab pressed on the open Tasks keeps it held.
+    moduo_app::tasks_host::open_entity(&mut rt.state, OpenEntity::task("t1"));
+    step(&mut rt);
+    assert!(by_link(&rt));
+    click(&mut rt, "module-tab-tasks");
+    assert!(by_link(&rt), "Tasks was already open on the link");
+    // Away and back by the tab: opened on purpose, no longer on the link.
+    click(&mut rt, "module-tab-notes");
+    click(&mut rt, "module-tab-tasks");
+    assert!(!by_link(&rt));
 }

@@ -212,18 +212,19 @@ fn is_closed(t: &Task) -> bool {
 /// Each task of a project and the top of its tree (a subtask whose parent sits elsewhere is its
 /// own top), as the server's delete plans it.
 struct Trees<'a> {
-    in_project: Vec<&'a Task>,
-    by_id: HashMap<&'a str, &'a Task>,
+    in_project: Vec<&'a Arc<Task>>,
+    by_id: HashMap<&'a str, &'a Arc<Task>>,
     open: HashSet<&'a str>,
 }
 
 impl<'a> Trees<'a> {
-    fn of(tasks: &'a [Task], project_id: &str) -> Self {
-        let in_project: Vec<&Task> = tasks
+    fn of(tasks: &'a [Arc<Task>], project_id: &str) -> Self {
+        let in_project: Vec<&Arc<Task>> = tasks
             .iter()
             .filter(|t| t.bucket_id == project_id && t.deleted_at.is_none())
             .collect();
-        let by_id: HashMap<&str, &Task> = in_project.iter().map(|t| (t.id.as_str(), *t)).collect();
+        let by_id: HashMap<&str, &Arc<Task>> =
+            in_project.iter().map(|t| (t.id.as_str(), *t)).collect();
         let mut trees = Self {
             in_project,
             by_id,
@@ -265,7 +266,7 @@ pub struct ProjectDeleteSummary {
 
 /// What a delete will do, as the confirm says it.
 pub fn project_delete_summary(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     project_id: &str,
     user_id: Option<&str>,
 ) -> ProjectDeleteSummary {
@@ -291,13 +292,13 @@ pub fn project_delete_summary(
 /// The open work an archive asks about: every unfinished task, and the tops of them to move.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OpenWork {
-    pub open: Vec<Task>,
-    pub tops: Vec<Task>,
+    pub open: Vec<Arc<Task>>,
+    pub tops: Vec<Arc<Task>>,
 }
 
-pub fn project_open_work(tasks: &[Task], project_id: &str) -> OpenWork {
+pub fn project_open_work(tasks: &[Arc<Task>], project_id: &str) -> OpenWork {
     let trees = Trees::of(tasks, project_id);
-    let open: Vec<Task> = trees
+    let open: Vec<Arc<Task>> = trees
         .in_project
         .iter()
         .filter(|t| !is_closed(t))
@@ -322,7 +323,7 @@ pub struct ProjectDeletePlan {
 /// An open tree whose top task is yours or unassigned lands in your Inbox; every other task
 /// leaves. The server applies the same rule and its answer replaces this.
 pub fn project_delete_plan(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     project_id: &str,
     inbox_id: Option<&str>,
     user_id: Option<&str>,
@@ -347,14 +348,14 @@ pub fn project_delete_plan(
 #[derive(Clone, Debug, Default)]
 pub struct ArchiveSplit {
     pub buckets: Arc<Vec<Bucket>>,
-    pub tasks: Arc<Vec<Task>>,
+    pub tasks: Arc<Vec<Arc<Task>>>,
     pub archived_buckets: Arc<Vec<Bucket>>,
-    pub archived_tasks: Arc<Vec<Task>>,
+    pub archived_tasks: Arc<Vec<Arc<Task>>>,
 }
 
 /// Sets archived projects and their tasks apart. With nothing archived the same lists come back
 /// (readers compare by identity).
-pub fn split_archived(buckets: &Arc<Vec<Bucket>>, tasks: &Arc<Vec<Task>>) -> ArchiveSplit {
+pub fn split_archived(buckets: &Arc<Vec<Bucket>>, tasks: &Arc<Vec<Arc<Task>>>) -> ArchiveSplit {
     let archived: HashSet<&str> = buckets
         .iter()
         .filter(|b| b.archived_at.is_some() && !b.is_system)
@@ -371,7 +372,7 @@ pub fn split_archived(buckets: &Arc<Vec<Bucket>>, tasks: &Arc<Vec<Task>>) -> Arc
         .iter()
         .cloned()
         .partition(|b| archived.contains(b.id.as_str()));
-    let (arch_t, live_t): (Vec<Task>, Vec<Task>) = tasks
+    let (arch_t, live_t): (Vec<Arc<Task>>, Vec<Arc<Task>>) = tasks
         .iter()
         .cloned()
         .partition(|t| archived.contains(t.bucket_id.as_str()));

@@ -5,6 +5,8 @@
 //! The trap: queue keys compare bytewise, and a drag's anchor is only a task still queued on the
 //! server (a just-finished one still showing never counts).
 
+use std::sync::Arc;
+
 use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::queue::{
     also_in_label, claim_label, claims_by_task, end_of_queue, moved_position, open_queue_count,
@@ -48,7 +50,7 @@ fn with_status(id: &str, status: TaskStatus) -> Task {
     Task { status, ..task(id) }
 }
 
-fn ids(tasks: &[Task]) -> Vec<&str> {
+fn ids(tasks: &[Arc<Task>]) -> Vec<&str> {
     tasks.iter().map(|t| t.id.as_str()).collect()
 }
 
@@ -114,6 +116,7 @@ fn maps_my_rows_to_tasks_in_order_keeps_just_completed_ones_in_place_drops_archi
         entry(ME, "gone", "5"),
     ];
     let kept = vec![entry(ME, "t2", "2")];
+    let tasks: Vec<Arc<Task>> = tasks.into_iter().map(Arc::new).collect();
     let queued = queue_tasks(&queue_entries_of(&mine, Some(ME)), &kept, &tasks);
     assert_eq!(ids(&queued), ["t1", "t2", "t4"]);
     // The rail counts open ones only.
@@ -122,7 +125,7 @@ fn maps_my_rows_to_tasks_in_order_keeps_just_completed_ones_in_place_drops_archi
 
 #[test]
 fn drops_a_kept_row_once_its_task_is_reopened() {
-    let tasks = vec![task("t1"), task("t2")];
+    let tasks = vec![Arc::new(task("t1")), Arc::new(task("t2"))];
     let queued = queue_tasks(&[entry(ME, "t1", "1")], &[entry(ME, "t2", "2")], &tasks);
     assert_eq!(ids(&queued), ["t1"]);
 }
@@ -297,5 +300,5 @@ fn a_backlog_task_never_counts_in_the_queue() {
         status_category: Some(TaskStatusCategory::Backlog),
         ..task("parked")
     };
-    assert_eq!(open_queue_count(&[open, parked]), 1);
+    assert_eq!(open_queue_count(&[Arc::new(open), Arc::new(parked)]), 1);
 }

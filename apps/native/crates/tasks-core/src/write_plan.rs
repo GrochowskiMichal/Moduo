@@ -9,6 +9,8 @@
 //! (`queue_follow_of`). Moving a parent carries its subtasks, done and Won't do ones too. A status
 //! change on a repeat advances its pointer unless the change carries the rule itself.
 
+use std::sync::Arc;
+
 use std::collections::{HashMap, HashSet};
 
 use jiff::tz::TimeZone;
@@ -42,7 +44,7 @@ pub struct WritePlanContext {
     pub buckets_by_id: HashMap<String, Bucket>,
     pub statuses: Vec<ProjectStatus>,
     /// Live subtasks by parent, done and Won't do ones too (`children_by_parent_of`).
-    pub subtasks_by_parent: HashMap<String, Vec<Task>>,
+    pub subtasks_by_parent: HashMap<String, Vec<Arc<Task>>>,
     /// A task the server doesn't have yet (the commands' `stillSaving`); without it, only a
     /// `tmp-` id counts.
     pub still_saving: Option<StillSaving>,
@@ -194,7 +196,7 @@ pub fn queue_follow_of(
 
 /// Live subtasks by parent, Won't do ones too: what a move takes along (`childrenByParentOf`).
 /// The lists' `subtasks_by_parent_of` leaves Won't do out.
-pub fn children_by_parent_of(live_tasks: &[Task]) -> HashMap<String, Vec<Task>> {
+pub fn children_by_parent_of(live_tasks: &[Arc<Task>]) -> HashMap<String, Vec<Arc<Task>>> {
     subtasks_by_parent(live_tasks)
 }
 

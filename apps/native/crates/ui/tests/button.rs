@@ -1,184 +1,249 @@
-use std::cell::Cell;
-use std::rc::Rc;
+//! The button: variants and sizes from the control rungs, a press from the pointer, Space and
+//! Enter firing once, disabled answering nothing, the toggle fill, icon buttons named and square.
 
 use moduo_tokens::{Appearance, Token};
-use moduo_ui::gpui::{
-    self, div, prelude::*, AnyElement, Context, Modifiers, TestAppContext, Window,
-};
 use moduo_ui::icon::IconName;
-use moduo_ui::primitives::{Button, ButtonSize, ButtonVariant};
+use moduo_ui::primitives::{Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize};
+use moduo_ui::rune::{self, Cx, El, Env, Key, KeyEvent, Mods, Runtime};
 use moduo_ui::theme;
 
-fn item(name: &'static str, element: impl IntoElement) -> AnyElement {
-    div()
-        .flex()
-        .child(div().debug_selector(move || name.into()).child(element))
-        .into_any_element()
-}
+const VARIANTS: [&str; 6] = [
+    "v-default",
+    "v-secondary",
+    "v-outline",
+    "v-ghost",
+    "v-destructive",
+    "v-link",
+];
+const SIZES: [&str; 4] = ["size-sm", "size-md", "size-lg", "size-icon"];
 
-const SIZE_NAMES: [&str; 4] = ["size-sm", "size-md", "size-lg", "size-icon"];
-
-struct All;
-
-impl Render for All {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let mut items = Vec::new();
-        for (i, variant) in ButtonVariant::ALL.iter().enumerate() {
-            let name = [
-                "v-default",
-                "v-secondary",
-                "v-outline",
-                "v-ghost",
-                "v-destructive",
-                "v-link",
-            ][i];
-            items.push(item(name, Button::new(name, "Save").variant(*variant)));
-        }
-        for (i, size) in ButtonSize::ALL.iter().enumerate() {
-            let button = if *size == ButtonSize::Icon {
-                Button::icon(SIZE_NAMES[i], IconName::Plus, "Add")
-            } else {
-                Button::new(SIZE_NAMES[i], "Save").size(*size)
-            };
-            items.push(item(SIZE_NAMES[i], button));
-        }
-        items.push(item(
-            "loading",
-            Button::new("loading", "Saving").loading(true),
-        ));
-        items.push(item("idle", Button::new("idle", "Saving")));
-        div().flex().flex_col().children(items)
-    }
-}
-
-#[gpui::test]
-fn renders_every_variant_and_size(cx: &mut TestAppContext) {
-    cx.update(moduo_ui::init);
-    for density in ["comfortable", "dense"] {
-        cx.update(|cx| theme::set_appearance(cx, Appearance::default().with("density", density)));
-        let (_view, cx) = cx.add_window_view(|_, _| All);
-        cx.run_until_parked();
-        for name in [
-            "v-default",
-            "v-secondary",
-            "v-outline",
-            "v-ghost",
-            "v-destructive",
-            "v-link",
-        ] {
-            assert!(cx.debug_bounds(name).is_some(), "{name} drew nothing");
-        }
-        let (sm, md, lg) = cx.update(|_, cx| {
-            (
-                theme::px(cx, Token::CtrlHSm),
-                theme::px(cx, Token::CtrlH),
-                theme::px(cx, Token::CtrlHLg),
-            )
-        });
-        let h =
-            |cx: &mut gpui::VisualTestContext, n: &'static str| cx.debug_bounds(n).unwrap().size;
-        assert_eq!(h(cx, "size-sm").height, sm);
-        assert_eq!(h(cx, "size-md").height, md);
-        assert_eq!(h(cx, "size-lg").height, lg);
-        let icon = h(cx, "size-icon");
-        assert_eq!(
-            (icon.width, icon.height),
-            (md, md),
-            "an icon button is square"
+fn all(_: &(), _: &mut Cx<()>) -> El {
+    let mut col = rune::col().items_start();
+    for (i, variant) in ButtonVariant::ALL.iter().enumerate() {
+        col = col.child(
+            Button::new("Save")
+                .variant(*variant)
+                .key(VARIANTS[i])
+                .build(),
         );
-        // Loading keeps the button's width: the label stays laid out.
-        assert_eq!(h(cx, "loading").width, h(cx, "idle").width);
     }
+    for (i, size) in ButtonSize::ALL.iter().enumerate() {
+        let b = if *size == ButtonSize::Icon {
+            Button::icon_only(IconName::Plus, "Add")
+        } else {
+            Button::new("Save").size(*size)
+        };
+        col = col.child(b.key(SIZES[i]).build());
+    }
+    col.child(Button::new("Saving").loading(true).key("loading").build())
+        .child(Button::new("Saving").key("idle").build())
+        .child(
+            IconButton::new(IconName::Plus, "Add task")
+                .key("icon-sm")
+                .build(),
+        )
+        .child(
+            IconButton::new(IconName::Plus, "Search")
+                .hint("⌘K")
+                .size(IconButtonSize::Md)
+                .key("icon-md")
+                .build(),
+        )
 }
 
-/// A key pressed and released, as the platform sends it (GPUI turns Enter and Space on a focused
-/// element into a click on the release; `simulate_keystrokes` sends no release).
-fn press(cx: &mut gpui::VisualTestContext, key: &'static str) {
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let keystroke = gpui::Keystroke::parse(key).unwrap();
-    cx.simulate_event(gpui::KeyDownEvent {
-        keystroke: keystroke.clone(),
-        is_held: false,
-        prefer_character_input: false,
-    });
-    cx.simulate_event(gpui::KeyUpEvent { keystroke });
+fn rect<S: 'static>(rt: &Runtime<S>, key: &str) -> [f32; 4] {
+    rt.presented(key)
+        .unwrap_or_else(|| panic!("{key} drew nothing"))
+        .0
+}
+
+#[test]
+fn renders_every_variant_and_size() {
+    for density in ["comfortable", "dense"] {
+        theme::set_appearance(Appearance::default().with("density", density));
+        let mut rt = Runtime::new((), all, (800.0, 900.0), Env::new(true, 2.0));
+        rt.frame(0.0);
+        for name in VARIANTS {
+            let r = rect(&rt, name);
+            assert!(r[2] > 0.0 && r[3] > 0.0, "{name} drew nothing");
+        }
+        let (sm, md, lg) = (
+            theme::px(Token::CtrlHSm),
+            theme::px(Token::CtrlH),
+            theme::px(Token::CtrlHLg),
+        );
+        assert_eq!(rect(&rt, "size-sm")[3], sm);
+        assert_eq!(rect(&rt, "size-md")[3], md);
+        assert_eq!(rect(&rt, "size-lg")[3], lg);
+        let icon = rect(&rt, "size-icon");
+        assert_eq!((icon[2], icon[3]), (md, md), "an icon button is square");
+        let icon_sm = rect(&rt, "icon-sm");
+        assert_eq!(
+            (icon_sm[2], icon_sm[3]),
+            (sm, sm),
+            "the icon button's default rung is sm"
+        );
+        assert_eq!(rect(&rt, "icon-md")[3], md);
+        // Loading keeps the button's width: the label stays laid out.
+        assert_eq!(rect(&rt, "loading")[2], rect(&rt, "idle")[2]);
+    }
+    theme::set_appearance(Appearance::default());
+}
+
+#[test]
+fn an_icon_button_is_named_by_its_label_and_hint() {
+    let mut rt = Runtime::new((), all, (800.0, 900.0), Env::new(true, 2.0));
+    rt.frame(0.0);
+    let els = rt.elements();
+    let find = |k: &str| els.iter().find(|e| e.key.as_deref() == Some(k)).unwrap();
+    assert_eq!(find("icon-sm").role, "button");
+    assert_eq!(find("icon-sm").label.as_deref(), Some("Add task"));
+    assert_eq!(find("icon-md").label.as_deref(), Some("Search (⌘K)"));
+    assert!(find("icon-sm")
+        .help
+        .as_deref()
+        .is_some_and(|h| h.contains("Add task")));
 }
 
 struct Counter {
-    presses: Rc<Cell<u32>>,
+    presses: u32,
     disabled: bool,
 }
 
-impl Render for Counter {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let presses = self.presses.clone();
-        div().size_full().child(
-            div().debug_selector(|| "button".into()).child(
-                Button::new("count", "Count")
-                    .disabled(self.disabled)
-                    .on_click(move |_, _| presses.set(presses.get() + 1)),
-            ),
-        )
+fn counter(s: &Counter, _: &mut Cx<Counter>) -> El {
+    rune::col().child(
+        Button::new("Count")
+            .key("count")
+            .disabled(s.disabled)
+            .on_press(|s: &mut Counter| s.presses += 1)
+            .build(),
+    )
+}
+
+fn key(rt: &mut Runtime<Counter>, key: Key) {
+    rt.key(KeyEvent {
+        key,
+        mods: Mods::default(),
+    });
+    rt.frame(1.0 / 60.0);
+}
+
+#[test]
+fn a_click_space_and_enter_fire_once_each() {
+    let mut rt = Runtime::new(
+        Counter {
+            presses: 0,
+            disabled: false,
+        },
+        counter,
+        (400.0, 200.0),
+        Env::new(true, 2.0),
+    );
+    rt.frame(0.0);
+    rt.click("count");
+    assert_eq!(rt.state.presses, 1, "a click fires once");
+    key(&mut rt, Key::Text(" ".into()));
+    assert_eq!(rt.state.presses, 2, "space fires once");
+    key(&mut rt, Key::Enter);
+    assert_eq!(rt.state.presses, 3, "enter fires once");
+}
+
+#[test]
+fn disabled_ignores_press_and_keys() {
+    let mut rt = Runtime::new(
+        Counter {
+            presses: 0,
+            disabled: true,
+        },
+        counter,
+        (400.0, 200.0),
+        Env::new(true, 2.0),
+    );
+    rt.frame(0.0);
+    rt.click("count");
+    key(&mut rt, Key::Tab);
+    key(&mut rt, Key::Text(" ".into()));
+    key(&mut rt, Key::Enter);
+    assert_eq!(rt.state.presses, 0);
+    let els = rt.elements();
+    let b = els
+        .iter()
+        .find(|e| e.key.as_deref() == Some("count"))
+        .unwrap();
+    assert!(!b.focusable, "a disabled button is no Tab stop");
+}
+
+#[test]
+fn a_button_inside_a_pressable_row_does_not_press_the_row() {
+    #[derive(Default)]
+    struct S {
+        row: u32,
+        button: u32,
     }
+    fn view(_: &S, _: &mut Cx<S>) -> El {
+        rune::row()
+            .key("row")
+            .padding(moduo_ui::sp(4.))
+            .on_press(|s: &mut S| s.row += 1)
+            .child(
+                Button::new("Go")
+                    .key("go")
+                    .on_press(|s: &mut S| s.button += 1)
+                    .build(),
+            )
+    }
+    let mut rt = Runtime::new(S::default(), view, (400.0, 200.0), Env::new(true, 2.0));
+    rt.frame(0.0);
+    rt.click("go");
+    assert_eq!((rt.state.button, rt.state.row), (1, 0));
 }
 
-fn counter(
-    cx: &mut TestAppContext,
-    disabled: bool,
-) -> (Rc<Cell<u32>>, &mut gpui::VisualTestContext) {
-    cx.update(moduo_ui::init);
-    let presses = Rc::new(Cell::new(0));
-    let p = presses.clone();
-    let (_view, cx) = cx.add_window_view(move |_, _| Counter {
-        presses: p,
-        disabled,
-    });
-    cx.run_until_parked();
-    (presses, cx)
-}
-
-#[gpui::test]
-fn space_and_enter_fire_once(cx: &mut TestAppContext) {
-    let (presses, cx) = counter(cx, false);
-    let center = cx.debug_bounds("button").unwrap().center();
-    cx.simulate_click(center, Modifiers::none());
-    assert_eq!(presses.get(), 1, "a click fires once");
-    press(cx, "space");
-    assert_eq!(presses.get(), 2, "space fires once");
-    press(cx, "enter");
-    assert_eq!(presses.get(), 3, "enter fires once");
-}
-
-#[gpui::test]
-fn disabled_ignores_press_and_keys(cx: &mut TestAppContext) {
-    let (presses, cx) = counter(cx, true);
-    let center = cx.debug_bounds("button").unwrap().center();
-    cx.simulate_click(center, Modifiers::none());
-    press(cx, "space");
-    press(cx, "enter");
-    assert_eq!(presses.get(), 0);
-}
-
-#[gpui::test]
-fn pressed_shows_the_toggle_fill(cx: &mut TestAppContext) {
-    cx.update(moduo_ui::init);
-    cx.update(|cx| {
-        let active = theme::color(cx, Token::StateActive);
-        for variant in [ButtonVariant::Outline, ButtonVariant::Ghost] {
-            assert_eq!(
-                Button::fill(variant, false, cx),
-                None,
-                "{variant:?} rests transparent"
-            );
-            assert_eq!(
-                Button::fill(variant, true, cx),
-                Some(active),
-                "{variant:?} pressed"
-            );
-        }
+#[test]
+fn pressed_shows_the_toggle_fill() {
+    let active = theme::c(Token::StateActive);
+    for variant in [ButtonVariant::Outline, ButtonVariant::Ghost] {
         assert_eq!(
-            Button::fill(ButtonVariant::Default, false, cx),
-            Some(theme::color(cx, Token::Primary))
+            Button::fill(variant, false),
+            None,
+            "{variant:?} rests transparent"
         );
-    });
+        assert_eq!(
+            Button::fill(variant, true),
+            Some(active),
+            "{variant:?} pressed"
+        );
+    }
+    assert_eq!(
+        Button::fill(ButtonVariant::Default, false),
+        Some(theme::c(Token::Primary))
+    );
+}
+
+#[test]
+fn a_toggle_and_a_key_hint_are_found_and_named() {
+    fn view(_: &(), _: &mut Cx<()>) -> El {
+        rune::col()
+            .child(
+                Button::new("Bold")
+                    .variant(ButtonVariant::Outline)
+                    .pressed(true)
+                    .key("bold")
+                    .build(),
+            )
+            .child(
+                Button::new("Done")
+                    .key_hint("done-key", "⏎")
+                    .key("done")
+                    .build(),
+            )
+            .child(Button::new("Filter").count("3").key("filter").build())
+    }
+    let mut rt = Runtime::new((), view, (400.0, 300.0), Env::new(true, 2.0));
+    rt.frame(0.0);
+    let els = rt.elements();
+    let find = |k: &str| els.iter().find(|e| e.key.as_deref() == Some(k)).unwrap();
+    assert_eq!(find("bold").fill, theme::c(Token::StateActive));
+    assert_eq!(find("done-key").label.as_deref(), Some("⏎"));
+    assert_eq!(find("filter").label.as_deref(), Some("Filter 3"));
+    assert!(rt.a11y_json().contains("Bold"));
 }

@@ -18,4 +18,5 @@ None. A new trap goes here (the trap, why, what to do instead) only until it has
 ## Native app (apps/native)
 
 - **Text without a role inherits GPUI's default line height, not the web's.** `moduo_ui::text::font` sets Tailwind's line height for each size (`companion_leading`); a primitive that has `leading-snug` on the web calls `text::snug`, and a container whose children are untyped text sets the body leading itself (Row). Held by the parity measurements (`crates/gallery/tests/parity.rs` against `e2e/tests/visual/native-parity.spec.ts`).
+- **A dependency that turns on rustls' `aws-lc-rs` beside the workspace's `ring` breaks every `wss://` session**: with two providers rustls can't pick a default, and the realtime socket's `ClientConfig::builder()` panics. Take the `*-no-provider` TLS feature (the `posthog` crate's `tls-no-provider`) and install ring as the default. Held by `crates/app/tests/tls.rs`.
 - **A test that opens a dialog wraps its view in `moduo_ui::Root`** and clicks through `cx.update_window` (a `WindowHandle::update` leases the root view, and a click that redraws it panics).

@@ -187,7 +187,7 @@ fn undo_puts_a_status_back_by_id_even_within_one_category() {
     };
     let saved = Task {
         status_id: Some("s-review".into()),
-        ..before.clone()
+        ..before.to_owned_row()
     };
     let u = undo_write(&write, &before, &saved, &saved);
     assert_eq!(

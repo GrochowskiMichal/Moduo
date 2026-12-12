@@ -2,19 +2,21 @@
 //! `preferences-sync.json` (value, owner, write time, owed), reconciled with the account's copy at
 //! each sign-in and pushed on each change through `prefs_op_set`. Tasks reads its folds from here
 //! (`tasksFolds`, the same shape as the web app's, so a fold follows the person to every device).
+//!
+//! A plain value held in the window state ([`crate::window::AppState::synced`]); the reconcile and
+//! the pushes run on tokio and come back through its [`Inbox`], drained by [`SyncedPrefs::poll`].
 
-use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::Path;
-use std::rc::Rc;
 
 use moduo_supabase::Client;
-use moduo_ui::gpui::{App, BorrowAppContext, Global};
 use serde_json::{json, Map, Value};
 
 use crate::prefs::DeviceStore;
 use crate::prefs_sync::{
     now_iso, push_local_change, reconcile, CloudDomain, LocalPrefs, PrefsServer,
 };
+use crate::runtime::{Inbox, Io};
 
 /// The newest Lists' folds the domain keeps (`TASKS_FOLDS_KEEP`).
 pub const TASKS_FOLDS_KEEP: usize = 300;
@@ -60,7 +62,23 @@ impl PrefsServer for ClientPrefs {
     }
 }
 
-struct State {
+/// What tokio hands back.
+pub enum PrefsMsg {
+    /// A sign-in's reconcile finished (`ok` false: it failed and the device's copy stands).
+    Reconciled {
+        user: String,
+        ok: bool,
+        local: LocalPrefs,
+        /// The local write stamp the reconcile started from.
+        stamp: Option<String>,
+    },
+    /// A change was pushed (or kept owed).
+    Pushed { local: LocalPrefs, at: String },
+}
+
+/// The app's copy of the domain.
+#[derive(Default)]
+pub struct SyncedPrefs {
     local: LocalPrefs,
     store: Option<DeviceStore<LocalPrefs>>,
     user: Option<String>,
@@ -68,169 +86,159 @@ struct State {
     /// The device's copy is the one to read: nobody is signed in, or the sign-in's reconcile has
     /// finished (or failed). False in between, when the account's copy may still replace it.
     ready: bool,
+    inbox: Inbox<PrefsMsg>,
 }
 
-/// The app's copy of the domain (a global). Observers hear every change (`observe_global`).
-#[derive(Clone)]
-pub struct SyncedPrefs(Rc<RefCell<State>>);
-
-impl Global for SyncedPrefs {}
-
 impl SyncedPrefs {
-    pub fn init(cx: &mut App, data_dir: &Path) {
+    /// The device's copy from `preferences-sync.json`.
+    pub fn load(data_dir: &Path) -> Self {
         let store = DeviceStore::new(data_dir.join("preferences-sync.json"));
-        let local = store.load();
-        cx.set_global(Self(Rc::new(RefCell::new(State {
-            local,
+        Self {
+            local: store.load(),
             store: Some(store),
-            user: None,
-            client: None,
             ready: true,
-        }))));
-    }
-
-    /// Reconciled with the account's copy (or nobody signed in): what the domain says now is what
-    /// the person has. A decision made once per person (Tasks' welcome) waits for it; observers
-    /// hear it flip.
-    pub fn ready(cx: &App) -> bool {
-        Self::get(cx).is_some_and(|p| p.0.borrow().ready)
-    }
-
-    fn get(cx: &App) -> Option<Self> {
-        cx.try_global::<Self>().cloned()
-    }
-
-    /// The domain's value now.
-    pub fn value(cx: &App) -> Value {
-        Self::get(cx).map_or(Value::Null, |p| p.0.borrow().local.value.clone())
-    }
-
-    fn save(&self) {
-        let s = self.0.borrow();
-        if let Some(store) = &s.store {
-            if let Err(e) = store.save(&s.local) {
-                tracing::warn!("preferences-sync.json not saved: {e}");
-            }
+            ..Self::default()
         }
     }
 
-    fn changed(cx: &mut App) {
-        cx.update_global::<Self, _>(|_, _| {});
+    /// A copy kept nowhere (a bare window, a test).
+    pub fn in_memory() -> Self {
+        Self {
+            ready: true,
+            ..Self::default()
+        }
+    }
+
+    /// Reconciled with the account's copy (or nobody signed in): what the domain says now is what
+    /// the person has. A decision made once per person (Tasks' welcome) waits for it.
+    pub fn ready(&self) -> bool {
+        self.ready
+    }
+
+    /// The domain's value now.
+    pub fn value(&self) -> &Value {
+        &self.local.value
+    }
+
+    /// Saved on the device, off the UI thread (`DeviceStore::save_soon`).
+    fn save(&self) {
+        if let Some(store) = &self.store {
+            store.save_soon(&self.local);
+        }
     }
 
     /// Signed in: reconcile with the account's copy (offline: the device's copy stands; the next
     /// change or sign-in tries again).
-    pub fn signed_in(cx: &mut App, user: &str, client: Client) {
-        let Some(me) = Self::get(cx) else { return };
-        let local = {
-            let mut s = me.0.borrow_mut();
-            s.user = Some(user.into());
-            s.client = Some(client.clone());
-            s.ready = false;
-            s.local.clone()
-        };
+    pub fn signed_in(&mut self, io: &Io, user: &str, client: Client) {
+        self.user = Some(user.into());
+        self.client = Some(client.clone());
+        self.ready = false;
+        let local = self.local.clone();
         let stamp = local.meta.updated_at.clone();
         let server = ClientPrefs {
             client,
             user_id: user.into(),
         };
         let user = user.to_string();
-        let task = crate::runtime::spawn_io(cx, async move {
-            let mut local = local;
-            let ok = reconcile(&server, &mut local, &user, &json!({}))
-                .await
-                .is_ok();
-            (ok, local, user)
-        });
-        cx.spawn(async move |cx| {
-            let (ok, local, user) = task.await;
-            cx.update(|cx| {
-                let Some(me) = Self::get(cx) else { return };
-                let took = {
-                    let mut s = me.0.borrow_mut();
-                    // Signed out meanwhile: that sign-in is over.
-                    if s.user.as_deref() != Some(user.as_str()) {
-                        return;
-                    }
-                    // Done, or failed (offline: the device's copy stands): ready either way.
-                    s.ready = true;
-                    // Changed here meanwhile: the newer local change stands.
-                    let take = ok && s.local.meta.updated_at == stamp;
-                    if take {
-                        s.local = local;
-                    }
-                    take
-                };
-                if took {
-                    me.save();
-                }
-                Self::changed(cx);
-            });
-        })
-        .detach();
+        io.send_to(
+            &self.inbox,
+            async move {
+                let mut local = local;
+                let ok = reconcile(&server, &mut local, &user, &json!({}))
+                    .await
+                    .is_ok();
+                (ok, local, user)
+            },
+            move |(ok, local, user)| PrefsMsg::Reconciled {
+                user,
+                ok,
+                local,
+                stamp,
+            },
+        );
     }
 
     /// Signed out: nothing more is pushed for that person.
-    pub fn signed_out(cx: &mut App) {
-        if let Some(me) = Self::get(cx) {
-            let mut s = me.0.borrow_mut();
-            s.user = None;
-            s.client = None;
-            s.ready = true;
-        }
+    pub fn signed_out(&mut self) {
+        self.user = None;
+        self.client = None;
+        self.ready = true;
     }
 
     /// Change the value: shown at once, saved on the device, pushed to the account.
-    pub fn update(cx: &mut App, f: impl FnOnce(&mut Value)) {
-        let Some(me) = Self::get(cx) else { return };
+    pub fn update(&mut self, io: &Io, f: impl FnOnce(&mut Value)) {
         let at = now_iso();
-        let (value, user, client, before) = {
-            let mut s = me.0.borrow_mut();
-            let mut value = s.local.value.clone();
-            if !value.is_object() {
-                value = Value::Object(Map::new());
-            }
-            f(&mut value);
-            let before = s.local.clone();
-            s.local.value = value.clone();
-            s.local.meta.updated_at = Some(at.clone());
-            s.local.meta.dirty = true;
-            if s.user.is_some() {
-                s.local.meta.user_id = s.user.clone();
-            }
-            (value, s.user.clone(), s.client.clone(), before)
-        };
-        me.save();
-        Self::changed(cx);
-        let (Some(user), Some(client)) = (user, client) else {
+        if !self.local.value.is_object() {
+            self.local.value = Value::Object(Map::new());
+        }
+        f(&mut self.local.value);
+        self.local.meta.updated_at = Some(at.clone());
+        self.local.meta.dirty = true;
+        if self.user.is_some() {
+            self.local.meta.user_id = self.user.clone();
+        }
+        self.save();
+        let (Some(user), Some(client)) = (self.user.clone(), self.client.clone()) else {
             return;
         };
         let server = ClientPrefs {
             client,
             user_id: user.clone(),
         };
-        let task = crate::runtime::spawn_io(cx, async move {
-            let mut local = before;
-            push_local_change(&server, &mut local, Some(&user), value, &at).await;
-            (local, at)
-        });
-        cx.spawn(async move |cx| {
-            let (local, at) = task.await;
-            cx.update(|cx| {
-                let Some(me) = Self::get(cx) else { return };
-                {
-                    let mut s = me.0.borrow_mut();
-                    // Only the newest change settles.
-                    if s.local.meta.updated_at.as_deref() != Some(at.as_str()) {
-                        return;
-                    }
-                    s.local = local;
+        let value = self.local.value.clone();
+        io.send_to(
+            &self.inbox,
+            async move {
+                // A push sets both the value and its metadata whatever the answer, so it starts
+                // from nothing (no copy of the device's state before the change).
+                let mut local = LocalPrefs::default();
+                push_local_change(&server, &mut local, Some(&user), value, &at).await;
+                (local, at)
+            },
+            |(local, at)| PrefsMsg::Pushed { local, at },
+        );
+    }
+
+    /// Takes what tokio sent back; true when the value changed.
+    pub fn poll(&mut self) -> bool {
+        let mut changed = false;
+        for msg in self.inbox.drain() {
+            changed |= self.apply(msg);
+        }
+        changed
+    }
+
+    fn apply(&mut self, msg: PrefsMsg) -> bool {
+        match msg {
+            PrefsMsg::Reconciled {
+                user,
+                ok,
+                local,
+                stamp,
+            } => {
+                // Signed out meanwhile: that sign-in is over.
+                if self.user.as_deref() != Some(user.as_str()) {
+                    return false;
                 }
-                me.save();
-                Self::changed(cx);
-            });
-        })
-        .detach();
+                // Done, or failed (offline: the device's copy stands): ready either way.
+                self.ready = true;
+                // Changed here meanwhile: the newer local change stands.
+                if ok && self.local.meta.updated_at == stamp {
+                    self.local = local;
+                    self.save();
+                }
+                true
+            }
+            PrefsMsg::Pushed { local, at } => {
+                // Only the newest change settles.
+                if self.local.meta.updated_at.as_deref() != Some(at.as_str()) {
+                    return false;
+                }
+                self.local = local;
+                self.save();
+                true
+            }
+        }
     }
 }
 
@@ -268,8 +276,9 @@ pub fn set_project_order(value: &mut Value, workspace: &str, ids: &[String]) {
     }
 }
 
-/// One List's folds from the domain (`tasksFolds[key].folds`).
-pub fn tasks_folds(value: &Value, key: &str) -> moduo_tasks_core::folds::FoldChoices {
+/// One List's folds from the domain (`tasksFolds[key].folds`; the shape of
+/// `moduo_tasks_core::folds::FoldChoices`).
+pub fn tasks_folds(value: &Value, key: &str) -> BTreeMap<String, bool> {
     value
         .pointer(&format!(
             "/tasksFolds/{}",

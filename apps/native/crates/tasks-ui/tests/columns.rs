@@ -4,6 +4,8 @@
 //! The TS cases run in the test machine's local zone with `Intl`'s default (en-US, 12-hour)
 //! words; here the clock is UTC and 12-hour, so the expected words are written out.
 
+use std::sync::Arc;
+
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use jiff::ZonedDateTime;
@@ -13,7 +15,7 @@ use moduo_contracts::vocab::{
 };
 use moduo_tasks_core::is_late;
 use moduo_tasks_ui::columns::{
-    column_widths, fit_columns, row_columns, RowColumnsContext, RowPreset, RowTexts, DEFAULT_CH_PX,
+    column_widths, fit_columns, RowColumns, RowColumnsContext, RowPreset, RowTexts, DEFAULT_CH_PX,
     DEFAULT_ROW_PROPERTIES,
 };
 use moduo_tasks_ui::words::{
@@ -31,6 +33,12 @@ fn task(id: &str) -> Task {
         assignee_id: None,
         ..Task::default()
     }
+}
+
+/// The columns of these rows, each shared as the List shares them.
+fn row_columns(rows: &[Task], ctx: &RowColumnsContext) -> RowColumns {
+    let shared: Vec<Arc<Task>> = rows.iter().map(|t| Arc::new(t.to_owned_row())).collect();
+    moduo_tasks_ui::columns::row_columns(&shared, ctx)
 }
 
 fn ctx() -> RowColumnsContext {
@@ -342,7 +350,7 @@ fn says_a_passed_due_date_is_late_in_words_on_an_open_task_only() {
         status_category: Some(TaskStatusCategory::Done),
         ..task("a")
     };
-    assert!(!label(done.clone()).contains("late"));
+    assert!(!label(done.to_owned_row()).contains("late"));
     assert!(!due_label(&done, &now).unwrap().contains("late"));
     // A session shown first keeps its own words.
     assert!(!label(Task {

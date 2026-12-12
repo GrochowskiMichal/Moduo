@@ -10,6 +10,7 @@
 //! Inbox's default set), never the board's.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use moduo_contracts::model::{ProjectStatus, Task};
 use moduo_contracts::vocab::{PriorityLevel, TaskStatus, TaskStatusCategory};
@@ -173,7 +174,11 @@ fn find<'a>(cols: &'a [BoardColumn], label: &str) -> &'a BoardColumn {
     cols.iter().find(|c| c.label == label).expect(label)
 }
 
-fn ids(tasks: &[Task]) -> Vec<&str> {
+fn arcs(tasks: Vec<Task>) -> Vec<Arc<Task>> {
+    tasks.into_iter().map(Arc::new).collect()
+}
+
+fn ids(tasks: &[Arc<Task>]) -> Vec<&str> {
     tasks.iter().map(|t| t.id.as_str()).collect()
 }
 
@@ -206,7 +211,8 @@ fn shows_the_projects_own_statuses_in_category_order_each_with_its_categorys_ico
         &[with("a", |t| {
             t.status_id = Some("p1-review".into());
             t.status = TaskStatus::InProgress;
-        })],
+        })]
+        .map(Arc::new),
         &ctx(),
     );
     assert_eq!(
@@ -242,7 +248,8 @@ fn backlog_is_always_there_folded_53b_wont_do_and_hidden_statuses_only_while_in_
                 t.status_id = Some("p1-cancel".into());
             }),
             with("r", |t| t.status_id = Some("p1-hidden".into())),
-        ],
+        ]
+        .map(Arc::new),
         &ctx(),
     );
     assert!(find(&cols, "Canceled").starts_folded);
@@ -255,7 +262,8 @@ fn a_task_whose_status_isnt_read_yet_goes_to_its_categorys_first() {
         &[with("a", |t| {
             t.status = TaskStatus::InProgress;
             t.status_id = None;
-        })],
+        })]
+        .map(Arc::new),
         &ctx(),
     );
     assert_eq!(ids(&find(&cols, "In progress").tasks), ["a"]);
@@ -307,7 +315,10 @@ fn the_plus_adds_into_the_project_with_the_category_and_its_own_status_when_not_
 fn the_inbox_uses_the_workspace_default_set() {
     let mut c = ctx();
     c.scope = "inbox".into();
-    let cols = build_board_columns(&[with("i", |t| t.bucket_id = "inbox".into())], &c);
+    let cols = build_board_columns(
+        &[with("i", |t| t.bucket_id = "inbox".into())].map(Arc::new),
+        &c,
+    );
     assert_eq!(labels(&cols), ["Backlog", "To do", "In progress", "Done"]);
     assert_eq!(cols[1].add, add(None, seed(C::Todo, None)));
 }
@@ -323,7 +334,10 @@ fn the_inboxs_board_a_default_set_status_that_isnt_its_categorys_first() {
     let mut c = ctx();
     c.scope = "inbox".into();
     c.statuses = [dev(), defaults(), vec![review_default()]].concat();
-    let cols = build_board_columns(&[with("i", |t| t.bucket_id = "inbox".into())], &c);
+    let cols = build_board_columns(
+        &[with("i", |t| t.bucket_id = "inbox".into())].map(Arc::new),
+        &c,
+    );
     assert_eq!(
         find(&cols, "In review").add,
         add(None, seed(C::InProgress, Some(("d-review", "In review"))))
@@ -349,7 +363,8 @@ fn my_tasks_shared_names_your_inboxs_status_of_that_name() {
             t.bucket_id = "p2".into();
             t.status_id = Some("p2-d-review".into());
             t.status = TaskStatus::InProgress;
-        })],
+        })]
+        .map(Arc::new),
         &c,
     );
     assert_eq!(
@@ -362,13 +377,13 @@ fn my_tasks_shared_names_your_inboxs_status_of_that_name() {
 
 #[test]
 fn group_by_category_backlog_and_wont_do_only_when_present_folded() {
-    let tasks = vec![
+    let tasks = arcs(vec![
         task("a"),
         with("b", |t| {
             t.bucket_id = "p2".into();
             t.status = TaskStatus::InProgress;
         }),
-    ];
+    ]);
     let mut c = ctx();
     c.scope = "all".into();
     c.statuses = vec![];
@@ -384,10 +399,10 @@ fn group_by_category_backlog_and_wont_do_only_when_present_folded() {
         ]
     );
     let mut more = tasks.clone();
-    more.push(with("x", |t| {
+    more.push(Arc::new(with("x", |t| {
         t.status = TaskStatus::Todo;
         t.status_category = Some(C::Backlog);
-    }));
+    })));
     let cols = build_board_columns(&more, &c);
     assert_eq!(cols[0].label, "Backlog");
     assert!(cols[0].starts_folded);
@@ -411,7 +426,7 @@ fn use_the_shared_names_when_every_project_in_view_has_the_same_ones() {
         })
         .collect();
     let statuses = [dev(), p2, defaults()].concat();
-    let tasks = vec![
+    let tasks = arcs(vec![
         with("a", |t| {
             t.status_id = Some("p1-review".into());
             t.status = TaskStatus::InProgress;
@@ -426,7 +441,7 @@ fn use_the_shared_names_when_every_project_in_view_has_the_same_ones() {
             t.status_id = Some("p2-doing".into());
             t.status = TaskStatus::InProgress;
         }),
-    ];
+    ]);
     let mut c = ctx();
     c.statuses = statuses;
     assert!(shared_status_names(&tasks, &c).is_some());
@@ -465,10 +480,10 @@ fn the_five_usual_names_are_just_the_categories() {
             })
             .collect()
     };
-    let tasks = vec![
+    let tasks = arcs(vec![
         with("a", |t| t.bucket_id = "p2".into()),
         with("b", |t| t.bucket_id = "p3".into()),
-    ];
+    ]);
     let mut c = ctx();
     c.statuses = [copy("p2"), copy("p3")].concat();
     c.buckets = vec![bucket("p2", false, None), bucket("p3", false, None)];
@@ -485,7 +500,8 @@ fn sections_no_section_first_then_the_projects_sections_in_order_they_always_sho
         &[
             with("a", |t| t.section_id = Some(Some("s2".into()))),
             task("b"),
-        ],
+        ]
+        .map(Arc::new),
         &c,
     );
     assert_eq!(labels(&cols), ["No section", "Week 1", "Week 2"]);
@@ -531,7 +547,8 @@ fn people_members_a_former_member_then_unassigned_empty_ones_hide_viewers_take_n
             with("a", |t| t.assignee_id = Some("sam".into())),
             with("b", |t| t.assignee_id = Some("gone".into())),
             task("c"),
-        ],
+        ]
+        .map(Arc::new),
         &c,
     );
     assert_eq!(
@@ -553,7 +570,10 @@ fn people_members_a_former_member_then_unassigned_empty_ones_hide_viewers_take_n
 fn priorities_always_show_high_to_unset() {
     let mut c = ctx();
     c.group_by = BoardGroupBy::Priority;
-    let cols = build_board_columns(&[with("a", |t| t.priority = Some(PriorityLevel::Low))], &c);
+    let cols = build_board_columns(
+        &[with("a", |t| t.priority = Some(PriorityLevel::Low))].map(Arc::new),
+        &c,
+    );
     assert_eq!(
         labels(&cols),
         ["High priority", "Medium priority", "Low priority", "Unset"]
@@ -566,13 +586,16 @@ fn priorities_always_show_high_to_unset() {
 fn teams_by_name_then_no_team() {
     let mut c = ctx();
     c.group_by = BoardGroupBy::Team;
-    let cols = build_board_columns(&[with("a", |t| t.team_id = Some(Some("t2".into())))], &c);
+    let cols = build_board_columns(
+        &[with("a", |t| t.team_id = Some(Some("t2".into())))].map(Arc::new),
+        &c,
+    );
     assert_eq!(labels(&cols), ["Design", "Marketing", "No team"]);
 }
 
 #[test]
 fn projects_the_inbox_first_then_the_rail_areas_take_no_drops() {
-    let tasks = vec![task("a"), with("b", |t| t.bucket_id = "p2".into())];
+    let tasks = arcs(vec![task("a"), with("b", |t| t.bucket_id = "p2".into())]);
     let mut c = ctx();
     c.scope = "all".into();
     c.group_by = BoardGroupBy::Bucket;
@@ -596,7 +619,10 @@ fn projects_the_inbox_first_then_the_rail_areas_take_no_drops() {
 
 #[test]
 fn only_lanes_with_tasks_in_the_lists_order_each_writes_its_field() {
-    let tasks = vec![with("a", |t| t.assignee_id = Some("sam".into())), task("b")];
+    let tasks = arcs(vec![
+        with("a", |t| t.assignee_id = Some("sam".into())),
+        task("b"),
+    ]);
     let lanes = build_board_lanes(&tasks, BoardLanes::Assignee, &ctx());
     let names: Vec<_> = lanes.iter().map(|l| l.label.as_str()).collect();
     assert_eq!(names, ["Sam", "Unassigned"]);
@@ -608,7 +634,7 @@ fn only_lanes_with_tasks_in_the_lists_order_each_writes_its_field() {
     );
     assert_eq!(lanes[1].target, Some(BoardTarget::Assignee { value: None }));
     let by_priority = build_board_lanes(
-        &[with("c", |t| t.priority = Some(PriorityLevel::High))],
+        &[with("c", |t| t.priority = Some(PriorityLevel::High))].map(Arc::new),
         BoardLanes::Priority,
         &ctx(),
     );
@@ -623,7 +649,7 @@ fn only_lanes_with_tasks_in_the_lists_order_each_writes_its_field() {
 #[test]
 fn project_lanes_never_move_a_task_to_another_project_only_across_projects() {
     let lanes = build_board_lanes(
-        &[task("a"), with("b", |t| t.bucket_id = "p2".into())],
+        &[task("a"), with("b", |t| t.bucket_id = "p2".into())].map(Arc::new),
         BoardLanes::Bucket,
         &ctx(),
     );

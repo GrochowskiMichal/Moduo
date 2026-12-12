@@ -105,6 +105,8 @@
     "//#test:scripts": {
       "inputs": [
         "$TURBO_ROOT$/apps/native/crates/contracts/src/**",
+        "$TURBO_ROOT$/apps/native/crates/updater/src/keys.rs",
+        "$TURBO_ROOT$/apps/native/crates/updater/tests/fixtures/**",
         "scripts/**",
         "tools/ast-grep/**",
         ".claude/hooks/guard-release*",

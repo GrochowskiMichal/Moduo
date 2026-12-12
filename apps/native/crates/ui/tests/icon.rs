@@ -1,16 +1,24 @@
+//! The icon set: every name embedded, the ladder following density, the web app's names present,
+//! the Moduo mark embedded.
+
 use moduo_tokens::{Appearance, Tokens};
-use moduo_ui::assets;
 use moduo_ui::icon::{IconName, IconSize};
+use moduo_ui::mark::MODUO_MARK;
 
 #[test]
 fn every_icon_name_has_an_embedded_svg() {
     assert!(IconName::ALL.len() > 100);
     for icon in IconName::ALL {
-        let svg = assets::embedded(icon.path())
-            .unwrap_or_else(|| panic!("{} is not embedded", icon.path()));
-        assert!(svg.starts_with(b"<svg"), "{} is not an SVG", icon.path());
+        let svg = icon.icon();
+        assert!(
+            svg.body.starts_with("<svg"),
+            "{} is not an SVG",
+            icon.path()
+        );
+        assert!(svg.view_box().is_some(), "{} has no viewBox", icon.path());
     }
-    assert!(assets::embedded(moduo_ui::mark::MODUO_MARK_PATH).is_some());
+    assert!(MODUO_MARK.body.starts_with("<svg"));
+    assert!(MODUO_MARK.view_box().is_some());
 }
 
 #[test]
@@ -18,12 +26,12 @@ fn an_icon_inside_a_control_follows_the_density_ladder() {
     let tokens = Tokens::load();
     let comfortable = tokens.resolve(&Appearance::default());
     let dense = tokens.resolve(&Appearance::default().with("density", "dense"));
-    assert_eq!(IconSize::Xs.px(&comfortable), 12.0);
-    assert_eq!(IconSize::Sm.px(&comfortable), 14.0);
-    assert_eq!(IconSize::Md.px(&comfortable), 16.0);
-    assert_eq!(IconSize::Lg.px(&comfortable), 20.0);
-    assert_eq!(IconSize::Sm.px(&dense), 12.5);
-    assert_eq!(IconSize::Lg.px(&dense), 16.0);
+    assert_eq!(IconSize::Xs.px_in(&comfortable), 12.0);
+    assert_eq!(IconSize::Sm.px_in(&comfortable), 14.0);
+    assert_eq!(IconSize::Md.px_in(&comfortable), 16.0);
+    assert_eq!(IconSize::Lg.px_in(&comfortable), 20.0);
+    assert_eq!(IconSize::Sm.px_in(&dense), 12.5);
+    assert_eq!(IconSize::Lg.px_in(&dense), 16.0);
 }
 
 #[test]

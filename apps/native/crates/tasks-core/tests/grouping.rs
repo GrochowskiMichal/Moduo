@@ -2,6 +2,8 @@
 //! keeps the order" is covered by the order tests of NT-9 and is not repeated), the grouping cases
 //! of `status-groups.test.ts` (3) and `model.test.ts` (Backlog is its own group, last).
 
+use std::sync::Arc;
+
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use jiff::ZonedDateTime;
@@ -49,10 +51,14 @@ fn ctx() -> GroupContext {
     }
 }
 
-fn groups_of(tasks: &[Task], by: GroupBy, ctx: &GroupContext) -> Vec<(String, Vec<String>)> {
-    group_tasks(tasks, by, ctx)
+fn arcs(tasks: Vec<Task>) -> Vec<Arc<Task>> {
+    tasks.into_iter().map(Arc::new).collect()
+}
+
+fn groups_of(tasks: Vec<Task>, by: GroupBy, ctx: &GroupContext) -> Vec<(String, Vec<String>)> {
+    group_tasks(&arcs(tasks), by, ctx)
         .into_iter()
-        .map(|g| (g.label, g.tasks.into_iter().map(|t| t.id).collect()))
+        .map(|g| (g.label, g.tasks.into_iter().map(|t| t.id.clone()).collect()))
         .collect()
 }
 
@@ -101,7 +107,7 @@ fn date_earlier_today_tomorrow_five_names_later_no_date() {
         ..task("both")
     });
     assert_eq!(
-        groups_of(&t, GroupBy::Date, &ctx()),
+        groups_of(t, GroupBy::Date, &ctx()),
         pairs(&[
             ("Earlier", &["earlier"]),
             ("Today", &["today"]),
@@ -147,7 +153,7 @@ fn date_is_rolling_the_same_five_names_on_any_weekday() {
         now: Some(saturday),
         ..GroupContext::default()
     };
-    let labels: Vec<String> = group_tasks(&tasks, GroupBy::Date, &c)
+    let labels: Vec<String> = group_tasks(&arcs(tasks), GroupBy::Date, &c)
         .into_iter()
         .map(|g| g.label)
         .collect();
@@ -175,7 +181,7 @@ fn status_in_progress_first_then_to_do_done_wont_do() {
         },
     ];
     assert_eq!(
-        groups_of(&t, GroupBy::Status, &ctx()),
+        groups_of(t, GroupBy::Status, &ctx()),
         pairs(&[
             ("In progress", &["p"]),
             ("To do", &["t"]),
@@ -203,7 +209,7 @@ fn priority_high_medium_low_then_unset() {
         },
     ];
     assert_eq!(
-        groups_of(&t, GroupBy::Priority, &ctx()),
+        groups_of(t, GroupBy::Priority, &ctx()),
         pairs(&[
             ("High priority", &["h"]),
             ("Medium priority", &["m"]),
@@ -235,7 +241,7 @@ fn assignee_members_in_picker_order_former_then_unassigned() {
         ..ctx()
     };
     assert_eq!(
-        groups_of(&t, GroupBy::Assignee, &c),
+        groups_of(t, GroupBy::Assignee, &c),
         pairs(&[
             ("You", &["me"]),
             ("Mike", &["mike"]),
@@ -267,7 +273,7 @@ fn project_groups_follow_the_rail() {
         ..ctx()
     };
     assert_eq!(
-        groups_of(&t, GroupBy::Bucket, &c),
+        groups_of(t, GroupBy::Bucket, &c),
         pairs(&[("INBOX", &["y"]), ("B2", &["x"])])
     );
 }
@@ -300,7 +306,7 @@ fn section_no_section_first_then_sections_in_order() {
         ..ctx()
     };
     assert_eq!(
-        groups_of(&t, GroupBy::Section, &c),
+        groups_of(t, GroupBy::Section, &c),
         pairs(&[
             ("No section", &["b"]),
             ("Design", &["c"]),
@@ -311,7 +317,7 @@ fn section_no_section_first_then_sections_in_order() {
 
 #[test]
 fn section_with_no_sections_yet_is_the_plain_list() {
-    let rows = vec![task("a"), task("b")];
+    let rows = arcs(vec![task("a"), task("b")]);
     let g = group_tasks(&rows, GroupBy::Section, &ctx());
     assert_eq!(g.len(), 1);
     assert_eq!((g[0].key.as_str(), g[0].label.as_str()), ("all", ""));
@@ -346,7 +352,7 @@ fn team_by_name_a_team_gone_then_no_team() {
         ..ctx()
     };
     assert_eq!(
-        groups_of(&t, GroupBy::Team, &c),
+        groups_of(t, GroupBy::Team, &c),
         pairs(&[
             ("Design", &["c"]),
             ("Sales", &["a"]),
@@ -358,7 +364,7 @@ fn team_by_name_a_team_gone_then_no_team() {
 
 #[test]
 fn no_grouping_is_one_group_called_all() {
-    let rows = vec![task("a")];
+    let rows = arcs(vec![task("a")]);
     let g = group_tasks(&rows, GroupBy::None, &ctx());
     assert_eq!(g[0].key, "all");
 }
@@ -425,7 +431,7 @@ fn one_group_per_project_status_in_flight_first() {
         statuses: set(),
         ..ctx()
     };
-    let g = group_tasks(&t, GroupBy::Status, &c);
+    let g = group_tasks(&arcs(t), GroupBy::Status, &c);
     assert_eq!(
         g.iter().map(|g| g.label.as_str()).collect::<Vec<_>>(),
         ["Building", "In review", "To do"]
@@ -443,7 +449,7 @@ fn across_projects_the_groups_stay_the_status_keys() {
         st("d", TaskStatus::Todo, C::Todo, Some("todo")),
         st("b", TaskStatus::InProgress, C::InProgress, Some("review")),
     ];
-    let g = group_tasks(&t, GroupBy::Status, &ctx());
+    let g = group_tasks(&arcs(t), GroupBy::Status, &ctx());
     assert_eq!(
         g.iter()
             .map(|g| (g.key.as_str(), g.label.as_str()))
@@ -460,7 +466,7 @@ fn backlog_is_its_own_group_last() {
         task("open"),
         st("doing", TaskStatus::InProgress, C::InProgress, None),
     ];
-    let labels: Vec<String> = group_tasks(&t, GroupBy::Status, &ctx())
+    let labels: Vec<String> = group_tasks(&arcs(t), GroupBy::Status, &ctx())
         .into_iter()
         .map(|g| g.label)
         .collect();

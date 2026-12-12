@@ -2,14 +2,17 @@ name: Desktop rollout
 
 # Sets a desktop channel's staged-rollout share and kill switch on the update server
 # (infra/update-server), with no rebuild. Takes effect within about a minute (Workers KV).
-# - kind: native (the installed app itself, KV `channel:<channel>`) or bundle (the OTA UI bundle,
-#   KV `bundle:<channel>`, SF-4). Each has its own share and kill switch.
+# - kind: native (the installed Tauri app itself, KV `channel:<channel>`), bundle (its OTA UI bundle,
+#   KV `bundle:<channel>`, SF-4) or app (Moduo Native, KV `native:<channel>`, ND-4). Each has its
+#   own share and kill switch.
 # - rollout: share of installs offered the channel's latest version, 0–100 (stable per install).
 # - paused: the kill switch. While on, the server tells every install "no update".
-# - revoke (bundle only): a bundle build to revoke. It is added to `bundle-revoked:<channel>`: the
-#   server never offers it again, and an install running it is told to clear it and go back to
-#   the UI built into the app. A revoke run changes only that list, and refuses `paused`: the
-#   server answers a paused channel before it can tell installs to clear.
+# - revoke (bundle or app): a build to revoke. For bundle it is added to `bundle-revoked:<channel>`:
+#   the server never offers it again, and an install running it is told to clear it and go back
+#   to the UI built into the app. For app it is added to `native-revoked:<channel>`: the server
+#   never offers that Moduo Native build again (installs running it take the next one). A revoke
+#   run changes only that list, and refuses `paused`: for bundle, the server answers a paused
+#   channel before it can tell installs to clear; for app, a pause is a run of its own.
 # The native updater never downgrades: pausing stops a bad version spreading but doesn't pull it
 # back. To replace it, ship a newer version (for a bundle, revoke it too).
 on:
@@ -20,9 +23,9 @@ on:
         options: [staging, production]
         required: true
       kind:
-        description: "What to set: the native app or the OTA UI bundle"
+        description: "What to set: the Tauri app (native), its OTA UI bundle, or Moduo Native (app)"
         type: choice
-        options: [native, bundle]
+        options: [native, bundle, app]
         required: true
         default: native
       rollout:
@@ -36,7 +39,7 @@ on:
         required: true
         default: false
       revoke:
-        description: "Bundle only: a bundle build to revoke (leave empty for none)"
+        description: "Bundle or app only: a build to revoke (leave empty for none)"
         type: string
         required: false
         default: ""
@@ -71,15 +74,17 @@ jobs:
           case "$KIND" in
             native) KEY="channel:$CHANNEL" ;;
             bundle) KEY="bundle:$CHANNEL" ;;
-            *) echo "::error::kind must be native or bundle"; exit 1 ;;
+            app) KEY="native:$CHANNEL" ;;
+            *) echo "::error::kind must be native, bundle or app"; exit 1 ;;
           esac
           if [ -n "$REVOKE" ]; then
-            [ "$KIND" = bundle ] || { echo "::error::revoke is for kind bundle only"; exit 1; }
-            case "$REVOKE" in 0|*[!0-9]*|0*) echo "::error::revoke must be a bundle build number"; exit 1 ;; esac
+            [ "$KIND" != native ] || { echo "::error::revoke is for kind bundle or app"; exit 1; }
+            case "$REVOKE" in 0|*[!0-9]*|0*) echo "::error::revoke must be a build number"; exit 1 ;; esac
             # The server answers a paused channel before it tells installs to clear a revoked
-            # build, so pausing in the same run would leave the bad build running. Revoking alone
-            # already stops it being offered.
-            [ "$PAUSED" = false ] || { echo "::error::Revoke without pausing: a paused channel never tells installs to clear a revoked build. Revoking alone stops it being offered."; exit 1; }
+            # bundle, so pausing in the same run would leave the bad build running. A revoke run
+            # writes only the list either way, so a pause asked here would be dropped. Revoking
+            # alone already stops it being offered.
+            [ "$PAUSED" = false ] || { echo "::error::Revoke without pausing: a revoke run changes only the revoked list (and a paused channel never tells installs to clear a revoked bundle). Revoking alone stops it being offered; pause in a run of its own."; exit 1; }
           else
             case "$ROLLOUT" in ''|*[!0-9]*) echo "::error::rollout must be a whole number 0–100"; exit 1 ;; esac
             [ "$ROLLOUT" -le 100 ] || { echo "::error::rollout must be 0–100"; exit 1; }
@@ -95,7 +100,10 @@ jobs:
           # A revoke run changes only the list: the share and the kill switch stay as they are.
           # Append to it. A missing key is an empty list; a read that fails stops the run, so a
           # transient error never replaces the earlier revocations.
-          LIST_KEY="bundle-revoked:$CHANNEL"
+          case "$KIND" in
+            bundle) LIST_KEY="bundle-revoked:$CHANNEL" ;;
+            app) LIST_KEY="native-revoked:$CHANNEL" ;;
+          esac
           KEYS="$($WRANGLER kv key list --remote --namespace-id "$ID" --prefix "$LIST_KEY")"
           if jq -e --arg k "$LIST_KEY" 'any(.[]; .name == $k)' <<< "$KEYS" > /dev/null; then
             CURRENT="$($WRANGLER kv key get --remote --namespace-id "$ID" "$LIST_KEY")"

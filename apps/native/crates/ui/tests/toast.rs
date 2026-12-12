@@ -1,160 +1,203 @@
-//! NF-15 toasts: a host at the bottom right, stacked, timed, with an action; pressable over dialogs.
+//! NF-15, LC-4 toasts: a host at the bottom centre (above the bottom bar where there is one), two
+//! at once stacked upward, timed, with an action; pressable over dialogs (`sonner.test.tsx`).
 
-use std::cell::Cell;
-use std::rc::Rc;
+mod overlay_support;
+
 use std::time::Duration;
 
-use gpui_kit::base::Root;
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::AnyWindowHandle;
-use moduo_ui::gpui::{self, div, prelude::*, Context, TestAppContext, Window};
 use moduo_ui::primitives::{
-    open_dialog, toast, undo_toast, Button, Dialog, Toast, TOAST_DURATION, UNDO_TOAST_DURATION,
+    root, Button, Dialog, Overlays, Toast, ToastPlace, Toasts, TOAST_DURATION, UNDO_TOAST_DURATION,
 };
+use moduo_ui::rune::{self, Cx, El, Env, Runtime, Tx};
+use overlay_support::*;
 
-struct Harness;
+#[derive(Default)]
+struct App {
+    dialog: bool,
+    toasts: Toasts<App>,
+    undone: u32,
+}
 
-impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .child(Button::new("open", "Open").on_click(|window, cx| {
-                open_dialog(window, cx, Dialog::new("dlg").title("Edit"));
-            }))
-            .child(Button::new("elsewhere", "Elsewhere"))
+fn view(s: &App, cx: &mut Cx<App>) -> El {
+    let mut ov = Overlays::new(cx);
+    if s.dialog {
+        Dialog::new("dlg")
+            .title("Edit")
+            .on_close(|s: &mut App| s.dialog = false)
+            .build(&mut ov);
+    }
+    ov.toasts(&s.toasts, |s| &mut s.toasts);
+    let body = rune::col()
+        .gap(8.0)
+        .child(
+            Button::new("Open")
+                .key("open")
+                .on_press(|s: &mut App| s.dialog = true)
+                .build(),
+        )
+        .child(Button::new("Elsewhere").key("elsewhere").build());
+    root(body, ov)
+}
+
+fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
+    s.toasts.poll(clock, tx)
+}
+
+fn mount() -> Runtime<App> {
+    let mut rt = Runtime::new(App::default(), view, (1024.0, 700.0), Env::new(true, 2.0));
+    rt.poll = Some(poll);
+    settle(&mut rt);
+    rt
+}
+
+fn show(rt: &mut Runtime<App>, t: Toast<App>) {
+    rt.update(move |s, _| {
+        s.toasts.show(t);
+    });
+    rt.frame(1.0 / 60.0);
+}
+
+/// Runs frames for `d` of the window's clock.
+fn wait(rt: &mut Runtime<App>, d: Duration) {
+    let frames = (d.as_secs_f64() * 60.0).ceil() as usize;
+    for _ in 0..frames {
+        rt.frame(1.0 / 60.0);
     }
 }
 
-fn mount(cx: &mut TestAppContext) -> AnyWindowHandle {
-    cx.update(moduo_ui::init);
-    let window = cx.add_window(|window, cx| {
-        let view = cx.new(|_| Harness);
-        Root::new(view, window, cx)
-    });
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    cx.run_until_parked();
-    window.into()
-}
-
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, window, cx| f(window, cx)).unwrap();
-    cx.run_until_parked();
-}
-
-fn shown(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> bool {
-    let id = id.to_string();
-    cx.update_window(h, move |_, window, cx| {
-        window.render_frame(cx);
-        window
-            .try_find(gpui::ElementId::Name(id.into()))
-            .is_some_and(|s| s.visible())
-    })
-    .unwrap()
-}
-
-fn wait(cx: &mut TestAppContext, h: AnyWindowHandle, d: Duration) {
-    cx.executor().advance_clock(d);
-    cx.run_until_parked();
-    act(cx, h, |w, cx| w.render_frame(cx));
-}
-
-#[gpui::test]
-fn a_toast_press_over_a_dialog_reaches_the_toast_and_keeps_the_dialog(cx: &mut TestAppContext) {
-    let h = mount(cx);
-    act(cx, h, |w, cx| w.click("open", cx));
-    let undone = Rc::new(Cell::new(false));
-    let u = undone.clone();
-    cx.update(|cx| {
-        toast(
-            cx,
-            Toast::new("Task deleted")
-                .id("t1")
-                .action("Undo", move |_, _| u.set(true)),
-        );
-    });
-    cx.run_until_parked();
-    assert!(shown(cx, h, "t1"), "the toast shows over the dialog");
-    act(cx, h, |w, cx| w.click("t1-action", cx));
-    assert!(undone.get(), "the press reaches the toast");
-    assert!(shown(cx, h, "dlg"), "and does not close the dialog");
-}
-
-#[gpui::test]
-fn toasts_stack_newest_on_top_and_leave_after_their_time(cx: &mut TestAppContext) {
-    let h = mount(cx);
-    cx.update(|cx| {
-        toast(cx, Toast::new("First").id("t1"));
-    });
-    cx.run_until_parked();
-    wait(cx, h, Duration::from_secs(1));
-    cx.update(|cx| {
-        toast(cx, Toast::new("Second").id("t2"));
-    });
-    cx.run_until_parked();
-    let (a, b, v) = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            (
-                window.find("t1").bounds(),
-                window.find("t2").bounds(),
-                window.viewport_size(),
-            )
-        })
-        .unwrap();
-    assert!(
-        b.right() <= v.width && b.right() > v.width / 2.,
-        "the host sits at the right"
+#[test]
+fn a_toast_press_over_a_dialog_reaches_the_toast_and_keeps_the_dialog() {
+    let mut rt = mount();
+    click(&mut rt, "open");
+    assert!(is_open(&rt, "dlg"));
+    show(
+        &mut rt,
+        Toast::new("Task deleted")
+            .id("t1")
+            .action("Undo", |s: &mut App| s.undone += 1),
     );
-    assert!(b.bottom() > v.height / 2., "and at the bottom");
+    settle(&mut rt);
+    assert!(is_open(&rt, "t1"), "the toast shows over the dialog");
+    click(&mut rt, "t1-action");
+    assert_eq!(rt.state.undone, 1, "the press reaches the toast");
+    assert!(is_open(&rt, "dlg"), "and does not close the dialog");
+}
+
+#[test]
+fn toasts_stack_newest_on_top_and_leave_after_their_time() {
+    let mut rt = mount();
+    show(&mut rt, Toast::new("First").id("t1"));
+    wait(&mut rt, Duration::from_secs(1));
+    show(&mut rt, Toast::new("Second").id("t2"));
+    settle(&mut rt);
+    let a = rect(&rt, "t1");
+    let b = rect(&rt, "t2");
     assert!(
-        b.top() > a.top(),
+        (b[0] + b[2] / 2.0 - 512.0).abs() < 1.0,
+        "the host sits at the centre"
+    );
+    assert!(
+        (700.0 - (b[1] + b[3]) - 16.0).abs() < 1.0,
+        "16 px up from the window's edge without a bar"
+    );
+    assert!(
+        b[1] > a[1],
         "the newest sits nearest the corner, older ones above"
     );
 
-    wait(cx, h, TOAST_DURATION - Duration::from_millis(500));
-    assert!(!shown(cx, h, "t1"), "the first leaves after its time");
-    assert!(shown(cx, h, "t2"), "the second still has time left");
-    wait(cx, h, Duration::from_secs(2));
-    assert!(!shown(cx, h, "t2"));
+    // Two seconds have passed (one, then the settle); the first has about one left.
+    wait(&mut rt, TOAST_DURATION - Duration::from_millis(2500));
+    assert!(!is_open(&rt, "t1"), "the first leaves after its time");
+    assert!(is_open(&rt, "t2"), "the second still has time left");
+    wait(&mut rt, Duration::from_secs(2));
+    assert!(!is_open(&rt, "t2"));
 }
 
-#[gpui::test]
-fn hovering_pauses_the_timer(cx: &mut TestAppContext) {
-    let h = mount(cx);
-    cx.update(|cx| {
-        toast(cx, Toast::new("Saved").id("t1"));
-    });
-    cx.run_until_parked();
-    act(cx, h, |w, cx| w.hover("t1", cx));
-    wait(cx, h, TOAST_DURATION * 3);
-    assert!(shown(cx, h, "t1"), "a hovered toast stays");
-    act(cx, h, |w, cx| w.hover("elsewhere", cx));
-    wait(cx, h, TOAST_DURATION + Duration::from_secs(1));
+#[test]
+fn hovering_pauses_the_timer() {
+    let mut rt = mount();
+    show(&mut rt, Toast::new("Saved").id("t1"));
+    settle(&mut rt);
+    hover(&mut rt, "t1");
+    wait(&mut rt, TOAST_DURATION * 3);
+    assert!(is_open(&rt, "t1"), "a hovered toast stays");
+    hover(&mut rt, "elsewhere");
+    wait(&mut rt, TOAST_DURATION + Duration::from_secs(1));
     assert!(
-        !shown(cx, h, "t1"),
+        !is_open(&rt, "t1"),
         "the clock runs again once the pointer leaves"
     );
 }
 
-#[gpui::test]
-fn undo_runs_once_and_dismisses(cx: &mut TestAppContext) {
-    let h = mount(cx);
-    let count = Rc::new(Cell::new(0));
-    let c = count.clone();
-    let id = cx.update(|cx| undo_toast(cx, "Task deleted", move |_, _| c.set(c.get() + 1)));
-    cx.run_until_parked();
+#[test]
+fn undo_runs_once_and_dismisses() {
+    let mut rt = mount();
+    let mut id = None;
+    rt.update(|s, _| id = Some(s.toasts.undo("Task deleted", |s: &mut App| s.undone += 1)));
+    settle(&mut rt);
+    let id = id.unwrap();
     let action = format!("{}-action", id.element_id());
-    assert!(shown(cx, h, &action), "Undo is the action");
-    let target = action.clone();
-    act(cx, h, move |w, cx| {
-        w.click(gpui::ElementId::Name(target.into()), cx)
-    });
-    assert_eq!(count.get(), 1, "Undo ran");
-    assert!(!shown(cx, h, &id.element_id()), "and the toast left");
+    assert!(is_open(&rt, &action), "Undo is the action");
+    click(&mut rt, &action);
+    assert_eq!(rt.state.undone, 1, "Undo ran");
+    assert!(!is_open(&rt, &id.element_id()), "and the toast left");
     assert!(
         UNDO_TOAST_DURATION > TOAST_DURATION,
         "the undo window is the long one"
+    );
+}
+
+#[derive(Default)]
+struct Barred {
+    toasts: Toasts<Barred>,
+    under: bool,
+}
+
+fn barred_view(s: &Barred, cx: &mut Cx<Barred>) -> El {
+    let mut ov = Overlays::new(cx);
+    ov.toasts_at(
+        &s.toasts,
+        |s| &mut s.toasts,
+        ToastPlace::AboveBar {
+            under_surface: s.under,
+        },
+    );
+    root(rune::el(), ov)
+}
+
+/// LC-4 (`sonner.test.tsx`): just above the bottom bar's centre, two at once, the newest nearest
+/// the bar, 6 px apart.
+#[test]
+fn above_the_bar_two_show_and_the_newest_is_nearest_it() {
+    let mut rt = Runtime::new(
+        Barred::default(),
+        barred_view,
+        (1024.0, 700.0),
+        Env::new(true, 2.0),
+    );
+    rt.frame(0.0);
+    rt.update(|s, _| {
+        for id in ["t1", "t2", "t3"] {
+            s.toasts.show(Toast::new(id).id(id));
+        }
+    });
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(
+        !is_open(&rt, "t1"),
+        "a third pushes the oldest out of sight"
+    );
+    let (b, c) = (rect(&rt, "t2"), rect(&rt, "t3"));
+    let bar_h = moduo_ui::theme::px(moduo_ui::Token::BarH);
+    let gap = moduo_ui::theme::px(moduo_ui::Token::PanelGap);
+    assert!(
+        (700.0 - (c[1] + c[3]) - (bar_h + gap)).abs() < 1.0,
+        "the newest sits just above the bar"
+    );
+    assert!(((c[1] - (b[1] + b[3])) - 6.0).abs() < 1.0, "6 px apart");
+    assert!(
+        (c[0] + c[2] / 2.0 - 512.0).abs() < 1.0,
+        "over the bar's centre"
     );
 }

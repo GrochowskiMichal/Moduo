@@ -10,6 +10,8 @@
 //!     another status of the same category is a newer change Undo keeps (`tasks-ui.md`).
 //!   - **Undo never overwrites a newer change**, and says so.
 
+use std::sync::Arc;
+
 use std::collections::HashMap;
 
 use futures::FutureExt;
@@ -187,7 +189,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     async fn undo_drop(
         &self,
         saving: BulkWrite,
-        before: Task,
+        before: Arc<Task>,
         after: Task,
         finished: Option<crate::Finished>,
     ) {

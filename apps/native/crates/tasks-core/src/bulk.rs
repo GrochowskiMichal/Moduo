@@ -8,6 +8,8 @@
 //!   - **A finished parent brings its open subtasks** (call 87), counted apart and never named.
 //!   - **A repeat under a bulk Date moves its occurrence**, its pattern only when asked.
 
+use std::sync::Arc;
+
 use jiff::civil::Date;
 use jiff::ZonedDateTime;
 use moduo_contracts::model::{ProjectStatus, Task};
@@ -72,7 +74,7 @@ pub struct BulkNames {
 /// What the planner looks things up in.
 pub struct BulkContext<'a> {
     /// Every task, in position order.
-    pub all: &'a [Task],
+    pub all: &'a [Arc<Task>],
     /// A project's status set.
     pub statuses_for: &'a dyn Fn(&str) -> Vec<ProjectStatus>,
     pub names: BulkNames,
@@ -157,10 +159,10 @@ fn priority_word(p: PriorityLevel) -> &'static str {
 pub fn end_positions(
     count: usize,
     bucket_id: &str,
-    all: &[Task],
+    all: &[Arc<Task>],
     moving: &[String],
 ) -> Vec<String> {
-    let rest: Vec<&Task> = all.iter().filter(|t| !moving.contains(&t.id)).collect();
+    let rest: Vec<&Arc<Task>> = all.iter().filter(|t| !moving.contains(&t.id)).collect();
     let last = rest.iter().rposition(|t| t.bucket_id == bucket_id);
     let mut prev = match last {
         Some(i) => Some(rest[i].position.clone()),
@@ -179,7 +181,12 @@ pub fn end_positions(
 }
 
 /// `count` places right after `after`, before the next task that isn't moving.
-pub fn positions_after(after: &str, count: usize, all: &[Task], moving: &[String]) -> Vec<String> {
+pub fn positions_after(
+    after: &str,
+    count: usize,
+    all: &[Arc<Task>],
+    moving: &[String],
+) -> Vec<String> {
     let next = all
         .iter()
         .filter(|t| !moving.contains(&t.id) && t.position.as_str() > after)
@@ -197,7 +204,11 @@ pub fn positions_after(after: &str, count: usize, all: &[Task], moving: &[String
 }
 
 /// Open subtasks a finished parent takes along (call 87), not already chosen.
-fn finish_followers<'a>(parents: &[&Task], all: &'a [Task], chosen: &[String]) -> Vec<&'a Task> {
+fn finish_followers<'a>(
+    parents: &[&Arc<Task>],
+    all: &'a [Arc<Task>],
+    chosen: &[String],
+) -> Vec<&'a Arc<Task>> {
     let finishing: Vec<&str> = parents
         .iter()
         .filter(|p| p.parent_id.is_none() && p.recurrence.is_none() && !is_closed(p))
@@ -226,12 +237,12 @@ fn write(id: &str) -> BulkWrite {
 }
 
 /// The writes a bulk change makes, the tasks it brings along, and its words.
-pub fn plan_bulk(tasks: &[Task], change: &BulkChange, ctx: &BulkContext<'_>) -> BulkPlan {
+pub fn plan_bulk(tasks: &[Arc<Task>], change: &BulkChange, ctx: &BulkContext<'_>) -> BulkPlan {
     let chosen: Vec<String> = tasks.iter().map(|t| t.id.clone()).collect();
     let n = tasks_word;
     match change {
         BulkChange::Complete => {
-            if !tasks.is_empty() && tasks.iter().all(is_closed) {
+            if !tasks.is_empty() && tasks.iter().all(|t| is_closed(t)) {
                 return BulkPlan {
                     writes: tasks
                         .iter()
@@ -244,7 +255,7 @@ pub fn plan_bulk(tasks: &[Task], change: &BulkChange, ctx: &BulkContext<'_>) -> 
                     label: Box::new(move |main, _| format!("Reopened {}", n(main))),
                 };
             }
-            let open: Vec<&Task> = tasks.iter().filter(|t| !is_closed(t)).collect();
+            let open: Vec<&Arc<Task>> = tasks.iter().filter(|t| !is_closed(t)).collect();
             let along = finish_followers(&open, ctx.all, &chosen);
             let writes = open
                 .iter()
@@ -307,7 +318,7 @@ pub fn plan_bulk(tasks: &[Task], change: &BulkChange, ctx: &BulkContext<'_>) -> 
         }
         BulkChange::Project(bucket) => {
             // A subtask goes with its parent when both move (the server carries it).
-            let moving: Vec<&Task> = tasks
+            let moving: Vec<&Arc<Task>> = tasks
                 .iter()
                 .filter(|t| {
                     t.bucket_id != *bucket
@@ -392,7 +403,7 @@ pub fn plan_bulk(tasks: &[Task], change: &BulkChange, ctx: &BulkContext<'_>) -> 
 }
 
 fn plan_status(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     target: &StatusTarget,
     chosen: &[String],
     ctx: &BulkContext<'_>,
@@ -417,7 +428,7 @@ fn plan_status(
     };
     let key = status_key_for(category);
     let mut writes = Vec::new();
-    let mut moved: Vec<&Task> = Vec::new();
+    let mut moved: Vec<&Arc<Task>> = Vec::new();
     for t in tasks {
         // A named status goes by id to the tasks whose project has it; the rest take its category.
         let own = match target {
@@ -481,7 +492,7 @@ fn plan_status(
 }
 
 fn plan_date(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     to: &BulkDate,
     repeats: RepeatChoice,
     ctx: &BulkContext<'_>,
@@ -572,7 +583,7 @@ fn plan_date(
 }
 
 /// A selection's tasks that repeat and have a due date (a bulk Date asks about them).
-pub fn repeats_among(tasks: &[Task], now: &ZonedDateTime) -> usize {
+pub fn repeats_among(tasks: &[Arc<Task>], now: &ZonedDateTime) -> usize {
     tasks
         .iter()
         .filter(|t| t.recurrence.is_some() && due_day_of(t, now).is_some())
@@ -679,7 +690,7 @@ pub enum Shared<T> {
 }
 
 /// One value every task shares, or Mixed (call 82: as in Figma).
-pub fn shared_value<T: PartialEq>(tasks: &[Task], get: impl Fn(&Task) -> T) -> Shared<T> {
+pub fn shared_value<T: PartialEq>(tasks: &[Arc<Task>], get: impl Fn(&Task) -> T) -> Shared<T> {
     let Some((first, rest)) = tasks.split_first() else {
         return Shared::Mixed;
     };
@@ -691,7 +702,7 @@ pub fn shared_value<T: PartialEq>(tasks: &[Task], get: impl Fn(&Task) -> T) -> S
 }
 
 /// The one project every task is in, or None when they're in several.
-pub fn single_project(tasks: &[Task]) -> Option<String> {
+pub fn single_project(tasks: &[Arc<Task>]) -> Option<String> {
     match shared_value(tasks, |t| t.bucket_id.clone()) {
         Shared::Value(v) => Some(v),
         Shared::Mixed => None,

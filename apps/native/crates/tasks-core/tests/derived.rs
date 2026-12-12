@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use moduo_contracts::vocab::TaskStatus;
 use moduo_tasks_core::derived::TasksSelectors;
+use moduo_tasks_core::table::rows_of;
 use moduo_tasks_core::{Bucket, Task, TaskQueueEntry, TaskRelation};
 
 fn task(id: &str) -> Task {
@@ -69,14 +70,14 @@ fn entry(task_id: &str, position: &str) -> TaskQueueEntry {
     }
 }
 
-fn ids(tasks: &[Task]) -> Vec<&str> {
+fn ids(tasks: &[Arc<Task>]) -> Vec<&str> {
     tasks.iter().map(|t| t.id.as_str()).collect()
 }
 
 #[test]
 fn returns_the_same_result_for_the_same_rows_and_a_new_one_when_they_change() {
     let s = TasksSelectors::default();
-    let rows = Arc::new(vec![task("b"), task("a")]);
+    let rows = rows_of(vec![task("b"), task("a")]);
     let live = s.live_tasks_of(&rows);
     assert!(Arc::ptr_eq(&s.live_tasks_of(&rows), &live));
     assert!(Arc::ptr_eq(
@@ -89,7 +90,7 @@ fn returns_the_same_result_for_the_same_rows_and_a_new_one_when_they_change() {
     ));
 
     let mut next = (*rows).clone();
-    next.push(task("c"));
+    next.push(Arc::new(task("c")));
     let next = Arc::new(next);
     assert!(!Arc::ptr_eq(&s.live_tasks_of(&next), &live));
 }
@@ -97,7 +98,7 @@ fn returns_the_same_result_for_the_same_rows_and_a_new_one_when_they_change() {
 #[test]
 fn a_two_input_selector_recomputes_when_the_second_input_changes() {
     let s = TasksSelectors::default();
-    let live = s.live_tasks_of(&Arc::new(vec![task("a"), task("b")]));
+    let live = s.live_tasks_of(&rows_of(vec![task("a"), task("b")]));
     let r1 = Arc::new(vec![relation("a", "b")]);
     assert!(Arc::ptr_eq(
         &s.blocked_task_ids_of(&live, &r1),
@@ -113,7 +114,7 @@ fn a_two_input_selector_recomputes_when_the_second_input_changes() {
 #[test]
 fn queued_tasks_are_cached_on_all_three_inputs() {
     let s = TasksSelectors::default();
-    let live = s.live_tasks_of(&Arc::new(vec![task("a"), task("b")]));
+    let live = s.live_tasks_of(&rows_of(vec![task("a"), task("b")]));
     let mine = Arc::new(vec![entry("b", "a0"), entry("a", "a1")]);
     let kept: Arc<Vec<TaskQueueEntry>> = Arc::new(vec![]);
     let first = s.queued_tasks_of(&mine, &kept, &live);
@@ -128,7 +129,7 @@ fn queued_tasks_are_cached_on_all_three_inputs() {
 #[test]
 fn live_tasks_drop_deleted_rows_and_sort_by_position() {
     let s = TasksSelectors::default();
-    let rows = Arc::new(vec![
+    let rows = rows_of(vec![
         task("c"),
         task("a"),
         Task {
@@ -184,7 +185,7 @@ fn prefers_your_own_inbox_over_a_teammates_and_keeps_it_out_of_the_user_buckets(
 #[test]
 fn blockers_and_dependents_point_both_ways_and_skip_deleted_tasks() {
     let s = TasksSelectors::default();
-    let live = s.live_tasks_of(&Arc::new(vec![task("a"), task("b"), task("c")]));
+    let live = s.live_tasks_of(&rows_of(vec![task("a"), task("b"), task("c")]));
     let rels = Arc::new(vec![relation("a", "b"), relation("gone", "c")]);
     let blockers = s.blockers_by_task_of(&live, &rels);
     assert_eq!(ids(&blockers["b"]), ["a"]);
@@ -195,7 +196,7 @@ fn blockers_and_dependents_point_both_ways_and_skip_deleted_tasks() {
 #[test]
 fn subtasks_leave_out_archived_children() {
     let s = TasksSelectors::default();
-    let live = s.live_tasks_of(&Arc::new(vec![
+    let live = s.live_tasks_of(&rows_of(vec![
         task("p"),
         Task {
             parent_id: Some("p".into()),
@@ -213,7 +214,7 @@ fn subtasks_leave_out_archived_children() {
 #[test]
 fn counts_open_tasks_scheduled_in_the_past_per_bucket_and_keys_on_the_day() {
     let s = TasksSelectors::default();
-    let live = s.live_tasks_of(&Arc::new(vec![
+    let live = s.live_tasks_of(&rows_of(vec![
         Task {
             scheduled_at: Some("2000-01-01T09:00:00Z".into()),
             ..task("late")

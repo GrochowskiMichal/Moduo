@@ -270,9 +270,9 @@ describe("_desktop-release.yml: the built-in UI carries its bundle manifest", ()
 });
 
 describe("desktop-rollout.yml: bundle rollout, pause and revoke apart from native", () => {
-  it("takes a kind, native or bundle, and writes the matching key", () => {
+  it("takes a kind, native, bundle or app, and writes the matching key", () => {
     expect(rollout).toMatch(/^\s{6}kind:\s*$/m);
-    expect(rollout).toMatch(/options:\s*\[\s*native\s*,\s*bundle\s*\]/);
+    expect(rollout).toMatch(/options:\s*\[\s*native\s*,\s*bundle\s*,\s*app\s*\]/);
     expect(code(rollout)).toContain("channel:$CHANNEL");
     expect(code(rollout)).toContain("bundle:$CHANNEL");
   });
@@ -280,6 +280,21 @@ describe("desktop-rollout.yml: bundle rollout, pause and revoke apart from nativ
   it("can revoke a bundle build", () => {
     expect(rollout).toMatch(/^\s{6}revoke:\s*$/m);
     expect(code(rollout)).toContain("bundle-revoked:$CHANNEL");
+  });
+});
+
+// ND-4 (specs/native-distribution.md, AC5): kind `app` sets Moduo Native's rollout, pause and
+// revoked list, apart from the Tauri app's.
+describe("desktop-rollout.yml: kind app for Moduo Native", () => {
+  it("writes native:<channel> for kind app", () => {
+    expect(code(rollout)).toMatch(/app\)\s*KEY="native:\$CHANNEL"/);
+  });
+
+  it("revokes an app build into native-revoked:<channel>, and a bundle build as before", () => {
+    const run = code(rollout);
+    expect(run).toMatch(/app\)\s*LIST_KEY="native-revoked:\$CHANNEL"/);
+    expect(run).toMatch(/bundle\)\s*LIST_KEY="bundle-revoked:\$CHANNEL"/);
+    expect(run).not.toContain("revoke is for kind bundle only");
   });
 });
 

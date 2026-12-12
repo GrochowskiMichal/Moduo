@@ -1,42 +1,33 @@
-//! NV-5 (specs/native-visual-parity.md): the primitives React Tasks draws that `moduo-ui` lacked,
-//! measured on the gallery's "Tasks glyphs" page at the three densities against the sizes React
-//! gives them. The same ids are the data-slots of `tasks-primitives.stories.tsx`, so the NF-32
-//! measures (`tests/parity.rs`, `e2e/tests/visual/native-parity.spec.ts`) line up one for one.
-//! Widths of boxes that hold text are left to those measures: the test text system has no fonts.
+//! NV-5 (specs/native-visual-parity.md): the primitives React Tasks draws, measured on the
+//! gallery's "Tasks glyphs" section at the three densities against the sizes React gives them.
+//! The keys are the data-slots of `tasks-primitives.stories.tsx`, so the parity measures
+//! (`tests/parity.rs`) line up one for one. Widths of boxes that hold text are left to those.
+
+mod support;
 
 use std::collections::BTreeMap;
 
 use moduo_tokens::{Appearance, Token, Tokens};
-use moduo_ui::gpui::{self, div, prelude::*, px, size, Context, TestAppContext, Window};
+use support::*;
 
-struct Host(usize);
-
-impl Render for Host {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let pages = moduo_gallery::pages();
-        div().size_full().child(pages[self.0].render(window, cx))
-    }
-}
-
-fn boxes(cx: &mut TestAppContext, density: &str) -> BTreeMap<String, (f32, f32)> {
-    let page = moduo_gallery::pages()
-        .iter()
-        .position(|p| p.name() == "Tasks glyphs")
-        .expect("the gallery has a Tasks glyphs page");
-    cx.update(|cx| {
-        moduo_ui::theme::set_appearance(cx, Appearance::default().with("density", density))
-    });
-    let (_, vcx) = cx.add_window_view(move |_, _| Host(page));
-    vcx.simulate_resize(size(px(1280.), px(2000.)));
-    vcx.run_until_parked();
+fn boxes(density: &str) -> BTreeMap<String, (f32, f32)> {
+    let rt = mount_sized(
+        |g| {
+            g.show("tasks");
+            g.appearance = g.appearance.clone().with("density", density);
+        },
+        (1280.0, 2000.0),
+    );
     let mut out = BTreeMap::new();
-    for (id, h, w) in vcx.update(|window, _| moduo_ui::element_boxes(window)) {
-        out.entry(id).or_insert((h, w));
+    for e in rt.elements() {
+        if let (Some(k), false) = (e.key, e.exiting) {
+            out.entry(k).or_insert((e.rect[3], e.rect[2]));
+        }
     }
     out
 }
 
-/// (id, height, width): `None` where React's box depends on the text in it.
+/// (key, height, width): `None` where React's box depends on the text in it.
 fn expected(density: &str) -> Vec<(&'static str, f32, Option<f32>)> {
     let t = Tokens::load().resolve(&Appearance::default().with("density", density));
     let tok = |k: Token| t.px(k).expect("a px token");
@@ -56,7 +47,7 @@ fn expected(density: &str) -> Vec<(&'static str, f32, Option<f32>)> {
         ("tag-add", 18., Some(18.)),
         ("tag-add-md", 22., Some(22.)),
         // TagChipList's quiet "+n": text-xs on its own line height (16 px).
-        ("tag-chip-more", 16., None),
+        ("tag-list-more", 16., None),
         // task-detail-header.tsx: a crumb is min-h ctrl-h-sm; ChevronRight size-icon-xs between.
         ("breadcrumb-crumb", ctrl_sm, None),
         ("breadcrumb-separator", icon_xs, Some(icon_xs)),
@@ -72,22 +63,21 @@ fn expected(density: &str) -> Vec<(&'static str, f32, Option<f32>)> {
     ]
 }
 
-#[gpui::test]
-fn the_tasks_primitives_match_react_at_three_densities(cx: &mut TestAppContext) {
-    cx.update(moduo_ui::init);
+#[test]
+fn the_tasks_primitives_match_react_at_three_densities() {
     let mut wrong = Vec::new();
     for density in ["comfortable", "compact", "dense"] {
-        let got = boxes(cx, density);
-        for (id, h, w) in expected(density) {
-            match got.get(id) {
-                None => wrong.push(format!("{density}: no {id}")),
+        let got = boxes(density);
+        for (key, h, w) in expected(density) {
+            match got.get(key) {
+                None => wrong.push(format!("{density}: no {key}")),
                 Some(&(gh, gw)) => {
                     if (gh - h).abs() > 0.01 {
-                        wrong.push(format!("{density}: {id} is {gh} high, React {h}"));
+                        wrong.push(format!("{density}: {key} is {gh} high, React {h}"));
                     }
                     if let Some(w) = w {
                         if (gw - w).abs() > 0.01 {
-                            wrong.push(format!("{density}: {id} is {gw} wide, React {w}"));
+                            wrong.push(format!("{density}: {key} is {gw} wide, React {w}"));
                         }
                     }
                 }

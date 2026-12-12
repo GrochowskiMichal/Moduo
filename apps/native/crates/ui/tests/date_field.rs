@@ -1,122 +1,141 @@
 //! NF-20 DateField: a typed date commits on Enter, Esc restores and closes once, Up and Down nudge
-//! by a day, and the time parser reads what people type.
+//! by a day, a pick saves and closes, and the time parser reads what people type.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+mod overlay_support;
 
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::AnyWindowHandle;
 use moduo_ui::civil::{date, Date};
-use moduo_ui::gpui::{self, div, prelude::*, Context, Entity, TestAppContext, Window};
-use moduo_ui::primitives::{parse_time, DateField, DateFieldEvent};
+use moduo_ui::dates::parse_time;
+use moduo_ui::primitives::{root, DateField, DateFieldState, Overlays};
+use moduo_ui::rune::{self, Cx, El, Env, Key, KeyEvent, Mods, Runtime};
+use overlay_support::{click, is_open, live, settle};
 
-struct Harness {
-    field: Entity<DateField>,
-    _sub: gpui::Subscription,
+struct State {
+    field: DateFieldState,
+    changes: Vec<Option<Date>>,
 }
 
-impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().p_4().child(self.field.clone())
-    }
+fn view(s: &State, cx: &mut Cx<State>) -> El {
+    let mut overlays = Overlays::new(cx);
+    let field = DateField::new("df", &s.field, |s: &mut State| &mut s.field)
+        .today(date(2026, 11, 20))
+        .on_change(|s: &mut State, v| s.changes.push(v))
+        .build(&mut overlays);
+    root(rune::col().padding(16.0).child(field), overlays) // design-literal: test layout
 }
 
-fn mount(cx: &mut TestAppContext) -> (AnyWindowHandle, Rc<RefCell<Vec<Option<Date>>>>) {
-    cx.update(moduo_ui::init);
-    let changes = Rc::new(RefCell::new(Vec::new()));
-    let c = changes.clone();
-    let window = cx.add_window(move |window, cx| {
-        let field = cx.new(|cx| {
-            DateField::new("df", window, cx)
-                .value(Some(date(2026, 11, 28)))
-                .today(date(2026, 11, 20))
-        });
-        let sub = cx.subscribe(&field, move |_, _, e: &DateFieldEvent, _| {
-            let DateFieldEvent::Change(v) = e;
-            c.borrow_mut().push(*v);
-        });
-        Harness { field, _sub: sub }
+fn mount() -> Runtime<State> {
+    let state = State {
+        field: DateFieldState::new(Some(date(2026, 11, 28))),
+        changes: Vec::new(),
+    };
+    let mut rt = Runtime::new(state, view, (600.0, 600.0), Env::new(true, 2.0));
+    rt.set_full_keyboard_access(true);
+    rt.frame(0.0);
+    rt
+}
+
+fn key(rt: &mut Runtime<State>, key: Key) {
+    rt.key(KeyEvent {
+        key,
+        mods: Mods::default(),
     });
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    cx.run_until_parked();
-    (window.into(), changes)
+    settle(rt);
 }
 
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, window, cx| f(window, cx)).unwrap();
-    cx.run_until_parked();
+fn select_all(rt: &mut Runtime<State>) {
+    rt.key(KeyEvent {
+        key: Key::Command('a'),
+        mods: Mods {
+            cmd: true,
+            logo: cfg!(target_os = "macos"),
+            ctrl: !cfg!(target_os = "macos"),
+            ..Mods::default()
+        },
+    });
+    rt.frame(1.0 / 60.0);
 }
 
-fn shown(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> bool {
-    cx.update_window(h, move |_, window, cx| {
-        window.render_frame(cx);
-        window.try_find(id).is_some_and(|s| s.visible())
-    })
-    .unwrap()
+fn retype(rt: &mut Runtime<State>, text: &str) {
+    click(rt, "df-text");
+    select_all(rt);
+    key(rt, Key::Text(text.into()));
 }
 
-fn retype(cx: &mut TestAppContext, h: AnyWindowHandle, text: &'static str) {
-    act(cx, h, |w, cx| w.click("df-input", cx));
-    act(cx, h, |w, cx| w.press("cmd-a", cx));
-    act(cx, h, move |w, cx| w.input(text, cx));
+fn shown(rt: &Runtime<State>) -> Option<String> {
+    live(rt, "df-input").and_then(|e| e.label)
 }
 
-#[gpui::test]
-fn typing_a_date_commits_on_enter(cx: &mut TestAppContext) {
-    let (h, changes) = mount(cx);
-    retype(cx, h, "2026-12-03");
-    assert!(changes.borrow().is_empty(), "nothing saves while typing");
-    act(cx, h, |w, cx| w.press("enter", cx));
+#[test]
+fn shows_the_value_as_words() {
+    let rt = mount();
+    assert_eq!(shown(&rt).as_deref(), Some("Nov 28"));
     assert_eq!(
-        *changes.borrow(),
+        live(&rt, "df-text").and_then(|e| e.text).as_deref(),
+        Some("Nov 28"),
+        "the text shows the value before anyone types"
+    );
+}
+
+#[test]
+fn typing_a_date_commits_on_enter() {
+    let mut rt = mount();
+    retype(&mut rt, "2026-12-03");
+    assert!(rt.state.changes.is_empty(), "nothing saves while typing");
+    key(&mut rt, Key::Enter);
+    assert_eq!(
+        rt.state.changes,
         [Some(date(2026, 12, 3))],
         "Enter saves once"
     );
-    retype(cx, h, "Dec 24");
-    act(cx, h, |w, cx| w.press("enter", cx));
+    retype(&mut rt, "Dec 24");
+    key(&mut rt, Key::Enter);
     assert_eq!(
-        changes.borrow().last(),
+        rt.state.changes.last(),
         Some(&Some(date(2026, 12, 24))),
         "a month and a day read in the current year"
     );
+    retype(&mut rt, "not a date");
+    key(&mut rt, Key::Enter);
+    assert_eq!(
+        rt.state.changes.len(),
+        2,
+        "text that is no date saves nothing"
+    );
+    assert_eq!(
+        rt.state.field.field.value(),
+        "Dec 24",
+        "and the value comes back"
+    );
 }
 
-#[gpui::test]
-fn esc_restores_the_value_and_closes_once(cx: &mut TestAppContext) {
-    let (h, changes) = mount(cx);
-    retype(cx, h, "2027-01-01");
-    act(cx, h, |w, cx| w.press("escape", cx));
-    assert!(changes.borrow().is_empty(), "Esc saves nothing");
-    let text = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            window.find("df-input").label().map(|l| l.to_string())
-        })
-        .unwrap();
+#[test]
+fn esc_restores_the_value_and_closes_once() {
+    let mut rt = mount();
+    retype(&mut rt, "2027-01-01");
+    key(&mut rt, Key::Escape);
+    assert!(rt.state.changes.is_empty(), "Esc saves nothing");
     assert_eq!(
-        text.as_deref(),
-        Some("Nov 28"),
+        rt.state.field.field.value(),
+        "Nov 28",
         "the field shows the value again"
     );
 
-    act(cx, h, |w, cx| w.click("df-pick", cx));
-    assert!(shown(cx, h, "df-picker"), "the picker opens");
-    act(cx, h, |w, cx| w.press("escape", cx));
-    assert!(!shown(cx, h, "df-picker"), "Esc closes it");
-    assert!(changes.borrow().is_empty(), "and saves nothing, once");
+    click(&mut rt, "df-pick-button");
+    assert!(is_open(&rt, "df-picker"), "the picker opens");
+    key(&mut rt, Key::Escape);
+    assert!(!is_open(&rt, "df-picker"), "Esc closes it");
+    assert!(rt.state.changes.is_empty(), "and saves nothing, once");
 }
 
-#[gpui::test]
-fn up_and_down_nudge_by_a_day(cx: &mut TestAppContext) {
-    let (h, changes) = mount(cx);
-    act(cx, h, |w, cx| w.click("df-input", cx));
-    act(cx, h, |w, cx| w.press("up", cx));
-    act(cx, h, |w, cx| w.press("up", cx));
-    act(cx, h, |w, cx| w.press("down", cx));
+#[test]
+fn up_and_down_nudge_by_a_day() {
+    let mut rt = mount();
+    click(&mut rt, "df-text");
+    key(&mut rt, Key::Up);
+    key(&mut rt, Key::Up);
+    key(&mut rt, Key::Down);
     assert_eq!(
-        *changes.borrow(),
+        rt.state.changes,
         [
             Some(date(2026, 11, 29)),
             Some(date(2026, 11, 30)),
@@ -124,6 +143,40 @@ fn up_and_down_nudge_by_a_day(cx: &mut TestAppContext) {
         ],
         "each nudge moves the date a day"
     );
+}
+
+#[test]
+fn a_pick_or_a_preset_saves_and_closes() {
+    let mut rt = mount();
+    click(&mut rt, "df-pick-button");
+    assert!(
+        live(&rt, "df-cal").is_some_and(|e| e.focused),
+        "the grid takes focus"
+    );
+    key(&mut rt, Key::Right);
+    key(&mut rt, Key::Enter);
+    assert_eq!(rt.state.changes, [Some(date(2026, 11, 29))]);
+    assert!(!is_open(&rt, "df-picker"), "a pick closes the picker");
+
+    click(&mut rt, "df-pick-button");
+    click(&mut rt, "df-tomorrow");
+    assert_eq!(rt.state.changes.last(), Some(&Some(date(2026, 11, 21))));
+    click(&mut rt, "df-pick-button");
+    click(&mut rt, "df-clear");
+    assert_eq!(rt.state.changes.last(), Some(&None), "Clear empties it");
+    assert_eq!(shown(&rt).as_deref(), Some(""));
+}
+
+#[test]
+fn a_value_set_elsewhere_shows() {
+    let mut rt = mount();
+    rt.state
+        .field
+        .set_value(Some(date(2026, 11, 21)), date(2026, 11, 20));
+    rt.invalidate();
+    rt.frame(1.0 / 60.0);
+    assert_eq!(shown(&rt).as_deref(), Some("Tomorrow"));
+    assert!(rt.state.changes.is_empty(), "nothing is reported");
 }
 
 #[test]

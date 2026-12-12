@@ -26,6 +26,20 @@ fn uses_the_recorded_label_for_someone_else() {
 }
 
 #[test]
+fn a_di_reads_as_its_name_never_you() {
+    // Its id is the D.I.'s own; even one that matched the person would never read "You".
+    assert_eq!(
+        activity_actor_name(ActorType::Di, Some("u1"), Some("D.I. Mike"), Some("u1")),
+        "D.I. Mike"
+    );
+    assert_eq!(
+        activity_actor_name(ActorType::Di, Some("d1"), None, Some("u1")),
+        "A D.I."
+    );
+    assert_eq!(ActorType::parse("di"), ActorType::Di);
+}
+
+#[test]
 fn falls_back_quietly_per_actor_type() {
     assert_eq!(
         activity_actor_name(ActorType::User, None, None, Some("u1")),

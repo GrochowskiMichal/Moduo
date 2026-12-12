@@ -1,127 +1,124 @@
 //! NF-13 Toolbar: one Tab stop with roving focus; a nested roving widget counts as one stop.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::AnyWindowHandle;
-use moduo_ui::gpui::{self, div, prelude::*, Context, TestAppContext, Window};
 use moduo_ui::primitives::{
-    Button, SegmentedControl, Toolbar, ToolbarGroup, ToolbarPrimary, ToolbarSpacer,
+    Button, Roving, RovingState, SegmentedControl, Toolbar, ToolbarGroup, ToolbarPrimary,
+    ToolbarSeparator, ToolbarSpacer,
 };
+use moduo_ui::rune::{self, Cx, El, Env, Key, KeyEvent, Mods, Runtime};
 
-struct Harness {
-    view: Rc<RefCell<String>>,
+struct State {
+    view: String,
+    roving: RovingState,
 }
 
-impl Render for Harness {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let toolbar = Toolbar::new("tb", window, cx);
-        let roving = toolbar.roving();
-        let view = self.view.clone();
-        div()
-            .flex()
-            .gap_4()
-            .child(Button::new("before", "Before"))
-            .child(
-                toolbar
-                    .child(
-                        ToolbarGroup::new()
-                            .child(Button::new("a", "Filter").roving(&roving))
-                            .child(
-                                SegmentedControl::new("seg", self.view.borrow().clone())
-                                    .item("list", "List")
-                                    .item("board", "Board")
-                                    .item("cal", "Calendar")
-                                    .roving(&roving)
-                                    .on_change(move |v, window, _| {
-                                        *view.borrow_mut() = v.to_string();
-                                        window.refresh();
-                                    }),
-                            ),
-                    )
-                    .child(ToolbarSpacer::new())
-                    .child(ToolbarPrimary::new().child(Button::new("b", "New").roving(&roving))),
-            )
-            .child(Button::new("after", "After"))
-    }
+fn view(s: &State, _: &mut Cx<State>) -> El {
+    let roving = Roving::new(&s.roving, |s: &mut State| &mut s.roving);
+    rune::row()
+        .gap(16.0) // design-literal: test layout
+        .child(Button::new("Before").key("before").build())
+        .child(
+            Toolbar::new("tb")
+                .child(
+                    ToolbarGroup::new()
+                        .child(roving.item("a", Button::new("Filter").key("a").build()))
+                        .child(
+                            SegmentedControl::new("seg", s.view.clone())
+                                .item("list", "List")
+                                .item("board", "Board")
+                                .item("cal", "Calendar")
+                                .roving(&roving)
+                                .on_change(|s: &mut State, v| s.view = v.to_string())
+                                .build(),
+                        )
+                        .build(),
+                )
+                .child(ToolbarSeparator::new("sep").build())
+                .child(ToolbarSpacer::new().build())
+                .child(
+                    ToolbarPrimary::new()
+                        .child(roving.item("b", Button::new("New").key("b").build()))
+                        .build(),
+                )
+                .build(),
+        )
+        .child(Button::new("After").key("after").build())
 }
 
-fn mount(cx: &mut TestAppContext) -> (AnyWindowHandle, Rc<RefCell<String>>) {
-    cx.update(moduo_ui::init);
-    let view = Rc::new(RefCell::new("list".to_string()));
-    let v = view.clone();
-    let window = cx.add_window(move |_, _| Harness { view: v });
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    cx.run_until_parked();
-    (window.into(), view)
+fn mount() -> Runtime<State> {
+    let mut rt = Runtime::new(
+        State {
+            view: "list".into(),
+            roving: RovingState::default(),
+        },
+        view,
+        (900.0, 200.0),
+        Env::new(true, 2.0),
+    );
+    // Tab visits every control (macOS's Keyboard navigation on).
+    rt.set_full_keyboard_access(true);
+    rt.frame(0.0);
+    rt
 }
 
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, window, cx| f(window, cx)).unwrap();
-    cx.run_until_parked();
+fn press(rt: &mut Runtime<State>, key: Key) {
+    rt.key(KeyEvent {
+        key,
+        mods: Mods::default(),
+    });
+    rt.frame(1.0 / 60.0);
 }
 
-fn focused(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> bool {
-    cx.update_window(h, move |_, window, cx| {
-        window.render_frame(cx);
-        window.find(id).focused() == Some(true)
-    })
-    .unwrap()
+fn click(rt: &mut Runtime<State>, key: &str) {
+    rt.click(key);
+    rt.frame(1.0 / 60.0);
 }
 
-fn press(cx: &mut TestAppContext, h: AnyWindowHandle, key: &str) {
-    act(cx, h, |window, cx| window.press(key, cx));
+fn focused(rt: &Runtime<State>, key: &str) -> bool {
+    rt.elements()
+        .iter()
+        .any(|e| e.key.as_deref() == Some(key) && e.focused)
 }
 
-#[gpui::test]
-fn one_tab_stop_arrows_move_a_nested_group_counts_once(cx: &mut TestAppContext) {
-    let (h, view) = mount(cx);
-    act(cx, h, |w, cx| w.click("before", cx));
-    act(cx, h, |w, cx| w.focus_next(cx));
+#[test]
+fn one_tab_stop_arrows_move_a_nested_group_counts_once() {
+    let mut rt = mount();
+    click(&mut rt, "before");
+    press(&mut rt, Key::Tab);
     assert!(
-        focused(cx, h, "a"),
+        focused(&rt, "a"),
         "Tab enters the toolbar at its first control"
     );
-    act(cx, h, |w, cx| w.focus_next(cx));
-    assert!(focused(cx, h, "after"), "the next Tab leaves it: one stop");
+    press(&mut rt, Key::Tab);
+    assert!(focused(&rt, "after"), "the next Tab leaves it: one stop");
 
-    act(cx, h, |w, cx| w.click("a", cx));
-    press(cx, h, "right");
+    click(&mut rt, "a");
+    press(&mut rt, Key::Right);
+    assert!(focused(&rt, "seg"), "Right moves to the segmented control");
+    press(&mut rt, Key::Right);
+    assert!(focused(&rt, "seg"), "inside it, Right moves its choice");
+    assert_eq!(rt.state.view, "board");
+    press(&mut rt, Key::Right);
+    assert_eq!(rt.state.view, "cal");
+    press(&mut rt, Key::Right);
     assert!(
-        focused(cx, h, "seg"),
-        "Right moves to the segmented control"
-    );
-    press(cx, h, "right");
-    assert!(focused(cx, h, "seg"), "inside it, Right moves its choice");
-    assert_eq!(*view.borrow(), "board");
-    press(cx, h, "right");
-    assert_eq!(*view.borrow(), "cal");
-    press(cx, h, "right");
-    assert!(
-        focused(cx, h, "b"),
+        focused(&rt, "b"),
         "at its edge Right goes on: the group is one stop"
     );
-    press(cx, h, "left");
-    assert!(focused(cx, h, "seg"));
+    press(&mut rt, Key::Left);
+    assert!(focused(&rt, "seg"));
 
     // The toolbar remembers its stop: Tab comes back to the segmented control.
-    act(cx, h, |w, cx| w.click("before", cx));
-    act(cx, h, |w, cx| w.focus_next(cx));
-    assert!(
-        focused(cx, h, "seg"),
-        "Tab returns to the last control used"
-    );
+    click(&mut rt, "before");
+    press(&mut rt, Key::Tab);
+    assert!(focused(&rt, "seg"), "Tab returns to the last control used");
 }
 
-#[gpui::test]
-fn home_and_end_jump(cx: &mut TestAppContext) {
-    let (h, _) = mount(cx);
-    act(cx, h, |w, cx| w.click("a", cx));
-    press(cx, h, "end");
-    assert!(focused(cx, h, "b"), "End jumps to the last control");
-    press(cx, h, "home");
-    assert!(focused(cx, h, "a"), "Home jumps to the first");
+#[test]
+fn home_and_end_jump() {
+    let mut rt = mount();
+    click(&mut rt, "a");
+    press(&mut rt, Key::End);
+    assert!(focused(&rt, "b"), "End jumps to the last control");
+    press(&mut rt, Key::Home);
+    assert!(focused(&rt, "a"), "Home jumps to the first");
 }

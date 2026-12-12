@@ -4,6 +4,8 @@
 //! pattern), with the toast's words. Pure: no GPUI. Every move of tasks, one or several, is one
 //! list of `BulkWrite`s, saved as one write with one Undo.
 
+use std::sync::Arc;
+
 use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp, ZonedDateTime};
 use moduo_contracts::model::Task;
@@ -203,7 +205,7 @@ fn due_write(task: &Task, day: &str, tz: &TimeZone) -> BulkWrite {
 /// sessions moves its session (its time kept); a repeat moves just this occurrence, or its
 /// pattern. Tasks with no date stay.
 pub fn plan_shift(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     shift: i64,
     choice: RepeatChoice,
     now: &ZonedDateTime,

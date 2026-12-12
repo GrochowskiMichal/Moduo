@@ -10,6 +10,7 @@
 //! plain map here (the app keeps it in a device file).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use jiff::civil::date;
 use moduo_contracts::model::Task;
@@ -355,14 +356,17 @@ fn scopes_to_tasks_assigned_to_me_across_buckets_archived_left_out_like_all() {
     wont.status = TaskStatus::Archived;
     let mut made = task("made-by-me", Some("mike"));
     made.creator_id = "me".into();
-    let tasks = vec![
+    let tasks: Vec<Arc<Task>> = [
         task("mine", Some("me")),
         elsewhere,
         done,
         wont,
         made,
         task("nobody", None),
-    ];
+    ]
+    .into_iter()
+    .map(Arc::new)
+    .collect();
     let scope = my_tasks_scope(&tasks, Some("me"));
     let ids: Vec<&str> = scope.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(ids, ["mine", "mine-elsewhere", "mine-done"]);

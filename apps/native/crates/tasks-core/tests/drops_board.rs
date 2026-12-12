@@ -8,6 +8,8 @@
 //! The trap: a project task never goes into the Inbox column, and project lanes never move a task to
 //! another project.
 
+use std::sync::Arc;
+
 use moduo_contracts::model::{ProjectStatus, Task};
 use moduo_contracts::vocab::{PriorityLevel, TaskStatusCategory, TaskWaitingKind};
 use moduo_tasks_core::board::BoardTarget;
@@ -57,7 +59,7 @@ fn lane_cell(
             target,
         },
         lane,
-        all,
+        all: all.into_iter().map(Arc::new).collect(),
     }
 }
 fn status(key: StatusKey, id: Option<&str>) -> Option<BoardTarget> {

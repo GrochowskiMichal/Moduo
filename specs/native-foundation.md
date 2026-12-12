@@ -23,7 +23,7 @@ The whole port, in order. Each row is its own spec, written when the one before 
 | 9 | Contacts, Home | |
 | 10 | Focus, Soundspace, Mindmap | |
 | 11 | Notes | the native editor, wire-compatible with what web Lexical writes |
-| 12 | Distribution | bundle, sign, notarize, updater, release workflow |
+| 12 | Distribution ([native-distribution](native-distribution.md)) | bundle, sign, notarize, updater, release workflow |
 | 13 | Cutover | move people over, retire `apps/desktop` |
 
 ## Product behavior & UX

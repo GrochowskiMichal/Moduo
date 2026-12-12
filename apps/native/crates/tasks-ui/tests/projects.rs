@@ -1,22 +1,29 @@
-//! NT-34 contract (AC14 its part): projects can be created, renamed in place, coloured, reordered by
-//! drag, archived, deleted and restored from the rail; the Inbox can't be renamed, archived or
-//! deleted. React: `bucket-rail.tsx` :246-673 (menus :933-1000, :1233-1272), `archived-projects-view.tsx`.
+//! NT-34 contract (AC14 its part): projects can be created, renamed in place, coloured, reordered
+//! by drag, archived, deleted and restored from the rail; the Inbox can't be renamed, archived or
+//! deleted. React: `bucket-rail.tsx` :246-673 (menus :933-1000, :1233-1272),
+//! `archived-projects-view.tsx`, `delete-bucket-dialog.tsx`. NT-35's statuses editor and drift
+//! triage (`statuses-dialog.tsx`, `drift-triage-dialog.tsx`). The project panel's part is in the
+//! Detail tests.
 //!
-//! The trap: the rail reports what the person asked for (`RailIntent`); the owner runs the commands
-//! and hands the rail the snapshot back, so a refused write never leaves the rail showing it.
+//! The trap: the rail reports what the person asked for (`RailIntent`); the owner runs the
+//! commands and hands the rail the snapshot back, so a refused write never leaves the rail showing
+//! it. Archive… and Delete project… ask first, inside the views.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
-use moduo_contracts::model::Bucket;
+use jiff::civil::date;
+use jiff::tz::TimeZone;
+use moduo_contracts::model::{Bucket, ProjectStatus, Task};
+use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
 use moduo_tasks_store::store::Snapshot;
-use moduo_tasks_ui::rail_view::{RailIntent, RailView};
-use moduo_ui::gpui::test::{TestEventExt as _, TestWindowExt as _};
-use moduo_ui::gpui::{
-    self, div, point, prelude::*, px, AnyWindowHandle, Context, Entity, MouseButton, Pixels,
-    TestAppContext, Window,
-};
+use moduo_tasks_ui::choices::Choices;
+use moduo_tasks_ui::dialogs::OpenDialog;
+use moduo_tasks_ui::intent::{ArchiveAnswer, RailIntent, StatusIntent, TasksIntent, TriageIntent};
+use moduo_tasks_ui::rail::project_menu;
+use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::{TasksUi, UiRequest};
+use moduo_ui::rune::TextEdit;
 
 fn bucket(id: &str, name: &str, system: bool) -> Bucket {
     Bucket {
@@ -43,203 +50,17 @@ fn bucket(id: &str, name: &str, system: bool) -> Bucket {
     }
 }
 
-fn snapshot() -> Arc<Snapshot> {
-    let mut old = bucket("p3", "Old site", false);
-    old.archived_at = Some("2026-10-03T10:00:00.000Z".into());
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        rest_loaded: true,
-        buckets: Arc::new(vec![
-            bucket("inbox", "Inbox", true),
-            bucket("p1", "Acme", false),
-            bucket("p2", "Website", false),
-        ]),
-        archived_buckets: Arc::new(vec![old]),
-        ..Snapshot::default()
-    })
-}
-
-struct Host {
-    rail: Entity<RailView>,
-}
-
-impl Render for Host {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(280.)).h(px(700.)).child(self.rail.clone())
-    }
-}
-
-type Seen = Rc<RefCell<Vec<RailIntent>>>;
-
-fn mount(cx: &mut TestAppContext) -> (AnyWindowHandle, Seen) {
-    cx.update(moduo_ui::init);
-    let snap = snapshot();
-    let window = cx.add_window(move |_, cx| Host {
-        rail: cx.new(|_| RailView::new(snap, "p1")),
-    });
-    let host = window.root(cx).unwrap();
-    let seen: Seen = Rc::default();
-    let s = seen.clone();
-    cx.update(|cx| {
-        let rail = host.read(cx).rail.clone();
-        rail.update(cx, |r, _| {
-            r.on_intent(move |i, _, _| s.borrow_mut().push(i))
-        });
-    });
-    window.update(cx, |_, w, _| w.activate_window()).unwrap();
-    cx.run_until_parked();
-    (window.into(), seen)
-}
-
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, w, cx| {
-        f(w, cx);
-        w.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-}
-
-fn exists(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> bool {
-    let id = gpui::SharedString::from(id.to_string());
-    cx.update_window(h, |_, w, cx| {
-        w.render_frame(cx);
-        w.try_find(id).is_some()
-    })
-    .unwrap()
-}
-
-fn center(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> gpui::Point<Pixels> {
-    let id = gpui::SharedString::from(id.to_string());
-    cx.update_window(h, |_, w, cx| {
-        w.render_frame(cx);
-        w.find(id).bounds().center()
-    })
-    .unwrap()
-}
-
-fn last(seen: &Seen) -> RailIntent {
-    seen.borrow().last().cloned().expect("an intent")
-}
-
-#[gpui::test]
-fn create_rename_colour_reorder_archive_delete_restore(cx: &mut TestAppContext) {
-    let (h, seen) = mount(cx);
-
-    // Create: New project, a name, Enter.
-    act(cx, h, |w, cx| w.click("rail-new-project", cx));
-    act(cx, h, |w, cx| w.input("Launch", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
-    assert_eq!(
-        last(&seen),
-        RailIntent::CreateProject {
-            name: "Launch".into()
-        }
-    );
-
-    // Rename in place.
-    act(cx, h, |w, cx| w.right_click("rail-p1", cx));
-    act(cx, h, |w, cx| w.click("rail-p1-rename", cx));
-    assert!(
-        exists(cx, h, "rail-rename-p1"),
-        "the row turns into a field"
-    );
-    act(cx, h, |w, cx| w.press("cmd-a", cx));
-    act(cx, h, |w, cx| w.input("Acme rebrand", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
-    assert_eq!(
-        last(&seen),
-        RailIntent::RenameProject {
-            id: "p1".into(),
-            name: "Acme rebrand".into()
-        }
-    );
-
-    // Colour.
-    act(cx, h, |w, cx| w.right_click("rail-p1", cx));
-    act(cx, h, |w, cx| w.click("rail-p1-color-teal", cx));
-    assert_eq!(
-        last(&seen),
-        RailIntent::ColorProject {
-            id: "p1".into(),
-            color: Some("teal".into())
-        }
-    );
-
-    // Reorder by drag: Website onto Acme lands before it.
-    let (from, to) = (center(cx, h, "rail-p2"), center(cx, h, "rail-p1"));
-    act(cx, h, |w, cx| w.pointer_down(from, MouseButton::Left, cx));
-    for step in 1..=6 {
-        let f = step as f32 / 6.;
-        let at = point(from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f);
-        act(cx, h, |w, cx| {
-            w.pointer_move(at, Some(MouseButton::Left), cx)
-        });
-    }
-    act(cx, h, |w, cx| w.pointer_up(to, MouseButton::Left, cx));
-    match last(&seen) {
-        RailIntent::ReorderProject { id, order, .. } => {
-            assert_eq!(id, "p2");
-            assert_eq!(order, vec!["p2".to_string(), "p1".to_string()]);
-        }
-        other => panic!("expected a reorder, got {other:?}"),
-    }
-
-    // Archive and delete.
-    act(cx, h, |w, cx| w.right_click("rail-p1", cx));
-    act(cx, h, |w, cx| w.click("rail-p1-archive", cx));
-    assert_eq!(last(&seen), RailIntent::ArchiveProject { id: "p1".into() });
-    act(cx, h, |w, cx| w.right_click("rail-p2", cx));
-    act(cx, h, |w, cx| w.click("rail-p2-delete", cx));
-    assert_eq!(last(&seen), RailIntent::DeleteProject { id: "p2".into() });
-
-    // The Inbox can't be renamed, archived or deleted.
-    act(cx, h, |w, cx| w.right_click("rail-inbox", cx));
-    for item in [
-        "rail-inbox-rename",
-        "rail-inbox-archive",
-        "rail-inbox-delete",
-    ] {
-        assert!(!exists(cx, h, item), "{item}");
-    }
-    act(cx, h, |w, cx| w.press("escape", cx));
-
-    // Restore from Archived.
-    act(cx, h, |w, cx| w.click("rail-archived", cx));
-    assert!(
-        exists(cx, h, "archived-p3"),
-        "the archived project is listed"
-    );
-    act(cx, h, |w, cx| w.click("archived-p3-restore", cx));
-    assert_eq!(
-        last(&seen),
-        RailIntent::UnarchiveProject { id: "p3".into() }
-    );
-}
-
-// ── NT-35: the project panel, the statuses editor and drift triage (AC14 its part) ──
-// React: `project-panel.tsx` :451-512, `statuses-dialog.tsx`, `drift-triage-dialog.tsx`.
-
-use moduo_contracts::model::{ProjectStatus, Task};
-use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
-use moduo_tasks_ui::drift_triage::{DriftTriage, TriageIntent};
-use moduo_tasks_ui::project_panel::{ProjectIntent, ProjectPanel};
-use moduo_tasks_ui::statuses_dialog::{StatusIntent, StatusesDialog};
-use moduo_tasks_ui::words::Clock;
-
-fn clock35() -> Clock {
+fn clock() -> Clock {
     Clock {
-        now: jiff::civil::date(2026, 10, 9)
+        now: date(2026, 10, 9)
             .at(12, 0, 0, 0)
-            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .unwrap(),
         hour12: true,
     }
 }
 
-fn ptask(id: &str, done: bool, section: Option<&str>) -> Task {
+fn ptask(id: &str, done: bool) -> Task {
     Task {
         id: id.into(),
         workspace_id: "w".into(),
@@ -256,96 +77,8 @@ fn ptask(id: &str, done: bool, section: Option<&str>) -> Task {
         } else {
             TaskStatusCategory::Todo
         }),
-        section_id: Some(section.map(String::from)),
         ..Task::default()
     }
-}
-
-struct Panel35 {
-    view: moduo_ui::gpui::AnyView,
-}
-
-impl Render for Panel35 {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(480.)).h(px(800.)).child(self.view.clone())
-    }
-}
-
-fn mount35<V: Render + 'static>(
-    cx: &mut TestAppContext,
-    make: impl FnOnce(&mut Context<V>) -> V + 'static,
-) -> (AnyWindowHandle, Entity<V>) {
-    cx.update(moduo_ui::init);
-    let window = cx.add_window(move |_, cx| {
-        let view = cx.new(make);
-        Panel35 { view: view.into() }
-    });
-    let host = window.root(cx).unwrap();
-    let view = cx.update(|cx| host.read(cx).view.clone().downcast::<V>().unwrap());
-    window.update(cx, |_, w, _| w.activate_window()).unwrap();
-    cx.run_until_parked();
-    (window.into(), view)
-}
-
-fn label35(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> Option<String> {
-    let id = gpui::SharedString::from(id.to_string());
-    cx.update_window(h, |_, w, cx| {
-        w.render_frame(cx);
-        w.try_find(id)
-            .and_then(|n| n.label().map(|s| s.to_string()))
-    })
-    .unwrap()
-}
-
-#[gpui::test]
-fn the_panel_shows_progress_and_sections(cx: &mut TestAppContext) {
-    let section = moduo_contracts::task_rows::section_row_to_model(&serde_json::json!({
-        "id": "s1", "workspace_id": "w", "project_id": "p1", "name": "Design", "position": 1,
-        "starts_on": null, "ends_on": null, "created_at": "", "updated_at": "", "deleted_at": null
-    }))
-    .unwrap();
-    let mut snap = (*snapshot()).clone();
-    snap.tasks = Arc::new(vec![
-        ptask("t1", true, Some("s1")),
-        ptask("t2", false, Some("s1")),
-        ptask("t3", false, None),
-    ]);
-    snap.sections = Arc::new(vec![section]);
-    let snap = Arc::new(snap);
-    let (h, panel) = mount35(cx, move |_| ProjectPanel::new(snap, clock35()));
-    let seen: Rc<RefCell<Vec<ProjectIntent>>> = Rc::default();
-    let s = seen.clone();
-    panel.update(cx, |p, cx| {
-        p.on_intent(move |i, _, _| s.borrow_mut().push(i));
-        p.set_project(Some("p1".into()), cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(label35(cx, h, "project-title").as_deref(), Some("Acme"));
-    assert_eq!(
-        label35(cx, h, "project-progress").as_deref(),
-        Some("1 of 3 done")
-    );
-    let row = label35(cx, h, "project-section-s1").unwrap_or_default();
-    assert!(row.contains("Design") && row.contains("1 of 2"), "{row}");
-
-    // Sections are added from the panel.
-    act(cx, h, |w, cx| w.click("project-add-section", cx));
-    act(cx, h, |w, cx| w.input("Build", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
-    assert_eq!(
-        seen.borrow().last().cloned(),
-        Some(ProjectIntent::AddSection {
-            project_id: "p1".into(),
-            name: "Build".into()
-        })
-    );
-    act(cx, h, |w, cx| w.click("project-edit-statuses", cx));
-    assert_eq!(
-        seen.borrow().last().cloned(),
-        Some(ProjectIntent::EditStatuses {
-            project_id: "p1".into()
-        })
-    );
 }
 
 fn status(id: &str, name: &str, category: TaskStatusCategory, position: f64) -> ProjectStatus {
@@ -362,10 +95,204 @@ fn status(id: &str, name: &str, category: TaskStatusCategory, position: f64) -> 
     }
 }
 
-#[gpui::test]
-fn statuses_editor_add_rename_reorder_within_a_category_delete_with_a_replacement(
-    cx: &mut TestAppContext,
-) {
+fn snapshot(tasks: Vec<Task>, statuses: Vec<ProjectStatus>) -> Arc<Snapshot> {
+    let mut old = bucket("p3", "Old site", false);
+    old.archived_at = Some("2026-10-03T10:00:00.000Z".into());
+    Arc::new(
+        Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            buckets: Arc::new(vec![
+                bucket("inbox", "Inbox", true),
+                bucket("p1", "Acme", false),
+                bucket("p2", "Website", false),
+            ]),
+            archived_buckets: Arc::new(vec![old]),
+            tasks: Table::from(tasks),
+            statuses: Arc::new(statuses),
+            ..Snapshot::default()
+        }
+        .indexed(),
+    )
+}
+
+fn mount(s: Arc<Snapshot>) -> TasksUi {
+    let mut t = TasksUi::new("w", None, None, clock());
+    t.set_snapshot(s);
+    t.act(|t| t.pick("p1"));
+    t.take_intents();
+    t
+}
+
+fn pick(t: &mut TasksUi, choices: &Choices, id: &str) {
+    let p = choices
+        .find(id)
+        .unwrap_or_else(|| panic!("{id} is in the menu"))
+        .pick
+        .clone()
+        .expect("it does something");
+    t.act(|t| p.run(t));
+}
+
+fn last(t: &mut TasksUi) -> TasksIntent {
+    t.take_intents().pop().expect("an intent")
+}
+
+#[test]
+fn create_rename_colour_reorder_archive_delete_restore() {
+    let mut t = mount(snapshot(vec![], vec![]));
+
+    // Create: New project, a name, Enter.
+    t.act(|t| t.rail.start_new_project(&t.ctx, &mut t.out));
+    t.rail.creating.as_mut().unwrap().edit = TextEdit::new("Launch");
+    t.act(|t| t.rail.commit_new(&t.ctx, &mut t.out));
+    assert_eq!(
+        last(&mut t),
+        TasksIntent::Rail(RailIntent::CreateProject {
+            name: "Launch".into()
+        })
+    );
+
+    // Rename in place.
+    let menu = project_menu(&t, "p1");
+    pick(&mut t, &menu, "rail-p1-rename");
+    assert_eq!(
+        t.take_focus().as_deref(),
+        Some("rail-rename-p1"),
+        "the row turns into a field"
+    );
+    t.rail.renaming.as_mut().unwrap().edit = TextEdit::new("Acme rebrand");
+    t.act(|t| t.rail.commit_rename(&t.ctx, &mut t.out));
+    assert_eq!(
+        last(&mut t),
+        TasksIntent::Rail(RailIntent::RenameProject {
+            id: "p1".into(),
+            name: "Acme rebrand".into()
+        })
+    );
+
+    // Colour.
+    pick(&mut t, &menu, "rail-p1-color-teal");
+    assert_eq!(
+        last(&mut t),
+        TasksIntent::Rail(RailIntent::ColorProject {
+            id: "p1".into(),
+            color: Some("teal".into())
+        })
+    );
+
+    // Reorder by drag: Website onto Acme lands before it.
+    t.rail.start_drag("p2");
+    t.act(|t| t.rail.drop_project(Some("p1"), &t.ctx, &mut t.out));
+    match last(&mut t) {
+        TasksIntent::Rail(RailIntent::ReorderProject { id, order, .. }) => {
+            assert_eq!(id, "p2");
+            assert_eq!(order, vec!["p2".to_string(), "p1".to_string()]);
+        }
+        other => panic!("expected a reorder, got {other:?}"),
+    }
+    let drawn: Vec<&str> = t.rail.model.loose.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(drawn, ["p2", "p1"], "the rail draws the new order at once");
+
+    // Archive: no open work, so it archives at once and keeps nothing to ask.
+    pick(&mut t, &menu, "rail-p1-archive");
+    assert_eq!(
+        last(&mut t),
+        TasksIntent::Archive {
+            project_id: "p1".into(),
+            answer: ArchiveAnswer::Keep
+        }
+    );
+    assert!(!t.dialogs.archive.is_open());
+
+    // Delete asks first, then sends.
+    let menu2 = project_menu(&t, "p2");
+    pick(&mut t, &menu2, "rail-p2-delete");
+    assert!(
+        t.take_intents().is_empty(),
+        "nothing is written before the answer"
+    );
+    assert_eq!(t.dialogs.delete.title, "Delete “Website”?");
+    assert_eq!(
+        t.dialogs.delete.said,
+        "It has no tasks. Restore it from Recently deleted within 30 days."
+    );
+    t.act(|t| t.dialogs.delete.confirm(&mut t.out));
+    assert_eq!(
+        last(&mut t),
+        TasksIntent::Rail(RailIntent::DeleteProject { id: "p2".into() })
+    );
+
+    // The Inbox can't be renamed, archived or deleted.
+    let inbox = project_menu(&t, "inbox");
+    for item in [
+        "rail-inbox-rename",
+        "rail-inbox-archive",
+        "rail-inbox-delete",
+    ] {
+        assert!(inbox.find(item).is_none(), "{item}");
+    }
+
+    // Restore from Archived.
+    t.rail.toggle_archived();
+    assert_eq!(
+        t.ctx.snapshot.archived_buckets[0].id, "p3",
+        "the archived project is listed"
+    );
+    t.act(|t| t.rail.unarchive("p3", &t.ctx, &mut t.out));
+    assert_eq!(
+        last(&mut t),
+        TasksIntent::Rail(RailIntent::UnarchiveProject { id: "p3".into() })
+    );
+}
+
+#[test]
+fn archive_asks_wont_do_move_keep_for_open_work() {
+    let mut t = mount(snapshot(
+        vec![ptask("t1", false), ptask("t2", false), ptask("t3", true)],
+        vec![],
+    ));
+    t.act(|t| {
+        t.out
+            .request(UiRequest::OpenDialog(OpenDialog::Archive("p1".into())))
+    });
+    let a = &t.dialogs.archive;
+    assert!(a.is_open());
+    assert_eq!(a.title(), "Archive “Acme”?");
+    assert_eq!(a.count_line(), "2 open tasks — Won’t do · Move · Keep");
+    assert_eq!(
+        a.others,
+        vec![("p2".to_string(), "Website".to_string())],
+        "never the Inbox"
+    );
+
+    // Cancel writes nothing.
+    t.act(|t| t.dialogs.archive.answer(ArchiveAnswer::Cancel, &mut t.out));
+    assert!(t.take_intents().is_empty() && !t.dialogs.archive.is_open());
+
+    // Move needs a project picked.
+    t.act(|t| {
+        t.out
+            .request(UiRequest::OpenDialog(OpenDialog::Archive("p1".into())))
+    });
+    t.dialogs.archive.start_move();
+    t.act(|t| t.dialogs.archive.confirm_move(&mut t.out));
+    assert!(t.take_intents().is_empty(), "no project picked yet");
+    t.dialogs.archive.pick_target("p2");
+    t.act(|t| t.dialogs.archive.confirm_move(&mut t.out));
+    assert_eq!(
+        last(&mut t),
+        TasksIntent::Archive {
+            project_id: "p1".into(),
+            answer: ArchiveAnswer::Move("p2".into())
+        }
+    );
+}
+
+#[test]
+fn statuses_editor_add_rename_reorder_within_a_category_delete_with_a_replacement() {
     use TaskStatusCategory::*;
     let set = vec![
         status("s-backlog", "Backlog", Backlog, 1.0),
@@ -375,103 +302,125 @@ fn statuses_editor_add_rename_reorder_within_a_category_delete_with_a_replacemen
         status("s-done", "Done", Done, 1.0),
         status("s-wont", "Won’t do", WontDo, 1.0),
     ];
-    let (h, dialog) = mount35(cx, move |_| {
-        StatusesDialog::new(Some("Acme".into()), set, true)
+    let mut t = mount(snapshot(vec![], set));
+    t.act(|t| {
+        t.out
+            .request(UiRequest::OpenDialog(OpenDialog::Statuses("p1".into())))
     });
-    let seen: Rc<RefCell<Vec<StatusIntent>>> = Rc::default();
-    let s = seen.clone();
-    dialog.update(cx, |d, _| {
-        d.on_intent(move |i, _, _| s.borrow_mut().push(i))
-    });
-    assert_eq!(
-        label35(cx, h, "statuses-title").as_deref(),
-        Some("Statuses · Acme")
-    );
+    assert_eq!(t.dialogs.statuses.title(), "Statuses · Acme");
+    let sent = |i| TasksIntent::Status {
+        project_id: Some("p1".into()),
+        intent: i,
+    };
 
-    act(cx, h, |w, cx| w.click("statuses-add-todo", cx));
-    act(cx, h, |w, cx| w.input("Later", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
+    t.act(|t| t.dialogs.statuses.start_add(Todo, &t.ctx, &mut t.out));
+    t.dialogs.statuses.adding.as_mut().unwrap().1 = TextEdit::new("Later");
+    t.act(|t| t.dialogs.statuses.commit_add(&t.ctx, &mut t.out));
     assert_eq!(
-        seen.borrow().last().cloned(),
-        Some(StatusIntent::Create {
+        last(&mut t),
+        sent(StatusIntent::Create {
             category: Todo,
             name: "Later".into()
         })
     );
 
-    act(cx, h, |w, cx| w.click("status-s-next-name", cx));
-    act(cx, h, |w, cx| w.press("cmd-a", cx));
-    act(cx, h, |w, cx| w.input("Up next", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
+    *t.dialogs.statuses.names.get_mut("s-next").unwrap() = TextEdit::new("Up next");
+    t.act(|t| {
+        t.dialogs
+            .statuses
+            .commit_rename("s-next", &t.ctx, &mut t.out)
+    });
     assert_eq!(
-        seen.borrow().last().cloned(),
-        Some(StatusIntent::Rename {
+        last(&mut t),
+        sent(StatusIntent::Rename {
             id: "s-next".into(),
             name: "Up next".into()
         })
     );
 
     // Up within its category: first there (after nothing).
-    act(cx, h, |w, cx| w.click("status-s-next-up", cx));
+    t.act(|t| t.dialogs.statuses.move_up("s-next", &t.ctx, &mut t.out));
     assert_eq!(
-        seen.borrow().last().cloned(),
-        Some(StatusIntent::Move {
+        last(&mut t),
+        sent(StatusIntent::Move {
             id: "s-next".into(),
             after: None
         })
     );
 
     // Delete: its tasks go to the category's first other status (the server's replacement).
-    act(cx, h, |w, cx| w.click("status-s-next-delete", cx));
+    t.act(|t| t.dialogs.statuses.delete("s-next", &t.ctx, &mut t.out));
     assert_eq!(
-        seen.borrow().last().cloned(),
-        Some(StatusIntent::Delete {
+        last(&mut t),
+        sent(StatusIntent::Delete {
             id: "s-next".into()
         })
     );
 
     // A category always keeps one status.
-    let before = seen.borrow().len();
-    act(cx, h, |w, cx| w.click("status-s-doing-delete", cx));
-    assert_eq!(
-        seen.borrow().len(),
-        before,
+    t.act(|t| t.dialogs.statuses.delete("s-doing", &t.ctx, &mut t.out));
+    assert!(
+        t.take_intents().is_empty(),
         "the last status of a category can't be deleted"
+    );
+    let doing = t
+        .dialogs
+        .statuses
+        .statuses
+        .iter()
+        .find(|s| s.id == "s-doing")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        t.dialogs.statuses.delete_label(&doing),
+        "A category always keeps one status"
     );
 }
 
-#[gpui::test]
-fn drift_triage_lists_what_needs_a_decision(cx: &mut TestAppContext) {
-    let mut a = ptask("t1", false, None);
+#[test]
+fn drift_triage_lists_what_needs_a_decision() {
+    let mut a = ptask("t1", false);
     a.scheduled_at = Some("2026-10-07T09:00:00.000Z".into());
-    let mut b = ptask("t2", false, None);
+    let mut b = ptask("t2", false);
     b.scheduled_at = Some("2026-10-08T15:00:00.000Z".into());
-    let (h, triage) = mount35(cx, move |_| {
-        DriftTriage::new("Acme".into(), vec![a, b], true, clock35())
+    let mut t = mount(snapshot(vec![a, b, ptask("t3", false)], vec![]));
+    t.act(|t| {
+        t.out
+            .request(UiRequest::OpenDialog(OpenDialog::Triage("p1".into())))
     });
-    let seen: Rc<RefCell<Vec<TriageIntent>>> = Rc::default();
-    let s = seen.clone();
-    triage.update(cx, |t, _| {
-        t.on_intent(move |i, _, _| s.borrow_mut().push(i))
+    let tr = &t.dialogs.triage;
+    assert_eq!(tr.title(), "Acme · 2 drifted");
+    assert_eq!(tr.all(), ["t1", "t2"]);
+    let all = tr.all();
+    t.act(|t| {
+        t.dialogs
+            .triage
+            .send(TriageIntent::Ignore { ids: all }, &t.ctx, &mut t.out)
     });
     assert_eq!(
-        label35(cx, h, "triage-title").as_deref(),
-        Some("Acme · 2 drifted")
-    );
-    assert!(label35(cx, h, "triage-t1").is_some() && label35(cx, h, "triage-t2").is_some());
-    act(cx, h, |w, cx| w.click("triage-all-ignore", cx));
-    assert_eq!(
-        seen.borrow().last().cloned(),
-        Some(TriageIntent::Ignore {
+        last(&mut t),
+        TasksIntent::Triage(TriageIntent::Ignore {
             ids: vec!["t1".into(), "t2".into()]
         })
     );
-    act(cx, h, |w, cx| w.click("triage-t2-tomorrow", cx));
+    t.act(|t| {
+        let i = TriageIntent::Reschedule {
+            ids: vec!["t2".into()],
+            days: 1,
+        };
+        t.dialogs.triage.send(i, &t.ctx, &mut t.out)
+    });
     assert_eq!(
-        seen.borrow().last().cloned(),
-        Some(TriageIntent::Reschedule {
+        last(&mut t),
+        TasksIntent::Triage(TriageIntent::Reschedule {
             ids: vec!["t2".into()],
             days: 1
         })
     );
+    t.act(|t| {
+        t.dialogs
+            .triage
+            .send(TriageIntent::Close, &t.ctx, &mut t.out)
+    });
+    assert!(!t.dialogs.triage.is_open() && t.take_intents().is_empty());
 }

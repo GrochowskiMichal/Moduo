@@ -32,7 +32,7 @@ How a release is applied: [docs/release.md](../../docs/release.md).
 
 - Installed apps ask `infra/update-server` at https://updates.moduo.app first (the repo variable `UPDATE_SERVER_URL`), the same Worker on workers.dev second (older builds list GitHub third). Builds from rc.43 up to PLAT-8 know only the workers.dev address, so `workers_dev` stays on. Releases go to R2 `moduo-releases` under `desktop/<channel>/<version>/` (never overwritten), and the channel pointer is written last. Deploy: `update-server.yml`.
 - **The GitHub `latest.json` is frozen at each channel's bridge release** (`"bridge": true`) in the archived `moduo-releases` repo. Never delete it or the repo: pre-PLAT-6 installs read only GitHub. Never add a GitHub endpoint or a GitHub publish step back: a moving GitHub manifest would bypass the kill switch. Signing keys per channel and the bridge: [docs/release.md](../../docs/release.md) §7.
-- Rollout and kill switch: `desktop-rollout.yml` (channel, kind native|bundle, rollout 0–100, paused); no downgrades. Bad OTA bundle: `revoke`, unpaused.
+- Rollout and kill switch: `desktop-rollout.yml` (channel, kind native=Tauri|bundle|app=GPUI, rollout 0–100, paused); no downgrades. Bad build: `revoke`.
 
 ## MCP connector address
 

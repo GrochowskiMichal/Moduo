@@ -3,212 +3,98 @@
 //! device copy doesn't hold everything. React: `use-tasks-filters.tsx`, `task-search-field.tsx`,
 //! `task-view-states.tsx` (`TasksNoMatch`).
 
-use std::sync::Arc;
+mod list_support;
 
-use jiff::civil::date;
-use jiff::tz::TimeZone;
-use moduo_contracts::model::{Bucket, Task};
-use moduo_tasks_store::store::Snapshot;
-use moduo_tasks_ui::detail::TaskDetail;
-use moduo_tasks_ui::keys::{
-    CursorNext, FocusSearch, OpenDue, OpenFilter, OpenSchedule, KEY_CONTEXT,
-};
-use moduo_tasks_ui::list::TaskList;
-use moduo_tasks_ui::words::Clock;
-use moduo_ui::gpui::test::TestWindowExt as _;
-use moduo_ui::gpui::{
-    self, div, prelude::*, px, AnyWindowHandle, Context, Entity, KeyBinding, TestAppContext, Window,
-};
+use list_support::*;
+use moduo_tasks_ui::keys::TaskKey;
+use moduo_tasks_ui::list::{ListBody, SEARCH_KEY};
+use moduo_tasks_ui::{Reply, TasksIntent};
 
-fn bucket(id: &str, name: &str) -> Bucket {
-    Bucket {
-        id: id.into(),
-        workspace_id: "w".into(),
-        owner_id: "u1".into(),
-        name: name.into(),
-        is_system: false,
-        group: None,
-        position: "a".into(),
-        status: None,
-        starts_on: None,
-        target_on: None,
-        lead_id: None,
-        client_contact_id: None,
-        client_company_id: None,
-        area_id: None,
-        created_at: String::new(),
-        updated_at: String::new(),
-        deleted_at: None,
-        color: None,
-        archived_at: None,
-        description: None,
-    }
-}
-
-fn task(i: usize) -> Task {
-    Task {
-        id: format!("t{i}"),
-        workspace_id: "w".into(),
-        bucket_id: "b1".into(),
-        title: format!("Task number {i}"),
-        position: format!("{i:010}"),
-        ..Task::default()
-    }
-}
-
-fn snapshot(tasks: Vec<Task>) -> Arc<Snapshot> {
-    Arc::new(Snapshot {
-        workspace_id: "w".into(),
-        user_id: "u1".into(),
-        loaded: true,
-        tasks: Arc::new(tasks),
-        buckets: Arc::new(vec![bucket("b1", "Acme rebrand")]),
-        ..Snapshot::default()
-    })
-}
-
-fn clock() -> Clock {
-    Clock {
-        now: date(2026, 10, 9)
-            .at(12, 0, 0, 0)
-            .to_zoned_datetime(TimeZone::UTC)
-            .unwrap(),
-        hour12: true,
-    }
-}
-
-struct Host {
-    list: Entity<TaskList>,
-    detail: Entity<TaskDetail>,
-}
-
-impl Render for Host {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .w(px(1400.))
-            .h(px(800.))
-            .child(div().w(px(900.)).h_full().child(self.list.clone()))
-            .child(div().w(px(500.)).h_full().child(self.detail.clone()))
-    }
-}
-
-fn mount(cx: &mut TestAppContext, snap: Arc<Snapshot>) -> (AnyWindowHandle, Entity<Host>) {
-    cx.update(moduo_ui::init);
-    cx.update(|cx| {
-        let p = format!("{KEY_CONTEXT} && !Input");
-        cx.bind_keys([
-            KeyBinding::new("j", CursorNext, Some(&p)),
-            KeyBinding::new("s", OpenSchedule, Some(&p)),
-            KeyBinding::new("d", OpenDue, Some(&p)),
-            KeyBinding::new("/", FocusSearch, Some(&p)),
-            KeyBinding::new("f", OpenFilter, Some(&p)),
-        ]);
-    });
-    let window = cx.add_window(move |_, cx| {
-        let list = cx.new(|_| TaskList::new(snap.clone(), clock()));
-        let detail = cx.new(|_| TaskDetail::new(snap, clock()));
-        Host { list, detail }
-    });
-    let host = window.root(cx).unwrap();
-    let h = host.clone();
-    cx.update(|cx| {
-        let list = host.read(cx).list.clone();
-        list.update(cx, |l, _| {
-            l.on_cursor(move |id, _, cx| {
-                h.update(cx, |h, cx| {
-                    h.list.update(cx, |l, cx| l.set_cursor(id.clone(), cx));
-                    h.detail.update(cx, |d, cx| d.set_task(id, cx));
-                });
-            })
-        });
-    });
-    window.update(cx, |_, w, _| w.activate_window()).unwrap();
-    cx.run_until_parked();
-    (window.into(), host)
-}
-
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, w, cx| {
-        f(w, cx);
-        w.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-}
-
-fn label(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> Option<String> {
-    cx.update_window(h, |_, w, cx| {
-        w.render_frame(cx);
-        w.try_find(id)
-            .and_then(|n| n.label().map(|s| s.to_string()))
-    })
-    .unwrap()
-}
-
-use std::cell::RefCell;
-use std::rc::Rc;
-
-#[gpui::test]
-fn slash_focuses_search_f_opens_the_filter_menu(cx: &mut TestAppContext) {
-    let (h, _host) = mount(cx, snapshot((0..3).map(task).collect()));
-    act(cx, h, |w, cx| w.click("task-t1", cx));
-    act(cx, h, |w, cx| w.press("/", cx));
-    let focused = cx
-        .update_window(h, |_, w, cx| {
-            w.render_frame(cx);
-            w.try_find("task-search").and_then(|n| n.focused())
-        })
-        .unwrap();
-    assert_eq!(focused, Some(true), "/ focuses the search field");
-    act(cx, h, |w, cx| w.press("escape", cx));
-    act(cx, h, |w, cx| w.click("task-t1", cx));
-    act(cx, h, |w, cx| w.press("f", cx));
-    assert!(
-        label(cx, h, "filter-dim-priority").is_some(),
-        "F opens the filter menu on its dimensions (NV-16: `FilterMenu`)"
-    );
-}
-
-#[gpui::test]
-fn no_match_offers_to_clear(cx: &mut TestAppContext) {
-    let (h, _host) = mount(cx, snapshot((0..3).map(task).collect()));
-    act(cx, h, |w, cx| w.click("task-search", cx));
-    act(cx, h, |w, cx| w.input("zebra", cx));
+#[test]
+fn slash_focuses_search_f_opens_the_filter_menu() {
+    let mut t = ui((0..3).map(task).collect(), "all");
+    cursor(&mut t, "t1");
+    assert!(t.key(TaskKey::FocusSearch));
+    assert!(t.list.search_open);
     assert_eq!(
-        label(cx, h, "filters-no-match").as_deref(),
-        Some("No tasks match")
+        t.take_focus().as_deref(),
+        Some(SEARCH_KEY),
+        "/ focuses the search field"
     );
-    act(cx, h, |w, cx| w.click("filters-clear", cx));
-    assert!(label(cx, h, "filters-no-match").is_none());
+    list(&mut t, |l, _, out| l.search_cancel(out));
+    assert!(!t.list.search_open, "Esc on an empty field closes it");
+    cursor(&mut t, "t1");
+    assert!(t.key(TaskKey::OpenFilter));
+    assert!(t.list.filter_open, "F opens the filter menu");
+    let dims: Vec<String> = t
+        .list
+        .filter_dimensions(&t.ctx)
+        .into_iter()
+        .map(|d| d.id)
+        .collect();
     assert!(
-        cx.update_window(h, |_, w, cx| {
-            w.render_frame(cx);
-            w.try_find("task-t1").is_some()
-        })
-        .unwrap(),
-        "the rows are back"
+        dims.iter().any(|d| d == "priority"),
+        "on its dimensions (NV-16: `FilterMenu`): {dims:?}"
     );
 }
 
-#[gpui::test]
-fn search_asks_the_server_when_the_copy_is_truncated(cx: &mut TestAppContext) {
-    let mut s = (*snapshot((0..3).map(task).collect())).clone();
+#[test]
+fn no_match_offers_to_clear() {
+    let mut t = ui((0..3).map(task).collect(), "all");
+    list(&mut t, |l, ctx, out| l.set_query("zebra", ctx, out));
+    assert!(rows(&t).is_empty());
+    assert!(
+        matches!(t.list.body(&t.ctx), ListBody::NoMatch { .. }),
+        "No tasks match, never \"No tasks\""
+    );
+    list(&mut t, |l, ctx, _| l.clear_filters(ctx));
+    assert_eq!(t.list.body(&t.ctx), ListBody::Rows);
+    assert_eq!(rows(&t), ["t0", "t1", "t2"], "the rows are back");
+}
+
+#[test]
+fn a_filter_hiding_everything_counts_what_it_hides() {
+    let mut t = ui((0..3).map(task).collect(), "all");
+    list(&mut t, |l, ctx, _| l.toggle_filter("priority", "high", ctx));
+    assert_eq!(t.list.filter_name(), "Filter, 1 active");
+    match t.list.body(&t.ctx) {
+        ListBody::NoMatch { hidden, filters } => assert_eq!((hidden, filters), (3, 1)),
+        b => panic!("expected no match, got {b:?}"),
+    }
+    assert_eq!(
+        moduo_tasks_ui::states::no_match_description(3, 1).as_deref(),
+        Some("3 hidden by the filter")
+    );
+}
+
+#[test]
+fn search_asks_the_server_when_the_copy_is_truncated() {
+    let mut s = snapshot((0..3).map(task).collect());
     s.rest_loaded = false;
-    let (h, host) = mount(cx, Arc::new(s));
-    let asked: Rc<RefCell<Vec<String>>> = Rc::default();
-    let a = asked.clone();
-    let list = host.read_with(cx, |h, _| h.list.clone());
-    list.update(cx, |l, _| {
-        l.on_server_search(move |q, _, _| a.borrow_mut().push(q))
+    let mut t = ui_with(s, "all");
+    list(&mut t, |l, ctx, out| l.set_query("quokka", ctx, out));
+    assert_eq!(
+        t.take_intents()
+            .into_iter()
+            .filter(|i| matches!(i, TasksIntent::ServerSearch(_)))
+            .collect::<Vec<_>>(),
+        vec![TasksIntent::ServerSearch("quokka".into())]
+    );
+    // Server matches show even when the device copy's title doesn't say so.
+    t.reply(Reply::ServerMatches {
+        query: "quokka".into(),
+        ids: vec!["t1".into()],
     });
-    act(cx, h, |w, cx| w.click("task-search", cx));
-    act(cx, h, |w, cx| w.input("quokka", cx));
-    assert_eq!(asked.borrow().last().map(String::as_str), Some("quokka"));
-    // Server matches show even when the copy doesn't hold them.
-    let mut found = task(7);
-    found.title = "A quokka sighting".into();
-    list.update(cx, |l, cx| {
-        l.set_server_matches("quokka", vec![found.id.clone()], cx)
-    });
+    assert_eq!(rows(&t), ["t1"], "the server's match is listed");
+}
+
+#[test]
+fn a_full_copy_searches_on_the_device_alone() {
+    let mut t = ui((0..3).map(task).collect(), "all");
+    list(&mut t, |l, ctx, out| l.set_query("number 2", ctx, out));
+    assert!(!t
+        .take_intents()
+        .iter()
+        .any(|i| matches!(i, TasksIntent::ServerSearch(_))));
+    assert_eq!(rows(&t), ["t2"]);
 }

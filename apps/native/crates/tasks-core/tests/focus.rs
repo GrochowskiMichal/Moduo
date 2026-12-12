@@ -10,6 +10,7 @@
 //! place in the line-up while it places the moved task by its Up next neighbours.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
@@ -58,7 +59,7 @@ fn done(t: Task) -> Task {
     }
 }
 
-fn ids(list: &[Task]) -> Vec<&str> {
+fn ids(list: &[Arc<Task>]) -> Vec<&str> {
     list.iter().map(|t| t.id.as_str()).collect()
 }
 
@@ -82,31 +83,43 @@ fn none() -> HashSet<String> {
 
 #[test]
 fn now_is_the_head_of_up_next_when_no_session_is_on() {
-    let l = focus_lineup(&[task("a"), task("b"), task("c")], None, &none());
-    assert_eq!(l.now.map(|t| t.id), Some("a".into()));
+    let l = focus_lineup(
+        &[task("a"), task("b"), task("c")].map(Arc::new),
+        None,
+        &none(),
+    );
+    assert_eq!(l.now.map(|t| t.id.clone()), Some("a".into()));
     assert_eq!(ids(&l.up_next), ["b", "c"]);
 }
 
 #[test]
 fn now_is_the_sessions_task_wherever_it_sits_in_the_line_up() {
-    let b = task("b");
-    let l = focus_lineup(&[task("a"), b.clone(), task("c")], Some(&b), &none());
-    assert_eq!(l.now.map(|t| t.id), Some("b".into()));
+    let b = Arc::new(task("b"));
+    let l = focus_lineup(
+        &[Arc::new(task("a")), b.clone(), Arc::new(task("c"))],
+        Some(&b),
+        &none(),
+    );
+    assert_eq!(l.now.map(|t| t.id.clone()), Some("b".into()));
     assert_eq!(ids(&l.up_next), ["a", "c"]);
 }
 
 #[test]
 fn a_finished_session_task_falls_back_to_the_head_done_ones_leave_up_next() {
-    let d = done(task("a"));
-    let l = focus_lineup(&[d.clone(), task("b"), task("c")], Some(&d), &none());
-    assert_eq!(l.now.map(|t| t.id), Some("b".into()));
+    let d = Arc::new(done(task("a")));
+    let l = focus_lineup(
+        &[d.clone(), Arc::new(task("b")), Arc::new(task("c"))],
+        Some(&d),
+        &none(),
+    );
+    assert_eq!(l.now.map(|t| t.id.clone()), Some("b".into()));
     assert_eq!(ids(&l.up_next), ["c"]);
 }
 
 #[test]
 fn a_task_still_saving_is_never_now_but_stays_in_up_next() {
-    let l = focus_lineup(&[task("tmp-1"), task("b")], None, &none());
-    assert_eq!(l.now.map(|t| t.id), Some("b".into()));
+    let l = focus_lineup(&[task("tmp-1"), task("b")].map(Arc::new), None, &none());
+    assert_eq!(l.now.map(|t| t.id.clone()), Some("b".into()));
     assert_eq!(ids(&l.up_next), ["tmp-1"]);
 }
 
@@ -125,7 +138,8 @@ fn marks_every_project_change_keeping_the_line_ups_order() {
             in_bucket("b", "web"),
             in_bucket("c", "web"),
             in_bucket("d", "bugs"),
-        ],
+        ]
+        .map(Arc::new),
         None,
     );
     assert_eq!(
@@ -144,7 +158,7 @@ fn marks_every_project_change_keeping_the_line_ups_order() {
 
 #[test]
 fn a_line_up_in_one_project_has_no_dividers() {
-    let lines = up_next_lines(&[task("a"), task("b")], None);
+    let lines = up_next_lines(&[task("a"), task("b")].map(Arc::new), None);
     assert!(lines.iter().all(|l| matches!(l, UpNextLine::Task { .. })));
 }
 
@@ -208,13 +222,14 @@ fn counts_and_sums_the_estimates_there_are() {
         est(task("a"), Some(10)),
         est(task("b"), Some(50)),
         est(task("c"), None),
-    ];
+    ]
+    .map(Arc::new);
     assert_eq!(up_next_summary(&list), "· 3 · ~1h");
 }
 
 #[test]
 fn no_estimates_just_the_count_nothing_nothing() {
-    assert_eq!(up_next_summary(&[est(task("a"), None)]), "· 1");
+    assert_eq!(up_next_summary(&[Arc::new(est(task("a"), None))]), "· 1");
     assert_eq!(up_next_summary(&[]), "");
 }
 
@@ -318,7 +333,7 @@ fn session(task_id: &str, user_id: &str, starts_at: String) -> TaskSession {
 fn my_sessions_today_each_task_once_at_its_first_time_in_time_order() {
     let now = now();
     let rows = scheduled_today(ScheduledTodayInput {
-        tasks: &[task("a"), task("b")],
+        tasks: &[task("a"), task("b")].map(Arc::new),
         sessions: &[
             session("a", ME, at(15, 0)),
             session("b", ME, at(9, 30)),
@@ -348,7 +363,8 @@ fn leaves_out_teammates_sessions_other_days_queued_finished_and_backlog_tasks() 
                 status_category: Some(TaskStatusCategory::Backlog),
                 ..task("backlog")
             },
-        ],
+        ]
+        .map(Arc::new),
         sessions: &[
             session("theirs", "u-mike", at(10, 0)),
             session("tomorrow", ME, at_on(14, 10, 0)),
@@ -376,7 +392,8 @@ fn a_task_with_no_session_known_shows_by_its_scheduled_time_if_its_mine_or_nobod
             sched("mine", 14, Some(ME)),
             sched("nobody", 13, None),
             sched("mike", 12, Some("u-mike")),
-        ],
+        ]
+        .map(Arc::new),
         sessions: &[],
         me: Some(ME),
         now: &now,
@@ -477,7 +494,8 @@ fn sits_after_the_tasks_that_fit_before_it_by_their_estimates() {
         est(task("a"), Some(20)),
         est(task("b"), Some(30)),
         est(task("c"), Some(15)),
-    ];
+    ]
+    .map(Arc::new);
     // 90 minutes away, Now has 30 left: a (20) and b (30) fit, c doesn't.
     let at = meeting_slot(
         &up_next,
@@ -503,7 +521,7 @@ fn sits_after_the_tasks_that_fit_before_it_by_their_estimates() {
 #[test]
 fn without_estimates_it_sits_at_the_top_everything_fitting_puts_it_last() {
     let now = now_ms();
-    let unknown = [task("a"), est(task("b"), Some(10))];
+    let unknown = [task("a"), est(task("b"), Some(10))].map(Arc::new);
     let in60 = |has_now: bool, now_left_minutes: Option<f64>| MeetingSlotInput {
         now_ms: now,
         starts_at: now + 60 * MIN,
@@ -512,7 +530,7 @@ fn without_estimates_it_sits_at_the_top_everything_fitting_puts_it_last() {
     };
     assert_eq!(meeting_slot(&unknown, in60(true, None)), 0);
     assert_eq!(meeting_slot(&unknown, in60(false, None)), 0);
-    let small = [est(task("a"), Some(5))];
+    let small = [Arc::new(est(task("a"), Some(5)))];
     let at = meeting_slot(&small, in60(true, Some(10.0)));
     assert_eq!(at, 1);
     let line = MeetingLine {
@@ -531,7 +549,7 @@ fn goes_ahead_of_the_project_divider_where_it_falls() {
         starts_at: now_ms(),
     };
     let lines = up_next_lines(
-        &[in_bucket("a", "web"), in_bucket("b", "home")],
+        &[in_bucket("a", "web"), in_bucket("b", "home")].map(Arc::new),
         Some(&line),
     );
     assert_eq!(words(&lines), ["|web", "a", "@Call", "|home", "b"]);
@@ -539,7 +557,7 @@ fn goes_ahead_of_the_project_divider_where_it_falls() {
 
 // ── Arrange by project (57, AC8.7) ──
 
-fn mixed() -> Vec<Task> {
+fn mixed() -> Vec<Arc<Task>> {
     vec![
         in_bucket("a", "bugs"),
         in_bucket("b", "web"),
@@ -550,6 +568,9 @@ fn mixed() -> Vec<Task> {
             ..in_bucket("e", "home")
         },
     ]
+    .into_iter()
+    .map(Arc::new)
+    .collect()
 }
 
 #[test]
@@ -569,7 +590,7 @@ fn groups_by_project_nows_first_then_high_priority_order_kept_inside() {
 #[test]
 fn saves_nothing_on_a_line_up_already_together() {
     let now = in_bucket("now", "web");
-    let together = [in_bucket("a", "web"), in_bucket("b", "bugs")];
+    let together = [in_bucket("a", "web"), in_bucket("b", "bugs")].map(Arc::new);
     assert_eq!(arrange_by_project(Some(&now), &together).saved, 0);
 }
 
@@ -618,7 +639,7 @@ fn turns_into_single_moves_the_queue_op_can_apply_and_undo_walks_back() {
 
 fn offer(
     next: Option<&Task>,
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     lineup: &[&str],
     blocked: &[&str],
     waiting: &[&str],
@@ -634,7 +655,7 @@ fn offer(
         blocked: &set(blocked),
         waiting: &set(waiting),
     })
-    .map(|t| t.id)
+    .map(|t| t.id.clone())
 }
 
 fn quick(id: &str) -> Task {
@@ -644,12 +665,12 @@ fn quick(id: &str) -> Task {
 #[test]
 fn offers_one_quick_task_from_the_project_youre_leaving_only_at_a_project_change() {
     let leaving = in_bucket("logo", "acme");
-    let next = in_bucket("site", "web");
-    let invoice = quick("invoice");
+    let next = Arc::new(in_bucket("site", "web"));
+    let invoice = Arc::new(quick("invoice"));
     assert_eq!(
         offer(
             Some(&next),
-            &[leaving, next.clone(), invoice.clone()],
+            &[Arc::new(leaving), next.clone(), invoice.clone()],
             &[],
             &[],
             &[]
@@ -691,7 +712,8 @@ fn only_quick_open_unqueued_tasks_that_are_mine_or_nobodys() {
             bucket_id: "home".into(),
             ..quick("other")
         },
-    ];
+    ]
+    .map(Arc::new);
     assert_eq!(
         offer(Some(&next), &skip, &["queued"], &["blocked"], &["waits"]),
         None
@@ -711,7 +733,8 @@ fn high_priority_first_then_the_soonest_due_then_the_smallest() {
             priority: Some(PriorityLevel::High),
             ..est(in_bucket("high", "acme"), Some(15))
         },
-    ];
+    ]
+    .map(Arc::new);
     assert_eq!(
         offer(Some(&next), &tasks, &[], &[], &[]),
         Some("high".into())
@@ -760,7 +783,7 @@ fn reminder(task_id: &str, at: i64) -> TaskReminder {
 }
 
 fn in_flight(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     waiting: &[TaskWaitingEntry],
     reminders: &[TaskReminder],
     agent_sessions: &[AgentSession],
@@ -786,7 +809,8 @@ fn lists_what_i_handed_off_and_my_lined_up_tasks_that_wait_not_others_hand_offs(
             task("queued"),
             task("theirs"),
             done(task("closed")),
-        ],
+        ]
+        .map(Arc::new),
         &[
             wait("mine"),
             waited_by("queued", "u-other"),
@@ -806,7 +830,7 @@ fn lists_what_i_handed_off_and_my_lined_up_tasks_that_wait_not_others_hand_offs(
 fn a_check_back_ahead_says_when_a_passed_one_with_none_ahead_is_due_and_comes_first() {
     let now = now_ms();
     let items = in_flight(
-        &[task("later"), task("due"), task("old")],
+        &[task("later"), task("due"), task("old")].map(Arc::new),
         &[wait("later"), wait("due"), wait("old")],
         &[
             reminder("later", now + 12 * MIN),
@@ -835,7 +859,7 @@ fn a_check_back_ahead_says_when_a_passed_one_with_none_ahead_is_due_and_comes_fi
 fn a_later_check_back_un_brightens_a_passed_one() {
     let now = now_ms();
     let items = in_flight(
-        &[task("t")],
+        &[Arc::new(task("t"))],
         &[wait("t")],
         &[
             reminder("t", now - 5 * MIN),
@@ -870,7 +894,7 @@ fn my_agents_work_is_in_flight_a_teammates_isnt() {
         deleted_at: None,
     };
     let items = in_flight(
-        &[task("a"), task("b"), task("c")],
+        &[task("a"), task("b"), task("c")].map(Arc::new),
         &[],
         &[],
         &[
@@ -887,15 +911,15 @@ fn my_agents_work_is_in_flight_a_teammates_isnt() {
 
 #[test]
 fn lined_up_tasks_that_wait_leave_up_next_the_sessions_own_stays_now() {
-    let (a, b) = (task("a"), task("b"));
+    let (a, b) = (Arc::new(task("a")), Arc::new(task("b")));
     let waits = HashSet::from(["a".to_string()]);
-    let l = focus_lineup(&[a.clone(), b.clone(), task("c")], None, &waits);
-    assert_eq!(l.now.map(|t| t.id), Some("b".into()));
+    let l = focus_lineup(&[a.clone(), b.clone(), Arc::new(task("c"))], None, &waits);
+    assert_eq!(l.now.map(|t| t.id.clone()), Some("b".into()));
     assert_eq!(ids(&l.up_next), ["c"]);
     assert_eq!(
         focus_lineup(&[a.clone(), b], Some(&a), &waits)
             .now
-            .map(|t| t.id),
+            .map(|t| t.id.clone()),
         Some("a".into())
     );
 }

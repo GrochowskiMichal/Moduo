@@ -8,6 +8,8 @@
 //! The trap: a bulk change skips the tasks it wouldn't change, and the toast counts the selected
 //! tasks apart from the ones brought along.
 
+use std::sync::Arc;
+
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use jiff::ZonedDateTime;
@@ -75,7 +77,11 @@ fn statuses_for(bucket: &str) -> Vec<ProjectStatus> {
     }
 }
 
-fn ctx(all: &[Task]) -> BulkContext<'_> {
+fn arcs<const N: usize>(tasks: [Task; N]) -> [Arc<Task>; N] {
+    tasks.map(Arc::new)
+}
+
+fn ctx(all: &[Arc<Task>]) -> BulkContext<'_> {
     BulkContext {
         all,
         statuses_for: &statuses_for,
@@ -125,6 +131,7 @@ fn complete_finishes_the_open_ones_and_their_open_subtasks_once() {
         ..closed("done-sub", TaskStatus::Done, TaskStatusCategory::Done)
     };
     let other = task("other");
+    let [parent, sub, done_sub, other] = arcs([parent, sub, done_sub, other]);
     let all = vec![parent.clone(), sub, done_sub, other.clone()];
     let plan = plan_bulk(&[parent, other], &BulkChange::Complete, &ctx(&all));
     let got: Vec<(&str, Option<StatusKey>)> = plan
@@ -148,6 +155,7 @@ fn complete_finishes_the_open_ones_and_their_open_subtasks_once() {
 fn complete_on_a_selection_thats_all_closed_reopens_it() {
     let a = closed("a", TaskStatus::Done, TaskStatusCategory::Done);
     let b = closed("b", TaskStatus::Archived, TaskStatusCategory::WontDo);
+    let [a, b] = arcs([a, b]);
     let all = vec![a.clone(), b.clone()];
     let plan = plan_bulk(&[a, b], &BulkChange::Complete, &ctx(&all));
     let got: Vec<Option<StatusKey>> = plan.writes.iter().map(|w| w.status).collect();
@@ -168,6 +176,7 @@ fn status_by_name_goes_by_id_where_the_project_has_it_by_category_elsewhere() {
         status_category: Some(TaskStatusCategory::InProgress),
         ..task("already")
     };
+    let [here, there, already] = arcs([here, there, already]);
     let all = vec![here.clone(), there.clone(), already.clone()];
     let plan = plan_bulk(
         &[here, there, already],
@@ -192,6 +201,7 @@ fn skips_the_tasks_that_already_have_the_value() {
         assignee_id: None,
         ..task("b")
     };
+    let [a, b] = arcs([a, b]);
     let all = vec![a.clone(), b.clone()];
     let plan = plan_bulk(&[a, b], &BulkChange::Assign(Some("sam".into())), &ctx(&all));
     assert_eq!(ids(&plan), vec!["b"]);
@@ -219,6 +229,7 @@ fn move_puts_them_at_the_projects_end_in_order_a_subtask_going_with_its_parent()
         position: "c".into(),
         ..task("loose")
     };
+    let [parent, sub, lone, end] = arcs([parent, sub, lone, end]);
     let all = vec![parent.clone(), sub.clone(), lone.clone(), end];
     let plan = plan_bulk(
         &[parent, sub, lone],
@@ -239,6 +250,7 @@ fn section_changes_only_the_tasks_of_the_sections_project() {
         bucket_id: "p2".into(),
         ..task("b")
     };
+    let [a, b] = arcs([a, b]);
     let all = vec![a.clone(), b.clone()];
     let plan = plan_bulk(
         &[a, b],
@@ -260,6 +272,7 @@ fn date_plus_one_day_moves_each_from_its_own_date_a_dateless_one_becomes_tomorro
         ..task("dated")
     };
     let none = task("none");
+    let [dated, none] = arcs([dated, none]);
     let all = vec![dated.clone(), none.clone()];
     let plan = plan_bulk(
         &[dated, none],
@@ -284,6 +297,7 @@ fn date_on_a_repeat_moves_just_this_occurrence_unless_the_patterns_are_asked_for
         recurrence: Some(rule.to_value()),
         ..task("repeat")
     };
+    let repeat = Arc::new(repeat);
     let all = vec![repeat.clone()];
     let one = plan_bulk(
         std::slice::from_ref(&repeat),
@@ -317,7 +331,7 @@ fn date_on_a_repeat_moves_just_this_occurrence_unless_the_patterns_are_asked_for
 
 #[test]
 fn places_several_after_the_task_you_held_before_the_next_one() {
-    let all = vec![task("a"), task("b"), task("c")];
+    let all = arcs([task("a"), task("b"), task("c")]);
     let after = positions_after("a", 2, &all, &["c".to_string()]);
     assert!(after[0].as_str() > "a" && after[1] > after[0] && after[1].as_str() < "b");
     let ends = end_positions(2, "p1", &all, &[]);
@@ -396,6 +410,7 @@ fn one_shared_value_or_mixed() {
         bucket_id: "p2".into(),
         ..task("c")
     };
+    let [a, b, c] = arcs([a, b, c]);
     assert_eq!(
         shared_value(&[a.clone(), b.clone()], |t| t.priority),
         Shared::Value(Some(PriorityLevel::High))

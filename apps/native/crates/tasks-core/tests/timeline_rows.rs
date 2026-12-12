@@ -2,6 +2,7 @@
 //! skipped. The JS device-local dates are read in Europe/Warsaw.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
@@ -163,8 +164,12 @@ fn sections() -> Vec<Section> {
     ]
 }
 
-fn tasks() -> Vec<Task> {
-    vec![
+fn arcs(tasks: Vec<Task>) -> Vec<Arc<Task>> {
+    tasks.into_iter().map(Arc::new).collect()
+}
+
+fn tasks() -> Vec<Arc<Task>> {
+    arcs(vec![
         in_section(task("logo", "acme"), "design", key(14), Some("a1")),
         in_section(task("late", "acme"), "design", key(9), Some("a2")),
         in_section(task("moodboard", "acme"), "design", None, Some("a3")),
@@ -178,7 +183,7 @@ fn tasks() -> Vec<Task> {
         due(task("north-1", "north"), key(20)),
         due(task("north-2", "north"), key(30)),
         task("undated", "north"),
-    ]
+    ])
 }
 
 fn session(id: &str, task_id: &str, m0: i8, day: i8, h: i8) -> TaskSession {
@@ -198,8 +203,8 @@ fn sessions() -> Vec<TaskSession> {
 
 /// The fixture's owned data; `input()` borrows it as the TS `input(over)` does.
 struct Fx {
-    tasks: Vec<Task>,
-    all_tasks: Option<Vec<Task>>,
+    tasks: Vec<Arc<Task>>,
+    all_tasks: Option<Vec<Arc<Task>>>,
     projects: Vec<Bucket>,
     areas: Vec<Area>,
     sections: Vec<Section>,
@@ -462,7 +467,7 @@ fn a_folded_section_keeps_its_row_and_hides_its_tasks() {
 
 #[test]
 fn everywhere_else_tasks_by_project_inbox_first_or_by_assignee() {
-    let mut all = vec![due(task("mine", "inbox"), key(16))];
+    let mut all = vec![Arc::new(due(task("mine", "inbox"), key(16)))];
     all.extend(tasks());
     let f = Fx {
         scope: TimelineScope::Tasks,
@@ -483,7 +488,7 @@ fn everywhere_else_tasks_by_project_inbox_first_or_by_assignee() {
     let f = Fx {
         scope: TimelineScope::Tasks,
         group: TimelineGroup::Assignee,
-        tasks: vec![a, b, c],
+        tasks: arcs(vec![a, b, c]),
         ..fx()
     };
     assert_eq!(
@@ -556,10 +561,10 @@ fn undated_tasks_get_rows_only_with_show_undated_and_are_counted_for_no_date() {
 #[test]
 fn subtasks_are_hidden_by_default_nested_under_their_parent_when_shown() {
     let pair = || {
-        vec![
+        arcs(vec![
             due(task("parent", "north"), key(20)),
             child(due(task("kid", "north"), key(21)), "parent"),
-        ]
+        ])
     };
     let hidden = Fx {
         tasks: pair(),
@@ -586,11 +591,11 @@ fn subtasks_are_hidden_by_default_nested_under_their_parent_when_shown() {
     let mut parent = task("parent", "north");
     parent.position = "b".into();
     let orphan = Fx {
-        tasks: vec![
+        tasks: arcs(vec![
             before,
             parent,
             child(due(task("kid", "north"), key(21)), "parent"),
-        ],
+        ]),
         subtasks: TimelineSubtasks::Nested,
         ..in_project("north")
     };
@@ -715,7 +720,7 @@ fn a_project_without_dates_has_an_outline_over_its_dated_work_or_no_bar() {
 
 #[test]
 fn lists_open_tasks_with_no_date_and_no_session_a_subtask_going_with_its_parent() {
-    let list = vec![
+    let list = arcs(vec![
         due(task("dated", "acme"), key(20)),
         task("loose", "acme"),
         task("booked", "acme"),
@@ -723,7 +728,7 @@ fn lists_open_tasks_with_no_date_and_no_session_a_subtask_going_with_its_parent(
         task("parent", "acme"),
         child(task("child", "acme"), "parent"),
         child(task("orphan", "acme"), "elsewhere"),
-    ];
+    ]);
     let booked = vec![session("s9", "booked", 9, 15, 9)];
     let ids: Vec<String> = undated_tasks(&list, &booked, today(), local(9, 13, 10), &tz())
         .into_iter()

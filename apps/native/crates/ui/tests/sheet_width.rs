@@ -2,111 +2,77 @@
 //! report widens its own to `sm:max-w-2xl` (672 px). The native Sheet takes its width from a token,
 //! so a wide sheet is the same Sheet, never a dialog in its place.
 
-use gpui_kit::base::Root;
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::AnyWindowHandle;
+mod overlay_support;
+
 use moduo_tokens::Token;
-use moduo_ui::gpui::{
-    self, div, prelude::*, px, size, Bounds, Context, Pixels, TestAppContext, Window,
-};
-use moduo_ui::primitives::{open_sheet, Button, Sheet, SheetSide};
+use moduo_ui::primitives::{root, Button, Overlays, Sheet, SheetSide};
+use moduo_ui::rune::{self, Cx, El, Env, Key, Runtime};
 use moduo_ui::theme;
+use overlay_support::*;
 
-struct Harness;
+#[derive(Default)]
+struct App {
+    narrow: bool,
+    wide: bool,
+}
 
-impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .flex()
-            .gap_2()
-            .child(Button::new("narrow", "narrow").on_click(|window, cx| {
-                open_sheet(
-                    window,
-                    cx,
-                    Sheet::new("sheet-narrow", SheetSide::Right)
-                        .title("Details")
-                        .content(|_, _, _| div().child("Body").into_any_element()),
-                );
-            }))
-            .child(Button::new("wide", "wide").on_click(|window, cx| {
-                open_sheet(
-                    window,
-                    cx,
-                    Sheet::new("sheet-wide", SheetSide::Right)
-                        .width(Token::SheetWLg)
-                        .content(|_, _, _| div().child("Body").into_any_element()),
-                );
-            }))
+fn view(s: &App, cx: &mut Cx<App>) -> El {
+    let mut ov = Overlays::new(cx);
+    if s.narrow {
+        Sheet::new("sheet-narrow", SheetSide::Right)
+            .title("Details")
+            .content(rune::text("Body"))
+            .on_close(|s: &mut App| s.narrow = false)
+            .build(&mut ov);
     }
+    if s.wide {
+        Sheet::new("sheet-wide", SheetSide::Right)
+            .width(Token::SheetWLg)
+            .content(rune::text("Body"))
+            .on_close(|s: &mut App| s.wide = false)
+            .build(&mut ov);
+    }
+    let row = rune::row()
+        .gap(8.0)
+        .child(
+            Button::new("narrow")
+                .key("narrow")
+                .on_press(|s: &mut App| s.narrow = true)
+                .build(),
+        )
+        .child(
+            Button::new("wide")
+                .key("wide")
+                .on_press(|s: &mut App| s.wide = true)
+                .build(),
+        );
+    root(rune::col().child(row), ov)
 }
 
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, window, cx| f(window, cx)).unwrap();
-    cx.run_until_parked();
-}
-
-fn open(
-    cx: &mut TestAppContext,
-    h: AnyWindowHandle,
-    button: &'static str,
-    sheet: &'static str,
-) -> (Bounds<Pixels>, gpui::Size<Pixels>) {
-    act(cx, h, |w, cx| w.click(button, cx));
-    cx.update_window(h, move |_, window, cx| {
-        window.render_frame(cx);
-        (window.find(sheet).bounds(), window.viewport_size())
-    })
-    .unwrap()
-}
-
-#[gpui::test]
-fn the_sheet_width_comes_from_a_token(cx: &mut TestAppContext) {
-    cx.update(moduo_ui::init);
+#[test]
+fn the_sheet_width_comes_from_a_token() {
+    assert_eq!(theme::px(Token::SheetW), 384.0, "--sheet-w is sm:max-w-sm");
     assert_eq!(
-        cx.update(|cx| theme::px(cx, Token::SheetW)),
-        px(384.),
-        "--sheet-w is sm:max-w-sm"
-    );
-    assert_eq!(
-        cx.update(|cx| theme::px(cx, Token::SheetWLg)),
-        px(672.),
+        theme::px(Token::SheetWLg),
+        672.0,
         "--sheet-w-lg is sm:max-w-2xl"
     );
 
-    let window = cx.add_window(|window, cx| {
-        window.resize(size(px(1280.), px(840.)));
-        let view = cx.new(|_| Harness);
-        Root::new(view, window, cx)
-    });
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    cx.run_until_parked();
-    let h: AnyWindowHandle = window.into();
+    let mut rt = Runtime::new(App::default(), view, (1280.0, 840.0), Env::new(true, 2.0));
+    settle(&mut rt);
 
-    let (b, v) = open(cx, h, "narrow", "sheet-narrow");
+    click(&mut rt, "narrow");
+    let [x, _, w, h] = rect(&rt, "sheet-narrow");
     assert!(
-        (f32::from(b.size.width) - 384.).abs() <= 0.5,
-        "a sheet is 384 px by default: {b:?}"
+        (w - 384.0).abs() <= 0.5,
+        "a sheet is 384 px by default: {w}"
     );
-    assert!(
-        f32::from(b.right() - v.width).abs() <= 1.0,
-        "against the right edge: {b:?}"
-    );
-    assert!(
-        (f32::from(b.size.height - v.height)).abs() <= 1.0,
-        "full height: {b:?}"
-    );
-    act(cx, h, |w, cx| w.press("escape", cx));
+    assert!((x + w - 1280.0).abs() <= 1.0, "against the right edge: {x}");
+    assert!((h - 840.0).abs() <= 1.0, "full height: {h}");
+    key(&mut rt, Key::Escape);
 
-    let (b, v) = open(cx, h, "wide", "sheet-wide");
-    assert!(
-        (f32::from(b.size.width) - 672.).abs() <= 0.5,
-        "the wide sheet is 672 px: {b:?}"
-    );
-    assert!(
-        f32::from(b.right() - v.width).abs() <= 1.0,
-        "against the right edge: {b:?}"
-    );
+    click(&mut rt, "wide");
+    let [x, _, w, _] = rect(&rt, "sheet-wide");
+    assert!((w - 672.0).abs() <= 0.5, "the wide sheet is 672 px: {w}");
+    assert!((x + w - 1280.0).abs() <= 1.0, "against the right edge: {x}");
 }

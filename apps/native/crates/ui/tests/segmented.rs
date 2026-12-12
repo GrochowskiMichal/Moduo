@@ -1,97 +1,102 @@
 //! NF-13 SegmentedControl: a single choice, always one chosen, arrows move it.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::AnyWindowHandle;
 use moduo_tokens::Token;
-use moduo_ui::gpui::{self, div, prelude::*, Context, TestAppContext, Window};
 use moduo_ui::primitives::{SegmentedControl, SegmentedSize};
+use moduo_ui::rune::{self, Cx, El, Env, Key, KeyEvent, Mods, Runtime};
 use moduo_ui::theme;
 
-struct Harness {
-    value: Rc<RefCell<String>>,
+struct State {
+    value: String,
 }
 
-impl Render for Harness {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let value = self.value.clone();
-        div().flex().child(
-            SegmentedControl::new("seg", self.value.borrow().clone())
-                .size(SegmentedSize::Sm)
-                .item("list", "List")
-                .item("board", "Board")
-                .item("cal", "Calendar")
-                .on_change(move |v, window, _| {
-                    *value.borrow_mut() = v.to_string();
-                    window.refresh();
-                }),
-        )
+fn view(s: &State, _: &mut Cx<State>) -> El {
+    rune::row().child(
+        SegmentedControl::new("seg", s.value.clone())
+            .size(SegmentedSize::Sm)
+            .item("list", "List")
+            .item("board", "Board")
+            .item("cal", "Calendar")
+            .on_change(|s: &mut State, v| s.value = v.to_string())
+            .build(),
+    )
+}
+
+fn press(rt: &mut Runtime<State>, key: Key) {
+    rt.key(KeyEvent {
+        key,
+        mods: Mods::default(),
+    });
+    settle(rt);
+}
+
+fn click(rt: &mut Runtime<State>, key: &str) {
+    rt.click(key);
+    settle(rt);
+}
+
+/// Runs the springs out (a choice's plate fades between segments).
+fn settle(rt: &mut Runtime<State>) {
+    for _ in 0..90 {
+        rt.frame(1.0 / 60.0);
     }
 }
 
-fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, &mut gpui::App)) {
-    cx.update_window(h, |_, window, cx| f(window, cx)).unwrap();
-    cx.run_until_parked();
+/// The segments drawn chosen: the raised plate is the only fill on the track.
+fn chosen(rt: &Runtime<State>) -> Vec<String> {
+    ["seg-list", "seg-board", "seg-cal"]
+        .into_iter()
+        .filter(|k| {
+            rt.elements()
+                .iter()
+                .any(|e| e.key.as_deref() == Some(k) && e.fill.a > 0.0)
+        })
+        .map(str::to_string)
+        .collect()
 }
 
-fn focused(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> bool {
-    cx.update_window(h, move |_, window, cx| {
-        window.render_frame(cx);
-        window.find(id).focused() == Some(true)
-    })
-    .unwrap()
+fn focused(rt: &Runtime<State>, key: &str) -> bool {
+    rt.elements()
+        .iter()
+        .any(|e| e.key.as_deref() == Some(key) && e.focused)
 }
 
-fn chosen(cx: &mut TestAppContext, h: AnyWindowHandle) -> Vec<&'static str> {
-    cx.update_window(h, |_, window, cx| {
-        window.render_frame(cx);
-        ["seg-list", "seg-board", "seg-cal"]
-            .into_iter()
-            .filter(|id| window.find(*id).checked() == Some(true))
-            .collect()
-    })
-    .unwrap()
-}
+#[test]
+fn arrows_move_the_choice_one_is_always_chosen() {
+    let mut rt = Runtime::new(
+        State {
+            value: "list".into(),
+        },
+        view,
+        (400.0, 200.0),
+        Env::new(true, 2.0),
+    );
+    rt.frame(0.0);
 
-#[gpui::test]
-fn arrows_move_the_choice_one_is_always_chosen(cx: &mut TestAppContext) {
-    cx.update(moduo_ui::init);
-    let value = Rc::new(RefCell::new("list".to_string()));
-    let v = value.clone();
-    let window = cx.add_window(move |_, _| Harness { value: v });
-    window
-        .update(cx, |_, window, _| window.activate_window())
-        .unwrap();
-    cx.run_until_parked();
-    let h: AnyWindowHandle = window.into();
-
-    assert_eq!(chosen(cx, h), ["seg-list"], "exactly one is chosen");
-    act(cx, h, |w, cx| w.click("seg-board", cx));
-    assert_eq!(*value.borrow(), "board", "a press chooses");
-    assert!(focused(cx, h, "seg"), "and focuses the control");
-    act(cx, h, |w, cx| w.press("right", cx));
-    assert_eq!(chosen(cx, h), ["seg-cal"], "Right moves the choice");
-    act(cx, h, |w, cx| w.press("right", cx));
-    assert_eq!(chosen(cx, h), ["seg-list"], "and wraps on its own");
-    act(cx, h, |w, cx| w.press("left", cx));
-    assert_eq!(chosen(cx, h), ["seg-cal"]);
-    act(cx, h, |w, cx| w.click("seg-cal", cx));
+    assert_eq!(chosen(&rt), ["seg-list"], "exactly one is chosen");
+    click(&mut rt, "seg-board");
+    assert_eq!(rt.state.value, "board", "a press chooses");
+    assert!(focused(&rt, "seg"), "and focuses the control");
+    press(&mut rt, Key::Right);
+    assert_eq!(chosen(&rt), ["seg-cal"], "Right moves the choice");
+    press(&mut rt, Key::Right);
+    assert_eq!(chosen(&rt), ["seg-list"], "and wraps on its own");
+    press(&mut rt, Key::Left);
+    assert_eq!(chosen(&rt), ["seg-cal"]);
+    click(&mut rt, "seg-cal");
     assert_eq!(
-        chosen(cx, h),
+        chosen(&rt),
         ["seg-cal"],
         "pressing the chosen one keeps it chosen"
     );
 
-    let (height, want) = cx
-        .update_window(h, |_, window, cx| {
-            window.render_frame(cx);
-            (
-                window.find("seg").bounds().size.height,
-                theme::px(cx, Token::CtrlHSm),
-            )
-        })
+    let seg = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("seg"))
         .unwrap();
-    assert_eq!(height, want, "size sm is the small control height");
+    assert_eq!(
+        seg.rect[3],
+        theme::px(Token::CtrlHSm),
+        "size sm is the small control height"
+    );
 }

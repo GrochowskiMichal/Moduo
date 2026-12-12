@@ -1,5 +1,11 @@
-//! The build's version, from the repo's VERSION file (one version for every app).
+//! The build's version: the bundler's MODUO_VERSION when set (a release, the same value About
+//! shows), else the repo's VERSION file (one version for every app).
 fn main() {
+    println!("cargo:rerun-if-env-changed=MODUO_VERSION");
+    if let Ok(version) = std::env::var("MODUO_VERSION") {
+        println!("cargo:rustc-env=MODUO_BUILD_VERSION={}", version.trim());
+        return;
+    }
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../VERSION");
     println!("cargo:rerun-if-changed={}", path.display());
     let version = std::fs::read_to_string(&path)

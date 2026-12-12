@@ -4,17 +4,16 @@
 
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{div, prelude::*, AnyElement, App, ElementId, Role, SharedString, Window};
 use moduo_tokens::Token;
+use rune::{el, row, text, Color, El};
 
 use super::avatar::AvatarHue;
-use super::pressable::{pressable, OnPress};
-use super::tooltip::tooltip;
-use crate::icon::{Icon, IconName, IconSize};
+use crate::icon::{icon, IconName, IconSize};
 use crate::space::sp;
-use crate::text::{self, Family};
-use crate::theme;
+use crate::text::{self as type_, Family};
+use crate::{style, theme};
+
+type Handler<S> = Rc<dyn Fn(&mut S)>;
 
 enum Lead {
     None,
@@ -22,23 +21,23 @@ enum Lead {
     Dot(AvatarHue),
 }
 
-/// One place in the path.
-pub struct Crumb {
-    id: SharedString,
-    label: SharedString,
+/// One place in the path, keyed `id`. Without a press it is plain text (not a Tab stop).
+pub struct Crumb<S> {
+    id: String,
+    label: String,
     lead: Lead,
-    aria_label: Option<SharedString>,
-    on_click: Option<OnPress>,
+    aria_label: Option<String>,
+    on_press: Option<Handler<S>>,
 }
 
-impl Crumb {
-    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+impl<S: 'static> Crumb<S> {
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
             lead: Lead::None,
             aria_label: None,
-            on_click: None,
+            on_press: None,
         }
     }
 
@@ -55,122 +54,114 @@ impl Crumb {
     }
 
     /// Its spoken name, when the label alone says too little ("Parent task: …").
-    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
         self.aria_label = Some(label.into());
         self
     }
 
-    pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f));
+    pub fn on_press(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_press = Some(Rc::new(f));
         self
     }
 
-    fn render(self, window: &mut Window, cx: &mut App) -> AnyElement {
-        let disabled = self.on_click.is_none();
-        let (el, _) = pressable(
-            ElementId::Name(self.id.clone()),
-            disabled,
-            self.on_click,
-            window,
-            cx,
-        );
-        let fg = theme::color(cx, Token::Foreground);
-        let hover = theme::color(cx, Token::StateHover);
-        let el = el
-            .aria_label(self.aria_label.unwrap_or_else(|| self.label.clone()))
-            .tooltip(tooltip(self.label.clone()))
-            .flex()
-            .min_w_0()
-            .flex_shrink(1.)
+    fn build(self) -> El {
+        let mut el = row()
+            .key(self.id)
+            .role("button")
+            .label(self.aria_label.unwrap_or_else(|| self.label.clone()))
+            .help(self.label.clone())
+            .shrink()
+            .min_w(0.0)
             .items_center()
             .gap(sp(1.5))
-            .min_h(theme::px(cx, Token::CtrlHSm))
+            .min_h(theme::px(Token::CtrlHSm))
             .px(sp(1.5))
             .py(sp(0.5))
-            .rounded(theme::px(cx, Token::RadiusMd))
-            .text_color(theme::color(cx, Token::MutedForeground))
-            .when(!disabled, |el| {
-                el.hover(move |s| s.bg(hover).text_color(fg))
-            });
-        let el = match self.lead {
+            .radius(theme::px(Token::RadiusMd))
+            .fill(Color::default());
+        let fg = theme::c(Token::MutedForeground);
+        el = match self.lead {
             Lead::None => el,
-            Lead::Icon(icon) => el.child(Icon::new(icon).size(IconSize::Xs)),
+            Lead::Icon(i) => {
+                el.child(icon(i, IconSize::Xs, fg).group_color(theme::c(Token::Foreground)))
+            }
             Lead::Dot(hue) => el.child(
-                div()
-                    .flex_none()
-                    .size(sp(2.))
-                    .rounded_full()
-                    .bg(hue.color(cx)),
+                rune::el()
+                    .size(sp(2.0), sp(2.0))
+                    .radius(sp(1.0))
+                    .fill(hue.color()),
             ),
         };
-        text::font(
-            el,
-            Family::Sans,
-            Token::TextXs,
-            Token::FontWeightRegular,
-            cx,
-        )
-        .line_height(sp(4.)) // text-xs's own line height, 1rem
-        .child(text::line(self.label))
-        .into_any_element()
+        // text-xs at its own line height, 1rem.
+        let style = type_::font(Family::Sans, Token::TextXs, Token::FontWeightRegular).lh(sp(4.0));
+        el = el.child(
+            text(self.label)
+                .font(style)
+                .color(fg)
+                .group_color(theme::c(Token::Foreground))
+                .truncate(),
+        );
+        match self.on_press {
+            Some(f) => style::ring(
+                el.hover_group()
+                    .hover_fill(theme::c(Token::StateHover))
+                    .focusable(true)
+                    .press_on_return()
+                    .on_press(move |s: &mut S| f(s)),
+            ),
+            None => el.focusable(false).disabled(true),
+        }
     }
 }
 
-/// The path, one line. Separators are `<id>-separator`, then `<id>-separator-2`, ….
-#[derive(IntoElement)]
-pub struct Breadcrumb {
-    id: SharedString,
-    crumbs: Vec<Crumb>,
+/// The path, one line (`Breadcrumb`), labelled "Location". Separators are `<id>-separator`, then
+/// `<id>-separator-2`, ….
+pub struct Breadcrumb<S> {
+    id: String,
+    crumbs: Vec<Crumb<S>>,
 }
 
-impl Breadcrumb {
-    pub fn new(id: impl Into<SharedString>) -> Self {
+impl<S: 'static> Breadcrumb<S> {
+    pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             crumbs: Vec::new(),
         }
     }
 
-    pub fn crumb(mut self, crumb: Crumb) -> Self {
+    pub fn crumb(mut self, crumb: Crumb<S>) -> Self {
         self.crumbs.push(crumb);
         self
     }
-}
 
-impl RenderOnce for Breadcrumb {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let chevron = theme::color(cx, Token::MutedForeground).opacity(0.6); // design-literal: text-muted-foreground/60
-        let mut nav = div()
-            .id(ElementId::Name(self.id.clone()))
-            .role(Role::Navigation)
-            .aria_label(SharedString::from("Location"))
-            .flex()
-            .min_w_0()
-            .flex_nowrap()
+    pub fn build(self) -> El {
+        let mut nav = row()
+            .key(self.id.clone())
+            .role("navigation")
+            .label("Location")
+            .min_w(0.0)
             .items_center()
             .gap(sp(0.5));
         for (i, crumb) in self.crumbs.into_iter().enumerate() {
             if i > 0 {
-                let id = if i == 1 {
+                let key = if i == 1 {
                     format!("{}-separator", self.id)
                 } else {
                     format!("{}-separator-{i}", self.id)
                 };
-                nav = nav.child(
-                    div()
-                        .id(ElementId::Name(id.into()))
-                        .test_support()
-                        .flex_none()
-                        .flex()
-                        .child(
-                            Icon::new(IconName::ChevronRight)
-                                .size(IconSize::Xs)
-                                .color(chevron),
-                        ),
-                );
+                nav = nav.child(el().key(key).a11y_hidden().child(chevron()));
             }
-            nav = nav.child(crumb.render(window, cx));
+            nav = nav.child(crumb.build());
         }
         nav
     }
+}
+
+/// The separator's chevron (`text-muted-foreground/60`).
+fn chevron() -> El {
+    icon(
+        IconName::ChevronRight,
+        IconSize::Xs,
+        theme::c_alpha(Token::MutedForeground, 60.0),
+    )
 }

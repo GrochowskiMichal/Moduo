@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use jiff::Timestamp;
 use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
@@ -139,7 +140,7 @@ pub fn queue_row(task_id: &str, user_id: &str) -> TaskQueueEntry {
     }
 }
 
-pub fn ctx_of(live: &[Task], queue: &[TaskQueueEntry]) -> WritePlanContext {
+pub fn ctx_of(live: &[Arc<Task>], queue: &[TaskQueueEntry]) -> WritePlanContext {
     let buckets = [
         bucket("inbox", true),
         bucket("p1", false),
@@ -214,7 +215,7 @@ pub fn refused(reason: WriteRefusal, project_name: Option<&str>) -> WritePlan {
     }
 }
 
-pub fn family() -> Vec<Task> {
+pub fn family() -> Vec<Arc<Task>> {
     vec![
         task("p"),
         child("c-open", "p"),
@@ -232,6 +233,9 @@ pub fn family() -> Vec<Task> {
         },
         child("other", "x"),
     ]
+    .into_iter()
+    .map(Arc::new)
+    .collect()
 }
 
 pub fn to_p2() -> TaskChange {

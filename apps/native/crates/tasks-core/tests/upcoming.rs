@@ -7,6 +7,8 @@
 //!
 //! The trap: the buckets follow the device's day, so at midnight they shift.
 
+use std::sync::Arc;
+
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use jiff::ZonedDateTime;
@@ -72,7 +74,11 @@ fn coverage() -> UpcomingCoverage {
     }
 }
 
-fn ids(list: &[Task]) -> Vec<&str> {
+fn arcs(tasks: Vec<Task>) -> Vec<Arc<Task>> {
+    tasks.into_iter().map(Arc::new).collect()
+}
+
+fn ids(list: &[Arc<Task>]) -> Vec<&str> {
     list.iter().map(|t| t.id.as_str()).collect()
 }
 
@@ -115,7 +121,10 @@ fn covers_your_dated_work_and_unassigned_work_minus_other_teams_and_backlog() {
         .into_iter()
         .filter(|t| in_upcoming(t, &coverage(), &now()))
         .collect();
-    assert_eq!(ids(&shown), vec!["mine", "unassigned", "ours", "doneToday"]);
+    assert_eq!(
+        ids(&arcs(shown)),
+        vec!["mine", "unassigned", "ours", "doneToday"]
+    );
 }
 
 #[test]
@@ -130,7 +139,8 @@ fn groups_earlier_today_tomorrow_five_day_names_later_the_seven_days_always() {
             due("today", 14),
             due("sat", 17),
             next_month,
-        ],
+        ]
+        .map(Arc::new),
         &now(),
     );
     let keys: Vec<&str> = groups.iter().map(|g| g.key).collect();
@@ -145,7 +155,7 @@ fn groups_earlier_today_tomorrow_five_day_names_later_the_seven_days_always() {
     );
     let sat = groups.iter().find(|g| g.key == "day3").unwrap();
     assert_eq!(ids(&sat.tasks), vec!["sat"]);
-    let only: Vec<&str> = upcoming_groups(&[due("t", 15)], &now())
+    let only: Vec<&str> = upcoming_groups(&[due("t", 15)].map(Arc::new), &now())
         .iter()
         .map(|g| g.key)
         .collect();
@@ -167,7 +177,7 @@ fn places_a_row_at_its_next_session_or_due_date_whichever_comes_first() {
         due_date: d(16),
         ..task("b")
     };
-    let groups = upcoming_groups(&[session_first, due_first], &now());
+    let groups = upcoming_groups(&[session_first, due_first].map(Arc::new), &now());
     let where_ = |id: &str| {
         groups
             .iter()
@@ -215,7 +225,10 @@ fn a_session_that_ended_with_the_task_open_reads_missed_a_passed_due_date_reads_
         upcoming_when(&late, &now()).as_deref(),
         Some("Oct 8 · late")
     );
-    assert_eq!(upcoming_groups(&[missed, late], &now())[0].key, "earlier");
+    assert_eq!(
+        upcoming_groups(&[missed, late].map(Arc::new), &now())[0].key,
+        "earlier"
+    );
 }
 
 #[test]
@@ -241,7 +254,7 @@ fn a_row_inside_a_day_shows_only_its_time_later_shows_the_day() {
 
 #[test]
 fn day_headers_carry_the_days_load_the_estimate_only_when_there_is_one() {
-    let tomorrow = vec![
+    let tomorrow = arcs(vec![
         Task {
             estimate_minutes: Some(Some(90)),
             ..due("x", 15)
@@ -255,13 +268,13 @@ fn day_headers_carry_the_days_load_the_estimate_only_when_there_is_one() {
             estimate_minutes: Some(Some(30)),
             ..due("z", 15)
         }),
-    ];
+    ]);
     assert_eq!(
         upcoming_header_line("tomorrow", &tomorrow, &now()).as_deref(),
         Some("· Thu, Oct 15 · 2 · ~2h 30m")
     );
     assert_eq!(
-        upcoming_header_line("day2", &[due("w", 16)], &now()).as_deref(),
+        upcoming_header_line("day2", &[due("w", 16)].map(Arc::new), &now()).as_deref(),
         Some("· Oct 16 · 1")
     );
     assert_eq!(
@@ -295,7 +308,8 @@ fn within_a_day_timed_first_then_priority_then_the_sidebars_project_order() {
                 ..task("at-9")
             },
             due("today", 14),
-        ],
+        ]
+        .map(Arc::new),
         &now(),
         rank,
     );

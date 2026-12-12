@@ -3,10 +3,9 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::rc::Rc;
 
 use moduo_app::prefs::{self, AppearancePrefs, DeviceStore, Preferences};
-use moduo_ui::gpui::{self, div, prelude::*, Context, TestAppContext, Window};
+use moduo_ui::rune::{self, Cx, El, Env, Runtime};
 
 fn dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("moduo-prefs-{name}-{}", std::process::id()));
@@ -40,6 +39,28 @@ fn a_write_is_atomic_and_survives_a_crash_mid_write() {
 }
 
 #[test]
+fn a_change_saves_off_the_ui_thread_and_reads_back_at_once() {
+    let d = dir("soon");
+    let path = d.join("nested").join("preferences.json");
+    let store: DeviceStore<Preferences> = DeviceStore::new(path.clone());
+    let mut v = Preferences::default();
+    for motion in ["reduced", "full"] {
+        v.motion = motion.into();
+        store.save_soon(&v);
+        // Read back before it is written: the waiting copy, never the file as it was.
+        assert_eq!(store.load(), v);
+    }
+    moduo_app::prefs_writer::flush();
+    let text = std::fs::read_to_string(&path).expect("written on flush, its folder made");
+    assert!(!text.contains('\n'), "compact JSON: {text}");
+    assert_eq!(
+        serde_json::from_str::<Preferences>(&text).unwrap(),
+        v,
+        "the newest won"
+    );
+}
+
+#[test]
 fn an_unreadable_file_falls_back_to_defaults() {
     let d = dir("unreadable");
     let path = d.join("appearance.json");
@@ -56,42 +77,34 @@ fn an_unreadable_file_falls_back_to_defaults() {
     assert_eq!(a.density, AppearancePrefs::default().density);
 }
 
-struct Probe(Rc<RefCell<Vec<String>>>);
-
-impl Render for Probe {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = moduo_ui::theme::appearance(cx)
-            .attr("theme")
-            .unwrap_or("")
-            .to_string();
-        self.0.borrow_mut().push(theme);
-        div()
-    }
+thread_local! {
+    static SEEN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-#[gpui::test]
-fn appearance_applies_before_the_first_frame(cx: &mut TestAppContext) {
+fn probe(_: &(), _: &mut Cx<()>) -> El {
+    let theme = moduo_ui::theme::appearance()
+        .attr("theme")
+        .unwrap_or("")
+        .to_string();
+    SEEN.with(|s| s.borrow_mut().push(theme));
+    rune::el()
+}
+
+#[test]
+fn appearance_applies_before_the_first_frame() {
     let d = dir("first-frame");
     std::fs::write(
         d.join("appearance.json"),
         br#"{"theme":"light","accent":"blue"}"#,
     )
     .unwrap();
-    cx.update(moduo_ui::init);
-    cx.update(|cx| prefs::init(cx, &d));
-    let seen = Rc::new(RefCell::new(Vec::new()));
-    let s = seen.clone();
-    cx.add_window(move |_, _| Probe(s));
-    cx.run_until_parked();
+    prefs::init(&d);
+    let mut rt = Runtime::new((), probe, (400.0, 300.0), Env::new(false, 2.0));
+    rt.frame(0.0);
     assert_eq!(
-        seen.borrow().first().map(String::as_str),
+        SEEN.with(|s| s.borrow().first().cloned()).as_deref(),
         Some("light"),
         "the first frame is already light"
     );
-    let accent = cx.update(|cx| {
-        moduo_ui::theme::appearance(cx)
-            .attr("accent")
-            .map(str::to_string)
-    });
-    assert_eq!(accent.as_deref(), Some("blue"));
+    assert_eq!(moduo_ui::theme::appearance().attr("accent"), Some("blue"));
 }
