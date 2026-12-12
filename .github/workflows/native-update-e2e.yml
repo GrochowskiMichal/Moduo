@@ -7,18 +7,32 @@ name: Native update e2e
 # own identity); no notarization, no secrets, nothing published anywhere.
 #
 # GitHub's macos-latest only, never the self-hosted moduo-mac: a scheduled run must not take
-# Mike's Mac. A schedule runs the default branch's copy (develop); run it by hand from mike to try
-# a change before it lands there.
+# Mike's Mac. A schedule runs the default branch's copy (develop). A pull request that touches the
+# updater, the apply path or this loop runs it too (no secrets, contents: read), so a change is
+# proven before it lands; workflow_dispatch works once this file is on develop.
 
 on:
   schedule:
     # 03:17 UTC, off the hour when GitHub's scheduler is busiest.
     - cron: "17 3 * * *"
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/native/crates/updater/**"
+      - "apps/native/crates/swap/**"
+      - "apps/native/crates/app/src/updates.rs"
+      - "apps/native/crates/app/src/lib.rs"
+      - "apps/native/crates/config/**"
+      - "infra/update-server/src/**"
+      - "scripts/native/bundle.ts"
+      - "scripts/native/update-e2e.ts"
+      - "scripts/release/native-manifest.ts"
+      - "scripts/release/native-publish.ts"
+      - ".github/workflows/native-update-e2e.yml"
 
 concurrency:
-  group: native-update-e2e
-  cancel-in-progress: false
+  group: native-update-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -48,6 +62,7 @@ jobs:
         with:
           workspaces: apps/native
           shared-key: native-update-e2e
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0

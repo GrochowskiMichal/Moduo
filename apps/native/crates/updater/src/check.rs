@@ -39,8 +39,8 @@ pub const AD_HOC_UPDATES: bool = cfg!(feature = "e2e");
 
 /// The server to ask: [`SERVER`], or `MODUO_UPDATE_SERVER` in a debug build or one built
 /// with the `test-server` feature (never a shipped build). A `test-server` build also takes
-/// the value it was compiled with, so an app the supervisor opens through Launch Services
-/// (which passes no environment on) still asks the local server.
+/// the value it was compiled with, so the end-to-end run's apps ask the local server however
+/// they were opened, without relying on the environment reaching every launch.
 pub fn server_origin() -> String {
     #[cfg(any(debug_assertions, feature = "test-server"))]
     if let Some(value) = local_server(std::env::var("MODUO_UPDATE_SERVER").ok()) {

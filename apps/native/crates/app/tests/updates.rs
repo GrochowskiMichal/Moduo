@@ -88,18 +88,3 @@ fn restart_with_nothing_staged_does_nothing() {
     updates::restart(&mut s);
     assert!(s.toasts.is_empty());
 }
-
-/// ND-10: the supervisor runs as its own Launch Services instance; a process serial number an
-/// older Launch Services adds never reaches the job's arguments.
-#[test]
-fn the_supervisor_ignores_a_process_serial_number() {
-    use std::ffi::OsString;
-    let args: Vec<OsString> = ["-psn_0_1234", "--build", "7"]
-        .into_iter()
-        .map(OsString::from)
-        .collect();
-    assert_eq!(
-        updates::supervisor_args(args),
-        vec![OsString::from("--build"), OsString::from("7")]
-    );
-}

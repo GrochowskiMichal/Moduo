@@ -363,7 +363,7 @@ async function loop(ctx: Ctx) {
     `${n + 2} rolled back to ${n + 1}`,
     180,
     () =>
-      logs(ctx).includes("update rolled back") &&
+      logs(ctx).includes("update rolled back: not ready within 15 s") &&
       installedBuild(ctx) === n + 1 &&
       rejected(ctx).includes(n + 2) &&
       pids(ctx).length > 0,

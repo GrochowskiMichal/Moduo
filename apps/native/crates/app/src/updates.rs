@@ -160,9 +160,9 @@ pub fn rolled_back_line(product: &str, version: &str) -> String {
 /// Starts the supervisor for `job` as its own app instance through Launch Services
 /// (`open -n -g -j <app> --args --apply-update …`), so it outlives this process. A plain child
 /// is this app's subordinate process, and macOS (loginwindow) terminates an app's subordinates
-/// when it quits while frontmost, as every Restart does: the supervisor died seconds into an
-/// apply, before it could roll a bad build back (found by ND-10's end-to-end run). Launch
-/// Services passes no environment on, so no `RUNE_*` variable reaches it.
+/// when it quits while frontmost: the supervisor died seconds into an apply, before it could
+/// roll a bad build back (found by ND-10's end-to-end run). `open` passes its environment on,
+/// so Rune's launch variables are dropped here, as Rune's own relaunch drops them.
 fn spawn_supervisor(job: &Job) -> std::io::Result<()> {
     let status = Command::new("/usr/bin/open")
         .args(["-n", "-g", "-j"])
@@ -170,6 +170,9 @@ fn spawn_supervisor(job: &Job) -> std::io::Result<()> {
         .arg("--args")
         .arg(APPLY_FLAG)
         .args(job.to_args())
+        .env_remove("RUNE_READY_DIR")
+        .env_remove("RUNE_RELAUNCH_AFTER")
+        .env_remove("RUNE_INSTANCE_HANDED")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -181,14 +184,6 @@ fn spawn_supervisor(job: &Job) -> std::io::Result<()> {
             "open -n exited with {status}"
         )))
     }
-}
-
-/// The supervisor's arguments after [`APPLY_FLAG`], without the `-psn_…` process serial number
-/// an older Launch Services may add to an app it opens.
-pub fn supervisor_args(args: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
-    args.into_iter()
-        .filter(|a| !a.to_string_lossy().starts_with("-psn_"))
-        .collect()
 }
 
 /// Restart (the toast) and Restart to Update: hands the staged update to the supervisor, then
@@ -249,7 +244,7 @@ pub fn hand_off_at_launch(data_dir: &Path) -> bool {
 /// `moduo-app --apply-update <job>`: the supervisor's whole life. Its exit code: 0 applied,
 /// 1 rolled back, 2 stopped before anything changed (or a restore failed).
 pub fn supervise(args: impl IntoIterator<Item = OsString>) -> i32 {
-    let job = match Job::from_args(supervisor_args(args)) {
+    let job = match Job::from_args(args) {
         Ok(job) => job,
         Err(err) => {
             eprintln!("moduo: --apply-update: {err}");
