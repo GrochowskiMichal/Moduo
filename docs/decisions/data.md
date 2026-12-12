@@ -4,6 +4,31 @@ Full entries for this area, newest first. The one-line index of every area, [doc
 
 > **⚠ Migration-status clauses in the entries below are HISTORY.** Many entries say a migration was "deploy-ready but unapplied", "deploy-gated", or "not deployed to prod" — true **on the day that entry was written**, when sessions often could not reach prod. **As of 2026-07-29 (OPS-1 + OPS-2) every migration file in this repo is applied to prod** — every object those files declare exists in prod, with no semantic function-body drift ([`docs/archive/reviews/ops-2-schema-reconciliation.md`](../archive/reviews/ops-2-schema-reconciliation.md); re-run with `bun run db:reconcile`; note its §1.1 limits — indexes, grants and signatures are not compared, so "applied" ≠ "audited"). Never treat one of those clauses as an outstanding deploy step — probe the database. The live ledger is [`specs/BUILD_ORDER.md`](../../specs/BUILD_ORDER.md).
 
+- **2026-12-12 · DP: one data plane. The client talks to Supabase through one Conductor; a catch-up is one `sync_pull` request; the server sends lane-only hints over private Broadcast instead of Postgres Changes; scheduled work runs from one dispatcher (DP-0..DP-10)** → [specs/data-plane.md](../../specs/data-plane.md). Agent's choice (Mike, engineer mode), revisitable.
+  - status: current
+  - **Why.** The 2026-12-12 prod audit found the database itself idle (81 MB, ~2 % of a core) but the API tail broken:
+    - REST p95 was 21.4 s against a 135 ms median.
+    - The instance stalled several times an hour (cron `job startup timeout`, PGRST002/003).
+    - Four sources piled up on the same seconds:
+      - client sync storms (22 parallel per-table GETs per catch-up, triggers not coalesced across modules);
+      - 19 cron jobs starting at :00;
+      - `realtime.list_changes` at 34 % of SQL time;
+      - heartbeats and polls at about 12–15 requests a minute per idle client.
+  - **Rules.**
+    - **Conductor.** One lifecycle source, one throttled scheduler (leading + one trailing, hidden-tab dirty bit, 2 s + 0–3 s rejoin jitter), a 4-slot REST limiter where ops go first, one retry policy (no retry on 4xx; backoff with jitter, 60 s cap, `Retry-After`), and a leader tab for background polls.
+    - **Catch-up.** `sync_pull` is an invoker RPC: RLS decides and the kernel keeps every landing and cursor rule.
+    - **Hints.** Topics are `ws:<id>` and `u:<id>`. A hint carries lane names only, never ids or content, sent once per topic per transaction at commit (NR-7's pending pattern). Clients pull through RLS and can't send.
+    - **Notes-live** keeps NR-7's shape and only batches and cheapens the heartbeat.
+    - **Jobs.** One pg_cron job calls `private.jobs__dispatch()` (single-flight, a step per job, COMMIT between steps). Daily purges and the Stripe Sync integration's job stay as they are.
+    - **Hygiene.** Trigger functions live in `private`. Index drops follow DB-PERF-1.
+  - **Rejected:**
+    - `broadcast_changes` with rows, and ids on workspace topics (they leak across per-resource shares).
+    - Per-user recipient resolution (it costs what Postgres Changes does).
+    - Realtime Presence for notes viewers (NR-7's forgery and revocation findings; compaction needs `note_live_viewers`).
+    - An Edge Function scheduler.
+    - Macro's infrastructure (Kafka, SQS, DynamoDB, a gateway).
+    - Fixing modules one by one (they drift again).
+
 - **2026-10-24 · A task's status writes leave one at a time, in the order they were made, across stores; a write that comes back after its store stopped goes to the person's next store or device copy (MOD-587, MOD-569, MOD-561, HV-12 cache spot)** → `apps/app/src/lib/sync/status-order.ts`, `store.ts` (`statusMustWait`, `sendingStatus`, `sendStatusInTurn`, `enqueue({ wasLive })`, `handOff`), `cache.ts` (`update`, `withEntryBefore`, `ownedCopies`), tests `store.order.test.ts`, `outbox.property.test.ts` with `ALLOW_LIVE_RACE` and `ALLOW_MOD_569` off, `bulk-write.509-2.variant.test.ts`.
   - status: current
   - **Rule.** A status write for a task waits in the outbox while anything for that task waits there **or** an older status write for it is still on its way live (tracked per person, workspace and task in a module-level map, so a store that stopped still holds the next one back). The flush waits for that live write before sending the task's entry. A live write that fails on the network goes back **in front of** the task's newer entries and shows no overlay of its own. Every live status op goes through this gate: `sendStatus`, `applyOp`'s check-offs, a selection's status change (queues its status part) and a Board drop (`sendStatusInTurn`: it waits its turn, because its Undo needs the server's row).
