@@ -24,6 +24,7 @@ rs.mock("../../features/tasks/realtime", () => ({
 }));
 rs.mock("sonner", () => ({ toast: Object.assign(() => {}, { error: () => {} }) }));
 
+import { DbError } from "../runtime.db";
 import type { ModuoRuntime } from "../runtime.types";
 import { cacheKey, memoryCache } from "./cache";
 import {
@@ -1297,5 +1298,93 @@ describe("archived projects ride apart (TV-U6)", () => {
     expect(fourth.archivedTasks?.map((t) => t.id).sort()).toEqual(["t-live", "t-old"]);
     write.fail();
     expect(store.getSnapshot().bundle.tasks.map((t) => t.id)).toEqual(["t-live"]);
+  });
+});
+
+describe("persistent refusal (DP-1, AC4)", () => {
+  // A read the server refuses for good (a lost share, RLS saying no) stops the
+  // automatic retries and stays on the sync card (`syncError`); a transient
+  // failure keeps trying, backing off. Try now (`reload`) always reads.
+  // Timers are faked from just before the failing read, so every retry the
+  // store schedules is one the test controls.
+  const refuseWith = (server: ReturnType<typeof fakeServer>, error: unknown) => {
+    const real = server.syncRead.getMockImplementation()!;
+    server.syncRead.mockImplementation(async () => {
+      throw error;
+    });
+    return () => server.syncRead.mockImplementation(real);
+  };
+
+  /** How many catch-ups read the server so far (each reads `tasks` once). */
+  const catchUps = (server: ReturnType<typeof fakeServer>) =>
+    server.syncRead.mock.calls.filter(([input]) => input.table === "tasks").length;
+
+  /** Open a store, then fail its next read with `error` under fake timers. */
+  async function failingRead(error: unknown) {
+    const server = fakeServer();
+    server.tables.tasks = [task("a")];
+    const { store, release } = makeStore(server);
+    await settled(store);
+    rs.useFakeTimers();
+    const answer = refuseWith(server, error);
+    void store.syncNow();
+    await rs.advanceTimersByTimeAsync(100);
+    return { server, store, release, answer, before: catchUps(server) };
+  }
+
+  it("persistent refusal stops the loop", async () => {
+    const { server, store, release, answer, before } = await failingRead(
+      new DbError({ message: "permission denied for table tasks", code: "42501" }),
+    );
+    try {
+      expect(store.getSnapshot().syncError).toContain("permission denied");
+      expect(store.getSnapshot().bundle.tasks.map((t) => t.id)).toEqual(["a"]);
+      await rs.advanceTimersByTimeAsync(5 * 60_000);
+      expect(catchUps(server)).toBe(before);
+      expect(store.getSnapshot().syncError).toContain("permission denied");
+      // Try now still reads, and a server that answers again clears the card.
+      answer();
+      void store.reload();
+      await rs.advanceTimersByTimeAsync(1000);
+      expect(catchUps(server)).toBeGreaterThan(before);
+      expect(store.getSnapshot().syncError).toBeNull();
+    } finally {
+      rs.useRealTimers();
+      release();
+    }
+  });
+
+  it("a 403 by status alone is refused for good too", async () => {
+    const { server, store, release, before } = await failingRead(
+      Object.assign(new Error("Forbidden"), { status: 403 }),
+    );
+    try {
+      expect(store.getSnapshot().syncError).toBe("Forbidden");
+      await rs.advanceTimersByTimeAsync(5 * 60_000);
+      expect(catchUps(server)).toBe(before);
+    } finally {
+      rs.useRealTimers();
+      release();
+    }
+  });
+
+  it("a transient failure keeps trying, backing off, and clears once it reads", async () => {
+    const { server, store, release, answer, before } = await failingRead(
+      Object.assign(new Error("Service Unavailable"), { status: 503 }),
+    );
+    try {
+      expect(store.getSnapshot().syncError).toBe("Service Unavailable");
+      await rs.advanceTimersByTimeAsync(5 * 60_000);
+      const tries = catchUps(server) - before;
+      // Backing off to a 60 s cap: a handful of tries in 5 minutes, not a loop.
+      expect(tries).toBeGreaterThanOrEqual(3);
+      expect(tries).toBeLessThanOrEqual(20);
+      answer();
+      await rs.advanceTimersByTimeAsync(61_000);
+      expect(store.getSnapshot().syncError).toBeNull();
+    } finally {
+      rs.useRealTimers();
+      release();
+    }
   });
 });

@@ -54,7 +54,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
 - **Own edits:** TV-D5's in-flight hold still applies, so a pull that started while one of your own ops was on the wire is discarded and repeated.
 - **Persistent 4xx vs transient errors:**
   - A 4xx stops retrying and shows on the sync card.
-  - 408, 429, 5xx and network errors retry with exponential backoff and jitter, capped at 60 s, honouring `Retry-After`.
+  - 408, 429, 5xx and network errors retry with exponential backoff and jitter, capped at 60 s, honouring `Retry-After`. The Supabase API doesn't expose `Retry-After` to the browser, so a 429 or 503 whose header can't be read waits 5 s.
 - **Overlapping dispatcher runs:** a tick that finds the previous one still running exits at once (advisory lock).
 - **A failing job step:** it is logged with its error and the other steps still run.
 - **Email kick while Vault isn't configured (local stack):** the kick does nothing, as `email_outbox__kick` already does, and the minute tick stays the safety net.
@@ -69,7 +69,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
   - supabase-js never retries a PostgREST request by itself (auth token refresh keeps its own retry).
   - No minute starts more than two of the 5- and 15-minute cron jobs (six 5-minute jobs can't all have their own offset; today :00 starts all ten).
 - **AC2:** catch-ups are coalesced.
-  - Any mix of focus, visibility, online and realtime rejoin within 2 s causes at most one catch-up per module.
+  - Catch-ups of one module start at least 2 s apart: a burst of focus, visibility, online and realtime rejoin causes one catch-up plus at most one trailing one (and the rejoin's own, after its wait), never one per event. A return alone (focus and visibility) causes exactly one.
   - A rejoin's catch-up starts 2–5 s later (jittered).
   - A hidden tab refreshes once when it becomes visible, not per event.
 - **AC3:** one client never has more than 4 REST requests in flight. Writes (`*_op_*` RPCs and non-GET table writes) go before queued reads.
@@ -119,7 +119,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
 | `apps/app/src/lib/sync/conductor/limiter.test.ts` | AC3 | never more than 4 requests in flight; ops jump the read queue |
 | `apps/app/src/lib/sync/conductor/retry.test.ts` | AC4 | 4xx isn't retried; 429/5xx/network back off with jitter, honour Retry-After, cap at 60 s |
 | `apps/app/src/lib/sync/store.test.ts` · "persistent refusal stops the loop" | AC4 | a 403 on a delta read stops retrying and sets `syncError` |
-| `e2e/tests/sync-burst.spec.ts` | AC2, AC3 | focus + online + rejoin in one second sends one Tasks catch-up and never more than 4 requests at once |
+| `e2e/tests/sync-burst.spec.ts` | AC2, AC3 | a return sends one Tasks catch-up; focus + online + rejoin in one second sends Tasks catch-ups at least 2 s apart (at most 3); never more than 4 requests at once |
 | `apps/app/src/lib/sync/conductor/leader.test.ts` | AC5 | three tabs elect one leader; closing it hands over; results reach every tab; no Web Locks → every tab leads |
 | `e2e/tests/leader-tab.spec.ts` | AC5 | with two tabs open, only one sends polls; hiding it moves nothing until shown |
 | `supabase/tests/sync_pull.test.sql` | AC6, AC12 | per lane, `sync_pull` returns exactly what the per-table selects return, for owner, member, viewer and outsider; paging and tombstones |
@@ -230,7 +230,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
 
 - **Goal:** `apps/app/src/lib/sync/conductor/` exists and is the single place deciding when Tasks, Calendar and Chat catch up, with one lifecycle source, one scheduler, a 4-slot REST limiter and one retry policy.
 - **Acceptance criteria:**
-  - **AC2:** any mix of focus, visibility, online and rejoin within 2 s causes at most one catch-up per module; a rejoin's catch-up starts 2–5 s later; a hidden tab refreshes once when shown.
+  - **AC2:** a module's catch-ups start at least 2 s apart, so a burst of focus, visibility, online and rejoin never reads once per event; a rejoin's catch-up starts 2–5 s later; a hidden tab refreshes once when shown.
   - **AC3:** never more than 4 REST requests in flight, and ops go first.
   - **AC4:** a 4xx isn't retried and shows on the sync card; transient errors back off with jitter, a 60 s cap and `Retry-After`.
 - **Tests:** `conductor/lifecycle.test.ts`, `scheduler.test.ts`, `limiter.test.ts`, `retry.test.ts`, `lib/sync/store.test.ts` ("persistent refusal stops the loop"), `e2e/tests/sync-burst.spec.ts`.
