@@ -59,8 +59,8 @@ BEGIN
     'public.tasks__guard_edit(uuid, uuid)', 'public.tasks__check_session_person(public.tasks, uuid)',
     'public.tasks__can_hold_session(uuid, uuid, uuid)',
     'public.tasks__busy_sessions(uuid, uuid, timestamptz, timestamptz)',
-    'public.tasks__fire_reminders(timestamptz, integer)', 'public.tasks__session_legacy()',
-    'public.buckets__area_sync()', 'public.buckets__project_check()',
+    'public.tasks__fire_reminders(timestamptz, integer)', 'private.tasks__session_legacy()',
+    'private.buckets__area_sync()', 'private.buckets__project_check()',
     'public.tasks__editable(uuid)'] LOOP  -- no policy calls it (DB-SEC-1)
     PERFORM test.ok(NOT has_function_privilege('anon', v_fn, 'EXECUTE')
                 AND NOT has_function_privilege('authenticated', v_fn, 'EXECUTE')

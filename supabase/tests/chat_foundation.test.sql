@@ -426,7 +426,7 @@ BEGIN
            'public.spine__visible_to(uuid, text, uuid, uuid)'::regprocedure,
            'public.chat_realtime_topic_allowed(text)'::regprocedure,
            'public.chat_op_set_announcement(uuid, boolean)'::regprocedure,
-           'public.chat__messages_body_text()'::regprocedure,
+           'private.chat__messages_body_text()'::regprocedure,
            'public.account_erase_workspace_data(uuid, boolean)'::regprocedure)
      AND (NOT p.prosecdef
           OR NOT EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%')
@@ -436,10 +436,10 @@ BEGIN
   PERFORM test.ok(v_bad IS NULL, 'definers: search_path pinned, no PUBLIC or anon EXECUTE', v_bad);
   SELECT string_agg(f, ', ') INTO v_bad
     FROM unnest(ARRAY['chat__can_read_channel_as(uuid, uuid)', 'spine__visible_to(uuid, text, uuid, uuid)',
-                      'chat__messages_body_text()',
+                      'private.chat__messages_body_text()',
                       'account_erase_workspace_data(uuid, boolean)', 'chat__body_text(text)',
                       'chat__v1_to_v2(text)', 'chat__unaccent(text)']) AS f
-   WHERE has_function_privilege('authenticated', 'public.' || f, 'EXECUTE');
+   WHERE has_function_privilege('authenticated', CASE WHEN f LIKE 'private.%' THEN f ELSE 'public.' || f END, 'EXECUTE');
   PERFORM test.ok(v_bad IS NULL, 'definers: the server-only helpers are not callable by signed-in people', v_bad);
 END;
 $$;

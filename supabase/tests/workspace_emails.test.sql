@@ -278,7 +278,7 @@ SELECT test.ok(NOT has_function_privilege(r, f, 'EXECUTE'), format('%s cannot ca
   FROM unnest(ARRAY['anon', 'authenticated']) r,
        unnest(ARRAY['public.workspace__email_person(uuid)',
                     'public.workspace__email_time(timestamptz)',
-                    'public.workspace_invites__enqueue_email()',
+                    'private.workspace_invites__enqueue_email()',
                     'public.workspace__queue_member_email(text, uuid, uuid, uuid)']) f;
 SELECT test.ok(has_function_privilege('authenticated', 'public.workspace_op_accept_invite(text)', 'EXECUTE')
            AND has_function_privilege('authenticated', 'public.workspace_op_transfer_ownership(uuid)', 'EXECUTE')
