@@ -12,15 +12,15 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use moduo_supabase::Client;
 use moduo_tasks_commands::{ClientServer, Notifier, TaskCommands, Toast, Undo};
 use moduo_tasks_core::change::TaskChange;
+use moduo_tasks_supabase::SupabaseTasks;
 use moduo_tasks_ui::intent::{BulkIntent, ListIntent, RailIntent};
 
 use crate::tasks::engine::{Sink, StoreEvent};
 
 /// The commands for one running store.
-pub type Commands = TaskCommands<Client, ClientServer>;
+pub type Commands = TaskCommands<SupabaseTasks, ClientServer>;
 
 /// The Undos offered and not yet pressed (or expired), by id.
 #[derive(Default)]

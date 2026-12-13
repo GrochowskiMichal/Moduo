@@ -31,6 +31,7 @@ use moduo_sync_kernel::registry::{DisposeOpts, Hold, RegisteredStore};
 use moduo_tasks_store::device_copy::DeviceCopies;
 use moduo_tasks_store::live::{pump_live, token_refreshed, TasksLive};
 use moduo_tasks_store::store::{Snapshot, Store, StoreOptions, Timing};
+use moduo_tasks_supabase::SupabaseTasks;
 use moduo_tasks_ui::Reply;
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 use tokio::task::{spawn_local, JoinHandle, LocalSet};
@@ -149,7 +150,7 @@ impl Sink {
 #[derive(Clone)]
 pub struct StoreCx {
     pub commands: Commands,
-    pub store: Rc<Store<Client>>,
+    pub store: Rc<Store<SupabaseTasks>>,
     pub client: Client,
     pub user: String,
     pub workspace: String,
@@ -440,7 +441,7 @@ async fn watch_for_wake(tx: mpsc::UnboundedSender<()>) {
     }
 }
 
-fn publish(live: &LiveOutboxes, store: &Store<Client>, user: &str, workspace: &str) {
+fn publish(live: &LiveOutboxes, store: &Store<SupabaseTasks>, user: &str, workspace: &str) {
     // A disposed store holds nothing: publishing that would hide what waits from the wipe.
     if store.is_disposed() {
         return;
@@ -490,7 +491,7 @@ fn open(
         tz: TimeZone::system(),
     });
     let store = Store::shared(
-        client.clone(),
+        SupabaseTasks::new(client.clone()),
         &user,
         &workspace,
         StoreOptions {
@@ -566,7 +567,7 @@ fn open(
 
 /// Every snapshot to the window; the outbox to `LiveOutboxes` on each change.
 async fn forward(
-    store: Rc<Store<Client>>,
+    store: Rc<Store<SupabaseTasks>>,
     feed: watch::Sender<Arc<Snapshot>>,
     live: LiveOutboxes,
     sink: Sink,
@@ -591,7 +592,7 @@ async fn forward(
 
 /// Sends a snapshot that waits for its frame once the frame is due (`Store::publish_due_at`):
 /// changes only mark the store, so a Realtime burst reaches the window once or twice, not per row.
-async fn publish_frames(store: Rc<Store<Client>>) {
+async fn publish_frames(store: Rc<Store<SupabaseTasks>>) {
     let mut deferred = store.deferred();
     loop {
         if store.is_disposed() {
@@ -614,7 +615,7 @@ async fn publish_frames(store: Rc<Store<Client>>) {
 
 /// Does what the store asked, sends refusals on, and keeps the offline retry and the copy's
 /// write on time.
-async fn drive(store: Rc<Store<Client>>, wake: Rc<Notify>, sink: Sink, live: LiveOutboxes) {
+async fn drive(store: Rc<Store<SupabaseTasks>>, wake: Rc<Notify>, sink: Sink, live: LiveOutboxes) {
     let (user, workspace) = {
         let s = store.snapshot();
         (s.user_id.clone(), s.workspace_id.clone())

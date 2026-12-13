@@ -13,16 +13,11 @@
 use std::fmt;
 use std::future::Future;
 
-use jiff::tz::TimeZone;
-use moduo_contracts::task_rows::{task_create_op_input, task_row_to_model};
-use moduo_supabase::{Client, Error};
+use moduo_supabase::Error;
 use moduo_sync_kernel::collection::CollectionRead;
-use serde_json::{json, Value};
+use serde_json::Value;
 
-use crate::reads::{
-    access_changes, is_missing_column, is_missing_table, read_raw, search_tasks, sync_ids,
-    AccessResult, IdsResult, ReadInput, SearchResult, SyncTable,
-};
+use crate::reads::{AccessResult, IdsResult, ReadInput, SearchResult, SyncTable};
 
 /// Why a read failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +39,8 @@ impl fmt::Display for ServerError {
 
 impl std::error::Error for ServerError {}
 
+/// `moduo_tasks_supabase::server_error`'s twin, for the op modules' `?` until they move to the
+/// adapter (NB-2), which then removes this impl.
 impl From<Error> for ServerError {
     fn from(e: Error) -> Self {
         match e {
@@ -115,115 +112,5 @@ pub trait TasksServer {
         _task_id: &str,
     ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
         async { Err(ServerError::Refused(NO_WRITES.into())) }
-    }
-}
-
-/// An op's one row (PostgREST answers a set-returning function as a list).
-fn one_row(data: Value) -> Result<Value, ServerError> {
-    let row = match data {
-        Value::Array(mut rows) if !rows.is_empty() => rows.swap_remove(0),
-        Value::Array(_) | Value::Null => Value::Null,
-        row => row,
-    };
-    if row.is_null() {
-        return Err(ServerError::Refused(
-            "The operation returned nothing.".into(),
-        ));
-    }
-    Ok(row)
-}
-
-fn collected(raw: crate::reads::ReadResult<Value>, whole: bool) -> CollectionRead<Value> {
-    CollectionRead {
-        rows: raw.rows,
-        deleted: raw.deleted,
-        max_updated_at: raw.max_updated_at,
-        truncated: raw.truncated,
-        whole,
-    }
-}
-
-impl TasksServer for Client {
-    async fn read(&self, input: ReadInput) -> Result<CollectionRead<Value>, ServerError> {
-        match read_raw(self, &input).await {
-            Ok(raw) => Ok(collected(raw, false)),
-            Err(e) => {
-                // Before TV-D11b's migration: no tombstones, no stamps on the hard-delete tables.
-                let older = input.table.source().tombstones
-                    && input.since.is_some()
-                    && input.ids.is_none()
-                    && (is_missing_table(Some(&e), "sync_tombstones")
-                        || is_missing_column(Some(&e), "updated_at"));
-                if !older {
-                    return Err(e.into());
-                }
-                let whole = ReadInput {
-                    since: None,
-                    ..input
-                };
-                Ok(collected(read_raw(self, &whole).await?, true))
-            }
-        }
-    }
-
-    async fn ids(&self, workspace_id: &str, table: SyncTable) -> Result<IdsResult, ServerError> {
-        Ok(sync_ids(self, workspace_id, table).await?)
-    }
-
-    async fn access_changes(
-        &self,
-        workspace_id: &str,
-        since: Option<String>,
-    ) -> Result<AccessResult, ServerError> {
-        Ok(access_changes(self, workspace_id, since.as_deref()).await?)
-    }
-
-    async fn search(
-        &self,
-        workspace_id: &str,
-        query: &str,
-        limit: usize,
-    ) -> Result<SearchResult, ServerError> {
-        Ok(search_tasks(self, workspace_id, query, limit).await?)
-    }
-
-    async fn create_task(&self, workspace_id: &str, task: &Value) -> Result<Value, ServerError> {
-        // The row's due day is read in this device's zone, as the person entered it.
-        let tz = TimeZone::system();
-        let model =
-            task_row_to_model(task, &tz).map_err(|e| ServerError::Refused(e.to_string()))?;
-        let args = json!({
-            "p_workspace_id": workspace_id,
-            "p_task": task_create_op_input(&model, &tz),
-        });
-        one_row(self.rpc::<Value>("tasks_op_create", args).await?)
-    }
-
-    async fn set_status(&self, workspace_id: &str, op: &StatusOp) -> Result<Value, ServerError> {
-        let args = json!({
-            "p_workspace_id": workspace_id,
-            "p_task_id": op.task_id,
-            "p_status": op.status,
-            "p_recurrence": op.recurrence,
-            "p_position": op.position,
-        });
-        one_row(self.rpc::<Value>("tasks_op_set_status", args).await?)
-    }
-
-    async fn queue_add(
-        &self,
-        workspace_id: &str,
-        task_id: &str,
-    ) -> Result<Vec<Value>, ServerError> {
-        let args = json!({
-            "p_workspace_id": workspace_id,
-            "p_task_id": task_id,
-            "p_at": "end",
-        });
-        let data = self.rpc::<Value>("tasks_op_queue_add", args).await?;
-        Ok(match data {
-            Value::Array(rows) => rows,
-            _ => vec![],
-        })
     }
 }
