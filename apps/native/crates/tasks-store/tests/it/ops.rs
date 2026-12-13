@@ -686,7 +686,7 @@ async fn seeding_the_inbox_finds_mine_or_inserts_it() {
 async fn below_the_minimum_build_the_gate_refuses_with_its_own_message() {
     let fake = Fake::start().await;
     let client = signed_in(&fake).await;
-    client.set_min_build(Some("9999.0.0"));
+    client.set_min_build(Some(&moduo_supabase::testing::a_minimum_above_this_build()));
     let err = ops(&client).claim(WS, "t-1").await.unwrap_err();
     assert_eq!(err, Error::ReadOnly);
     assert_eq!(err.to_string(), Error::ReadOnly.to_string());
