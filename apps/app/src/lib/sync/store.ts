@@ -85,7 +85,9 @@ import { openWrite, withOverlays } from "./kernel/overlay";
 import { personLifecycle, refcount, StoreRegistry, waitingEverywhere } from "./kernel/registry";
 import { isNewer, newestOf, stampMinus } from "./kernel/stamps";
 import { browserOffline, isNetworkError, waitedOfflineError } from "./network";
+import { pullBatch } from "./pull-batch";
 import { countAttachments, countComments } from "./row-counts";
+import { sameList, sameTruncations, shallowSame } from "./same";
 import { liveStatusOf, nextTurn, trackLiveStatus, wakeTurns } from "./status-order";
 import { StatusTurns, type Turn } from "./status-turns";
 import { type KernelMirror, mirrorKernel } from "./tanstack/kernel-mirror";
@@ -442,6 +444,10 @@ export class WorkspaceStore {
   private accessQueue: { full: boolean; tasks: Set<string> } = { full: false, tasks: new Set() };
   private accessTimer: ReturnType<typeof setTimeout> | null = null;
   private hydrated: Promise<void> | null = null;
+  /** DP-3: the table reads of a phase or a catch-up, as one sync_pull. */
+  private pull = pullBatch((lanes) =>
+    this.runtime.tasks.syncPull!({ workspaceId: this.workspaceId, lanes }),
+  );
 
   private readonly holds = refcount(
     () => this.start(),
@@ -997,9 +1003,11 @@ export class WorkspaceStore {
     since: string | null,
     part?: "open" | "rest",
   ): Promise<SyncReadResult<SyncRows[T]>> {
+    const lane = { table, since, part };
+    if (this.runtime.tasks.syncPull) return this.pull(lane) as Promise<SyncReadResult<SyncRows[T]>>;
     const read = this.runtime.tasks.syncRead;
     if (!read) throw new Error("No sync read");
-    return read({ workspaceId: this.workspaceId, table, since, part });
+    return read({ workspaceId: this.workspaceId, ...lane });
   }
 
   /** A first load: open tasks (and everything small) first, then the rest. */
@@ -1036,9 +1044,13 @@ export class WorkspaceStore {
     const phase2 = SYNC_TABLES.filter((t) => t.phase === 2);
     // Only the rest of the tasks has to arrive: a counts or history table that
     // fails (not the network) is read again by the next delta, from scratch,
-    // and never holds the store in first-load mode.
+    // and never holds the store in first-load mode. Through sync_pull the phase
+    // is one call that fails whole: the rest is then read again on its own.
     const [rest, ...later] = await Promise.all([
-      this.read("tasks", null, "rest"),
+      this.read("tasks", null, "rest").catch((e) => {
+        if (isNetworkError(e)) throw e;
+        return this.read("tasks", null, "rest");
+      }),
       ...phase2.map((t) =>
         this.read(t.name, null).then(
           (res) => [t.name, res] as const,
@@ -2188,29 +2200,6 @@ export class WorkspaceStore {
     commentsSource: readonly SyncRows["comments"][];
     attachmentsSource: readonly SyncRows["attachments"][];
   } | null = null;
-}
-
-/** The same fields with the same values (a row re-landed unchanged). */
-function shallowSame(a: AnyRow, b: AnyRow): boolean {
-  const ka = Object.keys(a);
-  if (ka.length !== Object.keys(b).length) return false;
-  for (const k of ka) {
-    if (!Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function sameTruncations(a: readonly Truncation[], b: readonly Truncation[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every((t, i) => t.scope === b[i]?.scope && t.shown === b[i]?.shown && t.total === b[i]?.total)
-  );
-}
-
-function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
-  return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
 export { countAttachments } from "./row-counts";

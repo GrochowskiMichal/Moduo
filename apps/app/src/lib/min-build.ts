@@ -169,6 +169,8 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "share_defaults_get",
   "share_op_state",
   "storage_status",
+  // DP-3: a Tasks catch-up or first-load phase, every lane in one read.
+  "sync_pull",
   // TV-D16: a task's agent sessions (with your summary), and your share switch.
   "tasks_agent_sessions",
   "tasks_op_history",
