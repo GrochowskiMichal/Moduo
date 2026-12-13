@@ -36,6 +36,7 @@ import type {
   AccessChange,
   SyncAccessResult,
   SyncIdsResult,
+  SyncPullLane,
   SyncReadInput,
   SyncReadResult,
   SyncRows,
@@ -557,11 +558,7 @@ async function syncReadTable(input: SyncReadInput): Promise<SyncReadResult<unkno
   };
   const res = await readByKey({
     by: input.since && !source.tombstones ? "updated_at" : "id",
-    cap: input.since
-      ? Math.max(source.cap, READ_CAPS.syncDelta)
-      : input.table === "tasks" && input.part === "rest"
-        ? READ_CAPS.closedTasks
-        : source.cap,
+    cap: readCap(source, input),
     scope: source.scope,
     build: () => {
       const q =
@@ -570,10 +567,23 @@ async function syncReadTable(input: SyncReadInput): Promise<SyncReadResult<unkno
     },
   });
   if (res.error) throw new DbError(res.error);
+  return softDeleteRead(source, res);
+}
+
+/** How many rows one table's read holds at most: a delta, a first load, the closed tasks. */
+function readCap(source: SyncSource, input: Pick<SyncReadInput, "table" | "since" | "part">) {
+  if (input.since) return Math.max(source.cap, READ_CAPS.syncDelta);
+  return input.table === "tasks" && input.part === "rest" ? READ_CAPS.closedTasks : source.cap;
+}
+
+type ReadRows = { rows: any[]; truncation: Truncation | null };
+
+/** A read's answer from its raw rows: soft-deleted ones become ids, the newest stamp the cursor. */
+function softDeleteRead(source: SyncSource, read: ReadRows): SyncReadResult<unknown> {
   const liveRows: unknown[] = [];
   const deleted: string[] = [];
-  const maxUpdatedAt = newestStamp(res.rows, (row) => row?.updated_at);
-  for (const row of res.rows) {
+  const maxUpdatedAt = newestStamp(read.rows, (row) => row?.updated_at);
+  for (const row of read.rows) {
     if (row?.deleted_at) {
       if (typeof row.id === "string") deleted.push(row.id);
     } else {
@@ -584,7 +594,29 @@ async function syncReadTable(input: SyncReadInput): Promise<SyncReadResult<unkno
     rows: mapKnownRows(liveRows, source.map),
     deleted,
     maxUpdatedAt,
-    truncated: res.truncation,
+    truncated: read.truncation,
+  };
+}
+
+/** A hard-delete table's changes from its two streams: rows stamped since, and tombstones. */
+function tombstonedRead(
+  source: SyncSource,
+  rows: ReadRows,
+  graves: ReadRows,
+): SyncReadResult<unknown> {
+  // Where the next read starts: a stream cut at its ceiling holds it back.
+  const maxUpdatedAt = deltaCursor(
+    { stamps: rows.rows.map((r) => r?.updated_at), cut: rows.truncation !== null },
+    { stamps: graves.rows.map((g) => g?.deleted_at), cut: graves.truncation !== null },
+  );
+  // A row deleted and made again under the same id (never: ids are random)
+  // would be both; the live row wins.
+  const liveIds = new Set(rows.rows.map((r) => String(r?.id)));
+  return {
+    rows: mapKnownRows(rows.rows, source.map),
+    deleted: graves.rows.map((g) => String(g?.row_id)).filter((id) => !liveIds.has(id)),
+    maxUpdatedAt,
+    truncated: rows.truncation ?? graves.truncation,
   };
 }
 
@@ -650,20 +682,142 @@ async function readTombstonedChanges(
         .retry(false),
   });
   if (graves.error) throw new DbError(graves.error);
-  // Where the next read starts: a stream cut at its ceiling holds it back.
-  const maxUpdatedAt = deltaCursor(
-    { stamps: rows.rows.map((r) => r?.updated_at), cut: rows.truncation !== null },
-    { stamps: graves.rows.map((g) => g?.deleted_at), cut: graves.truncation !== null },
-  );
-  // A row deleted and made again under the same id (never: ids are random)
-  // would be both; the live row wins.
-  const liveIds = new Set(rows.rows.map((r) => String(r?.id)));
+  return tombstonedRead(source, rows, graves);
+}
+
+// ── sync_pull (DP-3) ───────────────────────────────────────────────────────────
+// Every lane's read in one call (`sync_pull`, an invoker RPC: RLS decides as
+// for the per-table reads). The server reads each lane as SYNC_SOURCES does
+// and stops a lane at its page; a lane that says more reads on by key in the
+// next call, alone with the others that do. Each lane keeps its per-table
+// read's cap, mapping and cursor (softDeleteRead, tombstonedRead). No fallback
+// to the per-table reads: the migration ships first.
+
+/** The most rows (or tombstones) one lane reads in one call; the server caps it the same. */
+const PULL_PAGE = 5000;
+/** Calls one pull makes at most; a lane still reading then stops there, cut. */
+const PULL_ROUNDS = 100;
+
+type PullKey = { stamp: string | null; id: string };
+
+/** One stream of a lane (its rows, or its tombstones) as it reads on. */
+type PullStream = {
+  got: any[];
+  cap: number;
+  /** Still to read: it hasn't said it ended, nor reached its cap. */
+  open: boolean;
+  /** It stopped at its cap with more on the server. */
+  cut: boolean;
+  after: PullKey | null;
+};
+
+type PullState = {
+  lane: SyncPullLane;
+  source: SyncSource;
+  rows: PullStream;
+  /** A hard-delete table's delta reads its tombstones too. */
+  graves: PullStream | null;
+};
+
+const pullStream = (cap: number): PullStream => ({
+  got: [],
+  cap,
+  open: true,
+  cut: false,
+  after: null,
+});
+
+/** What the next call asks of a lane: a stream already read asks for nothing (limit 0). */
+function pullLaneInput(state: PullState) {
+  const { lane, rows, graves } = state;
+  const want = (s: PullStream | null) => (s?.open ? Math.min(PULL_PAGE, s.cap - s.got.length) : 0);
   return {
-    rows: mapKnownRows(rows.rows, source.map),
-    deleted: graves.rows.map((g) => String(g?.row_id)).filter((id) => !liveIds.has(id)),
-    maxUpdatedAt,
-    truncated: rows.truncation ?? graves.truncation,
+    lane: lane.table,
+    since: lane.since,
+    part: lane.part ?? null,
+    after: rows.after,
+    limit: want(rows),
+    tombstones_after: graves?.after ?? null,
+    tombstones_limit: want(graves),
   };
+}
+
+/** Take one call's page of a stream; `keyOf` is the keyset to read on after its last item. */
+function takePage(
+  stream: PullStream,
+  page: unknown,
+  more: unknown,
+  keyOf: (last: any) => PullKey,
+): void {
+  if (!stream.open) return;
+  const items = Array.isArray(page) ? page : [];
+  stream.got.push(...items);
+  const hasMore = more === true;
+  stream.cut = hasMore && stream.got.length >= stream.cap;
+  stream.open = hasMore && !stream.cut;
+  const last = items[items.length - 1];
+  if (stream.open && last) stream.after = keyOf(last);
+}
+
+const streamRead = (source: SyncSource, stream: PullStream): ReadRows => ({
+  rows: stream.got,
+  truncation: stream.cut ? { scope: source.scope, shown: stream.cap, total: null } : null,
+});
+
+async function syncPullLanes(
+  workspaceId: string,
+  lanes: readonly SyncPullLane[],
+): Promise<SyncReadResult<unknown>[]> {
+  const states: PullState[] = lanes.map((lane) => {
+    const source = SYNC_SOURCES[lane.table];
+    if (!source) throw new Error(`No sync source for ${String(lane.table)}.`);
+    return {
+      lane,
+      source,
+      rows: pullStream(readCap(source, lane)),
+      graves: source.tombstones && lane.since ? pullStream(READ_CAPS.syncDelta) : null,
+    };
+  });
+  for (let round = 0; ; round += 1) {
+    const reading = states.filter((s) => s.rows.open || s.graves?.open);
+    if (reading.length === 0) break;
+    if (round === PULL_ROUNDS) {
+      // Out of calls: what each lane holds is all this pull reads, and says so.
+      for (const s of reading) {
+        for (const stream of [s.rows, s.graves]) {
+          if (stream?.open) stream.cut = true;
+        }
+      }
+      break;
+    }
+    const { data, error } = await untypedDb(supabaseClient)
+      .rpc("sync_pull", { p_workspace_id: workspaceId, p_lanes: reading.map(pullLaneInput) })
+      .retry(false);
+    if (error) throw new DbError(error);
+    const answers = (Array.isArray(data) ? data : []) as any[];
+    if (answers.length !== reading.length) {
+      throw new DbError({ message: "sync_pull answered a different number of lanes than asked." });
+    }
+    reading.forEach((state, i) => {
+      const answer = answers[i] ?? {};
+      // A first load reads on by id, a delta by (updated_at, id).
+      takePage(state.rows, answer.rows, answer.more, (last) => ({
+        stamp: state.lane.since ? String(last?.updated_at ?? "") : null,
+        id: String(last?.id),
+      }));
+      if (state.graves) {
+        takePage(state.graves, answer.tombstones, answer.tombstones_more, (last) => ({
+          stamp: String(last?.deleted_at ?? ""),
+          id: String(last?.row_id),
+        }));
+      }
+    });
+  }
+  return states.map(({ source, rows, graves }) =>
+    graves
+      ? tombstonedRead(source, streamRead(source, rows), streamRead(source, graves))
+      : softDeleteRead(source, streamRead(source, rows)),
+  );
 }
 
 /**
@@ -943,6 +1097,10 @@ export const webTasks: TasksRuntime = {
     input: SyncReadInput<T>,
   ): Promise<SyncReadResult<SyncRows[T]>> {
     return (await syncReadTable(input)) as SyncReadResult<SyncRows[T]>;
+  },
+  // DP-3: a catch-up or a first-load phase, every lane in one sync_pull.
+  async syncPull({ workspaceId, lanes }) {
+    return syncPullLanes(workspaceId, lanes);
   },
 
   async syncIds({ workspaceId, table }) {
