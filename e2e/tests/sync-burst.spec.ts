@@ -17,8 +17,10 @@ import {
  * starts two Tasks catch-ups closer than 2 s. Through all of it, the page never
  * has more than 4 REST requests in flight.
  *
- * A Tasks catch-up is counted by its delta read of `tasks` (`updated_at=gte.`);
- * reads of it that start within a second of each other are one catch-up's pages.
+ * A Tasks catch-up is counted by its delta read of `tasks`: since DP-3 a
+ * `sync_pull` call whose `tasks` lane has a `since`, or the per-table read
+ * (`updated_at=gte.`) it falls back to. Reads that start within a second of
+ * each other are one catch-up's pages.
  */
 
 let dev: Session;
@@ -52,13 +54,7 @@ function watchRest(page: Page): Watch {
     open.add(req);
     max = Math.max(max, open.size);
     last = Date.now();
-    if (
-      req.method() === "GET" &&
-      /\/rest\/v1\/tasks\?/.test(url) &&
-      url.includes("updated_at=gte.")
-    ) {
-      taskDeltas.push(Date.now() - t0);
-    }
+    if (isTasksDelta(req.method(), url, req.postData())) taskDeltas.push(Date.now() - t0);
   });
   const done = (req: unknown) => {
     if (open.delete(req)) last = Date.now();
@@ -71,6 +67,19 @@ function watchRest(page: Page): Watch {
     lastRestAt: () => last,
     now: () => Date.now() - t0,
   };
+}
+
+/** A delta read of `tasks`: a sync_pull with a `tasks` lane that has a `since`, or the per-table read. */
+function isTasksDelta(method: string, url: string, body: string | null): boolean {
+  if (method === "GET") return /\/rest\/v1\/tasks\?/.test(url) && url.includes("updated_at=gte.");
+  if (method !== "POST" || !/\/rest\/v1\/rpc\/sync_pull(\?|$)/.test(url) || !body) return false;
+  try {
+    const lanes = (JSON.parse(body) as { p_lanes?: { lane?: string; since?: string | null }[] })
+      .p_lanes;
+    return (lanes ?? []).some((l) => l.lane === "tasks" && l.since != null);
+  } catch {
+    return false;
+  }
 }
 
 /** Reads that start within a second of each other are one catch-up. */
