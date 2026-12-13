@@ -211,6 +211,7 @@ export default function WatchPanel({
         sessionId: grant.sessionId,
         useProjectFolder: grant.useProjectFolder,
         claudePath: cur.claudePath,
+        ...(cur.seat ? { seat: cur.seat, agentName: cur.diName.slice(0, 60) } : {}),
         cols,
         rows,
       });

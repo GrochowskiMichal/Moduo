@@ -183,6 +183,9 @@ export type WakeClaim = {
   playbookNoteId?: string | null;
   /** The narrowest rule among others' messages in the wake; null when all are the person's. */
   othersPolicy?: Exclude<AnwWakePolicy, "instruction"> | null;
+  /** The agent's model and effort (CREW-6); Auto passes no flag. */
+  model?: DiModel;
+  effort?: DiEffort;
 };
 
 /** A D.I.'s hands-off limits (ANW-19, spec decision 27), each range-checked on the server. */
@@ -282,6 +285,9 @@ export type RunTakeOver = {
 export type DiTerminalOpen = RunTakeOver & {
   runId: string;
   claudePath: string | null;
+  /** The seat the run started on (CREW-6), by id. */
+  seat?: string;
+  agentName?: string;
   cols: number;
   rows: number;
 };
@@ -311,7 +317,16 @@ export type DiRunStart = {
   useProjectFolder: boolean;
   timeoutMinutes: number;
   claudePath: string | null;
+  /** The Claude seat's id ("default" or "account<n>"), never a path (CREW-6). */
+  seat: string;
+  model: DiModel;
+  effort: DiEffort;
+  /** For the missing-seat message. */
+  agentName: string;
 };
+
+/** A signed-in Claude profile on this computer: "account2", "~/.claude-account2". */
+export type ClaudeSeat = { id: string; path: string };
 
 /** The desktop's `di_runner` commands (ANW-16): Claude Code on this computer. */
 export type DiRunnerPort = {
@@ -327,6 +342,11 @@ export type DiRunnerPort = {
   /** Opens the native folder picker; null when cancelled. */
   pickFolder(diId: string): Promise<string | null>;
   clearFolder(diId: string): Promise<void>;
+  /** The signed-in Claude profiles on this computer (Default isn't listed). */
+  seats(): Promise<ClaudeSeat[]>;
+  /** The agent's seat on this computer; "default" until one is picked. */
+  seat(diId: string): Promise<string>;
+  setSeat(diId: string, seat: string): Promise<void>;
   start(req: DiRunStart): Promise<void>;
   stop(runId: string): Promise<boolean>;
   /** Stream lines and exits of every run; each returns its stop. */

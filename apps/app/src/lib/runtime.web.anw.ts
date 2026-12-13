@@ -713,6 +713,8 @@ export function wakeClaimFromJson(data: unknown): WakeClaim | null {
     playbook: strOrNull(o.playbook),
     playbookNoteId: strOrNull(o.playbook_note_id),
     othersPolicy: othersPolicyOf(o.messages),
+    model: isDiModel(o.model) ? o.model : "auto",
+    effort: isDiEffort(o.effort) ? o.effort : "auto",
   };
 }
 

@@ -19,6 +19,7 @@ import { readWorkspaceDis } from "../my-di";
 import { feedRunStore } from "./run-feed";
 import { startRunnerLoop } from "./runner";
 import { runnerOn, useClaudePath, useRunnerSettingsVersion } from "./runner-setting";
+import { localSessionSeats } from "./session-seats";
 
 const REREAD_MS = 5 * 60_000;
 
@@ -103,6 +104,8 @@ function DiLoop({
             return () => window.clearInterval(id);
           },
           onError: (e) => console.warn("[anw-runner]", e),
+          seat: (id) => desktop.seat(id),
+          sessionSeats: localSessionSeats,
         });
       },
       (e: unknown) => console.warn("[anw-runner] no device name:", e),
