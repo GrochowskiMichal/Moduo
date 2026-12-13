@@ -48,30 +48,30 @@ Nobody notices anything. Tasks loads, edits, syncs, works offline and updates li
 - **The ports stay with their consumers.** `TasksServer` stays in tasks-store, `CommandServer` in tasks-commands; the adapter depends on both. Rejected: one shared "tasks-api" crate for both traits, which adds a crate and moves the commands' port away from the code that needs it.
 - **`SupabaseTasks` replaces `ClientServer`** and wraps `moduo_supabase::Client` (orphan rule). The `*Ops<'a>` structs (`TaskOps`, `StructureOps`, `TemplateOps`, `TimeOps`, `FocusRunOps`) move as they are and stay the one home for their `p_*` names; the app's template job (`app/src/tasks/jobs.rs:431`) keeps calling `TemplateOps` from the adapter (the app is the composition root and may know the backend).
 - **`moduo-auth` leaves tasks-store's dev-dependencies** with the moved tests; nothing in the store's own tests signs in.
-- **Three blocks, in order.** Each leaves the workspace green, so a stop between blocks is safe. NS-2 and NS-3 touch the same Cargo.toml lines and app wiring, so they don't run in parallel.
+- **Three blocks, in order.** Each leaves the workspace green, so a stop between blocks is safe. NB-2 and NB-3 touch the same Cargo.toml lines and app wiring, so they don't run in parallel.
 - **Durable:** recorded as `docs/decisions/toolchain.md` 2026-12-13, "A native module's store names no backend; its server calls live in one adapter crate per backend".
 
 ## Execution blocks
 
 | # | Block | Delivers | Covers ACs | Depends on |
 | --- | --- | --- | --- | --- |
-| NS-1 | The Supabase adapter, with the store's reads | `crates/tasks-supabase`; PostgREST reads and `TasksServer` for `SupabaseTasks` move out of tasks-store; app and perf wiring | AC2, AC3 | — |
-| NS-2 | The op calls in the adapter | ops, structure, templates, time, focus runs, `ClientServer` → `SupabaseTasks`; tasks-commands off `moduo-supabase` | AC1, AC2, AC3 | NS-1 |
-| NS-3 | Realtime in the adapter, and the boundary | `TasksLive`, `pump_live`, `token_refreshed` move; tasks-store off supabase, realtime and auth; the boundaries check; docs | AC1, AC2, AC3, AC4, AC5 | NS-2 |
+| NB-1 | The Supabase adapter, with the store's reads | `crates/tasks-supabase`; PostgREST reads and `TasksServer` for `SupabaseTasks` move out of tasks-store; app and perf wiring | AC2, AC3 | — |
+| NB-2 | The op calls in the adapter | ops, structure, templates, time, focus runs, `ClientServer` → `SupabaseTasks`; tasks-commands off `moduo-supabase` | AC1, AC2, AC3 | NB-1 |
+| NB-3 | Realtime in the adapter, and the boundary | `TasksLive`, `pump_live`, `token_refreshed` move; tasks-store off supabase, realtime and auth; the boundaries check; docs | AC1, AC2, AC3, AC4, AC5 | NB-2 |
 
 ## Block briefs
 
-### NS-1 · The Supabase adapter, with the store's reads
+### NB-1 · The Supabase adapter, with the store's reads
 
-- **Goal:** a new crate `apps/native/crates/tasks-supabase` (`moduo-tasks-supabase`) holds the store's PostgREST reads and `impl TasksServer for SupabaseTasks`; the app builds the store on `SupabaseTasks`. tasks-store still depends on `moduo-supabase` for the op modules (NS-2) and Realtime (NS-3).
+- **Goal:** a new crate `apps/native/crates/tasks-supabase` (`moduo-tasks-supabase`) holds the store's PostgREST reads and `impl TasksServer for SupabaseTasks`; the app builds the store on `SupabaseTasks`. tasks-store still depends on `moduo-supabase` for the op modules (NB-2) and Realtime (NB-3).
 - **Acceptance criteria:** AC2 — Every PostgREST and Realtime call Tasks makes lives in `moduo-tasks-supabase` (for this block: the reads and the store's outbox writes). AC3 — Nothing behaves differently: every existing test passes under its old name in its new place.
 - **Tests:** `crates/tasks-supabase/tests/it/reads.rs` (moved, one binary: `tests/it/main.rs`); new `tests/it/server.rs` · `a_client_error_maps_to_network_or_refused`; tasks-store, tasks-commands, app, perf suites unchanged and green.
 - **Start here:** `crates/tasks-store/src/store/server.rs:47` (`From<Error>`: becomes a function in the adapter), `:70` (the trait stays), `:146` (`impl TasksServer for Client`: moves, on a `pub struct SupabaseTasks { client: Client }`). `crates/tasks-store/src/reads.rs`: types and caps (:22-260) stay, the functions from `read_raw` (:332) on and `is_missing_*` (:640-656) move. Wiring: `app/src/tasks/engine.rs:487`, `app/src/tasks/ops.rs:23`. The fake to copy for tests: `crates/supabase/src/testing.rs`.
 - **Decisions that apply:** `docs/decisions/toolchain.md:5` 2026-12-13 (store/adapter split); `docs/decisions/data.md:27` (2026-10-20, web runtime one file per module).
 - **Traps:** orphan rule (wrap the client, map errors with a fn); the workspace's `members = ["crates/*"]` picks the crate up, `Cargo.lock` changes; run cargo from `apps/native`; every `.rs` under 32 KB; tests go in `tests/it/` with a `mod` line (`boundaries.rs` checks).
-- **Not in this block:** the op modules and `ClientServer` (NS-2); Realtime and dropping the deps (NS-3).
+- **Not in this block:** the op modules and `ClientServer` (NB-2); Realtime and dropping the deps (NB-3).
 
-### NS-2 · The op calls in the adapter
+### NB-2 · The op calls in the adapter
 
 - **Goal:** `TaskOps`, `StructureOps`, `TemplateOps`, `TimeOps`, `FocusRunOps` and `ClientServer` live in tasks-supabase; `SupabaseTasks` implements `CommandServer` too; tasks-commands has no `moduo-supabase` dependency.
 - **Acceptance criteria:** AC1 (for tasks-commands) — names none of `moduo-supabase`, `moduo-realtime`, `moduo-auth`. AC2 — the `p_*` names, tables and functions live in the adapter. AC3 — nothing behaves differently.
@@ -79,9 +79,9 @@ Nobody notices anything. Tasks loads, edits, syncs, works offline and updates li
 - **Start here:** `crates/tasks-store/src/ops.rs:71`, `structure.rs:149`, `templates.rs:562`, `time.rs:252`, `focus_run.rs:172` (each struct and its impl move; the types and row converters above them stay). `crates/tasks-commands/src/client_server.rs:27`, `:56`, and the reads it calls: `import_cmds.rs:143`, `trash_cmds.rs:22`. Wiring: `app/src/tasks/engine.rs:487`, `host.rs:323`, `ops.rs:23`, `jobs.rs:26,431`.
 - **Decisions that apply:** `docs/decisions/toolchain.md:5` 2026-12-13 (store/adapter split).
 - **Traps:** the `p_*` names are copied from the web client; move them verbatim, never retype. A type that names no Supabase item stays put. `TaskCommands<S, C>` keeps its generics; only the app's alias changes.
-- **Not in this block:** Realtime, removing tasks-store's deps, the boundaries check, docs (NS-3).
+- **Not in this block:** Realtime, removing tasks-store's deps, the boundaries check, docs (NB-3).
 
-### NS-3 · Realtime in the adapter, and the boundary
+### NB-3 · Realtime in the adapter, and the boundary
 
 - **Goal:** `TasksLive`, `pump_live`, `token_refreshed` and `parse_live_change`/`parse_access_change` move to tasks-supabase; tasks-store, tasks-commands, tasks-core, tasks-ui and sync-kernel name no backend crate, and a test holds it; the pattern is documented.
 - **Acceptance criteria:** AC1, AC2, AC3 as above. AC4 — `cargo test -p moduo-tasks-store` runs with no Supabase or Realtime crate in its tree. AC5 — decision entry (already written by /s1), `.claude/rules/native-rust.md`, `RUNE.md` crate table, `docs/architecture.md`.
