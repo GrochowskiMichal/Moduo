@@ -23,6 +23,23 @@ type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
 const aborted = () => new DOMException("The operation was aborted.", "AbortError");
 
+/**
+ * The answer with its body read: a request holds its slot until the body has
+ * arrived, not only its headers (a big page streams for a while, and the
+ * browser counts it in flight all that time). PostgREST answers are JSON that
+ * supabase-js reads whole anyway.
+ */
+async function whole(res: Response): Promise<Response> {
+  if (!res.body) return res;
+  const body = await res.arrayBuffer();
+  const empty = res.status === 204 || res.status === 205 || res.status === 304;
+  return new Response(empty ? null : body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: res.headers,
+  });
+}
+
 /** Wrap a fetch so PostgREST requests share `max` slots, ops first. */
 export function limitRest(base: Fetch, opts: { max?: number } = {}): Fetch {
   const max = opts.max ?? REST_SLOTS;
@@ -53,6 +70,7 @@ export function limitRest(base: Fetch, opts: { max?: number } = {}): Fetch {
         signal?.removeEventListener("abort", onAbort);
         active += 1;
         new Promise<Response>((r) => r(base(input, init)))
+          .then(whole)
           .then((res) => {
             noteRetryAfter(res);
             resolve(res);
