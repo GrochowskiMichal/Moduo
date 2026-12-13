@@ -85,11 +85,13 @@ import { openWrite, withOverlays } from "./kernel/overlay";
 import { personLifecycle, refcount, StoreRegistry, waitingEverywhere } from "./kernel/registry";
 import { isNewer, newestOf, stampMinus } from "./kernel/stamps";
 import { browserOffline, isNetworkError, waitedOfflineError } from "./network";
+import { pullBatch } from "./pull-batch";
 import { countAttachments, countComments } from "./row-counts";
+import { sameList, sameTruncations, shallowSame } from "./same";
 import { liveStatusOf, nextTurn, trackLiveStatus, wakeTurns } from "./status-order";
 import { StatusTurns, type Turn } from "./status-turns";
 import { type KernelMirror, mirrorKernel } from "./tanstack/kernel-mirror";
-import type { AccessChange, SyncPullLane, SyncReadResult, SyncRows, SyncTableName } from "./types";
+import type { AccessChange, SyncReadResult, SyncRows, SyncTableName } from "./types";
 
 // ── Shapes ──────────────────────────────────────────────────────────────────
 
@@ -308,13 +310,6 @@ const TASK_ROWS: readonly SyncTableName[] = [
   "attachments",
 ];
 
-/** A table read waiting for its sync_pull's answer. */
-type PullWaiter = {
-  lane: SyncPullLane;
-  resolve: (res: SyncReadResult<unknown>) => void;
-  reject: (e: unknown) => void;
-};
-
 /** One synced table: its rows, delete marks, overlays and delta cursor (kernel). */
 type Table = SyncedCollection<AnyRow>;
 
@@ -449,8 +444,10 @@ export class WorkspaceStore {
   private accessQueue: { full: boolean; tasks: Set<string> } = { full: false, tasks: new Set() };
   private accessTimer: ReturnType<typeof setTimeout> | null = null;
   private hydrated: Promise<void> | null = null;
-  /** Table reads asked in this tick, sent together as one sync_pull (DP-3). */
-  private pullBatch: PullWaiter[] | null = null;
+  /** DP-3: the table reads of a phase or a catch-up, as one sync_pull. */
+  private pull = pullBatch((lanes) =>
+    this.runtime.tasks.syncPull!({ workspaceId: this.workspaceId, lanes }),
+  );
 
   private readonly holds = refcount(
     () => this.start(),
@@ -1006,52 +1003,11 @@ export class WorkspaceStore {
     since: string | null,
     part?: "open" | "rest",
   ): Promise<SyncReadResult<SyncRows[T]>> {
-    if (this.runtime.tasks.syncPull) {
-      return this.pull({ table, since, ...(part ? { part } : {}) }) as Promise<
-        SyncReadResult<SyncRows[T]>
-      >;
-    }
+    const lane = { table, since, part };
+    if (this.runtime.tasks.syncPull) return this.pull(lane) as Promise<SyncReadResult<SyncRows[T]>>;
     const read = this.runtime.tasks.syncRead;
     if (!read) throw new Error("No sync read");
-    return read({ workspaceId: this.workspaceId, table, since, part });
-  }
-
-  /**
-   * One table's read through sync_pull (DP-3). The reads a phase or a
-   * catch-up starts together (every table's `read`, the kernel's
-   * `readChanges` included) are asked in the same tick: they go as one
-   * call. A delta past its ceiling reads on in a later call (DELTA_ROUNDS).
-   */
-  private pull(lane: SyncPullLane): Promise<SyncReadResult<unknown>> {
-    return new Promise((resolve, reject) => {
-      if (!this.pullBatch) {
-        this.pullBatch = [];
-        queueMicrotask(() => this.sendPull());
-      }
-      this.pullBatch.push({ lane, resolve, reject });
-    });
-  }
-
-  private sendPull(): void {
-    const batch = this.pullBatch ?? [];
-    this.pullBatch = null;
-    const pull = this.runtime.tasks.syncPull;
-    if (batch.length === 0) return;
-    if (!pull) {
-      for (const w of batch) w.reject(new Error("No sync pull"));
-      return;
-    }
-    pull({ workspaceId: this.workspaceId, lanes: batch.map((w) => w.lane) }).then(
-      (results) =>
-        batch.forEach((w, i) => {
-          const res = results[i];
-          if (res) w.resolve(res);
-          else w.reject(new Error(`sync_pull gave no answer for ${w.lane.table}.`));
-        }),
-      (e) => {
-        for (const w of batch) w.reject(e);
-      },
-    );
+    return read({ workspaceId: this.workspaceId, ...lane });
   }
 
   /** A first load: open tasks (and everything small) first, then the rest. */
@@ -1088,8 +1044,7 @@ export class WorkspaceStore {
     const phase2 = SYNC_TABLES.filter((t) => t.phase === 2);
     // Only the rest of the tasks has to arrive: a counts or history table that
     // fails (not the network) is read again by the next delta, from scratch,
-    // and never holds the store in first-load mode. Through sync_pull the
-    // phase is one call, so it succeeds or fails whole.
+    // and never holds the store in first-load mode.
     const [rest, ...later] = await Promise.all([
       this.read("tasks", null, "rest"),
       ...phase2.map((t) =>
@@ -2241,29 +2196,6 @@ export class WorkspaceStore {
     commentsSource: readonly SyncRows["comments"][];
     attachmentsSource: readonly SyncRows["attachments"][];
   } | null = null;
-}
-
-/** The same fields with the same values (a row re-landed unchanged). */
-function shallowSame(a: AnyRow, b: AnyRow): boolean {
-  const ka = Object.keys(a);
-  if (ka.length !== Object.keys(b).length) return false;
-  for (const k of ka) {
-    if (!Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function sameTruncations(a: readonly Truncation[], b: readonly Truncation[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every((t, i) => t.scope === b[i]?.scope && t.shown === b[i]?.shown && t.total === b[i]?.total)
-  );
-}
-
-function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
-  return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
 export { countAttachments } from "./row-counts";

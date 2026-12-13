@@ -29,6 +29,7 @@ import { createTasksAgents } from "./runtime.web.agents";
 import { supabaseClient } from "./runtime.web.client";
 import { getAuthedUser, selectCapped, type SelectOpts } from "./runtime.web.shared";
 import { createTasksStructure } from "./runtime.web.structure";
+import { type PulledRows, pullLanes } from "./runtime.web.sync-pull";
 import { createTasksTemplates, type TemplateApplyResult } from "./runtime.web.templates";
 import { createTasksViews } from "./runtime.web.views";
 import { deltaCursor, keysetAfter, newestStamp } from "./sync/kernel/delta";
@@ -576,7 +577,7 @@ function readCap(source: SyncSource, input: Pick<SyncReadInput, "table" | "since
   return input.table === "tasks" && input.part === "rest" ? READ_CAPS.closedTasks : source.cap;
 }
 
-type ReadRows = { rows: any[]; truncation: Truncation | null };
+type ReadRows = PulledRows;
 
 /** A read's answer from its raw rows: soft-deleted ones become ids, the newest stamp the cursor. */
 function softDeleteRead(source: SyncSource, read: ReadRows): SyncReadResult<unknown> {
@@ -685,139 +686,23 @@ async function readTombstonedChanges(
   return tombstonedRead(source, rows, graves);
 }
 
-// ── sync_pull (DP-3) ───────────────────────────────────────────────────────────
-// Every lane's read in one call (`sync_pull`, an invoker RPC: RLS decides as
-// for the per-table reads). The server reads each lane as SYNC_SOURCES does
-// and stops a lane at its page; a lane that says more reads on by key in the
-// next call, alone with the others that do. Each lane keeps its per-table
-// read's cap, mapping and cursor (softDeleteRead, tombstonedRead). No fallback
-// to the per-table reads: the migration ships first.
-
-/** The most rows (or tombstones) one lane reads in one call; the server caps it the same. */
-const PULL_PAGE = 5000;
-/** Calls one pull makes at most; a lane still reading then stops there, cut. */
-const PULL_ROUNDS = 100;
-
-type PullKey = { stamp: string | null; id: string };
-
-/** One stream of a lane (its rows, or its tombstones) as it reads on. */
-type PullStream = {
-  got: any[];
-  cap: number;
-  /** Still to read: it hasn't said it ended, nor reached its cap. */
-  open: boolean;
-  /** It stopped at its cap with more on the server. */
-  cut: boolean;
-  after: PullKey | null;
-};
-
-type PullState = {
-  lane: SyncPullLane;
-  source: SyncSource;
-  rows: PullStream;
-  /** A hard-delete table's delta reads its tombstones too. */
-  graves: PullStream | null;
-};
-
-const pullStream = (cap: number): PullStream => ({
-  got: [],
-  cap,
-  open: true,
-  cut: false,
-  after: null,
-});
-
-/** What the next call asks of a lane: a stream already read asks for nothing (limit 0). */
-function pullLaneInput(state: PullState) {
-  const { lane, rows, graves } = state;
-  const want = (s: PullStream | null) => (s?.open ? Math.min(PULL_PAGE, s.cap - s.got.length) : 0);
-  return {
-    lane: lane.table,
-    since: lane.since,
-    part: lane.part ?? null,
-    after: rows.after,
-    limit: want(rows),
-    tombstones_after: graves?.after ?? null,
-    tombstones_limit: want(graves),
-  };
-}
-
-/** Take one call's page of a stream; `keyOf` is the keyset to read on after its last item. */
-function takePage(
-  stream: PullStream,
-  page: unknown,
-  more: unknown,
-  keyOf: (last: any) => PullKey,
-): void {
-  if (!stream.open) return;
-  const items = Array.isArray(page) ? page : [];
-  stream.got.push(...items);
-  const hasMore = more === true;
-  stream.cut = hasMore && stream.got.length >= stream.cap;
-  stream.open = hasMore && !stream.cut;
-  const last = items[items.length - 1];
-  if (stream.open && last) stream.after = keyOf(last);
-}
-
-const streamRead = (source: SyncSource, stream: PullStream): ReadRows => ({
-  rows: stream.got,
-  truncation: stream.cut ? { scope: source.scope, shown: stream.cap, total: null } : null,
-});
-
-async function syncPullLanes(
+// DP-3: sync_pull reads every lane in one call (runtime.web.sync-pull.ts).
+function syncPullLanes(
   workspaceId: string,
   lanes: readonly SyncPullLane[],
 ): Promise<SyncReadResult<unknown>[]> {
-  const states: PullState[] = lanes.map((lane) => {
-    const source = SYNC_SOURCES[lane.table];
-    if (!source) throw new Error(`No sync source for ${String(lane.table)}.`);
-    return {
-      lane,
-      source,
-      rows: pullStream(readCap(source, lane)),
-      graves: source.tombstones && lane.since ? pullStream(READ_CAPS.syncDelta) : null,
-    };
+  return pullLanes({
+    workspaceId,
+    lanes,
+    sourceOf: (lane) => {
+      const source = SYNC_SOURCES[lane.table];
+      if (!source) throw new Error(`No sync source for ${String(lane.table)}.`);
+      return source;
+    },
+    capOf: readCap,
+    answer: (source, rows, graves) =>
+      graves ? tombstonedRead(source, rows, graves) : softDeleteRead(source, rows),
   });
-  for (let round = 0; ; round += 1) {
-    const reading = states.filter((s) => s.rows.open || s.graves?.open);
-    if (reading.length === 0) break;
-    if (round === PULL_ROUNDS) {
-      // Out of calls: what each lane holds is all this pull reads, and says so.
-      for (const s of reading) {
-        for (const stream of [s.rows, s.graves]) {
-          if (stream?.open) stream.cut = true;
-        }
-      }
-      break;
-    }
-    const { data, error } = await untypedDb(supabaseClient)
-      .rpc("sync_pull", { p_workspace_id: workspaceId, p_lanes: reading.map(pullLaneInput) })
-      .retry(false);
-    if (error) throw new DbError(error);
-    const answers = (Array.isArray(data) ? data : []) as any[];
-    if (answers.length !== reading.length) {
-      throw new DbError({ message: "sync_pull answered a different number of lanes than asked." });
-    }
-    reading.forEach((state, i) => {
-      const answer = answers[i] ?? {};
-      // A first load reads on by id, a delta by (updated_at, id).
-      takePage(state.rows, answer.rows, answer.more, (last) => ({
-        stamp: state.lane.since ? String(last?.updated_at ?? "") : null,
-        id: String(last?.id),
-      }));
-      if (state.graves) {
-        takePage(state.graves, answer.tombstones, answer.tombstones_more, (last) => ({
-          stamp: String(last?.deleted_at ?? ""),
-          id: String(last?.row_id),
-        }));
-      }
-    });
-  }
-  return states.map(({ source, rows, graves }) =>
-    graves
-      ? tombstonedRead(source, streamRead(source, rows), streamRead(source, graves))
-      : softDeleteRead(source, streamRead(source, rows)),
-  );
 }
 
 /**
