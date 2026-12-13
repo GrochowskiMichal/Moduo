@@ -41,11 +41,6 @@ impl SupabaseTasks {
     pub fn new(client: Client) -> Self {
         SupabaseTasks { client }
     }
-
-    /// The client it wraps (the app is the composition root and may still need it).
-    pub fn client(&self) -> &Client {
-        &self.client
-    }
 }
 
 /// An op's one row (PostgREST answers a set-returning function as a list).
