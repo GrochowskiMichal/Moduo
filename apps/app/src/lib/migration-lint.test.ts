@@ -398,7 +398,7 @@ const CHECKS: Check[] = [
     fix:
       "create trigger functions in the non-exposed private schema (CREATE FUNCTION private.x_trg() RETURNS trigger …) and attach them with " +
       "EXECUTE FUNCTION private.x_trg(). Since DP-9 every trigger function lives there: redefine a moved one as private.<fn>, never public.<fn>",
-    since: "20261213150000",
+    since: "20261213160000",
     find: (m) => [
       ...[...m.sql.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([\w."]+)\s*\(/gi)]
         .filter((f) => !/\./.test(f[1]) || /^"?public"?\./i.test(f[1]))
