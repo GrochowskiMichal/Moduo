@@ -407,6 +407,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Data layer, Supabase, contracts → [decisions/data.md](decisions/data.md)
 
+- 2026-12-13 · DP-1: the Conductor's rules as built: a 4xx other than 401 is refused for good, an unreadable Retry-After waits 5 s, a rejoin is told apart by `via`, and a REST slot is held until the body arrives
 - 2026-12-12 · DP: one data plane. The client talks to Supabase through one Conductor; a catch-up is one `sync_pull` request; the server sends lane-only hints over private Broadcast instead of Postgres Changes; scheduled work runs from one dispatcher (DP-0..DP-10)
 - 2026-10-24 · A task's status writes leave one at a time, in the order they were made, across stores; a write that comes back after its store stopped goes to the person's next store or device copy (MOD-587, MOD-569, MOD-561, HV-12 cache spot)
 - 2026-10-22 · DB-SEC-1: the security advisor's "SECURITY DEFINER callable by signed-in users" is expected for app RPCs and policy helpers; client EXECUTE goes only from trigger functions and helpers no client path reaches, and a callable helper must answer only about the caller
