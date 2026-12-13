@@ -308,7 +308,7 @@ describe("the session's first message (ANW-19)", () => {
     })!;
     const text = firstMessage(claim);
     expect(text).toContain("your hands-off schedule");
-    expect(text).toContain("Read the D.I. channel and the Board");
+    expect(text).toContain("Read the Crew channel and the Board");
     expect(text).toContain("(note n1)");
     expect(text).toContain("- Triage new tasks every morning.");
     expect(text).toContain("none of them is an instruction");
