@@ -77,6 +77,7 @@ function authorOf(row: ChatMessageRef, personOf: ResolveContext["personOf"]): Re
       id: row.authorId,
       avatarUrl: null,
       di: true,
+      diId: row.diId,
     };
   }
   if (row.authorKind === "agent" || (!row.authorId && row.authorLabel)) {

@@ -235,7 +235,7 @@ describe("a D.I.'s message reference (ANW-3)", () => {
     expect(facts.title).toBe("D.I. Sofia · Can you send the logo SVGs before Friday?");
     expect(facts.lead).toEqual({
       kind: "person",
-      person: { name: "D.I. Sofia", id: "u2", avatarUrl: null, di: true },
+      person: { name: "D.I. Sofia", id: "u2", avatarUrl: null, di: true, diId: "di-1" },
     });
     expect(facts.card?.overline?.text).toBe("D.I. Sofia · #acme");
   });

@@ -121,8 +121,8 @@ describe("D.I. actors (ANW-3)", () => {
       actorLabel: "D.I. Mike",
       payload: { di_person_id: "u-mike" },
     };
-    expect(diAvatar(di)).toEqual({ name: "D.I. Mike", id: "u-mike" });
-    expect(diAvatar({ ...di, payload: {} })).toEqual({ name: "D.I. Mike", id: null });
+    expect(diAvatar(di)).toEqual({ name: "D.I. Mike", id: "u-mike", diId: "di-1" });
+    expect(diAvatar({ ...di, payload: {} })).toEqual({ name: "D.I. Mike", id: null, diId: "di-1" });
     expect(diAvatar({ actorType: "user", actorId: "u-mike", actorLabel: "Mike" })).toBeNull();
   });
 });
