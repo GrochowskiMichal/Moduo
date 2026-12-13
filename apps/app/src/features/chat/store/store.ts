@@ -46,6 +46,8 @@
 
 import { currentPreferences } from "../../../lib/preferences";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
+import { createScheduler, type Scheduler } from "../../../lib/sync/conductor/scheduler";
 import { readDelta } from "../../../lib/sync/kernel/delta";
 import { Backoff, drainOutbox, Outbox } from "../../../lib/sync/kernel/outbox";
 import { nextOp, OverlayStack } from "../../../lib/sync/kernel/overlay";
@@ -190,7 +192,9 @@ export type ChatStoreTiming = {
   focusThrottleMs: number;
   /** While offline, the server is tried again this often. */
   retryMs: number;
-  /** Joins that arrive together (four sources at once) fill one gap. */
+  /** Catch-ups start at least this far apart, and a rejoin waits this long plus
+   *  up to 1.5× more (jitter: every client rejoins at once after a server
+   *  restart); joins that arrive meanwhile (four sources at once) fill one gap. */
   joinDebounceMs: number;
 };
 
@@ -202,7 +206,7 @@ export const DEFAULT_CHAT_TIMING: ChatStoreTiming = {
   gapFillMs: 90_000,
   focusThrottleMs: 5_000,
   retryMs: 20_000,
-  joinDebounceMs: 250,
+  joinDebounceMs: 2_000,
 };
 
 /** CV-9: why a message of files only whose files all stopped isn't sent. */
@@ -340,7 +344,10 @@ export class ChatStore {
   private wiped = false;
   private booting: Promise<void> | null = null;
   private stopLive: (() => void) | null = null;
-  private joinTimer: ReturnType<typeof setTimeout> | null = null;
+  private catchups: Scheduler | null = null;
+  /** What the next catch-up reads: "focus" skips the sidebar, unless something else asked too. */
+  private catchupReason: "focus" | "rejoin" | null = null;
+  private stopLifecycle: (() => void) | null = null;
   private accessTimer: ReturnType<typeof setInterval> | null = null;
   private gapTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -348,7 +355,6 @@ export class ChatStore {
   private syncAgain = false;
   private accessRunning: Promise<void> | null = null;
   private accessAgain = false;
-  private lastFocusSync = 0;
 
   private listeners = new Set<() => void>();
   private catchupListeners = new Set<() => void>();
@@ -371,7 +377,7 @@ export class ChatStore {
     this.live = opts.live ?? null;
     this.timing = { ...DEFAULT_CHAT_TIMING, ...opts.timing };
     this.deltaLimit = opts.deltaLimit ?? DELTA_LIMIT;
-    this.backoff = new Backoff(this.timing.retryMs, this.timing.retryMs);
+    this.backoff = new Backoff(this.timing.retryMs, this.timing.retryMs, Math.random);
     this.files = opts.files ?? null;
     this.keyRepliesOn =
       opts.keyRepliesOn ?? ((keyId) => currentPreferences().chatKeyReplies[keyId] ?? true);
@@ -628,14 +634,22 @@ export class ChatStore {
   private start(): void {
     if (this.disposed || this.running) return;
     this.running = true;
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", this.onFocus);
-      window.addEventListener("online", this.onOnline);
-      window.addEventListener("offline", this.onOffline);
-    }
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", this.onVisibility);
-    }
+    const quick = this.timing.joinDebounceMs;
+    this.catchups = createScheduler({
+      run: () => {
+        const reason = this.catchupReason ?? "focus";
+        this.catchupReason = null;
+        return this.sync(reason);
+      },
+      windowMs: quick,
+      returnGapMs: this.timing.focusThrottleMs,
+      rejoinDelayMs: [quick, quick * 2.5],
+    });
+    this.stopLifecycle = onLifecycle((event) => {
+      if (event === "focus" || event === "visible") this.onFocus();
+      else if (event === "online") this.onOnline();
+      else if (event === "offline") this.onOffline();
+    });
     // CV-9: a send waiting on its files goes once they're up.
     // Only while such a send waits, and never past the offline backoff: the
     // queue repaints many times a second while anything uploads.
@@ -654,18 +668,14 @@ export class ChatStore {
     this.stopLive = null;
     this.stopFiles?.();
     this.stopFiles = null;
-    for (const t of [this.joinTimer, this.retryTimer, this.countsTimer]) if (t) clearTimeout(t);
+    this.catchups?.dispose();
+    this.catchups = null;
+    this.stopLifecycle?.();
+    this.stopLifecycle = null;
+    for (const t of [this.retryTimer, this.countsTimer]) if (t) clearTimeout(t);
     for (const t of [this.accessTimer, this.gapTimer]) if (t) clearInterval(t);
-    this.joinTimer = this.retryTimer = this.countsTimer = null;
+    this.retryTimer = this.countsTimer = null;
     this.accessTimer = this.gapTimer = null;
-    if (typeof window !== "undefined") {
-      window.removeEventListener("focus", this.onFocus);
-      window.removeEventListener("online", this.onOnline);
-      window.removeEventListener("offline", this.onOffline);
-    }
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", this.onVisibility);
-    }
     void this.flushMarks();
     void this.persistNow();
   }
@@ -784,16 +794,15 @@ export class ChatStore {
     }, this.timing.gapFillMs);
   }
 
+  /** Ask for a catch-up through the scheduler (conductor/scheduler.ts). */
+  private catchUp(reason: "focus" | "online" | "rejoin"): void {
+    this.catchupReason = reason === "focus" && this.catchupReason !== "rejoin" ? "focus" : "rejoin";
+    this.catchups?.request(reason);
+  }
+
   private onFocus = () => {
     if (!this.running || this.status !== "ready") return;
-    const now = Date.now();
-    if (now - this.lastFocusSync < this.timing.focusThrottleMs) return;
-    this.lastFocusSync = now;
-    void this.sync("focus");
-  };
-
-  private onVisibility = () => {
-    if (typeof document !== "undefined" && document.visibilityState === "visible") this.onFocus();
+    this.catchUp("focus");
   };
 
   private onOnline = () => {
@@ -804,7 +813,7 @@ export class ChatStore {
       this.booting = this.boot();
       return;
     }
-    void this.sync("online");
+    this.catchUp("online");
     void this.drain();
     void this.flushMarks();
   };
@@ -1622,11 +1631,7 @@ export class ChatStore {
 
   private liveJoined(): void {
     for (const fn of this.messageListeners) fn(null);
-    if (this.joinTimer) clearTimeout(this.joinTimer);
-    this.joinTimer = setTimeout(() => {
-      this.joinTimer = null;
-      void this.sync("rejoin");
-    }, this.timing.joinDebounceMs);
+    this.catchUp("rejoin");
   }
 
   /** Whether a message is one you wrote yourself (a post through your key isn't: it's new to you, CV-21). */

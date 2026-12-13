@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import type { Truncation } from "../../../lib/paged-select";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
 import { supabaseClient } from "../../../lib/runtime.web.client";
+import { createScheduler } from "../../../lib/sync/conductor/scheduler";
 import { recordEventUndo, recordUndo } from "../commands/undo";
 import type {
   CalendarAccountModel,
@@ -59,12 +60,6 @@ export type CreateEventDraft = {
   focusTaskId?: string;
 };
 
-/**
- * A burst of resyncs (focus + visibilitychange on one return, a reconnect
- * right after) refetches once: the first schedules a quiet read this long
- * after it, and the rest inside that window ride along.
- */
-const RESYNC_COALESCE_MS = 250;
 /**
  * A return to the window refetches at most this often (every app switch fires
  * `focus` on desktop); a reconnect, which may have missed changes, always does.
@@ -347,8 +342,12 @@ export function useCalendarModule(runtime: ModuoRuntime | null, params: Params) 
   useEffect(() => {
     if (!runtime || !scope || !userId) return;
     if (typeof runtime.calendar.listenLive !== "function") return;
-    let resyncTimer: ReturnType<typeof setTimeout> | null = null;
-    let lastResyncAt = Number.NEGATIVE_INFINITY;
+    // A burst of resyncs (focus + visibilitychange on one return, a reconnect
+    // right after) refetches once.
+    const catchups = createScheduler({
+      run: () => loadRef.current({ quiet: true }),
+      returnGapMs: RETURN_RESYNC_GAP_MS,
+    });
     const stop = runtime.calendar.listenLive({ workspaceId: scope, selfId: userId }, (event) => {
       if (event.type === "change") {
         // A late echo of an event just deleted here (its insert, a stamp) never
@@ -364,17 +363,12 @@ export function useCalendarModule(runtime: ModuoRuntime | null, params: Params) 
         setEventsIn(scope, (prev) => applyLiveChange(prev, event.change, scope));
         return;
       }
-      if (resyncTimer !== null) return;
-      if (event.reason === "return" && Date.now() - lastResyncAt < RETURN_RESYNC_GAP_MS) return;
-      resyncTimer = setTimeout(() => {
-        resyncTimer = null;
-        lastResyncAt = Date.now();
-        void loadRef.current({ quiet: true });
-      }, RESYNC_COALESCE_MS);
+      // A rejoin and the network coming back look the same here ("reconnect").
+      catchups.request(event.reason === "return" ? "focus" : "online");
     });
     return () => {
       stop();
-      if (resyncTimer !== null) clearTimeout(resyncTimer);
+      catchups.dispose();
     };
   }, [runtime, scope, userId, setEventsIn]);
 

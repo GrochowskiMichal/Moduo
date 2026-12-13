@@ -25,6 +25,7 @@ import { normalizeAccessChangeResource } from "@contracts/vocabularies";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 import { supabaseClient } from "@/lib/runtime.web.client";
+import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import type { AccessChange } from "@/lib/sync/types";
 
 import {
@@ -70,6 +71,7 @@ class TasksLink {
   /** TV-D11b's tables, one channel each (see the header). */
   private sideChannels: RealtimeChannel[] = [];
   private joinedOnce = false;
+  private stopLifecycle: (() => void) | null = null;
   private listeners = new Set<Listener>();
 
   constructor(
@@ -149,13 +151,10 @@ class TasksLink {
         )
         .subscribe(),
     ];
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", this.onReturn);
-      window.addEventListener("online", this.onOnline);
-    }
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", this.onVisibility);
-    }
+    this.stopLifecycle = onLifecycle((event) => {
+      if (event === "focus" || event === "visible") this.emit({ type: "resync", reason: "return" });
+      if (event === "online") this.emit({ type: "resync", reason: "reconnect" });
+    });
   }
 
   private close(): void {
@@ -164,22 +163,9 @@ class TasksLink {
     for (const side of this.sideChannels) void supabaseClient.removeChannel(side);
     this.sideChannels = [];
     this.joinedOnce = false;
-    if (typeof window !== "undefined") {
-      window.removeEventListener("focus", this.onReturn);
-      window.removeEventListener("online", this.onOnline);
-    }
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", this.onVisibility);
-    }
+    this.stopLifecycle?.();
+    this.stopLifecycle = null;
   }
-
-  private onReturn = () => this.emit({ type: "resync", reason: "return" });
-
-  private onOnline = () => this.emit({ type: "resync", reason: "reconnect" });
-
-  private onVisibility = () => {
-    if (document.visibilityState === "visible") this.onReturn();
-  };
 
   private emit(event: TasksLiveEvent): void {
     for (const fn of this.listeners) fn(event);

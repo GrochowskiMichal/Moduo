@@ -207,19 +207,21 @@ export async function drainOutbox<E extends OutboxEntryBase, R>(
   }
 }
 
-/** Waits that grow while the network stays away: `base`, ×2 each time, at most `max`. */
+/** Waits that grow while the network stays away: `base`, ×2 each time, at most `max`.
+ *  With `random`, each wait is jittered into [half, whole] of that step. */
 export class Backoff {
   private tries = 0;
 
   constructor(
     private readonly base: number,
     private readonly max: number,
+    private readonly random?: () => number,
   ) {}
 
   next(): number {
     const wait = Math.min(this.max, this.base * 2 ** this.tries);
     this.tries += 1;
-    return wait;
+    return this.random ? wait / 2 + (this.random() * wait) / 2 : wait;
   }
 
   reset(): void {

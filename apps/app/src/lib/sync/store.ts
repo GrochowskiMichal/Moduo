@@ -76,8 +76,10 @@ import {
   type SyncCache,
   withEntryBefore,
 } from "./cache";
+import { RetryPolicy } from "./conductor/retry";
+import { createScheduler, type Scheduler } from "./conductor/scheduler";
 import { createSyncedCollection, type SyncedCollection } from "./kernel/collection";
-import { Backoff, drainOutbox, Outbox } from "./kernel/outbox";
+import { drainOutbox, Outbox } from "./kernel/outbox";
 import { openWrite, withOverlays } from "./kernel/overlay";
 import { personLifecycle, refcount, StoreRegistry, waitingEverywhere } from "./kernel/registry";
 import { isNewer, newestOf, stampMinus } from "./kernel/stamps";
@@ -449,8 +451,7 @@ export class WorkspaceStore {
   /** A read that follows the running one (see `sync`). */
   private again: Promise<void> | null = null;
   private againReload = false;
-  private lastSyncAt = 0;
-  private syncTimer: ReturnType<typeof setTimeout> | null = null;
+  private catchups: Scheduler | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private flushing = false;
@@ -470,7 +471,7 @@ export class WorkspaceStore {
     this.cache = opts.cache ?? deviceCache();
     this.timing = { ...DEFAULT_TIMING, ...opts.timing };
     this.listen = opts.listen ?? listenTasksLive;
-    this.backoff = new Backoff(3_000, this.timing.retryMs);
+    this.retryPolicy = new RetryPolicy({ baseMs: 3_000, capMs: this.timing.retryMs });
     for (const t of SYNC_TABLES) this.tables.set(t.name, this.makeTable(t.name));
   }
 
@@ -614,6 +615,16 @@ export class WorkspaceStore {
   private start(): void {
     if (this.disposed) return;
     this.stopLive = this.listen(this.workspaceId, this.userId, this.onLive);
+    this.catchups = createScheduler({
+      run: async () => {
+        if (!this.holds.held()) return;
+        await this.sync("quiet");
+        // A failed read doesn't hold the window.
+        if (this.offline || this.syncError !== null) throw new Error("catch-up failed");
+      },
+      windowMs: Math.min(2_000, this.timing.throttleMs),
+      returnGapMs: this.timing.throttleMs,
+    });
     if (typeof window !== "undefined") {
       window.addEventListener("offline", this.onBrowserOffline);
       window.addEventListener("pagehide", this.persistNow);
@@ -635,10 +646,10 @@ export class WorkspaceStore {
       window.removeEventListener("pagehide", this.persistNow);
       window.removeEventListener(DATA_REFRESH_EVENT, this.onDataRefresh);
     }
-    if (this.syncTimer) clearTimeout(this.syncTimer);
+    this.catchups?.dispose();
+    this.catchups = null;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.accessTimer) clearTimeout(this.accessTimer);
-    this.syncTimer = null;
     this.retryTimer = null;
     this.accessTimer = null;
     if (opts.persist !== false) this.persistNow();
@@ -682,7 +693,7 @@ export class WorkspaceStore {
   private onBrowserOffline = () => this.setOffline(true);
 
   /** A surface wrote around the store (Home's roll-forward) and says so: read what changed. */
-  private onDataRefresh = () => this.requestSync("reconnect");
+  private onDataRefresh = () => this.requestSync("op");
 
   // ── The device copy ───────────────────────────────────────────────────────
 
@@ -792,20 +803,15 @@ export class WorkspaceStore {
   // ── Reading the server ────────────────────────────────────────────────────
 
   /**
-   * Ask the server. "return" (back to the window) reads at most once per
-   * throttle; "reconnect" (the socket rejoined, the network came back, a
-   * quiet re-read after an op) reads once now and once more at the end of the
-   * throttle window. A read already running is followed by one more.
+   * Ask the server, through the catch-up scheduler. "return" (back to the
+   * window) reads at most once per throttle; "reconnect" (a rejoin or the
+   * network back) and "op" read now, or once at the window's end.
    */
-  requestSync = (reason: "return" | "reconnect" = "reconnect"): void => {
+  requestSync = (reason: "return" | "reconnect" | "op" = "op"): void => {
     if (this.disposed || !this.holds.held()) return;
-    if (this.syncTimer) return;
-    const wait = Math.max(0, this.lastSyncAt + this.timing.throttleMs - Date.now());
-    if (wait > 0 && reason === "return") return;
-    this.syncTimer = setTimeout(() => {
-      this.syncTimer = null;
-      void this.sync("quiet");
-    }, wait);
+    this.catchups?.request(
+      reason === "return" ? "focus" : reason === "reconnect" ? "online" : "op",
+    );
   };
 
   /** Read again now (a Retry, a reload): the repeat roll-over is asked again too. */
@@ -869,7 +875,7 @@ export class WorkspaceStore {
     }
     // Only a read that worked counts for the throttle: after a failure the
     // next cue (reconnect, return) reads at once.
-    this.lastSyncAt = startedAt;
+    this.catchups?.ran(startedAt);
     const first = !this.reachedServer;
     this.reachedServer = true;
     this.fromCache = false;
@@ -902,6 +908,7 @@ export class WorkspaceStore {
   private onReadFailed(e: unknown): void {
     if (isNetworkError(e)) {
       this.setOffline(true);
+      this.scheduleRetry();
       if (!this.loaded) {
         // Offline with nothing on the device: say so rather than "no tasks".
         this.error = "You're offline. Your tasks show once you're back online.";
@@ -919,8 +926,9 @@ export class WorkspaceStore {
       this.error = message;
       this.markLoaded();
     } else {
+      // A refusal for good (a 4xx) isn't retried.
       this.syncError = message;
-      this.scheduleRetry();
+      this.scheduleRetry(e);
     }
     this.changed();
     this.schedulePersist();
@@ -1505,7 +1513,7 @@ export class WorkspaceStore {
     else this.applyRows(name, [change.row as AnyRow], "live");
     // An area shows while one of its projects does (TV-D10): a project
     // change can show or hide an area with no event of its own. Read again.
-    if (name === "buckets") this.requestSync("reconnect");
+    if (name === "buckets") this.requestSync("op");
     this.changed();
     this.schedulePersist();
   };
@@ -1667,7 +1675,7 @@ export class WorkspaceStore {
     this.offline = offline;
     if (offline) this.scheduleRetry();
     else {
-      this.backoff.reset();
+      this.retryPolicy.reset();
       if (this.retryTimer) clearTimeout(this.retryTimer);
       this.retryTimer = null;
     }
@@ -1677,19 +1685,20 @@ export class WorkspaceStore {
     else this.snapshot = null;
   }
 
-  /** Tries while offline: soon at first (a blip passes quickly), then less often. */
-  private readonly backoff: Backoff;
+  /** Tries while offline or failing: soon at first (a blip passes quickly), then less often. */
+  private readonly retryPolicy: RetryPolicy;
 
-  private scheduleRetry(): void {
+  /** Try again after `error`, unless it is a refusal for good. A failed try schedules the next. */
+  private scheduleRetry(error?: unknown): void {
     if (this.retryTimer || this.disposed) return;
-    const wait = this.backoff.next();
+    const wait = this.retryPolicy.next(error);
+    if (wait === null) return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       const behind = () => this.offline || this.syncError !== null;
       if (!behind() || this.disposed || !this.holds.held()) return;
       void this.sync("quiet").then(() => {
-        if (behind()) this.scheduleRetry();
-        else this.backoff.reset();
+        if (!behind()) this.retryPolicy.reset();
       });
     }, wait);
   }

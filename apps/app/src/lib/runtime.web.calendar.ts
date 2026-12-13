@@ -27,6 +27,7 @@ import { webCalendarOffers } from "./runtime.web.calendar.offers";
 import { webCalendarOutlook } from "./runtime.web.calendar.outlook";
 import { supabaseClient } from "./runtime.web.client";
 import { firstRow, selectCapped } from "./runtime.web.shared";
+import { onLifecycle } from "./sync/conductor/lifecycle";
 
 // ── Calendar module row⇄model mappers (Wave 2) ───────────────────────────────
 // snake_case legacy column names (start_time/end_time/recurrence_rule) stay in
@@ -175,6 +176,7 @@ class CalendarLink {
   private refs = 0;
   private channel: RealtimeChannel | null = null;
   private joinedOnce = false;
+  private stopLifecycle: (() => void) | null = null;
   private listeners = new Set<LiveListener>();
 
   constructor(
@@ -221,35 +223,19 @@ class CalendarLink {
       this.joinedOnce = true;
     });
     this.channel = channel;
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", this.onReturn);
-      window.addEventListener("online", this.onOnline);
-    }
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", this.onVisibility);
-    }
+    this.stopLifecycle = onLifecycle((event) => {
+      if (event === "focus" || event === "visible") this.emit({ type: "resync", reason: "return" });
+      if (event === "online") this.emit({ type: "resync", reason: "reconnect" });
+    });
   }
 
   private close(): void {
     if (this.channel) void supabaseClient.removeChannel(this.channel);
     this.channel = null;
     this.joinedOnce = false;
-    if (typeof window !== "undefined") {
-      window.removeEventListener("focus", this.onReturn);
-      window.removeEventListener("online", this.onOnline);
-    }
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", this.onVisibility);
-    }
+    this.stopLifecycle?.();
+    this.stopLifecycle = null;
   }
-
-  private onReturn = () => this.emit({ type: "resync", reason: "return" });
-
-  private onOnline = () => this.emit({ type: "resync", reason: "reconnect" });
-
-  private onVisibility = () => {
-    if (document.visibilityState === "visible") this.onReturn();
-  };
 
   private emit(event: CalendarLiveEvent): void {
     for (const fn of this.listeners) fn(event);
