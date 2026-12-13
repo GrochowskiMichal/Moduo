@@ -1,13 +1,16 @@
-// ANW-12 (specs/anw-v1.md decision 8, AC18) — the Board: D.I.s at work (with
+// ANW-12 (specs/anw-v1.md decision 8, AC18) — the Board: agents at work (with
 // "available now" for those with a runner online), leases held, approvals
 // waiting for me and questions waiting for me. Each row opens its item or its
-// message in the D.I. channel. Offered only in ANW workspaces; an instance left
+// message in the crew channel. Offered only in ANW workspaces; an instance left
 // on the layout renders nothing while ANW is off (catalog.ts's gallery gate
-// hides the type but keeps placed instances).
+// hides the type but keeps placed instances). CREW-7 (specs/anw-crew.md AC14,
+// M3): each agent at work shows its face, "Kestrel · Mike" and what it's doing.
 
-import { Bot, CircleHelp, GitPullRequestArrow, Lock } from "lucide-react";
+import { CircleHelp, GitPullRequestArrow, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { DiAvatar } from "@/components/ui/avatar";
+import { AgentName } from "@/features/anw/agent-avatar";
 import { useAnw } from "@/features/anw/use-anw";
 import { ENTITY_OPEN_EVENT } from "@/lib/entity-open";
 
@@ -57,18 +60,25 @@ export function BoardWidget(_props: WidgetComponentProps) {
     board.approvals.length === 0 &&
     board.questions.length === 0;
   if (source.loading && empty) return <WidgetLoading />;
-  if (empty) return <WidgetEmpty>Nothing from D.I.s right now.</WidgetEmpty>;
+  if (empty) return <WidgetEmpty>Nothing from the crew right now.</WidgetEmpty>;
 
   const room = board.channelId;
   return (
     <WidgetBodyRoot>
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-        <Group label="D.I.s at work" count={board.dis.length}>
+        <Group label="At work" count={board.dis.length}>
           {board.dis.map((di) => (
             <WidgetRow
               key={di.id}
-              icon={Bot}
-              title={di.name}
+              leading={<DiAvatar name={di.name} personId={di.principalId} agent={di} />}
+              title={
+                <AgentName
+                  crew={{ agent: () => ({ ...di, personId: di.principalId }) }}
+                  diId={di.id}
+                  stored={di.name}
+                />
+              }
+              secondary={di.activity ?? (di.working ? "Working" : "Idle")}
               trailing={di.availableNow ? "available now" : undefined}
               onClick={room ? () => openMessage(room) : undefined}
             />
