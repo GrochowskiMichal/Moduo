@@ -1,6 +1,32 @@
 {
   "releases": [
     {
+      "version": "2026.1213.1",
+      "date": "2026-12-13",
+      "highlights": [
+        "Reliability improvements."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Reliability improvements."
+        }
+      ]
+    },
+    {
+      "version": "2026.1213.0",
+      "date": "2026-12-13",
+      "highlights": [
+        "Reliability improvements."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Reliability improvements."
+        }
+      ]
+    },
+    {
       "version": "2026.1212.0",
       "date": "2026-12-12",
       "highlights": [

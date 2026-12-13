@@ -124,16 +124,16 @@ export const fromPhoto = (place: Place, x: number, y: number): [number, number] 
 /** The two windows (left: L ∩ M, right: M ∩ R) as quads, corners in order, in mark units. */
 export const WINDOWS: [number, number][][] = [
   [
-    [334.25, 500.0],
-    [334.25, 636.8],
-    [471.51, 500.0],
-    [471.51, 363.2],
+    [336.88, 500.0],
+    [336.88, 629.38],
+    [466.25, 500.0],
+    [466.25, 370.63],
   ],
   [
-    [528.49, 500.0],
-    [528.49, 636.8],
-    [665.76, 500.0],
-    [665.76, 363.2],
+    [533.75, 500.0],
+    [533.75, 629.38],
+    [663.13, 500.0],
+    [663.13, 370.63],
   ],
 ];
 
@@ -143,7 +143,7 @@ export const WINDOWS: [number, number][][] = [
  * stroke's own 45°), and the mockup's frame takes it in. `spread` is the half angle, in radians.
  */
 export const FAN = {
-  apex: [376, 768] as const,
+  apex: [375, 766] as const,
   dir: [-0.685, 0.728] as [number, number],
   spread: 0.3,
 };
@@ -207,19 +207,19 @@ uniform float uPoster;  // 1: a still (no screen-space effects, no grain)
 const vec3 GOLD = vec3(1.0, 0.56, 0.2);
 const vec3 CORE = vec3(1.0, 0.88, 0.66);
 
-// ── The mark: three strokes, each a parallelogram with vertical sides and 44.9° edges, rounded
-// by 44 units. They stand part offsets apart (0: one behind another, 1: the mark). The sides
+// ── The mark: three strokes, each a parallelogram with vertical sides and 45° edges, rounded
+// by 39.8 units (the Claude drawing: lib/stroke.ts's width, height and foot). They stand part offsets apart (0: one behind another, 1: the mark). The sides
 // don't slide as one: the left leads and the right follows, and each lifts a little on the way
 // and settles (LIFT), so the opening reads as two moves, not a slide. At 0 and 1 they stand
 // exactly where the mark's rule puts them. ──
 const float LIFT = 16.0;
 vec2 offL(float part) {
   float p = smoothstep(0.0, 0.84, part);
-  return vec2(-194.24 * p, -LIFT * sin(3.14159 * p));
+  return vec2(-196.875 * p, -LIFT * sin(3.14159 * p));
 }
 vec2 offR(float part) {
   float p = smoothstep(0.16, 1.0, part);
-  return vec2(194.24 * p, -LIFT * sin(3.14159 * p));
+  return vec2(196.875 * p, -LIFT * sin(3.14159 * p));
 }
 float sdPara(vec2 p, float wi, float he, float sk) {
   vec2 e = vec2(sk, he);
@@ -235,7 +235,7 @@ float sdPara(vec2 p, float wi, float he, float sk) {
   return sqrt(d.x) * sign(-d.y);
 }
 float sdStroke(vec2 p) {
-  return sdPara(p.yx - vec2(500.0), 103.059, 121.755, -121.328) - 44.0;
+  return sdPara(p.yx - vec2(500.0), 106.88, 123.355, -123.355) - 39.77;
 }
 float xr(float a, float b) { return max(min(a, b), -max(a, b)); }
 float layersSolid(vec2 p, float part) {

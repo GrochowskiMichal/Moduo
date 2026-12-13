@@ -1,5 +1,5 @@
 // The stroke geometry the whole site is drawn with. A chain at the mark's offset must rebuild the
-// mark (strokes 194.24 apart, 331.51 wide, windows where neighbors overlap), and the gaps must
+// mark (strokes 196.875 apart, 326.25 wide, windows where neighbors overlap), and the gaps must
 // mean what the driver assumes (1 = interlocked, TOUCH = just touching, 0 = stacked).
 import { describe, expect, it } from "@rstest/core";
 

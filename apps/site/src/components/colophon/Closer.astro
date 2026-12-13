@@ -50,9 +50,9 @@ const C = Math.min(...stemPts.map(([x, y]) => x + y));
 // stem's and its top sits where the stem's does.
 const k = (S.x1 - S.x0) / STROKE.w;
 const tx = S.x0;
-// The stroke's top edge (x + y = 500.755 in its own units) laid exactly on the stem's cut and its
+// The stroke's top edge (x + y = 500 in its own units) laid exactly on the stem's cut and its
 // sides on the stem's sides: it lies inside the stem, hidden by it, until the rest falls away.
-const EDGE_TOP = 835 - STROKE.x0;
+const EDGE_TOP = 836.875 - STROKE.x0;
 const ty = C - tx - EDGE_TOP * k;
 const OFF = STROKE.offset;
 // The mark's three strokes (its left at -OFF, the middle, its right), then two more: the chain of

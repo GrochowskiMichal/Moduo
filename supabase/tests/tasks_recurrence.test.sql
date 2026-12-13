@@ -298,7 +298,7 @@ BEGIN
   r := test.try('V', format($q$SELECT * FROM public.tasks_op_catch_up(%L, '[]'::jsonb)$q$, test.id('W')));
   PERFORM test.ok(r LIKE '%edit access to Tasks%', 'a viewer''s app doesn''t run the catch-up', r);
 
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'tasks-roll-over' AND schedule = '*/15 * * * *'),
+  PERFORM test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'tasks-roll-over' AND period_min = 15),
     'the roll-over runs every 15 minutes');
 
   -- ── Completions are read by those who see the task, and erased with the person ──

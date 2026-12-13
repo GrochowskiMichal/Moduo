@@ -65,7 +65,7 @@ const FOCUS: readonly (readonly string[])[] = [
   [],
 ];
 /** The mark's artwork inside its svg box: height-limited, centred (lib/brand.ts MARK.tight). */
-const MARK_ASPECT = 720 / 545.8;
+const MARK_ASPECT = 720 / 540;
 
 export function startDusk() {
   onPage(({ intro, firstLoad }) => {

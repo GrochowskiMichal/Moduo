@@ -81,7 +81,7 @@ BEGIN
   PERFORM test.ok(EXISTS (SELECT 1 FROM pg_publication_tables
                           WHERE pubname = 'supabase_realtime' AND tablename = 'notice_deliveries'),
     'notice_deliveries is published (the desktop app hears its own)');
-  PERFORM test.ok((SELECT schedule FROM cron.job WHERE jobname = 'tasks-reminders') = '* * * * *',
+  PERFORM test.ok((SELECT period_min FROM private.job_steps WHERE name = 'tasks-reminders') = 1,
     'the reminder sender runs every minute');
 END;
 $$;

@@ -147,7 +147,7 @@ SELECT test.ok(
   NOT has_function_privilege('authenticated', 'public.chat__catchup_snoozed_twin()', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.chat__catchup_snoozed_twin()', 'EXECUTE'),
   'grants: the trigger''s function is server-only');
-SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-fire-later' AND schedule = '* * * * *'),
+SELECT test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'chat-fire-later' AND period_min = 1),
   'job: chat-fire-later runs every minute');
 
 -- ── Later on a Catch up item (AC5.4) ────────────────────────────────────────

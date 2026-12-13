@@ -517,6 +517,6 @@ BEGIN
     PERFORM test.ok(NOT has_function_privilege('authenticated', f, 'EXECUTE')
                     AND NOT has_function_privilege('anon', f, 'EXECUTE'), 'grants: ' || f || ' is internal');
   END LOOP;
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'anw-handsoff-wake' AND schedule = '* * * * *'),
+  PERFORM test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'anw-handsoff-wake' AND period_min = 1),
     'grants: the scheduler runs every minute');
 END $$;
