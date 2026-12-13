@@ -109,8 +109,28 @@ BEGIN
   IF p_identity IS NOT NULL AND jsonb_typeof(p_identity) <> 'object' THEN
     RAISE EXCEPTION 'An identity is a name, colour, face, role, model and effort.' USING ERRCODE = '22023';
   END IF;
-  IF p_identity ? 'name' THEN v.name := btrim(p_identity ->> 'name'); END IF;
-  IF p_identity ? 'role' THEN v.role := nullif(btrim(p_identity ->> 'role'), ''); END IF;
+  -- A misspelt key would otherwise change nothing and still answer success.
+  IF EXISTS (SELECT 1 FROM jsonb_object_keys(coalesce(p_identity, '{}'::jsonb)) k
+              WHERE k NOT IN ('name', 'role', 'color', 'face', 'model', 'effort')) THEN
+    RAISE EXCEPTION 'An identity takes only name, role, color, face, model and effort.' USING ERRCODE = '22023';
+  END IF;
+  IF p_identity ? 'name' AND jsonb_typeof(p_identity -> 'name') <> 'string' THEN
+    RAISE EXCEPTION 'A name is text.' USING ERRCODE = '22023';
+  END IF;
+  IF p_identity ? 'role' AND jsonb_typeof(p_identity -> 'role') NOT IN ('string', 'null') THEN
+    RAISE EXCEPTION 'A role is text.' USING ERRCODE = '22023';
+  END IF;
+  -- Names and roles show in trails and @mentions: one line, runs of spaces folded,
+  -- no control or invisible formatting characters (bidi overrides, zero-width).
+  IF p_identity ? 'name' THEN
+    v.name := btrim(regexp_replace(p_identity ->> 'name', '[[:space:]]+', ' ', 'g'));
+  END IF;
+  IF p_identity ? 'role' THEN
+    v.role := nullif(btrim(regexp_replace(p_identity ->> 'role', '[[:space:]]+', ' ', 'g')), '');
+  END IF;
+  IF v.name ~ '[[:cntrl:]\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]' OR v.role ~ '[[:cntrl:]\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]' THEN
+    RAISE EXCEPTION 'A name or role can''t hold control or invisible characters.' USING ERRCODE = '22023';
+  END IF;
   IF p_identity ? 'color' THEN v.color := p_identity ->> 'color'; END IF;
   IF p_identity ? 'face' THEN v.face := p_identity ->> 'face'; END IF;
   IF p_identity ? 'model' THEN v.model := p_identity ->> 'model'; END IF;
@@ -157,7 +177,8 @@ AS $function$
     'id', p_di.id,
     'workspace_id', p_di.workspace_id,
     'principal_id', p_di.principal_id,
-    'name', public.anw__di_label(p_di.id),
+    -- The row's own name, else the old derived one (a row the backfill hasn't reached).
+    'name', coalesce(p_di.name, public.anw__di_name(p_di.principal_id, p_di.workspace_id)),
     'color', p_di.color,
     'face', p_di.face,
     'role', p_di.role,
@@ -212,6 +233,8 @@ DECLARE
   crew_max CONSTANT integer := 5;
   v_me uuid := public.perm_actor_id();
   v_di public.delegated_identities;
+  v_named boolean := coalesce(jsonb_strip_nulls(p_identity) ? 'name', false);
+  v_try integer;
 BEGIN
   PERFORM public.anw__guard(p_workspace_id);
   IF v_me IS NULL OR NOT public.chat_is_workspace_member(p_workspace_id, v_me) THEN
@@ -235,17 +258,27 @@ BEGIN
        WHERE workspace_id = p_workspace_id AND principal_id = v_me AND state <> 'revoked') >= crew_max THEN
     RAISE EXCEPTION 'You have % agents. Remove one to add another.', crew_max USING ERRCODE = '54000';
   END IF;
-  INSERT INTO public.delegated_identities
-    (workspace_id, principal_id, sponsor_id, mandate, name, color, face, role, model, effort)
-  VALUES (p_workspace_id, v_me, v_me,
-          public.anw__mandate_merge(
-            '{"notes": "watch", "tasks": "pencil", "calendar": "pencil", "contacts": "watch", "chat": "watch"}'::jsonb,
-            p_mandate),
-          v_di.name, v_di.color, v_di.face, v_di.role, v_di.model, v_di.effort)
-  RETURNING * INTO v_di;
-  RETURN public.anw__di_json(v_di);
-EXCEPTION WHEN unique_violation THEN
-  RAISE EXCEPTION 'Name taken in this workspace.' USING ERRCODE = '23505';
+  -- The lock is per person, so two people with the same first name can race for
+  -- the same default name: an unnamed create takes the next free one and retries.
+  FOR v_try IN 1..3 LOOP
+    BEGIN
+      INSERT INTO public.delegated_identities
+        (workspace_id, principal_id, sponsor_id, mandate, name, color, face, role, model, effort)
+      VALUES (p_workspace_id, v_me, v_me,
+              public.anw__mandate_merge(
+                '{"notes": "watch", "tasks": "pencil", "calendar": "pencil", "contacts": "watch", "chat": "watch"}'::jsonb,
+                p_mandate),
+              v_di.name, v_di.color, v_di.face, v_di.role, v_di.model, v_di.effort)
+      RETURNING * INTO v_di;
+      RETURN public.anw__di_json(v_di);
+    EXCEPTION WHEN unique_violation THEN
+      IF v_named OR v_try = 3 THEN
+        RAISE EXCEPTION 'Name taken in this workspace.' USING ERRCODE = '23505';
+      END IF;
+      v_di.name := public.anw__di_default_name(v_me, p_workspace_id);
+    END;
+  END LOOP;
+  RETURN NULL;
 END;
 $function$;
 
@@ -278,6 +311,9 @@ $function$;
 
 COMMENT ON FUNCTION public.anw_op_di_set_identity(uuid, jsonb) IS
   'CREW-1: change the caller''s agent''s name, colour, face, role, model or effort (a patch). The person only, in Moduo.';
+
+COMMENT ON TABLE public.delegated_identities IS
+  'ANW Delegated Identities: a person''s crew of agents (CREW-1), up to five live per (workspace, person), each with a stored name unique among the workspace''s live agents, a colour, face, role, model and effort. Members read through RLS while ANW is on; writes only through anw_op_di_*.';
 
 -- ── Grants ──────────────────────────────────────────────────────────────────
 
