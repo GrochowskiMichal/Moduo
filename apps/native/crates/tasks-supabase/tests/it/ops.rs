@@ -24,7 +24,8 @@ use moduo_contracts::vocab::{EnergyLevel, PriorityLevel, TaskStatusCategory};
 use moduo_supabase::testing::Fake;
 use moduo_supabase::{Client, Error};
 use moduo_tasks_core::{make_task, NewTask};
-use moduo_tasks_store::ops::{CatchUpItem, StatusPatch, TaskOps};
+use moduo_tasks_store::ops::{CatchUpItem, StatusPatch};
+use moduo_tasks_supabase::ops::TaskOps;
 use serde_json::{json, Map, Value};
 use support::{project, queue_row, relation, tag_link, task, with, ME, WS};
 

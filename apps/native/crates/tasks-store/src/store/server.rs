@@ -13,7 +13,6 @@
 use std::fmt;
 use std::future::Future;
 
-use moduo_supabase::Error;
 use moduo_sync_kernel::collection::CollectionRead;
 use serde_json::Value;
 
@@ -38,18 +37,6 @@ impl fmt::Display for ServerError {
 }
 
 impl std::error::Error for ServerError {}
-
-/// `moduo_tasks_supabase::server_error`'s twin, for the op modules' `?` until they move to the
-/// adapter (NB-2), which then removes this impl.
-impl From<Error> for ServerError {
-    fn from(e: Error) -> Self {
-        match e {
-            Error::Network => ServerError::Network,
-            Error::Refused { message, .. } => ServerError::Refused(message),
-            other => ServerError::Refused(other.to_string()),
-        }
-    }
-}
 
 /// A status op (`tasks_op_set_status`): a status id or a category word.
 #[derive(Clone, Debug, PartialEq)]
