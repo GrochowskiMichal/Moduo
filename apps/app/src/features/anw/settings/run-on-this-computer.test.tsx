@@ -151,18 +151,18 @@ describe("Run on this computer", () => {
         }}
       />,
     );
-    const seat = screen.getByRole("group", { name: "Seat" });
+    const seat = screen.getByRole("radiogroup", { name: "Seat" });
     // Default and every signed-in profile this computer has.
     within(seat).getByRole("radio", { name: "Default" });
     fireEvent.click(await within(seat).findByRole("radio", { name: "~/.claude-account2" }));
     await waitFor(() => expect(f.calls).toContain("setSeat account2"));
 
     fireEvent.click(
-      within(screen.getByRole("group", { name: "Model" })).getByRole("radio", { name: "Opus" }),
+      within(screen.getByRole("radiogroup", { name: "Model" })).getByRole("radio", { name: "Opus" }),
     );
     await waitFor(() => expect(patches).toContainEqual(["di-1", { model: "opus" }]));
     fireEvent.click(
-      within(screen.getByRole("group", { name: "Effort" })).getByRole("radio", { name: "High" }),
+      within(screen.getByRole("radiogroup", { name: "Effort" })).getByRole("radio", { name: "High" }),
     );
     await waitFor(() => expect(patches).toContainEqual(["di-1", { effort: "high" }]));
   });
