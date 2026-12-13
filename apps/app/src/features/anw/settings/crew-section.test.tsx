@@ -40,8 +40,21 @@ function agent(over: Partial<DelegatedIdentity> = {}): DelegatedIdentity {
 }
 
 const KESTREL = agent();
-const WREN = agent({ id: "di-wren", name: "Wren", role: null, color: "blue", face: "f1", model: "sonnet" });
-const JUNO = agent({ id: "di-juno", name: "Juno", role: "Build tracking", color: "amber", face: "f5" });
+const WREN = agent({
+  id: "di-wren",
+  name: "Wren",
+  role: null,
+  color: "blue",
+  face: "f1",
+  model: "sonnet",
+});
+const JUNO = agent({
+  id: "di-juno",
+  name: "Juno",
+  role: "Build tracking",
+  color: "amber",
+  face: "f5",
+});
 const ATLAS = agent({
   id: "di-atlas",
   principalId: NORA,
@@ -110,24 +123,22 @@ function fakeRuntime(
   const anw = {
     isEnabled: rs.fn(async () => true),
     listDis: rs.fn(async () => [...list]),
-    createDi: rs.fn(
-      async (_ws: string, mandate?: Partial<DiMandate>, identity?: DiIdentity) => {
-        if (list.filter((d) => d.principalId === ME).length >= 5) {
-          throw new Error("You have 5 agents");
-        }
-        const name = identity?.name ?? "Mike's agent";
-        const created = agent({
-          id: `di-${name.toLowerCase()}`,
-          name,
-          role: identity?.role ?? null,
-          color: identity?.color ?? null,
-          face: identity?.face ?? "f1",
-          mandate: { ...DI_MANDATE_PRESETS.assistant, ...mandate },
-        });
-        list = [created, ...list];
-        return created;
-      },
-    ),
+    createDi: rs.fn(async (_ws: string, mandate?: Partial<DiMandate>, identity?: DiIdentity) => {
+      if (list.filter((d) => d.principalId === ME).length >= 5) {
+        throw new Error("You have 5 agents");
+      }
+      const name = identity?.name ?? "Mike's agent";
+      const created = agent({
+        id: `di-${name.toLowerCase()}`,
+        name,
+        role: identity?.role ?? null,
+        color: identity?.color ?? null,
+        face: identity?.face ?? "f1",
+        mandate: { ...DI_MANDATE_PRESETS.assistant, ...mandate },
+      });
+      list = [created, ...list];
+      return created;
+    }),
     setDiIdentity: rs.fn(async (id: string, patch: DiIdentity) => {
       const cur = find(id);
       return put({
