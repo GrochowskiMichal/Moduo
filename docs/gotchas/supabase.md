@@ -1,7 +1,5 @@
 # Gotchas: Supabase, migrations, Realtime, sync
 
-- **Staging web and `env:cloud` dev run on the prod database.** A client that calls a new RPC with no fallback (DP-3's `sync_pull`) breaks staging from the moment it reaches `develop` until a release applies the migration. Get the migration onto prod first (its own release), then land the client. Held by: the release order in `docs/release.md` only covers prod web and desktop.
-
 Compiled away by HV-14a (2026-10-27). The 269 entries this file held now live where they bite, so they load or fail at the moment someone makes the mistake:
 
 - **Path rules** (load when a session views a matching file): [supabase-sql.md](../../.claude/rules/supabase-sql.md) and [supabase-access.md](../../.claude/rules/supabase-access.md) for `supabase/migrations/`, [supabase-chat-sql.md](../../.claude/rules/supabase-chat-sql.md), [supabase-tests.md](../../.claude/rules/supabase-tests.md) (SQL tests, probes, e2e), [supabase-functions.md](../../.claude/rules/supabase-functions.md), and the area rule [supabase.md](../../.claude/rules/supabase.md).
