@@ -14,7 +14,7 @@ Since PLAT-2 (2026-10-17) the repo is a Bun workspace run by Turborepo (`turbo.j
 - `apps/desktop` (`@moduo/desktop`): the Tauri shell. `src-tauri/` lives inside it, and the Tauri CLI runs from `apps/desktop`; `beforeBuildCommand` builds the app's desktop bundle (`apps/app/dist`).
 - `apps/landing-legacy` (`@moduo/landing-legacy`): the static marketing site.
 - `apps/site` (`@moduo/site`): the Astro product site for moduo.app (its `README.md` and `DESIGN.md`).
-- `apps/native`: the native desktop app on GPUI, a Cargo workspace (`crates/*`, `tests`), not a Bun package ([specs/native-foundation.md](../specs/native-foundation.md)).
+- `apps/native`: the native desktop app on Rune, a Cargo workspace (`crates/*`, `tests`), not a Bun package ([specs/native-foundation.md](../specs/native-foundation.md)). A module's store crate names no backend; its server calls live in an adapter crate per backend (`moduo-tasks-supabase`, [specs/native-store-split.md](../specs/native-store-split.md)).
 - `apps/storybook` (`@moduo/storybook`): Storybook for the app's stories (`.storybook/`).
 - `supabase/` (`@moduo/backend`): migrations and Edge Functions, plus their Rstest suite (`supabase/rstest.config.ts`). It stays at the root because the Supabase CLI expects it there.
 - `e2e/` (`@moduo/e2e`): Playwright configs and specs (`e2e/tests`, `e2e/billing`, …).

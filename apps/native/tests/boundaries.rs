@@ -396,3 +396,129 @@ fn every_file_in_a_one_binary_test_folder_is_declared() {
         missing.join("\n")
     );
 }
+
+/// The crates that hold Tasks on the device (specs/native-store-split.md): none may name a backend
+/// crate. Their server calls live in an adapter crate per backend (`tasks-supabase`), which the
+/// app picks; a store that names one can't be tested, or moved to another backend, without it.
+const BACKEND_FREE: [&str; 5] = [
+    "tasks-store",
+    "tasks-commands",
+    "tasks-core",
+    "tasks-ui",
+    "sync-kernel",
+];
+
+/// The backend crates, by package name and by folder.
+const BACKEND_CRATES: [(&str, &str); 3] = [
+    ("moduo-supabase", "supabase"),
+    ("moduo-realtime", "realtime"),
+    ("moduo-auth", "auth"),
+];
+
+fn is_dependency_table(section: &str) -> bool {
+    let name = section.trim_start_matches('[').trim_end_matches(']');
+    name.split('.').any(|part| part.ends_with("dependencies"))
+}
+
+/// The lines of a Cargo.toml that name a backend crate in any dependency table (normal, dev,
+/// build, per-target, or a `[dependencies.<name>]` table), as `line: text`.
+fn backend_dependencies(manifest: &str) -> Vec<String> {
+    let mut section = String::new();
+    let mut out = Vec::new();
+    for (number, line) in manifest.lines().enumerate() {
+        let code = line.split('#').next().unwrap_or_default().trim();
+        if code.starts_with('[') {
+            section = code.to_owned();
+        }
+        if !is_dependency_table(&section) {
+            continue;
+        }
+        let names = BACKEND_CRATES.iter().any(|(package, dir)| {
+            code.contains(package) || code.contains(&format!("\"../{dir}\""))
+        });
+        if names {
+            out.push(format!("{}: {}", number + 1, line.trim()));
+        }
+    }
+    out
+}
+
+/// The workspace crates a manifest depends on by path (normal and build tables only, which is
+/// what a dependent's test build pulls in), by folder name.
+fn path_dependencies(manifest: &str, with_dev: bool) -> Vec<String> {
+    let mut section = String::new();
+    let mut out = Vec::new();
+    for line in manifest.lines() {
+        let code = line.split('#').next().unwrap_or_default().trim();
+        if code.starts_with('[') {
+            section = code.to_owned();
+            continue;
+        }
+        let dev = section.contains("dev-dependencies");
+        if !is_dependency_table(&section) || (dev && !with_dev) {
+            continue;
+        }
+        if let Some(rest) = code.split("path = \"../").nth(1) {
+            if let Some(dir) = rest.split('"').next() {
+                out.push(dir.to_owned());
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn only_the_adapter_reaches_the_backend() {
+    let crates = crates_dir();
+    let mut offenders = Vec::new();
+    for root in BACKEND_FREE {
+        // The crate itself (dev tables included: its tests must run without a backend), then
+        // every workspace crate its build reaches.
+        let mut todo = vec![(root.to_owned(), true)];
+        let mut seen = Vec::new();
+        while let Some((dir, with_dev)) = todo.pop() {
+            if seen.contains(&dir) {
+                continue;
+            }
+            seen.push(dir.clone());
+            let manifest = crates.join(&dir).join("Cargo.toml");
+            let text = fs::read_to_string(&manifest)
+                .unwrap_or_else(|_| panic!("{} has no Cargo.toml", manifest.display()));
+            for hit in backend_dependencies(&text) {
+                offenders.push(format!("{root} (via {dir}): {}:{hit}", manifest.display()));
+            }
+            for dep in path_dependencies(&text, with_dev) {
+                // A backend crate is already reported by the line that reaches it.
+                if !BACKEND_CRATES.iter().any(|(_, backend)| *backend == dep) {
+                    todo.push((dep, false));
+                }
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "a store crate reaches a backend crate; its server calls belong in the adapter \
+         (crates/tasks-supabase):\n{}",
+        offenders.join("\n")
+    );
+}
+
+#[test]
+fn the_backend_check_bites() {
+    let planted = "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\n\
+        moduo-supabase = { path = \"../supabase\" }\n\n[dev-dependencies]\n\
+        moduo-realtime = { path = \"../realtime\", features = [\"testing\"] }\n\
+        renamed = { package = \"moduo-auth\", path = \"../auth\" }\n\n\
+        [target.'cfg(unix)'.dependencies]\nsb = { path = \"../supabase\" }\n\n\
+        [dependencies.moduo-realtime]\npath = \"../realtime\"\n";
+    let hits = backend_dependencies(planted);
+    assert_eq!(hits.len(), 6, "{hits:#?}");
+    // A comment, the package's own name or a non-dependency table is not a dependency.
+    let clean = "[package]\nname = \"moduo-supabase\"\n# moduo-realtime is the adapter's\n\
+        [dependencies]\nserde = \"1\" # not moduo-auth\n[features]\nauth = []\n";
+    assert!(backend_dependencies(clean).is_empty());
+    assert_eq!(
+        path_dependencies(planted, false),
+        ["supabase", "supabase", "realtime"]
+    );
+}
