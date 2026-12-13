@@ -113,8 +113,8 @@ BEGIN
                                 AND scheduled_at < now() - interval '2 days'),
     'the next runs finish the rest', v_n::text || ' moved; left: ' || (SELECT count(*) FROM public.tasks
       WHERE workspace_id = test.id('W') AND title LIKE 'Batch %' AND scheduled_at < now() - interval '2 days')::text);
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'tasks-roll-over'
-                            AND command LIKE '%statement_timeout%' AND command LIKE '%2000%'),
-    'the 15-minute job runs a bounded batch under a statement timeout');
+  PERFORM test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'tasks-roll-over'
+                            AND timeout_s = 120 AND sql LIKE '%2000%'),
+    'the 15-minute step runs a bounded batch under its 120 s limit');
 END;
 $$;

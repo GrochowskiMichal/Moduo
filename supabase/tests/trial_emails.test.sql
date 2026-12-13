@@ -56,7 +56,7 @@ $$;
 
 -- ── setup checks ─────────────────────────────────────────────────────────────
 
-SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'email-trial-ending' AND schedule = '41 * * * *'),
+SELECT test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'email-trial-ending' AND period_min = 60 AND offset_min = 41),
   'the D2 sweep runs hourly');
 SELECT test.ok(EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'workspaces_enqueue_welcome'
                         AND tgrelid = 'public.workspaces'::regclass),
