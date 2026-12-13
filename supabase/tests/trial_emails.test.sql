@@ -225,8 +225,8 @@ SELECT test.ok(NOT has_function_privilege(r, f, 'EXECUTE'), r || ' can''t call '
 FROM unnest(ARRAY['anon', 'authenticated']) AS r,
      unnest(ARRAY['public.email__trial_ending_sweep(timestamptz)', 'public.email__user_zone(uuid)',
                   'public.email__iso_time(timestamptz)',
-                  'public.email__welcome_profile(public.profiles)', 'public.workspaces__enqueue_welcome()',
-                  'public.profiles__trial_emails()']) AS f;
+                  'public.email__welcome_profile(public.profiles)', 'private.workspaces__enqueue_welcome()',
+                  'private.profiles__trial_emails()']) AS f;
 SELECT test.ok(NOT has_column_privilege(r, 'public.profiles', 'welcome_email_at', p), r || ' can''t ' || p || ' welcome_email_at')
 FROM unnest(ARRAY['anon', 'authenticated']) AS r, unnest(ARRAY['INSERT', 'UPDATE']) AS p;
 SELECT test.ok(has_column_privilege('authenticated', 'public.profiles', 'display_name', 'UPDATE'),

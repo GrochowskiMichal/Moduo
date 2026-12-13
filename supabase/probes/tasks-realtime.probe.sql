@@ -48,8 +48,8 @@ BEGIN
   IF (SELECT count(*) FROM pg_trigger WHERE tgname = 'zz_stamp_updated_at' AND NOT tgisinternal) <> 3 THEN
     RAISE EXCEPTION 'stamp trigger missing';
   END IF;
-  IF has_function_privilege('authenticated', 'public.tasks_stamp_updated_at()', 'EXECUTE')
-     OR has_function_privilege('anon', 'public.tasks_stamp_updated_at()', 'EXECUTE') THEN
+  IF has_function_privilege('authenticated', 'private.tasks_stamp_updated_at()', 'EXECUTE')
+     OR has_function_privilege('anon', 'private.tasks_stamp_updated_at()', 'EXECUTE') THEN
     RAISE EXCEPTION 'stamp function is client-callable';
   END IF;
   SET LOCAL ROLE authenticated;

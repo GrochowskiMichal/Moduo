@@ -735,12 +735,12 @@ BEGIN
   PERFORM test.ok(v_bad IS NULL, 'definers: search_path pinned, no PUBLIC or anon EXECUTE', v_bad);
   SELECT string_agg(f, ', ') INTO v_bad
     FROM unnest(ARRAY['chat__mentions(text)', 'chat__mentions_inline(text)', 'chat__mentions_ref_at(text)',
-                      'share_chat_message_guard()', 'chat_send_limit()',
+                      'private.share_chat_message_guard()', 'private.chat_send_limit()',
                       'chat__excerpt(text)', 'chat__chain_refresh(uuid)', 'chat__may_delete(public.chat_messages, uuid)',
                       'chat__blank_deleted(integer)', 'chat_op__guard(uuid)', 'chat_op__channel(uuid)',
                       'chat_op__reader(uuid)', 'chat_has_cap(uuid, uuid, text)', 'chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid)']) AS f
-   WHERE has_function_privilege('authenticated', 'public.' || f, 'EXECUTE')
-      OR has_function_privilege('anon', 'public.' || f, 'EXECUTE');
+   WHERE has_function_privilege('authenticated', CASE WHEN f LIKE 'private.%' THEN f ELSE 'public.' || f END, 'EXECUTE')
+      OR has_function_privilege('anon', CASE WHEN f LIKE 'private.%' THEN f ELSE 'public.' || f END, 'EXECUTE');
   PERFORM test.ok(v_bad IS NULL, 'grants: the helpers are not callable by signed-in people or anon', v_bad);
   SELECT string_agg(f, ', ') INTO v_bad
     FROM unnest(ARRAY['chat_op_send(uuid, uuid, text, uuid)', 'chat_op_edit(uuid, text)', 'chat_op_delete(uuid)',
@@ -1462,8 +1462,8 @@ BEGIN
            'public.chat_unread_counts(uuid)'::regprocedure,
            'public.chat_sync_ids(uuid, timestamptz)'::regprocedure,
            'public.chat_people(uuid)'::regprocedure,
-           'public.chat__join_general()'::regprocedure,
-           'public.share_chat_channel_guard()'::regprocedure)
+           'private.chat__join_general()'::regprocedure,
+           'private.share_chat_channel_guard()'::regprocedure)
      AND (NOT p.prosecdef
           OR NOT EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%')
           OR p.proacl IS NULL
@@ -1476,9 +1476,9 @@ BEGIN
                       'chat__can_manage(public.chat_channels, uuid)', 'chat__can_post(public.chat_channels, uuid)',
                       'chat__enter(uuid, uuid, uuid, text)', 'chat__hand_over(uuid, uuid)',
                       'chat__reads_workspace(uuid, uuid)', 'chat__readable_channel_ids(uuid, uuid)',
-                      'chat__join_general()', 'share_chat_channel_guard()']) AS f
-   WHERE has_function_privilege('authenticated', 'public.' || f, 'EXECUTE')
-      OR has_function_privilege('anon', 'public.' || f, 'EXECUTE');
+                      'private.chat__join_general()', 'private.share_chat_channel_guard()']) AS f
+   WHERE has_function_privilege('authenticated', CASE WHEN f LIKE 'private.%' THEN f ELSE 'public.' || f END, 'EXECUTE')
+      OR has_function_privilege('anon', CASE WHEN f LIKE 'private.%' THEN f ELSE 'public.' || f END, 'EXECUTE');
   PERFORM test.ok(v_bad IS NULL, 'CV-2b grants: the helpers are not callable by signed-in people or anon', v_bad);
   SELECT string_agg(f, ', ') INTO v_bad
     FROM unnest(ARRAY['chat_unread_counts(uuid)', 'chat_sync_ids(uuid, timestamptz)', 'chat_people(uuid)']) AS f

@@ -328,7 +328,7 @@ END $$;
 DO $$
 DECLARE
   v_due text := (SELECT prosrc FROM pg_proc WHERE oid = 'public.anw__questions_due(timestamptz, integer)'::regprocedure);
-  v_reply text := (SELECT prosrc FROM pg_proc WHERE oid = 'public.anw__question_reply()'::regprocedure);
+  v_reply text := (SELECT prosrc FROM pg_proc WHERE oid = 'private.anw__question_reply()'::regprocedure);
   pfx constant text := 'no deadlock between the reaper and a reply: ';
 BEGIN
   -- Two sessions can't run here: hold the order in the bodies.

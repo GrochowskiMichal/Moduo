@@ -209,8 +209,9 @@ export function parseDeclarations(rawSql: string, file: string): Decl[] {
   const push = (at: number, kind: DeclKind, name: string, extra: Partial<Decl> = {}) =>
     found.push({ at, decl: { kind, name, file, ...extra } });
 
+  // Functions live in public, or in private (trigger functions since DP-9, internal jobs).
   for (const m of sql.matchAll(
-    /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?"?(\w+)"?\s*\(/gi,
+    /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:(?:public|private)\.)?"?(\w+)"?\s*\(/gi,
   )) {
     const params = parenText(sql, m.index + m[0].length - 1);
     push(m.index, "function", m[1], { args: params === null ? null : signatureArgs(params) });
@@ -235,7 +236,7 @@ export function parseDeclarations(rawSql: string, file: string): Decl[] {
   const top = maskDollarQuoted(sql);
   for (const m of top.matchAll(/DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?([^;]*)/gi)) {
     const list = m[1];
-    for (const f of list.matchAll(/(?:^|,)\s*(?:public\.)?"?(\w+)"?\s*(\()?/g)) {
+    for (const f of list.matchAll(/(?:^|,)\s*(?:(?:public|private)\.)?"?(\w+)"?\s*(\()?/g)) {
       const args = f[2] ? parenText(list, (f.index ?? 0) + f[0].length - 1) : null;
       push(m.index, "function", f[1], {
         dropped: true,
@@ -283,7 +284,7 @@ export function parseDeclarations(rawSql: string, file: string): Decl[] {
 export function parseFunctionBodies(rawSql: string, file: string): FnBody[] {
   const sql = stripComments(rawSql);
   const out: FnBody[] = [];
-  const re = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?"?(\w+)"?\s*\(/gi;
+  const re = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:(?:public|private)\.)?"?(\w+)"?\s*\(/gi;
   for (let m = re.exec(sql); m !== null; m = re.exec(sql)) {
     const rest = sql.slice(m.index);
     const as = /\bAS\s+(\$\w*\$)/i.exec(rest);

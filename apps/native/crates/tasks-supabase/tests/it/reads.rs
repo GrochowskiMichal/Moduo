@@ -1,4 +1,4 @@
-//! NT-5: the Tasks reads, against the fake server (NF-25). Ported one to one from
+//! NT-5: the Tasks reads, against the fake server (NF-25). Moved from tasks-store with the reads (NB-1). Ported one to one from
 //! `apps/app/src/lib/runtime.web.test.ts` (17 cases; the 11 that cover reads, run through the read
 //! path) and `apps/app/src/lib/runtime.web.tasks.509-1.variant.test.ts` (3 cases, all writes: none
 //! here), plus the brief's own cases for keyset paging, the two-stream cursor and the grant feed.
@@ -17,9 +17,10 @@ use moduo_contracts::model::{Task, TaskQueueEntry};
 use moduo_contracts::task_rows::{task_queue_row_to_model, task_row_to_model};
 use moduo_supabase::testing::{Fake, Seen};
 use moduo_supabase::{Client, Error};
-use moduo_tasks_store::reads::{
+use moduo_tasks_store::reads::{sort_queue_entries, Part, ReadInput, SyncTable};
+use moduo_tasks_supabase::reads::{
     access_changes, is_missing_column, is_missing_function, is_missing_table, read, read_raw,
-    search_tasks, sort_queue_entries, sync_ids, Part, ReadInput, SyncTable,
+    search_tasks, sync_ids,
 };
 use serde_json::{json, Value};
 

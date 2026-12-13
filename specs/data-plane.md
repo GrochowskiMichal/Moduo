@@ -74,7 +74,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
   - A hidden tab refreshes once when it becomes visible, not per event.
 - **AC3:** one client never has more than 4 REST requests in flight. Writes (`*_op_*` RPCs and non-GET table writes) go before queued reads.
 - **AC4:** a read refused with a 4xx is not retried automatically and shows on the sync card. Transient failures retry with exponential backoff, jitter, a 60 s cap and `Retry-After`.
-- **AC5:** only one tab per person polls. A hidden tab doesn't poll. Every tab still shows current poll results.
+- **AC5:** only one tab per person polls. A hidden tab doesn't poll. Every tab still shows current poll results. Nothing polls or catches up without a signed-in session (on 2026-12-13 about 4,000 requests a day reached the API with the anon key: `chat_now`, `anw_workspace_enabled`, `focus_runs` and others, each answered empty by RLS).
 - **AC6:** a Tasks catch-up is **one** request (`sync_pull`) returning exactly the rows and tombstones the per-table reads return, for every person, with paging per lane and the first-load phases kept.
 - **AC7:** scheduled work runs from one pg_cron job per minute.
   - Each step runs only on its minute and never overlaps itself.
@@ -122,6 +122,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
 | `e2e/tests/sync-burst.spec.ts` | AC2, AC3 | a return sends one Tasks catch-up; focus + online + rejoin in one second sends Tasks catch-ups at least 2 s apart (at most 3); never more than 4 requests at once |
 | `apps/app/src/lib/sync/conductor/leader.test.ts` | AC5 | three tabs elect one leader; closing it hands over; results reach every tab; no Web Locks → every tab leads |
 | `e2e/tests/leader-tab.spec.ts` | AC5 | with two tabs open, only one sends polls; hiding it moves nothing until shown |
+| `apps/app/src/lib/sync/conductor/leader.test.ts` · "no session, no polls" | AC5 | signed out (or before sign-in completes), no source runs and no request leaves |
 | `supabase/tests/sync_pull.test.sql` | AC6, AC12 | per lane, `sync_pull` returns exactly what the per-table selects return, for owner, member, viewer and outsider; paging and tombstones |
 | `supabase/tests/sync_pull_perf.test.sql` | AC6 | a 10k-task world catches up in one call within the 8 s statement timeout, well below it |
 | `apps/app/src/lib/sync/store.test.ts` · "delta is one sync_pull" | AC6 | a catch-up makes one runtime call and lands every lane as before |
@@ -256,7 +257,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
 ### DP-2 · Leader tab and polls
 
 - **Goal:** one tab per person runs background polls and shares the results; every remaining poll is registered with the Conductor; hidden and follower tabs send nothing on a timer.
-- **Acceptance criteria:** **AC5:** only one tab per person polls; a hidden tab doesn't poll; every tab still shows current poll results.
+- **Acceptance criteria:** **AC5:** only one tab per person polls; a hidden tab doesn't poll; every tab still shows current poll results; nothing polls or catches up without a signed-in session (the leader runs only with one, and a sign-out stops every source).
 - **Tests:** `conductor/leader.test.ts`, `e2e/tests/leader-tab.spec.ts`.
 - **Start here:**
   - **Leader:** `navigator.locks` (precedent `lib/uploads/queue.ts`) plus a BroadcastChannel (precedent `lib/notices/chat-prefs.ts`). Without Web Locks every tab leads.
