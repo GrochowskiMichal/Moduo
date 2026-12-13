@@ -31,6 +31,7 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
      - **How it runs on this Mac:** Seat, Model, Effort. This group appears in the desktop app only; on the web it reads "Runs on a computer with Moduo's desktop app".
    - **More** folds in Hands-off, limits, the playbook, Cloud fallback and the per-module mandate (Custom).
    - A new agent opens with a suggested unused name, a random unused face, the next free colour, the Builder preset, Default seat, and Auto for model and effort. Save creates it.
+   - **Role is optional.** The field is labelled "Optional" with the placeholder "What it's for, e.g. Inbox triage". When it's empty, cards, pickers, the @ menu and the hover card show no role line and no placeholder (frame 1's Wren).
    - Errors show under the field in the server's words: "Name taken in this workspace", "2 to 24 characters", "You have 5 agents".
 3. **Pause / Resume / Remove** on the card menu and in the sheet's footer. Remove asks first: "Remove Kestrel? Its connections stop, its open proposals and questions are cancelled, and its history keeps the name."
 4. **Connecting** (frame 3).
