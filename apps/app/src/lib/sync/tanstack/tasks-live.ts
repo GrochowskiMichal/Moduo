@@ -28,6 +28,7 @@ import {
   eq,
   isNull,
   not,
+  pooledLiveQueries,
 } from "@tanstack/db";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMemo } from "react";
@@ -109,7 +110,9 @@ export function shownRows<R extends Keyed>(
     dispose() {
       push = null;
       written.clear();
-      collection.cleanup().catch(() => undefined);
+      // TanStack DB 1.0 refuses a cleanup while live queries read the Collection;
+      // disposing ends them too, as cleanup did before.
+      collection.cleanup({ dependents: true }).catch(() => undefined);
     },
   };
 }
@@ -197,6 +200,8 @@ export function useLiveSubtasks(store: WorkspaceStore | null, parentId: string):
             .where(({ t }) => not(eq(t.status, "archived")))
             .orderBy(({ t }) => t.position)
         : undefined,
+    // One partition for every task's subtask query (pooled by default before DB 1.0).
+    pool: pooledLiveQueries,
   });
   const rows = useSources(shown, (data ?? NO_TASKS) as Task[]);
   return rows.length === 0 ? NO_TASKS : rows;

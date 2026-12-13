@@ -93,7 +93,9 @@ export function mirrorKernel<R extends LandingRow & object>(
     dispose() {
       sub.unsubscribe();
       listeners.clear();
-      collection.cleanup().catch(() => undefined);
+      // TanStack DB 1.0 refuses a cleanup while live queries read the Collection;
+      // disposing ends them too, as cleanup did before.
+      collection.cleanup({ dependents: true }).catch(() => undefined);
     },
   };
 }
