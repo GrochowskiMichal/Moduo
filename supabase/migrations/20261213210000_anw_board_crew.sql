@@ -3,9 +3,10 @@
 -- anw_board's agent rows gain what the widget draws: the agent's face and
 -- colour (CREW-1's columns; a null colour takes its person's hue in the app),
 -- its person's first name ("Kestrel · Mike"), and what it's doing: `working`
--- while it has a running run, and `activity`, that run's latest progress
--- phrase (the last of the runner's "A · B · C" line), only when the caller can
--- read the conversation the line was posted in. Leases, approvals and
+-- while it has a live run (anw__runner_expire's rule: its computer seen in the
+-- last 2 minutes, inside its timeout), and `activity`, that run's latest
+-- progress phrase (the last of the runner's "A · B · C" line), only when the
+-- caller can read the conversation the line was posted in. Leases, approvals and
 -- questions are unchanged.
 --
 -- Builds on the live body of anw_board after CREW-2
@@ -48,7 +49,7 @@ BEGIN
   RETURN jsonb_build_object(
     'channel_id', v_room,
     -- CREW-7 (AC14): each agent's face, colour, its person's first name and
-    -- what it's doing: working while it has a running run, and that run's
+    -- what it's doing: working while it has a live run, and that run's
     -- latest progress phrase when the caller can read the conversation the
     -- line is in (a private channel's line shows no words, only "working").
     'dis', coalesce((
@@ -66,16 +67,25 @@ BEGIN
                       public.anw__di_label(d.id), d.id)
         FROM public.delegated_identities d
         LEFT JOIN public.profiles pr ON pr.id = d.principal_id
+        -- A run counts only while it's live by anw__runner_expire's rule: its
+        -- computer seen in the last 2 minutes and inside its timeout (plus 5
+        -- minutes). A run left "running" by a computer that quit or slept is
+        -- failed only on the next claim, so without this it would read as work.
+        -- The phrase is the newest live run's that the caller can read.
         CROSS JOIN LATERAL (
-          SELECT EXISTS (SELECT 1 FROM public.anw_runs r
-                          WHERE r.di_id = d.id AND r.state = 'running') AS working,
-                 (SELECT nullif(btrim(regexp_replace(m.body, '^.* · ', '')), '')
-                    FROM public.anw_runs r
-                    JOIN public.chat_messages m ON m.id = r.progress_message_id AND m.deleted_at IS NULL
-                   WHERE r.di_id = d.id AND r.state = 'running'
-                     AND public.chat__can_read_channel_as(m.channel_id, v_me)
-                   ORDER BY r.started_at DESC, r.id
-                   LIMIT 1) AS activity
+          SELECT count(*) > 0 AS working,
+                 (array_agg(nullif(btrim(regexp_replace(m.body, '^.* · ', '')), '')
+                            ORDER BY r.started_at DESC, r.id)
+                    FILTER (WHERE m.id IS NOT NULL
+                              AND public.chat__can_read_channel_as(m.channel_id, v_me)))[1] AS activity
+            FROM public.anw_runs r
+            LEFT JOIN public.chat_messages m ON m.id = r.progress_message_id AND m.deleted_at IS NULL
+           WHERE r.di_id = d.id AND r.state = 'running'
+             AND r.started_at >= now() - make_interval(mins =>
+                   least(greatest(coalesce((d.settings ->> 'run_timeout_minutes')::int, 20), 1), 120) + 5)
+             AND EXISTS (SELECT 1 FROM public.anw_runner_presence p
+                          WHERE p.di_id = r.di_id AND p.device = r.runner_device
+                            AND p.last_seen_at > now() - interval '2 minutes')
         ) w
        WHERE d.workspace_id = p_workspace_id
          AND d.state = 'active'
