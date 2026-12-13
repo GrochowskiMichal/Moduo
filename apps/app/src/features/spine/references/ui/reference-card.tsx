@@ -22,6 +22,7 @@ import type { ReactNode } from "react";
 import { PersonAvatar } from "../../../../components/ui/avatar";
 import { CompleteToggle } from "../../../../components/ui/complete-toggle";
 import { cn } from "../../../../lib/utils";
+import { AgentAvatar } from "../../../anw/agent-avatar";
 import { resolveEntityIcon } from "../../icon-map";
 import type { ReferenceFacts, ReferenceLead as Lead, ReferenceMeta, TaskCategory } from "../types";
 
@@ -70,11 +71,12 @@ export function ReferenceLead({ lead }: { lead: Lead }) {
       return <StatusGlyph category={lead.category} />;
     case "person":
       return (
-        <PersonAvatar
+        <AgentAvatar
           name={lead.person.name}
           id={lead.person.id ?? undefined}
           src={lead.person.avatarUrl}
           di={lead.person.di}
+          diId={lead.person.diId}
           size="icon"
         />
       );
@@ -166,11 +168,12 @@ export function ReferenceCardBody({
       {card?.overline ? (
         <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
           {card.overline.person ? (
-            <PersonAvatar
+            <AgentAvatar
               name={card.overline.person.name}
               id={card.overline.person.id ?? undefined}
               src={card.overline.person.avatarUrl}
               di={card.overline.person.di}
+              diId={card.overline.person.diId}
             />
           ) : null}
           <span className="min-w-0 break-words font-medium">{card.overline.text}</span>

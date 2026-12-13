@@ -39,7 +39,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
-import { PersonAvatar, TeamMark } from "@/components/ui/avatar";
+import { DiAvatar, PersonAvatar, TeamMark } from "@/components/ui/avatar";
 import { Calendar } from "@/components/ui/calendar";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
@@ -709,6 +709,15 @@ function CandidateIcon({ candidate }: { candidate: MentionCandidate }) {
         id={candidate.teamId}
         letters={candidate.letters}
         color={candidate.color}
+      />
+    );
+  }
+  if (candidate.kind === "action" && candidate.agent) {
+    return (
+      <DiAvatar
+        name={candidate.label}
+        personId={candidate.agent.personId}
+        agent={candidate.agent}
       />
     );
   }
