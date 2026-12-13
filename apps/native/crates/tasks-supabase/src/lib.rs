@@ -6,10 +6,12 @@
 //! `templates`, `time`, `focus_run`). A later backend is a sibling crate implementing the same
 //! traits.
 //!
-//! Realtime (NB-3) still lives in the store until its block moves it.
+//! Realtime lives here too (`live`, NB-3): the channels one store listens on and the parsers that
+//! turn a Realtime change into the store's `TasksLiveEvent`.
 
 mod commands;
 pub mod focus_run;
+pub mod live;
 pub mod ops;
 pub mod reads;
 mod server;
