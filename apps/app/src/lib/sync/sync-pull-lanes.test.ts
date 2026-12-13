@@ -12,7 +12,7 @@ import { SYNC_TABLES } from "./store";
 
 const MIGRATION = path.resolve(
   __dirname,
-  "../../../../../supabase/migrations/20261213150000_dp3_sync_pull.sql",
+  "../../../../../supabase/migrations/20261213170000_dp3_sync_pull.sql",
 );
 
 describe("sync_pull lanes (DP-3)", () => {

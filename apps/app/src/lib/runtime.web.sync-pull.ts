@@ -7,7 +7,7 @@
 // reads: the migration ships first.
 
 import { READ_CAPS, type Truncation } from "./paged-select";
-import { DbError, untypedDb } from "./runtime.db";
+import { DbError } from "./runtime.db";
 import { supabaseClient } from "./runtime.web.client";
 import type { SyncPullLane, SyncReadResult } from "./sync/types";
 
@@ -99,7 +99,7 @@ function takeAnswer(state: PullState<unknown>, answer: any): void {
 
 /** One call for every lane still reading. */
 async function pullRound(workspaceId: string, reading: PullState<unknown>[]): Promise<void> {
-  const { data, error } = await untypedDb(supabaseClient)
+  const { data, error } = await supabaseClient
     .rpc("sync_pull", { p_workspace_id: workspaceId, p_lanes: reading.map(laneInput) })
     .retry(false);
   if (error) throw new DbError(error);
