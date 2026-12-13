@@ -43,6 +43,8 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ModuoRuntime, SpineComment } from "@/lib/runtime.types";
 import { undoToast } from "@/lib/undo-toast";
 
+import type { Crew } from "../../anw/crew-label";
+import { useCrew } from "../../anw/di-names";
 import { appActorKind, diAvatar } from "../../spine/activity";
 import { commentAuthorName, editableComment } from "../../spine/comments";
 import { useCommentPeople } from "../../spine/hooks/use-comment-people";
@@ -120,7 +122,7 @@ function writeFilter(userId: string | null, filter: FeedFilter) {
 /** How a feed says its trail: the line after the name, and the name. */
 export type FeedWords = {
   line: (entry: ActivityEntry) => string;
-  actor: (entry: ActivityEntry, currentUserId: string | null) => string;
+  actor: (entry: ActivityEntry, currentUserId: string | null, crew?: Crew) => string;
 };
 
 const TASK_WORDS: FeedWords = { line: activityLine, actor: activityActorName };
@@ -470,6 +472,7 @@ function TrailLine({
   words: FeedWords;
 }) {
   const people = useCommentPeople();
+  const crew = useCrew();
   if (item.kind === "created") {
     const who = item.actorId ? people.personOf(item.actorId) : null;
     const name =
@@ -501,7 +504,9 @@ function TrailLine({
         time={feedTime(item.at)}
         title={formatTimestamp(item.at)}
       >
-        <b className="font-medium text-foreground">{words.actor(item.entry, currentUserId)}</b>{" "}
+        <b className="font-medium text-foreground">
+          {words.actor(item.entry, currentUserId, crew)}
+        </b>{" "}
         {words.line(item.entry)}
       </FeedEvent>
     );
@@ -526,6 +531,7 @@ function MergedLine({
   onExpand: () => void;
 }) {
   const people = useCommentPeople();
+  const crew = useCrew();
   const first = entries[0] as ActivityEntry;
   if (expanded) {
     return (
@@ -552,7 +558,7 @@ function MergedLine({
       time={feedTime(at)}
       title={formatTimestamp(at)}
     >
-      <b className="font-medium text-foreground">{words.actor(first, currentUserId)}</b>{" "}
+      <b className="font-medium text-foreground">{words.actor(first, currentUserId, crew)}</b>{" "}
       <button
         type="button"
         onClick={onExpand}
@@ -691,6 +697,7 @@ function CommentItem({
       author={author}
       app={comment.authorKind === "api_key" && !comment.diId}
       di={!!comment.diId}
+      diId={comment.diId}
       authorName={commentAuthorName(comment, currentUserId, people.nameOf)}
       time={feedTime(comment.createdAt)}
       timeTitle={formatTimestamp(comment.createdAt)}

@@ -30,6 +30,7 @@ import type { PresenceState } from "@/lib/statuses/model";
 import { formatAge, formatDate, formatStamp } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
+import { useCrew } from "../../anw/di-names";
 import { spineActivityLine, spineActorName } from "../../spine/activity";
 import type { ChainEntry } from "../chains";
 import { messageTree, toBodyText } from "../markup-v2";
@@ -547,6 +548,7 @@ function HistorySection({
   personOf: (id: string) => ChatPerson | undefined;
 }) {
   const [all, setAll] = useState(false);
+  const crew = useCrew();
   const shown = history && !all ? history.slice(0, HISTORY_FIRST) : history;
   return (
     <Section title="History">
@@ -565,6 +567,7 @@ function HistorySection({
                   (entry.actorId ? personOf(entry.actorId)?.name : null) ?? entry.actorLabel,
               },
               selfId,
+              crew,
             );
             return (
               <FeedItem

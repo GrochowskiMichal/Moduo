@@ -23,6 +23,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Reactions } from "@/components/ui/reactions";
+import { AgentAvatar, AgentName } from "@/features/anw/agent-avatar";
+import { type Crew, crewLabel } from "@/features/anw/crew-label";
+import { useCrew } from "@/features/anw/di-names";
 import { LazyApprovalMessage, LazyQuestionCard } from "@/features/anw/lazy";
 import { RunWatchLine } from "@/features/anw/runner/watch-line";
 import { Reference } from "@/features/spine/references/ui/reference";
@@ -53,8 +56,12 @@ export function viaDi(m: Pick<ChatMessage, "diId">): boolean {
   return !!m.diId;
 }
 
-export function authorName(m: ChatMessage, person: ChatPerson | undefined): string {
-  if (viaDi(m)) return m.authorLabel ?? "A D.I.";
+/**
+ * The name a message reads under. A D.I.'s post is its agent's: "Kestrel ·
+ * Mike" when the crew knows it (CREW-3), else the label stored with the post.
+ */
+export function authorName(m: ChatMessage, person: ChatPerson | undefined, crew?: Crew): string {
+  if (viaDi(m)) return crewLabel(crew, m.diId, m.authorLabel, { fallback: "A D.I." });
   if (viaKey(m)) return `${person?.name ?? "Former member"} · via ${m.authorLabel ?? "an app"}`;
   // v1's app posts have no person: the app's name alone.
   if (m.authorKind === "api_key") return m.authorLabel ?? "An app";
@@ -382,13 +389,25 @@ export type RowHandlers = {
   onUnmarkDecision?: (m: ChatMessage) => void;
 };
 
+/** The row's author: an agent's name with its person muted (CREW-3), a key's person, or the name. */
+function shownAuthor(
+  message: ChatMessage,
+  person: ChatPerson | undefined,
+  name: string,
+  crew: Crew,
+): ReactNode {
+  if (viaDi(message))
+    return <AgentName crew={crew} diId={message.diId} stored={message.authorLabel} />;
+  return viaKey(message) ? (person?.name ?? "Former member") : name;
+}
+
 /** An author's name: opens their card on click, previews it on hover (CV-8b). */
 function AuthorName({
   name,
   userId,
   handlers,
 }: {
-  name: string;
+  name: ReactNode;
   userId: string | null;
   handlers: RowHandlers;
 }) {
@@ -471,7 +490,8 @@ export function MessageRow({
   /** The chain item draws its root without "N replies ›". */
   hideChainLine?: boolean;
 }) {
-  const name = authorName(message, person);
+  const crew = useCrew();
+  const name = authorName(message, person, crew);
   const pending = message.sendState === "sending" || message.sendState === "waiting";
   return (
     <div className={first ? "pt-(--feed-person-gap)" : undefined}>
@@ -497,12 +517,12 @@ export function MessageRow({
         )}
       >
         {first ? (
-          <PersonAvatar
+          <AgentAvatar
             name={name}
             id={message.authorId ?? message.authorLabel ?? undefined}
             src={person?.avatarUrl}
             size="feed"
-            di={viaDi(message)}
+            diId={message.diId}
             className="mt-0.5"
           />
         ) : (
@@ -519,7 +539,7 @@ export function MessageRow({
           {first ? (
             <div className="flex min-w-0 items-baseline gap-2 leading-normal">
               <AuthorName
-                name={viaKey(message) ? (person?.name ?? "Former member") : name}
+                name={shownAuthor(message, person, name, crew)}
                 userId={message.authorId}
                 handlers={handlers}
               />

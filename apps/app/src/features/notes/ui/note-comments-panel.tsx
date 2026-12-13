@@ -423,6 +423,7 @@ function NoteComment({
           // D.I.'s the person's round avatar showing "D.I." (ANW-3).
           app={comment.authorKind === "api_key" && !comment.diId}
           di={!!comment.diId}
+          diId={comment.diId}
           authorName={commentAuthorName(comment, currentUserId, people.nameOf)}
           time={relativeTime(comment.createdAt)}
           timeTitle={new Date(comment.createdAt).toLocaleString()}
