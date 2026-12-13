@@ -348,6 +348,8 @@ export class ChatStore {
   /** What the next catch-up reads: "focus" skips the sidebar, unless something else asked too. */
   private catchupReason: "focus" | "rejoin" | null = null;
   private stopLifecycle: (() => void) | null = null;
+  /** The live source dropped since its last join: the next join is a rejoin. */
+  private liveLost = false;
   private accessTimer: ReturnType<typeof setInterval> | null = null;
   private gapTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1568,6 +1570,7 @@ export class ChatStore {
       case "joined":
         return this.liveJoined();
       case "lost":
+        this.liveLost = true;
         return;
     }
   };
@@ -1631,7 +1634,15 @@ export class ChatStore {
 
   private liveJoined(): void {
     for (const fn of this.messageListeners) fn(null);
-    this.catchUp("rejoin");
+    const lost = this.liveLost;
+    this.liveLost = false;
+    // A rejoin after a drop waits out its jitter (every client rejoins at once
+    // after a server restart). The start's own joins (four sources at once)
+    // read what came since the device copy now, once: a return-like ask, so
+    // the joins after the first add nothing.
+    if (lost) return this.catchUp("rejoin");
+    this.catchupReason = "rejoin";
+    this.catchups?.request("focus");
   }
 
   /** Whether a message is one you wrote yourself (a post through your key isn't: it's new to you, CV-21). */

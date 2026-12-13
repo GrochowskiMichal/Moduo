@@ -72,10 +72,19 @@ export function isPersistentRefusal(e: unknown): boolean {
 let retryAfterUntil = 0;
 
 /** Note a 429's or 503's Retry-After (seconds or an HTTP date). */
+/** The wait a 429 or 503 gets when its Retry-After can't be read. */
+const UNSEEN_RETRY_AFTER_MS = 5_000;
+
 export function noteRetryAfter(res: Response): void {
   if (res.status !== 429 && res.status !== 503) return;
   const header = res.headers.get("Retry-After")?.trim();
-  if (!header) return;
+  if (!header) {
+    // Cross-origin, the browser hides a header the API doesn't expose (the
+    // Supabase gateway exposes no Retry-After): a refusal under load still
+    // keeps everyone off for a short while.
+    retryAfterUntil = Math.max(retryAfterUntil, Date.now() + UNSEEN_RETRY_AFTER_MS);
+    return;
+  }
   const until = /^\d+$/.test(header) ? Date.now() + Number(header) * 1000 : Date.parse(header);
   if (Number.isNaN(until)) return;
   retryAfterUntil = Math.max(retryAfterUntil, until);
@@ -104,7 +113,8 @@ export class RetryPolicy {
     const step = Math.min(this.capMs, this.baseMs * 2 ** Math.min(this.tries, 30));
     this.tries += 1;
     const wait = step / 2 + (this.random() * step) / 2;
-    return Math.min(this.capMs, Math.max(wait, retryAfterUntil - Date.now()));
+    // The server's Retry-After outranks this policy's own cap, never the 60 s one.
+    return Math.min(RETRY_CAP_MS, Math.max(wait, retryAfterUntil - Date.now()));
   }
 
   reset(): void {

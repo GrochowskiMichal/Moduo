@@ -3,18 +3,22 @@
  * catch-ups can neither flood the API nor hold a write behind reads. Auth,
  * functions and storage pass straight through. */
 
+import { isWriteRequest } from "../../min-build";
 import { noteRetryAfter } from "./retry";
 
 export const REST_SLOTS = 4;
 
-/** "op" for a write (an `*_op_*` RPC, a non-GET table call), "read" for the rest of
- *  `/rest/v1/`, null for anything else (not limited). */
+/** "op" for a write (an `*_op_*` RPC, any other RPC min-build counts as a write,
+ *  a non-GET table call), "read" for the rest of `/rest/v1/`, null for anything
+ *  else (not limited). */
 export function restPriority(method: string | undefined, url: string): "op" | "read" | null {
   const path = url.split(/[?#]/, 1)[0]!;
   const at = path.indexOf("/rest/v1/");
   if (at < 0) return null;
   const rest = path.slice(at + "/rest/v1/".length);
-  if (rest.startsWith("rpc/")) return rest.includes("_op_") ? "op" : "read";
+  if (rest.startsWith("rpc/")) {
+    return rest.includes("_op_") || isWriteRequest(method, url) ? "op" : "read";
+  }
   const verb = (method ?? "GET").toUpperCase();
   return verb === "GET" || verb === "HEAD" ? "read" : "op";
 }

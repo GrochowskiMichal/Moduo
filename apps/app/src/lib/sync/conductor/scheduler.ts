@@ -50,6 +50,8 @@ export function createScheduler(opts: {
       return;
     }
     running = true;
+    // This run reads what the hidden tab missed.
+    dirty = false;
     const startedAt = Date.now();
     lastStart = startedAt;
     void Promise.resolve()

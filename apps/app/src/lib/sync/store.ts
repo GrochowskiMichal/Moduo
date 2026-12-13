@@ -48,6 +48,8 @@
 
 import { toast } from "sonner";
 
+import { listenTasksLive, type ResyncVia, type TasksLiveEvent } from "@/features/tasks/realtime";
+
 import type { AgentSession } from "../../features/spine/agent-session";
 import { applyLiveTags, seedTags } from "../../features/tags/store";
 import type { LiveChange } from "../../features/tasks/live";
@@ -61,11 +63,6 @@ import type {
   TasksModuleBundle,
   TaskWaitingEntry,
 } from "../../features/tasks/model";
-import {
-  listenTasksLive,
-  type ResyncVia,
-  type TasksLiveEvent,
-} from "../../features/tasks/realtime";
 import type { TaskView } from "../../features/tasks/view-row";
 import { splitArchived } from "../bucket-rows";
 import { TAG_LINKS_SCOPE, type Truncation } from "../paged-select";
@@ -80,7 +77,7 @@ import {
   type SyncCache,
   withEntryBefore,
 } from "./cache";
-import { RetryPolicy } from "./conductor/retry";
+import { isPersistentRefusal, RETRY_CAP_MS, RetryPolicy } from "./conductor/retry";
 import { createScheduler, type Scheduler } from "./conductor/scheduler";
 import { createSyncedCollection, type SyncedCollection } from "./kernel/collection";
 import { drainOutbox, Outbox } from "./kernel/outbox";
@@ -347,7 +344,7 @@ export type StoreTiming = {
   throttleMs: number;
   /** The device copy is written this long after the last change. */
   persistMs: number;
-  /** While offline, the server is tried again this often. */
+  /** A failed read is tried again after jittered waits that grow up to this. */
   retryMs: number;
   /** A live delete keeps a row out of older reads this long. */
   goneTtlMs: number;
@@ -365,7 +362,7 @@ export const DEFAULT_TIMING: StoreTiming = {
   lagMs: 5 * 60_000,
   throttleMs: 5_000,
   persistMs: 800,
-  retryMs: 20_000,
+  retryMs: RETRY_CAP_MS,
   goneTtlMs: 60_000,
   accessCheckMs: 10 * 60_000,
   fullReadMs: 24 * 60 * 60_000,
@@ -623,8 +620,9 @@ export class WorkspaceStore {
       run: async () => {
         if (!this.holds.held()) return;
         await this.sync("quiet");
-        // A failed read doesn't hold the window.
-        if (this.offline || this.syncError !== null) throw new Error("catch-up failed");
+        // A failed read frees the window, unless a retry waits (it owns the next try).
+        const behind = this.offline || this.syncError !== null;
+        if (behind && !this.retryTimer) throw new Error("catch-up failed");
       },
       windowMs: Math.min(2_000, this.timing.throttleMs),
       returnGapMs: this.timing.throttleMs,
@@ -806,12 +804,7 @@ export class WorkspaceStore {
 
   // ── Reading the server ────────────────────────────────────────────────────
 
-  /**
-   * Ask the server, through the catch-up scheduler. "return" (back to the
-   * window) reads at most once per throttle; "reconnect" (the network back)
-   * and "op" read now, or once at the window's end; "rejoin" (the socket
-   * rejoined) waits 2–5 s first.
-   */
+  /** Ask the server through the catch-up scheduler (a rejoin waits 2–5 s first). */
   requestSync = (reason: "return" | "reconnect" | "rejoin" | "op" = "op"): void => {
     if (this.disposed || !this.holds.held()) return;
     this.catchups?.request(
@@ -886,6 +879,7 @@ export class WorkspaceStore {
     this.fromCache = false;
     this.error = null;
     this.syncError = null;
+    this.retryPolicy.reset();
     this.setOffline(false, { quiet: true });
     if (first) void this.ensureInbox();
     if (first || kind === "reload") {
@@ -931,8 +925,9 @@ export class WorkspaceStore {
       this.error = message;
       this.markLoaded();
     } else {
-      // A refusal for good (a 4xx) isn't retried.
+      // A 4xx isn't retried (and it reached the server).
       this.syncError = message;
+      if (isPersistentRefusal(e)) this.setOffline(false, { quiet: true });
       this.scheduleRetry(e);
     }
     this.changed();
@@ -1690,10 +1685,10 @@ export class WorkspaceStore {
     else this.snapshot = null;
   }
 
-  /** Tries while offline or failing: soon at first (a blip passes quickly), then less often. */
+  /** When a failed read tries again (conductor/retry.ts). */
   private readonly retryPolicy: RetryPolicy;
 
-  /** Try again after `error`, unless it is a refusal for good. A failed try schedules the next. */
+  /** Try again after `error`, unless it is a refusal for good. */
   private scheduleRetry(error?: unknown): void {
     if (this.retryTimer || this.disposed) return;
     const wait = this.retryPolicy.next(error);
