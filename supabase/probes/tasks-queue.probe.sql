@@ -634,10 +634,10 @@ BEGIN
     'tasks_queue__key(bigint)', 'tasks_queue__num(text)', 'tasks_queue__lock(uuid, uuid)',
     'tasks_queue__renumber(uuid, uuid, uuid)', 'tasks_queue__place(uuid, uuid, uuid, text, uuid)',
     'tasks_queue__mine(uuid, uuid)', 'tasks_queue__guard(uuid, uuid, boolean)',
-    'tasks_queue_legacy()', 'tasks_queue_leave()', 'tasks_queue_member_removed()'
+    'private.tasks_queue_legacy()', 'private.tasks_queue_leave()', 'private.tasks_queue_member_removed()'
   ] LOOP
-    ASSERT NOT has_function_privilege('anon', 'public.' || fn, 'EXECUTE'), 'grants: anon can call ' || fn;
-    ASSERT NOT has_function_privilege('authenticated', 'public.' || fn, 'EXECUTE'), 'grants: authenticated can call ' || fn;
+    ASSERT NOT has_function_privilege('anon', CASE WHEN fn LIKE 'private.%' THEN fn ELSE 'public.' || fn END, 'EXECUTE'), 'grants: anon can call ' || fn;
+    ASSERT NOT has_function_privilege('authenticated', CASE WHEN fn LIKE 'private.%' THEN fn ELSE 'public.' || fn END, 'EXECUTE'), 'grants: authenticated can call ' || fn;
   END LOOP;
   ASSERT NOT has_table_privilege('anon', 'public.task_queue', 'SELECT'), 'grants: anon reads task_queue';
   ASSERT NOT has_table_privilege('anon', 'public.task_queue', 'TRUNCATE'), 'grants: anon truncates task_queue';

@@ -87,7 +87,7 @@ console.log(`with d_fn(name) as (select unnest(string_to_array(${list("function"
      d_pol(ref) as (select unnest(string_to_array(${list("policy")},','))),
      d_view(name) as (select unnest(string_to_array(${list("view")},',')))
 select 'MISSING function' as issue, name as object from d_fn f where not exists (
-  select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=f.name)
+  select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private') and p.proname=f.name)
 union all select 'MISSING table', name from d_tbl t where not exists (
   select 1 from information_schema.tables where table_schema='public' and table_name=t.name)
 union all select 'MISSING column', ref from d_col c where not exists (
@@ -116,7 +116,7 @@ const values = bodies
 console.log(`\n\n-- ===== QUERY 2: function BODY DRIFT + prod-only functions =====\n`);
 console.log(`with repo(name,md5) as (values ${values}),
 prod as (select p.proname as name, md5(${NORM}) as md5
-  from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public')
+  from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private'))
 select 'BODY DRIFT' as issue, r.name as object from repo r
   where not exists (select 1 from prod where prod.name=r.name and prod.md5=r.md5)
 union all
@@ -134,7 +134,7 @@ select 'AMBIGUOUS OVERLOAD' as issue, f.name as object,
        string_agg(pg_get_function_identity_arguments(p.oid), ' | ') as signatures
 from d_fn f
 join pg_proc p on p.proname = f.name
-join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
+join pg_namespace n on n.oid = p.pronamespace and n.nspname in ('public','private')
 group by f.name having count(*) > 1
 order by 2;`);
 
