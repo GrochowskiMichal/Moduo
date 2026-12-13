@@ -1,45 +1,47 @@
-//! `ClientServer`: the signed-in person's op calls (`CommandServer` on the Supabase client),
-//! through NT-11's `TaskOps` and the other ops' one home each for their `p_*` names. Split from
-//! `server.rs` to keep each file small.
+//! `SupabaseTasks` as the commands' server (`CommandServer`, `ViewServer`): the signed-in person's
+//! op calls, through NT-11's `TaskOps` and the other ops' one home each for their `p_*` names.
+//! Moved from tasks-commands' `ClientServer` (NB-2), with the reads only the Supabase client
+//! answers: a task handle's lookup, your import runs and Recently deleted.
 
-use jiff::tz::TimeZone;
 use moduo_contracts::task_rows::TaskFieldPatch;
 use moduo_contracts::vocab::TemplateKind;
-use moduo_supabase::Client;
+use moduo_supabase::{Client, Order};
+use moduo_tasks_commands::rows::{relation_to_row, task_to_row};
+use moduo_tasks_commands::{
+    handle_with_current_key, CommandServer, DetailOp, ImportOp, ImportRows, QueueEdit, StatusEdit,
+    TrashRows, ViewOp, ViewServer,
+};
+use moduo_tasks_core::search::normalize_handle;
 use moduo_tasks_core::trash::TrashKind;
-use moduo_tasks_store::focus_run::{FocusRun, FocusRunOp, FocusRunOps};
-use moduo_tasks_store::ops::TaskOps;
+use moduo_tasks_core::TRASH_DAYS;
+use moduo_tasks_store::focus_run::{FocusRun, FocusRunOp};
 use moduo_tasks_store::store::ServerError;
 use moduo_tasks_store::templates::{
-    ApplyTaskTemplate, ProjectCopy, Template, TemplateApplied, TemplateOps, TemplatePatch,
-    TemplateWithBody,
+    ApplyTaskTemplate, ProjectCopy, Template, TemplateApplied, TemplatePatch, TemplateWithBody,
 };
 use moduo_tasks_store::time::{
-    TaskTimeEntry, TaskTimeResult, TimeOps, TimeReport, TimeReportQuery, TrackTimeInput,
+    TaskTimeEntry, TaskTimeResult, TimeReport, TimeReportQuery, TrackTimeInput,
 };
 use serde_json::Value;
 
-use crate::import_cmds::{read_imports, ImportOp, ImportRows};
-use crate::rows::{relation_to_row, task_to_row};
-use crate::server::{CommandServer, QueueEdit, StatusEdit, TrashRows};
+use crate::focus_run::FocusRunOps;
+use crate::ops::TaskOps;
+use crate::templates::TemplateOps;
+use crate::time::TimeOps;
+use crate::{server_error, SupabaseTasks};
 
-/// The signed-in person's op calls.
-pub struct ClientServer {
-    pub client: Client,
-    pub user_id: String,
-    /// A task's due day is read in it.
-    pub tz: TimeZone,
-}
-
-impl ClientServer {
+impl SupabaseTasks {
     fn ops(&self) -> TaskOps<'_> {
         TaskOps::new(&self.client, &self.user_id, self.tz.clone())
     }
 }
 
-impl ClientServer {
+impl SupabaseTasks {
     async fn structure_rpc(&self, f: &str, args: Value) -> Result<Value, ServerError> {
-        Ok(self.client.rpc::<Value>(f, args).await?)
+        self.client
+            .rpc::<Value>(f, args)
+            .await
+            .map_err(server_error)
     }
 
     fn first_row(data: Value) -> Result<Value, ServerError> {
@@ -53,15 +55,21 @@ impl ClientServer {
     }
 }
 
-impl CommandServer for ClientServer {
+impl CommandServer for SupabaseTasks {
     /// Through `TimeOps`, the one place the time op's `p_*` names live.
     async fn track_time(&self, input: &TrackTimeInput) -> Result<TaskTimeResult, ServerError> {
-        Ok(TimeOps::new(&self.client).track_time(input).await?)
+        TimeOps::new(&self.client)
+            .track_time(input)
+            .await
+            .map_err(server_error)
     }
 
     /// Through `FocusRunOps`, the one place the run ops' `p_*` names live.
     async fn focus_run(&self, op: FocusRunOp) -> Result<Option<FocusRun>, ServerError> {
-        Ok(FocusRunOps::new(&self.client).run(&op).await?)
+        FocusRunOps::new(&self.client)
+            .run(&op)
+            .await
+            .map_err(server_error)
     }
 
     async fn time_entries(
@@ -69,11 +77,17 @@ impl CommandServer for ClientServer {
         ws: &str,
         task_id: &str,
     ) -> Result<Vec<TaskTimeEntry>, ServerError> {
-        Ok(TimeOps::new(&self.client).time_entries(ws, task_id).await?)
+        TimeOps::new(&self.client)
+            .time_entries(ws, task_id)
+            .await
+            .map_err(server_error)
     }
 
     async fn time_report(&self, query: &TimeReportQuery) -> Result<TimeReport, ServerError> {
-        Ok(TimeOps::new(&self.client).time_report(query).await?)
+        TimeOps::new(&self.client)
+            .time_report(query)
+            .await
+            .map_err(server_error)
     }
 
     /// The queue ops' names and arguments are NT-11's (`TaskOps::queue_*`); the rows come back raw.
@@ -170,15 +184,18 @@ impl CommandServer for ClientServer {
                 name,
             } => {
                 ops.create_status(ws, project_id.as_deref(), category, &name)
-                    .await?;
+                    .await
+                    .map_err(server_error)?;
                 Ok(None)
             }
             StatusEdit::Update { id, patch } => {
-                ops.update_status(ws, &id, &patch).await?;
+                ops.update_status(ws, &id, &patch)
+                    .await
+                    .map_err(server_error)?;
                 Ok(None)
             }
             StatusEdit::Delete { id } => {
-                let d = ops.delete_status(ws, &id).await?;
+                let d = ops.delete_status(ws, &id).await.map_err(server_error)?;
                 Ok((d.moved > 0).then(|| {
                     let to = d.moved_to_name.unwrap_or_else(|| "another status".into());
                     let n = if d.moved == 1 {
@@ -239,7 +256,7 @@ impl CommandServer for ClientServer {
     }
 
     async fn list_trash(&self, ws: &str) -> Result<TrashRows, ServerError> {
-        crate::trash_cmds::read_trash(&self.client, ws).await
+        read_trash(&self.client, ws).await
     }
 
     async fn trash_op(
@@ -303,7 +320,11 @@ impl CommandServer for ClientServer {
         patch: &TaskFieldPatch,
     ) -> Result<Value, ServerError> {
         Ok(task_to_row(
-            &self.ops().update_task(ws, task_id, patch).await?,
+            &self
+                .ops()
+                .update_task(ws, task_id, patch)
+                .await
+                .map_err(server_error)?,
         ))
     }
 
@@ -313,12 +334,22 @@ impl CommandServer for ClientServer {
         task_id: &str,
         patch: &TaskFieldPatch,
     ) -> Result<Vec<Value>, ServerError> {
-        let rows = self.ops().op_update_task(ws, task_id, patch).await?;
+        let rows = self
+            .ops()
+            .op_update_task(ws, task_id, patch)
+            .await
+            .map_err(server_error)?;
         Ok(rows.iter().map(task_to_row).collect())
     }
 
     async fn delete_task(&self, ws: &str, task_id: &str) -> Result<Value, ServerError> {
-        Ok(task_to_row(&self.ops().delete_task(ws, task_id).await?))
+        Ok(task_to_row(
+            &self
+                .ops()
+                .delete_task(ws, task_id)
+                .await
+                .map_err(server_error)?,
+        ))
     }
 
     async fn assign(
@@ -328,7 +359,11 @@ impl CommandServer for ClientServer {
         assignee_id: Option<&str>,
     ) -> Result<Value, ServerError> {
         Ok(task_to_row(
-            &self.ops().assign(ws, task_id, assignee_id).await?,
+            &self
+                .ops()
+                .assign(ws, task_id, assignee_id)
+                .await
+                .map_err(server_error)?,
         ))
     }
 
@@ -342,12 +377,19 @@ impl CommandServer for ClientServer {
             &self
                 .ops()
                 .reschedule(ws, task_id, scheduled_at, None)
-                .await?,
+                .await
+                .map_err(server_error)?,
         ))
     }
 
     async fn unschedule(&self, ws: &str, task_id: &str) -> Result<Value, ServerError> {
-        Ok(task_to_row(&self.ops().unschedule(ws, task_id).await?))
+        Ok(task_to_row(
+            &self
+                .ops()
+                .unschedule(ws, task_id)
+                .await
+                .map_err(server_error)?,
+        ))
     }
 
     async fn create_relation(
@@ -360,17 +402,24 @@ impl CommandServer for ClientServer {
             &self
                 .ops()
                 .create_task_relation(ws, blocker, blocked)
-                .await?,
+                .await
+                .map_err(server_error)?,
         ))
     }
 
     async fn delete_relation(&self, ws: &str, relation_id: &str) -> Result<(), ServerError> {
-        Ok(self.ops().delete_task_relation(ws, relation_id).await?)
+        self.ops()
+            .delete_task_relation(ws, relation_id)
+            .await
+            .map_err(server_error)
     }
 
-    async fn detail_op(&self, ws: &str, op: crate::DetailOp) -> Result<Value, ServerError> {
+    async fn detail_op(&self, ws: &str, op: DetailOp) -> Result<Value, ServerError> {
         let (f, args) = op.rpc(ws);
-        Ok(self.client.rpc::<Value>(f, args).await?)
+        self.client
+            .rpc::<Value>(f, args)
+            .await
+            .map_err(server_error)
     }
 
     async fn create_tag(&self, ws: &str, name: &str) -> Result<Value, ServerError> {
@@ -384,7 +433,7 @@ impl CommandServer for ClientServer {
             updated_at: String::new(),
             deleted_at: None,
         };
-        let t = self.ops().upsert_tag(&tag).await?;
+        let t = self.ops().upsert_tag(&tag).await.map_err(server_error)?;
         Ok(serde_json::json!({
             "id": t.id, "workspace_id": t.workspace_id, "owner_id": t.owner_id, "name": t.name,
             "color": t.color, "created_at": t.created_at, "updated_at": t.updated_at,
@@ -398,7 +447,11 @@ impl CommandServer for ClientServer {
         tag_id: &str,
         task_id: &str,
     ) -> Result<Value, ServerError> {
-        let l = self.ops().attach_tag(ws, tag_id, "task", task_id).await?;
+        let l = self
+            .ops()
+            .attach_tag(ws, tag_id, "task", task_id)
+            .await
+            .map_err(server_error)?;
         Ok(serde_json::json!({
             "id": l.id, "workspace_id": l.workspace_id, "tag_id": l.tag_id,
             "entity_type": l.entity_type, "entity_id": l.entity_id, "created_at": l.created_at,
@@ -406,7 +459,10 @@ impl CommandServer for ClientServer {
     }
 
     async fn detach_tag(&self, ws: &str, tag_id: &str, task_id: &str) -> Result<(), ServerError> {
-        Ok(self.ops().detach_tag(ws, tag_id, "task", task_id).await?)
+        self.ops()
+            .detach_tag(ws, tag_id, "task", task_id)
+            .await
+            .map_err(server_error)
     }
 
     async fn session_add(
@@ -416,10 +472,10 @@ impl CommandServer for ClientServer {
         starts_at: &str,
         ends_at: &str,
     ) -> Result<Vec<Value>, ServerError> {
-        Ok(self
-            .ops()
+        self.ops()
             .session_add(ws, task_id, starts_at, ends_at)
-            .await?)
+            .await
+            .map_err(server_error)
     }
 
     async fn session_update(
@@ -429,14 +485,17 @@ impl CommandServer for ClientServer {
         starts_at: &str,
         ends_at: &str,
     ) -> Result<Vec<Value>, ServerError> {
-        Ok(self
-            .ops()
+        self.ops()
             .session_update(ws, session_id, Some(starts_at), Some(ends_at))
-            .await?)
+            .await
+            .map_err(server_error)
     }
 
     async fn session_remove(&self, ws: &str, session_id: &str) -> Result<Vec<Value>, ServerError> {
-        Ok(self.ops().session_remove(ws, session_id).await?)
+        self.ops()
+            .session_remove(ws, session_id)
+            .await
+            .map_err(server_error)
     }
 
     async fn reminder_add(
@@ -446,7 +505,10 @@ impl CommandServer for ClientServer {
         kind: moduo_contracts::vocab::TaskReminderKind,
         at: Option<&str>,
     ) -> Result<Vec<Value>, ServerError> {
-        Ok(self.ops().reminder_add(ws, task_id, kind, at).await?)
+        self.ops()
+            .reminder_add(ws, task_id, kind, at)
+            .await
+            .map_err(server_error)
     }
 
     async fn reminder_remove(
@@ -454,11 +516,17 @@ impl CommandServer for ClientServer {
         ws: &str,
         reminder_id: &str,
     ) -> Result<Vec<Value>, ServerError> {
-        Ok(self.ops().reminder_remove(ws, reminder_id).await?)
+        self.ops()
+            .reminder_remove(ws, reminder_id)
+            .await
+            .map_err(server_error)
     }
 
     async fn reminders_restore(&self, ws: &str, task_id: &str) -> Result<Vec<Value>, ServerError> {
-        Ok(self.ops().reminders_restore(ws, task_id).await?)
+        self.ops()
+            .reminders_restore(ws, task_id)
+            .await
+            .map_err(server_error)
     }
     /// Through `TemplateOps`, the one place the template ops' `p_*` names live.
     async fn save_task_template(
@@ -467,9 +535,10 @@ impl CommandServer for ClientServer {
         task_id: &str,
         name: Option<&str>,
     ) -> Result<Template, ServerError> {
-        Ok(TemplateOps::new(&self.client)
+        TemplateOps::new(&self.client)
             .save_task_template(ws, task_id, None, name)
-            .await?)
+            .await
+            .map_err(server_error)
     }
 
     async fn save_project_template(
@@ -478,9 +547,10 @@ impl CommandServer for ClientServer {
         project_id: &str,
         name: Option<&str>,
     ) -> Result<Template, ServerError> {
-        Ok(TemplateOps::new(&self.client)
+        TemplateOps::new(&self.client)
             .save_project_template(ws, project_id, None, name)
-            .await?)
+            .await
+            .map_err(server_error)
     }
 
     async fn update_template(
@@ -490,9 +560,10 @@ impl CommandServer for ClientServer {
         template_id: &str,
         patch: &TemplatePatch,
     ) -> Result<TemplateWithBody, ServerError> {
-        Ok(TemplateOps::new(&self.client)
+        TemplateOps::new(&self.client)
             .update_template(ws, kind, template_id, patch)
-            .await?)
+            .await
+            .map_err(server_error)
     }
 
     async fn apply_task_template(
@@ -501,9 +572,10 @@ impl CommandServer for ClientServer {
         template_id: &str,
         input: &ApplyTaskTemplate,
     ) -> Result<TemplateApplied, ServerError> {
-        Ok(TemplateOps::new(&self.client)
+        TemplateOps::new(&self.client)
             .apply_task_template(ws, template_id, input)
-            .await?)
+            .await
+            .map_err(server_error)
     }
 
     async fn apply_project_template(
@@ -512,13 +584,17 @@ impl CommandServer for ClientServer {
         template_id: &str,
         input: &ProjectCopy,
     ) -> Result<TemplateApplied, ServerError> {
-        Ok(TemplateOps::new(&self.client)
+        TemplateOps::new(&self.client)
             .apply_project_template(ws, template_id, input)
-            .await?)
+            .await
+            .map_err(server_error)
     }
 
     async fn can_copy(&self, kind: TemplateKind, id: &str) -> Result<bool, ServerError> {
-        Ok(TemplateOps::new(&self.client).can_copy(kind, id).await?)
+        TemplateOps::new(&self.client)
+            .can_copy(kind, id)
+            .await
+            .map_err(server_error)
     }
 
     async fn duplicate_project(
@@ -527,8 +603,125 @@ impl CommandServer for ClientServer {
         project_id: &str,
         input: &ProjectCopy,
     ) -> Result<TemplateApplied, ServerError> {
-        Ok(TemplateOps::new(&self.client)
+        TemplateOps::new(&self.client)
             .duplicate_project(ws, project_id, input)
-            .await?)
+            .await
+            .map_err(server_error)
+    }
+}
+
+impl ViewServer for SupabaseTasks {
+    async fn view_op(&self, ws: &str, op: ViewOp) -> Result<Value, ServerError> {
+        let (f, args) = op.rpc(ws);
+        self.client
+            .rpc::<Value>(f, args)
+            .await
+            .map_err(server_error)
+    }
+}
+
+const RUNS_CAP: usize = 2000;
+const ROWS_CAP: usize = 100_000;
+
+/// Your runs in a workspace and their rows (RLS: only yours).
+async fn read_imports(client: &Client, ws: &str) -> Result<ImportRows, ServerError> {
+    let runs = client
+        .from("imports")
+        .select("id, source, label, started_at, finished_at, undone_at, key_id")
+        .eq("workspace_id", ws)
+        .order("started_at", Order::Desc)
+        .limit(RUNS_CAP)
+        .fetch::<Value>();
+    let rows = client
+        .from("import_rows")
+        .select("id, import_id, entity_type, entity_id, action, logged_at")
+        .eq("workspace_id", ws)
+        .limit(ROWS_CAP)
+        .fetch::<Value>();
+    let (runs, rows) = futures::join!(runs, rows);
+    Ok((runs.map_err(server_error)?, rows.map_err(server_error)?))
+}
+
+/// Rows read per table (the web app's read caps page through more; a 30-day trash stays small).
+const TRASH_CAP: usize = 5000;
+
+/// The deleted projects and tasks of the last 30 days that the reader can see, newest first.
+async fn read_trash(client: &Client, ws: &str) -> Result<TrashRows, ServerError> {
+    let since =
+        (jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * TRASH_DAYS)).to_string();
+    let read = |table: &'static str| {
+        client
+            .from(table)
+            .select("*")
+            .eq("workspace_id", ws)
+            .gte("deleted_at", &since)
+            .order("deleted_at", Order::Desc)
+            .order("id", Order::Asc)
+            .limit(TRASH_CAP)
+            .fetch::<Value>()
+    };
+    let (buckets, tasks) = futures::join!(read("buckets"), read("tasks"));
+    Ok((buckets.map_err(server_error)?, tasks.map_err(server_error)?))
+}
+
+fn text(v: Option<&Value>) -> Option<String> {
+    v.and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+impl SupabaseTasks {
+    /// The task a handle names in this workspace, None when nothing does (`runtime.web.previews.ts`
+    /// resolveHandle, MOD-28, NT-55): a deep link to "MOD-142" that isn't loaded here asks the
+    /// server which task it names. Copied from the web app: the handle is read upper-case and must
+    /// look like one ("mod 142" reads as "MOD-142", as the app's search does); a handle typed with an
+    /// earlier key of the workspace means the same task under its current key; the answer is the
+    /// `entities` row.
+    ///
+    /// The trap: a failed read is an error (asked again in 30 s), never "gone"; only the entities
+    /// read can fail the lookup (the workspace read falls back to the handle as typed, as the web
+    /// app's).
+    pub async fn resolve_handle(
+        &self,
+        ws: &str,
+        handle: &str,
+    ) -> Result<Option<String>, ServerError> {
+        let Some(typed) = normalize_handle(handle) else {
+            return Ok(None);
+        };
+        let row = self
+            .client
+            .from("workspaces")
+            .select("task_key, task_key_aliases")
+            .eq("id", ws)
+            .limit(1)
+            .fetch::<Value>()
+            .await
+            .ok()
+            .and_then(|mut rows| rows.pop());
+        let key = text(row.as_ref().and_then(|r| r.get("task_key")));
+        let aliases: Vec<String> = row
+            .as_ref()
+            .and_then(|r| r.get("task_key_aliases"))
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let current = handle_with_current_key(&typed, key.as_deref(), &aliases);
+        let rows = self
+            .client
+            .from("entities")
+            .select("entity_id")
+            .eq("workspace_id", ws)
+            .eq("entity_type", "task")
+            .eq("handle", &current)
+            .limit(1)
+            .fetch::<Value>()
+            .await
+            .map_err(server_error)?;
+        Ok(rows.first().and_then(|r| text(r.get("entity_id"))))
     }
 }

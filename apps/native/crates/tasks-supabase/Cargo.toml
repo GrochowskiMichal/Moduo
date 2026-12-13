@@ -1,6 +1,6 @@
 [package]
 name = "moduo-tasks-supabase"
-description = "The Tasks adapter for Supabase: the PostgREST calls behind the store's port (TasksServer). No GPUI."
+description = "The Tasks adapter for Supabase: the PostgREST calls behind the store's and the commands' ports (TasksServer, CommandServer). No GPUI."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -9,12 +9,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures = "0.3"
 jiff = "=1.0.3"
 moduo-contracts = { path = "../contracts" }
 moduo-supabase = { path = "../supabase" }
 moduo-sync-kernel = { path = "../sync-kernel" }
+moduo-tasks-commands = { path = "../tasks-commands" }
+moduo-tasks-core = { path = "../tasks-core" }
 moduo-tasks-store = { path = "../tasks-store" }
 serde_json = "1"
+# The op calls' new row ids (moved from tasks-store, NB-2), exactly pinned as there.
+uuid = { version = "=1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 moduo-auth = { path = "../auth" }

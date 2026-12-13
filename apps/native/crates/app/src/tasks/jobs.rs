@@ -23,7 +23,8 @@ use moduo_tasks_core::statuses::{StatusKey, StatusTarget};
 use moduo_tasks_core::write_plan::BulkWrite;
 use moduo_tasks_store::ops::StatusPatch;
 use moduo_tasks_store::store::{new_entry_id, Snapshot};
-use moduo_tasks_store::templates::{ApplyTaskTemplate, ProjectCopy, TemplateOps};
+use moduo_tasks_store::templates::{ApplyTaskTemplate, ProjectCopy};
+use moduo_tasks_supabase::templates::TemplateOps;
 use moduo_tasks_ui::edit::TaskEdit;
 use moduo_tasks_ui::intent::{
     ArchiveAnswer, FocusIntent, HeaderIntent, ImportIntent, InboxIntent, MoveScope, ProjectIntent,

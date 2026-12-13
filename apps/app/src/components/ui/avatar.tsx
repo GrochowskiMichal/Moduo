@@ -1,4 +1,4 @@
-import { DI_COLORS } from "@contracts/vocabularies";
+import { DI_COLORS, isDiColor, isDiFace } from "@contracts/vocabularies";
 import { cva } from "class-variance-authority";
 import { Plug } from "lucide-react";
 import { Avatar as AvatarPrimitive } from "radix-ui";
@@ -7,6 +7,7 @@ import type * as React from "react";
 import { initialsOf, teamLettersOf } from "@/lib/initials";
 import { cn } from "@/lib/utils";
 
+import { DiFace } from "./di-face";
 import { ModuoMark } from "./moduo-mark";
 
 function Avatar({
@@ -287,6 +288,63 @@ function PersonAvatar({
   );
 }
 
+type DiAvatarProps = Omit<React.ComponentProps<typeof AvatarPrimitive.Root>, "children"> & {
+  /** The agent's label, for the fallback (never drawn as letters on a face). */
+  name: string;
+  /** Its person's id: keys the colour when the agent has none, and the fallback's. */
+  personId?: string | null;
+  /** The live agent's face and stored colour; null or undefined for a removed or unknown one. */
+  agent?: { face?: string | null; color?: string | null } | null;
+  size?: PersonSize;
+};
+
+/**
+ * An agent of the crew (CREW-3, specs/anw-crew.md M1, M2): its drawn face on
+ * its own colour, round like a person (brand 40a reversed for agents only). No
+ * stored colour takes its person's hue, as `TeamMark` takes its id's. A
+ * removed or unknown agent, or a face outside the set, falls back to the
+ * person's round "D.I." avatar. Decorative by default, like `PersonAvatar`.
+ */
+function DiAvatar({
+  name,
+  personId,
+  agent,
+  size = "icon",
+  className,
+  "aria-hidden": ariaHidden = true,
+  ...props
+}: DiAvatarProps) {
+  const face = agent && isDiFace(agent.face) ? agent.face : null;
+  if (!agent || !face) {
+    return (
+      <PersonAvatar
+        name={name}
+        id={personId ?? undefined}
+        size={size}
+        di
+        aria-hidden={ariaHidden}
+        className={className}
+        {...props}
+      />
+    );
+  }
+  const picked = isDiColor(agent.color) ? agent.color : null;
+  return (
+    <Avatar
+      size={size}
+      data-label={picked ?? avatarHue(personId || name)}
+      data-face={face}
+      aria-hidden={ariaHidden}
+      className={className}
+      {...props}
+    >
+      <AvatarFallback className="bg-label-fill p-px text-foreground">
+        <DiFace face={face} />
+      </AvatarFallback>
+    </Avatar>
+  );
+}
+
 // The plug sits a little under the initials' size on each rung: two letters
 // fill about 60% of the circle, one glyph reads at about the same weight.
 const APP_GLYPH: Record<IdentitySize, string> = {
@@ -397,7 +455,14 @@ function TeamMark({
   );
 }
 
-export type { AppAvatarKind, AvatarHue, PersonAvatarProps, PresenceShape, TeamMarkProps };
+export type {
+  AppAvatarKind,
+  AvatarHue,
+  DiAvatarProps,
+  PersonAvatarProps,
+  PresenceShape,
+  TeamMarkProps,
+};
 export {
   AppAvatar,
   AVATAR_HUES,
@@ -408,6 +473,7 @@ export {
   AvatarGroupCount,
   AvatarImage,
   avatarHue,
+  DiAvatar,
   initialsOf,
   PersonAvatar,
   PresenceBadge,
