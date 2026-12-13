@@ -57,7 +57,11 @@ rs.mock("@supabase/supabase-js", () => {
   const client = new Proxy(
     {
       from: () => chain(null),
-      rpc: async (fn: string, args: Record<string, unknown>) => {
+      // supabase-js's rpc is a method that reads this.rest: a detached call
+      // (`const rpc = client.rpc; rpc(…)`) throws there, as it does in the app.
+      rest: {},
+      async rpc(this: { rest?: unknown } | undefined, fn: string, args: Record<string, unknown>) {
+        if (!this?.rest) throw new TypeError("undefined is not an object (evaluating 'this.rest')");
         recorded.rpcs.push({ fn, args });
         const answer = recorded.answers[fn];
         return answer ? answer(args) : { data: null, error: null };
