@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { toast } from "sonner";
 
 import type { AttachmentRecord, ModuoRuntime, StorageStatus } from "@/lib/runtime.types";
-import { registerPoll } from "@/lib/sync/conductor/leader";
+import { registerPoll, tabPollKey } from "@/lib/sync/conductor/leader";
 import { undoToast } from "@/lib/undo-toast";
 import { getUploadQueue } from "@/lib/uploads";
 import { targetKey, type UploadTarget, type UploadView } from "@/lib/uploads/queue";
@@ -55,6 +55,8 @@ const STATUS_TTL_MS = 60_000;
 /** How often an open strip checks its preview links. Only links within the
  *  cache's one-minute margin are signed again, so a check costs nothing else. */
 const PREVIEW_CHECK_MS = 60_000;
+/** Numbers this tab's strips: each signs its own links, so each has its own poll key. */
+let strips = 0;
 const statusCache = new Map<string, { at: number; value: StorageStatus }>();
 
 async function cachedStatus(
@@ -218,7 +220,7 @@ export function useEntityAttachments({
     () =>
       registerPoll(
         {
-          key: `attachment-links:${crypto.randomUUID()}`,
+          key: tabPollKey(`attachment-links:${++strips}`),
           everyMs: PREVIEW_CHECK_MS,
           wait: true,
           read: async () => {

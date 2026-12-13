@@ -158,10 +158,14 @@ export function createLeader(deps: LeaderDeps) {
     }
     const entry = remote.get(key);
     if (!entry) return;
-    // The holder last asked never answered (closed, hidden): ask another.
+    // The holder last asked never answered (a failed read, hidden, closed): ask
+    // the next one this time, and that one again later. A holder goes only when
+    // its keys say so (a tab that stops or leaves the key).
     const last = asked.get(key);
-    if (last && last.tab !== tab && (cache.get(key)?.at ?? Number.NEGATIVE_INFINITY) < last.at)
+    if (last && last.tab !== tab && (cache.get(key)?.at ?? Number.NEGATIVE_INFINITY) < last.at) {
       entry.holders.delete(last.tab);
+      entry.holders.add(last.tab);
+    }
     const holder = entry.holders.values().next().value;
     if (!holder) {
       remote.delete(key);
@@ -219,11 +223,7 @@ export function createLeader(deps: LeaderDeps) {
   const catchUp = () => {
     const now = Date.now();
     for (const m of eligible())
-      if (
-        !inflight.has(m.key) &&
-        now - (cache.get(m.key)?.at ?? Number.NEGATIVE_INFINITY) >= m.returnMs
-      )
-        run(m.key);
+      if (!inflight.has(m.key) && now - lastAt(m.key) >= m.returnMs) run(m.key);
     arm();
   };
 
@@ -249,6 +249,7 @@ export function createLeader(deps: LeaderDeps) {
 
   const stepDown = () => {
     leading = false;
+    leaderTab = null;
     remote.clear();
     if (timer) clearTimeout(timer);
     timer = null;
@@ -281,7 +282,10 @@ export function createLeader(deps: LeaderDeps) {
         (e: unknown) => {
           if (mine !== gen) return;
           stepDown();
-          if (user !== null && e instanceof Error && e.name === "AbortError") elect(false);
+          if (user === null || !(e instanceof Error) || e.name !== "AbortError") return;
+          // Stolen: the new leader's hello may have come while this tab still led.
+          sendKeys();
+          elect(false);
         },
       );
   };
@@ -316,7 +320,7 @@ export function createLeader(deps: LeaderDeps) {
 
   /** One follower key: hold its clock when only followers have it. */
   const holdKey = (k: Meta, from: string, now: number) => {
-    if (local.has(k.key)) return;
+    // Recorded even when this tab holds the key too: if it lets go, they still do.
     if (k.wait && !remote.has(k.key) && !asked.has(k.key)) asked.set(k.key, { at: now, tab });
     const entry = remote.get(k.key) ?? { meta: k, holders: new Set<string>() };
     entry.holders.add(from);
@@ -334,7 +338,7 @@ export function createLeader(deps: LeaderDeps) {
       holdKey(k, m.tab, now);
       const known = cache.get(k.key);
       const age = known ? now - known.at : Number.POSITIVE_INFINITY;
-      if (m.back && age >= k.returnMs && !deps.hidden()) run(k.key);
+      if (m.back && now - lastAt(k.key) >= k.returnMs && !deps.hidden()) run(k.key);
       else if (known && age < k.everyMs)
         post({ t: "result", key: k.key, value: known.value, at: known.at });
     }
@@ -389,6 +393,8 @@ export function createLeader(deps: LeaderDeps) {
     },
     stop() {
       if (user === null) return;
+      // A follower lets the leader know it holds nothing any more.
+      if (!leading) post({ t: "keys", tab, keys: [] });
       gen += 1;
       queued?.abort();
       queued = null;
@@ -408,6 +414,8 @@ export function createLeader(deps: LeaderDeps) {
       inflight.clear();
     },
     leading: () => leading,
+    /** This tab, for keys over its own state (each such tab keeps its own key). */
+    id: tab,
     poll<T>(spec: PollSpec<T>, onResult: (value: T) => void): () => void {
       const entry: Entry = {
         spec: spec as PollSpec<unknown>,
@@ -425,7 +433,6 @@ export function createLeader(deps: LeaderDeps) {
         });
       }
       if (leading) {
-        remote.delete(spec.key);
         // A key with nothing fresh reads now, in the caller's turn.
         tick();
       } else if (fresh) sendKeys();
@@ -460,6 +467,31 @@ function appLeader(): Leader {
     onLifecycle,
   });
   return app;
+}
+
+/** A key for a poll over this tab's own state (a chat store, a strip of
+ * links): the leader keeps its clock and asks this tab to run it. */
+export function tabPollKey(prefix: string): string {
+  return `${prefix}:${appLeader().id}`;
+}
+
+/** A clock over this tab's own state (a chat store's repairs, a strip of
+ * links): the leader keeps it and asks this tab, while it shows, to `run`
+ * every `everyMs`. Not on a return: those modules catch up on their own. */
+export function tabClock(prefix: string, everyMs: number, run: () => unknown): () => void {
+  return registerPoll(
+    {
+      key: tabPollKey(prefix),
+      everyMs,
+      returnMs: Number.POSITIVE_INFINITY,
+      wait: true,
+      read: async () => {
+        await run();
+        return null;
+      },
+    },
+    () => {},
+  );
 }
 
 /** Register a poll with the app's leader until the returned function is called. */

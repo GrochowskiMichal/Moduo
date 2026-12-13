@@ -46,7 +46,7 @@
 
 import { currentPreferences } from "../../../lib/preferences";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
-import { registerPoll } from "../../../lib/sync/conductor/leader";
+import { tabClock } from "../../../lib/sync/conductor/leader";
 import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { createScheduler, type Scheduler } from "../../../lib/sync/conductor/scheduler";
 import { readDelta } from "../../../lib/sync/kernel/delta";
@@ -352,8 +352,7 @@ export class ChatStore {
   private stopLifecycle: (() => void) | null = null;
   /** The live source dropped since its last join: the next join is a rejoin. */
   private liveLost = false;
-  private accessTimer: ReturnType<typeof setInterval> | null = null;
-  private stopGapFill: (() => void) | null = null;
+  private stopClocks: (() => void) | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private syncing: Promise<void> | null = null;
   private syncAgain = false;
@@ -677,10 +676,9 @@ export class ChatStore {
     this.stopLifecycle?.();
     this.stopLifecycle = null;
     for (const t of [this.retryTimer, this.countsTimer]) if (t) clearTimeout(t);
-    if (this.accessTimer) clearInterval(this.accessTimer);
-    this.stopGapFill?.();
+    this.stopClocks?.();
     this.retryTimer = this.countsTimer = null;
-    this.accessTimer = this.stopGapFill = null;
+    this.stopClocks = null;
     void this.flushMarks();
     void this.persistNow();
   }
@@ -788,25 +786,16 @@ export class ChatStore {
   private startLive(): void {
     if (!this.live || this.stopLive || !this.running) return;
     this.stopLive = this.live({ workspaceId: this.workspaceId, userId: this.userId }, this.onLive);
-    this.accessTimer = setInterval(() => void this.checkAccess(), this.timing.accessCheckMs);
     // Realtime drops changes with every socket still SUBSCRIBED and no error: the
     // local poller restarts about every 20 minutes, and past the plan's
-    // messages-per-second cap every change is dropped. A rejoin-only gap fill never notices.
-    // The safety catch-up runs from one tab per person, only while shown (DP-2).
-    this.stopGapFill = registerPoll(
-      {
-        key: `chat-gap:${this.workspaceId}`,
-        everyMs: this.timing.gapFillMs,
-        // A return has its own catch-up (the scheduler above).
-        returnMs: this.timing.gapFillMs,
-        wait: true,
-        read: async () => {
-          await this.sync("interval");
-          return null;
-        },
-      },
-      () => {},
-    );
+    // messages-per-second cap every change is dropped. A rejoin-only gap fill never
+    // notices. Both repair this tab's store, on the leader's clock (DP-2).
+    const ws = this.workspaceId;
+    const clocks = [
+      tabClock(`chat-access:${ws}`, this.timing.accessCheckMs, () => this.checkAccess()),
+      tabClock(`chat-gap:${ws}`, this.timing.gapFillMs, () => this.sync("interval")),
+    ];
+    this.stopClocks = () => clocks.forEach((stop) => stop());
   }
 
   /** Ask for a catch-up through the scheduler (conductor/scheduler.ts). */

@@ -276,11 +276,12 @@ export function useCalendarSync(opts: {
     attempt: 0,
   });
 
-  const syncNow = useCallback(async () => {
-    const { runtime, workspaceId, accounts, events, enabled, onSynced } = optsRef.current;
-    if (!enabled || !runtime || !workspaceId || runningRef.current) return;
+  /** One sync of this workspace's accounts; true when it changed rows. */
+  const runSync = useCallback(async (): Promise<boolean> => {
+    const { runtime, workspaceId, accounts, events, enabled } = optsRef.current;
+    if (!enabled || !runtime || !workspaceId || runningRef.current) return false;
     const syncable = accounts.filter((a) => isSyncableProvider(a.provider) && !a.deletedAt);
-    if (syncable.length === 0) return;
+    if (syncable.length === 0) return false;
     runningRef.current = true;
     window.clearTimeout(retryRef.current.timer);
     const range = syncWindow(new Date());
@@ -295,9 +296,17 @@ export function useCalendarSync(opts: {
     } finally {
       runningRef.current = false;
     }
-    scheduleRetry(retryRef.current, failed, () => void syncNow());
-    if (changed) onSynced();
+    scheduleRetry(retryRef.current, failed, () => {
+      void runSync().then((again) => {
+        if (again) optsRef.current.onSynced();
+      });
+    });
+    return changed;
   }, []);
+
+  const syncNow = useCallback(async () => {
+    if (await runSync()) optsRef.current.onSynced();
+  }, [runSync]);
 
   const accountKey = opts.accounts
     .filter((account) => !account.deletedAt)
@@ -313,23 +322,23 @@ export function useCalendarSync(opts: {
     void syncNow();
     // One tab per person syncs on the clock, while it shows, and on a return
     // (DP-2).
+    // The workspace's accounts: every tab on it reloads when a sync changed rows.
     const stopPoll = registerPoll(
       {
-        key: "calendar-sync",
+        key: `calendar-sync:${opts.workspaceId}`,
         everyMs: SYNC_INTERVAL_MS,
         wait: true,
-        read: async () => {
-          await syncNow();
-          return null;
-        },
+        read: runSync,
       },
-      () => {},
+      (changed) => {
+        if (changed) optsRef.current.onSynced();
+      },
     );
     return () => {
       stopPoll();
       window.clearTimeout(retryRef.current.timer);
     };
-  }, [opts.enabled, syncNow, accountKey]);
+  }, [opts.enabled, opts.workspaceId, syncNow, runSync, accountKey]);
 
   return { syncNow };
 }

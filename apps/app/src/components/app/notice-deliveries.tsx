@@ -179,6 +179,8 @@ export function NoticeDeliveries({
       {
         key: "client-seen",
         everyMs: CLIENT_SEEN_MS,
+        // A return stamps below, at once: the clock doesn't add another.
+        returnMs: CLIENT_SEEN_MS,
         background: true,
         read: async () => {
           await stampClient(surface, hasAttention());
