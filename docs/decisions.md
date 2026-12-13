@@ -407,6 +407,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Data layer, Supabase, contracts → [decisions/data.md](decisions/data.md)
 
+- 2026-12-13 · DP-3: sync_pull as built: the store batches the table reads it starts in one tick into one call, a call fails whole, and the server caps a lane at 5,000 rows and a call at 20,000
 - 2026-12-13 · DP-1: the Conductor's rules as built: a 4xx other than 401 is refused for good, an unreadable Retry-After waits 5 s, a rejoin is told apart by `via`, and a REST slot is held until the body arrives
 - 2026-12-13 · DP-4: the jobs dispatcher bounds each step with transaction_timeout (statement_timeout can't, inside a CALL), and a step that commits on its own is a static nested CALL
 - 2026-12-12 · DP: one data plane. The client talks to Supabase through one Conductor; a catch-up is one `sync_pull` request; the server sends lane-only hints over private Broadcast instead of Postgres Changes; scheduled work runs from one dispatcher (DP-0..DP-10)
