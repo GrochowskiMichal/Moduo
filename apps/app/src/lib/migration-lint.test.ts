@@ -413,7 +413,9 @@ const CHECKS: Check[] = [
         .filter((f) =>
           /\./.test(f[1])
             ? /^"?public"?\./i.test(f[1])
-            : !/^(?:suppress_redundant_updates_trigger|tsvector_update_trigger(?:_column)?)$/i.test(f[1]),
+            : !/^(?:suppress_redundant_updates_trigger|tsvector_update_trigger(?:_column)?)$/i.test(
+                f[1],
+              ),
         )
         .map((f) => `EXECUTE FUNCTION ${f[1]}`),
     ],
