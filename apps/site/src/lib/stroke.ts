@@ -1,7 +1,8 @@
-// The one shape every graphic on the site is made of: the middle stroke of Moduo's mark
-// (`#mk-stroke` in apps/landing-legacy, the mark's 1000-unit box). Vertical sides, 44.9° edges,
-// rounded acute corners. The mark is three of these, one offset apart, and where two overlap
-// the overlap cancels into a window: visible = (left ∪ right) XOR middle (brand brief §3).
+// The one shape every graphic on the site is made of: one bar of Moduo's mark, the Claude drawing
+// (scripts/claude-mark.ts, in the mark's 1000-unit box). Vertical sides, 45° edges, the tips cut
+// level and every corner rounded by one radius. The mark is three of these, one offset apart, and
+// where two overlap the overlap cancels into a window: visible = (left ∪ right) XOR middle
+// (brand brief §3).
 //
 // A chain is n strokes in a row. Even strokes form layer A, odd strokes layer B, and the chain
 // shows A XOR B: with n strokes stacked in one place nothing is visible, and a chain at the
@@ -9,19 +10,19 @@
 // browser.
 
 const MARK_STROKE =
-  "M334.245 527.551C334.245 517.385 334.245 512.3 335.395 507.518C336.415 503.278 338.097 499.226 340.38 495.511C342.956 491.32 346.557 487.732 353.756 480.557L552.663 282.348C588.149 246.985 605.894 229.303 621.122 228.125C634.336 227.103 647.24 232.465 655.841 242.552C665.755 254.177 665.755 279.232 665.755 329.341V472.45C665.755 482.617 665.755 487.701 664.605 492.483C663.584 496.723 661.903 500.776 659.62 504.491C657.044 508.681 653.443 512.268 646.244 519.443L447.337 717.653C411.851 753.016 394.106 770.698 378.877 771.876C365.664 772.898 352.76 767.535 344.158 757.449C334.245 745.824 334.245 720.769 334.245 670.66Z";
+  "M336.875 522.2145C336.875 517.5177 336.875 512.7076 337.8038 508.0374C338.7327 503.3701 340.5713 498.9305 343.2151 494.9734C345.8602 491.0148 349.262 487.613 352.5828 484.2922L582.8021 254.0729C588.7702 248.1048 594.9064 241.9686 602.1106 237.3167C606.0102 234.7988 611.394 231.9596 617.7439 230.6961C620.072 230.2334 622.4401 230 624.8138 230C636.9062 230 648.2293 236.0525 654.947 246.1065C658.5441 251.4896 660.3434 257.3045 661.3201 261.8417C663.125 270.2258 663.125 278.903 663.125 287.3441L663.125 477.7855C663.125 482.4823 663.125 487.2924 662.1962 491.9626C661.2673 496.6299 659.4287 501.0695 656.7849 505.0266C654.1398 508.9852 650.738 512.387 647.4172 515.7078L417.1979 745.9271C411.2298 751.8952 405.0936 758.0314 397.8894 762.6833C393.9898 765.2012 388.606 768.0404 382.2561 769.3039C379.928 769.7666 377.5599 770 375.1862 770C363.0938 770 351.7707 763.9475 345.053 753.8935C341.4559 748.5104 339.6566 742.6955 338.6799 738.1583C336.875 729.7742 336.875 721.097 336.875 712.6559Z";
 
 /** Stroke metrics in mark units. */
 export const STROKE = {
   /** Left edge of the middle stroke in the mark box. */
-  x0: 334.245,
+  x0: 336.875,
   /** Width of one stroke. */
-  w: 331.51,
+  w: 326.25,
   /** The mark's offset between strokes. At this offset a chain looks like the mark. */
-  offset: 194.24,
+  offset: 196.875,
   /** Vertical extent of the artwork. */
-  top: 227.1,
-  bottom: 772.9,
+  top: 230,
+  bottom: 770,
   /** Vertical center of every window. */
   windowY: 500,
 } as const;
@@ -29,7 +30,10 @@ export const STROKE = {
 export const STROKE_H = STROKE.bottom - STROKE.top;
 
 /** The stroke's top cap (its highest point), from its left edge: where a stroke's name sits. */
-export const CAP_X = 621.122 - STROKE.x0;
+export const CAP_X = 287.9388;
+
+/** The stroke's foot (its lowest point), from its left edge. */
+export const FOOT_X = STROKE.w - CAP_X;
 
 /** Offset at which two neighbors just touch (no window). */
 export const TOUCH = STROKE.w / STROKE.offset;
