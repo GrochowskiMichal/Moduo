@@ -20,7 +20,10 @@ async fn a_function_name_cannot_reach_another_path() {
     fake.answer("/rest/v1/rpc/task_op", 200, "{}");
     let c = common::signed_in(&fake).await;
     c.set_min_build(Some(&a_minimum_above_this_build()));
-    assert!(c.read_only(), "the refusals below are the gate's");
+    assert!(
+        c.read_only(),
+        "read-only, so only the name check stands between these names and task_op"
+    );
     for name in [
         "chat_files/../task_op",
         "chat_files/%2e%2e/task_op",
