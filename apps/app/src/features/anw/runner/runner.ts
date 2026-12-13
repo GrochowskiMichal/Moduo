@@ -309,20 +309,25 @@ export function startRunnerLoop(d: RunnerLoopDeps): () => void {
       // A session made on another seat isn't there: start fresh.
       const sameSeat = resume && (d.sessionSeats?.get(resume) ?? "default") === seat;
       runSeats.set(claim.runId, seat);
-      await d.desktop.start({
-        runId: claim.runId,
-        diId: claim.diId,
-        wakeId: claim.wakeId,
-        prompt,
-        resumeSessionId: sameSeat ? resume : null,
-        useProjectFolder: claim.fromPrincipal,
-        timeoutMinutes: claim.timeoutMinutes,
-        claudePath: d.claudePath,
-        seat,
-        model: claim.model ?? "auto",
-        effort: claim.effort ?? "auto",
-        agentName: claim.diName.slice(0, 60),
-      });
+      try {
+        await d.desktop.start({
+          runId: claim.runId,
+          diId: claim.diId,
+          wakeId: claim.wakeId,
+          prompt,
+          resumeSessionId: sameSeat ? resume : null,
+          useProjectFolder: claim.fromPrincipal,
+          timeoutMinutes: claim.timeoutMinutes,
+          claudePath: d.claudePath,
+          seat,
+          model: claim.model ?? "auto",
+          effort: claim.effort ?? "auto",
+          agentName: claim.diName.slice(0, 60),
+        });
+      } catch (e) {
+        runSeats.delete(claim.runId);
+        throw e;
+      }
     },
     progress: (runId, text) => d.server.progress(runId, text),
     setSession: (runId, sessionId) => {

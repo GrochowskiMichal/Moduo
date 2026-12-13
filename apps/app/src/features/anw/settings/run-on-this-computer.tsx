@@ -37,6 +37,18 @@ export function runnerKeyScopes(mandate: DelegatedIdentity["mandate"]): Record<s
   );
 }
 
+/** Default, the profiles found, and the picked seat when its folder is gone. */
+function seatItems(seats: ClaudeSeat[], seat: string) {
+  const items = [
+    { value: "default", label: "Default" },
+    ...seats.map((s) => ({ value: s.id, label: s.path })),
+  ];
+  if (!items.some((i) => i.value === seat)) {
+    items.push({ value: seat, label: `~/.claude-${seat} (missing)` });
+  }
+  return items;
+}
+
 const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function errorText(error: unknown): string {
@@ -84,7 +96,9 @@ export function RunOnThisComputer({
         setSeats(found);
         setSeat(current);
       },
-      () => undefined,
+      (e: unknown) => {
+        if (live) setError(errorText(e));
+      },
     );
     return () => {
       live = false;
@@ -221,10 +235,7 @@ export function RunOnThisComputer({
             size="sm"
             disabled={busy}
             value={seat}
-            items={[
-              { value: "default", label: "Default" },
-              ...seats.map((s) => ({ value: s.id, label: s.path })),
-            ]}
+            items={seatItems(seats, seat)}
             onValueChange={(next) =>
               run(async () => {
                 await desktop.setSeat(di.id, next);
