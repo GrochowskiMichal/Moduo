@@ -9,7 +9,7 @@
  * Leases (ANW-5, decision 9): a D.I.'s write to a task or event takes that
  * item's lease in the database; these tools list, renew and release them. The
  * server refuses a key that isn't bound to a D.I. ("Only a D.I. holds leases.")
- * and a lease another D.I. holds ("Held by D.I. <Person> until HH:MM UTC.").
+ * and a lease another D.I. holds ("Held by <agent> until HH:MM UTC.").
  */
 
 import { keyCanSeeEntityType } from "../../_shared/contracts/mcp-key-scopes.ts";
