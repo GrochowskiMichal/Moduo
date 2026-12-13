@@ -19,7 +19,19 @@ afterEach(cleanup);
 
 const BOARD: AnwBoard = {
   channelId: "c1",
-  dis: [{ id: "d1", principalId: "u1", name: "D.I. Mike", availableNow: true }],
+  dis: [
+    {
+      id: "d1",
+      principalId: "u1",
+      name: "Kestrel",
+      face: "f3",
+      color: "amber",
+      person: "Mike",
+      working: false,
+      activity: null,
+      availableNow: true,
+    },
+  ],
   leases: [],
   approvals: [],
   questions: [],
@@ -44,7 +56,7 @@ describe("a placed Board through WidgetBody", () => {
   it("renders its groups where ANW is on", async () => {
     renderBody(true);
     // The widget's code loads on first use (`anw/lazy.tsx`).
-    expect(await screen.findByText("D.I.s at work")).toBeTruthy();
+    expect(await screen.findByText("At work")).toBeTruthy();
     expect(screen.getByText("available now")).toBeTruthy();
   });
 
