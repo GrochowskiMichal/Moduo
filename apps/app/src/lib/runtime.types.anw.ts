@@ -361,8 +361,22 @@ export type DiRunnerPort = {
 export type AnwBoard = {
   /** The D.I. channel, which a D.I.'s row opens; null before the workspace has one. */
   channelId: string | null;
-  /** D.I.s at work (active), the caller's first. */
-  dis: { id: string; principalId: string; name: string; availableNow: boolean }[];
+  /**
+   * Agents at work (active), the caller's first: face, colour (null takes its
+   * person's hue), its person's first name, whether it has a running run, and
+   * its latest progress phrase when the caller may read it.
+   */
+  dis: {
+    id: string;
+    principalId: string;
+    name: string;
+    face: DiFace | null;
+    color: DiColor | null;
+    person: string | null;
+    working: boolean;
+    activity: string | null;
+    availableNow: boolean;
+  }[];
   /** Live leases on items the caller can see. */
   leases: {
     entityType: AnwLeaseEntityType;
