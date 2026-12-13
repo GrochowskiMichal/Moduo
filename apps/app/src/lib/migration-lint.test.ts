@@ -391,6 +391,33 @@ const CHECKS: Check[] = [
     bad: `DO $$ BEGIN RAISE SQLSTATE 'PGRST' USING MESSAGE = '{"code":"x"}', DETAIL = json_build_object('status', 403)::text; END $$;`,
     good: `DO $$ BEGIN RAISE SQLSTATE 'PGRST' USING MESSAGE = '{"code":"x"}', DETAIL = json_build_object('status', 403, 'headers', json_build_object())::text; END $$;`,
   },
+  {
+    id: "trigger-functions-private",
+    gotcha:
+      "a trigger function in public sits in PostgREST's schema cache, and a CREATE OR REPLACE public.<fn> after DP-9 makes a second copy beside the moved one (DP-9)",
+    fix:
+      "create trigger functions in the non-exposed private schema (CREATE FUNCTION private.x_trg() RETURNS trigger …) and attach them with " +
+      "EXECUTE FUNCTION private.x_trg(). Since DP-9 every trigger function lives there: redefine a moved one as private.<fn>, never public.<fn>",
+    since: "20261213150000",
+    find: (m) => [
+      ...[...m.sql.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([\w."]+)\s*\(/gi)]
+        .filter((f) => !/\./.test(f[1]) || /^"?public"?\./i.test(f[1]))
+        .filter((f) => {
+          const open = f.index + f[0].length - 1;
+          const close = open + parenBody(m.sql, open).length + 1;
+          return /^\s*\)\s*RETURNS\s+trigger\b/i.test(m.sql.slice(close));
+        })
+        .map((f) => `CREATE FUNCTION ${f[1]} RETURNS trigger`),
+      ...[...m.sql.matchAll(/\bEXECUTE\s+(?:FUNCTION|PROCEDURE)\s+([\w."]+)\s*\(/gi)]
+        .filter((f) => !/\./.test(f[1]) || /^"?public"?\./i.test(f[1]))
+        .map((f) => `EXECUTE FUNCTION ${f[1]}`),
+    ],
+    bad: `CREATE OR REPLACE FUNCTION public.x_stamp() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+          CREATE TRIGGER x_stamp BEFORE UPDATE ON public.x FOR EACH ROW EXECUTE FUNCTION public.x_stamp();`,
+    good: `CREATE OR REPLACE FUNCTION private.x_stamp() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+           CREATE FUNCTION public.x_count(p uuid) RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+           CREATE TRIGGER x_stamp BEFORE UPDATE ON public.x FOR EACH ROW EXECUTE FUNCTION private.x_stamp();`,
+  },
 ];
 
 describe("supabase/migrations: SQL-authoring checks", () => {

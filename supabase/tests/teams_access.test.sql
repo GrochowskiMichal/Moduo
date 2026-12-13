@@ -231,11 +231,11 @@ BEGIN
     'teams__add_member(public.teams, uuid)', 'teams__check_name(uuid, text, uuid)',
     'teams__check_project(uuid, jsonb)', 'teams__members_of(uuid)', 'teams__route_project(uuid, uuid)',
     'tasks__hand_to_inbox(uuid)', 'tasks__team_check_backs(timestamptz, integer)',
-    'tasks__wall_clock(timestamptz, text)', 'tasks__routing_columns_guard()', 'tasks__team_check()',
-    'teams_member_removed()', 'tasks_notify_spine()', 'module_activity__gate_recipients()',
+    'tasks__wall_clock(timestamptz, text)', 'private.tasks__routing_columns_guard()', 'private.tasks__team_check()',
+    'private.teams_member_removed()', 'private.tasks_notify_spine()', 'private.module_activity__gate_recipients()',
     'account_erase_workspace_data(uuid, boolean)'] LOOP
-    IF has_function_privilege('authenticated', 'public.' || v_fn, 'EXECUTE')
-       OR has_function_privilege('anon', 'public.' || v_fn, 'EXECUTE') THEN
+    IF has_function_privilege('authenticated', CASE WHEN v_fn LIKE 'private.%' THEN v_fn ELSE 'public.' || v_fn END, 'EXECUTE')
+       OR has_function_privilege('anon', CASE WHEN v_fn LIKE 'private.%' THEN v_fn ELSE 'public.' || v_fn END, 'EXECUTE') THEN
       v_bad := concat_ws(', ', v_bad, v_fn);
     END IF;
   END LOOP;

@@ -119,7 +119,7 @@ BEGIN
     AND NOT has_function_privilege('authenticated', 'public.perm_di_id()', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.perm_di_id()', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.anw__check_binding(uuid,uuid,uuid)', 'EXECUTE')
-    AND NOT has_function_privilege('authenticated', 'public.anw__stamp_di()', 'EXECUTE'),
+    AND NOT has_function_privilege('authenticated', 'private.anw__stamp_di()', 'EXECUTE'),
     'the name, perm_di_id and the binding helpers are the service role''s');
 END $$;
 

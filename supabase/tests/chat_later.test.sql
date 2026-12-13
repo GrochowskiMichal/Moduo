@@ -144,8 +144,8 @@ SELECT test.ok(
   AND NOT has_function_privilege('anon', 'public.chat__fire_later(timestamptz, integer)', 'EXECUTE'),
   'grants: the minute job is server-only');
 SELECT test.ok(
-  NOT has_function_privilege('authenticated', 'public.chat__catchup_snoozed_twin()', 'EXECUTE')
-  AND NOT has_function_privilege('anon', 'public.chat__catchup_snoozed_twin()', 'EXECUTE'),
+  NOT has_function_privilege('authenticated', 'private.chat__catchup_snoozed_twin()', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'private.chat__catchup_snoozed_twin()', 'EXECUTE'),
   'grants: the trigger''s function is server-only');
 SELECT test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'chat-fire-later' AND period_min = 1),
   'job: chat-fire-later runs every minute');
