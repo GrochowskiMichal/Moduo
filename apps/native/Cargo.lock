@@ -2573,7 +2573,6 @@ dependencies = [
  "futures-channel",
  "jiff",
  "moduo-contracts",
- "moduo-supabase",
  "moduo-sync-kernel",
  "moduo-tasks-core",
  "moduo-tasks-store",
@@ -2603,11 +2602,8 @@ dependencies = [
  "futures-channel",
  "indexmap",
  "jiff",
- "moduo-auth",
  "moduo-config",
  "moduo-contracts",
- "moduo-realtime",
- "moduo-supabase",
  "moduo-sync-kernel",
  "moduo-tasks-core",
  "rusqlite",
@@ -2615,7 +2611,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "url",
  "uuid",
 ]
 
@@ -2623,15 +2618,22 @@ dependencies = [
 name = "moduo-tasks-supabase"
 version = "0.0.0"
 dependencies = [
+ "futures",
+ "futures-channel",
  "jiff",
  "moduo-auth",
  "moduo-contracts",
+ "moduo-realtime",
  "moduo-supabase",
  "moduo-sync-kernel",
+ "moduo-tasks-commands",
+ "moduo-tasks-core",
  "moduo-tasks-store",
  "serde_json",
+ "tempfile",
  "tokio",
  "url",
+ "uuid",
 ]
 
 [[package]]

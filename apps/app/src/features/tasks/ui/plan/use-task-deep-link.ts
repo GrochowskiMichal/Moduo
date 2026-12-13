@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { markEntityOpenIntent, takeEntityOpenIntent } from "../../../../lib/entity-open";
+import { onLifecycle } from "../../../../lib/sync/conductor/lifecycle";
 import { lookupHandleLink } from "../../search";
 import {
   DEEP_LINK_START,
@@ -173,10 +174,12 @@ export function useTaskDeepLink(machine: DeepLinkMachine, input: TaskDeepLinkInp
     if (retryAt === null) return;
     const again = () => run({ type: "retry" });
     const id = window.setTimeout(again, Math.max(0, retryAt - Date.now()));
-    window.addEventListener("online", again);
+    const stopHearing = onLifecycle((event) => {
+      if (event === "online") again();
+    });
     return () => {
       window.clearTimeout(id);
-      window.removeEventListener("online", again);
+      stopHearing();
     };
   }, [retryAt, run]);
 

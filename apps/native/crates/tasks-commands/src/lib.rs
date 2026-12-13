@@ -14,7 +14,6 @@
 
 mod activity;
 mod bulk;
-mod client_server;
 mod detail_cmds;
 mod drop;
 mod handle_cmds;
@@ -44,7 +43,6 @@ use jiff::tz::TimeZone;
 use moduo_tasks_store::store::{Store, TasksServer};
 
 pub use bulk::BulkWriteOptions;
-pub use client_server::ClientServer;
 pub use detail_cmds::DetailOp;
 pub use drop::{undo_write, UndoWrite};
 pub use handle_cmds::handle_with_current_key;

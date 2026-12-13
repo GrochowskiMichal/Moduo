@@ -11,6 +11,7 @@ React app say: only the drawing layer changed.
 | Crate | Draws? | Notes |
 | --- | --- | --- |
 | `contracts`, `config`, `auth`, `supabase`, `realtime`, `sync-kernel`, `tasks-core`, `tasks-store`, `tasks-commands`, `tokens` | no | Unchanged by the port. Plain `cargo test`, tokio where they need it. |
+| `tasks-supabase` | no | The Tasks adapter: every PostgREST and Realtime call, behind the store's and the commands' ports (`SupabaseTasks`). The store crates (`tasks-store`, `tasks-commands`, `tasks-core`, `tasks-ui`, `sync-kernel`) name no backend crate (`tests/boundaries.rs`); the next module copies the pair (`docs/decisions/toolchain.md`, 2026-12-13). |
 | `ui` (`moduo-ui`) | yes | The only crate that names `rune_kit`. Re-exports Rune's core as `moduo_ui::rune`. |
 | `tasks-ui` | yes | The Tasks views: state structs plus view functions. |
 | `gallery` | yes | Every primitive in every state, at three densities. |

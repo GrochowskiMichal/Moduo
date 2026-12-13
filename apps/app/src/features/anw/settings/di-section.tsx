@@ -1,13 +1,10 @@
-// Settings → Delegated identity (ANW-2, specs/anw-v1.md §Product behavior 1,
-// AC3). My D.I.: create it with a mandate per module, change the mandate,
-// pause, resume, revoke, and (ANW-15, AC22) what others may ask of it.
-// Every other member's D.I. is listed read-only with
-// whom it acts for. The server derives the name and holds every rule (only the
-// principal changes theirs, one live D.I. per person); this section shows its
-// words when it refuses. Rendered only while ANW is on (the nav hides it).
+// The mandate and request controls an agent's sheet uses (ANW-2, ANW-15;
+// CREW-4 moved the section itself to crew-section.tsx). A mandate is a level
+// per module; the presets (DI_MANDATE_PRESETS, AC13) are whole mandates, and
+// one that matches none is Custom, shown as the per-module levels.
 
-import type { DiRequestPolicy } from "@contracts/vocabularies";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { DI_MANDATE_PRESETS, type DiRequestPolicy } from "@contracts/vocabularies";
+import { useState } from "react";
 
 import {
   AlertDialog,
@@ -19,28 +16,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../../../components/ui/alert-dialog";
-import { Avatar, AvatarFallback } from "../../../components/ui/avatar";
-import { Badge } from "../../../components/ui/badge";
-import { Button } from "../../../components/ui/button";
-import { Eyebrow } from "../../../components/ui/eyebrow";
 import { SegmentedControl } from "../../../components/ui/segmented-control";
-import { getRuntime } from "../../../lib/runtime";
-import type {
-  AnwRuntime,
-  DelegatedIdentity,
-  DiMandate,
-  DiRunnerPort,
-} from "../../../lib/runtime.types.anw";
-import type { WorkspaceRuntime } from "../../../lib/runtime.types.workspace";
-import { useAuth } from "../../../providers/auth-provider";
-import { useWorkspace } from "../../../providers/workspace-provider";
-import { SettingsSectionShell } from "../../settings/sections/section-shell";
-import type { WorkspaceMember } from "../../workspaces/types";
-import { CloudFallback } from "./cloud-fallback";
-import { HandsOffGroup } from "./hands-off";
-import { RunOnThisComputer } from "./run-on-this-computer";
+import type { DiMandate } from "../../../lib/runtime.types.anw";
 
-/** The mandate a new D.I. starts with: Pencil for Tasks and Calendar, Watch for the rest. */
+/** The mandate the server gives an agent created without one: Pencil for Tasks and Calendar, Watch for the rest. */
 export const DEFAULT_MANDATE: DiMandate = {
   tasks: "pencil",
   calendar: "pencil",
@@ -49,8 +28,8 @@ export const DEFAULT_MANDATE: DiMandate = {
   chat: "watch",
 };
 
-/** The modules in the order the section lists them. */
-const MODULES: { key: keyof DiMandate; label: string }[] = [
+/** The modules in the order they're listed. */
+export const MODULES: { key: keyof DiMandate; label: string }[] = [
   { key: "tasks", label: "Tasks" },
   { key: "calendar", label: "Calendar" },
   { key: "notes", label: "Notes" },
@@ -70,212 +49,45 @@ const LEVEL_LABEL: Record<DiMandate[keyof DiMandate], string> = {
   act: "Act",
 };
 
-/** Requests from others (specs/anw-v1.md §Product behavior 10, AC22), in the order shown. */
-const REQUESTS: { value: DiRequestPolicy; label: string }[] = [
-  { value: "answer", label: "Answer only" },
-  { value: "propose", label: "May propose" },
-  { value: "act", label: "May act" },
-  { value: "off", label: "Off" },
+export type MandatePreset = keyof typeof DI_MANDATE_PRESETS | "custom";
+
+/** The presets in the order shown (AC13). */
+export const PRESETS: { value: MandatePreset; label: string }[] = [
+  { value: "builder", label: "Builder" },
+  { value: "assistant", label: "Assistant" },
+  { value: "observer", label: "Observer" },
+  { value: "custom", label: "Custom" },
 ];
 
-/** What each choice lets others do, under the control. */
-function requestsHint(value: DiRequestPolicy, name: string): string {
-  switch (value) {
-    case "answer":
-      return "Others can ask it things; it reads and replies, nothing more.";
-    case "propose":
-      return "Others can also have it propose changes, for you to approve.";
-    case "act":
-      return `Other people and their D.I.s can make ${name} change your things.`;
-    case "off":
-      return "It tells others it only takes requests from you.";
+export const PRESET_LABEL = Object.fromEntries(PRESETS.map((p) => [p.value, p.label])) as Record<
+  MandatePreset,
+  string
+>;
+
+/** The preset a mandate is, or Custom when it matches none. */
+export function presetOf(mandate: DiMandate): MandatePreset {
+  for (const [name, preset] of Object.entries(DI_MANDATE_PRESETS)) {
+    if (MODULES.every((m) => preset[m.key] === mandate[m.key])) {
+      return name as MandatePreset;
+    }
   }
+  return "custom";
 }
 
-/** "Tasks: Pencil · Calendar: Pencil · …" for a read-only row. */
+/** The modules whose level differs, with the new level. */
+export function mandateChanges(from: DiMandate, to: DiMandate): Partial<DiMandate> {
+  const changed: Partial<DiMandate> = {};
+  for (const m of MODULES) if (from[m.key] !== to[m.key]) changed[m.key] = to[m.key];
+  return changed;
+}
+
+/** "Tasks: Pencil · Calendar: Pencil · …" for a read-only line. */
 export function mandateSummary(mandate: DiMandate): string {
   return MODULES.map((m) => `${m.label}: ${LEVEL_LABEL[mandate[m.key]]}`).join(" · ");
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : "Something went wrong.";
-}
-
-export function DiSection() {
-  const { userId } = useAuth();
-  const { selectedWorkspaceId, members } = useWorkspace();
-  return (
-    <DiSectionView
-      runtime={getRuntime()}
-      workspaceId={selectedWorkspaceId ?? null}
-      userId={userId ?? null}
-      members={members}
-    />
-  );
-}
-
-type ViewProps = {
-  /** The D.I. record's calls only: item reads (ANW-6 leases, ANW-9 proposals), questions and the Board aren't this section's. */
-  runtime: {
-    anw: Omit<
-      AnwRuntime,
-      | "itemProposals"
-      | "calendarProposals"
-      | "getProposal"
-      | "itemLease"
-      | "watchLease"
-      | "getQuestion"
-      | "board"
-    >;
-    /** Desktop only: Claude Code on this computer (ANW-16). */
-    diRunner?: DiRunnerPort;
-    workspace?: Pick<WorkspaceRuntime, "createApiKey">;
-  } | null;
-  workspaceId: string | null;
-  userId: string | null;
-  members: readonly Pick<WorkspaceMember, "userId" | "displayName">[];
-};
-
-export function DiSectionView({ runtime, workspaceId, userId, members }: ViewProps) {
-  const anw = runtime?.anw ?? null;
-  // The list, tagged with the workspace it was read for.
-  const [loaded, setLoaded] = useState<{
-    workspaceId: string;
-    dis: DelegatedIdentity[];
-  } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-
-  // Bumped after a refused op, so the list is read again (another tab may
-  // have created or revoked it).
-  const [reloads, setReloads] = useState(0);
-
-  useEffect(() => {
-    if (!anw || !workspaceId) return;
-    let active = true;
-    anw.listDis(workspaceId).then(
-      (dis) => {
-        if (active) setLoaded({ workspaceId, dis });
-      },
-      (e: unknown) => {
-        if (active) setError(errorText(e));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [anw, workspaceId, reloads]);
-
-  /** Runs one op; puts its answer in the list (a revoked one leaves it). */
-  const run = useCallback(
-    async (call: () => Promise<DelegatedIdentity>) => {
-      if (busyRef.current || !workspaceId) return;
-      busyRef.current = true;
-      setBusy(true);
-      setError(null);
-      try {
-        const next = await call();
-        setLoaded((prev) => {
-          const rest = (prev?.workspaceId === workspaceId ? prev.dis : []).filter(
-            (d) => d.id !== next.id,
-          );
-          return {
-            workspaceId,
-            dis: next.state === "revoked" ? rest : [next, ...rest],
-          };
-        });
-      } catch (e) {
-        setError(errorText(e));
-        setReloads((n) => n + 1);
-      } finally {
-        busyRef.current = false;
-        setBusy(false);
-      }
-    },
-    [workspaceId],
-  );
-
-  if (!anw || !workspaceId) return null;
-  const dis = loaded?.workspaceId === workspaceId ? loaded.dis : null;
-  const mine = dis?.find((d) => d.principalId === userId) ?? null;
-  const others = dis?.filter((d) => d.principalId !== userId) ?? [];
-  const nameOf = (id: string) =>
-    members.find((m) => m.userId === id)?.displayName?.trim() || "A member";
-
-  return (
-    <SettingsSectionShell
-      title="Delegated identity"
-      description="A D.I. works for one person under its own name, never beyond what that person can do."
-    >
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-
-      {dis === null ? null : mine ? (
-        <MyDi
-          di={mine}
-          busy={busy}
-          onMandate={(patch) => run(() => anw.setDiMandate(mine.id, patch))}
-          onPause={() => run(() => anw.pauseDi(mine.id))}
-          onResume={() => run(() => anw.resumeDi(mine.id))}
-          onRevoke={() => run(() => anw.revokeDi(mine.id))}
-          onRequests={(value) => run(() => anw.setDiRequests(mine.id, value))}
-        />
-      ) : (
-        <CreateDi
-          busy={busy}
-          onCreate={(mandate) => run(() => anw.createDi(workspaceId, mandate))}
-        />
-      )}
-
-      {mine && runtime?.diRunner && runtime.workspace ? (
-        <RunOnThisComputer
-          desktop={runtime.diRunner}
-          createApiKey={(input) => runtime.workspace!.createApiKey(input)}
-          workspaceId={workspaceId}
-          di={mine}
-        />
-      ) : null}
-
-      {mine && anw.cloud ? (
-        <CloudFallback cloud={anw.cloud} diId={mine.id} diName={mine.name} />
-      ) : null}
-
-      <HandsOffGroup
-        handsOff={anw.handsOff}
-        mine={mine}
-        listed={dis !== null}
-        workspaceId={workspaceId}
-      />
-
-      {others.length > 0 ? (
-        <section className="flex flex-col gap-2">
-          <Eyebrow>Others in this workspace</Eyebrow>
-          <ul aria-label="Other members' D.I.s" className="flex flex-col">
-            {others.map((d) => (
-              <li key={d.id} className="flex flex-col gap-0.5 border-t border-border py-2">
-                <span className="flex items-center gap-2">
-                  <span className="text-sm text-foreground">{d.name}</span>
-                  {d.state === "paused" ? <Badge variant="secondary">Paused</Badge> : null}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Acts for {nameOf(d.principalId)}
-                </span>
-                <span className="text-xs text-muted-foreground">{mandateSummary(d.mandate)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-    </SettingsSectionShell>
-  );
-}
-
 /** One segmented Watch / Pencil / Act control per module. */
-function MandateFields({
+export function MandateFields({
   mandate,
   disabled,
   onChange,
@@ -312,135 +124,59 @@ function MandateFields({
   );
 }
 
-function CreateDi({ busy, onCreate }: { busy: boolean; onCreate: (mandate: DiMandate) => void }) {
-  const [draft, setDraft] = useState<DiMandate>(DEFAULT_MANDATE);
-  return (
-    <section className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">
-        Your D.I. acts for you in this workspace under its own name
-      </p>
-      <MandateFields
-        mandate={draft}
-        disabled={busy}
-        onChange={(module, level) => setDraft((prev) => ({ ...prev, [module]: level }))}
-      />
-      <div>
-        <Button disabled={busy} onClick={() => onCreate(draft)}>
-          Create my D.I.
-        </Button>
-      </div>
-    </section>
-  );
-}
+/** Requests from others (ANW-15, AC22), in the order shown. */
+const REQUESTS: { value: DiRequestPolicy; label: string }[] = [
+  { value: "answer", label: "Answer only" },
+  { value: "propose", label: "May propose" },
+  { value: "act", label: "May act" },
+  { value: "off", label: "Off" },
+];
 
-function MyDi({
-  di,
-  busy,
-  onMandate,
-  onPause,
-  onResume,
-  onRevoke,
-  onRequests,
-}: {
-  di: DelegatedIdentity;
-  busy: boolean;
-  onMandate: (patch: Partial<DiMandate>) => void;
-  onPause: () => void;
-  onResume: () => void;
-  onRevoke: () => void;
-  onRequests: (value: DiRequestPolicy) => void;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  const paused = di.state === "paused";
-  return (
-    <section aria-label="My D.I." className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <Avatar aria-hidden>
-          <AvatarFallback>D.I.</AvatarFallback>
-        </Avatar>
-        <h3 className="text-base text-foreground">{di.name}</h3>
-        {paused ? <Badge variant="secondary">Paused</Badge> : null}
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <Eyebrow>Mandate</Eyebrow>
-        <MandateFields
-          mandate={di.mandate}
-          disabled={busy}
-          onChange={(module, level) => onMandate({ [module]: level })}
-        />
-      </div>
-
-      <RequestsField di={di} disabled={busy} onChange={onRequests} />
-
-      <div className="flex items-center gap-2">
-        {paused ? (
-          <Button variant="outline" disabled={busy} onClick={onResume}>
-            Resume
-          </Button>
-        ) : (
-          <Button variant="outline" disabled={busy} onClick={onPause}>
-            Pause
-          </Button>
-        )}
-        <Button variant="ghost" disabled={busy} onClick={() => setConfirming(true)}>
-          Revoke
-        </Button>
-      </div>
-
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Revoke {di.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              It stops acting for you at once. Its history keeps its name. You can create a new one
-              later.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onRevoke}>
-              Revoke {di.name}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </section>
-  );
+/** What each choice lets others do, under the control. */
+function requestsHint(value: DiRequestPolicy, name: string): string {
+  switch (value) {
+    case "answer":
+      return "Others can ask it things; it reads and replies, nothing more.";
+    case "propose":
+      return "Others can also have it propose changes, for you to approve.";
+    case "act":
+      return `Other people and their agents can make ${name} change your things.`;
+    case "off":
+      return "It tells others it only takes requests from you.";
+  }
 }
 
 /** Requests from others: one segmented control; May act is opt-in behind a warning. */
-function RequestsField({
-  di,
+export function RequestsField({
+  value,
+  name,
   disabled,
   onChange,
 }: {
-  di: DelegatedIdentity;
+  value: DiRequestPolicy;
+  /** The agent's name, for the hint and the warning. */
+  name: string;
   disabled: boolean;
   onChange: (value: DiRequestPolicy) => void;
 }) {
   const [confirmingAct, setConfirmingAct] = useState(false);
   return (
-    <div className="flex flex-col gap-1">
-      <Eyebrow>Requests from others</Eyebrow>
-      <div className="flex items-center justify-between gap-4 border-t border-border py-1.5">
-        <span className="text-sm text-foreground">What others may ask of it</span>
-        <SegmentedControl
-          size="sm"
-          aria-label="Requests from others"
-          value={di.requestsFromOthers}
-          disabled={disabled}
-          items={REQUESTS.map((r) => ({ value: r.value, label: r.label }))}
-          onValueChange={(value) => {
-            const next = REQUESTS.find((r) => r.value === value)?.value;
-            if (!next || next === di.requestsFromOthers) return;
-            if (next === "act") setConfirmingAct(true);
-            else onChange(next);
-          }}
-        />
-      </div>
-      <p className="pt-1 text-xs text-muted-foreground">
-        {requestsHint(di.requestsFromOthers, di.name)} Your own messages are always instructions.
+    <div className="flex min-w-0 flex-col gap-1">
+      <SegmentedControl
+        size="sm"
+        aria-label="Requests from others"
+        value={value}
+        disabled={disabled}
+        items={REQUESTS.map((r) => ({ value: r.value, label: r.label }))}
+        onValueChange={(raw) => {
+          const next = REQUESTS.find((r) => r.value === raw)?.value;
+          if (!next || next === value) return;
+          if (next === "act") setConfirmingAct(true);
+          else onChange(next);
+        }}
+      />
+      <p className="text-xs text-muted-foreground">
+        {requestsHint(value, name)} Your own messages are always instructions.
       </p>
 
       <AlertDialog open={confirmingAct} onOpenChange={setConfirmingAct}>
@@ -448,8 +184,8 @@ function RequestsField({
           <AlertDialogHeader>
             <AlertDialogTitle>Let others' requests change things?</AlertDialogTitle>
             <AlertDialogDescription>
-              Other people and their D.I.s can make {di.name} change your things, within its
-              mandate. The history says who asked.
+              Other people and their agents can make {name} change your things, within what it may
+              do. The history says who asked.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -61,6 +61,7 @@ snapshot() {
   prod_rows "select format('insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values (%L, %L, %L, %L, %L) on conflict (id) do nothing;', id, name, public, file_size_limit, allowed_mime_types) as sql from storage.buckets order by id" > "$tmp/buckets.sql"
   prod_rows "select format('alter publication supabase_realtime add table %I.%I;', schemaname, tablename) as sql from pg_publication_tables where pubname = 'supabase_realtime' order by 1" > "$tmp/publication.sql"
   prod_rows "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command) as sql from cron.job order by jobname" > "$tmp/cron.sql"
+  prod_rows "$JOB_STEPS_SQL" > "$tmp/job-steps.sql"
   date -u +%Y%m%d%H%M%S > "$tmp/snapshot-at"
   rm -rf "$SNAP.old"; [[ -d "$SNAP" ]] && mv "$SNAP" "$SNAP.old"
   mv "$tmp" "$SNAP"; rm -rf "$SNAP.old"
@@ -75,6 +76,24 @@ snapshot() {
 prod_rows() {
   local out; out="$(supabase db query --remote --read-only --output-format json "$1")"
   jq -r 'if type == "array" then .[] else .rows[]? end | .sql' <<< "$out"
+}
+
+# DP-4's steps (private.job_steps) are rows, so the schema dump leaves them out,
+# and the migration that seeds them counts as applied once prod has it: without
+# them every test that reads a step's schedule fails. Their settings only, never
+# their run history (last_*, runs, failures).
+JOB_STEPS_SQL="select format('insert into private.job_steps (name, sql, period_min, offset_min, timeout_s, position, enabled) values (%L, %L, %s, %s, %s, %s, %L) on conflict (name) do nothing;', name, sql, period_min, offset_min, timeout_s, position, enabled) as sql from private.job_steps order by position, name"
+
+# Prod's job steps, before the migrations prod lacks (one may change a step). A
+# snapshot from before job-steps.sql replays the seed of the migration that made
+# the table, when the table came with the dump and is empty.
+job_steps() {
+  if [[ -f "$SNAP/job-steps.sql" ]]; then
+    "${PSQL[@]}" -1 -f "$SNAP/job-steps.sql" >/dev/null
+  elif [[ "$("${PSQL[@]}" -tAc "select to_regclass('private.job_steps') is not null and not exists (select 1 from private.job_steps)")" == t ]]; then
+    awk '/^INSERT INTO private\.job_steps/{p=1} p{print} p&&/;[[:space:]]*$/{p=0}' \
+      supabase/migrations/20261213010000_dp4_jobs_dispatcher.sql | "${PSQL[@]}" -1 >/dev/null
+  fi
 }
 
 bootstrap() {
@@ -127,6 +146,7 @@ SQL
   if [[ -f "$SNAP/cron.sql" ]]; then
     "${PSQL[@]}" -1 -f "$SNAP/cron.sql" -c "update cron.job set active = false" >/dev/null
   fi
+  job_steps
   # Repo migrations prod hasn't applied = work not on prod yet. Prod recorded
   # some files under another version than their name (create_tasks_module), so
   # a file counts as applied when its version or its name is in prod's list.

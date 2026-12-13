@@ -40,7 +40,14 @@ import { SegmentedControl } from "../../components/ui/segmented-control";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Switch } from "../../components/ui/switch";
 import { ActsAsField } from "../../features/anw/acts-as-field";
-import { type ActsAs, myActiveDi, readWorkspaceDis } from "../../features/anw/my-di";
+import {
+  type ActsAs,
+  boundDiId,
+  canBind,
+  defaultActsAs,
+  myAgents,
+  readWorkspaceDis,
+} from "../../features/anw/my-di";
 import { expiryDays, scopesPayload } from "../../features/settings/api-keys";
 import {
   allowBlocker,
@@ -300,6 +307,8 @@ function errorCode(err: unknown): string | undefined {
     : undefined;
 }
 
+const NO_AGENTS: DelegatedIdentity[] = [];
+
 type Leave = {
   appName: string;
   approved: boolean;
@@ -351,17 +360,20 @@ function ConsentForm({
   const [moreOpen, setMoreOpen] = useState(false);
   const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [actsAs, setActsAs] = useState<ActsAs>("di");
-  const [myDis, setMyDis] = useState<Record<string, DelegatedIdentity>>({});
+  // Acts as per workspace (CREW-5): what I picked, else the agent I bound last there.
+  const [picked, setPicked] = useState<Record<string, ActsAs>>({});
+  const [myAgentsBy, setMyAgentsBy] = useState<Record<string, DelegatedIdentity[]>>({});
+  const [defaultsBy, setDefaultsBy] = useState<Record<string, ActsAs>>({});
   const [chatOff, setChatOff] = useState<string[]>([]);
-  // Allow waits for the D.I. reads: sending before them would unbind rows.
+  // Allow waits for the agent reads: sending before them would unbind rows.
   const [readsDone, setReadsDone] = useState(false);
   const submitting = useRef(false);
   const privateId = useId();
   const replaceId = useId();
 
-  // Per workspace the app may reach: my active D.I. (ANW-3) and whether the
-  // plan has Chat. Both best effort; a failed read is "none" and "has Chat".
+  // Per workspace the app may reach: my agents (ANW-3, CREW-5), my keys for
+  // the one I bound last (C15), and whether the plan has Chat. All best
+  // effort; a failed read is "none", "never bound" and "has Chat".
   useEffect(() => {
     if (!runtime) return;
     let live = true;
@@ -369,16 +381,28 @@ function ConsentForm({
     const ids = workspaces.filter((ws) => rowKind(ws) !== "no_keys").map((ws) => ws.id);
     void Promise.all(
       ids.map(async (id) => {
-        const [dis, chat] = await Promise.all([
+        const [dis, keys, chat] = await Promise.all([
           readWorkspaceDis(runtime.anw, id).catch(() => [] as DelegatedIdentity[]),
+          Promise.resolve()
+            .then(() => runtime.workspace.listApiKeys(id))
+            .catch(() => []),
           runtime.chat.isEnabled(id).catch(() => null),
         ]);
-        return { id, di: myActiveDi(dis, userId ?? null), chatOff: chat === false };
+        const agents = myAgents(dis, userId ?? null);
+        return {
+          id,
+          agents,
+          actsAs: defaultActsAs(agents, keys, userId ?? null),
+          chatOff: chat === false,
+        };
       }),
     )
       .then((found) => {
         if (!live) return;
-        setMyDis(Object.fromEntries(found.filter((f) => f.di).map((f) => [f.id, f.di!])));
+        setMyAgentsBy(
+          Object.fromEntries(found.filter((f) => f.agents.length).map((f) => [f.id, f.agents])),
+        );
+        setDefaultsBy(Object.fromEntries(found.map((f) => [f.id, f.actsAs])));
         setChatOff(found.filter((f) => f.chatOff).map((f) => f.id));
       })
       .catch((err: unknown) => console.warn("[oauth-consent] workspace reads", err))
@@ -392,8 +416,10 @@ function ConsentForm({
 
   const replacing = replaceIdsToSend(others, ticked);
   const reached = reachedFor({ connection, others }, replacing);
-  const diFor = (workspaceId: string) =>
-    actsAs === "di" ? (myDis[workspaceId]?.id ?? null) : null;
+  const agentsIn = (workspaceId: string) => myAgentsBy[workspaceId] ?? NO_AGENTS;
+  const actsAsIn = (workspaceId: string): ActsAs =>
+    picked[workspaceId] ?? defaultsBy[workspaceId] ?? "me";
+  const diFor = (workspaceId: string) => boundDiId(actsAsIn(workspaceId), agentsIn(workspaceId));
   const entries = grantEntries(workspaces, reached, { mode, allLevel, rows, diFor });
   const names = usableNames(workspaces, entries);
   const blocker = allowBlocker({
@@ -404,10 +430,16 @@ function ConsentForm({
     freedWorkspaceIds: freedWorkspaceIds(others, replacing),
   });
   const chatReached = reachesChat(entries);
-  // The D.I. the chosen workspaces could act as, for the one Acts as choice.
-  const boundDi =
-    entries.map((e) => myDis[e.workspaceId]).find((di): di is DelegatedIdentity => !!di) ?? null;
-  const actsAsName = actsAs === "di" && boundDi ? boundDi.name : null;
+  // One Acts as choice per chosen workspace where an agent of mine can take
+  // it; a workspace whose owner turned agents off keeps its binding unasked.
+  const policyOf = (id: string) => workspaces.find((w) => w.id === id)?.policy;
+  const pickIn = entries
+    .map((e) => e.workspaceId)
+    .filter((id) => policyOf(id) !== "off" && agentsIn(id).some(canBind));
+  const boundName = entries
+    .map((e) => e.diId && agentsIn(e.workspaceId).find((a) => a.id === e.diId)?.name)
+    .find((name): name is string => !!name);
+  const actsAsName = boundName ?? null;
   const nameOf = (id: string) => workspaces.find((w) => w.id === id)?.name ?? null;
 
   const handleApprove = async () => {
@@ -591,14 +623,20 @@ function ConsentForm({
               ) : null}
             </MoreOptions>
 
-            {boundDi ? (
+            {pickIn.map((id) => (
               <ActsAsField
-                diName={boundDi.name}
-                value={actsAs}
-                onChange={setActsAs}
+                key={id}
+                label={
+                  pickIn.length > 1 ? `Acts as in ${nameOf(id) ?? "this workspace"}` : "Acts as"
+                }
+                agents={agentsIn(id)}
+                me={userId ? { id: userId, name: userEmail ?? "Me" } : null}
+                meLine={`Changes show as you, via ${appName}`}
+                value={actsAsIn(id)}
+                onChange={(next) => setPicked((prev) => ({ ...prev, [id]: next }))}
                 disabled={disabled}
               />
-            ) : null}
+            ))}
           </AuthCardBody>
 
           <AuthCardBody>

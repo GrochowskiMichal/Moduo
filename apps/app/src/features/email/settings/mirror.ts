@@ -10,6 +10,7 @@ import type { EmailSettingsKind } from "@contracts/vocabularies";
 
 import { getRuntime } from "@/lib/runtime";
 import type { EmailRuntime, EmailSettingsItem } from "@/lib/runtime.types.email";
+import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 
 import { pushReaderPrefs } from "../engine/behavior";
 
@@ -225,12 +226,9 @@ function buildSharedMirror(userId: string, port: EmailRuntime): SharedMirror {
   const mirror = createEmailSettingsMirror({ port, storage, userId });
   void mirror.refresh();
   if (typeof window === "undefined") return { mirror, port, holds: 0, stopFocus: () => {} };
-  const onFocus = () => void mirror.refresh();
-  window.addEventListener("focus", onFocus);
-  return {
-    mirror,
-    port,
-    holds: 0,
-    stopFocus: () => window.removeEventListener("focus", onFocus),
-  };
+  // Read again when the window comes to the front (from the app's one lifecycle source).
+  const stopFocus = onLifecycle((event) => {
+    if (event === "focus") void mirror.refresh();
+  });
+  return { mirror, port, holds: 0, stopFocus };
 }

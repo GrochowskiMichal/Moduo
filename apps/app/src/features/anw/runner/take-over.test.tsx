@@ -121,7 +121,7 @@ function fakePorts() {
 }
 
 /** A run this computer claimed, fed the way the desktop runner feeds the store. */
-async function runHere() {
+async function runHere(seat?: string) {
   let line: (runId: string, l: string) => void = () => {};
   const fed = feedRunStore({
     server: {
@@ -153,6 +153,22 @@ async function runHere() {
   });
   const stopLines = fed.desktop.onLine(() => {});
   await fed.server.claim(CLAIM.diId, DEVICE);
+  if (seat) {
+    await fed.desktop.start({
+      runId: RUN,
+      diId: CLAIM.diId,
+      wakeId: CLAIM.wakeId,
+      prompt: "You are D.I. Mike.",
+      resumeSessionId: null,
+      useProjectFolder: true,
+      timeoutMinutes: 20,
+      claudePath: null,
+      seat,
+      model: "auto",
+      effort: "auto",
+      agentName: CLAIM.diName,
+    });
+  }
   line(RUN, init);
   line(RUN, readTasks);
   await fed.server.progress(RUN, "Reading tasks");
@@ -220,6 +236,19 @@ describe("Watch and take over (AC25)", () => {
     expect(f.calls).toContain(`released ${RUN} ${DEVICE}`);
     expect(term.t.disposed).toBe(true);
     run.stopLines();
+  });
+
+  it("Take over opens on the seat the run started on (CREW-6)", async () => {
+    await runHere("account2");
+    expect(runStore.get(RUN)?.seat).toBe("account2");
+    const f = fakePorts();
+    const term = fakeTerminal();
+    render(<RunWatchLine messageId="msg-progress" ports={f.ports} createTerminal={term.create} />);
+    fireEvent.click(await screen.findByRole("button", { name: /watch/i }));
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Take over" }));
+    await waitFor(() => expect(f.calls).toContain("open"));
+    expect(f.opened[0]).toMatchObject({ seat: "account2", agentName: "D.I. Mike" });
   });
 
   it("a refused take-over leaves the run watched and says why", async () => {

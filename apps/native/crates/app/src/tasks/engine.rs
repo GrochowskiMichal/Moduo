@@ -29,8 +29,8 @@ use moduo_supabase::Client;
 use moduo_sync_kernel::landing::now_ms;
 use moduo_sync_kernel::registry::{DisposeOpts, Hold, RegisteredStore};
 use moduo_tasks_store::device_copy::DeviceCopies;
-use moduo_tasks_store::live::{pump_live, token_refreshed, TasksLive};
 use moduo_tasks_store::store::{Snapshot, Store, StoreOptions, Timing};
+use moduo_tasks_supabase::live::{pump_live, token_refreshed, TasksLive};
 use moduo_tasks_supabase::SupabaseTasks;
 use moduo_tasks_ui::Reply;
 use tokio::sync::{mpsc, oneshot, watch, Notify};
@@ -485,13 +485,10 @@ fn open(
             )
         })
         .clone();
-    let server = Rc::new(moduo_tasks_commands::ClientServer {
-        client: client.clone(),
-        user_id: user.clone(),
-        tz: TimeZone::system(),
-    });
+    let tasks = SupabaseTasks::for_person(client.clone(), user.clone(), TimeZone::system());
+    let server = Rc::new(tasks.clone());
     let store = Store::shared(
-        SupabaseTasks::new(client.clone()),
+        tasks,
         &user,
         &workspace,
         StoreOptions {

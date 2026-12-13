@@ -134,10 +134,10 @@ BEGIN
 
   -- Another D.I. is refused, by the holder's name and the expiry time.
   v := test.set_status('KN', 'done');
-  PERFORM test.ok(v = '55P03 Held by D.I. Mike until ' || to_char(l.expires_at AT TIME ZONE 'UTC', 'HH24:MI') || ' UTC.',
+  PERFORM test.ok(v = '55P03 Held by Mike''s agent until ' || to_char(l.expires_at AT TIME ZONE 'UTC', 'HH24:MI') || ' UTC.',
     'another D.I.''s guarded write is refused, naming the holder and the expiry', v);
   v := test.set_title('KN', 'Nora was here');
-  PERFORM test.ok(v LIKE '55P03 Held by D.I. Mike until %', 'and so is its plain update', v);
+  PERFORM test.ok(v LIKE '55P03 Held by Mike''s agent until %', 'and so is its plain update', v);
   PERFORM test.ok((SELECT title FROM public.tasks WHERE id = test.ref('T')) = 'Shared work, renamed'
                   AND (SELECT status FROM public.tasks WHERE id = test.ref('T')) <> 'done',
     'the refused writes changed nothing');
@@ -172,10 +172,10 @@ BEGIN
     'a heartbeat renews the holder''s lease', v);
   v := test.key_val('KN', format($q$SELECT (public.anw_op_lease_heartbeat(%L, 'task', %L)).expires_at::text$q$,
     test.id('W'), test.ref('T')));
-  PERFORM test.ok(v LIKE '55P03 Held by D.I. Mike until %', 'another D.I.''s heartbeat is refused', v);
+  PERFORM test.ok(v LIKE '55P03 Held by Mike''s agent until %', 'another D.I.''s heartbeat is refused', v);
   v := test.key_val('KN', format($q$SELECT (public.anw_op_lease_release(%L, 'task', %L))::text$q$,
     test.id('W'), test.ref('T')));
-  PERFORM test.ok(v LIKE '55P03 Held by D.I. Mike until %', 'and so is its release', v);
+  PERFORM test.ok(v LIKE '55P03 Held by Mike''s agent until %', 'and so is its release', v);
   v := test.as_user('M', format($q$SELECT public.anw_op_lease_heartbeat(%L, 'task', %L)$q$, test.id('W'), test.ref('T')));
   PERFORM test.ok(v NOT LIKE 'ok %', 'a person can''t heartbeat (leases are a D.I.''s)', v);
 
@@ -269,7 +269,7 @@ BEGIN
   UPDATE public.anw_leases SET di_id = test.di('N') WHERE id = l.id;
   v := test.key_val('KM', format($q$SELECT (public.calendar_op_event_update(%L, %L, '{"title": "Again"}'::jsonb)).title$q$,
     test.id('W'), test.ref('E')));
-  PERFORM test.ok(v LIKE '55P03 Held by D.I. Nora until %', 'an event held by another D.I. is refused', v);
+  PERFORM test.ok(v LIKE '55P03 Held by Nora''s agent until %', 'an event held by another D.I. is refused', v);
   UPDATE public.anw_leases SET di_id = test.di('M') WHERE id = l.id;
 END $$;
 
@@ -337,7 +337,7 @@ DECLARE
 BEGIN
   v := test.key_val('KN', format($q$SELECT public.tasks_op_trash_purge(%L, 'task', %L)::text$q$,
     test.id('W'), test.ref('P')));
-  PERFORM test.ok(v LIKE '55P03 Held by D.I. Mike until %', 'N''s D.I. can''t purge a trashed task M''s D.I. holds', v);
+  PERFORM test.ok(v LIKE '55P03 Held by Mike''s agent until %', 'N''s D.I. can''t purge a trashed task M''s D.I. holds', v);
   PERFORM test.ok(EXISTS (SELECT 1 FROM public.tasks WHERE id = test.ref('P')), 'and the task is still there');
   v := test.key_val('KM', format($q$SELECT public.tasks_op_trash_purge(%L, 'task', %L)::text$q$,
     test.id('W'), test.ref('P')));

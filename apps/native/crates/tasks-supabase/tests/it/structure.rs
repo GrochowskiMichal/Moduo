@@ -11,8 +11,9 @@ use moduo_contracts::model::{Area, Bucket};
 use moduo_supabase::testing::Fake;
 use moduo_supabase::Client;
 use moduo_tasks_store::structure::{
-    project_fields_to_op, ProjectDeleted, ProjectFields, StructureOps, TrashEntity,
+    project_fields_to_op, ProjectDeleted, ProjectFields, TrashEntity,
 };
+use moduo_tasks_supabase::structure::StructureOps;
 use serde_json::{json, Value};
 
 const NOW: &str = "2026-10-11T10:00:00Z";

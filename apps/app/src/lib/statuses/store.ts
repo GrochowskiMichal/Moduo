@@ -32,6 +32,13 @@ export type PeopleNowDeps = {
   /** Visibility, for the interval (tests pass their own). */
   visible?: () => boolean;
   onVisible?: (fn: () => void) => () => void;
+  /** The app's clock (DP-2): one tab per person reads on it and every tab gets
+   *  the answer. When set it replaces the interval and the return listener. */
+  poll?: (
+    workspaceId: string,
+    read: () => Promise<Map<string, PersonNow>>,
+    onResult: (people: Map<string, PersonNow>) => void,
+  ) => () => void;
   setInterval?: (fn: () => void, ms: number) => unknown;
   clearInterval?: (handle: unknown) => void;
   setTimeout?: (fn: () => void, ms: number) => unknown;
@@ -84,11 +91,7 @@ export class PeopleNowStore {
       .read(this.workspaceId)
       .then(
         (people) => {
-          if (gen !== this.gen) return;
-          // Nothing changed: keep the snapshot, so readers don't re-render.
-          if (this.snapshot.loaded && samePeople(this.snapshot.people, people)) return;
-          this.snapshot = { people, loaded: true };
-          for (const fn of this.listeners) fn();
+          if (gen === this.gen) this.show(people);
         },
         () => undefined, // keep what we had; the next tick tries again
       )
@@ -101,6 +104,13 @@ export class PeopleNowStore {
       });
     return this.reading;
   };
+
+  private show(people: Map<string, PersonNow>): void {
+    // Nothing changed: keep the snapshot, so readers don't re-render.
+    if (this.snapshot.loaded && samePeople(this.snapshot.people, people)) return;
+    this.snapshot = { people, loaded: true };
+    for (const fn of this.listeners) fn();
+  }
 
   acquire(): () => void {
     this.refs += 1;
@@ -115,7 +125,8 @@ export class PeopleNowStore {
   }
 
   private start(): void {
-    void this.refresh();
+    // The app's clock reads at once unless a fresh answer is already known.
+    if (!this.deps.poll) void this.refresh();
     const later = this.deps.setTimeout ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
     const cancel =
       this.deps.clearTimeout ??
@@ -135,6 +146,11 @@ export class PeopleNowStore {
       if (settling) cancel(settling.handle);
       settling = null;
     });
+    if (this.deps.poll) {
+      const read = () => this.deps.read(this.workspaceId);
+      this.stops.push(this.deps.poll(this.workspaceId, read, (people) => this.show(people)));
+      return;
+    }
     const set = this.deps.setInterval ?? ((fn, ms) => globalThis.setInterval(fn, ms));
     const clear =
       this.deps.clearInterval ??

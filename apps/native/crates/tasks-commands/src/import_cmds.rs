@@ -16,7 +16,6 @@ use futures::future::LocalBoxFuture;
 use futures::FutureExt as _;
 use moduo_contracts::model::ProjectStatus;
 use moduo_contracts::vocab::TaskStatusCategory;
-use moduo_supabase::{Client, Order};
 use moduo_tasks_core::importers::outcome::{
     done_lines, past_imports, undone_sentence, PastImport, UndoCounts,
 };
@@ -134,28 +133,6 @@ impl ImportOp {
             }
         }
     }
-}
-
-const RUNS_CAP: usize = 2000;
-const ROWS_CAP: usize = 100_000;
-
-/// Your runs in a workspace and their rows (RLS: only yours).
-pub(crate) async fn read_imports(client: &Client, ws: &str) -> Result<ImportRows, ServerError> {
-    let runs = client
-        .from("imports")
-        .select("id, source, label, started_at, finished_at, undone_at, key_id")
-        .eq("workspace_id", ws)
-        .order("started_at", Order::Desc)
-        .limit(RUNS_CAP)
-        .fetch::<Value>();
-    let rows = client
-        .from("import_rows")
-        .select("id, import_id, entity_type, entity_id, action, logged_at")
-        .eq("workspace_id", ws)
-        .limit(ROWS_CAP)
-        .fetch::<Value>();
-    let (runs, rows) = futures::join!(runs, rows);
-    Ok((runs?, rows?))
 }
 
 fn words(e: ServerError) -> String {

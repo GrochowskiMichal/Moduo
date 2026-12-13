@@ -11,7 +11,8 @@ use moduo_auth::{Auth, FixedClock, MemoryStore, Session, SessionStore, User};
 use moduo_contracts::vocab::{TaskTimeAction, TaskTimeStatus};
 use moduo_supabase::testing::Fake;
 use moduo_supabase::Client;
-use moduo_tasks_store::time::{TaskTimeResult, TaskTimeTotals, TimeOps, TrackTimeInput};
+use moduo_tasks_store::time::{TaskTimeResult, TaskTimeTotals, TrackTimeInput};
+use moduo_tasks_supabase::time::TimeOps;
 use serde_json::{json, Value};
 
 const TRACK: &str = "/rest/v1/rpc/tasks_op_track_time";
