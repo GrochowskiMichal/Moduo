@@ -75,6 +75,10 @@ SELECT test.ok(strpos(pg_get_functiondef('private.jobs__dispatch(timestamptz, bo
                       'CALL public.chat__send_scheduled_run(') > 0,
   'the scheduled-send step is a static nested CALL (a dynamic EXECUTE ''CALL …'' could not commit)');
 
+SELECT test.ok(strpos(pg_get_functiondef('private.jobs__dispatch(timestamptz, boolean, text[])'::regprocedure),
+                      'transaction_timeout') > 0,
+  'under pg_cron each step''s limit bounds its transaction (statement_timeout can''t, inside a CALL)');
+
 SELECT test.ok(strpos(pg_get_functiondef('private.jobs__try_lock()'::regprocedure), 'pg_try_advisory_lock(') > 0,
   'single flight: a session advisory lock, held across the COMMITs between steps');
 
@@ -173,17 +177,31 @@ CALL private.jobs__dispatch(now(), false, ARRAY['tasks-reminders']);
 SELECT test.ok((SELECT count(*) FROM public.task_reminders
                 WHERE task_id = test.id('Call Anna') AND fired_at IS NOT NULL) = 1,
   'the tick fires the due reminder through the tasks-reminders step');
-SELECT test.ok((SELECT last_ok FROM private.job_steps WHERE name = 'tasks-reminders'),
-  'and the step records success',
+SELECT test.ok((SELECT last_ok AND last_started_at >= now() FROM private.job_steps WHERE name = 'tasks-reminders'),
+  'and the step records success, in this run',
   (SELECT last_error FROM private.job_steps WHERE name = 'tasks-reminders'));
 
 -- ── The scheduled-send step without COMMIT ──────────────────────────────────
 -- Under pg_cron it is a nested CALL that commits message by message; in a
 -- transaction that can't commit (this harness) it must still run, as one.
 CALL private.jobs__dispatch(now(), false, ARRAY['chat-send-scheduled']);
-SELECT test.ok((SELECT last_ok FROM private.job_steps WHERE name = 'chat-send-scheduled'),
+SELECT test.ok((SELECT last_ok AND last_started_at >= now() FROM private.job_steps WHERE name = 'chat-send-scheduled'),
   'inside a caller''s transaction the scheduled-send step still runs and succeeds',
   (SELECT last_error FROM private.job_steps WHERE name = 'chat-send-scheduled'));
+
+-- ── A step that never finished is marked on the next tick ─────────────────
+-- (The nested CALL runs outside an exception block: if it raises, or its
+-- transaction_timeout ends the session, the tick ends with its start stamped.)
+UPDATE private.job_steps
+   SET last_started_at = now() - interval '2 minutes', last_finished_at = now() - interval '3 minutes',
+       last_ok = true, last_error = NULL, failures = 0
+ WHERE name = 'dp4-hourly';
+CALL private.jobs__dispatch('2026-12-14 10:09:00+00', false, ARRAY['dp4-hourly']);
+SELECT test.ok((SELECT last_ok IS FALSE AND last_error LIKE 'did not finish%' AND failures = 1
+                       AND last_finished_at >= now()
+                FROM private.job_steps WHERE name = 'dp4-hourly'),
+  'a step whose start is newer than its finish is recorded as failed ("did not finish") by the next tick',
+  (SELECT last_ok || ' ' || coalesce(last_error, '-') || ' ' || failures FROM private.job_steps WHERE name = 'dp4-hourly'));
 
 -- ── A tick that finds the lock held exits at once ─────────────────────────
 -- Another session holding the advisory lock can't be staged in one

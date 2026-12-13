@@ -26,9 +26,14 @@
 -- a hand run in psql's BEGIN) it runs chat__send_scheduled instead, as one.
 --
 -- Time limits: statement_timeout is armed once per top-level statement, so a
--- SET inside the CALL never bounds a step (checked on the local stack). Each
--- step's old limit is kept as its lock_timeout, which bounds every lock wait;
--- the long steps keep their own budgets (roll-over's 60 s, the send run's 40 s).
+-- SET inside the CALL never bounds a step (checked on the local stack, PG 17).
+-- transaction_timeout is armed per transaction, so under pg_cron each step's
+-- old limit (timeout_s) is set as the transaction_timeout of the transaction it
+-- runs in: a step past it ends the session, which frees the advisory lock, and
+-- the next tick marks it "did not finish" (the old per-job statement_timeout
+-- cancelled only that job; now the rest of that tick waits for the next
+-- minute). It is also the step's lock_timeout. The dispatcher's own bookkeeping
+-- waits at most 2 s for a row lock (a SQL test or a hand edit holding a step).
 --
 -- Re-runnable on the local stack.
 
@@ -124,6 +129,9 @@ AS $procedure$
 DECLARE
   v_minute integer := pg_catalog.date_part('minute', coalesce(p_now, pg_catalog.now()) AT TIME ZONE 'UTC')::integer;
   v_lock_timeout text := pg_catalog.current_setting('lock_timeout');
+  -- NULL on a server without it (before PG 17): then lock_timeout alone.
+  v_tx_timeout text := pg_catalog.current_setting('transaction_timeout', true);
+  v_tries integer := 0;
   v_names text[];
   v_name text;
   v_sql text;
@@ -131,9 +139,18 @@ DECLARE
   v_started timestamptz;
   v_err text;
 BEGIN
-  IF NOT private.jobs__try_lock() THEN
-    RETURN;
-  END IF;
+  -- Under pg_cron a held lock means the last tick still runs: exit at once.
+  -- Inside a caller's transaction (tests on the shared stack) wait up to 3 s
+  -- for the live tick to finish first.
+  WHILE NOT private.jobs__try_lock() LOOP
+    v_tries := v_tries + 1;
+    IF p_commit OR v_tries > 30 THEN
+      RETURN;
+    END IF;
+    PERFORM pg_catalog.pg_sleep(0.1);
+  END LOOP;
+
+  PERFORM pg_catalog.set_config('lock_timeout', '2s', NOT p_commit);
 
   -- A step that started and never finished raised outside an exception block
   -- (the nested CALL) and took the last tick down with it: say so on its row.
@@ -161,10 +178,13 @@ BEGIN
     v_err := NULL;
     UPDATE private.job_steps SET last_started_at = v_started WHERE name = v_name;
     IF p_commit THEN
+      IF v_tx_timeout IS NOT NULL THEN
+        PERFORM pg_catalog.set_config('transaction_timeout', v_timeout::text || 's', false);
+      END IF;
       COMMIT;
     END IF;
 
-    PERFORM pg_catalog.set_config('lock_timeout', v_timeout::text || 's', true);
+    PERFORM pg_catalog.set_config('lock_timeout', v_timeout::text || 's', NOT p_commit);
     IF v_sql = 'CALL public.chat__send_scheduled_run(40)' AND p_commit THEN
       -- Commits message by message; must be a static CALL outside any
       -- exception block. Runs last (position), after the others committed.
@@ -182,7 +202,10 @@ BEGIN
         v_err := pg_catalog.left(SQLSTATE || ' ' || SQLERRM, 1000);
       END;
     END IF;
-    PERFORM pg_catalog.set_config('lock_timeout', v_lock_timeout, true);
+    PERFORM pg_catalog.set_config('lock_timeout', '2s', NOT p_commit);
+    IF p_commit AND v_tx_timeout IS NOT NULL THEN
+      PERFORM pg_catalog.set_config('transaction_timeout', v_tx_timeout, false);
+    END IF;
 
     UPDATE private.job_steps s
        SET last_finished_at = pg_catalog.clock_timestamp(),
@@ -197,6 +220,7 @@ BEGIN
     END IF;
   END LOOP;
 
+  PERFORM pg_catalog.set_config('lock_timeout', v_lock_timeout, NOT p_commit);
   PERFORM private.jobs__unlock();
 END;
 $procedure$;
@@ -319,7 +343,11 @@ BEGIN
           SELECT jobname FROM (VALUES ('tasks-reminders'), ('chat-blank-deleted'), ('chat-fire-later'), ('email-outbox-worker'), ('anw-leases-reap'), ('anw-cloud-wake'), ('anw-handsoff-wake'), ('chat-send-scheduled'), ('email-outbox-health'), ('chat-waiting-emails'), ('user-statuses-expire'), ('focus-release-stale-holds'), ('anw-questions-due'), ('calendar-server-sync'), ('tasks-roll-over'), ('tasks-session-mirror'), ('tasks-team-check-backs'), ('slot-offers-expire'), ('chat-purge-deleted'), ('chat-purge-scheduled'), ('email-trial-ending')) v(jobname))) <> 21
      OR has_function_privilege('authenticated', 'private.jobs__dispatch(timestamptz, boolean, text[])', 'EXECUTE')
      OR has_table_privilege('authenticated', 'private.job_steps', 'SELECT')
-     OR has_table_privilege('authenticated', 'private.kick_state', 'SELECT') THEN
+     OR has_table_privilege('authenticated', 'private.kick_state', 'SELECT')
+     -- An old job under another name would run its step twice.
+     OR EXISTS (SELECT 1 FROM cron.job j, private.job_steps s
+                WHERE j.jobname <> 'jobs-tick'
+                  AND strpos(j.command, substring(s.sql FROM 'public\.[a-z_]+\(')) > 0) THEN
     RAISE EXCEPTION 'DP-4: the dispatcher, its steps or their grants are not as intended.';
   END IF;
 END
