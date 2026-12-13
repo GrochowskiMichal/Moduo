@@ -52,7 +52,13 @@ export function AgentName({
   return (
     <>
       {name}
-      {person ? <span className="font-normal text-muted-foreground"> · {person}</span> : null}
+      {/* The space sits outside the span, so the accessible name keeps it ("Kestrel · Mike"). */}
+      {person ? (
+        <>
+          {" "}
+          <span className="font-normal text-muted-foreground">· {person}</span>
+        </>
+      ) : null}
     </>
   );
 }

@@ -147,6 +147,11 @@ export function boardFromJson(data: unknown): AnwBoard {
         id: str(r.id),
         principalId: str(r.principal_id),
         name: str(r.name),
+        face: isDiFace(r.face) ? r.face : null,
+        color: isDiColor(r.color) ? r.color : null,
+        person: typeof r.person === "string" && r.person.trim() ? r.person : null,
+        working: r.working === true,
+        activity: typeof r.activity === "string" && r.activity.trim() ? r.activity.trim() : null,
         availableNow: r.available_now === true,
       })),
     leases: rowsOf(o.leases)
