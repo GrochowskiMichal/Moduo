@@ -1,12 +1,15 @@
 // The meeting Live shows (LC-2), read the way Focus's divider reads its next
 // meeting (features/tasks/ui/use-next-meeting.ts): your calendar from a day
-// back to a day ahead, read on mount and every five minutes, then looked at
-// on each minute of the clock. Calendar is another module: a read that fails
+// back to a day ahead, read on mount and every five minutes by the leading
+// tab (features/calendar/day-poll.ts), then looked at on each minute of the
+// clock. Calendar is another module: a read that fails
 // (no access, offline, an older desktop runtime) just means no capsule.
 
 import { useEffect, useMemo, useState } from "react";
 
 import type { ModuoRuntime } from "../../lib/runtime.types";
+import { registerPoll } from "../../lib/sync/conductor/leader";
+import { calendarDayPoll } from "../calendar/day-poll";
 import type { CalendarEventModel } from "../calendar/events";
 import type { liveMeeting, LiveMeetingNow } from "./live-meeting";
 
@@ -23,8 +26,6 @@ function loadRule(): Promise<Rule> {
   });
 }
 
-const REFRESH_MS = 5 * 60_000;
-const DAY_MS = 24 * 60 * 60_000;
 const MINUTE_MS = 60_000;
 
 /** Ticks on each minute of the wall clock, so "in 8 min" turns when the clock does. */
@@ -67,29 +68,21 @@ export function useLiveMeeting(input: {
     setEvents([]);
     if (!on || !runtime || !workspaceId) return;
     let alive = true;
-    const read = () => {
-      const now = Date.now();
-      Promise.all([
-        runtime.calendar.listModule(workspaceId, {
-          fromIso: new Date(now - DAY_MS).toISOString(),
-          toIso: new Date(now + DAY_MS).toISOString(),
-        }),
-        loadRule(),
-      ])
-        .then(([bundle, pick]) => {
+    // A read that fails (no calendar here) brings nothing: no Meeting capsule,
+    // nothing else breaks.
+    const stop = registerPoll(calendarDayPoll(runtime, workspaceId), (events) => {
+      void loadRule().then(
+        (pick) => {
           if (!alive) return;
           setRule((prev) => (prev?.pick === pick ? prev : { pick }));
-          setEvents(bundle.events);
-        })
-        .catch(() => {
-          // No calendar here: no Meeting capsule, nothing else breaks.
-        });
-    };
-    read();
-    const id = window.setInterval(read, REFRESH_MS);
+          setEvents(events);
+        },
+        () => {},
+      );
+    });
     return () => {
       alive = false;
-      window.clearInterval(id);
+      stop();
     };
   }, [on, runtime, workspaceId]);
 

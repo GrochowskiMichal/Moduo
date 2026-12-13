@@ -10,7 +10,7 @@
  *   fetched values are cached per person (`moduo:flags:<userId>`) and hold while
  *   offline or on an error.
  * - Values are fetched at sign-in, on a workspace switch, every FLAG_REFRESH_MS, and
- *   on window focus once the last fetch is that old. With the function's 60 s cache a
+ *   on a return once the last fetch is that old, by one tab per person (DP-2). With the function's 60 s cache a
  *   change in PostHog shows within 10 minutes.
  * - In development and on staging, `?flag=<key>` forces a flag on, `?flag=-<key>` off,
  *   and `?flag=reset` clears them, for this browser profile. Production ignores them.
@@ -20,6 +20,7 @@
  */
 
 import { getRuntime } from "./runtime";
+import { registerPoll } from "./sync/conductor/leader";
 
 export type FlagMeta = {
   /** Who removes the flag once the work ships. */
@@ -66,7 +67,7 @@ let lastFetchAt = 0;
 /** Bumped on every start and stop: an answer for an older context is dropped. */
 let generation = 0;
 let inFlight: { generation: number; promise: Promise<void> } | null = null;
-let interval: ReturnType<typeof setInterval> | null = null;
+let stopPoll: (() => void) | null = null;
 let version = 0;
 const listeners = new Set<() => void>();
 
@@ -168,20 +169,29 @@ function set(nextValues: Values, nextOverrides: Values = overrides): void {
   publish();
 }
 
-function onFocus(): void {
-  void refreshFlags();
-}
-
+/** The refetch clock, one tab per person (DP-2): the leading tab fetches every
+ * FLAG_REFRESH_MS and on a return once the last fetch is that old, and every
+ * tab of the person takes the values it got. */
 function startTimers(): void {
-  if (interval !== null) return;
-  interval = setInterval(() => void refreshFlags({ force: true }), FLAG_REFRESH_MS);
-  window.addEventListener("focus", onFocus);
+  stopTimers();
+  const ctx = context;
+  if (!ctx) return;
+  stopPoll = registerPoll(
+    {
+      key: `flags:${ctx.userId}:${ctx.workspaceId ?? ""}`,
+      everyMs: FLAG_REFRESH_MS,
+      returnMs: FLAG_REFRESH_MS,
+      read: () => refreshFlags({ force: true }).then(() => values),
+    },
+    (next: Values) => {
+      if (context === ctx) set(asValues(next));
+    },
+  );
 }
 
 function stopTimers(): void {
-  if (interval !== null) clearInterval(interval);
-  interval = null;
-  window.removeEventListener("focus", onFocus);
+  stopPoll?.();
+  stopPoll = null;
 }
 
 /**

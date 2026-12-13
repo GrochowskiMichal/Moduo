@@ -1,13 +1,14 @@
 // The browser's sources for the people-now store (CV-17): `user_statuses`
 // changes over Realtime (read under the table's rule, so only statuses you
-// may see arrive) and the tab's visibility. Imported once by the app.
+// may see arrive) and the app's poll clock. Imported once by the app.
 //
 // DP-0: the feed asks only for the workspace's members' rows (the filter), so
 // a status change elsewhere doesn't wake every open tab.
 
 import { supabaseClient } from "../runtime.web.client";
+import { registerPoll } from "../sync/conductor/leader";
 import { readPeopleNow, readWorkspaceMemberIds } from "./api";
-import { setDefaultPeopleNowDeps, type StatusChangeSource } from "./store";
+import { PEOPLE_NOW_REFRESH_MS, setDefaultPeopleNowDeps, type StatusChangeSource } from "./store";
 
 let seq = 0;
 
@@ -64,13 +65,11 @@ setDefaultPeopleNowDeps(() => ({
     // A member may read their workspace's members (RLS).
     memberIds: readWorkspaceMemberIds,
   }),
-  visible: () => typeof document === "undefined" || document.visibilityState === "visible",
-  onVisible: (fn) => {
-    if (typeof document === "undefined") return () => {};
-    const handler = () => {
-      if (document.visibilityState === "visible") fn();
-    };
-    document.addEventListener("visibilitychange", handler);
-    return () => document.removeEventListener("visibilitychange", handler);
-  },
+  // One tab per person reads on the clock (only while shown, and once on a
+  // return) and shares the people with the others (DP-2).
+  poll: (workspaceId, read, onResult) =>
+    registerPoll(
+      { key: `people-now:${workspaceId}`, everyMs: PEOPLE_NOW_REFRESH_MS, read },
+      onResult,
+    ),
 }));

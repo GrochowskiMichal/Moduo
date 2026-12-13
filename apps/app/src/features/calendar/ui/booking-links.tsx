@@ -13,6 +13,7 @@ import { IconButton } from "../../../components/ui/icon-button";
 import { isTauriRuntime } from "../../../lib/runtime";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
 import { supabaseClient } from "../../../lib/runtime.web.client";
+import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { withBundleHold } from "../../updater/bundle-holds";
 import { useWorkspace } from "../../workspaces/workspace-context";
 import { defaultBusyIds } from "../account-picks";
@@ -287,10 +288,12 @@ export function BookingLinks({ runtime, workspaceId, userId, accounts }: Props) 
       );
     }
     const onFocus = () => void refresh();
-    window.addEventListener("focus", onFocus);
+    const stopHearing = onLifecycle((event) => {
+      if (event === "focus") onFocus();
+    });
     window.addEventListener(CONNECT_FINISHED_EVENT, onFocus);
     return () => {
-      window.removeEventListener("focus", onFocus);
+      stopHearing();
       window.removeEventListener(CONNECT_FINISHED_EVENT, onFocus);
     };
   }, [refresh]);

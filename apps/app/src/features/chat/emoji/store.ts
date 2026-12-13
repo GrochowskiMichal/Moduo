@@ -8,6 +8,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { ChatRuntime } from "@/features/chat/model";
 import { getRuntime } from "@/lib/runtime";
+import { tabClock } from "@/lib/sync/conductor/leader";
 
 import { type CustomEmoji, liveEmoji, mapCustomEmoji, mergeEmoji } from "./model";
 
@@ -164,11 +165,13 @@ function hold(ws: string): () => void {
   if (h) h.count += 1;
   else {
     const stopLive = deps.live(ws, applyEmojiRow);
-    const timer = setInterval(() => load(ws), CHECK_MS);
+    // This tab's links: the leading tab keeps the clock and asks each tab
+    // that shows (DP-2).
+    const stopCheck = tabClock(`emoji-links:${ws}`, CHECK_MS, () => load(ws));
     holders.set(ws, {
       count: 1,
       stop: () => {
-        clearInterval(timer);
+        stopCheck();
         stopLive();
       },
     });
