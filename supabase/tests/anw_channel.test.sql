@@ -224,7 +224,7 @@ BEGIN
   v := test.post('KN', test.room(), 'Secret', NULL, 'open', 'task', test.id('T2'));
   PERFORM test.ok(v LIKE 'P0002%', 'a D.I. can''t open a thread on an item its person can''t see', v);
   v := test.post('KM', test.ref('G'), 'Typed elsewhere', NULL, 'open', 'task', test.id('T1'));
-  PERFORM test.ok(v LIKE '22023%D.I. channel%', 'typed messages live only in the D.I. channel', v);
+  PERFORM test.ok(v LIKE '22023%Crew channel%', 'typed messages live only in the D.I. channel', v);
   v := test.post('KM', test.room(), 'Asking N', NULL, 'ask', 'task', test.id('T3'), gen_random_uuid());
   PERFORM test.ok(v LIKE '22023%D.I.%', 'a message is addressed only to a live D.I. of the workspace', v);
   v := test.as_user('M', format($q$SELECT (public.chat_op_send(gen_random_uuid(), %L, 'by hand')).id$q$, test.room()));
