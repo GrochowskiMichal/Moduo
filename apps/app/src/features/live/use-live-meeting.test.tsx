@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, render } from "@testing-library/react";
 
 import type { ModuoRuntime } from "../../lib/runtime.types";
+import { attachConductorUser } from "../../lib/sync/conductor/leader";
 import type { CalendarEventModel } from "../calendar/events";
 import { useLiveMeeting } from "./use-live-meeting";
 
@@ -50,11 +51,14 @@ async function flush() {
 beforeEach(() => {
   rs.useFakeTimers();
   rs.setSystemTime(at(9, 45));
+  // DP-2 (AC5): polls run only for a signed-in person.
+  attachConductorUser("u1");
   seen = "unset";
 });
 
 afterEach(() => {
   cleanup();
+  attachConductorUser(null);
   rs.useRealTimers();
 });
 
