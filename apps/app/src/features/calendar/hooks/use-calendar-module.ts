@@ -348,24 +348,29 @@ export function useCalendarModule(runtime: ModuoRuntime | null, params: Params) 
       run: () => loadRef.current({ quiet: true }),
       returnGapMs: RETURN_RESYNC_GAP_MS,
     });
-    const stop = runtime.calendar.listenLive({ workspaceId: scope, selfId: userId }, (event) => {
-      if (event.type === "change") {
-        // A late echo of an event just deleted here (its insert, a stamp) never
-        // brings it back: the delete's own update may not reach this channel.
-        const { change } = event;
-        if (
-          change.kind !== "delete" &&
-          !change.event.deletedAt &&
-          goneRef.current.has(change.event.id)
-        )
+    const stop = runtime.calendar.listenLive(
+      { workspaceId: scope, selfId: userId },
+      (event, via) => {
+        if (event.type === "change") {
+          // A late echo of an event just deleted here (its insert, a stamp) never
+          // brings it back: the delete's own update may not reach this channel.
+          const { change } = event;
+          if (
+            change.kind !== "delete" &&
+            !change.event.deletedAt &&
+            goneRef.current.has(change.event.id)
+          )
+            return;
+          liveDuringReadRef.current?.changes.push(event.change);
+          setEventsIn(scope, (prev) => applyLiveChange(prev, event.change, scope));
           return;
-        liveDuringReadRef.current?.changes.push(event.change);
-        setEventsIn(scope, (prev) => applyLiveChange(prev, event.change, scope));
-        return;
-      }
-      // A rejoin and the network coming back look the same here ("reconnect").
-      catchups.request(event.reason === "return" ? "focus" : "online");
-    });
+        }
+        // A rejoin waits out its jitter; the network coming back reads now.
+        catchups.request(
+          via === "rejoin" ? "rejoin" : event.reason === "return" ? "focus" : "online",
+        );
+      },
+    );
     return () => {
       stop();
       catchups.dispose();

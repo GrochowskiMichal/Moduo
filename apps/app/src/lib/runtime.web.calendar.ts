@@ -170,7 +170,8 @@ function parseCalendarLiveChange(payload: unknown): CalendarLiveChange | null {
   return null;
 }
 
-type LiveListener = (event: CalendarLiveEvent) => void;
+/** `via` is "rejoin" when a `resync` comes from the socket rejoining (see `listenLive`). */
+type LiveListener = (event: CalendarLiveEvent, via?: "rejoin") => void;
 
 class CalendarLink {
   private refs = 0;
@@ -219,7 +220,7 @@ class CalendarLink {
       if (status !== "SUBSCRIBED") return;
       // The first join is the initial load's job; every later join is a
       // reconnect that may have missed changes.
-      if (this.joinedOnce) this.emit({ type: "resync", reason: "reconnect" });
+      if (this.joinedOnce) this.emit({ type: "resync", reason: "reconnect" }, "rejoin");
       this.joinedOnce = true;
     });
     this.channel = channel;
@@ -237,8 +238,8 @@ class CalendarLink {
     this.stopLifecycle = null;
   }
 
-  private emit(event: CalendarLiveEvent): void {
-    for (const fn of this.listeners) fn(event);
+  private emit(event: CalendarLiveEvent, via?: "rejoin"): void {
+    for (const fn of this.listeners) fn(event, via);
   }
 }
 

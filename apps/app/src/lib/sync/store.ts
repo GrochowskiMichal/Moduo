@@ -61,7 +61,11 @@ import type {
   TasksModuleBundle,
   TaskWaitingEntry,
 } from "../../features/tasks/model";
-import { listenTasksLive, type TasksLiveEvent } from "../../features/tasks/realtime";
+import {
+  listenTasksLive,
+  type ResyncVia,
+  type TasksLiveEvent,
+} from "../../features/tasks/realtime";
 import type { TaskView } from "../../features/tasks/view-row";
 import { splitArchived } from "../bucket-rows";
 import { TAG_LINKS_SCOPE, type Truncation } from "../paged-select";
@@ -804,13 +808,14 @@ export class WorkspaceStore {
 
   /**
    * Ask the server, through the catch-up scheduler. "return" (back to the
-   * window) reads at most once per throttle; "reconnect" (a rejoin or the
-   * network back) and "op" read now, or once at the window's end.
+   * window) reads at most once per throttle; "reconnect" (the network back)
+   * and "op" read now, or once at the window's end; "rejoin" (the socket
+   * rejoined) waits 2–5 s first.
    */
-  requestSync = (reason: "return" | "reconnect" | "op" = "op"): void => {
+  requestSync = (reason: "return" | "reconnect" | "rejoin" | "op" = "op"): void => {
     if (this.disposed || !this.holds.held()) return;
     this.catchups?.request(
-      reason === "return" ? "focus" : reason === "reconnect" ? "online" : "op",
+      reason === "return" ? "focus" : reason === "reconnect" ? "online" : reason,
     );
   };
 
@@ -1488,10 +1493,10 @@ export class WorkspaceStore {
     this.table(name).forget(ids, readStartedAt);
   }
 
-  private onLive = (event: TasksLiveEvent): void => {
+  private onLive = (event: TasksLiveEvent, via?: ResyncVia): void => {
     if (this.disposed) return;
     if (event.type === "resync") {
-      this.requestSync(event.reason);
+      this.requestSync(via === "rejoin" ? "rejoin" : event.reason);
       return;
     }
     if (event.type === "access") {

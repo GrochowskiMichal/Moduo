@@ -63,7 +63,13 @@ export type TasksLiveEvent =
   | { type: "resync"; reason: "reconnect" | "return" }
   /** Who can see a project or a task changed (the grant feed, TV-D11b). */
   | { type: "access"; change: AccessChange };
-type Listener = (event: TasksLiveEvent) => void;
+/**
+ * `via` is "rejoin" when a `resync` comes from the socket rejoining (not the
+ * network coming back, which reads the same): the store's catch-up waits out
+ * the rejoin jitter for it (every client rejoins at once after a restart).
+ */
+export type ResyncVia = "rejoin";
+type Listener = (event: TasksLiveEvent, via?: ResyncVia) => void;
 
 class TasksLink {
   private refs = 0;
@@ -115,7 +121,7 @@ class TasksLink {
       if (status !== "SUBSCRIBED") return;
       // The first join is the initial load's job; every later join is a
       // reconnect that may have missed changes.
-      if (this.joinedOnce) this.emit({ type: "resync", reason: "reconnect" });
+      if (this.joinedOnce) this.emit({ type: "resync", reason: "reconnect" }, "rejoin");
       this.joinedOnce = true;
     });
     this.channel = channel;
@@ -167,8 +173,8 @@ class TasksLink {
     this.stopLifecycle = null;
   }
 
-  private emit(event: TasksLiveEvent): void {
-    for (const fn of this.listeners) fn(event);
+  private emit(event: TasksLiveEvent, via?: ResyncVia): void {
+    for (const fn of this.listeners) fn(event, via);
   }
 }
 
