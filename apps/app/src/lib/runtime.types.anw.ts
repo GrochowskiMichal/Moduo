@@ -5,7 +5,11 @@ import type {
   AnwTopicType,
   AnwWakePolicy,
   AnwWakeReason,
+  DiColor,
+  DiEffort,
+  DiFace,
   DiMandateLevel,
+  DiModel,
   DiRequestPolicy,
   DiState,
   PermissionModule,
@@ -20,8 +24,14 @@ export type DelegatedIdentity = {
   workspaceId: string;
   /** The person it acts for. */
   principalId: string;
-  /** "D.I. <first name>", derived on the server, never stored. */
+  /** Its stored name (CREW-1), "<first name>'s agent" unless given one. */
   name: string;
+  /** Null takes its person's colour. Optional while older fixtures omit it. */
+  color?: DiColor | null;
+  face?: DiFace;
+  role?: string | null;
+  model?: DiModel;
+  effort?: DiEffort;
   mandate: DiMandate;
   state: DiState;
   requestsFromOthers: DiRequestPolicy;
@@ -29,6 +39,16 @@ export type DelegatedIdentity = {
   createdAt: string;
   updatedAt: string;
   revokedAt: string | null;
+};
+
+/** An agent's identity as a patch (CREW-1): only the keys given change; a null role or colour clears it. */
+export type DiIdentity = {
+  name?: string;
+  color?: DiColor | null;
+  face?: DiFace;
+  role?: string | null;
+  model?: DiModel;
+  effort?: DiEffort;
 };
 
 /**
@@ -366,8 +386,14 @@ export type AnwRuntime = {
   isEnabled(workspaceId: string): Promise<boolean>;
   /** Every live D.I. in the workspace, the caller's first (anw_dis). */
   listDis(workspaceId: string): Promise<DelegatedIdentity[]>;
-  /** Creates the caller's one D.I.; modules left out take the defaults. */
-  createDi(workspaceId: string, mandate?: Partial<DiMandate>): Promise<DelegatedIdentity>;
+  /** Creates one of the caller's agents (up to CREW_MAX); modules left out take the defaults. */
+  createDi(
+    workspaceId: string,
+    mandate?: Partial<DiMandate>,
+    identity?: DiIdentity,
+  ): Promise<DelegatedIdentity>;
+  /** Changes the named identity fields of the caller's agent (anw_op_di_set_identity). */
+  setDiIdentity?(diId: string, identity: DiIdentity): Promise<DelegatedIdentity>;
   /** Changes the named modules of the caller's D.I.; the others stay. */
   setDiMandate(diId: string, mandate: Partial<DiMandate>): Promise<DelegatedIdentity>;
   pauseDi(diId: string): Promise<DelegatedIdentity>;
