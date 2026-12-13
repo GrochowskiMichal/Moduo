@@ -18,7 +18,7 @@ import {
 
 const MIGRATION = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  "../../../migrations/20261201105000_oauth_client_name.sql",
+  "../../../migrations/20261213190000_anw_crew_names.sql",
 );
 
 describe("oauthClientName", () => {

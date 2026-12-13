@@ -90,7 +90,7 @@ BEGIN
       AND j -> 0 ->> 'id' = p1::text
       AND j -> 0 ->> 'message_id' = m.id::text
       AND j -> 0 ->> 'channel_id' = m.channel_id::text
-      AND j -> 0 ->> 'di_name' = 'D.I. Mike',
+      AND j -> 0 ->> 'di_name' = 'Mike''s agent',
     'the item shows a line: whoever sees the item reads the pending proposal and its message', j::text);
 
   -- Hidden item: X can't see T2; one answer for hidden and missing.

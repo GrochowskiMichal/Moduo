@@ -144,9 +144,9 @@ BEGIN
   PERFORM test.ok(test.room() IS NULL, 'enabling creates the D.I. channel with every member: none before the hook');
   PERFORM public.anw__enable_workspace(test.id('W'));
   SELECT * INTO r FROM public.chat_channels WHERE id = test.room();
-  PERFORM test.ok(r.id IS NOT NULL AND r.name = 'D.I.' AND r.kind = 'channel' AND NOT r.is_private
+  PERFORM test.ok(r.id IS NOT NULL AND r.name = 'Crew' AND r.kind = 'channel' AND NOT r.is_private
                   AND r.archived_at IS NULL AND r.deleted_at IS NULL,
-    'enabling creates the D.I. channel with every member: a public channel named "D.I."', r.name);
+    'enabling creates the D.I. channel with every member: a public channel named "Crew"', r.name);
   PERFORM test.ok((SELECT array_agg(user_id ORDER BY user_id) FROM public.chat_members
                     WHERE channel_id = test.room() AND left_at IS NULL)
                   = (SELECT array_agg(u ORDER BY u) FROM unnest(ARRAY[test.id('O'), test.id('M'), test.id('N'), test.id('X')]) u),
@@ -224,7 +224,7 @@ BEGIN
   v := test.post('KN', test.room(), 'Secret', NULL, 'open', 'task', test.id('T2'));
   PERFORM test.ok(v LIKE 'P0002%', 'a D.I. can''t open a thread on an item its person can''t see', v);
   v := test.post('KM', test.ref('G'), 'Typed elsewhere', NULL, 'open', 'task', test.id('T1'));
-  PERFORM test.ok(v LIKE '22023%D.I. channel%', 'typed messages live only in the D.I. channel', v);
+  PERFORM test.ok(v LIKE '22023%Crew channel%', 'typed messages live only in the D.I. channel', v);
   v := test.post('KM', test.room(), 'Asking N', NULL, 'ask', 'task', test.id('T3'), gen_random_uuid());
   PERFORM test.ok(v LIKE '22023%D.I.%', 'a message is addressed only to a live D.I. of the workspace', v);
   v := test.as_user('M', format($q$SELECT (public.chat_op_send(gen_random_uuid(), %L, 'by hand')).id$q$, test.room()));
@@ -400,13 +400,13 @@ BEGIN
   PERFORM test.ok(public.chat__is_manager((SELECT c FROM public.chat_channels c WHERE c.id = test.room()), test.id('O')),
     'setup: the owner manages the D.I. channel');
   v := test.as_user('O', format($q$SELECT public.chat_op_update_channel(%L, 'Bots')$q$, test.room()));
-  PERFORM test.ok(v LIKE '%The D.I. channel can''t be renamed%', 'the owner can''t rename the D.I. channel', v);
+  PERFORM test.ok(v LIKE '%The Crew channel can''t be renamed%', 'the owner can''t rename the D.I. channel', v);
   v := test.as_user('O', format('SELECT public.chat_op_archive_channel(%L)', test.room()));
-  PERFORM test.ok(v LIKE '%The D.I. channel can''t be archived%', 'the owner can''t archive the D.I. channel', v);
+  PERFORM test.ok(v LIKE '%The Crew channel can''t be archived%', 'the owner can''t archive the D.I. channel', v);
   v := test.as_user('M', format('SELECT public.chat_op_delete_channel(%L)', test.room()));
-  PERFORM test.ok(v LIKE '%The D.I. channel can''t be deleted%', 'an admin can''t delete the D.I. channel', v);
+  PERFORM test.ok(v LIKE '%The Crew channel can''t be deleted%', 'an admin can''t delete the D.I. channel', v);
   v := test.as_user('O', format('SELECT public.chat_op_make_private(%L)', test.room()));
-  PERFORM test.ok(v LIKE '%The D.I. channel stays public%', 'nor make it private', v);
+  PERFORM test.ok(v LIKE '%The Crew channel stays public%', 'nor make it private', v);
   PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_channels WHERE id = test.room() AND name = v_name
                             AND archived_at IS NULL AND deleted_at IS NULL AND NOT is_private AND anw_room),
     'the D.I. channel is unchanged');
@@ -418,7 +418,7 @@ BEGIN
     UPDATE public.chat_channels SET anw_room = false WHERE id = test.room();
     PERFORM test.ok(false, 'the D.I. mark can''t be taken off');
   EXCEPTION WHEN OTHERS THEN
-    PERFORM test.ok(SQLERRM LIKE '%The D.I. channel%', 'the D.I. mark can''t be taken off', SQLERRM);
+    PERFORM test.ok(SQLERRM LIKE '%The Crew channel%', 'the D.I. mark can''t be taken off', SQLERRM);
   END;
 END $$;
 
