@@ -4,13 +4,13 @@
 //!
 //! The trap: without the pump every channel is open and nothing lands.
 
-use crate::support;
+use crate::store_support as support;
 
 use std::time::Duration;
 
 use moduo_realtime::testing::FakeServer;
 use moduo_realtime::{Client, Config};
-use moduo_tasks_store::live::{pump_live, TasksLive};
+use moduo_tasks_supabase::live::{pump_live, TasksLive};
 use serde_json::json;
 use support::*;
 

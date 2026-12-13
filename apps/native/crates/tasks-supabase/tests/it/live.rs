@@ -17,7 +17,7 @@
 //! The traps: a delete carries only the old primary key and reaches everyone; an echo of our own
 //! save never puts an older value back; a channel naming an unpublished table silences the rest.
 
-use crate::support;
+use crate::store_support as support;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -27,11 +27,10 @@ use moduo_contracts::vocab::AccessChangeResource;
 use moduo_realtime::testing::{FakeConn, FakeServer};
 use moduo_realtime::{Change, Client, Config};
 use moduo_sync_kernel::stamps::{is_newer, timestamp_micros};
-use moduo_tasks_store::live::{
-    parse_live_change, LiveTable, ResyncReason, TasksLive, TasksLiveEvent,
-};
+use moduo_tasks_store::live::{LiveTable, ResyncReason, TasksLiveEvent};
 use moduo_tasks_store::reads::AccessChange;
 use moduo_tasks_store::store::LiveChange;
+use moduo_tasks_supabase::live::{parse_live_change, TasksLive};
 use serde_json::{json, Value};
 use support::*;
 
