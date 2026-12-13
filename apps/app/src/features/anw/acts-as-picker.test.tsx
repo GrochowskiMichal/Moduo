@@ -53,13 +53,15 @@ import { agentLine, boundDiId, defaultActsAs, myAgents, presetLabel } from "./my
 afterEach(cleanup);
 
 const BUILDER = { tasks: "act", notes: "act", calendar: "watch", contacts: "watch", chat: "watch" };
-const ASSISTANT = { tasks: "pencil", calendar: "pencil", notes: "watch", contacts: "watch", chat: "watch" };
+const ASSISTANT = {
+  tasks: "pencil",
+  calendar: "pencil",
+  notes: "watch",
+  contacts: "watch",
+  chat: "watch",
+};
 
-function agent(
-  id: string,
-  name: string,
-  over: Partial<DelegatedIdentity> = {},
-): DelegatedIdentity {
+function agent(id: string, name: string, over: Partial<DelegatedIdentity> = {}): DelegatedIdentity {
   return {
     id,
     workspaceId: "w1",
@@ -79,7 +81,10 @@ function agent(
   };
 }
 
-const KESTREL = agent("di-k", "Kestrel", { role: "Pricing pages", createdAt: "2026-12-01T09:00:00Z" });
+const KESTREL = agent("di-k", "Kestrel", {
+  role: "Pricing pages",
+  createdAt: "2026-12-01T09:00:00Z",
+});
 const WREN = agent("di-w", "Wren", {
   mandate: { ...ASSISTANT } as DelegatedIdentity["mandate"],
   createdAt: "2026-12-02T09:00:00Z",
@@ -147,9 +152,7 @@ describe("Me or any agent: the pure half", () => {
   it("names the preset, and the line reads role then preset", () => {
     expect(presetLabel(KESTREL.mandate)).toBe("Builder");
     expect(presetLabel(WREN.mandate)).toBe("Assistant");
-    expect(
-      presetLabel({ ...BUILDER, chat: "act" } as DelegatedIdentity["mandate"]),
-    ).toBe("Custom");
+    expect(presetLabel({ ...BUILDER, chat: "act" } as DelegatedIdentity["mandate"])).toBe("Custom");
     expect(agentLine(KESTREL)).toBe("Pricing pages · Builder");
     expect(agentLine(WREN)).toBe("Assistant");
     expect(agentLine(JUNO)).toBe("Paused · Builder");
@@ -170,13 +173,20 @@ describe("Me or any agent: the picker", () => {
       />,
     );
     const radios = screen.getAllByRole("radio");
-    expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual(["Me", "Kestrel", "Wren", "Juno"]);
+    expect(radios.map((r) => r.getAttribute("aria-label"))).toEqual([
+      "Me",
+      "Kestrel",
+      "Wren",
+      "Juno",
+    ]);
     expect(screen.getByRole("radiogroup", { name: "Acts as" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Wren" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByText("Pricing pages · Builder")).toBeTruthy();
     expect(screen.getByText("Changes show as you")).toBeTruthy();
     // Each agent wears its face.
-    expect(screen.getByRole("radio", { name: "Kestrel" }).querySelector("[data-face]")).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "Kestrel" }).querySelector("[data-face]"),
+    ).toBeTruthy();
     const juno = screen.getByRole("radio", { name: "Juno" });
     expect(juno.hasAttribute("disabled")).toBe(true);
     await user.click(juno);
@@ -198,7 +208,10 @@ describe("Me or any agent: the picker", () => {
 describe("Me or any agent: the New API key dialog", () => {
   beforeEach(() => {
     mocks.anw.listDis.mockResolvedValue([KESTREL, WREN, JUNO, ANNAS]);
-    mocks.workspace.createApiKey.mockResolvedValue({ ...key({ diId: "di-k" }), secret: "moduo_sk_s" });
+    mocks.workspace.createApiKey.mockResolvedValue({
+      ...key({ diId: "di-k" }),
+      secret: "moduo_sk_s",
+    });
   });
 
   it("defaults to the last bound agent, and the create sends the picked one's id", async () => {

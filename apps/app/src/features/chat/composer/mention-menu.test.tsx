@@ -196,7 +196,12 @@ describe("agents in the @ menu (CREW-5)", () => {
 
   it("lists at most 8 agents, and no role line when an agent has none", async () => {
     const many = Array.from({ length: 10 }, (_, i) =>
-      di(`7777777${i}-7777-4777-8777-777777777777`, NORA, `Agent ${String.fromCharCode(65 + i)}`, "active"),
+      di(
+        `7777777${i}-7777-4777-8777-777777777777`,
+        NORA,
+        `Agent ${String.fromCharCode(65 + i)}`,
+        "active",
+      ),
     );
     const { box, listDis } = setup(true, many);
     await waitFor(() => expect(listDis).toHaveBeenCalledWith("w1"));
