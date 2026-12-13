@@ -221,8 +221,8 @@ BEGIN
   PERFORM test.ok(test.live('task', test.ref('T')) IS NULL, 'T has no live lease after the reaper ran');
   PERFORM test.ok(EXISTS (SELECT 1 FROM public.anw_leases WHERE id = l.id AND released_at IS NOT NULL),
     'the reaper releases by UPDATE');
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'anw-leases-reap' AND schedule = '* * * * *'
-                            AND command LIKE '%anw__leases_reap%'),
+  PERFORM test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'anw-leases-reap' AND period_min = 1
+                            AND sql LIKE '%anw__leases_reap%'),
     'the reaper runs every minute (freed within a minute of expiry)');
   PERFORM test.ok(public.anw__leases_reap() = 0, 'a live or released lease is left alone');
 END $$;

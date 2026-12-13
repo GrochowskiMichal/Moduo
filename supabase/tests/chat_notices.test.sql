@@ -771,7 +771,7 @@ BEGIN
                   AND NOT has_table_privilege('authenticated', 'public.user_notice_pauses', 'UPDATE')
                   AND NOT has_table_privilege('authenticated', 'public.user_notice_pauses', 'DELETE')
                   AND NOT has_table_privilege('anon', 'public.user_notice_pauses', 'SELECT')
-                  AND EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'focus-release-stale-holds' AND schedule ~ '^(\*|[0-9]+-59)/5 \* \* \* \*$')
+                  AND EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'focus-release-stale-holds' AND period_min = 5)
                   AND NOT has_function_privilege('authenticated', 'public.user_statuses__rate(uuid)', 'EXECUTE')
                   AND NOT has_function_privilege('anon', 'public.workspace_op_pause_notices(uuid, boolean)', 'EXECUTE')
                   AND NOT has_function_privilege('anon', 'public.workspace_notice_pauses()', 'EXECUTE')
