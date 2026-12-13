@@ -26,6 +26,8 @@ Blocks land on the personal branch with a release note (`.changes/`, written by 
 
 **A release applies them** (since SF-2, 2026-11-30). When the diff since the commit production web serves (`app.moduo.app/config.json`, else the previous release tag) adds a migration or changes a function, `release.yml`'s `supabase` job runs after `resolve` and before `web`, `mcp` and `desktop`. It runs in the GitHub environment **`supabase-production`**, so the run pauses until Mike or Maciej approves it (Actions → the release run → **Review deployments**). That approval is the person's OK for the prod write (rule 11): read the job's plan in the run summary first. A release with neither skips the job without asking, and the rest of the release goes on.
 
+**A client that needs a new RPC waits for its migration's release.** Staging web (every `develop` push) and `env:cloud` dev run on the prod database, which only a release writes. So a client change that calls a new function with no fallback (DP-3's `sync_pull`) breaks staging from the moment it reaches `develop` until the migration is applied. Land the migration (with its SQL tests) on its own, release it, then land the client.
+
 What the job does (`scripts/release/db-release.ts apply`, every step against prod with `--remote=<ref>`):
 
 1. **Check:** reads `supabase_migrations.schema_migrations` read-only and compares it with `supabase/migrations/` (`checkDrift`, from SF-1's `migration-history.ts`). A version prod has and the repo doesn't fails the job, naming it. Every repo file prod lacks is **pending**, whether or not this release added it.

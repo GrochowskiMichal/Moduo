@@ -11,7 +11,6 @@ mod ops;
 mod order;
 mod pool;
 mod pool_seq;
-mod reads;
 mod reads_review;
 mod review;
 mod store;

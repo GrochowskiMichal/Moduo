@@ -1,6 +1,6 @@
 [package]
 name = "moduo-tasks-store"
-description = "The Tasks store: the device copy on SQLite, the reads and the per-person store. No GPUI."
+description = "The Tasks store: the device copy on SQLite, the reads' shapes and the per-person store. No GPUI."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

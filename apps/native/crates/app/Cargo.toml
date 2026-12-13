@@ -30,6 +30,7 @@ moduo-sync-kernel = { path = "../sync-kernel" }
 moduo-tasks-commands = { path = "../tasks-commands" }
 moduo-tasks-core = { path = "../tasks-core" }
 moduo-tasks-store = { path = "../tasks-store" }
+moduo-tasks-supabase = { path = "../tasks-supabase" }
 moduo-tasks-ui = { path = "../tasks-ui" }
 moduo-updater = { path = "../updater" }
 moduo-ui = { workspace = true }

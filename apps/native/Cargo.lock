@@ -2439,6 +2439,7 @@ dependencies = [
  "moduo-tasks-commands",
  "moduo-tasks-core",
  "moduo-tasks-store",
+ "moduo-tasks-supabase",
  "moduo-tasks-ui",
  "moduo-ui",
  "moduo-updater",
@@ -2616,6 +2617,21 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "moduo-tasks-supabase"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "moduo-auth",
+ "moduo-contracts",
+ "moduo-supabase",
+ "moduo-sync-kernel",
+ "moduo-tasks-store",
+ "serde_json",
+ "tokio",
+ "url",
 ]
 
 [[package]]
