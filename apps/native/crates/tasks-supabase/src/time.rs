@@ -3,7 +3,8 @@
 //! reads are `tasks_time_totals`, your own `task_time_entries` and `tasks_time_report`.
 //!
 //! The traps this file exists for:
-//!   - **Argument names are `p_*` and copied from the web client**; TV-D14's extras (`p_on`,
+//!   - **Argument names are `p_*` and copied from the web client** (built by the store's
+//!     `TrackTimeInput::to_args`); TV-D14's extras (`p_on`,
 //!     `p_note`, `p_run_id`, `p_reason`) are sent only when used, so an older database still
 //!     takes every older save (PostgREST matches a function by the names sent).
 //!   - **An Undo or a remove sends no seconds**: the server knows the entry's length.

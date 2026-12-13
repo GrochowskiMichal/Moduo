@@ -1,4 +1,5 @@
-//! `SupabaseTasks`: the store's port (`TasksServer`) answered by the signed-in Supabase client.
+//! `SupabaseTasks`: the store's port (`TasksServer`) answered by the signed-in Supabase client; its
+//! commands' ports (`CommandServer`, `ViewServer`) are in `commands.rs`.
 //! It wraps the client because Rust's orphan rule forbids implementing the store's trait for
 //! `moduo_supabase::Client` here, and it maps a client error with a function for the same reason.
 //!

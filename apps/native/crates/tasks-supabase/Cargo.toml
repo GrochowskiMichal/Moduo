@@ -1,6 +1,6 @@
 [package]
 name = "moduo-tasks-supabase"
-description = "The Tasks adapter for Supabase: the PostgREST calls behind the store's port (TasksServer). No GPUI."
+description = "The Tasks adapter for Supabase: the PostgREST calls behind the store's and the commands' ports (TasksServer, CommandServer). No GPUI."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

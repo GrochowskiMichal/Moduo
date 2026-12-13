@@ -1,7 +1,8 @@
 //! Tracked time's shapes (TV-D3, TV-D14; `runtime.web.tasks.ts` trackTime, listTimeTotals,
 //! listMyTimeEntries, timeReport): a time write, its answer, the totals, the entries and the
-//! report, and the readers of their rows. The ops themselves (the `p_*` names,
-//! `tasks_op_track_time` and the reads) live in `moduo_tasks_supabase::time` (NB-2).
+//! report, and the readers of their rows. A write's arguments are built here
+//! (`TrackTimeInput::to_args`, the `p_*` names copied from the web client); the calls
+//! (`tasks_op_track_time` and the reads) live in `moduo_tasks_supabase::time` (NB-2).
 
 use moduo_contracts::vocab::{TaskTimeAction, TaskTimeEntryKind, TaskTimeStatus};
 use serde_json::{json, Map, Value};
