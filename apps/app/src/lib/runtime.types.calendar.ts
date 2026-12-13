@@ -138,10 +138,12 @@ export type CalendarRuntime = {
    * changes may have been missed (a rejoin, the network coming back) or you
    * come back to the window. One channel per workspace and person is shared
    * by every listener. Returns the stop function (safe to call twice).
+   * `via` is "rejoin" when a `resync` comes from the socket rejoining, which
+   * waits out the rejoin jitter (the network coming back reads the same).
    */
   listenLive(
     input: { workspaceId: string; selfId: string },
-    listener: (event: CalendarLiveEvent) => void,
+    listener: (event: CalendarLiveEvent, via?: "rejoin") => void,
   ): () => void;
   /** Batched idempotent mirror upsert (the desktop sync engine's write). */
   mirrorEvents(input: {
