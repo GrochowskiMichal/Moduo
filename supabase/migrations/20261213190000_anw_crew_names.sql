@@ -115,6 +115,24 @@ SELECT pg_temp.recut('private.anw__chat_command()'::regprocedure,
   $o$-- "@D.I. <Person> pause|resume|stop" from that D.I.'s own person.$o$,
   $n$-- "@<Name> pause|resume|stop" from that agent's own person, per agent (CREW-2).$n$);
 
+-- M3: every refusal, notice and playbook line that sends someone to "the
+-- D.I. channel" names "the Crew channel" (the channel is renamed below; an
+-- agent that looks it up by name must find it).
+DO $do$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT p.oid::regprocedure AS fn
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname IN ('public', 'private') AND p.prosrc LIKE '%D.I. channel%'
+     ORDER BY 1
+  LOOP
+    EXECUTE replace(pg_get_functiondef(r.fn), 'D.I. channel', 'Crew channel');
+  END LOOP;
+END;
+$do$;
+
 -- ── The connector's read: name and person apart ────────────────────────────
 
 CREATE OR REPLACE FUNCTION public.anw_key_di(p_key_id uuid)
@@ -191,9 +209,13 @@ BEGIN
                CASE x WHEN 'note' THEN 'notes' WHEN 'event' THEN 'calendar' ELSE 'tasks' END,
                CASE x WHEN 'note' THEN 'notes' WHEN 'event' THEN 'calendar' ELSE 'tasks' END) IN ('view', 'edit'));
   END IF;
-  -- CREW-2: addressed to any of my live agents, not just one.
-  v_my_dis := ARRAY(SELECT d.id FROM public.delegated_identities d
-                     WHERE d.workspace_id = p_workspace_id AND d.principal_id = v_me AND d.state <> 'revoked');
+  -- CREW-2: addressed to any of my live agents, not just one; a key bound to
+  -- an agent answers for that agent alone, so siblings don't both take a thread.
+  v_my_dis := CASE WHEN v_key IS NOT NULL AND public.perm_di_id() IS NOT NULL
+                   THEN ARRAY[public.perm_di_id()]
+                   ELSE ARRAY(SELECT d.id FROM public.delegated_identities d
+                               WHERE d.workspace_id = p_workspace_id AND d.principal_id = v_me AND d.state <> 'revoked')
+              END;
 
   RETURN QUERY
   WITH readable AS (
@@ -583,7 +605,10 @@ BEGIN
       CONTINUE WHEN EXISTS (SELECT 1 FROM public.chat_channels c
                              WHERE c.workspace_id = r.workspace_id AND c.kind = 'channel' AND c.id <> r.id
                                AND lower(c.name) = lower(v_name) AND c.deleted_at IS NULL);
-      UPDATE public.chat_channels SET name = v_name WHERE id = r.id;
+      UPDATE public.chat_channels
+         SET name = v_name,
+             topic = CASE WHEN topic = 'Where D.I.s work things out' THEN 'Where agents work things out' ELSE topic END
+       WHERE id = r.id;
       -- ⌘K finds it by its new name.
       UPDATE public.entities SET label = v_name
        WHERE workspace_id = r.workspace_id AND entity_type = 'chat_channel' AND entity_id = r.id;
