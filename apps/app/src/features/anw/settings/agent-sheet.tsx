@@ -286,7 +286,7 @@ function AgentForm({
   const locked = busy || saving;
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <div className="grid min-h-0 flex-1 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <AgentPreview
         agent={agent}
         draft={draft}
@@ -527,14 +527,15 @@ function WhatItMayDo({
           }}
         />
       </PropertyRow>
-      <PropertyRow label="Requests" align="start">
+      <div className="flex flex-col gap-1.5 pt-1">
+        <span className="text-sm text-muted-foreground">Requests from others</span>
         <RequestsField
           value={draft.requests}
           name={shownName}
           disabled={disabled}
           onChange={(requests) => onChange({ requests })}
         />
-      </PropertyRow>
+      </div>
     </section>
   );
 }

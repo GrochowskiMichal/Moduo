@@ -679,6 +679,9 @@ function AgentCard({
 }) {
   const runnerOn = useRunnerOn(desktop ? di.id : null);
   const paused = di.state === "paused";
+  // Edit and Remove open a surface that takes focus: the item only records it,
+  // and it opens once the menu has handed focus back (.claude/rules/ui-radix.md).
+  const pending = useRef<(() => void) | null>(null);
   const line = cardLine(desktop, runnerOn, connections);
   return (
     <li
@@ -717,13 +720,22 @@ function AgentCard({
               <MoreHorizontal aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(e) => {
+              const open = pending.current;
+              pending.current = null;
+              if (!open) return;
+              e.preventDefault();
+              open();
+            }}
+          >
+            <DropdownMenuItem onSelect={() => (pending.current = onEdit)}>Edit</DropdownMenuItem>
             <DropdownMenuItem onSelect={paused ? onResume : onPause}>
               {paused ? "Resume" : "Pause"}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+            <DropdownMenuItem variant="destructive" onSelect={() => (pending.current = onRemove)}>
               Remove
             </DropdownMenuItem>
           </DropdownMenuContent>
