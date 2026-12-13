@@ -5,7 +5,10 @@
 --    the API. ALTER FUNCTION … SET SCHEMA keeps the function's OID, so every
 --    trigger stays bound and its grants stay as they were; a trigger fires its
 --    function by OID, so clients need no USAGE on private. Refuses first when a
---    function body names one of them (public.<fn> or <fn>(…)): that call would break.
+--    function body names one of them (public.<fn> or <fn>(…)): that call would break,
+--    and when one is owned by a role the applying role can't act for (leaving it
+--    behind would split it: later files redefine it as private.<fn> while its
+--    trigger keeps firing the public copy).
 --    From here on a trigger function is created in private (migration-lint
 --    trigger-functions-private), never as public.<fn>, which would make a second copy.
 -- 2. The 7 leading-prefix indexes go: each is the leading column(s) of a longer
@@ -41,9 +44,17 @@ BEGIN
     RAISE EXCEPTION 'DP-9: a function body names a trigger function that is moving to private: %', v_callers;
   END IF;
 
+  SELECT string_agg(format('%s (owner %s)', p.proname, p.proowner::regrole), ', ') INTO v_callers
+    FROM pg_proc p
+   WHERE p.pronamespace = 'public'::regnamespace
+     AND p.prorettype = 'trigger'::regtype
+     AND NOT pg_has_role(current_user, p.proowner, 'USAGE');
+  IF v_callers IS NOT NULL THEN
+    RAISE EXCEPTION 'DP-9: % can''t move these trigger functions to private: %', current_user, v_callers;
+  END IF;
+
   FOR r IN
-    SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args,
-           pg_has_role(current_user, p.proowner, 'USAGE') AS mine
+    SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args
       FROM pg_proc p
      WHERE p.pronamespace = 'public'::regnamespace
        AND p.prorettype = 'trigger'::regtype
@@ -51,14 +62,7 @@ BEGIN
                         WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
      ORDER BY p.proname
   LOOP
-    IF r.mine THEN
-      EXECUTE format('ALTER FUNCTION public.%I(%s) SET SCHEMA private', r.proname, r.args);
-    ELSE
-      -- Owned by a role the migration can't act for (supabase_admin on a stack
-      -- where a file was applied by hand): leave it rather than fail the release.
-      -- schema_hygiene.test.sql names what stayed.
-      RAISE WARNING 'DP-9: % is not owned by %, left in public', r.proname, current_user;
-    END IF;
+    EXECUTE format('ALTER FUNCTION public.%I(%s) SET SCHEMA private', r.proname, r.args);
   END LOOP;
 END;
 $do$;

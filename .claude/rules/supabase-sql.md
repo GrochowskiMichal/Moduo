@@ -6,7 +6,7 @@ expires: 2027-01-31
 
 # Writing migration SQL
 
-The mechanical traps are checked by `apps/app/src/lib/migration-lint.test.ts` (grants on new functions, `__` helpers, `share.bypass` restore, GRANT ALL to clients, bucket `type`, generic-trigger field reads, `current_setting` without `coalesce`, hard-coded function URLs, `PGRST` raises without `headers`, the `tasks_notify_spine` body); its failure message says the fix. Access and RLS rules: [supabase-access.md](supabase-access.md).
+The mechanical traps are checked by `apps/app/src/lib/migration-lint.test.ts` (grants on new functions, `__` helpers, `share.bypass` restore, GRANT ALL to clients, bucket `type`, generic-trigger field reads, `current_setting` without `coalesce`, hard-coded function URLs, `PGRST` raises without `headers`, trigger functions outside `private`, the `tasks_notify_spine` body); its failure message says the fix. Access and RLS rules: [supabase-access.md](supabase-access.md).
 
 ## Stamps and replay
 - Before picking a stamp, and again right before merging, list the migrations in open PRs (`gh pr view <n> --json files`): `migration-order.test.ts` sees only your branch.

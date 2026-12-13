@@ -85,13 +85,13 @@ SELECT test.ok(NOT EXISTS (
          SELECT 1 FROM pg_constraint c
           WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
             AND NOT EXISTS (SELECT 1 FROM pg_index i
-                             WHERE i.indrelid = c.conrelid
+                             WHERE i.indrelid = c.conrelid AND i.indisvalid
                                AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey)),
   'every foreign key in public has a covering index',
   (SELECT string_agg(c.conrelid::regclass || '.' || c.conname, ', ') FROM pg_constraint c
     WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
       AND NOT EXISTS (SELECT 1 FROM pg_index i
-                       WHERE i.indrelid = c.conrelid
+                       WHERE i.indrelid = c.conrelid AND i.indisvalid
                          AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey)));
 
 SELECT test.ok((SELECT count(*) FROM pg_constraint c
@@ -102,7 +102,7 @@ SELECT test.ok((SELECT count(*) FROM pg_constraint c
                    'anw_wakes_message_id_fkey', 'anw_wakes_thread_root_id_fkey', 'anw_runs_progress_message_id_fkey',
                    'anw_runs_thread_root_id_fkey', 'anw_workspace_state_paused_all_by_fkey')
                    AND EXISTS (SELECT 1 FROM pg_index i
-                                WHERE i.indrelid = c.conrelid
+                                WHERE i.indrelid = c.conrelid AND i.indisvalid
                                   AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey)) = 14,
   'the 14 foreign keys the audit found uncovered now have an index');
 
