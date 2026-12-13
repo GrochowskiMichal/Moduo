@@ -11,6 +11,7 @@ import { WorkspaceStore } from "./store";
 import type {
   AccessChange,
   SyncAccessResult,
+  SyncPullLane,
   SyncReadInput,
   SyncReadResult,
   SyncTableName,
@@ -124,6 +125,18 @@ export function fakeServer() {
     };
   });
 
+  /** One sync_pull (DP-3): every lane at once, each answered as its own read would be. */
+  const syncPull = rs.fn(
+    async ({
+      workspaceId,
+      lanes,
+    }: {
+      workspaceId: string;
+      lanes: readonly SyncPullLane[];
+    }): Promise<SyncReadResult<unknown>[]> =>
+      Promise.all(lanes.map((lane) => syncRead({ workspaceId, ...lane }))),
+  );
+
   const syncAccessChanges = rs.fn(
     async ({ since }: { since: string | null }): Promise<SyncAccessResult> => {
       if (offline) throw offlineError();
@@ -147,6 +160,7 @@ export function fakeServer() {
   const runtime = {
     tasks: {
       syncRead,
+      syncPull,
       syncAccessChanges,
       searchTasks,
       list: rs.fn(),
@@ -211,6 +225,7 @@ export function fakeServer() {
     created,
     statusCalls,
     syncRead,
+    syncPull,
     goOffline: () => {
       offline = true;
     },
