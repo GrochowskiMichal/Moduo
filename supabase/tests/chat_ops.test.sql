@@ -359,7 +359,7 @@ BEGIN
                     WHERE payload ->> 'message_id' = test.mid('m1')::text AND op = 'chat.mention') = '',
     'blank job: the bell''s excerpt of the deleted message is blanked too');
   PERFORM test.ok(public.chat__blank_deleted() = 0, 'blank job: a second run blanks nothing');
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-blank-deleted' AND schedule = '* * * * *'),
+  PERFORM test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'chat-blank-deleted' AND period_min = 1),
     'blank job: chat-blank-deleted runs every minute');
 
   -- An app's message (no author): only "Delete others' messages" deletes it.

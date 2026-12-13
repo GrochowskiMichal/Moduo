@@ -126,7 +126,7 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
 | `supabase/tests/sync_pull_perf.test.sql` | AC6 | a 10k-task world catches up in one call within the 8 s statement timeout, well below it |
 | `apps/app/src/lib/sync/store.test.ts` · "delta is one sync_pull" | AC6 | a catch-up makes one runtime call and lands every lane as before |
 | `supabase/tests/jobs_dispatch.test.sql` | AC7 | steps run on their minute only; a raising step is recorded and the rest run; a held lock skips the tick; due reminders fire |
-| `supabase/tests/email_outbox_kick.test.sql` | AC8 | an insert kicks once per 5 s; no Vault → no call; the tick still drains |
+| `supabase/tests/email_outbox_kick.test.sql` | AC8 | an insert kicks once per transaction, with no throttle across transactions; no Vault → no call; the tick still drains |
 | `supabase/tests/client_tick.test.sql` | AC9 | the tick returns what the five separate calls return, and records the client as seen |
 | `apps/app/src/lib/notices/tick.test.ts` | AC9 | one request a minute from the leader feeds notices, statuses, focus, ANW and the held count |
 | `supabase/tests/notes_live_batch.test.sql` | AC10 | many notes in one beat; a refused note returns null and is forgotten; an unchanged beat tells nobody; compaction still refuses |
@@ -168,7 +168,8 @@ Nothing new is visible. Teammates' changes, chat messages, notices, the notes fa
    - Each step runs in its own exception block, with a COMMIT between steps. `chat__send_scheduled_run` already runs under `CALL`, so this has a precedent.
    - Daily purges stay separate jobs. `stripe-sync-worker` belongs to the Stripe Sync integration (not in our migrations), so we don't touch it.
    - *Rejected:* an Edge Function scheduler (a new moving part with no gain); event-driven everything (reminders and roll-over are time-based; D12-1 keeps the minute job).
-10. **The email outbox gets an event kick.** An AFTER INSERT statement trigger calls `email_outbox__kick()` at most once per 5 s (a one-row `private.kick_state`). The tick stays as the net.
+10. **The email outbox gets an event kick.** An AFTER INSERT statement trigger calls `email_outbox__kick()` once per transaction, for rows due now. The tick stays as the net.
+    - *Rejected (2026-12-13, DP-4 review):* at most once per 5 s through a one-row `private.kick_state`. An email from another transaction inside the window missed a worker run that had already drained the queue and waited for the tick (up to a minute), breaking AC8. A kick that finds a run going costs little: the worker exits when nothing is due.
 11. **Hygiene follows DB-PERF-1** (`data.md:21`): drop only leading-prefix duplicates after a reader check, never an index that is the only one covering an FK, and never because an index is "unused".
     - Trigger functions move to the non-exposed `private` schema. `ALTER FUNCTION … SET SCHEMA` keeps triggers bound by OID, and `private` already exists and isn't in `[api] schemas` (`supabase/config.toml:13`).
 12. **Migrations ship before the client that needs them.** The release's `supabase` job runs before `web` (`docs/release.md:27`); prod writes happen only through `/release`, with a person's approval (rule 11).
@@ -540,7 +541,7 @@ Run read-only through the Supabase MCP. The baseline was taken from 14:00 to 20:
 - [x] **Every acceptance criterion has at least one test** in *Tests that prove them*, with its plain-English note.
 - [x] **Open questions is empty.** Technical unknowns are researched and recorded under *Assumptions & technical decisions*.
 - [x] **Data model is named and Supabase-first.**
-  - New: `private.job_steps`, `private.kick_state`, `private.hint_pending`.
+  - New: `private.job_steps`, `private.hint_pending`.
   - New RPCs: `sync_pull`, `client_tick`, `notes_live_here_many`.
   - New realtime.messages policies for `ws:`/`u:` topics, and a cron re-plan.
   - None of it holds user content, so there is no delete-account change; `hint_pending` is transient.
