@@ -1,18 +1,31 @@
 // Settings → Delegated identity → Run on this computer (ANW-16, decisions
 // 22–23, AC23–24). Desktop only. Turning it on checks Claude Code is here,
-// creates this computer's runner key once ("D.I. runner · <device>", bound to
-// the D.I.) and keeps it in the keychain. The project folder is picked in the
-// native dialog and only the person's own instructions may read it.
+// creates this computer's runner key once ("Agent runner · <device> · <name>",
+// bound to the agent) and keeps it in the keychain. The project folder is picked
+// in the native dialog and only the person's own instructions may read it. The
+// seat (CREW-6) is kept on this computer; model and effort on the agent.
 
-import type { DiMandateLevel } from "@contracts/vocabularies";
+import {
+  DI_EFFORTS,
+  DI_MODELS,
+  type DiEffort,
+  type DiMandateLevel,
+  type DiModel,
+} from "@contracts/vocabularies";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
 import { Eyebrow } from "../../../components/ui/eyebrow";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
+import { SegmentedControl } from "../../../components/ui/segmented-control";
 import { Switch } from "../../../components/ui/switch";
-import type { DelegatedIdentity, DiRunnerPort } from "../../../lib/runtime.types.anw";
+import type {
+  ClaudeSeat,
+  DelegatedIdentity,
+  DiIdentity,
+  DiRunnerPort,
+} from "../../../lib/runtime.types.anw";
 import type { WorkspaceRuntime } from "../../../lib/runtime.types.workspace";
 import { setClaudePath, setRunnerOn, useClaudePath, useRunnerOn } from "../runner/runner-setting";
 
@@ -24,6 +37,8 @@ export function runnerKeyScopes(mandate: DelegatedIdentity["mandate"]): Record<s
   );
 }
 
+const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 function errorText(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
   return typeof error === "string" && error ? error : "Something went wrong.";
@@ -34,11 +49,13 @@ export function RunOnThisComputer({
   createApiKey,
   workspaceId,
   di,
+  setIdentity,
 }: {
   desktop: DiRunnerPort;
   createApiKey: WorkspaceRuntime["createApiKey"];
   workspaceId: string;
   di: DelegatedIdentity;
+  setIdentity?: (diId: string, patch: DiIdentity) => Promise<unknown>;
 }) {
   const on = useRunnerOn(di.id);
   const path = useClaudePath();
@@ -49,12 +66,23 @@ export function RunOnThisComputer({
   const [pathDraft, setPathDraft] = useState(path ?? "");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const [seats, setSeats] = useState<ClaudeSeat[]>([]);
+  const [seat, setSeat] = useState("default");
+  const [picked, setPicked] = useState<{ model?: DiModel; effort?: DiEffort }>({});
 
   useEffect(() => {
     let live = true;
     desktop.folder(di.id).then(
       (f) => {
         if (live) setFolder(f);
+      },
+      () => undefined,
+    );
+    Promise.all([desktop.seats(), desktop.seat(di.id)]).then(
+      ([found, current]) => {
+        if (!live) return;
+        setSeats(found);
+        setSeat(current);
       },
       () => undefined,
     );
@@ -92,7 +120,7 @@ export function RunOnThisComputer({
       const device = await desktop.device();
       const key = await createApiKey({
         workspaceId,
-        name: `D.I. runner · ${device}`.slice(0, 80),
+        name: `Agent runner · ${device} · ${di.name}`.slice(0, 80),
         scopes: runnerKeyScopes(di.mandate),
         expiresInDays: null,
         diId: di.id,
@@ -183,6 +211,66 @@ export function RunOnThisComputer({
             </Button>
           ) : null}
         </span>
+      </div>
+      <div className="flex flex-col gap-2 border-t border-border py-1.5">
+        <span className="text-sm text-foreground">How it runs on this Mac</span>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="text-xs text-muted-foreground">Seat</legend>
+          <SegmentedControl
+            aria-label="Seat"
+            size="sm"
+            disabled={busy}
+            value={seat}
+            items={[
+              { value: "default", label: "Default" },
+              ...seats.map((s) => ({ value: s.id, label: s.path })),
+            ]}
+            onValueChange={(next) =>
+              run(async () => {
+                await desktop.setSeat(di.id, next);
+                setSeat(next);
+              })
+            }
+          />
+        </fieldset>
+        {setIdentity ? (
+          <span className="flex flex-wrap items-center gap-2">
+            <fieldset className="flex flex-col gap-1">
+              <legend className="text-xs text-muted-foreground">Model</legend>
+              <SegmentedControl
+                aria-label="Model"
+                size="sm"
+                disabled={busy}
+                value={picked.model ?? di.model ?? "auto"}
+                items={DI_MODELS.map((m) => ({ value: m, label: title(m) }))}
+                onValueChange={(next) =>
+                  run(async () => {
+                    const model = next as DiModel;
+                    await setIdentity(di.id, { model });
+                    setPicked((p) => ({ ...p, model }));
+                  })
+                }
+              />
+            </fieldset>
+            <fieldset className="flex flex-col gap-1">
+              <legend className="text-xs text-muted-foreground">Effort</legend>
+              <SegmentedControl
+                aria-label="Effort"
+                size="sm"
+                disabled={busy}
+                value={picked.effort ?? di.effort ?? "auto"}
+                items={DI_EFFORTS.map((e) => ({ value: e, label: title(e) }))}
+                onValueChange={(next) =>
+                  run(async () => {
+                    const effort = next as DiEffort;
+                    await setIdentity(di.id, { effort });
+                    setPicked((p) => ({ ...p, effort }));
+                  })
+                }
+              />
+            </fieldset>
+          </span>
+        ) : null}
       </div>
       {error ? (
         <p role="alert" className="text-sm text-destructive">

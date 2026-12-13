@@ -50,6 +50,10 @@ export function feedRunStore(d: {
 
   const desktop: RunnerDesktop = {
     ...d.desktop,
+    async start(req) {
+      await d.desktop.start(req);
+      store.started(req.runId, req.seat);
+    },
     onLine: (cb) =>
       d.desktop.onLine((runId, line) => {
         store.line(runId, line);

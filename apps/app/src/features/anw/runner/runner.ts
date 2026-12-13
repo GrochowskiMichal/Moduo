@@ -141,7 +141,7 @@ function task(claim: WakeClaim): string {
     return `Post one "Since yesterday" summary as your reply in thread ${claim.threadRootId ?? "(none)"} with the Moduo chat tools: what changed since yesterday and what waits for your person.`;
   }
   if (claim.reason === "schedule" && !claim.threadRootId) {
-    return "Read the D.I. channel and the Board with the Moduo tools, pick up what is new and within your mandate, and start a discussion with another D.I. where it needs them.";
+    return "Read the Crew channel and the Board with the Moduo tools, pick up what is new and within your mandate, and start a discussion with another D.I. where it needs them.";
   }
   return `Read thread ${claim.threadRootId ?? "(none)"} with the Moduo chat tools and answer in it.`;
 }
@@ -265,6 +265,12 @@ export async function claimAndStart(
 
 export const HEARTBEAT_EVERY_MS = 30_000;
 
+/** The seat each session was made on (CREW-6): a session resumes only on its own seat. */
+export type SessionSeats = {
+  get(sessionId: string): string | null;
+  set(sessionId: string, seat: string): void;
+};
+
 export type RunnerLoopDeps = {
   server: AnwRunnerRuntime;
   desktop: Pick<DiRunnerPort, "start" | "stop" | "onLine" | "onExit">;
@@ -275,6 +281,9 @@ export type RunnerLoopDeps = {
   /** Runs `fn` every `ms`; returns the stop. */
   every(ms: number, fn: () => void): () => void;
   onError?(error: unknown): void;
+  /** The agent's seat on this computer; absent means Default. */
+  seat?(diId: string): Promise<string>;
+  sessionSeats?: SessionSeats;
 };
 
 /**
@@ -289,22 +298,38 @@ export function startRunnerLoop(d: RunnerLoopDeps): () => void {
   let disposed = false;
   let claiming = false;
   let again = false;
+  /** The seat each run started on, until its session is known. */
+  const runSeats = new Map<string, string>();
 
   const ports: RunnerPorts = {
     claim: (diId, device) => d.server.claim(diId, device),
-    start: (claim, prompt) =>
-      d.desktop.start({
+    start: async (claim, prompt) => {
+      const seat = d.seat ? await d.seat(claim.diId) : "default";
+      const resume = claim.resumeSessionId;
+      // A session made on another seat isn't there: start fresh.
+      const sameSeat = resume && (d.sessionSeats?.get(resume) ?? "default") === seat;
+      runSeats.set(claim.runId, seat);
+      await d.desktop.start({
         runId: claim.runId,
         diId: claim.diId,
         wakeId: claim.wakeId,
         prompt,
-        resumeSessionId: claim.resumeSessionId,
+        resumeSessionId: sameSeat ? resume : null,
         useProjectFolder: claim.fromPrincipal,
         timeoutMinutes: claim.timeoutMinutes,
         claudePath: d.claudePath,
-      }),
+        seat,
+        model: claim.model ?? "auto",
+        effort: claim.effort ?? "auto",
+        agentName: claim.diName.slice(0, 60),
+      });
+    },
     progress: (runId, text) => d.server.progress(runId, text),
-    setSession: (runId, sessionId) => d.server.setSession(runId, sessionId),
+    setSession: (runId, sessionId) => {
+      const seat = runSeats.get(runId);
+      if (seat) d.sessionSeats?.set(sessionId, seat);
+      return d.server.setSession(runId, sessionId);
+    },
     finish: (runId, state, reply, error) => d.server.finish(runId, state, reply, error),
     stop: async (runId) => {
       await d.desktop.stop(runId);
@@ -360,6 +385,7 @@ export function startRunnerLoop(d: RunnerLoopDeps): () => void {
     then(runId, async (run) => {
       await run.exit(code, timedOut, error);
       runs.delete(runId);
+      runSeats.delete(runId);
       void drain();
     });
   });
