@@ -2623,11 +2623,14 @@ dependencies = [
 name = "moduo-tasks-supabase"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "jiff",
  "moduo-auth",
  "moduo-contracts",
  "moduo-supabase",
  "moduo-sync-kernel",
+ "moduo-tasks-commands",
+ "moduo-tasks-core",
  "moduo-tasks-store",
  "serde_json",
  "tokio",
