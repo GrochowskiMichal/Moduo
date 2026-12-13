@@ -5,8 +5,10 @@
 --
 -- Cast: O owns WK (Duo, ANW on). M (Mike Grochowski) has two agents, K and A;
 -- X is a member with an empty name. The room is a public channel; HUSH is a
--- private one only M belongs to. Runs and lines are written straight in.
--- Everything rolls back.
+-- private one only M belongs to. Runs, lines and runner presence are written
+-- straight in. A run counts only while it's live by anw__runner_expire's rule
+-- (its computer seen in the last 2 minutes, inside its timeout), so a run left
+-- "running" by a computer that went away reads idle. Everything rolls back.
 
 SELECT test.person(n) FROM unnest(ARRAY['OK7', 'MK7', 'XK7']) AS n;
 UPDATE public.profiles SET plan_tier = 'duo' WHERE id = test.id('OK7');
@@ -94,6 +96,9 @@ BEGIN
   INSERT INTO public.anw_runs (workspace_id, di_id, thread_root_id, runner_device, progress_message_id, state) VALUES
     (test.id('WK'), dk, root_room, 'crew7-mac', line_room, 'running'),
     (test.id('WK'), da, root_hush, 'crew7-mac', line_hush, 'running');
+  INSERT INTO public.anw_runner_presence (di_id, device, last_seen_at) VALUES
+    (dk, 'crew7-mac', now()),
+    (da, 'crew7-mac', now());
 
   j := test.board7('XK7');
   r := test.at_work(j, dk);
@@ -115,6 +120,29 @@ BEGIN
   PERFORM test.ok((r ->> 'working')::boolean AND r -> 'activity' = 'null'::jsonb,
     'a deleted line shows no words', r::text);
   UPDATE public.chat_messages SET deleted_at = NULL WHERE id = line_room;
+
+  -- A run whose computer stopped answering (no presence for 2 minutes) isn't work.
+  UPDATE public.anw_runner_presence SET last_seen_at = now() - interval '3 minutes'
+   WHERE di_id = dk AND device = 'crew7-mac';
+  r := test.at_work(test.board7('XK7'), dk);
+  PERFORM test.ok((r ->> 'working')::boolean IS FALSE AND r -> 'activity' = 'null'::jsonb,
+    'a run whose computer went quiet leaves the agent idle', r::text);
+  -- Presence on another computer doesn't keep this run alive.
+  UPDATE public.anw_runner_presence SET device = 'crew7-laptop', last_seen_at = now()
+   WHERE di_id = dk AND device = 'crew7-mac';
+  r := test.at_work(test.board7('XK7'), dk);
+  PERFORM test.ok((r ->> 'working')::boolean IS FALSE,
+    'presence on another computer doesn''t keep the run alive', r::text);
+  UPDATE public.anw_runner_presence SET device = 'crew7-mac' WHERE di_id = dk AND device = 'crew7-laptop';
+  -- A run past its timeout (20 minutes by default, plus 5) isn't work either.
+  UPDATE public.anw_runs SET started_at = now() - interval '26 minutes' WHERE di_id = dk;
+  r := test.at_work(test.board7('XK7'), dk);
+  PERFORM test.ok((r ->> 'working')::boolean IS FALSE,
+    'a run past its timeout leaves the agent idle', r::text);
+  UPDATE public.anw_runs SET started_at = now() WHERE di_id = dk;
+  r := test.at_work(test.board7('XK7'), dk);
+  PERFORM test.ok((r ->> 'working')::boolean AND r ->> 'activity' = 'Writing the second draft',
+    'back on its computer, inside its timeout: working again', r::text);
 
   -- A finished run: idle again.
   UPDATE public.anw_runs SET state = 'done', ended_at = now() WHERE di_id = dk;
