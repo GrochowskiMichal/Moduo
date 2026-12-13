@@ -1,3 +1,4 @@
+import { DI_COLORS } from "@contracts/vocabularies";
 import { cva } from "class-variance-authority";
 import { Plug } from "lucide-react";
 import { Avatar as AvatarPrimitive } from "radix-ui";
@@ -163,9 +164,10 @@ function AvatarGroupCount({ className, ...props }: React.ComponentProps<"div">) 
 
 // ── Identity: people round, teams square (tasks-v3 calls 43 + 95, DS-6) ────────
 
-/** The label hues an avatar or team mark may take (tokens.css §13b). Gray is
- *  kept for "no one", red for errors; the rest are spread by a hash. */
-const AVATAR_HUES = ["blue", "green", "amber", "violet", "teal", "pink"] as const;
+/** The label hues an avatar or team mark may take (tokens.css §13b), the same
+ *  list an agent's colour takes (DI_COLORS). Gray is kept for "no one", red for
+ *  errors; the rest are spread by a hash. */
+const AVATAR_HUES = DI_COLORS;
 type AvatarHue = (typeof AVATAR_HUES)[number];
 
 /** A stable hue for a person or a team. Key it on the id (a rename keeps the

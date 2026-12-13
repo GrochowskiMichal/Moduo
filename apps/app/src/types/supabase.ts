@@ -12721,6 +12721,10 @@ export type Database = {
         Returns: undefined
       }
       storage_usage__reconcile: { Args: never; Returns: number }
+      sync_pull: {
+        Args: { p_lanes: Json | null; p_workspace_id: string | null }
+        Returns: Json
+      }
       tags_insert_keeps_owner: {
         Args: { p_id: string | null; p_owner: string | null }
         Returns: boolean
