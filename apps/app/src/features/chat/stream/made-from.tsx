@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 
+import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { Reference } from "../../spine/references/ui/reference";
 import type { ChatMadeFrom, ChatRuntime } from "../model";
 
@@ -113,11 +114,13 @@ export function useMadeFrom(
     load();
   }, [key, load]);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    window.addEventListener("focus", load);
-    return () => window.removeEventListener("focus", load);
-  }, [load]);
+  useEffect(
+    () =>
+      onLifecycle((event) => {
+        if (event === "focus") load();
+      }),
+    [load],
+  );
 
   useEffect(
     () => () => {

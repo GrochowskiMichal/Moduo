@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { readProviderChanges } from "../../../lib/provider-changes";
 import type { ModuoRuntime, ProviderFetch } from "../../../lib/runtime.types";
+import { registerPoll } from "../../../lib/sync/conductor/leader";
 import type { CalendarAccountModel, CalendarEventModel, CalendarMirrorEventInput } from "../events";
 import {
   deletedExternalIds,
@@ -310,15 +311,23 @@ export function useCalendarSync(opts: {
     // not on the next 15-minute tick. syncNow itself reads the live list.
     void accountKey;
     void syncNow();
-    const id = window.setInterval(() => void syncNow(), SYNC_INTERVAL_MS);
-    const onWake = () => {
-      if (document.visibilityState === "visible") void syncNow();
-    };
-    document.addEventListener("visibilitychange", onWake);
+    // One tab per person syncs on the clock, while it shows, and on a return
+    // (DP-2).
+    const stopPoll = registerPoll(
+      {
+        key: "calendar-sync",
+        everyMs: SYNC_INTERVAL_MS,
+        wait: true,
+        read: async () => {
+          await syncNow();
+          return null;
+        },
+      },
+      () => {},
+    );
     return () => {
-      window.clearInterval(id);
+      stopPoll();
       window.clearTimeout(retryRef.current.timer);
-      document.removeEventListener("visibilitychange", onWake);
     };
   }, [opts.enabled, syncNow, accountKey]);
 

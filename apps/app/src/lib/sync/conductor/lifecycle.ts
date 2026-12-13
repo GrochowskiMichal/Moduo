@@ -7,7 +7,16 @@ export type LifecycleEvent = "focus" | "online" | "offline" | "visible" | "hidde
 
 const sources = new Set<{ fn: (event: LifecycleEvent) => void }>();
 
+// Shut while nobody is signed in (DP-2): no catch-ups without a session.
+let open = true;
+
+/** Open or shut the source; the conductor shuts it while nobody is signed in. */
+export function setLifecycleOpen(on: boolean): void {
+  open = on;
+}
+
 function emit(event: LifecycleEvent): void {
+  if (!open) return;
   for (const source of [...sources]) {
     try {
       source.fn(event);

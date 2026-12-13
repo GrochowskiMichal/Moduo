@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react";
 
+import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { ENTITY_LINKED_EVENT } from "../../spine/mention-actions";
 import { MAIL_LINKS_CHANGED_EVENT, type MailLinkedKind } from "../commands/spine";
 import type { MailStore } from "../store/mail-store";
@@ -49,11 +50,13 @@ export function useLinkedKinds(
     const bump = () => setTick((t) => t + 1);
     window.addEventListener(ENTITY_LINKED_EVENT, bump);
     window.addEventListener(MAIL_LINKS_CHANGED_EVENT, bump);
-    window.addEventListener("focus", bump);
+    const stopHearing = onLifecycle((event) => {
+      if (event === "focus") bump();
+    });
     return () => {
       window.removeEventListener(ENTITY_LINKED_EVENT, bump);
       window.removeEventListener(MAIL_LINKS_CHANGED_EVENT, bump);
-      window.removeEventListener("focus", bump);
+      stopHearing();
     };
   }, [read]);
 

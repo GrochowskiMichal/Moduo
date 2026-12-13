@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { toast } from "sonner";
 
 import type { AttachmentRecord, ModuoRuntime, StorageStatus } from "@/lib/runtime.types";
+import { registerPoll } from "@/lib/sync/conductor/leader";
 import { undoToast } from "@/lib/undo-toast";
 import { getUploadQueue } from "@/lib/uploads";
 import { targetKey, type UploadTarget, type UploadView } from "@/lib/uploads/queue";
@@ -211,18 +212,24 @@ export function useEntityAttachments({
   // slept past the hour). Unexpired links come from the cache.
   const recordsRef = useRef(records);
   recordsRef.current = records;
-  useEffect(() => {
-    const refresh = () => void signPreviews(recordsRef.current);
-    const timer = setInterval(refresh, PREVIEW_CHECK_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") refresh();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [signPreviews]);
+  // The links are this strip's own, so its key is too: the leading tab keeps
+  // the clock and asks this tab, only while it shows (DP-2).
+  useEffect(
+    () =>
+      registerPoll(
+        {
+          key: `attachment-links:${crypto.randomUUID()}`,
+          everyMs: PREVIEW_CHECK_MS,
+          wait: true,
+          read: async () => {
+            await signPreviews(recordsRef.current);
+            return null;
+          },
+        },
+        () => {},
+      ),
+    [signPreviews],
+  );
 
   useEffect(
     () =>
