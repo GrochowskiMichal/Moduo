@@ -1408,10 +1408,10 @@ export const colophon = {
 } as const;
 
 // ── Oudom: the typeface page (/typeface) ───────────────────────────────────────
-// Every number here is read from the font (docs/local/Moduo Joiner/nib, v1.3): 466 glyphs for 377
-// characters, 2,043 kerning pairs, stems 64 units wide at Light and 142 at Bold, the 45 degree cuts
-// in the mark's own corners (0.2 of the stroke), square corners at 0.3, x-height 520, cap height
-// 700, 38 KB as woff2. The name
+// Every number here is read from the font (docs/local/Moduo Joiner/nib, v1.4): 474 glyphs for 383
+// characters, 2,089 kerning pairs, stems 64 units wide at Light and 142 at Bold, the 45 degree cuts
+// in the Claude mark's own corners (rounded by 0.12 of the stroke), x-height 520, caps and
+// ascenders on one line at 700, 39 KB as woff2. The name
 // and its story are DESIGN.md §16: Moduo read from the far end, the way a compositor reads metal
 // type; oud and dom share the same d that mod and duo do.
 
@@ -1423,7 +1423,7 @@ export const typeface = {
   kicker: "Typeface",
   name: "Oudom",
   lead: "Moduo's own typeface, and our name read from the far end. Every letter in it is cut from one stroke of the mark.",
-  spec: ["Version 1.3", "Light 300 to Bold 700", "466 glyphs", "Say it oo-dom"],
+  spec: ["Version 1.4", "Light 300 to Bold 700", "474 glyphs", "Say it oo-dom"],
   cue: "Scroll to read the sheet",
   // The scene's words, one beat at a time at the stage's foot.
   beats: [
@@ -1440,7 +1440,7 @@ export const typeface = {
     {
       id: "weights",
       title: "Light to Bold.",
-      text: "Our home page's first line, run from Light to Bold and set down at every hundred on the way. Two drawings made from the same strokes, and every weight between them, in one file of 38 KB.",
+      text: "Our home page's first line, run from Light to Bold and set down at every hundred on the way. Two drawings made from the same strokes, and every weight between them, in one file of 39 KB.",
     },
     {
       id: "kreska",
@@ -1458,8 +1458,8 @@ export const typeface = {
     },
     {
       id: "set",
-      title: "466 glyphs.",
-      text: "Every character among them, one at a time, as it was drawn: the points, the handles that bend each curve, the strokes laid over one another. Kerned in 2,043 pairs, and set on this site only; it isn't licensed for download.",
+      title: "474 glyphs.",
+      text: "Every character among them, one at a time, as it was drawn: the points, the handles that bend each curve, the strokes laid over one another. Kerned in 2,089 pairs, and set on this site only; it isn't licensed for download.",
     },
   ],
   // On the sheet: the two words under the name, the home page's line at five weights, the
@@ -1470,8 +1470,8 @@ export const typeface = {
   poster: {
     head: [
       ["Oudom", "Typeface", "© 2026 Moduo"],
-      ["Version 1.3", "466 glyphs", "2,043 kerning pairs"],
-      ["Light 300", "Bold 700", "38 KB"],
+      ["Version 1.4", "474 glyphs", "2,089 kerning pairs"],
+      ["Light 300", "Bold 700", "39 KB"],
     ],
   },
   pangram: "Zażółć gęślą jaźń",
@@ -1482,7 +1482,7 @@ export const typeface = {
     "Mon 2 Nov, 11:00 to 11:45",
     "4,123 commits",
   ],
-  imprint: ["Oudom 1.3 · 3 November 2026", "Drawn by Mike Grochowski"],
+  imprint: ["Oudom 1.4 · 13 December 2026", "Drawn by Mike Grochowski"],
   // The sheet as a still figure (reduced motion, no script).
   still:
     "The specimen sheet: the Polish pangram, the time in tabular figures, every character Oudom draws, and the g drawn with its points and handles.",

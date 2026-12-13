@@ -88,7 +88,7 @@ cancels to black.
 
 ### Type
 
-**Modus** (§8) sets every word: one self-hosted variable woff2, Light 300 to Bold 700, 38 KB (v1.3),
+**Modus** (§8) sets every word: one self-hosted variable woff2, Light 300 to Bold 700, 39 KB (v1.4),
 preloaded. Geist Mono stays only for text copied from a terminal or code (commit hashes and
 messages, branch names, inline code in legal text). Keycaps, the set signs (∪ ∩ △), figures and
 labels that used to be mono are Modus: it draws the Mac key legends and tabular figures itself.
@@ -941,7 +941,7 @@ Decisions:
   of 9, the lower ends of c, C and e, the top of G, the tail of g, both ends of s and S, the bars of
   z and Z, and € (now C's round). The t's tail was the other way round: it ran past the bar, and now
   ends under the bar's nose (2,058 kerning pairs, 35 KB).
-- **Oudom 1.3 (3 November 2026)** is what the page ships. Mike caught the colophon's zoom ("the
+- **Oudom 1.3 (3 November 2026):** Mike caught the colophon's zoom ("the
   stem of this d", then the mark's stroke laid over it) as a lie: the stem's top was the face's
   softer corner, so the stroke stuck out above it. Now every end cut at 45 degrees ends in the
   mark's own corners: on a straight stroke (every stem, bar, the 1's nose, the kreska, quotes and
@@ -949,8 +949,10 @@ Decisions:
   the mark's radius and handle. Stem tops reach their line plus the usual overshoot (b d h k l and
   the capitals' stems a few units taller); bars keep their 1.2 lengths, so no letter changes width;
   the kreska, quotes and comma come out a little longer, as the mark's stroke is. The page's
-  numbers follow: 2,043 kerning pairs, 38 KB. After any font change: copy the woff2 (renamed to
-  Oudom, §16), rerun `scripts/typeface-data.mjs`, rebuild.
+  numbers follow: 2,043 kerning pairs, 38 KB.
+- **Oudom 1.4 (13 December 2026)** is what the page ships, and §26 is the whole of it: the Claude
+  mark's corners, one pen for every curve, caps and ascenders on one line. After any font change:
+  copy the woff2 (renamed to Oudom, §16), rerun `scripts/typeface-data.mjs`, rebuild.
 
 ## 9. The product pages (27 October 2026)
 
@@ -2772,3 +2774,33 @@ sections keep their order, grid and pictures.
 - **Not done:** the inner pages (module pages, security, about and the rest) still open with
   `t-mega` names and `t-xl` bold section titles. They are the next pass if Mike wants the
   whole site at this pace.
+
+## 26. Oudom 1.4 and the Claude mark (13 December 2026)
+
+Mike moved the face and the site's logo to the Claude mark together: the drawing derived from six
+rules (three sheared squares on a pitch of 35 modules out of 58, sharp apexes on the centre line,
+the tips cut by 10 modules, one corner radius), not placed by eye. The colophon lays the mark's
+stroke over the d's stem, so the two have to change at once.
+
+- **The face (v1.4, 474 glyphs for 383 characters, 2,089 kerning pairs, 39 KB).** Every 45 degree
+  end is the Claude mark's corner. Every curved stroke is one centre line swept by one elliptical
+  pen (S wide, T tall, tilted 12 degrees), so a bowl's thick and thin come from one rule and never
+  wobble; quarter turns get superellipse edges. Free ends cut across a curve are rounded by 0.12
+  of the stroke (the mark's radius over its bar). Caps, ascenders, the i's dot and the tops of !
+  and ? share one line at 700 (the ascender was 740), as Geist does. Redrawn on that: s and S (two
+  bowls handing over through the spine), a, g, G, m, r, t, f, z, Z, the l's tail, every figure,
+  ! and ?, @, ß, ⌘; new: { } and Romanian Ș ș Ț ț. The masters stay point-compatible; fontbakery
+  universal passes with the two old warnings (no avar, overlapping segments).
+- **The logo, on the site only.** `scripts/claude-mark.ts` builds the mark from one bar (464 by
+  768 in the drawing, its tips at 409.5 and 54.5 from its left side) three times, 280 apart,
+  scaled to 720 wide in the 1000 box (140 to 860, 230 to 770, the windows centred on 500), and
+  writes `src/assets/brand/{mark,lockup}.svg` (the lockup keeps the master's wordmark and spacing,
+  the mark at the old mark's height and left edge), the favicons and the press files. It prints
+  the middle bar for `lib/stroke.ts`: x0 336.875, w 326.25, offset 196.875, cap 287.94, foot
+  38.31. Everything drawn from the stroke follows: chains, OG cards, the integrations plate, the
+  link bullets' mask, the colophon. First light's shader redraws the bar as a parallelogram rounded
+  by 39.77 (width, height and foot matched), and its stills are re-rendered.
+- **Not moved.** `brand/masters` and their exports are Maciej's (brand/README.md): the app, its
+  favicons, the emails, the macOS icon and the press kit's app icon keep his drawing until the
+  masters are redrawn. Then `lib/brand.ts` imports `brand/exports` again and the site's assets
+  folder goes.
