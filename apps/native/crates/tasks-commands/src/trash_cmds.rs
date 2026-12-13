@@ -6,36 +6,10 @@
 //! caller (the view keeps it); a Restore brings rows back, so the store syncs before it says so;
 //! and Delete forever has no Undo (the view asks first, never a toast).
 
-use moduo_supabase::{Client, Order};
 use moduo_tasks_core::trash::{trash_from_rows, TasksTrash, TrashKind};
-use moduo_tasks_core::TRASH_DAYS;
-use moduo_tasks_store::store::{ServerError, TasksServer};
-use serde_json::Value;
+use moduo_tasks_store::store::TasksServer;
 
-use crate::server::TrashRows;
 use crate::{CommandServer, TaskCommands, Toast};
-
-/// Rows read per table (the web app's read caps page through more; a 30-day trash stays small).
-const TRASH_CAP: usize = 5000;
-
-/// The deleted projects and tasks of the last 30 days that the reader can see, newest first.
-pub(crate) async fn read_trash(client: &Client, ws: &str) -> Result<TrashRows, ServerError> {
-    let since =
-        (jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * TRASH_DAYS)).to_string();
-    let read = |table: &'static str| {
-        client
-            .from(table)
-            .select("*")
-            .eq("workspace_id", ws)
-            .gte("deleted_at", &since)
-            .order("deleted_at", Order::Desc)
-            .order("id", Order::Asc)
-            .limit(TRASH_CAP)
-            .fetch::<Value>()
-    };
-    let (buckets, tasks) = futures::join!(read("buckets"), read("tasks"));
-    Ok((buckets?, tasks?))
-}
 
 impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     /// Recently deleted, or None when it can't be read (said once).

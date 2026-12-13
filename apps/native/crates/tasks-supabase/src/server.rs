@@ -31,15 +31,29 @@ pub fn server_error(e: Error) -> ServerError {
     }
 }
 
-/// The signed-in client, as the Tasks store's server.
+/// The signed-in client, as the Tasks store's server and the commands' (`commands.rs`).
 #[derive(Clone)]
 pub struct SupabaseTasks {
-    client: Client,
+    pub(crate) client: Client,
+    /// The signed-in person (the commands' ops write as them).
+    pub(crate) user_id: String,
+    /// A task's due day is read in it.
+    pub(crate) tz: TimeZone,
 }
 
 impl SupabaseTasks {
+    /// The store's server alone: no person, so the commands' person-bound ops need `for_person`.
     pub fn new(client: Client) -> Self {
-        SupabaseTasks { client }
+        Self::for_person(client, String::new(), TimeZone::system())
+    }
+
+    /// The signed-in person's server: the store's reads and the commands' op calls.
+    pub fn for_person(client: Client, user_id: impl Into<String>, tz: TimeZone) -> Self {
+        SupabaseTasks {
+            client,
+            user_id: user_id.into(),
+            tz,
+        }
     }
 }
 
