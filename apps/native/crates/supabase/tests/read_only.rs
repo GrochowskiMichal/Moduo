@@ -12,7 +12,7 @@ async fn below_the_minimum_writes_get_the_read_only_refusal_and_reads_pass() {
     fake.answer("/rest/v1/tasks", 200, "[]");
     fake.answer("/rest/v1/rpc/chat_files", 200, "[]");
     let c = common::signed_in(&fake).await;
-    c.set_min_build(Some("99.0.0"));
+    c.set_min_build(Some("9999.0.0"));
     assert!(c.read_only());
 
     let refused = c
