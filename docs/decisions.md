@@ -172,6 +172,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Toolchain and libraries → [decisions/toolchain.md](decisions/toolchain.md)
 
+- 2026-12-13 · A native module's store names no backend; its server calls live in one adapter crate per backend (`moduo-<module>-supabase`).
 - 2026-12-08 · The native app's snapshot tables and indexes are persistent maps from `imbl` (=7.0.2, exactly pinned, in `moduo-tasks-core`).
 - 2026-12-07 · The native app draws with Rune (one `dev` rev, git-pinned), not GPUI; blaze is the fast check loop beside cargo.
 - 2026-11-29 · The Supabase CLI is 3: CI pins 3.4.0, and `scripts/local/stack.sh` refuses anything older.
