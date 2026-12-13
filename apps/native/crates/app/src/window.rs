@@ -20,14 +20,14 @@ use serde_json::Value;
 use crate::chrome::{self, Chrome, ChromeHost, ChromeUi, Person};
 use crate::gate::{self, Gate, GateHost};
 use crate::hotkeys::{self, Action};
-use crate::live_feed::{AgentsSeen, LiveTick};
+use crate::live::feed::{AgentsSeen, LiveTick};
 use crate::panels::{self, BarAction, Layouts, PanelsHost};
-use crate::prefs_domain::SyncedPrefs;
+use crate::prefs::domain::SyncedPrefs;
 use crate::runtime::{Inbox, Io};
 use crate::session::{self, AccountCheck, DeviceDataRegistry, Session};
 use crate::signin::{self, SignIn, SignInHost};
 use crate::sync_status::SyncInput;
-use crate::tasks_host::TasksRun;
+use crate::tasks::host::TasksRun;
 use crate::workspaces::WorkspaceStore;
 
 /// The window title, and the app's name in the Dock.
@@ -126,7 +126,7 @@ pub struct AppState {
     pub synced: SyncedPrefs,
     /// The Tasks store's sync state, for Live's Offline capsule.
     pub sync: SyncInput,
-    /// The Agents card's opened reports, per person (`live_feed`).
+    /// The Agents card's opened reports, per person (`live::feed`).
     pub agents_seen: AgentsSeen,
     /// What Live last drew of its clock.
     pub live_tick: LiveTick,
@@ -140,7 +140,7 @@ pub struct AppState {
     spare: TextFieldState,
     /// Bottom-bar presses, as they came (tests read them).
     pub bar_requests: Vec<BarAction>,
-    /// The Tasks machinery (`tasks_host`).
+    /// The Tasks machinery (`tasks::host`).
     pub tasks: TasksRun,
     /// The update checks and what they found (ND-6).
     pub updates: crate::updates::Updates,
@@ -207,7 +207,7 @@ impl AppState {
         self.sync = SyncInput::default();
         self.synced.signed_out();
         // What the person changed reaches the disk now, not 300 ms later.
-        crate::prefs_writer::flush_soon();
+        crate::prefs::writer::flush_soon();
         self.signin = match &self.conn {
             Some(c) => SignIn::new(c.auth.clone(), &self.io),
             None => SignIn::idle(signin::Screen::Email),
@@ -386,7 +386,7 @@ pub fn setup(s: &mut AppState, waker: Waker) {
 
 /// The window closes or the app quits: device files still waiting are written now.
 pub fn on_quit(_: &mut AppState, _: &mut Tx) {
-    crate::prefs_writer::flush();
+    crate::prefs::writer::flush();
 }
 
 /// The app quits normally: as [`on_quit`], and this run is no crash (ND-2).
@@ -414,7 +414,7 @@ pub fn poll(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     if s.synced.poll() {
-        crate::tasks_host::prefs_changed(s);
+        crate::tasks::host::prefs_changed(s);
         changed = true;
     }
     if let Some(signed) = &mut s.signed {
@@ -426,8 +426,8 @@ pub fn poll(s: &mut AppState, now: f64, tx: &mut Tx) -> bool {
     }
     changed |= s.take_session_msgs();
     s.seed_panels();
-    changed |= crate::tasks_host::poll(s, tx);
-    changed |= crate::live_feed::tick(s, now, tx);
+    changed |= crate::tasks::host::poll(s, tx);
+    changed |= crate::live::feed::tick(s, now, tx);
     changed |= crate::updates::poll(s);
     changed |= s.toasts.poll(now, tx);
     s.io.rethrow();
@@ -467,7 +467,7 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn bar(s: &mut AppState, action: BarAction, tx: Option<&mut Tx>) -> bool {
     s.bar_requests.push(action);
-    crate::tasks_host::bar(s, action, tx);
+    crate::tasks::host::bar(s, action, tx);
     true
 }
 
@@ -477,7 +477,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let body = match &s.signed {
         None => signin::view::<AppState>(&s.signin),
         Some(signed) => gate::view::<AppState>(&signed.gate, |c| {
-            let live = crate::live_feed::live_of(s);
+            let live = crate::live::feed::live_of(s);
             chrome::view::<AppState>(c, &s.ui, &live, &s.layouts, &mut ov)
         }),
     };
@@ -569,7 +569,7 @@ impl ChromeHost for AppState {
         AppState::log_out(self);
     }
     fn retry_sync(&mut self) {
-        crate::tasks_host::retry_sync(self);
+        crate::tasks::host::retry_sync(self);
     }
     fn open_live_task(&mut self, task_id: &str, seen: Option<String>, _tx: &mut Tx) {
         if let (Some(user), Some(key)) = (self.user_id().map(str::to_string), seen) {
@@ -578,13 +578,13 @@ impl ChromeHost for AppState {
         if let Some(c) = self.chrome() {
             c.active = Some("tasks");
         }
-        crate::tasks_host::open_entity(self, crate::tasks_open::OpenEntity::task(task_id));
+        crate::tasks::host::open_entity(self, crate::tasks::open::OpenEntity::task(task_id));
     }
     fn open_focus(&mut self, _tx: &mut Tx) {
         if let Some(c) = self.chrome() {
             c.active = Some("tasks");
         }
-        crate::tasks_host::open_place(self, "focus");
+        crate::tasks::host::open_place(self, "focus");
     }
 }
 

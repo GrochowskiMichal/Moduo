@@ -35,8 +35,8 @@ use moduo_tasks_ui::Reply;
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 use tokio::task::{spawn_local, JoinHandle, LocalSet};
 
-use crate::tasks_data::LiveOutboxes;
-use crate::tasks_ops::{Commands, EngineNotifier, Undos};
+use crate::tasks::data::LiveOutboxes;
+use crate::tasks::ops::{Commands, EngineNotifier, Undos};
 
 /// Where Realtime is and who joins it.
 #[derive(Clone)]
@@ -516,9 +516,9 @@ fn open(
         }),
         tz: TimeZone::system(),
     });
-    commands.set_device_id(&crate::tasks_time::device_id(e.data_dir.as_deref()));
+    commands.set_device_id(&crate::tasks::time::device_id(e.data_dir.as_deref()));
     if let Some(dir) = &e.data_dir {
-        commands.keep_timer_at(dir.join(crate::tasks_time::TIMER_BOOK_FILE));
+        commands.keep_timer_at(dir.join(crate::tasks::time::TIMER_BOOK_FILE));
     }
     let wake = Rc::new(Notify::new());
     let mut channels = TasksLive::open(&socket, &workspace, &user);
@@ -546,8 +546,8 @@ fn open(
         sink,
     };
     // The timer is read now and once a minute while the store runs (NT-56).
-    let timer = spawn_local(crate::tasks_time::keep_reading(cx.clone()));
-    let people = spawn_local(crate::tasks_people::read(
+    let timer = spawn_local(crate::tasks::time::keep_reading(cx.clone()));
+    let people = spawn_local(crate::tasks::people::read(
         cx.client.clone(),
         cx.user.clone(),
         cx.workspace.clone(),

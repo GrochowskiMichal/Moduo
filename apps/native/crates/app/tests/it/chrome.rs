@@ -6,7 +6,7 @@
 use crate::support;
 
 use moduo_app::chrome::workspace_label;
-use moduo_app::tasks_open::OpenEntity;
+use moduo_app::tasks::open::OpenEntity;
 use moduo_app::workspaces::Access;
 use support::*;
 
@@ -243,7 +243,7 @@ fn a_tab_press_notes_an_on_purpose_open_a_link_never_does() {
     );
 
     // A link holds the place; the tab pressed on the open Tasks keeps it held.
-    moduo_app::tasks_host::open_entity(&mut rt.state, OpenEntity::task("t1"));
+    moduo_app::tasks::host::open_entity(&mut rt.state, OpenEntity::task("t1"));
     step(&mut rt);
     assert!(by_link(&rt));
     click(&mut rt, "module-tab-tasks");

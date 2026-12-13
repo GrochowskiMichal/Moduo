@@ -5,6 +5,8 @@
 //! row here: the tab, its ⌘N by position, its permission and its panels layout follow. A module
 //! not native yet still shows its tab and opens a quiet placeholder.
 
+pub mod bar;
+
 use std::sync::Arc;
 
 use moduo_ui::primitives::{
@@ -14,10 +16,10 @@ use moduo_ui::rune::{self, El, Tx};
 use moduo_ui::text::{self, Family};
 use moduo_ui::{icon, sp, style, theme, IconName, IconSize, Token};
 
+use crate::live::view::Live;
 use crate::live::LiveKind;
-use crate::live_view::Live;
 use crate::panels::{self, Layouts, PanelsHost};
-use crate::tasks_slot::TasksSlot;
+use crate::tasks::slot::TasksSlot;
 use crate::workspaces::{Access, Module, Workspace, WorkspaceState, WorkspaceStore};
 
 /// One module of the app.
@@ -501,11 +503,11 @@ pub fn view<S: ChromeHost>(
         .label("Status")
         .center_y()
         .gap(sp(1.0))
-        .child(crate::chrome_bar::new_button::<S>())
-        .child(crate::chrome_bar::search_button::<S>())
-        .child(crate::chrome_bar::report_bug_button::<S>())
-        .child(crate::chrome_bar::bell::<S>(ui, ov))
-        .child(crate::chrome_bar::avatar::<S>(
+        .child(crate::chrome::bar::new_button::<S>())
+        .child(crate::chrome::bar::search_button::<S>())
+        .child(crate::chrome::bar::report_bug_button::<S>())
+        .child(crate::chrome::bar::bell::<S>(ui, ov))
+        .child(crate::chrome::bar::avatar::<S>(
             &c.person,
             c.active_module() == Some(Module::Tasks),
             ui,
@@ -533,15 +535,15 @@ pub fn view<S: ChromeHost>(
         )),
         Some(row) => {
             let panes = match (&c.tasks, row.key) {
-                (Some(slot), "tasks") => crate::tasks_slot::panes::<S>(slot, ov),
-                _ => crate::chrome_bar::placeholder_panes::<S>(row),
+                (Some(slot), "tasks") => crate::tasks::slot::panes::<S>(slot, ov),
+                _ => crate::chrome::bar::placeholder_panes::<S>(row),
             };
             // Beside a page's mode, Live goes compact.
-            let live = crate::live_view::row::<S>(live, panes.mode.is_some(), ui, ov);
+            let live = crate::live::view::row::<S>(live, panes.mode.is_some(), ui, ov);
             panels::shell::<S>(row.key, layouts.get(row.key), &ui.panels, panes, live)
         }
     };
-    crate::chrome_bar::logout_warning::<S>(ui, ov);
+    crate::chrome::bar::logout_warning::<S>(ui, ov);
     rune::col()
         .key("signed-in")
         .w_full()

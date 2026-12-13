@@ -12,10 +12,10 @@ use std::path::Path;
 use moduo_supabase::Client;
 use serde_json::{json, Map, Value};
 
-use crate::prefs::DeviceStore;
-use crate::prefs_sync::{
+use crate::prefs::sync::{
     now_iso, push_local_change, reconcile, CloudDomain, LocalPrefs, PrefsServer,
 };
+use crate::prefs::DeviceStore;
 use crate::runtime::{Inbox, Io};
 
 /// The newest Lists' folds the domain keeps (`TASKS_FOLDS_KEEP`).
@@ -332,7 +332,7 @@ pub fn set_tasks_fold(value: &mut Value, key: &str, group: &str, folded: bool, a
             .collect();
         // Newest first.
         by_age.sort_by(|a, b| {
-            use crate::prefs_sync::is_newer;
+            use crate::prefs::sync::is_newer;
             use std::cmp::Ordering;
             if is_newer(&a.1, &b.1) {
                 Ordering::Less

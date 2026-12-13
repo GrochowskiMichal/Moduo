@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use moduo_supabase::Client;
 use serde_json::Value;
 
-use crate::tasks_engine::{Sink, TasksMsg};
+use crate::tasks::engine::{Sink, TasksMsg};
 
 /// The rows' people: user id and display name; your own row without a name reads as your email's
 /// name ("dev" for dev@moduo.local).

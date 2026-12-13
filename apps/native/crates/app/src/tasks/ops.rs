@@ -17,7 +17,7 @@ use moduo_tasks_commands::{ClientServer, Notifier, TaskCommands, Toast, Undo};
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_ui::intent::{BulkIntent, ListIntent, RailIntent};
 
-use crate::tasks_engine::{Sink, StoreEvent};
+use crate::tasks::engine::{Sink, StoreEvent};
 
 /// The commands for one running store.
 pub type Commands = TaskCommands<Client, ClientServer>;
@@ -305,7 +305,7 @@ pub async fn run_rail(commands: &Commands, intent: RailIntent) {
         RailIntent::CreateArea { name } => commands.create_area(&name).await,
         RailIntent::RenameArea { id, name } => commands.update_area(&id, Some(&name), false).await,
         RailIntent::DeleteArea { id } => commands.update_area(&id, None, true).await,
-        // Dialogs and places inside Tasks (or the host, `tasks_host`): no command here.
+        // Dialogs and places inside Tasks (or the host, `tasks::host`): no command here.
         RailIntent::DuplicateProject { .. }
         | RailIntent::NewProjectFromTemplate
         | RailIntent::Import
@@ -422,11 +422,11 @@ pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit)
         }
         // No task-to-task link port on the native side yet: `send_edit` says so before here.
         TaskEdit::Link { .. } => {}
-        // Comments go straight to the server from the app (`tasks_feed`), never through the store.
+        // Comments go straight to the server from the app (`tasks::feed`), never through the store.
         TaskEdit::PostComment { .. }
         | TaskEdit::EditComment { .. }
         | TaskEdit::DeleteComment { .. } => {}
-        // A capture is placed by the engine, which knows the place's project (`tasks_engine`).
+        // A capture is placed by the engine, which knows the place's project (`tasks::engine`).
         TaskEdit::Create { .. } | TaskEdit::CreateParsed { .. } | TaskEdit::CreateFull { .. } => {}
     }
 }

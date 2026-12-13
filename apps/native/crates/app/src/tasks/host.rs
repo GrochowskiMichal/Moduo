@@ -1,8 +1,8 @@
-//! The window's side of Tasks (`TasksHost` for `AppState`): the stores' thread (`tasks_engine`)
+//! The window's side of Tasks (`TasksHost` for `AppState`): the stores' thread (`tasks::engine`)
 //! started once per window, each store opened for the person and workspace on screen, its
 //! snapshots and messages drained in `window::poll`, and every intent the views send: the stores'
-//! jobs (`tasks_jobs::job_of`), the device files and synced prefs, the clipboard and file panels,
-//! toasts with Undo, inbound links (`tasks_open`) and the bottom bar's tools.
+//! jobs (`tasks::jobs::job_of`), the device files and synced prefs, the clipboard and file panels,
+//! toasts with Undo, inbound links (`tasks::open`) and the bottom bar's tools.
 //!
 //! The traps this file exists for:
 //!   - **A store opens only with a session token** (a scene or a test has none): nothing reaches
@@ -26,18 +26,18 @@ use moduo_ui::primitives::{Toast, ToastKind};
 use moduo_ui::rune::{FileDialogOptions, Tx};
 
 use crate::panels::BarAction;
-use crate::prefs_domain::{project_order, set_project_order, set_tasks_fold, tasks_folds};
-use crate::prefs_sync::now_iso;
+use crate::prefs::domain::{project_order, set_project_order, set_tasks_fold, tasks_folds};
+use crate::prefs::sync::now_iso;
 use crate::runtime::Inbox;
-use crate::tasks_data::{LiveOutboxes, TasksData};
-use crate::tasks_engine::{Job, LiveConfig, StoreEvent, TasksEngine, TasksMsg};
-use crate::tasks_jobs::{job_of, JobArgs};
-use crate::tasks_open::{LinkAsk, OpenEntity};
-use crate::tasks_prefs::{
+use crate::tasks::data::{LiveOutboxes, TasksData};
+use crate::tasks::engine::{Job, LiveConfig, StoreEvent, TasksEngine, TasksMsg};
+use crate::tasks::jobs::{job_of, JobArgs};
+use crate::tasks::open::{LinkAsk, OpenEntity};
+use crate::tasks::prefs::{
     csv_bytes, first_visit, mark_tasks_visit_seen, read_picked, set_snooze, snoozes_of,
     stamps_seen, tasks_role, PickedFile, TasksFiles,
 };
-use crate::tasks_slot::TasksSlot;
+use crate::tasks::slot::TasksSlot;
 use crate::window::{AppState, Signed};
 
 /// How long after a minute turns the window wakes for it (so `poll` reads the new minute).
@@ -167,7 +167,7 @@ fn send(s: &AppState, job: Job) {
 fn copy_text(text: &str) -> String {
     let is_id = text.len() == 36 && text.chars().filter(|c| *c == '-').count() == 4;
     if is_id {
-        crate::chrome_bar::web_url(&format!("/tasks?task={text}"))
+        crate::chrome::bar::web_url(&format!("/tasks?task={text}"))
     } else {
         text.to_string()
     }
@@ -307,7 +307,7 @@ impl LinkAsk for Asks {
 }
 
 fn job(
-    f: impl FnOnce(crate::tasks_engine::StoreCx) -> futures::future::LocalBoxFuture<'static, ()>
+    f: impl FnOnce(crate::tasks::engine::StoreCx) -> futures::future::LocalBoxFuture<'static, ()>
         + Send
         + 'static,
 ) -> Job {
@@ -380,7 +380,7 @@ fn send_asks(s: &AppState, asks: Asks) {
 fn with_opener(
     s: &mut AppState,
     f: impl FnOnce(
-        &mut crate::tasks_open::Opener,
+        &mut crate::tasks::open::Opener,
         &mut TasksUi,
         &crate::workspaces::TaskKey,
         &mut dyn LinkAsk,
@@ -673,7 +673,7 @@ fn take_msgs(s: &mut AppState) -> bool {
                 rows,
             } if here(&u, &workspace) => {
                 let email = s.chrome_ref().and_then(|c| c.person.email.clone());
-                let people = crate::tasks_people::people_of(&rows, &u, email.as_deref());
+                let people = crate::tasks::people::people_of(&rows, &u, email.as_deref());
                 let first = slot_of(&mut s.signed).is_some_and(|slot| {
                     let first = !slot.people_read;
                     slot.people_read = true;

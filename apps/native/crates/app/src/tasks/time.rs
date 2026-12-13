@@ -26,8 +26,8 @@ use moduo_tasks_store::store::{new_entry_id, TasksServer};
 use moduo_tasks_ui::intent::TimeIntent;
 use moduo_tasks_ui::Reply;
 
-use crate::tasks_engine::StoreCx;
-use crate::tasks_ops::Commands;
+use crate::tasks::engine::StoreCx;
+use crate::tasks::ops::Commands;
 
 /// How often the timer is read again while a store runs (a running clock here says it's on).
 const TIMER_EVERY: Duration = Duration::from_secs(60);

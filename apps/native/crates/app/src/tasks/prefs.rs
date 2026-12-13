@@ -1,7 +1,7 @@
 //! What Tasks keeps outside the store: on this device, where you left Tasks per person and
 //! workspace (`tasks-places.json`) and the Display chosen per place (`tasks-display.json`); in the
 //! synced preferences, the Inbox's snoozes (`tasksInbox.snoozed`), the folds
-//! (`prefs_domain::tasks_folds`), the project order (MOD-38) and the first visit's stamps
+//! (`prefs::domain::tasks_folds`), the project order (MOD-38) and the first visit's stamps
 //! (`firstVisit.tasks`, `tasksOnboarding.welcomeSeenAt`).
 //!
 //! The traps this file exists for:

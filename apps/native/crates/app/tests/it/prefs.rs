@@ -50,7 +50,7 @@ fn a_change_saves_off_the_ui_thread_and_reads_back_at_once() {
         // Read back before it is written: the waiting copy, never the file as it was.
         assert_eq!(store.load(), v);
     }
-    moduo_app::prefs_writer::flush();
+    moduo_app::prefs::writer::flush();
     let text = std::fs::read_to_string(&path).expect("written on flush, its folder made");
     assert!(!text.contains('\n'), "compact JSON: {text}");
     assert_eq!(

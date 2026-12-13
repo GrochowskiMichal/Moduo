@@ -14,6 +14,9 @@
 //!     [`PENDING_QUIET`] (`waited_long`), so the bar doesn't flash after every check-off.
 //!   - **No middle dot** in any of these words.
 
+pub mod feed;
+pub mod view;
+
 use std::collections::HashSet;
 use std::time::Duration;
 

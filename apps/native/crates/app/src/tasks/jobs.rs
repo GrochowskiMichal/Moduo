@@ -1,6 +1,6 @@
 //! Every `TasksIntent` the stores' thread answers, as a [`Job`]: a write through the commands
-//! (`tasks_ops`), a read whose answer goes back to the views as a `Reply`. The window's own part
-//! (prefs, device files, the clipboard, file panels, toasts) is `tasks_host`'s.
+//! (`tasks::ops`), a read whose answer goes back to the views as a `Reply`. The window's own part
+//! (prefs, device files, the clipboard, file panels, toasts) is `tasks::host`'s.
 //!
 //! The traps this file exists for:
 //!   - **A command reads the store's rows when it runs**, never the rows the views drew: each job
@@ -32,7 +32,7 @@ use moduo_tasks_ui::intent::{
 };
 use moduo_tasks_ui::{Reply, TasksIntent};
 
-use crate::tasks_engine::{Job, StoreCx, StoreEvent};
+use crate::tasks::engine::{Job, StoreCx, StoreEvent};
 
 /// What a job needs from the window that the intent doesn't carry.
 #[derive(Clone, Default)]
@@ -63,29 +63,29 @@ pub fn job_of(intent: TasksIntent, args: &JobArgs) -> Option<Job> {
                 }
                 _ => None,
             };
-            crate::tasks_ops::run(&cx.commands, task, i).await
+            crate::tasks::ops::run(&cx.commands, task, i).await
         }),
         TasksIntent::Edit(edit) => job(move |cx| async move { edit_job(&cx, edit).await }),
         TasksIntent::Bulk(i) => job(move |cx| async move {
-            crate::tasks_ops::run_bulk(&cx.commands, &cx.snapshot(), i).await
+            crate::tasks::ops::run_bulk(&cx.commands, &cx.snapshot(), i).await
         }),
         TasksIntent::Drop(w) => job(move |cx| async move {
-            crate::tasks_ops::run_drop(&cx.commands, &cx.snapshot(), w).await
+            crate::tasks::ops::run_drop(&cx.commands, &cx.snapshot(), w).await
         }),
         TasksIntent::DropMany { writes, label } => job(move |cx| async move {
             let opts = moduo_tasks_commands::BulkWriteOptions::new(move |_, _| label.clone());
             cx.commands.bulk_write(&writes, opts).await;
         }),
         TasksIntent::RailDrop(a) => job(move |cx| async move {
-            crate::tasks_ops::run_rail_drop(&cx.commands, &cx.snapshot(), a).await
+            crate::tasks::ops::run_rail_drop(&cx.commands, &cx.snapshot(), a).await
         }),
         TasksIntent::Rail(i) => {
-            job(move |cx| async move { crate::tasks_ops::run_rail(&cx.commands, i).await })
+            job(move |cx| async move { crate::tasks::ops::run_rail(&cx.commands, i).await })
         }
         TasksIntent::Inbox(InboxIntent::Snooze { .. }) => None,
         TasksIntent::Inbox(i) => job(move |cx| async move { inbox(&cx, i).await }),
         TasksIntent::Timeline(i) => {
-            job(move |cx| async move { crate::tasks_timeline::run(&cx, i).await })
+            job(move |cx| async move { crate::tasks::timeline::run(&cx, i).await })
         }
         TasksIntent::Focus(i) => job(move |cx| async move { focus(&cx, i).await }),
         TasksIntent::HandOff(h) => job(move |cx| async move {
@@ -155,7 +155,7 @@ pub fn job_of(intent: TasksIntent, args: &JobArgs) -> Option<Job> {
             }
         }),
         TasksIntent::FeedRequest { id, .. } => job(move |cx| async move {
-            for r in crate::tasks_feed::read_all(cx.client.clone(), cx.workspace.clone(), id).await
+            for r in crate::tasks::feed::read_all(cx.client.clone(), cx.workspace.clone(), id).await
             {
                 cx.reply(r);
             }
@@ -166,8 +166,8 @@ pub fn job_of(intent: TasksIntent, args: &JobArgs) -> Option<Job> {
             project_id,
             task_ids,
         } => job(move |cx| async move {
-            let seconds = crate::tasks_time::project_month_seconds(&cx, project_id.clone()).await;
-            let (files, partial) = crate::tasks_feed::read_project_files(
+            let seconds = crate::tasks::time::project_month_seconds(&cx, project_id.clone()).await;
+            let (files, partial) = crate::tasks::feed::read_project_files(
                 cx.client.clone(),
                 cx.workspace.clone(),
                 task_ids,
@@ -231,7 +231,7 @@ async fn edit_job(cx: &StoreCx, edit: TaskEdit) {
                 title,
                 parent_id: None,
             };
-            crate::tasks_ops::create_captured(c, fields, queue, &place).await;
+            crate::tasks::ops::create_captured(c, fields, queue, &place).await;
         }
         TaskEdit::CreateParsed {
             title,
@@ -249,7 +249,7 @@ async fn edit_job(cx: &StoreCx, edit: TaskEdit) {
                 title,
                 parent_id: None,
             };
-            let saved = crate::tasks_ops::create_captured(c, fields, queue, &place).await;
+            let saved = crate::tasks::ops::create_captured(c, fields, queue, &place).await;
             // The words' dates and repeat follow the create.
             if let Some(t) = saved {
                 let change = TaskChange {
@@ -263,9 +263,9 @@ async fn edit_job(cx: &StoreCx, edit: TaskEdit) {
             }
         }
         full @ TaskEdit::CreateFull { .. } => {
-            crate::tasks_ops::create_full(c, &cx.snapshot(), full).await
+            crate::tasks::ops::create_full(c, &cx.snapshot(), full).await
         }
-        other => crate::tasks_ops::run_edit(c, other).await,
+        other => crate::tasks::ops::run_edit(c, other).await,
     }
 }
 
@@ -287,7 +287,7 @@ async fn comment(cx: &StoreCx, edit: TaskEdit) {
         TaskEdit::PostComment { id, .. } => Some(id.clone()),
         _ => None,
     };
-    let done = crate::tasks_feed::comment_op(cx.client.clone(), cx.workspace.clone(), edit).await;
+    let done = crate::tasks::feed::comment_op(cx.client.clone(), cx.workspace.clone(), edit).await;
     if let Err(why) = done {
         cx.sink.event(
             &cx.user,
@@ -300,7 +300,7 @@ async fn comment(cx: &StoreCx, edit: TaskEdit) {
         );
     }
     if let Some(id) = task {
-        for r in crate::tasks_feed::read_all(cx.client.clone(), cx.workspace.clone(), id).await {
+        for r in crate::tasks::feed::read_all(cx.client.clone(), cx.workspace.clone(), id).await {
             cx.reply(r);
         }
     }
@@ -320,7 +320,7 @@ async fn inbox(cx: &StoreCx, intent: InboxIntent) {
                 assignee_id: Some(Some(cx.user.clone())),
                 ..write(&id)
             };
-            crate::tasks_ops::run_drop(c, &snap, w).await;
+            crate::tasks::ops::run_drop(c, &snap, w).await;
         }
         InboxIntent::Decline {
             id,
@@ -337,7 +337,7 @@ async fn inbox(cx: &StoreCx, intent: InboxIntent) {
                     assignee_id: Some(Some(creator)),
                     ..write(&id)
                 };
-                crate::tasks_ops::run_drop(c, &snap, w).await;
+                crate::tasks::ops::run_drop(c, &snap, w).await;
                 let body = decline_comment("a teammate", &note);
                 comment(cx, TaskEdit::PostComment { id, body }).await;
             }
@@ -347,7 +347,7 @@ async fn inbox(cx: &StoreCx, intent: InboxIntent) {
                 status: Some(StatusKey::Archived),
                 ..write(&id)
             };
-            crate::tasks_ops::run_drop(c, &snap, w).await;
+            crate::tasks::ops::run_drop(c, &snap, w).await;
         }
         InboxIntent::Duplicate { id, original_id } => {
             let title = snap
@@ -360,7 +360,7 @@ async fn inbox(cx: &StoreCx, intent: InboxIntent) {
                 status: Some(StatusKey::Archived),
                 ..write(&id)
             };
-            crate::tasks_ops::run_drop(c, &snap, w).await;
+            crate::tasks::ops::run_drop(c, &snap, w).await;
             let body = duplicate_comment(&title, &[]);
             comment(
                 cx,
@@ -371,7 +371,7 @@ async fn inbox(cx: &StoreCx, intent: InboxIntent) {
             )
             .await;
         }
-        // In this person's synced preferences (`tasks_host`).
+        // In this person's synced preferences (`tasks::host`).
         InboxIntent::Snooze { .. } => {}
     }
 }
@@ -410,17 +410,19 @@ async fn focus(cx: &StoreCx, intent: FocusIntent) {
 fn time(intent: TimeIntent, args: &JobArgs) -> Option<Job> {
     match intent {
         TimeIntent::Read { task_id } => {
-            job(move |cx| async move { crate::tasks_time::read(&cx, task_id).await })
+            job(move |cx| async move { crate::tasks::time::read(&cx, task_id).await })
         }
         TimeIntent::Period(period) => {
             let project = args.report_project.clone()?;
-            job(move |cx| async move { crate::tasks_time::read_report(&cx, project, period).await })
+            job(
+                move |cx| async move { crate::tasks::time::read_report(&cx, project, period).await },
+            )
         }
         // Saved and said by the window.
         TimeIntent::Export { .. } | TimeIntent::ExportPdf => None,
         write => {
             let open = args.time_open.clone();
-            job(move |cx| async move { crate::tasks_time::write(&cx, write, open).await })
+            job(move |cx| async move { crate::tasks::time::write(&cx, write, open).await })
         }
     }
 }
@@ -706,7 +708,7 @@ fn relation(intent: RelationIntent) -> Option<Job> {
         // No task-to-task link port on the native side yet: the window says so.
         RelationIntent::Link { .. } => return None,
     };
-    job(move |cx| async move { crate::tasks_ops::run_edit(&cx.commands, edit).await })
+    job(move |cx| async move { crate::tasks::ops::run_edit(&cx.commands, edit).await })
 }
 
 fn repeat(intent: RepeatIntent) -> Option<Job> {

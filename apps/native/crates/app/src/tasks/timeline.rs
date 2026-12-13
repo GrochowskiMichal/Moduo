@@ -16,7 +16,7 @@ use moduo_tasks_core::write_plan::BulkWrite;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::intent::{SpanTarget, TimelineIntent};
 
-use crate::tasks_engine::StoreCx;
+use crate::tasks::engine::StoreCx;
 
 /// What a Timeline intent asks of the app.
 #[derive(Debug, PartialEq)]

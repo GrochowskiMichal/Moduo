@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use moduo_app::prefs_sync::{
+use moduo_app::prefs::sync::{
     is_newer, push_local_change, reconcile, CloudDomain, LocalPrefs, PrefsServer, SyncMeta,
 };
 use serde_json::{json, Value};

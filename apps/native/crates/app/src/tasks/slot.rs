@@ -1,7 +1,7 @@
 //! Where Tasks plugs into the shell. The chrome holds one [`TasksSlot`] while the open workspace
 //! grants Tasks; it carries the workspace's `TasksUi`, its link state and the store's snapshot
 //! feed, and [`panes`] draws the module into the panels shell's left rail, centre and right panel.
-//! What runs the module (the stores' thread, prefs, files, toasts) is `tasks_host`'s.
+//! What runs the module (the stores' thread, prefs, files, toasts) is `tasks::host`'s.
 
 use std::sync::Arc;
 
@@ -14,7 +14,7 @@ use moduo_ui::primitives::{Overlays, Press};
 use tokio::sync::watch;
 
 use crate::panels::{BarMode, BarModeAction, Panes};
-use crate::tasks_open::Opener;
+use crate::tasks::open::Opener;
 use crate::workspaces::TaskKey;
 
 /// The Tasks module for the open workspace.

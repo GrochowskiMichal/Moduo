@@ -6,8 +6,8 @@ use crate::support;
 use moduo_tasks_core::table::Table;
 use std::sync::Arc;
 
-use moduo_app::tasks_engine::StoreEvent;
-use moduo_app::tasks_open::OpenEntity;
+use moduo_app::tasks::engine::StoreEvent;
+use moduo_app::tasks::open::OpenEntity;
 use moduo_app::workspaces::Access;
 use moduo_contracts::model::{Bucket, Task};
 use moduo_tasks_store::store::Snapshot;
@@ -96,7 +96,7 @@ fn a_link_by_id_opens_the_task() {
     let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
     rt.state.tasks().set_snapshot(snapshot());
     step(&mut rt);
-    moduo_app::tasks_host::open_entity(&mut rt.state, OpenEntity::task("t2"));
+    moduo_app::tasks::host::open_entity(&mut rt.state, OpenEntity::task("t2"));
     step(&mut rt);
     assert_eq!(rt.state.tasks().cursor(), Some("t2"));
 }
@@ -119,7 +119,7 @@ fn the_inbox_puts_triage_in_the_bottom_bar() {
 fn a_stores_undo_shows_a_toast() {
     let mut rt = signed_in(vec![ws("w1", "Alpha", Access::Edit)], (1280.0, 840.0));
     assert!(rt.state.toasts.is_empty());
-    moduo_app::tasks_host::toast(
+    moduo_app::tasks::host::toast(
         &mut rt.state,
         StoreEvent::Undo {
             id: 7,

@@ -2,7 +2,7 @@
 //! at 1440x900, scale 2), and the real store and commands on the in-memory server.
 //!
 //! No token is set, so the window starts no stores' thread and nothing reaches the network: a
-//! scenario hands the window each snapshot itself (`feed`), as `tasks_host::take_snapshot` does.
+//! scenario hands the window each snapshot itself (`feed`), as `tasks::host::take_snapshot` does.
 
 use std::collections::HashMap;
 use std::future::Future;

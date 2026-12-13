@@ -1,11 +1,14 @@
 //! The native side of the parity capture (NV-3, `specs/native-visual-parity.md`): what a scene is
 //! (`e2e/parity/scenes.json`), the frozen clock and the look. The headless player that drives the
-//! window and writes the picture is `parity_run` (the `parity` feature).
+//! window and writes the picture is `parity::run` (the `parity` feature).
 //!
 //! `MODUO_SCENE=<id> MODUO_SNAPSHOT=<dir> MODUO_AGENT_LOGIN=parity` (with `MODUO_NOW`, `MODUO_TZ` and
 //! `MODUO_LOOK` optional) renders the app headless at the scene's size and scale 2, signs in, waits
 //! for the store to settle, plays the scene's `native.steps`, and writes `<dir>/<scene>.png` and
 //! `<dir>/<scene>.boxes.json` (every keyed element's box, in points).
+
+#[cfg(feature = "parity")]
+pub mod run;
 
 #[cfg(all(feature = "parity", not(debug_assertions)))]
 compile_error!("the `parity` feature is for dev builds only: it must not reach a release build");

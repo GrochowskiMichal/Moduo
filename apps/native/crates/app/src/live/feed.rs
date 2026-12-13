@@ -15,8 +15,8 @@ use std::time::Duration;
 use moduo_tasks_ui::TasksUi;
 use moduo_ui::rune::{Tracked, Tx};
 
+use crate::live::view::Live;
 use crate::live::{live_agents, live_capsules, FocusInput, FocusTimer, LiveInputs};
-use crate::live_view::Live;
 use crate::prefs::DeviceStore;
 use crate::window::AppState;
 
