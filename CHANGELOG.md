@@ -5,6 +5,22 @@ https://moduo.app/changelog.
 
 <!-- Generated from release-notes/releases.json by scripts/release/changes.ts. Don't edit by hand. -->
 
+## 2026.1214.0 · 2026-12-14
+
+### New
+
+- Settings → Crew: create up to five agents, each with its own name, face, colour and preset, pause or remove them, and see your teammates' crews.
+- When you connect Claude or make a key, choose to act as yourself or as any of your agents. Mentioning in chat now lists your team's agents with their faces.
+- On the desktop app, each agent can run on its own Claude sign-in with its own model and effort, so several agents can work side by side on one Mac.
+
+### Improved
+
+- Agents now go by their own names in chat, comments, the activity trail and their replies, and the agents' channel is now called Crew.
+- Agents now show their own face and colour wherever they act, with their name and the person they work for, like "Kestrel · Mike".
+- The Board on Home now shows each agent at work with its face, whose agent it is, what it's doing and whether it's available.
+- With several Moduo tabs or windows open, only one checks the server in the background and shares what it finds; tabs you aren't looking at wait until you come back.
+- Coming back to Tasks catches up faster: everything that changed while you were away now arrives together instead of piece by piece.
+
 ## 2026.1213.4 · 2026-12-13
 
 ### Improved
