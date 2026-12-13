@@ -186,7 +186,7 @@ BEGIN
     'SELECT string_agg(d ->> ''name'', '','') FROM jsonb_array_elements(public.anw_dis(%L)) d', test.id('W')));
   PERFORM test.ok(v = 'Nora''s agent,Mike''s agent', 'a member sees their own first', v);
   v := test.call('N', format('SELECT count(*)::text FROM public.delegated_identities WHERE workspace_id = %L', test.id('W')));
-  PERFORM test.ok(v = '2', 'a member reads both rows through RLS', v);
+  PERFORM test.ok(v = '3', 'a member reads every row through RLS, the revoked one too', v);
   v := test.call('X', format('SELECT count(*)::text FROM public.delegated_identities WHERE workspace_id = %L', test.id('W')));
   PERFORM test.ok(v = '0', 'a non-member reads no row', v);
 
