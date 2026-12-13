@@ -158,11 +158,15 @@ describe("Run on this computer", () => {
     await waitFor(() => expect(f.calls).toContain("setSeat account2"));
 
     fireEvent.click(
-      within(screen.getByRole("radiogroup", { name: "Model" })).getByRole("radio", { name: "Opus" }),
+      within(screen.getByRole("radiogroup", { name: "Model" })).getByRole("radio", {
+        name: "Opus",
+      }),
     );
     await waitFor(() => expect(patches).toContainEqual(["di-1", { model: "opus" }]));
     fireEvent.click(
-      within(screen.getByRole("radiogroup", { name: "Effort" })).getByRole("radio", { name: "High" }),
+      within(screen.getByRole("radiogroup", { name: "Effort" })).getByRole("radio", {
+        name: "High",
+      }),
     );
     await waitFor(() => expect(patches).toContainEqual(["di-1", { effort: "high" }]));
   });
