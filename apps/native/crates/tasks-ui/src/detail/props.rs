@@ -650,7 +650,7 @@ pub fn top_facts(t: &Task, ctx: &Ctx, task_key: Option<&str>) -> TopFacts {
     let repeat = set.contains(&"repeat").then(|| {
         t.recurrence
             .as_ref()
-            .and_then(moduo_tasks_core::recurrence::RecurrenceRule::from_value)
+            .and_then(moduo_tasks_core::repeat::recurrence::RecurrenceRule::from_value)
             .map_or_else(|| "Set".into(), |r| r.rrule.clone())
     });
     let mut tags: Vec<TagFact> = s

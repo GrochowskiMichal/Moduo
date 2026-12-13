@@ -17,7 +17,7 @@ describe("NV-20: the loading scene", () => {
     expect(scene!.web.steps[0]).toEqual({ do: "hold" });
     expect(scene!.native.steps[0]).toEqual({ do: "hold" });
     expect(readFileSync(path.join(root, "e2e/parity/web.ts"), "utf8")).toContain('"hold"');
-    expect(readFileSync(path.join(root, "apps/native/crates/app/src/parity.rs"), "utf8")).toContain(
+    expect(readFileSync(path.join(root, "apps/native/crates/app/src/parity/mod.rs"), "utf8")).toContain(
       '"hold"',
     );
   });

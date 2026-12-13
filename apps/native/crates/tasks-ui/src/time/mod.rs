@@ -1,5 +1,5 @@
 //! Time (NT-41, NT-56; `task-time-entries.tsx`, `time-report-sheet.tsx`; old `time_view.rs`, app
-//! `tasks_time.rs`): the detail pane's Tracked row opens the task's timer and your entries (Start /
+//! `tasks/time.rs`): the detail pane's Tracked row opens the task's timer and your entries (Start /
 //! Stop, "Add time…" from a typed length such as "1h 30m" or "45m yesterday", each entry edited in
 //! place or removed); a project's ⋯ opens its time report (`report.rs`).
 //!

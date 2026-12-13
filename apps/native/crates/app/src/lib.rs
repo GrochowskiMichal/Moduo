@@ -4,41 +4,22 @@ pub mod about;
 pub mod agent_login;
 pub mod app_location;
 pub mod chrome;
-pub mod chrome_bar;
 pub mod gate;
 pub mod health;
 pub mod hotkeys;
 pub mod instance;
 pub mod live;
-pub mod live_feed;
-pub mod live_view;
 pub mod logging;
 pub mod panels;
 pub mod parity;
-#[cfg(feature = "parity")]
-pub mod parity_run;
 pub mod perf;
 pub mod prefs;
-pub mod prefs_domain;
-pub mod prefs_sync;
-pub mod prefs_writer;
 pub mod runtime;
 pub mod scenes;
 pub mod session;
 pub mod signin;
 pub mod sync_status;
-pub mod tasks_data;
-pub mod tasks_engine;
-pub mod tasks_feed;
-pub mod tasks_host;
-pub mod tasks_jobs;
-pub mod tasks_open;
-pub mod tasks_ops;
-pub mod tasks_people;
-pub mod tasks_prefs;
-pub mod tasks_slot;
-pub mod tasks_time;
-pub mod tasks_timeline;
+pub mod tasks;
 pub mod time_region;
 pub mod updates;
 pub mod window;
@@ -89,7 +70,7 @@ pub fn run() {
     // A parity capture (NV-3): headless, against the local stack, then quit.
     if std::env::var_os("MODUO_SCENE").is_some_and(|v| !v.is_empty()) {
         #[cfg(feature = "parity")]
-        std::process::exit(parity_run::main(&backend, &data_dir));
+        std::process::exit(crate::parity::run::main(&backend, &data_dir));
         #[cfg(not(feature = "parity"))]
         {
             eprintln!("moduo parity: MODUO_SCENE needs a parity build: cargo run -p moduo-app --features parity");
@@ -201,5 +182,5 @@ pub fn run() {
         instance::listen(owner, move || handle.open());
     }
     app.run();
-    prefs_writer::flush();
+    crate::prefs::writer::flush();
 }

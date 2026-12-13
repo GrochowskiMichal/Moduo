@@ -559,7 +559,7 @@ fn agent_session_some<S: TasksHost>(t: &TasksUi) -> Option<El> {
     (!pane_agent_lines(&t.ctx).is_empty()).then(|| agent_session_view::<S>(t))
 }
 
-/// Draws `agent_session::pane_agent_lines` above the pane (old `agent_session.rs` `agent_session_lines`, app `tasks_open.rs` `agent_panel`).
+/// Draws `agent_session::pane_agent_lines` above the pane (old `agent_session.rs` `agent_session_lines`, app `tasks/open.rs` `agent_panel`).
 pub fn agent_session_view<S: TasksHost>(t: &TasksUi) -> El {
     let lines = pane_agent_lines(&t.ctx);
     if lines.is_empty() {

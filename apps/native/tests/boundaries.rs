@@ -345,3 +345,54 @@ fn no_crate_turns_on_a_test_feature() {
         offenders.join("\n")
     );
 }
+
+/// Cargo builds `tests/it/main.rs` and only what it declares: a file in `tests/it/` with no
+/// `mod` line (or `#[path]` from a declared file) would never compile and its tests never run.
+#[test]
+fn every_file_in_a_one_binary_test_folder_is_declared() {
+    let mut missing = Vec::new();
+    let mut suites = 0;
+    for entry in fs::read_dir(crates_dir())
+        .expect("apps/native/crates")
+        .flatten()
+    {
+        let it = entry.path().join("tests").join("it");
+        let Ok(main) = fs::read_to_string(it.join("main.rs")) else {
+            continue;
+        };
+        suites += 1;
+        let mut texts = vec![main.clone()];
+        for item in fs::read_dir(&it).expect("tests/it").flatten() {
+            if item.path().extension().is_some_and(|e| e == "rs") {
+                texts.push(fs::read_to_string(item.path()).expect("a readable test file"));
+            }
+        }
+        for item in fs::read_dir(&it).expect("tests/it").flatten() {
+            let path = item.path();
+            let Some(name) = path.file_stem().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if name == "main" || (path.is_file() && path.extension().is_none_or(|e| e != "rs")) {
+                continue;
+            }
+            let declared = main.lines().any(|l| l.trim() == format!("mod {name};"));
+            // A folder beside its file (`ops/` with `ops.rs`) holds that module's children.
+            let child_dir = path.is_dir() && it.join(format!("{name}.rs")).is_file();
+            let by_path = texts
+                .iter()
+                .any(|t| t.contains(&format!("#[path = \"{name}/")));
+            if !(declared || child_dir || by_path) {
+                missing.push(path.display().to_string());
+            }
+        }
+    }
+    assert!(
+        suites > 0,
+        "no tests/it/main.rs found: this test would pass on anything"
+    );
+    assert!(
+        missing.is_empty(),
+        "declare these in their tests/it/main.rs (`mod name;`):\n{}",
+        missing.join("\n")
+    );
+}

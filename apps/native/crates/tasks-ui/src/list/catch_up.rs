@@ -1,5 +1,5 @@
 //! The List caught up with a new snapshot per changed task (native perf plan, step 4), instead of
-//! worked out whole (`rebuild.rs`, which stays the reference: `tests/list_catch_up.rs` runs
+//! worked out whole (`rebuild.rs`, which stays the reference: `tests/it/list_catch_up.rs` runs
 //! random change runs through both and compares every row, group, count and fact).
 //!
 //! When only the tasks moved and the query is the same (the place, its filters, search, Display,

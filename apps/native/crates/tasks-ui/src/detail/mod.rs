@@ -15,7 +15,7 @@
 use std::collections::HashSet;
 
 use moduo_contracts::vocab::{TaskStatusCategory, TemplateKind};
-use moduo_tasks_core::repeat_history::TaskCycle;
+use moduo_tasks_core::repeat::history::TaskCycle;
 use moduo_tasks_core::statuses::StatusTarget;
 use moduo_ui::primitives::MenuState;
 use moduo_ui::rune::TextEdit;
