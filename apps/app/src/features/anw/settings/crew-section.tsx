@@ -22,7 +22,12 @@ import {
 } from "../../../components/ui/dropdown-menu";
 import { GroupHeader } from "../../../components/ui/group-header";
 import { getRuntime } from "../../../lib/runtime";
-import type { AnwRuntime, DelegatedIdentity, DiRunnerPort } from "../../../lib/runtime.types.anw";
+import type {
+  AnwRuntime,
+  DelegatedIdentity,
+  DiIdentity,
+  DiRunnerPort,
+} from "../../../lib/runtime.types.anw";
 import type { WorkspaceApiKey, WorkspaceRuntime } from "../../../lib/runtime.types.workspace";
 import { cn } from "../../../lib/utils";
 import { useAuth } from "../../../providers/auth-provider";
@@ -453,7 +458,21 @@ function CrewSheets({
           act(() => anw.revokeDi(id));
         }}
         more={
-          editing ? <AgentMore runtime={runtime} workspaceId={workspaceId} di={editing} /> : null
+          editing ? (
+            <AgentMore
+              runtime={runtime}
+              workspaceId={workspaceId}
+              di={editing}
+              setIdentity={
+                anw.setDiIdentity
+                  ? async (id, patch) => {
+                      const refused = await run(() => anw.setDiIdentity!(id, patch));
+                      if (refused) throw new Error(refused);
+                    }
+                  : undefined
+              }
+            />
+          ) : null
         }
       />
 
@@ -478,10 +497,13 @@ function AgentMore({
   runtime,
   workspaceId,
   di,
+  setIdentity,
 }: {
   runtime: CrewSectionRuntime;
   workspaceId: string;
   di: DelegatedIdentity;
+  /** The runner group's seat, model and effort save (CREW-6); it keeps the crew current. */
+  setIdentity?: (diId: string, patch: DiIdentity) => Promise<void>;
 }) {
   const { anw, diRunner, workspace } = runtime;
   return (
@@ -492,6 +514,7 @@ function AgentMore({
           createApiKey={workspace.createApiKey}
           workspaceId={workspaceId}
           di={di}
+          setIdentity={setIdentity}
         />
       ) : null}
       {anw.cloud ? <CloudFallback cloud={anw.cloud} diId={di.id} diName={di.name} /> : null}
