@@ -74,12 +74,12 @@ const STATUS_LABEL: Record<AgentStatus, string> = {
   paused: "Paused",
 };
 
-/** Who is at work, from the Board read: a live lease held, a runner seen in the last 2 minutes. */
+/** Who is at work, from the Board read: a running run or a live lease, a runner seen in the last 2 minutes. */
 type Presence = { leased: ReadonlySet<string>; available: ReadonlySet<string> };
 
 /**
- * An agent's status (frame 1): Paused; Running while it holds a lease (it is
- * working on an item); Idle while a runner was seen in the last 2 minutes or
+ * An agent's status (frame 1): Paused; Running while it has a run in progress
+ * or holds a lease on an item; Idle while a runner was seen in the last 2 minutes or
  * it has a cloud fallback; else Offline. Null until presence is read.
  */
 export function agentStatus(
@@ -178,7 +178,11 @@ async function readPresence(anw: CrewAnw, workspaceId: string): Promise<Presence
   if (!anw.board) throw new Error("No Board.");
   const board = await anw.board(workspaceId);
   return {
-    leased: new Set(board.leases.map((l) => l.diId)),
+    // A running run (CREW-7's `working`), or a live lease on an item.
+    leased: new Set([
+      ...board.dis.filter((d) => d.working).map((d) => d.id),
+      ...board.leases.map((l) => l.diId),
+    ]),
     available: new Set(board.dis.filter((d) => d.availableNow).map((d) => d.id)),
   };
 }
