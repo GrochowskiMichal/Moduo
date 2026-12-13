@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "2026.1213.3",
+      "date": "2026-12-13",
+      "highlights": [
+        "Coming back to Moduo or reconnecting no longer sends a burst of requests, so the app stays responsive and stops retrying reads it can't fix."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Coming back to Moduo or reconnecting no longer sends a burst of requests, so the app stays responsive and stops retrying reads it can't fix."
+        }
+      ]
+    },
+    {
       "version": "2026.1213.2",
       "date": "2026-12-13",
       "highlights": [
