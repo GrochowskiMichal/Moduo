@@ -144,7 +144,7 @@ BEGIN
           '{"notes":"act","tasks":"pencil","calendar":"pencil","contacts":"watch","chat":"watch"}'::jsonb);
   INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by, di_id)
   VALUES (test.id('KN'), test.id('W'), 'N agent', 'mdo_kn', md5('db-test-kn'), '{"tasks": "edit"}'::jsonb, test.id('N'), v_n);
-  PERFORM test.ok(public.anw__di_label(v_n) = 'D.I. Nora', 'an unnamed row still reads its old derived name',
+  PERFORM test.ok(public.anw__di_label(v_n) = 'Nora''s agent', 'an unnamed row reads "<first name>''s agent" (CREW-2)',
     public.anw__di_label(v_n));
   PERFORM public.anw__crew_backfill();
   PERFORM test.ok((SELECT name FROM public.delegated_identities WHERE id = v_n) = 'Nora''s agent',

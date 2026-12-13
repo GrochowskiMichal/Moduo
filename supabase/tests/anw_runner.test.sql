@@ -80,8 +80,8 @@ BEGIN
     'claim: the wake is claimed by this device');
   c2 := test.claim('M', 'Laptop');
   PERFORM test.ok(c2 IS NULL, 'claim: a second device claims nothing', c2);
-  PERFORM test.ok(test.replies(r1) @> ARRAY['D.I. Maciej: D.I. Maciej is on it'],
-    'claim: the thread says "D.I. Maciej is on it"', test.replies(r1)::text);
+  PERFORM test.ok(test.replies(r1) @> ARRAY['Maciej''s agent: Maciej''s agent is on it'],
+    'claim: the thread says "Maciej''s agent is on it"', test.replies(r1)::text);
 
   -- A follow-up while the run is busy waits; it is never a second session.
   v := test.say('M', 'moduo://di/' || test.di('M') || ' and this', r1);
@@ -92,13 +92,13 @@ BEGIN
   PERFORM test.ok(v = 'true', 'progress: posted', v);
   v := test.value_as('M', format('SELECT public.anw_op_run_progress(%L, %L)::text', run1, 'Reading tasks · Writing a note'));
   PERFORM test.ok((SELECT count(*) FROM public.chat_messages WHERE parent_id = r1 AND body LIKE 'Reading tasks%') = 1
-                  AND test.replies(r1) @> ARRAY['D.I. Maciej: Reading tasks · Writing a note'],
+                  AND test.replies(r1) @> ARRAY['Maciej''s agent: Reading tasks · Writing a note'],
     'progress: one line, edited in place', test.replies(r1)::text);
   v := test.value_as('M', format('SELECT public.anw_op_run_session(%L, %L)::text', run1, 'not a session; drop'));
   PERFORM test.ok(v LIKE 'ERROR%session id%', 'session: a malformed id is refused', v);
   v := test.value_as('M', format('SELECT public.anw_op_run_session(%L, %L)::text', run1, '0b6f7a2e-1111-4222-8333-944455556666'));
   v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', run1, 'done', 'Here is my answer.'));
-  PERFORM test.ok(v = 'done' AND test.replies(r1) @> ARRAY['D.I. Maciej: Here is my answer.'],
+  PERFORM test.ok(v = 'done' AND test.replies(r1) @> ARRAY['Maciej''s agent: Here is my answer.'],
     'finish: the reply appears in the thread', v);
   PERFORM test.ok((SELECT done_at IS NOT NULL AND outcome = 'done' FROM public.anw_wakes WHERE id = (c ->> 'wake_id')::uuid),
     'finish: the wake is done');
@@ -119,7 +119,7 @@ BEGIN
   v := test.value_as('M', format('SELECT public.anw_op_run_progress(%L, %L)::text', c ->> 'run_id', 'x'));
   PERFORM test.ok(v = 'false', 'progress: a stopped run answers false (the runner kills it)', v);
   v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done', 'late'));
-  PERFORM test.ok(v = 'stopped' AND NOT (test.replies(r1) @> ARRAY['D.I. Maciej: late']),
+  PERFORM test.ok(v = 'stopped' AND NOT (test.replies(r1) @> ARRAY['Maciej''s agent: late']),
     'finish: a stopped run stays stopped and posts nothing', v);
 
   -- Someone else can't touch the run; a failure names the reason.
@@ -159,7 +159,7 @@ BEGIN
   r2 := test.say('M', 'moduo://di/' || test.di('M') || ' second thread')::uuid;
   c := test.claim('M')::jsonb;
   v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, NULL, %L)', c ->> 'run_id', 'failed', 'Claude Code is signed out'));
-  PERFORM test.ok(v = 'failed' AND test.replies(r2) @> ARRAY['D.I. Maciej: D.I. Maciej couldn''t start: Claude Code is signed out'],
+  PERFORM test.ok(v = 'failed' AND test.replies(r2) @> ARRAY['Maciej''s agent: Maciej''s agent couldn''t start: Claude Code is signed out'],
     'finish: a failure says why in the thread', test.replies(r2)::text);
   -- Presence is ANW-18's: one heartbeat, reused; ANW-16's own is gone.
   PERFORM test.ok(to_regprocedure('public.anw_op_runner_heartbeat(uuid, text, boolean)') IS NULL
@@ -180,7 +180,7 @@ BEGIN
   v := test.value_as('M', format('SELECT public.anw_op_run_progress(%L, %L)::text', c ->> 'run_id', 'x'));
   PERFORM test.ok(v = 'false', 'pause: progress answers false', v);
   v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done', 'after pause'));
-  PERFORM test.ok(v = 'stopped' AND NOT (test.replies(r2) @> ARRAY['D.I. Maciej: after pause']),
+  PERFORM test.ok(v = 'stopped' AND NOT (test.replies(r2) @> ARRAY['Maciej''s agent: after pause']),
     'pause: finishing posts nothing', v);
   -- A paused D.I. claims nothing.
   v := test.value_as('M', format('SELECT public.anw_op_wake_claim(%L, %L)::text', test.di('M'), 'Mac'));

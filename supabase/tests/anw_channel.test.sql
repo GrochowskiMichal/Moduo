@@ -144,9 +144,9 @@ BEGIN
   PERFORM test.ok(test.room() IS NULL, 'enabling creates the D.I. channel with every member: none before the hook');
   PERFORM public.anw__enable_workspace(test.id('W'));
   SELECT * INTO r FROM public.chat_channels WHERE id = test.room();
-  PERFORM test.ok(r.id IS NOT NULL AND r.name = 'D.I.' AND r.kind = 'channel' AND NOT r.is_private
+  PERFORM test.ok(r.id IS NOT NULL AND r.name = 'Crew' AND r.kind = 'channel' AND NOT r.is_private
                   AND r.archived_at IS NULL AND r.deleted_at IS NULL,
-    'enabling creates the D.I. channel with every member: a public channel named "D.I."', r.name);
+    'enabling creates the D.I. channel with every member: a public channel named "Crew"', r.name);
   PERFORM test.ok((SELECT array_agg(user_id ORDER BY user_id) FROM public.chat_members
                     WHERE channel_id = test.room() AND left_at IS NULL)
                   = (SELECT array_agg(u ORDER BY u) FROM unnest(ARRAY[test.id('O'), test.id('M'), test.id('N'), test.id('X')]) u),

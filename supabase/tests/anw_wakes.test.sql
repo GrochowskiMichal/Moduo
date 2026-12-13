@@ -222,7 +222,7 @@ BEGIN
   r := test.say('X', test.mention('M') || ' hello?')::uuid;
   PERFORM test.ok(test.waiting('M', r) = 0,
     'requests from others follow the setting; answers use shared items only: Off creates no wake');
-  PERFORM test.ok(test.lines(r) = 'D.I. Maciej only takes requests from Maciej',
+  PERFORM test.ok(test.lines(r) = 'Maciej''s agent only takes requests from Maciej',
     'requests from others follow the setting; answers use shared items only: Off says so in the thread', test.lines(r));
   UPDATE public.delegated_identities SET requests_from_others = 'answer' WHERE id = test.di('M');
 
@@ -266,7 +266,7 @@ BEGIN
   SELECT * INTO w FROM public.anw_wakes WHERE thread_root_id = r;
   PERFORM test.ok(w.id IS NOT NULL AND w.limited = 'hour' AND w.not_before > now() + interval '59 minutes',
     'a wake past a limit waits and says when it will run: the third is stored, waiting an hour', row_to_json(w)::text);
-  PERFORM test.ok(test.lines(r) LIKE 'D.I. Nora reached its hourly limit; it will pick this up at __:__%',
+  PERFORM test.ok(test.lines(r) LIKE 'Nora''s agent reached its hourly limit; it will pick this up at __:__%',
     'a wake past a limit waits and says when it will run: the thread says when', test.lines(r));
 END $$;
 
@@ -290,7 +290,7 @@ BEGIN
    WHERE entity_id = test.id('T1') AND actor_type = 'di' ORDER BY created_at DESC LIMIT 1;
   PERFORM test.ok((SELECT title FROM public.tasks WHERE id = test.id('T1')) = 'Renamed by D.I.',
     'May act lets others'' requests change things, attributed to the asker: the D.I. changes the task', v);
-  PERFORM test.ok(a.actor_label = 'D.I. Maciej · asked by D.I. Nora'
+  PERFORM test.ok(a.actor_label = 'Maciej''s agent · asked by Nora''s agent'
                   AND a.payload -> 'asked_by' ->> 'person_id' = test.id('N')::text,
     'May act lets others'' requests change things, attributed to the asker: the trail names who asked', row_to_json(a)::text);
   -- Without the run's wake the label is the D.I.'s alone (the new row: rows of
@@ -300,7 +300,7 @@ BEGIN
     test.id('W'), test.id('T1')));
   SELECT * INTO a FROM public.module_activity
    WHERE entity_id = test.id('T1') AND actor_type = 'di' AND id <> ALL (seen) LIMIT 1;
-  PERFORM test.ok(a.actor_label = 'D.I. Maciej',
+  PERFORM test.ok(a.actor_label = 'Maciej''s agent',
     'May act lets others'' requests change things, attributed to the asker: no wake, no asker', a.actor_label || ' ' || v);
 END $$;
 
@@ -557,14 +557,14 @@ BEGIN
          FROM public.chat_channels c JOIN public.chat_messages m ON m.channel_id = c.id
         WHERE m.id = %L$q$, test.id('M'), test.id('X'), v), wk);
   SELECT * INTO a FROM public.module_activity WHERE id::text = v;
-  PERFORM test.ok(a.actor_label = 'D.I. Maciej · asked by D.I. Nora'
+  PERFORM test.ok(a.actor_label = 'Maciej''s agent · asked by Nora''s agent'
                   AND a.payload -> 'asked_by' ->> 'di_id' = test.di('N')::text,
     'May act lets others'' requests change things, attributed to the asker: chat__activity names who asked, as module_activity_log does',
     coalesce(row_to_json(a)::text, v));
   UPDATE public.delegated_identities SET requests_from_others = 'answer' WHERE id = test.di('M');
 
   -- A D.I. mention reads as its name in notices and excerpts.
-  PERFORM test.ok(public.chat__notice_ref(test.id('W'), 'di', test.di('M'), test.id('N')) = '@D.I. Maciej',
+  PERFORM test.ok(public.chat__notice_ref(test.id('W'), 'di', test.di('M'), test.id('N')) = '@Maciej''s agent',
     'mentions and addressed requests wake; INFORM and own messages don''t: a notice names a D.I. mention');
 
   -- X asked earlier: erasing X's account clears X from every wake.
