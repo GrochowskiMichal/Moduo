@@ -5,9 +5,9 @@
 use crate::detail_support;
 
 use detail_support::*;
-use moduo_tasks_core::recurrence::RecurrenceRule;
+use moduo_tasks_core::repeat::history::{CycleKind, TaskCycle};
+use moduo_tasks_core::repeat::recurrence::RecurrenceRule;
 use moduo_tasks_core::repeat::{RecurrencePreset, RepeatFrequency, WeekdayCode};
-use moduo_tasks_core::repeat_history::{CycleKind, TaskCycle};
 use moduo_tasks_ui::detail::repeat::presets;
 use moduo_tasks_ui::detail::RepeatState;
 use moduo_tasks_ui::edit::TaskEdit;

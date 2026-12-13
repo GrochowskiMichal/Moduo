@@ -2,7 +2,7 @@
 //! `tasks__rrule_next_in` does) instead of making the rule unreadable.
 
 use jiff::Timestamp;
-use moduo_tasks_core::recurrence::{occurrence_after, RecurrenceRule};
+use moduo_tasks_core::repeat::recurrence::{occurrence_after, RecurrenceRule};
 
 fn rule(rrule: &str) -> RecurrenceRule {
     serde_json::from_value(serde_json::json!({"rrule": rrule, "dtstart": "2026-12-10T09:00:00Z"}))

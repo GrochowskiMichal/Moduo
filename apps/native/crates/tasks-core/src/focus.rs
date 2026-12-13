@@ -21,7 +21,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use moduo_contracts::model::{AgentSession, Task, TaskReminder, TaskSession, TaskWaitingEntry};
 use moduo_contracts::vocab::{AgentSessionState, PriorityLevel};
 
-use crate::recurrence::{from_floating, to_floating};
+use crate::repeat::recurrence::{from_floating, to_floating};
 use crate::upcoming::format_duration;
 use crate::{estimate_of, is_open_task, is_unsaved_task_id};
 

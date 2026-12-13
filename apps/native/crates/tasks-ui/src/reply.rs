@@ -103,7 +103,7 @@ pub enum Reply {
     /// That task's repeat cycles, newest first (`tasks_op_history`), read with its thread.
     History {
         task_id: String,
-        cycles: Vec<moduo_tasks_core::repeat_history::TaskCycle>,
+        cycles: Vec<moduo_tasks_core::repeat::history::TaskCycle>,
     },
     /// The workspace's task key ("MOD", from the workspaces list): the pane's handle.
     TaskKey(Option<String>),

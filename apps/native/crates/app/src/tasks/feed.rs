@@ -239,8 +239,8 @@ pub async fn read_history(
     client: Client,
     workspace: String,
     task_id: String,
-) -> Vec<moduo_tasks_core::repeat_history::TaskCycle> {
-    use moduo_tasks_core::repeat_history::{CycleKind, TaskCycle};
+) -> Vec<moduo_tasks_core::repeat::history::TaskCycle> {
+    use moduo_tasks_core::repeat::history::{CycleKind, TaskCycle};
     let data = client
         .rpc::<Value>(
             "tasks_op_history",

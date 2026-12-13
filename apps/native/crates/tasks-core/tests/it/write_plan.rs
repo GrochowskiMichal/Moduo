@@ -13,7 +13,7 @@ use moduo_contracts::task_rows::TaskFieldPatch;
 use moduo_contracts::vocab::{PriorityLevel, TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_core::derived::TasksSelectors;
-use moduo_tasks_core::recurrence::RecurrenceRule;
+use moduo_tasks_core::repeat::recurrence::RecurrenceRule;
 use moduo_tasks_core::statuses::StatusKey;
 use moduo_tasks_core::write_plan::{
     children_by_parent_of, handed_out_of_sight, patch_of_write, plan_task_write, BulkWrite,

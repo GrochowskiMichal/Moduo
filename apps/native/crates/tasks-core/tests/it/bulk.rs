@@ -19,7 +19,7 @@ use moduo_tasks_core::bulk::{
     bulk_result_text, end_positions, plan_bulk, positions_after, shared_value, single_project,
     BulkChange, BulkContext, BulkDate, BulkNames, BulkRefusal, BulkText, RepeatChoice, Shared,
 };
-use moduo_tasks_core::recurrence::RecurrenceRule;
+use moduo_tasks_core::repeat::recurrence::RecurrenceRule;
 use moduo_tasks_core::statuses::{StatusKey, StatusTarget};
 use moduo_tasks_core::{ProjectStatus, Task};
 

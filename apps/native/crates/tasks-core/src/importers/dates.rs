@@ -10,7 +10,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use regex::Regex;
 
 use crate::capture_parser::{parse_capture, CaptureParseOptions};
-use crate::recurrence::RecurrenceRule;
+use crate::repeat::recurrence::RecurrenceRule;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DueParts {

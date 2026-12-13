@@ -7,13 +7,16 @@
 //! clock at the end of that day, never shifted to a zone; reading it back gives the same day. The
 //! strings are written in rrule.js's order (FREQ, INTERVAL, the BY parts, then UNTIL or COUNT).
 
+pub mod history;
+pub mod recurrence;
+
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use moduo_contracts::task_rows::iso_string;
 
 use crate::dates::format_date;
-use crate::recurrence::{occurrence_after, RecurrenceRule, ONE_SECOND};
+use crate::repeat::recurrence::{occurrence_after, RecurrenceRule, ONE_SECOND};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RepeatFrequency {

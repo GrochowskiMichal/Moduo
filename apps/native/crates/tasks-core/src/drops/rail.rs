@@ -13,7 +13,7 @@ use moduo_contracts::model::Task;
 
 use super::{position_next_to, DropNames, DropRef, Edge, Point};
 use crate::bulk::{end_positions, positions_after, tasks_word};
-use crate::positions::between_positions;
+use crate::order::positions::between_positions;
 use crate::statuses::status_key_of;
 use crate::write_plan::BulkWrite;
 

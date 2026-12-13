@@ -1,5 +1,5 @@
 //! Step 4 of the native perf plan: `TasksSelectors::tasks_data_after` catches the live tasks up
-//! per changed id (`live_order::patch_live`); `tasks_data_of` (filter and sort whole) is the
+//! per changed id (`order::live::patch_live`); `tasks_data_of` (filter and sort whole) is the
 //! reference. Random change runs over two tables (live and archived projects') must give the same
 //! lists, row for row, after every step.
 

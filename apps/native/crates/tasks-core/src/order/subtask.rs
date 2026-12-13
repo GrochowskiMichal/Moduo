@@ -5,7 +5,7 @@
 //! is minted next to the target in that whole order, never among the siblings alone, or it could
 //! equal a task the siblings' list doesn't show.
 
-use crate::positions::{between_positions, Positioned};
+use crate::order::positions::{between_positions, Positioned};
 
 /// Which side of the reference row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

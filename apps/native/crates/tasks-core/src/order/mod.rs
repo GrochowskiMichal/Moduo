@@ -4,6 +4,12 @@
 //! writes a position only where the list on screen is one project's order (a project or the
 //! Inbox) shown in Manual order; a view across projects never writes one.
 
+pub mod live;
+pub mod positions;
+pub mod project;
+pub mod reorder;
+pub mod subtask;
+
 /// Display → Order by (`TaskOrder`, `display.ts`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TaskOrder {

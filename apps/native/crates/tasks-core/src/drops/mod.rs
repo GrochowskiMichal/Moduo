@@ -18,19 +18,16 @@ use std::sync::Arc;
 use moduo_contracts::model::{ProjectStatus, Task};
 use moduo_contracts::vocab::PriorityLevel;
 
+use crate::order::positions::between_positions;
 use crate::order::DragOrder;
-use crate::positions::between_positions;
 use crate::statuses::{status_group_of, StatusKey};
 use crate::subtasks::can_nest_under;
 use crate::GroupBy;
 
-#[path = "drop_write.rs"]
 mod write;
 pub use write::{drop_label, undo_write, write_from_plan, DropNames, UndoWrite};
-#[path = "drop_rail.rs"]
 mod rail;
 pub use rail::*;
-#[path = "drop_board.rs"]
 mod board;
 pub use board::*;
 

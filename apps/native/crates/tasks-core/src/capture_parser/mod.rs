@@ -22,7 +22,7 @@ use jiff::civil::{DateTime, Time, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, ZonedDateTime};
 
-use crate::recurrence::RecurrenceRule;
+use crate::repeat::recurrence::RecurrenceRule;
 use dates::{clock_time, find_date, month_name, slash_dates, Clock, DateHit};
 use text::{is_word, merge, squeeze, tidy};
 

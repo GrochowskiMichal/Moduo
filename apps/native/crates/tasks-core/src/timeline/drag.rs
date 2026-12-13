@@ -13,7 +13,7 @@ use moduo_contracts::task_rows::due_on_to_local_instant;
 
 pub use crate::bulk::RepeatChoice;
 use crate::bulk::{day_word_of, due_day_of as due_key_of, shift_day_key, tasks_word};
-use crate::recurrence::{change_pattern_rule, RecurrenceRule};
+use crate::repeat::recurrence::{change_pattern_rule, RecurrenceRule};
 use crate::write_plan::BulkWrite;
 
 use super::{key_of_day, Day, DaySpan, TimelineZoom, TIMELINE_ZOOMS};

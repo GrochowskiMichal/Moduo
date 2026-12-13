@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use moduo_contracts::model::Bucket;
 
-use crate::positions::end_position;
+use crate::order::positions::end_position;
 
 /// Workspace id → this person's project order (`tasksSidebar.projectOrder`).
 pub type ProjectOrders = HashMap<String, Vec<String>>;

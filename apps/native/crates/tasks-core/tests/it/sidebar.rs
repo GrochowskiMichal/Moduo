@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use moduo_contracts::model::{Area, Bucket, Task};
 use moduo_contracts::vocab::{LabelColor, TaskStatus};
-use moduo_tasks_core::project_order::ProjectDrop;
+use moduo_tasks_core::order::project::ProjectDrop;
 use moduo_tasks_core::sidebar::{
     area_move_after, bucket_color_options, bucket_dot_color, order_projects,
     parse_collapsed_sections, project_delete_plan, project_delete_summary, project_open_work,

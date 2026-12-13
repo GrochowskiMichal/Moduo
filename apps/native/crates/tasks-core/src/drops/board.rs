@@ -20,8 +20,8 @@ use moduo_contracts::vocab::TaskWaitingKind;
 
 use super::{can_move_into, project_move_write};
 use crate::board::{status_name_key, BoardTarget};
+use crate::order::reorder::board_drop_position;
 use crate::order::DragOrder;
-use crate::reorder::board_drop_position;
 use crate::write_plan::BulkWrite;
 
 /// A cell's column.

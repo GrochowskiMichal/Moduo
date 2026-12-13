@@ -469,7 +469,7 @@ impl TasksSelectors {
     }
 
     /// `tasks_data_of` for a snapshot one build after `prev`'s: the live tasks are caught up per
-    /// changed id (`crate::live_order`) instead of filtered and sorted whole. `before` and `after`
+    /// changed id (`crate::order::live`) instead of filtered and sorted whole. `before` and `after`
     /// are the tasks tables (live projects', archived projects') `prev` and this one were read
     /// from; `changed` names every task id that build changed. Equal to `tasks_data_of` (tested in
     /// `tests/it/derived_after.rs`).
@@ -488,7 +488,7 @@ impl TasksSelectors {
             if b.ptr_eq(a) {
                 prev.clone()
             } else {
-                Arc::new(crate::live_order::patch_live(prev, b, a, changed))
+                Arc::new(crate::order::live::patch_live(prev, b, a, changed))
             }
         };
         let live_tasks = live(&prev.live_tasks, before.0, after.0);

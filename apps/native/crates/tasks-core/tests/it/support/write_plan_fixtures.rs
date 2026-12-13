@@ -9,7 +9,7 @@ use std::sync::Arc;
 use jiff::Timestamp;
 use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::change::TaskChange;
-use moduo_tasks_core::recurrence::RecurrenceRule;
+use moduo_tasks_core::repeat::recurrence::RecurrenceRule;
 use moduo_tasks_core::write_plan::{
     children_by_parent_of, TaskWrite, WritePlan, WritePlanContext, WriteRefusal,
 };

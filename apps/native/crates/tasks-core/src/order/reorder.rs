@@ -3,7 +3,7 @@
 //! The trap (TV-U1): a column's list holds every task in it, hidden finished ones included, so a
 //! new key can never equal a hidden task's (the same `position` orders the List).
 
-use crate::positions::{between_positions, Positioned};
+use crate::order::positions::{between_positions, Positioned};
 
 /// The key for the row at `to_index` of `ordered`, the list in its target order with the moved row
 /// already there (`positionForReorder`).

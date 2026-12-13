@@ -10,18 +10,18 @@
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
+use moduo_tasks_core::order::positions::{
+    between_positions, end_position, positions_after, positions_before, Placed,
+};
+use moduo_tasks_core::order::project::{
+    begin_project_drop, settle_project_drop, ProjectDrop, ProjectDropStep, ProjectOrders,
+};
+use moduo_tasks_core::order::reorder::{board_drop_position, move_item, position_for_reorder};
+use moduo_tasks_core::order::subtask::subtask_position_at;
 use moduo_tasks_core::order::{
     drag_order_for, has_manual_order, shows_sorted_note, sorted_by_label, DragOrder, TaskOrder,
     BACK_TO_MANUAL_ORDER,
 };
-use moduo_tasks_core::positions::{
-    between_positions, end_position, positions_after, positions_before, Placed,
-};
-use moduo_tasks_core::project_order::{
-    begin_project_drop, settle_project_drop, ProjectDrop, ProjectDropStep, ProjectOrders,
-};
-use moduo_tasks_core::reorder::{board_drop_position, move_item, position_for_reorder};
-use moduo_tasks_core::subtask_order::subtask_position_at;
 use moduo_tasks_core::{due_on_to_local_instant, make_task, show_bucket_pill, GroupBy, NewTask};
 
 // ── helpers.test.ts ─────────────────────────────────────────────────────────

@@ -11,16 +11,16 @@ use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use moduo_contracts::task_rows::iso_string;
 use moduo_contracts::vocab::TaskStatus;
-use moduo_tasks_core::recurrence::{
+use moduo_tasks_core::repeat::history::{
+    cycle_line, history_summary, CycleKind, CycleLine, TaskCycle,
+};
+use moduo_tasks_core::repeat::recurrence::{
     change_pattern_rule, current_occurrence, from_floating, occurrence_after, occurrences_between,
     recurrence_on_status_change, skip_occurrence_patch, to_floating, today_in, RecurrenceRule,
 };
 use moduo_tasks_core::repeat::{
     default_end_day, repeat_summary, rrule_to_spec, spec_to_rrule, MonthlyRule, RepeatEnd,
     RepeatFrequency, RepeatSpec,
-};
-use moduo_tasks_core::repeat_history::{
-    cycle_line, history_summary, CycleKind, CycleLine, TaskCycle,
 };
 use moduo_tasks_core::{Task, TaskCompletion};
 
