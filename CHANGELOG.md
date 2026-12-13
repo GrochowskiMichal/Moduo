@@ -5,6 +5,12 @@ https://moduo.app/changelog.
 
 <!-- Generated from release-notes/releases.json by scripts/release/changes.ts. Don't edit by hand. -->
 
+## 2026.1213.3 · 2026-12-13
+
+### Improved
+
+- Coming back to Moduo or reconnecting no longer sends a burst of requests, so the app stays responsive and stops retrying reads it can't fix.
+
 ## 2026.1213.2 · 2026-12-13
 
 ### Improved
