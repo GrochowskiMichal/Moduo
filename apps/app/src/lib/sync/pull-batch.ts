@@ -20,18 +20,21 @@ export function pullBatch(
   const send = () => {
     const waiting = batch ?? [];
     batch = null;
-    pull(waiting.map((w) => w.lane)).then(
-      (results) => {
-        waiting.forEach((w, i) => {
-          const res = results[i];
-          if (res) w.resolve(res);
-          else w.reject(new Error(`sync_pull gave no answer for ${w.lane.table}.`));
-        });
-      },
-      (e) => {
-        for (const w of waiting) w.reject(e);
-      },
-    );
+    // A pull that throws at once, or answers out of shape, still settles every read.
+    Promise.resolve()
+      .then(() => pull(waiting.map((w) => w.lane)))
+      .then(
+        (results) => {
+          waiting.forEach((w, i) => {
+            const res = Array.isArray(results) ? results[i] : undefined;
+            if (res) w.resolve(res);
+            else w.reject(new Error(`sync_pull gave no answer for ${w.lane.table}.`));
+          });
+        },
+        (e) => {
+          for (const w of waiting) w.reject(e);
+        },
+      );
   };
   return (lane) =>
     new Promise((resolve, reject) => {

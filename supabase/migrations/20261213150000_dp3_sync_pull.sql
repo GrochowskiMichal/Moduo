@@ -102,8 +102,11 @@ BEGIN
     v_since := (v_in ->> 'since')::timestamptz;
     v_after_id := (v_in -> 'after' ->> 'id')::uuid;
     v_after_stamp := (v_in -> 'after' ->> 'stamp')::timestamptz;
-    IF v_since IS NOT NULL AND v_after_id IS NOT NULL AND v_after_stamp IS NULL THEN
+    IF v_since IS NOT NULL AND (v_after_id IS NULL) <> (v_after_stamp IS NULL) THEN
       RAISE EXCEPTION 'sync_pull: a delta reads on after a stamp and an id' USING ERRCODE = '22023';
+    END IF;
+    IF v_since IS NULL AND v_after_stamp IS NOT NULL AND v_after_id IS NULL THEN
+      RAISE EXCEPTION 'sync_pull: a first load reads on after an id' USING ERRCODE = '22023';
     END IF;
     v_limit := least(greatest(coalesce((v_in ->> 'limit')::integer, c_lane_cap), 0), c_lane_cap, v_budget);
 
@@ -143,17 +146,23 @@ BEGIN
       v_stamp := 't.updated_at';
     END IF;
 
-    -- One past the limit tells whether more remain.
-    EXECUTE format(
-      'SELECT coalesce(jsonb_agg(s.j ORDER BY s.stamp, s.id), ''[]''::jsonb)
-         FROM (SELECT %1$s AS j, %2$s AS stamp, t.id
-                 FROM public.%3$I t
-                WHERE %4$s
-                ORDER BY %2$s, t.id
-                LIMIT $5) s',
-      v_json, v_stamp, v_tbl, v_where)
-      INTO v_rows
-      USING p_workspace_id, v_since, v_after_id, v_after_stamp, v_limit + 1;
+    -- One past the limit tells whether more remain. A stream the client has
+    -- read through asks for nothing (limit 0): it isn't read again. A lane cut
+    -- to 0 by the call's budget still is, to say whether more remain.
+    IF (v_in ->> 'limit')::integer = 0 THEN
+      v_rows := '[]'::jsonb;
+    ELSE
+      EXECUTE format(
+        'SELECT coalesce(jsonb_agg(s.j ORDER BY s.stamp, s.id), ''[]''::jsonb)
+           FROM (SELECT %1$s AS j, %2$s AS stamp, t.id
+                   FROM public.%3$I t
+                  WHERE %4$s
+                  ORDER BY %2$s, t.id
+                  LIMIT $5) s',
+        v_json, v_stamp, v_tbl, v_where)
+        INTO v_rows
+        USING p_workspace_id, v_since, v_after_id, v_after_stamp, v_limit + 1;
+    END IF;
     v_more := jsonb_array_length(v_rows) > v_limit;
     IF v_more THEN
       v_rows := v_rows - v_limit;
@@ -163,11 +172,14 @@ BEGIN
     -- A hard-delete lane's delta: its tombstones since, by (deleted_at, row_id).
     v_graves := '[]'::jsonb;
     v_gmore := false;
-    IF v_tomb AND v_since IS NOT NULL THEN
+    IF v_tomb AND v_since IS NOT NULL AND (v_in ->> 'tombstones_limit')::integer IS DISTINCT FROM 0 THEN
       v_glimit := least(greatest(coalesce((v_in ->> 'tombstones_limit')::integer, c_lane_cap), 0),
                         c_lane_cap, v_budget);
       v_gafter_id := (v_in -> 'tombstones_after' ->> 'id')::uuid;
       v_gafter_stamp := (v_in -> 'tombstones_after' ->> 'stamp')::timestamptz;
+      IF (v_gafter_id IS NULL) <> (v_gafter_stamp IS NULL) THEN
+        RAISE EXCEPTION 'sync_pull: tombstones read on after a stamp and an id' USING ERRCODE = '22023';
+      END IF;
       SELECT coalesce(jsonb_agg(jsonb_build_object('row_id', s.row_id, 'deleted_at', s.deleted_at)
                                 ORDER BY s.deleted_at, s.row_id), '[]'::jsonb)
         INTO v_graves

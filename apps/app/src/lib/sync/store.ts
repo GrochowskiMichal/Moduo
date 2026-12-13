@@ -1044,9 +1044,13 @@ export class WorkspaceStore {
     const phase2 = SYNC_TABLES.filter((t) => t.phase === 2);
     // Only the rest of the tasks has to arrive: a counts or history table that
     // fails (not the network) is read again by the next delta, from scratch,
-    // and never holds the store in first-load mode.
+    // and never holds the store in first-load mode. Through sync_pull the phase
+    // is one call that fails whole: the rest is then read again on its own.
     const [rest, ...later] = await Promise.all([
-      this.read("tasks", null, "rest"),
+      this.read("tasks", null, "rest").catch((e) => {
+        if (isNetworkError(e)) throw e;
+        return this.read("tasks", null, "rest");
+      }),
       ...phase2.map((t) =>
         this.read(t.name, null).then(
           (res) => [t.name, res] as const,

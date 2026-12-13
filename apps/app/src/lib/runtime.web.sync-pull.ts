@@ -104,8 +104,9 @@ async function pullRound(workspaceId: string, reading: PullState<unknown>[]): Pr
     .retry(false);
   if (error) throw new DbError(error);
   const answers = (Array.isArray(data) ? data : []) as any[];
-  if (answers.length !== reading.length) {
-    throw new DbError({ message: "sync_pull answered a different number of lanes than asked." });
+  const inOrder = answers.every((a, i) => a?.lane === reading[i]!.lane.table);
+  if (answers.length !== reading.length || !inOrder) {
+    throw new DbError({ message: "sync_pull answered other lanes than it was asked." });
   }
   reading.forEach((state, i) => takeAnswer(state, answers[i]));
 }
