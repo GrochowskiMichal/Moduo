@@ -28,6 +28,7 @@ import { getRuntime } from "../../../lib/runtime";
 import type {
   AnwRuntime,
   DelegatedIdentity,
+  DiIdentity,
   DiMandate,
   DiRunnerPort,
 } from "../../../lib/runtime.types.anw";
@@ -136,6 +137,12 @@ type ViewProps = {
   members: readonly Pick<WorkspaceMember, "userId" | "displayName">[];
 };
 
+/** The model and effort controls' save, when this runtime has one (CREW-6). */
+function identitySetter(anw: Pick<AnwRuntime, "setDiIdentity">) {
+  const set = anw.setDiIdentity;
+  return set ? (diId: string, patch: DiIdentity) => set.call(anw, diId, patch) : undefined;
+}
+
 export function DiSectionView({ runtime, workspaceId, userId, members }: ViewProps) {
   const anw = runtime?.anw ?? null;
   // The list, tagged with the workspace it was read for.
@@ -237,6 +244,7 @@ export function DiSectionView({ runtime, workspaceId, userId, members }: ViewPro
           createApiKey={(input) => runtime.workspace!.createApiKey(input)}
           workspaceId={workspaceId}
           di={mine}
+          setIdentity={identitySetter(anw)}
         />
       ) : null}
 
