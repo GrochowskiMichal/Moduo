@@ -1,7 +1,7 @@
 /* Design tokens. Values are the app's black shade (apps/app/src/styles/tokens.css, oklch →
    sRGB) and the brand rules in .design/brand. Change a value here, never in a component. */
 
-/* Oudom ("Moduo Oudom" in the file) sets every word on the site: Moduo's own typeface, v1.3,
+/* Oudom ("Moduo Oudom" in the file) sets every word on the site: Moduo's own typeface, v1.4,
    one variable file from Light 300 to Bold 700, every letter cut from one stroke of the mark
    (source: docs/local/Moduo Joiner/nib). Geist Mono stays only for text copied from a terminal or
    code: commit hashes and messages, branch names, inline code. */

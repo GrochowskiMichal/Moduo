@@ -5,7 +5,7 @@
 // is lit when something feeds it; Chat stays grey (nothing to import, it fills as you talk)
 // until the AI group is picked. The filter on the page sets `data-kind`
 // (motion/pages/integrations.ts) and the plate lights only what that group touches.
-import { CAP_X, STROKE, chainWidth, chainX, strokePath, uniformGaps } from "../../lib/stroke";
+import { CAP_X, FOOT_X, STROKE, chainWidth, chainX, strokePath, uniformGaps } from "../../lib/stroke";
 import { integrations } from "../../data/pages/integrations";
 import { modules } from "../../data/site";
 
@@ -14,7 +14,6 @@ const xs = chainX(uniformGaps(6, 1));
 const W = chainWidth(xs);
 const pad = 4;
 // The stroke's lowest point, from its left edge (the mark's own path).
-const FOOT_X = 378.877 - STROKE.x0;
 const busY = STROKE.bottom + 64;
 const dropY = busY + 56;
 const vbW = W + 2 * pad;

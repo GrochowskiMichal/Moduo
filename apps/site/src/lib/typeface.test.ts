@@ -24,7 +24,7 @@ describe("the data", () => {
     for (const g of Object.values(F.glyphs)) {
       for (const c of g.c) expect(c.length % 5).toBe(0);
     }
-    expect(Object.keys(F.glyphs).length).toBe(466);
+    expect(Object.keys(F.glyphs).length).toBe(474);
   });
   it("maps every letter of the site's Polish to a glyph", () => {
     for (const ch of "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ") expect(glyphName(F, ch)).toBeDefined();

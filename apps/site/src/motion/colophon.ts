@@ -28,6 +28,7 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 import { onPage, prefersReducedMotion, setEndless } from "../engine";
+import { STROKE } from "../lib/stroke";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -88,7 +89,7 @@ function story(cleanups: (() => void)[]) {
   const D = JSON.parse(svg.dataset.cz!) as Data;
   const { tx, ty, k } = D.world;
   const OFF = D.chain[2] - D.chain[1];
-  const SW = 331.51;
+  const SW = STROKE.w;
   // How far the left stroke steps aside for the blank: far enough that it touches nothing.
   const AWAY = 2.3;
 

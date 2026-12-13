@@ -254,7 +254,7 @@ export function cast(
 }
 
 /** The mark's tight box in its 1000-unit artwork (lib/brand.ts MARK.tight). */
-export const MARK_BOX = { x: 140, y: 228, w: 720, h: 544 } as const;
+export const MARK_BOX = { x: 140, y: 230, w: 720, h: 540 } as const;
 
 /** Where in a cycle the spin starts (the last 22%, five seconds of 24); the rest is a sway this
  *  far either side of the front (radians, 18°). */
