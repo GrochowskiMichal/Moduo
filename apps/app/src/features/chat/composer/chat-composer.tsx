@@ -525,10 +525,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     [people],
   );
   const personOf = useMemo(() => new Map(people.map((p) => [p.userId, p])), [people]);
-  // ANW-15 (AC21): the workspace's D.I.s, only while ANW is on; active ones are offered.
+  // ANW-15 (AC21), CREW-5 (AC10): the workspace's agents, only while ANW is on.
+  // Every live one is offered; a paused one too (its mention gets the paused reply).
   const anwOn = useAnw().enabled;
   const dis = useWorkspaceDis(runtime?.anw, workspaceId, anwOn);
-  const mentionableDis = useMemo(() => dis.filter((d) => d.state === "active"), [dis]);
+  const mentionableDis = useMemo(() => dis.filter((d) => d.state !== "revoked"), [dis]);
   const diNameOf = useMemo(() => new Map(dis.map((d) => [d.id, d.name])), [dis]);
 
   const atCandidates = useCallback(
@@ -543,7 +544,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         kind: "action",
         id: `di:${d.id}`,
         label: d.name,
-        hint: `Acts for ${personOf.get(d.principalId)?.name ?? "a member"}`,
+        hint: agentHint(personOf.get(d.principalId)?.name, d.role),
+        agent: { face: d.face ?? null, color: d.color ?? null, personId: d.principalId },
       })),
       ...(offersChannel(query)
         ? [
@@ -892,3 +894,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     </ReferenceViewOverrideProvider>
   );
 });
+
+/** An agent's line in the @ menu (CREW-5, frame 4): "<Person> · <role>", the person's first name. */
+function agentHint(personName: string | null | undefined, role: string | null | undefined): string {
+  const person = personName?.trim().split(/\s+/)[0] || "A member";
+  const line = role?.trim();
+  return line ? `${person} · ${line}` : person;
+}

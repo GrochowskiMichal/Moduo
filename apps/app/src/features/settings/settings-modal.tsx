@@ -66,7 +66,9 @@ const ApiKeysSection = lazySection(() =>
 const AppearanceSection = lazySection(() =>
   import("./sections/appearance-section").then((m) => m.AppearanceSection),
 );
-const DiSection = lazySection(() => import("../anw/settings/di-section").then((m) => m.DiSection));
+const CrewSection = lazySection(() =>
+  import("../anw/settings/crew-section").then((m) => m.CrewSection),
+);
 const BillingSection = lazySection(() =>
   import("./sections/billing-section").then((m) => m.BillingSection),
 );
@@ -111,7 +113,8 @@ const SECTIONS: SectionEntry[] = [
   { id: "storage", label: "Storage", icon: HardDrive, Component: StorageSection },
   { id: "integrations", label: "Integrations", icon: Plug, Component: IntegrationsSection },
   { id: "apikeys", label: "API keys", icon: KeyRound, Component: ApiKeysSection },
-  { id: "di", label: "Delegated identity", icon: UserRound, Component: DiSection },
+  // ANW Crew (CREW-4): the id stays "di" so deep links keep working.
+  { id: "di", label: "Crew", icon: UserRound, Component: CrewSection },
   {
     id: "preferences",
     label: "Preferences",

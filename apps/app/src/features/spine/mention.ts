@@ -94,6 +94,8 @@ export type MentionActionCandidate = {
   /** Quiet words after the label ("Due", "Project"). */
   hint?: string;
   icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  /** An agent's face (CREW-5): drawn as its avatar in place of the icon. */
+  agent?: { face: string | null; color: string | null; personId: string };
 };
 
 export type MentionCandidate =
