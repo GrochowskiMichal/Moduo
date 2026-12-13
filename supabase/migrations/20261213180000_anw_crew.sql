@@ -260,8 +260,11 @@ CREATE OR REPLACE FUNCTION public.anw_op_di_set_identity(p_di_id uuid, p_identit
  SET search_path TO 'public'
 AS $function$
 DECLARE
-  v_di public.delegated_identities := public.anw__di_identity(public.anw__di_for_principal(p_di_id), p_identity);
+  v_di public.delegated_identities := public.anw__di_for_principal(p_di_id);
 BEGIN
+  -- anw__di_for_principal already guards; said again here so every anw_* op reads as guarded (anw_gate).
+  PERFORM public.anw__guard(v_di.workspace_id);
+  v_di := public.anw__di_identity(v_di, p_identity);
   UPDATE public.delegated_identities
      SET name = v_di.name, color = v_di.color, face = v_di.face, role = v_di.role,
          model = v_di.model, effort = v_di.effort, updated_at = now()
