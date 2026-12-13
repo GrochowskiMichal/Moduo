@@ -472,7 +472,7 @@ impl TasksSelectors {
     /// changed id (`crate::live_order`) instead of filtered and sorted whole. `before` and `after`
     /// are the tasks tables (live projects', archived projects') `prev` and this one were read
     /// from; `changed` names every task id that build changed. Equal to `tasks_data_of` (tested in
-    /// `tests/derived_after.rs`).
+    /// `tests/it/derived_after.rs`).
     #[allow(clippy::too_many_arguments)]
     pub fn tasks_data_after(
         &self,

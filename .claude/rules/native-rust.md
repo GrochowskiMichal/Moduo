@@ -16,5 +16,5 @@ Own Cargo workspace beside the Tauri app, drawn with Rune. Specs: `specs/native-
 - **A scroll area needs a bounded height** and `.min_h(0.0)` on every column above it.
 - **Nothing is shared with the Tauri app** (bundle id, Keychain service, data folder).
 - **Data crates carry no UI:** tokio, plain `cargo test`; results reach a window via `AppSpec::poll`.
-- **Tests:** `rune::Runtime::new(..)`, `rt.frame(dt)`, find elements by `.key(..)`.
+- **Tests:** `rune::Runtime::new(..)`, `rt.frame(dt)`, find elements by `.key(..)`. In `app`, `ui`, `tasks-*` every integration test is a module of one binary, `tests/it/main.rs` (one link, not one per file): add a file there and a `mod` line; run one with `cargo test -p <crate> --test it <filter>`.
 - **`.rs` files stay under 32 KB; `target` reaches 4–8 GB per worktree:** delete it after merge.

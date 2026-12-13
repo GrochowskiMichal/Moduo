@@ -6,7 +6,7 @@
 //! changed row is taken out where its old key says and put back where its new key says, each by a
 //! binary search: O(changes · log n) compares and one copy of the pointers.
 //!
-//! `live_tasks_of` stays the reference: `tests/derived_after.rs` runs random change sequences
+//! `live_tasks_of` stays the reference: `tests/it/derived_after.rs` runs random change sequences
 //! through both.
 
 use std::cmp::Ordering;

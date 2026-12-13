@@ -15,7 +15,7 @@ The native module first ported the web's TypeScript design: one big snapshot reb
 - Maps: tags by task, waiting by task, children by parent, tasks by bucket, open and scheduled (drift) tasks by bucket, relations in both directions, queue by task, tasks by assignee. Each is rows filed under a key in an order (`seq`, or position then `seq` for children), in persistent maps.
 - Each index has two entry points: `apply(&Changes, &Tables)` updates it incrementally, and `rebuild(&Tables)` is the reference. The store applies each build's own changes (`Lists::build`), not the ones still waiting to be published.
 - An index files raw rows; a rule that reads another table or the clock (a tag's name, a blocker being open, drift at `now`) is applied on read, so nothing goes stale when that other thing moves.
-- Differential tests: `tasks-core/tests/indexes.rs` (random change runs: `apply == rebuild`, and every read equals the scan it replaced) and `tasks-store/tests/pool.rs` (end to end through the store, against a snapshot built from scratch).
+- Differential tests: `tasks-core/tests/it/indexes.rs` (random change runs: `apply == rebuild`, and every read equals the scan it replaced) and `tasks-store/tests/it/pool.rs` (end to end through the store, against a snapshot built from scratch).
 - The indexes ride in the snapshot (`Snapshot::indexes`). The UI never builds them: the List's tags, waiting, blocked marks, subtask nesting and counts, the Board's marks, the rail's counts and the detail pane's subtasks read them. A snapshot made by hand gets them with `Snapshot::indexed`.
 
 ## 3. Query models (caught up per change) ✅
@@ -26,7 +26,7 @@ The native module first ported the web's TypeScript design: one big snapshot reb
 - **The cursor is no input to the items** (`layout::Reveal`): only the folded group, closed Backlog line or parent it opens is. An arrow key lays nothing out.
 - **Surfaces pull** (`Surface::stale`): `sync_all` syncs a surface only when it has something to do, read untracked, so hidden ones (Board behind the List, Timeline, Focus, Trash, Templates, Import, closed dialogs) do no work and a surface whose inputs didn't move isn't written (its regions don't build). The rail compares its model; the Board keeps its columns while its rows and context are the very same rows, and reads only changed cards' facts.
 - **The clock's epoch** (`Ctx::clock_epoch`): bumped when the clock crosses something a fact reads (midnight, an edge); everything kept per row is kept within one epoch. The Board's facts are dropped with the List's then (a card read "Today" after midnight before).
-- Differential tests: `tasks-core/tests/derived_after.rs`, `tasks-ui/tests/list_catch_up.rs` (random runs of store-like snapshots, with publishes, missed snapshots, places, cursors, Displays, filters, searches, folds and clock moves: a caught-up List and Board equal a whole rebuild after every step), `tests/board_clock.rs`.
+- Differential tests: `tasks-core/tests/it/derived_after.rs`, `tasks-ui/tests/it/list_catch_up.rs` (random runs of store-like snapshots, with publishes, missed snapshots, places, cursors, Displays, filters, searches, folds and clock moves: a caught-up List and Board equal a whole rebuild after every step), `tasks-ui/tests/it/board_clock.rs`.
 
 ## 4. UI (`tasks-ui`, `ui`)
 - Tasks state lives in `Tracked` cells, with one Rune `region` per surface (rail, view header, centre, detail).
