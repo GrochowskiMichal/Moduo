@@ -24,6 +24,11 @@ pub struct TerminalRequest {
     pub session_id: String,
     pub use_project_folder: bool,
     pub claude_path: Option<String>,
+    /// The run's seat id, never a path.
+    #[serde(default)]
+    pub seat: Option<String>,
+    #[serde(default)]
+    pub agent_name: Option<String>,
     pub cols: u16,
     pub rows: u16,
 }
@@ -139,6 +144,7 @@ pub fn validate(req: &TerminalRequest) -> Result<(), String> {
     if !super::di_runner::is_session_id(&req.session_id) {
         return Err("That isn't a session id.".into());
     }
+    super::di_runner::validate_seat(req.seat.as_deref(), req.agent_name.as_deref())?;
     super::di_runner::validate_claude_path(req.claude_path.as_deref()).map(|_| ())
 }
 
@@ -196,6 +202,12 @@ pub fn di_terminal_open<R: Runtime>(
     } else {
         None
     };
+    // The run's seat; a missing one fails before anything is written.
+    let seat = di_runner::resolve_seat(
+        req.seat.as_deref(),
+        req.agent_name.as_deref(),
+        super::claude_seats::home().as_deref(),
+    )?;
     // Path-safe: `new_config_path` names the file in the app's temp folder;
     // the run id isn't in it.
     let config = di_runner::new_config_path()?;
@@ -205,7 +217,7 @@ pub fn di_terminal_open<R: Runtime>(
     )
     .map_err(|e| format!("Couldn't write the connector config: {e}"))?;
     // From here every failure removes the config (it holds the runner key).
-    let started = spawn_in_pty(&bin, &req, &config, folder);
+    let started = spawn_in_pty(&bin, &req, &config, folder, seat.as_deref());
     let (master, child) = match started {
         Ok(s) => s,
         Err(e) => {
@@ -294,6 +306,7 @@ fn spawn_in_pty(
     req: &TerminalRequest,
     config: &std::path::Path,
     folder: Option<std::path::PathBuf>,
+    seat: Option<&std::path::Path>,
 ) -> Result<(std::fs::File, std::process::Child), String> {
     use std::os::fd::FromRawFd;
     use std::os::unix::process::CommandExt;
@@ -336,6 +349,7 @@ fn spawn_in_pty(
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(slave));
     cmd.current_dir(folder.unwrap_or_else(std::env::temp_dir));
+    super::di_runner::apply_seat(&mut cmd, seat);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         cmd.pre_exec(|| {
@@ -455,6 +469,8 @@ mod tests {
             session_id: "0b6f7a2e-1111-4222-8333-944455556666".into(),
             use_project_folder: false,
             claude_path: None,
+            seat: None,
+            agent_name: None,
             cols: 80,
             rows: 24,
         }
@@ -512,6 +528,23 @@ mod tests {
         let mut r = req();
         r.claude_path = Some("/bin/sh".into());
         assert!(validate(&r).is_err(), "only a program named claude");
+    }
+
+    #[test]
+    fn take_over_names_a_seat_never_a_path() {
+        // CREW-6 AC11: Take over runs on the run's seat, named by its id.
+        let mut r = req();
+        r.seat = Some("account2".into());
+        r.agent_name = Some("Kestrel".into());
+        assert!(validate(&r).is_ok());
+        for bad in ["../x", "/Users/x/.claude-account2", "account2/..", ""] {
+            let mut r = req();
+            r.seat = Some(bad.into());
+            assert!(validate(&r).is_err(), "{bad:?}");
+        }
+        let mut r = req();
+        r.agent_name = Some("\u{7}".into());
+        assert!(validate(&r).is_err());
     }
 
     #[cfg(unix)]

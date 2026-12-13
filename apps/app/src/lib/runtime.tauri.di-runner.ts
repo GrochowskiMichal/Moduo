@@ -5,7 +5,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
-import type { DiRunnerPort } from "./runtime.types.anw";
+import type { ClaudeSeat, DiRunnerPort } from "./runtime.types.anw";
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 export type Listen = <T>(event: string, cb: (e: { payload: T }) => void) => Promise<() => void>;
@@ -42,6 +42,9 @@ export function createTauriDiRunner(call: Invoke = invoke, on: Listen = tauriLis
     folder: (diId) => call<string | null>("di_runner_folder", { diId }),
     pickFolder: (diId) => call<string | null>("di_runner_pick_folder", { diId }),
     clearFolder: (diId) => call<void>("di_runner_clear_folder", { diId }),
+    seats: () => call<ClaudeSeat[]>("claude_seats_list"),
+    seat: (diId) => call<string>("di_runner_seat", { diId }),
+    setSeat: (diId, seat) => call<void>("di_runner_set_seat", { diId, seat }),
     start: (req) => call<void>("di_runner_start", { req }),
     stop: (runId) => call<boolean>("di_runner_stop", { runId }),
     onLine: (cb) =>
