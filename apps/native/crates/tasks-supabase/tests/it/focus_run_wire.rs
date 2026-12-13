@@ -8,9 +8,8 @@ use moduo_auth::{Auth, FixedClock, MemoryStore, Session, SessionStore, User};
 use moduo_contracts::vocab::FocusTimerMode;
 use moduo_supabase::testing::Fake;
 use moduo_supabase::Client;
-use moduo_tasks_store::focus_run::{
-    focus_run_row_to_model, focus_run_to_row, FocusRunOp, FocusRunOps,
-};
+use moduo_tasks_store::focus_run::{focus_run_row_to_model, focus_run_to_row, FocusRunOp};
+use moduo_tasks_supabase::focus_run::FocusRunOps;
 use serde_json::{json, Value};
 
 async fn signed_in(fake: &Fake) -> Client {

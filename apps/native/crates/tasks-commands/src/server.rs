@@ -1,8 +1,9 @@
 //! The op calls the commands make beyond the store's own (`runtime.tasks` in the web app): edits,
 //! deletes, the assign and schedule ops and blocked-by edges (a drop's status op is the store's
 //! server's own, `Store::server`). A trait, so the
-//! tests answer it with a stateful fake; the signed-in app answers it with `ClientServer`
-//! (`client_server.rs`), which goes through NT-11's `TaskOps` (the one place the `p_*` argument names live).
+//! tests answer it with a stateful fake; the signed-in app answers it with the adapter's
+//! `moduo_tasks_supabase::SupabaseTasks` (NB-2), which goes through NT-11's `TaskOps` (the one
+//! place the `p_*` argument names live).
 //!
 //! The trap it exists for: every answer is the server's row (snake_case), so it lands in the store
 //! as any server row does, and every failure is a lost network or a refusal: the first is Offline,

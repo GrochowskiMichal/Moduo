@@ -320,11 +320,11 @@ fn send_asks(s: &AppState, asks: Asks) {
             s,
             job(move |cx| {
                 async move {
-                    let server = moduo_tasks_commands::ClientServer {
-                        client: cx.client.clone(),
-                        user_id: cx.user.clone(),
-                        tz: jiff::tz::TimeZone::system(),
-                    };
+                    let server = moduo_tasks_supabase::SupabaseTasks::for_person(
+                        cx.client.clone(),
+                        cx.user.clone(),
+                        jiff::tz::TimeZone::system(),
+                    );
                     let answer = server
                         .resolve_handle(&cx.workspace, &handle)
                         .await

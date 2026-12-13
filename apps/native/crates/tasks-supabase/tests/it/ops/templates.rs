@@ -4,8 +4,9 @@
 use moduo_contracts::vocab::TemplateKind;
 use moduo_supabase::testing::Fake;
 use moduo_tasks_store::templates::{
-    apply_task_template_fields, ApplyTaskTemplate, ProjectCopy, TemplateOps, TemplatePatch,
+    apply_task_template_fields, ApplyTaskTemplate, ProjectCopy, TemplatePatch,
 };
+use moduo_tasks_supabase::templates::TemplateOps;
 use serde_json::{json, Value};
 
 fn row(over: Value) -> Value {
