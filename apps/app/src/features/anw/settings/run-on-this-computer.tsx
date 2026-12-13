@@ -214,8 +214,8 @@ export function RunOnThisComputer({
       </div>
       <div className="flex flex-col gap-2 border-t border-border py-1.5">
         <span className="text-sm text-foreground">How it runs on this Mac</span>
-        <fieldset className="flex flex-col gap-1">
-          <legend className="text-xs text-muted-foreground">Seat</legend>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">Seat</span>
           <SegmentedControl
             aria-label="Seat"
             size="sm"
@@ -232,11 +232,11 @@ export function RunOnThisComputer({
               })
             }
           />
-        </fieldset>
+        </div>
         {setIdentity ? (
           <span className="flex flex-wrap items-center gap-2">
-            <fieldset className="flex flex-col gap-1">
-              <legend className="text-xs text-muted-foreground">Model</legend>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">Model</span>
               <SegmentedControl
                 aria-label="Model"
                 size="sm"
@@ -251,9 +251,9 @@ export function RunOnThisComputer({
                   })
                 }
               />
-            </fieldset>
-            <fieldset className="flex flex-col gap-1">
-              <legend className="text-xs text-muted-foreground">Effort</legend>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">Effort</span>
               <SegmentedControl
                 aria-label="Effort"
                 size="sm"
@@ -268,7 +268,7 @@ export function RunOnThisComputer({
                   })
                 }
               />
-            </fieldset>
+            </div>
           </span>
         ) : null}
       </div>
