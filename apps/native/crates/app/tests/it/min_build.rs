@@ -12,7 +12,12 @@ const WORKSPACES: &str =
 #[test]
 fn the_strip_shows_below_the_minimum_and_cannot_be_dismissed() {
     let (_io, fake) = fake();
-    fake.answer("/rest/v1/app_settings", 200, r#"{"value":"9999.0.0"}"#);
+    let minimum = moduo_supabase::testing::a_minimum_above_this_build();
+    fake.answer(
+        "/rest/v1/app_settings",
+        200,
+        &serde_json::json!({ "value": minimum }).to_string(),
+    );
     fake.answer("/rest/v1/workspaces", 200, WORKSPACES);
     fake.answer(
         "/rest/v1/profiles",
@@ -25,7 +30,10 @@ fn the_strip_shows_below_the_minimum_and_cannot_be_dismissed() {
     });
     let line = label(&rt, "update-strip").unwrap();
     assert!(line.starts_with("Update Moduo."), "{line}");
-    assert!(line.contains("(9999.0.0 or newer can)"), "{line}");
+    assert!(
+        line.contains(&format!("({minimum} or newer can)")),
+        "{line}"
+    );
     assert!(
         !shown(&rt, "update-strip-dismiss"),
         "it cannot be dismissed"

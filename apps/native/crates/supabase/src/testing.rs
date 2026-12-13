@@ -24,6 +24,15 @@ pub struct Seen {
 
 type Answers = HashMap<String, Vec<(u16, String)>>;
 
+/// A minimum build this build is below: one major version above `BUILD_VERSION`, whatever the
+/// scheme (`1.10.0` then, `2026.1213.0` now). A fixed "99.0.0" stopped being above once
+/// VERSION became a date. Panics on an unreadable build version, which is never below anything.
+pub fn a_minimum_above_this_build() -> String {
+    let [major, _, _] = crate::parse_version(crate::BUILD_VERSION)
+        .unwrap_or_else(|| panic!("an unreadable build version: {:?}", crate::BUILD_VERSION));
+    format!("{}.0.0", major + 1)
+}
+
 #[derive(Clone, Default)]
 pub struct Fake {
     answers: Arc<Mutex<Answers>>,
