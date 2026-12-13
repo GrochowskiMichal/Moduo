@@ -1,0 +1,21 @@
+[package]
+name = "moduo-tasks-supabase"
+description = "The Tasks adapter for Supabase: the PostgREST calls behind the store's port (TasksServer). No GPUI."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+jiff = "=1.0.3"
+moduo-auth = { path = "../auth" }
+moduo-contracts = { path = "../contracts" }
+moduo-supabase = { path = "../supabase", features = ["testing"] }
+moduo-tasks-store = { path = "../tasks-store" }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+url = "2"
