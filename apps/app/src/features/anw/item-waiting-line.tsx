@@ -10,14 +10,16 @@
  * while the read is out, and when nothing waits.
  */
 
-import { MessageSquareDashed } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
 
 import { ENTITY_OPEN_EVENT } from "../../lib/entity-open";
 import type { AnwProposal, AnwRuntime, ItemProposal } from "../../lib/runtime.types.anw";
 import { cn } from "../../lib/utils";
 import { WorkspaceContext } from "../workspaces/workspace-context";
+import { AgentAvatar } from "./agent-avatar";
 import { ProposalChanges } from "./approval-message";
+import { crewLabel } from "./crew-label";
+import { useCrew } from "./di-names";
 import { useAnw } from "./use-anw";
 import type { ProposalWatch } from "./use-proposal-watch";
 
@@ -93,6 +95,7 @@ function WaitingButton({
   more: number;
   className?: string;
 }) {
+  const crew = useCrew();
   return (
     <button
       type="button"
@@ -104,9 +107,9 @@ function WaitingButton({
         className,
       )}
     >
-      <MessageSquareDashed className="size-icon-xs shrink-0" aria-hidden />
+      <AgentAvatar di diId={first.diId} name={first.diName} />
       <span className="truncate">
-        {first.diName} proposes a change
+        {crewLabel(crew, first.diId, first.diName)} proposes a change
         {more > 0 ? ` · ${more} more` : ""}
       </span>
       <span className="shrink-0 text-subtle-foreground">· Open</span>

@@ -14,6 +14,9 @@ import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { FilterBar, FilterButton } from "@/components/ui/filter-bar";
 import { Input } from "@/components/ui/input";
+import { AgentAvatar } from "@/features/anw/agent-avatar";
+import { type Crew, crewLabel } from "@/features/anw/crew-label";
+import { useCrew } from "@/features/anw/di-names";
 import { formatPastDay, formatTime } from "@/lib/time-format";
 
 import type { ChatPerson, ChatRuntime, ChatSearchHit } from "../model";
@@ -60,6 +63,7 @@ export function ChatSearchView({
   onOpenPerson,
   selfId,
 }: ChatSearchViewProps) {
+  const crew = useCrew();
   const q = params.q ?? "";
   // The box owns what is typed: the link follows it a beat later (a router
   // update), so reading the value back from the link would move the caret.
@@ -184,7 +188,7 @@ export function ChatSearchView({
                     <HitRow
                       key={hit.messageId}
                       hit={hit}
-                      author={authorOf(hit, personOf)}
+                      author={authorOf(hit, personOf, crew)}
                       avatarUrl={hit.authorId ? personOf(hit.authorId)?.avatarUrl : null}
                       where={conversationLabel(hit)}
                       onOpen={() => onOpenHit(hit)}
@@ -216,9 +220,13 @@ export function ChatSearchView({
   );
 }
 
-export function authorOf(hit: ChatSearchHit, personOf: (id: string) => ChatPerson | undefined) {
-  // A D.I.'s post (ANW-3) is the D.I.'s alone, as in the stream.
-  if (hit.diId) return hit.authorLabel ?? "A D.I.";
+export function authorOf(
+  hit: ChatSearchHit,
+  personOf: (id: string) => ChatPerson | undefined,
+  crew?: Crew,
+) {
+  // A D.I.'s post (ANW-3) is its agent's, "Kestrel · Mike" (CREW-3), as in the stream.
+  if (hit.diId) return crewLabel(crew, hit.diId, hit.authorLabel, { fallback: "A D.I." });
   const person = (hit.authorId ? personOf(hit.authorId)?.name : null) ?? "Former member";
   // A post through a key is its creator's (CV-21); v1's app posts name the app alone.
   if (hit.authorLabel) return hit.authorId ? `${person} · via ${hit.authorLabel}` : hit.authorLabel;
@@ -248,7 +256,7 @@ function HitRow({
         onClick={onOpen}
       >
         {hit.authorId ? (
-          <PersonAvatar name={author} id={hit.authorId} src={avatarUrl} di={!!hit.diId} />
+          <AgentAvatar name={author} id={hit.authorId} src={avatarUrl} diId={hit.diId} />
         ) : (
           <MessageCircle className="size-icon shrink-0 text-muted-foreground" aria-hidden />
         )}

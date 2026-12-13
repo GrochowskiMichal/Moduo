@@ -23,7 +23,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
-import { useDiNames } from "@/features/anw/di-names";
+import { AgentAvatar } from "@/features/anw/agent-avatar";
+import { useCrew, useDiNames } from "@/features/anw/di-names";
 import { dispatchLayoutPanelsSet, readFeaturePanelState } from "@/features/layout/panel-events";
 import { NOTICES_OFF_LINE, useBrowserNoticesOff } from "@/lib/notices/chat-ask";
 import { heldLine, useHeldForFocus } from "@/lib/notices/held";
@@ -160,14 +161,15 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
   const region = useTimeRegion();
   // ANW-15: a D.I. mention reads as its name.
   const diName = useDiNames();
+  const crew = useCrew();
 
   const authorOf = useCallback(
     (item: ChatCatchupItem) => {
       const m = item.messageId ? snapshot.messages[item.messageId] : undefined;
       if (!m) return null;
-      return authorName(m, m.authorId ? personOf(m.authorId) : undefined);
+      return authorName(m, m.authorId ? personOf(m.authorId) : undefined, crew);
     },
-    [snapshot.messages, personOf],
+    [snapshot.messages, personOf, crew],
   );
   const groups = useMemo(
     () =>
@@ -413,12 +415,12 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
               <MessageCircle aria-hidden className="size-icon" />
             </span>
           ) : (
-            <PersonAvatar
+            <AgentAvatar
               name={row.who ?? "Someone"}
               id={m?.authorId ?? m?.authorLabel ?? undefined}
               src={person?.avatarUrl}
               size="icon"
-              di={m ? viaDi(m) : false}
+              diId={m && viaDi(m) ? m.diId : null}
               className="mt-0.5"
             />
           )}
