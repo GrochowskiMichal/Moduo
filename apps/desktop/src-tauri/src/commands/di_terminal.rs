@@ -455,6 +455,8 @@ mod tests {
             session_id: "0b6f7a2e-1111-4222-8333-944455556666".into(),
             use_project_folder: false,
             claude_path: None,
+            seat: None,
+            agent_name: None,
             cols: 80,
             rows: 24,
         }
@@ -512,6 +514,23 @@ mod tests {
         let mut r = req();
         r.claude_path = Some("/bin/sh".into());
         assert!(validate(&r).is_err(), "only a program named claude");
+    }
+
+    #[test]
+    fn take_over_names_a_seat_never_a_path() {
+        // CREW-6 AC11: Take over runs on the run's seat, named by its id.
+        let mut r = req();
+        r.seat = Some("account2".into());
+        r.agent_name = Some("Kestrel".into());
+        assert!(validate(&r).is_ok());
+        for bad in ["../x", "/Users/x/.claude-account2", "account2/..", ""] {
+            let mut r = req();
+            r.seat = Some(bad.into());
+            assert!(validate(&r).is_err(), "{bad:?}");
+        }
+        let mut r = req();
+        r.agent_name = Some("\u{7}".into());
+        assert!(validate(&r).is_err());
     }
 
     #[cfg(unix)]

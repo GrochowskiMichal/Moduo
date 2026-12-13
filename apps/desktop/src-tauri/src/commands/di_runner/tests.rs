@@ -17,6 +17,10 @@ fn req() -> StartRequest {
         use_project_folder: false,
         timeout_minutes: 20,
         claude_path: None,
+        seat: None,
+        model: None,
+        effort: None,
+        agent_name: None,
     }
 }
 
@@ -331,4 +335,132 @@ fn temp_config_is_private_to_the_user() {
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
     }
     std::fs::remove_file(&path).unwrap();
+}
+
+/// What a command sets an environment variable to: None when it doesn't touch
+/// it, Some(None) when it removes it.
+fn env_of(cmd: &Command, name: &str) -> Option<Option<std::ffi::OsString>> {
+    cmd.get_envs().find(|(k, _)| *k == name).map(|(_, v)| v.map(|v| v.to_owned()))
+}
+
+#[test]
+fn seat_model_and_effort_reach_claude() {
+    // CREW-6 AC11: the model and effort as flags when they aren't Auto.
+    let mut r = req();
+    r.model = Some("opus".into());
+    r.effort = Some("high".into());
+    let args = build_args(&r, Path::new("/tmp/c.json"), None);
+    assert_eq!(flag(&args, "--model"), Some("opus"));
+    assert_eq!(flag(&args, "--effort"), Some("high"));
+    assert_eq!(flag(&args, "--permission-mode"), Some("dontAsk"), "the limits stay");
+    for auto in [None, Some("auto")] {
+        let mut r = req();
+        r.model = auto.map(Into::into);
+        r.effort = auto.map(Into::into);
+        let args = build_args(&r, Path::new("/tmp/c.json"), None);
+        assert!(!args.contains(&"--model".to_string()), "{auto:?}");
+        assert!(!args.contains(&"--effort".to_string()), "{auto:?}");
+    }
+    // A profile seat: CLAUDE_CONFIG_DIR is its folder.
+    let profile = safe_dir().join("seat-profile");
+    let mut cmd = Command::new("/usr/bin/true");
+    apply_seat(&mut cmd, Some(&profile));
+    assert_eq!(env_of(&cmd, "CLAUDE_CONFIG_DIR"), Some(Some(profile.clone().into_os_string())));
+    // Default: removed, so a profile the app inherited never leaks in.
+    let mut cmd = Command::new("/usr/bin/true");
+    apply_seat(&mut cmd, None);
+    assert_eq!(env_of(&cmd, "CLAUDE_CONFIG_DIR"), Some(None));
+}
+
+#[test]
+fn validates_seat_model_and_effort() {
+    let mut ok = req();
+    ok.seat = Some("account2".into());
+    ok.model = Some("sonnet".into());
+    ok.effort = Some("low".into());
+    ok.agent_name = Some("Kestrel".into());
+    assert!(validate(&ok).is_ok());
+    for (seat, model, effort) in [
+        ("default", "auto", "auto"),
+        ("account10", "opus", "medium"),
+        ("account2", "haiku", "high"),
+    ] {
+        let mut r = req();
+        r.seat = Some(seat.into());
+        r.model = Some(model.into());
+        r.effort = Some(effort.into());
+        assert!(validate(&r).is_ok(), "{seat} {model} {effort}");
+    }
+    type Case = Box<dyn Fn(&mut StartRequest)>;
+    let cases: Vec<Case> = vec![
+        Box::new(|r| r.seat = Some("../x".into())),
+        Box::new(|r| r.seat = Some("account2/..".into())),
+        Box::new(|r| r.seat = Some("/Users/x/p".into())),
+        Box::new(|r| r.seat = Some(String::new())),
+        Box::new(|r| r.model = Some("gpt-5".into())),
+        Box::new(|r| r.model = Some("--dangerously-skip-permissions".into())),
+        Box::new(|r| r.model = Some("Opus".into())),
+        Box::new(|r| r.effort = Some("max".into())),
+        Box::new(|r| r.effort = Some("xhigh".into())),
+        Box::new(|r| r.agent_name = Some("\u{7}".into())),
+        Box::new(|r| r.agent_name = Some("x".repeat(61))),
+    ];
+    for (i, f) in cases.iter().enumerate() {
+        let mut r = req();
+        f(&mut r);
+        assert!(validate(&r).is_err(), "case {i} should be refused");
+    }
+}
+
+#[test]
+fn missing_seat_fails_no_fallback() {
+    // CREW-6 AC12.
+    let home = safe_dir().join("seat-home");
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join(".claude-account2")).unwrap();
+    let gone = "Kestrel's seat ~/.claude-account3 isn't on this Mac anymore. Pick another in Settings → Crew.";
+    assert_eq!(resolve_seat(Some("account3"), Some("Kestrel"), Some(&home)), Err(gone.to_string()));
+    assert_eq!(resolve_seat(Some("account2"), Some("Kestrel"), Some(&home)), Ok(Some(home.join(".claude-account2"))));
+    assert_eq!(resolve_seat(Some("default"), Some("Kestrel"), Some(&home)), Ok(None));
+    assert_eq!(resolve_seat(None, None, Some(&home)), Ok(None), "no seat is Default");
+    assert!(resolve_seat(Some("account3"), None, Some(&home)).is_err(), "no name still fails");
+    // The seat is resolved before the key's config is written or anything
+    // starts, so a missing seat spawns nothing; Take over does the same.
+    let code = include_str!("mod.rs");
+    let start = code.split("pub fn di_runner_start").nth(1).unwrap();
+    let at = |s: &str| start.find(s).unwrap_or_else(|| panic!("di_runner_start has no {s}"));
+    assert!(at("resolve_seat(") < at("new_config_path()"));
+    assert!(at("resolve_seat(") < at(".spawn()"));
+    assert!(at("apply_seat(") < at(".spawn()"));
+    let term = include_str!("../di_terminal.rs");
+    let open = term.split("pub fn di_terminal_open").nth(1).unwrap();
+    let at = |s: &str| open.find(s).unwrap_or_else(|| panic!("di_terminal_open has no {s}"));
+    assert!(at("resolve_seat(") < at("new_config_path()"));
+    let pty = term.split("fn spawn_in_pty").nth(1).unwrap();
+    let at = |s: &str| pty.find(s).unwrap_or_else(|| panic!("spawn_in_pty has no {s}"));
+    assert!(at("apply_seat(") < at(".spawn()"));
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn the_seat_per_agent_is_kept_on_this_computer() {
+    let dir = safe_dir();
+    let store = dir.join("di-runner-seats.json");
+    let _ = std::fs::remove_file(&store);
+    assert_eq!(stored_seat(&store, DI), Ok("default".to_string()), "nothing picked: Default");
+    let mut m = HashMap::new();
+    m.insert(DI.to_string(), "account2".to_string());
+    m.insert("other".to_string(), "../x".to_string());
+    write_seats(&store, &m).unwrap();
+    assert_eq!(stored_seat(&store, DI), Ok("account2".to_string()));
+    assert_eq!(read_seats(&store).unwrap().get(DI).map(String::as_str), Some("account2"));
+    assert_eq!(stored_seat(&store, "other"), Ok("default".to_string()), "a bad stored seat reads as Default");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&store).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    std::fs::write(&store, "not json").unwrap();
+    assert!(stored_seat(&store, DI).is_err(), "a corrupt store is an error, never Default");
+    std::fs::remove_file(&store).unwrap();
 }

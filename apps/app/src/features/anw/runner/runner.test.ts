@@ -337,3 +337,125 @@ describe("the session's first message (ANW-19)", () => {
     expect(text).toContain("Your playbook");
   });
 });
+
+describe("seats, model and effort (CREW-6)", () => {
+  function seatLoop(
+    claims: (WakeClaim | null)[],
+    opts: { seat?: string; known?: Record<string, string> } = {},
+  ) {
+    const starts: DiRunStart[] = [];
+    const known = new Map(Object.entries(opts.known ?? {}));
+    let line: (runId: string, l: string) => void = () => {};
+    const server: AnwRunnerRuntime = {
+      claim: async () => claims.shift() ?? null,
+      progress: async () => true,
+      setSession: async () => true,
+      finish: async (_r, state) => state,
+      reset: async () => 0,
+      heartbeat: async () => {},
+      watch: () => () => {},
+      runLine: async () => null,
+      terminalClosed: async () => {},
+      takeOver: async () => {
+        throw new Error("not in these tests");
+      },
+    };
+    const stop = startRunnerLoop({
+      server,
+      desktop: {
+        start: async (req) => {
+          starts.push(req);
+        },
+        stop: async () => true,
+        onLine: (cb) => {
+          line = cb;
+          return () => {};
+        },
+        onExit: () => () => {},
+      },
+      diId: "d1",
+      device: "Mac",
+      claudePath: null,
+      now: () => 0,
+      every: () => () => {},
+      ...(opts.seat ? { seat: async () => opts.seat as string } : {}),
+      sessionSeats: {
+        get: (sessionId) => known.get(sessionId) ?? null,
+        set: (sessionId, seat) => {
+          known.set(sessionId, seat);
+        },
+      },
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    return { starts, known, stop, settle, line: (r: string, l: string) => line(r, l) };
+  }
+
+  it("a changed seat starts fresh; the seat, model and effort reach the start", async () => {
+    const l = seatLoop(
+      [
+        { ...CLAIM, diName: "Kestrel", resumeSessionId: "s-old", model: "opus", effort: "high" },
+        { ...CLAIM, runId: "r2", wakeId: "w2", resumeSessionId: "s-same" },
+        { ...CLAIM, runId: "r3", wakeId: "w3", resumeSessionId: "s-unknown" },
+        null,
+      ],
+      { seat: "account2", known: { "s-old": "default", "s-same": "account2" } },
+    );
+    await l.settle();
+    await l.settle();
+    expect(l.starts).toHaveLength(3);
+    // Made on Default, now on account2: a new session.
+    expect(l.starts[0]).toMatchObject({
+      runId: "r1",
+      resumeSessionId: null,
+      seat: "account2",
+      model: "opus",
+      effort: "high",
+      agentName: "Kestrel",
+    });
+    // Made on this seat: resumed. No model or effort in the claim reads as Auto.
+    expect(l.starts[1]).toMatchObject({
+      runId: "r2",
+      resumeSessionId: "s-same",
+      seat: "account2",
+      model: "auto",
+      effort: "auto",
+    });
+    // A session from before seats was made on Default.
+    expect(l.starts[2]).toMatchObject({ runId: "r3", resumeSessionId: null, seat: "account2" });
+
+    // The new session is remembered with its seat.
+    l.line("r1", JSON.stringify({ type: "system", subtype: "init", session_id: "s-new" }));
+    await l.settle();
+    expect(l.known.get("s-new")).toBe("account2");
+    l.stop();
+  });
+
+  it("with no seat picked the agent runs on Default and resumes what Default made", async () => {
+    const l = seatLoop(
+      [
+        { ...CLAIM, resumeSessionId: "s-unknown" },
+        { ...CLAIM, runId: "r2", wakeId: "w2", resumeSessionId: "s-profile" },
+        null,
+      ],
+      { known: { "s-profile": "account3" } },
+    );
+    await l.settle();
+    await l.settle();
+    expect(l.starts[0]).toMatchObject({ resumeSessionId: "s-unknown", seat: "default" });
+    expect(l.starts[1]).toMatchObject({ resumeSessionId: null, seat: "default" });
+    l.stop();
+  });
+
+  it("the claim carries the agent's model and effort; anything else reads as Auto", () => {
+    const base = { run_id: "r1", wake_id: "w1", di_id: "d1" };
+    expect(wakeClaimFromJson({ ...base, model: "opus", effort: "high" })).toMatchObject({
+      model: "opus",
+      effort: "high",
+    });
+    expect(wakeClaimFromJson({ ...base, model: "gpt-5", effort: "max" })).toMatchObject({
+      model: "auto",
+      effort: "auto",
+    });
+    expect(wakeClaimFromJson(base)).toMatchObject({ model: "auto", effort: "auto" });
+  });
+});
