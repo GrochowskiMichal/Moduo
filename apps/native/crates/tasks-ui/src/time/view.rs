@@ -1,4 +1,4 @@
-//! The time surfaces' drawing (old `time_view.rs`; app `tasks_time.rs` `detail_rows`,
+//! The time surfaces' drawing (old `time_view.rs`; app `tasks/time.rs` `detail_rows`,
 //! `open_report`): the detail pane's Tracked row with the timer and your entries, and the time
 //! report sheet (`--sheet-w-lg`, from the right).
 

@@ -19,7 +19,6 @@ mod prefs_sync;
 mod sign_in;
 mod sign_out;
 mod tasks_host;
-mod tls;
 mod updates;
 mod window;
 mod window_title;
