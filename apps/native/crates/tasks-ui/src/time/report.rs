@@ -1,5 +1,5 @@
 //! The time report (`time-report-sheet.tsx`; old `time_view.rs` `TimeReportView`, app
-//! `tasks_time.rs` `open_report`, `read_report`): a project's tracked time for a period, grouped by
+//! `tasks/time.rs` `open_report`, `read_report`): a project's tracked time for a period, grouped by
 //! task or by day, rounded to 15 minutes when asked, exported as CSV. React's side sheet,
 //! `sm:max-w-2xl` wide (`--sheet-w-lg`).
 //!

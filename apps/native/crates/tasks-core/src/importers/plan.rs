@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use moduo_contracts::vocab::{PriorityLevel, TaskStatusCategory};
 
 use super::sources::{source_label, ImportSource};
-use crate::recurrence::RecurrenceRule;
+use crate::repeat::recurrence::RecurrenceRule;
 
 pub use super::plan_words::{
     clean_tags, describe_notes, describe_skips, due_or_text, email_in, keep_comments, person_from,

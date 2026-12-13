@@ -65,7 +65,7 @@
 //! # Where commands run, and their Undo toasts
 //!
 //! This crate runs no command and has no `moduo-tasks-commands` dependency. The app's
-//! `TasksHost::run` sends each write intent to the stores' thread (`tasks_engine`, `tasks_ops::run`,
+//! `TasksHost::run` sends each write intent to the stores' thread (`tasks::engine`, `tasks::ops::run`,
 //! `run_bulk`, `run_drop`: a command reads the store's row when it runs, never the row the List
 //! drew). The commands' `Notifier` sends toasts back to the UI thread; an Undo closure stays on the
 //! stores' thread under an id, and the app's toast shows "Task deleted · Undo" whose press sends

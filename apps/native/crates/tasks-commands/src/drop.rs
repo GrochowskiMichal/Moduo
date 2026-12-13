@@ -18,7 +18,7 @@ use futures::FutureExt;
 use moduo_contracts::model::Task;
 use moduo_contracts::task_rows::task_row_to_model;
 pub use moduo_tasks_core::drops::{undo_write, UndoWrite};
-use moduo_tasks_core::positions::end_position;
+use moduo_tasks_core::order::positions::end_position;
 use moduo_tasks_core::write_plan::{patch_of_write, plan_task_write, BulkWrite, WritePlan};
 use moduo_tasks_store::reads::SyncTable;
 use moduo_tasks_store::store::{ServerError, StatusOp, TasksServer};
@@ -37,7 +37,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
 
     /// Save one task's drop: shown at once, then sent in order after the task's earlier drop,
     /// each part after the one before landed (fields, the status op with the place, the assign
-    /// op). The saved row, or None when anything failed (it said so). `recurrence` replaces the
+    /// op). The saved row, or None when anything failed (it said so). `repeat::recurrence` replaces the
     /// advance a status change would make (Undo puts the rule back).
     pub async fn save_task_write(
         &self,

@@ -17,8 +17,8 @@ use moduo_contracts::task_rows::due_on_to_local_instant;
 use moduo_contracts::vocab::{PriorityLevel, TaskStatusCategory};
 
 use crate::dates::format_day;
-use crate::positions::between_positions;
-use crate::recurrence::{change_pattern_rule, RecurrenceRule};
+use crate::order::positions::between_positions;
+use crate::repeat::recurrence::{change_pattern_rule, RecurrenceRule};
 use crate::statuses::{category_label, StatusKey, StatusTarget};
 use crate::write_plan::BulkWrite;
 

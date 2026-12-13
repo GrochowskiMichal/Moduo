@@ -24,7 +24,7 @@ use serde_json::Value;
 
 use crate::change::TaskChange;
 use crate::is_unsaved_task_id;
-use crate::recurrence::{recurrence_on_status_change, RecurrenceRule};
+use crate::repeat::recurrence::{recurrence_on_status_change, RecurrenceRule};
 use crate::statuses::{
     first_status_of, optimistic_status, status_set_for, StatusFields, StatusKey, StatusTarget,
 };

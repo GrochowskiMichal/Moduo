@@ -4,7 +4,7 @@
 //!
 //! Each index has two entry points: `apply(&Changes, &Tables)` catches up with what one build of
 //! the snapshot changed (per id), and `rebuild(&Tables)` builds it whole, the reference `apply` is
-//! tested against (`tests/indexes.rs`, and the store's `tests/pool.rs` end to end).
+//! tested against (`tests/it/indexes.rs`, and the store's `tests/it/pool.rs` end to end).
 //!
 //! The traps:
 //!   - **An index files raw rows; readers filter.** A rule that reads another table or the clock

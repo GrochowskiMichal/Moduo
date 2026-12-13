@@ -15,7 +15,7 @@ use std::sync::Arc;
 use moduo_contracts::model::{Area, Bucket, Task};
 use moduo_contracts::vocab::LabelColor;
 
-use crate::project_order::ProjectDrop;
+use crate::order::project::ProjectDrop;
 
 // ── colours ─────────────────────────────────────────────────────────────────
 

@@ -3,7 +3,7 @@
 //! (`OnIntent`, `OnBulk`, `OnRailIntent`, …) that the frame wired to `TasksEngine`; on Rune a view
 //! pushes the same payloads here, and the app's one `run` sends each to the stores' thread, a
 //! device file, a dialog or the OS. The per-surface enums keep their GPUI names and fields so the
-//! app's runners (`tasks_ops::run`, `run_bulk`, `run_drop`, …) port unchanged.
+//! app's runners (`tasks::ops::run`, `run_bulk`, `run_drop`, …) port unchanged.
 //!
 //! The rule (see the crate doc): a change inside `TasksUi` is a method call; a change outside it is
 //! an intent. Nothing here holds a closure, so every intent is data a test can compare.
@@ -125,7 +125,7 @@ pub enum TasksIntent {
     },
 
     // ── the app's own surfaces ──
-    /// A toast press: run the Undo (or the action) kept under this id (`tasks_ops::Undos`).
+    /// A toast press: run the Undo (or the action) kept under this id (`tasks::ops::Undos`).
     Undo(u64),
     /// Copy text to the clipboard ("Copy link").
     Copy(String),

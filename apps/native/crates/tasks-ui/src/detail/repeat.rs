@@ -9,12 +9,12 @@
 
 use jiff::Timestamp;
 use moduo_contracts::model::Task;
-use moduo_tasks_core::recurrence::RecurrenceRule;
+use moduo_tasks_core::repeat::history::{cycle_line, TaskCycle};
+use moduo_tasks_core::repeat::recurrence::RecurrenceRule;
 use moduo_tasks_core::repeat::{
     default_spec, nine_today, recurrence_from_preset, rule_from_spec, MonthlyRule,
     RecurrencePreset, RepeatFrequency, RepeatSpec, WeekdayCode, WEEKDAYS,
 };
-use moduo_tasks_core::repeat_history::{cycle_line, TaskCycle};
 use moduo_ui::rune::TextEdit;
 
 use crate::edit::TaskEdit;

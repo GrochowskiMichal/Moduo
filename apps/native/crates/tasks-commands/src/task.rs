@@ -15,7 +15,7 @@ use futures::FutureExt;
 use moduo_contracts::model::Task;
 use moduo_contracts::task_rows::{task_row_to_model, TaskFieldPatch};
 use moduo_tasks_core::change::TaskChange;
-use moduo_tasks_core::positions::end_position;
+use moduo_tasks_core::order::positions::end_position;
 use moduo_tasks_core::subtasks::would_create_cycle;
 use moduo_tasks_core::write_plan::{
     handed_out_of_sight, plan_task_write, queue_follow_of, TaskWrite, WritePlan, WriteRefusal,

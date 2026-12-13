@@ -15,7 +15,7 @@ use moduo_contracts::model::{Task, TaskQueueEntry};
 use moduo_contracts::vocab::TaskStatus;
 
 use crate::check_off::focus_anchor;
-use crate::positions::between_positions;
+use crate::order::positions::between_positions;
 
 /// One person's line-up, in order (`queueEntriesOf`).
 pub fn queue_entries_of(entries: &[TaskQueueEntry], user_id: Option<&str>) -> Vec<TaskQueueEntry> {
