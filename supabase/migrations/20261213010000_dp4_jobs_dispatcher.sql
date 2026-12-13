@@ -13,7 +13,7 @@
 --    purges and stripe-sync-worker (the Stripe Sync integration's) stay as
 --    they are; the old functions stay callable.
 -- 4. email_outbox gets a statement-level AFTER INSERT trigger that kicks the
---    worker at most once per 5 s (private.kick_state), replacing the per-row
+--    worker once per transaction (only for rows due now), replacing the per-row
 --    trigger; the email-outbox-worker step stays the net.
 --
 -- Transaction control: a procedure can COMMIT only with no SET clause, no
@@ -239,20 +239,12 @@ GRANT EXECUTE ON PROCEDURE private.jobs__dispatch(timestamptz, boolean, text[]) 
 
 -- ── 5. The email outbox kick ────────────────────────────────────────────────
 
-CREATE TABLE IF NOT EXISTS private.kick_state (
-  id boolean PRIMARY KEY DEFAULT true CHECK (id),
-  email_kicked_at timestamptz
-);
-
-COMMENT ON TABLE private.kick_state IS
-  'DP-4: one row; when the email worker was last kicked by an insert (at most once per 5 s).';
-
-ALTER TABLE private.kick_state ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE private.kick_state FROM PUBLIC, anon, authenticated;
-INSERT INTO private.kick_state (id) VALUES (true) ON CONFLICT (id) DO NOTHING;
-
--- Definer: the Edge Functions insert as the service role, and the kick reads
--- Vault and the private state.
+-- One kick per transaction, as the per-row trigger it replaces did, but once
+-- per statement at most and only for rows due now. No cross-transaction
+-- throttle: an email from another transaction a moment later would miss a
+-- worker run that had already drained the queue and wait for the tick. A kick
+-- that finds a run going is cheap: the worker exits when nothing is due.
+-- Definer: the Edge Functions insert as the service role, and the kick reads Vault.
 CREATE OR REPLACE FUNCTION private.email_outbox__kick_after_insert()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -260,19 +252,13 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
+  IF coalesce(current_setting('email_outbox.kicked', true), '') = 'yes' THEN
+    RETURN NULL;
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM new_rows n WHERE n.status = 'queued' AND n.send_after <= now()) THEN
     RETURN NULL;
   END IF;
-  -- Claim the 5 s window without waiting: a transaction holding the row is
-  -- kicking already, and its kick (sent after it commits) or the minute tick
-  -- picks these rows up.
-  PERFORM 1 FROM private.kick_state k
-   WHERE k.id AND (k.email_kicked_at IS NULL OR k.email_kicked_at <= clock_timestamp() - interval '5 seconds')
-   FOR UPDATE SKIP LOCKED;
-  IF NOT FOUND THEN
-    RETURN NULL;
-  END IF;
-  UPDATE private.kick_state SET email_kicked_at = clock_timestamp() WHERE id;
+  PERFORM set_config('email_outbox.kicked', 'yes', true);
   BEGIN
     PERFORM public.email_outbox__kick();
   EXCEPTION WHEN OTHERS THEN
@@ -343,7 +329,6 @@ BEGIN
           SELECT jobname FROM (VALUES ('tasks-reminders'), ('chat-blank-deleted'), ('chat-fire-later'), ('email-outbox-worker'), ('anw-leases-reap'), ('anw-cloud-wake'), ('anw-handsoff-wake'), ('chat-send-scheduled'), ('email-outbox-health'), ('chat-waiting-emails'), ('user-statuses-expire'), ('focus-release-stale-holds'), ('anw-questions-due'), ('calendar-server-sync'), ('tasks-roll-over'), ('tasks-session-mirror'), ('tasks-team-check-backs'), ('slot-offers-expire'), ('chat-purge-deleted'), ('chat-purge-scheduled'), ('email-trial-ending')) v(jobname))) <> 21
      OR has_function_privilege('authenticated', 'private.jobs__dispatch(timestamptz, boolean, text[])', 'EXECUTE')
      OR has_table_privilege('authenticated', 'private.job_steps', 'SELECT')
-     OR has_table_privilege('authenticated', 'private.kick_state', 'SELECT')
      -- An old job under another name would run its step twice.
      OR EXISTS (SELECT 1 FROM cron.job j, private.job_steps s
                 WHERE j.jobname <> 'jobs-tick'
