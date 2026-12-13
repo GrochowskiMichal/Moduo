@@ -1,7 +1,9 @@
 // ANW-15 (specs/anw-v1.md decision 21, AC21): in a workspace with ANW on the
-// composer's @ menu lists the workspace's active D.I.s after the people; a
-// pick is a `moduo://di/<id>` reference, drawn "@D.I. <Name>". With ANW off
-// there are none, and the D.I.s are never read.
+// composer's @ menu lists the workspace's live agents after the people; a
+// pick is a `moduo://di/<id>` reference, drawn "@<Name>". With ANW off
+// there are none, and the D.I.s are never read. CREW-5 (specs/anw-crew.md
+// AC10): each agent shows its face, name and "<Person> · <role>", up to 8; a
+// paused agent stays mentionable (its mention gets the paused reply).
 
 import { afterEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -50,8 +52,8 @@ const PEOPLE = [
   { userId: PAT, name: "Pat Quinn", avatarUrl: null, role: "member" },
 ];
 
-function setup(anwEnabled: boolean) {
-  const listDis = rs.fn(async () => [NORAS, PATS]);
+function setup(anwEnabled: boolean, dis: DelegatedIdentity[] = [NORAS, PATS]) {
+  const listDis = rs.fn(async () => dis);
   const runtime = {
     anw: { isEnabled: rs.fn(async () => anwEnabled), listDis },
     spine: { previews: null, searchEntities: async () => [] },
@@ -130,15 +132,15 @@ async function typeAtEnd(box: HTMLElement, text: string) {
 }
 
 describe("the chat @ menu", () => {
-  it("D.I.s appear in the @ menu in ANW workspaces", async () => {
+  it("live agents appear in the @ menu in ANW workspaces", async () => {
     const { box, onSend, listDis } = setup(true);
     await waitFor(() => expect(listDis).toHaveBeenCalledWith("w1"));
     await typeAtEnd(box, "Ask @");
 
-    // After the people, the active D.I.s, each with whom it acts for.
+    // After the people, the live agents, each with its person; a paused one too.
     const option = await screen.findByRole("option", { name: /D\.I\. Nora/ });
-    expect(option.textContent).toContain("Acts for Nora Lind");
-    expect(screen.queryByRole("option", { name: /D\.I\. Pat/ })).toBeNull();
+    expect(option.textContent).toContain("Nora");
+    expect(screen.getByRole("option", { name: /D\.I\. Pat/ })).toBeTruthy();
     const names = screen.getAllByRole("option").map((o) => o.textContent ?? "");
     expect(names.findIndex((n) => n.includes("D.I. Nora"))).toBeGreaterThan(
       names.findIndex((n) => n.startsWith("Nora Lind")),
@@ -165,6 +167,52 @@ describe("the chat @ menu", () => {
     expect(await screen.findByRole("option", { name: /Nora Lind/ })).toBeTruthy();
     expect(screen.queryByRole("option", { name: /D\.I\./ })).toBeNull();
     expect(listDis).not.toHaveBeenCalled();
+  });
+});
+
+describe("agents in the @ menu (CREW-5)", () => {
+  const KESTREL = {
+    ...di("66666666-6666-4666-8666-666666666666", ME, "Kestrel", "active"),
+    face: "f3" as DelegatedIdentity["face"],
+    role: "Pricing pages",
+  };
+
+  it('"kes" finds Kestrel with its face and "Mike · Pricing pages"', async () => {
+    const { box, onSend, listDis } = setup(true, [NORAS, KESTREL]);
+    await waitFor(() => expect(listDis).toHaveBeenCalledWith("w1"));
+    await typeAtEnd(box, "Ask @kes");
+    const option = await screen.findByRole("option", { name: /Kestrel/ });
+    expect(option.textContent).toContain("Mike · Pricing pages");
+    expect(option.querySelector("[data-face='f3']")).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /D\.I\. Nora/ })).toBeNull();
+
+    fireEvent.mouseDown(option);
+    await settle();
+    expect(box.textContent).toContain("@Kestrel");
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+    expect(onSend.mock.calls[0]?.[0]).toContain(`moduo://di/${KESTREL.id}`);
+  });
+
+  it("lists at most 8 agents, and no role line when an agent has none", async () => {
+    const many = Array.from({ length: 10 }, (_, i) =>
+      di(
+        `7777777${i}-7777-4777-8777-777777777777`,
+        NORA,
+        `Agent ${String.fromCharCode(65 + i)}`,
+        "active",
+      ),
+    );
+    const { box, listDis } = setup(true, many);
+    await waitFor(() => expect(listDis).toHaveBeenCalledWith("w1"));
+    await typeAtEnd(box, "Ask @agent");
+    await screen.findByRole("option", { name: /Agent A/ });
+    const agents = screen
+      .getAllByRole("option")
+      .filter((o) => /Agent [A-J]/.test(o.textContent ?? ""));
+    expect(agents).toHaveLength(8);
+    expect(agents[0]?.textContent).toContain("Nora");
+    expect(agents[0]?.textContent).not.toContain(" · ");
   });
 });
 

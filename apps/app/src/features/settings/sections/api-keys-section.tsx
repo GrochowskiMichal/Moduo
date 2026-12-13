@@ -22,8 +22,7 @@ import type { DelegatedIdentity } from "../../../lib/runtime.types.anw";
 import { formatFullDate } from "../../../lib/time-format";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
-import { ActsAsField } from "../../anw/acts-as-field";
-import { type ActsAs, boundDiId, diIdArg, myActiveDi, useWorkspaceDis } from "../../anw/my-di";
+import { diIdArg } from "../../anw/my-di";
 import {
   ceilingHint,
   clampScopes,
@@ -52,6 +51,7 @@ import { disconnectAllCopy } from "../connected-apps";
 import { connectedAppLine, isCheckedApp, UNCHECKED_APP_NOTE } from "../oauth-consent";
 import { ConnectedApps } from "./connected-apps";
 import { KeyExpiryField, KeyScopeFields } from "./key-scope-fields";
+import { meRowOf, NewKeyActsAs, useNewKeyActsAs } from "./new-key-acts-as";
 import { SettingsSectionShell } from "./section-shell";
 
 const NO_ACCESS_HINT = "Give the key access to at least one module.";
@@ -367,25 +367,6 @@ function ApiKeyRow({
   );
 }
 
-/**
- * ANW-3: the workspace's D.I.s (none while ANW is off, so nothing changes
- * there) and whom a new key acts as. With my D.I. active, a new key can act as
- * it, and does by default.
- */
-function useNewKeyActsAs(
-  anw: Parameters<typeof useWorkspaceDis>[0],
-  workspaceId: string | null,
-  anwEnabled: boolean | undefined,
-  userId: string | null | undefined,
-) {
-  const dis = useWorkspaceDis(anw, workspaceId, anwEnabled === true);
-  const myDi = myActiveDi(dis, userId ?? null);
-  const [actsAs, setActsAs] = useState<ActsAs>("di");
-  const diId = boundDiId(actsAs, myDi);
-  const actingName = diId && myDi ? myDi.name : "you";
-  return { dis, myDi, actsAs, setActsAs, diId, actingName };
-}
-
 /** A key bound to a D.I. acts as it ("Acts as D.I. Mike"); its access is still capped by its person. */
 function boundOwner(
   owner: KeyOwner,
@@ -395,30 +376,6 @@ function boundOwner(
   if (!key.diId) return owner;
   const di = dis.find((d) => d.id === key.diId);
   return { ...owner, line: `Acts as ${di?.name ?? "a D.I."}` };
-}
-
-/** "Acts as: me / D.I. Mike" in the New API key form, when I have an active D.I. */
-function NewKeyActsAs({
-  myDi,
-  value,
-  onChange,
-  disabled,
-}: {
-  myDi: DelegatedIdentity | null;
-  value: ActsAs;
-  onChange: (next: ActsAs) => void;
-  disabled: boolean;
-}) {
-  if (!myDi) return null;
-  return (
-    <ActsAsField
-      diName={myDi.name}
-      value={value}
-      onChange={onChange}
-      hint={`As ${myDi.name}, everything it does reads “${myDi.name}”. It never gets more than you can do.`}
-      disabled={disabled}
-    />
-  );
 }
 
 /**
@@ -434,15 +391,15 @@ export function ApiKeysSection() {
   const { selectedWorkspace, can, members, myPerms, anwEnabled } = useWorkspace();
   const canManageKeys = can("ws.api_keys");
   const workspaceId = selectedWorkspace?.id ?? null;
-  const { dis, myDi, actsAs, setActsAs, diId, actingName } = useNewKeyActsAs(
+  // null until the first load lands, so an existing list never flashes "No keys yet".
+  const [keys, setKeys] = useState<WorkspaceApiKey[] | null>(null);
+  const { dis, agents, actsAs, setActsAs, diId, actingName } = useNewKeyActsAs(
     runtime?.anw,
     canManageKeys ? workspaceId : null,
     anwEnabled,
     userId,
+    keys,
   );
-
-  // null until the first load lands, so an existing list never flashes "No keys yet".
-  const [keys, setKeys] = useState<WorkspaceApiKey[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [name, setName] = useState("");
   const [newScopes, setNewScopes] = useState<McpKeyScopes>(() => ({ ...DEFAULT_KEY_SCOPES }));
@@ -562,7 +519,7 @@ export function ApiKeysSection() {
     setChatEnabled(null);
     setNewScopes({ ...DEFAULT_KEY_SCOPES });
     setExpiry(DEFAULT_KEY_EXPIRY);
-    setActsAs("di");
+    setActsAs(null);
   }, [workspaceId]);
 
   useEffect(() => {
@@ -635,7 +592,7 @@ export function ApiKeysSection() {
       setName("");
       setNewScopes({ ...DEFAULT_KEY_SCOPES });
       setExpiry(DEFAULT_KEY_EXPIRY);
-      setActsAs("di");
+      setActsAs(null);
       await refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't create the key.");
@@ -882,7 +839,13 @@ export function ApiKeysSection() {
               hint="A key that stops working on its own limits what a leak can do."
               disabled={creating}
             />
-            <NewKeyActsAs myDi={myDi} value={actsAs} onChange={setActsAs} disabled={creating} />
+            <NewKeyActsAs
+              agents={agents}
+              me={meRowOf(members, userId)}
+              value={actsAs}
+              onChange={setActsAs}
+              disabled={creating}
+            />
             <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
               <p className="text-xs text-muted-foreground">
                 {newKeyGrantsAccess

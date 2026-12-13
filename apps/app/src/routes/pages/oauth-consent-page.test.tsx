@@ -630,6 +630,38 @@ describe("binding the connection to my D.I. (ANW-3)", () => {
     expect(sent().workspaces[0].diId).toBeNull();
   });
 
+  it("lists Me and each of my agents, defaults to the last bound one, and sends the one I pick (CREW-5)", async () => {
+    const ws = mocks.workspace as Record<string, unknown>;
+    ws.listApiKeys = rs.fn(async () => [
+      { id: "k-old", createdBy: "u-me", diId: "di-1", createdAt: "2026-12-01T00:00:00.000Z" },
+      { id: "k-new", createdBy: "u-me", diId: "di-2", createdAt: "2026-12-05T00:00:00.000Z" },
+    ]);
+    anw.listDis.mockResolvedValue([
+      di({ face: "f1", role: "Pricing pages" }),
+      di({ id: "di-2", name: "Wren", face: "f2", createdAt: "2026-11-02T00:00:00.000Z" }),
+      di({ id: "di-3", name: "Juno", face: "f3", state: "paused" }),
+    ]);
+    try {
+      const user = userEvent.setup();
+      render(<OAuthConsentPage />);
+      await waitFor(() =>
+        expect(screen.getByRole("radio", { name: "Wren" }).getAttribute("aria-checked")).toBe(
+          "true",
+        ),
+      );
+      expect(screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(
+        expect.arrayContaining(["Me", "D.I. Mike", "Wren", "Juno"]),
+      );
+      expect(screen.getByRole("radio", { name: "Juno" }).hasAttribute("disabled")).toBe(true);
+      await user.click(screen.getByRole("radio", { name: "D.I. Mike" }));
+      await user.click(await allow());
+      await waitFor(() => expect(mocks.workspace.connectOAuthApp).toHaveBeenCalledTimes(1));
+      expect(sent().workspaces[0].diId).toBe("di-1");
+    } finally {
+      delete ws.listApiKeys;
+    }
+  });
+
   it("offers no choice with ANW off, a paused D.I. or only someone else's", async () => {
     for (const setup of [
       () => anw.isEnabled.mockResolvedValue(false),

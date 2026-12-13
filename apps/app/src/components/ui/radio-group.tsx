@@ -51,18 +51,27 @@ function RadioGroupItem({
  * radio (onboarding's O2 and O3, round-4). Tiles in one grid share a height
  * whether or not a line wraps: give the group `auto-rows-fr`. `selected` is
  * the group's value matching this tile; it draws SELECTED_OPTION (R5).
+ * `leading` (an avatar, a face) sits left of the title and line.
  */
 function RadioGroupTile({
   title,
   line,
+  leading,
   selected = false,
   className,
   ...props
 }: Omit<React.ComponentProps<typeof RadioGroupPrimitive.Item>, "title" | "children"> & {
   title: React.ReactNode;
   line?: React.ReactNode;
+  leading?: React.ReactNode;
   selected?: boolean;
 }) {
+  const text = (
+    <>
+      <span className="text-sm font-medium text-foreground">{title}</span>
+      {line ? <span className="text-xs text-subtle-foreground">{line}</span> : null}
+    </>
+  );
   return (
     <RadioGroupPrimitive.Item
       data-slot="radio-group-tile"
@@ -82,8 +91,14 @@ function RadioGroupTile({
       )}
       {...props}
     >
-      <span className="text-sm font-medium text-foreground">{title}</span>
-      {line ? <span className="text-xs text-subtle-foreground">{line}</span> : null}
+      {leading ? (
+        <span className="flex w-full min-w-0 items-center gap-3">
+          {leading}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">{text}</span>
+        </span>
+      ) : (
+        text
+      )}
     </RadioGroupPrimitive.Item>
   );
 }
