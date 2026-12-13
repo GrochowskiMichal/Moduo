@@ -1,6 +1,6 @@
 # Spec: ANW Crew (several named agents per person)
 
-> Status: **Ready for CREW-1, CREW-2, CREW-6**, while **CREW-3, CREW-4, CREW-5 and CREW-7 wait on Maciej's calls M1 to M7** (*Open questions*) · Owner: mike (engineer mode; the product calls Mike ratified on 2026-12-13 are numbered C1 to C25 below) · Related: `specs/anw-v1.md` (removed 2026-12-09, in git history at `git log --diff-filter=D -- specs/anw-v1.md`), prototype canvas [ANW Crew prototype](https://claude.ai/artifact/9es7aZXis9FPGuCfBV7d6E) frames 1, 2A, 2B, 3 and 4, `.design/brand/DECISIONS.md` #40a
+> Status: **Ready to execute** (all blocks; the UI calls M1 to M7 approved by Mike on 2026-12-13 at the recommended answers) · Owner: mike (engineer mode; product calls C1 to C25 and M1 to M7 ratified by Mike on 2026-12-13) · Related: `specs/anw-v1.md` (removed 2026-12-09, in git history at `git log --diff-filter=D -- specs/anw-v1.md`), prototype canvas [ANW Crew prototype](https://claude.ai/artifact/9es7aZXis9FPGuCfBV7d6E) frames 1, 2A, 3 and 4 (2B was the rejected alternative), `.design/brand/DECISIONS.md` #40a
 
 ## Scope
 
@@ -23,7 +23,7 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
    - A dashed **New agent** tile shows while the person has fewer than 5 agents. At 5, the tile is gone and the header button is disabled with the hint "You have 5 agents. Remove one to add another."
    - **<Person>'s crew** rows for every other member: face, name, role, preset chip and status. Read only.
    - **Empty state** (no agents yet): one line, "Agents work for you in Moduo under their own names. Each can only do what you can.", then **Create your first agent**.
-2. **New agent / Edit agent** (frame 2A is the proposal, 2B the alternative; Maciej picks, M5).
+2. **New agent / Edit agent** (frame 2A, M5).
    - The left side previews the agent: face, name, role, chips, and a face strip with arrows.
    - The right side has three groups:
      - **Who it is:** Name, Role, Colour.
@@ -51,7 +51,7 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
    - Agents with different seats run at the same time, so three agents on three seats work in parallel on one Mac.
    - When a seat changes, the next run starts a new Claude session instead of resuming (sessions are stored per seat).
 8. **The Board** (frame 4). "At work" lists each agent with its face, "<Name> · <Person>", what it's doing and "available now". Approvals and questions waiting for me cover every agent in my crew.
-9. **Copy.** "D.I." disappears from the UI (M3); "agent" and "crew" are used instead. The chat channel keeps its name until M3 is answered. Server and connector messages use the short form: "Kestrel has Pencil for Notes; ask Mike.", "Kestrel is paused…", "Held by Kestrel until 14:32.", "Kestrel reached its hourly limit…".
+9. **Copy.** "D.I." disappears from the UI (M3): "agent" and "crew" are used instead, and the channel "D.I." is renamed "Crew" (existing workspaces too, by CREW-2's migration; a workspace that already has a channel named "Crew" gets "Crew 2"). Server and connector messages use the short form: "Kestrel has Pencil for Notes; ask Mike.", "Kestrel is paused…", "Held by Kestrel until 14:32.", "Kestrel reached its hourly limit…".
 
 ## Edge cases
 
@@ -126,7 +126,7 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
 - **Model and effort travel in the claim.** `anw_op_wake_claim` (latest in `20261201230000_anw_take_over.sql:132`) adds `model` and `effort`. The webview passes them to `DiRunStart`, and Rust validates them against an allowlist before `build_args`. Claude Code 2.1.346's `--effort` takes low, medium, high, xhigh and max, and we expose low, medium and high. `--model` takes the aliases opus, sonnet and haiku.
 - **Resume needs the same seat.** The runner keeps `{sessionId: seat}` in the device's store and drops `resumeSessionId` when the seat differs. No server change.
 - **Sibling agents count as their person** in `anw__wake_before_insert`, because `asked_by` already resolves to the asking D.I.'s person (`20261201220000_anw_handsoff.sql:365`, `:388`). This is deliberate and recorded in `docs/decisions/permissions.md`.
-- **Brand 40a is reversed only for agents, and only if Maciej agrees (M1).** Faces and stored colours give agents their own look. The person-colour "D.I." avatar stays as the fallback. Until M1 is answered, CREW-3 is blocked.
+- **Brand 40a is reversed for agents only (M1, approved 2026-12-13).** Faces and stored colours give agents their own look. The person-colour "D.I." avatar stays as the fallback for removed or unknown agents.
 - **The section stays in Settings** (rule 7, M4). There is no new route.
 - **Mobile, the native app and the connector's own crew tools are out of scope**, as listed under *Out of scope*.
 
@@ -197,12 +197,13 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
   - `20261201070000_anw_threads_key_scope.sql:22`: `v_my_di` at :65 becomes a set.
   - `20261201105000_oauth_client_name.sql:61`: reserve the stored names.
   - Connector: `supabase/functions/anw-wake/handler.ts:56`, `moduo-mcp/registry.ts:72` (KeyDi) and :325 (toolRefusal), `server.ts:282` and :445.
+  - Rename the channel "D.I." to "Crew" (`20261201020000_anw_channel.sql:253` names new ones; existing ones are renamed by this migration, adding " 2" on collision).
   - At the end, drop `anw__di_name`.
 - **Decisions that apply:**
   - 2026-11-30 · "A key bound to a D.I. gets the lowest…" (`docs/decisions/permissions.md:5`).
   - The crew entry (sibling = person).
 - **Traps:**
-  - Re-create the *latest* body of each function (an older migration body is superseded): diff your copy against `pg_get_functiondef` on the local stack.
+  - Re-create each function's *latest* body: diff it against `pg_get_functiondef` on the local stack.
   - Keep each function's grants.
   - `module_api_key_scope` must keep the agent-policy cap (`docs/decisions/mcp.md:30`).
   - Deploy order: the migration, then `moduo-mcp` and `anw-wake`, then the app.
@@ -213,7 +214,7 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
 - **Goal:** Wherever an agent acted, the app draws its face in its colour beside "<Name> · <Person>", with the old person-colour avatar as the fallback.
 - **Acceptance criteria:** AC7: Wherever an agent acted, the app shows its face in its colour and "<Name> · <Person>"; a removed or unknown agent falls back to the person-colour "D.I." avatar with its stored label.
 - **Tests:** `components/ui/di-avatar.test.tsx` (face, colour, fallback) · `features/anw/crew-label.test.ts` (Name · Person).
-- **Read first:** prototype frame 4 (https://claude.ai/artifact/9es7aZXis9FPGuCfBV7d6E); `docs/agents/designer-brief.md`; Maciej's answers to M1 and M2 (*Open questions*).
+- **Read first:** prototype frame 4 (https://claude.ai/artifact/9es7aZXis9FPGuCfBV7d6E); `docs/agents/designer-brief.md`; M1 (drawn faces, initials fallback) and M2 (six avatar hues).
 - **Start here:**
   - `apps/app/src/components/ui/avatar.tsx:233-283`: the `di` prop. Add `DiAvatar` with `face` and `color`; copy `TeamMark`'s stored-colour pattern at :378.
   - `styles/tokens.css:1313`: the `[data-label]` hues.
@@ -232,7 +233,7 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
     - `watch-panel.tsx:232`
   - Faces: `components/ui/di-face.tsx`, twelve SVGs keyed f1 to f12.
 - **Decisions that apply:**
-  - Brand 40a (`.design/brand/DECISIONS.md:60`), reversed for agents only if M1 = yes.
+  - Brand 40a (`.design/brand/DECISIONS.md:60`), reversed for agents only (M1).
   - Tokens only (AGENTS.md rule 3).
 - **Traps:**
   - No raw hex or arbitrary Tailwind values: colour comes from `data-label`.
@@ -247,7 +248,7 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
   - AC8: Settings → Crew lists my agents (up to 5) with status, and other members' crews read-only; I can create, edit, pause, resume and remove an agent there, and I see each agent's connections.
   - AC13: Presets set the mandate: Builder, Assistant, Observer, or Custom (per-module levels).
 - **Tests:** `features/anw/settings/crew-section.test.tsx` (roster, limit, others read-only) · `agent-sheet.test.tsx` (create, edit, remove).
-- **Read first:** prototype frames 1, 2A and 2B (https://claude.ai/artifact/9es7aZXis9FPGuCfBV7d6E), using the one Maciej picked (M5); the designer brief.
+- **Read first:** prototype frames 1 and 2A (https://claude.ai/artifact/9es7aZXis9FPGuCfBV7d6E): the grid and the 2A sheet (M5), with advanced fields under "More" (M6). The designer brief.
 - **Start here:**
   - `features/settings/settings-modal.tsx:69`, :114 (registration "di", relabel "Crew"), :218.
   - `features/anw/settings/di-section.tsx`:
@@ -351,9 +352,9 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
 
 ## Definition-of-Ready gate
 
-- [x] **Scope, Product behavior, Edge cases, Acceptance criteria** are filled and unambiguous, except the UI calls M1 to M7 below.
+- [x] **Scope, Product behavior, Edge cases, Acceptance criteria** are filled and unambiguous.
 - [x] **Every acceptance criterion has at least one test**, with its plain-English note.
-- [ ] **Open questions is empty.** M1 to M7 are open with Maciej. CREW-1, CREW-2 and CREW-6 don't depend on them; CREW-3, CREW-4, CREW-5 and CREW-7 do.
+- [x] **Open questions is empty.** M1 to M7 were approved by Mike on 2026-12-13.
 - [x] **Data model is named and Supabase-first**: columns on `delegated_identities`, vocabularies, one identity op.
 - [x] Module feature: not a new module. Spine wiring is unchanged (mentions, activity, notifications already per D.I.), and the connector changes only its wording.
 - [x] **Execution blocks** are decomposed, sequenced and sized for one context each.
@@ -361,27 +362,18 @@ UI frames are in the prototype canvas (https://claude.ai/artifact/9es7aZXis9FPGu
 - [x] **Design constraints acknowledged**: tokens only, faces coloured by `data-label`, primitives from `components/ui`, rule 7.
 - [x] **Manual-test surfaces**: Settings → Crew, the consent screen, the New API key dialog, the chat @ menu, the D.I. channel thread, the Board widget, and the desktop runner with two seats.
 
-**Ready to execute: CREW-1, CREW-2, CREW-6.** CREW-3, CREW-4, CREW-5 and CREW-7 become ready once M1 to M7 are answered.
+**Ready to execute.** In order: CREW-1, then CREW-2 and CREW-6 (in parallel), then CREW-3, then CREW-4, CREW-5 and CREW-7 (in parallel).
 
 ## Open questions
 
-Maciej's calls (C25: sent as a comment on CREW-4's Moduo task, with the prototype):
+- [x] (none) Maciej's calls M1 to M7 were approved by Mike on 2026-12-13 ("its good approved"), each at the recommended answer, after he reviewed the prototype with the optional role. Provenance: Mike's approval of the recommended options, not Maciej's own answers. Maciej was told on MOD-861 and may still reopen any of them.
 
-- [ ] **M1 (Face).** Agents get drawn faces in their own colour, reversing brand 40a for agents only.
-  - a) A set of drawn faces, picked with arrows.
-  - b) Your photo with a badge.
-  - c) Initials on the agent's colour.
-  - d) Uploading your own image.
+Resolved calls:
 
-  Recommend **a**, with **c** as the fallback while it loads.
-- [ ] **M2 (Colour).** Each agent picks one of the six avatar hues (no new palette). Recommend yes.
-- [ ] **M3 (Words).** Drop "D.I." from the UI in favour of "agent" in a "Crew".
-  - a) Keep "D.I." and call the roster "Crew".
-  - b) "Agents" and "Crew" only.
-  - c) No change.
-
-  Also: rename the channel "D.I." too? Recommend **b**, and rename the channel to "Crew".
-- [ ] **M4 (Where).** Settings → Crew (rule 7), not a new page. Recommend yes.
-- [ ] **M5 (Layout).** Frame 1's card grid, plus the edit sheet as either 2A (preview left, fields right) or 2B (side sheet with tabs). Recommend the grid and 2A.
-- [ ] **M6 (Advanced fields).** Hands-off, limits, the playbook, Cloud fallback and Custom mandate fold under "More". Recommend yes.
-- [ ] **M7 (Presence).** Agents at work show only on the Board widget, not as a face stack in the top bar. Recommend Board only.
+- **M1 (Face):** a) a set of drawn faces, picked with arrows; c) initials on the agent's colour as the fallback while it loads. Brand 40a is reversed for agents only.
+- **M2 (Colour):** each agent picks one of the six avatar hues.
+- **M3 (Words):** b) "Agents" and "Crew" only, and the "D.I." channel is renamed "Crew".
+- **M4 (Where):** Settings → Crew, with no new page.
+- **M5 (Layout):** frame 1's card grid and edit sheet 2A (preview left, fields right). 2B is not built.
+- **M6 (Advanced fields):** Hands-off, limits, the playbook, Cloud fallback and the custom mandate fold under "More".
+- **M7 (Presence):** the Board widget only, with no faces in the top bar.
