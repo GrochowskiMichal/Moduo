@@ -1,7 +1,7 @@
 // ANW-12 (specs/anw-v1.md decision 8, AC18) — the Board: agents at work (with
 // "available now" for those with a runner online), leases held, approvals
 // waiting for me and questions waiting for me. Each row opens its item or its
-// message in the crew channel. Offered only in ANW workspaces; an instance left
+// message in the Crew channel. Offered only in ANW workspaces; an instance left
 // on the layout renders nothing while ANW is off (catalog.ts's gallery gate
 // hides the type but keeps placed instances). CREW-7 (specs/anw-crew.md AC14,
 // M3): each agent at work shows its face, "Kestrel · Mike" and what it's doing.
