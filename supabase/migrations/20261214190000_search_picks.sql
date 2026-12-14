@@ -17,11 +17,14 @@
 --      workspace. search_op_clear_picks() clears every workspace's (the Reset
 --      lives in personal Settings).
 --   4. search__picked(picks, last_at): the learned term in 0..1 (log-scaled,
---      10 picks = 1, halving every 30 days).
+--      10 picks = 1, halving every 30 days; under 0.05 it is forgotten).
 --   5. search_all: a rank band of its own for picked rows, cut into the live
 --      body (pg_temp.recut, as GS-8 cut search__frecency):
---        0 a task's exact handle · 1 an exact title (the folded title is the
---        folded query) · 2 picked for these letters · 3 the other exact hits ·
+--        0 a task's exact handle;
+--        1 an exact title (the folded title is the folded query; a message's
+--          title is its author's name, so never a message);
+--        2 picked for these letters;
+--        3 the other exact hits;
 --        4 typo-forgiven titles.
 --      Picked rows order by the learned term, then the score. The score itself
 --      (0.55 text, 0.15 recency, 0.20 your opens, 0.10 context) is unchanged.
@@ -45,6 +48,9 @@ CREATE TABLE IF NOT EXISTS public.search_picks (
 -- Pruning reads a person's rows in a workspace, newest first.
 CREATE INDEX IF NOT EXISTS search_picks_recent_idx
   ON public.search_picks (user_id, workspace_id, last_at DESC);
+-- A workspace's delete cascades here (DP-9: every foreign key has an index).
+CREATE INDEX IF NOT EXISTS search_picks_workspace_idx
+  ON public.search_picks (workspace_id);
 
 COMMENT ON TABLE public.search_picks IS
   'Search (SN-12): what a query''s first letters led a person to open, per workspace, for search_all''s learned band. Private to its person; written only through search_op_record_pick and search_op_clear_picks.';
@@ -172,14 +178,17 @@ CREATE OR REPLACE FUNCTION public.search__picked(p_picks integer, p_last timesta
   LANGUAGE sql STABLE
   SET search_path = ''
 AS $$
-  SELECT CASE WHEN p_picks IS NULL OR p_picks < 1 OR p_last IS NULL THEN 0::real
-    ELSE greatest(1e-6, least(1.0, ln(1 + p_picks) / ln(11.0)
-                    * power(0.5, greatest(extract(epoch FROM (now() - p_last)), 0) / (30 * 86400.0))))::real
-  END
+  -- Under 0.05 a pick is forgotten (0): one pick lifts for about 11 weeks, ten for
+  -- about 4 months, so an old habit doesn't sit above fresh exact hits for good.
+  SELECT CASE WHEN v < 0.05 THEN 0::real ELSE v::real END
+    FROM (SELECT CASE WHEN p_picks IS NULL OR p_picks < 1 OR p_last IS NULL THEN 0
+            ELSE least(1.0, ln(1 + p_picks) / ln(11.0)
+                   * power(0.5, greatest(extract(epoch FROM (now() - p_last)), 0) / (30 * 86400.0)))
+          END AS v) x
 $$;
 
 COMMENT ON FUNCTION public.search__picked(integer, timestamptz) IS
-  'Search (SN-12): how strongly a query''s letters led to an item, in (0, 1] (log-scaled, 10 picks = 1, halving every 30 days); 0 without a pick. search_all''s learned band.';
+  'Search (SN-12): how strongly a query''s letters led to an item, in 0..1 (log-scaled, 10 picks = 1, halving every 30 days); 0 without a pick or under 0.05 (forgotten). search_all''s learned band.';
 
 -- ── 5. search_all ────────────────────────────────────────────────────────────
 -- Cut into the live body, one step at a time, each compiling alone. A re-run
@@ -221,7 +230,8 @@ $o$,
 $n$             (count(*) OVER (PARTITION BY o.entity_type))::integer AS total,
              pk.v AS picked,
              CASE WHEN o.tier = 0 THEN 0
-                  WHEN public.search__fold(o.title) = v_fold THEN 1
+                  -- A message's title is its author's name, never an exact title.
+                  WHEN o.entity_type <> 'chat_message' AND public.search__fold(o.title) = v_fold THEN 1
                   WHEN pk.v > 0 THEN 2
                   ELSE 2 + o.tier END AS band
         FROM kept o

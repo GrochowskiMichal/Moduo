@@ -138,14 +138,17 @@ describe("scoped lens, everywhere groups, nothing here", () => {
     expect(view.rows.map((r) => r.entity_id)).toEqual(["exact", "picked", "fresh"]);
   });
 
-  it("scoped Mail sorts by score: this computer's threads join the server's", () => {
+  it("scoped Mail sorts by score once this computer's threads joined; the server's alone keep its order", () => {
     const hits = [
       hit("email_thread", "e1", { score: 0.2 }),
       hit("email_thread", "e2", { score: 0.9 }),
     ];
-    const view = buildFindView({ hits, scope: "email", tabs });
-    if (view.kind !== "scoped") throw new Error(view.kind);
-    expect(view.rows.map((r) => r.entity_id)).toEqual(["e2", "e1"]);
+    const merged = buildFindView({ hits, scope: "email", tabs, localMail: true });
+    if (merged.kind !== "scoped") throw new Error(merged.kind);
+    expect(merged.rows.map((r) => r.entity_id)).toEqual(["e2", "e1"]);
+    const web = buildFindView({ hits, scope: "email", tabs });
+    if (web.kind !== "scoped") throw new Error(web.kind);
+    expect(web.rows.map((r) => r.entity_id)).toEqual(["e1", "e2"]);
   });
 
   it("Email and Chat end with See all", () => {

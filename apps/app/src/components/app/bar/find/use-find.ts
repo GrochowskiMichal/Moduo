@@ -269,8 +269,19 @@ export function useFind(args: {
       return buildFindView({ hits: chatFilters.rows, scope: "chat", tabs });
     }
     const hits = scope === "tasks" ? applyTaskLens(merged, taskLens, facts, localDay()) : merged;
-    return buildFindView({ hits, scope, tabs, lead, fallback });
-  }, [chatFilters.active, chatFilters.rows, merged, scope, tabs, lead, fallback, taskLens, facts]);
+    return buildFindView({ hits, scope, tabs, lead, fallback, localMail: mail.rows !== null });
+  }, [
+    chatFilters.active,
+    chatFilters.rows,
+    merged,
+    scope,
+    tabs,
+    lead,
+    fallback,
+    taskLens,
+    facts,
+    mail.rows,
+  ]);
 
   const fileCounts = useMemo(() => {
     if (!open || !runtime || !selectedWorkspaceId) return null;

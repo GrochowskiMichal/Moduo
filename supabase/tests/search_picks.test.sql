@@ -11,6 +11,9 @@
 -- X is outside. Notes are shared with W unless a case says otherwise.
 
 SELECT test.person(n) FROM unnest(ARRAY['O', 'A', 'B', 'X']) AS n;
+UPDATE public.profiles SET plan_tier = 'duo' WHERE id = test.id('O');
+-- B's name is a query too: a message's title is its author, never an exact title.
+UPDATE public.profiles SET display_name = 'Wombat' WHERE id = test.id('B');
 INSERT INTO public.workspaces (id, owner_id, name) VALUES
   (test.id('W'), test.id('O'), 'Picks W'),
   (test.id('W2'), test.id('O'), 'Picks W2');
@@ -146,10 +149,42 @@ SELECT test.ok((SELECT v FROM test.said WHERE k = 'NP') = 'false'
 INSERT INTO test.said VALUES ('M1', test.pick_as('A', 'W', 'wombat', 'note', 'M1'));
 SELECT test.ok((SELECT v FROM test.said WHERE k = 'M1') = 'false',
   'an item from another workspace isn''t recorded under this one');
-INSERT INTO test.said VALUES ('CH', test.value_as('A', format(
-  $q$SELECT public.search_op_record_pick(%L, 'wombat', 'chat_message', %L)::text$q$, test.id('W'), test.id('nochat'))));
-SELECT test.ok((SELECT v FROM test.said WHERE k = 'CH') = 'false',
-  'a message you can''t read is never recorded');
+-- Chat: General (everyone), a private channel with A alone, a message in each.
+DO $$
+BEGIN
+  PERFORM test.ok(test.as_user('A', format($q$SELECT public.chat_op_bootstrap(%L)$q$, test.id('W'))) LIKE 'ok %',
+    'setup: General exists');
+  PERFORM test.ok(test.as_user('A', format(
+    $q$SELECT public.chat_op_create_channel(%L, 'wombat-den', '', true, '{}'::uuid[])$q$, test.id('W'))) LIKE 'ok %',
+    'setup: A makes a private channel alone');
+  PERFORM test.ok(test.as_user('B', format(
+    $q$SELECT public.chat_op_send(%L::uuid, (SELECT id FROM public.chat_channels WHERE workspace_id = %L AND is_default AND kind = 'channel'), 'wombat sighting', NULL::uuid)$q$,
+    test.id('MG'), test.id('W'))) LIKE 'ok %', 'setup: B (called Wombat) says something in General');
+  PERFORM test.ok(test.as_user('A', format(
+    $q$SELECT public.chat_op_send(%L::uuid, (SELECT id FROM public.chat_channels WHERE workspace_id = %L AND name = 'wombat-den'), 'wombat secret', NULL::uuid)$q$,
+    test.id('MP'), test.id('W'))) LIKE 'ok %', 'setup: A says something in the private channel');
+END;
+$$;
+INSERT INTO test.said VALUES
+  ('MG', test.pick_as('B', 'W', 'wombat', 'chat_message', 'MG')),
+  ('MP', test.pick_as('B', 'W', 'wombat', 'chat_message', 'MP')),
+  ('MPA', test.pick_as('A', 'W', 'wombat', 'chat_message', 'MP')),
+  ('MW2', test.value_as('A', format($q$SELECT public.search_op_record_pick(%L, 'wombat', 'chat_message', %L)::text$q$,
+                                   test.id('W2'), test.id('MG'))));
+INSERT INTO test.said
+SELECT 'CP' || w, test.value_as(w, format($q$SELECT public.search_op_record_pick(%L, 'wombat', 'chat_channel', %L)::text$q$,
+                                         test.id('W'), c.id))
+  FROM public.chat_channels c, unnest(ARRAY['A', 'B']) AS w
+ WHERE c.workspace_id = test.id('W') AND c.name = 'wombat-den';
+SELECT test.ok((SELECT v FROM test.said WHERE k = 'MG') = 'true' AND (SELECT v FROM test.said WHERE k = 'MPA') = 'true'
+           AND (SELECT v FROM test.said WHERE k = 'CPA') = 'true',
+  'a message or a conversation you can read is recorded',
+  (SELECT string_agg(k || '=' || v, ' ') FROM test.said));
+SELECT test.ok((SELECT v FROM test.said WHERE k = 'MP') = 'false' AND (SELECT v FROM test.said WHERE k = 'CPB') = 'false',
+  'a private conversation you aren''t in, or its message, is never recorded');
+SELECT test.ok((SELECT v FROM test.said WHERE k = 'MW2') = 'false',
+  'a message isn''t recorded under another workspace');
+DELETE FROM public.search_picks WHERE user_id IN (test.id('A'), test.id('B')) AND entity_type LIKE 'chat%';
 SELECT test.ok(test.pick_as('X', 'W', 'wombat', 'note', 'WP') = 'false' AND test.picks_held('X') = 0,
   'an outsider records nothing');
 SELECT test.ok(test.pick_as('A', 'W', 'wombat', 'nonsense', 'WP') = 'false',
@@ -196,6 +231,28 @@ BEGIN
     'a quoted query reads as its words: the exact title, then the pick', a::text);
 END;
 $$;
+
+-- B wrote "wombat sighting" and is called Wombat: the message is a match, but its
+-- title (its author) is no exact title, so it never sits beside one.
+DO $$
+DECLARE
+  v text := test.value_as('A', format(
+    $q$SELECT string_agg(h.entity_type, ',' ORDER BY o)
+         FROM public.search_all(%L, 'wombat', ARRAY['note', 'chat_message']) WITH ORDINALITY AS h(entity_type, entity_id,
+              title, context, snippet, icon, match, rank, updated_at, archived, score, type_total, top, o)$q$,
+    test.id('W')));
+BEGIN
+  PERFORM test.ok(v LIKE 'note,note,%', 'a message by someone named like the query isn''t an exact title', v);
+END;
+$$;
+
+-- A pick fades: an old one is forgotten and the order is everyone's again.
+UPDATE public.search_picks SET last_at = now() - interval '200 days'
+ WHERE user_id = test.id('A') AND entity_id = test.id('WB');
+SELECT test.ok(test.found_as('A', 'wombat') = test.found_as('B', 'wombat'),
+  'a pick unused for months is forgotten', test.found_as('A', 'wombat')::text);
+UPDATE public.search_picks SET last_at = now()
+ WHERE user_id = test.id('A') AND entity_id = test.id('WB');
 
 DO $$
 DECLARE
