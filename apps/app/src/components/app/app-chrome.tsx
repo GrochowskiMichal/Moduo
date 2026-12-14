@@ -315,7 +315,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   // ⌘1..⌘6 navigate to the Nth visible module tab. Fixed useShortcut calls
   // keep hook order stable across renders; handlers no-op when the index
   // exceeds the current visible list. The count matches the max number of
-  // visible tabs (6 after Mindmap was hidden in DF-4) — keep it in sync with
+  // visible tabs — keep it in sync with
   // baseModulesNavItems + SHORTCUTS so no tab loses its ⌘N and no shortcut
   // points past the list.
   // A ⌘ number is an on-purpose open, like a tab (module-tabs.tsx): the

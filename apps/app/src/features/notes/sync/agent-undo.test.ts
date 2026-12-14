@@ -159,7 +159,7 @@ describe("agent write from the log", () => {
   });
 
   it("never removes a lone non-text block when appending", () => {
-    const base = buildDocStateFromMarkdown(NOTE_ID, "[Mindmap](moduo://mindmap/m1)")!;
+    const base = buildDocStateFromMarkdown(NOTE_ID, "---")!;
     const res = agentWriteFromLog({
       snapshotB64: base.docStateB64,
       updatesB64: [],

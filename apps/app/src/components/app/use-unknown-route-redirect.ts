@@ -5,8 +5,8 @@ import { hiddenReachableRoutes } from "./app-chrome-constants";
 
 /**
  * Bounce genuinely-unknown or removed routes to the first nav tab, but exempt
- * /settings and any hidden-but-reachable route (e.g. /mindmap, hidden from the nav
- * in DF-4 yet kept reachable for its rethink). Without that exemption a direct
+ * /settings and any hidden-but-reachable route (`hiddenReachableRoutes`, empty
+ * today). Without that exemption a direct
  * visit to a hidden route gets silently redirected to Home.
  *
  * Waits while a navigation is loading: the router already reports the destination
