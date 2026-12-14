@@ -92,10 +92,15 @@ export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
   // SF-8: a flagged-off module has no capture type, as it has no tab.
   const flags = useFlags();
   // The type keys follow the person's module order, as the tabs' numbers do (SN-13).
-  const { moduleOrder } = usePreferencesValue();
+  // Keyed on its text: every preference write hands back a new array.
+  const moduleOrderKey = usePreferencesValue().moduleOrder.join(" ");
   const visibleModules = useMemo(
-    () => orderModuleNavItems(visibleModuleNavItems(modulePermissions, flags.on), moduleOrder),
-    [modulePermissions, flags.on, moduleOrder],
+    () =>
+      orderModuleNavItems(
+        visibleModuleNavItems(modulePermissions, flags.on),
+        moduleOrderKey.split(" "),
+      ),
+    [modulePermissions, flags.on, moduleOrderKey],
   );
   // The type's body; a pick from the chip menu hands focus back to its line.
   const bodyRef = useRef<HTMLDivElement>(null);

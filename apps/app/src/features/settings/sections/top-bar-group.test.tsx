@@ -152,6 +152,7 @@ describe("reorder modules, Home first", () => {
     act(() => {
       move("Chat", "ArrowDown");
     });
+    await settle();
     expect(currentPreferences().moduleOrder).toEqual([]);
   });
 

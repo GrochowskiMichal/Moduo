@@ -303,16 +303,17 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   const flags = useFlags();
   // The person's module order (SN-13): the tabs, ⌘ numbers, the bar's tabs row and the
   // keymap's Go to slots all read this one list.
-  const { moduleOrder } = usePreferencesValue();
+  // Keyed on its text: every preference write hands back a new array.
+  const moduleOrderKey = usePreferencesValue().moduleOrder.join(" ");
   const modulesNavItems = useMemo(
     () =>
       orderModuleNavItems(
         visibleModuleNavItems(modulePermissions, flags.on).filter(
           (tab) => tab.module !== "chat" || chatTabShows,
         ),
-        moduleOrder,
+        moduleOrderKey.split(" "),
       ),
-    [modulePermissions, flags.on, chatTabShows, moduleOrder],
+    [modulePermissions, flags.on, chatTabShows, moduleOrderKey],
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);
