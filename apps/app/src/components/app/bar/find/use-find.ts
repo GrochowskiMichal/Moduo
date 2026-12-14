@@ -10,7 +10,7 @@
 // Pure layout lives in find-view.ts, the look in find-body.tsx.
 
 import type { SearchAllRow, SearchHit } from "@contracts/search";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { usePaletteChatFilters } from "../../../../features/chat/find/use-palette-chat-filters";
@@ -20,11 +20,13 @@ import { mergeMailRows } from "../../../../features/email/search-palette";
 import { openMailSearchPage } from "../../../../features/email/search/open";
 import { useMailStore } from "../../../../features/email/store/use-mail-store";
 import { useFlags } from "../../../../hooks/use-flag";
+import type { OpenWhere } from "../../../../lib/actions/item-actions";
 import { ENTITY_OPEN_EVENT } from "../../../../lib/entity-open";
 import { chipTypes, openEntityFromUrl, searchableQuery } from "../../../../lib/palette-search";
 import { findWorkspaceStore } from "../../../../lib/sync/store";
 import { useAuth } from "../../../../providers/auth-provider";
 import { useWorkspace } from "../../../../providers/workspace-provider";
+import { openInRightPanel } from "../../panel-peek";
 import { type BarModuleId, type BarTab, chipOfScope } from "../scope";
 import { buildFindView, type FindView } from "./find-view";
 import { applyTaskLens, type TaskLens } from "./lens";
@@ -80,7 +82,9 @@ export type FindData = {
   /** "See all in Email / Chat" opens their search page on the same query. */
   canSeeAll: (module: "email" | "chat") => boolean;
   seeAll: (module: "email" | "chat") => void;
-  openRow: (row: SearchHit) => void;
+  /** Open a result: ↵ on its page, ⌘↵ in the right panel where you are (SN-5). The one open
+   *  path for a row the bar opens. */
+  openRow: (row: SearchHit, where?: OpenWhere) => void;
   taskIds: ReadonlyMap<string, string> | null;
   fileCounts: ReadonlyMap<string, number> | null;
   /** The Tasks lens's choices, from this computer's copy. */
@@ -311,10 +315,14 @@ export function useFind(args: {
     },
     [runtime, seeAllInChat],
   );
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const openRow = useCallback(
-    (row: SearchHit) => {
+    (row: SearchHit, where: OpenWhere = "page") => {
       onLeave();
       if (typeof window === "undefined") return;
+      // ⌘↵: beside what you're on; a page with no right panel (Home) opens it in full.
+      const item = { type: row.entity_type, id: row.entity_id, title: row.title };
+      if (where === "panel" && openInRightPanel(item, pathname)) return;
       if (row.entity_type === "chat_message") {
         void openMessage(row.entity_id, trimmed);
         return;
@@ -327,7 +335,7 @@ export function useFind(args: {
         }),
       );
     },
-    [openMessage, onLeave, trimmed],
+    [openMessage, onLeave, trimmed, pathname],
   );
 
   // Mail's search page is Mail v4's; without it Mail searches here, in the bar.
