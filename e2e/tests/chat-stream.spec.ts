@@ -279,6 +279,8 @@ test("the message keys", async ({ page }) => {
   await expect(composer(page)).toBeFocused();
   // Esc leaves the selection and returns to typing.
   await page.goto(`/chat?c=${room.general}`);
+  // ↑ selects only once the rows are there.
+  await expect(row(page, `keys edited ${tag}`)).toBeVisible();
   await page.getByTestId("message-stream").focus();
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Escape");

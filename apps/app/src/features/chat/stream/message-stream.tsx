@@ -54,6 +54,7 @@ import { isMarkUnreadClick } from "../shell/escape-keys";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
 import {
+  currentDensity,
   EDGE_PX,
   END_PX,
   estimate,
@@ -82,11 +83,6 @@ import { useStayAtEnd } from "./stay-at-end";
 import { messageVerbs, type VerbHandlers } from "./verbs";
 
 type Row = StreamRow;
-
-function currentDensity(): string {
-  if (typeof document === "undefined") return "comfortable";
-  return document.documentElement.dataset.density ?? "comfortable";
-}
 
 export type MessageStreamHandle = {
   /** Select the newest message and focus the stream (from the composer). */
@@ -419,6 +415,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         if (i >= 0) {
           landedOn.current = target;
           opened.current = true;
+          atEndRef.current = false; // a resize mustn't pull it to the end
+          setAtEnd(false);
           virtualizer.scrollToIndex(i, { align: "center" });
           setLit(target);
           return;
