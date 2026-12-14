@@ -103,7 +103,7 @@ export function DestinationMenu({
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button
-          variant={attention ? "outline" : "ghost"}
+          variant={attention || bar ? "outline" : "ghost"}
           size="sm"
           aria-label={`Destination: ${label}`}
           data-slot="capture-destination"

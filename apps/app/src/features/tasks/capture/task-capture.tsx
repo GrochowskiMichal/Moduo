@@ -401,7 +401,7 @@ export function TaskCaptureBody({
     // A kept draft comes back where it was going (assumption 17); a fresh one
     // lands "here".
     () =>
-      initial.draft.fields.destination ?? {
+      (context?.inbox ? null : initial.draft.fields.destination) ?? {
         projectId: context?.destination?.projectId ?? null,
         sectionId: context?.destination?.sectionId ?? null,
       },
@@ -1555,6 +1555,7 @@ export function TaskCaptureBody({
         values,
         personName,
         teamName: (id) => teams.find((t) => t.id === id)?.name ?? "Team",
+        dueTime: dates.dueTime,
       })
     : [];
   const undoPill = (pill: BarPill) => {

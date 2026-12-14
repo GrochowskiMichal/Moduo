@@ -17,6 +17,7 @@ import {
   FileText,
   Hash,
   Inbox,
+  Info,
   LayoutGrid,
   type LucideIcon,
   Mail,
@@ -113,6 +114,7 @@ function contextFor(
     ...asked,
     source: asked.source !== undefined ? asked.source : getCaptureSource(),
     openId,
+    ...(info.id === "inbox" ? { inbox: true } : {}),
     // An opener's words (chat's "Make a task") are this open's own draft, as in the old
     // capture; what the person types is their kept draft, which Esc keeps.
     ...(asked.draft !== undefined ? { held: { current: null } } : {}),
@@ -175,7 +177,12 @@ function useNewContent(props: NewBodyProps): {
       task,
       canAdd: false,
       content: (
-        <QuietNew token={token} tabsRow={props.tabsRow} placeholder={info.placeholder}>
+        <QuietNew
+          token={token}
+          tabsRow={props.tabsRow}
+          placeholder={info.placeholder}
+          words={query}
+        >
           {blocked}
         </QuietNew>
       ),
@@ -214,7 +221,12 @@ function useNewContent(props: NewBodyProps): {
       task,
       canAdd: false,
       content: (
-        <QuietNew token={token} tabsRow={props.tabsRow} placeholder={info.placeholder}>
+        <QuietNew
+          token={token}
+          tabsRow={props.tabsRow}
+          placeholder={info.placeholder}
+          words={query}
+        >
           {`A new ${info.label.toLowerCase()} is made from ${tabLabel} for now.`}
         </QuietNew>
       ),
@@ -313,7 +325,8 @@ function NewToken({
   numberLabel: (n: number) => string;
   onPick: (scope: BarModuleId, second: boolean) => void;
 }) {
-  const Icon = TYPE_ICON[info.id];
+  // The Inbox's token is a task, as in frame #new-inbox (its menu row says where it lands).
+  const Icon = TYPE_ICON[info.id === "inbox" ? "task" : info.id];
   const types = Object.values(NEW_TYPE_INFO).filter((t) => tabs.some((tab) => tab.id === t.scope));
   return (
     <DropdownMenu>
@@ -368,23 +381,35 @@ function QuietNew({
   token,
   tabsRow,
   placeholder,
+  words,
   children,
 }: {
   token: ReactNode;
   tabsRow: ReactNode;
   placeholder: string;
+  /** What was typed: kept on the line, for when you switch to a type you can make. */
+  words: string;
   children: ReactNode;
 }) {
   return (
     <div className="flex flex-col" data-slot="bar-new-quiet">
       <div className="flex min-w-0 items-start gap-2 px-3 pt-2.5 pb-1">
         {token}
-        <span className="min-w-0 flex-1 truncate py-0.5 text-base text-subtle-foreground">
-          {placeholder}
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate py-0.5 text-base",
+            words ? "text-foreground" : "text-subtle-foreground",
+          )}
+        >
+          {words || placeholder}
         </span>
       </div>
-      <div className="opacity-50">{tabsRow}</div>
-      <p className="px-3 pt-1 pb-2.5 text-sm text-muted-foreground" aria-live="polite">
+      {tabsRow}
+      <p
+        className="flex items-center gap-1.5 border-t border-hairline px-3 pt-2 pb-2.5 text-sm text-muted-foreground"
+        aria-live="polite"
+      >
+        <Info aria-hidden className="size-icon-sm shrink-0" />
         {children}
       </p>
     </div>

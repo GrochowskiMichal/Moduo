@@ -94,6 +94,11 @@ export type CaptureContext = Omit<CaptureRequest, "source"> & {
   /** Bumped on every open, so a body can tell a fresh open from a re-render. */
   openId: number;
   /**
+   * The bar's Inbox type (SN-8): the task lands in your Inbox, whatever project the
+   * kept draft was going to (it can still be picked from the destination menu).
+   */
+  inbox?: boolean;
+  /**
    * A prefilled open's own draft (set only when the opener passed `draft`):
    * it lives for this open, type switches included, and is never stored, so
    * the person's kept draft is never read, written or cleared by it. Only the

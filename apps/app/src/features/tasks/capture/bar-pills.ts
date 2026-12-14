@@ -49,9 +49,15 @@ function tokenPill(token: Exclude<CaptureToken, { kind: "thing" }>, index: numbe
 }
 
 /** When the date words land (the time if there is one, else the day, else the repeat). */
-function wordsLabel(values: PillValues): { kind: BarPillKind; label: string } {
+function wordsLabel(
+  values: PillValues,
+  dueTime: string | null | undefined,
+): { kind: BarPillKind; label: string } {
   if (values.scheduledAt) return { kind: "schedule", label: formatDayTime(values.scheduledAt) };
-  if (values.dueDay) return { kind: "due", label: dayLabel(values.dueDay) };
+  // "do piątku o 15": due Friday, by 15:00 (frame #new-polish).
+  if (values.dueDay) {
+    return { kind: "due", label: [dayLabel(values.dueDay), dueTime].filter(Boolean).join(" ") };
+  }
   if (values.recurrence) return { kind: "repeat", label: cap(recurrenceLabel(values.recurrence)) };
   return { kind: "due", label: "Date" };
 }
@@ -68,11 +74,13 @@ export type BarPillsInput = {
   /** A person's or team's name. */
   personName: (userId: string) => string;
   teamName: (teamId: string) => string;
+  /** The due date's time ("15:00"), when the words gave one. */
+  dueTime?: string | null;
 };
 
 /** The pills, in the order they were typed, then the hand picks. */
 export function barPills(input: BarPillsInput): BarPill[] {
-  const typed = typedPills(input.segments, input.highlights, input.values);
+  const typed = typedPills(input.segments, input.highlights, input.values, input.dueTime);
   const said = new Set(typed.map((p) => p.kind));
   return [...typed, ...pickedPills(input, said), ...tagPills(input)];
 }
@@ -82,6 +90,7 @@ function typedPills(
   segments: BarPillsInput["segments"],
   highlights: BarPillsInput["highlights"],
   values: PillValues,
+  dueTime?: string | null,
 ): BarPill[] {
   const out: BarPill[] = [];
   segments.forEach((segment, index) => {
@@ -94,7 +103,7 @@ function typedPills(
   const at = out.findIndex((p) => p.undo.kind === "token" && p.undo.index > firstIndex);
   const pill: BarPill = {
     key: "words",
-    ...wordsLabel(values),
+    ...wordsLabel(values, dueTime),
     undo: { kind: "words", spans: highlights.map((h) => ({ ...h })) },
   };
   out.splice(at === -1 ? out.length : at, 0, pill);

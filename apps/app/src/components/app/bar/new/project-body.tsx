@@ -4,7 +4,7 @@
 // gone once set (AC24). An empty line offers "Start from": blank or one of Tasks' project
 // templates. ↵ makes it and closes with Open and Undo; ⌘↵ makes it and keeps the bar.
 
-import { LayoutTemplate, Plus } from "lucide-react";
+import { CornerDownRight, FolderClosed, LayoutTemplate, type LucideIcon, Plus } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -20,10 +20,12 @@ import { useTemplates } from "../../../../features/tasks/templates/templates-sto
 import { useStoreSnapshot, useWorkspaceStore } from "../../../../lib/sync/react";
 import { formatDay } from "../../../../lib/time-format";
 import { undoToast } from "../../../../lib/undo-toast";
+import { cn } from "../../../../lib/utils";
 import { useAuth } from "../../../../providers/auth-provider";
 import { useWorkspace } from "../../../../providers/workspace-provider";
 import type { LabelColor } from "../../../tag-colors";
 import { PersonAvatar } from "../../../ui/avatar";
+import { buttonVariants } from "../../../ui/button";
 import { ChipButton, ChipHint, PickerPill } from "../../../ui/chip";
 import { DropdownMenuItem } from "../../../ui/dropdown-menu";
 
@@ -215,16 +217,12 @@ export function ProjectNewBody({
     make(e.metaKey || e.ctrlKey);
   };
 
-  const pills: Array<{ key: string; label: ReactNode; undo: () => void }> = [];
+  const pills: Array<{ key: string; icon?: ReactNode; label: ReactNode; undo: () => void }> = [];
   if (lead) {
     pills.push({
       key: "lead",
-      label: (
-        <>
-          <PersonAvatar name={lead.name} id={lead.userId} />
-          {lead.name}
-        </>
-      ),
+      icon: <PersonAvatar name={lead.name} id={lead.userId} />,
+      label: lead.name,
       undo: () =>
         picked.lead !== undefined
           ? setPicked((p) => ({ ...p, lead: undefined }))
@@ -244,12 +242,8 @@ export function ProjectNewBody({
   if (color) {
     pills.push({
       key: "colour",
-      label: (
-        <>
-          <span data-label={color} className="tag-dot size-2 rounded-full" aria-hidden />
-          {BUCKET_COLOR_OPTIONS.find((o) => o.value === color)?.label ?? color}
-        </>
-      ),
+      icon: <span data-label={color} className="tag-dot size-2 rounded-full" aria-hidden />,
+      label: BUCKET_COLOR_OPTIONS.find((o) => o.value === color)?.label ?? color,
       undo: () => setPicked((p) => ({ ...p, color: null })),
     });
   }
@@ -268,10 +262,17 @@ export function ProjectNewBody({
           onKeyDown={onKeyDown}
           aria-label="Project name"
           placeholder="Project name"
-          className="h-(--ctrl-h-sm) min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-subtle-foreground"
+          className="min-h-(--ctrl-h-lg) min-w-0 flex-1 bg-transparent py-2 font-display text-xl text-foreground outline-none placeholder:text-muted-foreground"
         />
-        <span className="flex h-(--ctrl-h-sm) shrink-0 items-center text-sm text-muted-foreground">
-          ↳ Projects
+        <span
+          data-slot="capture-destination"
+          className={cn(
+            buttonVariants({ variant: "outline", size: "sm" }),
+            "pointer-events-none shrink-0 gap-1.5 text-muted-foreground",
+          )}
+        >
+          <CornerDownRight aria-hidden />
+          Projects
         </span>
       </div>
       {tabsRow}
@@ -281,6 +282,7 @@ export function ProjectNewBody({
             <ChipButton
               key={p.key}
               active
+              icon={p.icon}
               title="Keep it as words"
               onClick={() => {
                 p.undo();
@@ -288,27 +290,6 @@ export function ProjectNewBody({
               }}
             >
               {p.label}
-            </ChipButton>
-          ))}
-        </div>
-      ) : null}
-      {line.trim() === "" || template ? (
-        <div data-slot="bar-start-from" className="flex flex-wrap items-center gap-1.5 px-3 pt-2">
-          <span className="text-sm text-muted-foreground">Start from</span>
-          <ChipButton active={!template} onClick={() => setTemplateId(null)}>
-            Blank
-          </ChipButton>
-          {projectTemplates.map((t) => (
-            <ChipButton
-              key={t.id}
-              icon={LayoutTemplate}
-              active={t.id === templateId}
-              onClick={() => {
-                setTemplateId(t.id);
-                inputRef.current?.focus();
-              }}
-            >
-              {t.name}
             </ChipButton>
           ))}
         </div>
@@ -369,6 +350,66 @@ export function ProjectNewBody({
           />
         )}
       </div>
+      {line.trim() === "" || template ? (
+        <div
+          data-slot="bar-start-from"
+          className="flex flex-col border-t border-hairline px-1.5 py-1.5"
+        >
+          <p className="px-1.5 pb-1 text-xs text-muted-foreground">Start from</p>
+          <StartRow
+            icon={FolderClosed}
+            on={!template}
+            onPick={() => {
+              setTemplateId(null);
+              inputRef.current?.focus();
+            }}
+          >
+            Blank project
+          </StartRow>
+          {projectTemplates.map((t) => (
+            <StartRow
+              key={t.id}
+              icon={LayoutTemplate}
+              on={t.id === templateId}
+              note="Template"
+              onPick={() => {
+                setTemplateId(t.id);
+                inputRef.current?.focus();
+              }}
+            >
+              {t.name}
+            </StartRow>
+          ))}
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** One "Start from" row (frame #new-project): blank, or one of Tasks' project templates. */
+function StartRow({
+  icon: Icon,
+  on,
+  note,
+  onPick,
+  children,
+}: {
+  icon: LucideIcon;
+  on: boolean;
+  note?: string;
+  onPick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onPick}
+      className="flex h-(--row-h) items-center gap-2 rounded-md px-1.5 text-start text-sm text-foreground hover:bg-state-hover aria-pressed:bg-state-active"
+    >
+      <Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+      <span className="truncate">{children}</span>
+      {note ? <span className="text-xs text-muted-foreground">{note}</span> : null}
+    </button>
   );
 }
