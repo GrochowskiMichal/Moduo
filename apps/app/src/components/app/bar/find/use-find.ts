@@ -71,6 +71,8 @@ export type FindData = {
   /** The query is searched (two characters, a word that isn't excluded). */
   searching: boolean;
   view: FindView;
+  /** A reply is on its way (the debounce or the server). */
+  pending: boolean;
   /** A reply is taking longer than 800 ms. */
   busy: boolean;
   notice: FindNotice;
@@ -186,8 +188,6 @@ export function useFind(args: {
             context: ctx,
           });
           if (!live()) return;
-          setRows(answer);
-          setNotice(null);
           // Nothing in this module: the first three from everywhere (call 2).
           let wider: SearchAllRow[] = [];
           if (chip !== "all" && answer.length === 0) {
@@ -201,7 +201,11 @@ export function useFind(args: {
               })
               .catch(() => []);
           }
-          if (live()) setFallback(wider);
+          // Together, so an empty answer never shows the last query's wider rows.
+          if (!live()) return;
+          setRows(answer);
+          setFallback(wider);
+          setNotice(null);
         } catch (error) {
           if (!live()) return;
           setRows([]);
@@ -353,6 +357,7 @@ export function useFind(args: {
   return {
     searching: searchable,
     view,
+    pending: searchable && pending,
     busy: searchable && pending && busy,
     notice: searchable ? notice : null,
     retry: () => setAttempt((n) => n + 1),

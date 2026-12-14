@@ -241,6 +241,63 @@ describe("slow, error, offline lines; no reorder under the cursor", () => {
     expect(order[2]).toContain("Invoice May");
     expect(selected()).toContain("Invoice April");
   });
+
+  it("never says there's nothing while the module's search is still on its way", async () => {
+    rs.useFakeTimers();
+    h.path = "/tasks";
+    h.answer = () => new Promise(() => {});
+    await search("budget");
+    await settle(400);
+    expect(screen.queryByText(/No matches in Tasks/)).toBeNull();
+  });
+
+  it("everywhere, a late Mail group never pushes in above the row you moved to", async () => {
+    rs.useFakeTimers();
+    h.answer = () =>
+      Promise.resolve([
+        hit("note", "n1", "Invoice notes", { top: true, score: 0.9 }),
+        hit("contact", "c1", "Invoice Ltd"),
+      ]);
+    h.engineMail = { rows: null, searching: true };
+    await search("invoice");
+    await settle(200);
+    fireEvent.keyDown(line(), { key: "ArrowDown" });
+    const selected = () =>
+      screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true")
+        ?.textContent;
+    expect(selected()).toContain("Invoice Ltd");
+
+    act(() => {
+      h.engineMail = { rows: [hit("email_thread", "m0", "Invoice May")], searching: false };
+      for (const w of h.engineWatchers) w();
+    });
+    const order = options();
+    expect(order[0]).toContain("Invoice notes");
+    expect(order[1]).toContain("Invoice Ltd");
+    expect(selected()).toContain("Invoice Ltd");
+  });
+
+  it("a number works with focus on a filter chip, never reaching the app behind", async () => {
+    rs.useFakeTimers();
+    h.path = "/tasks";
+    h.answer = () => Promise.resolve([hit("task", "t1", "Budget task")]);
+    await search("budget");
+    await settle(200);
+    const chip = screen.getByRole("button", { name: /^Status/ });
+    chip.focus();
+    const ev = new KeyboardEvent("keydown", {
+      key: "2",
+      code: "Digit2",
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      chip.dispatchEvent(ev);
+    });
+    expect(ev.defaultPrevented).toBe(true);
+    expect(screen.getByRole("radio", { name: /^Notes/ }).getAttribute("aria-checked")).toBe("true");
+  });
 });
 
 // The palette's search cases, on the bar (GS-3, MOD-144, MR-13, CF-9): the same search,

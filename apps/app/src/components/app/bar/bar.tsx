@@ -30,7 +30,7 @@ import { Kbd } from "../../ui/kbd";
 import type { ModuleNavItem } from "../app-chrome-types";
 import { announceOverlayOpen, onOtherOverlayOpen } from "../global-overlay-events";
 import { BAR_OPEN_EVENT, type OpenBarOptions } from "./bar-events";
-import { useHoldNumbers, useSaidCount, useStableRows } from "./bar-hooks";
+import { useHeldEverywhere, useHoldNumbers, useSaidCount, useStableRows } from "./bar-hooks";
 import { FindBody } from "./find/find-body";
 import { viewRows } from "./find/find-view";
 import { readHistory, rememberBarSearch } from "./find/history";
@@ -38,7 +38,7 @@ import type { TaskLens } from "./find/lens";
 import { useFind } from "./find/use-find";
 import { HintLine } from "./hint-line";
 import { type BarKeyContext, holdKey, holdLabel, numberLabel as formatNumber } from "./keys";
-import { lineKeyStep } from "./line-keys";
+import { barKeyStep, lineKeyStep } from "./line-keys";
 import {
   barHere,
   type BarModuleId,
@@ -293,9 +293,11 @@ function BarContent({
     onLeave: onClose,
   });
   const searching = verb === "find" && find.searching;
+  const searchKey = `${scope}|${JSON.stringify(lens)}|${query.trim()}`;
+  const found = useHeldEverywhere(find.view, searchKey, selected);
   const rows = useStableRows(
-    searching ? viewRows(find.view) : NO_ROWS,
-    `${scope}|${JSON.stringify(lens)}|${query.trim()}`,
+    searching ? viewRows(found) : NO_ROWS,
+    searchKey,
     selected,
     setSelected,
   );
@@ -309,12 +311,24 @@ function BarContent({
     if (step === "close") onClose();
     else setState((prev) => ({ ...prev, ...step }));
   };
+  // Verbs and numbers work wherever focus is in the bar (a chip, Retry), not only on the
+  // line, so ⌘1–7 never reach the app's Go to keys behind it. The line handles its own.
+  const onBarKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented || e.target === lineRef.current) return;
+    const step = barKeyStep(e, state, { ctx, tabs });
+    if (step === null) return;
+    e.preventDefault();
+    if (step === "close") onClose();
+    else setState((prev) => ({ ...prev, ...step }));
+  };
 
   const numberLabel = (n: number) => formatNumber(n, ctx);
-  const view = searching ? withRows(find.view, rows) : find.view;
+  const view = searching ? withRows(found, rows) : found;
 
   return (
-    <>
+    // `contents`: the wrapper only listens; the bar's flex column is unchanged.
+    // biome-ignore lint/a11y/noStaticElementInteractions: keys bubbling from the bar's controls
+    <div className="contents" onKeyDown={onBarKeyDown}>
       <CommandInput
         ref={lineRef}
         value={query}
@@ -382,7 +396,7 @@ function BarContent({
         {said}
       </div>
       <HintLine hold={holdLabel(ctx)} canOpen={verb === "find" && count > 0} />
-    </>
+    </div>
   );
 }
 

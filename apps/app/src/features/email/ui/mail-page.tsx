@@ -382,13 +382,15 @@ export function MailPage({
       return true;
     });
     // The bar's "See all in Email" (SN-3): Mail's search on the same query.
+    let pageTimer: ReturnType<typeof setTimeout> | undefined;
     const offPage = onMailSearchPage((q) => {
-      setTimeout(() => shell.current?.search(q), 0);
+      pageTimer = setTimeout(() => shell.current?.search(q), 0);
     });
     return () => {
       offNew();
       offSearch();
       offPage();
+      clearTimeout(pageTimer);
     };
   }, [v4]);
   useMailPanelFrame(store, v4);

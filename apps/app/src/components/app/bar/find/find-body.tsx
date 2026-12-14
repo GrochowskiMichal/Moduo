@@ -404,7 +404,7 @@ export function FindBody(props: FindBodyProps) {
         <EverywhereGroups view={view} row={row} onScope={onScope} numberLabel={numberLabel} />
       ) : null}
       {view.kind === "scoped" ? <ScopedRows view={view} row={row} data={data} /> : null}
-      {view.kind === "nothing" && !data.busy && !data.notice ? (
+      {view.kind === "nothing" && !data.pending && !data.notice ? (
         <NothingHere view={view} row={row} query={trimmed} tabs={tabs} numberLabel={numberLabel} />
       ) : null}
     </>

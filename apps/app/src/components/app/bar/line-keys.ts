@@ -23,7 +23,8 @@ export type LineStep =
 
 type Env = { ctx: BarKeyContext; tabs: readonly BarTab[]; history: readonly string[] };
 
-function verbOrNumber(e: BarKeyEvent, s: LineState, env: Env): LineStep {
+/** The bar's verbs and numbers, wherever focus is inside it. */
+export function barKeyStep(e: BarKeyEvent, s: LineState, env: Pick<Env, "ctx" | "tabs">): LineStep {
   const action = barKeyAction(e, env.ctx);
   if (action?.type === "verb") return action.verb === s.verb ? "close" : { verb: action.verb };
   if (action?.type !== "number") return null;
@@ -58,5 +59,5 @@ function historyKeys(e: BarKeyEvent, s: LineState, env: Env): LineStep {
 
 /** The bar's answer to a key on its line; anything but null is the bar's (prevent it). */
 export function lineKeyStep(e: BarKeyEvent, s: LineState, env: Env): LineStep {
-  return verbOrNumber(e, s, env) ?? scopeKeys(e, s, env) ?? historyKeys(e, s, env);
+  return barKeyStep(e, s, env) ?? scopeKeys(e, s, env) ?? historyKeys(e, s, env);
 }

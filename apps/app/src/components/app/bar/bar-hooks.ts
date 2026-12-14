@@ -2,9 +2,9 @@
 // highlight, and the result count said to screen readers.
 
 import type { SearchAllRow } from "@contracts/search";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { keepAboveHighlight, rowKey } from "./find/find-view";
+import { type FindView, keepAboveHighlight, rowKey, viewRows } from "./find/find-view";
 
 /** Holding the number key this long shows the numbers (#find-hold). */
 export const HOLD_MS = 350;
@@ -81,13 +81,39 @@ export function useStableRows(
     rows = same ? keepAboveHighlight(held.rows, next, rowKey, selected || null) : next;
     setHeld({ key: searchKey, src: next, rows });
   }
+  // The highlight lives on the bar (cmdk's value): set it after the draw, before paint.
   const firstKey = rows[0] ? rowKey(rows[0]) : null;
-  const [seenFirst, setSeenFirst] = useState<string | null>(null);
-  if (firstKey !== seenFirst) {
-    setSeenFirst(firstKey);
+  const seenFirst = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (firstKey === seenFirst.current) return;
+    seenFirst.current = firstKey;
     if (firstKey) setSelected(firstKey);
-  }
+  }, [firstKey, setSelected]);
   return rows;
+}
+
+/** Whether `next` keeps every row down to the highlight where `prev` had it. */
+function keepsHighlight(prev: string[], next: string[], selected: string): boolean {
+  const at = prev.indexOf(selected);
+  if (at <= 0) return true;
+  return next.indexOf(selected) === at && prev.slice(0, at).every((k, i) => next[i] === k);
+}
+
+/**
+ * Everywhere's groups and Top result are rebuilt from each answer, so a late one (Mail on
+ * this computer) could push rows in above the highlight. The same search keeps its drawn
+ * view until an answer leaves the rows down to the highlight where they are (AC17).
+ */
+export function useHeldEverywhere(next: FindView, searchKey: string, selected: string): FindView {
+  const [held, setHeld] = useState<{ key: string; view: FindView }>({ key: "", view: next });
+  if (next.kind !== "everywhere" || held.view === next) return next;
+  const was = viewRows(held.view).map(rowKey);
+  const now = viewRows(next).map(rowKey);
+  const sameSearch = held.key === searchKey && held.view.kind === "everywhere";
+  if (sameSearch && was.length === now.length && was.every((k, i) => now[i] === k)) return next;
+  if (sameSearch && !keepsHighlight(was, now, selected)) return held.view;
+  setHeld({ key: searchKey, view: next });
+  return next;
 }
 
 function countText(count: number): string {
