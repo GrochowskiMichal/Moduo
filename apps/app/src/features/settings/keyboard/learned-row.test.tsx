@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 
 import { AuthContext, type AuthContextValue } from "@/providers/auth-provider";
 
+import { KeyboardSection } from "./keyboard-section";
 import { LEARNED_LABEL, LearnedRow, matchesLearnedRow } from "./learned-row";
 
 const flag = rs.hoisted(() => ({ on: true }));
@@ -15,11 +16,11 @@ afterEach(() => {
   flag.on = true;
 });
 
-function setup(clearPicks: () => Promise<void>) {
+function setup(clearPicks: () => Promise<void>, page = false) {
   const value = { runtime: { spine: { clearPicks } } } as unknown as AuthContextValue;
   render(
     <AuthContext.Provider value={value}>
-      <LearnedRow />
+      {page ? <KeyboardSection /> : <LearnedRow />}
     </AuthContext.Provider>,
   );
 }
@@ -53,6 +54,21 @@ describe("Reset what Search learned", () => {
   it("isn't there without the bar", () => {
     flag.on = false;
     setup(async () => {});
+    expect(screen.queryByRole("button", { name: LEARNED_LABEL })).toBeNull();
+  });
+
+  it("ends the Search and New group, and Find finds it by its words alone", () => {
+    setup(async () => {}, true);
+    const group = screen.getByRole("region", { name: "Search and New" });
+    expect(group.querySelector("[data-learned-row]")).not.toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("Find a command or a key"), {
+      target: { value: "learned" },
+    });
+    screen.getByRole("button", { name: LEARNED_LABEL });
+    expect(screen.queryByText(/No command or key matches/)).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("Find a command or a key"), {
+      target: { value: "Go to Notes" },
+    });
     expect(screen.queryByRole("button", { name: LEARNED_LABEL })).toBeNull();
   });
 

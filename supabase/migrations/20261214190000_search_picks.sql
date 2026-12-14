@@ -9,7 +9,7 @@
 --      you. Clients read their own rows (search_all is SECURITY INVOKER and reads
 --      them under RLS); every write goes through the ops below.
 --   2. search__fold(text): a query or title folded (unaccented, lower case,
---      spaces collapsed); search__pick_key(text): a query's first three folded
+--      punctuation as spaces, spaces collapsed); search__pick_key(text): a query's first three folded
 --      letters, the key a pick is kept under (null under two letters).
 --   3. search_op_record_pick(ws, query, type, id): the bar records a pick. An
 --      API key's call records nothing (agents never teach Search). Only an item
@@ -67,12 +67,14 @@ CREATE OR REPLACE FUNCTION public.search__fold(p_text text)
   LANGUAGE sql IMMUTABLE PARALLEL SAFE
   SET search_path = ''
 AS $$
-  SELECT pg_catalog.lower(public.search__unaccent(
-           pg_catalog.regexp_replace(pg_catalog.btrim(coalesce(p_text, '')), '\s+', ' ', 'g')))
+  -- Punctuation is no letter: a quoted query ("Wombat") or "e-mail" folds as its words.
+  SELECT pg_catalog.btrim(pg_catalog.regexp_replace(pg_catalog.regexp_replace(
+           pg_catalog.lower(public.search__unaccent(coalesce(p_text, ''))),
+           '[^[:alnum:]]+', ' ', 'g'), '\s+', ' ', 'g'))
 $$;
 
 COMMENT ON FUNCTION public.search__fold(text) IS
-  'Search (SN-12): text folded for comparing a title with a query: unaccented, lower case, spaces collapsed.';
+  'Search (SN-12): text folded for comparing a title with a query: unaccented, lower case, punctuation as spaces, spaces collapsed.';
 
 CREATE OR REPLACE FUNCTION public.search__pick_key(p_query text)
   RETURNS text

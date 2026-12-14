@@ -316,7 +316,8 @@ export function useFind(args: {
     (row: SearchHit) => {
       onLeave();
       // What you open after typing ranks higher for those letters next time (SN-12).
-      learnPick(runtime?.spine, selectedWorkspaceId, trimmed, row);
+      // Chat's from:/in: filters aren't a search_all query, so nothing there to learn.
+      if (!chatFilters.active) learnPick(runtime?.spine, selectedWorkspaceId, trimmed, row);
       if (typeof window === "undefined") return;
       if (row.entity_type === "chat_message") {
         void openMessage(row.entity_id, trimmed);
@@ -330,7 +331,7 @@ export function useFind(args: {
         }),
       );
     },
-    [openMessage, onLeave, trimmed, runtime, selectedWorkspaceId],
+    [openMessage, onLeave, trimmed, runtime, selectedWorkspaceId, chatFilters.active],
   );
 
   // Mail's search page is Mail v4's; without it Mail searches here, in the bar.

@@ -120,8 +120,11 @@ SELECT test.ok(public.search__pick_key('Wombat budget') = 'wom'
            AND public.search__pick_key('   ') IS NULL
            AND public.search__pick_key(NULL) IS NULL,
   'the key is the first three letters, unaccented and in lower case; none under two');
-SELECT test.ok(public.search__fold('  Wómbat   Plan ') = 'wombat plan',
-  'folding unaccents, lowers and collapses spaces');
+SELECT test.ok(public.search__fold('  Wómbat   Plan ') = 'wombat plan'
+           AND public.search__fold('"Wombat"') = 'wombat'
+           AND public.search__fold('E-mail, draft!') = 'e mail draft'
+           AND public.search__pick_key('"wombat"') = 'wom',
+  'folding unaccents, lowers, reads punctuation as spaces and collapses them');
 
 -- ── Recording a pick ─────────────────────────────────────────────────────────
 
@@ -182,6 +185,15 @@ BEGIN
     'what you picked for these letters comes right after it', a::text);
   PERFORM test.ok(b[1] = test.id('WX') AND b[4] = test.id('WB'),
     'only for you: a teammate''s order is unchanged', b::text);
+END;
+$$;
+
+DO $$
+DECLARE
+  a uuid[] := test.found_as('A', '"Wombat"');
+BEGIN
+  PERFORM test.ok(a[1:2] = ARRAY[test.id('WX'), test.id('WB')],
+    'a quoted query reads as its words: the exact title, then the pick', a::text);
 END;
 $$;
 
