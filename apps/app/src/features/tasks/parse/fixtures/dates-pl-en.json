@@ -1,0 +1,1295 @@
+{
+  "about": "Polish and English date phrases in one sentence (specs/search-and-new.md §4.4, AC32, calls 37 a and 38 a). Shared by the web capture parser (apps/app/src/features/tasks/parse/capture-parser.pl.test.ts) and Moduo Native's parser (SN-N2): both must give exactly these results.",
+  "fields": {
+    "phrase": "What the case shows.",
+    "input": "The line as typed into New / Quick capture.",
+    "now": "The reference time, local wall-clock time in `timezone` (YYYY-MM-DDTHH:MM).",
+    "timezone": "IANA zone the reference time and expectations are in.",
+    "expect.title": "The title once the recognised date words leave it.",
+    "expect.due": "Due day, YYYY-MM-DD, or null. A day with no time, or a deadline ('do'/'by' + a day).",
+    "expect.dueTime": "A deadline's time, HH:MM, or null ('do piątku o 15').",
+    "expect.scheduled": "Scheduled local time, YYYY-MM-DDTHH:MM, or null. A bare day with a time, or a bare time (its next occurrence).",
+    "note": "Optional: why the case reads that way."
+  },
+  "rules": [
+    "24-hour first: 'o 3' is 03:00, 'o 15' is 15:00. English 'at 5' keeps the daytime rule (17:00).",
+    "A bare four-digit time ('1530') reads only right after a day word or after 'o'/'at'.",
+    "'do'/'by' + a day is the deadline; its time is the due time. A bare day with a time schedules; a bare day alone is a due day.",
+    "Weekdays are the next one, today included. 'DD.MM.' is its next occurrence; a year is taken as typed.",
+    "Before 04:00, 'tomorrow'/'jutro' (and 'pojutrze') count from the day that's coming.",
+    "Two-letter day abbreviations (pt, wt, sr, śr) read only in lowercase: 'PT', 'Sr.' are words.",
+    "Words match whole: a letter or digit on either side stops them; Polish words read with or without Polish letters.",
+    "'o N' is a time when nothing or one of a few joining words follows ('o 15 z Anną'), or a day word ends right before it (a dotted date and a comma count). Otherwise a following noun makes 'o' the preposition: 'o 3 projekty', 'Prośba o 2000 zł'. 'o 9:30' (colon minutes) is always a time; 'o 1530' is not 'minutes' for this rule. At the start of the line or after a day word, 'o 7'..'o 23' is a time whatever follows ('Jutro o 15 dentysta'); 'o 1'..'o 6' still give way to a noun. 'o' + a day ('o środzie') means 'about' and reads no day.",
+    "A weekday named alone (no year, no dotted date) that is today, with a time already gone, is next week's. A date typed in full is taken as typed.",
+    "Quotes: \"…\", “…”, „…” and «…» keep their words from being read, and the quote marks leave the title. A straight \" right after a letter or digit is an inch mark or apostrophe, not an opening quote (27\")."
+  ],
+  "cases": [
+    {
+      "phrase": "dziś",
+      "input": "Zadzwoń do Anny dziś",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń do Anny",
+        "due": "2026-12-16",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "dziś (no Polish letters)",
+      "input": "Zadzwoń do Anny dzis",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń do Anny",
+        "due": "2026-12-16",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "dzisiaj",
+      "input": "Zadzwoń do Anny dzisiaj",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń do Anny",
+        "due": "2026-12-16",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "jutro",
+      "input": "Zadzwoń do Anny jutro",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń do Anny",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "tomorrow",
+      "input": "Call Anna tomorrow",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call Anna",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "pojutrze",
+      "input": "Zadzwoń do Anny pojutrze",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń do Anny",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "do jutra (genitive)",
+      "input": "Faktura do jutra",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Faktura",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "pon",
+      "input": "Raport pon",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-21",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "wt",
+      "input": "Raport wt",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-22",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "śr",
+      "input": "Raport śr",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-16",
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "the next one, today included"
+    },
+    {
+      "phrase": "sr",
+      "input": "Raport sr",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-16",
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "the next one, today included"
+    },
+    {
+      "phrase": "czw",
+      "input": "Raport czw",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "pt",
+      "input": "Raport pt",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "sob",
+      "input": "Raport sob",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-19",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "ndz",
+      "input": "Raport ndz",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-20",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "mon",
+      "input": "Report mon",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Report",
+        "due": "2026-12-21",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "fri",
+      "input": "Report fri",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Report",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "sun",
+      "input": "Report sun",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Report",
+        "due": "2026-12-20",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "piątek",
+      "input": "Wyślij raport piątek",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wyślij raport",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "w piątek",
+      "input": "Wyślij raport w piątek",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wyślij raport",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "w piatek",
+      "input": "Wyślij raport w piatek",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wyślij raport",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "do piątku",
+      "input": "Wyślij raport do piątku",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wyślij raport",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "na piątek",
+      "input": "Wyślij raport na piątek",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wyślij raport",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "we środę",
+      "input": "Basen we środę",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Basen",
+        "due": "2026-12-16",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "w srode",
+      "input": "Basen w srode",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Basen",
+        "due": "2026-12-16",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "w sobotę",
+      "input": "Basen w sobotę",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Basen",
+        "due": "2026-12-19",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "w niedzielę",
+      "input": "Basen w niedzielę",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Basen",
+        "due": "2026-12-20",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "do niedzieli",
+      "input": "Basen do niedzieli",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Basen",
+        "due": "2026-12-20",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "w poniedziałek",
+      "input": "Basen w poniedziałek",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Basen",
+        "due": "2026-12-21",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "we wtorek",
+      "input": "Basen we wtorek",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Basen",
+        "due": "2026-12-22",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "w czwartek",
+      "input": "Basen w czwartek",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Basen",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "o 15",
+      "input": "Spotkanie o 15",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Spotkanie",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T15:00"
+      }
+    },
+    {
+      "phrase": "o 15:30",
+      "input": "Spotkanie o 15:30",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Spotkanie",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T15:30"
+      }
+    },
+    {
+      "phrase": "15:30",
+      "input": "Spotkanie 15:30",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Spotkanie",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T15:30"
+      }
+    },
+    {
+      "phrase": "1530 after a day",
+      "input": "Spotkanie jutro 1530",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Spotkanie",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:30"
+      }
+    },
+    {
+      "phrase": "o 1530",
+      "input": "Spotkanie o 1530",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Spotkanie",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T15:30"
+      }
+    },
+    {
+      "phrase": "at 1530",
+      "input": "Call at 1530",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T15:30"
+      }
+    },
+    {
+      "phrase": "o 9 (a bare time is its next occurrence)",
+      "input": "Standup o 9",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Standup",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T09:00"
+      },
+      "note": "09:00 has passed at 10:00, so tomorrow"
+    },
+    {
+      "phrase": "o 3 (24-hour: 03:00, not 15:00)",
+      "input": "Pobudka o 3",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Pobudka",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T03:00"
+      }
+    },
+    {
+      "phrase": "at 5 (English keeps the daytime rule)",
+      "input": "Call Mike at 5",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call Mike",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T17:00"
+      },
+      "note": "English bare hours 1-6 read as afternoon; Polish 'o N' is 24-hour"
+    },
+    {
+      "phrase": "jutro o 15 before the title",
+      "input": "Jutro o 15 dentysta",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "dentysta",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:00"
+      },
+      "note": "after a day word, 'o N' is a time whatever follows"
+    },
+    {
+      "phrase": "o 15 at the start",
+      "input": "O 15 spotkanie",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "spotkanie",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T15:00"
+      }
+    },
+    {
+      "phrase": "o 15:30 with a word after",
+      "input": "Spotkanie o 15:30 biuro",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Spotkanie biuro",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T15:30"
+      },
+      "note": "with minutes it's always a time"
+    },
+    {
+      "phrase": "today's weekday with a time gone",
+      "input": "Zadzwoń w środę o 8",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-23T08:00"
+      },
+      "note": "Wednesday 08:00 has passed at 10:00, so next Wednesday"
+    },
+    {
+      "phrase": "today's weekday with a time to come",
+      "input": "Zadzwoń w środę o 18",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T18:00"
+      }
+    },
+    {
+      "phrase": "a passed weekday as a deadline",
+      "input": "Raport do środy o 8",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-23",
+        "dueTime": "08:00",
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "a full date with a year is taken as typed, even when its time is gone",
+      "input": "Call mom Wed Dec 16 2026 8am",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call mom",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T08:00"
+      }
+    },
+    {
+      "phrase": "a dotted date with a year is taken as typed, even when its time is gone",
+      "input": "Zadzwoń 16.12.2026 o 8",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T08:00"
+      }
+    },
+    {
+      "phrase": "jutro o 15",
+      "input": "Call Anna jutro o 15",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call Anna",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:00"
+      }
+    },
+    {
+      "phrase": "tomorrow o 15",
+      "input": "Call Anna tomorrow o 15",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call Anna",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:00"
+      }
+    },
+    {
+      "phrase": "jutro at 3pm",
+      "input": "Call Anna jutro at 3pm",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call Anna",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:00"
+      }
+    },
+    {
+      "phrase": "tomorrow 15:00",
+      "input": "Call Anna tomorrow 15:00",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call Anna",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:00"
+      }
+    },
+    {
+      "phrase": "w czwartek o 15",
+      "input": "Call Anna w czwartek o 15",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call Anna",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:00"
+      }
+    },
+    {
+      "phrase": "thu o 15",
+      "input": "Call Anna thu o 15",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call Anna",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:00"
+      }
+    },
+    {
+      "phrase": "w piątek o 15 (a bare day with a time schedules)",
+      "input": "Wyślij ofertę w piątek o 15",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wyślij ofertę",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-18T15:00"
+      }
+    },
+    {
+      "phrase": "do piątku o 15 (the frame's sentence)",
+      "input": "Wyślij ofertę Acme do piątku o 15 #billing",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wyślij ofertę Acme #billing",
+        "due": "2026-12-18",
+        "dueTime": "15:00",
+        "scheduled": null
+      },
+      "note": "#billing is a tag token in the app; the date reader leaves it as words"
+    },
+    {
+      "phrase": "by Friday 3pm",
+      "input": "Send the quote by Friday 3pm",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Send the quote",
+        "due": "2026-12-18",
+        "dueTime": "15:00",
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "do piątku",
+      "input": "Faktura do piątku",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Faktura",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "25.12. (next occurrence)",
+      "input": "Prezenty 25.12.",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Prezenty",
+        "due": "2026-12-25",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "10.12. (gone this year: next year's)",
+      "input": "Rocznica 10.12.",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Rocznica",
+        "due": "2027-12-10",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "3.1.2027 (a year is taken as typed)",
+      "input": "Urlop 3.1.2027",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Urlop",
+        "due": "2027-01-03",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "3.1.2027. (a sentence's closing dot)",
+      "input": "Urlop 3.1.2027.",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Urlop",
+        "due": "2027-01-03",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "do 30.4.",
+      "input": "Zeznanie do 30.4.",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zeznanie",
+        "due": "2027-04-30",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "za 3 dni",
+      "input": "Oddzwoń za 3 dni",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Oddzwoń",
+        "due": "2026-12-19",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "za 1 dzień",
+      "input": "Oddzwoń za 1 dzień",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Oddzwoń",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "za dzień",
+      "input": "Oddzwoń za dzień",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Oddzwoń",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "za tydzień",
+      "input": "Oddzwoń za tydzień",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Oddzwoń",
+        "due": "2026-12-23",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "za 2 tygodnie",
+      "input": "Oddzwoń za 2 tygodnie",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Oddzwoń",
+        "due": "2026-12-30",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "za 5 tygodni",
+      "input": "Oddzwoń za 5 tygodni",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Oddzwoń",
+        "due": "2027-01-20",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "in 3 days",
+      "input": "Oddzwoń in 3 days",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Oddzwoń",
+        "due": "2026-12-19",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "tomorrow after midnight",
+      "input": "Gym tomorrow",
+      "now": "2026-12-17T00:30",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Gym",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "before 04:00 'tomorrow' is the day that's coming"
+    },
+    {
+      "phrase": "jutro after midnight",
+      "input": "Siłownia jutro",
+      "now": "2026-12-17T00:30",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Siłownia",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "tomorrow 3pm after midnight",
+      "input": "Gym tomorrow 3pm",
+      "now": "2026-12-17T00:30",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Gym",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:00"
+      }
+    },
+    {
+      "phrase": "pojutrze after midnight",
+      "input": "Siłownia pojutrze",
+      "now": "2026-12-17T00:30",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Siłownia",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "dziś after midnight",
+      "input": "Siłownia dziś",
+      "now": "2026-12-17T00:30",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Siłownia",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "tomorrow from 04:00",
+      "input": "Gym tomorrow",
+      "now": "2026-12-17T04:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Gym",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "jutro from 04:00",
+      "input": "Siłownia jutro",
+      "now": "2026-12-17T04:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Siłownia",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "tomorrow after midnight, on the night clocks go forward",
+      "input": "Gym tomorrow",
+      "now": "2026-03-29T00:30",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Gym",
+        "due": "2026-03-29",
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "the day is 23 hours long: count days, not hours"
+    },
+    {
+      "phrase": "jutro after midnight, on the night clocks go back",
+      "input": "Siłownia jutro",
+      "now": "2026-10-25T00:30",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Siłownia",
+        "due": "2026-10-25",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "stays words: Porozmawiaj ze sobą",
+      "input": "Porozmawiaj ze sobą",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Porozmawiaj ze sobą",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Ponów płatność",
+      "input": "Ponów płatność",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Ponów płatność",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Wtyczka do pt5",
+      "input": "Wtyczka do pt5",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wtyczka do pt5",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Sprawdź ptaki",
+      "input": "Sprawdź ptaki",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Sprawdź ptaki",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Kup srebro",
+      "input": "Kup srebro",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Kup srebro",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Obiad 2nd floor",
+      "input": "Obiad 2nd floor",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Obiad 2nd floor",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Rozmowa o pracy",
+      "input": "Rozmowa o pracy",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Rozmowa o pracy",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Zapytaj o 3 projekty",
+      "input": "Zapytaj o 3 projekty",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zapytaj o 3 projekty",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Notatka o 2 sprawach",
+      "input": "Notatka o 2 sprawach",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Notatka o 2 sprawach",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Napisać o środzie",
+      "input": "Napisać o środzie",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Napisać o środzie",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "'o' + a day in the locative means 'about'"
+    },
+    {
+      "phrase": "stays words: Prośba o 2000 zł",
+      "input": "Prośba o 2000 zł",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Prośba o 2000 zł",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "'o NNNN' + a noun is an amount; only colon minutes make 'o' certain"
+    },
+    {
+      "phrase": "stays words: O 3 projektach rozmowa",
+      "input": "O 3 projektach rozmowa",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "O 3 projektach rozmowa",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "at the start or after a day, 'o 1'..'o 6' + a noun is still a count"
+    },
+    {
+      "phrase": "a day, then 'o 3' + a noun",
+      "input": "Napisać w piątek o 3 projektach",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Napisać o 3 projektach",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "stays words: Budget 2025",
+      "input": "Budget 2025",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Budget 2025",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Invoice 1045",
+      "input": "Invoice 1045",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Invoice 1045",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Zamów 1200 cegieł",
+      "input": "Zamów 1200 cegieł",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zamów 1200 cegieł",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Pi to 3.14.",
+      "input": "Pi to 3.14.",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Pi to 3.14.",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Wydaj v2.5.",
+      "input": "Wydaj v2.5.",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wydaj v2.5.",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "stays words: Wersja 1.2.3",
+      "input": "Wersja 1.2.3",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Wersja 1.2.3",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "nothing is read"
+    },
+    {
+      "phrase": "a four-digit number before a day stays words",
+      "input": "Invoice 1045 jutro",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Invoice 1045",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "stays words: Book PT session",
+      "input": "Book PT session",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Book PT session",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "two-letter day abbreviations read only in lowercase"
+    },
+    {
+      "phrase": "stays words: Interview Sr. engineer",
+      "input": "Interview Sr. engineer",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Interview Sr. engineer",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "two-letter day abbreviations read only in lowercase"
+    },
+    {
+      "phrase": "stays words: WT check",
+      "input": "WT check",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "WT check",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "two-letter day abbreviations read only in lowercase"
+    },
+    {
+      "phrase": "inch marks aren't quotes",
+      "input": "Monitor 27\" jutro i 32\"",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Monitor 27\" i 32\"",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
+    }
+  ]
+}
