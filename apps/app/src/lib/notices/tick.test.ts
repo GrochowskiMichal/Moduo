@@ -6,8 +6,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
 
-import type { LifecycleEvent } from "../sync/conductor/lifecycle";
 import { createLeader } from "../sync/conductor/leader";
+import type { LifecycleEvent } from "../sync/conductor/lifecycle";
 import { createTick, TICK_MS, type TickRpc } from "./tick";
 
 type Call = { fn: string; args: Record<string, unknown> };
@@ -21,10 +21,12 @@ const FULL = (ws: unknown) => ({
   held: 3,
 });
 
-function harness(answer: (call: Call) => Answer | Promise<Answer> = (c) => ({
-  data: c.args.p_shown ? FULL(c.args.p_workspace_id) : { seen: FULL(null).seen },
-  error: null,
-})) {
+function harness(
+  answer: (call: Call) => Answer | Promise<Answer> = (c) => ({
+    data: c.args.p_shown ? FULL(c.args.p_workspace_id) : { seen: FULL(null).seen },
+    error: null,
+  }),
+) {
   const calls: Call[] = [];
   let hidden = false;
   let id = "c1";
@@ -172,7 +174,12 @@ describe("client_tick (AC9)", () => {
     h.tick.subscribe("W1", "anw", (v) => one.push(v));
     h.tick.subscribe("W2", "anw", (v) => two.push(v));
     await settle();
-    expect(h.ticks().map((c) => c.args.p_workspace_id).sort()).toEqual(["W1", "W2"]);
+    expect(
+      h
+        .ticks()
+        .map((c) => c.args.p_workspace_id)
+        .sort(),
+    ).toEqual(["W1", "W2"]);
     expect(one).toEqual([true]);
     expect(two).toEqual([false]);
   });
@@ -224,14 +231,21 @@ describe("client_tick (AC9)", () => {
         };
       if (c.fn === "user_op_client_seen") return { data: { latest: true }, error: null };
       if (c.fn === "chat_now") return { data: [{ user_id: "ada" }], error: null };
-      if (c.fn === "focus_claims") return { data: [{ user_id: "ada", task_id: "t1" }], error: null };
+      if (c.fn === "focus_claims")
+        return { data: [{ user_id: "ada", task_id: "t1" }], error: null };
       if (c.fn === "anw_workspace_enabled") return { data: true, error: null };
       return { data: null, error: { message: "unexpected" } };
     });
     const { got } = feedAll(h.tick, "W1");
     await settle();
     expect(h.calls.map((c) => c.fn).sort()).toEqual(
-      ["anw_workspace_enabled", "chat_now", "client_tick", "focus_claims", "user_op_client_seen"].sort(),
+      [
+        "anw_workspace_enabled",
+        "chat_now",
+        "client_tick",
+        "focus_claims",
+        "user_op_client_seen",
+      ].sort(),
     );
     expect(got).toEqual({
       latest: [true],

@@ -47,7 +47,8 @@ function fakeClient(here: Array<string[] | null> | string[] | null = ["me"]) {
     rpc: async (fn: string, args: any) => {
       rpcCalls.push({ fn, args });
       const ids: string[] = args.p_note_ids ?? [];
-      if (args.p_leaving) return { data: Object.fromEntries(ids.map((id) => [id, []])), error: null };
+      if (args.p_leaving)
+        return { data: Object.fromEntries(ids.map((id) => [id, []])), error: null };
       const answer = queue ? (queue.length > 1 ? queue.shift() : queue[0]) : here;
       return { data: Object.fromEntries(ids.map((id) => [id, answer])), error: null };
     },
@@ -269,8 +270,16 @@ describe("one beat for all notes (DP-5, AC10)", () => {
   it("a closed note leaves the beat; its goodbye names it alone", async () => {
     rs.useFakeTimers();
     const { client, rpcCalls } = fakeClient();
-    const a = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...handlers().join }, { sessionId: "tab" });
-    const b = joinNoteLive(client, { noteId: OTHER, selfUserId: "me", ...handlers().join }, { sessionId: "tab" });
+    const a = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
+    const b = joinNoteLive(
+      client,
+      { noteId: OTHER, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
     await rs.advanceTimersByTimeAsync(0);
     a.close();
     await rs.advanceTimersByTimeAsync(0);
@@ -298,8 +307,16 @@ describe("one beat for all notes (DP-5, AC10)", () => {
     } as any;
     const one = handlers();
     const two = handlers();
-    const a = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...one.join }, { earlyRetryMs: 50 });
-    const b = joinNoteLive(client, { noteId: OTHER, selfUserId: "me", ...two.join }, { earlyRetryMs: 50 });
+    const a = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...one.join },
+      { earlyRetryMs: 50 },
+    );
+    const b = joinNoteLive(
+      client,
+      { noteId: OTHER, selfUserId: "me", ...two.join },
+      { earlyRetryMs: 50 },
+    );
     await rs.advanceTimersByTimeAsync(0);
     expect(one.got.viewers).toEqual([["me"]]);
     expect(one.got.pulls).toBe(1);
@@ -312,8 +329,16 @@ describe("one beat for all notes (DP-5, AC10)", () => {
   it("the same note open twice in a tab says goodbye once, when the last closes", async () => {
     rs.useFakeTimers();
     const { client, rpcCalls } = fakeClient();
-    const a = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...handlers().join }, { sessionId: "tab" });
-    const b = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...handlers().join }, { sessionId: "tab" });
+    const a = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
+    const b = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
     await rs.advanceTimersByTimeAsync(0);
     expect(beats(rpcCalls)[0]?.args.p_note_ids).toEqual([NOTE]);
     a.close();
@@ -331,15 +356,26 @@ describe("one beat for all notes (DP-5, AC10)", () => {
       rpc: async (fn: string, args: any) => {
         rpcCalls.push({ fn, args });
         if (fn === "notes_live_here_many")
-          return { data: null, error: { message: "Could not find the function", code: "PGRST202" } };
+          return {
+            data: null,
+            error: { message: "Could not find the function", code: "PGRST202" },
+          };
         return { data: args.p_leaving ? [] : ["me"], error: null };
       },
       channel: () => new FakeChannel(),
       removeChannel: async () => "ok",
     } as any;
     const one = handlers();
-    const a = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...one.join }, { sessionId: "tab" });
-    const b = joinNoteLive(client, { noteId: OTHER, selfUserId: "me", ...handlers().join }, { sessionId: "tab" });
+    const a = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...one.join },
+      { sessionId: "tab" },
+    );
+    const b = joinNoteLive(
+      client,
+      { noteId: OTHER, selfUserId: "me", ...handlers().join },
+      { sessionId: "tab" },
+    );
     await rs.advanceTimersByTimeAsync(0);
     expect(one.got.viewers).toEqual([["me"]]);
     expect(rpcCalls.filter((c) => c.fn === "notes_live_here").map((c) => c.args)).toEqual([

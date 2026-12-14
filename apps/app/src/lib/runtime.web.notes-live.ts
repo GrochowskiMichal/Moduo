@@ -116,7 +116,9 @@ function beater(client: LiveClient, made: Omit<Personal, "beat" | "bye">) {
     const ids = [...notes.keys()];
     if (ids.length === 0) return;
     for (const id of ids) notes.get(id)!.sent = true;
-    const answer = await inTurn(() => here(ids, false)).catch(() => ({}) as Record<string, unknown>);
+    const answer = await inTurn(() => here(ids, false)).catch(
+      () => ({}) as Record<string, unknown>,
+    );
     for (const id of ids) {
       const note = notes.get(id);
       if (!note) continue;
