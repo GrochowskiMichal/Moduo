@@ -779,17 +779,32 @@ body {
    One virtualized list (MessageStream). The scroller never anchors by itself
    (TanStack keeps the reader's row in place, spike 1), and its text fades at
    both ends (CH29): a mask, so no colour is involved in either theme. The
-   rows are absolutely placed by the virtualizer and contained for layout. */
+   bottom fade shows only while messages wait below what's in view
+   (`data-more-below`, set by MessageStream); at the newest message the last
+   line stays crisp by the composer. It eases in and out rather than popping.
+   The rows are absolutely placed by the virtualizer and contained for layout. */
+@property --chat-stream-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .chat-stream {
+  --chat-stream-fade-bottom: 0px;
   overflow-y: auto;
   overflow-anchor: none;
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
     black var(--stream-fade-top),
-    black calc(100% - var(--stream-fade-bottom)),
+    black calc(100% - var(--chat-stream-fade-bottom)),
     transparent 100%
   );
+  transition: --chat-stream-fade-bottom var(--motion-fade) var(--ease-out);
+}
+
+.chat-stream[data-more-below] {
+  --chat-stream-fade-bottom: var(--stream-fade-bottom);
 }
 
 .chat-stream-item {
