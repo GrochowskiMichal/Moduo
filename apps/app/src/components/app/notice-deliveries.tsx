@@ -25,13 +25,7 @@ import { isAppInBackground } from "../../features/focus/phase-alert";
 import { ENTITY_OPEN_EVENT } from "../../lib/entity-open";
 import { showAppBadge } from "../../lib/notices/app-badge";
 import { refreshChatCounts, resetChatCounts, useChatCounts } from "../../lib/notices/chat-counts";
-import {
-  ackNotices,
-  CLIENT_IDLE_MS,
-  CLIENT_SEEN_MS,
-  type ClientSurface,
-  stampClient,
-} from "../../lib/notices/clients";
+import { ackNotices, CLIENT_IDLE_MS, type ClientSurface } from "../../lib/notices/clients";
 import {
   deliveriesToShow,
   isChatNotice,
@@ -50,11 +44,11 @@ import {
   RING_CLICK_MS,
 } from "../../lib/notices/ring";
 import { playChatSound, soundsForNotice } from "../../lib/notices/sound";
+import { setTickAttention, stampClient, subscribeTick } from "../../lib/notices/tick";
 import { currentPreferences } from "../../lib/preferences";
 import { isTauriRuntime } from "../../lib/runtime";
 import { listenCatchup } from "../../lib/runtime.web.catchup-live";
 import { supabaseClient } from "../../lib/runtime.web.client";
-import { registerPoll } from "../../lib/sync/conductor/leader";
 import { onLifecycle } from "../../lib/sync/conductor/lifecycle";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -170,25 +164,22 @@ export function NoticeDeliveries({
   }, []);
 
   // ── Heartbeat: this client is open (and has your attention) ─────────────
+  // The leading tab's client_tick stamps on the clock, hidden too (which
+  // device rings depends on it), with its own attention: the focused tab leads
+  // (DP-2). It rides the open workspace's tick, one request with the others.
   useEffect(() => {
     if (!userId) return;
-    const stamp = () => void stampClient(surface, hasAttention());
-    // The leading tab stamps on the clock, hidden too (which device rings
-    // depends on it), with its own attention: the focused tab leads (DP-2).
-    const stopBeat = registerPoll(
-      {
-        key: "client-seen",
-        everyMs: CLIENT_SEEN_MS,
-        // A return stamps below, at once: the clock doesn't add another.
-        returnMs: CLIENT_SEEN_MS,
-        background: true,
-        read: async () => {
-          await stampClient(surface, hasAttention());
-          return null;
-        },
-      },
-      () => {},
-    );
+    setTickAttention(hasAttention);
+    const stop = subscribeTick(selectedWorkspaceId, "latest", () => {});
+    return () => {
+      stop();
+      setTickAttention(() => false);
+    };
+  }, [userId, selectedWorkspaceId, hasAttention]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const stamp = () => void stampClient(hasAttention());
     const onFocus = () => {
       lastInput.current = Date.now();
       stamp();
@@ -204,11 +195,8 @@ export function NoticeDeliveries({
       if (event === "focus") onFocus();
       else if (event === "visible") stamp();
     });
-    return () => {
-      stopBeat();
-      stopHearing();
-    };
-  }, [userId, surface, hasAttention, land]);
+    return stopHearing;
+  }, [userId, hasAttention, land]);
 
   // ── The deliveries ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -265,9 +253,7 @@ export function NoticeDeliveries({
       // Ask the server now, not at the last heartbeat: whoever you touched last rings.
       const [kind, latest] = await Promise.all([
         needsKind && channelId ? readConversationKind(channelId) : Promise.resolve(knownKind),
-        inFront || delivery.heldForFocus
-          ? Promise.resolve(null)
-          : stampClient(surface, hasAttention()),
+        inFront || delivery.heldForFocus ? Promise.resolve(null) : stampClient(hasAttention()),
       ]);
       if (kind && channelId) kinds.current.set(channelId, kind);
       const switchKey = chatNoticeSwitch(delivery, kind);

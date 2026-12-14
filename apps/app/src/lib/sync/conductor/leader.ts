@@ -19,6 +19,8 @@ export type PollSpec<T> = {
   returnMs?: number;
   /** The first read waits a whole interval: the module read at its start already. */
   wait?: boolean;
+  /** A cached answer this says isn't whole (a hidden leader's stamp) is read again on a return. */
+  fresh?: (value: T) => boolean;
 };
 
 export type LockManagerLike = {
@@ -219,11 +221,18 @@ export function createLeader(deps: LeaderDeps) {
     arm();
   }
 
-  /** A return: read whatever is older than its returnMs. */
+  /** A cached answer this tab's spec says isn't whole. */
+  const partial = (key: string) => {
+    const fresh = local.get(key)?.values().next().value?.spec.fresh;
+    const known = cache.get(key);
+    return !!fresh && !!known && !fresh(known.value);
+  };
+
+  /** A return: read whatever is older than its returnMs, or not whole. */
   const catchUp = () => {
     const now = Date.now();
     for (const m of eligible())
-      if (!inflight.has(m.key) && now - lastAt(m.key) >= m.returnMs) run(m.key);
+      if (!inflight.has(m.key) && (now - lastAt(m.key) >= m.returnMs || partial(m.key))) run(m.key);
     arm();
   };
 
