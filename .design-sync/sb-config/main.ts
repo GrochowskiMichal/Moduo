@@ -4,8 +4,8 @@ import type { StorybookConfig } from "@storybook/react-vite";
 // Scoped Storybook config used ONLY as the design-sync fidelity reference.
 // It globs only the design-system core stories (src/components/ui/* and the
 // shared chrome components directly under src/components/*), excluding the
-// app-feature stories (dashboard widgets, mindmap, notes, email, app shell)
-// which pull live data / Tauri / Yjs / XYFlow and aren't part of the synced DS.
+// app-feature stories (dashboard widgets, notes, email, app shell)
+// which pull live data / Tauri / Yjs and aren't part of the synced DS.
 const projectRoot = path.resolve(process.cwd());
 
 const config: StorybookConfig = {

@@ -175,8 +175,7 @@ describe("markdown round-trip (AC11)", () => {
     expect(roundTrip(md)).toBe(md);
   });
 
-  it("mindmap embeds and dividers round-trip", () => {
-    expect(roundTrip("[Mindmap](moduo://mindmap/m-9)")).toBe("[Mindmap](moduo://mindmap/m-9)");
+  it("dividers round-trip", () => {
     expect(roundTrip("above\n\n---\n\nbelow")).toBe("above\n\n---\n\nbelow");
   });
 

@@ -2,8 +2,7 @@
 //
 // The single place that resolves a polymorphic entity type (or the registry's
 // stored `icon` hint) to a lucide icon, so hub rows, ref chips, and search
-// results show a consistent type glyph. Mirrors the icon-map pattern in
-// src/features/mindmap/ui/node-icons.tsx.
+// results show a consistent type glyph.
 
 import type { LucideIcon } from "lucide-react";
 import {

@@ -633,7 +633,7 @@ export function mergeFoldsForward(
 }
 
 /** Top-level module routes the app can land on (and remember as "last used").
- *  Hidden/utility routes (/mindmap, /settings, /onboarding…) are intentionally
+ *  Utility routes (/settings, /onboarding…) are intentionally
  *  excluded — landing on them would be surprising. */
 const LANDABLE_ROUTES: ReadonlyArray<string> = [
   "/",
