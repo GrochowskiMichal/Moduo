@@ -597,6 +597,16 @@ export function TaskCaptureBody({
   };
 
   // ── where it goes ─────────────────────────────────────────────────────────
+  // A kept draft's project may be gone since (deleted, or no longer shared with you):
+  // it lands "here" instead of in a project nobody can open.
+  useEffect(() => {
+    if (!bundle || !destination.projectId) return;
+    if (projects.some((p) => p.id === destination.projectId)) return;
+    setDestination({
+      projectId: context?.destination?.projectId ?? null,
+      sectionId: context?.destination?.sectionId ?? null,
+    });
+  }, [bundle, projects, destination.projectId, context]);
   const team = teams.find((t) => t.id === values.teamId) ?? null;
   const teamDefault = team?.defaultProjectId
     ? (projects.find((p) => p.id === team.defaultProjectId) ?? null)
@@ -1200,13 +1210,8 @@ export function TaskCaptureBody({
     }
     if (result.queued.length > 0) {
       // Offline: they wait on this device and go once it's back (default g).
-      const n = result.queued.length;
-      toast(
-        plan.tasks.length > 1
-          ? `${n} ${n === 1 ? "task" : "tasks"} waiting to sync`
-          : (plan.tasks[0]?.title ?? "Task"),
-        { description: plan.tasks.length > 1 ? undefined : `Waiting to sync · ${placeLabel}` },
-      );
+      const queued = queuedToast(plan.tasks, result.queued.length, placeLabel, Boolean(bar));
+      toast(queued.title, { description: queued.description });
       return { created: result.created, queued: result.queued };
     }
     if (batch) {
@@ -1219,28 +1224,12 @@ export function TaskCaptureBody({
     if (result.extrasFailed > 0) {
       toast.error("The task is saved, but a link or reminder didn't save.");
     }
-    const openIt = () => openReferenceFull({ type: "task", id: first.id });
-    // The bar's New: Open and Undo (AC23); the dialog keeps its Open.
-    if (bar) {
-      undoToast(first.title, {
-        description: summaryText,
-        onUndo: undoSaved,
-        link: { label: "Open", onClick: openIt },
-      });
-    } else
-      toast(first.title, { description: summaryText, action: { label: "Open", onClick: openIt } });
+    madeToast(first, summaryText, Boolean(bar), undoSaved);
     return { created: result.created, queued: result.queued };
   };
 
   const placeLabel = destination.projectId || teamDefault ? destinationLabel : "Inbox";
-  const summaryText = (() => {
-    const when = values.scheduledAt
-      ? formatDayTime(values.scheduledAt)
-      : values.dueDay
-        ? `Due ${formatDay(new Date(`${values.dueDay}T00:00:00`))}`
-        : null;
-    return [when, placeLabel].filter(Boolean).join(" · ");
-  })();
+  const summaryText = summaryFor(values, placeLabel, Boolean(bar));
 
   const submit = (more: boolean) => {
     if (pasted) {
@@ -1712,6 +1701,10 @@ export function TaskCaptureBody({
       open={openPill}
       onOpenChange={setOpenPill}
       onTemplate={templateProvider && !template ? openTemplate : undefined}
+      onSubtasks={() => {
+        setSubtasks((prev) => (prev.length > 0 ? prev : [""]));
+        window.setTimeout(() => subtaskRefs.current[0]?.focus(), 0);
+      }}
       adds={taskAdds(values)}
     />
   ) : null;
@@ -1780,6 +1773,7 @@ export function TaskCaptureBody({
           ) : null}
           <Subtasks
             lines={subtasks}
+            hideEmpty={Boolean(bar)}
             refs={subtaskRefs}
             onChange={setSubtasks}
             onSubmit={submit}
@@ -1908,6 +1902,52 @@ export function TaskCaptureBody({
 }
 
 /** The opener's words; a chat message's stay words, its dates offered (47 a). */
+/** The toast's second line: when, then where ("Due Fri, in Acme website" in the bar). */
+function summaryFor(
+  values: { scheduledAt: string | null; dueDay: string | null },
+  placeLabel: string,
+  bar: boolean,
+): string {
+  const when = values.scheduledAt
+    ? formatDayTime(values.scheduledAt)
+    : values.dueDay
+      ? `Due ${formatDay(new Date(`${values.dueDay}T00:00:00`))}`
+      : null;
+  // The bar's copy has no middle dot.
+  if (bar) return when ? `${when}, in ${placeLabel}` : `In ${placeLabel}`;
+  return [when, placeLabel].filter(Boolean).join(" · ");
+}
+
+/** Saved offline: what waits, and where it goes once back (the bar's copy has no "·"). */
+function queuedToast(
+  tasks: readonly { title: string }[],
+  n: number,
+  placeLabel: string,
+  bar: boolean,
+): { title: string; description: string | undefined } {
+  if (tasks.length > 1) {
+    return { title: `${n} ${n === 1 ? "task" : "tasks"} waiting to sync`, description: undefined };
+  }
+  return {
+    title: tasks[0]?.title ?? "Task",
+    description: bar ? `Waiting to sync, in ${placeLabel}` : `Waiting to sync · ${placeLabel}`,
+  };
+}
+
+/** Made: the bar's New offers Open and Undo (AC23); the old dialog keeps its Open. */
+function madeToast(first: Task, summary: string, bar: boolean, onUndo: () => void) {
+  const openIt = () => openReferenceFull({ type: "task", id: first.id });
+  if (bar) {
+    undoToast(first.title, {
+      description: summary,
+      onUndo,
+      link: { label: "Open", onClick: openIt },
+    });
+    return;
+  }
+  toast(first.title, { description: summary, action: { label: "Open", onClick: openIt } });
+}
+
 function shellSegments(text: string, literal: boolean): TitleSegment[] {
   if (!text) return [];
   return [literal ? { text, literal: true } : { text }];
@@ -2089,7 +2129,10 @@ function Subtasks({
   onChange,
   onSubmit,
   onDone,
+  hideEmpty = false,
 }: {
+  /** The bar keeps "Add subtasks" under More (§4.3): no button until there's one. */
+  hideEmpty?: boolean;
   lines: string[];
   refs: React.MutableRefObject<Array<HTMLInputElement | null>>;
   onChange: (lines: string[]) => void;
@@ -2098,6 +2141,7 @@ function Subtasks({
 }) {
   const focusAt = (i: number) => window.setTimeout(() => refs.current[i]?.focus(), 0);
   if (lines.length === 0) {
+    if (hideEmpty) return null;
     return (
       <div>
         <Button

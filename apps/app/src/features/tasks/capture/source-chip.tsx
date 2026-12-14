@@ -53,6 +53,11 @@ export function CaptureSourceChip({
   offerAlways?: boolean;
 }) {
   if (!source) return null;
+  // The chip swaps for the offer (and back) under the pointer: in the bar the line keeps focus.
+  const toggle = (next: boolean) => {
+    setOn(next);
+    if (offerAlways) titleApi.current?.focus();
+  };
   // Taken off in the old dialog, a source that wasn't an offer is simply gone.
   if (!on && !source.offer && !offerAlways) return null;
   if (!on)
@@ -60,7 +65,7 @@ export function CaptureSourceChip({
       <button
         type="button"
         data-capture-offer
-        onClick={() => setOn(true)}
+        onClick={() => toggle(true)}
         className="inline-flex h-(--ctrl-h-xs) max-w-64 min-w-0 items-center gap-1.5 rounded-md border border-dashed border-muted-foreground px-2 text-xs text-muted-foreground hover:border-solid hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <Link2 aria-hidden className="size-icon-xs shrink-0" />
@@ -75,7 +80,7 @@ export function CaptureSourceChip({
       tabIndex={0}
       title="Becomes a link when you create"
       aria-label={`From: ${source.label}. Backspace removes it.`}
-      onRemove={() => setOn(false)}
+      onRemove={() => toggle(false)}
       removeLabel="Don't link it"
       onKeyDown={(e) => {
         if (e.key === "Backspace" || e.key === "Delete") {

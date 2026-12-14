@@ -519,8 +519,13 @@ export function TaskAddPills({
   open,
   onOpenChange,
   onTemplate,
+  onSubtasks,
   adds,
-}: Omit<Props, "templateMode" | "templateDue"> & { adds: TaskAdds }) {
+}: Omit<Props, "templateMode" | "templateDue"> & {
+  adds: TaskAdds;
+  /** The bar keeps subtasks under More (§4.3): start the first one. */
+  onSubtasks?: () => void;
+}) {
   const assigneeId = values.assigneeId === undefined ? me : values.assigneeId;
   const toggle = (pill: Exclude<OpenPill, null>) => (next: boolean) =>
     onOpenChange(next ? pill : null);
@@ -591,6 +596,7 @@ export function TaskAddPills({
         open={open === "more"}
         onOpenChange={toggle("more")}
         onTemplate={onTemplate}
+        onSubtasks={onSubtasks}
       />
     </div>
   );
@@ -604,6 +610,7 @@ function MorePill({
   open,
   onOpenChange,
   onTemplate,
+  onSubtasks,
 }: {
   values: PillValues;
   people: readonly PillPerson[];
@@ -612,6 +619,7 @@ function MorePill({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTemplate?: () => void;
+  onSubtasks?: () => void;
 }) {
   const row = "flex items-center gap-2 px-2 py-1.5";
   const label = "w-20 shrink-0 font-sans text-sm text-muted-foreground";
@@ -709,11 +717,31 @@ function MorePill({
               })}
           </div>
         </div>
-        {onTemplate ? (
+        {onTemplate || onSubtasks ? (
           <div className="border-t border-hairline p-1">
-            <Button variant="ghost" size="sm" className="w-full justify-start" onClick={onTemplate}>
-              Template…
-            </Button>
+            {onSubtasks ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => {
+                  onOpenChange(false);
+                  onSubtasks();
+                }}
+              >
+                Subtasks
+              </Button>
+            ) : null}
+            {onTemplate ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={onTemplate}
+              >
+                Template…
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </PopoverContent>

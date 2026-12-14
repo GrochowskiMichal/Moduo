@@ -194,7 +194,7 @@ function ChipButton({
 
 /** The typing that sets an offered part ("fri", "@"), quiet beside its name. */
 function ChipHint({ children }: { children: React.ReactNode }) {
-  return <span className="font-mono text-xs text-subtle-foreground">{children}</span>;
+  return <span className="ms-1 font-mono text-xs text-subtle-foreground">{children}</span>;
 }
 
 type PickerPillProps = Omit<ChipButtonProps, "children" | "active" | "content" | "value"> & {

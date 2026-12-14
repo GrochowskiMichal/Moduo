@@ -103,7 +103,6 @@ function captureDefFor(info: NewTypeInfo): CaptureTypeDef | undefined {
 function contextFor(
   info: NewTypeInfo,
   request: CaptureRequest | null,
-  query: string,
   openId: number,
 ): CaptureContext {
   const here = request ?? (info.id === "task" ? newHereFor("tasks") : null);
@@ -114,8 +113,9 @@ function contextFor(
     ...asked,
     source: asked.source !== undefined ? asked.source : getCaptureSource(),
     openId,
-    // Words already on the line start a fresh task; an empty line brings the kept draft.
-    ...(query || asked.draft !== undefined ? { held: { current: null } } : {}),
+    // An opener's words (chat's "Make a task") are this open's own draft, as in the old
+    // capture; what the person types is their kept draft, which Esc keeps.
+    ...(asked.draft !== undefined ? { held: { current: null } } : {}),
   };
 }
 
@@ -147,6 +147,15 @@ function useNewContent(props: NewBodyProps): {
   // again with them (it reads its words once, when it mounts).
   const [focused, setFocused] = useState(false);
   useEffect(() => setFocused(false), [openId]);
+  // One context per open and type (the old shell's was state too): the body's draft
+  // effects key on it, and "here" and the source are read when it opens, not per key.
+  const ctxKey = `${info.id}:${openId}`;
+  const [kept, setKept] = useState<{ key: string; context: CaptureContext } | null>(null);
+  let frozen = kept;
+  if (frozen?.key !== ctxKey) {
+    frozen = { key: ctxKey, context: contextFor(info, props.request, openId) };
+    setKept(frozen);
+  }
 
   const token = (
     <NewToken
@@ -213,7 +222,7 @@ function useNewContent(props: NewBodyProps): {
   }
 
   const Body = def.Body;
-  const context = contextFor(info, props.request, query, openId);
+  const context = frozen.context;
   if (task) {
     const calendar = tabs.find((t) => t.id === "calendar");
     const eventWritable = canMake(CAPTURE_TYPES.find((t) => t.type === "event"));
