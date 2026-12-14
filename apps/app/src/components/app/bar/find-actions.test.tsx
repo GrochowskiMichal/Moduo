@@ -23,6 +23,7 @@ const h = rs.hoisted(() => ({
     spine: {
       searchAll: async () => [] as Row[],
       recents: async () => [] as Row[],
+      recordPick: async () => {},
     },
     chat: { message: async () => ({ data: null, error: null }) },
   },
