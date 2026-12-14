@@ -15,6 +15,7 @@ import * as chrono from "chrono-node";
 import { RRule, type Weekday } from "rrule";
 
 import { formatDay, formatDayTime } from "../../../lib/time-format";
+import { dateReader, isDeadline } from "../../spine/date-words";
 import { findSlashDates, takeSlashDates } from "../../spine/grammar";
 import type { RecurrenceRule } from "../model";
 
@@ -23,8 +24,13 @@ export type ParsedCapture = {
   title: string;
   /** A parsed clock time (hour known), as a plan-able scheduled time. */
   scheduledAt: string | null;
-  /** A parsed date with no time — treated as a due date. */
+  /**
+   * The due day (its noon or chrono's moment): a date without a time, or a
+   * deadline ("do piątku", "by Friday 3pm").
+   */
   dueDate: string | null;
+  /** A deadline's clock time, "HH:MM" ("do piątku o 15"); null without one. */
+  dueTime: string | null;
   recurrence: RecurrenceRule | null;
   /** Human-readable interpretation for the confirmation toast (empty if none). */
   summary: string;
@@ -363,6 +369,7 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
     title: raw,
     scheduledAt: null,
     dueDate: null,
+    dueTime: null,
     recurrence: null,
     summary: "",
     matched: false,
@@ -440,6 +447,7 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
   const spans: Array<[number, number]> = [];
   let scheduledAt: string | null = null;
   let dueDate: string | null = null;
+  let dueTime: string | null = null;
   let recurrence: RecurrenceRule | null = null;
   const parts: string[] = [];
 
@@ -449,7 +457,9 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
   // ── chrono: time / date ────────────────────────────────────────────────────
   // The first clear date phrase. One inside the repeat ("every monday at 9")
   // only lends its clock time; the repeat already says which days.
-  const results = chrono.parse(raw, refDate, { forwardDate: true }).filter(isClearDate);
+  // Polish and English in one sentence (SN-7): chrono's English plus the
+  // Polish words and 24-hour forms (spine/date-words).
+  const results = dateReader.parse(raw, refDate, { forwardDate: true }).filter(isClearDate);
   const dateResult = results[0];
   const insideRepeat =
     !!dateResult &&
@@ -501,7 +511,14 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
   // ── resolve a one-off date/time when there's no recurrence ──────────────────
   if (!recurrence && dateResult) {
     const date = resolveDate(dateResult);
-    if (timeOfDay) {
+    // "do"/"by" + a day is the deadline, its time the due time (§4.4).
+    const deadline =
+      namesDay(dateResult) && isDeadline(dateResult.text, raw.slice(0, dateResult.index));
+    if (deadline && timeOfDay) {
+      dueDate = date.toISOString();
+      dueTime = `${String(timeOfDay.hour).padStart(2, "0")}:${String(timeOfDay.minute).padStart(2, "0")}`;
+      parts.push(`due ${chronoLabel(date, true)}`);
+    } else if (timeOfDay) {
       scheduledAt = date.toISOString();
       parts.push(`scheduled ${chronoLabel(date, true)}`);
     } else {
@@ -516,6 +533,7 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
     title,
     scheduledAt,
     dueDate,
+    dueTime,
     recurrence,
     summary: parts.join(" · "),
     matched,
