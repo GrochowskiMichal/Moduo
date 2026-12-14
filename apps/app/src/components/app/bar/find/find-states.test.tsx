@@ -13,6 +13,7 @@ const h = rs.hoisted(() => ({
   tasks: [] as Array<Record<string, unknown>>,
   answer: (_q: string): Promise<Row[]> => Promise.resolve([]),
   calls: 0,
+  picks: [] as Array<Record<string, string>>,
   engineMail: null as { rows: Row[] | null; searching: boolean } | null,
   engineWatchers: new Set<() => void>(),
   engineHook: (): { rows: Row[] | null; searching: boolean } | null => null,
@@ -29,10 +30,14 @@ const h = rs.hoisted(() => ({
     spine: {
       searchAll: async (_c: { query: string }) => [] as Row[],
       recents: async () => [] as Row[],
+      recordPick: async (_p: Record<string, string>) => {},
     },
     chat: { message: async () => ({ data: null, error: null }) },
   },
 }));
+h.runtime.spine.recordPick = async (p: Record<string, string>) => {
+  h.picks.push(p);
+};
 h.runtime.spine.searchAll = (c: { query: string }) => {
   h.calls += 1;
   return h.answer(c.query);
@@ -105,6 +110,7 @@ beforeEach(() => {
   h.path = "/";
   h.answer = () => Promise.resolve([]);
   h.calls = 0;
+  h.picks = [];
   h.engineMail = null;
   h.navigated = [];
   h.tasks = [{ id: "t99", number: 99, title: "Fix the login" }];
@@ -349,6 +355,15 @@ describe("today's ⌘K search, in the bar", () => {
     fireEvent.change(line(), { target: { value: "invoice" } });
     fireEvent.click(screen.getByRole("button", { name: "Has attachment" }));
     expect(line().value).toBe("invoice has:attachment");
+  });
+
+  it("opening a result after typing teaches Search that pick (SN-12)", async () => {
+    rs.useFakeTimers();
+    h.answer = () => Promise.resolve([hit("note", "n1", "Budget plan", { top: true })]);
+    await search("budget");
+    await settle(200);
+    fireEvent.click(screen.getAllByRole("option", { name: /Budget plan/ })[0]!);
+    expect(h.picks).toEqual([{ workspaceId: "w1", query: "budget", type: "note", id: "n1" }]);
   });
 
   it("See all in Chat opens Chat's search on the same words", async () => {

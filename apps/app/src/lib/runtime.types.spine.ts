@@ -126,6 +126,24 @@ export type SpineRuntime = {
   /** Clear your Recent in this workspace (Q13). Throws on a failed write. */
   clearRecents(input: { workspaceId: string }): Promise<void>;
   /**
+   * Teach Search a pick (SN-12): you opened this item from the bar after typing
+   * `query`, so the same first letters rank it right after exact titles next time.
+   * Sends only a uuid id and a query of two letters or more; the server records
+   * only an item you can see, never for an API key. Throws a `DbError` on a failed
+   * write; the caller lets it go, since learning never gets in the way of opening.
+   */
+  recordPick(input: {
+    workspaceId: string;
+    query: string;
+    type: string;
+    id: string;
+  }): Promise<void>;
+  /**
+   * "Reset what Search learned" (SN-12): clears every pick of yours, in every
+   * workspace. Throws on a failed write.
+   */
+  clearPicks(): Promise<void>;
+  /**
    * Tombstone a registry entry (the delete half of the registry contract) — a
    * module's own delete op calls this; exposed for testing + pre-adoption use.
    */
