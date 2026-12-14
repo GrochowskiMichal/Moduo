@@ -126,7 +126,7 @@ describe("no read reaches a private address", () => {
     const { outcome, reached } = await attempt(
       "https://public.example/",
       { "public.example": ["93.184.216.34"], "inside.example": ["10.1.2.3"] },
-      (url) => (url.startsWith("https://public.example") ? page(302, { location: "https://inside.example/admin" }) : page(200)),
+      (url) => (new URL(url).hostname === "public.example" ? page(302, { location: "https://inside.example/admin" }) : page(200)),
     );
     expect(outcome).toBe("unsafe_destination:private_address");
     expect(reached).toEqual(["https://public.example/"]);
@@ -134,11 +134,11 @@ describe("no read reaches a private address", () => {
 
   it("refuses a redirect to a loopback literal or another port", async () => {
     const literal = await attempt("https://public.example/", { "public.example": ["93.184.216.34"] }, (url) =>
-      url.startsWith("https://public.example") ? page(301, { location: "http://127.0.0.1/" }) : page(200),
+      new URL(url).hostname === "public.example" ? page(301, { location: "http://127.0.0.1/" }) : page(200),
     );
     expect(literal.outcome).toBe("redirect_refused");
     const port = await attempt("https://public.example/", { "public.example": ["93.184.216.34"] }, (url) =>
-      url.startsWith("https://public.example") ? page(301, { location: "https://public.example:6379/" }) : page(200),
+      new URL(url).hostname === "public.example" ? page(301, { location: "https://public.example:6379/" }) : page(200),
     );
     expect(port.outcome).toBe("redirect_refused");
   });
