@@ -127,7 +127,7 @@ describe("effectiveKeymap", () => {
 });
 
 describe("Go to keys", () => {
-  it("positional module keys follow the module order and survive hiding", () => {
+  it("positional module keys follow the modules you may use, and your own Go to key", () => {
     // Someone without Calendar: Email is the 4th module, so ⌘4.
     const noCalendar = ["home", "notes", "tasks", "email", "contacts", "chat"];
     expect(commandKeys("go.email", layers({ modules: noCalendar }))).toEqual(["Mod+4"]);
@@ -155,6 +155,22 @@ describe("Go to keys", () => {
     // The others keep their numbers; ⌘3 is free.
     expect(map["module-4"]).toBeUndefined();
     expect(goToKeys(TABLE_MODULES, { bindings: mine.bindings }).get("go.calendar")).toBe("Mod+4");
+  });
+
+  it("positional module keys follow the module order and survive hiding", () => {
+    // Someone who moved Chat second and hid Email (AC41, AC2): ⌘2 is Chat, and hidden
+    // Email keeps ⌘6, its place in their order.
+    const reordered = ["home", "chat", "notes", "tasks", "calendar", "email", "contacts"];
+    expect(commandKeys("go.chat", layers({ modules: reordered }))).toEqual(["Mod+2"]);
+    expect(commandKeys("go.notes", layers({ modules: reordered }))).toEqual(["Mod+3"]);
+    expect(commandKeys("go.email", layers({ modules: reordered }))).toEqual(["Mod+6"]);
+    expect(goToKeys(reordered, { bindings: {} }).get("go.contacts")).toBe("Mod+7");
+    // The chrome's slot 2 opens the second module in the list (now Chat) and keeps ⌘2;
+    // with Chat rebound to ⌘J, slot 2 takes ⌘J and ⌘2 is free.
+    expect((activeKeyMapFor(layers({ modules: reordered })) ?? {})["module-2"]).toBeUndefined();
+    const chatMine = layers({ modules: reordered, bindings: { "go.chat": ["Mod+J"] } });
+    expect((activeKeyMapFor(chatMine) ?? {})["module-2"]).toEqual(["Mod+J"]);
+    expect((activeKeyMapFor(chatMine) ?? {})["module-3"]).toBeUndefined();
   });
 
   it("a module whose number a person's key took shows no number in the sheet or the bar", () => {
