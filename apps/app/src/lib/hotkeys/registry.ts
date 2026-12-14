@@ -83,7 +83,9 @@ export type HotkeyDef = {
  * Every document-level binding, as a view of the key table (lib/keymap/commands.json,
  * SN-1): the table's entries in its order, each "Go to" command's positional key
  * expanded into a module slot (`module-1` = ⌘1, the first module you may use).
- * Built once, so a binding is the same object wherever it's read.
+ * Built once, so a binding is the same object wherever it's read. These are the table's
+ * keys: to show or match the keys in use, read `liveDef`, `shortcutLabel` or `commandKeys`,
+ * which add the preset and the person's own keys (SN-2).
  */
 export const HOTKEYS: Readonly<Record<HotkeyId, HotkeyDef>> = buildHotkeys();
 

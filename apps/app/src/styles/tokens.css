@@ -961,6 +961,16 @@
      sm:max-w-2xl). The native Sheet reads them (NV-17). */
   --sheet-w: 24rem; /* 384 */
   --sheet-w-lg: 42rem; /* 672 */
+  /* The one bar for ⌘K and ⌘N (specs/search-and-new.md, frame #find-here): 640 wide,
+     its top edge fixed 96 px down so it never jumps as results come and go, at most
+     480 tall; the line is 52 tall, rows 38, the scope tabs 26, filter chips 24. */
+  --bar-w: 40rem; /* 640 */
+  --bar-top: 6rem; /* 96 */
+  --bar-max-h: 30rem; /* 480 */
+  --bar-line-h: 3.25rem; /* 52 */
+  --bar-row-h: 2.375rem; /* 38 */
+  --bar-tab-h: 1.625rem; /* 26 */
+  --bar-chip-h: 1.5rem; /* 24 */
   /* A list row's own background, opaque, for the quick actions' fade (§2): rest, hover,
      selected. global.css sets --row-bg on each row from these. */
   --mail-row-bg: var(--background);

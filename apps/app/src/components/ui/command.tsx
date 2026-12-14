@@ -32,6 +32,9 @@ function CommandDialog({
   commandProps,
   showCloseButton = false,
   onCloseAutoFocus,
+  onOpenAutoFocus,
+  onEscapeKeyDown,
+  placement,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string;
@@ -43,6 +46,10 @@ function CommandDialog({
   showCloseButton?: boolean;
   /** Where focus goes when it closes (default: back to what opened it). */
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
+  onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>["onOpenAutoFocus"];
+  onEscapeKeyDown?: React.ComponentProps<typeof DialogContent>["onEscapeKeyDown"];
+  /** Where it sits and how it arrives (DialogContent). */
+  placement?: React.ComponentProps<typeof DialogContent>["placement"];
 }) {
   return (
     <Dialog {...props}>
@@ -50,6 +57,9 @@ function CommandDialog({
         className={cn("overflow-hidden p-0", className)}
         showCloseButton={showCloseButton}
         onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={onOpenAutoFocus}
+        onEscapeKeyDown={onEscapeKeyDown}
+        placement={placement}
       >
         {/* Inside the content: a title outside it is drawn in the page all
             the time, an invisible heading on every screen that has a palette. */}
@@ -77,14 +87,18 @@ function CommandDialog({
 
 function CommandInput({
   className,
+  icon = true,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  /** The magnifier before the text (the one bar draws none, SN-3). */
+  icon?: boolean;
+}) {
   return (
     <div
       data-slot="command-input-wrapper"
       className="flex items-center gap-2 border-b border-border px-3"
     >
-      <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+      {icon ? <SearchIcon className="size-4 shrink-0 text-muted-foreground" /> : null}
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(

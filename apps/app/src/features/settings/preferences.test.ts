@@ -65,6 +65,8 @@ describe("DEFAULT_PREFERENCES", () => {
       firstVisit: {},
       lastSeenVersion: null,
       keyPreset: "moduo",
+      keymap: { version: 1, bindings: {} },
+      keyHints: true,
     });
   });
 });
@@ -130,6 +132,8 @@ describe("sanitizePreferences", () => {
       firstVisit: {},
       lastSeenVersion: null,
       keyPreset: "moduo",
+      keymap: { version: 1, bindings: {} },
+      keyHints: true,
     });
   });
 
@@ -640,5 +644,23 @@ describe("chatKeyReplies (CV-21): a reply switch per key", () => {
       }).chatKeyReplies,
     ).toEqual({ [id]: false });
     expect(sanitizePreferences({ chatKeyReplies: "nope" }).chatKeyReplies).toEqual({});
+  });
+});
+
+describe("keymap and keyHints (SN-2)", () => {
+  it("read a saved record from before SN-2 as no keys changed, hints on", () => {
+    const old = sanitizePreferences({ landingView: "tasks" });
+    expect(old.keymap).toEqual({ version: 1, bindings: {} });
+    expect(old.keyHints).toBe(true);
+  });
+
+  it("keep good bindings and unknown ids, drop a bad entry alone", () => {
+    const prefs = sanitizePreferences({
+      keymap: { version: 1, bindings: { "go.tasks": ["Mod+J"], "later.cmd": ["X"], palette: 7 } },
+      keyHints: false,
+    });
+    expect(prefs.keymap.bindings).toEqual({ "go.tasks": ["Mod+J"], "later.cmd": ["X"] });
+    expect(prefs.keyHints).toBe(false);
+    expect(sanitizePreferences({ keymap: "nope", keyHints: "no" }).keyHints).toBe(true);
   });
 });

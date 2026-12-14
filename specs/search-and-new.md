@@ -4,7 +4,7 @@
 >
 > **Design:** [Search and New, final frames](https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t), source `.design/command-bar/prototypes/final.html`. `#id` is a frame in its switcher (`window.studio.states`); a UI section is built to match its frame. The frames are drawn on the real shell (New and Search in the top bar, Live capsules in the bottom bar).
 >
-> **Decisions:** `REPLAN.md` §5, calls 1–43, every one answered by Maciej (9 and 14 Dec, on the [decision page](https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu)) or settled by his words in another plan. Numbers in brackets cite a call. **(A)** marks an agent's choice: deferred to by Maciej, confirmed for building, revisitable. Calls **44–45** were raised by the drawing and answered by Maciej on 14 Dec: both a.
+> **Decisions:** `REPLAN.md` §5, calls 1–43, every one answered by Maciej (9 and 14 Dec, on the [decision page](https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu)) or settled by his words in another plan. Numbers in brackets cite a call. **(A)** marks an agent's choice: deferred to by Maciej, confirmed for building, revisitable. Calls **44–45** were raised by the drawing and **46–47** by building SN-7; Maciej answered all four on 14 Dec: a.
 >
 > **Builds on:** the ⌘K palette (GS-2…GS-10, DF-10), Quick capture (SH-1, TV-U14, Tasks calls 90–94), the hotkey registry (TS-6) and Mail v4's preset layer (MV4-12b). It changes them only where this spec says.
 
@@ -92,7 +92,7 @@ Every type has the same top part:
 2. **The line**: your words. Placeholder per type ("Task name, then a date, @person or #tag").
 3. **Where it lands** at the right (21 a): the exact place you're in (project › section, folder, calendar, account, conversation); click to change. On Home it's Inbox; on a Home page about a client it's that client's project (or "Linked to Acme").
 4. **The tabs row** with the types (Inbox, Note, Task, Event, Email, Person, Message; the current module's token shows the second type when you've pressed its number twice).
-5. **The pills row** (38 a): every recognised part is a pill (a date, a time, @person, #tag); **click a pill, or ⌫ right after it, and its words go back into the line** as text. Quotes keep words literal ("“Friday” photos"). Text that came from an email, a message or the clipboard is never parsed unless you accept a suggestion. When something is open or selected, a dashed **"Link to: {it}"** pill is offered; one click links it (33 b). Actions that say "from this" (Make a task from this email) always link.
+5. **The pills row** (38 a): every recognised part is a pill (a date, a time, @person, #tag); **click a pill, or ⌫ right after it, and its words go back into the line** as text. Quotes keep words literal ("“Friday” photos"). Text that came from an email, a message or the clipboard is never parsed unless you accept a suggestion; that includes "Make a task" from a chat message (call 47 a): its dates are offered, not applied. When something is open or selected, a dashed **"Link to: {it}"** pill is offered; one click links it (33 b). Actions that say "from this" (Make a task from this email) always link.
 
 **Keys (24 a, Tasks 91):** ↵ adds and closes; **⌘↵ adds and keeps the bar** for the next (project, tags and assignee carry over); ⇧↵ adds a description line; the toast has Open and Undo. **Esc keeps the draft** (with its destination) for the next ⌘N of that type.
 
@@ -120,7 +120,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **Search → New** (3, 22) *(#new-from-search)*: ⌘N while searching switches to New with your words; ⌘K goes back.
 
 #### 4.4 Polish and English (37, 38) *(#new-polish)*
-- Both, always, 24-hour first: jutro / tomorrow, dziś, pojutrze, pon … ndz / mon … sun and full day names in their cases (piątek, piątku, w piątek, do piątku), "o 15", 15:30, 1530, 25.12. (its next occurrence), "za 3 dni" / "in 3 days". "do"/"by" + a day sets **Due**; a bare day schedules. A bare time means its next occurrence; after midnight "tomorrow" means the coming day.
+- Both, always, 24-hour first: jutro / tomorrow, dziś, pojutrze, pon … ndz / mon … sun and full day names in their cases (piątek, piątku, w piątek, do piątku), "o 15", 15:30, 1530, 25.12. (its next occurrence), "za 3 dni" / "in 3 days". "do"/"by" + a day sets **Due**; a bare day with no time also sets **Due**, since tasks have no day-only schedule (call 46 a); a day with a time schedules. A bare time means its next occurrence; after midnight "tomorrow" means the coming day.
 
 #### 4.5 States *(#new-viewonly, #new-offline)*
 - **View-only module:** its type shows greyed in the tabs row and token, with "View only in Calendar. Ask an owner for edit access, or press ⌘3 for a task." (A)
@@ -205,7 +205,7 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 
 **New**
 - **AC20** — New's top part is the same for every type: type token, line, where it lands (the exact place you're in, changeable), tabs row, pills row. *(#new-task … #new-channel)*
-- **AC21** — Dates, times, @people and #tags become pills; clicking a pill or ⌫ right after it returns its words to the line; quoted words never parse; pasted text from an email, message or the clipboard isn't parsed. *(#new-task, #new-polish)*
+- **AC21** — Dates, times, @people and #tags become pills; clicking a pill or ⌫ right after it returns its words to the line; quoted words never parse; pasted text from an email, message or the clipboard isn't parsed, and "Make a task" from a chat message offers its dates instead of applying them (47 a). *(#new-task, #new-polish)*
 - **AC22** — With something open or selected, New offers "Link to: {it}" as one click; it links only when taken; "from this" actions link always. *(#new-task)*
 - **AC23** — ↵ adds and closes with Open and Undo; ⌘↵ adds and keeps the bar with project, tags and assignee carried over; ⇧↵ adds a description line. *(#new-task)*
 - **AC24** — Each type shows its own "what else you can add" buttons with their typing, and a button hides once its part is set. *(#new-task, #new-project, #new-note, #new-event, #new-booking, #new-email, #new-person, #new-company, #new-message, #new-channel)*
@@ -326,6 +326,7 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 | SN-12 | **Search learns** | `search_picks` migration and ops, `search__picked` cut into `search_all`, the pick recorded on open from the bar, Reset in Settings → Keyboard | AC16 | SN-3 |
 | SN-13 | **Module order** | Reorder in Settings → Preferences → Top bar (Home first); top bar, ⌘ numbers and the bar follow | AC41, AC2 | SN-1 |
 | SN-14 | **Switch on, remove the old** | Flag on; ⌘N everywhere opens the bar; ⌘⇧K and ⌘⇧N retired; "New in Inbox" command; Home widget opens the bar; ⌘K in text (42); old palette container, capture shell, module ⌘N forms and `shortcuts.ts` deleted; onboarding reads New's key | AC34, AC35 | SN-4, SN-6, SN-9, SN-10 |
+| SN-15 | **Module filters on the server** | Notes (Folder, Tags, Edited), Calendar (Date) and Contacts (Company, Tag, Status) filter chips in scoped Search, backed by filter parameters on their search functions | AC9 (the rest) | SN-3 |
 | SN-N1 | **Native reads the table** (Mike) | `include_str!` of `commands.json`; the shell's and Tasks' Rune bindings, display and positional module keys from it; the person's keymap | AC42 | SN-1, SN-2 |
 | SN-N2 | **Native dates in Polish and English** (Mike) | Native's capture parser reads SN-7's rules; both suites read one list of cases | AC46 | SN-7 |
 | SN-N3 | **The bar on Rune** (Mike) | ⌘K and ⌘N open the bar in Moduo Native: Search (Tasks, everywhere), New (task, project, Inbox), Link mode; ⌘⇧K retired | AC47 | SN-N1, SN-N2, SN-3, SN-8 |
@@ -377,6 +378,7 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 - **Design:** frames `#find-here`, `#find-commands`, `#find-filter`, `#find-date`, `#new-from-search`. ⇧↵ creates through the same create path New uses (SN-8 adds the full body; until then ⇧↵ makes a plain task here).
 - **Decisions that apply:** call 26 a amends search Q10 (places now results); call 9 a amends Q2/Q14.
 - **Traps:** one-character queries search places and commands only.
+- **Also in this block (from SN-3, 14 Dec):** Recent must open from this computer's cache and refresh in place (Assumption 18; SN-3 fetches it from the server on every open); the bar's search history (`moduo:bar:searches`) and Mail v4's recent searches are cleared on sign-out and account deletion; the palette's navigation and Settings actions, missing with the flag on, come back as Places and commands.
 - **Not in this block:** learning (SN-12).
 
 ### SN-5 · One action list and Tab
@@ -419,6 +421,7 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 - **Design:** frames `#new-task`, `#new-inbox`, `#new-project`. Assumptions 9, 15, 17. Project's "Start from" lists Tasks' templates.
 - **Decisions that apply:** Tasks 90–94 (`docs/decisions/tasks.md:3319-3344`), with 93 changed to an offer (33 b); TV-U14 capture v3 (`:2178-2236`).
 - **Traps:** a team task with no project waits for one (`task-capture.tsx:563`); `resetForMore` doesn't keep due dates.
+- **Also in this block (from SN-7, 14 Dec):** clicking a pill undoes it through SN-7's `undoWords` / `undoToken`; Chat's "Make a task" seeds its text as plain words with the dates offered as a suggestion (47 a, `features/chat/capture-type.tsx`); fix three parser misreads, each with a failing case added to `fixtures/dates-pl-en.json` first: lowercase "pt", "sob", "sr" in English titles read as days, "jutro 2025" read as 20:25, and Calendar's composer keeping today for a weekday whose time has passed.
 - **Not in this block:** other modules' types (SN-9, SN-10), retiring ⌘⇧K (SN-14).
 
 ### SN-9 · New: Notes and Calendar
@@ -483,6 +486,16 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 - **Traps:** the flag stays as a kill switch for one release, then goes.
 - **Not in this block:** native (SN-N1…N6, Mike).
 
+### SN-15 · Module filters on the server
+
+- **Goal:** every module's scoped Search has its own filter chips (call 10 a); SN-3 built Tasks, Mail and Chat, and the server can't filter the others yet.
+- **Acceptance criteria:** **AC9** — Scoped Search shows that module's filter chips; Email and Chat end with "See all in Email / Chat", which opens their search page on the same query. (This block: Notes Folder, Tags, Edited; Calendar Calendar, Date; Contacts Company, Tag, Status.)
+- **Tests:** `supabase/tests/search_filters.test.sql` (each filter narrows rows, never widens them past what the caller can see, and an API key gets the same filtering); `components/app/bar/find-view.test.ts` · "scoped lens" extended to the three modules.
+- **Start here:** `supabase/migrations/20261029090000_search_all.sql:509-511` (`search_all` signature), `:59` (`notes__search`); `20261029130000_contacts_events_search.sql` (contacts and events sources); `supabase/functions/_shared/contracts/search.ts`; SN-3's chips in `components/app/bar/` (read its decision at the top of `docs/decisions/design-system.md`).
+- **Design:** frame `#find-results` (chips above results). One optional `p_filters jsonb` on `search_all` passed down to each module's search function; unknown keys are ignored. Tier 2 migration, Mike reviews; Supabase writes ask first (AGENTS.md 11).
+- **Traps:** every full rewrite of `search_all` keeps the `search__frecency` term (GS-8) and, after SN-12, `search__picked`; keep the invoker security of `search_all` (GS-3).
+- **Not in this block:** learning (SN-12).
+
 ### SN-N1 · Native reads the table (Mike)
 
 - **Goal:** Moduo Native binds and shows its keys from `apps/app/src/lib/keymap/commands.json` instead of its two hand-kept Rust tables, including the person's own keys.
@@ -499,7 +512,7 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 - **Acceptance criteria:** **AC46** — Native's capture parser reads every Polish and English case of AC32 the same way the web's does, from one shared list of cases.
 - **Tests:** `apps/native/crates/tasks-core/tests/it/capture_parser.rs` reading the shared cases file SN-7 writes (`apps/app/src/features/tasks/parse/fixtures/dates-pl-en.json`).
 - **Start here (on `develop`):** `apps/native/crates/tasks-core/src/capture_parser/mod.rs`, `dates.rs` (native's port of the web parser); the web side after SN-7: `apps/app/src/features/tasks/parse/capture-parser.ts`, `capture-tokens.ts`.
-- **Design:** spec §4.4 and Assumption 14 (24-hour first; "do"/"by" + a day sets Due; a bare day schedules; quotes stay literal; pasted text isn't parsed). Port the rules, not chrono: the cases file is the contract.
+- **Design:** spec §4.4 and Assumption 14 (24-hour first; "do"/"by" + a day sets Due; a bare day sets Due too, 46 a; quotes stay literal; pasted text isn't parsed). Port the rules, not chrono: the cases file is the contract.
 - **Traps:** "pt" and "sob" are English fragments too (whole words only); "o" alone is never a time.
 
 ### SN-N3 · The bar on Rune (Mike)
@@ -561,11 +574,14 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 - [x] **Design constraints acknowledged**: tokens only, shadcn-wrapped primitives (`CommandDialog`), DESIGN_RULES; no middle dot in UI copy; no new tokens.
 - [x] **Manual-test surfaces**: ⌘K and ⌘N in each module, Settings → Keyboard, the ? sheet, the web build, Polish sentences.
 
-**Ready to execute.** Order: SN-1, SN-7 (parallel), then SN-2, SN-3, SN-13; SN-5, SN-12; SN-4, SN-6, SN-8; SN-9, SN-10, SN-11; SN-14. Native on Mike's lane: SN-N1 after SN-2, SN-N2 after SN-7, SN-N3 after SN-8, then SN-N4…N6.
+**Ready to execute.** Order: SN-1, SN-7 (parallel), then SN-2, SN-3, SN-13; SN-5, SN-12; SN-4, SN-6, SN-8; SN-9, SN-10, SN-11, SN-15; SN-14. Native on Mike's lane: SN-N1 after SN-2, SN-N2 after SN-7, SN-N3 after SN-8, then SN-N4…N6.
 
 ## Open questions
 
-None open. Answered 14 Dec, kept for the record: **Maciej picked a on both.**
+None open. Answered 14 Dec, kept for the record: **Maciej picked a on all four.**
+
+- [x] **46. A day with no time ("raport piątek").** (a) **It sets the due day**, as Tasks does today (tasks have no day-only schedule). (b) It schedules the task that day at a default time. Raised by SN-7.
+- [x] **47. "Make a task" from a chat message.** (a) **The message's words stay plain**; any dates in them are offered as a suggestion (the rule for text from email, messages and the clipboard). (b) Keep reading its dates automatically. Raised by SN-7; built in SN-8.
 
 
 - [x] **44. Which "Link to…" does L open?** (a) **L opens Link mode** in every module (Mail, Calendar, and new in Tasks and Notes); the right panel's + Link pickers, drag and drop, `[[` and @mentions stay as they are, and the pickers gain a "Search everything…" row. (b) L keeps opening each module's own picker; Link mode opens only from the bar's actions and that row. **Recommendation: a.** One key, one way, the same search everywhere; your "conventional methods" stay as clicks and gestures. *Frame #link.*

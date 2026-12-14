@@ -12,14 +12,7 @@
 import type { KeyMap } from "./preset";
 import { type HotkeyDef, type HotkeyId, type HotkeyKey, HOTKEYS } from "./registry";
 
-export const KEY_PRESETS = [
-  { id: "moduo", name: "Moduo" },
-  { id: "superhuman", name: "Superhuman / Gmail" },
-  { id: "spark", name: "Spark" },
-  { id: "apple", name: "Apple Mail" },
-] as const;
-
-export type KeyPresetId = (typeof KEY_PRESETS)[number]["id"];
+export { KEY_PRESETS, type KeyPresetId, keyPresetId, keyPresetName } from "./preset-names";
 
 type PresetMap = Partial<Record<HotkeyId, readonly HotkeyKey[]>>;
 
@@ -77,14 +70,6 @@ const MAPS: Record<string, PresetMap> = { superhuman: SUPERHUMAN, spark: SPARK, 
 export function presetMap(id: string): KeyMap | null {
   return Object.hasOwn(MAPS, id) ? MAPS[id] : null;
 }
-
-/** A known preset id, else Moduo. */
-export function keyPresetId(id: string): KeyPresetId {
-  return KEY_PRESETS.some((p) => p.id === id) ? (id as KeyPresetId) : "moduo";
-}
-
-export const keyPresetName = (id: string): string =>
-  KEY_PRESETS.find((p) => p.id === keyPresetId(id))?.name ?? "Moduo";
 
 /** A binding as a preset has it. */
 export function presetDef(id: HotkeyId, preset: string): HotkeyDef {
