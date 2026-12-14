@@ -91,15 +91,17 @@ const pdot = (p) => `<span class="pd" style="--h:${PROJ[p] ?? 0}"></span>`;
 
 /* a Tasks row: ring, title, then project and when (TASKROW below follows Tasks' list row) */
 function tRow(t, v, h, o = {}) {
-  const [title, proj, due, est] = t;
+  const [title, proj, due, est, by] = t; /* by: an agent's proposal (H41 b), drawn dashed */
   const done = o.done, hov = o.hover, kf = o.kf;
   const ringc = `<span class="tk${done ? " on" : ""}">${done ? svg("check") : ""}</span>`;
   const when = hov
     ? `<span class="acts"><span>${svg("play")}</span><span>${svg("x")}</span></span>`
     : `<span class="tw">${keep(esc(due))}</span>`;
+  if (v === 1 && by) return `<div class="mr tr prop" style="height:${h}px;align-items:center">${ringc}<span class="tt1">${esc(title)}</span><span class="tp">${esc("Proposed by " + by)}</span><span class="acts"><span>${svg("check")}</span><span>${svg("x")}</span></span></div>`;
   if (v === 1) {
     return `<div class="mr tr${done ? " dn" : ""}${hov ? " hov" : ""}${kf ? " kf" : ""}" style="height:${h}px;align-items:center">${ringc}<span class="tt1">${esc(title)}</span>${o.noProj ? "" : `<span class="tp">${pdot(proj)}${esc(proj)}</span>`}${when}</div>`;
   }
+  if (by) return `<div class="mr tr prop" style="height:${h}px;padding-top:${(h - 40) / 2}px">${ringc}<span style="flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0"><span class="tt1" style="line-height:20px">${esc(title)}</span><span class="tm"><span class="tw0">${keep(esc(due))}</span><span>${esc("Proposed by " + by)}</span></span></span><span class="acts"><span>${svg("check")}</span><span>${svg("x")}</span></span></div>`;
   return `<div class="mr tr${done ? " dn" : ""}${hov ? " hov" : ""}${kf ? " kf" : ""}" style="height:${h}px;padding-top:${(h - 40) / 2}px">${ringc}<span style="flex:1;display:grid;grid-template-columns:minmax(0,1fr);min-width:0"><span class="tt1" style="line-height:20px">${esc(title)}</span><span class="tm"><span class="tw0">${keep(esc(due))}</span>${pdot(proj)}<span>${esc(proj)}</span>${est ? `<span class="sub">${esc(est)}</span>` : ""}</span></span>${hov ? when : ""}</div>`;
 }
 
