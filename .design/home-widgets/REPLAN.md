@@ -1231,3 +1231,25 @@ Mike: the widget data contracts (§5) incl. Inbox's fields (§12.2). Mail: wheth
 ### 13.5 Answered (2026-12-14)
 
 All of it, the same evening: H55–H61 a, H62 b, R45 and R29 right, §13.3 ok. Verbatim in §6. The studio's top section now reads as the record.
+
+## 14. Group 1: the day and the work (started 2026-12-14, night)
+
+He said "Start group 1" (H58 a). Group 1 is drawn whole in the widget studio, one widget at a time behind a picker, at true size at every size and all seven windows, with its states and its expanded view. Questions come at the end of the group only, numbered from H63. No motion anywhere (H62 b).
+
+### 14.1 The matrix (agent's plan; sizes are the catalogue's)
+
+| Widget | Sizes | States drawn | Left column from 860 px inside (H56 a) |
+| --- | --- | --- | --- |
+| Focus (W09) | 1×1, 2×1, 2×2, 4×2 | busy, quiet, queue empty, a row checked off and struck through (H27 a), hover, long titles, offline | the next task large with Start; "N left" at the bottom |
+| Focus timer (W10) | 1×1, 2×1, 2×2 | idle, running, paused, break, no task picked | none: the time is the widget |
+| Today (W01) | 2×2, 4×2, 8×2 | busy, quiet, nothing scheduled, in a meeting now, calendar not connected | the next event large with Join and its countdown |
+| Up next (W02) | 1×1, 2×1 | next event, no event left (next task instead), nothing left, in a meeting now | the next event (2×1 at wide windows) |
+| Deadlines (W05) | 1×1, 2×1, 2×2 | busy, overdue (factual, never a red wall), none | the nearest deadline as a big number |
+| View (W37) | 2×1, 2×2, 4×2, 4×4 | a Tasks view, a Notes folder, a Chat channel, unset ("Set up" opens its settings, H19), empty | none: a View is a list |
+| Close the day (W53) | 2×1, 2×2 | open items with their one step, all handled, closed | none |
+| Pick up (W57) | 2×1, 2×2 | four things left mid-way, nothing to pick up | none |
+| Inbox (leftovers) | 4×2 | Light and Black surfaces, the keyboard focus ring (H37 b) | as settled |
+
+Rules carried from Inbox (H55 a): rows keep their height and stack from the top; "N more" and buttons pinned to the bottom edge; only names strong; line drawings and the module's own words for states; the title row hides below 160 px tall (§11.1 rule 5). Rows copy each module's real row from `origin/maciej`, as Inbox copied Mail's.
+
+Agent's choices, recorded for the end-of-group questions: big numbers in group 1 snap to the type steps (H35: 64, 88, 120, plus 32 and 48 for small tiles) rather than scaling freely as Inbox's does; Close the day's closed state drops "Tomorrow starts with…" (H57 a's reasoning); View draws Tasks, Notes and Chat sources, and Mail labels and Contacts statuses are owed.
