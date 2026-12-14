@@ -1,11 +1,14 @@
 // The bar's foot (frames #find-here, #keys-web): "Hold ⌘ for numbers" on the left, then only
 // the keys that work in this state. SN-3 shows ↵ Open and esc Close; Tab, ⌘↵ and ⇧↵ join
 // with SN-4/SN-5, which give them something to do.
-// TODO(SN-2): read `preferences.keyHints` and hide this line when it is off; on until then.
+// "Show keyboard hints" off (SN-2, Settings → Keyboard) hides the whole line.
 
+import { usePreferencesValue } from "../../../lib/preferences";
 import { Kbd } from "../../ui/kbd";
 
 export function HintLine({ hold, canOpen }: { hold: string; canOpen: boolean }) {
+  const { keyHints } = usePreferencesValue();
+  if (keyHints === false) return null;
   return (
     <div
       data-slot="bar-hints"

@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 const h = rs.hoisted(() => ({
   path: "/",
   hidden: [] as string[],
-  prefs: { hiddenModules: [] as string[] },
+  prefs: { hiddenModules: [] as string[], keyHints: true },
   runtime: {
     spine: {
       searchAll: async () => [] as Array<Record<string, unknown>>,
@@ -71,7 +71,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   h.path = "/";
-  h.prefs = { hiddenModules: [] };
+  h.prefs = { hiddenModules: [], keyHints: true };
   localStorage.clear();
 });
 afterEach(() => {
@@ -92,6 +92,19 @@ function openFind() {
     window.dispatchEvent(new Event(shortcutEvent("palette")));
   });
 }
+
+describe("the hint line (SN-2's Show keyboard hints)", () => {
+  it("shows the keys at the foot, and none with keyboard hints off", () => {
+    mount();
+    openFind();
+    expect(document.querySelector('[data-slot="bar-hints"]')).not.toBeNull();
+    cleanup();
+    h.prefs = { hiddenModules: [], keyHints: false };
+    mount();
+    openFind();
+    expect(document.querySelector('[data-slot="bar-hints"]')).toBeNull();
+  });
+});
 
 describe("verbs open, switch, close", () => {
   it("⌘K opens Search here; ⌘N switches to New keeping the text; ⌘K again closes", () => {
@@ -158,7 +171,7 @@ describe("numbers pick modules, again picks the second type", () => {
 
   it("opens scoped to the module you're in; a hidden module keeps its number, dimmed", () => {
     h.path = "/notes/abc";
-    h.prefs = { hiddenModules: ["contacts"] };
+    h.prefs = { hiddenModules: ["contacts"], keyHints: true };
     mount();
     openFind();
     expect(tab("Notes").getAttribute("aria-checked")).toBe("true");
