@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, late night):** group 4, the last group, is drawn whole in the widget studio (§17): Clock, Weather and Countdown with every face, font and weight; Time, Soundspace, Quick capture, Shortcuts, Habits and Getting started; and the five new faces. All 52 frames of each widget and face (715 in all) pass the studio's checks, and so does every face in every size, font and weight in the smallest, middle and widest windows (2,106 fits). Groups 1–3 still pass. Three calls wait on him at the end of the group, H75–H77 (§17.3); answers save in the studio's db `notes` as `call-H75`…`call-H77`. The going-ahead list is §17.4. Next: he answers H75–H77; then every widget is drawn and the catalogue is closed.
+- **Now (2026-12-14, late night, answered):** group 4 is settled, and with it every group. H75–H77 are all a (§6): faces have no title row, Time counts the last 7 days, a passed countdown says so and offers Count up or Remove. The going-ahead list (§17.4) stands unless he leaves a note. Every widget in the catalogue is drawn and decided. Nothing waits on him. Next: his call on what follows the studio (a build spec from the settled widgets is the natural step).
+- **Earlier (2026-12-14, late night):** group 4, the last group, is drawn whole in the widget studio (§17): Clock, Weather and Countdown with every face, font and weight; Time, Soundspace, Quick capture, Shortcuts, Habits and Getting started; and the five new faces. All 52 frames of each widget and face (715 in all) pass the studio's checks, and so does every face in every size, font and weight in the smallest, middle and widest windows (2,106 fits). Groups 1–3 still pass. Three calls wait on him at the end of the group, H75–H77 (§17.3); answers save in the studio's db `notes` as `call-H75`…`call-H77`. The going-ahead list is §17.4. Next: he answers H75–H77; then every widget is drawn and the catalogue is closed.
 - **Earlier (2026-12-14, late night):** he said "Start group 4". The plan is §17: Clock, Weather, Countdown, Time, Soundspace, Quick capture, Shortcuts, Habits (redraw only), Getting started and the five new faces, drawn whole in the studio with questions from H75 at the end.
 - **Earlier (2026-12-14, late night, answered):** group 3 is settled. H71–H74 are all a (§6): Recently linked folds into Activity, Meeting shows the next meeting quietly when none is near, the Hub's smallest form shows the thing and its one next fact, Portfolio's word per client is worked out. The going-ahead list (§16.4) stands unless he leaves a note. Nothing waits on him. Next (H58 a): group 4, drawn whole in the studio with its questions at the end.
 - **Earlier (2026-12-14, late night):** group 3 is drawn whole in the widget studio (§16): eight widgets (Hub, Portfolio, Decisions, Meeting, Pulse, Activity, Recently linked, Recent notes) at every size in all seven windows, their states and expanded views. Every frame passes the studio's checks, and groups 1 and 2 still do. Four calls wait on him at the end of the group, H71–H74 (§16.3), each drawn both ways; answers save in the studio's db `notes` as `call-H71`…`call-H74`. The going-ahead list is §16.4. Next after his answers: group 4.
@@ -595,6 +596,12 @@ H71–H74, 2026-12-14 late night. He answered in chat: "All four a".
 - H72 a: when no meeting is near, Meeting shows the next one quietly, with "Prep shows here 30 minutes before".
 - H73 a: Hub's smallest form (Pinned item, 1×1 and 2×1) shows the thing and its one next fact: a client with its next meeting, a task with its ring and when.
 - H74 a: Portfolio's word per client is worked out (Waiting on you, On track, Quiet for 3 weeks, New), Waiting on you first. Not the Contacts status.
+
+H75–H77, 2026-12-14 late night. He answered in chat: "All three a".
+
+- H75 a: faces (Clock, Weather, Countdown) have no title row. The date, the place or what it counts to says what it is; every other widget keeps its title row.
+- H76 a: Time counts the last 7 days. The expanded view and the timesheet in Tasks keep calendar weeks.
+- H77 a: a countdown that has passed says so quietly ("Passed 2 days ago") and offers Count up (the Since face) or Remove. It never flips on its own.
 
 ## 7. Round 2: open calls
 
@@ -1458,7 +1465,7 @@ Recently linked (W36) left the catalogue with H71 a; it is marked folded in the 
 - **Soundspace:** the widget moves onto the shared row and tokens; the module's own catalogue names lose their "·".
 - **Calendar v2:** Countdown to an event and Week ahead's face read Calendar.
 
-### 17.3 Questions (H75–H77), drawn both ways in the studio
+### 17.3 Questions (H75–H77), drawn both ways in the studio (answered: all a, §6)
 
 **H75. Faces have no title row.** Every other widget names itself in its title row. On Clock, Weather and Countdown the face is the widget, and the row costs the number a step at most sizes.
 - a. No title row on faces; the date, the place or what it counts to says what it is. Other widgets keep theirs. *(recommended)*

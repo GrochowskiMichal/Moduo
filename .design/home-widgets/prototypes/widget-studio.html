@@ -609,7 +609,7 @@ b { font-weight: 600; }
 
 <header>
   <h1>Home widget studio</h1>
-  <p class="lead">Widgets drawn at true size at every window: nothing on this page is scaled. Now: group 4, the extras and faces, the last group, with its questions after it. Below: groups 3, 2 and 1 and Inbox, settled.</p>
+  <p class="lead">Widgets drawn at true size at every window: nothing on this page is scaled. Every group is drawn and settled. Group 4, the extras and faces, is on top, its questions answered; below it groups 3, 2 and 1 and Inbox.</p>
   <div class="nav" id="nav"></div>
 </header>
 
@@ -629,7 +629,7 @@ b { font-weight: 600; }
 </section>
 
 <section class="sec" id="g4q-sec">
-  <h2>Group 4: three questions</h2>
+  <h2>Group 4: three questions, answered</h2>
   <p class="muted">Each drawn both ways at true size, the recommended one first. Everything else in the group follows the settled rules or is my own choice, listed after the questions.</p>
   <div class="dec" id="g4q"></div>
   <div class="card bucket" id="g4ahead"></div>
@@ -3693,7 +3693,7 @@ const G4Q = [
     opts: [["a", "It says it passed, with Count up or Remove", "\"Passed 2 days ago\". You choose: count up from it with the Since face, or take it off Home.", "past"],
            ["b", "It flips to counting up on its own", "The day after, it shows the Since face: \"2 days since Lisbon trip\".", "since"]] },
 ];
-const G4QDONE = {};
+const G4QDONE = { H75: "a", H76: "a", H77: "a" };
 const G4AHEAD = [
   "Faces fit their number by measuring the real font at each of the five steps, and take the largest that fits. Unbounded and Bodoni Moda at Bold run widest; in the smallest 1×1 Clock's numerals go hours over minutes to stay large.",
   "Bodoni Moda ships from 400, so its Light is 400, Regular 500, Bold 700. Every other face font has a true Light.",

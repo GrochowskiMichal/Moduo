@@ -615,7 +615,7 @@ const G4Q = [
     opts: [["a", "It says it passed, with Count up or Remove", "\"Passed 2 days ago\". You choose: count up from it with the Since face, or take it off Home.", "past"],
            ["b", "It flips to counting up on its own", "The day after, it shows the Since face: \"2 days since Lisbon trip\".", "since"]] },
 ];
-const G4QDONE = {};
+const G4QDONE = { H75: "a", H76: "a", H77: "a" };
 const G4AHEAD = [
   "Faces fit their number by measuring the real font at each of the five steps, and take the largest that fits. Unbounded and Bodoni Moda at Bold run widest; in the smallest 1×1 Clock's numerals go hours over minutes to stay large.",
   "Bodoni Moda ships from 400, so its Light is 400, Regular 500, Bold 700. Every other face font has a true Light.",
