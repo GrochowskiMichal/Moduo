@@ -90,7 +90,7 @@ Visuals, copy and every state are in the frames; this section states the rules a
 - **Rich text** (13 a) on the Notes editor: a toolbar on selection (bold, italic, link, lists, quote, headings), markdown shortcuts kept, pasted or dropped images inline and resizable. Tables later.
 - **Templates** (14 a), ⌘;: a picker ("Type to filter templates"), each listed with its blanks or files ("3 blanks", "+2 files"); a template fills subject, recipients, body and attachments, and its blanks ({first name}, {date}, fill-ins) are highlighted until filled; Tab moves to the next blank (A, not drawn).
 - **Snippets** (`;;`) stay: the offer shows under the caret from a partial name; ↵ inserts.
-- **/book** (30 b): inserts one of your booking links as a block ("moduo.app/b/northwind/rebrand, 1 hour, next 2 weeks"); with several links it asks which (A, not drawn). No Offer times in Mail.
+- **/book** (30 b): inserts one of your booking links as a block ("moduo.app/b/northwind/rebrand, 1 hour, next 2 weeks"); with several links it asks which (A, not drawn). **Offer times (Calendar C93 a, Maciej 2026-12-09; reverses 30 b's "no Offer times in Mail"):** /book's offer also lists "Offer times…", which switches the right panel (its view switcher) to Calendar's offer view: prefilled with the email's people, duration chips 30m, 45m, 60m, the place (Google Meet), free slots by day with three picked, and "Insert 3 times ↵" and Cancel. ↵ writes the times and the booking link into the reply at the cursor; the offered times show as dashed holds in Calendar until someone picks one. You never leave the email; the offer, its holds and its link stay Calendar's, Mail only hosts the view. Not built: waits on Calendar's offer view (frame 15 H of the Calendar decision artifact; `.design/calendar-v2/REPLAN.md` §8 Round 3c).
 - **New email** (c, ⌘N, or the bar's New): opens in the centre titled "New email" with Back. A Contacts group as a recipient shows its name and count ("Fjordline team (3)") and its people; an account's automatic Bcc shows as a chip "log@crm.example, added by this account" (16 b).
 - **Uploading:** progress per file and "Sends when the upload finishes".
 - **Failed send** (B7): one banner style on the draft, in Outbox and in the popped-out window. Size limit: "Couldn't send. The attachment is over Google's 25 MB limit." with Share as a link (primary) and Remove attachment; the status reads "In Outbox, not sent". Other failures: "Couldn't send. Google didn't answer." with Retry.
@@ -385,7 +385,7 @@ Ordered as Maciej's review steps: he reviews each block in the running app (`bun
 
 - A server copy of mail; mail on the web beyond linked conversations; a phone app (39 a).
 - Shared conversations and comments on emails (34 c); shared inboxes (37 b, its own plan later).
-- Offer times and a Schedule view in Mail (30 b; offering stays in Calendar).
+- ~~Offer times and a Schedule view in Mail (30 b)~~: reversed by Calendar C93 a (2026-12-09); Mail hosts Calendar's offer view, see §4 /book.
 - Out-of-office replies (25 b; the provider's page).
 - Per-conversation priority (12 b); several signatures per address (15 b); ⌘1–⌘5 field keys (16 b).
 - A check-in or catch-up line, check-in times (20 c); "show done in the inbox" (11 b).
