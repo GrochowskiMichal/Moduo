@@ -1,6 +1,6 @@
 # Spec: Home widgets
 
-> Status: **Draft** (waiting on the designer's approval of the blocks; group 5 blocks are gated on drawings, see *Execution blocks*) · Owner: maciej · Related: `.design/home-widgets/REPLAN.md` (every call H1–H79), `.design/home-widgets/round-2-catalogue.md` (W01–W60), the widget studio (`.design/home-widgets/prototypes/widget-studio.html`, published at https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh), `docs/moduo-module-contract.md`
+> Status: **Draft** (waiting on the designer's approval of the blocks; HW-0 draws group 5 and HW-D1…D7 are Mike's data reads, see *Execution blocks*) · Owner: maciej · Related: `.design/home-widgets/REPLAN.md` (every call H1–H79), `.design/home-widgets/round-2-catalogue.md` (W01–W60), the widget studio (`.design/home-widgets/prototypes/widget-studio.html`, published at https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh), `docs/moduo-module-contract.md`
 
 ## Scope
 
@@ -92,9 +92,8 @@ A checked task stays in place, struck through, until you leave the view (H27 a).
 
 ## Edge cases
 
-- **A saved layout from today** (version 1, sizes S/M/L/XL, old types) opens as version 2 with the same tiles in the same places:
-  - S→Large, M→Extra large, L→Big, XL→Wide;
-  - retired types map per the table in HW-1.
+- **A saved layout from today** (version 1, sizes S/M/L/XL) opens as version 2 with the same tiles in the same places: S→Large, M→Extra large, L→Big, XL→Wide. Old kinds keep working until the block that replaces each one lands.
+- **A kind is replaced by its widget block** (for example `pomodoro`→Focus timer): saved tiles become the new kind at the nearest offered size that fits in place, the cells it frees stay empty, and if no offered size fits there it moves to the first page with room. Two tiles merging into one kind (Needs attention and Reconnect) keep the first and free the second.
 - **A newer client saved a widget kind an older client doesn't know.** The older client keeps it in the layout and draws a quiet "Update Moduo to see this widget". It never drops it (last write wins would erase it).
 - **A widget's saved size it no longer offers** snaps to its nearest offered size that fits; if none fits, it moves to the next page with room.
 - **A source fails.** The widget keeps its last good value and shows "Updated <time>". With no value at all it shows the error state with Retry, never the cheerful empty state.
@@ -112,8 +111,8 @@ A checked task stays in place, struck through, until you leave the view (H27 a).
 
 ## Acceptance criteria
 
-- **AC1** — Home offers six sizes (1×1, 2×1, 2×2, 4×2, 4×4, 8×2) on the 8×4 grid. Each widget offers exactly the sizes the studio drew for it. Cells stretch at every window.
-- **AC2** — A saved layout from today opens with the same widgets in the same places, mapped to the new sizes and types. Nothing is lost, unknown kinds included.
+- **AC1** — Home offers six sizes (1×1, 2×1, 2×2, 4×2, 4×4, 8×2) on the 8×4 grid, and cells stretch at every window. Once a widget's block lands, it offers exactly the sizes the studio drew for it.
+- **AC2** — After every block, a saved layout opens with every widget kept, unknown kinds included: in the same place, or, for a replaced kind, as its successor at the nearest offered size that fits (moved to the first page with room only when none fits).
 - **AC3** — Every widget, at every size it offers, in all seven windows, both densities and with title rows on and off, passes the fit check:
   - nothing is cut off;
   - no text is under 11 px;
@@ -138,7 +137,8 @@ A checked task stays in place, struck through, until you leave the view (H27 a).
 | Test (file · name) | Proves | Plain-English: what it checks |
 | --- | --- | --- |
 | `features/dashboard/engine/grid-engine.test.ts` · "six sizes" | AC1 | Each size has the right span, and placement, push and compaction work for 1×1 and 8×2 |
-| `features/dashboard/engine/layout-v2.test.ts` · "v1 opens as v2" | AC2 | A v1 layout comes back with the same positions, mapped sizes and mapped types |
+| `features/dashboard/engine/layout-v2.test.ts` · "v1 opens as v2" | AC2 | A v1 layout comes back with the same kinds, positions and mapped sizes |
+| `features/dashboard/engine/layout-v2.test.ts` · "replace a kind" | AC2 | A replaced kind becomes its successor at the nearest fitting size, or moves to a page with room |
 | `features/dashboard/engine/layout-v2.test.ts` · "unknown kinds survive" | AC2 | A kind this client doesn't know is kept through load and save |
 | `features/dashboard/kit/fit.test.ts` · "fit rules" | AC3, AC14 | Rows fit by height, never "1 more", the title hides below 160 px, splits at 860 and 1700, numbers snap to five steps |
 | `e2e/tests/visual/home-fit.spec.ts` · "<widget> fits everywhere" | AC3 | Every widget story at every size × 7 windows × density × title row passes the studio's DOM check |
@@ -150,7 +150,7 @@ A checked task stays in place, struck through, until you leave the view (H27 a).
 | `features/dashboard/engine/starter-pages.test.ts` · "six roles" | AC10 | Each onboarding role seeds its page, which fills 32 cells; "a team" swaps in Team now |
 | `e2e/tests/home-keys.spec.ts` · "keyboard" | AC11 | Arrows move between tiles, Enter expands, Space runs the one-step control, Esc closes, the ring shows |
 | `features/dashboard/registry/catalog.test.ts` · "agents gate" | AC12 | Board and Agent output pin are absent from the gallery and Home while agents are off |
-| `scripts/ci` copy check in `features/dashboard/kit/copy.test.ts` · "no dot, no full stop" | AC14 | No "·" in any widget string; empty-state strings end without a full stop |
+| `features/dashboard/kit/copy.test.ts` · "no dot, no full stop" | AC14 | No "·" in any widget string; empty-state strings end without a full stop |
 | `features/dashboard/faces/faces.test.ts` · "faces" | AC15 | Each face offers its fonts and weights; Light is the default; faces have no title row |
 | One unit test per shaper (named in each widget brief) | AC4 | The widget's pure shaper turns module data into exactly the rows its frames show |
 
@@ -162,18 +162,15 @@ Each entry gives who decided it, what, why, and the rejected alternative. Everyt
    - Why: H12 a, and `apps/native` has no Home yet.
    - Rejected: building native renderers now.
 2. **The re-plan's §5 data contract, cut to what the web app needs.**
-   - The closed vocabularies live once in `supabase/functions/_shared/contracts/widgets.ts`, exported from `index.ts`, with `parse`/`normalize`/`is` helpers as in `vocabularies.ts`:
-     - widget kinds;
-     - sizes;
-     - states (`ok | empty | signedOut | error | noAccess`);
-     - actions (`task.complete | focus.toggle | calendar.join | habit.tick | capture.open`).
    - Each widget gets a pure shaper with a typed `WidgetSnapshot` (`{kind, size, generatedAt, staleAfter, state, payload, actions, links}`).
+   - Widget kinds, sizes, states (`ok | empty | signedOut | error | noAccess`) and actions (`task.complete | focus.toggle | calendar.join | habit.tick | capture.open`) are one const array each in `features/dashboard/engine/types.ts`, where kinds and sizes already live.
    - Why: it's ready for native and keeps renderers dumb.
    - Rejected: the snapshot endpoint, the App Group and native renderers. Those wait for native and stay Mike's to confirm.
-3. **No Postgres CHECK for widget kinds (a recorded exception to rule 4).**
-   - Kinds live only inside the versioned `dashboard_layouts.layout_data` JSONB blob, and no column holds them.
-   - The sanitizer normalizes, keeping unknown kinds rather than dropping them.
-   - Rejected: a JSONB CHECK, which would reject a newer client's layout written for an older schema.
+3. **The widget vocabularies stay in the app, not in `_shared/contracts`.**
+   - They exist only inside the client's own `dashboard_layouts.layout_data` blob, which no server code reads. `.claude/rules/contracts.md` keeps opaque client prefs as open strings outside the contracts folder, so rule 4 (contracts plus a CHECK) doesn't apply.
+   - If native or a server ever reads them, they move to contracts with Mike.
+   - The sanitizer keeps unknown kinds rather than dropping them.
+   - Rejected: a contracts vocabulary with a JSONB CHECK, which would reject a newer client's layout and break the contracts rule.
 4. **Layout version 2 in the same blob and table.**
    - The layout gains:
      - spans for the six sizes;
@@ -203,7 +200,7 @@ Each entry gives who decided it, what, why, and the rejected alternative. Everyt
    - Each widget ships a story per size with fixture data.
    - The kit's pure rules (`fitRows`, `fitBig` steps, `snap`, the thresholds 160, 860 and 1700, rule 8) live in `features/dashboard/kit/fit.ts` with unit tests.
    - Rejected: snapshot-only checks, which can't see clipping.
-10. **Keys in the one key table** (`commands.json`, built by SN-1), rebindable through SN-2.
+10. **Keys in the one key table** (`lib/keymap/commands.json`, built by SN-1), rebindable through SN-2. The command-bar project owns key choices (REPLAN §13.4); these are proposed defaults for it to confirm.
     - Home's defaults:
       - arrows move between tiles;
       - Enter expands;
@@ -215,11 +212,13 @@ Each entry gives who decided it, what, why, and the rejected alternative. Everyt
     - Rejected: hard-coded handlers.
 11. **The expanded view is one component** (`ui/expanded-view.tsx`) with a slot per widget, built on the dialog primitive (Radix, already wrapped).
     - Rejected: a route per widget, which would break no-new-routes (rule 7).
-12. **Retired types map forward:**
-    - `tasks`→focus, `pomodoro`→focus-timer, `calendar`→today, `notes`→recent-notes, `email`→inbox, `chat`→catch-up;
-    - `needs-attention` and `reconnect`→people-to-reach (one tile kept, the other freed);
-    - `recently-linked`→activity (H71 a), `pinned`→hub (its smallest size);
-    - `team`, `upcoming`, `timetracking`(→time), `clock`, `weather`, `countdown`, `quick-capture`, `habits`, `soundspace` and `board` keep their kind.
+12. **Old kinds are replaced one block at a time**, each by the block that builds its successor, never earlier:
+    - `tasks`→focus (HW-10), `pomodoro`→focus-timer (HW-11), `calendar`→today (HW-12), `notes`→recent-notes (HW-36), `email`→inbox (HW-18), `chat`→catch-up (HW-25), `timetracking`→time (HW-43);
+    - `needs-attention` and `reconnect`→people-to-reach (HW-22; the first kept, the second's cells freed);
+    - `recently-linked`→activity (HW-35, H71 a), `pinned`→hub (HW-30, its smallest size);
+    - `team`, `upcoming`, `clock`, `weather`, `countdown`, `quick-capture`, `habits`, `soundspace` and `board` keep their kind.
+    - Why: Home must work after every block (H79).
+    - Rejected: mapping every kind in HW-1, which would show bodies that don't exist yet.
 13. **Decisions this supersedes** (marked superseded in `docs/decisions/dashboard.md` by HW-1 and HW-3):
     - the original rebuild's S/M/L/XL presets (`:43`, DB-1's preset sizes);
     - DB-6/7's inline config (Weather, Countdown, Pinned and Soundspace move into settings in the expanded view);
@@ -227,13 +226,18 @@ Each entry gives who decided it, what, why, and the rejected alternative. Everyt
     - DB-4's version-1 blob, which gains version 2.
     
     Kept: the 8×4 grid, no header, hand-rolled drag, the bottom-bar Edit and dots, the session cache.
-14. **Inbox rows read Mail's own row.** HW-18 extends `EmailInboxThreadRow` (`features/email/widget.ts`) from the desktop mail engine's `MailThreadRow` fields: snippet, message count, unread, attachment and invite flags, follow-up due, and per-account `syncState`.
-    - Rejected: a task for Mike. It's app code over data the engine already has.
-15. **Pulse reads day counts from the same activity rows as a company's last touch** (`features/contacts/company.ts:143`, `computeLastTouch`).
-    - A new read-only SQL function returns 26 weeks of per-day touch counts per company, under the caller's RLS. Its migration is applied with the usual ask (rule 11).
-    - Rejected: shaping 26 weeks of raw activity on the client.
-16. **Decisions across channels.** Chat's `listDecisions(channelId)` (`lib/runtime.chat.supabase.ts:677`) is per channel. HW-32 adds a workspace-wide read, a new function over the same `decision_at` column, limited to the channels the reader can see.
-    - Rejected: looping over channels from the client.
+14. **Inbox rows read Mail's own row.** HW-18 extends `EmailInboxThreadRow` (`features/email/widget.ts`) from the desktop mail engine's `MailThreadRow` fields: snippet, message count, unread, attachment and invite flags, follow-up due, and per-account `syncState`. REPLAN §12.2 filed this for Mike; it's app code over fields the engine already has, so the agent proposes building it in HW-18, with Mike's review on the PR.
+15. **Seven reads don't exist yet; each is a block for Mike (HW-D1…D7)**, and the widget waits on it:
+    - D1, decisions across the channels the reader can see (today `listDecisions(channelId)`, `lib/runtime.chat.supabase.ts:677`, is per channel; this touches chat privacy);
+    - D2, a client's touches per day over 26 weeks (the same activity rows as `computeLastTouch`, `features/contacts/company.ts:143`);
+    - D3, an agent's latest result (`lib/runtime.types.anw.ts` has runs and a progress line, no result);
+    - D4, unread per client (chat and mail) for Portfolio;
+    - D5, the last mail and chat with a meeting's people;
+    - D6, "left off" items: a note mid-edit and an unsent draft;
+    - D7, a Notes folder (or saved list) read for View (`lib/runtime.types.notes.ts` has `recent` only).
+    - Why: data shapes and server reads are Mike's (systems), and the briefs can't name a source that doesn't exist.
+    - Rejected: shaping from raw tables on the client.
+16. **Derived on the client from data Home already loads:** Close the day's "tasks to roll" (open tasks whose scheduled time has passed, the same rule as the MCP `tasks_drift`), On my plate's chat part (the reader's `chat_catchup` rows, `lib/runtime.web.catchup-live.ts`), Countdown to a booking (`lib/runtime.types.calendar.ts:209`), Getting started's steps (tasks, calendar accounts, workspace members).
 17. **Waiting on and On my plate ship from the data that exists:**
     - waiting tasks, mail "Remind me if no reply" (`followUpAt`), handoffs, @mentions and Catch up.
     
@@ -241,57 +245,77 @@ Each entry gives who decided it, what, why, and the rejected alternative. Everyt
 
 ## Execution blocks
 
-Order follows H15 a: the kit first, then widgets group by group. Home works after every block. **G5** marks blocks gated on group 5, the studio drawings he asked for on 2026-12-14 (H78): Upcoming, Agenda, Month and Pinned note. The agent adds the page-level pieces drawn so far only as small mock-ups: the gallery and resize at true size, naming and scoping a page, a page's "when", and rename or hide a title. A G5 block starts only once its frames are settled.
+Order follows H15 a: the kit first, then widgets group by group. Home works after every block.
+
+- **HW-0 draws group 5** in the studio. He asked for Upcoming, Agenda, Month and Pinned note (H78). The agent adds, as its own proposal, the page-level pieces drawn so far only as small mock-ups or not at all: the gallery and resize at true size, naming and scoping a page, a page's "when", and renaming a widget. Blocks that build those wait on HW-0.
+- **HW-D1…D7 are Mike's** (assumption 15): each adds one read a widget needs. They're specced by Mike in engineer mode before they start.
 
 | # | Block | Delivers | Covers ACs | Depends on |
 | --- | --- | --- | --- | --- |
-| HW-1 | Six sizes and layout v2 | Size table, layout v2 with v1 read, type mapping, today's bodies at new sizes | AC1, AC2 | — |
+| HW-0 | Group 5 drawings | Studio frames for Upcoming, Agenda, Month, Pinned note, gallery, resize, page name, scope, when, rename | — | — |
+| HW-1 | Six sizes and layout v2 | Size table, layout v2 with v1 read, old kinds kept | AC1, AC2 | — |
 | HW-2 | The widget kit | Fit rules, display tokens, states, illustrations, focus ring, fit test harness | AC3, AC5, AC13, AC14 | HW-1 |
-| HW-3 | Expanded view and settings | Click model, the centred box, settings (rename, hide title, size) | AC6, AC7 | HW-2 |
+| HW-3 | Expanded view and settings | Click model, the centred box, settings (hide title, size) | AC6, AC7 | HW-2 |
 | HW-4 | Keyboard | Home keys in the key table, focus ring on tiles and rows | AC11 | HW-3 |
-| HW-5 | Gallery and resize | Gallery in the box, corner resize, agents gate | AC8, AC12 | HW-3, G5 |
-| HW-6 | Pages: name, scope, when | Page names, scoped pages, "when" rules, dots show the rule | AC9 | HW-3, G5 |
-| HW-10 | Focus | W09 at 1×1, 2×1, 2×2, 4×2 | AC3–AC5 | HW-3 |
-| HW-11 | Focus timer | W10 at 1×1, 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-12 | Today | W01 at 2×2, 4×2, 8×2 | AC3–AC5 | HW-3 |
-| HW-13 | Up next | W02 at 1×1, 2×1 | AC3–AC5 | HW-3 |
-| HW-14 | Deadlines | W05 at 1×1, 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-15 | View | W37 at 2×1–4×4, with the "by urgency" face | AC3–AC5 | HW-3 |
-| HW-16 | Close the day | W53 at 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-17 | Pick up | W57 at 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-18 | Inbox | W49 at 4×2, 4×4, Mail's row | AC3–AC5 | HW-3 |
-| HW-20 | Waiting on | W14 at 2×1, 2×2, 4×2 | AC3–AC5 | HW-3 |
-| HW-21 | On my plate | W15 at 2×1, 2×2, 4×2 | AC3–AC5 | HW-3 |
-| HW-22 | People to reach | W21 at 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-23 | Team now | W28 at 2×2, 4×2, 4×4 | AC3–AC5 | HW-3 |
-| HW-24 | Board | W52 at 2×2, 4×2 | AC3–AC5, AC12 | HW-3 |
-| HW-25 | Catch up | W50 at 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-26 | Agent output pin | W59 at 2×1, 2×2 | AC3–AC5, AC12 | HW-3 |
-| HW-30 | Hub | W19 at 1×1–4×4 (Pinned item is its smallest) | AC3–AC5 | HW-3 |
-| HW-31 | Portfolio | W20 at 2×2, 4×2, 4×4, 8×2 | AC3–AC5 | HW-3 |
-| HW-32 | Decisions | W16 at 2×1, 2×2, 4×2, workspace-wide read | AC3–AC5 | HW-3 |
-| HW-33 | Meeting | W17 at 2×1, 2×2, 4×2 | AC3–AC5 | HW-3 |
-| HW-34 | Pulse | W56 at 2×1; Portfolio's Pulse face at 4×2; day-count read | AC3–AC5 | HW-31 |
-| HW-35 | Activity | W35 at 2×2, 4×4, with Recently linked folded in | AC3–AC5 | HW-3 |
-| HW-36 | Recent notes | W33 at 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-40 | Faces and Clock | Face system (fonts, weights, picker), Clock's four faces at 1×1, 2×1, 2×2 | AC3–AC5, AC15 | HW-3 |
-| HW-41 | Weather | W45 faces at 1×1, 2×1, as a data source | AC3–AC5, AC15 | HW-40 |
-| HW-42 | Countdown | W46 faces at 1×1, 2×1, to a date or an item | AC3–AC5, AC15 | HW-40 |
-| HW-43 | Time | W11 at 1×1, 2×1, 2×2, last 7 days | AC3–AC5 | HW-3 |
-| HW-44 | Soundspace and Habits | W12 and W47 redrawn at 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-45 | Quick capture | W31 at 1×1 (button), 2×1 (field), into the page's scope | AC3–AC5 | HW-3 |
-| HW-46 | Shortcuts | W38 at 1×1, 2×1, 2×2, commands by id | AC3–AC5 | HW-3 |
-| HW-47 | Getting started | W51 at 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-48 | Project progress | W25 at 1×1, 2×1, 2×2 | AC3–AC5 | HW-3 |
-| HW-50 | Upcoming | W48 at 2×2, 4×2, 4×4 | AC3–AC5 | HW-3, G5 |
-| HW-51 | Agenda | W03 at 2×2, 4×4 | AC3–AC5 | HW-3, G5 |
-| HW-52 | Month | W04 at 2×2 | AC3–AC5 | HW-3, G5 |
-| HW-53 | Pinned note | W32 at 2×2, 4×4 | AC3–AC5 | HW-3, G5 |
-| HW-60 | Starter pages | Six role pages, first Home with Getting started, team swap | AC10 | HW-6, HW-47, every widget a page uses |
-| HW-61 | Tidy up | Old bodies, stale catalog code, superseded decisions, full fit run | AC1–AC15 | every block above |
+| HW-5 | Gallery and resize | Gallery in the box, corner resize, agents gate | AC8, AC12 | HW-3, HW-0 |
+| HW-6 | Pages: name, scope, when | Page names, scoped pages, "when" rules, dots show the rule | AC9 | HW-3, HW-0 |
+| HW-7 | Rename a widget | Name field in settings, the title row shows it | AC7 | HW-3, HW-0 |
+| HW-D1 | Decisions read (Mike) | Decisions across the channels the reader can see | AC4 | — |
+| HW-D2 | Pulse read (Mike) | Touches per day over 26 weeks per client | AC4 | — |
+| HW-D3 | Agent result read (Mike) | An agent's latest result | AC4 | — |
+| HW-D4 | Unread per client (Mike) | Chat and mail unread per client | AC4 | — |
+| HW-D5 | Meeting history read (Mike) | Last mail and chat with a meeting's people | AC4 | — |
+| HW-D6 | Left-off read (Mike) | A note mid-edit, an unsent draft | AC4 | — |
+| HW-D7 | Notes list read (Mike) | A Notes folder or saved list for View | AC4 | — |
+| HW-10 | Focus | W09 at 1×1, 2×1, 2×2, 4×2 | AC1–AC5 | HW-3 |
+| HW-11 | Focus timer | W10 at 1×1, 2×1, 2×2 | AC1–AC5 | HW-3 |
+| HW-12 | Today | W01 at 2×2, 4×2, 8×2 | AC1–AC5 | HW-3 |
+| HW-13 | Up next | W02 at 1×1, 2×1 | AC1–AC5 | HW-3 |
+| HW-14 | Deadlines | W05 at 1×1, 2×1, 2×2 | AC1–AC5 | HW-3 |
+| HW-15 | View | W37 at 2×1–4×4 with Tasks and Chat sources and the "by urgency" face | AC1–AC5 | HW-3 |
+| HW-15b | View: Notes source | The Notes folder source | AC4 | HW-15, HW-D7 |
+| HW-16 | Close the day | W53 at 2×1, 2×2 | AC1–AC5 | HW-3 |
+| HW-17 | Pick up | W57 at 2×1, 2×2 | AC1–AC5 | HW-3, HW-D6 |
+| HW-18 | Inbox | W49 at 4×2, 4×4, Mail's row | AC1–AC5 | HW-3 |
+| HW-20 | Waiting on | W14 at 2×1, 2×2, 4×2 | AC1–AC5 | HW-3 |
+| HW-21 | On my plate | W15 at 2×1, 2×2, 4×2 | AC1–AC5 | HW-3 |
+| HW-22 | People to reach | W21 at 2×1, 2×2 | AC1–AC5 | HW-3 |
+| HW-23 | Team now | W28 at 2×2, 4×2, 4×4 | AC1–AC5 | HW-3 |
+| HW-24 | Board | W52 at 2×2, 4×2 | AC1–AC5, AC12 | HW-3 |
+| HW-25 | Catch up | W50 at 2×1, 2×2 | AC1–AC5 | HW-3 |
+| HW-26 | Agent output pin | W59 at 2×1, 2×2 | AC1–AC5, AC12 | HW-3, HW-D3 |
+| HW-30 | Hub | W19 at 1×1–4×4 (Pinned item is its smallest) | AC1–AC5 | HW-3 |
+| HW-31 | Portfolio | W20 at 2×2, 4×2, 4×4, 8×2 | AC1–AC5 | HW-3, HW-D4 |
+| HW-32 | Decisions | W16 at 2×1, 2×2, 4×2 | AC1–AC5 | HW-3, HW-D1 |
+| HW-33 | Meeting | W17 at 2×1, 2×2, 4×2 | AC1–AC5 | HW-3, HW-D5 |
+| HW-34 | Pulse | W56 at 2×1; Portfolio's Pulse face at 4×2 | AC1–AC5 | HW-31, HW-D2 |
+| HW-35 | Activity | W35 at 2×2, 4×4, with Recently linked folded in | AC1–AC5 | HW-3 |
+| HW-36 | Recent notes | W33 at 2×1, 2×2 | AC1–AC5 | HW-3 |
+| HW-40 | Faces and Clock | Face system (fonts, weights, picker), Clock's four faces at 1×1, 2×1, 2×2 | AC1–AC5, AC15 | HW-3 |
+| HW-41 | Weather | W45 faces at 1×1, 2×1, as a data source | AC1–AC5, AC15 | HW-40 |
+| HW-42 | Countdown | W46 faces at 1×1, 2×1, to a date or an item | AC1–AC5, AC15 | HW-40 |
+| HW-43 | Time | W11 at 1×1, 2×1, 2×2, last 7 days | AC1–AC5 | HW-3 |
+| HW-44 | Soundspace and Habits | W12 and W47 redrawn at 2×1, 2×2 | AC1–AC5 | HW-3 |
+| HW-45 | Quick capture | W31 at 1×1 (button), 2×1 (field), into the page's scope | AC1–AC5 | HW-3 |
+| HW-46 | Shortcuts | W38 at 1×1, 2×1, 2×2, commands by id | AC1–AC5 | HW-3, SN-5 |
+| HW-47 | Getting started | W51 at 2×1, 2×2 | AC1–AC5 | HW-3 |
+| HW-48 | Project progress | W25 at 1×1, 2×1, 2×2 | AC1–AC5 | HW-3 |
+| HW-50 | Upcoming | W48 at 2×2, 4×2, 4×4 | AC1–AC5 | HW-3, HW-0 |
+| HW-51 | Agenda | W03 at 2×2, 4×4 | AC1–AC5 | HW-3, HW-0 |
+| HW-52 | Month | W04 at 2×2 | AC1–AC5 | HW-3, HW-0 |
+| HW-53 | Pinned note | W32 at 2×2, 4×4 | AC1–AC5 | HW-3, HW-0 |
+| HW-60 | Starter pages | Six role pages, first Home with Getting started, team swap | AC10 | HW-6, HW-10, HW-11, HW-12, HW-14, HW-15, HW-17, HW-18, HW-20, HW-23, HW-31, HW-32, HW-36, HW-40, HW-41, HW-42, HW-45, HW-46, HW-47 |
+| HW-61 | Tidy up | Old bodies, stale catalog code, superseded decisions, full fit run | AC1–AC15 | HW-4, HW-5, HW-7, HW-13, HW-15b, HW-16, HW-21, HW-22, HW-24, HW-25, HW-26, HW-30, HW-33, HW-34, HW-35, HW-43, HW-44, HW-48, HW-50, HW-51, HW-52, HW-53, HW-60 |
 
 ## Every widget block (read this first in any HW-1x to HW-5x block)
 
+- **Paths.** Code paths are under `apps/app/src/` unless they start with `e2e/`, `specs/`, `supabase/` or `.design/`. `studio-groupN.js` means `.design/home-widgets/prototypes/src/studio-groupN.js`; functions named "in the studio page" live in `.design/home-widgets/prototypes/widget-studio.html` (search by name; line numbers move when groups are inlined).
+- **The ACs every widget block carries:**
+  - AC1: it offers exactly the sizes the studio drew for it.
+  - AC2: saved tiles of the kind it replaces become this widget at the nearest offered size that fits in place (freed cells stay empty; no fit moves it to the first page with room); `engine/default-layout.ts` uses the new kind.
+  - AC3: at every size, in all seven windows, both densities, title rows on and off: nothing cut off, nothing under 11 px, no row taller than its text, no "1 more", no clipped number, time or label.
+  - AC4: it matches its studio frames (layout per size, rows, wide split, states, wording); the 1440×900 screenshot compare shows no unexplained difference.
+  - AC5: its states are centred and quiet, with a line illustration and no full stop.
 - **Build to the frames.** Open the studio (https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh, or `.design/home-widgets/prototypes/widget-studio.html` locally). Find the widget in its group's picker, at every size, in all seven windows, every state, Dark, Black and Light, and its expanded view. The render function named in the brief is the source of truth for layout and wording. Never change a drawn layout without a call; raise it as ❓ instead.
 - **Shape of the code.** Each widget has:
   - a pure shaper, `features/<module>/home/<widget>.ts` or the module's existing `home.ts`, with a unit test;
@@ -312,40 +336,48 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 
 ## Block briefs
 
+### HW-0 · Group 5 drawings
+
+- **Goal:** the studio draws what the spec still needs, the way groups 1–4 were drawn: every size in all seven windows, the states and the expanded view, with questions at the end numbered on from H79. Then the designer settles them.
+- **What:**
+  - **His ask (H78):** Upcoming (W48: 2×2, 4×2, 4×4), Agenda (W03: 2×2, 4×4), Month (W04: 2×2), Pinned note (W32: 2×2, 4×4).
+  - **The agent's addition** (designs owed, REPLAN §9.3, so the page-level blocks can cite frames): the gallery and corner resize at true size (H59 a, H60 a); naming a page (H7 b); scoping a page (H6 b); a page's "when" and the dots showing it (H36 b); renaming a widget (H17 b).
+- **Acceptance criteria:** every frame passes the studio's checks; the designer has answered the group's questions; REPLAN §6 records them.
+- **Tests:** the studio's own `check` over every new frame.
+- **Start here:** `.design/home-widgets/prototypes/src/studio-group4.js` (the latest group: picker, matrix, questions), `src/inline-group1.py` (inlines `studio-groupN` into `widget-studio.html`), REPLAN §14–§17 (how each group was run).
+- **Traps:** publish to the same artifact (slug in REPLAN's status block); picks save to the db `notes`; no motion; nothing under 11 px.
+- **Not in this block:** any app code.
+
 ### HW-1 · Six sizes and layout v2
 
 - **Goal:**
   - Home's grid offers the six sizes.
   - The layout is version 2 (spans, page name, scope, when, optional stack).
-  - Today's saved layouts open unchanged, mapped forward.
-  - Today's widget bodies render at the mapped sizes, so Home keeps working.
+  - Today's saved layouts open unchanged: same kinds, same places, mapped sizes.
+  - Today's widget bodies keep rendering, so Home keeps working. No kind is replaced here; each widget block replaces its own.
 - **Acceptance criteria:**
-  - AC1: six sizes (1×1, 2×1, 2×2, 4×2, 4×4, 8×2) on the 8×4 grid; each widget offers exactly its drawn sizes; cells stretch.
-  - AC2: a saved layout from today opens with the same widgets in the same places, mapped; nothing lost, unknown kinds included.
+  - AC1: six sizes (1×1, 2×1, 2×2, 4×2, 4×4, 8×2) on the 8×4 grid; cells stretch. Old kinds keep the sizes they have.
+  - AC2: a saved layout from today opens with the same widgets in the same places; nothing lost, unknown kinds included. The "replace a kind" helper exists and is tested, ready for the widget blocks.
 - **Tests:**
   - `engine/grid-engine.test.ts` "six sizes";
-  - `engine/layout-v2.test.ts` "v1 opens as v2" and "unknown kinds survive".
+  - `engine/layout-v2.test.ts` "v1 opens as v2", "unknown kinds survive" and "replace a kind".
 - **Start here:**
   - `features/dashboard/engine/types.ts:15-26` (`WidgetSize`, `SIZE_SPANS`, `WIDGET_SIZES`) and `:86-90` (layout version);
   - `engine/grid-engine.ts:40` `spanOf`, `:254` `resizeWidget`, `:355` `sanitizeWidget`, `:414` `sanitizeLayout`, `:437` `fitAllowedSizes`;
   - `registry/catalog.ts:20-220` (sizes per type);
   - `engine/default-layout.ts:14`;
   - `ui/widget-frame.tsx:89-111` (the size picker stays until HW-3).
-- **Mapping:**
-  - S (2×2)→Large, M (4×2)→Extra large, L (4×4)→Big, XL (8×2)→Wide.
-  - Old types: `tasks`→`focus`, `pomodoro`→`focus-timer`, `calendar`→`today`, `notes`→`recent-notes`, `email`→`inbox`, `chat`→`catch-up`.
-  - `needs-attention` and `reconnect`→`people-to-reach`: keep the first, free the second's cells.
-  - `recently-linked`→`activity`, `pinned`→`hub` (config carries over), `timetracking`→`time`.
-  - All other kinds stay.
+- **Mapping:** S (2×2)→Large, M (4×2)→Extra large, L (4×4)→Big, XL (8×2)→Wide. Kinds stay as they are.
+- **Build:** a `replaceKind(layout, from, to, offeredSizes)` helper in `engine/grid-engine.ts`: nearest offered size that fits in place, freed cells empty, else the first page with room. Two tiles merging into one kind keep the first.
 - **Decisions that apply:**
   - `docs/decisions/dashboard.md:31` (DB-4, the blob) and `:40` (DB-1, the pure engine). Mark the preset-size part superseded and add a new entry for v2.
-  - Kinds, sizes and states go into `supabase/functions/_shared/contracts/widgets.ts`. There's no CHECK, by design; record the exception.
+  - Kinds, sizes, states and actions are const arrays in `engine/types.ts`, not `_shared/contracts` (opaque client prefs, `.claude/rules/contracts.md`).
 - **Traps:**
   - A load never writes to the cloud (DF-12); v2 is written on the first real save.
   - The sanitizer must keep unknown kinds.
   - The engine copies `config` one level deep.
   - Compare freshness in ms.
-- **Not in this block:** new bodies (HW-10 onwards), the corner resize (HW-5), pages' scope and when (HW-6).
+- **Not in this block:** new bodies and kind replacement (HW-10 onwards), the corner resize (HW-5), pages' scope and when (HW-6).
 
 ### HW-2 · The widget kit
 
@@ -359,9 +391,9 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
   - `kit/fit.test.ts` "fit rules";
   - `kit/states.test.tsx` "states";
   - `kit/copy.test.ts` "no dot, no full stop";
-  - the harness in `e2e/tests/visual/home-fit.spec.ts`, which runs the DOM check over every story the visual project lists. Port `check()` from `widget-studio.html:1106`.
+  - the harness in `e2e/tests/visual/home-fit.spec.ts`, which runs the DOM check over every story the visual project lists. Port `check()` from the studio page.
 - **Start here:**
-  - The studio's kit: `prototypes/src/studio-group1.js:46-108` (`PAD`, `TITLE_MIN=160`, `LCMIN=860`, `fitRows`), `studio-group4.js:66-100` (`tW`, `fitBig`), `widget-studio.html:908` (`fit`).
+  - The studio's kit: `.design/home-widgets/prototypes/src/studio-group1.js:46-108` (`PAD`, `TITLE_MIN=160`, `LCMIN=860`, `fitRows`), `studio-group4.js:66-100` (`tW`, `fitBig`), and `fit()` in the studio page.
   - Today: `ui/widgets/widget-primitives.tsx` (`WidgetRow:89`, `WidgetMore:149`, `WidgetEmpty:36`, `WidgetLoading:28`), `hooks/use-rows-that-fit.ts:12`, `widget-density.ts:36`, `ui/widget-frame.tsx`.
   - Tokens: `styles/tokens.css:1125-1136` (text scale); radius tokens at `:1013-1038`.
 - **Build:**
@@ -377,6 +409,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
   - Tokens only: no arbitrary Tailwind values or inline font sizes (rule 3). Thresholds are TS constants for layout, not styles.
   - `sessionResources` is memory only.
   - The visual project is not part of `bun run verify`; run it with `bunx playwright test --project=visual`.
+  - The fit test's seven tile boxes come from the real grid (8×4, `--panel-gap`, the app chrome at each window), measured once in the app, not from the studio's formula.
 - **Not in this block:** the expanded view (HW-3), faces (HW-40).
 
 ### HW-3 · Expanded view and settings
@@ -384,7 +417,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Goal:** every widget opens into one centred box over a dimmed Home, and settings live there.
 - **Acceptance criteria:**
   - AC6: a click anywhere on a tile except a one-step control opens the expanded view (one centred box of about 960×640 over a dimmed Home: full list, one-step actions, quick edits, settings beside the live tile). ⌘-click and the title open the module.
-  - AC7: in settings you can rename the widget, hide its title row and pick its size; an unset widget shows one "Set up".
+  - AC7 (part): in settings you can hide its title row and pick its size; an unset widget shows one "Set up". Renaming is HW-7.
 - **Tests:** `ui/expanded-view.test.tsx` "click model".
 - **Start here:**
   - The frames: `prototypes/src/studio-group1.js:467` `expanded1` (the shared header, list, settings column) and `.design/home-widgets/prototypes/expanded-widgets.html` (approved H20–H25).
@@ -393,7 +426,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Build:**
   - `ui/expanded-view.tsx` on the wrapped dialog primitive: a header with the title, Open in <module> and close; a slot for the widget's full content; a settings column with the live tile at true size.
   - The click model in `widget-frame`: one-step controls stop propagation; ⌘-click and the title navigate via `widget-nav.ts`.
-  - Settings: Name (rename, H17 b), Title row on or off, Size, then the widget's own options.
+  - Settings: Title row on or off, Size, then the widget's own options. Leave room at the top for Name (HW-7).
   - Move today's ⋯ popovers and inline editors into settings.
   - Widgets without a slot yet show their tile large, until their block lands.
 - **Decisions that apply:** `docs/decisions/dashboard.md:19` (DB-8) and `:22` (DB-6/7) are superseded in part: mark them and add the new entry.
@@ -410,7 +443,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Acceptance criteria:** AC11: every tile, row and control is reachable and usable by keys, with a visible focus ring; the keys live in the one key table and can be rebound.
 - **Tests:** `e2e/tests/home-keys.spec.ts` "keyboard".
 - **Start here:**
-  - `apps/app/src/lib/hotkeys/commands.json` (SN-1's table; Home's ← → page keys are at `:751-767` of the pre-SN copy: search `dashboard`);
+  - `lib/keymap/commands.json` (SN-1's table; search `dashboard` for the page keys) and `lib/hotkeys/registry.ts`;
   - Settings → Keyboard (SN-2);
   - the focus ring frames: studio group 1, `inb-ring-tile` and `inb-ring-row`;
   - `ui/grid-canvas.tsx:90` (grid), `ui/dashboard-pager.tsx`.
@@ -423,14 +456,14 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
     - in edit mode, arrows move the focused tile and ⇧arrows resize it through its sizes.
   - Page keys stay.
   - ⌘N stays with the capture bar (H14 a).
-- **Decisions that apply:** spec assumption 10; `specs/search-and-new.md` (one key table, rebinding).
+- **Decisions that apply:** spec assumption 10; `specs/search-and-new.md` (one key table, rebinding). The command-bar project owns key choices: the PR asks it to confirm these defaults.
 - **Traps:** don't steal keys while a text field has focus; off-screen pages are `inert`.
 - **Not in this block:** the gallery's keys (HW-5).
 
-### HW-5 · Gallery and resize (G5)
+### HW-5 · Gallery and resize
 
 - **Goal:** in edit mode, the gallery opens in the expanded view's box, and a tile resizes by its corner.
-- **Gated:** starts when group 5's gallery and resize frames are settled. Until then, today's gallery stays.
+- **Waits on HW-0** (the gallery and resize at true size). Until then, today's gallery stays.
 - **Acceptance criteria:**
   - AC8: dragging a corner resizes, snapping to the widget's offered sizes with the size shown. The gallery opens in the same box, grouped by module, "Across modules" and "Extras", with live previews; click or drag places a widget.
   - AC12: Board and Agent output pin appear only while agents are on.
@@ -441,8 +474,8 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
   - `hooks/use-grid-drag.ts:40-42` (long-press, drag);
   - `engine/grid-engine.ts:191` `resolveDrag`, `:254` `resizeWidget`;
   - `.claude/rules/ui-drag.md`;
-  - the H59 a and H60 a mock-ups in `widget-studio.html:1286-1298`;
-  - group 5's frames once drawn.
+  - the H59 a and H60 a mock-ups (studio page, the decision section);
+  - HW-0's frames.
 - **Decisions that apply:** `docs/decisions/dashboard.md:19` (DB-8: the gallery opens from the bottom bar, which stays the trigger); `:34` (DB-3, hand-rolled drag).
 - **Traps:**
   - A resize that can't fit is rejected, never wrapped (DB-1).
@@ -450,10 +483,10 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
   - The default fills the grid, so adding a widget usually makes a page.
 - **Not in this block:** pages (HW-6).
 
-### HW-6 · Pages: name, scope, when (G5)
+### HW-6 · Pages: name, scope, when
 
 - **Goal:** a page can be named, scoped to a project, client, person or tag, and given a "when" that picks the page Home opens on.
-- **Gated:** starts when group 5's frames for naming, scoping and the "when" are settled.
+- **Waits on HW-0** (naming, scoping and the "when" at true size).
 - **Acceptance criteria:** AC9: a page can be named, scoped and given a "when"; scoped widgets show only that scope; Home opens on the matching page and never switches while open.
 - **Tests:** `engine/pages.test.ts` "scope and when".
 - **Start here:**
@@ -471,6 +504,56 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
   - Quick capture and the bar's "here" read the scope.
 - **Traps:** a "when" never switches an open Home; first match wins; a deleted scope shows "This client is gone" with Change scope.
 - **Not in this block:** starter pages (HW-60).
+
+### HW-7 · Rename a widget
+
+- **Goal:** a widget can be renamed in its settings (H17 b), as HW-0 draws it. The title row and the "more" line show the new name.
+- **Acceptance criteria:** AC7 (part): in settings you can rename the widget.
+- **Tests:** `ui/expanded-view.test.tsx` "rename".
+- **Start here:** HW-0's rename frames; the settings column from HW-3 (`ui/expanded-view.tsx`); `context/widget-actions-context.tsx` (`updateConfig`).
+- **Traps:** an empty name falls back to the widget's own name; the name is config, saved through `updateConfig`.
+
+### HW-D1 · Decisions read (Mike)
+
+- **Goal:** a read listing decisions (`decision_at`) across every channel the reader can read, newest first, optionally limited to channels linked to one client. Today `listDecisions(channelId)` (`lib/runtime.chat.supabase.ts:677`) is per channel.
+- **Acceptance criteria:** AC4 (feeds HW-32): the widget's rows come from it; a channel the reader isn't in never shows.
+- **Owner:** Mike, engineer mode. He specs the shape, the migration and the privacy test; Supabase writes ask first (rule 11).
+
+### HW-D2 · Pulse read (Mike)
+
+- **Goal:** per-day touch counts over the last 26 weeks for one client, or for every client the reader can see (Portfolio's face), from the same activity rows as `computeLastTouch` (`features/contacts/company.ts:143`).
+- **Acceptance criteria:** AC4 (feeds HW-34).
+- **Owner:** Mike, engineer mode; under the caller's RLS.
+
+### HW-D3 · Agent result read (Mike)
+
+- **Goal:** one agent's latest finished result (text, when it ran, whether it failed), for Agent output pin. `lib/runtime.types.anw.ts` has runs and a progress line, not a result.
+- **Acceptance criteria:** AC4 (feeds HW-26).
+- **Owner:** Mike, engineer mode; follows `specs/anw-crew.md` (agents are named, per person).
+
+### HW-D4 · Unread per client (Mike)
+
+- **Goal:** for each client the reader can see, the count of unread chat in its linked channels and unread mail from its people (mail on desktop only).
+- **Acceptance criteria:** AC4 (feeds HW-31).
+- **Owner:** Mike, engineer mode.
+
+### HW-D5 · Meeting history read (Mike)
+
+- **Goal:** for a meeting's people, the last mail thread and the last chat message with them, for Meeting's "before" phase (mail on desktop only).
+- **Acceptance criteria:** AC4 (feeds HW-33).
+- **Owner:** Mike, engineer mode.
+
+### HW-D6 · Left-off read (Mike)
+
+- **Goal:** where the reader left off: a note edited and left mid-way, and an unsent mail or chat draft. A paused Focus run and half-done checklists already exist.
+- **Acceptance criteria:** AC4 (feeds HW-17).
+- **Owner:** Mike, engineer mode; defines "mid-way".
+
+### HW-D7 · Notes list read (Mike)
+
+- **Goal:** a read for a Notes folder or saved list, so View can show it. `lib/runtime.types.notes.ts` has `recent` only.
+- **Acceptance criteria:** AC4 (feeds HW-15b).
+- **Owner:** Mike, engineer mode; follows the Notes v2 plan (`.design/notes-v2/REPLAN.md`).
 
 ### HW-10 · Focus
 
@@ -529,11 +612,19 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 ### HW-15 · View
 
 - **Read first:** *Every widget block*.
-- **Goal:** W37 at 2×1, 2×2, 4×2 and 4×4: any saved list drawn with its module's own row. Sources are a Tasks view or filter, a Notes folder or a Chat channel. Unset shows "Set up", which opens settings. The "by urgency" face (group 4, `urgencyW`) is drawn at 2×2 and 4×2.
+- **Goal:** W37 at 2×1, 2×2, 4×2 and 4×4: any saved list drawn with its module's own row. This block ships the Tasks view or filter and the Chat channel sources; the Notes folder source is HW-15b. Unset shows "Set up", which opens settings. The "by urgency" face (group 4, `urgencyW`) is drawn at 2×2 and 4×2.
 - **Acceptance criteria:** AC3, AC4 (`viewW`, `urgencyW`), AC5.
-- **Tests:** `features/dashboard/view-source.test.ts` "three sources"; fit rows per source.
-- **Start here:** `studio-group1.js:380` `viewW`; `studio-group4.js:429` `urgencyW`; `features/tasks/ui/use-saved-views.tsx`; Notes folders and Chat channels through the runtime (`getRuntime()`).
+- **Tests:** `features/dashboard/view-source.test.ts` "tasks and chat sources"; fit rows per source.
+- **Start here:** `studio-group1.js:380` `viewW`; `studio-group4.js:429` `urgencyW`; `features/tasks/ui/use-saved-views.tsx`; Chat channels via `lib/runtime.chat.supabase.ts:605` `listChannels`.
 - **Traps:** each source gets its own data-context source (presence-gated by the widget's config); Mail labels and Contacts statuses are out.
+
+### HW-15b · View: Notes source
+
+- **Read first:** *Every widget block*.
+- **Goal:** View's Notes folder source, drawn with Notes' row, using the read HW-D7 adds.
+- **Acceptance criteria:** AC4: matches `viewW`'s Notes frames.
+- **Tests:** `features/dashboard/view-source.test.ts` "notes source"; fit rows.
+- **Start here:** `studio-group1.js:380` `viewW` (Notes source); HW-D7's read; `ui/widgets/notes-widget.tsx` (row).
 
 ### HW-16 · Close the day
 
@@ -543,7 +634,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Tests:** `features/dashboard/close-day.test.ts` "open items"; fit rows.
 - **Start here:**
   - `studio-group1.js:423` `closeW`;
-  - drift: `features/tasks/helpers.ts` (drift) and MCP `tasks_drift`;
+  - tasks to roll: derived from tasks in the data context (`context/dashboard-data-context.tsx:243-286`): open, scheduled time passed (the MCP `tasks_drift` rule);
   - replies: Catch up's shaper `features/chat/catchup/widget.ts:34`, mail `followUpAt` (`lib/runtime.types.email.ts:94`);
   - meetings: `features/calendar/today.ts:45`.
 - **Traps:** a composite shaper reads only existing sources; on the web, mail parts are left out quietly.
@@ -556,10 +647,9 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Tests:** `features/dashboard/pick-up.test.ts` "left off"; fit rows.
 - **Start here:**
   - `studio-group1.js:434` `pickW`;
-  - focus runs: `features/focus/engine.ts:907`;
-  - notes: recent notes source (`notesV2.recent`);
+  - a paused run: `features/focus/timer.ts:82` `useFocusTimer` (the allowed exception, as the Focus timer widget);
   - checklists: `features/tasks/home.ts:78`;
-  - mail drafts: the desktop mail engine (on desktop only).
+  - a note mid-edit and an unsent draft: the read HW-D6 adds.
 - **Traps:** desktop-only parts are absent on the web without a hole.
 
 ### HW-18 · Inbox
@@ -573,11 +663,11 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Acceptance criteria:** AC3, AC4 (Inbox round 2 frames), AC5.
 - **Tests:** `features/email/widget.test.ts` "inbox rows"; fit rows (Mail busy, quiet, inbox zero).
 - **Start here:**
-  - `widget-studio.html:993` `inbox`, `:908` `fit`;
+  - `inbox()` and `fit()` in the studio page;
   - `features/email/widget.ts:70` `shapeEmailInbox` (extend `EmailInboxThreadRow` with snippet, messageCount, unread, attachment and invite flags, follow-up due, and each account's syncState, from `MailThreadRow`);
   - `features/email/v4/mail-list-row.tsx`, `system-lines.tsx`, `mail-states.tsx`;
   - `ui/widgets/email-inbox-widget.tsx` (old body reads the store directly; move it onto a data-context source).
-- **Traps:** the mail engine is desktop-only; on the web, show "Mail lives on your Mac."; counts are true counts, never the cut list.
+- **Traps:** the mail engine is desktop-only; on the web, show "Mail lives on your Mac."; counts are true counts, never the cut list. REPLAN §12.2 filed the row fields for Mike: ask him to review the PR.
 
 ### HW-20 · Waiting on
 
@@ -594,7 +684,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Goal:** W15 at 2×1, 2×2 and 4×2: what waits on you. It reads tasks assigned or handed to you, @mentions and chat waiting for you (it keeps chat even next to Catch up, H70). Wide tiles show the oldest item large with Reply.
 - **Acceptance criteria:** AC3, AC4 (`plateW`), AC5.
 - **Tests:** `features/dashboard/on-my-plate.test.ts`; fit rows.
-- **Start here:** `studio-group2.js:115` `plateW`; handoffs in `features/tasks/model.ts`; `features/chat/catchup/widget.ts:34`; the chat "addressed to me" read.
+- **Start here:** `studio-group2.js:115` `plateW`; handoffs in `features/tasks/model.ts`; `features/chat/catchup/widget.ts:34`; the reader's `chat_catchup` rows (`lib/runtime.web.catchup-live.ts`).
 - **Traps:** an item stays until answered (§13.3).
 
 ### HW-22 · People to reach
@@ -639,7 +729,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Goal:** W59 at 2×1 and 2×2: one agent's latest result, refreshed when it runs. Its states are running now, last run failed, and not set up.
 - **Acceptance criteria:** AC3, AC4 (`pinW`), AC5, AC12.
 - **Tests:** `features/anw/pin.test.ts`; fit rows.
-- **Start here:** `studio-group2.js:290` `pinW`; `lib/runtime.types.anw.ts:252-260,367` (runs, progress line); the Board source in `dashboard-data-context.tsx` (`anw.board`).
+- **Start here:** `studio-group2.js:290` `pinW`; the read HW-D3 adds; the Board source in `dashboard-data-context.tsx` (`anw.board`) for the agent's face and name.
 - **Traps:** lazy ANW chunk; offered only while agents are on.
 
 ### HW-30 · Hub
@@ -660,7 +750,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Goal:** W20 at 2×2, 4×2, 4×4 and 8×2: every client (or project, a setting) in one row. A row shows last touch, next meeting, open and overdue tasks, and unread. It says how each client is doing, not its Contacts status (H74). Columns appear as width allows.
 - **Acceptance criteria:** AC3, AC4 (`portfolioW`), AC5.
 - **Tests:** `features/contacts/portfolio.test.ts`; fit rows.
-- **Start here:** `studio-group3.js:189` `portfolioW`; `features/contacts/company.ts` (rollup); tasks in the data context.
+- **Start here:** `studio-group3.js:189` `portfolioW`; `features/contacts/company.ts:58,143` (rollup, last touch); tasks by `clientContactId` (`features/tasks/model.ts:231`); next meeting from `calendar.listModule` (`lib/runtime.types.calendar.ts:43`) matched to the client's people; unread from HW-D4.
 - **Traps:** state is words and shape, never colour alone; seam with Contacts v4 (K4 "One screen"): read through the company rollup only.
 
 ### HW-32 · Decisions
@@ -668,10 +758,9 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Read first:** *Every widget block*.
 - **Goal:** W16 at 2×1, 2×2 and 4×2: decisions marked in chat, newest first. A row shows the message's words, then when, who and where. It's scoped on a client page. Wide tiles show the newest large on the left.
 - **Acceptance criteria:** AC3, AC4 (`decisionsW`), AC5.
-- **Tests:** `features/chat/decisions.test.ts`; a migration test for the workspace-wide read; fit rows.
-- **Start here:** `studio-group3.js:223` `decisionsW`; `lib/runtime.chat.supabase.ts:677` `listDecisions(channelId)`; `features/chat/model.ts:166-168` (`decisionAt`, `decisionBy`).
-- **Build:** a read-only SQL function listing decisions across the channels the caller can read (security invoker, RLS), plus its migration. Ask before applying (rule 11).
-- **Traps:** never widen what a reader can see; test with a channel the reader isn't in.
+- **Tests:** `features/chat/decisions.test.ts`; fit rows.
+- **Start here:** `studio-group3.js:223` `decisionsW`; the read HW-D1 adds; `features/chat/model.ts:166-168` (`decisionAt`, `decisionBy`).
+- **Traps:** a scoped page filters by the client's linked channels.
 
 ### HW-33 · Meeting
 
@@ -683,7 +772,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
   - **Nothing near:** shows the next meeting quietly (H72).
 - **Acceptance criteria:** AC3, AC4 (`meetingW`), AC5.
 - **Tests:** `features/calendar/meeting.test.ts` "phases"; fit rows.
-- **Start here:** `studio-group3.js:253` `meetingW`; `features/calendar/today.ts:45`; spine links for notes and tasks; Contacts for people.
+- **Start here:** `studio-group3.js:253` `meetingW`; `features/calendar/today.ts:45`; spine links for notes and tasks; Contacts for people; the history read HW-D5 adds.
 - **Traps:** the mail part is desktop-only; phase changes re-shape on the minute.
 
 ### HW-34 · Pulse
@@ -691,9 +780,8 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Read first:** *Every widget block*.
 - **Goal:** W56 at 2×1: one client's touches as a day grid over 26 weeks, filled squares by count. It's also Portfolio's Pulse face at 4×2: one strip per client.
 - **Acceptance criteria:** AC3, AC4 (`pulseW`), AC5.
-- **Tests:** `features/contacts/pulse.test.ts`; a migration test; fit rows.
-- **Start here:** `studio-group3.js:321` `pulseW`; `features/contacts/company.ts:143` `computeLastTouch` (the same activity rows).
-- **Build:** a read-only SQL function returning per-day counts for the last 26 weeks per company, under the caller's RLS. Ask before applying (rule 11).
+- **Tests:** `features/contacts/pulse.test.ts`; fit rows.
+- **Start here:** `studio-group3.js:321` `pulseW`; the read HW-D2 adds.
 - **Traps:** a new client shows its short history honestly; never colour alone.
 
 ### HW-35 · Activity
@@ -745,7 +833,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Goal:** W46 at 1×1 and 2×1 with four faces (Number, Days, Ring, Since). It counts to a date or to an item (event, due date, booking). Passed says so quietly, with Count up or Remove (H77 a).
 - **Acceptance criteria:** AC3, AC4 (`countW`), AC5, AC15.
 - **Tests:** `features/dashboard/countdown.test.ts` (extend); fit rows.
-- **Start here:** `studio-group4.js:215` `countW`; `features/dashboard/countdown.ts`; `ui/widgets/countdown-widget.tsx`.
+- **Start here:** `studio-group4.js:215` `countW`; `features/dashboard/countdown.ts`; `ui/widgets/countdown-widget.tsx`; items from events (`calendar.listModule`), task due dates (tasks in the data context) and bookings (`lib/runtime.types.calendar.ts:209`).
 - **Traps:** no "🎉"; redraw at most once a minute (once a second only with seconds shown).
 
 ### HW-43 · Time
@@ -781,7 +869,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Goal:** W38 at 1×1, 2×1 and 2×2: buttons that each do one thing, run as commands by id with arguments. Small cells are bare.
 - **Acceptance criteria:** AC3, AC4 (`shortcutsW`), AC5.
 - **Tests:** `features/dashboard/shortcuts.test.ts` "runs by id"; fit rows.
-- **Start here:** `studio-group4.js:343` `shortcutsW`; `apps/app/src/lib/hotkeys/commands.json` and its generated types (SN-1); `.design/command-bar/REPLAN.md:37` (commands by id).
+- **Start here:** `studio-group4.js:343` `shortcutsW`; `lib/keymap/commands.json` (SN-1) and the action list SN-5 builds (`specs/search-and-new.md`), which runs a command by id with arguments; `.design/command-bar/REPLAN.md:37`.
 - **Traps:** an unknown command id shows a quiet broken state, never throws.
 
 ### HW-47 · Getting started
@@ -790,7 +878,7 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Goal:** W51 at 2×1 and 2×2, first run only: about five setup steps that tick themselves. It leaves when they're done or dismissed.
 - **Acceptance criteria:** AC3, AC4 (`startW`), AC5.
 - **Tests:** `features/dashboard/getting-started.test.ts`; fit rows.
-- **Start here:** `studio-group4.js:381` `startW`; `features/onboarding/flow.ts`, `copy.ts`.
+- **Start here:** `studio-group4.js:381` `startW` (the five steps); `features/onboarding/flow.ts`, `copy.ts`; facts from tasks in the data context, calendar accounts (`lib/runtime.types.calendar.ts`) and workspace members.
 - **Traps:** steps read real facts (a task captured, a calendar connected), never a stored checkbox alone.
 
 ### HW-48 · Project progress
@@ -801,34 +889,34 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Tests:** `features/tasks/home.test.ts` "progress"; fit rows.
 - **Start here:** `studio-group4.js:405` `progressW`; tasks and projects in the data context.
 
-### HW-50 · Upcoming (G5)
+### HW-50 · Upcoming
 
 - **Read first:** *Every widget block*.
-- **Gated:** starts when group 5's Upcoming frames are settled.
+- **Waits on HW-0** (Upcoming's frames).
 - **Goal:** W48 at 2×2, 4×2 and 4×4: scheduled and due tasks for the next days, grouped by day, with copy and labels unified.
 - **Acceptance criteria:** AC3, AC4 (group 5 frames), AC5.
 - **Tests:** `features/tasks/home.test.ts` "upcoming"; fit rows.
 - **Start here:** `features/tasks/home.ts:306` `upcomingForHome`, `:327` `fitUpcoming`; `ui/widgets/upcoming-widget.tsx`; `e2e/tests/home-widgets.spec.ts:115`.
 
-### HW-51 · Agenda (G5)
+### HW-51 · Agenda
 
-- **Read first:** *Every widget block*. **Gated** on group 5's Agenda frames.
+- **Read first:** *Every widget block*. **Waits on HW-0** (Agenda's frames).
 - **Goal:** W03 at 2×2 and 4×4: the next days as a list.
 - **Acceptance criteria:** AC3, AC4, AC5.
 - **Tests:** `features/calendar/agenda.test.ts`; fit rows.
 - **Start here:** `features/calendar/today.ts:45` (extend to days); `calendar.listModule` in the data context.
 
-### HW-52 · Month (G5)
+### HW-52 · Month
 
-- **Read first:** *Every widget block*. **Gated** on group 5's Month frames.
+- **Read first:** *Every widget block*. **Waits on HW-0** (Month's frames).
 - **Goal:** W04 at 2×2: a month with busy days marked by shape; a day opens Calendar there.
 - **Acceptance criteria:** AC3, AC4, AC5.
 - **Tests:** `features/calendar/month.test.ts`; fit rows.
 - **Start here:** `calendar.listModule` in the data context; `widget-nav.ts:24` `openModuleRoute`.
 
-### HW-53 · Pinned note (G5)
+### HW-53 · Pinned note
 
-- **Read first:** *Every widget block*. **Gated** on group 5's Pinned note frames.
+- **Read first:** *Every widget block*. **Waits on HW-0** (Pinned note's frames).
 - **Goal:** W32 at 2×2 and 4×4: a note's content with tickable checklists.
 - **Acceptance criteria:** AC3, AC4, AC5.
 - **Tests:** `features/notes/pinned.test.ts`; fit rows.
@@ -841,13 +929,13 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 - **Acceptance criteria:** AC10: a new person's first Home is their role's starter page with Getting started at the top right; "a team" swaps in Team now.
 - **Tests:** `engine/starter-pages.test.ts` "six roles".
 - **Start here:**
-  - `widget-studio.html:1210-1218` (`HOME` and `ROLES`: each role's tiles and sizes, as drawn);
+  - `HOME` and `ROLES` in the studio page (each role's tiles and sizes, as drawn);
   - `engine/default-layout.ts:14`;
   - `features/onboarding/copy.ts:97` and `flow.ts` (roles);
   - `.claude/rules/dashboard.md` (the default fills the grid);
   - MOD-173 (DF-15).
 - **Traps:** a layout seeded for one person never overwrites a saved one; each page fills 32 cells.
-- **Not in this block:** pages a role uses whose widgets aren't built yet fall back to the nearest built widget, listed in the PR.
+- **Not in this block:** nothing else; every widget a role page uses is a dependency, so the pages ship as drawn.
 
 ### HW-61 · Tidy up
 
@@ -861,6 +949,15 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
   - `docs/decisions/dashboard.md` (statuses);
   - `.claude/rules/dashboard.md` (update for the kit and expanded view).
 - **Traps:** stage explicit paths.
+
+## Seams with other projects
+
+- **Mike:** HW-D1…D7 (assumption 15); Inbox's row fields in HW-18 (REPLAN §12.2 filed them for him; the agent proposes doing them in app code, his review on the PR); the §5 snapshot contract and native renderers, later (H12 a).
+- **Command bar (#5):** Home's default keys (HW-4) and Shortcuts running commands by id (HW-46 waits on SN-5).
+- **Contacts v4:** Portfolio and Hub read the company rollup only, so K4's "One screen" can change Contacts freely.
+- **ANW Crew:** Board and Agent output pin draw agents with Crew's faces (CREW-7, built).
+- **Data plane:** new Home sources follow the Conductor once `specs/data-plane.md` lands.
+- **Onboarding:** the six roles and Getting started's steps (HW-47, HW-60).
 
 ## Out of scope
 
@@ -882,18 +979,24 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
 
 - [x] **Scope, Product behavior, Edge cases, Acceptance criteria** are filled; the design itself is the studio and the REPLAN, cited per block.
 - [x] **Every acceptance criterion has at least one test**, with its plain-English note.
-- [x] **Open questions is empty.** The undrawn pieces are gated blocks (G5), not open questions.
+- [x] **Open questions is empty.** What isn't drawn yet is block HW-0; the reads that don't exist yet are blocks HW-D1…D7 for Mike.
 - [x] **Data model is named and Supabase-first:**
   - layout v2 in the existing `dashboard_layouts` blob (no migration);
-  - two new read-only SQL functions, for Decisions (HW-32) and Pulse (HW-34);
-  - the no-CHECK exception recorded.
+  - widget vocabularies stay in the app as opaque client prefs (assumption 3);
+  - new server reads are HW-D1…D7, specced by Mike.
 - [x] **Module feature:** Home is the widget surface itself. Spine reads (links, activity, notifications) are named per block; no MCP tools change.
 - [x] **Execution blocks** are decomposed, sequenced and context-sized.
 - [x] **Every block has a brief** of at most 3 KB. Widget briefs send the reader to *Every widget block*.
 - [x] **Design constraints:** tokens only (new display and sky tokens in `tokens.css`), shadcn-wrapped primitives (the dialog for the expanded view), DESIGN_RULES R1–R10.
 - [x] **Manual-test surfaces:** Home at 1440×900 and 1024×700; each widget's expanded view; edit mode (drag, resize, gallery); a scoped page; a first-run account.
 
-**Ready to execute** for HW-1 to HW-4, HW-10 to HW-48 and HW-61, once the designer approves the blocks. HW-5, HW-6 and HW-50 to HW-53 wait on group 5; HW-60 waits on HW-6 and its pages' widgets.
+**Ready to execute,** once the designer approves the blocks: HW-0 to HW-4, and HW-10 to HW-16, HW-18, HW-20 to HW-25, HW-30, HW-35, HW-36 and HW-40 to HW-48 (HW-46 also waits on SN-5).
+
+**Not ready yet:**
+- HW-D1…D7: Mike specs each first.
+- Waiting on HW-0's frames: HW-5, HW-6, HW-7 and HW-50…53.
+- Waiting on a Mike read: HW-15b, HW-17, HW-26, HW-31, HW-32, HW-33 and HW-34.
+- HW-60 and HW-61 come last.
 
 ## Open questions
 
