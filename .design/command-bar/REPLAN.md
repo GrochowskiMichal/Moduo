@@ -17,7 +17,7 @@
 - **14 Dec: spec written:** `specs/search-and-new.md` (Draft; 45 ACs, blocks SN-1…SN-14 + Mike's SN-N1…N4).
   It raised **calls 44** (L opens Link mode) **and 45** (↵ sends a message from the bar, with Undo): Maciej picked **a on both** (14 Dec).
 - **14 Dec, later:** native blocks rewritten for Rune (Mike moved Moduo Native off GPUI on 7 Dec): SN-N1…N6, incl. the bar on Rune (SN-N3) and native Polish/English dates (SN-N2); filed for Mike in Moduo.
-- **14 Dec, building:** SN-1 (#1293) and SN-7 (#1295) merged; SN-7 raised **46** (bare day = due) and **47** (chat message text stays plain, dates offered): both a. SN-2 and SN-3 building.
+- **14 Dec, building:** SN-1 (#1293) and SN-7 (#1295) merged; SN-7 raised **46** (bare day = due) and **47** (chat message text stays plain, dates offered): both a. SN-2 (#1299) and SN-3 (#1298, behind `search-and-new`) merged; SN-3 found the server can't filter Notes, Calendar or Contacts, so a new block **SN-15** adds that. SN-5, SN-8 and SN-13 building.
 - **Next:** the spec is Ready → `/s2 SN-1` and `SN-7` in parallel when he says go.
   Mail's call 149 can be answered from 6, 22, 33, 34.
 
