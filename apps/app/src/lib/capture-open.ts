@@ -12,7 +12,22 @@ export const CAPTURE_OPEN_EVENT = "moduo:capture:open";
  */
 export function dispatchOpenCapture(request?: CaptureRequest): void {
   if (typeof window === "undefined") return;
+  if (redirect?.(request)) return;
   window.dispatchEvent(
     new CustomEvent<CaptureRequest | undefined>(CAPTURE_OPEN_EVENT, { detail: request }),
   );
+}
+
+let redirect: ((request?: CaptureRequest) => boolean) | null = null;
+
+/**
+ * While the bar is on (the search-and-new flag, SN-8), a task capture opens in its New:
+ * the handler takes the request and returns true. Other types stay in the capture until
+ * their own New body lands. Returns the clean-up.
+ */
+export function redirectCapture(handler: (request?: CaptureRequest) => boolean): () => void {
+  redirect = handler;
+  return () => {
+    if (redirect === handler) redirect = null;
+  };
 }

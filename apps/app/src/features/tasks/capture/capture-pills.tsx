@@ -463,7 +463,7 @@ function PriorityItems({
 }
 
 /** Due, as a pill that opens the day picker. */
-function DuePill({
+export function DuePill({
   dueDay,
   open,
   setOpen,

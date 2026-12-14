@@ -9,6 +9,8 @@ import { toast } from "sonner";
 
 import { dispatchOpenCapture } from "../../../../components/app/capture-shell";
 import { onCreateNew } from "../../../../components/app/create-events";
+import type { CaptureRequest } from "../../../../lib/capture-registry";
+import { provideNewHere } from "../../../../lib/new-here";
 import { useWorkspaceStore } from "../../../../lib/sync/react";
 import { UNDO_TOAST_MS, undoToast } from "../../../../lib/undo-toast";
 import { tasksWord } from "../../bulk";
@@ -229,9 +231,9 @@ export function usePlanActions(c: PlanScopeCtx) {
     return tasks.filter((t) => t.bucketId === triageBucketId && isDrifted(t, now));
   }, [triageBucketId, tasks]);
 
-  const openCapture = useCallback(
-    (at?: GroupAdd) => {
-      if (!canEdit) return;
+  // What New files into here: the old capture's request, and the bar's New (SN-8).
+  const captureRequest = useCallback(
+    (at?: GroupAdd): CaptureRequest => {
       const { queueTop } = captureHere;
       // A List group's "+" (TV-U10) names its own project, section and value.
       const projectId = at?.projectId ?? captureHere.projectId;
@@ -242,7 +244,7 @@ export function usePlanActions(c: PlanScopeCtx) {
           : projectId && open?.bucketId === projectId
             ? (open.sectionId ?? null)
             : null;
-      dispatchOpenCapture({
+      return {
         destination: projectId ? { projectId, sectionId } : undefined,
         queueTop,
         seed: {
@@ -252,9 +254,31 @@ export function usePlanActions(c: PlanScopeCtx) {
           ...(place === UPCOMING_SELECTION && !at ? { dueDay: todayStr() } : {}),
           ...at?.seed,
         },
-      });
+      };
     },
-    [canEdit, captureHere, selectedTaskId, tasks, captureSeed, place],
+    [captureHere, selectedTaskId, tasks, captureSeed, place],
+  );
+  const openCapture = useCallback(
+    (at?: GroupAdd) => {
+      if (canEdit) dispatchOpenCapture(captureRequest(at));
+    },
+    [canEdit, captureRequest],
+  );
+  // The bar's New reads "here" when it opens (search-and-new §4.3, SN-8): the same
+  // place, and the selected task offered as "Link to" (33 b).
+  useEffect(
+    () =>
+      provideNewHere("tasks", () => {
+        if (!canEdit) return null;
+        const open = selectedTaskId ? tasks.find((t) => t.id === selectedTaskId) : null;
+        return {
+          ...captureRequest(),
+          ...(open
+            ? { source: { kind: "task", label: open.title, ref: { type: "task", id: open.id } } }
+            : {}),
+        };
+      }),
+    [canEdit, captureRequest, selectedTaskId, tasks],
   );
 
   // cmd+n / global "+" → capture (this listener is only mounted on /tasks).
