@@ -194,6 +194,16 @@ describe("Polish and English, read like task capture (SN-7)", () => {
     expect(composerDayOf(parseComposer("Przegląd jutro o 15", late).startMs)).toBe(day(29));
   });
 
+  it("a weekday named alone that is today, with its time gone, is next week's (SN-8)", () => {
+    // NOW is Wednesday 28 Oct, 10:07.
+    expect(parseComposer("Przegląd w środę o 8", ctx()).startMs).toBe(at(28 + 7, 8));
+    expect(parseComposer("Sync wed 8:30", ctx()).startMs).toBe(at(28 + 7, 8, 30));
+    // Still today: a time to come, or a date typed in full.
+    expect(parseComposer("Przegląd w środę o 15", ctx()).startMs).toBe(at(28, 15));
+    expect(parseComposer("Przegląd 28.10. o 8", ctx()).startMs).toBe(at(28, 8));
+    expect(parseComposer("Przegląd dziś o 8", ctx()).startMs).toBe(at(28, 8));
+  });
+
   it("names the same day as task capture for every day phrase", () => {
     for (const phrase of [
       "today",
