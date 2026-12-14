@@ -2,7 +2,7 @@
 // The serializer writes only canonical trees, the parser returns them, and the
 // Lexical bridge's export passes through here, so "editor → stored → parser →
 // editor" compares like with like. What it changes is listed (and counted in
-// the corpus) in docs/build/chat-v2/CV-0-S4.md §Canonical form:
+// the corpus) in docs/archive/chat-v2/CV-0-S4.md §Canonical form:
 //
 // 1. text leaves: no empty ones, no "\n" (a break is a `br`), neighbours with
 //    the same marks merged, then re-split into URL / `@channel` / `:name:`;

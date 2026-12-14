@@ -11,9 +11,10 @@
 //!   - A row this build can't read is no run (None), never a panic.
 //!   - **An end writes the ending device** (and `control_at` when that device differs): an ended
 //!     row naming this device says who ended it, not whose clock ran.
+//!
+//! The ops' call (`FocusRunOps`) lives in `moduo_tasks_supabase::focus_run` (NB-2).
 
 use moduo_contracts::vocab::{FocusRunStatus, FocusTimerMode};
-use moduo_supabase::{Client, Error, Order};
 use serde_json::{json, Value};
 
 /// My run, as `focus_runs` holds it (`FocusRun`; the fields the task timer reads).
@@ -157,42 +158,5 @@ impl FocusRunOp {
                 json!({"p_run_id": run_id, "p_device": device, "p_state": state}),
             ),
         })
-    }
-}
-
-fn first(data: Value) -> Option<FocusRun> {
-    match data {
-        Value::Array(rows) => rows.first().and_then(focus_run_row_to_model),
-        Value::Null => None,
-        one => focus_run_row_to_model(&one),
-    }
-}
-
-/// The run ops of one signed-in person.
-pub struct FocusRunOps<'a> {
-    client: &'a Client,
-}
-
-impl<'a> FocusRunOps<'a> {
-    pub fn new(client: &'a Client) -> Self {
-        Self { client }
-    }
-
-    /// One op; the run as the server holds it after it (None: no run).
-    pub async fn run(&self, op: &FocusRunOp) -> Result<Option<FocusRun>, Error> {
-        match op.rpc() {
-            Some((f, args)) => Ok(first(self.client.rpc::<Value>(f, args).await?)),
-            None => {
-                let query = self.client.from("focus_runs").select("*");
-                let query = match op {
-                    FocusRunOp::Get { run_id } => query.eq("id", run_id),
-                    _ => query
-                        .order("started_at", Order::Desc)
-                        .order("id", Order::Asc),
-                };
-                let rows: Vec<Value> = query.limit(1).fetch().await?;
-                Ok(rows.first().and_then(focus_run_row_to_model))
-            }
-        }
     }
 }

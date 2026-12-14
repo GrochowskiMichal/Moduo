@@ -52,7 +52,10 @@ import {
 import { playChatSound, soundsForNotice } from "../../lib/notices/sound";
 import { currentPreferences } from "../../lib/preferences";
 import { isTauriRuntime } from "../../lib/runtime";
+import { listenCatchup } from "../../lib/runtime.web.catchup-live";
 import { supabaseClient } from "../../lib/runtime.web.client";
+import { registerPoll } from "../../lib/sync/conductor/leader";
+import { onLifecycle } from "../../lib/sync/conductor/lifecycle";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
 import { ChatNoticeAsk } from "./chat-notice-ask";
@@ -170,8 +173,22 @@ export function NoticeDeliveries({
   useEffect(() => {
     if (!userId) return;
     const stamp = () => void stampClient(surface, hasAttention());
-    stamp();
-    const timer = setInterval(stamp, CLIENT_SEEN_MS);
+    // The leading tab stamps on the clock, hidden too (which device rings
+    // depends on it), with its own attention: the focused tab leads (DP-2).
+    const stopBeat = registerPoll(
+      {
+        key: "client-seen",
+        everyMs: CLIENT_SEEN_MS,
+        // A return stamps below, at once: the clock doesn't add another.
+        returnMs: CLIENT_SEEN_MS,
+        background: true,
+        read: async () => {
+          await stampClient(surface, hasAttention());
+          return null;
+        },
+      },
+      () => {},
+    );
     const onFocus = () => {
       lastInput.current = Date.now();
       stamp();
@@ -182,15 +199,14 @@ export function NoticeDeliveries({
       lastRing.current = null;
       if (rung && Date.now() - rung.at < RING_CLICK_MS) land(rung.workspaceId, rung.target);
     };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") stamp();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisible);
+    // A return stamps at once, from the tab you came back to.
+    const stopHearing = onLifecycle((event) => {
+      if (event === "focus") onFocus();
+      else if (event === "visible") stamp();
+    });
     return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisible);
+      stopBeat();
+      stopHearing();
     };
   }, [userId, surface, hasAttention, land]);
 
@@ -337,24 +353,17 @@ export function NoticeDeliveries({
     let timer: ReturnType<typeof setTimeout> | null = null;
     const reread = () => void refreshChatCounts(userId, ids, selectedWorkspaceId);
     reread();
-    const channel = supabaseClient
-      .channel(`chat-counts:${userId}:${Math.random().toString(36).slice(2)}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "chat_catchup", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          // The open workspace counts live from its store.
-          const row = ((payload as { new?: unknown }).new ?? (payload as { old?: unknown }).old) as
-            { workspace_id?: unknown } | undefined;
-          if (row?.workspace_id && row.workspace_id === selectedWorkspaceId) return;
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(reread, COUNTS_SETTLE_MS);
-        },
-      )
-      .subscribe();
+    // Chat's store hears the same rows: one shared channel (DP-0).
+    const stop = listenCatchup(userId, (e) => {
+      if (e.type !== "change") return;
+      // The open workspace counts live from its store.
+      if (e.workspaceId && e.workspaceId === selectedWorkspaceId) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(reread, COUNTS_SETTLE_MS);
+    });
     return () => {
       if (timer) clearTimeout(timer);
-      void supabaseClient.removeChannel(channel);
+      stop();
     };
   }, [userId, workspaceIds, selectedWorkspaceId]);
 

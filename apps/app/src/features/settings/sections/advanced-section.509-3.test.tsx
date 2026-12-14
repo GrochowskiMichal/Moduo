@@ -1,4 +1,4 @@
-// Regression test (un-parked HV-15 proof) for a variant of benchmarks/escapes/509-3-signout-wipes-outbox: Settings → Advanced → "Reset
+// Regression test (un-parked HV-15 proof) for a variant of 509-3-signout-wipes-outbox: Settings → Advanced → "Reset
 // local cache" clears every `moduo.*` key, including a preferences change made offline that never
 // reached the account (its `.sync` meta says dirty), so the change is lost while the dialog says
 // "Your cloud data is safe". Fails with the fix reverted.

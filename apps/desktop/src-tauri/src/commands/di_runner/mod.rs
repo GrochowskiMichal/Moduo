@@ -21,8 +21,10 @@ mod tests;
 
 pub use paths::{find_claude, validate_folder};
 pub(crate) use paths::{new_config_path, resolve_claude, validate_claude_path, write_private};
-pub use store::{read_folders, stored_folder, write_folders};
-pub(crate) use store::folders_path;
+pub use store::{read_folders, read_seats, stored_folder, stored_seat, write_folders, write_seats};
+pub(crate) use store::{folders_path, seats_path};
+
+use crate::commands::claude_seats;
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
@@ -104,6 +106,16 @@ pub struct StartRequest {
     pub use_project_folder: bool,
     pub timeout_minutes: u32,
     pub claude_path: Option<String>,
+    /// The Claude seat's id ("default" or "account<n>"), never a path.
+    #[serde(default)]
+    pub seat: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<String>,
+    /// For the missing-seat message.
+    #[serde(default)]
+    pub agent_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -168,6 +180,35 @@ pub fn mcp_url_for(supabase_url: &str, debug: bool) -> Result<String, String> {
 }
 
 
+const MODELS: [&str; 4] = ["auto", "opus", "sonnet", "haiku"];
+const EFFORTS: [&str; 4] = ["auto", "low", "medium", "high"];
+
+/// A seat id and an agent name, as a start or a Take over sends them.
+pub(crate) fn validate_seat(seat: Option<&str>, agent_name: Option<&str>) -> Result<(), String> {
+    if seat.is_some_and(|s| !claude_seats::is_seat_id(s)) {
+        return Err("That isn't a seat.".into());
+    }
+    if let Some(n) = agent_name {
+        if n.trim().is_empty() || n.chars().count() > 60 || n.chars().any(char::is_control) {
+            return Err("That isn't an agent name.".into());
+        }
+    }
+    Ok(())
+}
+
+/// The seat's CLAUDE_CONFIG_DIR: None for Default; a missing one fails.
+pub fn resolve_seat(seat: Option<&str>, agent: Option<&str>, home: Option<&Path>) -> Result<Option<PathBuf>, String> {
+    claude_seats::seat_config_dir(home, seat.unwrap_or("default"), agent.unwrap_or("This agent"))
+}
+
+/// Runs `claude` on the seat; Default removes an inherited profile.
+pub fn apply_seat(cmd: &mut Command, seat: Option<&Path>) {
+    match seat {
+        Some(p) => cmd.env("CLAUDE_CONFIG_DIR", p),
+        None => cmd.env_remove("CLAUDE_CONFIG_DIR"),
+    };
+}
+
 /// Validates every input of a start (`.claude/rules/desktop-rust.md`).
 pub fn validate(req: &StartRequest) -> Result<(), String> {
     if !is_uuid(&req.run_id) || !is_uuid(&req.di_id) || !is_uuid(&req.wake_id) {
@@ -184,6 +225,13 @@ pub fn validate(req: &StartRequest) -> Result<(), String> {
     if !(MIN_TIMEOUT_MINUTES..=MAX_TIMEOUT_MINUTES).contains(&req.timeout_minutes) {
         return Err("The timeout must be 1 to 120 minutes.".into());
     }
+    if req.model.as_deref().is_some_and(|m| !MODELS.contains(&m)) {
+        return Err("That isn't a model.".into());
+    }
+    if req.effort.as_deref().is_some_and(|e| !EFFORTS.contains(&e)) {
+        return Err("That isn't an effort.".into());
+    }
+    validate_seat(req.seat.as_deref(), req.agent_name.as_deref())?;
     validate_claude_path(req.claude_path.as_deref()).map(|_| ())
 }
 
@@ -239,6 +287,11 @@ pub fn build_args(req: &StartRequest, mcp_config_path: &Path, folder: Option<&Pa
     if let Some(s) = &req.resume_session_id {
         args.extend(["--resume".into(), s.clone()]);
     }
+    for (name, v) in [("--model", &req.model), ("--effort", &req.effort)] {
+        if let Some(v) = v.as_deref().filter(|v| *v != "auto") {
+            args.extend([name.into(), v.into()]);
+        }
+    }
     args
 }
 
@@ -286,6 +339,26 @@ pub fn di_runner_clear_folder<R: Runtime>(app: AppHandle<R>, di_id: String) -> R
         write_folders(&path, &folders)?;
     }
     Ok(())
+}
+
+/// The D.I.'s seat on this computer ("default" until one is picked).
+#[tauri::command]
+pub fn di_runner_seat<R: Runtime>(app: AppHandle<R>, di_id: String) -> Result<String, String> {
+    if !is_uuid(&di_id) {
+        return Err("The D.I. id must be a UUID.".into());
+    }
+    stored_seat(&seats_path(&app)?, &di_id)
+}
+
+#[tauri::command]
+pub fn di_runner_set_seat<R: Runtime>(app: AppHandle<R>, di_id: String, seat: String) -> Result<(), String> {
+    if !is_uuid(&di_id) || !claude_seats::is_seat_id(&seat) {
+        return Err("That isn't a D.I. and seat.".into());
+    }
+    let path = seats_path(&app)?;
+    let mut seats = read_seats(&path)?;
+    seats.insert(di_id, seat);
+    write_seats(&path, &seats)
 }
 
 pub(crate) fn keychain_account(di_id: &str) -> String {
@@ -387,6 +460,8 @@ pub fn di_runner_start<R: Runtime>(
         None
     };
     let bin = resolve_claude(req.claude_path.as_deref())?;
+    // A missing seat fails here, before anything is written or started.
+    let seat = resolve_seat(req.seat.as_deref(), req.agent_name.as_deref(), claude_seats::home().as_deref())?;
     // Path-safe: `new_config_path` names the file here; the run id isn't in it.
     let config_path = new_config_path()?;
     write_private(&config_path, &mcp_config(&mcp_url, &key, &req.wake_id).to_string())
@@ -404,6 +479,7 @@ pub fn di_runner_start<R: Runtime>(
     } else {
         cmd.current_dir(std::env::temp_dir());
     }
+    apply_seat(&mut cmd, seat.as_deref());
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(_) => {

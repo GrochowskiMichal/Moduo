@@ -8,6 +8,7 @@ import {
   checkRepo,
   findLeaks,
   parseNote,
+  releasesShapeProblems,
   SECURITY_LINE,
   shapeProblems,
 } from "./check-notes.ts";
@@ -175,6 +176,22 @@ describe("release notes leak check", () => {
       '.changes/leaky.md: leaks internal words: "mood-sync" (Edge Function name)',
       'release-notes/releases.json 1.0.0: "Added `moods`." leaks internal words: "`" (backtick (code formatting))',
     ]);
+  });
+
+  it("calver releases.json", () => {
+    const release = (version: string) => ({
+      version,
+      date: "2026-12-09",
+      highlights: [],
+      items: [],
+    });
+    expect(releasesShapeProblems({ releases: [release("2026.1209.0"), release("1.9.3")] })).toEqual(
+      [],
+    );
+    expect(releasesShapeProblems({ releases: [release("2027.105.12")] })).toEqual([]);
+    // The tag form is not a version; neither is a date that doesn't exist.
+    expect(releasesShapeProblems({ releases: [release("2026.12.9.0")] })).not.toEqual([]);
+    expect(releasesShapeProblems({ releases: [release("2026.1309.0")] })).not.toEqual([]);
   });
 
   it("passes the committed notes and releases.json", () => {

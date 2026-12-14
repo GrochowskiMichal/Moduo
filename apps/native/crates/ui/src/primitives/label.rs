@@ -1,32 +1,35 @@
 //! A field's label (`label.tsx`: font-sans text-sm font-medium leading-none). Pressing it focuses
 //! the control it names, as a `<label for>` does.
 
-use gpui_kit::{div, prelude::*, relative, App, FocusHandle, SharedString, Window};
 use moduo_tokens::Token;
+use rune::El;
 
 use crate::space::sp;
 use crate::text::{self, Family};
 use crate::theme;
 
-#[derive(IntoElement)]
+/// A field's label (`<Label>`).
+#[derive(Clone, Debug)]
 pub struct Label {
-    text: SharedString,
-    control: Option<FocusHandle>,
+    text: String,
+    control: Option<String>,
     disabled: bool,
+    key: Option<String>,
 }
 
 impl Label {
-    pub fn new(text: impl Into<SharedString>) -> Self {
+    pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             control: None,
             disabled: false,
+            key: None,
         }
     }
 
-    /// The control a press on the label focuses.
-    pub fn for_control(mut self, handle: &FocusHandle) -> Self {
-        self.control = Some(handle.clone());
+    /// The key of the control a press on the label focuses.
+    pub fn for_control(mut self, key: impl Into<String>) -> Self {
+        self.control = Some(key.into());
         self
     }
 
@@ -34,25 +37,34 @@ impl Label {
         self.disabled = disabled;
         self
     }
-}
 
-impl RenderOnce for Label {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let el = div()
-            .id(SharedString::from(format!("label-{}", self.text)))
-            .flex()
-            .items_center()
+    /// The element key (default `label-<text>`).
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    pub fn build(self) -> El {
+        let style = text::font(Family::Sans, Token::TextSm, Token::FontWeightMedium);
+        // leading-none: one line is the size itself.
+        let style = style.lh(style.size);
+        let key = self.key.unwrap_or_else(|| format!("label-{}", self.text));
+        let el = rune::row()
+            .key(key)
+            .role("label")
+            .center_y()
             .gap(sp(2.))
-            .line_height(relative(1.)) // design-literal: leading-none
-            .text_color(theme::color(cx, Token::Foreground))
-            .when(self.disabled, |el| el.opacity(0.5))
-            .child(text::Label::new(self.text.clone()));
-        let el = match self.control {
-            Some(handle) if !self.disabled => {
-                el.on_click(move |_, window, cx| handle.focus(window, cx))
+            .child(
+                rune::text(self.text)
+                    .font(style)
+                    .color(theme::c(Token::Foreground)),
+            );
+        let el = if self.disabled { el.opacity(0.5) } else { el };
+        match self.control {
+            Some(control) if !self.disabled => {
+                el.on_press_tx_any(move |tx| tx.focus(control.clone(), false))
             }
             _ => el,
-        };
-        text::font(el, Family::Sans, Token::TextSm, Token::FontWeightMedium, cx)
+        }
     }
 }

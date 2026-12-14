@@ -19,6 +19,7 @@ function candidate(over: Partial<CloudCandidate> = {}): CloudCandidate {
     di_id: "di-1",
     principal_id: "user-1",
     person_name: "Mike",
+    di_name: "Kestrel",
     last_seen_at: ago(10 * 60_000),
     has_trigger: true,
     url: "https://api.anthropic.com/v1/claude_code/routines/trig_1/fire",
@@ -31,7 +32,7 @@ function candidate(over: Partial<CloudCandidate> = {}): CloudCandidate {
         id: "w-1",
         thread_root_id: "t-1",
         reason: "mention",
-        messages: [{ message_id: "m-1", body: "@D.I. Mike when is the review?" }],
+        messages: [{ message_id: "m-1", body: "@Kestrel when is the review?" }],
         offline_noted: false,
       },
     ],
@@ -80,6 +81,9 @@ describe("anw-wake cloud fallback", () => {
     expect(off.calls.posts[0].url).toBe("https://api.anthropic.com/v1/claude_code/routines/trig_1/fire");
     expect(off.calls.posts[0].token).toBe("token-of-user-1-cipher");
     expect(off.calls.posts[0].body).toContain("when is the review?");
+    // CREW-2: the routine is told which agent it is, by its stored name.
+    expect(off.calls.posts[0].body).toContain("You are Kestrel, Mike's agent in Moduo.");
+    expect(off.calls.posts[0].body).not.toContain("D.I.");
     expect(off.calls.released).toEqual([]);
     expect(summary.called).toBe(1);
 
@@ -108,7 +112,7 @@ describe("anw-wake cloud fallback", () => {
     expect(spent.calls.noted).toHaveLength(1);
     expect(spent.calls.noted[0].ids).toEqual(["w-1"]);
     expect(spent.calls.noted[0].text).toBe(
-      "D.I. Mike is offline; it will answer when Mike's computer is on",
+      "Kestrel is offline; it will answer when Mike's computer is on",
     );
     const spentAgain = deps([
       candidate({ used_today: 10, wakes: [{ ...candidate().wakes[0], offline_noted: true }] }),
@@ -122,7 +126,7 @@ describe("anw-wake cloud fallback", () => {
     expect(none.calls.posts).toEqual([]);
     expect(none.calls.noted).toHaveLength(1);
     expect(none.calls.noted[0].text).toBe(
-      "D.I. Mike is offline; it will answer when Mike's computer is on",
+      "Kestrel is offline; it will answer when Mike's computer is on",
     );
 
     // Any non-2xx: fallback unavailable, the wakes go back to the runner.

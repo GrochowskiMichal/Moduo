@@ -6,7 +6,7 @@
 // ./parse.ts (the Markdown shortcuts while typing are CV-7b's, and only create
 // these same nodes).
 //
-// What maps to what (docs/build/chat-v2/CV-0-S4.md §Constructs):
+// What maps to what (docs/archive/chat-v2/CV-0-S4.md §Constructs):
 //   paragraph + line breaks ↔ `p`        · QuoteNode ↔ `quote`
 //   CodeNode (language) ↔ `pre`         · ListNode bullet / number ↔ `list`
 //   text formats bold / italic / strikethrough / code ↔ marks, `code`

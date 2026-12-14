@@ -1,4 +1,4 @@
-// Regression test (un-parked HV-15 proof) for a variant of benchmarks/escapes/509-3-signout-wipes-outbox: another person signing in
+// Regression test (un-parked HV-15 proof) for a variant of 509-3-signout-wipes-outbox: another person signing in
 // overwrites a signed-out person's unsynced (dirty) preferences, so their offline change never
 // reaches their account. Fails with the fix reverted.
 // Run: bun run --cwd apps/app test src/lib/prefs-sync.509-3.test.ts

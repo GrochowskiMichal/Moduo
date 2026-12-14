@@ -13,6 +13,7 @@ import { ENTITY_OPEN_EVENT } from "@/lib/entity-open";
 import { formatDate } from "@/lib/time-format";
 import { useAuth } from "@/providers/auth-provider";
 
+import { onLifecycle } from "../../lib/sync/conductor/lifecycle";
 import { chatExcerptText } from "../spine/activity";
 import { useReferences } from "../spine/references/context";
 import { plainReferenceName, referencesInText } from "../spine/references/text";
@@ -70,10 +71,12 @@ export function useItemDecisions(
         .catch(() => {});
     void read();
     // Coming back to the window picks up decisions marked meanwhile.
-    window.addEventListener("focus", read);
+    const stopHearing = onLifecycle((event) => {
+      if (event === "focus") void read();
+    });
     return () => {
       live = false;
-      window.removeEventListener("focus", read);
+      stopHearing();
     };
   }, [runtime, canChat, entityType, entityId, selectedWorkspaceId, enabled]);
 

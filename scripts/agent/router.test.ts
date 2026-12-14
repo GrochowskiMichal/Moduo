@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { classify, contextLine, parseModelAnswer, route } from "./router";
+import { type Area, classify, contextLine, type Lane, parseModelAnswer, route } from "./router";
 
 // The intent router and the scout agent (HV-23: AC3, AC4).
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const SCRIPT = path.join(ROOT, "scripts/agent/router.ts");
 
 describe("route (the rules)", () => {
-  it.each([
+  it.each<[string, Lane]>([
     ["Run `/s2 HV-23` to build block HV-23", "block"],
     ["/s1 plan the contacts import", "block"],
     ["Build TV-D16 next", "block"],
@@ -30,7 +30,7 @@ describe("route (the rules)", () => {
     expect(route(prompt).lane).toBe(lane);
   });
 
-  it.each([
+  it.each<[string, Area[]]>([
     ["The offline outbox drops a write", ["sync"]],
     ["Sign in with a magic link loops", ["auth"]],
     ["Add an RLS policy for shared notes", ["rls"]],
@@ -51,7 +51,7 @@ describe("route (the rules)", () => {
     ]);
   });
 
-  it.each([
+  it.each<[string, Lane]>([
     ["Treat this as a block: rework the sidebar", "block"],
     ["fast lane: the sync conflict copy is wrong, fix the error text", "fast"],
     ["Treat this as a bug, the layout is off", "bug"],

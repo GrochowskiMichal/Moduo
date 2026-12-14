@@ -50,6 +50,11 @@ export function feedRunStore(d: {
 
   const desktop: RunnerDesktop = {
     ...d.desktop,
+    async start(req) {
+      // Recorded first, so Take over never opens the session on another seat.
+      store.started(req.runId, req.seat);
+      await d.desktop.start(req);
+    },
     onLine: (cb) =>
       d.desktop.onLine((runId, line) => {
         store.line(runId, line);

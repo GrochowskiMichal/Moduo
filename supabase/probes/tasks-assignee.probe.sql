@@ -422,8 +422,8 @@ BEGIN
   ASSERT has_function_privilege('authenticated', 'public.tasks_op_assign(uuid, uuid, uuid)', 'EXECUTE'), '3c: authenticated';
   ASSERT has_function_privilege('service_role', 'public.tasks_op_assign(uuid, uuid, uuid)', 'EXECUTE'), '3c: service_role';
   ASSERT NOT has_function_privilege('anon', 'public.tasks_op_assign(uuid, uuid, uuid)', 'EXECUTE'), '3c: anon can assign';
-  ASSERT NOT has_function_privilege('anon', 'public.tasks_assignee_and_creator()', 'EXECUTE'), '3c: anon trigger fn';
-  ASSERT NOT has_function_privilege('authenticated', 'public.tasks_assignee_and_creator()', 'EXECUTE'), '3c: authenticated trigger fn';
+  ASSERT NOT has_function_privilege('anon', 'private.tasks_assignee_and_creator()', 'EXECUTE'), '3c: anon trigger fn';
+  ASSERT NOT has_function_privilege('authenticated', 'private.tasks_assignee_and_creator()', 'EXECUTE'), '3c: authenticated trigger fn';
   RAISE NOTICE 'PASS grants: tasks_op_assign for authenticated + service_role only';
 END;
 $$;

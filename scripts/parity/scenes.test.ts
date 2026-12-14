@@ -100,15 +100,17 @@ describe("NV-17: dialogs and sheets", () => {
     });
     const root = path.resolve(import.meta.dir, "../..");
     expect(readFileSync(path.join(root, "e2e/parity/web.ts"), "utf8")).toContain('"import-tasks"');
-    expect(readFileSync(path.join(root, "apps/native/crates/app/src/parity.rs"), "utf8")).toContain(
-      '"import-tasks"',
-    );
+    // On Rune the scene player that opens a surface is parity/run.rs, beside parity/mod.rs.
+    const native = ["parity/mod.rs", "parity/run.rs"]
+      .map((f) => readFileSync(path.join(root, "apps/native/crates/app/src", f), "utf8"))
+      .join("\n");
+    expect(native).toContain('"import-tasks"');
   });
 
   it("the templates scene shows the Templates page on both sides, no dialog over it", () => {
     const scene = file.scenes.find((s) => s.id === "template-dialog")!;
     const rs = readFileSync(
-      path.resolve(import.meta.dir, "../../apps/native/crates/app/src/parity.rs"),
+      path.resolve(import.meta.dir, "../../apps/native/crates/app/src/parity/mod.rs"),
       "utf8",
     );
     expect(scene.surface).toBe("templates");

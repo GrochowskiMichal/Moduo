@@ -1,70 +1,35 @@
-//! The gallery: a window that lists pages down the left and draws the chosen one, under a strip
-//! that switches every appearance axis live. Each primitive block adds its page to [`pages`].
+//! The gallery: the native app's Storybook. A window that lists sections down the left and draws
+//! the chosen one in a scrolling page, under a strip that switches every appearance axis live
+//! (theme, shade, accent, density, radius, font, motion). Each section is a module in [`pages`].
+//!
+//! Every demo keeps its state in the window's one state value, [`Gallery`], through the
+//! primitives' own `…State` types and lenses. Headless, `--scene <section>` opens a section
+//! (`--list-scenes` lists them) and `--theme light` draws it light: the theme axis starts at
+//! "system".
 
-mod command_page;
-mod controls_page;
-mod dates_page;
-mod fields_page;
-mod filters_page;
-mod floating_page;
-mod lists_page;
-mod menus_page;
-mod modals_page;
-mod nav_page;
-mod panels_page;
-mod people_page;
-mod static_page;
-mod tasks_page;
-pub mod text_sheet;
-mod toasts_page;
-mod tokens_page;
-mod toolbar_page;
-mod virtual_page;
+mod pages;
+pub mod parts;
 
 use moduo_tokens::{Appearance, Token};
-use moduo_ui::gpui::{
-    self, div, prelude::*, AnyElement, App, Bounds, Context, ElementId, SharedString,
-    TitlebarOptions, Window, WindowBounds, WindowOptions,
+use moduo_ui::primitives::{
+    root, Button, ButtonSize, ButtonVariant, NavRow, Overlays, PaneScroll, Toasts,
 };
-use moduo_ui::style::{self, Tone};
-use moduo_ui::text::{self, TextRole};
-use moduo_ui::theme;
+use moduo_ui::rune::{self, col, row, Cx, El, Tx};
+use moduo_ui::{icon, text, theme, IconName, IconSize, TextRole};
 
-/// One gallery page.
-pub trait Page {
-    fn name(&self) -> &'static str;
-    fn render(&self, window: &mut Window, cx: &mut App) -> AnyElement;
-}
+pub use pages::PAGES;
 
-/// Every page, in the order the sidebar lists them.
-pub fn pages() -> Vec<Box<dyn Page>> {
-    vec![
-        Box::new(tokens_page::TokensPage),
-        Box::new(static_page::StaticPage),
-        Box::new(controls_page::ControlsPage),
-        Box::new(fields_page::FieldsPage),
-        Box::new(floating_page::FloatingPage),
-        Box::new(menus_page::MenusPage::default()),
-        Box::new(virtual_page::VirtualPage::default()),
-        Box::new(panels_page::PanelsPage::default()),
-        Box::new(filters_page::FiltersPage::default()),
-        Box::new(dates_page::DatesPage::default()),
-        Box::new(nav_page::NavPage::default()),
-        Box::new(people_page::PeoplePage),
-        Box::new(lists_page::ListsPage::default()),
-        Box::new(command_page::CommandPage::default()),
-        Box::new(toasts_page::ToastsPage),
-        Box::new(modals_page::ModalsPage),
-        Box::new(toolbar_page::ToolbarPage::default()),
-        Box::new(tasks_page::TasksPage),
-        Box::new(text_sheet::TextSheetPage),
-    ]
+/// One gallery section: its scene name, the name the sidebar shows, and its page.
+pub struct Page {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub view: fn(&Gallery, &mut Overlays) -> El,
 }
 
 /// The axes the strip switches, with their values (`tokens.css` header). `None` is the absent
-/// attribute: for motion that is "as the system says".
-const AXES: &[(&str, &[Option<&str>])] = &[
-    ("theme", &[Some("dark"), Some("light")]),
+/// attribute: for theme and motion that is "as the system says".
+pub const AXES: &[(&str, &[Option<&str>])] = &[
+    ("theme", &[None, Some("dark"), Some("light")]),
     (
         "shade",
         &[
@@ -109,211 +74,205 @@ const AXES: &[(&str, &[Option<&str>])] = &[
     ("motion", &[None, Some("full"), Some("reduced")]),
 ];
 
+/// The window's state: the appearance, the section shown, the toasts, and each page's demos.
 pub struct Gallery {
-    pages: Vec<Box<dyn Page>>,
-    selected: usize,
+    /// The appearance the strip set. No `theme` axis: follow the system.
+    pub appearance: Appearance,
+    pub page: usize,
+    pub toasts: Toasts<Gallery>,
+    pub controls: pages::controls::State,
+    pub fields: pages::fields::State,
+    pub floating: pages::floating::State,
+    pub menus: pages::menus::State,
+    pub virt: pages::virtual_list::State,
+    pub panels: pages::panels::State,
+    pub filters: pages::filters::State,
+    pub dates: pages::dates::State,
+    pub nav: pages::nav::State,
+    pub people: pages::people::State,
+    pub lists: pages::lists::State,
+    pub command: pages::command::State,
+    pub toast_page: pages::toasts::State,
+    pub modals: pages::modals::State,
+    pub toolbar: pages::toolbar::State,
+}
+
+impl Default for Gallery {
+    fn default() -> Self {
+        Self {
+            appearance: Appearance::default().without("theme"),
+            page: 0,
+            toasts: Toasts::default(),
+            controls: Default::default(),
+            fields: Default::default(),
+            floating: Default::default(),
+            menus: Default::default(),
+            virt: Default::default(),
+            panels: Default::default(),
+            filters: Default::default(),
+            dates: Default::default(),
+            nav: Default::default(),
+            people: Default::default(),
+            lists: Default::default(),
+            command: Default::default(),
+            toast_page: Default::default(),
+            modals: Default::default(),
+            toolbar: Default::default(),
+        }
+    }
 }
 
 impl Gallery {
-    pub fn new(_: &mut Context<Self>) -> Self {
-        Self {
-            pages: pages(),
-            selected: 0,
+    /// Shows the section at `index` (clamped).
+    pub fn select(&mut self, index: usize) {
+        self.page = index.min(PAGES.len() - 1);
+    }
+
+    /// Shows the section named `id` (its scene name); an unknown name changes nothing.
+    pub fn show(&mut self, id: &str) {
+        if let Some(i) = PAGES.iter().position(|p| p.id == id) {
+            self.page = i;
         }
     }
 
-    pub fn select(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.selected = index.min(self.pages.len().saturating_sub(1));
-        cx.notify();
-    }
-
-    fn cycle(axis: &'static str, values: &'static [Option<&'static str>], cx: &mut App) {
-        let current = theme::appearance(cx).attr(axis).map(str::to_owned);
-        let at = values
-            .iter()
-            .position(|v| v.map(str::to_owned) == current)
-            .unwrap_or(0);
-        let next = values[(at + 1) % values.len()];
-        let appearance: Appearance = match next {
-            Some(v) => theme::appearance(cx).clone().with(axis, v),
-            None => theme::appearance(cx).clone().without(axis),
+    /// Sets one appearance axis (`None` removes it) and switches the app's appearance to it.
+    pub fn set_axis(&mut self, axis: &str, value: Option<&str>) {
+        self.appearance = match value {
+            Some(v) => self.appearance.clone().with(axis, v),
+            None => self.appearance.clone().without(axis),
         };
-        theme::set_appearance(cx, appearance);
+        theme::set_appearance(effective(&self.appearance, theme::is_dark(), false));
     }
 
-    fn strip(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let gap = theme::px(cx, Token::PanelGap);
-        let pad = theme::px(cx, Token::PanelPad);
-        let mut row = div()
-            .flex()
-            .flex_wrap()
-            .gap(gap)
-            .p(pad)
-            .border_b_1()
-            .border_color(theme::color(cx, Token::Hairline));
-        for (axis, values) in AXES {
-            let value = theme::appearance(cx)
-                .attr(axis)
-                .unwrap_or("system")
-                .to_owned();
-            let chip = div()
-                .id(ElementId::Name(SharedString::from(format!("axis-{axis}"))))
-                .px(theme::px(cx, Token::PadXSm))
-                .h(theme::px(cx, Token::CtrlHSm))
-                .flex()
-                .items_center()
-                .rounded(theme::px(cx, Token::RadiusMd))
-                .child(format!("{axis}: {value}"))
-                .on_click(cx.listener(move |_, _, _, cx| Self::cycle(axis, values, cx)));
-            row = row.child(text::styled(
-                style::state_layer(chip, Tone::Raised, false, cx),
-                TextRole::Chrome,
-                cx,
-            ));
-        }
-        row
+    /// Moves `axis` to its next value.
+    pub fn cycle(&mut self, axis: &str) {
+        let Some((_, values)) = AXES.iter().find(|(a, _)| *a == axis) else {
+            return;
+        };
+        let current = self.appearance.attr(axis);
+        let at = values.iter().position(|v| *v == current).unwrap_or(0);
+        self.set_axis(axis, values[(at + 1) % values.len()]);
     }
 }
 
-impl Render for Gallery {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let pad = theme::px(cx, Token::PanelPad);
-        let mut sidebar = div()
-            .flex()
-            .flex_col()
-            .w(theme::px(cx, Token::WidthRail))
-            .p(pad)
-            .gap(theme::px(cx, Token::PanelGap))
-            .border_r_1()
-            .border_color(theme::color(cx, Token::Hairline));
-        for (index, page) in self.pages.iter().enumerate() {
-            let row = div()
-                .id(("page", index))
-                .px(theme::px(cx, Token::PadXSm))
-                .h(theme::px(cx, Token::RowH))
-                .flex()
-                .items_center()
-                .rounded(theme::px(cx, Token::RadiusMd))
-                .child(page.name())
-                .on_click(cx.listener(move |this, _, _, cx| this.select(index, cx)));
-            let tone = if index == self.selected {
-                Tone::Raised
-            } else {
-                Tone::Quiet
-            };
-            sidebar = sidebar.child(text::styled(
-                style::state_layer(row, tone, false, cx),
-                TextRole::Body,
-                cx,
-            ));
-        }
-        let page = self.pages[self.selected].render(window, cx);
-        let content = div()
-            .id("gallery-scroll")
-            .flex_1()
-            .min_w_0()
-            .overflow_y_scroll()
-            .p(theme::px(cx, Token::PanelInset))
-            .child(div().debug_selector(|| "gallery-page".into()).child(page));
-        text::styled(
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .bg(theme::color(cx, Token::Background))
-                .text_color(theme::color(cx, Token::Foreground))
-                .child(self.strip(cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .child(sidebar)
-                        .child(content),
-                ),
-            TextRole::Body,
-            cx,
+/// The appearance drawn: the strip's, with "system" axes filled in from the system.
+pub fn effective(appearance: &Appearance, system_dark: bool, system_reduced: bool) -> Appearance {
+    let mut a = appearance.clone();
+    if a.attr("theme").is_none() {
+        a = a.with("theme", if system_dark { "dark" } else { "light" });
+    }
+    a.prefers_reduced_motion(system_reduced)
+}
+
+/// The strip: one chip per axis showing its value ("system" while the system decides); a press
+/// moves it on.
+fn strip(s: &Gallery) -> El {
+    let mut chips = row()
+        .w_full()
+        .flex_wrap()
+        .center_y()
+        .gap(theme::px(Token::PanelGap))
+        .padding(theme::px(Token::PanelPad))
+        .border_sides([0.0, 0.0, 1.0, 0.0], theme::c(Token::Hairline)); // design-literal: border-b, one hairline
+    for (axis, _) in AXES {
+        let value = s.appearance.attr(axis).unwrap_or("system");
+        let axis: &'static str = axis;
+        chips = chips.child(
+            Button::new(format!("{axis}: {value}"))
+                .key(format!("axis-{axis}"))
+                .variant(ButtonVariant::Secondary)
+                .size(ButtonSize::Sm)
+                .on_press(move |s: &mut Gallery| s.cycle(axis))
+                .build(),
+        );
+    }
+    chips
+}
+
+/// The sidebar: one rail row per section.
+fn sidebar(s: &Gallery, overlays: &mut Overlays) -> El {
+    let rows = PAGES.iter().enumerate().map(|(i, p)| {
+        NavRow::<Gallery>::new(format!("gallery-nav/{}", p.id), p.name)
+            .icon(icon::icon_in(
+                IconName::LayoutTemplate,
+                IconSize::Sm,
+                Token::MutedForeground,
+            ))
+            .current(i == s.page)
+            .on_select(move |s: &mut Gallery| s.select(i))
+            .build(overlays)
+    });
+    let list = PaneScroll::new("gallery-nav").children(rows).build();
+    col()
+        .key("gallery-sidebar")
+        .w(theme::px(Token::WidthRail))
+        .h_full()
+        .min_h(0.0)
+        .padding(theme::px(Token::PanelPad))
+        .border_sides([0.0, 1.0, 0.0, 0.0], theme::c(Token::Hairline)) // design-literal: border-r, one hairline
+        .child(list)
+}
+
+/// The window's view.
+pub fn view(s: &Gallery, cx: &mut Cx<Gallery>) -> El {
+    let drawn = effective(&s.appearance, cx.system_dark(), cx.system_reduced_motion());
+    if theme::appearance() != drawn {
+        theme::set_appearance(drawn);
+    }
+    let mut overlays = Overlays::new(cx);
+    let page = &PAGES[s.page];
+    let nav = sidebar(s, &mut overlays);
+    let body = (page.view)(s, &mut overlays);
+    overlays.toasts(&s.toasts, |s| &mut s.toasts);
+    let title = text::role_text(TextRole::Heading, page.name);
+    let content = PaneScroll::new(format!("gallery-scroll/{}", page.id))
+        .child(
+            col()
+                .key(format!("gallery-page/{}", page.id))
+                .w_full()
+                .padding(theme::px(Token::PanelInset))
+                .gap(theme::px(Token::PanelInset))
+                .child(title)
+                .child(body),
         )
-    }
+        .build();
+    let main = row().w_full().grow(1.0).min_h(0.0).child(nav).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .min_h(0.0)
+            .child(content),
+    );
+    let window = col()
+        .key("gallery")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .fill(theme::c(Token::Background))
+        .child(strip(s))
+        .child(main);
+    root(window, overlays)
 }
 
-/// Opens the gallery window. Closing it quits. With `MODUO_TEXT_SHEET=<png>` (a `parity` build)
-/// it draws only the text sheet, writes the window's frame there and quits: the calibration's
-/// native half (NV-4).
-pub fn run() {
-    moduo_ui::application().run(|cx| {
-        moduo_ui::init(cx);
-        #[cfg(feature = "parity")]
-        if let Some(path) = std::env::var_os("MODUO_TEXT_SHEET") {
-            snapshot_text_sheet(std::path::PathBuf::from(path), cx);
-            return;
-        }
-        let size = moduo_app_window_size();
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
-            titlebar: Some(TitlebarOptions {
-                title: Some("Moduo gallery".into()),
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
-        moduo_ui::open_window(options, cx, |_, cx| cx.new(Gallery::new))
-            .expect("the gallery opens");
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        cx.activate(true);
-    });
-}
-
-/// The text sheet alone in a window the app's size, its frame written to `path` once drawn.
-#[cfg(feature = "parity")]
-fn snapshot_text_sheet(path: std::path::PathBuf, cx: &mut App) {
-    struct Sheet;
-    impl Render for Sheet {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            text_sheet::sheet(cx)
-        }
-    }
-    // Reduced motion, the default look otherwise: the parity scenes' (dark, comfortable).
-    theme::set_appearance(cx, Appearance::default().prefers_reduced_motion(true));
-    let size = moduo_app_window_size();
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
-        ..Default::default()
-    };
-    let (handle, _) =
-        moduo_ui::open_window(options, cx, |_, cx| cx.new(|_| Sheet)).expect("the sheet opens");
-    cx.activate(true);
-    let _ = handle.update(cx, |_, window, _| write_when_drawn(path, 3, window));
-}
-
-/// Waits `frames` drawn frames, then writes the picture and quits (exit 4 when it can't).
-#[cfg(feature = "parity")]
-fn write_when_drawn(path: std::path::PathBuf, frames: usize, window: &mut Window) {
-    window.on_next_frame(move |window, cx| {
-        if frames > 0 {
-            window.refresh();
-            write_when_drawn(path, frames - 1, window);
-            return;
-        }
-        match moduo_ui::capture::write_png(window, &path) {
-            Ok(()) => {
-                println!("{}", path.display());
-                cx.quit();
-            }
-            Err(e) => {
-                eprintln!("moduo gallery: {e}");
-                std::process::exit(4);
-            }
-        }
-    });
+/// Runs the toasts' clock.
+fn poll(s: &mut Gallery, clock: f64, tx: &mut Tx) -> bool {
+    s.toasts.poll(clock, tx)
 }
 
 /// The app's own window size, so primitives are seen at the size they will live at.
-fn moduo_app_window_size() -> gpui::Size<gpui::Pixels> {
-    gpui::size(gpui::px(1280.), gpui::px(840.)) // design-literal: the app window's size (tauri.conf.json)
+pub const WINDOW: (f32, f32) = (1280.0, 840.0); // design-literal: the app window's size (tauri.conf.json)
+
+/// The window spec: Moduo's fonts and minimum size, a scene per section, the toast clock.
+pub fn spec() -> rune::AppSpec<Gallery> {
+    rune::AppSpec {
+        scenes: pages::SCENES,
+        poll: Some(poll),
+        ..moduo_ui::spec("Moduo gallery", WINDOW, Gallery::default, view)
+    }
+}
+
+/// Opens the gallery window (or, headless, renders it: `--snap`, `--scene`, `--theme`).
+pub fn run() {
+    rune::run(spec());
 }

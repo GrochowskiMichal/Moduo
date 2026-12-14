@@ -4,6 +4,8 @@
 //! pattern), with the toast's words. Pure: no GPUI. Every move of tasks, one or several, is one
 //! list of `BulkWrite`s, saved as one write with one Undo.
 
+use std::sync::Arc;
+
 use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp, ZonedDateTime};
 use moduo_contracts::model::Task;
@@ -11,7 +13,7 @@ use moduo_contracts::task_rows::due_on_to_local_instant;
 
 pub use crate::bulk::RepeatChoice;
 use crate::bulk::{day_word_of, due_day_of as due_key_of, shift_day_key, tasks_word};
-use crate::recurrence::{change_pattern_rule, RecurrenceRule};
+use crate::repeat::recurrence::{change_pattern_rule, RecurrenceRule};
 use crate::write_plan::BulkWrite;
 
 use super::{key_of_day, Day, DaySpan, TimelineZoom, TIMELINE_ZOOMS};
@@ -203,7 +205,7 @@ fn due_write(task: &Task, day: &str, tz: &TimeZone) -> BulkWrite {
 /// sessions moves its session (its time kept); a repeat moves just this occurrence, or its
 /// pattern. Tasks with no date stay.
 pub fn plan_shift(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     shift: i64,
     choice: RepeatChoice,
     now: &ZonedDateTime,

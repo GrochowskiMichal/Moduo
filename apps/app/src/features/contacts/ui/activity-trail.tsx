@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { Eyebrow } from "@/components/ui/eyebrow";
 
+import { useCrew } from "../../anw/di-names";
 import { spineActivityLine, spineActorName } from "../../spine/activity";
 import type { ActivityEntry } from "../../tasks/model";
 import { timeAgo } from "../rollup";
@@ -28,6 +29,7 @@ export function ActivityTrail({
   showHeading?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const crew = useCrew();
   useEffect(() => setExpanded(false), [entityId]);
 
   if (activity.length === 0) return null;
@@ -40,7 +42,7 @@ export function ActivityTrail({
         {rows.map((entry) => (
           <li key={entry.id} className="flex items-baseline gap-2 text-sm">
             <span className="min-w-0 flex-1 truncate text-muted-foreground">
-              <span className="text-foreground">{spineActorName(entry, currentUserId)}</span>{" "}
+              <span className="text-foreground">{spineActorName(entry, currentUserId, crew)}</span>{" "}
               {spineActivityLine(entry)}
             </span>
             <span className="shrink-0 text-2xs text-subtle-foreground">

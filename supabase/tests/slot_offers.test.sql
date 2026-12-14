@@ -422,9 +422,9 @@ BEGIN
   PERFORM test.ok((SELECT status FROM public.slot_offers WHERE id = pg_temp.offer('held')) = 'booked',
     'a booked offer is never expired');
   PERFORM test.ok(public.slot_offers_expire() = 0, 'a second sweep finds nothing');
-  PERFORM test.ok((SELECT count(*) FROM cron.job WHERE jobname = 'slot-offers-expire'
-                    AND command LIKE '%slot_offers_expire%') = 1,
-    'pg_cron runs the sweep');
+  PERFORM test.ok((SELECT count(*) FROM private.job_steps WHERE name = 'slot-offers-expire'
+                    AND period_min = 15 AND sql LIKE '%slot_offers_expire%') = 1,
+    'the jobs dispatcher runs the sweep');
 END;
 $$;
 

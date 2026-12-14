@@ -97,7 +97,7 @@ BEGIN
     'a member with Full may make a note follow a page published to the web', r);
 
   -- notes_guard_reparent arrives with PR #641; until then nothing checks ws.publish here.
-  IF to_regprocedure('public.notes__guard_reparent()') IS NOT NULL THEN
+  IF to_regprocedure('private.notes__guard_reparent()') IS NOT NULL THEN
     r := test.as_user('X', format($q$SELECT public.share_op_follow_parent(%L)$q$, test.id('N6')));
     PERFORM test.ok(r LIKE '42501%'
                 AND (SELECT share_mode FROM public.notes WHERE id = test.id('N6')) = 'custom'

@@ -1,8 +1,9 @@
 //! The shared interaction styling: the state layer (`docs/DESIGN_RULES.md`, "state-layer ladder"),
-//! the minimum pointer target, and the two selection recipes.
+//! the focus ring, the minimum pointer target, the two selection recipes and the floating
+//! surface. Every primitive styles itself through these, never with its own colours.
 
-use gpui_kit::{prelude::*, App, Hsla};
 use moduo_tokens::Token;
+use rune::{Color, El, Shadow};
 
 use crate::theme;
 
@@ -18,8 +19,8 @@ pub enum Tone {
 }
 
 /// The fills of one tone: rest, hover, active.
-pub fn fills(tone: Tone, cx: &App) -> (Option<Hsla>, Hsla, Hsla) {
-    let c = |t: Token| theme::color(cx, t);
+pub fn fills(tone: Tone) -> (Option<Color>, Color, Color) {
+    let c = theme::c;
     match tone {
         Tone::Quiet => (None, c(Token::StateHover), c(Token::StateActive)),
         Tone::Raised => (
@@ -35,93 +36,96 @@ pub fn fills(tone: Tone, cx: &App) -> (Option<Hsla>, Hsla, Hsla) {
     }
 }
 
-/// Gives an interactive element its state layer. A disabled one sits at half opacity and answers
-/// nothing.
-pub fn state_layer<E: StatefulInteractiveElement + Styled>(
-    element: E,
-    tone: Tone,
-    disabled: bool,
-    cx: &App,
-) -> E {
-    let (rest, hover, active) = fills(tone, cx);
-    let element = match rest {
-        Some(fill) => element.bg(fill),
-        None => element,
+/// Gives an interactive element its state layer and focus ring. A disabled one sits at half
+/// opacity and answers nothing.
+pub fn state_layer(el: El, tone: Tone, disabled: bool) -> El {
+    let (rest, hover, active) = fills(tone);
+    let el = match rest {
+        Some(fill) => el.fill(fill),
+        None => el.fill(Color::default()),
     };
     if disabled {
-        return element.opacity(0.5);
+        return el.opacity(0.5).disabled(true);
     }
-    crate::focus::ring(element, cx)
-        .hover(move |s| s.bg(hover))
-        .active(move |s| s.bg(active))
+    ring(el).hover_fill(hover).press(active)
+}
+
+/// The keyboard focus ring (`focus-visible:ring-2 ring-ring`): one definition, in `focus`.
+pub fn ring(el: El) -> El {
+    crate::focus::ring(el)
 }
 
 /// The smallest pointer target (`--hit-min`, `.hit-min` in global.css).
-pub fn hit_min<E: Styled>(element: E, cx: &App) -> E {
-    let min = theme::px(cx, Token::HitMin);
-    element.min_w(min).min_h(min)
-}
-
-/// A small control (a 16px circle) whose pointer target must reach `--hit-min` without growing
-/// the space it takes: padding grows the bounds GPUI hit-tests, a negative margin gives the space
-/// back. Draw the visible part as a child (a filled box would grow with the padding).
-pub fn hit_min_pad<E: Styled>(element: E, cx: &App) -> E {
-    let pad = (theme::px(cx, Token::HitMin) - crate::space::sp(4.)) / 2.;
-    element.p(pad).m(-pad)
+pub fn hit_min(el: El) -> El {
+    let min = theme::px(Token::HitMin);
+    el.min_w(min).min_h(min)
 }
 
 /// A selected row: the tint and an inset ring at the selection edge (`SELECTED_ROW`). The ring is
 /// an inset shadow, as in CSS, so selecting a row never moves its content.
-pub fn selected_row<E: Styled>(element: E, cx: &App) -> E {
-    element
-        .bg(theme::color(cx, Token::StateSelected))
-        .shadow(vec![inset_ring(theme::color(cx, Token::StateSelectedEdge))])
+pub fn selected_row(el: El) -> El {
+    el.fill(theme::c(Token::StateSelected))
+        .box_shadow(inset_ring(theme::c(Token::StateSelectedEdge)))
 }
 
-/// A one-pixel ring drawn inside the box.
-pub fn inset_ring(color: Hsla) -> gpui_kit::BoxShadow {
-    gpui_kit::BoxShadow {
+/// A one-point ring drawn inside the box.
+pub fn inset_ring(color: Color) -> Shadow {
+    Shadow {
+        x: 0.0,
+        y: 0.0,
+        blur: 0.0,
+        spread: 1.0, // design-literal: ring-1
         color,
-        offset: gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(0.)), // design-literal: a ring has no offset
-        blur_radius: gpui_kit::px(0.), // design-literal: a ring is sharp
-        spread_radius: gpui_kit::px(1.), // design-literal: ring-1
         inset: true,
     }
 }
 
 /// A selected card or option: the tint and the 32% ring (`SELECTED_OPTION`). Its unselected
-/// state must carry a transparent 1px border too, so the box keeps its size.
-pub fn selected_option<E: Styled>(element: E, cx: &App) -> E {
-    element
-        .bg(theme::color(cx, Token::StateSelected))
-        .border_1()
-        .border_color(theme::color(cx, Token::StateSelectedRing))
+/// state carries a transparent 1px border too, so the box keeps its size.
+pub fn selected_option(el: El) -> El {
+    el.fill(theme::c(Token::StateSelected))
+        .border(1.0, theme::c(Token::StateSelectedRing))
 }
 
 /// Anything that floats (popovers, menus, tooltips): the popover fill, a hairline, radius md and
 /// the medium shadow (`FLOATING_SURFACE`; `docs/DESIGN_RULES.md` R13).
-pub fn floating_surface<E: Styled>(element: E, cx: &App) -> E {
-    element
-        .bg(theme::color(cx, Token::Popover))
-        .text_color(theme::color(cx, Token::PopoverForeground))
-        .border_1()
-        .border_color(theme::color(cx, Token::Hairline))
-        .rounded(theme::px(cx, Token::RadiusMd))
-        .shadow(shadow(cx, Token::ShadowMd))
+pub fn floating_surface(el: El) -> El {
+    let mut el = el
+        .fill(theme::c(Token::Popover))
+        .border(1.0, theme::c(Token::Hairline))
+        .radius(theme::px(Token::RadiusMd));
+    for s in shadow(Token::ShadowMd) {
+        el = el.box_shadow(s);
+    }
+    el
 }
 
-/// A shadow token as GPUI box shadows.
-pub fn shadow(cx: &App, token: Token) -> Vec<gpui_kit::BoxShadow> {
-    theme::tokens(cx)
+/// A hairline border (`border border-hairline`).
+pub fn hairline(el: El) -> El {
+    el.border(1.0, theme::c(Token::Hairline))
+}
+
+/// A shadow token as Rune shadows (one element can carry several).
+pub fn shadow(token: Token) -> Vec<Shadow> {
+    theme::tokens()
         .shadows(token)
         .unwrap_or_default()
         .iter()
-        .map(|s| gpui_kit::BoxShadow {
-            color: theme::to_hsla(s.color),
-            offset: gpui_kit::point(gpui_kit::px(s.x), gpui_kit::px(s.y)),
-            blur_radius: gpui_kit::px(s.blur),
-            spread_radius: gpui_kit::px(s.spread),
+        .map(|s| Shadow {
+            x: s.x,
+            y: s.y,
+            blur: s.blur,
+            spread: s.spread,
+            color: theme::to_color(s.color),
             inset: s.inset,
         })
         .collect()
+}
+
+/// Applies every shadow of a token.
+pub fn with_shadow(mut el: El, token: Token) -> El {
+    for s in shadow(token) {
+        el = el.box_shadow(s);
+    }
+    el
 }

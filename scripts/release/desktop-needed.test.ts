@@ -23,7 +23,10 @@ describe("decideDesktop", () => {
 
   it("builds when a shell file changed", () => {
     expect(
-      decideDesktop({ ...base, changedShellFiles: ["apps/desktop/src-tauri/src/lib.rs"] }).desktop,
+      decideDesktop({
+        ...base,
+        changedShellFiles: ["apps/desktop/src-tauri/src/lib.rs"],
+      }).desktop,
     ).toBe(true);
   });
 
@@ -67,7 +70,11 @@ describe("gatherFacts on a real repository", () => {
   function repo() {
     const dir = mkdtempSync(path.join(tmpdir(), "desktop-needed-"));
     const git = (...args: string[]) => {
-      const r = Bun.spawnSync(["git", ...args], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+      const r = Bun.spawnSync(["git", ...args], {
+        cwd: dir,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
       if (r.exitCode !== 0) throw new Error(r.stderr.toString());
       return r.stdout.toString().trim();
     };
@@ -109,5 +116,72 @@ describe("gatherFacts on a real repository", () => {
     ]);
     expect(decideDesktop(gatherFacts(head, "0.9.0", r.dir)).desktop).toBe(true);
     expect(() => gatherFacts("0000000", "1.0.0", r.dir)).toThrow();
+  });
+});
+// VER-2 AC6 (specs/calver.md) · live calver: production desktop reports its app version
+// (2026.1209.0); its tag is v2026.12.9.0, and 1.x versions keep their vX.Y.Z tags.
+describe("live calver", () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = require("node:fs") as typeof import("node:fs");
+  const { tmpdir } = require("node:os") as typeof import("node:os");
+  const path = require("node:path") as typeof import("node:path");
+
+  function repo(tag: string) {
+    const dir = mkdtempSync(path.join(tmpdir(), "desktop-needed-calver-"));
+    const git = (...args: string[]) => {
+      const r = Bun.spawnSync(["git", ...args], {
+        cwd: dir,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+      return r.stdout.toString().trim();
+    };
+    const write = (file: string, text: string) => {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      writeFileSync(path.join(dir, file), text);
+    };
+    git("init", "-q");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    write("apps/desktop/src-tauri/src/native_api.rs", "pub const NATIVE_API: u32 = 3;\n");
+    write("apps/app/src/a.ts", "1");
+    git("add", ".");
+    git("commit", "-qm", "base");
+    git("tag", tag);
+    return { dir, git, write };
+  }
+
+  it("finds the tag of a calendar version and diffs the shell from it", async () => {
+    const { gatherFacts } = await import("./desktop-needed");
+    const r = repo("v2026.12.9.0");
+    r.write("apps/desktop/src-tauri/src/lib.rs", "fn main() {}");
+    r.git("add", ".");
+    r.git("commit", "-qm", "shell");
+    const facts = gatherFacts(r.git("rev-parse", "HEAD"), "2026.1209.0", r.dir);
+    expect(facts.liveTagExists).toBe(true);
+    expect(facts.liveNativeApi).toBe(3);
+    expect(facts.changedShellFiles).toEqual(["apps/desktop/src-tauri/src/lib.rs"]);
+  });
+
+  it("a UI-only change since a calendar release skips the native build", async () => {
+    const { gatherFacts } = await import("./desktop-needed");
+    const r = repo("v2027.1.5.2");
+    r.write("apps/app/src/a.ts", "2");
+    r.git("commit", "-qam", "ui");
+    const facts = gatherFacts(r.git("rev-parse", "HEAD"), "2027.105.2", r.dir);
+    expect(facts.liveTagExists).toBe(true);
+    expect(decideDesktop(facts).desktop).toBe(false);
+  });
+
+  it("still finds a 1.x release's tag", async () => {
+    const { gatherFacts } = await import("./desktop-needed");
+    const r = repo("v1.9.3");
+    expect(gatherFacts(r.git("rev-parse", "HEAD"), "1.9.3", r.dir).liveTagExists).toBe(true);
+  });
+
+  it("names the release by its tag in the reason", () => {
+    const facts = { ...base, live: "2026.1209.0", changedShellFiles: ["x"] };
+    expect(decideDesktop(facts).reason).toContain("v2026.12.9.0");
+    expect(decideDesktop(facts).reason).not.toContain("v2026.1209.0");
   });
 });

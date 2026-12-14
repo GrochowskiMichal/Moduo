@@ -21,7 +21,18 @@ import {
   ANW_RUN_SOURCES,
   ANW_RUN_STATES,
   ANW_WAKE_REASONS,
+  CREW_MAX,
+  DI_COLORS,
+  DI_EFFORTS,
+  DI_FACES,
+  DI_MANDATE_LEVELS,
+  DI_MANDATE_PRESETS,
+  DI_MODELS,
+  DI_NAME_MAX,
+  DI_NAME_MIN,
   DI_REQUEST_POLICIES,
+  DI_ROLE_MAX,
+  PERMISSION_MODULES,
 } from "./vocabularies.ts";
 
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../../migrations");
@@ -86,6 +97,47 @@ describe("ANW drift guards", () => {
     expect([...requests]).toEqual(DI_REQUEST_POLICIES.filter((p) => p !== "off"));
     expect(sql).toContain("v_policy := 'instruction'");
     expect(sql).toContain(`e ->> 'policy' IN (${q(requests)})`);
+  });
+
+  it("crew vocabularies match their CHECKs (CREW-1)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261213180000_anw_crew.sql"), "utf8");
+    const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
+    expect([...DI_FACES]).toEqual(Array.from({ length: 12 }, (_, i) => `f${i + 1}`));
+    // The avatar hues (components/ui/avatar.tsx); red and gray stay for errors and "no one".
+    expect([...DI_COLORS]).toEqual(["blue", "green", "amber", "violet", "teal", "pink"]);
+    expect([...DI_MODELS]).toEqual(["auto", "opus", "sonnet", "haiku"]);
+    expect([...DI_EFFORTS]).toEqual(["auto", "low", "medium", "high"]);
+    expect(CREW_MAX).toBe(5);
+    expect(sql).toContain(`color IS NULL OR color IN (${q(DI_COLORS)})`);
+    expect(sql).toContain(`face IN (${q(DI_FACES)})`);
+    expect(sql).toContain(`model IN (${q(DI_MODELS)})`);
+    expect(sql).toContain(`effort IN (${q(DI_EFFORTS)})`);
+    expect(sql).toContain(`char_length(name) BETWEEN ${DI_NAME_MIN} AND ${DI_NAME_MAX}`);
+    expect(sql).toContain(`char_length(role) <= ${DI_ROLE_MAX}`);
+    expect(sql).toContain(`crew_max CONSTANT integer := ${CREW_MAX}`);
+  });
+
+  it("mandate presets are whole, valid mandates (CREW-1, AC13)", () => {
+    expect(Object.keys(DI_MANDATE_PRESETS)).toEqual(["builder", "assistant", "observer"]);
+    for (const mandate of Object.values(DI_MANDATE_PRESETS)) {
+      expect(Object.keys(mandate).sort()).toEqual([...PERMISSION_MODULES].sort());
+      for (const level of Object.values(mandate)) expect(DI_MANDATE_LEVELS).toContain(level);
+    }
+    expect(DI_MANDATE_PRESETS.builder).toEqual({
+      tasks: "act",
+      notes: "act",
+      calendar: "watch",
+      contacts: "watch",
+      chat: "watch",
+    });
+    expect(DI_MANDATE_PRESETS.assistant).toEqual({
+      tasks: "pencil",
+      calendar: "pencil",
+      notes: "watch",
+      contacts: "watch",
+      chat: "watch",
+    });
+    expect(Object.values(DI_MANDATE_PRESETS.observer).every((l) => l === "watch")).toBe(true);
   });
 
   it("run vocabularies match their CHECKs (ANW-16)", () => {

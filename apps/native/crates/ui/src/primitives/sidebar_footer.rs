@@ -6,32 +6,27 @@
 
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{div, prelude::*, App, ElementId, SharedString, Window};
 use moduo_tokens::Token;
+use rune::{row, text, Color, Current, El};
 
-use crate::icon::{Icon, IconName, IconSize};
+use crate::icon::{icon, IconName, IconSize};
 use crate::space::sp;
-use crate::text::{self, Family};
-use crate::theme;
+use crate::text::{self as type_, Family};
+use crate::{style, theme};
 
-type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
+type Handler<S> = Rc<dyn Fn(&mut S)>;
 
-/// One footer destination.
-pub struct SidebarFooterItem {
-    id: SharedString,
+/// One footer destination, keyed `id`.
+pub struct SidebarFooterItem<S> {
+    id: String,
     icon: IconName,
-    label: SharedString,
+    label: String,
     active: bool,
-    on_select: Option<OnPress>,
+    on_select: Option<Handler<S>>,
 }
 
-impl SidebarFooterItem {
-    pub fn new(
-        id: impl Into<SharedString>,
-        icon: IconName,
-        label: impl Into<SharedString>,
-    ) -> Self {
+impl<S: 'static> SidebarFooterItem<S> {
+    pub fn new(id: impl Into<String>, icon: IconName, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             icon,
@@ -47,20 +42,70 @@ impl SidebarFooterItem {
         self
     }
 
-    pub fn on_select(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+    pub fn on_select(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_select = Some(Rc::new(f));
         self
     }
+
+    fn build(self, words: bool) -> El {
+        let h = theme::px(Token::CtrlHSm);
+        let (fg, rest) = if self.active {
+            (Token::Foreground, theme::c(Token::StateActive))
+        } else {
+            (Token::MutedForeground, Color::default())
+        };
+        let mut el = row()
+            .key(self.id)
+            .role("button")
+            .label(self.label.clone())
+            .help(self.label.clone())
+            .focusable(true)
+            .press_on_return()
+            .h(h)
+            .min_w(h)
+            .items_center()
+            .justify_center()
+            .gap(sp(1.5))
+            .px(sp(1.5))
+            .radius(theme::px(Token::RadiusMd))
+            .fill(rest)
+            .child(
+                icon(self.icon, IconSize::Sm, theme::c(fg))
+                    .group_color(theme::c(Token::Foreground)),
+            );
+        if self.active {
+            el = el.current(Current::Page);
+        } else {
+            el = el.hover_group().hover_fill(theme::c(Token::StateHover));
+        }
+        if words {
+            el = el.child(
+                text(self.label)
+                    .font(type_::font(
+                        Family::Display,
+                        Token::TextSm,
+                        Token::FontWeightRegular,
+                    ))
+                    .color(theme::c(fg))
+                    .group_color(theme::c(Token::Foreground))
+                    .truncate(),
+            );
+        }
+        if let Some(f) = self.on_select {
+            el = el.on_press(move |s: &mut S| f(s));
+        }
+        style::ring(el)
+    }
 }
 
-#[derive(IntoElement)]
-pub struct SidebarFooter {
-    items: Vec<SidebarFooterItem>,
+/// The footer (`SidebarFooter`).
+pub struct SidebarFooter<S> {
+    items: Vec<SidebarFooterItem<S>>,
     words: bool,
 }
 
-impl SidebarFooter {
-    pub fn new(items: Vec<SidebarFooterItem>) -> Self {
+impl<S: 'static> SidebarFooter<S> {
+    pub fn new(items: Vec<SidebarFooterItem<S>>) -> Self {
         Self {
             items,
             words: false,
@@ -72,53 +117,12 @@ impl SidebarFooter {
         self.words = v;
         self
     }
-}
 
-impl RenderOnce for SidebarFooter {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let muted = theme::color(cx, Token::MutedForeground);
-        let fg = theme::color(cx, Token::Foreground);
-        let hover = theme::color(cx, Token::StateHover);
-        let active_bg = theme::color(cx, Token::StateActive);
-        let h = theme::px(cx, Token::CtrlHSm);
-        let radius = theme::px(cx, Token::RadiusMd);
+    pub fn build(self) -> El {
         let words = self.words;
-        div()
-            .flex_none()
-            .flex()
+        row()
             .items_center()
-            .gap(sp(1.))
-            .children(self.items.into_iter().map(|item| {
-                let select = item.on_select.clone();
-                text::font(
-                    div()
-                        .id(ElementId::Name(item.id.clone()))
-                        .test_support()
-                        .aria_label(item.label.clone())
-                        .h(h)
-                        .min_w(h)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .gap(sp(1.5))
-                        .px(sp(1.5))
-                        .rounded(radius)
-                        .cursor_pointer()
-                        .text_color(if item.active { fg } else { muted })
-                        .when(item.active, |el| el.bg(active_bg))
-                        .when(!item.active, |el| {
-                            el.hover(move |s| s.bg(hover).text_color(fg))
-                        })
-                        .tooltip(super::tooltip::tooltip(item.label.clone()))
-                        .tooltip_show_delay(super::tooltip::TOOLTIP_DELAY)
-                        .when_some(select, |el, f| el.on_click(move |_, w, cx| f(w, cx))),
-                    Family::Display,
-                    Token::TextSm,
-                    Token::FontWeightRegular,
-                    cx,
-                )
-                .child(Icon::new(item.icon).size(IconSize::Sm))
-                .when(words, |el| el.child(div().truncate().child(item.label)))
-            }))
+            .gap(sp(1.0))
+            .children(self.items.into_iter().map(|i| i.build(words)))
     }
 }

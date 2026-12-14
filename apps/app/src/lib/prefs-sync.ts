@@ -41,6 +41,7 @@ import { z } from "zod";
 import { createRequestCache } from "./request-cache";
 import { getRuntime, initRuntime } from "./runtime";
 import type { PreferenceDomain, UserPreferences } from "./runtime.types";
+import { onLifecycle } from "./sync/conductor/lifecycle";
 
 export type SyncDomain = PreferenceDomain;
 
@@ -545,17 +546,16 @@ export function useDomainSync(opts: {
       unsub = () => sub.data.subscription.unsubscribe();
     });
 
-    const onOnline = () => {
+    const stopHearing = onLifecycle((event) => {
       const uid = userIdRef.current;
-      if (uid) void runReconcile(uid);
-    };
-    if (typeof window !== "undefined") window.addEventListener("online", onOnline);
+      if (event === "online" && uid) void runReconcile(uid);
+    });
 
     return () => {
       cancelled = true;
       unsub?.();
       if (retryRef.current.timer) clearTimeout(retryRef.current.timer);
-      if (typeof window !== "undefined") window.removeEventListener("online", onOnline);
+      stopHearing();
     };
   }, [runReconcile]);
 

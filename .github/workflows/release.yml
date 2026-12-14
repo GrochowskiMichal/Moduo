@@ -1,11 +1,12 @@
 name: release
 
-# A release is a vX.Y.Z tag (specs/release-v2.md, REL-2). /ship (REL-3) bumps VERSION and the notes
+# A release is a vYYYY.M.D.N tag (specs/release-v2.md, REL-2; calendar versions, specs/calver.md: the
+# tag v2026.12.9.0 ships the app version 2026.1209.0). /release bumps VERSION and the notes
 # in a release PR, merges it into develop and tags the merge commit; this workflow then ships that
 # one commit everywhere:
 #   resolve  the tag's commit is on develop, `checks` passed on a push of it or on the release PR's head
 #            when the merge changed nothing (check-tag.sh; waits for a run still
-#            going) and VERSION equals the tag; anything else is refused (AC7). It also asks
+#            going) and VERSION is the tag's app version; anything else is refused (AC7). It also asks
 #            db-release.ts plan whether a migration or Edge Function changed since the commit
 #            production web serves (else the previous tag)
 #   supabase only then, and only once a founder approved the supabase-production environment:
@@ -21,7 +22,8 @@ name: release
 #            web and published only once web succeeded, only when the shell changed since the tag
 #            production desktop runs, NATIVE_API moved, or that tag is a week old
 #            (scripts/release/desktop-needed.ts, SF-6). UI-only changes reach desktop as the bundle.
-#   notes    a GitHub release vX.Y.Z in this repo, on the tag itself, with that version's notes
+#   notes    a GitHub release on the tag itself in this repo, titled "Moduo <app version>", with
+#            that version's notes
 #
 # Re-runs: "Re-run failed jobs". To redeploy only web (or mcp) from a tag, run deploy-prod; only desktop,
 # Desktop Release (production). Both take the tag and run the same check.

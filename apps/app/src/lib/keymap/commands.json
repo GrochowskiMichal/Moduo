@@ -66,7 +66,7 @@
       "label": "Keyboard shortcuts",
       "group": "General",
       "scope": "global",
-      "defaultKeys": ["Shift+/"],
+      "defaultKeys": ["?", "Shift+/"],
       "rebindable": true
     },
     {
@@ -1161,7 +1161,7 @@
       "label": "Triage keys",
       "group": "Email",
       "scope": "email",
-      "defaultKeys": ["Shift+/"],
+      "defaultKeys": ["?", "Shift+/"],
       "rebindable": true,
       "overrides": true
     },

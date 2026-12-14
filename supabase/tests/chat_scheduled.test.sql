@@ -106,7 +106,7 @@ SELECT test.ok(
   AND NOT has_function_privilege('anon', 'public.chat__send_scheduled(timestamptz, integer)', 'EXECUTE')
   AND NOT has_function_privilege('authenticated', 'public.chat__send_scheduled_one(public.chat_scheduled_messages)', 'EXECUTE'),
   'grants: the minute job and its step are server-only');
-SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-send-scheduled' AND schedule = '* * * * *'),
+SELECT test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'chat-send-scheduled' AND period_min = 1),
   'the job runs every minute');
 SELECT test.ok(
   has_table_privilege('authenticated', 'public.chat_scheduled_messages', 'SELECT')
@@ -375,7 +375,7 @@ SELECT test.ok(
   has_function_privilege('service_role', 'public.chat__purge_scheduled(integer)', 'EXECUTE')
   AND NOT has_function_privilege('authenticated', 'public.chat__purge_scheduled(integer)', 'EXECUTE'),
   'grants: the purge is server-only');
-SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-purge-scheduled' AND schedule = '29 * * * *'),
+SELECT test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'chat-purge-scheduled' AND period_min = 60 AND offset_min = 29),
   'the purge runs hourly');
 
 -- ── Losing the conversation fails waiting rows at once ──────────────────────
@@ -488,9 +488,9 @@ $$;
 -- ── The minute job commits message by message, oldest time first ──────────
 SELECT test.ok(EXISTS (SELECT 1 FROM pg_proc WHERE oid = 'public.chat__send_scheduled_run(integer)'::regprocedure AND prokind = 'p'),
   'the job is a procedure (it commits each message on its own)');
-SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-send-scheduled'
-                         AND command = 'CALL public.chat__send_scheduled_run(40)'),
-  'the cron CALLs it alone (a procedure commits only as its own statement)');
+SELECT test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'chat-send-scheduled'
+                         AND sql = 'CALL public.chat__send_scheduled_run(40)'),
+  'the dispatcher CALLs it as its own statement (a procedure commits only when CALLed directly)');
 SELECT test.ok(NOT has_function_privilege('authenticated', 'public.chat__send_scheduled_run(integer)', 'EXECUTE'),
   'grants: the procedure is server-only');
 

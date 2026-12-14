@@ -3,7 +3,7 @@
 // / `stillSaving`, shared.ts): sent first, the server (which doesn't have the
 // task yet) refuses it and the capture then lands without it. One row per
 // command: Focus, tags, reminders, sessions, Waiting on, subtasks, the
-// parent, dependencies (sibling of benchmarks/escapes/509-2-outbox-overtaken,
+// parent, dependencies (sibling of 509-2-outbox-overtaken,
 // HV-15).
 
 import { describe, expect, it, rs } from "@rstest/core";

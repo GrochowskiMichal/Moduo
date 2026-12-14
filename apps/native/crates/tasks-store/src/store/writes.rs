@@ -397,8 +397,8 @@ impl<S: TasksServer> Store<S> {
                 continue;
             }
             if let Some(t) = i.tables.get_mut(&table) {
-                let rows: Vec<Row> = rows.into_iter().map(Row).collect();
-                t.apply_rows(&rows, moduo_sync_kernel::landing::LandingRule::Answer, None);
+                let rows = rows.into_iter().map(Row);
+                t.land(rows, moduo_sync_kernel::landing::LandingRule::Answer, None);
             }
         }
     }
@@ -668,7 +668,8 @@ impl<S: TasksServer> Store<S> {
             self.show_entry(&entry);
         }
         self.writes.dirty.set(true);
-        self.changed();
+        // What waits goes out at once: a sign-out right after must still see it.
+        self.changed_now();
         self.persist_now();
         status_order::wake();
     }
@@ -834,7 +835,7 @@ impl<S: TasksServer> Store<S> {
         }
         self.writes.dirty.set(true);
         self.persist_now();
-        self.changed();
+        self.changed_now();
         status_order::wake();
     }
 }

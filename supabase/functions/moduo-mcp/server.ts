@@ -285,7 +285,7 @@ async function boundDi(admin: SupabaseClient, keyId: string, features: string[])
   const di = bound.data as KeyDi;
   if (di.state === "paused") {
     throw new KeyRefused(
-      `${di.name} is paused, so its keys can't be used. ${di.person} can resume it in Moduo → Settings → Delegated identity.`,
+      `${di.name} is paused, so its keys can't be used. ${di.person} can resume it in Moduo → Settings → Crew.`,
     );
   }
   if (di.state !== "active") {

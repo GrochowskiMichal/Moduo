@@ -33,12 +33,15 @@ export function UpdateBanner({ state, onCheck, onDownload, onRestart }: Props) {
   // ── available ────────────────────────────────────────────────────
   if (state.phase === "available") {
     const nextVersion = (state.update as { version?: string }).version ?? "new version";
+    // The update replaces the app (the shell), whose version can differ from the UI's once an
+    // OTA bundle runs: "2026.1209.0 → 2026.1210.0" from the shell when the updater says it.
+    const currentVersion = state.update.currentVersion ?? APP_VERSION;
     return (
       <div className="mt-4 flex items-start gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
         <ArrowDownToLine className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground">
-            Update available — {APP_VERSION} → {nextVersion}
+            Update available — {currentVersion} → {nextVersion}
           </p>
           <UpdateHighlights highlights={manifestHighlights(state.update.body)} />
           <button

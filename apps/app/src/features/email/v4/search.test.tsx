@@ -4,7 +4,7 @@
 // offline, 2,000 by month); Save as search; the Files filter's file rows; Esc gives
 // back the place and the selection you came from; ⌘A takes only the results.
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { toast } from "sonner";
 
@@ -13,6 +13,7 @@ import { SearchButton } from "@/components/app/top-bar-right";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
+import { getRuntime } from "@/lib/runtime";
 import { applyTimeRegion, EMPTY_TIME_REGION, resetTimeRegionForTests } from "@/lib/time-region";
 
 import { resetAddedSearchesForTest } from "../hooks/use-saved-searches";
@@ -213,6 +214,18 @@ describe("Mail's search (flag on)", () => {
   });
 
   it("Save as search adds it to the left panel's Saved searches at once", async () => {
+    // The save lands (a stand-in for Settings): this test used to pass only because
+    // its real write to prod was still on the wire when it looked.
+    const email = getRuntime()!.email;
+    const upsert = rs.spyOn(email, "upsertSetting").mockImplementation(async (input) => ({
+      id: input.id,
+      kind: input.kind,
+      position: input.position ?? 0,
+      value: input.value,
+      updatedAt: "2026-12-13T00:00:00Z",
+      deletedAt: null,
+    }));
+    const list = rs.spyOn(email, "listSettings").mockResolvedValue([]);
     await mount();
     await search("from:ana has:pdf last month");
     fireEvent.click(screen.getByRole("button", { name: /Save as search/ }));
@@ -220,6 +233,9 @@ describe("Mail's search (flag on)", () => {
     const saved = screen.getByRole("region", { name: "Saved searches" });
     expect(within(saved).getByText("from:ana has:pdf last month")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Save as search/ })).toBeNull();
+    expect(upsert).toHaveBeenCalledTimes(1);
+    upsert.mockRestore();
+    list.mockRestore();
   });
 
   it("Files lists the files themselves; Space previews, ↵ opens its conversation", async () => {

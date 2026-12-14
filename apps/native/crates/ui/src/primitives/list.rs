@@ -1,59 +1,53 @@
-//! The list building blocks (`row.tsx`, `item-card.tsx`, `group-header.tsx`, `property-row.tsx`,
-//! `drag-visuals.tsx`): pieces, not behaviour; the consumer owns selection, keys and drag. Rows and
-//! cards are plain elements built from facts, so a list redraws cheaply.
+//! The list building blocks (`row.tsx`, `group-header.tsx`, `property-row.tsx`): pieces, not
+//! behaviour; the consumer owns selection, keys and drag. Rows are plain elements built from
+//! facts, so a list redraws cheaply. The drag looks (`drag-visuals.tsx`) are in `list_drag.rs`.
 //!
 //! - A row is the density's `--row-h`; hover is a fill; selected is the tint and an inset ring
 //!   (never a bar); done fades every slot but the lead; the drop target and the drag source take
 //!   the shared drag looks. The title gives way first: counts and columns never shrink.
 //! - A hover reveal (row actions, header actions) reserves its space and fades; nothing shifts.
+//!   Keyboard focus inside the row reveals it too.
 
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    div, prelude::*, svg, AnyElement, App, BoxShadow, ElementId, Hsla, Pixels, Radians, Role,
-    SharedString, Transformation, Window,
-};
 use moduo_tokens::Token;
+use rune::{el, row, Color, El, Shadow};
 
-use crate::icon::{Icon, IconName, IconSize};
+use crate::icon::{icon_in, IconName, IconSize};
 use crate::space::sp;
 use crate::text::{self, Family};
 use crate::{style, theme};
 
-type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
-
 /// The dragged item, left in place and dimmed (`DRAG_SOURCE`).
 pub const DRAG_SOURCE_OPACITY: f32 = 0.4;
 /// What a done row or card fades its title and meta to.
-pub(super) const DONE_OPACITY: f32 = 0.5;
+pub const DONE_OPACITY: f32 = 0.5;
+
+/// A title longer than this many characters never shortens below about that many (React's
+/// `TITLE_FLOOR_CHARS`, MOD-125); a shorter one keeps its whole width.
+const TITLE_FLOOR_CHARS: usize = 10;
+
+type OnPress<S> = Rc<dyn Fn(&mut S)>;
 
 /// A row's or card's fill and ring for its state.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RowSurface {
-    pub fill: Option<Hsla>,
-    pub ring: Option<BoxShadow>,
+    pub fill: Option<Color>,
+    pub ring: Option<Shadow>,
 }
 
 /// The surface of a row: selected is `SELECTED_ROW`, a drop target is `DROP_TARGET`.
-pub fn row_surface(selected: bool, drop_target: bool, cx: &App) -> RowSurface {
+pub fn row_surface(selected: bool, drop_target: bool) -> RowSurface {
     if drop_target {
         return RowSurface {
-            fill: Some(theme::color(cx, Token::StateActive)),
-            ring: Some(style::inset_ring(theme::color_alpha(
-                cx,
-                Token::Primary,
-                60.0,
-            ))),
+            fill: Some(theme::c(Token::StateActive)),
+            ring: Some(style::inset_ring(theme::c_alpha(Token::Primary, 60.0))),
         };
     }
     if selected {
         return RowSurface {
-            fill: Some(theme::color(cx, Token::StateSelected)),
-            ring: Some(style::inset_ring(theme::color(
-                cx,
-                Token::StateSelectedEdge,
-            ))),
+            fill: Some(theme::c(Token::StateSelected)),
+            ring: Some(style::inset_ring(theme::c(Token::StateSelectedEdge))),
         };
     }
     RowSurface {
@@ -62,32 +56,40 @@ pub fn row_surface(selected: bool, drop_target: bool, cx: &App) -> RowSurface {
     }
 }
 
-fn name(id: &SharedString, part: &str) -> ElementId {
-    ElementId::Name(format!("{id}-{part}").into())
+/// The hover fill over a row's surface.
+fn row_hover(selected: bool, drop_target: bool) -> Color {
+    theme::c(if drop_target {
+        Token::StateActive
+    } else if selected {
+        Token::StateSelectedHover
+    } else {
+        Token::StateHover
+    })
 }
 
-/// One list row: `[lead] title · meta ……… columns [hover actions]`.
-#[derive(IntoElement)]
-pub struct Row {
-    id: SharedString,
+/// One list row (`Row`): `[before] [lead] title · inline … meta ……… columns [hover actions]`.
+/// Keys: `<id>`, `<id>-title`, `<id>-meta`, `<id>-columns`, `<id>-actions`.
+pub struct Row<S> {
+    id: String,
     selected: bool,
     done: bool,
     drop_target: bool,
     dragging: bool,
-    before: Option<AnyElement>,
+    before: Option<El>,
     quiet_title: bool,
-    lead: Option<AnyElement>,
-    title: SharedString,
-    inline: Vec<AnyElement>,
-    meta: Option<AnyElement>,
-    columns: Vec<AnyElement>,
-    actions: Option<AnyElement>,
-    on_click: Option<OnPress>,
-    on_double_click: Option<OnPress>,
+    lead: Option<El>,
+    title: String,
+    inline: Vec<El>,
+    meta: Option<El>,
+    meta_gives_way: bool,
+    columns: Vec<El>,
+    actions: Option<El>,
+    on_press: Option<OnPress<S>>,
+    on_double_press: Option<OnPress<S>>,
 }
 
-impl Row {
-    pub fn new(id: impl Into<SharedString>) -> Self {
+impl<S: 'static> Row<S> {
+    pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             selected: false,
@@ -97,13 +99,14 @@ impl Row {
             before: None,
             quiet_title: false,
             lead: None,
-            title: SharedString::default(),
+            title: String::new(),
             inline: Vec::new(),
             meta: None,
+            meta_gives_way: false,
             columns: Vec::new(),
             actions: None,
-            on_click: None,
-            on_double_click: None,
+            on_press: None,
+            on_double_press: None,
         }
     }
 
@@ -115,6 +118,13 @@ impl Row {
     /// Fades every slot but the lead and strikes the title through.
     pub fn done(mut self, v: bool) -> Self {
         self.done = v;
+        self
+    }
+
+    /// The meta gives way once the title is at its floor (a task row's counts, which drop
+    /// whole from their start), rather than keeping its width.
+    pub fn meta_gives_way(mut self, v: bool) -> Self {
+        self.meta_gives_way = v;
         self
     }
 
@@ -131,8 +141,8 @@ impl Row {
     }
 
     /// A slot before the lead (a subtask chevron's gutter); it never fades.
-    pub fn before(mut self, el: impl IntoElement) -> Self {
-        self.before = Some(el.into_any_element());
+    pub fn before(mut self, el: El) -> Self {
+        self.before = Some(el);
         self
     }
 
@@ -143,247 +153,199 @@ impl Row {
     }
 
     /// Quiet words right after the title (a source, a project); they fade with it.
-    pub fn inline(mut self, el: impl IntoElement) -> Self {
-        self.inline.push(el.into_any_element());
+    pub fn inline(mut self, el: El) -> Self {
+        self.inline.push(el);
         self
     }
 
     /// The leading control (a checkbox, a status icon), on the icon rung; it never fades.
-    pub fn lead(mut self, el: impl IntoElement) -> Self {
-        self.lead = Some(el.into_any_element());
+    pub fn lead(mut self, el: El) -> Self {
+        self.lead = Some(el);
         self
     }
 
-    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+    pub fn title(mut self, title: impl Into<String>) -> Self {
         self.title = title.into();
         self
     }
 
     /// The quiet counts, pinned to the title cell's end beside the columns; they never shrink.
-    pub fn meta(mut self, el: impl IntoElement) -> Self {
-        self.meta = Some(el.into_any_element());
+    pub fn meta(mut self, el: El) -> Self {
+        self.meta = Some(el);
         self
     }
 
     /// One fixed column at the row's end (dates, avatars); never truncated.
-    pub fn column(mut self, el: impl IntoElement) -> Self {
-        self.columns.push(el.into_any_element());
+    pub fn column(mut self, el: El) -> Self {
+        self.columns.push(el);
         self
     }
 
-    /// Shown on hover, in a slot that is always there.
-    pub fn hover_actions(mut self, el: impl IntoElement) -> Self {
-        self.actions = Some(el.into_any_element());
+    /// Shown on hover (or keyboard focus in the row), in a slot that is always there.
+    pub fn hover_actions(mut self, el: El) -> Self {
+        self.actions = Some(el);
         self
     }
 
-    pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f));
+    pub fn on_press(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_press = Some(Rc::new(f));
         self
     }
 
-    /// A double press (after the first press's `on_click`): an in-place edit.
-    pub fn on_double_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_double_click = Some(Rc::new(f));
+    /// A double press (after the first press's `on_press`): an in-place edit.
+    pub fn on_double_press(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_double_press = Some(Rc::new(f));
         self
+    }
+
+    pub fn build(self) -> El {
+        let id = self.id;
+        let surface = row_surface(self.selected, self.drop_target);
+        let fade = if self.done { DONE_OPACITY } else { 1.0 };
+        let mut el = row()
+            .key(id.clone())
+            .role("row")
+            .label(self.title.clone())
+            .a11y_selected(self.selected)
+            .focus_selected(self.selected)
+            .hover_group()
+            .items_center()
+            .gap(sp(3.0))
+            .min_w(0.0)
+            .min_h(theme::px(Token::RowH))
+            .py(sp(0.5))
+            .pl(sp(2.0))
+            .pr(sp(2.5))
+            // `border border-transparent`: the row keeps a hairline's room, so content sits 1px in.
+            .border(1.0, Color::default())
+            .border_layout()
+            .radius(theme::px(Token::RadiusMd))
+            .fill(surface.fill.unwrap_or_default())
+            .hover_fill(row_hover(self.selected, self.drop_target));
+        if let Some(ring) = surface.ring {
+            el = el.box_shadow(ring);
+        }
+        if self.dragging {
+            el = el.opacity(DRAG_SOURCE_OPACITY);
+        }
+        if let Some(f) = self.on_press {
+            el = style::ring(el)
+                .press(theme::c(Token::StateActive))
+                .on_press(move |s: &mut S| f(s));
+        }
+        if let Some(f) = self.on_double_press {
+            el = el.on_double_press(move |s: &mut S| f(s));
+        }
+        if let Some(before) = self.before {
+            el = el.child(before);
+        }
+        if let Some(lead) = self.lead {
+            let size = theme::px(Token::Icon);
+            el = el.child(
+                row()
+                    .size(size, size)
+                    .items_center()
+                    .justify_center()
+                    .child(lead),
+            );
+        }
+        el.child(title_cell(
+            &id,
+            self.title,
+            fade,
+            self.quiet_title,
+            self.done,
+            self.inline,
+            self.meta.map(|m| (m, self.meta_gives_way)),
+        ))
+        .child(
+            row()
+                .key(format!("{id}-columns"))
+                .items_center()
+                .gap(sp(3.0))
+                .opacity(fade)
+                .children(self.columns),
+        )
+        .children(self.actions.map(|a| {
+            row()
+                .key(format!("{id}-actions"))
+                .items_center()
+                .group_opacity(0.0, 1.0)
+                .child(a)
+        }))
     }
 }
 
-/// A title longer than this many characters never shortens below about that many (React's
-/// `TITLE_FLOOR_CHARS`, MOD-125); a shorter one keeps its whole width.
-const TITLE_FLOOR_CHARS: usize = 10;
-
-impl RenderOnce for Row {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let surface = row_surface(self.selected, self.drop_target, cx);
-        let hover = if self.drop_target {
-            theme::color(cx, Token::StateActive)
-        } else if self.selected {
-            theme::color(cx, Token::StateSelectedHover)
-        } else {
-            theme::color(cx, Token::StateHover)
-        };
-        let fade = if self.done { DONE_OPACITY } else { 1.0 };
-        let group = SharedString::from(format!("row-{}", self.id));
-        let el = div()
-            .id(ElementId::Name(self.id.clone()))
-            .test_support()
-            .role(Role::Row)
-            .aria_selected(self.selected)
-            .group(group.clone())
-            .relative()
-            .flex()
-            .items_center()
-            .gap(sp(3.))
-            .min_w_0()
-            .min_h(theme::px(cx, Token::RowH))
-            // Untyped content (meta) inherits the web's body leading, not GPUI's default.
-            .line_height(gpui_kit::relative(text::companion_leading(
-                Token::TextBase,
-                theme::tokens(cx),
-            )))
-            .py(sp(0.5))
-            .pl(sp(2.))
-            .pr(sp(2.5))
-            // `border border-transparent`: the row keeps a hairline's room, so content sits 1px in.
-            .border_1()
-            .border_color(gpui_kit::transparent_black())
-            .rounded(theme::px(cx, Token::RadiusMd))
-            .text_color(theme::color(cx, Token::Foreground))
-            .when_some(surface.fill, |el, f| el.bg(f))
-            .hover(move |s| s.bg(hover))
-            .when(self.dragging, |el| el.opacity(DRAG_SOURCE_OPACITY))
-            .when(
-                self.on_click.is_some() || self.on_double_click.is_some(),
-                |el| {
-                    let (single, double) = (self.on_click.clone(), self.on_double_click.clone());
-                    el.on_click(move |e, w, cx| match (&double, e.click_count() >= 2) {
-                        (Some(d), true) => d(w, cx),
-                        _ => {
-                            if let Some(s) = &single {
-                                s(w, cx)
-                            }
-                        }
-                    })
-                },
-            )
-            .children(self.before)
-            .children(self.lead.map(|lead| {
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(theme::px(cx, Token::Icon))
-                    .child(lead)
-            }));
-        // `max-w-max flex-1` with a floor (`min-w-[min(10ch,100%)]`): from nothing it grows to its
-        // own width in the room the details leave, never under the floor; then the details give
-        // way. A short title keeps its width (`shrink-0`).
-        let scale = window.scale_factor();
-        let floor = (self.title.chars().count() > TITLE_FLOOR_CHARS).then(|| {
-            let ch = text::ch_px(window, Family::Sans, Token::TextMd, cx);
-            let own = text::line_width(
-                window,
-                Family::Sans,
-                Token::TextMd,
-                Token::FontWeightRegular,
-                &self.title,
-                cx,
-            );
-            (ch * TITLE_FLOOR_CHARS as f32, own)
-        });
-        let title = text::font(
-            div()
-                .id(name(&self.id, "title"))
-                .test_support()
-                .map(|el| match floor {
-                    Some((f, own)) => el
-                        .flex_grow(1.)
-                        .flex_basis(gpui_kit::px(0.)) // design-literal: flex-1 grows from nothing
-                        .min_w(gpui_kit::px(f.min(own)))
-                        // Label lays out at the nearest device pixel of its width.
-                        .max_w(gpui_kit::px((own * scale).round() / scale)),
-                    None => el.flex_none(),
-                })
-                .truncate()
-                .opacity(fade)
-                .when(self.quiet_title && !self.done, |el| {
-                    el.text_color(theme::color(cx, Token::MutedForeground))
-                })
-                .when(self.done, |el| {
-                    el.line_through()
-                        .text_decoration_color(theme::color(cx, Token::SubtleForeground))
-                }),
-            Family::Sans,
-            Token::TextMd,
-            Token::FontWeightRegular,
-            cx,
-        );
-        // Laid out at its exact width (GPUI rounds a text line up to a pixel, which would push the
-        // words after it), giving way with "…" when short of room.
-        let title = text::snug(title, cx).child(text::Label::new(self.title).truncate());
-        let has_meta = self.meta.is_some();
-        let meta = div()
-            .id(name(&self.id, "meta"))
-            .test_support()
-            .ml_auto()
-            .flex()
+/// The title cell, the row's one flexible track: the title, its quiet words, then the counts at
+/// its end. The title grows to its own width in the room the details leave, never under its
+/// floor, and is what gives way with "…".
+fn title_cell(
+    id: &str,
+    title: String,
+    fade: f32,
+    quiet: bool,
+    done: bool,
+    inline: Vec<El>,
+    meta: Option<(El, bool)>,
+) -> El {
+    let style = text::snug(text::font(
+        Family::Sans,
+        Token::TextMd,
+        Token::FontWeightRegular,
+    ));
+    let color = if quiet && !done {
+        theme::c(Token::MutedForeground)
+    } else {
+        theme::c(Token::Foreground)
+    };
+    let len = title.len();
+    let chars = title.chars().count();
+    let mut t = rune::text(title)
+        .key(format!("{id}-title"))
+        .font(style)
+        .color(color)
+        .truncate()
+        .opacity(fade);
+    if chars > TITLE_FLOOR_CHARS {
+        t = t.min_w(text::ch_px(Family::Sans, Token::TextMd) * TITLE_FLOOR_CHARS as f32);
+    }
+    if done {
+        t = t.strike(0, len, Some(theme::c(Token::SubtleForeground)));
+    }
+    let mut cell = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .items_center()
+        .gap(sp(2.5))
+        .child(t)
+        .children(inline.into_iter().map(|i| el().opacity(fade).child(i)));
+    // Nothing after the title: no gap after it either (React draws no details span).
+    if let Some((meta, gives_way)) = meta {
+        // `ms-auto`: a spacer pushes the meta to the line's end; its second gap is taken back,
+        // so a squeezed meta sits one gap after the title.
+        let mut m = row()
+            .key(format!("{id}-meta"))
+            .ml(-sp(2.5))
             .items_center()
             .gap(sp(2.5))
             .opacity(fade)
-            .children(self.meta);
-        let columns = text::font(
-            div()
-                .id(name(&self.id, "columns"))
-                .test_support()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(sp(3.))
-                .whitespace_nowrap()
-                .opacity(fade)
-                .text_color(theme::color(cx, Token::MutedForeground)),
-            Family::Sans,
-            Token::TextXs,
-            Token::FontWeightRegular,
-            cx,
-        )
-        .children(self.columns);
-        let actions = self.actions.map(|a| {
-            div()
-                .id(name(&self.id, "actions"))
-                .test_support()
-                .flex_none()
-                .flex()
-                .items_center()
-                .opacity(0.)
-                .group_hover(group.clone(), |s| s.opacity(1.))
-                .child(a)
-        });
-        // The title cell is the one flexible track: title, its quiet words, then the counts at its end.
-        let row_id = self.id.clone();
-        let cell = div()
-            .relative()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(sp(2.5))
-            .child(
-                gpui_kit::canvas(
-                    move |b, w, cx| {
-                        super::row_cells::set_row_cell_width(row_id, b.size.width, w, cx)
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0()
-                .size_full(),
-            )
-            .child(title)
-            .children(
-                self.inline
-                    .into_iter()
-                    .map(|i| div().flex_none().opacity(fade).child(i)),
-            )
-            // Nothing after the title: no gap after it either (React draws no details span).
-            .when(has_meta, |el| el.child(meta));
-        // `ring-1 ring-inset` sits inside the transparent border, a pixel in from the row's edge.
-        let ring = surface.ring.map(|r| {
-            let radius = theme::px(cx, Token::RadiusMd) - gpui_kit::px(1.); // design-literal: the ring sits inside the 1px border
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(radius)
-                .border_1()
-                .border_color(r.color)
-        });
-        el.child(cell)
-            .child(columns)
-            .children(actions)
-            .children(ring)
+            .child(meta);
+        if gives_way {
+            // The title gives way to its floor first, then the meta.
+            m = m.shrink_by(0.001).min_w(0.0); // design-literal: a flex factor, next to nothing
+        }
+        cell = cell.child(el().grow(1.0).min_w(0.0)).child(m);
     }
+    cell
+}
+
+/// Quiet text for a row's columns and counts (`text-xs text-muted-foreground`).
+pub fn row_detail(content: impl Into<String>) -> El {
+    text::styled(
+        content,
+        text::font(Family::Sans, Token::TextXs, Token::FontWeightRegular),
+        Token::MutedForeground,
+    )
 }
 
 /// How far a group header's chevron turns, in degrees: down when open, a quarter back when folded.
@@ -395,23 +357,23 @@ pub fn chevron_turn(collapsed: bool) -> f32 {
     }
 }
 
-/// One header for every grouping (list groups, board columns, rail sections, day headers). The
-/// label is sentence case, as typed.
-#[derive(IntoElement)]
-pub struct GroupHeader {
-    id: SharedString,
-    label: SharedString,
-    count: Option<SharedString>,
-    sub: Option<SharedString>,
-    leading: Option<AnyElement>,
-    actions: Option<AnyElement>,
-    persistent: Option<AnyElement>,
+/// One header for every grouping (`GroupHeader`: list groups, board columns, rail sections, day
+/// headers). The label is sentence case, as typed. Keys: `<id>`, `<id>-toggle`, `<id>-sub`,
+/// `<id>-count`.
+pub struct GroupHeader<S> {
+    id: String,
+    label: String,
+    count: Option<String>,
+    sub: Option<String>,
+    leading: Option<El>,
+    actions: Option<El>,
+    persistent: Option<El>,
     collapsed: bool,
-    on_toggle: Option<OnPress>,
+    on_toggle: Option<OnPress<S>>,
 }
 
-impl GroupHeader {
-    pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
+impl<S: 'static> GroupHeader<S> {
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
@@ -426,31 +388,31 @@ impl GroupHeader {
     }
 
     /// A plain count ("5") or progress ("2/5").
-    pub fn count(mut self, count: impl Into<SharedString>) -> Self {
+    pub fn count(mut self, count: impl Into<String>) -> Self {
         self.count = Some(count.into());
         self
     }
 
     /// A quiet second fact after the label ("· Mon, Oct 12").
-    pub fn subtitle(mut self, sub: impl Into<SharedString>) -> Self {
+    pub fn subtitle(mut self, sub: impl Into<String>) -> Self {
         self.sub = Some(sub.into());
         self
     }
 
-    pub fn leading(mut self, el: impl IntoElement) -> Self {
-        self.leading = Some(el.into_any_element());
+    pub fn leading(mut self, el: El) -> Self {
+        self.leading = Some(el);
         self
     }
 
     /// Shown on hover, in a reserved slot.
-    pub fn actions(mut self, el: impl IntoElement) -> Self {
-        self.actions = Some(el.into_any_element());
+    pub fn actions(mut self, el: El) -> Self {
+        self.actions = Some(el);
         self
     }
 
     /// Always shown, after the hover actions.
-    pub fn persistent_actions(mut self, el: impl IntoElement) -> Self {
-        self.persistent = Some(el.into_any_element());
+    pub fn persistent_actions(mut self, el: El) -> Self {
+        self.persistent = Some(el);
         self
     }
 
@@ -460,128 +422,96 @@ impl GroupHeader {
     }
 
     /// Makes the label a toggle with a chevron.
-    pub fn on_toggle(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+    pub fn on_toggle(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_toggle = Some(Rc::new(f));
         self
     }
-}
 
-impl RenderOnce for GroupHeader {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let quiet = theme::color(cx, Token::SubtleForeground);
-        let group = SharedString::from(format!("gh-{}", self.id));
-        let small = |s: SharedString, cx: &App| {
-            text::font(
-                div().flex_none().whitespace_nowrap(),
-                Family::Sans,
-                Token::TextXs,
-                Token::FontWeightRegular,
-                cx,
+    pub fn build(self) -> El {
+        let id = self.id;
+        let small = |s: String, key: String, tnum: bool| {
+            let face = text::font(Family::Sans, Token::TextXs, Token::FontWeightRegular);
+            text::styled(
+                s.clone(),
+                // The count is `tabular-nums`.
+                if tnum {
+                    face.features("'tnum' 1")
+                } else {
+                    face
+                },
+                Token::SubtleForeground,
             )
-            .text_color(quiet)
-            .child(text::Label::new(s))
+            .key(key)
+            .label(s)
         };
-        let chevron = self.on_toggle.as_ref().map(|_| {
-            let size = theme::px(cx, Token::IconXs);
-            svg()
-                .path(IconName::ChevronDown.path())
-                .size(size)
-                .flex_none()
-                .text_color(quiet)
-                .with_transformation(Transformation::rotate(Radians(
-                    chevron_turn(self.collapsed).to_radians(),
-                )))
-        });
-        let body = text::font(
-            div()
-                .flex_1()
-                .flex()
-                .items_center()
-                .gap(sp(2.))
-                .min_w_0()
-                .h_full(),
-            Family::Display,
-            Token::TextSm,
-            Token::FontWeightMedium,
-            cx,
-        )
-        .text_color(theme::color(cx, Token::Foreground))
-        .children(chevron)
-        .children(
-            self.leading
-                .map(|l| div().flex_none().flex().items_center().child(l)),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .flex()
-                .child(text::Label::new(self.label.clone()).truncate()),
-        )
-        .children(self.sub.map(|s| {
-            small(s.clone(), cx)
-                .id(name(&self.id, "sub"))
-                .test_support()
-                .aria_label(s)
-        }))
-        .children(self.count.map(|c| {
-            // `tabular-nums`, as the web's count.
-            text::tabular(small(c.clone(), cx))
-                .id(name(&self.id, "count"))
-                .test_support()
-                .aria_label(c)
-        }));
-        let label: AnyElement = match self.on_toggle {
-            Some(f) => {
-                let hover = theme::color(cx, Token::StateHover);
-                crate::focus::ring(
-                    body.id(name(&self.id, "toggle"))
-                        .test_support()
-                        .role(Role::Button)
-                        .aria_expanded(!self.collapsed)
-                        .tab_index(0)
-                        .ml(-sp(1.))
-                        .pl(sp(1.))
-                        .rounded(theme::px(cx, Token::RadiusSm))
-                        .hover(move |s| s.bg(hover))
-                        .on_click(move |_, w, cx| f(w, cx)),
-                    cx,
-                )
-                .into_any_element()
-            }
-            None => body.into_any_element(),
-        };
-        div()
-            .id(ElementId::Name(self.id.clone()))
-            .test_support()
-            .aria_label(self.label.clone())
-            .group(group.clone())
-            .flex()
+        let mut body = row()
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
             .items_center()
-            .gap(sp(2.))
-            .min_w_0()
-            .h(theme::px(cx, Token::RowHSm))
-            .pl(sp(2.))
+            .gap(sp(2.0));
+        if self.on_toggle.is_some() {
+            body = body.child(
+                icon_in(IconName::ChevronDown, IconSize::Xs, Token::SubtleForeground)
+                    .rotate(chevron_turn(self.collapsed).to_radians()),
+            );
+        }
+        if let Some(l) = self.leading {
+            body = body.child(row().items_center().child(l));
+        }
+        body = body.child(
+            text::styled(
+                self.label.clone(),
+                text::font(Family::Display, Token::TextSm, Token::FontWeightMedium),
+                Token::Foreground,
+            )
+            .truncate(),
+        );
+        if let Some(s) = self.sub {
+            body = body.child(small(s, format!("{id}-sub"), false));
+        }
+        if let Some(c) = self.count {
+            body = body.child(small(c, format!("{id}-count"), true));
+        }
+        let label = match self.on_toggle {
+            Some(f) => style::ring(
+                body.key(format!("{id}-toggle"))
+                    .role("button")
+                    .label(self.label.clone())
+                    .expanded(!self.collapsed)
+                    .focusable(true)
+                    .ml(-sp(1.0))
+                    .pl(sp(1.0))
+                    .radius(theme::px(Token::RadiusSm))
+                    .fill(Color::default())
+                    .hover_fill(theme::c(Token::StateHover))
+                    .on_press(move |s: &mut S| f(s)),
+            ),
+            None => body,
+        };
+        row()
+            .key(id)
+            .label(self.label)
+            .hover_group()
+            .items_center()
+            .gap(sp(2.0))
+            .min_w(0.0)
+            .h(theme::px(Token::RowHSm))
+            .pl(sp(2.0))
             .pr(sp(1.5))
-            .rounded(theme::px(cx, Token::RadiusMd))
+            .radius(theme::px(Token::RadiusMd))
             .child(label)
             .children(self.actions.map(|a| {
-                div()
-                    .flex_none()
-                    .flex()
+                row()
                     .items_center()
                     .gap(sp(0.5))
-                    .opacity(0.)
-                    .group_hover(group.clone(), |s| s.opacity(1.))
+                    .group_opacity(0.0, 1.0)
                     .child(a)
             }))
-            .children(self.persistent.map(|p| {
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(sp(0.5))
-                    .child(p)
-            }))
+            .children(
+                self.persistent
+                    .map(|p| row().items_center().gap(sp(0.5)).child(p)),
+            )
     }
 }
 
@@ -595,18 +525,18 @@ pub enum PropertyAlign {
     Start,
 }
 
-/// One label-left, value-right row; stacked, their fixed label column makes a grid.
-#[derive(IntoElement)]
+/// One label-left, value-right row (`PropertyRow`); stacked, their fixed label column makes a
+/// grid.
 pub struct PropertyRow {
-    label: SharedString,
+    label: String,
     icon: Option<IconName>,
     align: PropertyAlign,
     narrow: bool,
-    value: Vec<AnyElement>,
+    value: Vec<El>,
 }
 
 impl PropertyRow {
-    pub fn new(label: impl Into<SharedString>) -> Self {
+    pub fn new(label: impl Into<String>) -> Self {
         Self {
             label: label.into(),
             icon: None,
@@ -631,316 +561,43 @@ impl PropertyRow {
         self.narrow = narrow;
         self
     }
-}
 
-impl ParentElement for PropertyRow {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.value.extend(elements);
-    }
-}
-
-impl RenderOnce for PropertyRow {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let h = theme::px(cx, Token::CtrlHSm);
-        let muted = theme::color(cx, Token::MutedForeground);
-        div()
-            .flex()
-            .gap(sp(2.))
-            .min_h(h)
-            .map(|el| match self.align {
-                PropertyAlign::Center => el.items_center(),
-                PropertyAlign::Start => el.items_start(),
-            })
-            .child(
-                text::font(
-                    div()
-                        .flex_none()
-                        .w(if self.narrow { sp(19.) } else { sp(24.) })
-                        .min_h(h)
-                        .flex()
-                        .items_center()
-                        .gap(sp(1.5)),
-                    Family::Sans,
-                    Token::TextSm,
-                    Token::FontWeightRegular,
-                    cx,
-                )
-                .text_color(muted)
-                .children(self.icon.map(|i| {
-                    Icon::new(i).size(IconSize::Sm).color(theme::color_alpha(
-                        cx,
-                        Token::MutedForeground,
-                        70.0,
-                    ))
-                }))
-                .child(text::line(self.label)),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .children(self.value),
-            )
-    }
-}
-
-/// Which edge of a row a drag mark sits on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum InsertionEdge {
-    #[default]
-    Top,
-    Bottom,
-}
-
-/// "It goes here": a 2px accent line with a ring dot at its start, on a row's edge from `indent`.
-/// Place it inside a `relative` row.
-#[derive(IntoElement)]
-pub struct InsertionLine {
-    id: SharedString,
-    edge: InsertionEdge,
-    indent: Pixels,
-}
-
-impl InsertionLine {
-    pub fn new(id: impl Into<SharedString>, edge: InsertionEdge, indent: Pixels) -> Self {
-        Self {
-            id: id.into(),
-            edge,
-            indent,
-        }
-    }
-}
-
-impl RenderOnce for InsertionLine {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let accent = theme::color(cx, Token::Primary);
-        let thick = sp(0.5);
-        div()
-            .id(ElementId::Name(self.id))
-            .test_support()
-            .absolute()
-            .left(self.indent)
-            .right(sp(2.))
-            .h(thick)
-            .map(|el| match self.edge {
-                InsertionEdge::Top => el.top(-thick / 2.),
-                InsertionEdge::Bottom => el.bottom(-thick / 2.),
-            })
-            .rounded_full()
-            .bg(accent)
-            .child(
-                div()
-                    .absolute()
-                    .left(-sp(1.5))
-                    .top(-sp(0.75))
-                    .size(sp(2.))
-                    .rounded_full()
-                    .border_2()
-                    .border_color(accent)
-                    .bg(theme::color(cx, Token::Background)),
-            )
-    }
-}
-
-/// "Becomes a subtask of the row above": an indented ghost row with a dashed accent outline.
-#[derive(IntoElement)]
-pub struct NestPreview {
-    id: SharedString,
-    indent: Pixels,
-    label: SharedString,
-    hint: SharedString,
-}
-
-impl NestPreview {
-    pub fn new(
-        id: impl Into<SharedString>,
-        indent: Pixels,
-        label: impl Into<SharedString>,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            indent,
-            label: label.into(),
-            hint: "Make subtask".into(),
-        }
-    }
-
-    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
-        self.hint = hint.into();
+    pub fn child(mut self, el: El) -> Self {
+        self.value.push(el);
         self
     }
-}
 
-impl RenderOnce for NestPreview {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let muted = theme::color(cx, Token::MutedForeground);
-        text::font(
-            div()
-                .id(ElementId::Name(self.id))
-                .test_support()
-                .ml(self.indent)
-                .h(theme::px(cx, Token::RowH))
-                .flex()
-                .items_center()
-                .gap(sp(2.5))
-                .px(sp(2.5))
-                .rounded(theme::px(cx, Token::RadiusMd))
-                .border_1()
-                .border_dashed()
-                .border_color(theme::color_alpha(cx, Token::Primary, 60.0)),
-            Family::Sans,
-            Token::TextSm,
-            Token::FontWeightRegular,
-            cx,
-        )
-        .text_color(muted)
-        .child(
-            Icon::new(IconName::CornerDownRight)
-                .size(IconSize::Xs)
-                .color(muted),
-        )
-        .child(text::line(self.label).flex_1())
-        .child(
-            text::font(
-                div().flex_none(),
-                Family::Sans,
-                Token::TextXs,
-                Token::FontWeightRegular,
-                cx,
-            )
-            .child(self.hint),
-        )
-    }
-}
-
-/// What follows the pointer: the item's content on the popover surface, with a count badge from 2.
-#[derive(IntoElement)]
-pub struct DragOverlaySurface {
-    id: SharedString,
-    count: usize,
-    children: Vec<AnyElement>,
-}
-
-impl DragOverlaySurface {
-    pub fn new(id: impl Into<SharedString>, count: usize) -> Self {
-        Self {
-            id: id.into(),
-            count,
-            children: Vec::new(),
+    pub fn build(self) -> El {
+        let h = theme::px(Token::CtrlHSm);
+        let mut label = row()
+            .w(if self.narrow { sp(19.0) } else { sp(24.0) })
+            .min_h(h)
+            .items_center()
+            .gap(sp(1.5));
+        if let Some(i) = self.icon {
+            label = label.child(crate::icon::icon(
+                i,
+                IconSize::Sm,
+                theme::c_alpha(Token::MutedForeground, 70.0),
+            ));
         }
-    }
-}
-
-impl ParentElement for DragOverlaySurface {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
-    }
-}
-
-impl RenderOnce for DragOverlaySurface {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let badge = (self.count > 1).then(|| {
-            text::font(
-                div()
-                    .id(name(&self.id, "count"))
-                    .test_support()
-                    .absolute()
-                    .right(-sp(2.))
-                    .top(-sp(2.))
-                    .h(sp(4.))
-                    .min_w(sp(4.))
-                    .px(sp(1.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .bg(theme::color(cx, Token::Foreground))
-                    .text_color(theme::color(cx, Token::Background)),
-                Family::Sans,
-                Token::Text2xs,
-                Token::FontWeightSemibold,
-                cx,
-            )
-            .child(self.count.to_string())
-        });
-        text::font(
-            div()
-                .id(ElementId::Name(self.id.clone()))
-                .test_support()
-                .relative()
-                .flex()
+        label = label.child(text::styled(
+            self.label,
+            text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular),
+            Token::MutedForeground,
+        ));
+        let el = row().gap(sp(2.0)).min_h(h);
+        let el = match self.align {
+            PropertyAlign::Center => el.items_center(),
+            PropertyAlign::Start => el.items_start(),
+        };
+        el.child(label).child(
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .flex_wrap()
                 .items_center()
-                .gap(sp(2.5))
-                .min_h(theme::px(cx, Token::RowH))
-                .px(sp(2.5))
-                .rounded(theme::px(cx, Token::RadiusMd))
-                .border_1()
-                .border_color(theme::color(cx, Token::Hairline))
-                .bg(theme::color(cx, Token::Popover))
-                .text_color(theme::color(cx, Token::PopoverForeground))
-                .shadow(style::shadow(cx, Token::ShadowLg)),
-            Family::Sans,
-            Token::TextBase,
-            Token::FontWeightRegular,
-            cx,
+                .children(self.value),
         )
-        .children(self.children)
-        .children(badge)
-    }
-}
-
-/// Where a sorted list would have drawn the line: a quiet note on that edge, at the row's end.
-#[derive(IntoElement)]
-pub struct SortedNote {
-    id: SharedString,
-    edge: InsertionEdge,
-    text: SharedString,
-}
-
-impl SortedNote {
-    pub fn new(
-        id: impl Into<SharedString>,
-        edge: InsertionEdge,
-        text: impl Into<SharedString>,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            edge,
-            text: text.into(),
-        }
-    }
-}
-
-impl RenderOnce for SortedNote {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        // Centred on the edge: half its height past it (GPUI has no translate).
-        let half = sp(2.5);
-        text::font(
-            div()
-                .id(ElementId::Name(self.id))
-                .test_support()
-                .absolute()
-                .right(sp(2.))
-                .map(|el| match self.edge {
-                    InsertionEdge::Top => el.top(-half),
-                    InsertionEdge::Bottom => el.bottom(-half),
-                })
-                .px(sp(2.))
-                .py(sp(0.5))
-                .rounded(theme::px(cx, Token::RadiusMd))
-                .border_1()
-                .border_color(theme::color(cx, Token::Hairline))
-                .bg(theme::color(cx, Token::Popover))
-                .text_color(theme::color(cx, Token::MutedForeground))
-                .shadow(style::shadow(cx, Token::ShadowSm)),
-            Family::Sans,
-            Token::TextXs,
-            Token::FontWeightRegular,
-            cx,
-        )
-        .child(self.text)
     }
 }

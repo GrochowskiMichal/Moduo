@@ -4,29 +4,26 @@
 //! Sheet, never an AlertDialog, which needs an answer. Floating surfaces opened inside a modal
 //! (menus, popovers) draw above it.
 //!
-//! The stack lives in a root plugin, so every window opened through `open_window` hosts it. Open
-//! with `open_dialog` / `open_alert` / `open_sheet`; each returns a `ModalHandle` with `close()`.
-//! Nothing ever waits on a modal: answers arrive as callbacks.
+//! Every surface lives in the window's [`Overlays`] (see `popover.rs` for the model): the caller
+//! keeps whether it is open in its own state, builds it only then, and closes it in the callback
+//! the surface gets (`on_close`). Nothing ever waits on a modal: answers arrive as callbacks.
+//! Content that opens surfaces of its own (a menu in a dialog) builds them into a nested
+//! `Overlays::default()` handed over with `.nested(..)`, so they stack above the modal.
 
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    canvas, div, prelude::*, Animation, AnimationExt as _, AnyElement, App, Bounds, Context,
-    ElementId, Entity, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role,
-    SharedString, WeakEntity, Window,
-};
 use moduo_tokens::Token;
+use rune::{El, Tx};
 
-use super::{Button, ButtonSize, ButtonVariant};
+use super::popover::{slide_in, Overlays, MODAL_HOST};
+use super::{Button, ButtonVariant, IconButton, IconButtonSize};
 use crate::icon::IconName;
 use crate::space::sp;
 use crate::text::{self, Family};
 use crate::{style, theme};
 
-type Content = Rc<dyn Fn(&ModalHandle, &mut Window, &mut App) -> AnyElement>;
-type Answer = Rc<dyn Fn(&mut Window, &mut App)>;
+type Answer<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
 
 /// The side a sheet comes in from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,9 +48,9 @@ pub struct SheetEntrance {
     pub fade: Duration,
 }
 
-pub fn sheet_entrance(side: SheetSide, cx: &App) -> SheetEntrance {
-    let movement = theme::duration(cx, Token::MotionSlower);
-    let fade = theme::duration(cx, Token::MotionFade);
+pub fn sheet_entrance(side: SheetSide) -> SheetEntrance {
+    let movement = theme::duration(Token::MotionSlower);
+    let fade = theme::duration(Token::MotionFade);
     SheetEntrance {
         from: (!movement.is_zero()).then_some(side),
         movement,
@@ -61,68 +58,196 @@ pub fn sheet_entrance(side: SheetSide, cx: &App) -> SheetEntrance {
     }
 }
 
-#[derive(Clone)]
-enum Kind {
-    Dialog,
-    /// A bare dialog (`p-0 gap-0`, no visible heading): its max width, and its top as a share of
-    /// the window's height (`top-[12%] translate-y-0`), or centred when None.
-    Bare(Pixels, Option<f32>),
-    Alert {
-        action: SharedString,
-        cancel: SharedString,
-        destructive: bool,
-        on_action: Option<Answer>,
-    },
-    /// The side, and the token its width (left, right) comes from.
-    Sheet(SheetSide, Token),
+/// A dialog's header (`DialogHeader`: `DialogTitle` over `DialogDescription`), for a body that
+/// draws its own because its words change with its step.
+pub fn dialog_heading(title: Option<&str>, description: Option<&str>) -> Option<El> {
+    if title.is_none() && description.is_none() {
+        return None;
+    }
+    let title = title.map(|t| {
+        text::styled(
+            t,
+            text::snug(text::font(
+                Family::Display,
+                Token::TextLg,
+                Token::FontWeightRegular,
+            )),
+            Token::Foreground,
+        )
+    });
+    let description = description.map(|d| {
+        text::styled(
+            d,
+            text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular),
+            Token::MutedForeground,
+        )
+        .wrap()
+    });
+    Some(
+        rune::col()
+            .gap(sp(2.))
+            .children(title)
+            .children(description),
+    )
 }
 
-/// A dialog: a title, an optional description, your content, and a close button.
-pub struct Dialog {
-    id: SharedString,
-    title: Option<SharedString>,
-    description: Option<SharedString>,
-    content: Option<Content>,
-    close_button: bool,
-    bare: Option<(Pixels, Option<f32>)>,
+/// A dialog's or a sheet's ✕ (`absolute top-4 right-4 size-7 [&_svg]:size-4 text-muted-foreground
+/// rounded-md hover:bg-state-hover`), placed from the padding box, inside the 1 px edge.
+fn close_x<S: 'static>(key: String, close: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+    let inset = sp(4.) + 1.0; // design-literal: the surface's 1 px border
+    rune::el()
+        .pin(None, Some(inset), Some(inset), None)
+        .child(style::ring(
+            rune::row()
+                .key(key)
+                .role("button")
+                .label("Close")
+                .focusable(true)
+                .press_on_return()
+                .size(sp(7.), sp(7.))
+                .items_center()
+                .justify_center()
+                .radius(theme::px(Token::RadiusMd))
+                .hover_fill(theme::c(Token::StateHover))
+                .child(crate::icon::icon_px(
+                    IconName::X,
+                    sp(4.),
+                    theme::c(Token::MutedForeground),
+                ))
+                .on_press_tx(close),
+        ))
 }
 
-impl Dialog {
-    pub fn new(id: impl Into<SharedString>) -> Self {
+/// The parts every modal surface shares.
+struct Frame<S> {
+    key: String,
+    title: Option<String>,
+    description: Option<String>,
+    content: Option<El>,
+    nested: Option<Overlays>,
+    on_close: Option<Answer<S>>,
+}
+
+impl<S: 'static> Frame<S> {
+    fn new(key: String) -> Self {
         Self {
-            id: id.into(),
+            key,
             title: None,
             description: None,
             content: None,
+            nested: None,
+            on_close: None,
+        }
+    }
+
+    fn close(&self) -> impl Fn(&mut S, &mut Tx) + 'static {
+        let f = self.on_close.clone();
+        move |s: &mut S, tx: &mut Tx| {
+            if let Some(f) = &f {
+                f(s, tx);
+            }
+        }
+    }
+
+    /// The surface's body: role, label, card look and the Escape / outside-press dismissal.
+    fn body(&self, role: &'static str, outside: bool) -> El {
+        let mut body = rune::col()
+            .key(self.key.clone())
+            .role(role)
+            .fill(theme::c(Token::Card));
+        if let Some(t) = &self.title {
+            body = body.label(t.clone());
+        }
+        body.modal_tx(outside, self.close()).modal_scope(MODAL_HOST)
+    }
+
+    /// The scrim (a press on it is outside the surface).
+    fn scrim(&self) -> El {
+        rune::el()
+            .key(format!("{}-scrim", self.key))
+            .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+            .fill(theme::c(Token::Scrim))
+            .a11y_hidden()
+    }
+
+    /// Mounts `frame` (the scrim and the placed body) and the nested layer.
+    fn mount(self, frame: El, overlays: &mut Overlays) {
+        overlays.push(frame);
+        if let Some(n) = self.nested {
+            overlays.append(n);
+        }
+    }
+}
+
+macro_rules! frame_setters {
+    () => {
+        pub fn title(mut self, title: impl Into<String>) -> Self {
+            self.f.title = Some(title.into());
+            self
+        }
+
+        pub fn description(mut self, text: impl Into<String>) -> Self {
+            self.f.description = Some(text.into());
+            self
+        }
+
+        /// The body.
+        pub fn content(mut self, content: El) -> Self {
+            self.f.content = Some(content);
+            self
+        }
+
+        /// The overlays the content built (a menu inside the surface): they mount above it.
+        pub fn nested(mut self, nested: Overlays) -> Self {
+            self.f.nested = Some(nested);
+            self
+        }
+
+        /// Runs when the surface asks to close (Esc, a press outside, its close control).
+        pub fn on_close(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+            self.f.on_close = Some(Rc::new(move |s, _| f(s)));
+            self
+        }
+
+        /// [`Self::on_close`] with the change's transaction.
+        pub fn on_close_tx(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+            self.f.on_close = Some(Rc::new(f));
+            self
+        }
+    };
+}
+
+/// A full-window, out-of-flow frame for a scrim and a surface.
+fn window_frame() -> El {
+    rune::col().pin(Some(0.), Some(0.), Some(0.), Some(0.))
+}
+
+fn fade_in(el: El) -> El {
+    slide_in(el, 0., 0., Duration::ZERO)
+}
+
+/// A dialog: a title, an optional description, your content, and a close button.
+pub struct Dialog<S> {
+    f: Frame<S>,
+    close_button: bool,
+    bare: Option<(f32, Option<f32>)>,
+}
+
+impl<S: 'static> Dialog<S> {
+    pub fn new(key: impl Into<String>) -> Self {
+        Self {
+            f: Frame::new(key.into()),
             close_button: true,
             bare: None,
         }
     }
 
+    frame_setters!();
+
     /// A bare surface: no padding, no gap and no visible heading (the title only names it), as
     /// wide as `max_w` at most, its top at `top` of the window's height (centred when None).
-    pub fn bare(mut self, max_w: Pixels, top: Option<f32>) -> Self {
+    pub fn bare(mut self, max_w: f32, top: Option<f32>) -> Self {
         self.bare = Some((max_w, top));
-        self.close_button = false;
-        self
-    }
-
-    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
-        self.title = Some(title.into());
-        self
-    }
-
-    pub fn description(mut self, text: impl Into<SharedString>) -> Self {
-        self.description = Some(text.into());
-        self
-    }
-
-    /// The body, drawn every frame; the handle closes the dialog.
-    pub fn content(
-        mut self,
-        f: impl Fn(&ModalHandle, &mut Window, &mut App) -> AnyElement + 'static,
-    ) -> Self {
-        self.content = Some(Rc::new(f));
         self
     }
 
@@ -130,25 +255,68 @@ impl Dialog {
         self.close_button = show;
         self
     }
+
+    /// Pushes the dialog (its scrim and its surface) into `overlays`.
+    pub fn build(mut self, overlays: &mut Overlays) {
+        let content = self.f.content.take();
+        let mut body = self.f.body("dialog", true);
+        let (max_w, top) = match self.bare {
+            // Only the 1 px border's inset: the content starts inside it (border-box).
+            Some((w, top)) => {
+                body = body.padding(1.0); // design-literal: the border's width
+                (w, top)
+            }
+            None => {
+                // `p-6` inside the 1 px border (border-box).
+                body = body
+                    .padding(sp(6.) + 1.0)
+                    .gap(sp(4.))
+                    .children(dialog_heading(
+                        self.f.title.as_deref(),
+                        self.f.description.as_deref(),
+                    ));
+                (sp(128.), None)
+            }
+        };
+        body = body.children(content);
+        if self.close_button {
+            body = body.child(close_x(format!("{}-close", self.f.key), self.f.close()));
+        }
+        if self.bare.is_some() {
+            body = body.clip_rounded(theme::px(Token::RadiusXl));
+        }
+        let body = style::with_shadow(
+            body.w_full()
+                .max_w(max_w)
+                .radius(theme::px(Token::RadiusXl))
+                .border(1.0, theme::c(Token::Border)),
+            Token::ShadowOverlay,
+        );
+        let mut frame = window_frame().items_center().child(self.f.scrim());
+        frame = match top {
+            Some(share) => frame
+                .justify_start()
+                .child(rune::el().h_frac(share))
+                .child(body),
+            None => frame.justify_center().child(body),
+        };
+        self.f.mount(fade_in(frame), overlays);
+    }
 }
 
 /// A question that needs an answer: Cancel or the action. An outside press does not close it.
-pub struct AlertDialog {
-    id: SharedString,
-    title: Option<SharedString>,
-    description: Option<SharedString>,
-    action: SharedString,
-    cancel: SharedString,
+pub struct AlertDialog<S> {
+    f: Frame<S>,
+    action: String,
+    cancel: String,
     destructive: bool,
-    on_action: Option<Answer>,
+    on_action: Option<Answer<S>>,
 }
 
-impl AlertDialog {
-    pub fn new(id: impl Into<SharedString>) -> Self {
+impl<S: 'static> AlertDialog<S> {
+    pub fn new(key: impl Into<String>) -> Self {
         Self {
-            id: id.into(),
-            title: None,
-            description: None,
+            f: Frame::new(key.into()),
             action: "Continue".into(),
             cancel: "Cancel".into(),
             destructive: false,
@@ -156,23 +324,15 @@ impl AlertDialog {
         }
     }
 
-    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
-        self.title = Some(title.into());
-        self
-    }
-
-    pub fn description(mut self, text: impl Into<SharedString>) -> Self {
-        self.description = Some(text.into());
-        self
-    }
+    frame_setters!();
 
     /// The label of the answer that does something.
-    pub fn action(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn action(mut self, label: impl Into<String>) -> Self {
         self.action = label.into();
         self
     }
 
-    pub fn cancel(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn cancel(mut self, label: impl Into<String>) -> Self {
         self.cancel = label.into();
         self
     }
@@ -184,613 +344,167 @@ impl AlertDialog {
     }
 
     /// Runs after the alert has closed, so a surface it opens keeps focus.
-    pub fn on_action(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+    pub fn on_action(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.on_action = Some(Rc::new(move |s, _| f(s)));
+        self
+    }
+
+    /// [`Self::on_action`] with the change's transaction.
+    pub fn on_action_tx(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_action = Some(Rc::new(f));
         self
+    }
+
+    /// Pushes the alert (its scrim and its surface) into `overlays`.
+    pub fn build(mut self, overlays: &mut Overlays) {
+        let content = self.f.content.take();
+        let key = self.f.key.clone();
+        let cancel = self.f.close();
+        let close = self.f.close();
+        let act = self.on_action.clone();
+        let footer = rune::row()
+            .justify_end()
+            .gap(sp(2.))
+            .child(
+                Button::new(self.cancel.clone())
+                    .key(format!("{key}-cancel"))
+                    .variant(ButtonVariant::Outline)
+                    .on_press_tx(cancel)
+                    .build(),
+            )
+            .child(
+                Button::new(self.action.clone())
+                    .key(format!("{key}-action"))
+                    .variant(if self.destructive {
+                        ButtonVariant::Destructive
+                    } else {
+                        ButtonVariant::Default
+                    })
+                    .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                        close(s, tx);
+                        if let Some(f) = &act {
+                            f(s, tx);
+                        }
+                    })
+                    .build(),
+            );
+        let body = self
+            .f
+            .body("alertdialog", false)
+            .padding(sp(6.))
+            .gap(sp(4.))
+            .children(dialog_heading(
+                self.f.title.as_deref(),
+                self.f.description.as_deref(),
+            ))
+            .children(content)
+            .child(footer);
+        let body = style::with_shadow(
+            body.w_full()
+                .max_w(sp(128.))
+                .radius(theme::px(Token::RadiusXl))
+                .border(1.0, theme::c(Token::Border)),
+            Token::ShadowOverlay,
+        );
+        let frame = window_frame()
+            .items_center()
+            .justify_center()
+            .child(self.f.scrim())
+            .child(body);
+        self.f.mount(fade_in(frame), overlays);
     }
 }
 
 /// A panel from one side of the window.
-pub struct Sheet {
-    id: SharedString,
+pub struct Sheet<S> {
+    f: Frame<S>,
     side: SheetSide,
     width: Token,
-    title: Option<SharedString>,
-    description: Option<SharedString>,
-    content: Option<Content>,
 }
 
-impl Sheet {
+impl<S: 'static> Sheet<S> {
+    pub fn new(key: impl Into<String>, side: SheetSide) -> Self {
+        Self {
+            f: Frame::new(key.into()),
+            side,
+            width: Token::SheetW,
+        }
+    }
+
+    frame_setters!();
+
     /// A left or right sheet's width (`--sheet-w` by default; the time report's is `--sheet-w-lg`).
     pub fn width(mut self, width: Token) -> Self {
         self.width = width;
         self
     }
 
-    pub fn new(id: impl Into<SharedString>, side: SheetSide) -> Self {
-        Self {
-            id: id.into(),
-            side,
-            width: Token::SheetW,
-            title: None,
-            description: None,
-            content: None,
-        }
-    }
-
-    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
-        self.title = Some(title.into());
-        self
-    }
-
-    pub fn description(mut self, text: impl Into<SharedString>) -> Self {
-        self.description = Some(text.into());
-        self
-    }
-
-    pub fn content(
-        mut self,
-        f: impl Fn(&ModalHandle, &mut Window, &mut App) -> AnyElement + 'static,
-    ) -> Self {
-        self.content = Some(Rc::new(f));
-        self
-    }
-}
-
-struct Modal {
-    key: usize,
-    id: SharedString,
-    kind: Kind,
-    title: Option<SharedString>,
-    description: Option<SharedString>,
-    content: Option<Content>,
-    close_button: bool,
-    host: FocusHandle,
-    inner: FocusHandle,
-    restore: Option<FocusHandle>,
-}
-
-/// One open modal; `close` takes it off the stack and gives focus back.
-#[derive(Clone)]
-pub struct ModalHandle {
-    key: usize,
-    layer: WeakEntity<ModalLayer>,
-}
-
-impl ModalHandle {
-    pub fn close(&self, window: &mut Window, cx: &mut App) {
-        if let Some(layer) = self.layer.upgrade() {
-            close(&layer, self.key, window, cx);
-        }
-    }
-
-    pub fn is_open(&self, cx: &App) -> bool {
-        self.layer
-            .upgrade()
-            .is_some_and(|l| l.read(cx).stack.iter().any(|m| m.key == self.key))
-    }
-}
-
-/// The window's modal stack (a root plugin).
-#[derive(Default)]
-pub struct ModalLayer {
-    stack: Vec<Modal>,
-    next: usize,
-    /// Regions whose presses never count as outside a modal (the toast host, NF-15).
-    pass_through: Vec<Bounds<Pixels>>,
-}
-
-impl ModalLayer {
-    /// Replaces the regions a press may land in without closing a modal.
-    pub fn set_pass_through(&mut self, regions: Vec<Bounds<Pixels>>) {
-        self.pass_through = regions;
-    }
-
-    fn passes_through(&self, at: Point<Pixels>) -> bool {
-        self.pass_through.iter().any(|b| b.contains(&at))
-    }
-}
-
-impl gpui_kit::base::RootPlugin for ModalLayer {}
-
-/// Sets the regions in this window whose presses never count as outside a modal.
-pub(crate) fn set_pass_through(window: &Window, cx: &mut App, regions: Vec<Bounds<Pixels>>) {
-    if let Some(layer) = layer(window, cx) {
-        layer.update(cx, |l, _| l.pass_through = regions);
-    }
-}
-
-pub(crate) fn init(cx: &mut App) {
-    gpui_kit::base::Root::register_plugin::<ModalLayer>(cx, |_, _| ModalLayer::default());
-}
-
-fn layer(window: &Window, cx: &App) -> Option<Entity<ModalLayer>> {
-    window
-        .root::<gpui_kit::base::Root>()
-        .flatten()
-        .and_then(|root| root.read(cx).plugin::<ModalLayer>())
-}
-
-fn close(layer: &Entity<ModalLayer>, key: usize, window: &mut Window, cx: &mut App) {
-    let restore = layer.update(cx, |l, cx| {
-        let ix = l.stack.iter().position(|m| m.key == key)?;
-        let m = l.stack.remove(ix);
-        cx.notify();
-        Some(m.restore)
-    });
-    if let Some(Some(restore)) = restore {
-        restore.focus(window, cx);
-    }
-    window.refresh();
-}
-
-#[allow(clippy::too_many_arguments)]
-fn push(
-    id: SharedString,
-    kind: Kind,
-    title: Option<SharedString>,
-    description: Option<SharedString>,
-    content: Option<Content>,
-    close_button: bool,
-    window: &mut Window,
-    cx: &mut App,
-) -> ModalHandle {
-    let Some(layer) = layer(window, cx) else {
-        // A window without the root host cannot show a modal.
-        return ModalHandle {
-            key: usize::MAX,
-            layer: WeakEntity::new_invalid(),
-        };
-    };
-    let restore = window.focused(cx);
-    let inner = cx.focus_handle();
-    let key = layer.update(cx, |l, cx| {
-        let key = l.next;
-        l.next += 1;
-        l.stack.push(Modal {
-            key,
-            id,
-            kind,
-            title,
-            description,
-            content,
-            close_button,
-            host: cx.focus_handle(),
-            inner: inner.clone(),
-            restore,
-        });
-        cx.notify();
-        key
-    });
-    // Focus moves in once the surface is drawn.
-    window.defer(cx, move |window, cx| inner.focus(window, cx));
-    window.refresh();
-    ModalHandle {
-        key,
-        layer: layer.downgrade(),
-    }
-}
-
-/// Opens a dialog on top of the window's modal stack.
-pub fn open_dialog(window: &mut Window, cx: &mut App, dialog: Dialog) -> ModalHandle {
-    push(
-        dialog.id,
-        match dialog.bare {
-            Some((w, top)) => Kind::Bare(w, top),
-            None => Kind::Dialog,
-        },
-        dialog.title,
-        dialog.description,
-        dialog.content,
-        dialog.close_button,
-        window,
-        cx,
-    )
-}
-
-/// Opens an alert dialog: Cancel or the action, nothing else closes it but Esc.
-pub fn open_alert(window: &mut Window, cx: &mut App, alert: AlertDialog) -> ModalHandle {
-    push(
-        alert.id,
-        Kind::Alert {
-            action: alert.action,
-            cancel: alert.cancel,
-            destructive: alert.destructive,
-            on_action: alert.on_action,
-        },
-        alert.title,
-        alert.description,
-        None,
-        false,
-        window,
-        cx,
-    )
-}
-
-/// Opens a sheet from one side.
-pub fn open_sheet(window: &mut Window, cx: &mut App, sheet: Sheet) -> ModalHandle {
-    push(
-        sheet.id,
-        Kind::Sheet(sheet.side, sheet.width),
-        sheet.title,
-        sheet.description,
-        sheet.content,
-        true,
-        window,
-        cx,
-    )
-}
-
-/// A dialog's header (`DialogHeader`: `DialogTitle` over `DialogDescription`), for a body that
-/// draws its own because its words change with its step.
-pub fn dialog_heading(
-    title: Option<SharedString>,
-    description: Option<SharedString>,
-    cx: &App,
-) -> Option<AnyElement> {
-    if title.is_none() && description.is_none() {
-        return None;
-    }
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .gap(sp(2.))
-            .children(title.map(|t| {
-                text::font(
-                    div(),
-                    Family::Display,
-                    Token::TextLg,
-                    Token::FontWeightRegular,
-                    cx,
-                )
-                .line_height(text::snug_line(Token::TextLg, cx))
-                .text_color(theme::color(cx, Token::Foreground))
-                .child(text::Text::new(t))
-            }))
-            .children(description.map(|d| {
-                text::font(
-                    div(),
-                    Family::Sans,
-                    Token::TextSm,
-                    Token::FontWeightRegular,
-                    cx,
-                )
-                .text_color(theme::color(cx, Token::MutedForeground))
-                .child(text::Text::new(d))
-            }))
-            .into_any_element(),
-    )
-}
-
-impl Render for ModalLayer {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let me = cx.entity();
-        let top = self.stack.len().saturating_sub(1);
-        let modals: Vec<_> = self
-            .stack
-            .iter()
-            .map(|m| {
-                (
-                    m.key,
-                    m.id.clone(),
-                    m.kind.clone(),
-                    m.title.clone(),
-                    m.description.clone(),
-                    m.content.clone(),
-                    m.close_button,
-                    m.host.clone(),
-                    m.inner.clone(),
-                )
-            })
-            .collect();
-        let mut root = div();
-        for (ix, (key, id, kind, title, description, content, close_button, host, inner)) in
-            modals.into_iter().enumerate()
-        {
-            let handle = ModalHandle {
-                key,
-                layer: me.downgrade(),
-            };
-            root = root.child(surface(
-                ix,
-                ix == top,
-                &me,
-                handle,
-                Parts {
-                    id,
-                    kind,
-                    title,
-                    description,
-                    content,
-                    close_button,
-                    host,
-                    inner,
-                },
-                window,
-                cx,
-            ));
-        }
-        root
-    }
-}
-
-struct Parts {
-    id: SharedString,
-    kind: Kind,
-    title: Option<SharedString>,
-    description: Option<SharedString>,
-    content: Option<Content>,
-    close_button: bool,
-    host: FocusHandle,
-    inner: FocusHandle,
-}
-
-fn surface(
-    ix: usize,
-    topmost: bool,
-    me: &Entity<ModalLayer>,
-    handle: ModalHandle,
-    p: Parts,
-    window: &mut Window,
-    cx: &mut Context<ModalLayer>,
-) -> AnyElement {
-    let closable_outside = !matches!(p.kind, Kind::Alert { .. });
-    let outside = me.clone();
-    let outside_handle = handle.clone();
-    let scrim = div()
-        .id(ElementId::Name(format!("{}-scrim", p.id).into()))
-        .test_support()
-        .absolute()
-        .inset_0()
-        .bg(theme::color(cx, Token::Scrim))
-        .on_mouse_down(MouseButton::Left, move |e: &MouseDownEvent, window, cx| {
-            cx.stop_propagation();
-            if !topmost || !closable_outside || outside.read(cx).passes_through(e.position) {
-                return;
-            }
-            outside_handle.close(window, cx);
-        });
-
-    let is_sheet = matches!(p.kind, Kind::Sheet(..));
-    let is_bare = matches!(p.kind, Kind::Bare(..));
-    let esc = handle.clone();
-    // A sheet's frame keeps its id and its place while the panel slides in inside it.
-    let body_id = if is_sheet {
-        ElementId::Name(format!("{}-slide", p.id).into())
-    } else {
-        ElementId::Name(p.id.clone())
-    };
-    let mut body = div()
-        .id(body_id)
-        .test_support()
-        .role(if closable_outside {
-            Role::Dialog
-        } else {
-            Role::AlertDialog
-        })
-        .when_some(p.title.clone(), |el, t| el.aria_label(t))
-        .track_focus(&p.inner)
-        .occlude()
-        .relative()
-        .flex()
-        .flex_col()
-        .when(!is_bare, |el| el.gap(sp(4.)))
-        // sheet.tsx: the content is bare (SheetHeader pads itself); dialog.tsx pads p-6.
-        .when(!is_sheet && !is_bare, |el| el.p(sp(6.)))
-        .when(is_bare, |el| el.overflow_hidden())
-        .bg(theme::color(cx, Token::Card))
-        .text_color(theme::color(cx, Token::CardForeground))
-        .border_color(theme::color(cx, Token::Border))
-        .on_key_down(move |e: &KeyDownEvent, window, cx| {
-            if e.keystroke.key == "escape" && !e.keystroke.modifiers.modified() {
-                cx.stop_propagation();
-                esc.close(window, cx);
-            }
-        })
-        .children(
-            (!is_bare)
-                .then(|| dialog_heading(p.title.clone(), p.description.clone(), cx))
-                .flatten()
-                .map(|h| {
-                    if is_sheet {
-                        div().p(sp(4.)).child(h).into_any_element()
-                    } else {
-                        h
-                    }
-                }),
-        );
-    if let Some(content) = &p.content {
-        body = body.child(content(&handle, window, cx));
-    }
-    if let Kind::Alert {
-        action,
-        cancel,
-        destructive,
-        on_action,
-    } = &p.kind
-    {
-        let cancel_handle = handle.clone();
-        let act_handle = handle.clone();
-        let on_action = on_action.clone();
-        body = body.child(
-            div()
-                .flex()
-                .justify_end()
-                .gap(sp(2.))
-                .child(
-                    Button::new(
-                        ElementId::Name(format!("{}-cancel", p.id).into()),
-                        cancel.clone(),
-                    )
-                    .variant(ButtonVariant::Outline)
-                    .on_click(move |window, cx| cancel_handle.close(window, cx)),
-                )
-                .child(
-                    Button::new(
-                        ElementId::Name(format!("{}-action", p.id).into()),
-                        action.clone(),
-                    )
-                    .variant(if *destructive {
-                        ButtonVariant::Destructive
-                    } else {
-                        ButtonVariant::Default
-                    })
-                    .on_click(move |window, cx| {
-                        act_handle.close(window, cx);
-                        if let Some(f) = on_action.clone() {
-                            window.defer(cx, move |window, cx| f(window, cx));
-                        }
-                    }),
-                ),
-        );
-    }
-    if p.close_button {
-        let close_handle = handle.clone();
-        body = body.child(
-            div().absolute().top(sp(4.)).right(sp(4.)).child(
-                Button::icon(
-                    ElementId::Name(format!("{}-close", p.id).into()),
-                    IconName::X,
-                    "Close",
-                )
-                .size(ButtonSize::IconSm)
-                .on_click(move |window, cx| close_handle.close(window, cx)),
-            ),
-        );
-    }
-
-    let kit = gpui_kit::base::Dialog::new(cx)
-        .open(true)
-        .layer(ix, topmost)
-        .focus_handle(p.host.clone())
-        .close_on_escape(false)
-        .close_on_backdrop_press(false)
-        .backdrop(scrim);
-    let anim_id = ElementId::Name(format!("{}-enter", p.id).into());
-    match p.kind {
-        Kind::Sheet(side, width) => {
-            let w = theme::px(cx, width);
-            let e = sheet_entrance(side, cx);
-            let edge = theme::color(cx, Token::Border);
-            let body = body
-                .bg(theme::color(cx, Token::Card))
-                .shadow(style::shadow(cx, Token::ShadowLg));
-            let body = match side {
-                SheetSide::Right => body.h_full().w(w).border_l_1(),
-                SheetSide::Left => body.h_full().w(w).border_r_1(),
-                SheetSide::Top => body.w_full().border_b_1(),
-                SheetSide::Bottom => body.w_full().border_t_1(),
-            }
-            .border_color(edge);
-            let shift = if matches!(side, SheetSide::Left | SheetSide::Right) {
-                w
-            } else {
-                sp(24.)
-            };
-            // Test hands press a sheet the frame it opens, so test builds (and parity captures,
-            // which run with motion reduced anyway) only fade it in.
-            let (dur, from) = if e.from.is_some() && !cfg!(feature = "test-support") {
-                (e.movement, e.from)
-            } else {
-                (e.fade, None)
-            };
-            let body =
-                body.relative()
-                    .with_animation(anim_id, Animation::new(dur), move |el, t| {
-                        let off = shift * (1.0 - t);
-                        let el = el.opacity(t);
-                        match from {
-                            Some(SheetSide::Right) => el.left(off),
-                            Some(SheetSide::Left) => el.left(-off),
-                            Some(SheetSide::Top) => el.top(-off),
-                            Some(SheetSide::Bottom) => el.top(off),
-                            None => el,
-                        }
-                    });
-            let frame = div()
-                .id(ElementId::Name(p.id.clone()))
-                .test_support()
-                .flex()
-                .flex_none();
-            let frame = match side {
-                SheetSide::Left | SheetSide::Right => frame.h_full().w(w),
-                SheetSide::Top | SheetSide::Bottom => frame.w_full(),
-            };
-            let kit = kit.popup(frame.child(body));
-            match side {
-                SheetSide::Right => kit.items_stretch().justify_end(),
-                SheetSide::Left => kit.items_stretch().justify_start(),
-                SheetSide::Top => kit.flex_col().items_stretch().justify_start(),
-                SheetSide::Bottom => kit.flex_col().items_stretch().justify_end(),
-            }
-            .into_any_element()
-        }
-        _ => {
-            let (max_w, top) = match p.kind {
-                Kind::Bare(w, top) => (w, top),
-                _ => (sp(128.), None),
-            };
-            let fade = theme::duration(cx, Token::MotionFade);
-            let body = body
-                .w_full()
-                .max_w(max_w)
-                .rounded(theme::px(cx, Token::RadiusXl))
-                .border_1()
-                .shadow(style::shadow(cx, Token::ShadowOverlay));
-            // A centred dialog's measured height, so its top can land where Chromium paints it.
-            let height = window.use_keyed_state(
-                ElementId::Name(format!("{}-height", p.id).into()),
-                cx,
-                |_, _| 0f32,
+    /// Pushes the sheet (its scrim and its panel) into `overlays`.
+    pub fn build(mut self, overlays: &mut Overlays) {
+        let content = self.f.content.take();
+        let w = theme::px(self.width);
+        let edge = theme::c(Token::Border);
+        // sheet.tsx: the content is bare (SheetHeader pads itself).
+        let heading = dialog_heading(self.f.title.as_deref(), self.f.description.as_deref())
+            .map(|h| rune::col().padding(sp(4.)).child(h));
+        // sheet.tsx's ✕ (`absolute top-4 right-4 size-7`, shown by default).
+        let close = rune::el()
+            .pin(None, Some(sp(4.)), Some(sp(4.)), None)
+            .child(
+                IconButton::new(IconName::X, "Close")
+                    .key(format!("{}-close", self.f.key))
+                    .size(IconButtonSize::Sm)
+                    .on_press_tx(self.f.close())
+                    .build(),
             );
-            let measured = *height.read(cx);
-            let probe = canvas(
-                move |b, _, cx| {
-                    let v = f32::from(b.size.height);
-                    if (*height.read(cx) - v).abs() > 0.01 {
-                        height.update(cx, |h, cx| {
-                            *h = v;
-                            cx.notify();
-                        });
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0();
-            let body = div()
-                .relative()
-                .w_full()
-                .max_w(max_w)
-                .flex()
-                .child(body)
-                .child(probe)
-                .with_animation(anim_id, Animation::new(fade), |el, t| el.opacity(t));
-            match top {
-                Some(share) => {
-                    // Chromium places `top: 12%` at a 1/64 px layout unit, painted on a whole pixel.
-                    let y = (f32::from(window.viewport_size().height) * share * 64.).floor() / 64.;
-                    kit.popup(body)
-                        .flex_col()
-                        .items_center()
-                        .justify_start()
-                        .pt(Pixels::from(y))
-                        .into_any_element()
-                }
-                // `top-1/2 -translate-y-1/2`: Chromium centres at a 1/64 px unit and paints the
-                // edges on whole pixels, where GPUI's own centring can land on a half pixel.
-                None if measured > 0. => {
-                    let vh = f32::from(window.viewport_size().height);
-                    kit.popup(body)
-                        .flex_col()
-                        .items_center()
-                        .justify_start()
-                        .pt(Pixels::from(((vh - measured) / 2. + 0.5).floor()))
-                        .into_any_element()
-                }
-                None => kit.popup(body).into_any_element(),
-            }
-        }
+        let body = self
+            .f
+            .body("dialog", true)
+            .gap(sp(4.))
+            .children(heading)
+            .children(content)
+            .child(close);
+        // The 1 px edge is inside the box, as CSS's border-box draws it: the content starts after it.
+        let body = match self.side {
+            SheetSide::Right => body
+                .pin(None, Some(0.), Some(0.), Some(0.))
+                .w(w)
+                .pl(1.) // design-literal: the border's width
+                .border_sides([0., 0., 0., 1.], edge),
+            SheetSide::Left => body
+                .pin(Some(0.), Some(0.), None, Some(0.))
+                .w(w)
+                .pr(1.) // design-literal: the border's width
+                .border_sides([0., 1., 0., 0.], edge),
+            SheetSide::Top => body
+                .pin(Some(0.), Some(0.), Some(0.), None)
+                .pb(1.) // design-literal: the border's width
+                .border_sides([0., 0., 1., 0.], edge),
+            SheetSide::Bottom => body
+                .pin(Some(0.), None, Some(0.), Some(0.))
+                .pt(1.) // design-literal: the border's width
+                .border_sides([1., 0., 0., 0.], edge),
+        };
+        let e = sheet_entrance(self.side);
+        let shift = if matches!(self.side, SheetSide::Left | SheetSide::Right) {
+            w
+        } else {
+            sp(24.)
+        };
+        let (dx, dy) = match e.from {
+            Some(SheetSide::Right) => (shift, 0.),
+            Some(SheetSide::Left) => (-shift, 0.),
+            Some(SheetSide::Top) => (0., -shift),
+            Some(SheetSide::Bottom) => (0., shift),
+            None => (0., 0.),
+        };
+        let body = slide_in(
+            style::with_shadow(body, Token::ShadowLg),
+            dx,
+            dy,
+            e.movement,
+        );
+        let frame = window_frame().child(fade_in(self.f.scrim())).child(body);
+        self.f.mount(frame, overlays);
     }
 }

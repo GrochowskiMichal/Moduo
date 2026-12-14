@@ -45,6 +45,7 @@ import { sessionResources, useResource } from "@/lib/resource-cache";
 import { getRuntime } from "@/lib/runtime";
 import type { EmailModuleBundle, HabitRow, ModuoRuntime } from "@/lib/runtime.types";
 import type { AnwBoard } from "@/lib/runtime.types.anw";
+import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
@@ -165,14 +166,14 @@ function useSource<T>(
   useEffect(() => {
     if (!key || typeof window === "undefined") return;
     const onRefresh = () => void read();
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void read();
-    };
+    // Shown again: read again (from the app's one lifecycle source, DP-2).
+    const stopHearing = onLifecycle((event) => {
+      if (event === "visible") void read();
+    });
     window.addEventListener(DASHBOARD_DATA_REFRESH_EVENT, onRefresh);
-    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener(DASHBOARD_DATA_REFRESH_EVENT, onRefresh);
-      document.removeEventListener("visibilitychange", onVisible);
+      stopHearing();
     };
   }, [key, read]);
 

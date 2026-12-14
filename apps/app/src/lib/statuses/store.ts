@@ -18,9 +18,13 @@ export type PeopleNowSnapshot = {
 const EMPTY: PeopleNowSnapshot = { people: new Map(), loaded: false };
 /** How often Focusing is re-read while the tab is visible. */
 export const PEOPLE_NOW_REFRESH_MS = 60_000;
+/** A burst of live changes (a team arriving in the morning) re-reads once,
+ *  this long after the first (DP-0). */
+export const PEOPLE_NOW_SETTLE_MS = 2_000;
 
-/** The live source: calls `onChange` on any visible status change; returns the stop. */
-export type StatusChangeSource = (onChange: () => void) => () => void;
+/** The live source: calls `onChange` on a visible status change in the
+ *  workspace; returns the stop. */
+export type StatusChangeSource = (onChange: () => void, workspaceId: string) => () => void;
 
 export type PeopleNowDeps = {
   read: (workspaceId: string) => Promise<Map<string, PersonNow>>;
@@ -28,8 +32,17 @@ export type PeopleNowDeps = {
   /** Visibility, for the interval (tests pass their own). */
   visible?: () => boolean;
   onVisible?: (fn: () => void) => () => void;
+  /** The app's clock (DP-2): one tab per person reads on it and every tab gets
+   *  the answer. When set it replaces the interval and the return listener. */
+  poll?: (
+    workspaceId: string,
+    read: () => Promise<Map<string, PersonNow>>,
+    onResult: (people: Map<string, PersonNow>) => void,
+  ) => () => void;
   setInterval?: (fn: () => void, ms: number) => unknown;
   clearInterval?: (handle: unknown) => void;
+  setTimeout?: (fn: () => void, ms: number) => unknown;
+  clearTimeout?: (handle: unknown) => void;
 };
 
 export class PeopleNowStore {
@@ -78,11 +91,7 @@ export class PeopleNowStore {
       .read(this.workspaceId)
       .then(
         (people) => {
-          if (gen !== this.gen) return;
-          // Nothing changed: keep the snapshot, so readers don't re-render.
-          if (this.snapshot.loaded && samePeople(this.snapshot.people, people)) return;
-          this.snapshot = { people, loaded: true };
-          for (const fn of this.listeners) fn();
+          if (gen === this.gen) this.show(people);
         },
         () => undefined, // keep what we had; the next tick tries again
       )
@@ -95,6 +104,13 @@ export class PeopleNowStore {
       });
     return this.reading;
   };
+
+  private show(people: Map<string, PersonNow>): void {
+    // Nothing changed: keep the snapshot, so readers don't re-render.
+    if (this.snapshot.loaded && samePeople(this.snapshot.people, people)) return;
+    this.snapshot = { people, loaded: true };
+    for (const fn of this.listeners) fn();
+  }
 
   acquire(): () => void {
     this.refs += 1;
@@ -109,8 +125,32 @@ export class PeopleNowStore {
   }
 
   private start(): void {
-    void this.refresh();
-    this.stops.push(this.deps.live(() => void this.refresh()));
+    // The app's clock reads at once unless a fresh answer is already known.
+    if (!this.deps.poll) void this.refresh();
+    const later = this.deps.setTimeout ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
+    const cancel =
+      this.deps.clearTimeout ??
+      ((h) => globalThis.clearTimeout(h as ReturnType<typeof globalThis.setTimeout>));
+    let settling: { handle: unknown } | null = null;
+    const onChange = () => {
+      if (settling) return;
+      settling = {
+        handle: later(() => {
+          settling = null;
+          void this.refresh();
+        }, PEOPLE_NOW_SETTLE_MS),
+      };
+    };
+    this.stops.push(this.deps.live(onChange, this.workspaceId));
+    this.stops.push(() => {
+      if (settling) cancel(settling.handle);
+      settling = null;
+    });
+    if (this.deps.poll) {
+      const read = () => this.deps.read(this.workspaceId);
+      this.stops.push(this.deps.poll(this.workspaceId, read, (people) => this.show(people)));
+      return;
+    }
     const set = this.deps.setInterval ?? ((fn, ms) => globalThis.setInterval(fn, ms));
     const clear =
       this.deps.clearInterval ??

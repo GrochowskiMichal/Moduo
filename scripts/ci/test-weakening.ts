@@ -1,5 +1,5 @@
 /**
- * Test-weakening detector (HV-5, specs/harness-v3.md AC20): reads a diff of the test files and
+ * Test-weakening detector (HV-5, docs/decisions/workflow.md): reads a diff of the test files and
  * flags the shortcuts that make a red suite green without fixing the code.
  *
  *   deleted-assertions  a test file ends up with fewer assertions than it had
