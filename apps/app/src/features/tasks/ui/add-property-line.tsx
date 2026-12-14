@@ -110,7 +110,7 @@ export function AddPropertyLine<K extends string>({
               "font-sans text-sm text-subtle-foreground outline-none",
               "transition-colors duration-(--motion-fade) ease-(--ease-out)",
               "hover:bg-state-hover hover:text-foreground aria-expanded:bg-state-active aria-expanded:text-foreground",
-              "focus-visible:ring-2 focus-visible:ring-ring/50",
+              "focus-visible:ring-2 focus-visible:ring-ring",
             )}
           >
             <Plus className="size-icon-sm shrink-0" aria-hidden />

@@ -63,6 +63,11 @@ impl LiveOutboxes {
         }
     }
 
+    /// Every store of this person stopped and the wipe has read them (sign-out).
+    pub fn stopped_user(&self, user: &str) {
+        self.forget(user);
+    }
+
     fn of(&self, user: &str) -> HashMap<String, Live> {
         self.0
             .lock()

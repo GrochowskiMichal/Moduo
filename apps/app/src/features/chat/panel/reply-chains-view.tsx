@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { type ChainEntry, excerptOf } from "../chains";
 import type { ChatMessage, ChatPerson } from "../model";
-import { firstName } from "../stream/rows";
+import { authorName, firstName, viaDi } from "../stream/rows";
 
 type Common = {
   selfId: string;
@@ -40,7 +40,10 @@ export function ReplyChainsView({
   }
   const row = (e: ChainEntry) => {
     const root = e.root;
-    const author = firstName(root.authorId, selfId, personOf);
+    // A D.I.'s chain (ANW-3) reads as the D.I., never the person.
+    const author = viaDi(root)
+      ? authorName(root, undefined)
+      : firstName(root.authorId, selfId, personOf);
     const person = root.authorId ? personOf(root.authorId) : undefined;
     const settled = root.settledId ? rowById(root.settledId) : undefined;
     return (
@@ -52,7 +55,7 @@ export function ReplyChainsView({
           className={cn(
             "grid w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5 rounded-md p-2 text-left outline-none",
             "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-            "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+            "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
           )}
         >
           <PersonAvatar
@@ -60,6 +63,7 @@ export function ReplyChainsView({
             id={root.authorId ?? undefined}
             src={person?.avatarUrl}
             size="sm"
+            di={viaDi(root)}
             className="mt-px"
           />
           <span className="min-w-0">
@@ -72,15 +76,17 @@ export function ReplyChainsView({
                   ✓{" "}
                   {settled
                     ? `${firstName(settled.authorId, selfId, personOf)} “${excerptOf(settled, 60)}”`
-                    : `Wrapped up · ${repliesText(root.replyCount)}`}{" "}
-                  · {formatAge(root.wrappedAt)}
+                    : `Wrapped up, ${repliesText(root.replyCount)}`}
+                  , {formatAge(root.wrappedAt)}
                 </span>
               ) : (
                 <>
                   <span>{repliesText(root.replyCount)}</span>
-                  {root.lastReplyAt ? <span>· last {formatWhen(root.lastReplyAt)}</span> : null}
+                  {root.lastReplyAt ? (
+                    <span className="ms-1">last {formatWhen(root.lastReplyAt)}</span>
+                  ) : null}
                   {e.fresh > 0 ? (
-                    <span className="font-medium text-foreground">· {e.fresh} new</span>
+                    <span className="ms-1 font-medium text-foreground">{e.fresh} new</span>
                   ) : null}
                 </>
               )}

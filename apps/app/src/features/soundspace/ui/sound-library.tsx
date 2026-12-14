@@ -42,7 +42,7 @@ function TileButton({ tile: t }: { tile: Tile }) {
       aria-label={t.added ? `${t.name}, in your space. Open its card` : `Add ${t.name}`}
       className={cn(
         "relative flex min-h-21 flex-col items-start gap-2 rounded-md border p-2.5 text-left outline-none",
-        "transition-colors duration-(--motion-fade) focus-visible:ring-2 focus-visible:ring-ring/50",
+        "transition-colors duration-(--motion-fade) focus-visible:ring-2 focus-visible:ring-ring",
         "disabled:cursor-not-allowed disabled:opacity-40",
         t.added
           ? "border-foreground/40 bg-state-active"
@@ -199,7 +199,7 @@ export function SoundLibrary({
               onClick={() => setCategory(c.id)}
               className={cn(
                 "h-(--ctrl-h-xs) shrink-0 rounded-full px-2.5 text-xs outline-none transition-colors duration-(--motion-fade)",
-                "focus-visible:ring-2 focus-visible:ring-ring/50",
+                "focus-visible:ring-2 focus-visible:ring-ring",
                 category === c.id
                   ? "bg-control-raised text-foreground"
                   : "text-muted-foreground hover:bg-state-hover hover:text-foreground",

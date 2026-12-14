@@ -34,7 +34,7 @@ const keepListFocus = (e: Event) => e.preventDefault();
 
 const CELL_BUTTON = cn(
   "rounded-sm transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover",
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 );
 
 // ── The status glyph (default k) ───────────────────────────────────────────
@@ -121,7 +121,7 @@ export function StatusGlyph({
               // hit-min pads the pointer target to 24 px; the glyph stays 16.
               "hit-min flex size-icon-sm items-center justify-center rounded-full",
               "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               tone,
               !isClosedTask(task) && "hover:text-foreground",
             )}

@@ -7,6 +7,8 @@
  * Intervals come back in start order.
  */
 
+import { TASKS_BUSY_ID } from "./booking-sessions.ts";
+
 /** The busy list's id for focus time (the app's FOCUS_BUSY_ID, apps/app/src/features/calendar/booking/model.ts; the test checks they match). */
 export const FOCUS_BUSY_ID = "focus";
 
@@ -87,4 +89,145 @@ export async function readHostEvents(
     if (res.data.length < HOST_EVENTS_PAGE) return out;
   }
   throw new Error(`host events: more than ${MAX_PAGES * HOST_EVENTS_PAGE} rows`);
+}
+
+/**
+ * How long after a calendar's last sync booking keeps offering time from its
+ * mirrored events, when no live read covered it (booking-live.ts). The server
+ * syncs Google, Outlook and CalDAV every 5 minutes (calendar-sync) and the app
+ * every 15 while open, so a healthy mirror is never this old; past it, booking
+ * would offer times from a mirror it can't vouch for. The same window as
+ * Macro's calendar scheduling.
+ */
+export const STALE_AVAILABILITY_WINDOW_MS = 45 * 60_000;
+
+/** Why a counted calendar can't back a booking link's times. Server-side only: the guest is told the calendar is unavailable, never why. */
+export const CALENDAR_REFUSALS = ["not_synced", "stale", "reauth_required"] as const;
+export type CalendarRefusal = (typeof CALENDAR_REFUSALS)[number];
+
+/** The calendar_accounts columns the freshness check (and the live read) reads. */
+export type CalendarAccountHealth = {
+  id: string;
+  provider: unknown;
+  external_id: unknown;
+  /** The CalDAV descriptor (server, username, calendar URL); never a secret. */
+  sync_token?: unknown;
+  /** 'ok' | 'error' | 'reauth' (calendar_accounts_status_contract). */
+  status: unknown;
+  last_sync_at: unknown;
+};
+
+export type CalendarUse =
+  | { kind: "current" }
+  /** The last sync failed; it last synced `staleForMs` ago, inside the window. */
+  | { kind: "within_window"; staleForMs: number }
+  | { kind: "refused"; reason: CalendarRefusal };
+
+/**
+ * How booking may use one calendar's mirrored events at `now`. A calendar a
+ * live provider read just covered is current whatever its mirror. A revoked
+ * sign-in refuses; a mirror never synced refuses; otherwise its age decides,
+ * and an 'ok' status doesn't stretch the window: an old 'ok' is as stale as an
+ * old failure (the writers stopped, or can't reach the calendar).
+ */
+export function calendarUse(account: CalendarAccountHealth, now: Date, liveCovered = false): CalendarUse {
+  if (liveCovered) return { kind: "current" };
+  if (account.status === "reauth") return { kind: "refused", reason: "reauth_required" };
+  const synced = typeof account.last_sync_at === "string" ? Date.parse(account.last_sync_at) : Number.NaN;
+  if (Number.isNaN(synced)) return { kind: "refused", reason: "not_synced" };
+  const staleForMs = Math.max(0, now.getTime() - synced);
+  if (staleForMs > STALE_AVAILABILITY_WINDOW_MS) return { kind: "refused", reason: "stale" };
+  return account.status === "ok" ? { kind: "current" } : { kind: "within_window", staleForMs };
+}
+
+/** A booking entry point refused: a counted calendar isn't current enough to offer the host's time. */
+export class CalendarRefusedError extends Error {
+  constructor(
+    readonly reason: CalendarRefusal,
+    readonly accountId: string,
+  ) {
+    super(`calendar ${accountId} refused: ${reason}`);
+    this.name = "CalendarRefusedError";
+  }
+}
+
+/**
+ * The one gate every booking entry point (preview, an offer's times, book)
+ * passes through: each of the host's accounts the link counts as busy must be
+ * usable. Throws CalendarRefusedError on the first refusal; else says whether
+ * a failing calendar was served inside the window. Accounts the link doesn't
+ * count never matter.
+ */
+export function checkHostCalendars(
+  accounts: readonly CalendarAccountHealth[],
+  busyIds: Iterable<string>,
+  now: Date,
+  liveCovered: ReadonlySet<string>,
+): { served: "current" | "within_window" } {
+  const ids = new Set(busyIds);
+  let served: "current" | "within_window" = "current";
+  for (const account of accounts) {
+    if (!ids.has(account.id)) continue;
+    const use = calendarUse(account, now, liveCovered.has(account.id));
+    if (use.kind === "refused") throw new CalendarRefusedError(use.reason, account.id);
+    if (use.kind === "within_window") {
+      console.info("[booking] offering times from a calendar whose sync is failing", {
+        accountId: account.id,
+        staleSeconds: Math.round(use.staleForMs / 1000),
+      });
+      served = "within_window";
+    }
+  }
+  return { served };
+}
+
+type Busy = { start: string; end: string };
+
+/** What a live provider read found (booking-live.ts readLiveBusy). */
+export type LiveCoverage = { covered: ReadonlySet<string>; busy: Busy[] };
+
+/**
+ * The gate's reads for one host: their live calendar accounts, then the live
+ * provider read of the counted ones (booking-live.ts). Throws
+ * CalendarRefusedError when a counted calendar is neither covered live nor
+ * fresh enough in the mirror (a failed accounts read throws too: never "all
+ * free"); else returns the live busy blocks. A live read that throws counts
+ * as no read: the mirror and its window decide.
+ */
+export async function hostCalendarGate(
+  readAccounts: () => PromiseLike<Read>,
+  busyIds: ReadonlySet<string>,
+  live: ((accounts: readonly CalendarAccountHealth[]) => Promise<LiveCoverage>) | null,
+  now = new Date(),
+): Promise<Busy[]> {
+  const res = await readAccounts();
+  if (res.error) throw new Error(`calendar accounts: ${res.error.message}`);
+  if (!Array.isArray(res.data)) throw new Error("calendar accounts: the answer is not a list");
+  const accounts = res.data as CalendarAccountHealth[];
+  const read = live
+    ? await live(accounts).catch((err: unknown) => {
+        console.warn("[booking] live calendar read failed:", err instanceof Error ? err.message : err);
+        return null;
+      })
+    : null;
+  checkHostCalendars(accounts, busyIds, now, new Set(read?.covered ?? []));
+  return read?.busy ?? [];
+}
+
+/** The times every host of a collective link is free for, in order (booking-public). */
+export function intersectDates(lists: Date[][]): Date[] {
+  if (lists.length === 0) return [];
+  const key = (d: Date) => d.toISOString();
+  let set = new Set(lists[0].map(key));
+  for (const list of lists.slice(1)) {
+    const next = new Set(list.map(key));
+    set = new Set([...set].filter((iso) => next.has(iso)));
+  }
+  return [...set].map((iso) => new Date(iso)).sort((a, b) => a.getTime() - b.getTime());
+}
+
+/** A link's busy list (busy_calendar_ids); unset means Moduo events and work sessions. */
+export function busyIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return ["moduo", TASKS_BUSY_ID];
+  return raw.filter((id): id is string => typeof id === "string" && id.length > 0);
 }

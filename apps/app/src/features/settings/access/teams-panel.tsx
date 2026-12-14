@@ -412,7 +412,7 @@ export function TeamEditor({ team, teams }: { team: Team; teams: WorkspaceTeams 
               variant="ghost"
               size="sm"
               onClick={() => teams.remove(team)}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
             >
               <Trash2 aria-hidden />
               Delete

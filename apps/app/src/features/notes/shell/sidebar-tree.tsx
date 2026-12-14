@@ -201,7 +201,7 @@ export function TreeRow({
         "group/row relative flex h-(--row-h) min-w-0 cursor-default items-center gap-1.5 rounded-md pr-1.5 font-sans text-sm outline-none select-none",
         "ps-[calc(var(--spacing)+var(--tree-depth)*var(--tree-indent))]",
         "transition-[color,background-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
-        "focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-visible:ring-2 focus-visible:ring-ring",
         selected && !hover
           ? `${SELECTED_ROW} text-foreground`
           : "text-muted-foreground hover:bg-state-hover hover:text-foreground",

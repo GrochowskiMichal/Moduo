@@ -627,10 +627,10 @@ describe("the project menu (REPLAN 13–16, 30, 78)", () => {
     expect(calls.onSelect).toHaveBeenCalledWith(TEMPLATES_SELECTION);
   });
 
-  it("the ⋯ reopens Tasks' welcome: What's in Tasks, once the menu closes (TV-U17)", async () => {
+  it("the ⋯ reopens Tasks' first-visit modal: Show me around, once the menu closes (AO-10)", async () => {
     const calls = renderRail();
     await openSidebarMenu();
-    fireEvent.click(screen.getByRole("menuitem", { name: "What’s in Tasks" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show me around" }));
     await settle();
     expect(calls.onOpenWelcome).toHaveBeenCalledTimes(1);
   });

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "@rstest/core";
 
-import { commandEntries, mentionEntries, personLabel } from "./capture-menus";
+import { commandEntries, mentionEntries, personLabel, whenOf } from "./capture-menus";
 
 const PHOTO = "https://example.supabase.co/storage/v1/object/public/avatars/profiles/u-sam/a.png";
 
@@ -82,5 +82,23 @@ describe("the menus name you as the app does (call #27, MOD-137)", () => {
     const timed = labels("remind tomorrow 9am");
     expect(timed.some((label) => /^Reminder \S/.test(label))).toBe(true);
     expect([...open, ...timed].some((label) => label.startsWith("Remind me"))).toBe(false);
+  });
+});
+
+describe("whenOf", () => {
+  // Wednesday 16 December 2026, 10:00 local.
+  const now = new Date(2026, 11, 16, 10, 0);
+  const local = (iso: string | null) => {
+    const d = iso ? new Date(iso) : null;
+    return d ? `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}:${d.getMinutes()}` : null;
+  };
+
+  it("a deadline's time is the time (SN-7)", () => {
+    expect(local(whenOf("by friday 3pm", now))).toBe("12-18 15:0");
+    expect(local(whenOf("do piątku o 15", now))).toBe("12-18 15:0");
+  });
+
+  it("a day alone is 9 AM", () => {
+    expect(local(whenOf("friday", now))).toBe("12-18 9:0");
   });
 });

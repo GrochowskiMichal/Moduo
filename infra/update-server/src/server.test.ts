@@ -457,3 +457,194 @@ describe("compareVersions", () => {
     expect(compareVersions("1.1", "1.1.0")).toBeNull();
   });
 });
+
+// SF-4 (specs/ship-fast.md): OTA UI bundles. R2 holds desktop/<channel>/bundles/<build>/
+// {bundle.zip,manifest.json,manifest.sig}, then the pointer desktop/<channel>/bundle.json
+// ({"build": N}). KV `bundle:<channel>` holds the bundle rollout and pause, separate from the
+// native `channel:<channel>`; KV `bundle-revoked:<channel>` is a JSON array of revoked builds.
+describe("bundle check", () => {
+  const bundleManifest = (channel: string, build: number, minNativeApi = 1) =>
+    `{"kind":"moduo-ota-bundle","schema":1,"channel":"${channel}","build":${build},"version":"v${build}","gitSha":"abc1234","minNativeApi":${minNativeApi},"zipSha256":"00ff","zipSize":8}`;
+
+  const bundle = (channel: string, build: number, minNativeApi = 1) => ({
+    [`desktop/${channel}/bundle.json`]: JSON.stringify({ build }),
+    [`desktop/${channel}/bundles/${build}/manifest.json`]: bundleManifest(
+      channel,
+      build,
+      minNativeApi,
+    ),
+    [`desktop/${channel}/bundles/${build}/manifest.sig`]: "c2lnbmF0dXJl",
+    [`desktop/${channel}/bundles/${build}/bundle.zip`]: "zipbytes",
+  });
+
+  const INSTALL = "install-0001";
+  const check = (build: number | string, nativeApi: number | string = 1, channel = "staging") =>
+    `/desktop/${channel}/bundle/darwin/aarch64?build=${build}&native_api=${nativeApi}&install=${INSTALL}`;
+
+  it("offers a newer bundle with its signed manifest", async () => {
+    const { call } = setup({ files: bundle("staging", 200) });
+    const res = await call(check(100));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({
+      status: "update",
+      build: 200,
+      version: "v200",
+      minNativeApi: 1,
+      url: `${BASE}/download/desktop/staging/bundles/200/bundle.zip`,
+      manifest: bundleManifest("staging", 200),
+      signature: "c2lnbmF0dXJl",
+    });
+  });
+
+  it("decides in order: paused, revoked, not newer, native API, rollout", async () => {
+    const files = { ...bundle("staging", 200, 2) };
+    // Paused wins over everything.
+    const paused = setup({
+      files,
+      config: {
+        "bundle:staging": JSON.stringify({ paused: true, rollout: 100 }),
+        "bundle-revoked:staging": JSON.stringify([100]),
+      },
+    });
+    expect((await paused.call(check(100, 1))).status).toBe(204);
+
+    // A revoked build running on the install is cleared, whatever is published.
+    const revoked = setup({ files, config: { "bundle-revoked:staging": JSON.stringify([100]) } });
+    const clear = await revoked.call(check(100, 1));
+    expect(clear.status).toBe(200);
+    expect(await clear.json()).toEqual({ status: "clear" });
+
+    // Not newer: nothing, even when the native API is too low.
+    const plain = setup({ files });
+    expect((await plain.call(check(200, 1))).status).toBe(204);
+    expect((await plain.call(check(300, 1))).status).toBe(204);
+
+    // Newer but needs a newer shell.
+    const tooOld = await plain.call(check(100, 1));
+    expect(tooOld.status).toBe(200);
+    expect(await tooOld.json()).toEqual({
+      status: "native_update_required",
+      build: 200,
+      minNativeApi: 2,
+    });
+
+    // Native API met: offered.
+    expect((await (await plain.call(check(100, 2))).json()).status).toBe("update");
+  });
+
+  it("holds an install outside the rollout share back", async () => {
+    const bucket = await rolloutBucket(`install:${INSTALL}`, "200");
+    const out = setup({
+      files: bundle("staging", 200),
+      config: { "bundle:staging": JSON.stringify({ rollout: bucket }) },
+    });
+    expect((await out.call(check(100))).status).toBe(204);
+    const inside = setup({
+      files: bundle("staging", 200),
+      config: { "bundle:staging": JSON.stringify({ rollout: bucket + 1 }) },
+    });
+    expect((await inside.call(check(100))).status).toBe(200);
+    // The install id may also come as the native updater's header.
+    const viaHeader = await inside.call(
+      `/desktop/staging/bundle/darwin/aarch64?build=100&native_api=1`,
+      { [INSTALL_ID_HEADER]: INSTALL },
+    );
+    expect(viaHeader.status).toBe(200);
+  });
+
+  it("keeps bundle settings apart from the native ones", async () => {
+    const nativePaused = setup({
+      files: { ...STAGING, ...bundle("staging", 200) },
+      config: { "channel:staging": JSON.stringify({ paused: true }) },
+    });
+    expect((await nativePaused.call(check(100))).status).toBe(200);
+    expect((await nativePaused.call("/desktop/staging/darwin/aarch64/1.1.0-rc.3")).status).toBe(
+      204,
+    );
+
+    const bundlePaused = setup({
+      files: { ...STAGING, ...bundle("staging", 200) },
+      config: { "bundle:staging": JSON.stringify({ paused: true }) },
+    });
+    expect((await bundlePaused.call(check(100))).status).toBe(204);
+    expect((await bundlePaused.call("/desktop/staging/darwin/aarch64/1.1.0-rc.3")).status).toBe(
+      200,
+    );
+
+    // Channels are apart too.
+    const production = setup({ files: bundle("staging", 200) });
+    expect((await production.call(check(100, 1, "production"))).status).toBe(204);
+  });
+
+  it("never offers a revoked build", async () => {
+    const { call } = setup({
+      files: bundle("staging", 200),
+      config: { "bundle-revoked:staging": JSON.stringify([200]) },
+    });
+    expect((await call(check(100))).status).toBe(204);
+  });
+
+  it("fails closed: nothing published, a broken pointer or manifest, an unreadable list, a store error", async () => {
+    expect((await setup().call(check(100))).status).toBe(204);
+    const brokenPointer = setup({
+      files: { ...bundle("staging", 200), "desktop/staging/bundle.json": "{" },
+    });
+    expect((await brokenPointer.call(check(100))).status).toBe(204);
+    const noManifest = { ...bundle("staging", 200) };
+    delete noManifest["desktop/staging/bundles/200/manifest.json"];
+    expect((await setup({ files: noManifest }).call(check(100))).status).toBe(204);
+    const badManifest = {
+      ...bundle("staging", 200),
+      "desktop/staging/bundles/200/manifest.json": "nope",
+    };
+    expect((await setup({ files: badManifest }).call(check(100))).status).toBe(204);
+    // An unreadable revoked list never clears anyone and offers nothing.
+    const badList = setup({
+      files: bundle("staging", 200),
+      config: { "bundle-revoked:staging": "[1," },
+    });
+    const res = await badList.call(check(100));
+    expect(res.status).toBe(204);
+    // KV or R2 throwing is "nothing new", never a 5xx.
+    const env: Env = {
+      RELEASES: memoryBucket(bundle("staging", 200)),
+      UPDATE_CONFIG: {
+        get: async () => {
+          throw new Error("kv down");
+        },
+      },
+    };
+    const thrown = await handle(new Request(`${BASE}${check(100)}`), env);
+    expect(thrown.status).toBe(204);
+  });
+
+  it("refuses malformed checks", async () => {
+    const { call } = setup({ files: bundle("staging", 200) });
+    expect((await call(check("abc"))).status).toBe(400);
+    expect((await call(check(-1))).status).toBe(400);
+    expect((await call(check(100, "x"))).status).toBe(400);
+    expect((await call(`/desktop/staging/bundle/darwin/aarch64?build=100`)).status).toBe(400);
+    expect(
+      (await call(`/desktop/staging/bundle/plan9/aarch64?build=100&native_api=1`)).status,
+    ).toBe(404);
+    expect((await call(`/desktop/beta/bundle/darwin/aarch64?build=100&native_api=1`)).status).toBe(
+      404,
+    );
+  });
+
+  it("serves a bundle's three files, immutable, and nothing else", async () => {
+    const { call } = setup({ files: bundle("staging", 200) });
+    const zip = await call("/download/desktop/staging/bundles/200/bundle.zip");
+    expect(zip.status).toBe(200);
+    expect(await zip.text()).toBe("zipbytes");
+    expect(zip.headers.get("content-type")).toBe("application/zip");
+    expect(zip.headers.get("cache-control")).toContain("immutable");
+    expect((await call("/download/desktop/staging/bundles/200/manifest.json")).status).toBe(200);
+    expect((await call("/download/desktop/staging/bundles/200/manifest.sig")).status).toBe(200);
+    expect((await call("/download/desktop/staging/bundles/200/other.txt")).status).toBe(404);
+    expect((await call("/download/desktop/staging/bundles/2x0/bundle.zip")).status).toBe(404);
+    expect((await call("/download/desktop/staging/bundles/300/bundle.zip")).status).toBe(404);
+    expect((await call("/download/desktop/production/bundles/200/bundle.zip")).status).toBe(404);
+  });
+});

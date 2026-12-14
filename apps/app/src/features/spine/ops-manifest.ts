@@ -100,8 +100,12 @@ export const linksModuleManifest: ModuleManifest = {
     {
       op: "notifications.mark_all_read",
       rpc: "notifications_op_mark_all_read",
-      summary: "Mark every targeting-me notification in the workspace read.",
-      args: { p_workspace_id: "workspace uuid" },
+      summary:
+        "Mark every targeting-me notification in the workspace read, up to p_as_of (the newest row shown).",
+      args: {
+        p_workspace_id: "workspace uuid",
+        p_as_of: "timestamptz: the newest row the bell showed; later rows stay unread (optional)",
+      },
     },
   ],
   resources: [

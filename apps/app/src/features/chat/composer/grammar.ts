@@ -88,6 +88,25 @@ export function peopleFor(
   return scored.slice(0, limit).map((s) => s.p);
 }
 
+/** A D.I. as the `@` menu offers it (ANW-15). */
+export type MentionableDi = { id: string; name: string; principalId: string };
+
+/**
+ * The D.I.s an `@` query offers ("D.I. Nora" matches "", "d", "di", "d.i. n"
+ * and "nora"), by name, at most `limit`.
+ */
+export function disFor<T extends MentionableDi>(dis: readonly T[], query: string, limit = 4): T[] {
+  const flat = (s: string) => s.toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
+  const q = flat(query);
+  return dis
+    .filter((d) => {
+      const name = flat(d.name);
+      return !q || name.startsWith(q) || name.split(" ").some((w) => w.startsWith(q));
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, limit);
+}
+
 /** Whether an `@` query offers `@channel` (the word, or the start of it). */
 export function offersChannel(query: string): boolean {
   const q = query.trim().toLowerCase();

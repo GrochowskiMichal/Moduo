@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -32,6 +32,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 /** The unread badge is capped so a busy feed never renders a 3-digit count. */
 const BADGE_CAP = 99;
+
+// The bell's "Turn on desktop notices" row (chat-final call 9), loaded when the panel opens.
+const LazyDesktopNoticesRow = lazy(() => import("./desktop-notices-row"));
 
 /** "3 days ago" style relative time, falling back to a locale string. */
 function relativeTime(iso: string): string {
@@ -215,9 +218,7 @@ export function NotificationCenter() {
       >
         <p className="line-clamp-1 text-sm text-foreground">{item.title}</p>
         {/* Ambient, never red — "scheduled 3d ago" reads as context, not an alarm. */}
-        <p className="text-xs text-muted-foreground/70">
-          scheduled {relativeTime(item.scheduledAt)}
-        </p>
+        <p className="text-xs text-subtle-foreground">scheduled {relativeTime(item.scheduledAt)}</p>
       </Card>
     ),
     [openOverdue],
@@ -287,7 +288,7 @@ export function NotificationCenter() {
               </Tooltip>
             ) : null}
           </div>
-          <p className="flex items-center gap-1 pl-3.5 text-xs text-muted-foreground/70">
+          <p className="flex items-center gap-1 pl-3.5 text-xs text-subtle-foreground">
             {relativeTime(group.latestAt)}
             {link ? (
               <span aria-hidden>· opens {notificationDeepLinkNoun(link.entityType)}</span>
@@ -314,7 +315,7 @@ export function NotificationCenter() {
         <Tooltip>
           <TooltipTrigger asChild>
             <PopoverTrigger
-              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Notifications"
             >
               <Icon name="bell" size={14} />
@@ -343,6 +344,9 @@ export function NotificationCenter() {
               Mark all read
             </button>
           </div>
+          <Suspense>
+            <LazyDesktopNoticesRow />
+          </Suspense>
 
           <div className="max-h-[26rem] overflow-y-auto p-2">
             {notificationsLoading && nothingActive ? (
@@ -389,7 +393,7 @@ export function NotificationCenter() {
                     </Eyebrow>
                     {overdueShown.map((item) => renderOverdueItem(item))}
                     {overdueOverflow > 0 ? (
-                      <p className="px-1 text-xs text-muted-foreground/70">
+                      <p className="px-1 text-xs text-subtle-foreground">
                         +{overdueOverflow} more overdue in Tasks
                       </p>
                     ) : null}

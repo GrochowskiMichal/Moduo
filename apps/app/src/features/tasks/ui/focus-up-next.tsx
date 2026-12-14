@@ -126,7 +126,7 @@ export function UpNext({
                 type="button"
                 onClick={arrange.onArrange}
                 data-slot="focus-arrange"
-                className="hit-min -mr-1 shrink-0 rounded-md px-1.5 font-sans text-xs text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="hit-min -mr-1 shrink-0 rounded-md px-1.5 font-sans text-xs text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Arrange by project
                 <span className="text-subtle-foreground"> · {arrange.saved} fewer switches</span>
@@ -289,7 +289,7 @@ function UpNextRow({
           }
         }}
         aria-current={selected ? "true" : undefined}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="min-w-0 flex-1 truncate font-sans text-sm text-foreground">
           {task.title || "Untitled"}

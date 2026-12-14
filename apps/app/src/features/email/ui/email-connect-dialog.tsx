@@ -19,6 +19,7 @@ import {
 import { Eyebrow } from "../../../components/ui/eyebrow";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
+import type { ModuoRuntime } from "../../../lib/runtime.types";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { asHistoryDepth, DEFAULT_HISTORY_DEPTH, type EmailHistoryDepth } from "../history-depth";
@@ -80,7 +81,7 @@ function ProviderTabs({
           aria-selected={provider === tab.id}
           onClick={() => onPick(tab.id)}
           className={
-            "rounded-md px-3 py-1.5 font-sans text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 " +
+            "rounded-md px-3 py-1.5 font-sans text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring " +
             (provider === tab.id
               ? "bg-control-raised text-foreground shadow-control-raised"
               : "text-muted-foreground hover:text-foreground")
@@ -145,11 +146,12 @@ export function EmailConnectDialog({
     setBusy("oauth");
     setError(null);
     try {
-      const account = (await runtime.email.startGoogleOAuth(
-        provider === "outlook"
-          ? { workspaceId, historyDepth, provider: "outlook", email: email.trim() }
-          : { workspaceId, historyDepth },
-      )) as SavedAccount;
+      const account = await oauthConnect(runtime, {
+        workspaceId,
+        historyDepth,
+        provider: provider === "outlook" ? "outlook" : "gmail",
+        email: email.trim(),
+      });
       succeed(account);
     } catch (e) {
       setError(errText(e));
@@ -401,6 +403,27 @@ export function EmailConnectDialog({
   );
 }
 
-function errText(e: unknown): string {
+/**
+ * The provider's own sign-in (Google, or Microsoft with the address): opens the browser,
+ * then saves the account. The dialog and Mail v4's first run (MV4-13) both start it.
+ */
+export async function oauthConnect(
+  runtime: Pick<ModuoRuntime, "email">,
+  input: {
+    workspaceId: string | null;
+    historyDepth: EmailHistoryDepth;
+    provider: "gmail" | "outlook";
+    email?: string;
+  },
+): Promise<SavedAccount> {
+  const { workspaceId, historyDepth } = input;
+  return (await runtime.email.startGoogleOAuth(
+    input.provider === "outlook"
+      ? { workspaceId, historyDepth, provider: "outlook", email: input.email ?? "" }
+      : { workspaceId, historyDepth },
+  )) as SavedAccount;
+}
+
+export function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }

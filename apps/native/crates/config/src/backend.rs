@@ -31,6 +31,12 @@ impl Backend {
             .url
             .split_once("://")
             .map_or(self.url.as_str(), |(_, r)| r);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        // User info ("localhost:1@example.com") hides the real host: never local.
+        if authority.contains('@') {
+            return true;
+        }
+        let rest = authority;
         let host = if let Some(v6) = rest.strip_prefix('[') {
             v6.split(']').next().unwrap_or_default()
         } else {

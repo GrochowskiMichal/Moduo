@@ -22,6 +22,11 @@ export type SpineComment = {
   authorKind: ContentAuthorKind;
   /** The key's name when the comment was written (api_key authors only). */
   authorLabel: string | null;
+  /**
+   * ANW-3: the D.I. it was written as, through a key bound to it; `authorLabel`
+   * is then the D.I.'s name ("D.I. Mike"). Absent before the ANW-3 migration.
+   */
+  diId?: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
@@ -219,8 +224,11 @@ export type SpineRuntime = {
   pushUnsubscribe(input: { endpoint: string }): Promise<void>;
   /** Mark one notification (activity row) read. Idempotent. */
   markNotificationRead(input: { workspaceId: string; activityId: string }): Promise<void>;
-  /** Mark every targeting-me notification in the workspace read. */
-  markAllNotificationsRead(input: { workspaceId: string }): Promise<void>;
+  /**
+   * Mark every targeting-me notification in the workspace read, up to `asOf`
+   * (the newest row the bell showed; a later one stays unread).
+   */
+  markAllNotificationsRead(input: { workspaceId: string; asOf?: string | null }): Promise<void>;
   /** Dismiss one notification — it leaves the active bell feed, stays in history (DF-21b). Idempotent. */
   dismissNotification(input: { workspaceId: string; activityId: string }): Promise<void>;
   /** Undo a dismiss — restores the row to the active feed in its prior read state. Idempotent. */

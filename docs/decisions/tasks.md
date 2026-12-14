@@ -2,6 +2,27 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+## 2026-12-14 · Polish and English dates read in one sentence; undone, quoted and pasted words stay literal (SN-7, agent's choices under calls 37 a and 38 a)
+
+status: current
+
+- **One reader for both modules.** `features/spine/date-words.ts` holds the Polish words (dziś/jutro/pojutrze, pon…ndz and the day names in their cases, with or without Polish letters), dotted dates ("25.12.", its next one), "za 3 dni / za tydzień", and the 24-hour forms ("o 15", "o 9:30", "1530" after a day word or "o"/"at"). Task capture runs them as chrono custom parsers beside chrono's English; Calendar's composer calls the same matchers for its days and 24-hour times. Why: Assumption 14 (no translation pass; undo needs the original words). Rejected: a Polish chrono locale (none exists), translating to English first.
+- **24-hour first, English kept as tested.** Polish "o 3" is 03:00; English "at 5" keeps the daytime rule (17:00) its tests pin, and the composer keeps its own English hour rule. Bare "1530" reads only after a day word or "o"/"at", so "Budget 2025" stays words. "o" followed by a noun is the preposition ("o 3 projekty", "Prośba o 2000 zł"), except "o 7"…"o 23" at the start or right after a day word ("Jutro o 15 dentysta") and colon minutes ("o 15:30 biuro"); "o" + a day ("o środzie") means "about". A Polish weekday named alone, today, with its time gone is next week's (chrono already does this for English); Calendar's composer keeps today in both languages, as it did for English.
+- **"do"/"by" + a day is the deadline**, with its time as the task's due time ("do piątku o 15" → due Friday 15:00, `due_time`). A bare day with a time schedules; a bare day alone stays a due date, because a task has no day-only schedule (33a). For Maciej to confirm: §4.4's "a bare day schedules" read this way for tasks; the Event type uses the day as the event's day.
+- **After midnight "tomorrow"/"jutro" mean the day that's coming** until 04:00.
+- **Dotted dates are day first.** "3.1.2027" is 3 January (it was 1 March through chrono's English reader); the Todoist importer's `wordsDue` reads the same way. Two-letter abbreviations (pt, wt, sr, śr) read only in lowercase, so "PT" and "Sr." stay words. The cases both web and Moduo Native must pass are in `apps/app/src/features/tasks/parse/fixtures/dates-pl-en.json`.
+- **Undo is per occurrence.** ⌫ right after a token or highlighted date words (and later a pill click, SN-8) turns that run into a literal segment (`{ text, literal: true }`, a `capture-literal` Lexical node) that is never read as a date; the same words typed again elsewhere read again. Pasted text joins the title the same way. Quoted words ("…", “…”, „…”, «…») never read and lose their quotes. Esc still keeps a phrase everywhere in the draft (unchanged).
+
+## 2026-11-30 · Agent-native workspace: Delegated Identities act under their own name, and in ANW workspaces they may ask and propose (ANW, Mike's engineer-mode call)
+
+status: current · supersedes: 2026-10-10 "Tasks v3 re-plan — agents, switching, onboarding"
+
+- **A D.I. is a record, not a member.** Each person in an ANW workspace may have one Delegated Identity (`delegated_identities`), always named "D.I. <first name>", with a mandate per module: Watch, Pencil or Act (Act-and-tell waits for v2). A key or Claude connection bound to it is attributed `actor_type = 'di'`, label "D.I. Mike", with the person's standard round avatar showing "D.I." instead of initials; `perm_actor_id()` still answers the person, so permissions are unchanged and the D.I. never exceeds its person. Unbound keys keep "Mike · via KeyName".
+- **Partly supersedes call 52 ("Moduo shows agent status, not conversation") in ANW workspaces only.** A D.I. may ask its person (or any member) anything and propose changes; both wait in the workspace's "D.I." chat channel and are answered only by Reply on the message: approve/yes/ok/tak or reject/no/nie as the first word decides a proposal, anything else is feedback. Outside ANW workspaces call 52 holds as written: these features don't exist there. Why (Mike): agents already do much of the team's work, and a person in the loop needs a place to answer and approve that the agents can read back.
+- **D.I.s run on each person's own Claude subscription.** The Moduo desktop app launches the person's installed Claude Code headless when their D.I. is @mentioned or addressed, and a Claude Code routine can stand in while their computer is off; no model API is used. **Hands-off mode is in v1** behind one toggle per D.I.: a self-wake every 15 minutes (settable) only when something changed, a playbook note, D.I.s waking each other, a daily summary, with limits that are all editable in Settings (wakes per hour, sessions per day, turns per thread, timeout, cloud budget, lease length), plus "stop" and Pause all. External effects always stay proposals.
+- **Requests between people's D.I.s.** A D.I.'s *Requests from others* is Answer only (default), May propose, May act (opt-in: others can make it change things, recorded "D.I. Maciej · asked by D.I. Mike") or Off. Its own person steers it in chat with "@D.I. Mike pause / resume / stop".
+- **Leases, proposals, questions, the Board widget and capsules** follow `specs/anw-v1.md`.
+
 ## 2026-11-26 · A polish pass on Tasks: late in words everywhere, nothing at 0, a failed load claims nothing
 
 status: current
@@ -1304,7 +1325,7 @@ Built in tasks-v3 block 29 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §14, �
 
 ## 2026-10-13 · TV-U17 Onboarding and welcome (tasks-v3 block 34) — the agent's choices (deferred to by Maciej)
 
-status: current
+status: current · by: design-system 2026-12-01 "Every module's first visit is one modal"
 
 Built in tasks-v3 block 34 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §16, AC2–AC7 defaults, AC11.1; REPLAN 34, 9, 30, 61, 66, 48b). Migration `20261013230000_templates_starter` (local stack only). Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -3344,7 +3365,7 @@ status: current
 
 ### 2026-10-10 · Tasks v3 re-plan — agents, switching, onboarding (9, 34–36, 51, 52, 58, 79)
 
-status: current
+status: current · by: 2026-11-30 "Agent-native workspace: Delegated Identities act"
 
 - **9 · Templates, the minimal version** → TV-D15
   - Who: Maciej, 2026-10-10 (re-asked "prove that this solves problems").

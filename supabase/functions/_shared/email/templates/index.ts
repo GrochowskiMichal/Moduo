@@ -16,6 +16,7 @@
 import type { EmailKind } from "../../contracts/vocabularies.ts";
 import type { EmailDoc } from "../blocks.ts";
 import { type RenderedEmail, type RenderOptions, renderEmail } from "../render.ts";
+import { type AccountDeletedData, accountDeletedEmail } from "./account-deleted.ts";
 import { type AuthCodeData, authCodeEmail } from "./auth-code.ts";
 import {
   type BookingEmailData,
@@ -29,6 +30,14 @@ import {
 } from "./booking.ts";
 import { type ChatWaitingData, chatWaitingEmail } from "./chat-waiting.ts";
 import { type OpsAlertData, opsAlertEmail } from "./ops-alert.ts";
+import {
+  type TrialEndedData,
+  type TrialEndingData,
+  trialEndedEmail,
+  trialEndingEmail,
+  type WelcomeData,
+  welcomeEmail,
+} from "./trial.ts";
 import { type WaitlistInviteData, waitlistInviteEmail } from "./waitlist-invite.ts";
 import {
   type WorkspaceInviteData,
@@ -39,6 +48,7 @@ import {
   workspaceRemovedEmail,
 } from "./workspace.ts";
 
+export { type AccountDeletedData, accountDeletedEmail } from "./account-deleted.ts";
 export { AUTH_CODE_VALID_MINUTES } from "./auth-code.ts";
 export { EMAIL_RUNBOOK_URL, OPS_ALERT_RECIPIENT, type OpsAlertData, parseOpsAlertPayload } from "./ops-alert.ts";
 export { BOOKING_QUEUED, BOOKING_SETTINGS_URL, type BookingEmailData, parseBookingPayload } from "./booking.ts";
@@ -59,6 +69,17 @@ export {
   type WorkspaceRemovedData,
 } from "./workspace.ts";
 export {
+  BILLING_SETTINGS_URL,
+  parseTrialEndedPayload,
+  parseTrialEndingPayload,
+  parseWelcomePayload,
+  TRIAL_QUEUED,
+  TRIAL_SETTINGS_URL,
+  type TrialEndedData,
+  type TrialEndingData,
+  type WelcomeData,
+} from "./trial.ts";
+export {
   type AuthConfirmCodeData,
   type AuthInviteData,
   authConfirmCodeEmail,
@@ -67,6 +88,7 @@ export {
 
 export interface EmailTemplateData {
   auth_code: AuthCodeData;
+  account_deleted: AccountDeletedData;
   waitlist_invite: WaitlistInviteData;
   ops_alert: OpsAlertData;
   booking_guest_confirmed: BookingEmailData;
@@ -79,6 +101,9 @@ export interface EmailTemplateData {
   workspace_invite: WorkspaceInviteData;
   workspace_owner: WorkspaceOwnerData;
   workspace_removed: WorkspaceRemovedData;
+  welcome: WelcomeData;
+  trial_ending: TrialEndingData;
+  trial_ended: TrialEndedData;
   chat_waiting: ChatWaitingData;
 }
 
@@ -86,6 +111,7 @@ export type BuiltEmailKind = keyof EmailTemplateData & EmailKind;
 
 export const EMAIL_TEMPLATES: { [K in BuiltEmailKind]: (data: EmailTemplateData[K]) => EmailDoc } = {
   auth_code: authCodeEmail,
+  account_deleted: accountDeletedEmail,
   waitlist_invite: waitlistInviteEmail,
   ops_alert: opsAlertEmail,
   booking_guest_confirmed: bookingGuestConfirmedEmail,
@@ -98,6 +124,9 @@ export const EMAIL_TEMPLATES: { [K in BuiltEmailKind]: (data: EmailTemplateData[
   workspace_invite: workspaceInviteEmail,
   workspace_owner: workspaceOwnerEmail,
   workspace_removed: workspaceRemovedEmail,
+  welcome: welcomeEmail,
+  trial_ending: trialEndingEmail,
+  trial_ended: trialEndedEmail,
   chat_waiting: chatWaitingEmail,
 };
 

@@ -722,7 +722,7 @@ BEGIN
            'public.chat_op_react(uuid, text, boolean)'::regprocedure,
            'public.chat_op_pin(uuid, boolean)'::regprocedure,
            'public.chat_op_typing(uuid, uuid, boolean)'::regprocedure,
-           'public.chat_op_agent_post(uuid, uuid, text, uuid)'::regprocedure,
+           'public.chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid)'::regprocedure,
            'public.chat_op__guard(uuid)'::regprocedure,
            'public.chat_op__channel(uuid)'::regprocedure,
            'public.chat_op__reader(uuid)'::regprocedure,
@@ -738,7 +738,7 @@ BEGIN
                       'share_chat_message_guard()', 'chat_send_limit()',
                       'chat__excerpt(text)', 'chat__chain_refresh(uuid)', 'chat__may_delete(public.chat_messages, uuid)',
                       'chat__blank_deleted(integer)', 'chat_op__guard(uuid)', 'chat_op__channel(uuid)',
-                      'chat_op__reader(uuid)', 'chat_has_cap(uuid, uuid, text)', 'chat_op_agent_post(uuid, uuid, text, uuid)']) AS f
+                      'chat_op__reader(uuid)', 'chat_has_cap(uuid, uuid, text)', 'chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid)']) AS f
    WHERE has_function_privilege('authenticated', 'public.' || f, 'EXECUTE')
       OR has_function_privilege('anon', 'public.' || f, 'EXECUTE');
   PERFORM test.ok(v_bad IS NULL, 'grants: the helpers are not callable by signed-in people or anon', v_bad);

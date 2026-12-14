@@ -9,7 +9,7 @@ import { toast, Toaster } from "sonner";
 import { WhatsNewDialog } from "../whats-new/whats-new-dialog";
 import { resetWhatsNewForTest } from "../whats-new/whats-new-store";
 import { manifestHighlights, releaseFromManifest } from "./manifest-notes";
-import { showUpdateToast } from "./update-toast";
+import { showBundleReadyToast, showUpdateToast } from "./update-toast";
 
 const NOTES = [
   "## Highlights",
@@ -115,5 +115,19 @@ describe("two highlights", () => {
     fireEvent.click(await screen.findByRole("button", { name: "See what's new" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Notes open faster.")).toBeTruthy();
+  });
+});
+
+// SF-5: a downloaded OTA UI bundle (copy for Maciej to ratify).
+describe("bundle ready toast", () => {
+  it("says the version is ready, with Reload and See what's new", async () => {
+    render(<Toaster />);
+    const onReload = rs.fn();
+    act(() => showBundleReadyToast("1.4.0", onReload));
+    const toastEl = await screen.findByText("Moduo 1.4.0 is ready");
+    const box = toastEl.closest("[data-sonner-toast]") as HTMLElement;
+    fireEvent.click(within(box).getByRole("button", { name: "Reload" }));
+    expect(onReload).toHaveBeenCalledTimes(1);
+    expect(within(box).getByRole("button", { name: "See what's new" })).toBeTruthy();
   });
 });

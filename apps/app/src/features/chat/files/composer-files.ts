@@ -14,6 +14,7 @@ import type { UploadView } from "@/lib/uploads/queue";
 
 import { newMessageId } from "../store/outbox";
 import { capNotice, fileShape, takeFiles } from "./model";
+import { type FileHint, rememberFileHints } from "./shape-hints";
 
 export type ComposerFileState = "uploading" | "ready" | "failed";
 
@@ -468,6 +469,23 @@ export class ComposerFilesStore {
     return true;
   }
 
+  /** Each entry's shape and size (a picture's from the queue's prepare, when it's done). */
+  private hintsOf(entries: readonly Entry[]): FileHint[] {
+    const items = new Map(
+      this.queue()
+        .getSnapshot()
+        .items.map((i) => [i.id, i]),
+    );
+    return entries.map((e) => ({
+      fileName: e.fileName,
+      mime: e.mime,
+      sizeBytes: e.sizeBytes,
+      width: items.get(e.key)?.width ?? null,
+      height: items.get(e.key)?.height ?? null,
+      local: e.thumb,
+    }));
+  }
+
   /**
    * The send: the id its files went up under and how many go (a file that
    * stopped is left out: it never joins), or null when it has none. The
@@ -480,8 +498,12 @@ export class ComposerFilesStore {
     const going = files.filter((f) => f.state !== "failed");
     for (const f of files) if (f.state === "failed") this.queue().dismiss(f.key);
     const out = going.length > 0 ? { id: d.messageId, files: going.length } : null;
+    // What the message's files look like, for its row while they load (U3);
+    // the going pictures' local copies go with them (released with the hint).
+    const kept = new Set(out ? going.map((f) => f.key) : []);
+    if (out) rememberFileHints(d.messageId, this.hintsOf(d.entries.filter((e) => kept.has(e.key))));
     for (const e of d.entries) {
-      release(e);
+      if (!kept.has(e.key)) release(e);
       this.known.delete(e.key);
     }
     this.drafts.delete(channelId);

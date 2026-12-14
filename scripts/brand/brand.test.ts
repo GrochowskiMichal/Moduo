@@ -162,9 +162,19 @@ describe("palette", () => {
     return Number(m[1]);
   };
 
+  // The app's canvas is composed per surface (specs/themes.md): the brand's
+  // Canvas black is the Black surface's canvas step.
+  const blackCanvas = () => {
+    const m = text("apps/app/src/styles/tokens.css").match(
+      /\[data-surface="black"\] \{[^}]*--s-bg:\s*([\d.]+);/,
+    );
+    if (!m) throw new Error('the Black surface ([data-surface="black"]) has no --s-bg step');
+    return Number(m[1]);
+  };
+
   it("mirrors the tokens it names", () => {
     expect(PAPER).toBe(oklchGrayToHex(token("--neutral-50")));
-    expect(CANVAS).toBe(oklchGrayToHex(token("--background")));
+    expect(CANVAS).toBe(oklchGrayToHex(blackCanvas()));
     expect(INK).toBe(oklchGrayToHex(0.16));
   });
 });

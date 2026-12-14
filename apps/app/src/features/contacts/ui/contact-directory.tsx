@@ -443,8 +443,11 @@ export function ContactDirectory({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-2" onKeyDown={onKeyDown}>
-      <Toolbar gap="snug" aria-label="Directory" className="w-full">
+    <div className="flex h-full min-h-0 flex-col gap-2" onKeyDown={onKeyDown}>
+      {/* The panel's first row: no padding of its own past the panel's, and a
+          full --row-h tall, so the switch sits on the line the centre's title
+          shares (nav-layout call 12). */}
+      <Toolbar gap="snug" aria-label="Directory" className="h-(--row-h) w-full shrink-0">
         <SegmentedControl
           aria-label="Filter directory"
           value={filter}

@@ -966,7 +966,7 @@ function InFlightLine({
         type="button"
         onClick={onShow}
         data-slot="focus-in-flight"
-        className="hit-min rounded-sm transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="hit-min rounded-sm transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {count} in flight
         {attention > 0 ? <span className="text-foreground"> · {attention} to check</span> : null}
@@ -1005,7 +1005,7 @@ function DoneLine({
         type="button"
         onClick={onToggle}
         aria-expanded={shown}
-        className="hit-min rounded-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="hit-min rounded-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {shown ? "Hide" : "Show"}
       </button>

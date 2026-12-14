@@ -497,6 +497,7 @@ export const commentRowSchema = z.object({
   // Absent before 20261008123000; normalizeContentAuthorKind reads that as "user".
   author_kind: optStr,
   author_label: optStr,
+  di_id: optStr,
   created_at: z.string(),
   updated_at: z.string(),
   deleted_at: optStr,
@@ -699,6 +700,8 @@ export const calendarAccountRowSchema = z.object({
   last_sync_at: optStr,
   status: calendarAccountStatusSchema.optional(),
   sync_token: optStr,
+  // The sync's change-feed cursor (macro-calendar-change-feed); absent before its migration.
+  provider_cursor: optStr,
   read_only: z.boolean().optional(),
   busy_default: z.boolean().optional(),
   last_error: optStr,

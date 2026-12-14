@@ -32,6 +32,7 @@ rs.mock("../../calendar/hooks/use-calendar-module", () => ({
 rs.mock("../../tasks/tasks-context", () => ({
   useTasksSelector: (pick: (d: typeof fake.data) => unknown) => pick(fake.data),
   useTaskCommands: () => fake.commands,
+  useTasksReader: () => () => fake.data,
 }));
 rs.mock("./use-email-tissue", () => ({ useEmailTissue: () => fake.tissue }));
 

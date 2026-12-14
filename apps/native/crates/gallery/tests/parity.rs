@@ -1,5 +1,7 @@
 //! NF-32: measures every gallery page at the three densities, for comparison with Storybook
-//! (e2e/tests/visual/native-parity.spec.ts). Manual, never CI:
+//! (e2e/tests/visual/native-parity.spec.ts). The "Tasks glyphs" page (NV-5) names its elements
+//! with the data-slots of `tasks-primitives.stories.tsx`, so those two compare key for key; its
+//! sizes are also held in CI by `tests/tasks_primitives.rs`. Manual, never CI:
 //!   PARITY_OUT=/tmp/native.json cargo test -p moduo-gallery --test parity -- --ignored
 
 use std::collections::BTreeMap;

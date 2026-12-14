@@ -12,6 +12,9 @@
     "process:allow-restart",
     "notification:default",
     "core:window:allow-set-badge-count",
-    "core:window:allow-show"
+    "core:window:allow-show",
+    "core:window:allow-set-background-color",
+    "core:webview:allow-set-webview-background-color",
+    "core:webview:allow-set-webview-zoom"
   ]
 }

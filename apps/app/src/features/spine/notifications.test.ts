@@ -12,6 +12,7 @@ import {
   notificationDeepLink,
   notificationDeepLinkNoun,
   type NotificationItem,
+  notificationsSeenThrough,
   notificationSubject,
   notificationSummary,
   partitionBySource,
@@ -760,5 +761,27 @@ describe("notifications name the task", () => {
     expect(notificationSummary(unknown, "me", notificationSubject(unknown))).toBe(
       "Mike assigned this to you",
     );
+  });
+});
+
+describe("notificationsSeenThrough", () => {
+  it("is the newest spine row shown, its server stamp kept to the microsecond", () => {
+    const rows = [
+      item({ id: "a", createdAt: "2026-11-30T10:00:00.123456+00:00" }),
+      item({ id: "b", createdAt: "2026-11-30T10:00:00.1234+00:00" }),
+      item({ id: "c", createdAt: "2026-11-30T09:59:59+00:00" }),
+      item({ id: "d", createdAt: "2026-12-01T00:00:00+00:00", source: "workspace" }),
+    ];
+    // Truncating to milliseconds would leave "a" (…123456) after the mark, unread.
+    expect(notificationsSeenThrough(rows)).toBe("2026-11-30T10:00:00.123456+00:00");
+  });
+
+  it("is null when the bell shows no spine row", () => {
+    expect(notificationsSeenThrough([])).toBeNull();
+    expect(
+      notificationsSeenThrough([
+        item({ id: "d", createdAt: "2026-12-01T00:00:00Z", source: "workspace" }),
+      ]),
+    ).toBeNull();
   });
 });

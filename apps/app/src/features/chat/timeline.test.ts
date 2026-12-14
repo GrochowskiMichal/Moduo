@@ -438,3 +438,66 @@ describe("wrapped chains in the stream (CV-12)", () => {
     expect([...wrappedReplyIds(rows, () => undefined)]).toEqual(["a"]);
   });
 });
+
+describe("grouping and reply runs (chat final, calls 1 and 6)", () => {
+  const T = (min: number) => `2026-10-14T11:${String(min).padStart(2, "0")}:00Z`;
+  const firsts = (items: ReturnType<typeof buildStream>) =>
+    items.flatMap((i) => (i.type === "message" ? [[i.key, i.first]] : []));
+
+  it("a reply and a message with replies each start a group; the row after a root may group", () => {
+    const rows = [
+      msg("a", T(0)),
+      msg("root", T(1), { replyCount: 2 }),
+      msg("after-root", T(2)),
+      msg("reply", T(3), { parentId: "root", replyToId: "root" }),
+      msg("after-reply", T(4)),
+    ];
+    expect(firsts(buildStream(rows))).toEqual([
+      ["a", true],
+      ["root", true],
+      ["after-root", false],
+      ["reply", true],
+      ["after-reply", false],
+    ]);
+  });
+
+  it("an event line starts a new group, and 5 minutes apart does too", () => {
+    const rows = [
+      msg("a", T(0)),
+      msg("ev", T(1), { kind: "event" }),
+      msg("b", T(2)),
+      msg("c", T(7)),
+    ];
+    expect(firsts(buildStream(rows))).toEqual([
+      ["a", true],
+      ["b", true],
+      ["c", true],
+    ]);
+  });
+
+  it("in a run of replies to one message only the first draws the quote", () => {
+    const reply = (id: string, min: number, to = "root", authorId = YOU) =>
+      msg(id, T(min), { parentId: "root", replyToId: to, authorId });
+    const rows = [
+      msg("root", T(0), { replyCount: 5 }),
+      reply("r1", 1),
+      reply("r2", 2, "root", ME),
+      reply("r3", 3),
+      msg("plain", T(4)),
+      reply("r4", 5),
+      reply("r5", 6, "r4"),
+    ];
+    const runs = buildStream(rows).flatMap((i) =>
+      i.type === "message" ? [[i.key, !!i.inRun]] : [],
+    );
+    expect(runs).toEqual([
+      ["root", false],
+      ["r1", false],
+      ["r2", true],
+      ["r3", true],
+      ["plain", false],
+      ["r4", false],
+      ["r5", false],
+    ]);
+  });
+});

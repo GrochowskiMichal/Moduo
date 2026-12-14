@@ -2,6 +2,13 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries. The numbered brand decisions themselves live in [.design/brand/DECISIONS.md](../../.design/brand/DECISIONS.md); the rules in [.design/brand/BRAND_BRIEF.md](../../.design/brand/BRAND_BRIEF.md).
 
+- **2026-12-01 · Brand decision 39 amended: the app defaults to Dark, its panels on the Reading black; brand surfaces keep the pure Canvas black** → `.design/brand/DECISIONS.md` (39), `apps/app/src/lib/appearance-state.ts` (`DEFAULT_APPEARANCE`); [specs/themes.md](../../specs/themes.md) TH-5
+  - status: current
+  - Who: Maciej (themes REPLAN call 3a, 2026-11-29). Recorded by the agent in TH-5 as the spec asks; no other brand change.
+  - Decision: "Black is the brand's home" still holds for brand surfaces (landing, OG, social, decks), which keep the pure Canvas black (37). The app itself opens on the Dark surface: canvas #0b0b0b, panels #161616 (the Reading black, oklch 0.2). The darker Black surface (pure canvas, #0e0e0e panels) is the alternative in Settings → Appearance.
+  - Why: the pure-black app read a full step darker than Linear and every mainstream app (themes REPLAN §2); the brand's own surfaces aren't read for hours, so they keep the stronger black.
+  - Rejected: the app keeping Black as its default with Dark opt-in (3b); moving everything, the brand included, lighter (3c).
+
 - **2026-11-26 · The app's top bar has no Moduo mark; the workspace switcher leads it** → `components/app/app-chrome.tsx`
   - status: current
   - Who: Mike, 2026-11-26 ("just completely useless there"). For Maciej to confirm: BRAND_BRIEF §3 (17) lists "app top-left" among the mark-alone places; that line needs his edit if he agrees.

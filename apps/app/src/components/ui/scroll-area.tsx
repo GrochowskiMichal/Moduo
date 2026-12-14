@@ -18,7 +18,7 @@ function ScrollArea({
         data-slot="scroll-area-viewport"
         className={cn(
           "size-full rounded-[inherit] outline-none",
-          "focus-visible:ring-2 focus-visible:ring-ring/50",
+          "focus-visible:ring-2 focus-visible:ring-ring",
         )}
       >
         {children}

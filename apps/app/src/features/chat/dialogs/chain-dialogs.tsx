@@ -224,7 +224,7 @@ function ReplyToForm({
                 onClick={() => onPick(m)}
                 className={cn(
                   "flex h-(--row-h-sm) w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm outline-none",
-                  "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
                 )}
               >
                 <span className="shrink-0 font-medium text-foreground">{nameOf(m, personOf)}</span>

@@ -1,0 +1,809 @@
+<title>Island round 8</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* Layout: one column of frames (calls, cells, findings, state model), the island drawn on the app's Dark tokens over a light "other app".
+   Single-theme on purpose: it's drawn on Moduo's Dark surface, like rounds 5 to 7. Tokens copied from apps/app/src/styles/tokens.css. */
+:root {
+  color-scheme: dark;
+  --background: #0b0b0b;
+  --card: #161616;
+  --popover: #1f1f1f;
+  --foreground: #fafafa;
+  --muted-foreground: oklch(0.73 0 0);
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 86%, transparent);
+  --hairline: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --state-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --state-active: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --state-active-hover: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --primary: oklch(0.95 0 0);
+  --primary-foreground: oklch(0.10 0 0);
+  --warning: oklch(0.82 0.15 75);
+  --danger: oklch(0.70 0.17 25);
+  --island-black: #000;
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px; --radius-xl: 16px; --radius-full: 9999px;
+  --ctrl-h: 32px; --ctrl-h-sm: 26px; --ctrl-h-xs: 24px;
+  --icon-xs: 12px; --icon-sm: 14px; --icon: 16px;
+  --text-2xs: 11px; --text-xs: 12px; --text-sm: 13px; --text-base: 14px; --text-lg: 18px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --s8: 32px;
+  --motion-fast: 100ms; --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  /* Scaffolding: the page and the app behind the island. */
+  --page: #050505;
+  --other-app: oklch(0.95 0 0);
+  --other-ink: color-mix(in oklab, oklch(0.35 0 0) 18%, transparent);
+}
+* { box-sizing: border-box; }
+body { background: var(--page); color: var(--foreground); font-family: var(--font); font-size: var(--text-base); -webkit-font-smoothing: antialiased; margin: 0; }
+button { font-family: inherit; }
+.page { max-width: 1040px; margin: 0 auto; padding-block: var(--s6) 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header h1 { font-size: var(--text-lg); font-weight: 600; margin: 0 0 var(--s1); text-wrap: balance; }
+header p { margin: 0; color: var(--muted-foreground); font-size: var(--text-sm); max-width: 760px; line-height: 1.55; }
+nav.frames { display: flex; flex-wrap: wrap; gap: var(--s1); margin: var(--s4) 0 var(--s6); }
+nav.frames button { font-size: var(--text-sm); color: var(--muted-foreground); background: transparent; border: 0; height: var(--ctrl-h); padding: 0 var(--s3); border-radius: var(--radius-md); cursor: pointer; }
+nav.frames button:hover { background: var(--state-hover); color: var(--foreground); }
+nav.frames button[aria-current="true"] { background: var(--state-active); color: var(--foreground); }
+button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+section.frame { display: none; }
+section.frame.on { display: block; }
+.frame > h2 { font-size: var(--text-base); font-weight: 600; margin: 0 0 var(--s1); }
+.lede { color: var(--muted-foreground); font-size: var(--text-sm); line-height: 1.55; margin: 0 0 var(--s4); max-width: 760px; }
+.lede b, .call b, .fd b { color: var(--foreground); font-weight: 500; }
+
+/* Calls */
+.calls { display: flex; flex-direction: column; gap: var(--s3); }
+.call { background: var(--card); border-radius: var(--radius-xl); padding: var(--s4); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s4); }
+.call .main { min-width: 0; }
+.call h3 { font-size: var(--text-base); font-weight: 600; margin: 0 0 var(--s1); text-wrap: balance; }
+.call h3 .id { color: var(--subtle-foreground); font-weight: 500; margin-right: var(--s2); font-variant-numeric: tabular-nums; }
+.call h3 .flag { color: var(--warning); font-size: var(--text-xs); font-weight: 500; margin-left: var(--s2); }
+.call .why { color: var(--muted-foreground); font-size: var(--text-sm); line-height: 1.55; margin: 0 0 var(--s3); }
+.opts { display: flex; flex-direction: column; gap: var(--s1); margin: 0 0 var(--s3); padding: 0; list-style: none; }
+.opts li { font-size: var(--text-sm); line-height: 1.5; color: var(--muted-foreground); display: grid; grid-template-columns: 20px minmax(0, 1fr); padding: var(--s2) var(--s3) var(--s2) var(--s2); border-radius: var(--radius-md); }
+.opts li .k { color: var(--subtle-foreground); }
+.opts li.rec { background: var(--state-active); color: var(--foreground); }
+.opts li.rec .k { color: var(--foreground); }
+.rec-line { font-size: var(--text-sm); line-height: 1.55; color: var(--muted-foreground); margin: 0; }
+.rec-line b { color: var(--foreground); }
+.call .fig { display: flex; gap: var(--s3); align-items: flex-start; }
+.figcap { color: var(--subtle-foreground); font-size: var(--text-2xs); text-align: center; margin-top: var(--s1); }
+
+/* A strip of "other app" for island drawings */
+.scene { position: relative; background: var(--other-app); border-radius: var(--radius-md); overflow: hidden; display: flex; justify-content: flex-end; align-items: center; }
+.scene::before { content: ""; position: absolute; left: 14px; right: 70px; top: 18px; height: 70%; background: repeating-linear-gradient(to bottom, var(--other-ink) 0 8px, transparent 8px 20px); border-radius: var(--radius-sm); }
+
+/* The island */
+.rail { position: relative; background: var(--island-black); border-radius: var(--radius-xl) 0 0 var(--radius-xl); padding: var(--s1); display: flex; flex-direction: column; align-items: center; gap: 2px; z-index: 1; }
+.rail::before, .rail::after { content: ""; position: absolute; right: 0; width: 12px; height: 12px; }
+.rail::before { top: -12px; background: radial-gradient(circle at 0 0, transparent 11.5px, var(--island-black) 12px); }
+.rail::after { bottom: -12px; background: radial-gradient(circle at 0 100%, transparent 11.5px, var(--island-black) 12px); }
+.hl { width: 28px; height: 1px; background: var(--hairline); margin: 3px 0; }
+.handle { width: 5px; height: 48px; background: var(--island-black); border-radius: 3px 0 0 3px; position: relative; z-index: 1; }
+.handle .dot { position: absolute; left: -10px; top: 20px; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); box-shadow: 0 0 0 2px var(--island-black); }
+.handle.dotted { width: 5px; }
+.handle.dotted .dot { left: -1px; top: 21px; width: 6px; height: 6px; box-shadow: none; }
+
+.cell { width: 44px; height: 52px; border-radius: var(--radius-lg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; position: relative; color: var(--foreground); }
+.cell.on { background: var(--state-active); }
+.ci { width: 26px; height: 26px; display: grid; place-items: center; position: relative; }
+.ci svg { width: var(--icon-sm); height: var(--icon-sm); display: block; }
+.ci.small svg { width: var(--icon-xs); height: var(--icon-xs); }
+.ci svg.ring, .ci.small svg.ring { position: absolute; inset: 0; width: 26px; height: 26px; transform: rotate(-90deg); }
+.ci .badge svg, .ci.small .badge svg { width: 8px; height: 8px; }
+.ring circle { fill: none; stroke-width: 2; }
+.ring .tr { stroke: var(--hairline); }
+.ring .pg { stroke: var(--foreground); stroke-linecap: round; }
+.cv { font-size: var(--text-sm); font-weight: 500; line-height: 1; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.cell.old .cv { font-size: var(--text-2xs); font-weight: 400; color: var(--muted-foreground); }
+.cell.dim .cv, .cell.dim .ci { color: var(--muted-foreground); }
+.cell.dim .ring .pg { stroke: var(--muted-foreground); }
+.cell.warn .ci, .cell.warn .cv { color: var(--warning); }
+.badge { position: absolute; top: 0; right: 0; width: 10px; height: 10px; border-radius: var(--radius-full); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--island-black); }
+.badge.need { width: 6px; height: 6px; top: 1px; right: 1px; background: var(--warning); }
+.badge.fail { background: var(--danger); color: var(--island-black); }
+.badge.ok { background: var(--primary); color: var(--island-black); }
+.badge svg { width: 8px; height: 8px; stroke-width: 3.2; }
+.tool { width: 44px; height: 32px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--muted-foreground); }
+.tool svg { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* A row (peek) grown beside a cell */
+.withrow { position: relative; display: flex; align-items: flex-start; }
+.wing { position: relative; margin-top: 0; background: var(--island-black); height: 52px; border-radius: var(--radius-xl) 0 0 var(--radius-xl); display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); }
+.wing::before, .wing::after { content: ""; position: absolute; right: 0; width: 12px; height: 12px; }
+.wing::before { top: -12px; background: radial-gradient(circle at 0 0, transparent 11.5px, var(--island-black) 12px); }
+.wing::after { bottom: -12px; background: radial-gradient(circle at 0 100%, transparent 11.5px, var(--island-black) 12px); }
+.wing .xt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wing .xt b { font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
+.wing .xt span { font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; }
+.qbtn { height: var(--ctrl-h-sm); padding: 0 var(--s2); border-radius: var(--radius-md); background: var(--state-active); color: var(--foreground); font-size: var(--text-sm); display: inline-flex; align-items: center; gap: var(--s1); border: 0; }
+.qbtn svg { width: var(--icon-xs); height: var(--icon-xs); }
+
+/* Cells frame */
+.lex { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s3); }
+.lx { background: var(--card); border-radius: var(--radius-lg); padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.lx .tile { background: var(--island-black); border-radius: var(--radius-md); height: 88px; display: flex; align-items: center; justify-content: center; gap: var(--s4); }
+.lx .tile .arrow { color: var(--subtle-foreground); font-size: var(--text-xs); }
+.lx h4 { margin: 0; font-size: var(--text-sm); font-weight: 500; }
+.lx p { margin: 0; font-size: var(--text-xs); color: var(--muted-foreground); line-height: 1.5; }
+.lx .src { color: var(--subtle-foreground); font-size: var(--text-2xs); }
+.grouplabel { color: var(--subtle-foreground); font-size: var(--text-xs); margin: var(--s6) 0 var(--s2); }
+.grouplabel:first-of-type { margin-top: 0; }
+.pair { display: flex; flex-wrap: wrap; gap: var(--s6); align-items: flex-start; }
+.pair > div { min-width: 0; }
+
+/* Findings */
+.fgroup { margin: 0 0 var(--s6); }
+.fgroup h3 { font-size: var(--text-sm); font-weight: 600; margin: 0 0 var(--s2); }
+.fd { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--s1) var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--hairline); font-size: var(--text-sm); line-height: 1.55; color: var(--muted-foreground); }
+.fd .fid { color: var(--subtle-foreground); font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: var(--text-xs); padding-top: 2px; }
+.fd .tags { display: flex; flex-wrap: wrap; gap: var(--s1); margin-top: var(--s1); }
+.tag { font-size: var(--text-2xs); color: var(--muted-foreground); background: var(--state-hover); border-radius: var(--radius-sm); padding: 2px 6px; }
+.tag.who { color: var(--foreground); background: var(--state-active); }
+.tag.unv { color: var(--warning); }
+
+/* Tables */
+.tw { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
+th, td { text-align: left; vertical-align: top; padding: var(--s2) var(--s3) var(--s2) 0; border-top: 1px solid var(--hairline); line-height: 1.5; }
+th { color: var(--subtle-foreground); font-weight: 500; font-size: var(--text-xs); border-top: 0; }
+td { color: var(--muted-foreground); }
+td:first-child { color: var(--foreground); white-space: nowrap; }
+td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-space: nowrap; }
+
+/* The needs-you stripe lab (DI34, DI34.2). Sizes are points on the Mac (1 pt = 2 px on Retina). */
+.lab-bgs, .ctlrow { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s3); }
+.pbtn { font-size: var(--text-sm); color: var(--foreground); background: var(--state-active); border: 0; height: var(--ctrl-h-sm); padding: 0 var(--s3); border-radius: var(--radius-md); cursor: pointer; }
+.pbtn:hover { background: var(--state-active-hover); }
+.pbtn[aria-pressed="true"] { background: var(--state-active-hover); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--hairline); }
+.pbtn.go { background: var(--primary); color: var(--primary-foreground); }
+.labgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s4); }
+.labcard { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.labcard.rec .lscene { box-shadow: 0 0 0 2px var(--primary); }
+.lscene { position: relative; height: 300px; border-radius: var(--radius-md); overflow: hidden; display: flex; justify-content: flex-end; align-items: center; background: var(--other-app); }
+.lscene::before { content: ""; position: absolute; left: 14px; right: 40px; top: 18px; bottom: 18px; background: repeating-linear-gradient(to bottom, var(--other-ink) 0 8px, transparent 8px 20px); border-radius: var(--radius-sm); }
+.bg-dark .lscene { background: oklch(0.2 0 0); }
+.bg-dark .lscene::before { background: repeating-linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 10%, transparent) 0 8px, transparent 8px 20px); }
+.bg-film .lscene { background: #000; }
+.bg-film .lscene::before { left: 0; right: 0; top: 70px; bottom: 70px; border-radius: 0; background: linear-gradient(135deg, oklch(0.42 0.05 230), oklch(0.3 0.06 30)); }
+.lzoom { position: relative; z-index: 1; display: flex; align-items: center; transform-origin: right center; transition: transform var(--motion-fast) var(--ease-out); }
+.big3 .lzoom { transform: scale(3); }
+.lcap h4 { margin: 0; font-size: var(--text-sm); font-weight: 500; }
+.lcap p { margin: var(--s1) 0 0; font-size: var(--text-xs); color: var(--muted-foreground); line-height: 1.5; }
+.lphase { font-size: var(--text-2xs); color: var(--subtle-foreground); font-variant-numeric: tabular-nums; }
+
+/* Handle: idle 5 x 48, attention 8 x 60, waiting 6 x 52 */
+.sh { position: relative; width: 5px; height: 48px; background: var(--island-black); border-radius: 3px 0 0 3px; transition: width 280ms var(--ease-out), height 280ms var(--ease-out); cursor: pointer; }
+.sh.att { width: 8px; height: 60px; border-radius: 4px 0 0 4px; }
+.sh.wait { width: 6px; height: 52px; }
+.sh:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sl { position: absolute; left: 50%; top: 50%; width: 2px; height: 28px; transform: translate(-50%, -50%); border-radius: 1px; transition: height 280ms var(--ease-out), opacity 180ms var(--ease-out); }
+.sh.att .sl { height: 40px; }
+.sh.wait .sl { height: 28px; }
+/* the light (white, born at the centre, runs to the ends) */
+.sl::before { content: ""; position: absolute; inset: 0; border-radius: 1px; background: linear-gradient(to bottom, transparent, var(--foreground) 50%, transparent); transform: scaleY(.15); opacity: 0; }
+.sl.p1::before { animation: lightout 1400ms var(--ease-out) 1; }
+.sl.p3::before { animation: lightout 1400ms var(--ease-out) 3; }
+.sl.pinf::before { animation: lightout 1400ms var(--ease-out) infinite; }
+@keyframes lightout { 0% { transform: scaleY(.15); opacity: 1; } 64% { transform: scaleY(1.05); opacity: 0; } 100% { transform: scaleY(1.05); opacity: 0; } }
+/* the mark (amber, still, soft ends; no glow) */
+.sl::after { content: ""; position: absolute; inset: 0; border-radius: 1px; background: linear-gradient(to bottom, transparent, var(--warning) 22%, var(--warning) 78%, transparent); opacity: 0; transition: opacity 400ms var(--ease-out); }
+.sl.mark::after { opacity: 1; }
+.sl.white::after { background: linear-gradient(to bottom, transparent, var(--foreground) 50%, transparent); }
+.sl.short { height: 14px !important; }
+/* the bold variant: one segment per thing, a slow sweep */
+.segs { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; gap: 4px; }
+.segs i { display: block; width: 2px; height: 12px; border-radius: 1px; background: var(--warning); position: relative; overflow: hidden; }
+.segs.sweep i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, var(--foreground), transparent); transform: translateY(-100%); animation: sweep 6s linear infinite; }
+.segs.sweep i:nth-child(2)::after { animation-delay: .25s; }
+@keyframes sweep { 0% { transform: translateY(-100%); } 8% { transform: translateY(100%); } 100% { transform: translateY(100%); } }
+.reduced .sl::before, .reduced .segs i::after { animation: none !important; opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) { .sl::before, .segs i::after { animation: none !important; opacity: 0 !important; } }
+.spec td:first-child { white-space: normal; }
+/* Frame 6: the mix in motion. One black shape on a spring; the stripe is a pill that fills from its centre. */
+.mstage { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s4); }
+.mscene { position: relative; height: 460px; border-radius: var(--radius-md); overflow: hidden; display: flex; justify-content: flex-end; align-items: center; background: var(--other-app); }
+.mscene::before { content: ""; position: absolute; left: 14px; right: 36px; top: 18px; bottom: 18px; background: repeating-linear-gradient(to bottom, var(--other-ink) 0 8px, transparent 8px 20px); border-radius: var(--radius-sm); }
+.mbg-dark .mscene { background: oklch(0.2 0 0); }
+.mbg-dark .mscene::before { background: repeating-linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 10%, transparent) 0 8px, transparent 8px 20px); }
+.mbg-film .mscene { background: #000; }
+.mbg-film .mscene::before { left: 0; right: 0; top: 90px; bottom: 90px; border-radius: 0; background: linear-gradient(135deg, oklch(0.42 0.05 230), oklch(0.3 0.06 30)); }
+.mwrap { position: relative; z-index: 1; }
+.mblob { position: relative; background: var(--island-black); overflow: hidden; width: 5px; height: 48px; }
+.mfil { position: absolute; right: 0; pointer-events: none; }
+.mpill { position: absolute; border-radius: var(--radius-full); overflow: hidden; pointer-events: none; opacity: 0; }
+.mpill i { position: absolute; left: 0; right: 0; border-radius: var(--radius-full); }
+.mpill .mfill { top: 50%; bottom: 50%; opacity: 0; background: var(--foreground); }
+.mpill .mmark { top: 50%; height: 0; background: var(--warning); }
+.mpill .mmarkw { top: 50%; height: 0; background: var(--foreground); opacity: 0; }
+.mcontent { position: absolute; right: 0; top: 50%; transform-origin: right center; opacity: 0; pointer-events: none; }
+.mcontent .rail { background: transparent; }
+.mcontent .rail::before, .mcontent .rail::after { display: none; }
+.mcap { min-height: 44px; margin-top: var(--s3); }
+.mcap .ct { font-size: var(--text-sm); font-weight: 500; }
+.mcap .cd { font-size: var(--text-sm); color: var(--muted-foreground); line-height: 1.5; margin-top: 2px; }
+.mlabel { font-size: var(--text-2xs); color: var(--subtle-foreground); margin-top: var(--s1); text-align: center; }
+@media (max-width: 640px) { .mstage { grid-template-columns: minmax(0, 1fr); } }
+
+.ans { font-size: var(--text-sm); line-height: 1.55; color: var(--foreground); margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--hairline); }
+@media (max-width: 640px) {
+  .call { grid-template-columns: minmax(0, 1fr); }
+  .call .fig { justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="page">
+  <header>
+    <h1>Screen edge, round 8: the audit</h1>
+    <p>You asked for a deep look for anything that isn't right. The idea and the round-7 drawing hold. Most of what's wrong sits under the drawing: Focus's clock, double alerts, meeting rules, and two things macOS probably won't let us do. Six calls below, then the cells as they'd look under DI30 b, every finding with its evidence, and the rules for what happens when. Keys 1 to 6.</p>
+  </header>
+  <nav class="frames" id="nav" aria-label="Frames"></nav>
+
+  <section class="frame" id="f1" aria-labelledby="h1t">
+    <h2 id="h1t">1. Your calls</h2>
+    <p class="lede"><b>All six answered on 1 December</b>; your answer is under each. One new call came out of DI34: frame 5. Each had a recommendation. <b>DI32 reopens DI17</b> and <b>DI35 changes DI27.3</b>, both of which you ratified; the reason is under each. DI28.1 is recorded: it's <b>Screen edge</b> in Settings.</p>
+    <div class="calls" id="calls"></div>
+  </section>
+
+  <section class="frame" id="f2" aria-labelledby="h2t">
+    <h2 id="h2t">2. Cells that speak for themselves (DI30 b, DI35)</h2>
+    <p class="lede">Under DI30 b, touching the edge shows cells, so the cell is the glance. In round 7 the number you came for was the smallest, dimmest text on the island (11 px grey). Here it's 13 px in full white. Every state each live thing can be in is drawn at real size.</p>
+    <div id="lex"></div>
+  </section>
+
+  <section class="frame" id="f3" aria-labelledby="h3t">
+    <h2 id="h3t">3. Findings</h2>
+    <p class="lede">Tags say how sure each one is: <b>code</b> (read in Moduo's code), <b>Apple</b> (Apple's docs), <b>field</b> (other apps' issue trackers and forums), <b>unverified</b> (reasoned; the spike settles it). The second tag says who acts. The full text with file paths is in <b>research/audit.md</b>.</p>
+    <div id="findings"></div>
+  </section>
+
+  <section class="frame" id="f5" aria-labelledby="h5t">
+    <h2 id="h5t">5. The needs-you stripe (DI34.2)</h2>
+    <p class="lede"><b>History:</b> the four first takes, kept as the record. The chosen version, refined seven times since, is frame 6; sizes and timings here are out of date.</p>
+    <p class="lede">Four takes on your stripe, side by side: <b>the mix I recommend</b>, what Apple would likely do, what a bold startup would do, and your first version. Press <b>An agent needs you</b> and watch them for ten seconds, then press <b>You switch apps</b> to see what each does at a natural break. Touch a handle (point at it for 300 ms, or click) to open the cells; click the cells to close them. Try each background: the stripe has to work over a white document, a dark app and a full-screen film.</p>
+    <div class="ctlrow">
+      <button class="pbtn go" id="lab-need" type="button">An agent needs you</button>
+      <button class="pbtn" id="lab-break" type="button">You switch apps</button>
+      <button class="pbtn" id="lab-reset" type="button">Reset</button>
+    </div>
+    <div class="ctlrow">
+      <button class="pbtn" type="button" data-bg="doc" aria-pressed="true">Light app</button>
+      <button class="pbtn" type="button" data-bg="dark" aria-pressed="false">Dark app</button>
+      <button class="pbtn" type="button" data-bg="film" aria-pressed="false">Full-screen film</button>
+      <button class="pbtn" id="lab-zoom" type="button" aria-pressed="false">Show at 3×</button>
+      <button class="pbtn" id="lab-rm" type="button" aria-pressed="false">Reduce motion</button>
+    </div>
+    <div class="labgrid" id="lab"></div>
+
+    <h2 style="margin-top: var(--s8)">The mix, property by property</h2>
+    <p class="lede">Sizes are points on the Mac (on a Retina screen each point is two pixels). Timings are starting values for the spike.</p>
+    <div class="tw"><table class="spec" id="stspec"></table></div>
+  </section>
+
+  <section class="frame" id="f6" aria-labelledby="h6t">
+    <h2 id="h6t">6. The mix, in motion (DI34.2 a, DI36 b)</h2>
+    <p class="lede">The island moves as <b>one shape on a spring</b>, the way the Dynamic Island does: grow, settle and open are the same continuous object, and a new instruction mid-move takes over from wherever it is, with no jumps. The stripe is a <b>rounded pill</b>, like the iPhone's home indicator, flush with the screen edge and with 4 pt of black on its other three sides. Two white glints fill it from the centre and fade before they're full; then a short amber mark, a third of the length, springs out from the centre and stays. Where the black meets the screen edge its corners are concave and smaller than the outer pair, like the Mac's notch. Press <b>Play it through</b>, or drive it yourself. <b>Slow motion</b> shows the detail; the left scene is real size, the right one is 3×.</p>
+    <div class="ctlrow">
+      <button class="pbtn go" id="m-play" type="button">Play it through</button>
+      <button class="pbtn" id="m-need" type="button">An agent needs you</button>
+      <button class="pbtn" id="m-break" type="button">You switch apps</button>
+      <button class="pbtn" id="m-resolved" type="button">Answered elsewhere</button>
+      <button class="pbtn" id="m-touch" type="button">Touch the edge</button>
+      <button class="pbtn" id="m-close" type="button">Close</button>
+      <button class="pbtn" id="m-reset" type="button">Reset</button>
+    </div>
+    <div class="ctlrow">
+      <button class="pbtn" type="button" data-mbg="doc" aria-pressed="true">Light app</button>
+      <button class="pbtn" type="button" data-mbg="dark" aria-pressed="false">Dark app</button>
+      <button class="pbtn" type="button" data-mbg="film" aria-pressed="false">Full-screen film</button>
+      <button class="pbtn" id="m-slow" type="button" aria-pressed="false">Slow motion (4×)</button>
+      <button class="pbtn" id="m-bounce" type="button" aria-pressed="true">Bounce (DI36 b)</button>
+      <button class="pbtn" id="m-rm" type="button" aria-pressed="false">Reduce motion</button>
+    </div>
+    <div class="mstage mbg-doc" id="mstage">
+      <div><div class="mscene" id="m1"></div><div class="mlabel">Real size</div></div>
+      <div><div class="mscene" id="m3"></div><div class="mlabel">3× (opened cells shrink to fit)</div></div>
+    </div>
+    <div class="mcap" id="mcap"><div class="ct">At rest</div><div class="cd">A 5 × 48 pt handle. Nothing needs you.</div></div>
+    <h2 style="margin-top: var(--s6)">The motion, in numbers</h2>
+    <div class="tw"><table class="spec" id="mspec"></table></div>
+  </section>
+
+  <section class="frame" id="f4" aria-labelledby="h4t">
+    <h2 id="h4t">4. What happens when</h2>
+    <p class="lede">Most findings were transitions nobody had written down. This is the island's whole behaviour as one table; the spec copies it and each row gets a test.</p>
+    <div class="tw"><table id="sm"></table></div>
+    <h2 style="margin-top: var(--s8)">Timings, in one place</h2>
+    <p class="lede">All of them get tuned on the real panel with a real pointer before they're final (audit H1).</p>
+    <div class="tw"><table id="tm"></table></div>
+  </section>
+</div>
+
+<script>
+const sv = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I = {
+  cal: sv('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+  users: sv('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'),
+  timer: sv('<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>'),
+  cup: sv('<path d="M10 2v2M14 2v2M6 2v2M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>'),
+  pause: sv('<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>'),
+  bot: sv('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>'),
+  term: sv('<path d="m4 17 6-6-6-6M12 19h8"/>'),
+  music: sv('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
+  cloudoff: sv('<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>'),
+  check: sv('<path d="M20 6 9 17l-5-5"/>'),
+  x: sv('<path d="M18 6 6 18M6 6l12 12"/>'),
+  tasks: sv('<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>'),
+  note: sv('<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>'),
+  plus: sv('<path d="M5 12h14M12 5v14"/>'),
+  pin: sv('<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'),
+  open: sv('<path d="M7 17 17 7M7 7h10v10"/>'),
+};
+const C = 2 * Math.PI * 11;
+const ringSvg = f => `<svg class="ring" viewBox="0 0 26 26"><circle class="tr" cx="13" cy="13" r="11"/><circle class="pg" cx="13" cy="13" r="11" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${((1 - f) * C).toFixed(1)}"/></svg>`;
+/* cell({icon, ring, value, badge, cls, label}) */
+function cell(o) {
+  const badge = o.badge === "need" ? '<span class="badge need"></span>' : o.badge === "fail" ? `<span class="badge fail">${I.x}</span>` : o.badge === "ok" ? `<span class="badge ok">${I.check}</span>` : "";
+  return `<div class="cell ${o.cls || ""}" role="img" aria-label="${o.label}"><span class="ci ${o.ring != null ? "small" : ""}">${o.ring != null ? ringSvg(o.ring) : ""}${o.icon}${badge}</span>${o.value != null ? `<span class="cv">${o.value}</span>` : ""}</div>`;
+}
+const tools = [I.cal, I.timer, I.tasks, I.note, I.plus, I.bot, I.pin].map(i => `<span class="tool">${i}</span>`).join("");
+
+/* ── Frame 1: calls ─────────────────────────────────────────────── */
+const railB = `<div class="scene" style="width:150px;height:430px"><div class="rail">${cell({ icon: I.users, ring: .45, value: "26m", label: "Design review, 26 minutes left" })}${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes on this task" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}<span class="hl"></span>${tools}</div></div><div class="figcap">Touch: cells, then your tools</div>`;
+const handles = `<div style="display:flex;gap:var(--s3)"><div><div class="scene" style="width:70px;height:120px"><div class="handle"></div></div><div class="figcap">b</div></div><div><div class="scene" style="width:70px;height:120px"><div class="handle dotted"><span class="dot"></span></div></div><div class="figcap">a: needs you</div></div></div>`;
+const privRow = `<div class="scene" style="width:300px;height:170px"><div class="withrow" style="align-items:center"><div class="wing" style="margin-right:-2px"><span class="xt"><b>An agent needs you</b><span>Name hidden during the meeting</span></span></div><div class="rail">${cell({ icon: I.users, ring: .3, value: "21m", label: "Design review, 21 minutes left" })}${cell({ icon: I.bot, value: "1", badge: "need", cls: "on", label: "One agent needs you" })}</div></div></div><div class="figcap">DI32 a, during a meeting</div>`;
+const focusFig = `<div style="display:flex;gap:var(--s2)"><div class="scene" style="width:64px;height:120px;justify-content:center;background:var(--island-black)">${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes so far" })}</div><div class="scene" style="width:64px;height:120px;justify-content:center;background:var(--island-black)">${cell({ icon: I.timer, ring: .28, value: "18m", label: "Pomodoro, 18 minutes left" })}</div><div class="scene" style="width:64px;height:120px;justify-content:center;background:var(--island-black)">${cell({ icon: I.cup, ring: .2, value: "4m", label: "Break, 4 minutes left" })}</div></div><div class="figcap">Per task, pomodoro, break</div>`;
+
+const CALLS = [
+  { id: "DI30", t: "What does touching the edge show?", flag: "re-asked",
+    why: "Your note: cells should speak for themselves, and rows popping out for a glance go against the quiet you keep choosing. Round 7 also hid your tools unless the island is pinned, which broke DI6 c. That was my mistake.",
+    opts: [["a", "Every live thing at once, as rows with their words and controls."], ["b", "The rail: your live cells, then your tools (as DI6 c first described it). Pointing at a cell shows its row at once, with no second wait. Leaving folds it all back after 400 ms."]],
+    ans: "Your answer: b.", rec: "b", recWhy: "Your reason is the right one: a touch is a glance, and a glance should be the smallest thing that answers it. b also brings your tools back. It comes with the cell fixes in frame 2.", fig: railB },
+  { id: "DI31", t: "One moment, one signal: does the OS notification still fire when the island peeks?",
+    why: "An agent that needs you, is ready or failed already sends an OS notification on the desktop, and a Focus block's end already chimes and notifies. As drawn, an agent needing you would show a banner at the top right and grow the island on the side.",
+    opts: [["a", "The island replaces it. For each source whose peek is on (DI16), while the island is on and Moduo isn't in front, the peek is the signal and the OS notification is skipped. Sources with peeks Off keep today's notification. Moduo in front: the in-app toast, as today. The Focus chime stays."], ["b", "Both fire."], ["c", "The OS notification stays; the island only shows when touched."]],
+    ans: "Your answer: a.", rec: "a", recWhy: "The peek setting becomes the one place you choose how each thing reaches you, and the island is the quieter channel. b says everything twice; c drops the peeks you chose in DI16." },
+  { id: "DI32", t: "Screen sharing", flag: "reopens DI17",
+    why: "On macOS 15 and later the “don't share this window” flag reportedly no longer works with the newer capture system (contested; the spike tests Zoom, Meet, Teams and the macOS picker). DI17's fallback, hiding the island during calls, would also hide the jot field you picked for meetings (DI27.2).",
+    opts: [["a", "During a meeting on your calendar, the island goes private: the meeting's own row and jot stay; other things don't grow by themselves and show what they are without names until it ends. Right-click: Hide until the meeting ends. If the window flag works, that's on top."], ["b", "Hide the island for the whole meeting; no jotting from the island."], ["c", "Trust the window flag and accept that some sharing tools show the island."]],
+    ans: "Your answer: a. DI17 now reads: private during calendar meetings, plus the window flag if the spike finds it works.", rec: "a", recWhy: "It keeps the jot, and the only names on screen are the meeting's own. Sharing one window instead of the whole screen never shows the island anyway. c could put another client's name in front of a client.", fig: privRow },
+  { id: "DI33", t: "Over full-screen apps and presentations",
+    why: "The panel is built to show over full-screen apps. Without a rule, that's a handle on the edge of a full-screen film and rows over a slide on the projector.",
+    opts: [["a", "Over a full-screen app: no handle and no cells; only the meeting heads-up and its start grow, and only on your main display. On a mirrored display: never."], ["b", "Nothing at all over full-screen apps."], ["c", "Same as over any other app."]],
+    ans: "You challenged it, and you're right: a would switch the island off for most of your day. Now: on over full-screen apps by default, with a Settings choice (show, only the meeting, hide). Presenting is guarded instead: never on a mirrored display, peeks only on your front window's display, nothing grows by itself during Do not disturb, Hide until tomorrow.", rec: "a", recWhy: "Full screen is where you lose track of time, and the meeting is the one thing worth breaking in for. Keeping peeks off the projector is what makes it safe to present." },
+  { id: "DI34", t: "The handle when something needs you",
+    why: "With the handle at rest (DI22 b), it looks the same whether nothing is live or an agent has needed you for an hour. A Brief peek lasts seconds; miss it and it's gone.",
+    opts: [["a", "While an agent needs you or failed, the handle carries a small dot, the same dot the cells use. Nothing else ever shows on the handle."], ["b", "The handle never changes."]],
+    ans: "Your answer: a, as a pulsing stripe instead of the dot. How long it pulses is DI34.1, in frame 5.", rec: "a", recWhy: "The quietest signal that lasts: one 4 px dot, only for “needs you”, gone when you open it. With DI31 a the island is the only channel for those moments, so it shouldn't forget them.", fig: handles },
+  { id: "DI35", t: "Focus on the island", flag: "changes DI27.3",
+    why: "Focus has three timers: per task (your default; time so far, counting up, no end), pomodoro (work and break blocks) and off. Rounds 6 and 7 drew only a pomodoro work block, and “Time's up, Done, next” doesn't exist: a block's end starts a break, and Focus already chimes and says so.",
+    opts: [["a", "The cell shows Focus's own clock: per task, the time so far with no ring; pomodoro, a ring through the block with minutes left, a cup for a break; paused, a pause glyph; off, the icon alone. The row's control is Pause or Resume. Done, next lives in Focus's open view."], ["b", "As a, plus the island grows at every pomodoro block's end with Start break or Skip."]],
+    ans: "Your answer: a. DI27.3 now reads: the cell shows Focus's own clock; Done, next lives in the open view.", rec: "a", recWhy: "The island must show the clock Focus shows, and Focus already marks a block's end with its chime. b adds a moment every 25 minutes.", fig: focusFig },
+];
+document.getElementById("calls").innerHTML = CALLS.map(c => `<article class="call"><div class="main">
+  <h3><span class="id">${c.id}</span>${c.t}${c.flag ? `<span class="flag">${c.flag}</span>` : ""}</h3>
+  <p class="why">${c.why}</p>
+  <ul class="opts">${c.opts.map(([k, t]) => `<li class="${k === c.rec ? "rec" : ""}"><span class="k">${k})</span><span>${t}</span></li>`).join("")}</ul>
+  <p class="rec-line"><b>Recommendation: ${c.rec}.</b> ${c.recWhy}</p>${c.ans ? `<p class="ans">${c.ans}</p>` : ""}</div>
+  ${c.fig ? `<div class="fig"><div>${c.fig}</div></div>` : "<div></div>"}</article>`).join("");
+
+/* ── Frame 2: the cell lexicon ──────────────────────────────────── */
+const LEX = [
+  ["Meeting", [
+    { h: "Soon", p: "Calendar, minutes to go, the ring fills toward the start (your lead time).", c: { icon: I.cal, ring: .5, value: "5m", label: "Design review in 5 minutes" } },
+    { h: "On", p: "People once it starts, minutes left. Round 7 drew both as a calendar and “5m”, so you couldn't tell them apart.", c: { icon: I.users, ring: .13, value: "26m", label: "Design review, 26 minutes left" } },
+  ]],
+  ["Focus (DI35)", [
+    { h: "Per task", p: "Your default. The task's time so far, counting up. No end, so no ring.", c: { icon: I.timer, value: "42m", label: "Focus, 42 minutes on this task" } },
+    { h: "Pomodoro block", p: "The ring fills through the block; minutes left.", c: { icon: I.timer, ring: .28, value: "18m", label: "Focus block, 18 minutes left" } },
+    { h: "Break", p: "A cup, the break's minutes left.", c: { icon: I.cup, ring: .2, value: "4m", label: "Break, 4 minutes left" } },
+    { h: "Paused", p: "A pause glyph, the clock held, both dimmed.", c: { icon: I.pause, value: "18m", cls: "dim", label: "Focus paused at 18 minutes" } },
+    { h: "Timer off", p: "Focus without a clock: the icon alone.", c: { icon: I.timer, label: "Focus on, no timer" } },
+  ]],
+  ["Agents (DI21)", [
+    { h: "Needs you", p: "The most urgent state wins, with its own count. A dot.", c: { icon: I.bot, value: "1", badge: "need", label: "One agent needs you" } },
+    { h: "Failed", p: "A cross when nothing needs you but one failed.", c: { icon: I.bot, value: "1", badge: "fail", label: "One agent failed" } },
+    { h: "Ready", p: "A tick when one is ready for review.", c: { icon: I.bot, value: "2", badge: "ok", label: "Two agents ready" } },
+    { h: "Working", p: "Just the count. No mark: nothing to do.", c: { icon: I.bot, value: "4", label: "Four agents working" } },
+  ]],
+  ["The rest", [
+    { h: "Soundspace", p: "A still note. Round 7's moving bars would move at the edge of your eye all day.", c: { icon: I.music, label: "Soundspace playing" } },
+    { h: "Offline", p: "In the warning colour, with changes waiting.", c: { icon: I.cloudoff, value: "2", cls: "warn", label: "Offline, 2 changes waiting" } },
+  ]],
+];
+const before = `<div class="pair"><div><div class="grouplabel">Round 7</div><div class="lx" style="width:220px"><div class="tile">${cell({ icon: I.cal, ring: .5, value: "5m", cls: "old", label: "Round 7 meeting soon" })}${cell({ icon: I.cal, ring: .13, value: "26m", cls: "old", label: "Round 7 meeting on" })}${cell({ icon: I.term, value: "3", badge: "need", cls: "old", label: "Round 7 agents" })}</div><p>Small grey numbers; soon and on look alike; “3” with a dot reads as “3 need you”.</p></div></div>
+<div><div class="grouplabel">Round 8</div><div class="lx" style="width:220px"><div class="tile">${cell({ icon: I.cal, ring: .5, value: "5m", label: "Meeting soon" })}${cell({ icon: I.users, ring: .13, value: "26m", label: "Meeting on" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}</div><p>13 px white; two icons for before and during; the count of what needs you.</p></div></div></div>`;
+document.getElementById("lex").innerHTML = before + LEX.map(([g, items]) => `<div class="grouplabel">${g}</div><div class="lex">${items.map(it => `<div class="lx"><div class="tile">${cell(it.c)}</div><h4>${it.h}</h4><p>${it.p}</p></div>`).join("")}</div>`).join("") +
+  `<p class="lede" style="margin-top:var(--s6)"><b>Rings mean one thing everywhere:</b> how much of this stretch has passed. They step once a minute; nothing on the island moves at rest. The agents icon will match whatever the app's task rows use for agent sessions (a terminal said “code”, but agents also research and write).</p>`;
+
+/* ── Frame 3: findings ───────────────────────────────────────────── */
+const F = [
+  ["The design vs the code it runs on", [
+    ["A1", "Focus's clock is drawn for one of three timers.", "The default timer is per task and counts up; pomodoro has breaks; “Time's up, Done, next” isn't what the engine does.", ["code"], "DI35"],
+    ["A2", "The same moment would alert two or three times.", "Agents' Needs you, Ready and Failed already send OS notifications; Focus block ends already chime, toast and notify.", ["code"], "DI31"],
+    ["A3", "Today's next-meeting rule would miss meetings.", "It keeps only events you own, never one in progress, and counts solo blocks. The island gets its own rule: timed, not declined, with people or a video link; invites and in-progress count. Whether synced invites count as yours is unverified.", ["code", "unverified"], "agent"],
+    ["A4", "The Agents cell says the wrong number.", "“3” with a dot reads as three need you. It now follows DI21: the most urgent state's count, with its mark.", ["code"], "agent"],
+    ["A5", "Round 7 lost your tools.", "Tools showed only when pinned, so hidden (the default) left Today, Notes and New unreachable. Fixed by DI30 b.", ["code"], "DI30"],
+    ["A6", "No single source for each surface's words.", "One live thing shows five ways (capsule, menu bar, cell, row, open view). Each provider writes them once.", ["code"], "agent"],
+  ]],
+  ["The platform", [
+    ["B1", "Esc can't reach a peek that grew by itself.", "It never has the keyboard, and watching keys system-wide needs Accessibility access. Replaced by “seen”: point at it and leave, and it folds back for good.", ["Apple"], "agent"],
+    ["B2", "Hiding from screen sharing may no longer work.", "Reported broken with the newer capture system on macOS 15+; others say it still works with some tools. Contested.", ["field", "unverified"], "DI32"],
+    ["B3", "Knowing Do not disturb costs a permission.", "macOS exposes Focus status from macOS 12; it likely asks permission and says only whether a Focus is on.", ["Apple", "unverified"], "Mike"],
+    ["B4", "The edge between two displays isn't an edge.", "The pointer passes straight through, so you can't touch it and every crossing brushes it. Outer edges only; follow the display of your front window; never on a mirrored display.", ["field"], "agent"],
+    ["B5", "Your Dock can sit on the same edge.", "An auto-hiding Dock on the right reveals on the same touch. The island takes the other side and Settings says why. Same for Stage Manager on the left.", ["unverified"], "agent"],
+    ["B6", "Full-screen apps and presenting.", "The panel shows over full-screen apps by design; notch apps still get bugs about it.", ["field"], "DI33"],
+    ["B7", "Dragging is the only way to pin, unpin and move it.", "A right-click menu: Pin or Unpin, Hide until tomorrow, Move to the other edge, Settings.", ["unverified"], "agent"],
+  ]],
+  ["What you see at each stage", [
+    ["C1", "The handle can't tell “nothing” from “something needs you”.", "A missed Brief peek stays invisible.", ["unverified"], "DI34"],
+    ["C2", "Cells don't carry the glance yet.", "11 px grey values; soon and on look alike. Frame 2 fixes them; Apple's rule for the small form is to show a live value, not a logo.", ["Apple"], "agent"],
+    ["C3", "Three button looks in one column, and a meeting row out for five minutes.", "Only Join is filled. The heads-up grows at your lead time, folds back once seen, and grows again briefly at the start.", ["code"], "agent"],
+    ["C4", "Open views have no height limit.", "You'd fill the Agents list in a moment. Views stop at 60% of the screen and scroll; titles truncate, times never.", ["unverified"], "agent"],
+  ]],
+  ["Interaction rules", [
+    ["D1", "Touch means pressing against the edge.", "The last 2 px of an outer edge for 300 ms, or the handle. Never while a mouse button is held, so window tiling, text selection and scrollbars are safe.", ["unverified"], "agent"],
+    ["D2", "A peek that just grew ignores clicks for 400 ms.", "So a click meant for the app beneath can't land on Join.", ["unverified"], "agent"],
+    ["D3", "Nothing moves under your pointer.", "Changes apply when you leave, like a browser's tab strip.", ["unverified"], "agent"],
+    ["D4", "A thing that ends while open stays open.", "Your unsent jot too.", ["unverified"], "agent"],
+    ["D5", "Peeks wait while a view is open or you're typing.", "They show when you close it.", ["unverified"], "agent"],
+    ["D6", "Switching apps doesn't flicker it.", "Hides at once when Moduo comes forward, shows 400 ms after it leaves.", ["unverified"], "agent"],
+    ["D7", "No motion at rest.", "Soundspace is a still icon; rings step once a minute.", ["unverified"], "agent"],
+  ]],
+  ["Elsewhere", [
+    ["F1", "The island's only keyboard way in is #5's system-wide key.", "Asked in round 2, still unconfirmed by #5.", ["unverified"], "seam"],
+    ["G1", "DI9's widgets would sit as grey cards on the black island.", "#8 needs an on-island surface, or those tools draw their own rows.", ["unverified"], "seam"],
+    ["H1", "The spike should come before the spec.", "Seven rounds rest on behaviours nobody has tested on a Mac: a panel over full screen, hover without focus, resizing in step, capture hiding, drops, Do not disturb.", ["code"], "Mike"],
+    ["H3", "Ship it behind a flag first.", "A desktop fix needs a desktop release, so a bad default costs more than on the web.", ["code"], "agent"],
+  ]],
+  ["Checked and fine", [
+    ["I1", "Closing the window hides it, so the engines the island reads keep running.", "apps/desktop/src-tauri/src/lib.rs, prevent_close then hide.", ["code"], "fine"],
+    ["I2", "Clocks can't drift after sleep.", "Focus works from timestamps and keeps its timers running while hidden.", ["code"], "fine"],
+    ["I3", "Menu bar and island never repeat each other at rest.", "With the handle at rest the menu bar title is the only resting signal.", ["code"], "fine"],
+    ["I4", "Apple's Live Activity rules back the direction.", "Glanceable, one control, as tall as the content, alert only when it matters.", ["Apple"], "fine"],
+  ]],
+];
+document.getElementById("findings").innerHTML = F.map(([g, items]) => `<div class="fgroup"><h3>${g}</h3>${items.map(([id, t, d, tags, who]) => `<div class="fd"><span class="fid">${id}</span><div><b>${t}</b> ${d}<div class="tags">${tags.map(x => `<span class="tag ${x === "unverified" ? "unv" : ""}">${x}</span>`).join("")}<span class="tag who">${who}</span></div></div></div>`).join("")}</div>`).join("");
+
+/* ── Frame 4: state model and timings ───────────────────────────── */
+const SM = [
+  ["Off", "You turn it on in Settings", "Handle (or Rail if pinned)"],
+  ["Any", "Moduo comes to the front", "Hidden, at once"],
+  ["Hidden", "Moduo leaves the front", "the state it had, after 400 ms"],
+  ["Handle", "Pointer presses the edge or rests on the handle, 300 ms", "Rail: cells, then tools"],
+  ["Handle", "A peek fires (DI16, allowed by DI31 to DI33)", "Row: just that row"],
+  ["Rail", "Pointer on a cell", "that cell's Row, at once"],
+  ["Row", "Pointer moves to another cell", "that cell's Row, at once; words crossfade"],
+  ["Rail or Row", "Pointer leaves for 400 ms", "Handle (or Rail if pinned)"],
+  ["Row grown by itself", "You point at it and leave", "folds back; seen for that moment"],
+  ["Row grown by itself", "Briefly ends, or the moment passes", "folds back"],
+  ["Rail or Row", "Click a cell, row or tool", "Open beside it"],
+  ["Open", "Click outside, Esc (it has the keyboard), or its cell again", "the state before; keyboard back to your app"],
+  ["Open", "Its live thing ends", "stays open until you close it"],
+  ["Open, or a field has the keyboard", "Another peek fires", "waits; shows on close"],
+  ["Any", "Something is added or removed while the pointer is on it", "applied when the pointer leaves"],
+  ["Any", "A display is added or removed, the Dock moves", "re-placed on an outer edge"],
+  ["Any", "A mouse button is held (no file)", "no touch, nothing grows"],
+  ["Any", "Full-screen app in front (DI33 a)", "no handle or cells; only the meeting grows, on the main display"],
+  ["Any", "A calendar meeting is on (DI32 a)", "private: other names hidden, no other peeks"],
+  ["Handle or Rail", "Drag inward or outward, or the right-click menu", "pinned or unpinned"],
+];
+document.getElementById("sm").innerHTML = `<tr><th>In</th><th>When</th><th>Goes to</th></tr>` + SM.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+const TM = [
+  ["Touch", "300 ms", "pressing the last 2 px of an outer edge, or on the handle"],
+  ["Leave", "400 ms", "before it folds back"],
+  ["Row to row once out", "at once", "words crossfade over 100 ms (your DI26 note)"],
+  ["Click guard", "400 ms", "a peek that just grew ignores clicks"],
+  ["Show after Moduo leaves", "400 ms", "hides at once when Moduo comes back"],
+  ["Width and height", "280 ms", "ease-out, no spring or blur (R6)"],
+  ["Words", "180 ms", "fade in"],
+  ["Rings", "once a minute", "no motion in between"],
+  ["Reduce motion", "none", "everything just changes"],
+];
+document.getElementById("tm").innerHTML = `<tr><th>What</th><th>Value</th><th>Note</th></tr>` + TM.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+
+/* ── Frame 5: the stripe lab ─────────────────────────────────────── */
+const VAR = [
+  { k: "mix", rec: true, t: "The mix (recommended)", d: "Three white pulses from the centre out, the handle a little bigger while they run. The last pulse leaves amber behind: a still mark on a handle one step bigger than idle. At a natural break (you switch apps, wake the Mac, come back after a while) it pulses once more, at most every 5 minutes." },
+  { k: "apple", t: "What Apple would likely do", d: "No light show: the handle swells once and settles, and a short amber mark fades in, like the Mac's microphone dot. The calmest, and the easiest to miss if you weren't looking." },
+  { k: "bold", t: "What a bold startup would do", d: "One amber segment per thing that needs you, and a sweep of light through them every 6 seconds for as long as they wait. Distinctive and informative, but it never stops moving." },
+  { k: "first", t: "Your first version", d: "White pulses until you touch it, no colour. Noticed every time, at the cost of moving at the edge of your eye for as long as the agent waits." },
+];
+const LAB = { bg: "doc", reduced: false, need: false, st: {}, timers: [] };
+function labLater(ms, fn) { LAB.timers.push(setTimeout(fn, ms)); }
+function labRail() {
+  return `<div class="rail" data-close="1" title="Click to close">${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes so far" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}<span class="hl"></span>${tools}</div>`;
+}
+function handleHTML(v) {
+  const s = LAB.st[v.k] || { phase: "idle" };
+  if (s.phase === "open") return labRail();
+  const hcls = s.size || "";
+  if (v.k === "bold" && (s.phase === "wait")) return `<div class="sh att" tabindex="0" role="button" aria-label="Touch the edge" data-k="${v.k}"><span class="segs ${LAB.reduced ? "" : "sweep"}"><i></i><i></i></span></div>`;
+  return `<div class="sh ${hcls}" tabindex="0" role="button" aria-label="Touch the edge" data-k="${v.k}"><span class="sl ${s.sl || ""}"></span></div>`;
+}
+function phaseText(k) {
+  const s = LAB.st[k] || { phase: "idle" };
+  return { idle: "Nothing needs you", pulse: "Catching your eye", wait: "Waiting for you", open: "Cells open: the agent's cell has the dot", seen: "Seen: the stripe is gone" }[s.phase] || "";
+}
+function renderLab() {
+  const g = document.getElementById("lab");
+  g.className = `labgrid bg-${LAB.bg}${LAB.zoom ? " big3" : ""}${LAB.reduced ? " reduced" : ""}`;
+  g.innerHTML = VAR.map(v => `<div class="labcard ${v.rec ? "rec" : ""}"><div class="lscene"><div class="lzoom">${handleHTML(v)}</div></div><div class="lphase" id="ph-${v.k}">${phaseText(v.k)}</div><div class="lcap"><h4>${v.t}</h4><p>${v.d}</p></div></div>`).join("");
+  g.querySelectorAll(".sh").forEach(h => {
+    let t = null;
+    const touch = () => { clearTimeout(t); const s = LAB.st[h.dataset.k]; if (!s || s.phase === "idle" || s.phase === "seen") return; LAB.st[h.dataset.k] = { phase: "open" }; renderLab(); };
+    h.addEventListener("mouseenter", () => { t = setTimeout(touch, 300); });
+    h.addEventListener("mouseleave", () => clearTimeout(t));
+    h.addEventListener("click", touch);
+    h.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); touch(); } });
+  });
+  g.querySelectorAll(".rail[data-close]").forEach(r => r.addEventListener("click", () => {
+    const k = r.closest(".labcard").querySelector(".lphase").id.slice(3);
+    LAB.st[k] = { phase: "seen" }; renderLab();
+  }));
+}
+function setSt(k, s) { LAB.st[k] = s; renderLab(); }
+function labNeed() {
+  LAB.timers.forEach(clearTimeout); LAB.timers = []; LAB.need = true;
+  const rm = LAB.reduced;
+  // The mix: 3 pulses (4.2 s) in a bigger handle; amber arrives during the third; settle.
+  if (rm) setSt("mix", { phase: "wait", size: "wait", sl: "mark" });
+  else {
+    setSt("mix", { phase: "pulse", size: "att", sl: "p3" });
+    labLater(2900, () => { if (LAB.st.mix.phase === "pulse") setSt("mix", { phase: "pulse", size: "att", sl: "p3 mark" }); });
+    labLater(4200, () => { if (LAB.st.mix.phase === "pulse") setSt("mix", { phase: "wait", size: "wait", sl: "mark" }); });
+  }
+  // Apple: one swell, a short amber mark.
+  if (rm) LAB.st.apple = { phase: "wait", size: "wait", sl: "mark short" };
+  else {
+    LAB.st.apple = { phase: "pulse", size: "att", sl: "mark short" };
+    labLater(700, () => { if (LAB.st.apple.phase === "pulse") setSt("apple", { phase: "wait", size: "wait", sl: "mark short" }); });
+  }
+  LAB.st.bold = { phase: "wait" };
+  LAB.st.first = rm ? { phase: "wait", sl: "mark white" } : { phase: "pulse", sl: "pinf" };
+  renderLab();
+}
+function labBreak() {
+  const m = LAB.st.mix;
+  if (m && m.phase === "wait" && !LAB.reduced) {
+    setSt("mix", { phase: "wait", size: "att", sl: "mark" });
+    requestAnimationFrame(() => setSt("mix", { phase: "wait", size: "att", sl: "mark p1" }));
+    labLater(1400, () => { if (LAB.st.mix.phase === "wait") setSt("mix", { phase: "wait", size: "wait", sl: "mark" }); });
+  }
+  const a = LAB.st.apple;
+  if (a && a.phase === "wait" && !LAB.reduced) {
+    setSt("apple", { phase: "wait", size: "att", sl: "mark short" });
+    labLater(700, () => { if (LAB.st.apple.phase === "wait") setSt("apple", { phase: "wait", size: "wait", sl: "mark short" }); });
+  }
+}
+document.getElementById("lab-need").addEventListener("click", labNeed);
+document.getElementById("lab-break").addEventListener("click", labBreak);
+document.getElementById("lab-reset").addEventListener("click", () => { LAB.timers.forEach(clearTimeout); LAB.timers = []; LAB.st = {}; renderLab(); });
+document.querySelectorAll("[data-bg]").forEach(b => b.addEventListener("click", () => {
+  LAB.bg = b.dataset.bg; document.querySelectorAll("[data-bg]").forEach(x => x.setAttribute("aria-pressed", x === b)); renderLab();
+}));
+document.getElementById("lab-zoom").addEventListener("click", e => { LAB.zoom = !LAB.zoom; e.currentTarget.setAttribute("aria-pressed", LAB.zoom); renderLab(); });
+document.getElementById("lab-rm").addEventListener("click", e => { LAB.reduced = !LAB.reduced; e.currentTarget.setAttribute("aria-pressed", LAB.reduced); renderLab(); });
+renderLab();
+const STSPEC = [
+  ["Handle at rest", "5 × 48, black, 2.5 corner on the inner side", "Unchanged. Thin enough to forget, big enough to find."],
+  ["Handle while it pulses", "8 × 60, grows and shrinks on 280 ms ease-out", "Your idea: room for the light, and the shape itself says something changed."],
+  ["Handle while it waits", "6 × 52", "One step bigger than at rest, so the shape still says it without colour (colour-blind people, grayscale, a glance)."],
+  ["Stripe while it pulses", "2 × 40, 3 pt of black either side", "Long enough for the light to travel, thin enough to stay a line."],
+  ["Stripe while it waits", "2 × 28, ends soft over 6 pt", "A mark, not a glow (brand rule 53 bans glow)."],
+  ["The light", "White, born at the centre, runs to both ends and fades: 900 ms ease-out, then 500 ms dark", "Motion is what catches the eye; white is the most visible light on black."],
+  ["How many pulses", "Three (4.2 s), only when something starts needing you", "Enough to catch a glance, then it stops tugging (DI34.1)."],
+  ["The hand-off", "Amber fades in during the third pulse, so the last pulse leaves the colour behind", "The pulse turns into the mark: one gesture, not two effects."],
+  ["Colour while it waits", "Amber, the app's attention colour (`--warning`), still", "Your worry: a white mark is easy to ignore. Colour stays noticeable without moving. Status colours never come from your accent (themes spec), so it means the same on every theme."],
+  ["At a natural break", "One pulse when you switch apps, wake or unlock the Mac, or come back after 2 minutes away; at most once every 5 minutes", "Interruptions cost least between tasks (Iqbal and Bailey's research on breakpoints), so it speaks when you're between things, never on a timer."],
+  ["Touching it", "The stripe fades over 180 ms as the handle grows into the rail; the agent's cell carries the dot", "The light hands over to the cell that explains it."],
+  ["After you've seen it", "Dark until something new needs you", "Seen is seen (B1); the cell's dot stays until you open the agent."],
+  ["Do not disturb", "No pulses; the still mark stays", "A still mark interrupts nothing."],
+  ["Reduce motion", "No pulses: the handle steps to 6 × 52 and the amber fades in", "Fades are allowed under Reduce motion; movement isn't."],
+  ["Sound", "None", "The island has no sound in v1."],
+];
+document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</th><th>Why</th></tr>` + STSPEC.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+
+/* ── Frame 6: the mix in motion ──────────────────────────────────── */
+(function () {
+  const M = { slow: 1, bounce: true, reduced: false, timers: [], insts: [] };
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+  const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  // Springs keep their speed, so a change mid-move carries on from where it is (DI36 b: a slight bounce).
+  function Spring(v) { return { v, vel: 0, to: v }; }
+  function stepSpring(s, dt, response = 0.42) {
+    const zeta = M.bounce ? 0.72 : 1;
+    const k = Math.pow(2 * Math.PI / response, 2), c = 4 * Math.PI * zeta / response;
+    const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
+    for (let i = 0; i < n; i++) { const a = -k * (s.v - s.to) - c * s.vel; s.vel += a * h; s.v += s.vel * h; }
+    if (Math.abs(s.v - s.to) < 0.0005 && Math.abs(s.vel) < 0.005) { s.v = s.to; s.vel = 0; return false; }
+    return true;
+  }
+  // Tweens for things that fade (fades never bounce).
+  function Tw(v) { return { from: v, to: v, t0: 0, dur: 0 }; }
+  function twTo(tw, to, dur) { tw.from = twVal(tw); tw.to = to; tw.t0 = P.t; tw.dur = dur; }
+  function twVal(tw) { if (tw.dur <= 0) return tw.to; return tw.from + (tw.to - tw.from) * easeInOut(clamp((P.t - tw.t0) / tw.dur)); }
+  const twBusy = tw => tw.dur > 0 && P.t - tw.t0 < tw.dur;
+
+  // Black around the pill (above, below, inner side; none on the screen side).
+  // Waiting is exactly the resting handle; the amber mark inside is the only difference.
+  const SH = {
+    idle: { w: 5, h: 48, r: 2.5, sa: 0, g: 3 },
+    att: { w: 8, h: 60, r: 4, sa: 1, g: 4 },
+    wait: { w: 5, h: 48, r: 2.5, sa: 1, g: 3 },
+  };
+  const MARK = 15, MARK_LONG = 22; // the amber mark's length in points (a third, then half, of the pulsing pill)
+  function make(host, S) {
+    host.innerHTML = `<div class="mwrap"><span class="mfil t"></span><span class="mfil b"></span><div class="mblob"><span class="mpill"><i class="mmark"></i><i class="mmarkw"></i><i class="mfill"></i></span><div class="mcontent"><div class="rail">${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes so far" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}${cell({ icon: I.music, label: "Soundspace playing" })}<span class="hl"></span>${[I.tasks, I.note, I.plus, I.pin].map(i => `<span class="tool">${i}</span>`).join("")}</div></div></div></div>`;
+    const wrap = host.firstElementChild, blob = wrap.querySelector(".mblob"), content = blob.querySelector(".mcontent");
+    const railW = content.firstElementChild.offsetWidth, railH = content.firstElementChild.offsetHeight;
+    const openS = Math.min(S, (host.clientHeight - 56) / railH);
+    const pill = blob.querySelector(".mpill");
+    return { S, openS, wrap, blob, content, ft: wrap.querySelector(".mfil.t"), fb: wrap.querySelector(".mfil.b"), railW, railH, pill,
+      mark: pill.querySelector(".mmark"), markw: pill.querySelector(".mmarkw"), fill: pill.querySelector(".mfill"),
+      w: Spring(5), h: Spring(48), r: Spring(2.5), g: Spring(4), sa: Spring(0), co: Spring(0) };
+  }
+  // Shared light state: white glints, the faint track, the amber mark (length on a spring, whiteness on a tween).
+  const P = { t: 0, glints: [], markL: Spring(0), markW: null };
+  P.markW = Tw(0);
+  const FILL = 0.42, FADE_AT = 0.26, FADE = 0.38, PEAK = 0.9;
+  function glintNow() {
+    let fill = 0, alpha = 0;
+    for (const g of P.glints) {
+      const tau = P.t - g; if (tau < 0) continue;
+      const a = tau > FADE_AT ? PEAK * (1 - easeInOut(clamp((tau - FADE_AT) / FADE))) : PEAK;
+      if (a > 0) { fill = easeOutCubic(clamp(tau / FILL)); alpha = a; }
+    }
+    return { fill, alpha };
+  }
+  let state = "idle", last = 0, running = false;
+  function target() {
+    for (const inst of M.insts) {
+      if (state === "open") { inst.w.to = inst.railW * inst.openS / inst.S; inst.h.to = inst.railH * inst.openS / inst.S; inst.r.to = 16; inst.sa.to = 0; }
+      else { const t = SH[state] || SH.idle; inst.w.to = t.w; inst.h.to = t.h; inst.r.to = t.r; inst.sa.to = t.sa; inst.g.to = t.g; }
+      if (state !== "open") inst.co.to = 0;
+      if (M.reduced) for (const k of ["w", "h", "r", "g"]) { inst[k].v = inst[k].to; inst[k].vel = 0; }
+    }
+    kick();
+  }
+  function kick() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+  const vpos = f => `${(1 - clamp(f)) * 50}%`;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000) / M.slow; last = now;
+    P.t += dt;
+    let busy = stepSpring(P.markL, dt, 0.36);
+    if (M.reduced) { P.markL.v = P.markL.to; P.markL.vel = 0; }
+    const gl = glintNow();
+    const mw = twVal(P.markW), ml = Math.max(0, P.markL.v);
+    for (const inst of M.insts) {
+      for (const k of ["w", "h", "r", "g"]) busy = stepSpring(inst[k], dt) || busy;
+      const sTo = inst.sa.to, sStep = dt / (sTo > inst.sa.v ? 0.18 : 0.12);
+      inst.sa.v = sTo > inst.sa.v ? Math.min(sTo, inst.sa.v + sStep) : Math.max(sTo, inst.sa.v - sStep);
+      if (inst.sa.v !== sTo) busy = true;
+      if (state === "open" && inst.w.v > inst.w.to * 0.72) inst.co.to = 1;
+      const cTo = inst.co.to, step = dt / (cTo > inst.co.v ? 0.18 : 0.1);
+      inst.co.v = cTo > inst.co.v ? Math.min(cTo, inst.co.v + step) : Math.max(cTo, inst.co.v - step);
+      if (inst.co.v !== cTo) busy = true;
+      const S = inst.S;
+      inst.blob.style.width = `${Math.max(0, inst.w.v) * S}px`; inst.blob.style.height = `${Math.max(0, inst.h.v) * S}px`;
+      const rr = Math.max(0, Math.min(inst.r.v, inst.w.v / 2, inst.h.v / 2));
+      inst.blob.style.borderRadius = `${rr * S}px 0 0 ${rr * S}px`;
+      // Corners where the shape meets the screen edge: concave and smaller than the outer pair, like the Mac's notch.
+      const fr = Math.max(1.5, rr * 0.5) * S;
+      inst.ft.style.cssText = `top:${-fr}px;width:${fr}px;height:${fr}px;background:radial-gradient(circle at 0 0, transparent ${fr - 0.5}px, var(--island-black) ${fr}px)`;
+      inst.fb.style.cssText = `bottom:${-fr}px;width:${fr}px;height:${fr}px;background:radial-gradient(circle at 0 100%, transparent ${fr - 0.5}px, var(--island-black) ${fr}px)`;
+      const co = easeOutCubic(clamp(inst.co.v));
+      inst.content.style.opacity = co;
+      inst.content.style.transform = `translateY(-50%) scale(${inst.openS * (0.96 + 0.04 * co)})`;
+      inst.pill.style.opacity = clamp(inst.sa.v);
+      const gp = Math.max(1, inst.g.v) * S;
+      inst.pill.style.inset = `${gp}px 0 ${gp}px ${gp}px`;
+      const mpx = ml * S;
+      for (const el of [inst.mark, inst.markw]) { el.style.height = `${mpx}px`; el.style.marginTop = `${-mpx / 2}px`; }
+      inst.markw.style.opacity = mw;
+      inst.fill.style.top = vpos(gl.fill); inst.fill.style.bottom = vpos(gl.fill); inst.fill.style.opacity = gl.alpha;
+    }
+    busy = busy || P.glints.some(g => P.t - g < FADE_AT + FADE + 0.05) || twBusy(P.markW);
+    if (busy) requestAnimationFrame(frame); else running = false;
+  }
+  const later = (s, fn) => M.timers.push(setTimeout(fn, s * 1000 * M.slow));
+  const cap = (t, d) => { document.getElementById("mcap").innerHTML = `<div class="ct">${t}</div><div class="cd">${d}</div>`; };
+  function clearAll() { M.timers.forEach(clearTimeout); M.timers = []; }
+  function clearLight() { P.glints = []; P.markL.to = 0; P.markL.v = 0; P.markL.vel = 0; twTo(P.markW, 0, 0); }
+  function need() {
+    clearAll();
+    // From a waiting mark (another agent needs you), the mark springs back into the centre instead of vanishing.
+    if (state === "wait" || state === "att") { P.glints = []; P.markL.to = 0; twTo(P.markW, 0, 0.1); } else clearLight();
+    if (M.reduced) { state = "wait"; P.markL.to = MARK; target(); cap("Waiting for you (Reduce motion)", "No pulses or bounce: the handle keeps its resting size and the short amber mark fades in."); return; }
+    state = "att"; target();
+    const t = P.t;
+    P.glints = [t + 0.14, t + 0.98];
+    later(1.82, () => { P.markL.to = MARK; kick(); });
+    later(1.86, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "Back to exactly the resting handle, 5 × 48, with a 2 × 15 pt amber mark inside. Nothing moves."); } });
+    cap("An agent needs you", "The handle grows to 8 × 60 with a slight bounce. Two white glints fill from the centre and fade before they’re full. Then a short amber mark springs out from the centre and the handle settles back to its resting size.");
+    kick();
+  }
+  function brk() {
+    if (state !== "wait" || M.reduced) return;
+    clearAll(); state = "att"; target();
+    P.markL.to = MARK_LONG; twTo(P.markW, 1, 0.2);
+    later(0.42, () => { P.markL.to = MARK; twTo(P.markW, 0, 0.36); kick(); });
+    later(0.5, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "Back to its short amber mark."); } });
+    cap("You switch apps", "A natural break: the handle swells and the amber mark stretches to half the pill and turns white, then springs back to its short amber self. At most once every 5 minutes.");
+    kick();
+  }
+  function touch() {
+    if (state === "idle") return;
+    clearAll(); state = "open"; target();
+    cap("You touch the edge", "The same shape keeps growing into the rail; the pill fades out as the cells fade in. The agent's cell carries the amber dot.");
+  }
+  function close() {
+    if (state !== "open") return;
+    clearAll(); for (const inst of M.insts) inst.co.to = 0;
+    later(0.08, () => { clearLight(); state = "idle"; target(); cap("Seen", "Back to the 5 × 48 handle, dark until something new needs you."); });
+    kick();
+  }
+  function resolved() {
+    if (state !== "wait" && state !== "att") return;
+    clearAll(); P.glints = []; P.markL.to = 0; twTo(P.markW, 0, 0.1);
+    later(0.12, () => { state = "idle"; target(); });
+    cap("Answered elsewhere", "You dealt with it in Moduo or another device: the mark springs back into the centre and the black returns to the 5 × 48 handle. No glint.");
+    kick();
+  }
+  function reset() { clearAll(); clearLight(); state = "idle"; target(); cap("At rest", "A 5 × 48 pt handle. Nothing needs you."); }
+  function play() { reset(); later(0.6, need); later(4.6, brk); later(7.0, touch); later(10.0, close); }
+  function build() { M.insts = [make(document.getElementById("m1"), 1), make(document.getElementById("m3"), 3)]; target(); }
+  let built = false;
+  window.__m6 = () => { if (!built) { built = true; build(); } };
+  document.getElementById("m-play").addEventListener("click", play);
+  document.getElementById("m-need").addEventListener("click", need);
+  document.getElementById("m-break").addEventListener("click", brk);
+  document.getElementById("m-touch").addEventListener("click", touch);
+  document.getElementById("m-close").addEventListener("click", close);
+  document.getElementById("m-reset").addEventListener("click", reset);
+  document.getElementById("m-resolved").addEventListener("click", resolved);
+  document.querySelectorAll("[data-mbg]").forEach(b => b.addEventListener("click", () => {
+    document.getElementById("mstage").className = `mstage mbg-${b.dataset.mbg}`;
+    document.querySelectorAll("[data-mbg]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  }));
+  const tog = (id, key, on, off) => document.getElementById(id).addEventListener("click", e => {
+    const v = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", v); M[key] = v ? on : off;
+  });
+  tog("m-slow", "slow", 4, 1); tog("m-bounce", "bounce", true, false); tog("m-rm", "reduced", true, false);
+  try { if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { M.reduced = true; document.getElementById("m-rm").setAttribute("aria-pressed", "true"); } } catch (e) {}
+  const MS = [
+    ["The shape", "One black shape, one spring for width, height and corners: response 0.42 s, damping 0.72 (a slight bounce)", "DI36 b: it lives outside Moduo's window, next to the system's own island language, so it moves like it."],
+    ["The corners", "The outer pair are convex (2.5 pt on the handle, 16 pt on the open rail); the pair that meets the screen edge are concave and half that size (at least 1.5 pt)", "Your note: like the Mac's notch, the corners joined to the edge are the smaller pair."],
+    ["The pill", "Flush with the screen edge, fully rounded. While it pulses: 4 × 52 pt, with 4 pt of black above, below and on its inner side (an 8 × 60 shape)", "Like the iPhone's home indicator, sitting in the black."],
+    ["Two glints", "Each fills from the centre (0.42 s, ease-out) at 90% white, starts fading at 0.26 s and is gone by 0.64 s; 0.84 s apart", "A glint, not a flash."],
+    ["No empty pill", "Nothing shows between glints", "Your note: simpler without it."],
+    ["The amber mark", "Springs out from the centre to 15 pt, a third of the pulsing pill, 1.82 s in, while the handle settles back to exactly its resting 5 × 48 in the same motion; the 2 × 15 pt mark sits 3 pt in from the black's inner side, flush with the screen edge", "Your note: something that needs you is never a smaller target than something that doesn't; the amber is the only difference."],
+    ["At a natural break", "The black swells to 8 × 60; the mark springs to 22 pt (half the pill) and turns white (0.2 s), then springs back to 15 pt and amber (0.36 s) as the handle settles back to 5 × 48", "Your idea: one beat made of the mark itself, nothing new appearing."],
+    ["Another one needs you", "Press An agent needs you again while it waits: the mark springs back into the centre and the full sequence runs again from where the shape is", "Something new deserves the full catch; nothing jumps."],
+    ["Answered elsewhere", "The mark springs back into the centre and the black returns to the 5 × 48 handle; no glint", "If you dealt with it in Moduo or on another device, the edge just lets go."],
+    ["Colour", "Amber (the app's attention colour), on every theme and accent", "The island is black on every theme; see the accent question in the plan."],
+    ["Opening", "The shape keeps growing into the rail; the pill fades out (0.12 s) and the cells fade in (0.18 s, 96% to 100%) once the shape is 72% open", "Content follows the shape; fades never bounce."],
+    ["Reduce motion", "No glints or bounce: the handle keeps its resting size and the amber mark fades in", "Fades are allowed; movement isn't."],
+  ];
+  document.getElementById("mspec").innerHTML = `<tr><th>Part</th><th>Value</th><th>Why</th></tr>` + MS.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+})();
+
+/* ── Frames ──────────────────────────────────────────────────────── */
+const FR = [["f1", "1 Calls"], ["f2", "2 Cells"], ["f3", "3 Findings"], ["f4", "4 What happens when"], ["f5", "5 The stripe"], ["f6", "6 In motion"]];
+let cur = "f1";
+try { const v = localStorage.getItem("di8-frame"); if (v && FR.some(f => f[0] === v)) cur = v; } catch (e) {}
+document.getElementById("nav").innerHTML = FR.map(([id, t]) => `<button data-f="${id}">${t}</button>`).join("");
+function show(id) {
+  cur = id;
+  document.querySelectorAll("section.frame").forEach(s => s.classList.toggle("on", s.id === id));
+  document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.f === id));
+  try { localStorage.setItem("di8-frame", id); } catch (e) {}
+  if (id === "f6" && window.__m6) window.__m6();
+}
+document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.f)));
+document.addEventListener("keydown", e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= FR.length) show(FR[n - 1][0]); });
+show(cur);
+</script>

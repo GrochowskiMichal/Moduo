@@ -232,7 +232,7 @@ function PlayButton({
       className={cn(
         "grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground outline-none",
         "transition-transform duration-(--motion-fast) ease-(--ease-out) hover:scale-105 active:scale-95",
-        "focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-40 disabled:hover:scale-100",
+        "focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:scale-100",
       )}
     >
       {playing ? (
@@ -270,7 +270,7 @@ function EmptyPanel({
               type="button"
               disabled={!canWrite}
               onClick={() => onMix(m.id)}
-              className="h-(--ctrl-h-xs) rounded-full bg-state-hover px-2.5 text-xs text-muted-foreground outline-none transition-colors duration-(--motion-fade) hover:bg-state-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="h-(--ctrl-h-xs) rounded-full bg-state-hover px-2.5 text-xs text-muted-foreground outline-none transition-colors duration-(--motion-fade) hover:bg-state-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
               {m.name}
             </button>
@@ -299,7 +299,7 @@ function PanelHeader({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className="flex h-(--ctrl-h-sm) min-w-0 items-center gap-1 rounded-md px-2 text-sm font-medium text-foreground outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="flex h-(--ctrl-h-sm) min-w-0 items-center gap-1 rounded-md px-2 text-sm font-medium text-foreground outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="truncate">{label}</span>
             <ChevronDown aria-hidden className="size-icon-xs shrink-0 text-muted-foreground" />
@@ -405,7 +405,7 @@ function SleepChip() {
       }
       className={cn(
         "flex h-(--ctrl-h-xs) shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs outline-none transition-colors duration-(--motion-fade)",
-        "focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-visible:ring-2 focus-visible:ring-ring",
         sleepMinutes
           ? "bg-control-raised text-foreground"
           : "bg-state-hover text-muted-foreground hover:text-foreground",
@@ -454,7 +454,7 @@ function VoiceRow({
         type="button"
         onClick={onSelect}
         aria-expanded={selected}
-        className="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pl-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md pl-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span
           className={cn(

@@ -55,6 +55,23 @@
  * description of tasks_create and tasks_update (the connector now stores it as
  * the person's wall clock): edited in by hand in the five answers that list
  * them; nothing else moved.
+ * The targeted task shaper (2026-11-30) stopped the Tasks tools reading the
+ * whole workspace to shape a few tasks, and checks one task's visibility with
+ * perm_can_see_entity beside its row instead of share_visible_ids after it:
+ * only the `ops` of 40 Tasks cases moved (fewer reads for the lists, queue,
+ * drift, tags and search; the gate beside the row for the one-task tools),
+ * taken over by script from this run with every answer, status and CORS
+ * compared equal first; nothing else moved.
+ * ANW-7 (2026-11-30) gave chat_post act, topic_type, topic_id and
+ * addressed_di and chat_reply act and addressed_di (a D.I.'s typed message,
+ * sent only when given): only those two tools' entries moved, in the four
+ * answers that list them, taken over by script with every other tool
+ * compared equal first. anw_threads is listed only while ANW is on, which no
+ * fixture key has, so it adds no case; nothing else moved.
+ * AO-S5 (2026-12-01) reads the key's workspace's agent policy after the key
+ * lookup (`workspaces?select=agent_policy`): only the `ops` of the 43 cases
+ * that record the key check moved, by that one read, taken over by script
+ * with every other op compared equal first; nothing else moved.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -116,7 +133,8 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     const found = keysByHash.get(url.searchParams.get("key_hash")?.replace(/^eq\./, "") ?? "");
     data = found ? [found.row] : [];
   } else if (rest === "workspaces" && req.method === "GET") {
-    data = [{ name: "Parity Workspace" }];
+    // The name for the instructions; AO-S5's agent policy for the key check.
+    data = [{ name: "Parity Workspace", agent_policy: "allowed" }];
   } else if (!url.pathname.startsWith("/rest/v1/")) {
     data = {};
   }

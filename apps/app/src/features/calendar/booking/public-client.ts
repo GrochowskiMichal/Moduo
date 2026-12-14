@@ -18,6 +18,8 @@ export type BookingPreview = {
   guestsEnabled: boolean;
   questions: { id?: string; label?: string; required?: boolean }[];
   paused: boolean;
+  /** A calendar the link counts hasn't synced recently enough to vouch for its times (booking-busy.ts calendarUse). */
+  calendarUnavailable?: boolean;
   slots: string[];
   /** The default platform, and every platform the guest may pick from. */
   video?: VideoProvider | null;

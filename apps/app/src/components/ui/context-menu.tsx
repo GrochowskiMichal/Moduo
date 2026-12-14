@@ -16,10 +16,10 @@ const itemBase = cn(
   "outline-none select-none transition-colors",
   "focus:bg-state-active focus:text-foreground",
   "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-  "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive",
+  "data-[variant=destructive]:text-danger-text data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-danger-text",
   "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   "[&_svg:not([class*='text-'])]:text-muted-foreground",
-  "data-[variant=destructive]:[&_svg]:text-destructive",
+  "data-[variant=destructive]:[&_svg]:text-danger-text",
 );
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {

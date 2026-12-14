@@ -25,6 +25,7 @@ pub struct EmptyState {
     description: Option<SharedString>,
     action: Option<AnyElement>,
     hint: Option<SharedString>,
+    hint_el: Option<AnyElement>,
     size: EmptySize,
 }
 
@@ -36,6 +37,7 @@ impl EmptyState {
             description: None,
             action: None,
             hint: None,
+            hint_el: None,
             size: EmptySize::default(),
         }
     }
@@ -60,6 +62,12 @@ impl EmptyState {
         self
     }
 
+    /// A hint with more than words in it ("or press [C] to capture"): its line's face, its pieces.
+    pub fn hint_with(mut self, hint: impl IntoElement) -> Self {
+        self.hint_el = Some(hint.into_any_element());
+        self
+    }
+
     pub fn size(mut self, size: EmptySize) -> Self {
         self.size = size;
         self
@@ -73,7 +81,8 @@ impl RenderOnce for EmptyState {
                 div()
                     .text_color(theme::color(cx, color))
                     .text_center()
-                    .child(t),
+                    // Wraps and centres each line where Chromium does.
+                    .child(text::Text::new(t)),
                 Family::Sans,
                 size,
                 Token::FontWeightRegular,
@@ -97,13 +106,40 @@ impl RenderOnce for EmptyState {
                     .color(theme::color(cx, Token::SubtleForeground)),
             )
         })
-        .child(line(self.title, Token::TextSm, Token::Foreground, cx))
+        // One line at Chromium's 1/64 px line height (a measured text box rounds up to 19).
+        .child(
+            line(self.title, Token::TextSm, Token::Foreground, cx)
+                .h(text::exact_line(Token::TextSm, cx)),
+        )
         .when_some(self.description, |el, d| {
-            el.child(line(d, Token::TextXs, Token::MutedForeground, cx))
+            // max-w-xs: a long description wraps under the title.
+            el.child(line(d, Token::TextXs, Token::MutedForeground, cx).max_w(sp(80.)))
         })
         .when_some(self.action, |el, a| el.child(div().mt(sp(1.)).child(a)))
         .when_some(self.hint, |el, h| {
             el.child(line(h, Token::Text2xs, Token::SubtleForeground, cx))
+        })
+        .when_some(self.hint_el, |el, h| {
+            // The line is the text's own height plus the pixel a key cap inline in a <p> grows
+            // it by (the web's <p> measures 16.5); the cap itself overhangs the rest.
+            let lh = theme::px(cx, Token::Text2xs)
+                * text::companion_leading(Token::Text2xs, theme::tokens(cx))
+                + sp(0.25);
+            el.child(text::font(
+                div()
+                    .h(lh)
+                    // The cap grows the line above the text: the words sit that pixel lower.
+                    .pt(sp(0.25))
+                    .flex()
+                    .items_center()
+                    .gap(sp(1.))
+                    .text_color(theme::color(cx, Token::SubtleForeground))
+                    .child(h),
+                Family::Sans,
+                Token::Text2xs,
+                Token::FontWeightRegular,
+                cx,
+            ))
         })
     }
 }

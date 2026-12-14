@@ -94,7 +94,7 @@ describe("invite card on the engine (AC18)", () => {
     const rt = {
       email: { upsertRef: async () => ({ id: "ref1" }), removeRef: async () => {} },
       tasks: { upsertTask: async () => ({ id: "x" }), deleteTask: async () => {} },
-      notes: { create: async () => ({ id: "x" }), trash: async () => {} },
+      notesV2: { create: async () => ({ id: "x" }), trash: async () => {} },
       calendar: {
         createEvent: async (i: { title: string; startsAt: string; description?: string }) => (
           log.push(`event ${i.title} ${i.startsAt} ${i.description?.split("\n")[0]}`),

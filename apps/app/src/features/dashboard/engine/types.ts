@@ -57,6 +57,8 @@ export const WIDGET_TYPES = [
   "upcoming",
   // An ambient mix placed around your head, generated live (features/soundspace).
   "soundspace",
+  // ANW-12: the D.I. Board, offered only in ANW workspaces.
+  "board",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

@@ -108,7 +108,7 @@ function GroupHeader({
             labelClass,
             "-ms-1 h-full flex-1 rounded-sm ps-1 text-start outline-none",
             "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-            "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+            "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
           )}
         >
           {body}

@@ -1,5 +1,6 @@
 /** Outlook Calendar through the calendar-microsoft-web function (view only). Web and desktop share it. */
 
+import { readProviderChanges } from "./provider-changes";
 import type { CalendarRuntime } from "./runtime.types";
 import { supabaseClient } from "./runtime.web.client";
 
@@ -49,9 +50,11 @@ export const webCalendarOutlook: Pick<
     return payload.url;
   },
   async outlookEvents(input) {
+    const body: Record<string, unknown> = { action: "events", ...input };
+    if (input.cursor === undefined) delete body.cursor;
     let payload: Record<string, unknown>;
     try {
-      payload = await call({ action: "events", ...input });
+      payload = await call(body);
     } catch (err) {
       if (err instanceof Error && SKIPPED.has(err.message)) {
         throw new Error("web_provider_sync_skipped");
@@ -59,6 +62,12 @@ export const webCalendarOutlook: Pick<
       throw err;
     }
     if (!Array.isArray(payload.events)) throw new Error("outlook_no_events");
+    // A function older than the delta feed answers the window's list.
+    if (input.cursor !== undefined && Array.isArray(payload.scopes)) {
+      const changes = readProviderChanges(payload);
+      if (!changes) throw new Error("outlook_no_events");
+      return changes;
+    }
     return payload.events as Record<string, unknown>[];
   },
   async disconnectOutlook(email) {

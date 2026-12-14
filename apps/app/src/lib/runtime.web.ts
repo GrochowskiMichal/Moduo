@@ -11,11 +11,14 @@
 import { webChatRuntime } from "./runtime.chat.web";
 import { webFocusRuntime } from "./runtime.focus.web";
 import type { ModuoRuntime, RuntimeCapabilities } from "./runtime.types";
+import { webAgentAccess } from "./runtime.web.agent-access";
+import { webAnw } from "./runtime.web.anw";
 import { webAttachments } from "./runtime.web.attachments";
 import { webAuth } from "./runtime.web.auth";
 import { webCalendar } from "./runtime.web.calendar";
 import { webContacts } from "./runtime.web.contacts";
 import { webEmail } from "./runtime.web.email";
+import { webFlags } from "./runtime.web.flags";
 import { webHabits } from "./runtime.web.habits";
 import { webNotes } from "./runtime.web.notes";
 import { webPreferences } from "./runtime.web.preferences";
@@ -46,6 +49,8 @@ export const webRuntime: ModuoRuntime = {
   // Chat (specs/chat.md) and focus runs (TV-F6) keep their own files.
   chat: webChatRuntime,
   focus: webFocusRuntime,
+  anw: webAnw,
+  agentAccess: webAgentAccess,
 
   auth: webAuth,
   workspace: webWorkspace,
@@ -77,6 +82,7 @@ export const webRuntime: ModuoRuntime = {
   ...webPreferences,
   attachments: webAttachments,
   habits: webHabits,
+  ...webFlags,
   window: {
     async toggleFullscreen() {
       if (document.fullscreenElement) {

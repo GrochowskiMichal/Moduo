@@ -101,7 +101,7 @@ export function whenSummary(
 }
 
 const QUIET_LINK =
-  "rounded-sm font-display text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50";
+  "rounded-sm font-display text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 
 type Props = {
   weeklyHours: WeeklyHours;

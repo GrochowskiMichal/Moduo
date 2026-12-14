@@ -38,6 +38,18 @@ pub fn set_appearance(cx: &mut App, appearance: Appearance) {
     cx.refresh_windows();
 }
 
+/// Set while the caret is hidden: a still capture (the parity harness) shows no blinking caret,
+/// as the web capture hides its own.
+struct NoCaret;
+impl gpui_kit::Global for NoCaret {}
+
+/// Hide every text field's caret from now on, for still captures.
+pub fn hide_caret(cx: &mut App) {
+    cx.set_global(NoCaret);
+    apply_to_kit(cx);
+    cx.refresh_windows();
+}
+
 pub fn appearance(cx: &App) -> &Appearance {
     &cx.global::<Theme>().appearance
 }
@@ -106,6 +118,11 @@ fn apply_to_kit(cx: &mut App) {
     let mono = crate::text::TextRole::Mono.style(&r).face;
     // A second edit after the mode switch, through the kit's own write path: it reconciles the
     // kit's derived tokens and the base layer (scrollbars, separators, tooltips) with these colours.
+    let caret = if cx.has_global::<NoCaret>() {
+        to_hsla(Rgba::TRANSPARENT)
+    } else {
+        c(Token::Foreground)
+    };
     KitTheme::update(cx, |theme| {
         let colors = &mut theme.colors;
         colors.background = c(Token::Background);
@@ -113,7 +130,7 @@ fn apply_to_kit(cx: &mut App) {
         colors.border = c(Token::Hairline);
         colors.input = c(Token::Input);
         colors.ring = c(Token::Ring);
-        colors.caret = c(Token::Foreground);
+        colors.caret = caret;
         colors.muted = c(Token::Muted);
         colors.muted_foreground = c(Token::MutedForeground);
         colors.popover = c(Token::Popover);

@@ -315,7 +315,7 @@ export function NotesSidebar(props: NotesSidebarProps) {
             ) : (
               <div ref={treeRef} className="flex flex-col gap-3">
                 {sections.favorites.length > 0 ? (
-                  <Section label="Favorites" onTreeKeyDown={onTreeKeyDown}>
+                  <Section label="Favorites" lead onTreeKeyDown={onTreeKeyDown}>
                     {sections.favorites.map((note) => (
                       <TreeRow
                         key={rowKey("favorites", note.id)}
@@ -331,6 +331,7 @@ export function NotesSidebar(props: NotesSidebarProps) {
                 ) : null}
                 <Section
                   label="Inbox"
+                  lead={sections.favorites.length === 0}
                   onTreeKeyDown={onTreeKeyDown}
                   dropSection="inbox"
                   dropActive={drag.headerHover === "inbox"}
@@ -417,6 +418,7 @@ export function NotesSidebar(props: NotesSidebarProps) {
 
 function Section({
   label,
+  lead = false,
   dropSection,
   dropActive = false,
   dropWhole = false,
@@ -432,6 +434,10 @@ function Section({
   children,
 }: {
   label: string;
+  /** The panel's first row: a full --row-h tall, so its label sits on the
+   *  line the centre's title and the right panel's title share (nav-layout
+   *  call 12). Later section headers keep their short height. */
+  lead?: boolean;
   /** The keys of the one roving tab stop shared by every section's tree. */
   onTreeKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void;
   /** What the section is for, on hover (Inbox vs Pages isn't self-evident). */
@@ -463,7 +469,7 @@ function Section({
         indicator={dragging && dragHint ? <span className="text-xs">{dragHint}</span> : undefined}
         title={hint}
         data-drop-header={dropSection}
-        className={cn(!dropWhole && dropActive && DROP_TARGET)}
+        className={cn(lead && "h-(--row-h)", !dropWhole && dropActive && DROP_TARGET)}
       />
       {empty ? (
         children

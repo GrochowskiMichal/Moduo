@@ -5,6 +5,7 @@ import {
   Outlet,
   redirect,
 } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 import { useFileDropGuard } from "../../features/attachments/hooks/use-file-drop-guard";
 import { validateCalendarSearch } from "../../features/calendar/search";
@@ -18,15 +19,30 @@ import { withHotkeyScope } from "../../lib/hotkeys";
 import { consumeLandingRedirect } from "../../lib/preferences";
 import { AuthProvider } from "../../providers/auth-provider";
 import { AppGate } from "../../routes/layouts/app-gate";
-// Only these three pages ship in the entry chunk. A heavy page (editors, XYFlow) loads via
+// Only these three pages ship in the entry chunk. A heavy page (editors) loads via
 // `lazyRouteComponent` like /notes below; a heavy dep inside an eager page undoes the split.
-import { AuthPage } from "../../routes/pages/auth-page";
 import { HomePage } from "../../routes/pages/home-page";
 import { TasksPage } from "../../routes/pages/tasks-page";
 
 function RootLayout() {
   // Every screen, signed in or not: a stray file drop never navigates the window.
   useFileDropGuard();
+  // Signed in or not: the desktop shell reverts a bundle that never acknowledges (SF-3).
+  // Desktop builds only, and lazily: the web build drops it, and it stays out of first load.
+  // SF-5: and checks for new UI bundles, signed in or not (the module starts it on desktop only).
+  useEffect(() => {
+    if (import.meta.env.MODUO_TARGET === "web") return;
+    void import("../../lib/bundle-ack").then(({ ackBundle }) => ackBundle());
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void import("../../features/updater/use-bundle-updater").then((m) => {
+      if (!cancelled) stop = m.startDesktopBundleUpdater();
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, []);
   return (
     <AuthProvider>
       <Outlet />
@@ -62,7 +78,11 @@ const rootRoute = createRootRoute({
 const authRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/auth",
-  component: preWorkspace(AuthPage),
+  // Lazy: a signed-in boot never needs the sign-in screens (AO-2 kept the
+  // first-load budget this way rather than raising it).
+  component: preWorkspace(
+    lazyRouteComponent(() => import("../../routes/pages/auth-page"), "AuthPage"),
+  ),
   validateSearch: validateAuthSearch,
 });
 
@@ -72,6 +92,9 @@ const onboardingRoute = createRoute({
   component: preWorkspace(
     lazyRouteComponent(() => import("../../routes/pages/onboarding-page"), "OnboardingPage"),
   ),
+  // `joined=1`: the joiner's steps after an invite's code (AO-7, accept-invite.ts).
+  validateSearch: (search: Record<string, unknown>): { joined?: 1 } =>
+    search.joined === 1 || search.joined === "1" ? { joined: 1 } : {},
 });
 
 const paywallRoute = createRoute({
@@ -137,9 +160,14 @@ const joinRoute = createRoute({
   component: preWorkspace(
     lazyRouteComponent(() => import("../../routes/pages/join-page"), "JoinPage"),
   ),
-  validateSearch: (search: Record<string, unknown>): { invite?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { invite?: string; refused?: "gone" | "other_address" } => {
     const invite = typeof search.invite === "string" && search.invite ? search.invite : undefined;
-    return invite ? { invite } : {};
+    // Why the accept after an invite's code was refused (AO-7, accept-invite.ts).
+    const refused =
+      search.refused === "gone" || search.refused === "other_address" ? search.refused : undefined;
+    return { ...(invite ? { invite } : {}), ...(refused ? { refused } : {}) };
   },
 });
 
@@ -221,12 +249,6 @@ const calendarRoute = createRoute({
   validateSearch: validateCalendarSearch,
 });
 
-const mindmapRoute = createRoute({
-  getParentRoute: () => appGateRoute,
-  path: "/mindmap",
-  component: lazyRouteComponent(() => import("../../routes/pages/mindmap-page"), "MindmapPage"),
-});
-
 const emailRoute = createRoute({
   getParentRoute: () => appGateRoute,
   path: "/email",
@@ -294,7 +316,6 @@ export const routeTree = rootRoute.addChildren([
     notesRoute,
     tasksRoute,
     calendarRoute,
-    mindmapRoute,
     emailRoute,
     contactsRoute,
     chatRoute,

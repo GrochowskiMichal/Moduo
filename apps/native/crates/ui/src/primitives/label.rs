@@ -46,7 +46,7 @@ impl RenderOnce for Label {
             .line_height(relative(1.)) // design-literal: leading-none
             .text_color(theme::color(cx, Token::Foreground))
             .when(self.disabled, |el| el.opacity(0.5))
-            .child(self.text.clone());
+            .child(text::Label::new(self.text.clone()));
         let el = match self.control {
             Some(handle) if !self.disabled => {
                 el.on_click(move |_, window, cx| handle.focus(window, cx))

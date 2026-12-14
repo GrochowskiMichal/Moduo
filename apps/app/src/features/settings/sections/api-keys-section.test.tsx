@@ -34,6 +34,8 @@ const mocks = rs.hoisted(() => {
         selectedWorkspace: ownerWs as { id: string; name: string; role: string },
         myPerms: [] as string[],
         members: [] as Array<Record<string, unknown>>,
+        // AO-12's Connected apps reads my workspaces (none here: it has no runtime to call).
+        workspaces: [] as Array<Record<string, unknown>>,
         can: (_key: string): boolean => true,
       },
     },
@@ -127,6 +129,7 @@ beforeEach(() => {
     selectedWorkspace: mocks.ownerWs,
     myPerms: [],
     members: [],
+    workspaces: [],
     can: () => true,
   };
 });
@@ -252,6 +255,7 @@ describe("creating a key", () => {
       selectedWorkspace: { id: "w1", name: "Studio", role: "editor" },
       myPerms: ["tasks.view", "tasks.edit", "notes.view"],
       members: [],
+      workspaces: [],
       can: (key: string) => key === "ws.api_keys",
     };
     mocks.workspace.listApiKeys.mockResolvedValue([]);
@@ -273,6 +277,7 @@ describe("creating a key", () => {
       selectedWorkspace: { id: "w1", name: "Studio", role: "editor" },
       myPerms: ["notes.view"],
       members: [],
+      workspaces: [],
       can: (key: string) => key === "ws.api_keys",
     };
     mocks.workspace.listApiKeys.mockResolvedValue([]);
@@ -735,7 +740,10 @@ describe("connected apps in the list (MCPO-4, AC8, AC11)", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Disconnect Claude?")).toBeTruthy();
     expect(
-      within(dialog).getByText("It loses access immediately; it can sign in again later."),
+      // My own connection ends in every workspace it reaches (AO-S4, AO-12).
+      within(dialog).getByText(
+        "It loses access to every workspace at once. You can connect it again from the app.",
+      ),
     ).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(mocks.workspace.disconnectApp).toHaveBeenCalledTimes(1));
@@ -787,5 +795,75 @@ describe("connected apps in the list (MCPO-4, AC8, AC11)", () => {
     ).toBeTruthy();
     expect(within(connector).getByRole("button", { name: "Copy connector URL" })).toBeTruthy();
     expect(screen.getByText("For scripts and tools that can't sign in")).toBeTruthy();
+  });
+});
+
+describe("acting as my D.I. (ANW-3)", () => {
+  const myDi = {
+    id: "di-1",
+    workspaceId: "w1",
+    principalId: "u-me",
+    name: "D.I. Mike",
+    mandate: {},
+    state: "active",
+    requestsFromOthers: "ask",
+    handsOff: false,
+    createdAt: "2026-11-01T00:00:00Z",
+    updatedAt: "2026-11-01T00:00:00Z",
+    revokedAt: null,
+  };
+  const anw = { isEnabled: rs.fn(), listDis: rs.fn() };
+  const runtime = mocks.auth.runtime as Record<string, unknown>;
+
+  beforeEach(() => {
+    runtime.anw = anw;
+    anw.isEnabled.mockResolvedValue(true);
+    anw.listDis.mockResolvedValue([myDi]);
+    mocks.ws.current = { ...mocks.ws.current, anwEnabled: true } as typeof mocks.ws.current;
+    mocks.workspace.createApiKey.mockResolvedValue({
+      ...storedKey({ ...NONE, tasks: "view" }, { diId: "di-1" }),
+      secret: "moduo_sk_secret",
+    });
+  });
+  afterEach(() => {
+    delete runtime.anw;
+  });
+
+  it("a new key acts as my D.I. by default and sends the binding", async () => {
+    mocks.workspace.listApiKeys.mockResolvedValue([]);
+    const { user } = renderSection();
+    const asDi = await screen.findByRole("radio", { name: "D.I. Mike" });
+    expect(asDi.getAttribute("aria-checked")).toBe("true");
+    await user.type(screen.getByLabelText("Name"), "Nightly");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    await waitFor(() => expect(mocks.workspace.createApiKey).toHaveBeenCalledTimes(1));
+    expect(mocks.workspace.createApiKey.mock.calls[0][0].diId).toBe("di-1");
+  });
+
+  it("acting as me sends no binding", async () => {
+    mocks.workspace.listApiKeys.mockResolvedValue([]);
+    const { user } = renderSection();
+    await user.click(await screen.findByRole("radio", { name: "Me" }));
+    await user.type(screen.getByLabelText("Name"), "Nightly");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    await waitFor(() => expect(mocks.workspace.createApiKey).toHaveBeenCalledTimes(1));
+    expect("diId" in mocks.workspace.createApiKey.mock.calls[0][0]).toBe(false);
+  });
+
+  it("a bound key says it acts as the D.I.", async () => {
+    mocks.workspace.listApiKeys.mockResolvedValue([
+      storedKey({ ...NONE, tasks: "view" }, { diId: "di-1" }),
+    ]);
+    renderSection();
+    await screen.findByText("Acts as D.I. Mike");
+  });
+
+  it("with ANW off there is no choice and nothing is read", async () => {
+    mocks.ws.current = { ...mocks.ws.current, anwEnabled: false } as typeof mocks.ws.current;
+    mocks.workspace.listApiKeys.mockResolvedValue([]);
+    renderSection();
+    await screen.findByText(/Nothing connected yet./);
+    expect(screen.queryByRole("radio", { name: "D.I. Mike" })).toBeNull();
+    expect(anw.listDis).not.toHaveBeenCalled();
   });
 });

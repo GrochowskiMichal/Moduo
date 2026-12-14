@@ -58,7 +58,6 @@ describe("Settings → Mail model (AC36)", () => {
       spellCheck: true,
       undoSendSeconds: 10,
       doneOnSend: true,
-      shortcutHints: true,
       senderLogos: true,
       screener: false,
       blockDestination: "trash",

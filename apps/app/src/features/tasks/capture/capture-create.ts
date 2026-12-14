@@ -35,6 +35,8 @@ export type CaptureTaskPlan = {
   /** A subtask's place under its parent; "" puts a top-level task first in its list (default h). */
   position: string;
   dueDay: string | null;
+  /** The due day's time, "HH:MM" ("do piątku o 15", SN-7); only with `dueDay`. */
+  dueTime?: string | null;
   scheduledAt: string | null;
   recurrence: RecurrenceRule | null;
   priority: PriorityLevel | null;
@@ -115,6 +117,7 @@ export function planToTask(workspaceId: string, plan: CaptureTaskPlan): Task {
   });
   task.id = plan.id;
   if (plan.dueDay) task.dueOn = plan.dueDay;
+  if (plan.dueDay && plan.dueTime) task.dueTime = plan.dueTime;
   if (plan.sectionId) task.sectionId = plan.sectionId;
   if (plan.teamId) task.teamId = plan.teamId;
   if (plan.status) {
@@ -277,7 +280,10 @@ export async function runCapture(plan: CapturePlan, deps: CaptureDeps): Promise<
           source: { type: "task", id: taskId },
           target: link.ref,
           relationKind: "mentions",
-          origin: "mention",
+          // Not "mention": the title isn't read by the server's sync, which
+          // owns origin "mention" links and would drop these on the next
+          // description save (spine__sync_refs).
+          origin: "ref",
           sourceLabel: title,
           sourceIcon: "task",
         }),

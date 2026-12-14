@@ -5,6 +5,7 @@
 import {
   Activity,
   AudioLines,
+  Bot,
   CalendarClock,
   CalendarDays,
   CheckSquare,
@@ -50,6 +51,7 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   },
   team: { icon: UsersRound, description: "What each person has on: Focus, in progress, due." },
   upcoming: { icon: CalendarClock, description: "Your coming days, from Tasks' Upcoming." },
+  board: { icon: Bot, description: "D.I.s at work, leases, and what's waiting for you." },
   soundspace: {
     icon: AudioLines,
     description: "Rain, fire, noise or binaural beats, placed around your head.",

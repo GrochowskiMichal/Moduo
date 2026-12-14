@@ -73,7 +73,7 @@ function HabitRowView({
       ) : null}
 
       {streak > 0 ? (
-        <span className="shrink-0 text-2xs tabular-nums text-muted-foreground/80">{streak}d</span>
+        <span className="shrink-0 text-2xs tabular-nums text-subtle-foreground">{streak}d</span>
       ) : null}
 
       <button
@@ -147,7 +147,7 @@ function AddHabit({ onAdd }: { onAdd: (name: string) => void }) {
         }}
         onBlur={submit}
         placeholder="Name a habit…"
-        className="h-[var(--ctrl-h-sm)] w-full rounded-md border border-border bg-muted px-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-[var(--ctrl-h-sm)] w-full rounded-md border border-border bg-muted px-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-ring"
       />
     </div>
   );

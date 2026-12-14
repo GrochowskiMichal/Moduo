@@ -11,10 +11,10 @@ use crate::icon::IconName;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IconButtonSize {
-    /// `--ctrl-h-sm`.
+    /// `--ctrl-h-sm`, the web's default (`icon-button.tsx` `size = "sm"`).
+    #[default]
     Sm,
     /// `--ctrl-h`.
-    #[default]
     Md,
 }
 
@@ -27,6 +27,8 @@ pub struct IconButton {
     variant: ButtonVariant,
     pressed: bool,
     disabled: bool,
+    hint: Option<SharedString>,
+    quiet: bool,
     on_click: Option<OnPress>,
 }
 
@@ -40,6 +42,8 @@ impl IconButton {
             variant: ButtonVariant::Ghost,
             pressed: false,
             disabled: false,
+            hint: None,
+            quiet: false,
             on_click: None,
         }
     }
@@ -64,6 +68,18 @@ impl IconButton {
         self
     }
 
+    /// Its key, after the tooltip's text and in its name ("Search (⌘K)").
+    pub fn hint(mut self, keys: impl Into<SharedString>) -> Self {
+        self.hint = Some(keys.into());
+        self
+    }
+
+    /// A muted glyph that lifts to the foreground on hover (the bottom bar's buttons).
+    pub fn quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
+    }
+
     pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
         self
@@ -80,7 +96,11 @@ impl RenderOnce for IconButton {
             .variant(self.variant)
             .pressed(self.pressed)
             .disabled(self.disabled)
-            .tooltip(self.label);
+            .tooltip(self.label)
+            .quiet(self.quiet);
+        if let Some(h) = self.hint {
+            button = button.hint(h);
+        }
         if let Some(f) = self.on_click {
             button = button.on_click(move |w, cx| f(w, cx));
         }

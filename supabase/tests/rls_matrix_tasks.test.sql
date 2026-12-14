@@ -135,5 +135,15 @@ VALUES ('6ba5e98c-1b9c-3724-f877-0f326dfe8c7c'::uuid, '8b9ee1bc-9449-ada5-7aa5-2
   PERFORM test.mx_cell('tasks', 'rls_move', 'outsider', false, $op$UPDATE public.tasks SET bucket_id = '51637bd3-0112-b9ef-47c1-eeff88aa7a18'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
   PERFORM test.mx_cell('tasks', 'rls_move', 'anon', false, $op$UPDATE public.tasks SET bucket_id = '51637bd3-0112-b9ef-47c1-eeff88aa7a18'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
   PERFORM test.mx_cell('tasks', 'rls_move', 'app', false, $op$UPDATE public.tasks SET bucket_id = '51637bd3-0112-b9ef-47c1-eeff88aa7a18'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'sys', true, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'owner', true, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'admin', false, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'editor', false, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'viewer', false, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'capped', false, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'member', false, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'outsider', false, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'anon', false, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
+  PERFORM test.mx_cell('tasks', 'rls_move_viewable', 'app', false, $op$UPDATE public.tasks SET bucket_id = 'bfc7dd0c-a3df-f19f-f818-34aa427504e0'::uuid WHERE id = 'bae6e141-95ab-3da1-03c7-aef2c60373b9'::uuid$op$, true);
 END
 $mx$;

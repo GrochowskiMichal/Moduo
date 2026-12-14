@@ -253,7 +253,10 @@ impl RenderOnce for SegmentedControl {
                 .when(!self.icon_only, |el| el.px(pad))
                 .when(seg.disabled, |el| el.opacity(0.5))
                 .children(seg.icon.map(|i| Icon::new(i).size(IconSize::Sm)))
-                .when(!self.icon_only, |el| el.child(seg.label.clone()));
+                // Exact advance widths (`text::Label`), so a row of segments adds up as Chromium's does.
+                .when(!self.icon_only, |el| {
+                    el.child(text::Label::new(seg.label.clone()))
+                });
             if self.icon_only {
                 item = item
                     .tooltip(super::tooltip::tooltip(seg.label.clone()))

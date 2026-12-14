@@ -13,6 +13,7 @@ import { IconButton } from "../../../components/ui/icon-button";
 import { isTauriRuntime } from "../../../lib/runtime";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
 import { supabaseClient } from "../../../lib/runtime.web.client";
+import { withBundleHold } from "../../updater/bundle-holds";
 import { useWorkspace } from "../../workspaces/workspace-context";
 import { defaultBusyIds } from "../account-picks";
 import { busyIdsFromJson, questionsFromJson, slugFor } from "../booking/model";
@@ -340,8 +341,11 @@ export function BookingLinks({ runtime, workspaceId, userId, accounts }: Props) 
         const { invoke } = await import("@tauri-apps/api/core");
         let accountId = accounts.find((account) => account.provider === "google")?.externalId;
         if (!accountId) {
-          const result = await invoke<{ accountId: string; email: string; displayName: string }>(
-            "calendar_google_oauth_start",
+          // The sign-in waits on the browser: no UI bundle reload meanwhile (SF-5, AC12).
+          const result = await withBundleHold("oauth", () =>
+            invoke<{ accountId: string; email: string; displayName: string }>(
+              "calendar_google_oauth_start",
+            ),
           ).catch((e: unknown) => {
             throw new Error(signInFailure(e));
           });

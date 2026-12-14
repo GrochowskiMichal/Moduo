@@ -20,7 +20,7 @@
         "maximizable": true,
         "backgroundThrottling": "disabled",
         "visible": false,
-        "backgroundColor": "#000000"
+        "backgroundColor": "#0b0b0b"
       }
     ],
     "security": {

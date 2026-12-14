@@ -526,13 +526,7 @@ impl RenderOnce for NavRow {
                 cx,
             )
             .children(self.icon.map(|i| icon_slot(i, cx)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(self.label.clone()),
-            );
+            .child(text::line(self.label.clone()).flex_1());
             row = row.child(main);
         }
 

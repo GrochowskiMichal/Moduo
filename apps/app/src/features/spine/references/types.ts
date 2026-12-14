@@ -38,7 +38,13 @@ export type ReferenceLevel = "chip" | "card";
 export type TaskCategory = "backlog" | "todo" | "in_progress" | "done" | "wont_do";
 
 /** A person on a reference (an assignee, a contact, a sender). */
-export type ReferencePerson = { name: string; id: string | null; avatarUrl: string | null };
+export type ReferencePerson = {
+  name: string;
+  id: string | null;
+  avatarUrl: string | null;
+  /** A D.I. (ANW-3): the round avatar shows "D.I."; `id` is its person's, for the colour. */
+  di?: boolean;
+};
 
 /** What leads a reference: a status icon, a person, a colour dot, or the type's icon. */
 export type ReferenceLead =

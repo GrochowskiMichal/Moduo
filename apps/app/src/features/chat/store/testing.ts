@@ -5,6 +5,7 @@
 
 import { micros } from "../../../lib/sync/kernel/stamps";
 import type {
+  ChatCatchupDone,
   ChatCatchupItem,
   ChatChannel,
   ChatError,
@@ -149,6 +150,8 @@ export class FakeChatServer {
   catchup: ChatCatchupItem[] = [];
   /** Items Done closed (Undo reopens them). */
   catchupDone = new Map<string, ChatCatchupItem>();
+  /** Each Done call's (item, seen message) pairs, in order. */
+  doneSeen: ChatCatchupDone[][] = [];
   /** Every Later / Remind me asked for. */
   reminds: {
     messageId: string | null;
@@ -451,6 +454,17 @@ export class FakeChatServer {
             this.change(id, { channelId: targetId, pinnedAt: null, pinnedBy: null });
           return ok<ChatMoveAnswer>({ status: "moved", ids: all, from, to: targetId });
         }),
+      forwardAudience: ({ messageId, targetId }) =>
+        this.gate("forwardAudience", (): ChatResult<number> => {
+          const row = this.rows.get(messageId);
+          if (!row || !this.readable.has(row.channelId) || !this.readable.has(targetId)) {
+            return {
+              data: null,
+              error: { code: "P0002", message: "That message no longer exists." },
+            };
+          }
+          return ok(this.moveNewly);
+        }),
       chainRead: () => this.gate("chainRead", () => ok(null)),
       messages: (ids) =>
         this.gate("messages", () =>
@@ -464,8 +478,16 @@ export class FakeChatServer {
         this.gate("catchupOpen", () =>
           ok(this.catchup.filter((i) => this.readable.has(i.channelId))),
         ),
-      catchupDone: (ids) =>
+      catchupDone: (items) =>
         this.gate("catchupDone", () => {
+          this.doneSeen.push(items.map((i) => ({ ...i })));
+          // Like the server: an item that moved past the message seen stays open.
+          const ids = items
+            .filter((d) => {
+              const open = this.catchup.find((i) => i.id === d.id);
+              return d.seenMessageId === null || open?.messageId === d.seenMessageId;
+            })
+            .map((d) => d.id);
           const gone = this.catchup.filter((i) => ids.includes(i.id));
           for (const i of gone) this.catchupDone.set(i.id, i);
           this.catchup = this.catchup.filter((i) => !ids.includes(i.id));

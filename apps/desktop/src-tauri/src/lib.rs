@@ -16,6 +16,8 @@ use tauri::{AppHandle, Manager, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 pub mod auth;
+/// Over-the-air UI bundles (specs/ship-fast.md, SF-3).
+pub mod bundle;
 pub mod commands;
 pub mod config;
 pub mod domain;
@@ -25,6 +27,7 @@ pub mod keychain;
 /// The rebuilt mail engine (specs/mail-rebuild.md).
 pub mod mail;
 pub mod migration_legacy;
+pub mod native_api;
 pub mod navigation;
 pub mod store_redb;
 /// Cloud-sync worker (redb ↔ Supabase). Superseded by the JS `notesV2` engine for
@@ -396,6 +399,12 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
         .manage(mail::deeplink::MailtoInbox::default())
+        // OTA UI bundles (SF-3): overriding Tauri's own `tauri` scheme keeps the
+        // `tauri://localhost` origin (and its storage); see bundle/mod.rs.
+        .manage(bundle::host::BundleHost::default())
+        .manage(commands::di_runner::DiRunnerState::default())
+        .manage(commands::di_terminal::DiTerminalState::default())
+        .register_asynchronous_uri_scheme_protocol("tauri", bundle::host::protocol)
         .menu(build_app_menu)
         // ⌘Q (and the Apple-menu Quit) fire our custom Quit item here, NOT the predefined
         // Quit — so we can confirm before terminating. See `build_app_menu`.
@@ -428,6 +437,11 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // Off the main thread: startup reads and checks the bundle directories.
+            let bundle_app = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                bundle_app.state::<bundle::host::BundleHost>().ensure_started(&bundle_app);
+            });
             // The updater is registered here, not on the builder, because it sends this
             // install's id (for staged rollouts) and the id lives in the app data folder.
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
@@ -469,6 +483,24 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::bundle::bundle_ack,
+            commands::di_runner::di_runner_check,
+            commands::di_runner::di_runner_device,
+            commands::di_runner::di_runner_set_key,
+            commands::di_runner::di_runner_has_key,
+            commands::di_runner::di_runner_forget_key,
+            commands::di_runner::di_runner_start,
+            commands::di_runner::di_runner_stop,
+            commands::di_runner::di_runner_pick_folder,
+            commands::di_runner::di_runner_folder,
+            commands::di_runner::di_runner_clear_folder,
+            commands::di_terminal::di_terminal_open,
+            commands::di_terminal::di_terminal_write,
+            commands::di_terminal::di_terminal_resize,
+            commands::di_terminal::di_terminal_close,
+            commands::di_terminal::di_terminal_close_all,
+            commands::bundle::bundle_check,
+            commands::bundle::bundle_apply,
             commands::auth::auth_set_cloud_session,
             commands::mail_events::mail_subscribe,
             commands::mail_compose::mail_save_draft,
@@ -481,6 +513,8 @@ pub fn run() {
             commands::mail_compose::mail_queue_send,
             commands::mail_compose::mail_undo_send,
             commands::mail_compose::mail_list_outbox,
+            commands::mail_compose::mail_resend_unconfirmed,
+            commands::mail_compose::mail_discard_unconfirmed,
             commands::mail_compose::mail_size_limit,
             commands::mail_compose::mail_correspondents,
             commands::mail_compose::mail_storage_stats,
@@ -556,8 +590,8 @@ pub fn run() {
             commands::calendar::calendar_google_oauth_start,
             commands::calendar::calendar_google_publish_booking_token,
             commands::calendar::calendar_outlook_oauth_start,
-            commands::calendar::calendar_google_events_sync,
             commands::calendar::calendar_outlook_events_sync,
+            commands::calendar::calendar_outlook_changes_sync,
             commands::caldav::calendar_caldav_discover,
             commands::caldav::calendar_caldav_save_credentials,
             commands::caldav::calendar_caldav_delete_credentials,
@@ -569,6 +603,8 @@ pub fn run() {
             commands::system::set_confirm_before_quit,
             commands::system::set_keep_in_menu_bar,
             commands::system::print_page,
+            commands::mail_app::default_mail_app,
+            commands::mail_app::open_default_mail_app,
             commands::window::window_toggle_fullscreen,
             commands::timetracking::tt_list,
             commands::timetracking::tt_upsert_entry,
@@ -596,6 +632,14 @@ pub fn run() {
                 tauri::RunEvent::Exit => {
                     if let Some(host) = app.try_state::<mail::host::MailHost>() {
                         host.stop();
+                    }
+                    // ANW-16: no Claude Code run outlives the app, nor its runner key on disk.
+                    if let Some(runner) = app.try_state::<commands::di_runner::DiRunnerState>() {
+                        runner.kill_all();
+                    }
+                    // ANW-17: nor a taken-over session.
+                    if let Some(term) = app.try_state::<commands::di_terminal::DiTerminalState>() {
+                        term.kill_all();
                     }
                 }
                 // The Dock icon brings a hidden window back (TV-D12).

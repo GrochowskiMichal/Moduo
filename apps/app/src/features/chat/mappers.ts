@@ -4,6 +4,10 @@
 
 import {
   isChatChannelKind,
+  normalizeAnwMessageType,
+  normalizeAnwProposalState,
+  normalizeAnwRefType,
+  normalizeAnwTopicType,
   normalizeChatCatchupReason,
   normalizeChatLinkTarget,
   normalizeChatMessageKind,
@@ -24,6 +28,7 @@ import type {
   ChatMoveAnswer,
   ChatPerson,
   ChatReactions,
+  ChatScheduledMessage,
   ChatSearchHit,
   ChatSyncRow,
   ChatUnread,
@@ -65,6 +70,7 @@ export function mapChannel(raw: unknown): ChatChannel | null {
     managersOnly: r.managers_only === true,
     link: mapLink(r.linked_type, r.linked_id),
     rosterAt: str(r.roster_at),
+    anwRoom: r.anw_room === true,
   };
 }
 
@@ -148,6 +154,14 @@ export function mapMessage(raw: unknown): ChatMessage | null {
     authorKind: normalizeContentAuthorKind(r.author_kind),
     authorLabel: str(r.author_label),
     apiKeyId: str(r.api_key_id),
+    diId: str(r.di_id),
+    diAct: normalizeAnwMessageType(r.di_act),
+    topicType: normalizeAnwTopicType(r.topic_type),
+    topicId: str(r.topic_id),
+    addressedDi: str(r.addressed_di),
+    anwRefType: normalizeAnwRefType(r.anw_ref_type),
+    anwRefId: str(r.anw_ref_id),
+    anwState: r.anw_state == null ? null : normalizeAnwProposalState(r.anw_state),
     body: str(r.body) ?? "",
     mentionedUserIds: strArr(r.mentioned_user_ids),
     mentionedTeamIds: strArr(r.mentioned_team_ids),
@@ -166,11 +180,37 @@ export function mapMessage(raw: unknown): ChatMessage | null {
     pinnedBy: str(r.pinned_by),
     decisionAt: str(r.decision_at),
     decisionBy: str(r.decision_by),
+    linkPreviewHiddenAt: str(r.link_preview_hidden_at),
     editedAt: str(r.edited_at),
     deletedAt: str(r.deleted_at),
     clientId: str(r.client_id),
     createdAt,
     // A row read before CV-1's stamp (none on the server now) falls back to its time.
+    updatedAt: str(r.updated_at) ?? createdAt,
+  };
+}
+
+/** One of your scheduled messages (CF-8). */
+export function mapScheduled(raw: unknown): ChatScheduledMessage | null {
+  const r = asRow(raw);
+  const id = str(r?.id);
+  const workspaceId = str(r?.workspace_id);
+  const channelId = str(r?.channel_id);
+  const authorId = str(r?.author_id);
+  const sendAt = str(r?.send_at);
+  if (!r || !id || !workspaceId || !channelId || !authorId || !sendAt) return null;
+  const createdAt = str(r.created_at) ?? EPOCH;
+  return {
+    id,
+    workspaceId,
+    channelId,
+    authorId,
+    replyToId: str(r.reply_to_id),
+    body: typeof r.body === "string" ? r.body : "",
+    sendAt,
+    failedAt: str(r.failed_at),
+    failedReason: str(r.failed_reason),
+    createdAt,
     updatedAt: str(r.updated_at) ?? createdAt,
   };
 }
@@ -350,6 +390,7 @@ export function mapSearchHit(raw: unknown): ChatSearchHit | null {
     replyToId: str(r.reply_to_id),
     authorId: str(r.author_id),
     authorLabel: r.author_kind === "api_key" ? str(r.author_label) : null,
+    diId: str(r.di_id),
     createdAt: str(r.created_at) ?? EPOCH,
     snippet: str(r.snippet) ?? "",
   };

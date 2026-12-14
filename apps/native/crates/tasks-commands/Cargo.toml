@@ -1,0 +1,24 @@
+[package]
+name = "moduo-tasks-commands"
+description = "The Tasks commands (NT-12): the intent ops and writes around them, over the store. No GPUI."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures = "0.3"
+jiff = "=1.0.3"
+moduo-contracts = { path = "../contracts" }
+moduo-supabase = { path = "../supabase" }
+moduo-tasks-core = { path = "../tasks-core" }
+moduo-tasks-store = { path = "../tasks-store" }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["sync"] }
+
+[dev-dependencies]
+futures-channel = "0.3"
+moduo-sync-kernel = { path = "../sync-kernel" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }

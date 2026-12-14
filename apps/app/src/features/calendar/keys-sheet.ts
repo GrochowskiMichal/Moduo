@@ -1,7 +1,8 @@
 // Calendar's part of the keys sheet (CALR-4, AC22): read from the hotkey
 // registry, so a key the sheet shows is the key that fires.
 
-import { type HotkeyId, HOTKEYS, keysFor } from "../../lib/hotkeys/registry";
+import { liveDef } from "../../lib/hotkeys/live-def";
+import { type HotkeyId, keysFor } from "../../lib/hotkeys/registry";
 
 export type CalendarKeyGroup = "Anywhere in Calendar" | "The grid" | "An event";
 
@@ -148,7 +149,7 @@ export function formatChord(chord: string, isMac: boolean): string {
 export function calendarKeyRows(isMac: boolean): CalendarKeyRow[] {
   return ROWS.map((row) => {
     const chords =
-      row.show ?? row.ids.map((id) => String(keysFor(HOTKEYS[id], isMac)[0] ?? "")).filter(Boolean);
+      row.show ?? row.ids.map((id) => String(keysFor(liveDef(id), isMac)[0] ?? "")).filter(Boolean);
     return {
       group: row.group,
       ids: row.ids,

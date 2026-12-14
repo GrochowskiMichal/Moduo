@@ -89,7 +89,7 @@ export function QuickCaptureWidget({ canWrite }: WidgetComponentProps) {
             onClick={() => void submit()}
             disabled={busy}
             aria-label="Add to Inbox"
-            className="absolute bottom-1.5 right-1.5 grid size-icon-lg place-items-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
+            className="absolute bottom-1.5 right-1.5 grid size-icon-lg place-items-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
           >
             <ArrowUp className="size-icon-sm" aria-hidden />
           </button>

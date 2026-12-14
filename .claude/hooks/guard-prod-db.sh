@@ -6,6 +6,8 @@
 #     `db reset` and `migration up|down|repair` aimed at a hosted project (`--remote`,
 #     or the older `--linked`, `--project-ref`, `--db-url`). Global flags before the
 #     subcommand (`supabase --yes db push`) are matched too.
+#   - Bash: `scripts/release/db-release.ts` with any subcommand but `plan` (or none): `apply`
+#     pushes migrations and deploys functions to prod (SF-2; release.yml runs it, not a session).
 # Everything else gets no output, so the normal permission flow applies.
 #
 # The gate lives here, not in settings.json `permissions.ask`: an ask rule can't be
@@ -24,6 +26,9 @@ if [ "$tool" = "Bash" ]; then
   if grep -Eq "${sb}(db[[:space:]]+push|functions[[:space:]]+deploy)" <<<"$cmd" ||
     grep -Eq "${sb}(db[[:space:]]+(query|reset)|migration[[:space:]]+(up|down|repair))([[:space:]].*)?--(linked|remote|project-ref|db-url)" <<<"$cmd"; then
     reason="This supabase command writes to the linked (cloud) project. Confirm the target project and the change before it runs."
+  # Each db-release.ts in the command, with the word after it: only `plan` is read-only.
+  elif grep -oE 'db-release\.ts([[:space:]]+[^[:space:]]+)?' <<<"$cmd" | grep -Eqv '^db-release\.ts[[:space:]]+plan$'; then
+    reason="db-release.ts writes to prod Supabase (migrations, Edge Functions); only release.yml's approved supabase job should run it. Confirm before it runs."
   else
     exit 0
   fi

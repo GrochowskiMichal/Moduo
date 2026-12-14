@@ -89,13 +89,18 @@ impl RowFlags {
         let mut outbox = HashMap::new();
         let mut s = conn.prepare_cached(
             "SELECT d.thread_id, o.state FROM outbox o JOIN drafts d ON d.id = o.draft_id
-             WHERE o.state IN ('pending', 'in_flight') AND d.thread_id IS NOT NULL",
+             WHERE o.state IN ('pending', 'in_flight', 'unconfirmed') AND d.thread_id IS NOT NULL",
         )?;
         let mut rows = s.query([])?;
         while let Some(r) = rows.next()? {
             let (t, state): (String, String) = (r.get(0)?, r.get(1)?);
-            // In flight beats pending when a thread has two sends queued.
-            if state == "in_flight" || !outbox.contains_key(&t) {
+            // Unconfirmed beats in flight beats pending when a thread has two sends queued.
+            let rank = |s: &str| match s {
+                "unconfirmed" => 2,
+                "in_flight" => 1,
+                _ => 0,
+            };
+            if outbox.get(&t).is_none_or(|prev: &String| rank(&state) > rank(prev)) {
                 outbox.insert(t, state);
             }
         }
@@ -228,7 +233,9 @@ impl Store {
             .copied()
             .unwrap_or(0);
         out.outbox = conn
-            .prepare_cached("SELECT COUNT(*) FROM outbox WHERE state IN ('pending', 'in_flight')")?
+            .prepare_cached(
+                "SELECT COUNT(*) FROM outbox WHERE state IN ('pending', 'in_flight', 'unconfirmed')",
+            )?
             .query_row([], |r| r.get(0))?;
         // System ops (rule effects, mute) are the engine's, not saved actions.
         out.pending_ops = conn

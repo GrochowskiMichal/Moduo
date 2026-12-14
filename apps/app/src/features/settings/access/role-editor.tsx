@@ -275,7 +275,7 @@ export function RoleEditor({
                   size="sm"
                   onClick={() => setDeleteOpen(true)}
                   disabled={!editable}
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                 >
                   <Trash2 aria-hidden />
                   Delete

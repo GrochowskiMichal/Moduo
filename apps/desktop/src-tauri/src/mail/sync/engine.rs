@@ -313,6 +313,7 @@ fn ingest_chunk(
                 subject: p.subject.clone(),
                 snippet: String::new(),
                 date_ms,
+                internal_date_ms: h.internal_date_ms,
                 flags: h.flags,
                 size: h.size,
                 list_unsubscribe: p.list_unsubscribe.clone(),

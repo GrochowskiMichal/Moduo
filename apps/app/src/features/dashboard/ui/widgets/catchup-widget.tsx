@@ -9,8 +9,10 @@
 import { useMemo } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
+import { useAnw } from "@/features/anw/use-anw";
 import { useCatchup } from "@/features/chat/catchup/catchup-store";
 import { shapeCatchupWidget } from "@/features/chat/catchup/widget";
+import { hideAnwRoom } from "@/features/chat/shell/anw-room";
 import { useChatSnapshot, useChatStore } from "@/features/chat/store/react";
 import { formatPastDay, formatTime } from "@/lib/time-format";
 import { useAuth } from "@/providers/auth-provider";
@@ -42,8 +44,15 @@ export function CatchupWidget({ size }: WidgetComponentProps) {
   const { selectedWorkspaceId } = useWorkspace();
   const density = useDensity();
   const store = useChatStore(runtime, userId, selectedWorkspaceId);
-  const chat = useChatSnapshot(store);
+  const rawChat = useChatSnapshot(store);
+  // ANW-7: nothing from the D.I. channel while ANW is off.
+  const anwOn = useAnw().enabled;
+  const chat = useMemo(() => hideAnwRoom(rawChat, anwOn), [rawChat, anwOn]);
   const { snapshot } = useCatchup(store);
+  const items = useMemo(
+    () => snapshot.items.filter((i) => !rawChat.channels[i.channelId]?.anwRoom || anwOn),
+    [snapshot.items, rawChat.channels, anwOn],
+  );
   // S is a short list; saved v1 instances at L read as M.
   const budget = widgetRowBudget(size === "S" ? "S" : "M", density);
 
@@ -51,7 +60,7 @@ export function CatchupWidget({ size }: WidgetComponentProps) {
     () =>
       userId
         ? shapeCatchupWidget({
-            items: snapshot.items,
+            items,
             messages: snapshot.messages,
             channels: chat.channels,
             unread: chat.unread,
@@ -60,7 +69,7 @@ export function CatchupWidget({ size }: WidgetComponentProps) {
             limit: budget,
           })
         : { rows: [], count: 0, more: 0 },
-    [snapshot.items, snapshot.messages, chat.channels, chat.unread, chat.people, userId, budget],
+    [items, snapshot.messages, chat.channels, chat.unread, chat.people, userId, budget],
   );
 
   if (

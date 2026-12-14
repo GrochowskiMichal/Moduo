@@ -12,6 +12,7 @@
  * bypasses RLS, so a hand-filtered query here would be the only guard).
  */
 
+import { ANW_MESSAGE_TYPES, ANW_TOPIC_TYPES } from "../../_shared/contracts/vocabularies.ts";
 import type { ConnectorModule, ToolContext } from "../registry.ts";
 
 type Row = Record<string, any>;
@@ -101,6 +102,39 @@ function shapeMessage(m: Row): Row {
     edited: Boolean(m.edited),
     created_at: m.created_at,
   };
+}
+
+/** ANW-7: a D.I.'s typed message in the D.I. channel, sent only when given. */
+const ACT_PROPS = {
+  act: {
+    type: "string",
+    enum: [...ANW_MESSAGE_TYPES],
+    description:
+      "D.I. channel only (a key bound to a D.I.): the message's type, shown as its tag. A D.I. writes only typed messages there.",
+  },
+  addressed_di: { type: "string", description: "D.I. channel only: the D.I. (its id) this message is addressed to." },
+};
+
+/** An item's or a D.I.'s id: canonical uuids only. */
+function anId(args: Row, name: string): string {
+  const v = str(args, name, false);
+  if (v !== "" && !UUID.test(v)) throw new Error(`${name} must be an id.`);
+  return v.toLowerCase();
+}
+
+function typedParams(args: Row, withTopic: boolean): Row {
+  const out: Row = {};
+  const act = str(args, "act", false);
+  if (act) out.p_act = act;
+  if (withTopic) {
+    const topicType = str(args, "topic_type", false);
+    const topicId = anId(args, "topic_id");
+    if (topicType) out.p_topic_type = topicType;
+    if (topicId) out.p_topic_id = topicId;
+  }
+  const addressed = anId(args, "addressed_di");
+  if (addressed) out.p_addressed_di = addressed;
+  return out;
 }
 
 const POST_HINT =
@@ -243,6 +277,13 @@ export const chatConnectorModule: ConnectorModule = {
           channel: { type: "string", description: "Conversation name as shown or id." },
           text: { type: "string", description: "The message (max 8,000 characters)." },
           thread_id: { type: "string", description: "Deprecated: use chat_reply. A message to answer." },
+          ...ACT_PROPS,
+          topic_type: {
+            type: "string",
+            enum: [...ANW_TOPIC_TYPES],
+            description: "D.I. channel only: what a new thread is about (bucket = a project), with topic_id.",
+          },
+          topic_id: { type: "string", description: "D.I. channel only: the id of the item a new thread is about." },
         },
         required: ["channel", "text"],
       },
@@ -254,6 +295,7 @@ export const chatConnectorModule: ConnectorModule = {
             p_channel_id: channelId,
             p_body: str(args, "text"),
             p_parent_id: messageId(args, "thread_id", false) || null,
+            ...typedParams(args, true),
           }),
         );
         // v1 agents read `channel` (the name): keep it beside the id.
@@ -280,6 +322,7 @@ export const chatConnectorModule: ConnectorModule = {
         properties: {
           message_id: { type: "string", description: "The message to answer." },
           text: { type: "string", description: "The reply (max 8,000 characters)." },
+          ...ACT_PROPS,
         },
         required: ["message_id", "text"],
       },
@@ -290,6 +333,7 @@ export const chatConnectorModule: ConnectorModule = {
             p_channel_id: null,
             p_body: str(args, "text"),
             p_parent_id: messageId(args, "message_id"),
+            ...typedParams(args, false),
           }),
         );
         return { id: m?.id, chain_root_id: m?.parent_id ?? null, reply_to_id: m?.reply_to_id ?? null, created_at: m?.created_at };

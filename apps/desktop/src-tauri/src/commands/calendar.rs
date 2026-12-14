@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use url::Url;
 
 use super::oauth_flow::{
     refresh_access_token, run_oauth_authorization_code_flow, should_refresh, OAuthRefreshError,
@@ -225,20 +224,6 @@ async fn calendar_access_token(
     }
 }
 
-fn google_calendar_events_url(calendar_id: &str) -> Result<Url, String> {
-    let mut url = Url::parse("https://www.googleapis.com/calendar/v3/calendars/")
-        .map_err(|e| format!("google_url_parse_failed:{e}"))?;
-    {
-        let mut segs = url
-            .path_segments_mut()
-            .map_err(|_| "google_url_invalid_base".to_string())?;
-        segs.pop_if_empty();
-        segs.push(calendar_id);
-        segs.push("events");
-    }
-    Ok(url)
-}
-
 #[tauri::command]
 pub async fn calendar_google_oauth_start(
     state: State<'_, AppState>,
@@ -457,96 +442,6 @@ pub async fn calendar_outlook_oauth_start(
 }
 
 #[tauri::command]
-pub async fn calendar_google_events_sync(
-    state: State<'_, AppState>,
-    account_id: String,
-    time_min: String,
-    time_max: String,
-) -> Result<Vec<serde_json::Value>, String> {
-    let access_token = calendar_access_token(&state, "google", &account_id).await?;
-    let client = reqwest::Client::new();
-
-    // Fetch the account's calendarList so we iterate every calendar.
-    let calendars_resp = client
-        .get("https://www.googleapis.com/calendar/v3/users/me/calendarList")
-        .bearer_auth(&access_token)
-        .send()
-        .await
-        .map_err(|e| format!("google_calendars_request_failed:{e}"))?;
-    if !calendars_resp.status().is_success() {
-        let body = calendars_resp.text().await.unwrap_or_default();
-        return Err(format!("google_calendars_failed:{body}"));
-    }
-    let calendar_list = calendars_resp
-        .json::<GoogleCalendarListResponse>()
-        .await
-        .map_err(|e| format!("google_calendars_parse_failed:{e}"))?;
-
-    // account_id has the form `google:{email}`, and the OAuth flow attributes
-    // calendars as `google:{email}:{calendarId}` — reuse account_id as the prefix
-    // so the TS mapper's calendarId matches exactly.
-    let mut results: Vec<serde_json::Value> = Vec::new();
-
-    for cal in calendar_list.items.unwrap_or_default() {
-        let Some(cal_id) = cal.id.filter(|v| !v.trim().is_empty()) else {
-            continue;
-        };
-        let source_id = format!("{account_id}:{cal_id}");
-
-        let mut page_token: Option<String> = None;
-        loop {
-            let url = google_calendar_events_url(&cal_id)?;
-            let mut req = client.get(url).bearer_auth(&access_token).query(&[
-                ("timeMin", time_min.as_str()),
-                ("timeMax", time_max.as_str()),
-                ("singleEvents", "true"),
-                ("orderBy", "startTime"),
-                ("maxResults", "2500"),
-                ("showDeleted", "false"),
-            ]);
-            if let Some(ref token) = page_token {
-                req = req.query(&[("pageToken", token.as_str())]);
-            }
-            let resp = req
-                .send()
-                .await
-                .map_err(|e| format!("google_events_request_failed:{e}"))?;
-            if !resp.status().is_success() {
-                let body = resp.text().await.unwrap_or_default();
-                return Err(format!("google_events_failed:{body}"));
-            }
-            let payload = resp
-                .json::<serde_json::Value>()
-                .await
-                .map_err(|e| format!("google_events_parse_failed:{e}"))?;
-
-            if let Some(items) = payload.get("items").and_then(|v| v.as_array()) {
-                for item in items {
-                    let mut event = item.clone();
-                    if let Some(obj) = event.as_object_mut() {
-                        obj.insert(
-                            "calendarId".to_string(),
-                            serde_json::Value::String(source_id.clone()),
-                        );
-                    }
-                    results.push(event);
-                }
-            }
-
-            page_token = payload
-                .get("nextPageToken")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string());
-            if page_token.is_none() {
-                break;
-            }
-        }
-    }
-
-    Ok(results)
-}
-
-#[tauri::command]
 pub async fn calendar_outlook_events_sync(
     state: State<'_, AppState>,
     account_id: String,
@@ -655,6 +550,83 @@ pub async fn calendar_outlook_events_sync(
     }
 
     Ok(results)
+}
+
+/// Outlook's delta feed for the sync (macro-calendar-change-feed): only what
+/// changed since `cursor`, or one full snapshot without a usable one. Answers
+/// the app's `ProviderChanges`; see `calendar_feed.rs`.
+#[tauri::command]
+pub async fn calendar_outlook_changes_sync(
+    state: State<'_, AppState>,
+    account_id: String,
+    time_min: String,
+    time_max: String,
+    cursor: Option<String>,
+) -> Result<super::calendar_feed::FeedAnswer, String> {
+    // The webview is not trusted: check every input before it reaches Graph.
+    if !account_id.starts_with("outlook:") || account_id.len() > 512 {
+        return Err("microsoft_bad_account".into());
+    }
+    let parse = |value: &str| {
+        chrono::DateTime::parse_from_rfc3339(value)
+            .map(|d| d.with_timezone(&chrono::Utc))
+            .map_err(|_| "microsoft_bad_window".to_string())
+    };
+    let (min, max) = (parse(&time_min)?, parse(&time_max)?);
+    if min >= max {
+        return Err("microsoft_bad_window".into());
+    }
+    if cursor.as_ref().is_some_and(|c| c.len() > 256 * 1024) {
+        return Err("microsoft_bad_cursor".into());
+    }
+    let access_token = calendar_access_token(&state, "microsoft", &account_id).await?;
+    let client = reqwest::Client::new();
+    // Every page: a calendar missing from the list would read as removed.
+    let mut calendar_ids: Vec<String> = Vec::new();
+    let mut next = Some("https://graph.microsoft.com/v1.0/me/calendars?$select=id".to_string());
+    while let Some(url) = next.take() {
+        let resp = client
+            .get(&url)
+            .bearer_auth(&access_token)
+            .send()
+            .await
+            .map_err(|e| format!("microsoft_calendars_request_failed:{e}"))?;
+        if !resp.status().is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("microsoft_calendars_failed:{body}"));
+        }
+        let page = resp
+            .json::<serde_json::Value>()
+            .await
+            .map_err(|e| format!("microsoft_calendars_parse_failed:{e}"))?;
+        if let Some(items) = page.get("value").and_then(|v| v.as_array()) {
+            calendar_ids.extend(
+                items
+                    .iter()
+                    .filter_map(|item| item.get("id").and_then(|v| v.as_str()))
+                    .filter(|v| !v.trim().is_empty())
+                    .map(str::to_string),
+            );
+        }
+        next = page
+            .get("@odata.nextLink")
+            .and_then(|v| v.as_str())
+            .filter(|link| link.starts_with("https://graph.microsoft.com/v1.0/"))
+            .map(str::to_string);
+        if calendar_ids.len() > 10_000 {
+            return Err("microsoft_calendars_too_many".into());
+        }
+    }
+    super::calendar_feed::outlook_changes(
+        &client,
+        &access_token,
+        &account_id,
+        calendar_ids,
+        min,
+        max,
+        cursor.as_deref(),
+    )
+    .await
 }
 
 /// Copy the desktop Google Calendar refresh token into `user_integrations`

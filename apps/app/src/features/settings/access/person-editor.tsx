@@ -281,7 +281,7 @@ export function PersonEditor({
               variant="ghost"
               size="sm"
               onClick={() => setConfirm("remove")}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
             >
               <UserMinus aria-hidden />
               Remove from workspace

@@ -309,7 +309,7 @@ function AgentLink({ link, chip = false }: { link: AgentSessionLink; chip?: bool
               chipClasses({ size: "xs", interactive: true }),
               "text-muted-foreground hover:text-foreground",
             )
-          : "inline-flex min-w-0 max-w-full items-center gap-0.5 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          : "inline-flex min-w-0 max-w-full items-center gap-0.5 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       }
     >
       <span className="min-w-0 max-w-40 truncate">{words}</span>

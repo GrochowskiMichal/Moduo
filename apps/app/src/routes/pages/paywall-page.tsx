@@ -246,7 +246,7 @@ export function PaywallPage() {
             role="alert"
             className="mx-auto mt-6 max-w-[480px] rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3"
           >
-            <p className="text-center text-sm leading-5 text-destructive">{error}</p>
+            <p className="text-center text-sm leading-5 text-danger-text">{error}</p>
           </div>
         ) : null}
       </div>

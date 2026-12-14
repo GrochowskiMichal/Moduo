@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Island round 6</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* ── App tokens: copied from apps/app/src/styles/tokens.css (soft radius,
+   comfortable density) and the Dark surface from specs/themes.md. ───── */
+:root {
+  --background: #0b0b0b;
+  --card: #161616;
+  --popover: #1f1f1f;
+  --border: #2a2a2a;
+  --foreground: #fafafa;
+  --muted-foreground: oklch(0.73 0 0);
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 86%, transparent);
+  --hairline: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --state-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --state-active: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --state-active-hover: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --primary: oklch(0.95 0 0);
+  --primary-foreground: oklch(0.10 0 0);
+  --warning: oklch(0.82 0.15 75);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.55);
+
+  --radius-sm: 4px;  --radius-md: 8px;  --radius-lg: 12px;  --radius-xl: 16px;  --radius-full: 9999px;
+  --ctrl-h: 32px;  --ctrl-h-sm: 26px;  --ctrl-h-xs: 24px;
+  --row-h: 36px;  --row-h-sm: 28px;
+  --icon-xs: 12px;  --icon-sm: 14px;  --icon: 16px;
+  --text-2xs: 11px;  --text-xs: 12px;  --text-sm: 13px;  --text-base: 14px;  --text-lg: 18px;
+  --panel-pad: 8px;
+  --s1: 4px; --s1h: 6px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+  --motion-fast: 100ms;  --motion-base: 180ms;  --motion-slow: 280ms;  --motion-fade: 100ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+
+  /* Proposed new value (DI24 a): the island's fill. Not themed: it matches
+     the screen's bezel, the way every island does. A seam with #6. */
+  --island-black: #000;
+
+  /* Prototype scaffolding only: the Mac and the other apps around the island. */
+  --page: #050505;
+  --desk: oklch(0.32 0.03 250);
+  --desk-2: oklch(0.24 0.03 280);
+  --other-app: oklch(0.97 0 0);
+  --other-app-ink: oklch(0.35 0 0);
+  --other-dark: oklch(0.2 0 0);
+  --other-dark-ink: oklch(0.75 0 0);
+  --menubar: color-mix(in oklab, oklch(0.18 0 0) 85%, transparent);
+  --w-desk: 1024px;  --h-desk: 720px;
+}
+
+/* ── Page scaffolding ─────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--foreground); font-family: var(--font); font-size: var(--text-base); -webkit-font-smoothing: antialiased; }
+button { font-family: inherit; }
+.page { max-width: 1120px; margin: 0 auto; padding: var(--s6) var(--s4) 80px; }
+.page > header h1 { font-size: var(--text-lg); font-weight: 600; margin: 0 0 var(--s1); }
+.page > header p { margin: 0; color: var(--muted-foreground); font-size: var(--text-sm); max-width: 780px; line-height: 1.5; }
+nav.frames { display: flex; flex-wrap: wrap; gap: var(--s1); margin: var(--s4) 0 var(--s6); }
+nav.frames button { font-size: var(--text-sm); color: var(--muted-foreground); background: transparent; border: 0; height: var(--ctrl-h); padding: 0 var(--s3); border-radius: var(--radius-md); cursor: pointer; }
+nav.frames button:hover { background: var(--state-hover); color: var(--foreground); }
+nav.frames button[aria-current="true"] { background: var(--state-active); color: var(--foreground); }
+section.frame { display: none; }
+section.frame.on { display: block; }
+.frame > h2 { font-size: var(--text-base); font-weight: 600; margin: 0 0 var(--s1); }
+.frame > .lede { color: var(--muted-foreground); font-size: var(--text-sm); line-height: 1.55; margin: 0 0 var(--s4); max-width: 800px; }
+.lede b { color: var(--foreground); font-weight: 500; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 0 var(--s3); }
+.ctl { display: inline-flex; align-items: center; gap: var(--s2); }
+.ctl .label { color: var(--subtle-foreground); font-size: var(--text-xs); }
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--state-hover); border-radius: var(--radius-md); }
+.seg button { font-size: var(--text-sm); color: var(--muted-foreground); background: transparent; border: 0; height: var(--ctrl-h-xs); padding: 0 var(--s2); border-radius: var(--radius-sm); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--state-active-hover); color: var(--foreground); }
+.pbtn { font-size: var(--text-sm); color: var(--foreground); background: var(--state-active); border: 0; height: var(--ctrl-h-sm); padding: 0 var(--s3); border-radius: var(--radius-md); cursor: pointer; }
+.pbtn:hover { background: var(--state-active-hover); }
+.note { color: var(--subtle-foreground); font-size: var(--text-xs); line-height: 1.55; margin-top: var(--s3); max-width: 800px; }
+.note b { color: var(--muted-foreground); font-weight: 500; }
+.stagewrap { width: 100%; overflow: hidden; }
+.stage { transform-origin: top left; width: max-content; }
+
+/* Day stepper */
+.steps { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 var(--s3); }
+.steps button { font-size: var(--text-xs); color: var(--muted-foreground); background: transparent; border: 0; height: var(--ctrl-h-xs); padding: 0 var(--s2); border-radius: var(--radius-sm); cursor: pointer; font-variant-numeric: tabular-nums; }
+.steps button:hover { background: var(--state-hover); color: var(--foreground); }
+.steps button[aria-current="true"] { background: var(--state-active); color: var(--foreground); }
+.caption { min-height: 64px; margin-top: var(--s3); max-width: 800px; }
+.caption .ct { font-size: var(--text-sm); font-weight: 500; }
+.caption .ct .tm { color: var(--subtle-foreground); font-weight: 400; font-variant-numeric: tabular-nums; margin-right: var(--s2); }
+.caption .cd { color: var(--muted-foreground); font-size: var(--text-sm); line-height: 1.55; margin-top: var(--s1); }
+.caption .cd .tag { color: var(--subtle-foreground); font-size: var(--text-xs); }
+
+/* ── The Mac around the island (scaffolding) ──────────────────────────── */
+.desk { position: relative; width: var(--w-desk); height: var(--h-desk); border-radius: var(--radius-md); overflow: hidden; background: linear-gradient(160deg, var(--desk), var(--desk-2)); outline: 1px solid var(--hairline); }
+.desk.black { background: #000; }
+.mbar { position: absolute; left: 0; right: 0; top: 0; height: 26px; background: var(--menubar); display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4); font-size: var(--text-sm); color: var(--foreground); z-index: 3; }
+.mbar .app { font-weight: 600; }
+.mbar .sp { flex: 1; }
+.mbar .mi { display: inline-flex; align-items: center; gap: var(--s1h); height: 22px; padding: 0 var(--s1h); border-radius: var(--radius-sm); font-variant-numeric: tabular-nums; }
+.mbar svg { width: var(--icon); height: var(--icon); }
+.win { position: absolute; left: 0; right: 0; top: 26px; bottom: 0; background: var(--other-app); color: var(--other-app-ink); padding: var(--s8) 96px; font-size: var(--text-sm); overflow: hidden; }
+.win.dark { background: var(--other-dark); color: var(--other-dark-ink); }
+.win .doc-t { font-size: 22px; font-weight: 600; margin: 0 0 var(--s4); }
+.win i { display: block; height: 10px; border-radius: var(--radius-sm); background: color-mix(in oklab, currentColor 16%, transparent); margin: 0 0 var(--s3); }
+.win .sbar { position: absolute; right: 2px; top: 60px; width: 7px; height: 120px; border-radius: var(--radius-full); background: color-mix(in oklab, currentColor 30%, transparent); }
+
+/* ── The island ──────────────────────────────────────────────────────────
+   One shape fused into the screen edge. Its corners away from the edge are
+   radius-xl (a shell surface, R2); where it meets the edge it curves into
+   the bezel with two concave fillets. It widens and grows in place: width
+   and height on --motion-slow with --ease-out (R6: no spring, no blur). */
+.iw { position: absolute; right: 0; top: var(--iy, 50%); transform: translateY(-50%); z-index: 5; --island: var(--island-black); --fil: 12px; }
+.iw .fil { position: absolute; right: 0; width: var(--fil); height: var(--fil); transition: opacity var(--motion-fast) var(--ease-out); pointer-events: none; }
+.iw .fil.t { top: calc(-1 * var(--fil)); background: radial-gradient(circle at 0 0, transparent calc(var(--fil) - .5px), var(--island) var(--fil)); }
+.iw .fil.b { bottom: calc(-1 * var(--fil)); background: radial-gradient(circle at 0 100%, transparent calc(var(--fil) - .5px), var(--island) var(--fil)); }
+.isl { background: var(--island); color: var(--foreground); border-radius: var(--radius-xl) 0 0 var(--radius-xl); overflow: hidden; display: flex; justify-content: flex-end; align-items: center; transition: width var(--motion-slow) var(--ease-out), height var(--motion-slow) var(--ease-out), border-radius var(--motion-slow) var(--ease-out); }
+.isl-in { display: flex; align-items: center; flex: none; }
+.isl.handle { width: 5px; height: 48px; border-radius: 3px 0 0 3px; }
+.isl.handle .isl-in { display: none; }
+.iw.is-handle .fil { opacity: 0; }
+/* DI24 b: the app's panel instead of black. */
+.iw.look-b { --island: var(--card); }
+.iw.look-b .isl { border: 1px solid var(--hairline); border-right: 0; box-shadow: var(--shadow-lg); }
+.iw.look-b .fil { display: none; }
+
+/* Live cells: 44 × 52, concentric with the island (16 − 4 = radius-lg). */
+.col { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--s1); align-self: stretch; justify-content: center; }
+.cell { width: 44px; height: 52px; border: 0; padding: 0; background: transparent; color: var(--foreground); border-radius: var(--radius-lg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; position: relative; }
+.cell:hover, .cell[aria-expanded="true"] { background: var(--state-active); }
+.cell .ci { width: 26px; height: 26px; display: grid; place-items: center; position: relative; color: var(--foreground); }
+.cell .ci svg { width: var(--icon-sm); height: var(--icon-sm); }
+.cell .cv { font-size: var(--text-2xs); line-height: 1; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.cell.warn .ci, .cell.warn .cv { color: var(--warning); }
+.cell .dot { position: absolute; top: 1px; right: 1px; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); box-shadow: 0 0 0 2px var(--island); }
+.ring { position: relative; width: 26px; height: 26px; display: grid; place-items: center; }
+.ring svg.r { position: absolute; inset: 0; width: 26px; height: 26px; transform: rotate(-90deg); }
+.ring svg.r circle { fill: none; stroke-width: 2; }
+.ring svg.r .tr { stroke: var(--hairline); }
+.ring svg.r .pg { stroke: var(--foreground); stroke-linecap: round; transition: stroke-dashoffset var(--motion-slow) var(--ease-out); }
+.ring .ri svg { width: var(--icon-xs); height: var(--icon-xs); display: block; color: var(--foreground); }
+.bars { display: inline-flex; gap: 2px; align-items: flex-end; height: var(--icon-sm); }
+.bars i { width: 2px; background: var(--foreground); border-radius: 1px; animation: eq 1.2s var(--ease-out) infinite alternate; }
+.bars i:nth-child(1) { height: 40%; } .bars i:nth-child(2) { height: 90%; animation-delay: -.4s; } .bars i:nth-child(3) { height: 60%; animation-delay: -.8s; }
+@keyframes eq { from { transform: scaleY(.5); } to { transform: scaleY(1); } }
+.dots { display: flex; gap: 4px; padding: 2px 0 6px; }
+.dots i { width: 5px; height: 5px; border-radius: var(--radius-full); background: var(--muted-foreground); }
+.hl { width: 28px; height: 1px; background: var(--hairline); margin: var(--s1) 0; }
+.tool { width: 44px; height: var(--ctrl-h); border: 0; padding: 0; background: transparent; color: var(--muted-foreground); border-radius: var(--radius-lg); display: grid; place-items: center; cursor: pointer; }
+.tool:hover, .tool[aria-current="true"] { background: var(--state-active); color: var(--foreground); }
+.tool svg { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* What the island grows into: a peek (look and one control) or the open
+   view. Hugs its content, 232–300 wide. Rows are panel rows (radius-md). */
+.ib { width: max-content; min-width: 232px; max-width: 300px; padding: var(--s2) 0 var(--s2) var(--s3); animation: fadein var(--motion-base) var(--ease-out) 60ms both; font-size: var(--text-sm); }
+.ib.open { padding: var(--s1) 0 var(--s1) var(--s1); }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+.ib .t1 { font-weight: 500; }
+.ib .s1 { color: var(--muted-foreground); font-size: var(--text-xs); margin-top: 2px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.ib .ctx { display: flex; align-items: center; gap: var(--s1h); color: var(--muted-foreground); font-size: var(--text-xs); margin-top: var(--s2); }
+.ib .ctx svg { width: var(--icon-xs); height: var(--icon-xs); flex: none; }
+.ib .btns { display: flex; gap: var(--s1h); margin-top: var(--s3); }
+.btn { display: inline-flex; align-items: center; gap: var(--s1h); height: var(--ctrl-h-sm); padding: 0 var(--s3); border-radius: var(--radius-md); border: 0; font-size: var(--text-sm); cursor: pointer; background: var(--state-active); color: var(--foreground); }
+.btn:hover { background: var(--state-active-hover); }
+.btn.pri { background: var(--primary); color: var(--primary-foreground); }
+.btn svg { width: var(--icon-xs); height: var(--icon-xs); }
+.oh { padding: var(--s2) var(--s2) var(--s1); }
+.oh .t1 { font-weight: 500; }
+.og { font-size: var(--text-xs); color: var(--subtle-foreground); padding: var(--s2) var(--s2) var(--s1); }
+.prow { display: flex; align-items: center; gap: var(--s2); min-height: var(--row-h-sm); padding: var(--s1) var(--s2); border-radius: var(--radius-md); color: var(--foreground); min-width: 0; }
+.prow:hover { background: var(--state-hover); }
+.prow svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--muted-foreground); flex: none; }
+.prow .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .tr { margin-left: auto; padding-left: var(--s3); color: var(--subtle-foreground); font-size: var(--text-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.prow.two { align-items: flex-start; }
+.prow.two svg { margin-top: 2px; }
+.prow .l2 { display: block; color: var(--muted-foreground); font-size: var(--text-xs); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow .pdot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); flex: none; margin-top: 6px; }
+.prow .pdot.off { background: transparent; }
+.prow .chk { width: 14px; height: 14px; border-radius: var(--radius-full); border: 1px solid var(--muted-foreground); flex: none; }
+.prow.hit { background: var(--state-active); }
+.jots { padding: 0 var(--s2) var(--s1); }
+.jots div { display: flex; gap: var(--s2); font-size: var(--text-sm); padding: 2px 0; }
+.jots span { color: var(--subtle-foreground); font-size: var(--text-xs); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.jot { display: flex; align-items: center; gap: var(--s2); height: var(--ctrl-h); margin: var(--s1) 0; padding: 0 var(--s2); border-radius: var(--radius-md); background: var(--state-active); font-size: var(--text-sm); color: var(--foreground); }
+.jot .caret { width: 1px; height: 14px; background: var(--foreground); animation: blink 1s steps(1) infinite; }
+.jot .ph2 { color: var(--subtle-foreground); }
+.jot .k { margin-left: auto; font-family: var(--mono); font-size: var(--text-xs); color: var(--subtle-foreground); }
+@keyframes blink { 50% { opacity: 0; } }
+.psep { height: 1px; background: var(--hairline); margin: var(--s1) var(--s2); }
+.prog { height: 2px; margin: var(--s1) var(--s2) var(--s2); background: var(--hairline); border-radius: var(--radius-full); overflow: hidden; }
+.prog i { display: block; height: 100%; background: var(--muted-foreground); }
+
+/* Pinned and open: the view is a wing only as tall as itself, anchored at
+   the cell or tool that opened it; the rail stays narrow above and below. */
+.wing { position: absolute; z-index: 1; }
+.wb { background: var(--island); color: var(--foreground); border-radius: var(--radius-xl) 0 0 var(--radius-xl); overflow: hidden; display: flex; justify-content: flex-end; transition: width var(--motion-slow) var(--ease-out); }
+.wb > .ib { flex: none; padding-right: var(--s1); }
+.wing .wf { position: absolute; right: 0; width: var(--fil); height: var(--fil); pointer-events: none; }
+.wing .wf.t { top: calc(-1 * var(--fil)); background: radial-gradient(circle at 0 0, transparent calc(var(--fil) - .5px), var(--island) var(--fil)); }
+.wing .wf.b { bottom: calc(-1 * var(--fil)); background: radial-gradient(circle at 0 100%, transparent calc(var(--fil) - .5px), var(--island) var(--fil)); }
+.iw.look-b .wb { border: 1px solid var(--hairline); border-right: 0; box-shadow: var(--shadow-lg); }
+.iw.look-b .wing .wf { display: none; }
+.chip2 { display: inline-flex; align-items: center; gap: var(--s1); height: var(--ctrl-h-xs); padding: 0 var(--s2); border-radius: var(--radius-sm); background: var(--state-active-hover); font-size: var(--text-sm); color: var(--foreground); flex: none; }
+
+/* DI25 b: the peek as a separate card beside the island (the app's floating surface). */
+.apart { position: absolute; z-index: 6; background: var(--popover); border: 1px solid var(--hairline); border-radius: var(--radius-md); box-shadow: var(--shadow-md); color: var(--foreground); transform: translateY(-50%); animation: pop var(--motion-base) var(--ease-out); transform-origin: right center; }
+.apart .ib { animation: none; padding-right: var(--s3); }
+@keyframes pop { from { opacity: 0; transform: translateY(-50%) scale(.96); } to { opacity: 1; transform: translateY(-50%); } }
+
+/* A file being dragged (step 12). */
+.ghost { position: absolute; z-index: 7; display: inline-flex; align-items: center; gap: var(--s2); height: var(--ctrl-h); padding: 0 var(--s3); border-radius: var(--radius-md); background: var(--popover); border: 1px solid var(--hairline); box-shadow: var(--shadow-lg); font-size: var(--text-sm); color: var(--foreground); animation: fadein var(--motion-base) var(--ease-out); }
+.ghost svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--muted-foreground); }
+
+/* ── Mac Live Activities frame (scaffolding mock of macOS 27.3 beta) ──── */
+.la-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
+.la { background: linear-gradient(160deg, var(--desk), var(--desk-2)); border-radius: var(--radius-md); outline: 1px solid var(--hairline); height: 300px; position: relative; overflow: hidden; }
+.la .mbar { position: absolute; }
+.la .chip { display: inline-flex; align-items: center; gap: var(--s1h); height: 20px; padding: 0 var(--s2); border-radius: var(--radius-full); background: var(--state-active-hover); font-size: var(--text-xs); }
+.la .chip svg { width: var(--icon-xs); height: var(--icon-xs); }
+.la .drop { position: absolute; top: 32px; right: 120px; width: 260px; background: var(--popover); border: 1px solid var(--hairline); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: var(--s3); font-size: var(--text-sm); }
+.la .di { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); background: #000; border-radius: 20px; color: var(--foreground); font-size: var(--text-xs); }
+.la .di.c { height: 30px; width: 200px; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--s3); }
+.la .di.e { top: 50px; width: 340px; padding: var(--s3) var(--s4); border-radius: 28px; }
+.la .di svg { width: var(--icon-sm); height: var(--icon-sm); }
+.la .cam { width: 10px; height: 10px; border-radius: var(--radius-full); background: #111; outline: 1px solid #222; }
+.la-cap { font-size: var(--text-xs); color: var(--muted-foreground); line-height: 1.5; margin-top: var(--s2); }
+.la-cap b { color: var(--foreground); font-weight: 500; }
+
+/* Rules table */
+table.rules { border-collapse: collapse; width: 100%; max-width: 920px; font-size: var(--text-sm); }
+table.rules th, table.rules td { text-align: left; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--hairline); vertical-align: top; line-height: 1.5; }
+table.rules th { color: var(--subtle-foreground); font-weight: 500; font-size: var(--text-xs); }
+table.rules td:first-child { color: var(--foreground); white-space: nowrap; }
+table.rules td { color: var(--muted-foreground); }
+
+@media (prefers-reduced-motion: reduce) {
+  .isl, .ring svg.r .pg { transition: none !important; }
+  .ib, .apart, .ghost { animation: none !important; }
+  .bars i, .jot .caret { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Island, round 6</h1>
+    <p>The side dock, redrawn as a dynamic island on the edge of your screen: one black shape that shows what's live, grows into a peek when something needs you, and opens in place when you click. It shows while Moduo isn't in front (DI6.1). Frames 1–6, or keys 1–6; ← and → step through the day.</p>
+  </header>
+  <nav class="frames" id="nav"></nav>
+
+  <section class="frame" id="f1">
+    <h2>1. A day with the island</h2>
+    <p class="lede">You're writing in another app; Moduo is in the background. Step through a morning to see each moment, and what Moduo's links add to it. <b>Calls touched: DI22, DI23, DI25, DI27.</b></p>
+    <div class="controls"><button class="pbtn" id="play">Play</button><button class="pbtn" id="prev">← Back</button><button class="pbtn" id="next">Next →</button></div>
+    <div class="steps" id="steps"></div>
+    <div class="stagewrap"><div class="stage" id="st1"></div></div>
+    <div class="caption" id="cap1"></div>
+  </section>
+
+  <section class="frame" id="f2">
+    <h2>2. At rest, and with several live things (DI22, DI23)</h2>
+    <p class="lede"><b>DI22:</b> while something is live, does the hidden island show it as a cell (a), or stay a thin handle and only peek (b)? <b>DI23:</b> several live things as a stack, one cell each in the app's fixed order (a), or one cell and dots (b)? "Pinned" adds your tools under the live cells (DI6 c).</p>
+    <div class="controls" id="c2"></div>
+    <div class="stagewrap"><div class="stage" id="st2"></div></div>
+    <p class="note">Click a cell or, pinned, a tool: it opens in place. Click it again to close.</p><p class="note" id="n2"></p>
+  </section>
+
+  <section class="frame" id="f3">
+    <h2>3. How it looks over other apps (DI24)</h2>
+    <p class="lede"><b>a)</b> Black, curving into the screen's edge like the bezel, the way every island does (Poffle, Apple). <b>b)</b> The app's own panel colour with a hairline, as in round 5. Try both over a light and a dark app.</p>
+    <div class="controls" id="c3"></div>
+    <div class="stagewrap"><div class="stage" id="st3"></div></div>
+  </section>
+
+  <section class="frame" id="f4">
+    <h2>4. Peeks and hover: try it (DI25, DI26)</h2>
+    <p class="lede">Point at a cell, click one, press Esc or click away. <b>DI25:</b> a peek grows out of the island (a) or floats as a separate card beside it (b). <b>DI26:</b> pointing at a cell shows its peek after a short pause (a), or nothing happens until you click (b). Opening always takes a click.</p>
+    <div class="controls" id="c4"></div>
+    <div class="stagewrap"><div class="stage" id="st4"></div></div>
+    <p class="note">The pause is 300 ms, and the peek goes 400 ms after you leave. A pointer that crosses the island on its way to another screen doesn't open anything (the notch apps' top complaint). A hover never takes your keyboard; a click does, and Esc closes and hands it back to the app you were in.</p>
+  </section>
+
+  <section class="frame" id="f5">
+    <h2>5. New since DI2: Moduo in the Mac's own Live Activities (DI29)</h2>
+    <p class="lede">The macOS 27.3 beta (out 3 November, release expected in December) lets any Mac app show Live Activities: in the menu bar on every Apple silicon Mac, and in the Dynamic Island on the touchscreen MacBook Pro. You turned down a notch island of our own (DI2); this is Apple's, drawn by the system. Mock below, not Apple's exact visuals.</p>
+    <div class="la-grid" id="la"></div>
+  </section>
+
+  <section class="frame" id="f6">
+    <h2>6. Rules it follows, and my choices</h2>
+    <p class="lede">Checked against your round-4 review and the app's design rules. The right-hand column is what I'm deciding unless you object.</p>
+    <table class="rules" id="rules"></table>
+  </section>
+</div>
+
+<script>
+const I = {
+  timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+  days: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>',
+  term: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m7 11 2-2-2-2M11 13h4"/></svg>',
+  cloudoff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8"/></svg>',
+  file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>',
+  tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>',
+  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10M7 17 17 7"/></svg>',
+  video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
+  logo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 18V6l7 8 7-8v12"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></svg>',
+};
+const bars = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>';
+const CIRC = 2 * Math.PI * 11;
+
+/* ── Live cells ───────────────────────────────────────────────────────── */
+function ring(frac, icon) {
+  const off = ((1 - Math.max(0, Math.min(1, frac))) * CIRC).toFixed(1);
+  return `<span class="ring"><svg class="r" viewBox="0 0 26 26"><circle class="tr" cx="13" cy="13" r="11"/><circle class="pg" cx="13" cy="13" r="11" stroke-dasharray="${CIRC.toFixed(1)}" stroke-dashoffset="${off}"/></svg><span class="ri">${icon}</span></span>`;
+}
+const C = {
+  meet: m => ({ k: "meet", html: ring(1 - m / 10, I.cal) + `<span class="cv">${m}m</span>`, aria: `Design review in ${m} minutes` }),
+  meetNow: left => ({ k: "meet", html: ring((30 - left) / 30, I.cal) + `<span class="cv">${left}m</span>`, aria: `Design review, ${left} minutes left` }),
+  meetAfter: () => ({ k: "meet", html: `<span class="ci">${I.note}</span><span class="cv">Note</span>`, aria: "Design review ended: its note" }),
+  focus: (left, total = 25) => ({ k: "focus", html: ring((total - left) / total, I.timer) + `<span class="cv">${left}m</span>`, aria: `Focus, ${left} minutes left` }),
+  agents: (n, needs) => ({ k: "agents", html: `<span class="ci">${I.term}${needs ? '<span class="dot"></span>' : ""}</span><span class="cv">${n}</span>`, aria: needs ? `${n} agents need you` : `${n} agents working` }),
+  music: () => ({ k: "music", html: `<span class="ci">${bars}</span>`, aria: "Soundspace playing" }),
+  offline: () => ({ k: "offline", cls: "warn", html: `<span class="ci">${I.cloudoff}</span><span class="cv">2</span>`, aria: "Offline, 2 changes waiting" }),
+};
+const TOOLS = [["meeting", I.cal, "Meeting"], ["focus", I.timer, "Focus"], ["tasks", I.tasks, "Today's tasks"], ["events", I.days, "Today's events"], ["notes", I.note, "Notes"], ["new", I.plus, "New"], ["agents", I.term, "Agents"], ["pinned", I.pin, "Pinned"]];
+
+/* ── Peeks: a look and one control ────────────────────────────────────── */
+const P = {
+  meetSoon: () => `<div class="ib"><div class="t1">Design review</div><div class="s1">In 5 min, with Anna and Mike</div>
+    <div class="ctx">${I.note}<span>Agenda in its note</span></div>
+    <div class="btns"><button class="btn pri">${I.video}Join</button></div></div>`,
+  meetStart: () => `<div class="ib"><div class="t1">Design review is starting</div><div class="s1">10:00 to 10:30, Anna and Mike</div>
+    <div class="btns"><button class="btn pri">${I.video}Join</button><button class="btn">${I.note}Note</button></div></div>`,
+  meetAfter: () => `<div class="ib"><div class="t1">Design review ended</div><div class="s1">3 lines jotted. Stays here for 10 min.</div>
+    <div class="btns"><button class="btn">${I.note}Open the note</button></div></div>`,
+  focus: () => `<div class="ib"><div class="t1">Write the Q4 brief</div><div class="s1">18 min left of 25</div>
+    <div class="btns"><button class="btn">${I.pause}Pause</button></div></div>`,
+  focusEnd: () => `<div class="ib"><div class="t1">Time's up</div><div class="s1">Write the Q4 brief, 25 min</div>
+    <div class="ctx">${I.tasks}<span>Next: Reply to Anna's notes</span></div>
+    <div class="btns"><button class="btn pri">${I.check}Done, next</button><button class="btn">10 more min</button></div></div>`,
+  agentNeeds: () => `<div class="ib"><div class="t1">Claude needs you</div><div class="s1">Fix booking reminders: asks which time zone to use</div>
+    <div class="btns"><button class="btn">${I.out}Open the task</button></div></div>`,
+  agentsWorking: () => `<div class="ib"><div class="t1">3 agents working</div><div class="s1">None need you</div>
+    <div class="btns"><button class="btn">Show them</button></div></div>`,
+  music: () => `<div class="ib"><div class="t1">Deep focus</div><div class="s1">Soundspace</div>
+    <div class="btns"><button class="btn">${I.pause}Pause</button></div></div>`,
+  offline: () => `<div class="ib"><div class="t1">Offline</div><div class="s1">2 changes wait on this Mac</div>
+    <div class="btns"><button class="btn">${I.refresh}Try now</button></div></div>`,
+};
+
+/* ── Open views: a click widens the island in place ──────────────────── */
+const O = {
+  meetSoon: () => `<div class="ib open"><div class="oh"><div class="t1">Design review</div><div class="s1">10:00 to 10:30, in 5 min</div></div>
+    <div class="prow">${I.video}<span class="tx">Join</span><span class="tr">Google Meet</span></div>
+    <div class="prow">${I.note}<span class="tx">Design review agenda</span><span class="tr">Note</span></div>
+    <div class="og">With Anna</div>
+    <div class="prow"><span class="chk"></span><span class="tx">Send the revised quote</span></div>
+    <div class="prow"><span class="chk"></span><span class="tx">Pick the hero image</span></div>
+    <div class="prow">${I.mail}<span class="tx">Re: homepage v2</span><span class="tr">Mon</span></div></div>`,
+  meetNow: () => `<div class="ib open"><div class="oh"><div class="t1">Design review</div><div class="s1">Ends 10:30, 26 min left</div></div>
+    <div class="jots"><div><span>10:02</span>Anna wants the darker hero</div><div><span>10:03</span>Mike checks the font licence</div></div>
+    <div class="jot"><span class="caret"></span><span class="ph2">Jot a line into the note</span><span class="k">Return</span></div>
+    <div class="prow">${I.note}<span class="tx">Design review agenda</span><span class="tr">Open</span></div>
+    <div class="prow">${I.user}<span class="tx">Anna Kowal, Mike</span></div>
+    <div class="prow">${I.tasks}<span class="tx">2 open tasks with Anna</span></div></div>`,
+  focus: () => `<div class="ib open"><div class="oh"><div class="t1">Write the Q4 brief</div><div class="s1">18 min left of 25</div></div>
+    <div class="prog"><i style="width:28%"></i></div>
+    <div class="prow">${I.pause}<span class="tx">Pause</span></div>
+    <div class="prow">${I.check}<span class="tx">Done, next: Reply to Anna's notes</span></div>
+    <div class="psep"></div>
+    <div class="prow">${I.mail}<span class="tx">Q4 numbers from Mike</span><span class="tr">Email</span></div>
+    <div class="prow">${I.note}<span class="tx">Q4 brief outline</span><span class="tr">Note</span></div></div>`,
+  agents: () => `<div class="ib open"><div class="og">Needs you</div>
+    <div class="prow two"><span class="pdot"></span><span style="min-width:0;flex:1"><span class="tx" style="display:block">Fix booking reminders</span><span class="l2">Claude, asks which time zone to use</span></span></div>
+    <div class="og">Working</div>
+    <div class="prow two"><span class="pdot off"></span><span style="min-width:0;flex:1"><span class="tx" style="display:block">Export to CSV</span><span class="l2">Claude, step 3 of 5</span></span></div>
+    <div class="prow two"><span class="pdot off"></span><span style="min-width:0;flex:1"><span class="tx" style="display:block">Calendar sync retries</span><span class="l2">Cursor, running the suite</span></span></div></div>`,
+  music: () => P.music(),
+  offline: () => P.offline(),
+  tasks: () => `<div class="ib open"><div class="oh"><div class="t1">Today's tasks</div><div class="s1">4 left</div></div>
+    <div class="prow"><span class="chk"></span><span class="tx">Reply to Anna's notes</span></div>
+    <div class="prow"><span class="chk"></span><span class="tx">Send the revised quote</span><span class="tr">Anna</span></div>
+    <div class="prow"><span class="chk"></span><span class="tx">Book the venue call</span></div>
+    <div class="prow"><span class="chk"></span><span class="tx">Review Mike's pricing table</span></div></div>`,
+  events: () => `<div class="ib open"><div class="oh"><div class="t1">Today's events</div><div class="s1">3 left</div></div>
+    <div class="prow">${I.cal}<span class="tx">Design review</span><span class="tr">10:00</span></div>
+    <div class="prow">${I.cal}<span class="tx">Lunch with Ola</span><span class="tr">13:30</span></div>
+    <div class="prow">${I.cal}<span class="tx">Client sync</span><span class="tr">16:00</span></div></div>`,
+  notes: () => `<div class="ib open"><div class="oh"><div class="t1">Notes</div></div>
+    <div class="jot"><span class="caret"></span><span class="ph2">Jot a note</span></div>
+    <div class="og">Pinned and recent</div>
+    <div class="prow">${I.note}<span class="tx">Design review agenda</span></div>
+    <div class="prow">${I.note}<span class="tx">Q4 brief outline</span></div>
+    <div class="prow">${I.note}<span class="tx">Pricing ideas</span></div></div>`,
+  newf: () => `<div class="ib open"><div class="oh"><div class="t1">New</div><div class="s1">⌘1 Task, ⌘2 Note, ⌘3 Event</div></div>
+    <div class="jot"><span class="chip2">${I.tasks}Task</span><span class="caret"></span><span class="ph2">What needs doing?</span><span class="k">Return</span></div></div>`,
+  pinned: () => `<div class="ib open"><div class="oh"><div class="t1">Pinned</div></div>
+    <div class="prow">${I.note}<span class="tx">Brand voice</span><span class="tr">Note</span></div>
+    <div class="prow">${I.tasks}<span class="tx">Website relaunch</span><span class="tr">Project</span></div>
+    <div class="prow">${I.user}<span class="tx">Anna Kowal</span><span class="tr">Contact</span></div></div>`,
+  drop: () => `<div class="ib open"><div class="oh"><div class="t1">Drop to add to</div><div class="s1">Q4 numbers.xlsx</div></div>
+    <div class="prow hit">${I.timer}<span class="tx">Write the Q4 brief</span><span class="tr">In focus</span></div>
+    <div class="prow">${I.note}<span class="tx">Design review agenda</span><span class="tr">Last meeting</span></div>
+    <div class="prow">${I.search}<span class="tx">Something else</span></div></div>`,
+};
+const HOVER = { meet: P.meetSoon, focus: P.focus, agents: P.agentNeeds, music: P.music, offline: P.offline };
+const OPEN = { meet: O.meetSoon, focus: O.focus, agents: O.agents, music: O.music, offline: O.offline };
+const TOOLBODY = { meeting: O.meetSoon, focus: O.focus, tasks: O.tasks, events: O.events, notes: O.notes, new: O.newf, agents: O.agents, pinned: O.pinned };
+
+/* ── Desktop and island builders ──────────────────────────────────────── */
+function desk({ clock = "Tue 9:40", dark = false, black = false } = {}) {
+  return `<div class="desk ${black ? "black" : ""}">
+    <div class="mbar"><span class="app">Pages</span><span>File</span><span>Edit</span><span>View</span><span class="sp"></span><span class="mi">${I.logo}</span><span class="mi">${I.search}</span><span class="mi clock">${clock}</span></div>
+    <div class="win ${dark ? "dark" : ""}"><div class="doc-t">Q4 brief</div>${"<i></i>".repeat(3)}<i style="width:62%"></i><br>${"<i></i>".repeat(4)}<i style="width:48%"></i><br>${"<i></i>".repeat(3)}<i style="width:70%"></i><span class="sbar"></span></div>
+  </div>`;
+}
+function islandInner(st) {
+  const live = st.live || [];
+  const showCells = live.length && st.rest !== "handleOnly";
+  let col = "";
+  if (showCells) {
+    const list = st.several === "dots" ? live.slice(0, 1) : live;
+    col += list.map(c => `<button class="cell ${c.cls || ""}" data-k="${c.k}" aria-label="${c.aria}" aria-expanded="${st.openK === c.k}">${c.html}</button>`).join("");
+    if (st.several === "dots" && live.length > 1) col += `<span class="dots">${"<i></i>".repeat(live.length - 1)}</span>`;
+  }
+  if (st.pinned) {
+    if (col) col += '<span class="hl"></span>';
+    col += TOOLS.map(([k, ic, n]) => `<button class="tool" data-t="${k}" aria-label="${n}" aria-current="${st.toolK === k}">${ic}</button>`).join("");
+  }
+  const body = st.body && !st.apart && !st.pinned ? st.body : "";
+  if (!col && !body) return "";
+  return `<div class="isl-in">${body}${col ? `<div class="col">${col}</div>` : ""}</div>`;
+}
+/* Morph the island to a new state: measure the new size, then let width
+   and height transition from the old one (R6 timings, no spring). */
+function setIsland(deskEl, st) {
+  let iw = deskEl.querySelector(".iw");
+  const fresh = !iw;
+  if (fresh) { iw = document.createElement("div"); iw.className = "iw"; iw.innerHTML = '<span class="fil t"></span><span class="fil b"></span><div class="isl"></div>'; deskEl.appendChild(iw); }
+  const isl = iw.querySelector(".isl");
+  const html = islandInner(st);
+  const w0 = isl.offsetWidth, h0 = isl.offsetHeight;
+  isl.style.transition = "none"; isl.style.width = ""; isl.style.height = "";
+  isl.classList.toggle("handle", !html);
+  isl.innerHTML = html;
+  const w1 = isl.offsetWidth, h1 = isl.offsetHeight;
+  if (!fresh) { isl.style.width = w0 + "px"; isl.style.height = h0 + "px"; void isl.offsetWidth; }
+  isl.style.transition = "";
+  isl.style.width = w1 + "px"; isl.style.height = h1 + "px";
+  iw.classList.toggle("look-b", st.look === "b");
+  iw.classList.toggle("is-handle", !html);
+  if (st.iy) iw.style.setProperty("--iy", st.iy);
+  let wing = iw.querySelector(".wing");
+  if (st.pinned && st.body && !st.apart) {
+    if (!wing) { wing = document.createElement("div"); wing.className = "wing"; wing.innerHTML = '<span class="wf t"></span><span class="wf b"></span><div class="wb"></div>'; iw.appendChild(wing); }
+    const wb = wing.querySelector(".wb");
+    const ww0 = wb.offsetWidth;
+    wb.style.transition = "none"; wb.style.width = ""; wb.innerHTML = st.body;
+    const ww1 = wb.offsetWidth, wh = wb.offsetHeight;
+    const a = iw.querySelector(st.toolK ? `.tool[data-t="${st.toolK}"]` : `.cell[data-k="${st.openK}"]`);
+    let top = a ? a.offsetTop + a.offsetHeight / 2 - wh / 2 : (h1 - wh) / 2;
+    if (wh < h1 - 56) top = Math.max(28, Math.min(h1 - wh - 28, top));
+    wing.style.top = top + "px"; wing.style.right = w1 + "px";
+    wb.style.width = ww0 + "px"; void wb.offsetWidth; wb.style.transition = ""; wb.style.width = ww1 + "px";
+  } else if (wing) wing.remove();
+  const old = deskEl.querySelector(".apart"); if (old) old.remove();
+  if (st.body && st.apart) {
+    const a = document.createElement("div"); a.className = "apart"; a.innerHTML = st.body;
+    a.style.right = (w1 + 8) + "px"; a.style.top = getComputedStyle(iw).top;
+    deskEl.appendChild(a);
+  }
+  return iw;
+}
+function scaleStage(st) {
+  const w = st.parentElement.clientWidth; const inner = st.firstElementChild; if (!inner) return;
+  const k = Math.min(1, w / inner.offsetWidth); st.style.transform = `scale(${k})`; st.parentElement.style.height = inner.offsetHeight * k + "px";
+}
+function seg(id, label, opts, cur, on) {
+  return { html: `<span class="ctl"><span class="label">${label}</span><span class="seg" id="${id}">${opts.map(([v, t]) => `<button data-v="${v}" aria-pressed="${v === cur}">${t}</button>`).join("")}</span></span>`, bind() { document.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener("click", () => { document.querySelectorAll(`#${id} button`).forEach(x => x.setAttribute("aria-pressed", x === b)); on(b.dataset.v); })); } };
+}
+
+/* ── Frame 1: a day ───────────────────────────────────────────────────── */
+const DAY = [
+  { t: "9:40", n: "Nothing live", d: "Only a thin handle on the edge. Touch it, or drag it inward to pin your tools.", s: { live: [] } },
+  { t: "9:55", n: "A meeting in 5 min", d: "The meeting heads-up grows out of the island by itself 5 minutes before (DI16's default, While active) and stays open until the meeting starts. Moduo knows its agenda is the note linked to the event.", tag: "DI27.1", s: { live: [C.meet(5)], body: P.meetSoon() } },
+  { t: "9:56", n: "You close it", d: "Esc, or a click anywhere else, shrinks it to its cell; the ring fills as the start comes closer. It peeks again when the meeting starts.", s: { live: [C.meet(4)] } },
+  { t: "10:00", n: "It starts", d: "One more peek with Join. Join opens the call's link; the note is one click away.", s: { live: [C.meetNow(30)], body: P.meetStart() } },
+  { t: "10:04", n: "Jot into the note", d: "Click the cell and the island opens in place on the meeting: type a line, press Return, and it lands in the meeting's note with the time. The people and their open tasks sit under it.", tag: "DI27.2", s: { live: [C.meetNow(26)], body: O.meetNow(), openK: "meet" } },
+  { t: "10:30", n: "It ends", d: "The cell turns into the note for 10 minutes, so you can finish it, then leaves. No action-line wizard (you dropped wrap-up).", s: { live: [C.meetAfter()] } },
+  { t: "10:35", n: "Focus, with music", d: "You start Focus in Moduo and Soundspace plays: two cells, in the app's fixed order.", s: { live: [C.focus(25), C.music()] } },
+  { t: "11:00", n: "Time's up", d: "Focus ends. Focus peeks are Off by default (DI16), so normally the ring just empties and you click it; with them on, the island peeks with Done, next from your Focus queue, or 10 more minutes. Shown here with them on.", tag: "DI27.3", s: { live: [C.focus(0), C.music()], body: P.focusEnd() } },
+  { t: "11:10", n: "An agent needs you", d: "An agent reports Needs you on a Moduo task (through the MCP connector). It peeks Briefly (DI16's default for agents); Open the task brings Moduo forward on it.", tag: "DI27.4", s: { live: [C.focus(23), C.agents(3, true), C.music()], body: P.agentNeeds() } },
+  { t: "11:11", n: "All agents", d: "Click the Agents cell: every session, the ones that need you first.", s: { live: [C.focus(22), C.agents(3, true), C.music()], body: O.agents(), openK: "agents" } },
+  { t: "11:20", n: "Pinned", d: "Drag the island inward and your tools stay under the live cells. Drag it out again to hide them. A tool opens as a wing only as tall as its view; try the tools in frame 2.", s: { live: [C.focus(13), C.agents(3, false), C.music()], pinned: true } },
+  { t: "11:25", n: "Drop a file on it", d: "After the drop test (§6): drag a file onto the island and it offers what's live, the task in focus first, then the last meeting's note.", tag: "DI27.5, after the drop test", s: { live: [C.focus(8), C.agents(3, false), C.music()], pinned: true, body: O.drop(), openK: "focus" }, ghost: true },
+];
+const s1 = { i: 0, timer: null };
+function render1() {
+  const st = document.getElementById("st1");
+  if (!st.firstElementChild) st.innerHTML = desk();
+  const d = st.querySelector(".desk");
+  const step = DAY[s1.i];
+  d.querySelector(".clock").textContent = "Tue " + step.t;
+  setIsland(d, { ...step.s });
+  const g = d.querySelector(".ghost"); if (g) g.remove();
+  if (step.ghost) { const x = document.createElement("div"); x.className = "ghost"; x.innerHTML = `${I.file}Q4 numbers.xlsx`; x.style.right = "330px"; x.style.top = "50%"; d.appendChild(x); }
+  document.querySelectorAll("#steps button").forEach((b, n) => b.setAttribute("aria-current", n === s1.i));
+  document.getElementById("cap1").innerHTML = `<div class="ct"><span class="tm">${step.t}</span>${step.n}</div><div class="cd">${step.d}${step.tag ? ` <span class="tag">${step.tag}</span>` : ""}</div>`;
+  scaleStage(st);
+}
+function go1(n) { s1.i = (n + DAY.length) % DAY.length; render1(); }
+document.getElementById("steps").innerHTML = DAY.map((s, n) => `<button data-n="${n}">${s.t} ${s.n}</button>`).join("");
+document.querySelectorAll("#steps button").forEach(b => b.addEventListener("click", () => { stop1(); go1(+b.dataset.n); }));
+document.getElementById("prev").addEventListener("click", () => { stop1(); go1(s1.i - 1); });
+document.getElementById("next").addEventListener("click", () => { stop1(); go1(s1.i + 1); });
+function stop1() { clearInterval(s1.timer); s1.timer = null; document.getElementById("play").textContent = "Play"; }
+document.getElementById("play").addEventListener("click", () => {
+  if (s1.timer) return stop1();
+  document.getElementById("play").textContent = "Stop";
+  s1.timer = setInterval(() => { if (s1.i === DAY.length - 1) return stop1(); go1(s1.i + 1); }, 2800);
+});
+
+/* ── Frame 2: rest and several ────────────────────────────────────────── */
+const s2 = { rest: "hidden", live: "three", di22: "a", di23: "a", toolK: null, openK: null };
+const LIVESETS = { none: [], one: () => [C.meet(5)], three: () => [C.meet(5), C.focus(18), C.agents(2, true)], five: () => [C.offline(), C.meet(5), C.focus(18), C.agents(2, true), C.music()] };
+const c2 = [
+  seg("s2r", "Rest", [["hidden", "Hidden"], ["pinned", "Pinned"]], s2.rest, v => { s2.rest = v; render2(); }),
+  seg("s2l", "Live", [["none", "None"], ["one", "One"], ["three", "Three"], ["five", "Five"]], s2.live, v => { s2.live = v; render2(); }),
+  seg("s2a", "DI22", [["a", "a) Cells show"], ["b", "b) Handle, peeks only"]], s2.di22, v => { s2.di22 = v; render2(); }),
+  seg("s2b", "DI23", [["a", "a) Stack"], ["b", "b) One and dots"]], s2.di23, v => { s2.di23 = v; render2(); }),
+];
+document.getElementById("c2").innerHTML = c2.map(x => x.html).join(""); c2.forEach(x => x.bind());
+function render2() {
+  const st = document.getElementById("st2");
+  if (!st.firstElementChild) st.innerHTML = desk({ clock: "Tue 9:55" });
+  const live = s2.live === "none" ? [] : LIVESETS[s2.live]();
+  const pinned = s2.rest === "pinned";
+  if (!pinned) s2.toolK = null;
+  if (s2.openK && !live.some(c => c.k === s2.openK)) s2.openK = null;
+  const body = s2.toolK ? TOOLBODY[s2.toolK]() : s2.openK ? OPEN[s2.openK]() : "";
+  const iw = setIsland(st.querySelector(".desk"), { live, pinned, body, toolK: s2.toolK, openK: s2.openK, several: s2.di23 === "b" ? "dots" : "stack", rest: s2.di22 === "b" && !pinned ? "handleOnly" : "" });
+  iw.querySelectorAll(".tool").forEach(t => t.addEventListener("click", () => { s2.openK = null; s2.toolK = s2.toolK === t.dataset.t ? null : t.dataset.t; render2(); }));
+  iw.querySelectorAll(".cell").forEach(c => c.addEventListener("click", () => { s2.toolK = null; s2.openK = s2.openK === c.dataset.k ? null : c.dataset.k; render2(); }));
+  const n = [];
+  if (s2.di22 === "b" && !pinned && live.length) n.push("<b>DI22 b:</b> nothing live shows at rest; you'd only learn of the meeting from its peek, and a running Focus or agent wouldn't show at all until you touch the edge.");
+  if (s2.di23 === "b" && live.length > 1) n.push("<b>DI23 b:</b> only the first in the fixed order shows; the dots say how many more, and you'd point at the island to see them. Apple does this on the iPhone because its island has no room; the edge has room.");
+  if (pinned) n.push("<b>Pinned</b> covers 52 px of the screen edge over the island's height only; an app's scrollbar under it is covered, which is why it starts hidden.");
+  if (s2.live === "five") n.push("Five is the most there can be (Offline, Meeting, Focus, Agents, Soundspace): 276 px tall.");
+  document.getElementById("n2").innerHTML = n.join(" ");
+  scaleStage(st);
+}
+
+/* ── Frame 3: look ────────────────────────────────────────────────────── */
+const s3 = { look: "a", app: "light", state: "cells" };
+const c3 = [
+  seg("s3l", "DI24", [["a", "a) Black, into the edge"], ["b", "b) The app's panel"]], s3.look, v => { s3.look = v; render3(); }),
+  seg("s3a", "Over", [["light", "A light app"], ["dark", "A dark app"], ["black", "The desktop, black"]], s3.app, v => { s3.app = v; document.getElementById("st3").innerHTML = ""; render3(); }),
+  seg("s3s", "Showing", [["handle", "Nothing live"], ["cells", "Three live"], ["peek", "A peek"], ["open", "Open"]], s3.state, v => { s3.state = v; render3(); }),
+];
+document.getElementById("c3").innerHTML = c3.map(x => x.html).join(""); c3.forEach(x => x.bind());
+function render3() {
+  const st = document.getElementById("st3");
+  if (!st.firstElementChild) {
+    st.innerHTML = desk({ clock: "Tue 9:55", dark: s3.app === "dark", black: s3.app === "black" });
+    if (s3.app === "black") st.querySelector(".win").remove();
+  }
+  const live = s3.state === "handle" ? [] : [C.meet(5), C.focus(18), C.agents(2, true)];
+  const body = s3.state === "peek" ? P.meetSoon() : s3.state === "open" ? O.meetSoon() : "";
+  setIsland(st.querySelector(".desk"), { live, body, look: s3.look, openK: s3.state === "open" ? "meet" : null });
+  scaleStage(st);
+}
+
+/* ── Frame 4: live hover and click ────────────────────────────────────── */
+const s4 = { di25: "a", di26: "a", peekK: null, openK: null, auto: false, ht: null, lt: null };
+const c4 = [
+  seg("s4a", "DI25 peek", [["a", "a) Grows out of the island"], ["b", "b) A separate card"]], s4.di25, v => { s4.di25 = v; render4(); }),
+  seg("s4b", "DI26 hover", [["a", "a) Shows the peek"], ["b", "b) Nothing, click only"]], s4.di26, v => { s4.di26 = v; s4.peekK = null; render4(); }),
+  { html: '<button class="pbtn" id="fire">Fire the meeting heads-up</button>', bind() { document.getElementById("fire").addEventListener("click", () => { s4.openK = null; s4.peekK = "meet"; s4.auto = true; render4(); clearTimeout(s4.at); s4.at = setTimeout(() => { if (s4.auto) { s4.auto = false; s4.peekK = null; render4(); } }, 4000); }); } },
+];
+document.getElementById("c4").innerHTML = c4.map(x => x.html).join(""); c4.forEach(x => x.bind());
+function render4() {
+  const st = document.getElementById("st4");
+  if (!st.firstElementChild) {
+    st.innerHTML = desk({ clock: "Tue 9:55" });
+    const d = st.querySelector(".desk");
+    d.addEventListener("click", e => { if (!e.target.closest(".iw, .apart")) { s4.openK = null; s4.peekK = null; render4(); } });
+  }
+  const d = st.querySelector(".desk");
+  const body = s4.openK ? OPEN[s4.openK]() : s4.peekK ? HOVER[s4.peekK]() : "";
+  const iw = setIsland(d, { live: [C.meet(5), C.focus(18), C.agents(2, true), C.music()], body, apart: s4.di25 === "b" && !s4.openK, openK: s4.openK });
+  iw.querySelectorAll(".cell").forEach(c => {
+    c.addEventListener("click", e => { e.stopPropagation(); clearTimeout(s4.ht); s4.auto = false; s4.peekK = null; s4.openK = s4.openK === c.dataset.k ? null : c.dataset.k; render4(); });
+    c.addEventListener("mouseenter", () => {
+      if (s4.di26 !== "a" || s4.openK) return;
+      clearTimeout(s4.ht); clearTimeout(s4.lt);
+      s4.ht = setTimeout(() => { s4.auto = false; if (s4.peekK !== c.dataset.k) { s4.peekK = c.dataset.k; render4(); } }, 300);
+    });
+  });
+  const ap = d.querySelector(".apart");
+  if (ap) { ap.addEventListener("mouseenter", () => clearTimeout(s4.lt)); ap.addEventListener("mouseleave", () => { if (s4.openK || s4.auto) return; s4.lt = setTimeout(() => { s4.peekK = null; render4(); }, 400); }); }
+  if (!iw.dataset.bound) {
+    iw.dataset.bound = 1;
+    const leave = () => { clearTimeout(s4.ht); if (s4.openK || s4.auto) return; clearTimeout(s4.lt); s4.lt = setTimeout(() => { if (s4.peekK) { s4.peekK = null; render4(); } }, 400); };
+    iw.addEventListener("mouseleave", leave);
+    iw.addEventListener("mouseenter", () => clearTimeout(s4.lt));
+  }
+  scaleStage(st);
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && (s4.openK || s4.peekK)) { s4.openK = null; s4.peekK = null; render4(); } });
+
+/* ── Frame 5: the Mac's own Live Activities (mock) ────────────────────── */
+document.getElementById("la").innerHTML = `
+  <div><div class="la"><div class="mbar"><span class="app">Pages</span><span>File</span><span class="sp"></span><span class="chip">${I.cal}Design review 5m</span><span class="mi">${I.logo}</span><span class="mi">Tue 9:55</span></div>
+    <div class="drop"><div style="font-weight:500">Design review</div><div style="color:var(--muted-foreground);font-size:var(--text-xs);margin-top:2px">In 5 min, with Anna and Mike</div><div class="btns" style="display:flex;gap:6px;margin-top:12px"><button class="btn pri">${I.video}Join</button><button class="btn">${I.note}Note</button></div></div></div>
+    <p class="la-cap"><b>Any Apple silicon Mac on 27.3:</b> a Live Activity sits in the menu bar beside Moduo's own icon; clicking it shows a small view with up to a couple of buttons. It would sit next to our menu-bar dock and say the same thing.</p></div>
+  <div><div class="la" style="background:#000"><div class="di c">${I.cal}<span class="cam"></span><span style="font-variant-numeric:tabular-nums">5m</span></div>
+    <div class="di e"><div style="display:flex;align-items:center;gap:8px">${I.cal}<span style="font-weight:500;font-size:var(--text-sm)">Design review</span><span style="margin-left:auto;color:var(--muted-foreground)">in 5 min</span></div><div style="display:flex;gap:6px;margin-top:12px"><button class="btn pri">${I.video}Join</button><button class="btn">${I.note}Note</button></div></div></div>
+    <p class="la-cap"><b>Touchscreen MacBook Pro:</b> the same activity sits around the camera in its compact form and opens to the expanded one on touch. Drawn by macOS in SwiftUI from a widget extension inside the app, not by our web code.</p></div>`;
+
+/* ── Frame 6: rules ───────────────────────────────────────────────────── */
+document.getElementById("rules").innerHTML = `<tr><th>Rule</th><th>How the island follows it</th><th>My choice (agent's, revisitable)</th></tr>
+<tr><td>Expands in place</td><td>Peeks and opening widen the one shape; nothing opens beside it (DI25 b is the only exception, and only if you pick it).</td><td>Grows from its middle, so a cell stays under your pointer.</td></tr>
+<tr><td>Hugs its content</td><td>Width follows the content, 232 to 300 px; height follows too. When pinned, a view opens as a wing only as tall as itself, beside the cell or tool that opened it; the rail stays narrow above and below.</td><td>Five cells at most, 276 px tall.</td></tr>
+<tr><td>Radii by role</td><td>Island 16 (a shell surface), cells and tools 12 (16 − 4), rows and buttons 8. The edge side has no corners: it curves into the bezel.</td><td>Fillets of 12 px where it meets the edge.</td></tr>
+<tr><td>Quiet, one line per item</td><td>A cell is an icon and a number; a ring only for things with a start and an end; a dot only when something needs you. Sentence case, no caps, no dots between words.</td><td>Cells 44 × 52.</td></tr>
+<tr><td>Motion (DI7, R6)</td><td>Width and height on 280 ms ease-out, content fades in over 180 ms, no spring, no blur. Reduce motion: it just changes.</td><td>No sound, no haptics in v1.</td></tr>
+<tr><td>Typing</td><td>A hover never takes your keyboard. A click on something you type into (jot, Notes, New) does; Esc closes and hands the keyboard back to the app you were in.</td><td>The Raycast Notes way of handing focus back.</td></tr>
+<tr><td>Where it sits</td><td>Your edge and screen (DI15). Drag it up or down the edge to move it; each screen remembers its spot.</td><td>Starts in the middle of the edge, and never covers the menu bar.</td></tr>
+<tr><td>Screen sharing</td><td>Hidden from shares and recordings (DI17), falling back to hiding while a call is on.</td><td>Unchanged.</td></tr>
+<tr><td>Shortcuts</td><td>None of its own; #5 owns keys.</td><td>Unchanged.</td></tr>`;
+
+/* ── Frames ───────────────────────────────────────────────────────────── */
+const FR = [["f1", "1 A day"], ["f2", "2 At rest"], ["f3", "3 Look"], ["f4", "4 Peeks and hover"], ["f5", "5 Mac Live Activities"], ["f6", "6 Rules"]];
+const RENDER = { f1: render1, f2: render2, f3: render3, f4: render4, f5: () => {}, f6: () => {} };
+let cur = "f1";
+try { const v = localStorage.getItem("di6-frame"); if (v && RENDER[v]) cur = v; } catch (e) {}
+document.getElementById("nav").innerHTML = FR.map(([id, t]) => `<button data-f="${id}">${t}</button>`).join("");
+function show(id) {
+  cur = id;
+  document.querySelectorAll("section.frame").forEach(s => s.classList.toggle("on", s.id === id));
+  document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.f === id));
+  try { localStorage.setItem("di6-frame", id); } catch (e) {}
+  RENDER[id]();
+}
+document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.f)));
+document.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input, textarea")) return;
+  const n = parseInt(e.key, 10); if (n >= 1 && n <= FR.length) show(FR[n - 1][0]);
+  if (cur === "f1" && e.key === "ArrowRight") { stop1(); go1(s1.i + 1); }
+  if (cur === "f1" && e.key === "ArrowLeft") { stop1(); go1(s1.i - 1); }
+});
+window.addEventListener("resize", () => { const st = document.querySelector("section.frame.on .stage"); if (st) scaleStage(st); });
+show(cur);
+</script>
+</body>
+</html>

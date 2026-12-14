@@ -267,7 +267,7 @@ function HitRow({
         onClick={onOpen}
         onKeyDown={onKeyDown}
         className={cn(
-          "flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left font-sans outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          "flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left font-sans outline-none focus-visible:ring-2 focus-visible:ring-ring",
           selected
             ? `${SELECTED_ROW} text-foreground`
             : "text-muted-foreground hover:bg-state-hover hover:text-foreground",

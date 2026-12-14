@@ -30,12 +30,6 @@ export const BASELINE: readonly BaselineEntry[] = [
   },
   {
     rule: "supabase-error-swallowed",
-    file: "apps/app/src/lib/notices/chat-counts.ts",
-    snippet: "if (error || !Array.isArray(data)) return null;",
-    why: "Deliberate: A failed count returns null and the caller keeps the last number instead of showing zero.",
-  },
-  {
-    rule: "supabase-error-swallowed",
     file: "apps/app/src/lib/notices/clients.ts",
     snippet: 'if (error || !data || typeof data !== "object") return null;',
     why: 'Deliberate: Deliberate (doc comment): null means "don\'t ring", so a failed stamp leaves the notice to browser push.',
@@ -231,13 +225,6 @@ export const BASELINE: readonly BaselineEntry[] = [
     file: "apps/app/src/features/notes/editor/plugins/markdown-clipboard-plugin.tsx",
     snippet:
       "editor.update(() => { const selection = $getSelection(); if (!$isRangeSelection(selection)) return; $insertGeneratedNode",
-    why: "Risk: Paste handler; returns true whatever the queued update does.",
-  },
-  {
-    rule: "lexical-update-in-command",
-    file: "apps/app/src/features/tasks/capture/title-editor.tsx",
-    snippet:
-      "editor.update(() => { const selection = $getSelection(); if ($isRangeSelection(selection)) { selection.insertText(text.r",
     why: "Risk: Paste handler; returns true whatever the queued update does.",
   },
   {

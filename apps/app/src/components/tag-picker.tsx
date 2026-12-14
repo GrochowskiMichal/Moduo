@@ -144,7 +144,7 @@ export function TagPicker({
                             e.stopPropagation();
                             onDelete(tag.id);
                           }}
-                          className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/item:opacity-100 group-data-[selected=true]/item:opacity-100"
+                          className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-danger-text focus-visible:opacity-100 group-hover/item:opacity-100 group-data-[selected=true]/item:opacity-100"
                         >
                           <Trash2 className="size-3.5" aria-hidden />
                         </button>

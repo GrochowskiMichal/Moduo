@@ -122,7 +122,7 @@ describe("registry chords (specs/mail-v3.md decision 15, AC21)", () => {
     expect(inbox).toHaveBeenCalledTimes(1);
     expect(result.current).toBeNull();
 
-    // The second step belongs to the chord: g then s is not Snooze.
+    // The second step belongs to the chord: g then t is not a key of its own.
     press("g");
     press("t");
     expect(sent).toHaveBeenCalledTimes(1);
@@ -135,7 +135,7 @@ describe("registry chords (specs/mail-v3.md decision 15, AC21)", () => {
     });
     expect(result.current).toBeNull();
     press("i");
-    press("s");
+    press("h");
     expect(inbox).toHaveBeenCalledTimes(1);
     expect(snooze).toHaveBeenCalledTimes(1);
 

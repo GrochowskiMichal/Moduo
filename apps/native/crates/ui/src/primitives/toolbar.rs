@@ -6,8 +6,12 @@ use gpui_kit::{
     div, prelude::*, AnyElement, App, Div, ElementId, KeyDownEvent, Pixels, Role, Window,
 };
 
+use gpui_kit::TestSupportExt as _;
+use moduo_tokens::Token;
+
 use super::roving::{Roving, RovingState, Step};
 use crate::space::sp;
+use crate::theme;
 
 /// The gap between controls (`toolbarGapVariants`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -159,6 +163,32 @@ impl ToolbarSpacer {
 impl RenderOnce for ToolbarSpacer {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         div().flex_1()
+    }
+}
+
+/// The rule between a toolbar's groups (`plan-view-header.tsx` `ToolbarSeparator`): a vertical
+/// 1 px line, 16 px tall, in the hairline colour, 4 px clear on each side.
+#[derive(IntoElement)]
+pub struct ToolbarSeparator {
+    id: ElementId,
+}
+
+impl ToolbarSeparator {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self { id: id.into() }
+    }
+}
+
+impl RenderOnce for ToolbarSeparator {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        div()
+            .id(self.id)
+            .test_support()
+            .flex_none()
+            .w(sp(0.25))
+            .h(sp(4.))
+            .mx(sp(1.))
+            .bg(theme::color(cx, Token::Hairline))
     }
 }
 

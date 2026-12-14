@@ -66,13 +66,23 @@ import { Reference } from "../references/ui/reference";
 export function CommentAvatar({
   person,
   app = null,
+  di = null,
   className,
 }: {
   person: (Pick<CommentPerson, "name" | "avatarUrl" | "unnamed"> & { id?: string }) | null;
   /** Written by an app, not a person: its mark, whoever the person is. */
   app?: AppAvatarKind | null;
+  /**
+   * Written by a D.I. (ANW-3): its name ("D.I. Mike") and the id its colour
+   * keys on; the round avatar shows "D.I.", never the person's initials or photo.
+   */
+  di?: { name: string; id?: string | null } | null;
   className?: string;
 }) {
+  if (di)
+    return (
+      <PersonAvatar name={di.name} id={di.id ?? undefined} di size="icon" className={className} />
+    );
   if (app) return <AppAvatar kind={app} size="icon" className={className} />;
   return (
     <PersonAvatar
@@ -231,6 +241,7 @@ function HandleReference({ handle }: { handle: string }) {
 export function CommentCard({
   author,
   app = false,
+  di = false,
   authorName,
   time,
   timeTitle,
@@ -242,6 +253,11 @@ export function CommentCard({
   author: (Pick<CommentPerson, "name" | "avatarUrl"> & { id?: string }) | null;
   /** Posted by a connected app over an API key (`authorKind` "api_key"): the plug mark (MOD-149). */
   app?: boolean;
+  /**
+   * Written through a key bound to a D.I. (ANW-3): `authorName` is the D.I.'s
+   * ("D.I. Mike") and the avatar is the person's round one showing "D.I.".
+   */
+  di?: boolean;
   authorName: string;
   time: string;
   /** The full date, as a tooltip on the relative time. */
@@ -256,7 +272,13 @@ export function CommentCard({
 }) {
   return (
     <FeedCard
-      avatar={<CommentAvatar person={author} app={app ? "app" : null} />}
+      avatar={
+        <CommentAvatar
+          person={author}
+          app={app ? "app" : null}
+          di={di ? { name: authorName, id: author?.id } : null}
+        />
+      }
       author={authorName}
       time={time}
       timeTitle={timeTitle}

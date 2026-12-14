@@ -107,6 +107,9 @@ pub struct MessageInput {
     pub subject: String,
     pub snippet: String,
     pub date_ms: i64,
+    /// When the server received it (IMAP INTERNALDATE). Unlike `date_ms`, the
+    /// sender can't set it, so follow-up replies are judged by it.
+    pub internal_date_ms: Option<i64>,
     pub flags: u32,
     pub size: i64,
     pub list_unsubscribe: Option<String>,

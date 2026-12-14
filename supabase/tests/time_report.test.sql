@@ -112,7 +112,9 @@ BEGIN
               AND NOT has_table_privilege('anon', 'public.task_time_entries', 'SELECT'),
     'grants: task_time_entries is read-only for the app (every write is the op)');
   PERFORM test.ok((SELECT string_agg(p.qual, ' ') FROM pg_policies p
-                   WHERE p.schemaname = 'public' AND p.tablename = 'task_time_entries') LIKE '%uid()%tasks__visible(task_id)%'
+                   WHERE p.schemaname = 'public' AND p.tablename = 'task_time_entries')
+                  -- RLS-2: own person, Tasks readable in its workspace (the set), its task readable (by key).
+                  LIKE '%uid()%rls\_\_workspace\_ids(''tasks''%EXISTS%FROM tasks t%t.id = task_time_entries.task_id%'
               AND (SELECT count(*) FROM pg_policies p
                    WHERE p.schemaname = 'public' AND p.tablename = 'task_time_entries') = 1,
     'path: RLS — an entry is read by its own person, on a task they can see, and nothing else');

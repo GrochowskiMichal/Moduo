@@ -27,6 +27,23 @@ pub fn generate_message_id(from_addr: &str) -> String {
     format!("<{}@{}>", uuid::Uuid::new_v4(), domain)
 }
 
+/// The `Message-ID` header value of a built MIME message, if it has one.
+pub fn header_message_id(mime: &[u8]) -> Option<String> {
+    let head_end = mime
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .unwrap_or(mime.len());
+    let head = String::from_utf8_lossy(&mime[..head_end]);
+    head.split("\r\n")
+        .find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim()
+                .eq_ignore_ascii_case("message-id")
+                .then(|| v.trim().to_string())
+        })
+        .filter(|v| !v.is_empty())
+}
+
 fn mailbox(raw: &str) -> Result<Mailbox, String> {
     raw.trim()
         .parse::<Mailbox>()

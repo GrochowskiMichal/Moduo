@@ -23,3 +23,8 @@ export function sendNotification(options: { title: string; body?: string } | str
   if (typeof options === "string") new window.Notification(options);
   else new window.Notification(options.title, options);
 }
+
+/** The plugin's click listener; a browser reports no clicks through it (Mail's notifications, MV4-12). */
+export async function onAction(_cb: (event: unknown) => void): Promise<{ unregister(): void }> {
+  return { unregister() {} };
+}

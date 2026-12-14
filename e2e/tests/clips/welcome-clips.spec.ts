@@ -22,8 +22,8 @@ import {
  * script, so they can be regenerated whenever the UI changes"). Each step of
  * the welcome loops a few frames of the whole window, bottom bar included,
  * taken here from the real app with a tidy sample workspace. It writes
- * public/welcome/tasks-<step>-<frame>.jpg (the names WELCOME_CLIPS lists in
- * src/features/tasks/ui/tasks-welcome-dialog.tsx). Run it on a Mac (it
+ * public/welcome/tasks-<step>-<frame>.jpg (the names TASKS_CLIPS lists in
+ * src/features/first-visit/registry.tsx). Run it on a Mac (it
  * shrinks the frames with `sips`) against the local stack:
  *   bun run local:up && bun run env:local
  *   MODUO_TARGET=web ./node_modules/.bin/rsbuild dev --host 127.0.0.1 --port 8139

@@ -21,7 +21,7 @@ const PAGE = 50;
 const ROW = cn(
   "flex h-(--row-h-sm) w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm outline-none",
   "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-  "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+  "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
 );
 
 export function FilesView({
@@ -130,7 +130,7 @@ export function FilesView({
                 <Icon className="size-icon-sm shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-foreground">{f.fileName}</span>
                 <span className="shrink-0 text-xs text-subtle-foreground">
-                  {firstName(f.authorId, selfId, personOf)} · {formatPastDay(f.sentAt)}
+                  {firstName(f.authorId, selfId, personOf)}, {formatPastDay(f.sentAt)}
                 </span>
               </button>
             </li>

@@ -5,7 +5,14 @@
 import { describe, expect, it } from "@rstest/core";
 
 import { dayShort, time24 } from "../calendar/booking/sentence";
-import { appActorKind, spineActivityLine, spineActorName } from "./activity";
+import {
+  appActorKind,
+  diActorName,
+  diAvatar,
+  isDiActor,
+  spineActivityLine,
+  spineActorName,
+} from "./activity";
 
 function entry(op: string, payload: Record<string, unknown> = {}) {
   return { op, payload };
@@ -91,6 +98,35 @@ describe("appActorKind (MOD-149)", () => {
   });
 });
 
+describe("D.I. actors (ANW-3)", () => {
+  it("di actors render as D.I. <Person> with the D.I. avatar", () => {
+    const di = { actorType: "di" as const, actorId: "di-1", actorLabel: "D.I. Mike" };
+    // The name is the D.I.'s, never the person's and never "You", even for its own person.
+    expect(spineActorName(di, "u-mike")).toBe("D.I. Mike");
+    expect(spineActorName(di, "di-1")).toBe("D.I. Mike");
+    expect(spineActorName({ ...di, actorLabel: "D.I. Mike G." }, null)).toBe("D.I. Mike G.");
+    expect(spineActorName({ ...di, actorLabel: null }, null)).toBe("A D.I.");
+    expect(diActorName(di)).toBe("D.I. Mike");
+    // The avatar: a person's round one with `di` (PersonAvatar), not an app's mark.
+    expect(isDiActor(di)).toBe(true);
+    expect(appActorKind(di)).toBeNull();
+    expect(isDiActor({ actorType: "user" })).toBe(false);
+    expect(isDiActor({ actorType: "api_key" })).toBe(false);
+  });
+
+  it("the D.I. avatar takes its person's colour, as in chat and comments", () => {
+    const di = {
+      actorType: "di" as const,
+      actorId: "di-1",
+      actorLabel: "D.I. Mike",
+      payload: { di_person_id: "u-mike" },
+    };
+    expect(diAvatar(di)).toEqual({ name: "D.I. Mike", id: "u-mike" });
+    expect(diAvatar({ ...di, payload: {} })).toEqual({ name: "D.I. Mike", id: null });
+    expect(diAvatar({ actorType: "user", actorId: "u-mike", actorLabel: "Mike" })).toBeNull();
+  });
+});
+
 describe("spineActivityLine", () => {
   it("renders the task notifications (DF-9, TV-D1) in the card voice", () => {
     expect(spineActivityLine(entry("tasks.assigned"))).toBe("assigned this to you");
@@ -146,6 +182,12 @@ describe("spineActivityLine", () => {
       "imported this note with 6 more",
     );
     expect(spineActivityLine(entry("notes.import", { imported: 1 }))).toBe("imported this note");
+    expect(spineActivityLine(entry("notes.capture_from_chat", { messages: 3 }))).toBe(
+      "made this note from 3 messages",
+    );
+    expect(spineActivityLine(entry("notes.capture_from_chat", { messages: 1 }))).toBe(
+      "made this note from a message",
+    );
     expect(spineActivityLine(entry("notes.publish"))).toBe("published this note");
     expect(spineActivityLine(entry("notes.trash"))).toBe("deleted this note");
     // TV-U13: edits, deletes and their Undo read as words, never the op name.
@@ -301,6 +343,38 @@ describe("spineActivityLine", () => {
         name,
       ),
     ).toBe("replied in #plans: “ask …”");
+  });
+
+  it("formats a date chip in a chat excerpt, never the stored day (CF-6)", () => {
+    // A day far enough away to read as a date in any year ("Mar 4, 2031").
+    const line = spineActivityLine(
+      entry("chat.mention", {
+        channel_name: "plans",
+        format_version: 2,
+        excerpt: "Ship it moduo://date/2031-03-04 please",
+      }),
+    );
+    expect(line).not.toContain("2031-03-04");
+    expect(line).not.toContain("moduo://");
+    expect(line).toMatch(/^mentioned you in #plans: “Ship it .*2031.* please”$/);
+    // A message that ends with its date keeps it; a date cut in half reads "…".
+    const last = spineActivityLine(
+      entry("chat.mention", {
+        channel_name: "plans",
+        format_version: 2,
+        excerpt: "Ship it moduo://date/2031-03-04",
+      }),
+    );
+    expect(last).toMatch(/^mentioned you in #plans: “Ship it .*2031”$/);
+    expect(last).not.toContain("…");
+    const half = spineActivityLine(
+      entry("chat.mention", {
+        channel_name: "plans",
+        format_version: 2,
+        excerpt: "Ship it moduo://date/2031-0",
+      }),
+    );
+    expect(half).toBe("mentioned you in #plans: “Ship it …”");
   });
 
   it("never lies by omission — unknown ops fall back to the op name", () => {

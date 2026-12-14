@@ -429,7 +429,7 @@ export function IntegrationsSection() {
                                   void handleDisconnectLogin(rows.map((row) => row.account))
                                 }
                                 disabled={rows.some((row) => calBusy === row.account.id)}
-                                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                               >
                                 Disconnect
                               </Button>
@@ -440,7 +440,7 @@ export function IntegrationsSection() {
                                 size="sm"
                                 onClick={() => void handleDisconnect(rows[0].account)}
                                 disabled={calBusy === rows[0].account.id}
-                                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                               >
                                 {calBusy === rows[0].account.id ? "Removing…" : "Disconnect"}
                               </Button>
@@ -568,7 +568,7 @@ export function IntegrationsSection() {
                           size="sm"
                           onClick={() => void handleDisconnect(row.account)}
                           disabled={calBusy === row.account.id}
-                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                         >
                           {calBusy === row.account.id ? "Removing…" : "Remove"}
                         </Button>
@@ -680,7 +680,7 @@ export function IntegrationsSection() {
                         size="sm"
                         onClick={() => void handleEmailDisconnect(acc)}
                         disabled={emailBusy === acc.id}
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                       >
                         {emailBusy === acc.id ? "Removing…" : "Disconnect"}
                       </Button>

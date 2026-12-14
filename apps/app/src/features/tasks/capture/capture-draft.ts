@@ -115,7 +115,11 @@ export function storableToken(token: CaptureToken): CaptureToken {
 export function storableDraft(draft: CaptureDraft): CaptureDraft {
   return {
     segments: draft.segments.map((s) =>
-      "text" in s ? { text: s.text } : { token: storableToken(s.token) },
+      "text" in s
+        ? s.literal
+          ? { text: s.text, literal: true }
+          : { text: s.text }
+        : { token: storableToken(s.token) },
     ),
     // Read afresh when it comes back (drafts saved before this heal on load).
     keep: [],

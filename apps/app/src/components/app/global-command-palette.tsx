@@ -17,12 +17,14 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { usePaletteChatFilters } from "../../features/chat/find/use-palette-chat-filters";
 import { mailEngineEnabled } from "../../features/email/engine/behavior";
 import { usePaletteEngineMail } from "../../features/email/hooks/use-palette-engine-mail";
 import { mergeMailRows } from "../../features/email/search-palette";
 import { useMailStore } from "../../features/email/store/use-mail-store";
 import { dispatchOpenSettings } from "../../features/settings/settings-events";
 import { taskIdForHandle } from "../../features/tasks/search";
+import { useFlags } from "../../hooks/use-flag";
 import { ENTITY_OPEN_EVENT } from "../../lib/entity-open";
 import {
   buildPaletteView,
@@ -33,11 +35,12 @@ import {
   paletteChips,
   searchableQuery,
 } from "../../lib/palette-search";
-import { formatShortcut, onShortcut, SHORTCUTS } from "../../lib/shortcuts";
+import { onShortcut, shortcutLabel } from "../../lib/shortcuts";
 import { findWorkspaceStore } from "../../lib/sync/store";
 import { taskHandle } from "../../lib/task-handle";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
+import { moduleHiddenByFlag } from "./app-chrome-constants";
 import { announceOverlayOpen, onOtherOverlayOpen } from "./global-overlay-events";
 import {
   GlobalSearchPalette,
@@ -80,8 +83,9 @@ function noticeFor(error: unknown): Exclude<PaletteNotice, null> {
 
 export function GlobalCommandPalette() {
   const navigate = useNavigate();
-  const { runtime } = useAuth();
-  const { selectedWorkspaceId, selectedWorkspace, modulePermissions } = useWorkspace();
+  const { runtime, userId } = useAuth();
+  const { selectedWorkspaceId, selectedWorkspace, modulePermissions, members } = useWorkspace();
+  const flags = useFlags();
   const taskKey = selectedWorkspace?.taskKey ?? null;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -100,6 +104,18 @@ export function GlobalCommandPalette() {
   const chatOn = modulePermissions.chat !== "none";
   const trimmed = query.trim();
   const searchable = searchableQuery(trimmed);
+  // Chat's typed filters (CF-9): ⌘K's Messages come from Chat's own search.
+  const chatFilters = usePaletteChatFilters({
+    chat: runtime?.chat ?? null,
+    workspaceId: selectedWorkspaceId,
+    query: trimmed,
+    open,
+    enabled: chatOn,
+    chip,
+    members,
+    selfId: userId,
+  });
+  const chatFiltered = chatFilters.active;
 
   useEffect(() => onShortcut("palette", () => setOpen((prev) => !prev)), []);
 
@@ -166,7 +182,7 @@ export function GlobalCommandPalette() {
   useEffect(() => {
     if (!open) return;
     const reqId = ++reqRef.current;
-    if (!searchable || !runtime || !selectedWorkspaceId) {
+    if (!searchable || chatFiltered || !runtime || !selectedWorkspaceId) {
       setRows([]);
       setPending(false);
       setSlow(false);
@@ -217,7 +233,17 @@ export function GlobalCommandPalette() {
       clearTimeout(slowTimer);
       reqRef.current++;
     };
-  }, [open, searchable, trimmed, chip, typesKey, contextKey, runtime, selectedWorkspaceId]);
+  }, [
+    open,
+    searchable,
+    chatFiltered,
+    trimmed,
+    chip,
+    typesKey,
+    contextKey,
+    runtime,
+    selectedWorkspaceId,
+  ]);
 
   // A task's ID finds it (MOD-144): "MOD-99", "mod-99" or "mod 99", read in
   // the workspace's Tasks copy (open and archived tasks) with the handle rule
@@ -271,7 +297,14 @@ export function GlobalCommandPalette() {
   // Without the engine (web) the pulled-in threads search_all returned are all.
   const mail = engineMail ?? NO_LOCAL_MAIL;
   const merged = useMemo(() => mergeMailRows(rows, mail.rows), [rows, mail.rows]);
-  const view = useMemo(() => buildPaletteView(merged, { chip, lead }), [merged, chip, lead]);
+  // With Chat's filters typed, its messages alone, in full (as the Chat chip shows them).
+  const view = useMemo(
+    () =>
+      chatFilters.active
+        ? buildPaletteView(chatFilters.rows, { chip: "chat" })
+        : buildPaletteView(merged, { chip, lead }),
+    [chatFilters.active, chatFilters.rows, merged, chip, lead],
+  );
   // Every task row says its ID, quieter, as the details header does
   // (MOD-144), read from the same copy (a task it doesn't hold shows none).
   const shownTaskIds = useMemo(() => {
@@ -400,10 +433,8 @@ export function GlobalCommandPalette() {
         }
       : null;
 
-  const settingsShortcut = SHORTCUTS.find((s) => s.id === "settings");
-  const settingsLabel = settingsShortcut ? formatShortcut(settingsShortcut) : "";
-  const newNoteShortcut = SHORTCUTS.find((s) => s.id === "new-note");
-  const newNoteLabel = newNoteShortcut ? formatShortcut(newNoteShortcut) : "";
+  const settingsLabel = shortcutLabel("settings");
+  const newNoteLabel = shortcutLabel("new-note");
 
   // Only surface modules the user can actually reach — mirror app-chrome's
   // `modulesNavItems` permission filter exactly so the palette and the top-bar
@@ -411,7 +442,9 @@ export function GlobalCommandPalette() {
   // the tasks lane per specs/calendar.md; home/email/contacts are ungated at
   // alpha, matching the nav). Without this the palette would deep-link into a
   // module the workspace has no access to.
+  // SF-8: and never a module whose tab is behind a flag that is off.
   const canReachModule = (id: string): boolean => {
+    if (moduleHiddenByFlag(id, flags.on)) return false;
     if (id === "notes") return modulePermissions.notes !== "none";
     if (id === "tasks") return modulePermissions.tasks !== "none";
     if (id === "calendar") return modulePermissions.calendar !== "none";
@@ -425,8 +458,6 @@ export function GlobalCommandPalette() {
     { id: "notes", label: "Open Notes", icon: FileText, run: go("/notes") },
     { id: "tasks", label: "Open Tasks", icon: CheckSquare, run: go("/tasks") },
     { id: "calendar", label: "Open Calendar", icon: CalendarIcon, run: go("/calendar") },
-    // Mindmap is hidden from the alpha (DF-4) — omitted from the palette too so
-    // nav/palette stay in sync. The /mindmap route stays reachable directly.
     { id: "email", label: "Open Email", icon: Inbox, run: go("/email") },
     { id: "contacts", label: "Open Contacts", icon: ContactIcon, run: go("/contacts") },
     { id: "chat", label: "Open Chat", icon: MessagesSquare, run: go("/chat") },
@@ -495,8 +526,14 @@ export function GlobalCommandPalette() {
     q ? actions.filter((a) => a.label.toLowerCase().includes(q)) : actions;
   const actionGroups = [
     { heading: "Navigate", actions: filterActions(navActions) },
-    { heading: "Notes", actions: filterActions(notesActions) },
-    { heading: "Contacts", actions: filterActions(contactsActions) },
+    {
+      heading: "Notes",
+      actions: moduleHiddenByFlag("notes", flags.on) ? [] : filterActions(notesActions),
+    },
+    {
+      heading: "Contacts",
+      actions: moduleHiddenByFlag("contacts", flags.on) ? [] : filterActions(contactsActions),
+    },
     { heading: "Workspace", actions: filterActions(settingsActions) },
   ];
   // Mail (MR-13): operator suggestions, the server escalation per account and
@@ -549,6 +586,7 @@ export function GlobalCommandPalette() {
   const noResults =
     searchable &&
     !pending &&
+    !chatFilters.searching &&
     notice === null &&
     view.top === null &&
     view.groups.length === 0 &&

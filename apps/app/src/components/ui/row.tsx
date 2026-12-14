@@ -54,7 +54,7 @@ function Row({
         "group/row relative flex min-h-(--row-h) min-w-0 items-center gap-3 rounded-md border border-transparent py-0.5 pr-2.5 pl-2",
         "font-sans text-foreground outline-none",
         "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-        "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+        "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
         selected && cn(SELECTED_ROW, "hover:bg-state-selected-hover"),
         dropTarget && DROP_TARGET,
         dragging && DRAG_SOURCE,

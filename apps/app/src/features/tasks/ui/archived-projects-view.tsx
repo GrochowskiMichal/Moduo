@@ -64,7 +64,7 @@ export function ArchivedProjectsView({
                 <button
                   type="button"
                   onClick={() => onOpen(project.id)}
-                  className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="flex w-icon shrink-0 items-center justify-center">
                     <NavRowDot color={bucketDotColor(project)} />

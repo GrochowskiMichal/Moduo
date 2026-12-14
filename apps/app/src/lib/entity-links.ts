@@ -127,6 +127,16 @@ export function isChatEnd(type: string): boolean {
 }
 
 /**
+ * Whether the server owns this item's mention links: every save of a task's
+ * description or a note's text re-reads its references and replaces the
+ * links with origin `mention` (spine__sync_refs), so a chip that goes takes
+ * its link with it. A chip there writes no link from the client.
+ */
+export function textOwnsMentions(type: string): boolean {
+  return type === "task" || type === "note";
+}
+
+/**
  * A link only Chat writes: "Mentioned in" (a mention, or an inline reference,
  * with a conversation or a message at either end; the send and edit write it)
  * and a conversation's link to its item (`conversation-of`, mirrored from the

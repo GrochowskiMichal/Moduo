@@ -1,5 +1,6 @@
 //! A count with its icon in a row's metadata (`meta-count.tsx`). Nothing at zero.
 
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::{div, prelude::*, App, Role, SharedString, Window};
 use moduo_tokens::Token;
 
@@ -37,6 +38,7 @@ impl RenderOnce for MetaCount {
                 self.icon.name(),
                 self.label
             )))
+            .test_support()
             .flex_none()
             .flex()
             .items_center()

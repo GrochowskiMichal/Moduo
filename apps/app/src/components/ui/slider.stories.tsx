@@ -40,3 +40,12 @@ export const Disabled: Story = {
     </div>
   ),
 };
+
+/** The hue circle (TH-5's Custom tint and accent): OKLCH hues, no filled part. */
+export const Hue: Story = {
+  render: () => (
+    <div className="w-64">
+      <Slider thumbLabel="Hue" track="hue" defaultValue={[245]} min={0} max={359} step={1} />
+    </div>
+  ),
+};

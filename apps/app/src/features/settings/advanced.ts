@@ -26,7 +26,9 @@ export type ExportModuleKey =
   /** Every conversation you can read, with chains, reactions and files (chat v2 CV-22, #31). */
   | "chat"
   /** Your own apps and tabs (`user_clients`, chat v2 CV-22). */
-  | "devices";
+  | "devices"
+  /** Your own Delegated identities and what they hold (ANW-14); empty while ANW is off. */
+  | "anw";
 
 /** One module's read outcome — the impure gather wraps every runtime read in a
  * try/catch and reports failures here rather than throwing the whole export. */

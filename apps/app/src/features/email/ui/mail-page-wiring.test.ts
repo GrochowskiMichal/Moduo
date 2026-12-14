@@ -58,7 +58,7 @@ function fakeRuntime() {
       upsertTask: async () => (log.push("task"), { id: "task1" }),
       deleteTask: async () => void log.push("-task"),
     },
-    notes: {
+    notesV2: {
       create: async () => (log.push("note"), { id: "note1" }),
       trash: async () => void log.push("-note"),
     },
@@ -145,6 +145,42 @@ describe("mail page wiring", () => {
     const res = await spine.note(row);
     await res.undo();
     expect(log).toEqual(["ref", "note", "link note->email_thread", "-link", "-note"]);
+  });
+
+  it("a gesture after an undone one makes its own ref again, and its Undo removes it", async () => {
+    const { rt, log } = fakeRuntime();
+    const spine = createMailSpineCommands(
+      createRuntimeSpinePort({
+        runtime: rt,
+        workspaceId: "w-redo",
+        makeTask: (i) => i,
+        hasRef: () => false,
+        contacts: [],
+      }),
+    );
+    await (await spine.note(row)).undo();
+    log.length = 0;
+    await (await spine.note(row)).undo();
+    expect(log).toEqual(["ref", "note", "link note->email_thread", "-link", "-note", "-ref"]);
+  });
+
+  it("Undo of a second gesture keeps the ref the first one made (its links stay)", async () => {
+    const { rt, log } = fakeRuntime();
+    const spine = createMailSpineCommands(
+      createRuntimeSpinePort({
+        runtime: rt,
+        workspaceId: "w-two-gestures",
+        makeTask: (i) => i,
+        // The tissue was read before either gesture, so it doesn't know the new ref.
+        hasRef: () => false,
+        contacts: [],
+      }),
+    );
+    await spine.convert(row);
+    const res = await spine.note(row);
+    log.length = 0;
+    await res.undo();
+    expect(log).toEqual(["-link", "-note"]);
   });
 });
 

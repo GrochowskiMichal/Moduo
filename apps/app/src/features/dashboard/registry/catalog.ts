@@ -10,10 +10,9 @@
 // resize + the future gallery are correct from day one.
 
 import type { ModulePermission } from "@/features/workspaces/types";
-import type { RuntimeCapabilities } from "@/lib/runtime.types";
 
 import { WIDGET_TYPES, type WidgetType } from "../engine/types";
-import type { WidgetMeta, WidgetPermissionModule, WidgetSize } from "./types";
+import type { WidgetCaps, WidgetMeta, WidgetPermissionModule, WidgetSize } from "./types";
 
 /** Permission for each lane the workspace exposes (Contacts/Calendar ride tasks). */
 export type LanePermissions = Record<WidgetPermissionModule, ModulePermission>;
@@ -195,6 +194,18 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultSize: "M",
     defaultConfig: {},
   },
+  // ANW-12 (specs/anw-v1.md AC18): D.I.s at work, leases, approvals and
+  // questions waiting for me. Offered only where ANW is on; an instance left
+  // on the layout renders nothing while it is off.
+  board: {
+    type: "board",
+    label: "Board",
+    moduleLabel: "D.I.",
+    sizes: ["M", "L"],
+    defaultSize: "M",
+    defaultConfig: {},
+    isAvailable: (caps) => caps.anw === true,
+  },
   // TV-H1: Upcoming's days (TV-U15), the ones with work in them.
   upcoming: {
     type: "upcoming",
@@ -245,7 +256,7 @@ export function defaultConfigFor(type: WidgetType): Record<string, unknown> {
 }
 
 /** Platform gate — is this type usable on the current runtime? (email/time-tracking). */
-export function isTypeAvailable(type: WidgetType, caps: RuntimeCapabilities): boolean {
+export function isTypeAvailable(type: WidgetType, caps: WidgetCaps): boolean {
   const meta = WIDGET_CATALOG[type];
   return meta.isAvailable ? meta.isAvailable(caps) : true;
 }
@@ -262,7 +273,7 @@ export function permissionFor(type: WidgetType, lanes: LanePermissions): ModuleP
  * permission-"none" (a locked module hides its widgets from the gallery, though
  * an existing instance stays in the layout — edge case in the spec). AC8.
  */
-export function galleryTypes(lanes: LanePermissions, caps: RuntimeCapabilities): WidgetType[] {
+export function galleryTypes(lanes: LanePermissions, caps: WidgetCaps): WidgetType[] {
   return WIDGET_TYPES.filter((type) => {
     if (!isTypeAvailable(type, caps)) return false;
     if (permissionFor(type, lanes) === "none") return false;

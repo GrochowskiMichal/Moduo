@@ -33,11 +33,13 @@ function contrast(a: Rgb, b: Rgb): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-async function openPresence(page: Page, theme: "dark" | "light") {
+async function openPresence(page: Page, surface: "black" | "dark" | "light") {
   await page.goto(
-    `/iframe.html?id=components-ui-avatar--presence&viewMode=story&globals=theme:${theme}`,
+    `/iframe.html?id=components-ui-avatar--presence&viewMode=story&globals=surface:${surface}`,
   );
   await page.getByTestId("presence-shapes").first().waitFor({ state: "visible" });
+  // The URL global took: a dropped one would fall back to Dark and still pass.
+  await expect(page.locator("html")).toHaveAttribute("data-surface", surface);
 }
 
 /** The shape's own ink (its fill or its outline) and the card behind it. */
@@ -82,9 +84,9 @@ async function inks(page: Page) {
 }
 
 test.describe("presence shapes", () => {
-  for (const theme of ["dark", "light"] as const) {
-    test(`the five shapes on ${theme}, at three densities`, async ({ page }) => {
-      await openPresence(page, theme);
+  for (const surface of ["black", "dark", "light"] as const) {
+    test(`the five shapes on ${surface}, at three densities`, async ({ page }) => {
+      await openPresence(page, surface);
       const shapes = await inks(page);
       // Three densities × two avatar sizes × five drawn states (offline draws none).
       expect(shapes).toHaveLength(3 * 2 * 5);
@@ -115,7 +117,7 @@ test.describe("presence shapes", () => {
       for (const s of shapes) {
         const ink = parse(s.ink)!;
         const bg = parse(s.bg)!;
-        expect(contrast(ink, bg), `${s.state} on ${theme}`).toBeGreaterThanOrEqual(3);
+        expect(contrast(ink, bg), `${s.state} on ${surface}`).toBeGreaterThanOrEqual(3);
       }
     });
   }

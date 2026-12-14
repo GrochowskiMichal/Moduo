@@ -37,6 +37,15 @@ body,
   color: var(--foreground);
 }
 
+/* Text is drawn without the stems macOS thickens by default (grayscale
+   antialiasing), as Linear, Slack and Notion do: light text on a dark
+   surface otherwise reads a weight heavier than it is. Inherited by
+   everything, so every module and theme gets the same rendering. */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 /* MOD-161: a sideways swipe that runs out of a scroller (the Board at its
    end, Home's pages, anything that doesn't scroll sideways) stops at the page.
    Without this the desktop app's WebKit view rubber-bands the whole window
@@ -370,6 +379,21 @@ body {
   }
 }
 
+/* 6 · A message that just landed in a feed (chat final, call 5): it fades up
+   from --motion-rise below over --motion-arrive. Both are zero under reduced
+   motion, so then nothing moves or fades. */
+@keyframes motion-rise-in {
+  from {
+    transform: translateY(var(--motion-rise));
+  }
+}
+
+.motion-arrive {
+  animation:
+    motion-fade-in var(--motion-arrive) var(--ease-out),
+    motion-rise-in var(--motion-arrive) var(--ease-out);
+}
+
 /* 5 · A change a key made (Mail's list after an action, the reader swap, a panel or
    sheet opening, specs/mail-improve.md §7): opacity only, on --motion-fast, once on
    first appearance. --motion-fast is zero under reduced motion, so nothing fades. */
@@ -418,6 +442,12 @@ body {
   animation:
     motion-fade-out var(--motion-fade) var(--ease-in) forwards,
     motion-grow-out var(--motion-fade) var(--ease-in) forwards;
+}
+
+/* 2b · A surface that appears at once and only fades out (the one bar, SN-3:
+   a key opens it instantly, so typing lands in it with no animation in the way). */
+.motion-exit[data-state="closed"] {
+  animation: motion-fade-out var(--motion-fade) var(--ease-in) forwards;
 }
 
 /* A tooltip opens as "delayed-open" or "instant-open" (Radix), never "open".
@@ -491,8 +521,6 @@ body {
   background: var(--accent);
   border-color: var(--ring);
 }
-
-/* ═══ Mindmap UI ═══ */
 
 /* ═══ Scrollbars — thin and token-coloured everywhere, no opt-in (DS-1) ═══
 
@@ -603,155 +631,6 @@ body {
   content: "";
   position: absolute;
   inset: min(0%, calc((100% - var(--hit-min)) / 2));
-}
-
-/* React Flow overrides for the dark mindmap theme */
-.react-flow__edge-path {
-  stroke-linecap: round;
-}
-
-.react-flow,
-.react-flow__pane,
-.react-flow__edges,
-.react-flow__edge,
-.react-flow__edge-path {
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-@keyframes mindmapSolidEdgePulse {
-
-  0%,
-  100% {
-    stroke-opacity: 0.7;
-  }
-
-  50% {
-    stroke-opacity: 1;
-  }
-}
-
-@keyframes mindmapDashedFlow {
-  from {
-    stroke-dashoffset: 0;
-  }
-
-  to {
-    stroke-dashoffset: -13;
-  }
-}
-
-@keyframes mindmapDottedFlow {
-  from {
-    stroke-dashoffset: 0;
-  }
-
-  to {
-    stroke-dashoffset: -11;
-  }
-}
-
-@keyframes mindmapDottedFlicker {
-
-  0%,
-  100% {
-    stroke-opacity: 0.55;
-  }
-
-  50% {
-    stroke-opacity: 0.95;
-  }
-}
-
-.react-flow__edge.mindmap-edge-solid-animated .react-flow__edge-path {
-  stroke-dasharray: none !important;
-  animation: mindmapSolidEdgePulse 1.1s ease-in-out infinite;
-}
-
-.react-flow__edge.mindmap-edge-dashed .react-flow__edge-path {
-  animation: mindmapDashedFlow 1.1s linear infinite, mindmapSolidEdgePulse 1.35s ease-in-out infinite !important;
-}
-
-.react-flow__edge.mindmap-edge-dotted .react-flow__edge-path {
-  animation: mindmapDottedFlow 1.45s linear infinite, mindmapDottedFlicker 0.95s ease-in-out infinite !important;
-}
-
-.react-flow__edge.mindmap-edge-selected .react-flow__edge-path {
-  stroke-width: calc(var(--xy-edge-stroke-width, 2px) + 1.4px) !important;
-  stroke-opacity: 1 !important;
-  filter: drop-shadow(0 0 8px rgb(255 255 255 / 0.78)) drop-shadow(0 0 16px rgb(255 255 255 / 0.45));
-  animation: mindmapEdgeSelectPulse 0.75s ease-in-out infinite !important;
-}
-
-.react-flow__edge.mindmap-edge-no-anim .react-flow__edge-path {
-  animation: none !important;
-}
-
-@keyframes mindmapEdgeSelectPulse {
-
-  0%,
-  100% {
-    stroke-opacity: 0.62;
-  }
-
-  50% {
-    stroke-opacity: 1;
-  }
-}
-
-.react-flow__handle {
-  transition: opacity 150ms ease;
-}
-
-/* Mindmap handle dot: the actual handle is 1px (point) for pixel-perfect
-   edge connections; the visible dot is rendered via ::after */
-.mindmap-handle-dot {
-  overflow: visible !important;
-  opacity: 1 !important;
-}
-
-.mindmap-handle-dot::after {
-  content: "";
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--dot-color, var(--foreground));
-  border: 1px solid var(--dot-border, var(--card));
-  opacity: 0;
-  transition: opacity 150ms ease;
-  pointer-events: none;
-}
-
-.group:hover .mindmap-handle-dot::after {
-  opacity: 1;
-}
-
-.react-flow__node {
-  transition: box-shadow 200ms ease;
-}
-
-.react-flow__node.selected {
-  z-index: 10 !important;
-}
-
-@keyframes mindmapNodeAppear {
-  from {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.react-flow__node {
-  animation: mindmapNodeAppear 200ms ease-out;
 }
 
 /* A mail row's own background (specs/mail-improve.md §2): the quick actions fade the
@@ -915,17 +794,63 @@ body {
    One virtualized list (MessageStream). The scroller never anchors by itself
    (TanStack keeps the reader's row in place, spike 1), and its text fades at
    both ends (CH29): a mask, so no colour is involved in either theme. The
-   rows are absolutely placed by the virtualizer and contained for layout. */
+   bottom fade shows only while messages wait below what's in view
+   (`data-more-below`, set by MessageStream); at the newest message the last
+   line stays crisp by the composer. It's a hint, not a cut: short, and the
+   text under it dims (--stream-fade-bottom-floor) rather than vanishing. It
+   eases in and out rather than popping, and deepens while someone types.
+   The rows are absolutely placed by the virtualizer and contained for layout. */
+@property --chat-stream-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --chat-stream-fade-clear {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --chat-stream-fade-floor {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
 .chat-stream {
+  --chat-stream-fade-bottom: 0;
+  --chat-stream-fade-clear: 0;
+  --chat-stream-fade-floor: var(--stream-fade-bottom-floor);
   overflow-y: auto;
   overflow-anchor: none;
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
     black var(--stream-fade-top),
-    black calc(100% - var(--stream-fade-bottom)),
-    transparent 100%
+    black calc(100% - var(--chat-stream-fade-bottom)),
+    color-mix(in srgb, black var(--chat-stream-fade-floor), transparent)
+      calc(100% - var(--chat-stream-fade-clear)),
+    color-mix(in srgb, black var(--chat-stream-fade-floor), transparent) 100%
   );
+  transition:
+    --chat-stream-fade-bottom var(--motion-fade) var(--ease-out),
+    --chat-stream-fade-clear var(--motion-fade) var(--ease-out),
+    --chat-stream-fade-floor var(--motion-fade) var(--ease-out);
+}
+
+.chat-stream[data-more-below] {
+  --chat-stream-fade-bottom: var(--stream-fade-bottom);
+}
+
+/* While someone is typing, their name floats over the stream's foot, just
+   above the composer, with no room of its own (chat-screen.tsx TypingLabel).
+   The foot fades deeper, then clears completely along the label's line, so
+   the label reads on nothing, with no chip behind it. */
+[data-conversation]:has(> [data-chat-composer] [data-chat-typing]) .chat-stream {
+  --chat-stream-fade-bottom: var(--stream-fade-typing);
+  --chat-stream-fade-clear: var(--stream-fade-typing-clear);
+  --chat-stream-fade-floor: 0%;
 }
 
 .chat-stream-item {
@@ -936,9 +861,24 @@ body {
   contain: layout style;
 }
 
+/* The row drawing the hover toolbar sits over its neighbours, so a toolbar
+   that reaches past its row (U9, a short row at the top) is never covered
+   by the next one. Under the stuck day pill (z-index 1), which it never meets. */
+.chat-stream-item:has([role="toolbar"]) {
+  z-index: 1;
+}
+
+/* The day separator that's stuck at the top draws as a backed pill
+   (DaySeparator's `stuck`), pinned just under the top fade. Its band lets the
+   pointer through to the row beneath (the hover toolbar). */
 .chat-stream-item[data-sticky] {
   position: sticky;
   z-index: 1;
+}
+
+.chat-stream-item[data-sticky][data-stuck] {
+  top: var(--stream-day-stuck-top);
+  pointer-events: none;
 }
 
 /* ═══ Dashboard grid glide (DB-3) ═══
@@ -1105,4 +1045,20 @@ body {
     :is(.soundspace-ripple, .soundspace-halo, .soundspace-wander, .soundspace-eq > i, .soundspace-pop) {
     animation: none;
   }
+}
+
+/* Sign-in and first-run card (AO-1) and the first-visit modal (AO-10): their
+   controls are one height whatever the density setting (tokens.css §8b). */
+[data-slot="auth-card"],
+[data-slot="first-visit"] {
+  --ctrl-h: var(--auth-ctrl-h);
+}
+
+/* "Show keyboard hints" off (SN-2, AC6; lib/keymap/hints.ts): the keys beside menu items
+   and in tooltips go. The ? sheet and Settings → Keyboard keep theirs. */
+:root[data-key-hints="off"] [data-key-hint],
+:root[data-key-hints="off"] [data-slot="tooltip-content"] kbd,
+:root[data-key-hints="off"] [data-slot="dropdown-menu-shortcut"],
+:root[data-key-hints="off"] [data-slot="context-menu-shortcut"] {
+  display: none;
 }

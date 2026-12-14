@@ -8,9 +8,9 @@ sync uses several non-default mechanisms. Read this before re-syncing.
 - Shape: **storybook** (`.storybook/main.ts` at repo root). Project: **Moduo Design System**
   (`projectId` in config.json). Synced scope = the **design-system core (~39)**: the 32
   `src/components/ui/*` primitives + 7 shared chrome components directly under
-  `src/components/*`. App-feature components (dashboard widgets, mindmap, notes, email,
+  `src/components/*`. App-feature components (dashboard widgets, notes, email,
   app shell — `src/features/**`, `src/components/app/**`, `src/components/auth/**`) are
-  **intentionally excluded** (live data, Tauri, Yjs, XYFlow — not static, not DS parts).
+  **intentionally excluded** (live data, Tauri, Yjs — not static, not DS parts).
 
 ## Why the bespoke setup (the load-bearing pieces)
 

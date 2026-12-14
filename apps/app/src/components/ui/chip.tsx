@@ -62,7 +62,7 @@ function chipClasses({
     active && "bg-state-active",
     interactive &&
       cn(
-        "cursor-default focus-visible:ring-2 focus-visible:ring-ring/50",
+        "cursor-default focus-visible:ring-2 focus-visible:ring-ring",
         active ? "hover:bg-state-active-hover" : "hover:bg-state-hover",
         "disabled:pointer-events-none disabled:opacity-50",
       ),
@@ -104,7 +104,7 @@ function ChipRemove({
         "hit-min -me-0.5 flex shrink-0 items-center rounded-sm text-muted-foreground outline-none",
         onHover ? "transition" : "transition-colors",
         "duration-(--motion-fade) ease-(--ease-out)",
-        "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+        "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
         onHover &&
           "opacity-0 group-hover/chip:opacity-100 group-focus-within/chip:opacity-100 focus-visible:opacity-100",
       )}

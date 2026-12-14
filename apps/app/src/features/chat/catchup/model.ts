@@ -12,7 +12,13 @@ export type CatchupOrder = "grouped" | "newest";
 export const CATCHUP_ORDERS: readonly CatchupOrder[] = ["grouped", "newest"];
 
 /** Quiet lines: listed, never counted, never a ping. */
-export const QUIET_REASONS = new Set(["added", "removed", "level_reset"]);
+export const QUIET_REASONS = new Set(["added", "removed", "level_reset", "send_failed"]);
+
+/**
+ * Lines about a conversation you may no longer read: "X removed you from Q",
+ * and "Couldn't send your scheduled message to Q" (CF-8; removed or not).
+ */
+export const MAYBE_UNREADABLE_REASONS = new Set(["removed", "send_failed"]);
 
 export type CatchupRow = {
   item: ChatCatchupItem;
@@ -47,13 +53,15 @@ export function catchupWhy(item: ChatCatchupItem, conversation: string, newCount
     case "announcement":
       return "posted an announcement";
     case "every_message":
-      return newCount > 0 ? `${conversation} · ${newCount} new` : `${conversation} · new messages`;
+      return newCount > 0 ? `${conversation}, ${newCount} new` : `${conversation}, new messages`;
     case "reminder":
       return "you asked to be reminded";
     case "added":
       return `added you to ${conversation}`;
     case "removed":
       return `removed you from ${conversation}`;
+    case "send_failed":
+      return `Couldn't send your scheduled message to ${conversation}`;
     case "level_reset":
       return `Chat's defaults changed: ${conversation} now notifies you for mentions and replies.`;
   }
@@ -120,6 +128,27 @@ export function buildCatchup(input: {
   }
   // Groups in the order of their newest item (the map keeps insertion order).
   return [...groups.values()];
+}
+
+/**
+ * How many listed items can ping (CF-6): the header's number and "N left".
+ * A quiet line never does, and nothing in a conversation on Nothing or an
+ * archived one: the rules the server's open-item count applies. A mention in
+ * a public channel you're not in counts (§9).
+ */
+export function pingCount(
+  items: readonly ChatCatchupItem[],
+  mine: Readonly<Record<string, ChatMember>>,
+  channels: Readonly<Record<string, ChatChannel>>,
+): number {
+  let n = 0;
+  for (const item of items) {
+    if (QUIET_REASONS.has(item.reason)) continue;
+    if (mine[item.channelId]?.notifyLevel === "none") continue;
+    if (channels[item.channelId]?.archivedAt) continue;
+    n += 1;
+  }
+  return n;
 }
 
 /** The rows in the order the list draws them (↑↓ walk this). */

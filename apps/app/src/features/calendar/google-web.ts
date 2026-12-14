@@ -2,8 +2,9 @@
 // desktop keychain is not available in the browser. Sync and create both go
 // through the calendar-google-web edge function.
 
+import { readProviderChanges } from "../../lib/provider-changes";
 import { DbError } from "../../lib/runtime.db";
-import type { ModuoRuntime } from "../../lib/runtime.types";
+import type { ModuoRuntime, ProviderFetch } from "../../lib/runtime.types";
 import { supabaseClient } from "../../lib/runtime.web.client";
 import {
   type CalendarPick,
@@ -49,6 +50,7 @@ const FUNCTION_ERRORS: Record<string, string> = {
   google_not_connected:
     "Google isn't connected for this account on the web. Reconnect it in Settings › Integrations.",
   google_reauth: "Google stopped accepting Moduo's access. Reconnect it in Calendar accounts.",
+  google_unavailable: "Google Calendar didn't answer just now. Moduo will try again.",
   google_not_configured: "Google Calendar isn't set up on this server.",
   bad_patch: "Google events can't change that here yet.",
   bad_event: "That event is missing something Google needs.",
@@ -61,16 +63,35 @@ function sentenceFor(reason: string): string {
   return FUNCTION_ERRORS[reason] ?? reason;
 }
 
+/**
+ * A refusal from calendar-google-web. `message` is the sentence for a toast;
+ * `reason` is the function's own code (`google_reauth`, `google_not_connected`, `google_unavailable`),
+ * or "" when it never answered (offline, a relay error).
+ */
+export class GoogleFunctionError extends Error {
+  readonly reason: string;
+  constructor(reason: string, message: string) {
+    super(message);
+    this.name = "GoogleFunctionError";
+    this.reason = reason;
+  }
+}
+
 async function invoke(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { data, error } = await supabaseClient.functions.invoke("calendar-google-web", { body });
   if (error) {
-    throw new Error(
-      sentenceFor(await readFunctionError(error)) || "Google Calendar is unavailable.",
+    // Only an answer from the function carries its code; a fetch that never got
+    // one (offline) has a transport message, which is not a reason.
+    const answered = (error as { context?: unknown }).context instanceof Response;
+    const reason = await readFunctionError(error);
+    throw new GoogleFunctionError(
+      answered ? reason : "",
+      sentenceFor(reason) || "Google Calendar is unavailable.",
     );
   }
   const payload = (data ?? {}) as Record<string, unknown>;
   if (typeof payload.error === "string" && payload.error.length > 0) {
-    throw new Error(sentenceFor(payload.error));
+    throw new GoogleFunctionError(payload.error, sentenceFor(payload.error));
   }
   return payload;
 }
@@ -88,11 +109,21 @@ export async function fetchGoogleWebEvents(input: {
   externalAccountId: string;
   timeMin: string;
   timeMax: string;
-}): Promise<Record<string, unknown>[]> {
-  const payload = await invoke({ action: "events", ...input });
+  /** Sent (null on a first sync) for the change feed; omitted for the window's list. */
+  cursor?: string | null;
+}): Promise<ProviderFetch> {
+  const body: Record<string, unknown> = { action: "events", ...input };
+  if (input.cursor === undefined) delete body.cursor;
+  const payload = await invoke(body);
   // An answer without an events list (a captive portal's HTML page, a damaged body) is a
   // failure, never "no events": read as empty, the sync would tombstone the mirror.
   if (!Array.isArray(payload.events)) throw new Error("google_no_events");
+  // A function older than the change feed answers the window's list.
+  if (input.cursor !== undefined && Array.isArray(payload.scopes)) {
+    const changes = readProviderChanges(payload);
+    if (!changes) throw new Error("google_no_events");
+    return changes;
+  }
   return payload.events as Record<string, unknown>[];
 }
 

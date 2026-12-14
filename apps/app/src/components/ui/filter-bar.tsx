@@ -273,7 +273,7 @@ function FilterMenu({
 const SEGMENT_CLASS = cn(
   "inline-flex h-full items-center gap-1.5 px-2",
   "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-  "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
+  "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
 );
 
 type FilterChipProps = {
@@ -462,7 +462,7 @@ function FilterBar({
         <button
           type="button"
           onClick={() => onValueChange([])}
-          className="rounded-sm outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="rounded-sm outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           Clear
         </button>

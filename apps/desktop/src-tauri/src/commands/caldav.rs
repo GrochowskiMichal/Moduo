@@ -24,6 +24,9 @@ const DAV_NS: &str = "DAV:";
 const CALDAV_NS: &str = "urn:ietf:params:xml:ns:caldav";
 const APPLE_ICAL_NS: &str = "http://apple.com/ns/ical/";
 const MAX_REDIRECTS: usize = 5;
+/// The most of one DAV/ICS response we read (MOD-578). Big shared or holiday
+/// ICS feeds reach ~10 MB; a hostile server must not exhaust memory.
+const MAX_DAV_BODY: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,6 +137,61 @@ pub(crate) fn calendar_bound_to_server(server: &Url, calendar: &Url) -> Result<(
     }
 }
 
+/// Basic-auth credentials bound to the server the person typed (or the
+/// account's stored server). MOD-578: the trust anchor is fixed here, once,
+/// so a redirect hop or a principal / home href an unrelated host hands back
+/// can never become the reference a later request is judged against.
+pub(crate) struct DavAuth<'a> {
+    host: &'a str,
+    username: &'a str,
+    password: &'a str,
+}
+
+impl<'a> DavAuth<'a> {
+    pub(crate) fn for_server(
+        server: &'a Url,
+        username: &'a str,
+        password: &'a str,
+    ) -> Result<Self, String> {
+        let host = server
+            .host_str()
+            .ok_or_else(|| "caldav_url_invalid:no_host".to_string())?;
+        Ok(Self {
+            host,
+            username,
+            password,
+        })
+    }
+
+    /// Whether a request to `url` may carry these credentials.
+    pub(crate) fn trusts(&self, url: &Url) -> bool {
+        url.host_str()
+            .is_some_and(|h| same_registrable_domain(h, self.host))
+    }
+}
+
+/// Discovery stops, with a clear reason, when the server points it at a URL
+/// off its own domain (rather than failing later as a confusing auth error).
+pub(crate) fn ensure_trusted(auth: &DavAuth, url: &Url) -> Result<(), String> {
+    if auth.trusts(url) {
+        Ok(())
+    } else {
+        Err("caldav_discovery_off_domain:check_server_url".to_string())
+    }
+}
+
+/// Only calendars on the server's own domain are offered: sync would refuse
+/// the others anyway (`calendar_bound_to_server`).
+pub(crate) fn keep_trusted_calendars(
+    auth: &DavAuth,
+    calendars: Vec<CaldavCalendar>,
+) -> Vec<CaldavCalendar> {
+    calendars
+        .into_iter()
+        .filter(|c| Url::parse(&c.url).is_ok_and(|u| auth.trusts(&u)))
+        .collect()
+}
+
 fn keychain_account(provider: &str, user_id: &str, key: &str) -> String {
     // Mirrors calendar.rs's OAuth format: calendar_{provider}_{user}_{id}.
     format!("calendar_{provider}_{user_id}_{key}")
@@ -222,17 +280,16 @@ struct DavResponse {
 /// One DAV request with manual redirect handling (≤5 hops). reqwest strips
 /// Authorization on cross-host redirects by design, but iCloud's discovery
 /// legitimately hops to partitioned `pXX-caldav.icloud.com` hosts — so we
-/// follow Location ourselves and re-send basic auth to each https hop.
+/// follow Location ourselves and re-send basic auth to each https hop that
+/// `auth` trusts. `None` (ICS feeds) sends no Authorization at all.
 async fn dav_request(
     client: &reqwest::Client,
     method: &str,
     url: Url,
-    username: &str,
-    password: &str,
+    auth: Option<&DavAuth<'_>>,
     depth: Option<&str>,
     body: Option<String>,
 ) -> Result<DavResponse, String> {
-    let origin_host = url.host_str().map(|h| h.to_string());
     let mut current = url;
     for _ in 0..=MAX_REDIRECTS {
         if current.scheme() != "https" {
@@ -243,19 +300,15 @@ async fn dav_request(
         let mut req = client
             .request(m, current.clone())
             .header("Content-Type", "application/xml; charset=utf-8");
-        // Only forward Basic auth to the original host or another host in the
-        // same registrable domain (iCloud legitimately hops caldav.icloud.com →
-        // pXX-caldav.icloud.com). A redirect to an UNRELATED host (open-redirect,
-        // MITM, compromised endpoint) must NOT receive the password — this is
-        // exactly why reqwest strips Authorization cross-host by default.
-        let same_domain = current
-            .host_str()
-            .zip(origin_host.as_deref())
-            .is_some_and(|(h, o)| same_registrable_domain(h, o));
-        // ICS feeds authenticate via their secret URL — don't send an empty
-        // Authorization header some feed hosts would reject.
-        if same_domain && (!username.is_empty() || !password.is_empty()) {
-            req = req.basic_auth(username, Some(password));
+        // Only forward Basic auth to the trusted server's registrable domain
+        // (iCloud legitimately hops caldav.icloud.com → pXX-caldav.icloud.com).
+        // A redirect to an UNRELATED host (open-redirect, MITM, compromised
+        // endpoint) must NOT receive the password — this is exactly why
+        // reqwest strips Authorization cross-host by default.
+        if let Some(a) = auth.filter(|a| a.trusts(&current)) {
+            if !a.username.is_empty() || !a.password.is_empty() {
+                req = req.basic_auth(a.username, Some(a.password));
+            }
         }
         if let Some(d) = depth {
             req = req.header("Depth", d);
@@ -280,10 +333,7 @@ async fn dav_request(
             continue;
         }
         let final_url = resp.url().clone();
-        let text = resp
-            .text()
-            .await
-            .map_err(|e| format!("caldav_body_read_failed:{e}"))?;
+        let text = read_capped(resp, MAX_DAV_BODY).await?;
         return Ok(DavResponse {
             status,
             body: text,
@@ -291,6 +341,36 @@ async fn dav_request(
         });
     }
     Err("caldav_too_many_redirects".to_string())
+}
+
+pub(crate) fn declared_len_ok(len: Option<u64>, cap: usize) -> Result<(), String> {
+    match len {
+        Some(n) if n > cap as u64 => Err(format!("caldav_response_too_large:{n}")),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn push_capped(buf: &mut Vec<u8>, chunk: &[u8], cap: usize) -> Result<(), String> {
+    if buf.len() + chunk.len() > cap {
+        return Err(format!("caldav_response_too_large:over_{cap}"));
+    }
+    buf.extend_from_slice(chunk);
+    Ok(())
+}
+
+/// Read a body chunk by chunk, refusing past `cap` (MOD-578). UTF-8 lossy,
+/// as `Response::text` is without reqwest's `charset` feature.
+async fn read_capped(mut resp: reqwest::Response, cap: usize) -> Result<String, String> {
+    declared_len_ok(resp.content_length(), cap)?;
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("caldav_body_read_failed:{e}"))?
+    {
+        push_capped(&mut buf, &chunk, cap)?;
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 fn is_auth_failure(status: u16) -> bool {
@@ -445,12 +525,12 @@ fn dav_client() -> Result<reqwest::Client, String> {
 async fn discover(
     client: &reqwest::Client,
     server: &Url,
-    username: &str,
-    password: &str,
+    auth: &DavAuth<'_>,
 ) -> Result<Vec<CaldavCalendar>, String> {
     // 1. Principal — try /.well-known/caldav first, then the pasted URL itself.
     let mut principal: Option<(Url, String)> = None;
     let mut auth_failed = false;
+    let mut off_domain = false;
     let well_known = server
         .join("/.well-known/caldav")
         .map_err(|e| format!("caldav_url_invalid:{e}"))?;
@@ -459,14 +539,19 @@ async fn discover(
             client,
             "PROPFIND",
             candidate,
-            username,
-            password,
+            Some(auth),
             Some("0"),
             Some(PROPFIND_PRINCIPAL.to_string()),
         )
         .await
         {
             Ok(resp) => {
+                // MOD-578: an answer from a host we were redirected OFF the
+                // server's domain is not the server speaking; never build on it.
+                if !auth.trusts(&resp.final_url) {
+                    off_domain = true;
+                    continue;
+                }
                 if is_auth_failure(resp.status) {
                     auth_failed = true;
                     continue;
@@ -482,12 +567,14 @@ async fn discover(
     let Some((principal_base, principal_href)) = principal else {
         // The pasted URL may already BE the calendar home (Nextcloud full path)
         // — fall through to listing it directly before giving up.
-        let listed = list_calendars_at(client, server.clone(), username, password).await?;
+        let listed = list_calendars_at(client, server.clone(), auth).await?;
         if !listed.is_empty() {
             return Ok(listed);
         }
         return Err(if auth_failed {
             "caldav_auth_failed:check_username_password".to_string()
+        } else if off_domain {
+            "caldav_discovery_off_domain:check_server_url".to_string()
         } else {
             "caldav_discovery_failed:no_principal".to_string()
         });
@@ -495,14 +582,14 @@ async fn discover(
     let principal_url = principal_base
         .join(&principal_href)
         .map_err(|e| format!("caldav_url_invalid:{e}"))?;
+    ensure_trusted(auth, &principal_url)?;
 
     // 2. Calendar home.
     let home_resp = dav_request(
         client,
         "PROPFIND",
         principal_url.clone(),
-        username,
-        password,
+        Some(auth),
         Some("0"),
         Some(PROPFIND_HOME.to_string()),
     )
@@ -516,23 +603,22 @@ async fn discover(
         .final_url
         .join(&home_href)
         .map_err(|e| format!("caldav_url_invalid:{e}"))?;
+    ensure_trusted(auth, &home_url)?;
 
     // 3. The calendars.
-    list_calendars_at(client, home_url, username, password).await
+    list_calendars_at(client, home_url, auth).await
 }
 
 async fn list_calendars_at(
     client: &reqwest::Client,
     home: Url,
-    username: &str,
-    password: &str,
+    auth: &DavAuth<'_>,
 ) -> Result<Vec<CaldavCalendar>, String> {
     let resp = dav_request(
         client,
         "PROPFIND",
         home,
-        username,
-        password,
+        Some(auth),
         Some("1"),
         Some(PROPFIND_CALENDARS.to_string()),
     )
@@ -543,7 +629,10 @@ async fn list_calendars_at(
     if !(200..300).contains(&resp.status) && resp.status != 207 {
         return Err(format!("caldav_calendars_failed:{}", resp.status));
     }
-    Ok(parse_calendar_list(&resp.body, &resp.final_url))
+    Ok(keep_trusted_calendars(
+        auth,
+        parse_calendar_list(&resp.body, &resp.final_url),
+    ))
 }
 
 // ── commands ──────────────────────────────────────────────────────────────────
@@ -558,7 +647,8 @@ pub async fn calendar_caldav_discover(
 ) -> Result<Vec<CaldavCalendar>, String> {
     let server = normalize_secure_url(&server_url)?;
     let client = dav_client()?;
-    discover(&client, &server, &username, &password).await
+    let auth = DavAuth::for_server(&server, &username, &password)?;
+    discover(&client, &server, &auth).await
 }
 
 /// Persist basic-auth credentials for a (server, username) in the OS keychain.
@@ -620,12 +710,12 @@ pub async fn calendar_caldav_events_sync(
         caldav_time(&time_max)?
     );
     let client = dav_client()?;
+    let auth = DavAuth::for_server(&server, &creds.username, &creds.password)?;
     let resp = dav_request(
         &client,
         "REPORT",
         calendar.clone(),
-        &creds.username,
-        &creds.password,
+        Some(&auth),
         Some("1"),
         Some(body),
     )
@@ -701,7 +791,7 @@ pub async fn calendar_ics_fetch(
         .map_err(|_| "ics_feed_missing:reconnect_feed".to_string())?;
     let feed = normalize_secure_url(&secret.url)?;
     let client = dav_client()?;
-    let resp = dav_request(&client, "GET", feed, "", "", None, None).await?;
+    let resp = dav_request(&client, "GET", feed, None, None, None).await?;
     if !(200..300).contains(&resp.status) {
         return Err(format!("ics_fetch_failed:{}", resp.status));
     }
@@ -711,217 +801,5 @@ pub async fn calendar_ics_fetch(
 // ── tests ─────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn https_guard_refuses_http_and_normalizes_webcal() {
-        assert!(normalize_secure_url("http://nas.local/dav").is_err());
-        assert!(normalize_secure_url("ftp://x.example").is_err());
-        assert_eq!(
-            normalize_secure_url("webcal://example.com/team.ics").unwrap().as_str(),
-            "https://example.com/team.ics"
-        );
-        assert_eq!(
-            normalize_secure_url("caldav.fastmail.com").unwrap().as_str(),
-            "https://caldav.fastmail.com/"
-        );
-        assert_eq!(
-            normalize_secure_url(" https://cloud.example/remote.php/dav ").unwrap().as_str(),
-            "https://cloud.example/remote.php/dav"
-        );
-    }
-
-    #[test]
-    fn credential_keys_are_stable_and_scoped() {
-        let a = caldav_credential_key("https://caldav.fastmail.com/", "me@fastmail.com");
-        let b = caldav_credential_key("https://caldav.fastmail.com/", "me@fastmail.com");
-        let c = caldav_credential_key("https://caldav.fastmail.com/", "other@fastmail.com");
-        assert_eq!(a, b);
-        assert_ne!(a, c);
-        assert!(!a.contains('/') && !a.contains('+'));
-    }
-
-    #[test]
-    fn caldav_time_converts_iso_to_basic_utc() {
-        assert_eq!(caldav_time("2026-07-03T10:00:00.000Z").unwrap(), "20260703T100000Z");
-        assert_eq!(caldav_time("2026-12-31T23:59:59Z").unwrap(), "20261231T235959Z");
-        assert!(caldav_time("not-a-time").is_err());
-        // Non-UTC / offset-bearing input is REJECTED, never asserted as UTC.
-        assert!(caldav_time("2026-07-03T10:00:00.000+02:00").is_err());
-        assert!(caldav_time("2026-07-03T10:00:00").is_err());
-    }
-
-    #[test]
-    fn registrable_domain_allows_icloud_partitions_refuses_strangers() {
-        assert!(same_registrable_domain("caldav.icloud.com", "caldav.icloud.com"));
-        assert!(same_registrable_domain("p42-caldav.icloud.com", "caldav.icloud.com"));
-        assert!(same_registrable_domain("CALDAV.ICLOUD.COM", "caldav.icloud.com"));
-        assert!(!same_registrable_domain("attacker.example", "caldav.icloud.com"));
-        assert!(!same_registrable_domain("icloud.com.evil.example", "caldav.icloud.com"));
-        // Multi-label public suffixes: siblings under co.uk / github.io are
-        // different owners (the old last-two-labels guess let these through).
-        assert!(!same_registrable_domain("attacker.co.uk", "mail.example.co.uk"));
-        assert!(same_registrable_domain("dav.example.co.uk", "mail.example.co.uk"));
-        assert!(!same_registrable_domain("evil.github.io", "victim.github.io"));
-        // IP literals match only exactly (no "same /16" by label tail).
-        assert!(same_registrable_domain("192.168.1.10", "192.168.1.10"));
-        assert!(!same_registrable_domain("10.0.1.10", "192.168.1.10"));
-        assert!(same_registrable_domain("nas.local", "nas.local"));
-        assert!(!same_registrable_domain("", ""));
-    }
-
-    #[test]
-    fn caldav_password_only_goes_to_the_servers_own_domain() {
-        let url = |s: &str| normalize_secure_url(s).unwrap();
-        // Legit: iCloud partitions, Fastmail, a self-hosted server.
-        assert!(calendar_bound_to_server(
-            &url("https://caldav.icloud.com/"),
-            &url("https://p42-caldav.icloud.com/123/calendars/home/")
-        )
-        .is_ok());
-        assert!(calendar_bound_to_server(
-            &url("https://caldav.fastmail.com/"),
-            &url("https://caldav.fastmail.com/dav/calendars/user/me@fastmail.com/default/")
-        )
-        .is_ok());
-        assert!(calendar_bound_to_server(
-            &url("https://cloud.example.org/remote.php/dav"),
-            &url("https://cloud.example.org/remote.php/dav/calendars/me/personal/")
-        )
-        .is_ok());
-        // MOD-551: a cloud row rewritten to an attacker's calendar URL never
-        // receives the keychain password.
-        let err = calendar_bound_to_server(
-            &url("https://caldav.icloud.com/"),
-            &url("https://attacker.example/collect"),
-        )
-        .unwrap_err();
-        assert!(err.starts_with("caldav_calendar_host_mismatch"));
-        assert!(calendar_bound_to_server(
-            &url("https://dav.example.co.uk/"),
-            &url("https://attacker.co.uk/x")
-        )
-        .is_err());
-    }
-
-    #[test]
-    fn concatenates_multi_node_calendar_data() {
-        // calendar-data split across a text node, a CDATA section, and another
-        // text node (how a server encodes a body that contains "]]>"): the
-        // first-text-node-only reader would truncate to "BEGIN:VCALENDAR".
-        let xml = "<?xml version=\"1.0\"?>\
-<d:multistatus xmlns:d=\"DAV:\" xmlns:cal=\"urn:ietf:params:xml:ns:caldav\">\
-<d:response><d:href>/c/e.ics</d:href><d:propstat><d:prop>\
-<cal:calendar-data>BEGIN:VCALENDAR\n<![CDATA[DESCRIPTION:awkward chunk]]>\nEND:VCALENDAR</cal:calendar-data>\
-</d:prop></d:propstat></d:response></d:multistatus>";
-        let base = Url::parse("https://x.example/").unwrap();
-        let rows = parse_calendar_data(xml, &base);
-        assert_eq!(rows.len(), 1);
-        // Every chunk is present (not truncated at the first text node).
-        assert!(rows[0].2.contains("BEGIN:VCALENDAR"));
-        assert!(rows[0].2.contains("DESCRIPTION:awkward"));
-        assert!(rows[0].2.contains("END:VCALENDAR"));
-    }
-
-    #[test]
-    fn parses_principal_and_home_hrefs() {
-        let principal = r#"<?xml version="1.0"?>
-<d:multistatus xmlns:d="DAV:"><d:response><d:href>/</d:href><d:propstat><d:prop>
-<d:current-user-principal><d:href>/principals/users/maciej/</d:href></d:current-user-principal>
-</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#;
-        assert_eq!(
-            parse_principal_href(principal).as_deref(),
-            Some("/principals/users/maciej/")
-        );
-
-        let home = r#"<?xml version="1.0"?>
-<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
-<d:response><d:href>/principals/users/maciej/</d:href><d:propstat><d:prop>
-<cal:calendar-home-set><d:href>/calendars/maciej/</d:href></cal:calendar-home-set>
-</d:prop></d:propstat></d:response></d:multistatus>"#;
-        assert_eq!(parse_calendar_home_href(home).as_deref(), Some("/calendars/maciej/"));
-    }
-
-    #[test]
-    fn parses_calendar_list_filtering_non_event_collections() {
-        // Nextcloud/iCloud-shaped: one VEVENT calendar with an Apple color, one
-        // VTODO-only collection, one plain (non-calendar) collection.
-        let xml = r#"<?xml version="1.0"?>
-<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav" xmlns:ical="http://apple.com/ns/ical/">
-  <d:response>
-    <d:href>/calendars/maciej/work/</d:href>
-    <d:propstat><d:prop>
-      <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
-      <d:displayname>Work</d:displayname>
-      <cal:supported-calendar-component-set><cal:comp name="VEVENT"/></cal:supported-calendar-component-set>
-      <ical:calendar-color>#FF2968FF</ical:calendar-color>
-    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
-  </d:response>
-  <d:response>
-    <d:href>/calendars/maciej/tasks/</d:href>
-    <d:propstat><d:prop>
-      <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
-      <d:displayname>Tasks</d:displayname>
-      <cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set>
-    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
-  </d:response>
-  <d:response>
-    <d:href>/calendars/maciej/</d:href>
-    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
-    <d:status>HTTP/1.1 200 OK</d:status></d:propstat>
-  </d:response>
-</d:multistatus>"#;
-        let base = Url::parse("https://caldav.example.com/").unwrap();
-        let calendars = parse_calendar_list(xml, &base);
-        assert_eq!(calendars.len(), 1);
-        assert_eq!(calendars[0].name, "Work");
-        assert_eq!(calendars[0].url, "https://caldav.example.com/calendars/maciej/work/");
-        assert_eq!(calendars[0].color.as_deref(), Some("#FF2968"));
-    }
-
-    #[test]
-    fn accepts_calendars_without_component_set_advertisement() {
-        // Some hosting-provider servers omit supported-calendar-component-set.
-        let xml = r#"<?xml version="1.0"?>
-<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
-  <d:response><d:href>/cal/personal/</d:href><d:propstat><d:prop>
-    <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
-    <d:displayname>Personal</d:displayname>
-  </d:prop></d:propstat></d:response>
-</d:multistatus>"#;
-        let base = Url::parse("https://webmail.example.com/").unwrap();
-        let calendars = parse_calendar_list(xml, &base);
-        assert_eq!(calendars.len(), 1);
-        assert_eq!(calendars[0].name, "Personal");
-    }
-
-    #[test]
-    fn parses_calendar_data_report() {
-        let xml = r#"<?xml version="1.0"?>
-<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
-  <d:response>
-    <d:href>/calendars/maciej/work/evt-1.ics</d:href>
-    <d:propstat><d:prop>
-      <d:getetag>"abc123"</d:getetag>
-      <cal:calendar-data>BEGIN:VCALENDAR
-VERSION:2.0
-BEGIN:VEVENT
-UID:evt-1
-DTSTART:20260706T090000Z
-DTEND:20260706T093000Z
-SUMMARY:Standup
-END:VEVENT
-END:VCALENDAR</cal:calendar-data>
-    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
-  </d:response>
-</d:multistatus>"#;
-        let base = Url::parse("https://caldav.example.com/calendars/maciej/work/").unwrap();
-        let rows = parse_calendar_data(xml, &base);
-        assert_eq!(rows.len(), 1);
-        let (url, etag, ics) = &rows[0];
-        assert_eq!(url, "https://caldav.example.com/calendars/maciej/work/evt-1.ics");
-        assert_eq!(etag, "\"abc123\"");
-        assert!(ics.contains("UID:evt-1"));
-    }
-}
+#[path = "caldav_tests.rs"]
+mod tests;

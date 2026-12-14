@@ -43,7 +43,7 @@ export function UpdateBanner({ state, onCheck, onDownload, onRestart }: Props) {
           <UpdateHighlights highlights={manifestHighlights(state.update.body)} />
           <button
             onClick={onDownload}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowDownToLine className="h-3 w-3" aria-hidden />
             Download Update
@@ -85,7 +85,7 @@ export function UpdateBanner({ state, onCheck, onDownload, onRestart }: Props) {
           <p className="text-sm font-medium text-foreground">Update downloaded</p>
           <button
             onClick={onRestart}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <RefreshCw className="h-3 w-3" aria-hidden />
             Restart to Update
@@ -99,9 +99,9 @@ export function UpdateBanner({ state, onCheck, onDownload, onRestart }: Props) {
   if (state.phase === "error") {
     return (
       <div className="mt-4 flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
-        <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />
+        <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger-text" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-destructive">{state.message}</p>
+          <p className="text-sm text-danger-text">{state.message}</p>
           <button
             onClick={onCheck}
             className="mt-1.5 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"

@@ -30,11 +30,11 @@ import {
   PRIORITY_LEVELS,
   PROJECT_STATES,
   TASK_REMINDER_KINDS,
+  TASK_OPEN_CATEGORIES,
   TASK_STATUS_CATEGORIES,
   TASK_STATUSES,
   TEMPLATE_KINDS,
   isTaskStatus,
-  normalizeTaskStatusCategory,
 } from "../../_shared/contracts/vocabularies.ts";
 import { keyCanSeeEntityType, keyScopeAllows } from "../../_shared/contracts/mcp-key-scopes.ts";
 import {
@@ -52,18 +52,13 @@ import {
   LIST_PAGE,
   MAX_PAGE,
   type SummaryNames,
-  filterByAssignee,
   focusSettingsFrom,
   isDrifted,
-  orderByBucket,
-  pageOf,
-  parseAssignee,
-  rowTaskState,
+  readAllPages,
   shapeComment,
   shapeTask,
   shapeTaskSummary,
   TASK_GET_COMMENTS,
-  topLevelOnly,
 } from "../../_shared/tasks-connector.ts";
 import type { ConnectorModule, ToolContext } from "../registry.ts";
 import { assertReach, entityComments, reachOrNull, visibleIds } from "../share.ts";
@@ -76,27 +71,32 @@ import {
   HANDLE,
   NOTIFICATION_ONLY_OP,
   archivedBucketIds,
+  archivedProjectsOnce,
   callOp,
   clampLimit,
   colourBareTags,
   dayOrThrow,
   fetchProject,
   fetchTask,
-  isRowClosed,
+  inBatches,
   isoOrThrow,
-  loadWorkspace,
   personZone,
   recurrenceFromArg,
   recurrenceInZone,
   resolveTaskRef,
   rows,
+  shapeContext,
   shapeOne,
   shapedQueue,
   str,
   unwrap,
+  visibleTasksOnce,
   workspaceMembers,
   type Row,
+  proposeOp,
+  proposesInstead,
 } from "../tasks-helpers.ts";
+import { finishOpenSubtasks, listedPage } from "../tasks-list.ts";
 
 const DEPRECATED = "Deprecated (kept until TV-D7):";
 
@@ -192,37 +192,6 @@ async function describeForWrite(
   return { markdown: guardMarkdownStart(out), refs };
 }
 
-/**
- * Link a task to what its description references, as quick capture does
- * (`mentions`, origin `mention`), through the links op. Only a key with Links
- * at Edit makes links; the references were checked by `describeForWrite`.
- * Quiet: the reference is in the text either way.
- */
-async function linkDescribed(
-  ctx: ToolContext,
-  taskId: string,
-  refs: ReadonlyArray<{ type: string; id: string }>,
-): Promise<void> {
-  if (!keyScopeAllows(ctx.key.scopes, "links", "edit")) return;
-  for (const ref of refs) {
-    if (ref.type === "task" && ref.id === taskId) continue;
-    try {
-      // An error comes back in the answer (not thrown) and is let go.
-      await ctx.db.rpc("links_op_create", {
-        p_workspace_id: ctx.key.workspaceId,
-        p_source_type: "task",
-        p_source_id: taskId,
-        p_target_type: ref.type,
-        p_target_id: ref.id,
-        p_relation_kind: "mentions",
-        p_origin: "mention",
-      });
-    } catch {
-      // Quiet, as above.
-    }
-  }
-}
-
 /** The fields tasks_create / tasks_update take, as the ops want them. */
 function taskFieldsFromArgs(args: Row): Row {
   const fields: Row = {};
@@ -250,32 +219,6 @@ function taskFieldsFromArgs(args: Row): Row {
   return fields;
 }
 
-/**
- * Call 87, as the app does: finishing a top-level task that isn't a repeat
- * finishes its open subtasks, the ones the key's person can edit (a refused
- * one stays open and isn't counted). `finish` sends one subtask's status
- * (the tool names its RPC, so the key-lane check sees it).
- */
-async function finishOpenSubtasks(
-  ctx: ToolContext,
-  before: Row,
-  after: Row,
-  finish: (subtaskId: string) => PromiseLike<{ error: unknown }>,
-): Promise<number> {
-  if (after?.status_category !== "done" || isRowClosed(before) || before.parent_id || before.recurrence) {
-    return 0;
-  }
-  const data = await loadWorkspace(ctx);
-  let finished = 0;
-  // Subtasks in an archived project finish too, as in the app.
-  const all = [...data.tasks, ...data.archivedTasks];
-  for (const sub of all.filter((t) => t.parent_id === before.id && !isRowClosed(t))) {
-    const res = await finish(sub.id as string);
-    if (!res.error) finished += 1;
-  }
-  return finished;
-}
-
 /** The project an agent names: `project_id`, or the older `bucket_id`. */
 function projectArg(args: Row): string {
   return str(args, "project_id", false) || str(args, "bucket_id", false);
@@ -291,20 +234,6 @@ const TASK_ID = { type: "string", description: "Task handle (MOD-142) or uuid." 
 
 /** Statuses a list filters on: a category, open (to do + in progress) or closed. */
 const LIST_CATEGORIES = ["open", "closed", ...TASK_STATUS_CATEGORIES] as const;
-
-/** The legacy status words read as their category (Backlog isn't "todo"). */
-function categoryOfStatusWord(word: string): string {
-  if (word === "archived") return "wont_do";
-  return word;
-}
-
-function matchesCategory(t: Row, category: string): boolean {
-  const state = rowTaskState(t);
-  const cat = state.statusCategory ?? normalizeTaskStatusCategory(t.status === "archived" ? "wont_do" : t.status);
-  if (category === "open") return cat === "todo" || cat === "in_progress";
-  if (category === "closed") return cat === "done" || cat === "wont_do";
-  return cat === category;
-}
 
 /** Areas the key's person can see (as `areas__visible`): workspace areas,
  *  their own, and the ones a project they see is filed in. */
@@ -684,66 +613,28 @@ export const tasksConnectorModule: ConnectorModule = {
         },
       },
       handler: async (args, ctx) => {
-        const data = await loadWorkspace(ctx);
-        const now = new Date();
-        const from = str(args, "completed_from", false);
-        const to = str(args, "completed_to", false);
-        const category = typeof args.category === "string"
-          ? args.category
-          : typeof args.status === "string"
-            ? (args.status === "open" ? "open" : categoryOfStatusWord(args.status))
-            : from || to ? "closed" : "open";
+        const ws = ctx.key.workspaceId;
         const projectId = projectArg(args);
-        const archivedIds = new Set(data.archivedTasks.map((t) => t.id));
-        const pool = args.include_archived === true ? [...data.tasks, ...data.archivedTasks] : data.tasks;
-        let list = filterByAssignee(pool, parseAssignee(args.assignee), ctx.key.createdBy);
-        if (projectId) list = list.filter((t) => t.bucket_id === projectId);
-        const sectionId = str(args, "section_id", false);
-        if (sectionId) list = list.filter((t) => t.section_id === sectionId);
-        const teamId = str(args, "team_id", false);
-        if (teamId) list = list.filter((t) => t.team_id === teamId);
-        list = list.filter((t) => matchesCategory(t, category));
-        if (from) {
-          const day = dayOrThrow(from, "completed_from");
-          list = list.filter((t) => t.completed_at && String(t.completed_at).slice(0, 10) >= day);
+        // Only the tasks the filters keep are read (tasks-list.ts).
+        const { list, full, archived, buckets, seenProjects } = await listedPage(ctx, args, projectId);
+        const now = new Date();
+        const archivedMark = (t: Row) => (archived.has(t.bucket_id) ? { project_archived: true } : {});
+        const page = { ids: list.map((t) => t.id as string), rows: list, seen: true };
+        if (full) {
+          const data = await shapeContext(ctx, page);
+          return list.map((t) => ({ ...shapeTask(t, data, now), ...archivedMark(t) }));
         }
-        if (to) {
-          const day = dayOrThrow(to, "completed_to");
-          list = list.filter((t) => t.completed_at && String(t.completed_at).slice(0, 10) <= day);
-        }
-        if (args.top_level === true) list = topLevelOnly(list, new Set(list.map((t) => t.id)));
-        const buckets = await rows(
-          ctx.db.from("buckets").select("*")
-            .eq("workspace_id", ctx.key.workspaceId).is("deleted_at", null),
-        );
-        const areaId = str(args, "area_id", false);
-        if (areaId) {
-          const inArea = new Set(buckets.filter((b) => b.area_id === areaId).map((b) => b.id));
-          list = list.filter((t) => inArea.has(t.bucket_id));
-        }
-        const full = args.fields === "full";
-        list = pageOf(
-          orderByBucket(list, buckets),
-          args.offset,
-          clampLimit(args, full ? LIST_PAGE.full : LIST_PAGE.summary, MAX_PAGE),
-        );
-        const archivedMark = (t: Row) => (archivedIds.has(t.id) ? { project_archived: true } : {});
-        if (full) return list.map((t) => ({ ...shapeTask(t, data, now), ...archivedMark(t) }));
         // MOD-113: names for the short rows, read only for what's on the page,
         // and only from projects the person can see (a task shared on its own
         // doesn't name its project, as in tasks_time_report).
         const sectionIds = [...new Set(list.map((t) => t.section_id).filter(Boolean))];
         const statusIds = [...new Set(list.map((t) => t.status_id).filter(Boolean))];
-        const [seenProjects, sections, statuses] = await Promise.all([
-          visibleIds(ctx, "bucket"),
-          sectionIds.length
-            ? rows(ctx.db.from("sections").select("id, name, project_id")
-              .eq("workspace_id", ctx.key.workspaceId).in("id", sectionIds))
-            : Promise.resolve([] as Row[]),
-          statusIds.length
-            ? rows(ctx.db.from("project_statuses").select("id, name, project_id")
-              .eq("workspace_id", ctx.key.workspaceId).in("id", statusIds))
-            : Promise.resolve([] as Row[]),
+        const [data, sections, statuses] = await Promise.all([
+          shapeContext(ctx, page),
+          inBatches(sectionIds, (batch) =>
+            rows(ctx.db.from("sections").select("id, name, project_id").eq("workspace_id", ws).in("id", batch))),
+          inBatches(statusIds, (batch) =>
+            rows(ctx.db.from("project_statuses").select("id, name, project_id").eq("workspace_id", ws).in("id", batch))),
         ]);
         const named = (x: Row) => !x.project_id || seenProjects.has(x.project_id);
         const names: SummaryNames = {
@@ -803,12 +694,23 @@ export const tasksConnectorModule: ConnectorModule = {
       hints: "read",
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => {
-        const data = await loadWorkspace(ctx);
+        const ws = ctx.key.workspaceId;
         const now = new Date();
-        return data.tasks
-          .filter((t) => isDrifted(t, now))
-          .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
-          .map((t) => shapeTask(t, data, now));
+        // Only open tasks scheduled before now are read; isDrifted still decides.
+        const [found, visible, archived] = await Promise.all([
+          readAllPages<Row>((from, to) =>
+            ctx.db.from("tasks").select("*").eq("workspace_id", ws).is("deleted_at", null)
+              .in("status_category", [...TASK_OPEN_CATEGORIES])
+              .not("scheduled_at", "is", null).lt("scheduled_at", now.toISOString())
+              .order("id").range(from, to)),
+          visibleTasksOnce(ctx),
+          archivedProjectsOnce(ctx),
+        ]);
+        const list = found
+          .filter((t) => visible.has(t.id) && !archived.has(t.bucket_id) && isDrifted(t, now))
+          .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
+        const data = await shapeContext(ctx, { ids: list.map((t) => t.id as string), rows: list, seen: true });
+        return list.map((t) => shapeTask(t, data, now));
       },
     },
     {
@@ -818,12 +720,28 @@ export const tasksConnectorModule: ConnectorModule = {
       hints: "read",
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => {
-        const data = await loadWorkspace(ctx);
+        const ws = ctx.key.workspaceId;
+        const [taskIds, tags, links, visible] = await Promise.all([
+          readAllPages<Row>((from, to) =>
+            ctx.db.from("tasks").select("id").eq("workspace_id", ws).is("deleted_at", null)
+              .order("id").range(from, to)),
+          rows(ctx.db.from("tags").select("id, name, color").eq("workspace_id", ws).is("deleted_at", null)),
+          readAllPages<Row>((from, to) =>
+            ctx.db.from("tag_links").select("id, tag_id, entity_type, entity_id").eq("workspace_id", ws)
+              .eq("entity_type", "task").order("id").range(from, to)),
+          visibleTasksOnce(ctx),
+        ]);
+        // Counted over the tasks the key's person can see, and nothing else:
+        // a count over every task would tell about hidden ones (TV-D16).
+        const seen = new Set(taskIds.map((t) => t.id as string).filter((id) => visible.has(id)));
+        const tagName = new Map(tags.map((t) => [t.id, t.name as string]));
         const counts = new Map<string, number>();
-        for (const names of data.taskTags.values()) {
-          for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
+        for (const link of links) {
+          const name = tagName.get(link.tag_id);
+          if (!name || !seen.has(link.entity_id)) continue;
+          counts.set(name, (counts.get(name) ?? 0) + 1);
         }
-        return data.tags.map((t) => ({ id: t.id, name: t.name, color: t.color, task_count: counts.get(t.name) ?? 0 }));
+        return tags.map((t) => ({ id: t.id, name: t.name, color: t.color, task_count: counts.get(t.name) ?? 0 }));
       },
     },
     {
@@ -845,30 +763,26 @@ export const tasksConnectorModule: ConnectorModule = {
         const limit = clampLimit(args, 25, 100);
         // The server's search reads the title, the description and the
         // import key ("ENG-123"), and gates every match on its person.
-        const [data, words] = await Promise.all([
-          loadWorkspace(ctx),
+        const [words, handle] = await Promise.all([
           unwrap<string[] | null>(ctx.db.rpc("tasks_search", {
             p_workspace_id: ctx.key.workspaceId,
             p_query: q,
             p_limit: limit,
           })),
+          // Not a handle here: the words still search.
+          HANDLE.test(q) ? resolveTaskRef(ctx, q).catch(() => null) : null,
         ]);
-        const ids: string[] = [];
-        if (HANDLE.test(q)) {
-          try {
-            ids.push(await resolveTaskRef(ctx, q));
-          } catch {
-            // Not a handle here: the words still search.
-          }
-        }
-        ids.push(...(words ?? []));
+        const ids = [...new Set([...(handle ? [handle] : []), ...(words ?? [])])];
+        if (!ids.length) return [];
+        // Only the matches are read and shaped, not the workspace.
+        const data = await shapeContext(ctx, { ids });
         const now = new Date();
-        const archived = new Map(data.archivedTasks.map((t) => [t.id, t]));
         const out: Row[] = [];
-        for (const id of [...new Set(ids)]) {
-          const live = data.byId.get(id);
-          if (live) out.push(shapeTask(live, data, now));
-          else if (archived.has(id)) out.push({ ...shapeTask(archived.get(id)!, data, now), project_archived: true });
+        for (const id of ids) {
+          const row = data.rows.get(id);
+          if (row && data.seen.has(id)) {
+            out.push(data.archived.has(id) ? { ...shapeTask(row, data, now), project_archived: true } : shapeTask(row, data, now));
+          }
           if (out.length >= limit) break;
         }
         return out;
@@ -886,7 +800,8 @@ export const tasksConnectorModule: ConnectorModule = {
         const taskId = task.id as string;
         const ws = ctx.key.workspaceId;
         const [data, activity, sessions, reminders, waiting, agents, comments] = await Promise.all([
-          loadWorkspace(ctx),
+          // Only this task's context: its tags, edges, subtasks and parent.
+          shapeContext(ctx, { ids: [taskId], rows: [task], seen: true, edges: true }),
           rows(
             ctx.db.from("module_activity")
               .select("op, actor_type, actor_label, payload, created_at")
@@ -916,13 +831,13 @@ export const tasksConnectorModule: ConnectorModule = {
         const person = (id: string) => ({ id, name: data.names.get(id) ?? "Former member" });
         return {
           ...shapeTask(task, data, now, true),
-          blockers: data.relations
+          blockers: data.blockedBy
             .filter((r) => r.blocked_task_id === taskId).map((r) => titled(r.blocker_task_id))
             .filter(Boolean),
-          blocking: data.relations
+          blocking: data.blocking
             .filter((r) => r.blocker_task_id === taskId).map((r) => titled(r.blocked_task_id))
             .filter(Boolean),
-          subtasks: data.tasks
+          subtasks: data.children
             .filter((t) => t.parent_id === taskId)
             .map((t) => ({ id: t.id, title: t.title, status: t.status, status_category: t.status_category })),
           work_sessions: sessions.map((s) => ({ id: s.id, person: person(s.user_id), starts_at: s.starts_at, ends_at: s.ends_at })),
@@ -1300,6 +1215,10 @@ export const tasksConnectorModule: ConnectorModule = {
         if (Array.isArray(args.reminders)) extras.reminders = args.reminders;
         if (Array.isArray(args.sessions)) extras.sessions = args.sessions;
         if (typeof args.import_id === "string") extras.import_id = args.import_id;
+        // ANW-8: a Pencil D.I. proposes it instead (nothing else is written).
+        if (proposesInstead(ctx, "tasks_op_create_with")) {
+          return proposeOp(ctx, "tasks_op_create_with", { p_task: task, p_with: extras });
+        }
         const out = await unwrap<Row>(ctx.db.rpc("tasks_op_create_with", {
           p_workspace_id: ctx.key.workspaceId,
           p_task: task,
@@ -1307,14 +1226,12 @@ export const tasksConnectorModule: ConnectorModule = {
         }));
         // A tag name new to the workspace became a tag with no colour (MOD-93).
         if (Array.isArray(extras.tags) && extras.tags.length) await colourBareTags(ctx);
-        // What the description references links from the task (call #15).
-        const createdId = (out.task as Row | undefined)?.id;
-        if (described?.refs.length && typeof createdId === "string") {
-          await linkDescribed(ctx, createdId, described.refs);
-        }
+        // What the description references is linked by the write itself
+        // (spine__sync_refs, on the server), and unlinked when it goes.
+        const made = out.task as Row;
         return {
           action: out.action,
-          ...(await shapeOne(ctx, out.task as Row)),
+          ...(await shapeOne(ctx, made)),
           ...(out.reminders_added ? { reminders_added: out.reminders_added } : {}),
           ...(out.sessions_added ? { sessions_added: out.sessions_added } : {}),
         };
@@ -1372,6 +1289,9 @@ export const tasksConnectorModule: ConnectorModule = {
         if (Array.isArray(args.tags_remove) && args.tags_remove.length) extras.tags_remove = args.tags_remove;
         if (Object.keys(patch).length === 0 && Object.keys(extras).length === 0) throw new Error("Nothing to change.");
         const ws = ctx.key.workspaceId;
+        if (proposesInstead(ctx, "tasks_op_update_with")) {
+          return proposeOp(ctx, "tasks_op_update_with", { p_task_id: task.id, p_patch: patch, p_with: extras });
+        }
         const answered = await unwrap<Row[] | Row | null>(ctx.db.rpc("tasks_op_update_with", {
           p_workspace_id: ws,
           p_task_id: task.id,
@@ -1381,7 +1301,6 @@ export const tasksConnectorModule: ConnectorModule = {
         if (extras.tags_add) await colourBareTags(ctx); // MOD-93, as in tasks_create
         const row = Array.isArray(answered) ? answered[0] : answered;
         if (!row) throw new Error("The operation returned nothing.");
-        if (described?.refs.length) await linkDescribed(ctx, task.id as string, described.refs);
         // Finishing through an edit finishes its open subtasks too (call 87).
         const also =
           typeof patch.status === "string"
@@ -1428,6 +1347,14 @@ export const tasksConnectorModule: ConnectorModule = {
                 await personZone(ctx, (before.assignee_id ?? before.owner_id) as string | null),
               )
             : null;
+        if (proposesInstead(ctx, "tasks_op_set_status")) {
+          return proposeOp(ctx, "tasks_op_set_status", {
+            p_task_id: before.id,
+            p_status: status,
+            p_recurrence: recurrence,
+            p_position: null,
+          });
+        }
         const row = await unwrap<Row>(ctx.db.rpc("tasks_op_set_status", {
           p_workspace_id: ws,
           p_task_id: before.id,

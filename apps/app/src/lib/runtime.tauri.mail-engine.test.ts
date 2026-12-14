@@ -44,6 +44,7 @@ describe("tauri mail engine", () => {
     await engine.attachmentFile!("t1", "7");
     await engine.getInvite!("t1", "m1");
     await engine.rsvp!("t1", "m1", "decline");
+    await engine.rsvp!("t1", "m1", "accept", { scope: "all" });
     await engine.unsubscribePlan!("t1", "m1");
     await engine.unsubscribe!("t1", "m1", { allowMailto: true });
     await engine.avatar!({ email: "a@b.io", name: null, contactPhoto: null });
@@ -59,6 +60,7 @@ describe("tauri mail engine", () => {
       ["mail_attachment_file", { threadId: "t1", attachmentId: "7" }],
       ["mail_get_invite", { threadId: "t1", messageId: "m1" }],
       ["mail_rsvp", { threadId: "t1", messageId: "m1", answer: "decline" }],
+      ["mail_rsvp", { threadId: "t1", messageId: "m1", answer: "accept", scope: "all" }],
       ["mail_unsubscribe_plan", { threadId: "t1", messageId: "m1" }],
       ["mail_unsubscribe", { threadId: "t1", messageId: "m1", allowMailto: true }],
       ["mail_avatar", { email: "a@b.io", name: null, contactPhoto: null }],

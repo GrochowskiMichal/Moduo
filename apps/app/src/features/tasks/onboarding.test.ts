@@ -8,19 +8,18 @@ import {
   ROLE_DEFAULTS,
   shouldSeedWorkspace,
   teachingTaskTitles,
-  welcomeDecision,
 } from "./onboarding";
 
 describe("ROLE_DEFAULTS (REPLAN §3: per role, only defaults)", () => {
   it("opens each role where the re-plan says", () => {
     const opens = Object.fromEntries(TASKS_ROLES.map((r) => [r, ROLE_DEFAULTS[r].firstView]));
     expect(opens).toEqual({
-      student: { kind: "scope", scope: "upcoming" },
-      developer: { kind: "scope", scope: "inbox" },
-      pm: { kind: "project-board" },
-      founder: { kind: "scope", scope: "inbox" },
       client_work: { kind: "scope", scope: "all" },
+      founder: { kind: "scope", scope: "inbox" },
+      developer: { kind: "scope", scope: "inbox" },
       creator: { kind: "project-board" },
+      student: { kind: "scope", scope: "upcoming" },
+      personal: { kind: "scope", scope: "inbox" },
     });
   });
 
@@ -33,12 +32,12 @@ describe("ROLE_DEFAULTS (REPLAN §3: per role, only defaults)", () => {
 
   it("offers a starter only where the re-plan names one, and only ones the server ships", () => {
     expect(TASKS_ROLES.map((r) => ROLE_DEFAULTS[r].starter)).toEqual([
-      null,
-      null,
-      "kickoff",
-      "monthly_close",
       "client_onboarding",
+      "monthly_close",
+      null,
       "episode",
+      null,
+      null,
     ]);
     for (const role of TASKS_ROLES) {
       const starter = ROLE_DEFAULTS[role].starter;
@@ -50,34 +49,13 @@ describe("ROLE_DEFAULTS (REPLAN §3: per role, only defaults)", () => {
 describe("firstViewFor", () => {
   it("is a sidebar place, or the first project as its Board", () => {
     expect(firstViewFor("student", ["p1"])).toEqual({ selection: "upcoming", board: false });
-    expect(firstViewFor("pm", ["p1", "p2"])).toEqual({ selection: "p1", board: true });
+    expect(firstViewFor("creator", ["p1", "p2"])).toEqual({ selection: "p1", board: true });
     expect(firstViewFor("creator", ["p9"])).toEqual({ selection: "p9", board: true });
   });
 
   it("a project's Board with no project is All; no role is the Inbox", () => {
-    expect(firstViewFor("pm", [])).toEqual({ selection: "all", board: false });
+    expect(firstViewFor("creator", [])).toEqual({ selection: "all", board: false });
     expect(firstViewFor(null, ["p1"])).toEqual({ selection: "inbox", board: false });
-  });
-});
-
-describe("welcomeDecision (once per person, never a flash)", () => {
-  const ready = { prefsReady: true, tasksReady: true, welcomeSeen: false, hasOwnTasks: false };
-
-  it("shows for someone new once everything is read", () => {
-    expect(welcomeDecision(ready)).toBe("show");
-  });
-
-  it("waits for the person's preferences, then for the server's tasks", () => {
-    expect(welcomeDecision({ ...ready, prefsReady: false })).toBe("wait");
-    expect(welcomeDecision({ ...ready, tasksReady: false })).toBe("wait");
-  });
-
-  it("never again once seen, even before the tasks are read", () => {
-    expect(welcomeDecision({ ...ready, welcomeSeen: true, tasksReady: false })).toBe("none");
-  });
-
-  it("stays out of the way of someone who already made tasks here", () => {
-    expect(welcomeDecision({ ...ready, hasOwnTasks: true })).toBe("skip-experienced");
   });
 });
 

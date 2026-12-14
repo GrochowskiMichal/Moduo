@@ -1,0 +1,755 @@
+<meta charset="utf-8">
+<title>Island round 9</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* Layout: one Mac desk with the screen edge on it, driven by one spring engine; controls above, the day's steps beside, values below.
+   Single-theme on purpose: drawn on Moduo's Dark tokens, as rounds 5 to 8. Tokens copied from apps/app/src/styles/tokens.css. */
+:root {
+  color-scheme: dark;
+  --background: #0b0b0b;
+  --card: #161616;
+  --popover: #1f1f1f;
+  --foreground: #fafafa;
+  --muted-foreground: oklch(0.73 0 0);
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 86%, transparent);
+  --hairline: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --state-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --state-active: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --state-active-hover: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --primary: oklch(0.95 0 0);
+  --primary-foreground: oklch(0.10 0 0);
+  --warning: oklch(0.82 0.15 75);
+  --island-black: #000;
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px; --radius-xl: 16px; --radius-full: 9999px;
+  --ctrl-h: 32px; --ctrl-h-sm: 26px; --ctrl-h-xs: 24px;
+  --icon-xs: 12px; --icon-sm: 14px; --icon: 16px;
+  --text-2xs: 11px; --text-xs: 12px; --text-sm: 13px; --text-base: 14px; --text-lg: 18px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --s8: 32px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* Scaffolding: the page and the Mac around the island. */
+  --page: #050505;
+  --menubar: color-mix(in oklab, oklch(0.18 0 0) 85%, transparent);
+  --app-light: oklch(0.97 0 0);
+  --app-light-ink: oklch(0.35 0 0);
+  --app-dark: oklch(0.2 0 0);
+  --app-dark-ink: oklch(0.8 0 0);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--foreground); font-family: var(--font); font-size: var(--text-base); -webkit-font-smoothing: antialiased; }
+button { font-family: inherit; }
+button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.page { max-width: 1180px; margin: 0 auto; padding-block: var(--s6) 80px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header h1 { font-size: var(--text-lg); font-weight: 600; margin: 0 0 var(--s1); text-wrap: balance; }
+header p, .lede { margin: 0; color: var(--muted-foreground); font-size: var(--text-sm); max-width: 820px; line-height: 1.55; }
+.lede b, header b { color: var(--foreground); font-weight: 500; }
+h2 { font-size: var(--text-base); font-weight: 600; margin: var(--s8) 0 var(--s2); }
+.ctlrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0 0; }
+.ctl { display: inline-flex; align-items: center; gap: var(--s2); }
+.ctl .label { color: var(--subtle-foreground); font-size: var(--text-xs); }
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--state-hover); border-radius: var(--radius-md); }
+.seg button { font-size: var(--text-sm); color: var(--muted-foreground); background: transparent; border: 0; height: var(--ctrl-h-xs); padding: 0 var(--s2); border-radius: var(--radius-sm); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--state-active-hover); color: var(--foreground); }
+.pbtn { font-size: var(--text-sm); color: var(--foreground); background: var(--state-active); border: 0; height: var(--ctrl-h-sm); padding: 0 var(--s3); border-radius: var(--radius-md); cursor: pointer; }
+.pbtn:hover { background: var(--state-active-hover); }
+.pbtn[aria-pressed="true"] { background: var(--state-active-hover); box-shadow: inset 0 0 0 1px var(--hairline); }
+.pbtn.go { background: var(--primary); color: var(--primary-foreground); }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--s4); margin-top: var(--s4); }
+@media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.stagewrap { position: relative; width: 100%; overflow: hidden; border-radius: var(--radius-md); }
+.stage { transform-origin: top left; width: 1024px; }
+.zoomed .stage { transform-origin: top right; }
+.steps { display: flex; flex-direction: column; gap: 2px; }
+.steps button { text-align: left; font-size: var(--text-sm); color: var(--muted-foreground); background: transparent; border: 0; min-height: var(--ctrl-h-sm); padding: 4px var(--s2); border-radius: var(--radius-sm); cursor: pointer; line-height: 1.35; display: grid; grid-template-columns: 42px minmax(0, 1fr); }
+.steps button .tm { color: var(--subtle-foreground); font-variant-numeric: tabular-nums; }
+.steps button:hover { background: var(--state-hover); color: var(--foreground); }
+.steps button[aria-current="true"] { background: var(--state-active); color: var(--foreground); }
+.caption { min-height: 66px; margin-top: var(--s3); max-width: 820px; }
+.caption .ct { font-size: var(--text-sm); font-weight: 500; }
+.caption .cd { color: var(--muted-foreground); font-size: var(--text-sm); line-height: 1.55; margin-top: 2px; }
+.tw { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
+th, td { text-align: left; vertical-align: top; padding: var(--s2) var(--s3) var(--s2) 0; border-top: 1px solid var(--hairline); line-height: 1.5; }
+th { color: var(--subtle-foreground); font-weight: 500; font-size: var(--text-xs); border-top: 0; }
+td { color: var(--muted-foreground); }
+td:first-child { color: var(--foreground); }
+.call { background: var(--card); border-radius: var(--radius-xl); padding: var(--s4); margin-top: var(--s3); max-width: 860px; }
+.call h3 { margin: 0 0 var(--s2); font-size: var(--text-base); font-weight: 600; }
+.call p, .call li { font-size: var(--text-sm); color: var(--muted-foreground); line-height: 1.55; }
+.call ul { margin: var(--s2) 0; padding-left: 18px; }
+.call b { color: var(--foreground); font-weight: 500; }
+
+/* ── The Mac (scaffolding) ── */
+.desk { position: relative; width: 1024px; height: 720px; overflow: hidden; background: var(--app-light); }
+.mbar { position: absolute; left: 0; right: 0; top: 0; height: 26px; background: var(--menubar); display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4); font-size: var(--text-sm); color: var(--foreground); z-index: 3; }
+.mbar .app { font-weight: 600; }
+.mbar .sp { flex: 1; }
+.mbar .clock { font-variant-numeric: tabular-nums; }
+.win { position: absolute; left: 0; right: 0; top: 26px; bottom: 0; padding: var(--s8) 120px; color: var(--app-light-ink); }
+.win .doc-t { font-size: 22px; font-weight: 600; margin: 0 0 var(--s4); }
+.win i { display: block; height: 10px; border-radius: var(--radius-sm); background: color-mix(in oklab, currentColor 16%, transparent); margin: 0 0 var(--s3); }
+.bg-dark .desk { background: var(--app-dark); }
+.bg-dark .win { color: var(--app-dark-ink); }
+.bg-film .desk { background: #000; }
+.bg-film .win { color: transparent; }
+.bg-film .win::before { content: ""; position: absolute; left: 0; right: 0; top: 112px; bottom: 112px; background: linear-gradient(135deg, oklch(0.42 0.05 230), oklch(0.3 0.06 30)); }
+.bg-film .mbar { display: none; }
+.hz { position: absolute; right: 0; width: 6px; z-index: 6; }
+
+/* ── The island: persistent black pieces placed by the engine ── */
+.isl { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.isl > * { position: absolute; }
+.rail, .wing { background: var(--island-black); overflow: hidden; pointer-events: auto; }
+.fil { pointer-events: none; }
+.cell, .tool { position: absolute; right: 4px; border: 0; padding: 0; background: transparent; color: var(--foreground); cursor: pointer; }
+.cell { width: 44px; height: 52px; border-radius: var(--radius-lg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.cell:hover, .cell.on { background: var(--state-active); }
+.tool { width: 44px; height: 32px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--muted-foreground); }
+.tool:hover, .tool.on { background: var(--state-active); color: var(--foreground); }
+.tool svg { width: var(--icon-sm); height: var(--icon-sm); }
+.hl { position: absolute; right: 12px; width: 28px; height: 1px; background: var(--hairline); }
+.ci { width: 26px; height: 26px; display: grid; place-items: center; position: relative; }
+.ci svg { width: var(--icon-sm); height: var(--icon-sm); display: block; }
+.ci.small svg { width: var(--icon-xs); height: var(--icon-xs); }
+.ci svg.ring, .ci.small svg.ring { position: absolute; inset: 0; width: 26px; height: 26px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 2; }
+.ring .tr { stroke: var(--hairline); }
+.ring .pg { stroke: var(--foreground); stroke-linecap: round; }
+.cv { font-size: var(--text-sm); font-weight: 500; line-height: 1; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.cell.warn .ci, .cell.warn .cv { color: var(--warning); }
+.badge { position: absolute; top: 1px; right: 1px; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--warning); box-shadow: 0 0 0 2px var(--island-black); }
+.pill { position: absolute; border-radius: var(--radius-full); overflow: hidden; pointer-events: none; }
+.pill i { position: absolute; left: 0; right: 0; border-radius: var(--radius-full); }
+.pill .mark { top: 50%; height: 0; background: var(--warning); }
+.pill .markw { top: 50%; height: 0; background: var(--foreground); opacity: 0; }
+.pill .glint { top: 50%; bottom: 50%; opacity: 0; background: var(--foreground); }
+.layer { position: absolute; right: 0; top: 0; }
+/* a row: title, one line, one control */
+.xr { height: 52px; display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s3); white-space: nowrap; cursor: pointer; }
+.xr .xt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.xr .xt b { font-size: var(--text-sm); font-weight: 500; color: var(--foreground); overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.xr .xt span { font-size: var(--text-xs); color: var(--muted-foreground); }
+.btn { height: var(--ctrl-h-sm); padding: 0 var(--s2); border: 0; border-radius: var(--radius-md); background: var(--state-active); color: var(--foreground); font-size: var(--text-sm); display: inline-flex; align-items: center; gap: var(--s1); cursor: pointer; }
+.btn svg { width: var(--icon-xs); height: var(--icon-xs); }
+.btn.pri { background: var(--primary); color: var(--primary-foreground); }
+.btn.ic { width: var(--ctrl-h-sm); padding: 0; justify-content: center; }
+/* an open view: panel rows */
+.ov { width: 248px; padding: var(--s1); display: flex; flex-direction: column; gap: 2px; }
+.ov .oh { padding: var(--s2) var(--s2) var(--s1); display: flex; flex-direction: column; gap: 2px; }
+.ov .oh b { font-size: var(--text-sm); font-weight: 500; }
+.ov .oh span, .ov .og { font-size: var(--text-xs); color: var(--muted-foreground); }
+.ov .og { padding: var(--s2) var(--s2) 2px; }
+.prow { height: 30px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2); border-radius: var(--radius-md); font-size: var(--text-sm); color: var(--foreground); }
+.prow:hover { background: var(--state-hover); }
+.prow svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--muted-foreground); flex: none; }
+.prow .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .tr { color: var(--subtle-foreground); font-size: var(--text-xs); }
+.pdot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--warning); flex: none; margin: 0 4px; }
+.pdot.off { background: var(--subtle-foreground); }
+.chk { width: 14px; height: 14px; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1.5px var(--subtle-foreground); flex: none; }
+.jots { padding: 2px var(--s2) var(--s1); display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--muted-foreground); }
+.jots span { color: var(--subtle-foreground); margin-right: var(--s2); font-variant-numeric: tabular-nums; }
+.jot { height: 32px; margin: 2px 0; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2); border-radius: var(--radius-md); background: var(--state-active); font-size: var(--text-sm); color: var(--subtle-foreground); }
+.jot .k { margin-left: auto; font-size: var(--text-2xs); }
+.jot .caret { width: 1px; height: 14px; background: var(--foreground); }
+
+/* ── Settings: Desktop (DI42 mock) ── */
+.set { display: grid; grid-template-columns: 180px minmax(0, 1fr); background: var(--card); border-radius: var(--radius-xl); overflow: hidden; max-width: 900px; margin-top: var(--s3); }
+@media (max-width: 700px) { .set { grid-template-columns: minmax(0, 1fr); } .set nav { display: none; } }
+.set nav { padding: var(--s3) var(--s2); border-right: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 2px; }
+.set nav .g { font-size: var(--text-2xs); color: var(--subtle-foreground); padding: var(--s3) var(--s2) var(--s1); }
+.set nav span { font-size: var(--text-sm); color: var(--muted-foreground); padding: 6px var(--s2); border-radius: var(--radius-md); }
+.set nav span.on { background: var(--state-active); color: var(--foreground); }
+.set main { padding: var(--s4) var(--s6) var(--s6); min-width: 0; }
+.set h3 { margin: 0 0 var(--s1); font-size: var(--text-lg); font-weight: 600; }
+.set .sub { font-size: var(--text-sm); color: var(--muted-foreground); margin: 0 0 var(--s4); }
+.set .eb { font-size: var(--text-2xs); color: var(--subtle-foreground); font-variant: all-small-caps; letter-spacing: 0.04em; margin: var(--s6) 0 var(--s1); }
+.srow { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--hairline); }
+.srow.dim { opacity: 0.45; }
+.srow .st { min-width: 0; }
+.srow .st b { display: block; font-size: var(--text-sm); font-weight: 500; }
+.srow .st span { display: block; font-size: var(--text-xs); color: var(--muted-foreground); line-height: 1.45; margin-top: 2px; }
+.srow .sc { flex: none; display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.sw { width: 32px; height: 18px; border-radius: var(--radius-full); background: var(--state-active-hover); position: relative; border: 0; cursor: pointer; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: var(--radius-full); background: var(--foreground); transition: transform 180ms var(--ease-out); }
+.sw[aria-checked="true"] { background: var(--primary); }
+.sw[aria-checked="true"]::after { transform: translateX(14px); background: var(--primary-foreground); }
+.sel { height: var(--ctrl-h-sm); padding: 0 var(--s2); border-radius: var(--radius-md); background: var(--state-active); font-size: var(--text-sm); display: inline-flex; align-items: center; gap: var(--s2); color: var(--foreground); }
+.sel::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--muted-foreground); border-bottom: 1.5px solid var(--muted-foreground); transform: rotate(45deg) translateY(-2px); }
+.tl { display: flex; flex-direction: column; gap: 2px; margin-top: var(--s2); }
+.tl div { display: flex; align-items: center; gap: var(--s3); height: 36px; padding: 0 var(--s2); border-radius: var(--radius-md); font-size: var(--text-sm); }
+.tl div:hover { background: var(--state-hover); }
+.tl .grip { width: 8px; height: 14px; background: radial-gradient(circle, var(--subtle-foreground) 1px, transparent 1.5px) 0 0 / 4px 4px; opacity: 0.8; }
+.tl svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--muted-foreground); }
+.tl .nm { flex: 1; }
+.measure { position: absolute; left: -9999px; top: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .pbtn, .seg button { transition: none; } }
+</style>
+
+<div class="page">
+  <header>
+    <h1>Screen edge, round 9: the whole edge</h1>
+    <p>Everything on the edge redrawn on the rules of rounds 8 and 9: <b>one black shape on a spring</b> (with your slight bounce) that grows from the handle into the rail, its rows and its open views without ever swapping a piece; <b>notch corners</b> (where the black meets the screen edge, half the size of the outer corners); the <b>cells from round 8</b>; touching the edge shows the cells and your tools (DI30 b); and the <b>needs-you stripe</b>, with the waiting handle exactly the resting size. Step through the day on the right, or use it yourself: press your pointer against the right edge of the Mac (or rest on the handle), point at cells, click rows, press Esc or click the document to close.</p>
+  </header>
+
+  <div class="ctlrow">
+    <span class="ctl"><span class="label">Live</span><span class="seg" id="c-live"></span></span>
+    <span class="ctl"><span class="label">At rest</span><span class="seg" id="c-rest"></span></span>
+    <span class="ctl"><span class="label">When an agent needs you</span><span class="seg" id="c-agent"></span></span>
+  </div>
+  <div class="ctlrow">
+    <button class="pbtn" type="button" id="t-meet">Meeting heads-up</button>
+    <button class="pbtn" type="button" id="t-agent">An agent needs you</button>
+    <button class="pbtn" type="button" id="t-break">You switch apps</button>
+    <button class="pbtn" type="button" id="t-done">Answered elsewhere</button>
+    <span class="ctl"><span class="label">Behind</span><span class="seg" id="c-bg"></span></span>
+    <button class="pbtn" type="button" id="t-zoom" aria-pressed="false">Zoom 2×</button>
+    <button class="pbtn" type="button" id="t-slow" aria-pressed="false">Slow motion</button>
+    <button class="pbtn" type="button" id="t-bounce" aria-pressed="true">Bounce</button>
+    <button class="pbtn" type="button" id="t-rm" aria-pressed="false">Reduce motion</button>
+  </div>
+
+  <div class="main">
+    <div>
+      <div class="stagewrap bg-doc" id="wrap"><div class="stage" id="stage"></div></div>
+      <div class="caption" id="cap"></div>
+    </div>
+    <div>
+      <div class="ctlrow" style="margin-top:0"><button class="pbtn go" type="button" id="play">Play the day</button><button class="pbtn" type="button" id="prev" aria-label="Previous step">←</button><button class="pbtn" type="button" id="next" aria-label="Next step">→</button></div>
+      <div class="steps" id="steps" style="margin-top:var(--s3)"></div>
+    </div>
+  </div>
+
+  <h2>DI37, answered</h2>
+  <div class="call">
+    <h3>DI37. When an agent starts needing you, what shows? Answered: the stripe by default, your choice in Settings</h3>
+    <p><b>Your answer:</b> stripe only by default; Settings can change it to the full row or to the Mac notification only. And while only the stripe has spoken, touching the edge opens the agents row by itself. That's drawn now: try "An agent needs you", then touch the edge. The question as it was asked:</p>
+    <p>Three answers meet here. DI16 gives agents a brief peek by default; DI34.2 has the stripe's glints catch your eye when something starts needing you; DI31 a skips the Mac notification only for sources whose peek is on. Taken as written, one moment gets a row <b>and then</b> the glints. Switch <b>Agent moment</b> above to compare.</p>
+    <ul>
+      <li><b>a) Stripe only.</b> Agents' peek is Off by default; the glints and the amber mark are the island's signal, and the island owning the moment skips the Mac notification (DI31 reworded: a peek <b>or the stripe</b>). Turn agents' peek to Briefly in Settings and the row comes back, folding into the mark.</li>
+      <li><b>b) As ratified.</b> A brief row with the agent's words, then it folds into the handle and the glints run.</li>
+    </ul>
+    <p><b>Recommendation: a.</b> The stripe is the quiet catch you designed; a row first and glints after says the same thing twice. The words are one touch away in the agents cell. This reopens DI16's default for agents and DI31's wording.</p>
+  </div>
+
+
+  <h2>Settings: Desktop (DI42)</h2>
+  <p class="lede">Where every choice the edge and the menu-bar dock have lives: one <b>Desktop</b> section in the App group, ready to move into the settings rework as it is. In Moduo Native it ships first as a small settings window with just this section; in the web app the section shows one line pointing to Moduo Native. Rows below an off switch dim. Click the switches and choices to try them.</p>
+  <div class="set" id="setmock"></div>
+
+  <h2>Values</h2>
+  <p class="lede">Every number the edge uses, in points. These are what the spec will copy; the desktop spike tunes them on a real Mac.</p>
+  <div class="tw" style="margin-top:var(--s3)"><table id="vals"></table></div>
+</div>
+
+<script>
+(function () {
+const sv = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I = {
+  cal: sv('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+  users: sv('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'),
+  timer: sv('<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>'),
+  pause: sv('<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>'),
+  bot: sv('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>'),
+  music: sv('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
+  cloudoff: sv('<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>'),
+  check: sv('<path d="M20 6 9 17l-5-5"/>'),
+  tasks: sv('<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>'),
+  days: sv('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>'),
+  note: sv('<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>'),
+  plus: sv('<path d="M5 12h14M12 5v14"/>'),
+  pin: sv('<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>'),
+  open: sv('<path d="M7 17 17 7M7 7h10v10"/>'),
+  video: sv('<path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.76-.43L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>'),
+  mail: sv('<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>'),
+  refresh: sv('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/>'),
+  user: sv('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
+};
+const CIRC = 2 * Math.PI * 11;
+const ringSvg = f => `<svg class="ring" viewBox="0 0 26 26"><circle class="tr" cx="13" cy="13" r="11"/><circle class="pg" cx="13" cy="13" r="11" stroke-dasharray="${CIRC.toFixed(1)}" stroke-dashoffset="${((1 - f) * CIRC).toFixed(1)}"/></svg>`;
+const cellInner = o => `<span class="ci ${o.ring != null ? "small" : ""}">${o.ring != null ? ringSvg(o.ring) : ""}${o.icon}${o.dot ? '<span class="badge"></span>' : ""}</span>${o.value != null ? `<span class="cv">${o.value}</span>` : ""}`;
+const B = (ic, t, pri) => `<button class="btn ${pri ? "pri" : ""}" type="button">${ic}${t}</button>`;
+const BI = (ic, t) => `<button class="btn ic" type="button" aria-label="${t}" title="${t}">${ic}</button>`;
+const xr = (t, s, a = "") => `<div class="xr"><span class="xt"><b>${t}</b><span>${s}</span></span>${a}</div>`;
+
+/* ── What's live: cell, row and open view per thing, read from the current variant ── */
+const ORDER = ["offline", "meet", "focus", "agents", "music"];
+const V = { meet: "now", agents: "need" };
+const LIVE = {
+  offline: { cell: () => ({ icon: I.cloudoff, value: "2", warn: true, label: "Offline, 2 changes waiting" }),
+    row: () => xr("Offline", "2 changes waiting", BI(I.refresh, "Try now")),
+    view: () => `<div class="ov"><div class="oh"><b>Offline</b><span>2 changes wait on this Mac</span></div><div class="prow">${I.refresh}<span class="tx">Try now</span></div></div>` },
+  meet: { cell: () => V.meet === "soon" ? { icon: I.cal, ring: 0.5, value: "5m", label: "Design review in 5 minutes" }
+      : { icon: I.users, ring: V.meet === "start" ? 0.02 : 0.13, value: V.meet === "start" ? "30m" : "26m", label: "Design review in progress" },
+    row: () => V.meet === "soon" ? xr("Design review", "In 5 min", B(I.video, "Join", 1))
+      : V.meet === "start" ? xr("Design review", "Starting now", B(I.video, "Join", 1))
+      : xr("Design review", "26 min left", B(I.note, "Note")),
+    view: () => V.meet === "now"
+      ? `<div class="ov"><div class="oh"><b>Design review</b><span>26 min left</span></div><div class="jots"><div><span>10:02</span>Anna wants the darker hero</div><div><span>10:03</span>Mike checks the font licence</div></div><div class="jot"><span class="caret"></span>Jot into the note<span class="k">Return</span></div><div class="prow">${I.note}<span class="tx">Open the note</span></div><div class="prow">${I.user}<span class="tx">Anna Kowal, Mike</span></div></div>`
+      : `<div class="ov"><div class="oh"><b>Design review</b><span>10:00 to 10:30, in 5 min</span></div><div class="prow">${I.video}<span class="tx">Join</span><span class="tr">Google Meet</span></div><div class="prow">${I.note}<span class="tx">Agenda</span><span class="tr">Note</span></div><div class="prow">${I.tasks}<span class="tx">2 open tasks with Anna</span></div><div class="prow">${I.mail}<span class="tx">Re: homepage v2</span><span class="tr">Mon</span></div></div>` },
+  focus: { cell: () => ({ icon: I.timer, value: "42m", label: "Focus, 42 minutes on this task" }),
+    row: () => xr("Write the Q4 brief", "42 min so far", BI(I.pause, "Pause")),
+    view: () => `<div class="ov"><div class="oh"><b>Write the Q4 brief</b><span>42 min so far</span></div><div class="prow">${I.pause}<span class="tx">Pause</span></div><div class="prow">${I.check}<span class="tx">Done, next: Reply to Anna</span></div><div class="prow">${I.mail}<span class="tx">Q4 numbers from Mike</span></div></div>` },
+  agents: { cell: () => V.agents === "need" ? { icon: I.bot, value: "1", dot: true, label: "One agent needs you" } : { icon: I.bot, value: "3", label: "Three agents working" },
+    row: () => V.agents === "need" ? xr("Claude needs you", "Fix booking reminders", B(I.open, "Open")) : xr("3 agents working", "None need you"),
+    view: () => `<div class="ov">${V.agents === "need" ? `<div class="og">Needs you</div><div class="prow"><span class="pdot"></span><span class="tx">Fix booking reminders</span><span class="tr">Claude</span></div>` : ""}<div class="og">Working</div><div class="prow"><span class="pdot off"></span><span class="tx">Export to CSV</span><span class="tr">3 of 5</span></div><div class="prow"><span class="pdot off"></span><span class="tx">Calendar sync retries</span><span class="tr">Cursor</span></div>${V.agents === "need" ? "" : `<div class="prow"><span class="pdot off"></span><span class="tx">Invoice reminders</span><span class="tr">Claude</span></div>`}</div>` },
+  music: { cell: () => ({ icon: I.music, label: "Soundspace playing" }),
+    row: () => xr("Deep focus", "Soundspace", BI(I.pause, "Pause")),
+    view: () => `<div class="ov"><div class="oh"><b>Deep focus</b><span>Soundspace</span></div><div class="prow">${I.pause}<span class="tx">Pause</span></div></div>` },
+};
+const TOOLS = [
+  ["t-meeting", I.cal, "Meeting", () => LIVE.meet.view()],
+  ["t-focus", I.timer, "Focus", () => LIVE.focus.view()],
+  ["t-tasks", I.tasks, "Today's tasks", () => `<div class="ov"><div class="oh"><b>Today's tasks</b><span>4 left</span></div><div class="prow"><span class="chk"></span><span class="tx">Reply to Anna's notes</span></div><div class="prow"><span class="chk"></span><span class="tx">Send the revised quote</span></div><div class="prow"><span class="chk"></span><span class="tx">Book the venue call</span></div></div>`],
+  ["t-events", I.days, "Today's events", () => `<div class="ov"><div class="oh"><b>Today's events</b></div><div class="prow"><span class="tx">Design review</span><span class="tr">10:00</span></div><div class="prow"><span class="tx">Lunch with Ola</span><span class="tr">13:30</span></div><div class="prow"><span class="tx">Client sync</span><span class="tr">16:00</span></div></div>`],
+  ["t-notes", I.note, "Notes", () => `<div class="ov"><div class="jot"><span class="caret"></span>Jot a note</div><div class="prow">${I.note}<span class="tx">Q4 brief outline</span></div><div class="prow">${I.note}<span class="tx">Pricing ideas</span></div></div>`],
+  ["t-new", I.plus, "New", () => `<div class="ov"><div class="jot"><span class="caret"></span>What needs doing?<span class="k">Task</span></div></div>`],
+  ["t-agents", I.bot, "Agents", () => LIVE.agents.view()],
+  ["t-pinned", I.pin, "Pinned", () => `<div class="ov"><div class="prow">${I.note}<span class="tx">Brand voice</span></div><div class="prow">${I.tasks}<span class="tx">Website relaunch</span></div><div class="prow">${I.user}<span class="tx">Anna Kowal</span></div></div>`],
+];
+
+/* ── Motion: springs for shape (DI36 b), tweens for fades (fades never bounce) ── */
+const CFG = { slow: 1, bounce: true, reduced: false, rest: "handle", agent: "a", bg: "doc", zoom: false };
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const eo3 = t => 1 - Math.pow(1 - t, 3);
+const eio = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+let NOW = 0; // engine clock, seconds (slowed by slow motion)
+function Sp(v, response = 0.42) { return { v, vel: 0, to: v, response }; }
+function step(s, dt) {
+  if (CFG.reduced) { s.v = s.to; s.vel = 0; return false; }
+  const zeta = CFG.bounce ? 0.72 : 1, k = Math.pow(2 * Math.PI / s.response, 2), c = 4 * Math.PI * zeta / s.response;
+  const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
+  for (let i = 0; i < n; i++) { const a = -k * (s.v - s.to) - c * s.vel; s.vel += a * h; s.v += s.vel * h; }
+  if (Math.abs(s.v - s.to) < 0.01 && Math.abs(s.vel) < 0.05) { s.v = s.to; s.vel = 0; return false; }
+  return true;
+}
+const snap = s => { s.v = s.to; s.vel = 0; };
+function Tw(v) { return { from: v, to: v, t0: 0, dur: 0, delay: 0 }; }
+function twTo(t, to, dur, delay = 0) { if (t.to === to && t.dur) return; t.from = twV(t); t.to = to; t.t0 = NOW + delay; t.dur = dur; }
+function twV(t) { if (t.dur <= 0) return t.to; return t.from + (t.to - t.from) * eio(clamp((NOW - t.t0) / t.dur)); }
+const twBusy = t => t.dur > 0 && NOW - t.t0 < t.dur;
+
+/* ── Geometry (points) ── */
+const DESK = { W: 1024, H: 720, MB: 26 };
+const ANCHOR = (DESK.MB + DESK.H) / 2;
+const HANDLE = { w: 5, h: 48, r: 2.5 }, SWELL = { w: 8, h: 60, r: 4 };
+const RAIL_W = 52, RAIL_R = 16, PAD = 4, CELL_H = 52, GAP = 2, TOOL_H = 32, SNAP = 14;
+const conc = r => Math.max(1.5, r * 0.5); // notch rule: corners joined to the screen edge are half the outer ones
+
+/* ── State (declarative) ── */
+const S = { live: ["focus", "agents", "music"], touched: false, ptr: null, open: null, auto: null, autoSeen: false, entered: false, guardUntil: 0, stripe: "none" };
+
+/* ── Build the persistent pieces ── */
+const stage = document.getElementById("stage");
+stage.innerHTML = `<div class="desk" id="desk"><div class="mbar"><span class="app">Pages</span><span>File</span><span>Edit</span><span>View</span><span class="sp"></span><span class="clock" id="clock">Tue 9:40</span></div>
+  <div class="win"><div class="doc-t">Q4 brief</div>${"<i></i>".repeat(4)}<i style="width:62%"></i><br>${"<i></i>".repeat(5)}<i style="width:48%"></i><br>${"<i></i>".repeat(4)}<i style="width:70%"></i><br>${"<i></i>".repeat(5)}<i style="width:40%"></i></div>
+  <div class="isl" id="isl"></div><div class="hz" id="hz"></div><div class="measure" id="measure"></div></div>`;
+const desk = document.getElementById("desk"), isl = document.getElementById("isl"), hz = document.getElementById("hz"), measure = document.getElementById("measure");
+const el = (cls, parent = isl) => { const e = document.createElement("div"); e.className = cls; parent.appendChild(e); return e; };
+const R = { el: el("rail"), ft: el("fil"), fb: el("fil"), w: Sp(5), h: Sp(48), rT: Sp(2.5), rB: Sp(2.5), fr: Sp(1.5), colY: Sp(0) };
+const W = { el: el("wing"), ft: el("fil"), fb: el("fil"), w: Sp(0), h: Sp(52), y: Sp(ANCHOR), key: null, layers: [], fil: Tw(0), snapT: false, snapB: false };
+const pill = document.createElement("span"); pill.className = "pill"; pill.innerHTML = '<i class="mark"></i><i class="markw"></i><i class="glint"></i>'; R.el.appendChild(pill);
+const P = { el: pill, mark: pill.querySelector(".mark"), markw: pill.querySelector(".markw"), glint: pill.querySelector(".glint"), alpha: Tw(0), g: Sp(3), markL: Sp(0, 0.36), markW: Tw(0), glints: [] };
+const CELLS = {}, TOOLEL = [];
+for (const k of ORDER) { const b = document.createElement("button"); b.className = "cell"; b.type = "button"; b.dataset.k = k; R.el.appendChild(b); CELLS[k] = { el: b, y: Sp(0), a: Tw(0) }; }
+const HL = { el: el("hl", R.el), y: Sp(0), a: Tw(0) };
+TOOLS.forEach(([id, ic, name], i) => { const b = document.createElement("button"); b.className = "tool"; b.type = "button"; b.dataset.t = id; b.setAttribute("aria-label", name); b.title = name; b.innerHTML = ic; R.el.appendChild(b); TOOLEL.push({ id, el: b, y: Sp(0), a: Tw(0) }); });
+function paintCells() { for (const k of ORDER) { const c = LIVE[k].cell(); CELLS[k].el.innerHTML = cellInner(c); CELLS[k].el.classList.toggle("warn", !!c.warn); CELLS[k].el.setAttribute("aria-label", c.label); } }
+
+/* ── Layout: where everything should be ── */
+function layout() {
+  const live = ORDER.filter(k => S.live.includes(k));
+  const pinned = CFG.rest === "pinned", cellsRest = CFG.rest === "cells";
+  let show;
+  if (S.open || S.touched || pinned) show = "full";
+  else if (S.auto) show = cellsRest && live.length ? "cells" : "one";
+  else if (cellsRest && live.length) show = "cells";
+  else show = "handle";
+  // column positions (relative to the column's top)
+  const pos = {}; let y = 0;
+  live.forEach(k => { pos[k] = y; y += CELL_H + GAP; });
+  const cellsEnd = live.length ? y - GAP : 0;
+  const hlY = live.length ? cellsEnd + 3 : -10;
+  let ty = live.length ? cellsEnd + 7 : 0; const toolY = TOOLS.map(() => { const v = ty; ty += TOOL_H + GAP; return v; });
+  const fullEnd = ty - GAP;
+  let a = 0, b = 0;
+  if (show === "cells") { a = 0; b = cellsEnd; }
+  else if (show === "one") { a = pos[S.auto]; b = a + CELL_H; }
+  else if (show === "full") { a = 0; b = fullEnd; }
+  // the wing (a row, or an open view)
+  let wing = null;
+  const railOut = show !== "handle";
+  if (S.open) wing = { key: "open:" + S.open, html: S.open.startsWith("t-") ? TOOLS.find(t => t[0] === S.open)[3]() : LIVE[S.open].view(), anchor: S.open.startsWith("t-") ? toolY[TOOLS.findIndex(t => t[0] === S.open)] : pos[S.open], row: false };
+  else if (railOut && S.ptr && pos[S.ptr] != null) wing = { key: "row:" + S.ptr + ":" + V.meet + V.agents, html: LIVE[S.ptr].row(), anchor: pos[S.ptr], row: true };
+  else if (S.auto && pos[S.auto] != null) wing = { key: "row:" + S.auto + ":" + V.meet + V.agents, html: LIVE[S.auto].row(), anchor: pos[S.auto], row: true };
+  let wW = 0, wH = 0;
+  if (wing) { measure.innerHTML = `<div class="layer" style="position:static">${wing.html}</div>`; const m = measure.firstElementChild; wW = Math.ceil(m.offsetWidth); wH = Math.ceil(m.offsetHeight); if (wing.row) { wW = clamp(wW, 140, 260); wH = CELL_H; } }
+  // the rail
+  let railH, colY, railW, rConvex;
+  if (!railOut) {
+    const sw = P.swell ? SWELL : HANDLE; railW = sw.w; railH = sw.h; rConvex = sw.r; colY = (railH - CELL_H) / 2;
+  } else {
+    railW = RAIL_W; rConvex = RAIL_R;
+    railH = (b - a) + PAD * 2; colY = PAD - a;
+    if (wing && !wing.row && wH > railH) { colY += (wH - railH) / 2; railH = wH; }
+  }
+  const railTop = ANCHOR - railH / 2, railBot = railTop + railH;
+  let wTop = 0, snapT = false, snapB = false, contentOff = 0;
+  if (wing) {
+    const anchorY = railTop + colY + wing.anchor;
+    wTop = anchorY; let wBot = wTop + wH;
+    if (!wing.row) { if (wBot > railBot) { wTop = railBot - wH; wBot = railBot; } if (wTop < railTop) { wTop = railTop; wBot = wTop + wH; } }
+    if (wTop - railTop < SNAP) { contentOff = wTop - railTop; wH += contentOff; wTop = railTop; snapT = true; }
+    if (railBot - (wTop + wH) < SNAP) { wH = railBot - wTop; snapB = true; }
+  }
+  return { show, live, pos, hlY, toolY, railW, railH, railTop, colY, rConvex, wing, wW, wH, wTop, snapT, snapB, contentOff };
+}
+
+/* ── Apply a layout as spring targets ── */
+let L = null;
+function update() {
+  paintCells();
+  L = layout();
+  R.w.to = L.railW; R.h.to = L.railH; R.colY.to = L.colY;
+  R.rT.to = L.wing && L.snapT ? 0 : L.rConvex; R.rB.to = L.wing && L.snapB ? 0 : L.rConvex;
+  R.fr.to = conc(L.rConvex);
+  const out = L.show !== "handle";
+  for (const k of ORDER) {
+    const c = CELLS[k], live = L.live.includes(k);
+    if (live) { c.y.to = L.pos[k]; if (c.a.to === 0 && twV(c.a) < 0.01) snap(c.y); }
+    const vis = live && (L.show === "full" || L.show === "cells" || (L.show === "one" && k === S.auto));
+    twTo(c.a, vis ? 1 : 0, vis ? 0.18 : 0.1, vis && out && twV(c.a) < 0.01 ? 0.06 : 0);
+    c.el.classList.toggle("on", S.ptr === k || S.open === k);
+    c.el.tabIndex = vis ? 0 : -1;
+  }
+  HL.y.to = L.hlY; twTo(HL.a, L.show === "full" && L.live.length ? 1 : 0, 0.18);
+  TOOLEL.forEach((t, i) => { t.y.to = L.toolY[i]; const vis = L.show === "full"; twTo(t.a, vis ? 1 : 0, vis ? 0.18 : 0.1, vis && twV(t.a) < 0.01 ? 0.06 : 0); t.el.classList.toggle("on", S.open === t.id); t.el.tabIndex = vis ? 0 : -1; });
+  // stripe: only on the handle
+  twTo(P.alpha, !out && S.stripe !== "none" ? 1 : 0, out ? 0.12 : 0.18);
+  P.g.to = P.swell ? 4 : 3;
+  // wing
+  if (L.wing) {
+    const fresh = W.w.v < 1;
+    W.w.to = L.wW; W.h.to = L.wH; W.y.to = L.wTop;
+    if (fresh) { snap(W.h); snap(W.y); }
+    if (W.key !== L.wing.key) setWingContent(L.wing, L.wW, L.contentOff, fresh);
+    twTo(W.fil, 1, 0.12);
+  } else {
+    W.w.to = 0; twTo(W.fil, 0, 0.08);
+    if (W.key) { fadeLayers(0.1); W.key = null; }
+  }
+  W.snapT = L.wing ? L.snapT : W.snapT; W.snapB = L.wing ? L.snapB : W.snapB;
+  kick();
+}
+function fadeLayers(d) { for (const ly of W.layers) { if (!ly.leaving) { ly.leaving = true; twTo(ly.a, 0, d); ly.dieAt = NOW + d + 0.02; } } }
+function setWingContent(wing, wW, off, fresh) {
+  fadeLayers(fresh ? 0.01 : 0.1);
+  const d = document.createElement("div"); d.className = "layer"; d.style.width = "max-content"; d.style.minWidth = wW + "px"; d.style.top = off + "px"; d.innerHTML = wing.html;
+  W.el.appendChild(d);
+  const ly = { el: d, a: Tw(0), leaving: false };
+  twTo(ly.a, 1, 0.18, fresh ? 0.1 : 0.04);
+  W.layers.push(ly); W.key = wing.key;
+}
+
+/* ── The frame loop ── */
+let running = false, last = 0;
+function kick() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+function px(v) { return `${Math.round(v * 100) / 100}px`; }
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000) / CFG.slow; last = now; NOW += dt;
+  let busy = false;
+  for (const s of [R.w, R.h, R.rT, R.rB, R.fr, R.colY, W.w, W.h, W.y, P.g, P.markL]) busy = step(s, dt) || busy;
+  for (const k of ORDER) busy = step(CELLS[k].y, dt) || busy;
+  busy = step(HL.y, dt) || busy;
+  for (const t of TOOLEL) busy = step(t.y, dt) || busy;
+  // rail
+  const rw = Math.max(0, R.w.v), rh = Math.max(0, R.h.v), top = ANCHOR - rh / 2;
+  const maxR = Math.min(rw, rh / 2);
+  const rT = clamp(R.rT.v, 0, maxR), rB = clamp(R.rB.v, 0, maxR);
+  Object.assign(R.el.style, { right: "0px", top: px(top), width: px(rw), height: px(rh), borderRadius: `${px(rT)} 0 0 ${px(rB)}` });
+  const fr = Math.max(0, R.fr.v);
+  Object.assign(R.ft.style, { right: "0px", top: px(top - fr), width: px(fr), height: px(fr), background: `radial-gradient(circle at 0 0, transparent ${px(fr - 0.5)}, var(--island-black) ${px(fr)})` });
+  Object.assign(R.fb.style, { right: "0px", top: px(top + rh), width: px(fr), height: px(fr), background: `radial-gradient(circle at 0 100%, transparent ${px(fr - 0.5)}, var(--island-black) ${px(fr)})` });
+  // column
+  for (const k of ORDER) { const c = CELLS[k], a = twV(c.a); c.el.style.top = px(R.colY.v + c.y.v); c.el.style.opacity = a; c.el.style.visibility = a < 0.01 ? "hidden" : "visible"; busy = busy || twBusy(c.a); }
+  { const a = twV(HL.a); HL.el.style.top = px(R.colY.v + HL.y.v); HL.el.style.opacity = a; busy = busy || twBusy(HL.a); }
+  for (const t of TOOLEL) { const a = twV(t.a); t.el.style.top = px(R.colY.v + t.y.v); t.el.style.opacity = a; t.el.style.visibility = a < 0.01 ? "hidden" : "visible"; busy = busy || twBusy(t.a); }
+  // stripe
+  const pa = twV(P.alpha); busy = busy || twBusy(P.alpha) || twBusy(P.markW);
+  const g = Math.max(1, P.g.v);
+  Object.assign(P.el.style, { opacity: pa, top: px(g), bottom: px(g), left: px(g), right: "0px" });
+  const ml = Math.max(0, P.markL.v);
+  for (const e of [P.mark, P.markw]) { e.style.height = px(ml); e.style.marginTop = px(-ml / 2); }
+  P.markw.style.opacity = twV(P.markW);
+  let gf = 0, ga = 0;
+  for (const t0 of P.glints) { const tau = NOW - t0; if (tau < 0) continue; const a = tau > 0.26 ? 0.9 * (1 - eio(clamp((tau - 0.26) / 0.38))) : 0.9; if (a > 0) { gf = eo3(clamp(tau / 0.42)); ga = a; } if (tau < 0.7) busy = true; }
+  P.glint.style.top = `${(1 - gf) * 50}%`; P.glint.style.bottom = `${(1 - gf) * 50}%`; P.glint.style.opacity = ga;
+  // wing
+  const ww = Math.max(0, W.w.v), wh = Math.max(0, W.h.v), wy = W.y.v;
+  const wr = Math.min(RAIL_R, wh / 2, ww / 2);
+  Object.assign(W.el.style, { right: px(Math.max(0, rw - 1)), top: px(wy), width: px(ww + (ww > 0.5 ? 1 : 0)), height: px(wh), borderRadius: `${px(wr)} 0 0 ${px(wr)}`, visibility: ww < 0.5 ? "hidden" : "visible" });
+  const jf = conc(RAIL_R), fa = twV(W.fil) * clamp(ww / 12); busy = busy || twBusy(W.fil);
+  Object.assign(W.ft.style, { right: px(rw), top: px(wy - jf), width: px(jf), height: px(jf), opacity: W.snapT ? 0 : fa, background: `radial-gradient(circle at 0 0, transparent ${px(jf - 0.5)}, var(--island-black) ${px(jf)})` });
+  Object.assign(W.fb.style, { right: px(rw), top: px(wy + wh), width: px(jf), height: px(jf), opacity: W.snapB ? 0 : fa, background: `radial-gradient(circle at 0 100%, transparent ${px(jf - 0.5)}, var(--island-black) ${px(jf)})` });
+  for (const ly of W.layers) { ly.el.style.opacity = twV(ly.a); busy = busy || twBusy(ly.a); }
+  W.layers = W.layers.filter(ly => { if (ly.leaving && NOW > ly.dieAt) { ly.el.remove(); return false; } return true; });
+  // the touch zone covers the island's band
+  Object.assign(hz.style, { top: px(ANCHOR - 170), height: "340px" });
+  if (busy) requestAnimationFrame(frame); else running = false;
+}
+
+/* ── Timers (slowed with slow motion) ── */
+let TIMERS = [];
+const later = (s, fn) => { const id = setTimeout(fn, s * 1000 * CFG.slow); TIMERS.push(id); return id; };
+const clearTimers = () => { TIMERS.forEach(clearTimeout); TIMERS = []; };
+
+/* ── The stripe (frozen in round 8, with the waiting handle at rest size) ── */
+function stripeNeed() {
+  S.stripe = "need"; P.markL.to = 0; twTo(P.markW, 0, 0.1);
+  if (CFG.reduced) { P.markL.to = 15; snap(P.markL); S.stripe = "wait"; update(); return; }
+  P.swell = true; P.glints = [NOW + 0.14, NOW + 0.98]; update();
+  later(1.82, () => { P.markL.to = 15; kick(); });
+  later(1.86, () => { P.swell = false; S.stripe = "wait"; update(); });
+}
+function stripeBeat() {
+  if (S.stripe !== "wait" || CFG.reduced || L.show !== "handle") return;
+  P.swell = true; P.markL.to = 22; twTo(P.markW, 1, 0.2); update();
+  later(0.42, () => { P.markL.to = 15; twTo(P.markW, 0, 0.36); kick(); });
+  later(0.5, () => { P.swell = false; update(); });
+}
+function stripeOff() { S.stripe = "none"; P.glints = []; P.markL.to = 0; twTo(P.markW, 0, 0.1); P.swell = false; }
+
+/* ── Things that happen ── */
+let cap = (t, d) => { document.getElementById("cap").innerHTML = `<div class="ct">${t}</div><div class="cd">${d}</div>`; };
+function meetingHeadsUp() {
+  clearTimers(); V.meet = "soon"; if (!S.live.includes("meet")) S.live = [...S.live, "meet"];
+  Object.assign(S, { touched: false, ptr: null, open: null, auto: "meet", autoSeen: false, entered: false, guardUntil: performance.now() + 400 });
+  update();
+  cap("A meeting in 5 minutes", "The heads-up grows out of the handle as one row with Join (DI16: while active from 5 minutes before). Point at it and move away and it counts as seen: it folds back and stays folded until the meeting starts.");
+}
+function agentNeeds() {
+  clearTimers(); V.agents = "need"; if (!S.live.includes("agents")) S.live = [...S.live, "agents"];
+  Object.assign(S, { touched: false, ptr: null, open: null });
+  if (CFG.agent === "n") {
+    S.auto = null; stripeOff(); update();
+    cap("An agent needs you (notification only)", "The Mac shows its own notification (not drawn here); the edge stays as it is. Touch it and the agents cell has its amber dot.");
+    return;
+  }
+  if (CFG.agent === "b") {
+    Object.assign(S, { auto: "agents", autoSeen: false, entered: false, guardUntil: performance.now() + 400 }); update();
+    cap("An agent needs you (Row, in Settings)", "A brief row with the agent's words, then it folds into the handle and the glints run.");
+    later(4, () => { if (S.auto === "agents") { S.auto = null; update(); later(0.35, stripeNeed); } });
+  } else {
+    S.auto = null; update(); stripeNeed();
+    cap("An agent needs you (Stripe, the default)", "Two white glints, then a short amber mark; the handle swells for the glints and settles back to exactly its resting size. The Mac notification is skipped. Touch the edge and the agents row is already out.");
+  }
+}
+function switchApps() { stripeBeat(); cap("You switch apps", "A natural break: the mark stretches to half the pill and turns white, then springs back to its short amber self (at most once every 5 minutes)."); }
+function answered() {
+  clearTimers(); V.agents = "work"; stripeOff();
+  if (S.auto === "agents") S.auto = null;
+  update(); cap("Answered elsewhere", "You dealt with it in Moduo or on another device: the mark springs back into the centre, and the agents cell drops its dot. No glint.");
+}
+
+/* ── Pointer: touch, point, open, leave (DI26, DI30 b, audit D1 to D6) ── */
+let touchT = null, leaveT = null;
+function islandEnter() {
+  clearTimeout(leaveT);
+  if (S.auto) S.entered = true;
+  if (!S.touched && !S.open && !S.auto && CFG.rest !== "pinned") { clearTimeout(touchT); touchT = setTimeout(() => {
+      const lit = S.stripe !== "none" && S.live.includes("agents");
+      S.touched = true; if (lit) { S.ptr = "agents"; stripeOff(); }
+      update();
+      cap("You touched the edge", lit ? "The mark was lit, so the agents row is already out beside its cell: the one thing the stripe was pointing at. The stripe goes dark; the cell keeps its dot until you open it." : "The rail: your live cells, then your tools (DI30 b). Point at a cell to see its row at once.");
+    }, 300 * CFG.slow); }
+}
+function islandLeave() {
+  clearTimeout(touchT); clearTimeout(leaveT);
+  if (S.open) return;
+  leaveT = setTimeout(() => {
+    if (S.auto && S.entered) { S.auto = null; S.autoSeen = true; cap("Seen", "You pointed at it and moved away, so it folds back and won't grow again for this moment."); }
+    S.touched = false; S.ptr = null; update();
+  }, 400 * CFG.slow);
+}
+hz.addEventListener("mouseenter", islandEnter); hz.addEventListener("mouseleave", islandLeave);
+R.el.addEventListener("mouseenter", islandEnter); R.el.addEventListener("mouseleave", islandLeave);
+W.el.addEventListener("mouseenter", islandEnter); W.el.addEventListener("mouseleave", islandLeave);
+for (const k of ORDER) {
+  CELLS[k].el.addEventListener("mouseenter", () => { if (L.show === "handle" || S.open) return; if (S.ptr !== k) { S.ptr = k; update(); } });
+  CELLS[k].el.addEventListener("click", e => { e.stopPropagation(); openThing(k); });
+}
+TOOLEL.forEach(t => {
+  t.el.addEventListener("mouseenter", () => { if (S.ptr && !S.open) { S.ptr = null; update(); } });
+  t.el.addEventListener("click", e => { e.stopPropagation(); openThing(t.id); });
+});
+W.el.addEventListener("click", e => {
+  e.stopPropagation();
+  if (performance.now() < S.guardUntil) return; // a peek that just grew ignores clicks (audit D2)
+  if (!S.open) { const k = S.ptr || S.auto; if (k) openThing(k); }
+});
+function openThing(k) {
+  clearTimeout(leaveT);
+  if (S.open === k) { closeOpen(); return; }
+  Object.assign(S, { open: k, ptr: null, auto: null, touched: true });
+  if (k === "agents" && S.stripe !== "none") stripeOff();
+  update();
+  cap("Open", "The row keeps growing into its view, beside the cell that opened it, as tall as its content. Esc, a click on the document, or the cell again closes it.");
+}
+function closeOpen() { S.open = null; S.touched = false; S.ptr = null; update(); cap("Closed", "Back to rest."); }
+desk.addEventListener("click", () => { if (S.open) closeOpen(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && S.open) closeOpen();
+  if (e.key === "ArrowRight") { e.preventDefault(); go(cur + 1); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); go(cur - 1); }
+});
+
+/* ── The day ── */
+const DAY = [
+  { t: "9:40", n: "Nothing live", d: "A 5 × 48 handle on the edge, its corners joined to the screen like a notch.", s: { live: [] } },
+  { t: "9:55", n: "A meeting in 5 min", d: "The heads-up grows out of the handle: the meeting's cell and one row with Join, a calendar icon before it starts.", run: () => { S.live = []; meetingHeadsUp(); } },
+  { t: "9:56", n: "Seen", d: "You pointed at it and moved away: it folds back into the handle until the meeting starts.", s: { live: ["meet"] }, v: { meet: "soon" } },
+  { t: "10:00", n: "It starts", d: "It grows again briefly: Starting now, Join. The cell's icon is now people.", s: { live: ["meet"], auto: "meet" }, v: { meet: "start" } },
+  { t: "10:04", n: "You touch the edge", d: "The rail: the meeting's cell, then your tools.", s: { live: ["meet"], touched: true }, v: { meet: "now" } },
+  { t: "10:04", n: "You point at the meeting", d: "Its row at once: 26 min left, and Note.", s: { live: ["meet"], touched: true, ptr: "meet" }, v: { meet: "now" } },
+  { t: "10:05", n: "You click it", d: "The row grows into the meeting's view: jot a line into its note.", s: { live: ["meet"], touched: true, open: "meet" }, v: { meet: "now" } },
+  { t: "10:30", n: "It ends", d: "Back to the handle.", s: { live: [] } },
+  { t: "10:40", n: "Focus and music, you touch", d: "Focus's clock counts up (per task, DI35), Soundspace is a still note.", s: { live: ["focus", "music"], touched: true } },
+  { t: "10:41", n: "You point at Focus", d: "Write the Q4 brief, 42 min so far, Pause.", s: { live: ["focus", "music"], touched: true, ptr: "focus" } },
+  { t: "11:10", n: "An agent needs you", d: "The stripe (DI37 a); switch When an agent needs you above for Row or Notification only.", run: () => { S.live = ["focus", "music"]; Object.assign(S, { touched: false, ptr: null, open: null, auto: null }); update(); later(0.3, agentNeeds); } },
+  { t: "11:12", n: "You switch apps", d: "The beat: the mark stretches, turns white and springs back.", run: () => { V.agents = "need"; S.live = ["focus", "agents", "music"]; Object.assign(S, { touched: false, ptr: null, open: null, auto: null, stripe: "wait" }); P.swell = false; P.markL.to = 15; snap(P.markL); update(); later(0.5, switchApps); } },
+  { t: "11:15", n: "You touch the edge", d: "The mark was lit, so the agents row is already out: Claude needs you, Fix booking reminders, Open. The stripe goes dark; the cell keeps its amber dot.", s: { live: ["focus", "agents", "music"], touched: true, ptr: "agents" }, v: { agents: "need" } },
+  { t: "11:16", n: "You click it", d: "Every agent, the one that needs you first.", s: { live: ["focus", "agents", "music"], touched: true, open: "agents" }, v: { agents: "need" } },
+  { t: "11:20", n: "Pinned", d: "Drag it inward: the cells and your tools stay out.", s: { live: ["focus", "agents", "music"] }, v: { agents: "work" }, rest: "pinned" },
+];
+let cur = 0, playing = null;
+function go(n) {
+  cur = (n + DAY.length) % DAY.length; const st = DAY[cur];
+  clearTimers(); clearTimeout(touchT); clearTimeout(leaveT);
+  if (st.rest) setRest(st.rest, true); else if (CFG.rest === "pinned" && !st.rest) setRest(restBeforePin, true);
+  document.getElementById("clock").textContent = "Tue " + st.t;
+  if (st.run) st.run();
+  else {
+    Object.assign(V, { meet: "now", agents: "need" }, st.v || {});
+    if (S.stripe !== "none" && !(st.s.live || []).includes("agents")) stripeOff();
+    Object.assign(S, { touched: false, ptr: null, open: null, auto: null }, st.s);
+    if (S.touched && S.stripe === "wait") stripeOff();
+    update();
+  }
+  cap(st.n, st.d);
+  document.querySelectorAll("#steps button").forEach((b, i) => b.setAttribute("aria-current", i === cur));
+}
+document.getElementById("steps").innerHTML = DAY.map((d, i) => `<button type="button" data-i="${i}"><span class="tm">${d.t}</span><span>${d.n}</span></button>`).join("");
+document.querySelectorAll("#steps button").forEach(b => b.addEventListener("click", () => { stopPlay(); go(+b.dataset.i); }));
+document.getElementById("prev").addEventListener("click", () => { stopPlay(); go(cur - 1); });
+document.getElementById("next").addEventListener("click", () => { stopPlay(); go(cur + 1); });
+function stopPlay() { clearInterval(playing); playing = null; document.getElementById("play").textContent = "Play the day"; }
+document.getElementById("play").addEventListener("click", () => {
+  if (playing) { stopPlay(); return; }
+  go(0); document.getElementById("play").textContent = "Stop";
+  playing = setInterval(() => { if (cur === DAY.length - 1) { stopPlay(); return; } go(cur + 1); }, 3200 * CFG.slow);
+});
+
+/* ── Controls ── */
+function seg(id, opts, val, on) {
+  const h = document.getElementById(id);
+  h.innerHTML = opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${t}</button>`).join("");
+  h.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { h.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); on(b.dataset.v); }));
+}
+let restBeforePin = "handle";
+function setRest(v, fromDay) {
+  if (v === "pinned" && CFG.rest !== "pinned") restBeforePin = CFG.rest;
+  CFG.rest = v; document.querySelectorAll("#c-rest button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === v));
+  if (!fromDay) update();
+}
+const PRESETS = { one: ["meet"], three: ["focus", "agents", "music"], five: ["offline", "meet", "focus", "agents", "music"], none: [] };
+seg("c-live", [["none", "None"], ["one", "One"], ["three", "Three"], ["five", "Five"]], "three", v => { stopPlay(); clearTimers(); V.meet = "now"; S.live = PRESETS[v]; Object.assign(S, { ptr: null, open: null, auto: null }); update(); cap("Live", `${PRESETS[v].length || "Nothing"} live. Touch the edge to see the rail.`); });
+seg("c-rest", [["handle", "Handle"], ["cells", "Cells (Settings)"], ["pinned", "Pinned"]], "handle", v => { stopPlay(); setRest(v); cap("At rest", v === "handle" ? "A handle; live things show when they peek or when you touch (DI22 b)." : v === "cells" ? "Show live cells at rest, the Settings option: the cells stay out, your tools come with a touch." : "Pinned: the cells and your tools stay out."); });
+seg("c-agent", [["a", "Stripe (default)"], ["b", "Row"], ["n", "Notification only"]], "a", v => { CFG.agent = v; });
+seg("c-bg", [["doc", "Light app"], ["dark", "Dark app"], ["film", "Full-screen film"]], "doc", v => { CFG.bg = v; const w = document.getElementById("wrap"); w.className = `stagewrap bg-${v}${CFG.zoom ? " zoomed" : ""}`; });
+document.getElementById("t-meet").addEventListener("click", () => { stopPlay(); meetingHeadsUp(); });
+document.getElementById("t-agent").addEventListener("click", () => { stopPlay(); agentNeeds(); });
+document.getElementById("t-break").addEventListener("click", () => { stopPlay(); switchApps(); });
+document.getElementById("t-done").addEventListener("click", () => { stopPlay(); answered(); });
+const tog = (id, fn) => document.getElementById(id).addEventListener("click", e => { const v = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", v); fn(v); });
+tog("t-slow", v => { CFG.slow = v ? 4 : 1; });
+tog("t-bounce", v => { CFG.bounce = v; });
+tog("t-rm", v => { CFG.reduced = v; });
+tog("t-zoom", v => { CFG.zoom = v; document.getElementById("wrap").className = `stagewrap bg-${CFG.bg}${v ? " zoomed" : ""}`; fit(); });
+try { if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { CFG.reduced = true; document.getElementById("t-rm").setAttribute("aria-pressed", "true"); } } catch (e) {}
+
+/* ── Fit the Mac to the page ── */
+function fit() {
+  const w = document.getElementById("wrap"), s = w.clientWidth / 1024;
+  if (CFG.zoom) { stage.style.transform = `translateX(${w.clientWidth - 1024}px) scale(2)`; stage.style.transformOrigin = "right center"; w.style.height = `${720 * s}px`; stage.style.marginTop = `${-(720 - 720 * s) / 2}px`; }
+  else { stage.style.transform = `scale(${s})`; stage.style.transformOrigin = "top left"; stage.style.marginTop = "0px"; w.style.height = `${720 * s}px`; }
+}
+window.addEventListener("resize", fit);
+
+/* ── Values ── */
+const VALS = [
+  ["Handle", "5 × 48, outer corners 2.5, corners joined to the edge 1.5 (the notch rule: half the outer ones, at least 1.5)", "Rest, and waiting with the amber mark: the same size."],
+  ["Swell", "8 × 60, outer 4, joined 2", "Only while the stripe's glints or beat run."],
+  ["Rail", "52 wide; 4 padding; cells 44 × 52, 2 apart; a hairline; tools 44 × 32, 2 apart; outer corners 16, joined to the edge 8", "Grows from its middle; the cells glide to new places when something starts or ends."],
+  ["Row", "52 tall (a cell's height), 140 to 260 wide, 12 padding; a title (13, medium), one line (12, muted), one control; only Join is filled", "Beside its cell; joins the rail with 8-point concave corners."],
+  ["Open view", "248 wide, as tall as its content; beside the cell that opened it, kept inside the rail's height; the rail grows when the view is taller", "The row grows into it; its words fade in once the shape is mostly there."],
+  ["Snapping", "A row or view within 14 of the rail's end meets it flush, and that corner of the rail goes square", "So the shape stays one piece, with no step."],
+  ["Shape motion", "One spring for every size and position: response 0.42 s, damping 0.72 (DI36 b)", "Interruptible: a change mid-move carries on from where it is."],
+  ["Fades", "Words in 180 ms (after 40 to 100 ms), out 100 ms; never bounce", "Content follows the shape."],
+  ["Hover", "Touch: pressing the edge (2 pt; 6 in this page) or resting on the handle for 300 ms; rows switch at once; folds 400 ms after you leave; a new peek ignores clicks for 400 ms", "DI26, DI30 b, audit D1 to D3."],
+  ["Stripe", "In the handle: glints fill from the centre in 0.42 s and fade from 0.26 s; the 2 × 15 amber mark springs out at 1.82 s; the beat stretches it to 22 and white", "Round 8, frame 6, with the waiting handle at rest size."],
+  ["Reduce motion", "Every shape change is instant; fades stay; no glints", "Fades are allowed; movement isn't."],
+];
+document.getElementById("vals").innerHTML = `<tr><th>Part</th><th>Value (points)</th><th>Note</th></tr>` + VALS.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+
+fit(); paintCells(); go(0);
+// Measure again once the typeface has loaded, so rows are as wide as their words.
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { W.key = null; update(); });
+})();
+
+/* ── Settings mock (DI42) ── */
+(function () {
+  const sv = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const ic = { cal: sv('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'), timer: sv('<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>'), tasks: sv('<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>'), days: sv('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01"/>'), note: sv('<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>'), plus: sv('<path d="M5 12h14M12 5v14"/>'), bot: sv('<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>'), pin: sv('<path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>') };
+  const st = { menubar: true, title: true, edge: true, dnd: true, share: true, tools: { Meeting: true, Focus: true, "Today's tasks": true, "Today's events": true, Notes: true, New: true, Agents: true, Pinned: true } };
+  const sw = (k, label) => `<button class="sw" type="button" role="switch" aria-label="${label}" aria-checked="${st[k]}" data-k="${k}"></button>`;
+  const seg = (name, opts, val) => `<span class="seg" data-seg="${name}">${opts.map(o => `<button type="button" aria-pressed="${o === val}">${o}</button>`).join("")}</span>`;
+  const sel = t => `<span class="sel">${t}</span>`;
+  const row = (title, desc, ctl, dim) => `<div class="srow${dim ? " dim" : ""}"><div class="st"><b>${title}</b>${desc ? `<span>${desc}</span>` : ""}</div><div class="sc">${ctl}</div></div>`;
+  function render() {
+    const e = !st.edge, m = !st.menubar;
+    document.getElementById("setmock").innerHTML = `<nav aria-label="Settings sections"><div class="g">Personal</div><span>Account</span><span>Appearance</span><span>Preferences</span><span>Focus</span><div class="g">Workspace</div><span>Workspace</span><span>Integrations</span><div class="g">App</div><span class="on">Desktop</span><span>Advanced</span><span>About</span></nav>
+    <main><h3>Desktop</h3><p class="sub">Moduo on your Mac while you work in other apps. These choices are for this Mac.</p>
+    <div class="eb">Menu bar</div>
+    ${row("Show Moduo in the menu bar", "Your tools, one click away.", sw("menubar", "Show Moduo in the menu bar"))}
+    ${row("Show what's live in the title", "The next meeting or Focus's clock beside the icon.", sw("title", "Show what's live in the title"), m)}
+    <div class="eb">Screen edge</div>
+    ${row("Screen edge", "A quiet shape on the edge of your screen: what's live, and your tools when you touch it. Off until you turn it on.", sw("edge", "Screen edge"))}
+    ${row("Show it", "", seg("show", ["Only while Moduo isn't in front", "Always"], "Only while Moduo isn't in front"), e)}
+    ${row("At rest", "Live cells keep what's live in view; pinned keeps your tools out too.", seg("rest", ["Handle", "Live cells", "Pinned"], "Handle"), e)}
+    ${row("Edge", "If your Dock or Stage Manager is on that side, it uses the other.", seg("side", ["Right", "Left"], "Right"), e)}
+    ${row("Display", "", sel("The one you're working on"), e)}
+    ${row("Over full-screen apps", "", seg("fs", ["Show", "Only the meeting", "Hide"], "Show"), e)}
+    <div class="eb">When it speaks up</div>
+    ${row("Meeting heads-up", "It grows with Join before the meeting, and again briefly when it starts.", sel("While active") + sel("5 min before"), e)}
+    ${row("When an agent needs you", "Touching the edge while the stripe is lit opens that agent's row.", seg("agent", ["Stripe", "Row", "Notification only"], "Stripe"), e)}
+    ${row("Focus", "When a pomodoro block or break ends.", seg("focus", ["Off", "Briefly", "While active"], "Off"), e)}
+    ${row("Soundspace", "When a mix starts or ends.", seg("sound", ["Off", "Briefly"], "Off"), e)}
+    <div class="eb">Privacy</div>
+    ${row("During meetings on your calendar", "Hide names shows what things are without saying whose; the meeting's own row stays.", sel("Hide names"), e)}
+    ${row("Hide from screen sharing", "Some sharing tools may still show it. Sharing one window never does.", sw("share", "Hide from screen sharing"), e)}
+    ${row("Quiet during Do not disturb", "Nothing grows by itself while a Focus is on. Needs permission to see your Focus status.", sw("dnd", "Quiet during Do not disturb") + '<button class="pbtn" type="button">Allow</button>', e)}
+    <div class="eb">Tools</div>
+    <div class="srow${e && m ? " dim" : ""}" style="display:block"><div class="st"><b>Tools in the menu bar and on the edge</b><span>Drag to reorder. Hidden tools stay one search away.</span></div>
+    <div class="tl">${Object.entries({ Meeting: ic.cal, Focus: ic.timer, "Today's tasks": ic.tasks, "Today's events": ic.days, Notes: ic.note, New: ic.plus, Agents: ic.bot, Pinned: ic.pin }).map(([n, i]) => `<div><span class="grip" aria-hidden="true"></span>${i}<span class="nm">${n}</span><button class="sw" type="button" role="switch" aria-label="Show ${n}" aria-checked="${st.tools[n]}" data-t="${n}"></button></div>`).join("")}</div></div>
+    ${row("Open the screen edge", "A shortcut that works from any app. Set it in Keyboard shortcuts.", '<span class="sel">None</span>', e)}
+    </main>`;
+    document.querySelectorAll("#setmock .sw[data-k]").forEach(b => b.addEventListener("click", () => { st[b.dataset.k] = !st[b.dataset.k]; render(); }));
+    document.querySelectorAll("#setmock .sw[data-t]").forEach(b => b.addEventListener("click", () => { st.tools[b.dataset.t] = !st.tools[b.dataset.t]; render(); }));
+    document.querySelectorAll("#setmock [data-seg]").forEach(g => g.querySelectorAll("button").forEach(b => b.addEventListener("click", () => g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)))));
+  }
+  render();
+})();
+</script>

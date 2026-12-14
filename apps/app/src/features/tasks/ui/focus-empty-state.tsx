@@ -115,7 +115,7 @@ export function FocusEmptyState({
                   type="button"
                   onClick={() => onSelectTask(row.task.id)}
                   aria-current={selected ? "true" : undefined}
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="min-w-0 flex-1 truncate font-sans text-sm text-foreground">
                     {row.task.title || "Untitled"}

@@ -72,6 +72,28 @@ describe("tokens.json", () => {
     ]);
   });
 
+  it("reads an oklch() with expression channels as oklchOf (the theme tokens)", () => {
+    const { layers } = exportTokens(`:root {
+      --a: oklch(var(--l) calc(var(--c) * 1.2) var(--h));
+      --b: oklch(0.2 0 0);
+    }`);
+    expect(layers[0]!.set).toEqual({
+      a: {
+        oklchOf: [
+          { var: "l" },
+          { calc: { op: "*", l: { var: "c" }, r: { num: 1.2, unit: "" } } },
+          { var: "h" },
+          { num: 1, unit: "" },
+        ],
+      },
+      // All-literal channels keep the plain form.
+      b: { oklch: [0.2, 0, 0, 1] },
+    });
+    expect(() => exportTokens(":root { --a: oklch(var(--l) 2px var(--h)); }")).toThrow(
+      /needs a plain number/,
+    );
+  });
+
   it("maps selectors and media queries to appearance conditions", () => {
     const { layers } = exportTokens(`
       :root, [data-theme="dark"] { --x: 1px; }

@@ -47,11 +47,15 @@ function DialogContent({
   overlayClassName,
   style,
   onInteractOutside,
+  placement = "center",
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   /** Tunes the scrim behind this dialog (e.g. a heavier one for Settings). */
   overlayClassName?: string;
+  /** "top": pinned --bar-top down, appearing at once and fading out (the one
+   *  bar, SN-3); "center" grows in from the middle. */
+  placement?: "center" | "top";
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -59,7 +63,9 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "motion-pop fixed top-1/2 left-1/2 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 p-6 outline-none",
+          placement === "top"
+            ? "motion-exit fixed top-(--bar-top) left-1/2 grid w-full max-w-lg -translate-x-1/2 gap-4 p-6 outline-none"
+            : "motion-pop fixed top-1/2 left-1/2 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 p-6 outline-none",
           "rounded-xl border border-border bg-card text-card-foreground",
           className,
         )}
@@ -85,7 +91,7 @@ function DialogContent({
             className={cn(
               "absolute top-4 right-4 inline-flex items-center justify-center rounded-md text-muted-foreground",
               "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               "disabled:pointer-events-none",
               "size-7 [&_svg]:size-4",
             )}

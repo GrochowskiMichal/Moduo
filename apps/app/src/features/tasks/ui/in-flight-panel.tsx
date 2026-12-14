@@ -142,7 +142,7 @@ function InFlightCard({
           type="button"
           onClick={onOpen}
           aria-label={`${task.title || "Untitled"}: open its details`}
-          className="min-w-0 flex-1 rounded-sm text-left font-sans text-sm font-medium text-foreground break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="min-w-0 flex-1 rounded-sm text-left font-sans text-sm font-medium text-foreground break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {task.title || "Untitled"}
         </button>

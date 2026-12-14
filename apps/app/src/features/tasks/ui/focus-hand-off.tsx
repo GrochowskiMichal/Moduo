@@ -213,7 +213,7 @@ function HandOffForm({
         <button
           type="button"
           onClick={() => setTarget(null)}
-          className="hit-min shrink-0 rounded-sm font-sans text-xs text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="hit-min shrink-0 rounded-sm font-sans text-xs text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Change
         </button>

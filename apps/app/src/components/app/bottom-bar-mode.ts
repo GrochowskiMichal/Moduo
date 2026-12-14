@@ -2,8 +2,8 @@
 // TV-U15, and the pattern TV-U12's multi-select row and other modules' modes
 // reuse). While a mode is on, the bar's centre shows that mode's few
 // most-used actions, each with its key, then More ▾ for the rest (the cap is
-// six), in place of Search · Quick capture · New. One mode at a time: the
-// page that owns it sets it while it applies and clears it when it doesn't.
+// six), with Live's capsules compact beside it. One mode at a time: the page
+// that owns it sets it while it applies and clears it when it doesn't.
 
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -14,6 +14,8 @@ export type BottomBarAction = {
   keyHint?: string;
   run: () => void;
   disabled?: boolean;
+  /** The mode's main action, drawn filled (Mail's Done, specs/mail-v4.md #selected). */
+  primary?: boolean;
 };
 
 export type BottomBarMode = {
@@ -23,8 +25,16 @@ export type BottomBarMode = {
   label: string;
   /** The actions, most used first; past six they go behind More ▾. */
   actions: readonly BottomBarAction[];
-  /** Quiet words after the actions ("4 selected · Esc"). */
+  /** Quiet words after the actions ("4 selected, Esc clears"). */
   note?: string;
+  /** Words before the actions ("3 selected"), in the foreground. */
+  lead?: string;
+  /** The actions behind More ▾, named by the page (else past the cap of `actions`). */
+  more?: readonly BottomBarAction[];
+  /** Quiet words between More ▾ and `end` (Mail's Set aside: "1 of 3"). */
+  status?: string;
+  /** Actions after More ▾ ("Clear Esc"). */
+  end?: readonly BottomBarAction[];
 };
 
 /** How many actions show before More ▾ (82b's cap). */
@@ -80,7 +90,9 @@ export function useBottomBarModeOwner(mode: BottomBarMode | null): void {
 // ── Hidden tools ────────────────────────────────────────────────────────────
 // A page where a tool means nothing hides it while it shows (Mail on the web has no
 // compose: specs/mail-improve.md §5). Each owner hides its own set; a tool shows again
-// once no owner hides it.
+// once no owner hides it. The tools are the top bar's New and Search since dock and
+// island LC-3 (`top-bar-right.tsx`); Quick capture has only its key now, so hiding
+// "capture" changes nothing on screen.
 
 export type BottomBarTool = "search" | "capture" | "create";
 

@@ -62,7 +62,7 @@ export function MoreRow({ icon: Icon, title, summary, open, onToggle, children }
         className={cn(
           "flex min-h-(--ctrl-h-lg) w-full items-center gap-3 rounded-md px-1 text-left outline-none",
           "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-          "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+          "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
         )}
       >
         <Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />

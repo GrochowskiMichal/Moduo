@@ -5,7 +5,7 @@ import { WorkspaceMark } from "../features/workspaces/ui/workspace-mark";
 import { useEntitlement } from "../hooks/use-entitlement";
 import { useChatCounts } from "../lib/notices/chat-counts";
 import { setWorkspacePaused, usePausedWorkspaces } from "../lib/notices/pauses";
-import { formatShortcut, SHORTCUTS, useShortcut } from "../lib/shortcuts";
+import { shortcutLabel, useShortcut } from "../lib/shortcuts";
 import { useAuth } from "../providers/auth-provider";
 import { useWorkspace } from "../providers/workspace-provider";
 import { Button } from "./ui/button";
@@ -141,9 +141,8 @@ export function WorkspaceSwitcher({ onOpenSettings }: Props) {
   // guard, so a zero-workspace state must never be reachable from here).
   if (!selectedWorkspace) return null;
 
-  const switcherShortcut = SHORTCUTS.find((s) => s.id === "workspace-switcher");
   const canDeleteWorkspaces = workspaces.length > 1;
-  const switcherHint = switcherShortcut ? formatShortcut(switcherShortcut) : "";
+  const switcherHint = shortcutLabel("workspace-switcher");
 
   return (
     <>
@@ -158,7 +157,7 @@ export function WorkspaceSwitcher({ onOpenSettings }: Props) {
           <TooltipTrigger asChild>
             <DropdownMenuTrigger
               data-slot="chrome-fade-in"
-              className="flex h-8 flex-row items-center gap-1.5 rounded-md bg-transparent px-2 text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground aria-expanded:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="flex h-8 flex-row items-center gap-1.5 rounded-md bg-transparent px-2 text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground aria-expanded:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span aria-hidden className="flex">
                 <WorkspaceMark
@@ -466,7 +465,7 @@ export function WorkspaceSwitcher({ onOpenSettings }: Props) {
                           cancelDeleteIntent();
                         }}
                         disabled={!deleteMatches || deleteSubmittingWorkspaceId === workspace.id}
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                       >
                         Del
                       </Button>

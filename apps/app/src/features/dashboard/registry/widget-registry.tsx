@@ -3,6 +3,7 @@
 // 9 module widgets ship real bodies; the other 7 render ComingSoonWidget until
 // DB-6/DB-7 replace their entries.
 
+import { LazyBoardWidget } from "@/features/anw/lazy";
 import { ChatNowLine } from "@/features/chat/home/now-line";
 import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget-lazy";
 
@@ -54,6 +55,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   team: TeamWidget,
   upcoming: UpcomingWidget,
   soundspace: SoundspaceWidgetLazy,
+  // ANW-12:
+  board: LazyBoardWidget,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

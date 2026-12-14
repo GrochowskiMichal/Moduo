@@ -125,6 +125,13 @@ impl TasksSync {
     }
 }
 
+/// The retry click's target: the open workspace's store reads the server now (`sync_now`).
+/// Set by the Tasks frame for the store it shows.
+#[derive(Clone)]
+pub struct SyncRetry(pub Arc<dyn Fn() + Send + Sync>);
+
+impl Global for SyncRetry {}
+
 /// The status element for the top bar's slot (empty while all is sent).
 pub fn element(cx: &App) -> impl IntoElement {
     let status = cx
@@ -134,6 +141,7 @@ pub fn element(cx: &App) -> impl IntoElement {
         .as_ref()
         .map_or_else(|| "Sync status".to_string(), SyncStatus::label)
         .into();
+    let retry = status.as_ref().is_some_and(|s| s.retry);
     let shown = status.map(|status| {
         let icon = match status.glyph {
             Glyph::CloudOff => IconName::CloudOff,
@@ -156,8 +164,20 @@ pub fn element(cx: &App) -> impl IntoElement {
                 cx,
             ))
     });
-    moduo_ui::findable(div().id("sync-status").aria_label(label))
+    let status = moduo_ui::findable(div().id("sync-status").aria_label(label))
         .flex()
         .items_center()
-        .children(shown)
+        .children(shown);
+    // "Not up to date": a click reads the server again.
+    div()
+        .id("sync-status-retry")
+        .flex()
+        .when(retry, |el| {
+            el.cursor_pointer().on_click(|_, _, cx| {
+                if let Some(retry) = cx.try_global::<SyncRetry>() {
+                    (retry.0)();
+                }
+            })
+        })
+        .child(status)
 }

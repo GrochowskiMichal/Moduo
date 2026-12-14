@@ -37,6 +37,8 @@ pub struct Select {
     placeholder: Option<SharedString>,
     size: SelectSize,
     variant: FieldVariant,
+    /// The display panel's trigger: bare, on `bg-state-active`, `px-2 gap-1`.
+    filled_quiet: bool,
     full_width: bool,
     disabled: bool,
     roving: Option<Roving>,
@@ -52,6 +54,7 @@ impl Select {
             placeholder: None,
             size: SelectSize::default(),
             variant: FieldVariant::default(),
+            filled_quiet: false,
             full_width: false,
             disabled: false,
             roving: None,
@@ -86,6 +89,14 @@ impl Select {
     }
 
     /// The trigger fills its container instead of fitting its text.
+    /// Bare on the active fill, `px-2 gap-1` (the display panel's Group by and Order by,
+    /// `display-menu.tsx`).
+    pub fn filled_quiet(mut self) -> Self {
+        self.variant = FieldVariant::Bare;
+        self.filled_quiet = true;
+        self
+    }
+
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
         self
@@ -150,8 +161,8 @@ impl RenderOnce for Select {
             .flex()
             .items_center()
             .justify_between()
-            .gap(sp(2.))
-            .px(sp(3.))
+            .gap(if self.filled_quiet { sp(1.) } else { sp(2.) })
+            .px(if self.filled_quiet { sp(2.) } else { sp(3.) })
             .whitespace_nowrap()
             .rounded(theme::px(cx, Token::RadiusMd))
             .text_color(fg)
@@ -169,12 +180,18 @@ impl RenderOnce for Select {
                     .border_color(gpui_kit::transparent_black())
                     .hover(move |s| s.border_color(edge).bg(fill))
             }
+            FieldVariant::Bare if self.filled_quiet => {
+                let hover = theme::color(cx, Token::StateActiveHover);
+                el.bg(theme::color(cx, Token::StateActive))
+                    .hover(move |s| s.bg(hover))
+            }
             FieldVariant::Bare => el,
         };
+        // `field-shell.ts`: a trigger's text is text-base.
         let el = text::font(
             el,
             Family::Sans,
-            Token::TextSm,
+            Token::TextBase,
             Token::FontWeightRegular,
             cx,
         )

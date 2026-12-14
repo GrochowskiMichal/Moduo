@@ -89,3 +89,8 @@ export function ruleApplyLine(state: RuleApplyState): string {
 export function applyPrompt(count: number): string {
   return `Also apply to the ${num(count)} already on this Mac?`;
 }
+
+/** Mail v4's words (spec §0.8): "on your computer". */
+export function applyPromptV4(count: number): string {
+  return `Also apply to the ${num(count)} already on your computer?`;
+}

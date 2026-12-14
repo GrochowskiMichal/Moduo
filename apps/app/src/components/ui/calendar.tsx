@@ -42,9 +42,9 @@ function Calendar({
         week: "mt-1 flex w-full gap-0.5",
         day: "relative p-0 text-center",
         day_button:
-          "inline-flex size-8 items-center justify-center rounded-md text-sm font-normal text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          "inline-flex size-8 items-center justify-center rounded-md text-sm font-normal text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected:
-          "[&>button]:bg-primary [&>button]:text-primary-foreground [&>button]:hover:bg-primary",
+          "[&>button]:bg-primary [&>button]:text-primary-foreground [&>button]:hover:bg-primary [&>button]:focus-visible:inset-ring-2 [&>button]:focus-visible:inset-ring-card",
         today: "[&>button]:ring-1 [&>button]:ring-ring",
         outside: "[&>button]:text-subtle-foreground",
         disabled: "[&>button]:pointer-events-none [&>button]:opacity-40",

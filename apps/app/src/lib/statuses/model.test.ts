@@ -6,6 +6,7 @@ import { formatTime } from "../time-format";
 // picker's suffix, and what "clear after" turns into.
 import {
   activeChoice,
+  clearAfterHint,
   clearAtFor,
   composerHoldLine,
   nowLine,
@@ -65,12 +66,12 @@ describe("statuses (AC11.4)", () => {
 
   it("says the status with its end: a time today, else a date", () => {
     const s = statusFromRow(vacation, NOW.getTime());
-    expect(statusLine(s, NOW)).toBe("🌴 On vacation · until Oct 20");
+    expect(statusLine(s, NOW)).toBe("🌴 On vacation, until Oct 20");
     const meeting = statusFromRow(
       { emoji: "📅", text: "In a meeting", clear_at: later(1), set_at: NOW.toISOString() },
       NOW.getTime(),
     );
-    expect(statusLine(meeting, NOW)).toMatch(/^📅 In a meeting · until 11:00/);
+    expect(statusLine(meeting, NOW)).toMatch(/^📅 In a meeting, until 11:00/);
     const dnd = statusFromRow({ dnd: true, set_at: NOW.toISOString() }, NOW.getTime());
     expect(statusLine(dnd, NOW)).toBe("Do not disturb");
   });
@@ -95,14 +96,14 @@ describe("statuses (AC11.4)", () => {
     expect(composerHoldLine("Mo", meeting.get("mo"), NOW)).toBeNull();
   });
 
-  it("during their quiet hours: “Sofia's quiet hours · back 9:00” (CV-18)", () => {
+  it("during their quiet hours: “Sofia's quiet hours, back 9:00” (CV-18)", () => {
     const back = new Date(NOW.getTime() + 3 * 3_600_000);
     const people = peopleNowFromRows(
       [{ user_id: "sofia", status: null, quiet_now: true, back_at: back.toISOString() }],
       NOW.getTime(),
     );
     expect(composerHoldLine("Sofia", people.get("sofia"), NOW)).toBe(
-      `Sofia's quiet hours · back ${formatTime(back)}`,
+      `Sofia's quiet hours, back ${formatTime(back)}`,
     );
     // Do not disturb says more, so it wins; once back, no line.
     const both = peopleNowFromRows(
@@ -130,9 +131,9 @@ describe("Focusing (AC11.3)", () => {
       NOW.getTime(),
     );
     expect(nowLine(people.get("a"), "focusing", NOW)).toBe("Focusing");
-    expect(nowLine(people.get("b"), "focusing", NOW)).toMatch(/^Focusing · until 3:00/);
+    expect(nowLine(people.get("b"), "focusing", NOW)).toMatch(/^Focusing, until 3:00/);
     expect(nowLine(people.get("b"), "focusing", NOW, { task: true })).toMatch(
-      /^Focusing on Hero v3 · until 3:00/,
+      /^Focusing on Hero v3, until 3:00/,
     );
     expect(nowLine(undefined, "away", NOW)).toBe("Away");
     expect(nowLine(undefined, "reachable", NOW)).toBe("");
@@ -169,6 +170,18 @@ describe("clear after", () => {
     expect(clearAtFor("date", at, { date: new Date(2026, 9, 25), timeZone: "Europe/Warsaw" })).toBe(
       "2026-10-25T22:59:59.999Z",
     );
+  });
+});
+
+describe("a status's hint in the menu", () => {
+  it("says when it clears, with do not disturb in front, and no middle dot", () => {
+    expect(clearAfterHint("1h", false)).toBe("clears in 1 h");
+    // The ratified shape (chat-v2 REPLAN: "Out sick (do not disturb, today)").
+    expect(clearAfterHint("today", true)).toBe("do not disturb, today");
+    expect(clearAfterHint("1h", true)).toBe("do not disturb, in 1 h");
+    expect(clearAfterHint("date", true)).toBe("do not disturb, until…");
+    expect(clearAfterHint("never", true)).toBe("do not disturb");
+    expect(clearAfterHint("never", false)).toBe("");
   });
 });
 

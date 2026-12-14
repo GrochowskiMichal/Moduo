@@ -75,7 +75,7 @@ function ResizableHandle({
         // The library's state, which covers the whole 16 px target, not only
         // the 8 px box (`:hover` would): hover draws the line, a drag the accent.
         "data-[separator=hover]:before:bg-border data-[separator=active]:before:bg-primary",
-        "outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className,
       )}
       {...props}

@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search and New, final frames</title>
+<meta name="claude:search" content="A working prototype of Moduo's one bar for Search (⌘K) and New (⌘N), drawn inside the app's dark three-panel shell. Pick one of the final frames or press the keys to search, switch modules with numbers, make tasks, events and people from a typed sentence, and link items. A command palette, quick capture and launcher prototype.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout concept: a review sheet for the ⌘K / ⌘N grammar. Controls and scenes on top, then Moduo's real
+   shell (after DI3: New and Search top right, live capsules in the bottom bar) at 1280×800, scaled to fit,
+   with the bar working inside it. Dark-first on purpose: Moduo's default surface; Black and Light switch
+   the app frame only. */
+:root {
+  color-scheme: dark;
+  --page: oklch(0.13 0 0);
+  --sheet: oklch(0.17 0 0);
+  --sheet-border: oklch(0.26 0 0);
+  --ink: oklch(0.96 0 0);
+  --ink-2: oklch(0.72 0 0);
+  --hl: oklch(0.82 0.12 85);
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+/* The app frame's tokens, per surface (TH: Dark default, Black, Light). */
+.app {
+  --background: oklch(0.145 0 0);
+  --card: oklch(0.2 0 0);
+  --popover: oklch(0.225 0 0);
+  --border: oklch(0.28 0 0);
+  --foreground: oklch(0.985 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --subtle-foreground: oklch(0.6 0 0);
+  --scrim: oklch(0 0 0 / 0.28);
+  --state-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --state-active: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --state-selected: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --state-selected-edge: color-mix(in oklab, var(--foreground) 22%, transparent);
+  --primary: oklch(0.985 0 0);
+  --warning: oklch(0.8 0.14 80);
+  --tag-blue: oklch(0.68 0.13 250);
+  --tag-green: oklch(0.72 0.14 150);
+  --tag-amber: oklch(0.78 0.13 80);
+  --tag-rose: oklch(0.7 0.13 15);
+  --tag-violet: oklch(0.68 0.13 300);
+  --bar-h: 48px; --row-h: 36px; --panel-pad: 8px; --panel-inset: 16px; --panel-gap: 8px;
+  --radius: 8px; --radius-xl: 16px;
+  color-scheme: dark;
+}
+.app[data-surface="black"] { --background: oklch(0 0 0); --card: oklch(0.14 0 0); --popover: oklch(0.17 0 0); --border: oklch(0.22 0 0); }
+.app[data-surface="light"] {
+  --background: oklch(0.965 0 0); --card: oklch(1 0 0); --popover: oklch(1 0 0); --border: oklch(0.9 0 0);
+  --foreground: oklch(0.2 0 0); --muted-foreground: oklch(0.48 0 0); --subtle-foreground: oklch(0.58 0 0);
+  --scrim: oklch(0 0 0 / 0.12); --primary: oklch(0.2 0 0); color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--page); color: var(--ink); }
+body { font-family: var(--font); font-size: 14px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
+.page { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 48px; max-width: 1680px; margin: 0 auto; display: grid; gap: 16px; }
+.intro { display: grid; gap: 6px; max-width: 80ch; }
+.intro h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.intro p { margin: 0; color: var(--ink-2); }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--sheet-border); border-radius: 4px; padding: 0 4px; color: var(--ink-2); white-space: nowrap; }
+.controls { display: grid; gap: 12px; padding: 12px; border: 1px solid var(--sheet-border); border-radius: 12px; background: var(--sheet); }
+.ctlrow { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
+.ctl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ctl > span { font-size: 11px; color: var(--ink-2); letter-spacing: 0.04em; text-transform: uppercase; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: var(--page); border: 1px solid var(--sheet-border); }
+.seg button { font: inherit; font-size: 13px; color: var(--ink-2); background: transparent; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.seg button:hover { color: var(--ink); background: oklch(1 0 0 / 0.05); }
+.seg button[aria-pressed="true"] { background: oklch(1 0 0 / 0.1); color: var(--ink); }
+.seg button:focus-visible, .scene:focus-visible { outline: 2px solid var(--hl); outline-offset: 1px; }
+.scenes { display: flex; flex-wrap: wrap; gap: 6px; }
+.scene { font: inherit; font-size: 13px; text-align: left; color: var(--ink-2); background: var(--page); border: 1px solid var(--sheet-border); border-radius: 8px; padding: 6px 10px; cursor: pointer; display: grid; gap: 1px; min-width: 0; }
+.scene b { color: var(--ink); font-weight: 500; }
+.scene small { font-size: 11.5px; }
+.scene[aria-pressed="true"] { border-color: var(--hl); }
+.scene:hover { color: var(--ink); }
+.note { margin: 0; font-size: 13px; color: var(--ink-2); max-width: 110ch; }
+.note b { color: var(--ink); font-weight: 500; }
+.stage { width: 100%; overflow: hidden; border-radius: 10px; outline: 1px solid var(--sheet-border); }
+.stage-inner { position: relative; }
+
+/* ---- the app frame ---- */
+.app { position: absolute; top: 0; left: 0; width: 1280px; height: 800px; transform-origin: top left; background: var(--background); color: var(--foreground); overflow: hidden; display: grid; grid-template-rows: var(--bar-h) minmax(0, 1fr) var(--bar-h); font-size: 14px; }
+.icon { width: 16px; height: 16px; stroke-width: 1.75; flex: none; }
+.icon.sm { width: 14px; height: 14px; }
+.icon.xs { width: 12px; height: 12px; }
+.ib { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); color: var(--muted-foreground); position: relative; flex: none; background: none; border: 0; cursor: pointer; }
+.ib:hover { background: var(--state-hover); color: var(--foreground); }
+.ib.pressed { background: var(--state-active); color: var(--foreground); }
+.dot { position: absolute; width: 6px; height: 6px; border-radius: 99px; background: var(--primary); top: 6px; right: 6px; }
+.av { width: 28px; height: 28px; border-radius: 99px; background: color-mix(in oklab, var(--foreground) 18%, var(--card)); color: var(--foreground); font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.av.sm { width: 20px; height: 20px; font-size: 9px; }
+.ws-tile { width: 24px; height: 24px; border-radius: 6px; background: color-mix(in oklab, var(--foreground) 18%, var(--card)); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 20px; }
+.topbar .l, .topbar .c, .topbar .r { display: flex; align-items: center; gap: 4px; }
+.topbar .r { justify-content: flex-end; }
+.ws { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; font-weight: 500; }
+.tab { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 6px; color: var(--muted-foreground); cursor: pointer; border: 0; background: none; font: inherit; }
+.tab:hover { background: var(--state-hover); color: var(--foreground); }
+.tab.on { background: var(--state-active); color: var(--foreground); }
+.panels { display: flex; gap: var(--panel-gap); min-height: 0; padding: 0 16px; }
+.p { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.p.left { width: 248px; padding: var(--panel-pad); flex: none; }
+.p.right { width: 300px; padding: var(--panel-pad); flex: none; }
+.p.center { flex: 1; padding: 12px var(--panel-inset) var(--panel-inset); }
+.row { height: var(--row-h); display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: var(--radius); flex: none; }
+.row .icon { color: var(--muted-foreground); }
+.row.on { background: var(--state-active); }
+.row .n { margin-left: auto; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; }
+.row .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tagdot { width: 8px; height: 8px; border-radius: 99px; flex: none; margin: 0 4px; }
+.hair { height: 1px; background: var(--border); margin: 8px; flex: none; }
+.sechead { height: 30px; display: flex; align-items: center; padding: 0 8px; color: var(--muted-foreground); font-size: 13px; font-weight: 500; flex: none; }
+.ctitle { height: 28px; display: flex; align-items: center; gap: 8px; flex: none; margin-bottom: 10px; }
+.ctitle h3 { margin: 0; font-size: 17px; font-weight: 500; }
+.ctitle .n { color: var(--muted-foreground); font-size: 15px; }
+.trow { height: var(--row-h); display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--radius); flex: none; }
+.trow.sel { background: var(--state-selected); box-shadow: inset 0 0 0 1px var(--state-selected-edge); }
+.trow .meta { margin-left: auto; color: var(--muted-foreground); font-size: 12.5px; }
+.circ { width: 14px; height: 14px; border-radius: 99px; border: 1.5px solid var(--muted-foreground); flex: none; }
+.rtitle { height: var(--row-h); display: flex; align-items: center; gap: 6px; padding-left: 8px; font-weight: 500; }
+.prop { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 5px 8px; font-size: 13px; }
+.prop span:first-child { color: var(--muted-foreground); }
+.prose { color: var(--muted-foreground); display: grid; gap: 10px; max-width: 60ch; }
+.prose b { color: var(--foreground); font-weight: 500; }
+.caret { display: inline-block; width: 1.5px; height: 18px; background: var(--foreground); vertical-align: -3px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.bottombar { display: flex; align-items: center; padding: 0 16px; }
+.bottombar .side { flex: 1; display: flex; align-items: center; }
+.bottombar .side.r { justify-content: flex-end; }
+.bottombar .mid { display: flex; gap: 8px; }
+.capsule { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 10px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); font-size: 13px; }
+.capsule .icon { color: var(--muted-foreground); }
+.capsule .t { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.homegrid { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr); gap: var(--panel-gap); flex: 1; min-height: 0; padding: 0 16px; }
+.tile { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden; }
+.tile h4 { margin: 0; font-size: 13px; font-weight: 500; color: var(--muted-foreground); }
+.tile .big { font-size: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pagename { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--muted-foreground); background: var(--popover); border: 1px solid var(--border); border-radius: 99px; padding: 2px 10px; }
+
+/* ---- the bar ---- */
+.scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 90ms ease-out; }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.bar { position: absolute; width: 640px; left: 320px; top: 96px; background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: 0 16px 48px oklch(0 0 0 / 0.35); display: none; flex-direction: column; overflow: hidden; max-height: 480px; }
+.bar.on { display: flex; }
+.bar.on.anim { animation: barIn 110ms ease-out; }
+@keyframes barIn { from { opacity: 0; transform: translateY(-4px) scale(0.99); } }
+.bar.pos-drop { left: auto; right: 20px; top: 46px; }
+.bar.pos-mid { top: 50%; transform: translateY(-50%); animation: none; }
+.line { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; min-height: 52px; }
+.token { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 6px; border-radius: 6px; background: var(--state-active); font-size: 13px; font-weight: 500; white-space: nowrap; flex: none; margin-top: 2px; border: 0; color: var(--foreground); font-family: inherit; cursor: pointer; }
+.token .icon { color: var(--muted-foreground); }
+.token .num { font-family: var(--mono); font-size: 11px; color: var(--subtle-foreground); }
+.token.off { opacity: 0.45; }
+.dest { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 6px; font-size: 13px; color: var(--muted-foreground); white-space: nowrap; margin-top: 2px; flex: none; border: 1px solid var(--border); }
+.field { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--foreground); background: none; border: 0; outline: none; resize: none; padding: 5px 2px; line-height: 22px; max-height: 76px; overflow-y: auto; }
+.field::placeholder { color: var(--subtle-foreground); }
+.numrow { display: flex; gap: 4px; padding: 0 12px 10px; flex-wrap: wrap; }
+.numrow.hide { display: none; }
+.numrow.float { position: absolute; left: 0; right: 0; z-index: 2; background: var(--popover); border-bottom: 1px solid var(--border); padding-top: 2px; }
+.numchip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--muted-foreground); border: 1px solid var(--border); background: none; font-family: inherit; cursor: pointer; }
+.numchip kbd { border-color: var(--border); color: var(--subtle-foreground); }
+.numchip.on { background: var(--state-active); color: var(--foreground); border-color: transparent; }
+.numchip.dim { opacity: 0.5; }
+.numrow:not(.holding) .numchip kbd { display: none; }
+.pills { display: flex; gap: 6px; padding: 0 12px 10px 12px; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 99px; font-size: 12.5px; background: var(--state-hover); border: 1px solid var(--border); color: var(--foreground); }
+.pill .icon { color: var(--muted-foreground); }
+.pill .x { color: var(--subtle-foreground); cursor: pointer; }
+.body { border-top: 1px solid var(--border); overflow-y: auto; padding: 6px; min-height: 0; }
+.body:empty { display: none; }
+.ghead { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; font-size: 12px; color: var(--muted-foreground); font-weight: 500; }
+.ghead kbd { border-color: var(--border); color: var(--subtle-foreground); }
+.ghead .more { margin-left: auto; font-weight: 400; cursor: pointer; }
+.r { height: 38px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: var(--radius); cursor: pointer; min-width: 0; }
+.r .icon { color: var(--muted-foreground); }
+.r .tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r .ctx { color: var(--subtle-foreground); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.r .k { margin-left: auto; display: inline-flex; gap: 4px; flex: none; }
+.r .k kbd { border-color: var(--border); color: var(--subtle-foreground); }
+.r .side { margin-left: auto; color: var(--subtle-foreground); font-size: 12.5px; white-space: nowrap; flex: none; }
+.r.hl { background: var(--state-selected); box-shadow: inset 0 0 0 1px var(--state-selected-edge); }
+.r mark { background: none; color: var(--foreground); font-weight: 600; }
+.r.new .icon { color: var(--foreground); }
+.quiet { padding: 10px 8px; font-size: 13px; color: var(--muted-foreground); }
+.quiet b { color: var(--foreground); font-weight: 500; }
+.line1 { height: 1px; background: var(--border); margin: 6px 8px; }
+.foot { display: flex; gap: 14px; justify-content: flex-end; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted-foreground); }
+.foot kbd { border-color: var(--border); color: var(--subtle-foreground); }
+.foot.hide { display: none; }
+.actionsHead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; font-size: 13px; color: var(--muted-foreground); }
+.actionsHead b { color: var(--foreground); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toast { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); background: var(--popover); border: 1px solid var(--border); border-radius: 10px; padding: 8px 8px 8px 12px; display: none; align-items: center; gap: 12px; font-size: 13px; box-shadow: 0 8px 24px oklch(0 0 0 / 0.3); white-space: nowrap; }
+.toast.on { display: flex; animation: barIn 120ms ease-out; }
+.toast button { font: inherit; font-size: 13px; color: var(--foreground); background: var(--state-hover); border: 0; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.offline-note { color: var(--warning); }
+.fgroups { display: grid; gap: 8px; }
+.fgroup { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fgroup > span { font-size: 11px; color: var(--ink-2); letter-spacing: 0.04em; text-transform: uppercase; width: 92px; flex: none; }
+.scene code { font-family: var(--mono); font-size: 11px; color: var(--ink-2); }
+/* the module's own part of New (call 6) */
+.surf { display: grid; gap: 6px; padding: 4px 2px 2px; }
+.adds { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 6px; }
+.add { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--muted-foreground); border: 1px dashed var(--border); background: none; font-family: inherit; cursor: pointer; }
+.add:hover { background: var(--state-hover); color: var(--foreground); }
+.add .g { font-family: var(--mono); font-size: 11px; color: var(--subtle-foreground); }
+.sub { display: flex; align-items: center; gap: 8px; padding: 2px 8px; font-size: 12px; color: var(--muted-foreground); }
+.day { position: relative; height: 54px; margin: 2px 8px 4px; border-radius: 8px; background: var(--state-hover); overflow: hidden; }
+.day .hr { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.day .hrl { position: absolute; bottom: 2px; font-size: 10px; color: var(--subtle-foreground); transform: translateX(3px); font-family: var(--mono); }
+.day .ev { position: absolute; top: 8px; height: 26px; border-radius: 5px; background: color-mix(in oklab, var(--foreground) 14%, transparent); font-size: 11px; padding: 0 6px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; color: var(--muted-foreground); }
+.day .ev.new { background: color-mix(in oklab, var(--tag-blue) 45%, transparent); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--tag-blue); }
+.day .ev.clash { box-shadow: inset 0 0 0 1px var(--warning); }
+.warn { color: var(--warning); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 2px 8px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; border: 1px solid var(--border); color: var(--muted-foreground); background: none; font-family: inherit; cursor: pointer; }
+.chip.on { background: var(--state-active); color: var(--foreground); border-color: transparent; }
+.lens { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 8px 6px; }
+.lens .chip { height: 24px; font-size: 12px; }
+.sw { width: 28px; height: 16px; border-radius: 99px; background: var(--state-active); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 99px; background: var(--muted-foreground); }
+.sw.on { background: var(--primary); }
+.sw.on::after { left: 14px; background: var(--background); }
+.busy { display: flex; align-items: center; gap: 8px; }
+.spin { width: 12px; height: 12px; border-radius: 99px; border: 1.5px solid var(--border); border-top-color: var(--muted-foreground); }
+/* overlays: ? sheet, Settings → Keyboard, the editor's link field */
+.sheetov { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); width: 720px; max-height: 640px; overflow: hidden; background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: 0 16px 48px oklch(0 0 0 / 0.35); display: flex; flex-direction: column; }
+.sheetov header { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.sheetov header b { font-weight: 500; font-size: 15px; }
+.sheetov header .ctx { margin-left: auto; font-size: 12.5px; color: var(--muted-foreground); }
+.sheetcols { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; padding: 10px 16px 16px; overflow: hidden; }
+.kgroup h5 { margin: 8px 0 4px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+.krow { display: flex; align-items: center; gap: 8px; height: 28px; font-size: 13px; }
+.krow .k { margin-left: auto; display: inline-flex; gap: 4px; }
+.krow .k kbd, .kbdl kbd { border-color: var(--border); color: var(--subtle-foreground); }
+.krow .yours { font-size: 11px; color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 99px; padding: 0 6px; }
+.kset { display: grid; gap: 2px; }
+.kset .krow { height: 36px; padding: 0 8px; border-radius: var(--radius); }
+.kset .krow.edit { background: var(--state-selected); box-shadow: inset 0 0 0 1px var(--state-selected-edge); }
+.kset .krow .lock { color: var(--subtle-foreground); }
+.recbox { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--foreground); font-size: 12.5px; }
+.btn { font: inherit; font-size: 12.5px; color: var(--foreground); background: var(--state-hover); border: 1px solid var(--border); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.linkpop { position: absolute; width: 360px; background: var(--popover); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px oklch(0 0 0 / 0.3); padding: 6px; }
+.sel-text { background: color-mix(in oklab, var(--tag-blue) 35%, transparent); color: var(--foreground); border-radius: 2px; }
+@media (prefers-reduced-motion: reduce) { .bar.on, .toast.on { animation: none; } .scrim { transition: none; } .caret { animation: none; } }
+</style>
+
+<div class="page">
+  <header class="intro">
+    <h1>Search and New, final frames</h1>
+    <p>Every decision from the decision page, drawn on Moduo's shell. Each frame has an id (<code>#find-here</code>) that <code>specs/search-and-new.md</code> cites; a build matches its frame. Call numbers match <code>.design/command-bar/REPLAN.md</code>.</p>
+    <p>Keys work: in this browser <b>⌃ (Control) stands for ⌘</b>, because the browser keeps ⌘N and ⌘1–7. <kbd>⌃K</kbd> Search, <kbd>⌃N</kbd> New, <kbd>⌃1</kbd>–<kbd>⌃7</kbd> pick a module while the bar is open. Hold <kbd>⌃</kbd> to see the numbers.</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Frames and states">
+    <div class="fgroups" id="frames"></div>
+    <div class="ctlrow">
+      <div class="ctl"><span>Surface</span><div class="seg" data-k="surface"><button data-v="dark">Dark</button><button data-v="black">Black</button><button data-v="light">Light</button></div></div>
+      <div class="ctl"><span>Connection</span><div class="seg" data-k="net"><button data-v="on">Online</button><button data-v="off">Offline</button></div></div>
+      <div class="ctl"><span>Calendar access</span><div class="seg" data-k="cal"><button data-v="edit">Can edit</button><button data-v="view">View only</button></div></div>
+      <div class="ctl"><span>Contacts tab</span><div class="seg" data-k="hid"><button data-v="shown">Shown</button><button data-v="hidden">Hidden (keeps ⌘6)</button></div></div>
+      <div class="ctl"><span>Keyboard hints</span><div class="seg" data-k="hints"><button data-v="on">On (default)</button><button data-v="off">Off</button></div></div>
+      <div class="ctl"><span>Build</span><div class="seg" data-k="web"><button data-v="app">Desktop app</button><button data-v="web">Web</button></div></div>
+      <div class="ctl"><span>Scale</span><div class="seg" data-k="fit"><button data-v="fit">Fit</button><button data-v="actual">Actual size</button></div></div>
+    </div>
+    <p class="note" id="scenenote"></p>
+  </div>
+
+  <div class="stage" id="stage"><div class="stage-inner" id="stageInner">
+    <div class="app" id="app" data-surface="dark">
+      <div class="topbar" id="topbar"></div>
+      <div id="middle" style="display:flex;min-height:0"></div>
+      <div class="bottombar" id="bottombar"></div>
+      <div class="scrim" id="scrim"></div>
+      <div class="bar" id="bar" role="dialog" aria-modal="true" aria-label="Search and New">
+        <div class="line" id="line"></div>
+        <div class="numrow hide" id="numrow"></div>
+        <div class="pills" id="pills"></div>
+        <div class="body" id="body" role="listbox"></div>
+        <div class="foot hide" id="foot"></div>
+      </div>
+      <div id="overlay"></div>
+      <div class="toast" id="toast" role="status"></div>
+    </div>
+  </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script>
+// ---------- settings ----------
+// Decided (14 Dec): 6 a, 19 a, 20 b, 22 a, 28 b, 39 a, 33 b. Only states stay switchable.
+const S = { v6: "a", pos: "top", v20: "b", v22: "a", v28: "b", v39: "a", v33: "b", surface: "dark", net: "on", cal: "edit", hid: "shown", fit: "fit", hints: "on", web: "app" };
+
+// ---------- the modules (tab order = numbers; AO-9: a hidden tab keeps its number) ----------
+const MODS = [
+  { id: "home", n: 1, label: "Home", icon: "house", find: "Everywhere" },
+  { id: "notes", n: 2, label: "Notes", icon: "file-text", types: ["note"] },
+  { id: "tasks", n: 3, label: "Tasks", icon: "square-check", types: ["task", "project"] },
+  { id: "calendar", n: 4, label: "Calendar", icon: "calendar", types: ["event", "booking"] },
+  { id: "email", n: 5, label: "Email", icon: "mail", types: ["email"] },
+  { id: "contacts", n: 6, label: "Contacts", icon: "contact", types: ["person", "company"] },
+  { id: "chat", n: 7, label: "Chat", icon: "message-square", types: ["message", "channel"] },
+];
+const M = Object.fromEntries(MODS.map(m => [m.id, m]));
+const TYPES = {
+  task:    { label: "Task", icon: "square-check", mod: "tasks", ph: "Task name, then a date, @person or #tag" },
+  project: { label: "Project", icon: "folder-kanban", mod: "tasks", ph: "Project name" },
+  note:    { label: "Note", icon: "file-text", mod: "notes", ph: "Title, or ↵ for a blank note", editor: true },
+  event:   { label: "Event", icon: "calendar", mod: "calendar", ph: "Lunch with Ana fri 1pm", online: true },
+  booking: { label: "Booking link", icon: "link", mod: "calendar", ph: "30-minute intro call", online: true },
+  email:   { label: "Email", icon: "mail", mod: "email", ph: "To, or ↵ for a blank email", editor: true, online: true },
+  person:  { label: "Person", icon: "user", mod: "contacts", ph: "Name, email, phone", online: true },
+  company: { label: "Company", icon: "building-2", mod: "contacts", ph: "Company name", online: true },
+  message: { label: "Message", icon: "message-square", mod: "chat", ph: "Who it's to, then the message", online: true },
+  channel: { label: "Channel", icon: "hash", mod: "chat", ph: "Channel name", online: true },
+};
+
+// ---------- example data ----------
+const ITEMS = [
+  { mod: "tasks", kind: "Task", icon: "circle", t: "Send Acme the invoice", ctx: "Acme website", side: "Fri", people: ["Celina"], tags: ["billing"] },
+  { mod: "tasks", kind: "Task", icon: "circle", t: "Acme homepage copy review", ctx: "Acme website", side: "Thu", people: ["Anna"] },
+  { mod: "tasks", kind: "Task", icon: "circle", t: "Reply to Anna about the brief", ctx: "Inbox", side: "Today", people: ["Anna"] },
+  { mod: "tasks", kind: "Task", icon: "circle", t: "Book the photographer", ctx: "Autumn launch", side: "Mon" },
+  { mod: "tasks", kind: "Project", icon: "folder-kanban", t: "Acme website", ctx: "8 open" },
+  { mod: "notes", kind: "Note", icon: "file-text", t: "Acme kickoff notes", ctx: "Clients" },
+  { mod: "notes", kind: "Note", icon: "file-text", t: "Launch plan", ctx: "Favorites" },
+  { mod: "notes", kind: "Note", icon: "file-text", t: "Brand voice notes", ctx: "Inbox", people: ["Anna"] },
+  { mod: "calendar", kind: "Event", icon: "calendar", t: "Acme review call", ctx: "Thu 3 Dec, 14:00", people: ["Anna", "Celina"] },
+  { mod: "calendar", kind: "Event", icon: "calendar", t: "Photo shoot", ctx: "Wed 2 Dec, 12:00" },
+  { mod: "email", kind: "Email", icon: "mail", t: "Re: Acme invoice", ctx: "Celina Mazur, yesterday", people: ["Celina"], tags: ["billing"] },
+  { mod: "email", kind: "Email", icon: "mail", t: "Brief for the relaunch", ctx: "Anna Kowalska, Mon", people: ["Anna"] },
+  { mod: "contacts", kind: "Person", icon: "user", t: "Anna Kowalska", ctx: "Acme, anna@acme.com" },
+  { mod: "contacts", kind: "Person", icon: "user", t: "Celina Mazur", ctx: "Acme, finance" },
+  { mod: "contacts", kind: "Person", icon: "user", t: "Adam Nowak", ctx: "Freelance photographer" },
+  { mod: "contacts", kind: "Company", icon: "building-2", t: "Acme", ctx: "3 people" },
+  { mod: "chat", kind: "Channel", icon: "hash", t: "acme", ctx: "Channel, 4 people" },
+  { mod: "chat", kind: "Message", icon: "message-square", t: "Acme wants the review moved to Thursday", ctx: "Mike in acme, 10:12", people: ["Mike"] },
+];
+const PLACES = [
+  { mod: "tasks", t: "Tasks › Upcoming", icon: "calendar-clock" },
+  { mod: "tasks", t: "Tasks › Inbox", icon: "inbox" },
+  { mod: "email", t: "Mail › Follow-ups", icon: "reply" },
+  { mod: "home", t: "Home › Acme", icon: "layout-grid" },
+  { mod: "home", t: "Settings › Keyboard", icon: "keyboard" },
+];
+const COMMANDS = [
+  { t: "New in Inbox", icon: "inbox", k: [] , ctx: "No key yet; set one in Settings" },
+  { t: "Start Focus", icon: "target", k: [] },
+  { t: "Join the meeting on now", icon: "video", k: ["⌘⇧J"] },
+  { t: "Connect a calendar", icon: "calendar-plus", k: [] },
+  { t: "Invite people", icon: "user-plus", k: [] },
+  { t: "Keyboard shortcuts", icon: "keyboard", k: ["?"] },
+  { t: "Settings", icon: "settings", k: ["⌘,"] },
+  { t: "Switch workspace", icon: "arrow-left-right", k: ["⌘⇧W"] },
+];
+const SELECTED = { t: "Reply to Anna about the brief", mod: "tasks" };
+const SEL_ACTIONS = [
+  { t: "Mark done", icon: "circle-check", k: ["Space"] },
+  { t: "Set due date", icon: "calendar", k: ["D"] },
+  { t: "Schedule", icon: "calendar-clock", k: ["S"] },
+  { t: "Assign", icon: "at-sign", k: ["@"] },
+  { t: "Move to project", icon: "folder-input", k: ["B"] },
+  { t: "Add to Focus", icon: "target", k: ["Q"] },
+  { t: "Link to…", icon: "link", k: ["L"] },
+  { t: "Copy link", icon: "copy", k: [] },
+];
+const LINKED = [
+  { mod: "email", t: "Brief for the relaunch", icon: "mail", ctx: "Email this came from" },
+  { mod: "contacts", t: "Anna Kowalska", icon: "user", ctx: "Person" },
+];
+const RECENT = {
+  home: ["Launch plan", "Acme website", "Anna Kowalska", "Re: Acme invoice"],
+  notes: ["Launch plan", "Acme kickoff notes", "Brand voice notes"],
+  tasks: ["Acme website", "Send Acme the invoice", "Book the photographer"],
+  calendar: ["Acme review call", "Photo shoot"],
+  email: ["Re: Acme invoice", "Brief for the relaunch"],
+  contacts: ["Anna Kowalska", "Acme", "Adam Nowak"],
+  chat: ["acme", "Acme wants the review moved to Thursday"],
+};
+const RESULT_ACTIONS = [
+  { t: "Open", icon: "arrow-up-right", k: ["↵"] },
+  { t: "Open in the right panel", icon: "panel-right", k: ["⌘↵"] },
+  { t: "Link to…", icon: "link", k: ["L"] },
+  { t: "Copy link", icon: "copy", k: [] },
+  { t: "Mark done", icon: "circle-check", k: [] },
+];
+
+// ---------- state ----------
+const st = {
+  here: "tasks",        // the module you're in
+  homePage: "main",     // "main" or "acme" (a scoped page, H6 b)
+  open: false, verb: "find", scope: "tasks", type: "task", text: "",
+  hl: 0, actionsFor: null, holding: false, selected: true,
+  notesEditor: false, linked: true,
+};
+let rows = []; // [{run, ...}] for the highlighted list
+
+const mk = (n) => (S.web === "web" ? "⌥" : "⌘") + n;   // call 14: the web uses ⌥ for the numbers and New
+const mkN = () => S.web === "web" ? "⌥N" : "⌘N";
+const CONVS = [
+  { t: "Anna Kowalska", icon: "user", ctx: "Acme, last message Mon", kind: "person" },
+  { t: "Celina Mazur", icon: "user", ctx: "Acme, finance", kind: "person" },
+  { t: "Mike", icon: "user", ctx: "Studio North", kind: "person" },
+  { t: "acme", icon: "hash", ctx: "Channel, 4 people", kind: "channel" },
+  { t: "design", icon: "hash", ctx: "Channel, 6 people", kind: "channel" },
+];
+const TEMPLATES = {
+  note: [["Blank note", "file"], ["Meeting notes", "users"], ["Client brief", "file-text"], ["Weekly review", "calendar-check"]],
+  project: [["Blank project", "folder"], ["Client website", "layout-template"], ["Launch", "rocket"]],
+  email: [["Invoice reminder", "receipt"], ["Intro call follow-up", "reply"]],
+};
+const LENS = {
+  tasks: ["Status", "Assignee", "Project", "Due"],
+  notes: ["Folder", "Tags", "Edited"],
+  calendar: ["Calendar", "Date"],
+  email: ["From", "Has attachment", "Date", "Unread"],
+  contacts: ["Company", "Tag", "Status"],
+  chat: ["From", "In", "Date"],
+};
+const I = (n, c = "") => `<i data-lucide="${n}" class="icon ${c}"></i>`;
+const K = (arr) => arr.map(k => `<kbd>${k}</kbd>`).join("");
+const esc = (s) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function draw() { if (window.lucide) lucide.createIcons({ attrs: { "stroke-width": 1.75 } }); }
+
+// ---------- shell ----------
+function renderShell() {
+  const app = document.getElementById("app");
+  app.dataset.surface = S.surface;
+  const tabs = MODS.filter(m => !(m.id === "contacts" && S.hid === "hidden"))
+    .map(m => `<button class="tab ${st.here === m.id ? "on" : ""}" data-go="${m.id}" title="${m.label} ${mk(m.n)}">${I(m.icon)}<span>${m.label}</span></button>`).join("");
+  document.getElementById("topbar").innerHTML = `
+    <div class="l"><span class="ws"><span class="ws-tile">S</span>Studio North</span></div>
+    <div class="c">${tabs}</div>
+    <div class="r">
+      <button class="ib ${st.open && st.verb === "create" ? "pressed" : ""}" id="btnNew" title="New ${mkN()}">${I("plus")}</button>
+      <button class="ib ${st.open && st.verb === "find" ? "pressed" : ""}" id="btnSearch" title="Search ${S.web === "web" ? "⌘K" : "⌘K"}">${I("search")}</button>
+      <button class="ib" title="Report a bug">${I("bug")}</button>
+      <button class="ib" title="Notifications ⌘/">${I("bell")}<span class="dot"></span></button>
+      <span class="av" style="margin-left:4px">MG</span>
+    </div>`;
+  document.getElementById("bottombar").innerHTML = st.here === "home"
+    ? `<div class="side"><span style="color:var(--muted-foreground);font-size:12px">● ○</span></div><div class="mid"><span class="capsule">${I("calendar", "sm")}Acme review call <span class="t">in 12 min</span></span></div><div class="side r"><span class="ib">${I("pencil", "sm")}</span></div>`
+    : `<div class="side"><span class="ib">${I("panel-left", "sm")}</span></div><div class="mid"><span class="capsule">${I("target", "sm")}Focus <span class="t">18:42</span></span><span class="capsule">${I("calendar", "sm")}Acme review call <span class="t">in 12 min</span></span></div><div class="side r"><span class="ib">${I("panel-right", "sm")}</span></div>`;
+  document.getElementById("middle").innerHTML = middle();
+  document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { goTo(b.dataset.go); });
+  document.getElementById("btnNew").onclick = () => openBar("create");
+  document.getElementById("btnSearch").onclick = () => openBar("find");
+  document.getElementById("overlay").innerHTML = overlayHtml();
+  draw();
+}
+function kr(label, keys, extra = "") { return `<div class="krow"><span>${esc(label)}</span>${extra}<span class="k">${K(keys)}</span></div>`; }
+function overlayHtml() {
+  if (st.overlay === "sheet") {
+    // Call 18 a: generated from the one key table, your keys as they are, grouped as Settings groups them.
+    return `<div class="scrim on" style="pointer-events:none"></div><div class="sheetov" role="dialog" aria-label="Keyboard shortcuts">
+      <header>${I("keyboard")}<b>Keyboard shortcuts</b><span class="ctx">Preset: Moduo, 1 key changed</span><button class="btn">Change in Settings → Keyboard</button></header>
+      <div class="sheetcols">
+        <div class="kgroup"><h5>Search and New</h5>${kr("Search here", ["⌘K"])}${kr("New here", [mkN()])}${kr("Pick a module, in the bar", [mk("1–7")])}${kr("Same number again: next type", [mk(3), mk(3)])}${kr("Actions on a result", ["Tab"])}${kr("Open in the right panel", ["⌘↵"])}${kr("Make what you typed", ["⇧↵"])}${kr("Earlier searches", ["↑"])}</div>
+        <div class="kgroup"><h5>Go to</h5>${kr("Home", [mk(1)])}${kr("Notes", [mk(2)])}${kr("Tasks", ["⌘T"], `<span class="yours">yours</span>`)}${kr("Calendar", [mk(4)])}${kr("Email", [mk(5)])}${kr("Contacts", [mk(6)])}${kr("Chat", [mk(7)])}</div>
+        <div class="kgroup"><h5>Tasks</h5>${kr("Mark done", ["Space"])}${kr("Due date", ["D"])}${kr("Snooze", ["H"])}${kr("Link to…", ["L"])}${kr("Assign", ["@"])}</div>
+        <div class="kgroup"><h5>General</h5>${kr("Settings", ["⌘,"])}${kr("Notifications", ["⌘/"])}${kr("Switch workspace", ["⌘⇧W"])}${kr("This sheet", ["?"])}${kr("Zoom in, out, reset", ["⌘+", "⌘−", "⌘0"])}</div>
+      </div></div>`;
+  }
+  if (st.overlay === "keys") {
+    // Call 16 a: presets plus any single key; fixed keys locked; conflicts shown before saving. Settings v2 (#1) may restyle the page.
+    const row = (label, keys, o = {}) => `<div class="krow ${o.edit ? "edit" : ""}"><span>${esc(label)}</span>${o.yours ? `<span class="yours">yours</span>` : ""}${o.edit ? `<span class="k"><span class="recbox">${I("keyboard", "xs")}Press keys… ⌘⇧T</span></span>` : `<span class="k">${o.lock ? `<span class="lock">${I("lock", "xs")}</span>` : ""}${K(keys)}</span>`}${o.yours ? `<button class="btn">Reset</button>` : ""}</div>`;
+    return `<div class="scrim on" style="pointer-events:none"></div><div class="sheetov" style="width:860px;max-height:660px;flex-direction:row" role="dialog" aria-label="Settings">
+      <div style="width:200px;border-right:1px solid var(--border);padding:10px 8px;display:grid;align-content:start;gap:2px">${["Account", "Preferences", "Notifications", "Keyboard", "Mail", "Calendar", "Workspace"].map(x => `<div class="row ${x === "Keyboard" ? "on" : ""}">${esc(x)}</div>`).join("")}</div>
+      <div style="flex:1;padding:16px 20px;display:grid;gap:12px;align-content:start;overflow:hidden">
+        <div style="display:flex;align-items:center;gap:12px"><b style="font-weight:500;font-size:16px">Keyboard</b><span style="margin-left:auto;font-size:12.5px;color:var(--muted-foreground)">Preset</span><div class="seg" style="background:var(--background);border-color:var(--border)">${["Moduo", "Superhuman / Gmail", "Spark", "Apple Mail"].map((x, i) => `<button aria-pressed="${i === 0}">${x}</button>`).join("")}</div></div>
+        <div class="krow" style="height:32px"><span>Show keyboard hints</span><span style="color:var(--muted-foreground);font-size:12.5px;margin-left:8px">In Search and New, menus and tooltips</span><span class="k"><span class="sw on"></span></span></div>
+        <div class="field" style="border:1px solid var(--border);border-radius:8px;padding:5px 10px;font-size:13.5px;color:var(--subtle-foreground);max-height:none">Find a command or a key</div>
+        <div class="kset">
+          <div class="kgroup"><h5>Search and New</h5></div>${row("Search here", ["⌘K"])}${row("New here", ["⌘N"])}${row("New in Inbox", [], { })}
+          <div class="kgroup"><h5>Go to</h5></div>${row("Home", ["⌘1"])}${row("Tasks", ["⌘T"], { yours: true })}${row("Notes", [], { edit: true })}
+          <div class="quiet warn" style="padding:2px 8px">⌘⇧T already opens “New task in Tasks”. Replace it, or press other keys.</div>
+          <div class="kgroup"><h5>Fixed</h5></div>${row("Close, go back", ["Esc"], { lock: true })}${row("Zoom", ["⌘+", "⌘−", "⌘0"], { lock: true })}
+          <div class="kgroup"><h5>From any app (Moduo for Mac)</h5></div><div class="krow" style="height:36px;padding:0 8px"><span>New, Search and the island from any app</span><span class="k" style="color:var(--muted-foreground);font-size:12.5px">⌃⌥N ⌃⌥S ⌃⌥M</span><button class="btn">Turn on</button></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center"><button class="btn" style="white-space:nowrap">Reset all keys</button><span style="margin-left:auto;font-size:12.5px;color:var(--muted-foreground)">Changing Go to Tasks changes it inside Search and New too: ⌘K then ⌘T searches Tasks.</span></div>
+      </div></div>`;
+  }
+  return "";
+}
+function rowHtml(icon, label, n, on) { return `<div class="row ${on ? "on" : ""}">${icon}<span class="t">${label}</span>${n != null ? `<span class="n">${n}</span>` : ""}</div>`; }
+function middle() {
+  const m = st.here;
+  if (m === "home") {
+    const scoped = st.homePage === "acme";
+    const t = (h, body) => `<div class="tile"><h4>${h}</h4>${body}</div>`;
+    return `<div class="homegrid" style="flex:1;position:relative">
+      ${t(scoped ? "Acme: open tasks" : "Today", `<div class="big">${scoped ? 8 : 5}</div><div style="color:var(--muted-foreground);font-size:13px">${scoped ? "2 due this week" : "2 meetings, 3 tasks"}</div>`)}
+      ${t("Up next", `<div>Acme review call</div><div style="color:var(--muted-foreground);font-size:13px">Thu 14:00 with Anna, Celina</div>`)}
+      ${t(scoped ? "Acme: last email" : "Inbox", `<div>Re: Acme invoice</div><div style="color:var(--muted-foreground);font-size:13px">Celina Mazur</div>`)}
+      ${t("Focus", `<div class="big">18:42</div>`)}
+      ${t("Recent notes", `<div>Acme kickoff notes</div><div>Launch plan</div>`)}
+      ${t("Waiting on", `<div>Copy from Anna</div>`)}
+      ${t("People", `<div>Anna Kowalska</div><div>Celina Mazur</div>`)}
+      ${t("Clock", `<div class="big">13:48</div>`)}
+      ${scoped ? `<span class="pagename">Acme</span>` : ""}
+    </div>`;
+  }
+  const left = {
+    tasks: rowHtml(I("inbox"), "Inbox", 2, false) + rowHtml(I("target"), "Focus") + rowHtml(I("calendar-clock"), "Upcoming") + rowHtml(I("user"), "My tasks", 10) + `<div class="hair"></div>` + rowHtml(`<span class="tagdot" style="background:var(--tag-blue)"></span>`, "Acme website", 8, true) + rowHtml(`<span class="tagdot" style="background:var(--tag-green)"></span>`, "Autumn launch", 3) + rowHtml(`<span class="tagdot" style="background:var(--tag-amber)"></span>`, "Hiring", 2),
+    notes: `<div class="sechead">Favorites</div>` + rowHtml(I("file-text"), "Launch plan", null, !st.notesEditor) + `<div class="sechead">Clients</div>` + rowHtml(I("file-text"), "Acme kickoff notes") + (st.notesEditor ? rowHtml(I("file-text"), "Untitled", null, true) : "") + `<div class="sechead">Inbox</div>` + rowHtml(I("file-text"), "Brand voice notes"),
+    calendar: rowHtml(I("calendar"), "Maciej") + rowHtml(I("calendar"), "Studio") + rowHtml(I("link"), "30-minute intro call"),
+    email: rowHtml(I("inbox"), "Inbox", 12, true) + rowHtml(I("reply"), "Follow-ups", 2) + rowHtml(I("clock"), "Snoozed") + rowHtml(I("send"), "Sent"),
+    contacts: rowHtml(`<span class="av sm">AK</span>`, "Anna Kowalska", null, true) + rowHtml(`<span class="av sm">CM</span>`, "Celina Mazur") + rowHtml(`<span class="av sm">AN</span>`, "Adam Nowak"),
+    chat: rowHtml(I("inbox"), "Catch up", 3) + `<div class="hair"></div>` + rowHtml(I("hash"), "general") + rowHtml(I("hash"), "acme", 2, true) + rowHtml(I("hash"), "design"),
+  }[m];
+  const centre = {
+    tasks: `<div class="ctitle"><h3>Acme website</h3><span class="n">8</span></div>
+      ${["Send Acme the invoice|Fri", "Acme homepage copy review|Thu", "Reply to Anna about the brief|Today", "Collect logo files|", "Set up staging|Mon"].map((x, i) => { const [t, d] = x.split("|"); return `<div class="trow ${i === 2 && st.selected ? "sel" : ""}"><span class="circ"></span>${t}<span class="meta">${d}</span></div>`; }).join("")}`,
+    notes: st.inText ? `<div class="ctitle"><h3>Launch plan</h3></div><div class="prose" style="position:relative"><p><b>Goal:</b> ship the Acme relaunch by 14 December with the new <span class="sel-text">pricing page</span> live.</p><p>Anna owns copy, Mike owns the release train.</p>
+      <div class="linkpop" style="top:30px;left:250px"><div class="line" style="min-height:0;padding:4px 6px">${I("link", "sm")}<span style="flex:1;color:var(--subtle-foreground);font-size:13.5px">Paste a link, or type to find a page</span></div><div class="r hl">${I("file-text")}<span class="tt">Pricing page copy</span><span class="ctx">Note</span></div><div class="r">${I("square-check")}<span class="tt">Build the pricing page</span><span class="ctx">Task</span></div><div class="sub" style="justify-content:space-between;padding-top:6px;border-top:1px solid var(--border);margin-top:4px"><span>${K(["↵"])} Link</span><span>${K(["⌘K"])} again: Search</span></div></div></div>`
+      : st.notesEditor ? `<div class="ctitle"><h3 style="color:var(--subtle-foreground)">Untitled<span class="caret" style="margin-left:2px"></span></h3></div><div class="prose"><p>A blank note, opened at once (call 6 c, tap).</p></div>` : `<div class="ctitle"><h3>Launch plan</h3></div><div class="prose"><p><b>Goal:</b> ship the Acme relaunch by 14 December with the new pricing page live.</p><p>Anna owns copy, Mike owns the release train.</p></div>`,
+    calendar: `<div class="ctitle"><h3>30 Nov – 6 Dec</h3></div><div class="prose"><p>Wed 12:00 Photo shoot</p><p>Thu 14:00 <b>Acme review call</b></p></div>`,
+    email: `<div class="ctitle"><h3>Inbox</h3><span class="n">12</span></div>${["Celina Mazur|Re: Acme invoice", "Anna Kowalska|Brief for the relaunch", "Adam Nowak|Shoot dates"].map((x, i) => { const [a, b] = x.split("|"); return `<div class="trow ${i === 0 ? "sel" : ""}"><b style="font-weight:500;width:120px">${a}</b><span style="color:var(--muted-foreground)">${b}</span></div>`; }).join("")}`,
+    contacts: `<div class="ctitle"><h3>Anna Kowalska</h3></div><div class="prose"><p>Acme, copy and brand. anna@acme.com</p></div>`,
+    chat: `<div class="ctitle"><h3>acme</h3></div><div class="prose"><p><b>Mike</b> Acme wants the review moved to Thursday</p><p><b>Anna</b> Thursday works for me</p></div>`,
+  }[m];
+  const right = m === "tasks" && st.selected
+    ? `<div class="rtitle">Details</div><div class="prop"><span>Status</span><span>To do</span></div><div class="prop"><span>Due</span><span>Today</span></div><div class="prop"><span>Assignee</span><span>Maciej</span></div><div class="prop"><span>From</span><span>Brief for the relaunch</span></div>`
+    : `<div class="rtitle">Details</div><div class="prop"><span>Linked</span><span>3 items</span></div>`;
+  return `<div class="panels" style="flex:1"><div class="p left">${left}</div><div class="p center">${centre}</div><div class="p right">${right}</div></div>`;
+}
+
+// ---------- scope helpers ----------
+function hereScope() { return st.here === "home" ? (st.homePage === "acme" ? "acme" : "home") : st.here; }
+function hereType() {
+  if (st.here === "home") return "task";
+  return M[st.here].types[0];
+}
+function destination() {
+  const t = st.type, here = st.here;
+  if (st.here === "home" && st.homePage === "acme") return t === "task" ? "Acme website" : "Linked to Acme";
+  if (TYPES[t].mod !== here) return { task: "Inbox", project: "Projects", note: "Inbox", event: "Maciej's calendar", booking: "Maciej's calendar", email: "maciej@studionorth.co", person: "People", company: "Companies", message: (st.to || []).length ? st.to[0].t : "Pick who it's to", channel: "Studio North" }[t];
+  return { task: "Acme website › To do", project: "Projects", note: "Clients", event: "Maciej's calendar", booking: "Maciej's calendar", email: "maciej@studionorth.co", person: "People", company: "Companies", message: (st.to || []).length ? st.to[0].t : "Pick who it's to", channel: "Studio North" }[t];
+}
+function typeAllowed(t) {
+  if (S.cal === "view" && TYPES[t].mod === "calendar") return "View only in Calendar";
+  if (S.net === "off" && TYPES[t].online) return "Needs a connection";
+  return "";
+}
+
+// ---------- bar ----------
+function openBar(verb, opts = {}) {
+  st.open = true; st.verb = verb; st.actionsFor = null; st.hl = verb === "create" ? -1 : 0;
+  if (verb === "find") { st.scope = opts.scope || hereScope(); }
+  else { st.type = opts.type || hereType(); }
+  if (opts.text !== undefined) st.text = opts.text;
+  else if (!opts.keep) st.text = verb === "find" ? "" : st.draft || "";
+  renderBar(); renderShell();
+  const f = document.getElementById("field"); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+}
+function closeBar() {
+  if (st.verb === "create") st.draft = st.text;
+  if (st.verb === "find" && st.text.trim() && !st.link) st.lastQuery = st.text;
+  st.link = false;
+  st.open = false; st.holding = false; renderBar(); renderShell();
+}
+function setScope(n) {
+  const mod = MODS.find(m => m.n === n); if (!mod) return;
+  if (st.verb === "find") { st.scope = mod.id; st.actionsFor = null; }
+  else {
+    if (mod.id === "home") st.type = "task";
+    else { const ts = mod.types; st.type = TYPES[st.type].mod === mod.id ? ts[(ts.indexOf(st.type) + 1) % ts.length] : ts[0]; }
+  }
+  st.to = []; st.hl = st.verb === "create" ? -1 : 0; renderBar(); renderShell();
+}
+
+function tokenHtml() {
+  if (st.verb === "find" && S.v20 === "b" && !st.link) return "";
+  if (st.verb === "find" && st.link) return `<button class="token" id="tok">${I("link", "sm")}Link to</button>`;
+  if (st.verb === "find") {
+    if (st.scope === "acme") return `<button class="token" id="tok">${I("layout-grid", "sm")}Acme</button>`;
+    const m = M[st.scope] || M.home;
+    return `<button class="token" id="tok">${I(m.icon, "sm")}${m.id === "home" ? "Everywhere" : m.label}</button>`;
+  }
+  const t = TYPES[st.type], why = typeAllowed(st.type);
+  return `<button class="token ${why ? "off" : ""}" id="tok" title="${why}">${I(t.icon, "sm")}${t.label}${I("chevron-down", "xs")}</button>`;
+}
+function numRowHtml() {
+  return MODS.map(m => {
+    const on = st.verb === "find" ? (st.scope === m.id || (st.scope === "acme" && m.id === "home")) : (TYPES[st.type].mod === m.id || (m.id === "home" && false));
+    const lbl = st.verb === "find" ? (m.id === "home" ? "Everywhere" : m.label) : (m.id === "home" ? "Inbox" : TYPES[on ? st.type : m.types[0]].label);
+    const dim = (m.id === "contacts" && S.hid === "hidden") || (st.verb === "create" && m.id !== "home" && typeAllowed(m.types[0]));
+    return `<button class="numchip ${on ? "on" : ""} ${dim ? "dim" : ""}" data-n="${m.n}" title="${m.id === "contacts" && S.hid === "hidden" ? "Hidden tab, keeps " + mk(m.n) : ""}"><kbd>${mk(m.n)}</kbd>${lbl}</button>`;
+  }).join("");
+}
+
+function hi(text, q) {
+  if (!q) return esc(text);
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  if (i < 0) return esc(text);
+  return esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length));
+}
+function rowR(o, i) {
+  const keys = o.k && o.k.length ? `<span class="k">${K(o.k)}</span>` : (o.side ? `<span class="side">${o.side}</span>` : "");
+  return `<div class="r ${i === st.hl ? "hl" : ""} ${o.cls || ""}" data-i="${i}" role="option">${I(o.icon)}<span class="tt">${o.html || esc(o.t)}</span>${o.ctx ? `<span class="ctx">${esc(o.ctx)}</span>` : ""}${keys}</div>`;
+}
+
+function parse(text, type) {
+  // Polish and English together, 24-hour first (calls 37, 38). Each pill keeps its raw words so a click can undo it.
+  const pills = []; const ign = st.ignore || new Set();
+  const add = (raw, icon, t) => { const k = raw.trim().toLowerCase(); if (!ign.has(k) && !pills.some(x => x.raw === k)) pills.push({ raw: k, icon, t }); };
+  const DAYS = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun", today: "Today", tomorrow: "Tomorrow",
+    "dziś": "Today", dzis: "Today", jutro: "Tomorrow", pojutrze: "In 2 days", pon: "Mon", wt: "Tue", "śr": "Wed", sr: "Wed", czw: "Thu", pt: "Fri", sob: "Sat", ndz: "Sun",
+    "poniedziałek": "Mon", "poniedziałku": "Mon", wtorek: "Tue", wtorku: "Tue", "środa": "Wed", "środę": "Wed", "środy": "Wed", czwartek: "Thu", czwartku: "Thu",
+    "piątek": "Fri", "piątku": "Fri", sobota: "Sat", "sobotę": "Sat", soboty: "Sat", niedziela: "Sun", "niedzielę": "Sun", niedzieli: "Sun" };
+  const low = " " + text.toLowerCase() + " ";
+  const dayRe = /(?<=\s)(do |w |we |on |by )?(today|tomorrow|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|dziś|dzis|jutro|pojutrze|pon|wt|śr|sr|czw|pt|sob|ndz|poniedziałek|poniedziałku|wtorek|wtorku|środa|środę|środy|czwartek|czwartku|piątek|piątku|sobota|sobotę|soboty|niedziela|niedzielę|niedzieli)(?=[\s,.])/u;
+  const dm = low.match(dayRe);
+  if (dm) { const key = dm[2].replace(/day$/, "").slice(0, dm[2].length); const d = DAYS[dm[2]] || DAYS[dm[2].slice(0, 3)] || dm[2]; const by = /^(do|by) /.test(dm[1] || ""); add(dm[0], by ? "flag" : "calendar", by ? `Due ${d}` : d); }
+  const za = low.match(/(?<=\s)(za|in) (\d+) (dni|dzień|days?|tygodnie|tygodni|weeks?)(?=\s)/u); if (za) add(za[0], "calendar", `In ${za[2]} ${/^t|^w/.test(za[3]) ? "weeks" : "days"}`);
+  const date = low.match(/(?<=\s)(\d{1,2})\.(\d{1,2})\.(?=\s)/); if (date) add(date[0], "calendar", `${date[1]}.${date[2]}. (next one)`);
+  const tm = low.match(/(?<=\s)(?:o |at )?(\d{1,2})(?::(\d{2}))?\s?(am|pm|h)(?=\s)|(?<=\s)(?:o |at )(\d{1,2})(?::(\d{2}))?(?=\s)|(?<=\s)(\d{1,2}):(\d{2})(?=\s)|(?<=\s)([01]\d|2[0-3])([0-5]\d)(?=\s)/);
+  if (tm) { let h, m; if (tm[1]) { h = +tm[1]; m = tm[2] || "00"; if (tm[3] === "pm" && h < 12) h += 12; } else if (tm[4]) { h = +tm[4]; m = tm[5] || "00"; } else if (tm[6]) { h = +tm[6]; m = tm[7]; } else { h = +tm[8]; m = tm[9]; } add(tm[0], "clock", `${String(h).padStart(2, "0")}:${m}`); }
+
+  const who = { email: "To ", message: "To ", event: "Guest ", task: "", project: "Lead " }[type] ?? "";
+  (text.match(/(^|\s)@\w+/gu) || []).forEach(p => { p = p.trim(); add(p, "at-sign", who + p.slice(1)[0].toUpperCase() + p.slice(2)); });
+  const w = low.match(/\s(with|z) (\p{L}+)/u); if (w && type === "event") add(w[0], "user", w[2][0].toUpperCase() + w[2].slice(1));
+  (text.match(/(^|\s)#\w+/gu) || []).forEach(p => add(p, "hash", p.trim().slice(1)));
+  const em = text.match(/[\w.]+@[\w.]+\.\w+/); if (em && (type === "person" || type === "email")) add(em[0], "mail", em[0]);
+  const ph = text.match(/\+?\d[\d ]{7,}\d/); if (ph && type === "person") add(ph[0], "phone", ph[0]);
+  return { pills, hasTime: !!tm, hasPerson: /(^|\s)@\w+|\s(with|z)\s/u.test(low) };
+}
+function findBody() {
+  const q = st.text.trim(); rows = [];
+  let html = "";
+  const push = (o) => { const i = rows.length; rows.push(o); return rowR(o, i); };
+  const scope = st.scope;
+  const inScope = (mod, it) => scope === "home" || mod === scope || (scope === "acme" && it && /acme|anna|celina/i.test(it.t + " " + (it.ctx || "") + " " + (it.people || []).join(" ")));
+  if (st.actionsFor) {
+    html += `<div class="actionsHead">${I("corner-down-right", "sm")}<b>${esc(st.actionsFor)}</b></div>`;
+    RESULT_ACTIONS.forEach(a => html += push({ ...a, run: a.t === "Link to…" ? () => openLink(st.actionsFor) : () => toast(`${a.t}: ${st.actionsFor}`) }));
+    return html;
+  }
+  if (S.net === "off") html += `<div class="quiet offline-note">Offline. Showing what's on this device.</div>`;
+  if (st.err) html += `<div class="quiet" style="display:flex;align-items:center;gap:8px">${I("cloud-off", "sm")}<span>Search couldn't reach the server. Showing Recent and what's on this device.</span><button class="btn" style="margin-left:auto">Retry</button></div>`;
+  if (!st.link && !q.startsWith("/") && LENS[scope]) html += `<div class="lens">${LENS[scope].map(f => `<button class="chip">${esc(f)}${f === "Has attachment" || f === "Unread" ? "" : I("chevron-down", "xs")}</button>`).join("")}</div>`;
+  if (scope === "calendar" && q && !st.link) { const pd = parse(q, "event").pills.find(p => p.icon === "calendar"); if (pd) html += `<div class="ghead">Go to</div>` + push({ icon: "calendar-arrow-up", t: `${pd.t} in the calendar`, ctx: "Week of 30 Nov", k: ["↵"], run: () => { closeBar(); toast(`Calendar went to ${pd.t}`); } }); }
+  if (st.link) {
+    html += `<div class="actionsHead">${I("link", "sm")}<span>Link</span><b>${esc(st.link)}</b><span>to…</span></div>`;
+    const q2 = st.text.trim().toLowerCase();
+    const pool = ITEMS.filter(it => it.t !== st.link && (!q2 || it.t.toLowerCase().includes(q2) || (it.ctx || "").toLowerCase().includes(q2)));
+    MODS.forEach(m => { const g = pool.filter(it => it.mod === m.id).slice(0, 3); if (!g.length) return; html += `<div class="ghead">${m.label}</div>`; g.forEach(it => html += push({ icon: (st.linkedTo || []).includes(it.t) ? "check" : it.icon, html: hi(it.t, q2), t: it.t, ctx: it.ctx, run: () => linkTo(it.t, false) })); });
+    return html;
+  }
+  if (q.startsWith("/")) {
+    const c = q.slice(1).toLowerCase();
+    html += `<div class="ghead">Commands</div>`;
+    COMMANDS.filter(x => x.t.toLowerCase().includes(c)).forEach(x => html += push({ ...x, run: () => toast(x.t) }));
+    return html;
+  }
+  if (!q) {
+    if (st.selected && st.here === "tasks" && scope === "tasks") {
+      html += `<div class="ghead">${esc(SELECTED.t)}</div>`;
+      SEL_ACTIONS.forEach(a => html += push({ ...a, run: a.t === "Link to…" ? () => openLink(SELECTED.t) : () => toast(`${a.t}: ${SELECTED.t}`) }));
+      html += `<div class="ghead">Linked</div>`;
+      LINKED.forEach(a => html += push({ ...a, run: () => toast(`Opened ${a.t}`) }));
+    }
+    const rec = scope === "acme" ? ["Acme website", "Acme kickoff notes", "Acme review call", "Re: Acme invoice"] : RECENT[scope] || RECENT.home;
+    html += `<div class="ghead">${scope === "acme" ? "About Acme" : "Recent"}</div>`;
+    rec.forEach(t => { const it = ITEMS.find(x => x.t === t); if (it) html += push({ icon: it.icon, t: it.t, ctx: it.ctx, run: () => openItem(it) }); });
+    const places = PLACES.filter(p => scope === "home" || p.mod === scope);
+    if (places.length) { html += `<div class="ghead">Places</div>`; places.forEach(p => html += push({ ...p, run: () => toast(`Went to ${p.t}`) })); }
+    if (scope === "home") { html += `<div class="ghead">Commands <span class="more">type / for all</span></div>`; COMMANDS.slice(0, 3).forEach(x => html += push({ ...x, run: () => toast(x.t) })); }
+    return html;
+  }
+  // filters: @person, #tag
+  let words = q, person = null, tag = null;
+  const pm = q.match(/@(\w+)/); if (pm) { person = pm[1].toLowerCase(); words = words.replace(pm[0], ""); }
+  const tm = q.match(/#(\w+)/); if (tm) { tag = tm[1].toLowerCase(); words = words.replace(tm[0], ""); }
+  words = words.trim().toLowerCase();
+  const match = (it) => (!words || it.t.toLowerCase().includes(words) || (it.ctx || "").toLowerCase().includes(words) && words.length > 2)
+    && (!person || (it.people || []).some(p => p.toLowerCase().startsWith(person)) || it.t.toLowerCase().startsWith(person))
+    && (!tag || (it.tags || []).includes(tag));
+  const found = ITEMS.filter(it => inScope(it.mod, it) && match(it));
+  const placesF = PLACES.filter(p => (scope === "home" || p.mod === scope) && words && p.t.toLowerCase().includes(words));
+  if (person || tag) html += `<div class="quiet">${person ? `Things with <b>${esc(pm[1])}</b>` : ""}${person && tag ? ", " : ""}${tag ? `tagged <b>#${esc(tm[1])}</b>` : ""}</div>`;
+  if (st.busy) html += `<div class="quiet busy"><span class="spin"></span>Still searching ${scope === "email" ? "Mail on this computer" : "the server"}. Results so far:</div>`;
+  if (found.length === 0 && placesF.length === 0) {
+    html += `<div class="quiet">No matches in ${scope === "home" ? "anything" : esc(M[scope] ? M[scope].label : "Acme")} for “${esc(q)}”</div>`;
+    if (scope !== "home") {
+      const every = ITEMS.filter(match).slice(0, 3);
+      if (every.length) { html += `<div class="ghead">Everywhere <kbd>${mk(1)}</kbd></div>`; every.forEach(it => html += push({ icon: it.icon, html: hi(it.t, words), t: it.t, ctx: it.ctx, side: M[it.mod].label, run: () => openItem(it) })); }
+    }
+  } else {
+    if (scope === "home" || scope === "acme") {
+      const top = found[0];
+      html += `<div class="ghead">Top result</div>` + push({ icon: top.icon, html: hi(top.t, words), t: top.t, ctx: top.ctx, side: M[top.mod].label, run: () => openItem(top) });
+      MODS.forEach(m => {
+        const g = found.filter(it => it.mod === m.id && it !== top); if (!g.length) return;
+        html += `<div class="ghead">${m.label} <kbd>${mk(m.n)}</kbd>${g.length > 3 ? `<span class="more" data-n="${m.n}">Show all ${g.length}</span>` : ""}</div>`;
+        g.slice(0, 3).forEach(it => html += push({ icon: it.icon, html: hi(it.t, words), t: it.t, ctx: it.ctx, run: () => openItem(it) }));
+      });
+    } else {
+      found.forEach(it => html += push({ icon: it.icon, html: hi(it.t, words), t: it.t, ctx: it.ctx, side: it.side, run: () => openItem(it) }));
+      if (found.length && (scope === "email" || scope === "chat")) html += push({ icon: "list", t: `See all in ${M[scope].label}`, cls: "all", run: () => { closeBar(); toast(`${M[scope].label}\u2019s search page, on the same query`); } });
+    }
+    if (placesF.length) { html += `<div class="ghead">Places</div>`; placesF.forEach(p => html += push({ ...p, run: () => toast(`Went to ${p.t}`) })); }
+  }
+  const nothing = found.length === 0 && placesF.length === 0;
+  if (S.v22 === "a" || (S.v22 === "b" && nothing)) {
+    const t = scope === "home" || scope === "acme" ? "task" : M[scope].types[0];
+    html += `<div class="line1"></div>` + push({ icon: "plus", cls: "new", html: `New ${TYPES[t].label.toLowerCase()} <b style="font-weight:500">“${esc(q)}”</b>`, t: q, k: [mkN()], run: () => { st.verb = "create"; st.type = t; st.hl = -1; renderBar(); renderShell(); focusField(); } });
+  }
+  return html;
+}
+
+function addsHtml(list, pills) {
+  // "What else you can add" for this type (call 6): each shows the typing that sets it, so the bar teaches its grammar.
+  const has = (ic) => pills.some(p => ic.includes(p.icon));
+  const items = list.filter(x => !(x.hide && has(x.hide)));
+  if (!items.length) return "";
+  return `<div class="adds">${items.map(x => `<button class="add" data-ins="${esc(x.ins || "")}" title="${esc(x.tip || "")}">${I("plus", "xs")}${esc(x.t)}${x.g ? `<span class="g">${esc(x.g)}</span>` : ""}</button>`).join("")}</div>`;
+}
+const ADDS = {
+  task:    [{ t: "Due", g: "fri", ins: " fri", hide: ["flag", "calendar"] }, { t: "Priority" }, { t: "Assignee", g: "@", ins: " @", hide: ["at-sign"] }, { t: "Tags", g: "#", ins: " #", hide: ["hash"] }, { t: "Description", g: "⇧↵" }],
+  project: [{ t: "Lead", g: "@", ins: " @", hide: ["at-sign"] }, { t: "Due", g: "do 20.12.", ins: " do 20.12.", hide: ["flag", "calendar"] }, { t: "Colour" }, { t: "Members" }],
+  note:    [{ t: "Tags", g: "#", ins: " #", hide: ["hash"] }, { t: "Body", g: "⇧↵" }],
+  event:   [{ t: "When", g: "thu 14", ins: " thu 14", hide: ["calendar", "clock"] }, { t: "Guests", g: "@", ins: " @", hide: ["at-sign", "user"] }, { t: "Repeat" }, { t: "Place or video" }, { t: "Notes", g: "⇧↵" }, { t: "Alert" }],
+  booking: [{ t: "Questions" }, { t: "Buffer" }],
+  email:   [{ t: "To", g: "@", ins: " @", hide: ["at-sign"] }, { t: "Cc" }],
+  person:  [{ t: "Email", hide: ["mail"] }, { t: "Phone", hide: ["phone"] }, { t: "Company" }, { t: "Tags", g: "#", ins: " #", hide: ["hash"] }],
+  company: [{ t: "Website" }, { t: "Tags", g: "#", ins: " #", hide: ["hash"] }],
+  message: [{ t: "Schedule" }],
+  channel: [],
+};
+function dayStrip(parsed) {
+  // Calendar's part of New: the day the words name, with your events and the new one placed (C10's composer, as one strip).
+  const tp = parsed.pills.find(p => p.icon === "clock"); const dp = parsed.pills.find(p => p.icon === "calendar");
+  const day = dp ? dp.t : "Today"; const start = tp ? +tp.t.slice(0, 2) + (+tp.t.slice(3) / 60) : 15;
+  const from = 9, to = 19, pct = (h) => ((h - from) / (to - from)) * 100;
+  const evs = day === "Thu" ? [["Acme review call", 14, 15]] : day === "Wed" ? [["Photo shoot", 12, 14]] : [["Stand-up", 9.5, 10]];
+  const clash = evs.find(e => start < e[2] && start + 1 > e[1]);
+  return `<div class="sub">${I("calendar", "xs")}<span>${esc(day === "Today" ? "Today, Mon 30 Nov" : day === "Thu" ? "Thursday 3 Dec" : day === "Wed" ? "Wednesday 2 Dec" : day)}</span><span style="margin-left:auto">${clash ? `<span class="warn">Overlaps ${esc(clash[0])}</span>` : "Free"}</span></div>
+    <div class="day">${[10, 12, 14, 16, 18].map(h => `<span class="hr" style="left:${pct(h)}%"></span><span class="hrl" style="left:${pct(h)}%">${h}</span>`).join("")}
+    ${evs.map(e => `<span class="ev" style="left:${pct(e[1])}%;width:${pct(e[2]) - pct(e[1])}%">${esc(e[0])}</span>`).join("")}
+    <span class="ev new ${clash ? "clash" : ""}" style="left:${pct(start)}%;width:${pct(start + 1) - pct(start)}%">${esc(st.text.replace(/\s(thu|fri|mon|tue|wed)\b.*$/i, "") || "New event")}</span></div>`;
+}
+function createBody(parsed) {
+  rows = [];
+  let html = "";
+  const push = (o) => { const i = rows.length; rows.push(o); return rowR(o, i); };
+  const why = typeAllowed(st.type);
+  if (why) return `<div class="quiet">${I("info", "sm")} ${why}. ${S.net === "off" ? "Tasks and notes still work offline; they go out when you're back." : "Ask an owner for edit access, or press " + mk(3) + " for a task."}</div>`;
+  const q = st.text.trim(), t = st.type;
+  html += `<div class="surf">`;
+  if (t === "event") html += dayStrip(parsed);
+  if (t === "booking") html += `<div class="sub">Length</div><div class="chips">${["15 min", "30 min", "45 min", "1 hour"].map((d, i) => `<button class="chip ${i === 1 ? "on" : ""}">${d}</button>`).join("")}</div><div class="sub">${I("clock", "xs")}Working hours, Mon to Fri 9 to 17<span style="margin-left:auto">${I("link", "xs")} moduo.app/b/maciej/${esc((q || "intro-call").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "intro-call")}</span></div>`;
+  html += addsHtml(ADDS[t] || [], parsed.pills);
+  if (t === "channel") html += `<div class="sub"><span class="sw"></span>Private<span style="margin-left:auto">Members, topic and the rest are set in Details later (Chat call 11).</span></div>`;
+  html += `</div>`;
+  // helpers that are rows (↓ moves into them)
+  if (t === "task" && parsed.hasTime && parsed.hasPerson) html += push({ icon: "calendar", t: "Make it an event", ctx: "it has a time and a person", k: [mk(4)], run: () => setScope(4) });
+  if (t === "person" && q.length >= 2) {
+    const dup = ITEMS.filter(it => it.mod === "contacts" && it.kind === "Person" && it.t.toLowerCase().includes(q.split(" ")[0].toLowerCase()));
+    if (dup.length) { html += `<div class="ghead">Already in Contacts</div>`; dup.forEach(it => html += push({ icon: it.icon, html: hi(it.t, q.split(" ")[0]), t: it.t, ctx: it.ctx, side: "Open instead", run: () => openItem(it) })); }
+  }
+  if (t === "company" && q.length >= 2) {
+    const dup = ITEMS.filter(it => it.kind === "Company" && it.t.toLowerCase().startsWith(q.toLowerCase().slice(0, 3)));
+    if (dup.length) { html += `<div class="ghead">Already in Contacts</div>`; dup.forEach(it => html += push({ icon: it.icon, html: hi(it.t, q.slice(0, 3)), t: it.t, ctx: it.ctx, side: "Open instead", run: () => openItem(it) })); }
+  }
+  if (t === "message" && !(st.to || []).length && !parsed.pills.some(p => p.icon === "at-sign")) {
+    const f = q.replace(/^@/, "").toLowerCase();
+    const pool = CONVS.filter(c => !f || c.t.toLowerCase().includes(f));
+    html += `<div class="ghead">To</div>`;
+    pool.forEach(c => html += push({ icon: c.icon, html: hi(c.t, f), t: c.t, ctx: c.ctx, run: () => { st.to = [c]; st.text = ""; st.hl = -1; renderBar(); focusField(); } }));
+  }
+  if (t === "email" && !parsed.pills.some(p => p.icon === "at-sign") && !q) {
+    html += `<div class="ghead">Start from a template</div>`;
+    TEMPLATES.email.forEach(([n, ic]) => html += push({ icon: ic, t: n, ctx: "Template", run: () => { closeBar(); toast(`Mail's composer opened with “${n}”`); } }));
+  }
+  if ((t === "note" || t === "project") && !q) {
+    html += `<div class="ghead">Start from</div>`;
+    TEMPLATES[t].forEach(([n, ic], i) => html += push({ icon: ic, t: n, ctx: i === 0 ? "" : "Template", run: () => { if (t === "note") { st.text = n === "Blank note" ? "" : n; create(false); } else { closeBar(); toast(`Project from “${n}”: name it in Tasks`); } } }));
+  }
+  return html;
+}
+
+function renderBar() {
+  const bar = document.getElementById("bar");
+  bar.className = "bar" + (st.open ? " on" : "") + (st.open && S.v39 === "b" ? " anim" : "") + (S.pos === "drop" ? " pos-drop" : S.pos === "mid" ? " pos-mid" : "");
+  document.getElementById("scrim").className = "scrim" + (st.open ? " on" : "");
+  if (!st.open) return;
+  const ph = st.verb === "find"
+    ? (st.scope === "home" ? "Search everything" : st.scope === "acme" ? "Search everything about Acme" : `Search ${M[st.scope].label.toLowerCase()}`)
+    : st.type === "message" && (st.to || []).length ? `Message to ${st.to[0].t}` : TYPES[st.type].ph;
+  const parsed = st.verb === "create" ? parse(st.text, st.type) : { pills: [] };
+  const linkedChip = linkChip(st.verb === "create") + toChip();
+  document.getElementById("line").innerHTML = `${tokenHtml()}<textarea class="field" id="field" rows="1" placeholder="${esc(ph)}" aria-label="${st.verb === "find" ? "Search" : "New"}" spellcheck="false">${esc(st.text)}</textarea>${st.verb === "create" ? `<span class="dest">${I("corner-down-right", "xs")}${esc(destination())}</span>` : ""}`;
+  const nr = document.getElementById("numrow");
+  nr.innerHTML = numRowHtml();
+  setHoldRow();
+  document.getElementById("pills").innerHTML = parsed.pills.map(p => `<span class="pill" data-raw="${esc(p.raw)}" title="Click to keep these words as text" style="cursor:pointer">${I(p.icon, "sm")}${esc(p.t)}</span>`).join("") + linkedChip;
+  document.getElementById("pills").style.display = parsed.pills.length || linkedChip ? "flex" : "none";
+  document.getElementById("body").innerHTML = st.verb === "find" ? findBody() : createBody(parsed);
+  const foot = document.getElementById("foot");
+  foot.className = "foot" + (S.hints === "on" ? "" : " hide");
+  const T = st.type;
+  const createKeys = T === "message" ? [["↵", (st.to || []).length || parsed.pills.some(p => p.icon === "at-sign") ? "Send" : "Pick"], ["⇧↵", "New line"], ["esc", "Keep as draft"]]
+    : T === "email" ? [["↵", "Open the composer"], ["⌘K", "Search instead"], ["esc", "Keep as draft"]]
+    : T === "note" ? [["↵", "Open in Notes"], ["⌘↵", "Save, next"], ["⇧↵", "Body"], ["esc", "Keep as draft"]]
+    : [["↵", "Add"], ["⌘↵", "Add, next"], ["⇧↵", T === "task" ? "Description" : "New line"], ["⌘K", "Search instead"], ["esc", "Keep as draft"]];
+  const findKeys = st.link ? [["↵", "Link"], ["⌘↵", "Link, keep going"], ["esc", "Back"]]
+    : st.actionsFor ? [["↵", "Run"], ["esc", "Back to results"]]
+    : [["↵", "Open"], ["⌘↵", "Right panel"], ["Tab", "Actions"], ["⇧↵", "Make it new"], ["esc", "Close"]];
+  foot.innerHTML = `<span style="margin-right:auto;color:var(--subtle-foreground)">Hold ${S.web === "web" ? "⌥" : "⌘"} for numbers</span>` + (st.verb === "find" ? findKeys : createKeys).map(([k, l]) => `<span>${K([k])} ${l}</span>`).join("");
+  const f = document.getElementById("field");
+  f.oninput = () => { st.text = f.value; st.hl = 0; st.actionsFor = null; renderBodyOnly(); };
+  const tok = document.getElementById("tok"); if (tok) tok.onclick = () => { st.holding = !st.holding; setHoldRow(); focusField(); };
+  nr.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { setScope(+b.dataset.n); focusField(); });
+  const ol = document.getElementById("offerlink"); if (ol) ol.onclick = () => { st.linked = true; renderBar(); focusField(); };
+  const ul = document.getElementById("unlink"); if (ul) ul.onclick = () => { st.linked = false; renderBar(); focusField(); };
+  const ut = document.getElementById("unto"); if (ut) ut.onclick = () => { st.to = []; renderBar(); focusField(); };
+  document.querySelectorAll("#body .add[data-ins]").forEach(b => b.onclick = () => { if (b.dataset.ins) { st.text = st.text.trimEnd() + b.dataset.ins; renderBar(); } focusField(); });
+  wirePills();
+  wireRows();
+  autosize(f);
+  draw();
+}
+function toChip() {
+  if (st.verb !== "create" || st.type !== "message" || !(st.to || []).length) return "";
+  const c = st.to[0]; return `<span class="pill">${I(c.icon, "sm")}To ${esc(c.t)}<span class="x" id="unto">${I("x", "xs")}</span></span>`;
+}
+function linkChip(on) {
+  if (!on || st.here !== "tasks" || !st.selected || st.type === "message") return "";
+  if (st.linked) return `<span class="pill">${I("link", "sm")}${esc(SELECTED.t)}<span class="x" id="unlink">${I("x", "xs")}</span></span>`;
+  return `<span class="pill" id="offerlink" style="cursor:pointer;color:var(--muted-foreground);border-style:dashed">${I("plus", "sm")}Link to: ${esc(SELECTED.t)}</span>`;
+}
+function setHoldRow() {
+  const nr = document.getElementById("numrow"), line = document.getElementById("line");
+  const show = (S.v20 === "b" && !st.link) || st.holding;
+  nr.classList.toggle("holding", st.holding);
+  nr.classList.toggle("hide", !show);
+  nr.classList.toggle("float", S.v20 !== "b");
+  nr.style.top = S.v20 !== "b" ? line.offsetHeight + "px" : "";
+}
+function showHold() { if (!st.open) return; st.holding = true; setHoldRow(); }
+function hideHold() { if (!st.holding) return; st.holding = false; setHoldRow(); }
+function renderBodyOnly() {
+  const parsed = st.verb === "create" ? parse(st.text, st.type) : { pills: [] };
+  if (st.verb === "create") {
+    const linkedChip = linkChip(true) + toChip();
+    const pl = document.getElementById("pills");
+    pl.innerHTML = parsed.pills.map(p => `<span class="pill" data-raw="${esc(p.raw)}" title="Click to keep these words as text" style="cursor:pointer">${I(p.icon, "sm")}${esc(p.t)}</span>`).join("") + linkedChip;
+    pl.style.display = parsed.pills.length || linkedChip ? "flex" : "none";
+    const ol = document.getElementById("offerlink"); if (ol) ol.onclick = () => { st.linked = true; renderBar(); focusField(); };
+  const ul = document.getElementById("unlink"); if (ul) ul.onclick = () => { st.linked = false; renderBar(); focusField(); };
+  }
+  document.getElementById("body").innerHTML = st.verb === "find" ? findBody() : createBody(parsed);
+  wirePills(); wireRows(); autosize(document.getElementById("field")); draw();
+}
+function wirePills() {
+  document.querySelectorAll("#pills .pill[data-raw]").forEach(pl => pl.onclick = () => { st.ignore = st.ignore || new Set(); st.ignore.add(pl.dataset.raw); renderBodyOnly(); focusField(); });
+}
+function wireRows() {
+  document.querySelectorAll("#body .r").forEach(r => {
+    r.onmouseenter = () => { st.hl = +r.dataset.i; markHl(); };
+    r.onclick = () => { const o = rows[+r.dataset.i]; if (o && o.run) o.run(); };
+  });
+  document.querySelectorAll("#body .more[data-n]").forEach(m => m.onclick = () => { setScope(+m.dataset.n); focusField(); });
+}
+function markHl() { document.querySelectorAll("#body .r").forEach(r => r.classList.toggle("hl", +r.dataset.i === st.hl)); const el = document.querySelector("#body .r.hl"); if (el) el.scrollIntoView({ block: "nearest" }); }
+function autosize(f) { if (!f) return; f.style.height = "auto"; f.style.height = Math.min(f.scrollHeight, 76) + "px"; }
+function focusField() { const f = document.getElementById("field"); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }
+
+function linkTo(t, stay) {
+  st.linkedTo = st.linkedTo || [];
+  if (!st.linkedTo.includes(t)) st.linkedTo.push(t);
+  if (stay) { toast(`Linked ${st.link} to ${t}`); renderBodyOnly(); focusField(); return; }
+  const from = st.link; closeBar(); toast(`Linked ${from} to ${t}`, true);
+}
+function openLink(from) { st.open = true; st.verb = "find"; st.link = from; st.linkedTo = []; st.scope = "home"; st.text = ""; st.hl = 0; st.actionsFor = null; renderBar(); renderShell(); focusField(); }
+function openItem(it) { closeBar(); toast(`Opened ${it.t}`); }
+function create(more) {
+  const why = typeAllowed(st.type); if (why) return;
+  const t = TYPES[st.type]; const q = st.text.trim();
+  if (st.type === "message") {
+    const to = (st.to || [])[0]?.t || (parse(st.text, "message").pills.find(p => p.icon === "at-sign") || {}).t?.replace(/^To /, "");
+    if (!to || !q) return;
+    st.draft = ""; st.text = ""; st.to = []; st.open = false; renderBar(); renderShell(); toast(`Sent to ${to}`, true); return;
+  }
+  if (st.type === "note" && more && q) { st.draft = ""; st.text = ""; renderBar(); focusField(); toast(`Note “${q}” saved to ${destination()}`); return; }
+  if (t.editor) {
+    st.draft = ""; st.text = ""; st.open = false;
+    if (st.type === "note") { st.here = "notes"; st.notesEditor = true; }
+    renderBar(); renderShell();
+    toast(st.type === "note" ? (q ? `Note “${q}” opened in Notes` : "Blank note opened in Notes") : `Mail's composer opened${q ? ": " + q : ""}`);
+    return;
+  }
+  if (!q) return;
+  const dest = destination();
+  st.draft = ""; st.text = ""; st.linked = S.v33 === "a";
+  if (more) { renderBar(); focusField(); toast(`${t.label} added to ${dest}`); return; }
+  st.open = false; renderBar(); renderShell();
+  toast(`${t.label} added to ${dest}`, true);
+}
+let toastT;
+function toast(msg, withUndo) {
+  const el = document.getElementById("toast");
+  el.innerHTML = `<span>${esc(msg)}</span>${withUndo ? `<button>Open</button><button>Undo</button>` : ""}`;
+  el.className = "toast on"; clearTimeout(toastT); toastT = setTimeout(() => el.className = "toast", 3200);
+}
+function goTo(id) { st.here = id; st.notesEditor = false; if (st.open) closeBar(); renderShell(); }
+
+// ---------- keys ----------
+let holdTimer = null, nTap = null;
+const HOLD_MS = 350; // a normal ⌘K is released well before this, so the numbers never flash in
+function isMod(e) { return e.metaKey || e.ctrlKey; }
+document.addEventListener("keydown", (e) => {
+  const digit = /^Digit([1-7])$/.exec(e.code);
+  if (e.key === "Meta" || e.key === "Control") {
+    // Holding ⌘ on its own while the bar is open shows the numbers after a moment.
+    if (!e.repeat && st.open) { clearTimeout(holdTimer); holdTimer = setTimeout(() => { if (heldMod) showHold(); }, HOLD_MS); }
+    return;
+  }
+  clearTimeout(holdTimer);
+  if ((isMod(e) && (e.code === "KeyN" || e.code === "KeyK" || digit)) && e.repeat) { e.preventDefault(); return; }
+  // ⌘N tap or hold (call 6 c); ⌃N in this browser
+  if (isMod(e) && e.code === "KeyN") {
+    e.preventDefault();
+    if (st.open) { if (st.verb === "create") closeBar(); else { st.verb = "create"; st.type = (st.scope === "home" || st.scope === "acme") ? "task" : M[st.scope].types[0]; st.hl = -1; renderBar(); renderShell(); focusField(); } return; }
+    if (S.v6 === "b" || (S.v6 === "c")) {
+      const own = st.here === "notes";
+      if (S.v6 === "b" && own) { goNotesEditor(); return; }
+      if (S.v6 === "c" && own) {
+        nTap = { at: Date.now(), picked: false };
+        setTimeout(() => { if (!nTap || nTap.picked) return; if (heldMod) { nTap.picked = true; openBar("create"); showHold(); } else { nTap = null; goNotesEditor(); } }, HOLD_MS);
+        return;
+      }
+    }
+    openBar("create"); armVerbHold(); return;
+  }
+  if (isMod(e) && e.code === "KeyK") {
+    e.preventDefault();
+    if (st.open) { if (st.verb === "find") closeBar(); else { st.verb = "find"; st.scope = TYPES[st.type].mod === "tasks" && st.here === "home" ? "home" : TYPES[st.type].mod; st.hl = 0; renderBar(); renderShell(); focusField(); } return; }
+    openBar("find"); armVerbHold(); return;
+  }
+  if (digit && (isMod(e) || e.altKey)) {
+    e.preventDefault();
+    const n = +digit[1];
+    if (nTap && !nTap.picked) { nTap.picked = true; openBar("create", { type: n === 1 ? "task" : M[MODS[n - 1].id].types[0] }); showHold(); return; }
+    if (st.open) { setScope(n); focusField(); } else goTo(MODS[n - 1].id);
+    return;
+  }
+  if (!st.open && st.overlay && e.key === "Escape") { st.overlay = null; renderShell(); return; }
+  if (!st.open) return;
+  if (e.key === "Escape") { e.preventDefault(); if (st.actionsFor) { st.actionsFor = null; st.hl = 0; renderBodyOnly(); } else closeBar(); return; }
+  if (e.key === "ArrowDown") { e.preventDefault(); st.hl = Math.min(rows.length - 1, st.hl + 1); markHl(); return; }
+  if (e.key === "ArrowUp" && st.verb === "find" && st.text === "" && st.lastQuery) { e.preventDefault(); st.text = st.lastQuery; renderBar(); focusField(); return; }
+  if (e.key === "ArrowUp") { e.preventDefault(); st.hl = Math.max(st.verb === "create" ? -1 : 0, st.hl - 1); markHl(); return; }
+  if (e.key === "Tab" && st.verb === "find" && !st.actionsFor && !st.link) {
+    const named = MODS.find(m => m.label.toLowerCase() === st.text.trim().toLowerCase());
+    if (named) { e.preventDefault(); st.text = ""; setScope(named.n); focusField(); return; }
+    st.learned = (st.learned || 0) + 1;
+    e.preventDefault(); const o = rows[st.hl]; if (o && !o.cls && o.t && !o.k) { st.actionsFor = o.t; st.hl = 0; renderBodyOnly(); } return;
+  }
+  if (e.key === "Backspace" && st.verb === "find" && st.text === "" && st.scope !== "home") { e.preventDefault(); st.scope = "home"; st.hl = 0; renderBar(); renderShell(); focusField(); return; }
+  if (e.key === "Enter") {
+    e.preventDefault();
+    if (st.verb === "find") {
+      st.learned = (st.learned || 0) + 1;
+      const o = rows[st.hl];
+      if (st.link) { if (o && o.t && !o.cls) { linkTo(o.t, isMod(e)); } return; }
+      if (e.shiftKey && st.text.trim() && !st.text.startsWith("/")) { st.verb = "create"; st.type = (st.scope === "home" || st.scope === "acme") ? "task" : M[st.scope].types[0]; create(false); return; }
+      if (isMod(e) && o && o.t && !o.cls && !o.k) { closeBar(); toast(`Opened ${o.t} in the right panel`); return; }
+      if (o && o.run) o.run();
+    } else {
+      const o = st.hl >= 0 ? rows[st.hl] : null;
+      if (o && o.run) { o.run(); return; }
+      if (e.shiftKey) { st.text += "\n"; renderBar(); focusField(); return; }
+      create(isMod(e));
+    }
+  }
+}, true);
+let heldMod = false;
+document.addEventListener("keydown", (e) => { if (e.key === "Meta" || e.key === "Control") heldMod = true; }, true);
+document.addEventListener("keyup", (e) => {
+  if (e.key === "Meta" || e.key === "Control") {
+    heldMod = false; clearTimeout(holdTimer);
+    if (nTap && !nTap.picked) { nTap = null; goNotesEditor(); return; }
+    nTap = null;
+    hideHold();
+  }
+}, true);
+function armVerbHold() { clearTimeout(holdTimer); holdTimer = setTimeout(() => { if (heldMod) showHold(); }, HOLD_MS); }
+function goNotesEditor() { st.here = "notes"; st.notesEditor = true; renderShell(); toast("Blank note opened in Notes"); }
+
+// ---------- frames (ids are cited by specs/search-and-new.md) ----------
+const SEL = (here) => { reset(here); };
+const FRAMES = [
+  // Search (⌘K)
+  { id: "find-here", g: "Search", t: "Find here, a task selected", c: "2, 11, 40", run: () => { SEL("tasks"); openBar("find"); }, note: "<b>Calls 2, 11, 40.</b> ⌘K in Tasks searches Tasks. Before you type: the selected task's actions with their keys, what it's linked to, Recent, places. Never blank. The module tabs sit under the line (20 b); Tasks' own filters sit above the results (10 a)." },
+  { id: "find-hold", g: "Search", t: "Hold ⌘: numbers", c: "1, 8, 9, 20", run: () => { SEL("tasks"); openBar("find"); st.holding = true; setHoldRow(); }, note: "<b>Calls 1, 8, 9, 20.</b> Holding ⌘ shows the numbers in place, in tab order. ⌘1 is Everywhere inside the bar. Numbers follow your module order; a hidden tab keeps its number (switch Contacts to Hidden)." },
+  { id: "find-results", g: "Search", t: "“acme” in Tasks", c: "10, 13, 22", run: () => { SEL("tasks"); openBar("find", { text: "acme" }); }, note: "<b>Calls 10, 13, 22.</b> Results stay in the bar. ↵ opens, ⌘↵ opens in the right panel, Tab shows a result's actions. The last row is always “New task”; ⇧↵ makes it at once." },
+  { id: "find-actions", g: "Search", t: "Tab: a result's actions", c: "13", run: () => { SEL("tasks"); openBar("find", { text: "acme" }); st.actionsFor = "Send Acme the invoice"; st.hl = 0; renderBodyOnly(); }, note: "<b>Call 13 a.</b> Tab on a result lists its actions, each with its key; Esc goes back to the results, a second Esc closes." },
+  { id: "find-everywhere", g: "Search", t: "⌘1: everywhere", c: "1, 2, 9", run: () => { SEL("tasks"); openBar("find", { text: "acme", scope: "home" }); }, note: "<b>Calls 1, 2, 9.</b> ⌘1 widens to everything; Backspace on an empty line does too. Groups follow the tab order and show their number; “Show all” switches to that module." },
+  { id: "find-nothing", g: "Search", t: "Nothing here", c: "2", run: () => { SEL("notes"); openBar("find", { text: "invoice" }); }, note: "<b>Call 2.</b> Nothing in Notes matches; the first results from everywhere show under it, one ⌘1 away, then the New row." },
+  { id: "find-mail", g: "Search", t: "Mail's lens", c: "10", run: () => { SEL("email"); openBar("find", { text: "acme" }); }, note: "<b>Call 10 a.</b> Scoped to Mail, the bar shows Mail's filters and the last result row “See all in Email” opens Mail's search page on the same query and engine." },
+  { id: "find-commands", g: "Search", t: "/ commands", c: "12, 4", run: () => { SEL("tasks"); openBar("find", { text: "/" }); }, note: "<b>Calls 12, 4.</b> “/” first lists commands only, each with its key; old names find them. “New in Inbox” is Quick capture's job as a command you can give a key." },
+  { id: "find-filter", g: "Search", t: "@ana filters", c: "26", run: () => { SEL("home"); openBar("find", { text: "@ana" }); }, note: "<b>Call 26 a.</b> @person and #tag filter the search and read as a line above the results; places (views, Home pages, Settings) are results too." },
+  { id: "find-date", g: "Search", t: "A date in Calendar", c: "26", run: () => { SEL("calendar"); openBar("find", { text: "thu" }); }, note: "<b>Call 26 a.</b> In Calendar a typed date is a place: ↵ goes to that day." },
+  { id: "find-history", g: "Search", t: "↑ earlier searches", c: "27", run: () => { SEL("tasks"); st.lastQuery = "acme invoice"; openBar("find"); }, note: "<b>Call 27 c.</b> Search opens fresh; ↑ in the empty line brings back earlier searches, newest first. Type, Esc, ⌘K again (⌃K in this browser), then ↑." },
+  { id: "find-scoped-home", g: "Search", t: "A Home page about Acme", c: "21", run: () => { SEL("home"); st.homePage = "acme"; renderShell(); openBar("find"); }, note: "<b>Call 21 a.</b> On a Home page about a client, Search means that client and New files into it." },
+  { id: "link", g: "Search", t: "Link mode", c: "34", run: () => { SEL("tasks"); openLink(SELECTED.t); }, note: "<b>Call 34 a.</b> Link to… opens the bar in Link mode: search anything, ↵ links and closes, ⌘↵ links and stays. Each module's own ways of linking stay as they are (his note): the right panel's + Link, drag and drop, [[ in Notes. L opens Link mode in every module (call 44 a)." },
+  { id: "find-loading", g: "Search", t: "Slow search", c: "A", run: () => { SEL("email"); st.busy = true; openBar("find", { text: "invoice" }); }, note: "<b>Agent's choice.</b> Rows from this device show at once; the busy line appears only after 800 ms; late results go below the highlighted row, never above it." },
+  { id: "find-error", g: "Search", t: "Server unreachable", c: "A", run: () => { SEL("tasks"); st.err = true; openBar("find", { text: "acme" }); }, note: "<b>Agent's choice.</b> A failed server search says so and keeps Recent and this device's results; it never looks like “no results”." },
+  { id: "find-offline", g: "Search", t: "Offline", c: "A", run: () => { SEL("tasks"); S.net = "off"; syncSeg(); openBar("find", { text: "acme" }); }, note: "<b>Offline.</b> Search shows what's on this device and says so." },
+  { id: "find-intext", g: "Search", t: "⌘K inside text", c: "42", run: () => { SEL("notes"); st.inText = true; renderShell(); }, note: "<b>Call 42 a.</b> With words selected in Notes, Mail's or Chat's composer, the first ⌘K is the editor's link field; a second ⌘K opens Search." },
+  // New (⌘N)
+  { id: "new-task", g: "New", t: "Task, here", c: "6, 21, 24, 33", run: () => { SEL("tasks"); openBar("create", { text: "Send Acme the revised quote fri @celina #billing" }); }, note: "<b>Calls 6, 21, 24, 33.</b> The shared top: type, line, where it lands, pills. Under it, Tasks' own part: what else you can add, each showing the typing that sets it. The selected task is offered as a link (one click). ↵ adds, ⌘↵ adds and keeps the bar, ⇧↵ a description." },
+  { id: "new-inbox", g: "New", t: "Home: a task in Inbox", c: "4, 5", run: () => { SEL("home"); openBar("create", { text: "Lunch with @anna thu 1pm" }); }, note: "<b>Calls 4, 5.</b> ⌘N on Home (or ⌘N ⌘1 anywhere) makes a task in your Inbox. Words with a time and a person offer “Make it an event ⌘4”; it never switches on its own." },
+  { id: "new-project", g: "New", t: "Project (⌘3 again)", c: "23", run: () => { SEL("tasks"); st.selected = false; openBar("create", { type: "project" }); }, note: "<b>Call 23 a.</b> ⌘3 twice: Project. Its part: Start from (blank or a template), Lead, Due, Colour, Members." },
+  { id: "new-note", g: "New", t: "Note", c: "6, 7", run: () => { SEL("notes"); openBar("create"); }, note: "<b>Calls 6, 7.</b> ⌘N in Notes is the same bar: ↵ opens a blank note in the editor, or pick a template; typing a title first works too. ⌘↵ saves it where it lands (the open folder; Inbox from Home) and keeps the bar." },
+  { id: "new-event", g: "New", t: "Event", c: "6, C10", run: () => { SEL("calendar"); openBar("create", { text: "Acme design review thu 1430 @anna" }); }, note: "<b>Call 6, Calendar C10.</b> Calendar's part is its composer as one strip: the day your words name, your events on it, the new one placed, a clash in amber. Then Guests, Repeat, Place or video, Notes, Alert." },
+  { id: "new-booking", g: "New", t: "Booking link (⌘4 again)", c: "23", run: () => { SEL("calendar"); openBar("create", { type: "booking", text: "Intro call" }); }, note: "<b>Call 23 a.</b> ⌘4 twice: Booking link. Length, hours and the link it makes." },
+  { id: "new-email", g: "New", t: "Email", c: "6", run: () => { SEL("email"); openBar("create"); }, note: "<b>Call 6.</b> ⌘N in Mail: ↵ opens Mail's composer; @ adds a recipient, the words are the subject; or start from a template." },
+  { id: "new-person", g: "New", t: "Person, duplicate guard", c: "25", run: () => { SEL("tasks"); st.selected = false; openBar("create", { type: "person", text: "Anna Kowalska anna.k@acme.com" }); }, note: "<b>Calls 23, 25.</b> Existing people show under the line; ↓ ↵ opens one instead, ↵ alone still adds. Only contacts you can see are checked." },
+  { id: "new-company", g: "New", t: "Company (⌘6 again)", c: "23, 25", run: () => { SEL("contacts"); openBar("create", { type: "company", text: "Acme Studio" }); }, note: "<b>Calls 23, 25.</b> ⌘6 twice: Company, with the same guard." },
+  { id: "new-message", g: "New", t: "Message", c: "6, Chat 11, 45", run: () => { SEL("chat"); openBar("create"); }, note: "<b>Chat call 11, call 45.</b> New message starts from a person search: pick who it's to (↓ ↵, or type @), then write; ↵ sends, with Undo in the toast (call 45 a)." },
+  { id: "new-channel", g: "New", t: "Channel (⌘7 again)", c: "Chat 11", run: () => { SEL("chat"); openBar("create", { type: "channel", text: "acme-launch" }); }, note: "<b>Chat call 11.</b> A name and Private; everything else in Details later." },
+  { id: "new-from-search", g: "New", t: "Search, then make it", c: "3, 22", run: () => { SEL("tasks"); openBar("find", { text: "order new business cards" }); }, note: "<b>Calls 3, 22.</b> Nothing fits; ⌘N switches to New with your words, ⇧↵ makes it at once. ⌘K goes back." },
+  { id: "new-polish", g: "New", t: "Polish and English", c: "37, 38", run: () => { SEL("tasks"); st.selected = false; openBar("create", { text: "Wyślij ofertę Acme do piątku o 15 #billing" }); }, note: "<b>Calls 37, 38.</b> Both languages in one sentence, 24-hour first. Click a pill and its words stay text." },
+  { id: "new-viewonly", g: "New", t: "View-only Calendar", c: "A", run: () => { SEL("tasks"); st.selected = false; S.cal = "view"; syncSeg(); openBar("create", { type: "event", text: "Design review mon 10" }); }, note: "<b>Agent's choice.</b> A module you can only view shows greyed in the type row and says why." },
+  { id: "new-offline", g: "New", t: "Offline", c: "A", run: () => { SEL("tasks"); st.selected = false; S.net = "off"; syncSeg(); openBar("create", { type: "event", text: "Design review mon 10" }); }, note: "<b>Offline.</b> Tasks and notes queue; other types say they need a connection." },
+  // Keys
+  { id: "keys-sheet", g: "Keys", t: "The ? sheet", c: "18", run: () => { SEL("tasks"); st.overlay = "sheet"; renderShell(); }, note: "<b>Call 18 a.</b> Generated from the one key table: your keys as they are (preset and changes, marked “yours”), grouped as Settings groups them." },
+  { id: "keys-settings", g: "Keys", t: "Settings → Keyboard", c: "16, 28, 32", run: () => { SEL("tasks"); st.overlay = "keys"; renderShell(); }, note: "<b>Calls 16, 28, 32.</b> Presets plus any single key; a clash shows before it saves; fixed keys are locked; “Show keyboard hints” (on by default); keys from any app are offered, off until you turn them on (Mac app). Settings v2 may restyle this page; the behaviour is this spec's." },
+  { id: "keys-web", g: "Keys", t: "The web build", c: "14", run: () => { SEL("tasks"); S.web = "web"; syncSeg(); openBar("create", { text: "Send Acme the quote fri" }); st.holding = true; setHoldRow(); }, note: "<b>Call 14 a.</b> On the web, New is ⌥N and the numbers inside the bar are ⌥1–7; Search stays ⌘K." },
+];
+window.studio = { states: FRAMES.map(f => f.id) };
+function reset(here) { st.here = here; st.homePage = "main"; st.selected = here === "tasks"; st.notesEditor = false; st.inText = false; st.overlay = null; st.busy = false; st.err = false; st.to = []; st.linked = false; st.draft = ""; st.link = false; st.ignore = new Set(); st.holding = false; st.open = false; S.net = "on"; S.cal = "edit"; S.web = "app"; syncSeg(); renderShell(); renderBar(); }
+function renderFrames(active) {
+  const groups = [...new Set(FRAMES.map(f => f.g))];
+  document.getElementById("frames").innerHTML = groups.map(g => `<div class="fgroup"><span>${g}</span>${FRAMES.filter(f => f.g === g).map(f => `<button class="scene" data-s="${f.id}" aria-pressed="${f.id === active}"><b>${f.t}</b><small><code>#${f.id}</code> ${f.c}</small></button>`).join("")}</div>`).join("");
+  document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { runFrame(b.dataset.s); try { history.replaceState(null, "", "#" + b.dataset.s); } catch (e) {} });
+}
+function runFrame(id) {
+  const f = FRAMES.find(x => x.id === id) || FRAMES[0];
+  f.run(); renderFrames(f.id); document.getElementById("scenenote").innerHTML = f.note; if (st.open) focusField();
+}
+window.addEventListener("hashchange", () => runFrame(location.hash.slice(1)));
+
+// ---------- controls ----------
+function syncSeg() { document.querySelectorAll(".seg[data-k]").forEach(g => g.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(S[g.dataset.k] === b.dataset.v)))); }
+document.querySelectorAll(".seg[data-k]").forEach(g => g.querySelectorAll("button").forEach(b => b.onclick = () => { S[g.dataset.k] = b.dataset.v; syncSeg(); renderShell(); renderBar(); fit(); if (st.open) focusField(); }));
+function fit() {
+  const stage = document.getElementById("stage"), inner = document.getElementById("stageInner"), app = document.getElementById("app");
+  const scale = S.fit === "fit" ? Math.min(1, stage.clientWidth / 1280) : 1;
+  app.style.transform = `scale(${scale})`; inner.style.height = 800 * scale + "px";
+  stage.style.overflowX = S.fit === "fit" ? "hidden" : "auto"; inner.style.width = S.fit === "fit" ? "auto" : "1280px";
+}
+window.addEventListener("resize", fit);
+document.getElementById("scrim").onclick = () => closeBar();
+syncSeg(); renderShell(); renderBar(); fit();
+runFrame(location.hash.slice(1));
+</script>

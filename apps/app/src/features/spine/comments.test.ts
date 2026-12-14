@@ -174,6 +174,13 @@ describe("rendering a comment", () => {
     ).toBe("Claude (app)");
   });
 
+  it("names a D.I.'s comment by the D.I., never the person or You (ANW-3)", () => {
+    const nameOf = (id: string) => (id === "u1" ? "Mike" : null);
+    const di = { createdBy: "u1", authorKind: "api_key" as const, diId: "di-1" };
+    expect(commentAuthorName({ ...di, authorLabel: "D.I. Mike" }, "u1", nameOf)).toBe("D.I. Mike");
+    expect(commentAuthorName({ ...di, authorLabel: null }, "u1", nameOf)).toBe("A D.I.");
+  });
+
   it("says how long ago, in the quiet short form", () => {
     const now = Date.parse("2026-10-09T12:00:00Z");
     expect(relativeTime("2026-10-09T11:59:40Z", now)).toBe("just now");

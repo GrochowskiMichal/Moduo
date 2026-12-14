@@ -4,7 +4,13 @@ process.env.TZ = "Europe/Warsaw";
 
 import { describe, expect, it } from "@rstest/core";
 
-import { deletedExternalIds, mapGoogleEvent, mapOutlookEvent, mapProviderEvents } from "./mirror";
+import {
+  deletedExternalIds,
+  mapGoogleEvent,
+  mapOutlookEvent,
+  mapProviderEvents,
+  unloadedRemovals,
+} from "./mirror";
 
 describe("mirror — Google provider→row mapper (AC12)", () => {
   it("maps a timed Google event to the mirror input shape", () => {
@@ -165,8 +171,80 @@ describe("mirror — batch + deletion diff", () => {
     expect(rows.map((r) => r.externalEventId)).toEqual(["a"]);
   });
 
-  it("diffs vanished external ids for tombstoning", () => {
-    expect(deletedExternalIds(["a", "b", "c"], ["a", "c"])).toEqual(["b"]);
+  it("diffs vanished external ids for tombstoning, only inside a snapshot scope", () => {
+    const at = (
+      externalEventId: string,
+      day: string,
+      extra: { externalSeriesId?: string } = {},
+    ) => ({
+      externalEventId,
+      calendarId: "cal",
+      startsAt: `${day}T09:00:00.000Z`,
+      endsAt: `${day}T10:00:00.000Z`,
+      ...extra,
+    });
+    const present = mapProviderEvents("google", [
+      {
+        id: "a",
+        start: { dateTime: "2026-07-02T09:00:00Z" },
+        end: { dateTime: "2026-07-02T10:00:00Z" },
+      },
+    ]);
+    const scope = {
+      calendarId: "cal",
+      timeMin: "2026-07-01T00:00:00Z",
+      timeMax: "2026-08-01T00:00:00Z",
+    };
+    const keep = { ids: new Set(["unreadable"]), series: new Set(["ics-series"]) };
+    expect(
+      deletedExternalIds({
+        mirrored: [
+          at("a", "2026-07-02"),
+          at("b", "2026-07-03"),
+          at("after", "2026-09-01"),
+          at("unreadable", "2026-07-04"),
+          at("ics-series::2026-07-05T09:00:00", "2026-07-05"),
+          at("standup_1", "2026-12-01", { externalSeriesId: "standup" }),
+        ],
+        present,
+        removed: [
+          { calendarId: "cal", id: "standup" },
+          // The same id on another calendar of the login: not this copy.
+          { calendarId: "other-cal", id: "a" },
+          { calendarId: "other-cal", id: "after" },
+        ],
+        scopes: [scope],
+        keep,
+      }).sort(),
+    ).toEqual(["b", "standup_1"]);
+  });
+
+  it("hands removals the loaded list doesn't hold to the op, with their calendar", () => {
+    const loaded = {
+      externalEventId: "standup_1",
+      externalSeriesId: "standup",
+      calendarId: "cal",
+      startsAt: "2026-07-02T09:00:00.000Z",
+      endsAt: "2026-07-02T10:00:00.000Z",
+    };
+    const removed = [
+      { calendarId: "cal", id: "far-future" },
+      { calendarId: "other-cal", id: "far-future" },
+      { calendarId: "cal", id: "standup" },
+    ];
+    expect(unloadedRemovals({ mirrored: [loaded], present: [], removed })).toEqual([
+      { calendarId: "cal", id: "far-future" },
+      { calendarId: "other-cal", id: "far-future" },
+    ]);
+    expect(
+      deletedExternalIds({
+        mirrored: [],
+        present: [],
+        removed,
+        scopes: [],
+        keep: { ids: new Set(), series: new Set() },
+      }),
+    ).toEqual([]);
   });
 });
 

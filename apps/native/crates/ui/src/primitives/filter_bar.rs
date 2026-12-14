@@ -175,7 +175,7 @@ fn segment(id: String, label: SharedString, window: &mut Window, cx: &mut App) -
         .items_center()
         .px(sp(1.5))
         .hover(move |s| s.bg(hover))
-        .child(label)
+        .child(text::Label::new(label))
 }
 
 impl RenderOnce for FilterBar {

@@ -5,6 +5,7 @@
 // here, through the member list, never through message text.
 
 import type { FilterCondition, FilterDimension } from "@/components/ui/filter-model";
+import { formatDate } from "@/lib/time-format";
 
 import type { ChatSearchHit, ChatSearchQuery } from "../model";
 
@@ -129,21 +130,74 @@ export const DATE_RANGES = [
   { value: "30d", label: "Past 30 days" },
   { value: "365d", label: "Past year" },
 ] as const;
-export type DateRange = (typeof DATE_RANGES)[number]["value"];
+type DatePreset = (typeof DATE_RANGES)[number]["value"];
+/** A preset, or days you picked (CF-9): "2026-11-01..2026-11-30", both local days, both kept. */
+export type DateRange = DatePreset | `${string}..${string}`;
 
-export function isDateRange(v: unknown): v is DateRange {
-  return DATE_RANGES.some((r) => r.value === v);
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A local day "2026-11-01" as its midnight, or null when it isn't a real day. */
+function localDay(text: string): Date | null {
+  const m = DAY.exec(text);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getDate() === Number(m[3]) && d.getMonth() === Number(m[2]) - 1 ? d : null;
 }
 
-/** The first instant a date filter keeps (local midnight for "Today"). */
+/** The two days of a range you picked, or null for a preset or anything malformed. */
+export function pickedDays(range: unknown): { from: Date; to: Date } | null {
+  if (typeof range !== "string") return null;
+  const [a, b, ...rest] = range.split("..");
+  if (rest.length > 0 || !a || !b) return null;
+  const from = localDay(a);
+  const to = localDay(b);
+  return from && to && from <= to ? { from, to } : null;
+}
+
+export function isDateRange(v: unknown): v is DateRange {
+  return DATE_RANGES.some((r) => r.value === v) || pickedDays(v) !== null;
+}
+
+const dayKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** The link's value for days you picked (in either order); one day is a range of one. */
+export function pickedRange(a: Date, b: Date = a): DateRange {
+  const [from, to] = a <= b ? [a, b] : [b, a];
+  return `${dayKey(from)}..${dayKey(to)}`;
+}
+
+/** How a date filter reads on its chip: a preset's words, or "Nov 1 to Nov 30" ("Nov 1" for one day). */
+export function dateRangeLabel(range: DateRange, now: Date = new Date()): string {
+  const preset = DATE_RANGES.find((r) => r.value === range);
+  if (preset) return preset.label;
+  const days = pickedDays(range);
+  if (!days) return range;
+  const from = formatDate(days.from, now);
+  const to = formatDate(days.to, now);
+  return from === to ? from : `${from} to ${to}`;
+}
+
+/** The first instant a date filter keeps (local midnight for "Today" and a picked day). */
 export function dateRangeStart(range: DateRange, now: Date): string {
+  return dateBounds(range, now).after;
+}
+
+/** What a date filter keeps: from `after` (inclusive) up to `until` (exclusive; null is now). */
+export function dateBounds(range: DateRange, now: Date): { after: string; until: string | null } {
+  const days = pickedDays(range);
+  if (days) {
+    const end = new Date(days.to);
+    end.setDate(end.getDate() + 1);
+    return { after: days.from.toISOString(), until: end.toISOString() };
+  }
   if (range === "today") {
     const d = new Date(now);
     d.setHours(0, 0, 0, 0);
-    return d.toISOString();
+    return { after: d.toISOString(), until: null };
   }
-  const days = range === "7d" ? 7 : range === "30d" ? 30 : 365;
-  return new Date(now.getTime() - days * 86_400_000).toISOString();
+  const n = range === "7d" ? 7 : range === "30d" ? 30 : 365;
+  return { after: new Date(now.getTime() - n * 86_400_000).toISOString(), until: null };
 }
 
 /** What the link holds of Chat's Search (`/chat?view=search&q=…`). */
@@ -182,10 +236,24 @@ export function paramsFromConditions(conditions: readonly FilterCondition[]): Se
   };
 }
 
+/** The Date options: the presets, and the days you picked when that is the filter now. */
+function dateOptions(current: DateRange | undefined) {
+  const options: { value: string; label: string }[] = DATE_RANGES.map((r) => ({
+    value: r.value,
+    label: r.label,
+  }));
+  if (current && pickedDays(current)) {
+    options.push({ value: current, label: dateRangeLabel(current) });
+  }
+  return options;
+}
+
 /** The dimensions the bar offers: each is one pick and "is" (the server takes one value). */
 export function searchDimensions(args: {
   people: readonly { userId: string; name: string }[];
   conversations: readonly { id: string; label: string }[];
+  /** The date filter now: days you picked get their own option (CF-9). */
+  date?: DateRange;
 }): FilterDimension[] {
   return [
     {
@@ -222,7 +290,7 @@ export function searchDimensions(args: {
       label: "Date",
       operators: ["is"],
       multiple: false,
-      options: DATE_RANGES.map((r) => ({ value: r.value, label: r.label })),
+      options: dateOptions(args.date),
     },
   ];
 }
@@ -233,12 +301,14 @@ export function searchQuery(
   p: SearchParams,
   now: Date,
 ): Omit<ChatSearchQuery, "before" | "limit"> {
+  const bounds = p.date ? dateBounds(p.date, now) : null;
   return {
     workspaceId,
     query: (p.q ?? "").trim(),
     channelId: p.in ?? null,
     fromId: p.from ?? null,
-    after: p.date ? dateRangeStart(p.date, now) : null,
+    after: bounds?.after ?? null,
+    until: bounds?.until ?? null,
     hasFile: p.file === "1",
   };
 }

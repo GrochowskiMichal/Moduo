@@ -4,6 +4,7 @@ import {
   InviteEmailMismatchError,
   isInviteEmailMismatch,
   joinPath,
+  parseInvitePreview,
   PENDING_JOIN_KEY,
   PENDING_JOIN_TTL_MS,
   setPendingJoin,
@@ -65,6 +66,81 @@ describe("invite for another address (AC35)", () => {
       expect(error.message).toBe(
         "This invite is for a different email address. Sign in with that address to join.",
       );
+    }
+  });
+});
+
+describe("invite preview (AO-S2)", () => {
+  const names = { workspace_name: "Northwind Studio", inviter_name: "Jamie Ross" };
+
+  it("reads a valid invite with its role and address", () => {
+    expect(
+      parseInvitePreview({
+        state: "valid",
+        ...names,
+        role_name: "Member",
+        role_key: "member",
+        email: "tom@becker.studio",
+      }),
+    ).toEqual({
+      state: "valid",
+      workspaceName: "Northwind Studio",
+      inviterName: "Jamie Ross",
+      roleName: "Member",
+      roleKey: "member",
+      email: "tom@becker.studio",
+    });
+  });
+
+  it("keeps a custom role's name and no system key", () => {
+    const preview = parseInvitePreview({
+      state: "valid",
+      ...names,
+      inviter_name: null,
+      role_name: "Designer",
+      role_key: null,
+      email: "tom@becker.studio",
+    });
+    expect(preview).toMatchObject({ roleName: "Designer", roleKey: null, inviterName: null });
+  });
+
+  it("reads another address with its masked hint only", () => {
+    expect(
+      parseInvitePreview({ state: "other_address", ...names, email_hint: "t•••@becker.studio" }),
+    ).toEqual({
+      state: "other_address",
+      workspaceName: "Northwind Studio",
+      inviterName: "Jamie Ross",
+      maskedEmail: "t•••@becker.studio",
+    });
+  });
+
+  it("reads used and expired with the names", () => {
+    for (const state of ["used", "expired"] as const) {
+      expect(parseInvitePreview({ state, ...names })).toEqual({
+        state,
+        workspaceName: "Northwind Studio",
+        inviterName: "Jamie Ross",
+      });
+    }
+  });
+
+  it("reads not_found and rate_limited bare, whatever else came", () => {
+    expect(parseInvitePreview({ state: "not_found", ...names })).toEqual({ state: "not_found" });
+    expect(parseInvitePreview({ state: "rate_limited" })).toEqual({ state: "rate_limited" });
+  });
+
+  it("turns anything malformed into unavailable, never a half-filled card", () => {
+    for (const raw of [
+      null,
+      "valid",
+      {},
+      { state: "joined", ...names },
+      { state: "used" },
+      { state: "valid", ...names, role_name: "Member" },
+      { state: "other_address", ...names, email_hint: "tom@becker.studio" },
+    ]) {
+      expect(parseInvitePreview(raw)).toEqual({ state: "unavailable" });
     }
   });
 });

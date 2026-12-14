@@ -175,7 +175,12 @@ export async function markWelcomeSeen(userId: string): Promise<void> {
   );
   const prefs = row?.preferences ?? {};
   const onboarding = (prefs.tasksOnboarding ?? {}) as Record<string, unknown>;
-  if (typeof onboarding.welcomeSeenAt === "string") return;
+  // Every module's first-visit modal too (AO-10), so a tab click opens the module.
+  // `welcomeSeenAt` stands for Tasks' stamp, so Calendar's is the one to check.
+  const firstVisit = (prefs.firstVisit ?? {}) as Record<string, unknown>;
+  if (typeof onboarding.welcomeSeenAt === "string" && typeof firstVisit.calendar === "string") {
+    return;
+  }
   const at = new Date().toISOString();
   await rest("service", "user_preferences?on_conflict=user_id", {
     method: "POST",
@@ -185,6 +190,11 @@ export async function markWelcomeSeen(userId: string): Promise<void> {
       preferences: {
         ...prefs,
         tasksOnboarding: { ...onboarding, welcomeSeenAt: at, roleAt: onboarding.roleAt ?? at },
+        firstVisit: {
+          ...firstVisit,
+          tasks: firstVisit.tasks ?? at,
+          calendar: firstVisit.calendar ?? at,
+        },
       },
       preferences_updated_at: at,
     },

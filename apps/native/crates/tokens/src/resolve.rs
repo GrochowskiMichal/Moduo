@@ -55,14 +55,17 @@ pub(crate) struct Evaluator<'a> {
     pub decls: HashMap<&'a str, &'a Expr>,
     pub done: HashMap<&'a str, Value>,
     visiting: Vec<&'a str>,
+    /// The window's width and height, for vw, vh, vmin and vmax.
+    viewport: (f32, f32),
 }
 
 impl<'a> Evaluator<'a> {
-    pub fn new(decls: HashMap<&'a str, &'a Expr>) -> Self {
+    pub fn new(decls: HashMap<&'a str, &'a Expr>, viewport: (f32, f32)) -> Self {
         Self {
             decls,
             done: HashMap::new(),
             visiting: Vec::new(),
+            viewport,
         }
     }
 
@@ -94,10 +97,11 @@ impl<'a> Evaluator<'a> {
 
     fn expr(&mut self, expr: &'a Expr) -> Value {
         match expr {
-            Expr::Num { num, unit } => number(*num, unit),
+            Expr::Num { num, unit } => number(*num, unit, self.viewport),
             Expr::Oklch {
                 oklch: [l, c, h, a],
             } => Value::Color(color::oklch(*l, *c, *h, *a)),
+            Expr::OklchOf { oklch_of } => self.oklch_of(oklch_of),
             Expr::Rgb { rgb: [r, g, b, a] } => Value::Color(color::rgb(*r, *g, *b, *a)),
             Expr::Hsl { hsl: [h, s, l, a] } => Value::Color(color::hsl(*h, *s, *l, *a)),
             // A token that is missing or on a cycle is "guaranteed-invalid" in CSS: the fallback,
@@ -132,6 +136,19 @@ impl<'a> Evaluator<'a> {
             Expr::List { list } => self.space_list(&list.items),
             Expr::Raw { .. } => Value::Unresolved(Unresolved::Raw),
         }
+    }
+
+    /// `oklch()` with expression channels: each must come out a plain number.
+    fn oklch_of(&mut self, channels: &'a [Box<Expr>; 4]) -> Value {
+        let mut n = [0.0_f32; 4];
+        for (slot, channel) in n.iter_mut().zip(channels.iter()) {
+            match self.expr(channel) {
+                Value::Number(v) => *slot = v,
+                Value::Unresolved(u) => return Value::Unresolved(u),
+                _ => return Value::Unresolved(Unresolved::Invalid),
+            }
+        }
+        Value::Color(color::oklch(n[0], n[1], n[2], n[3]))
     }
 
     fn calc(&mut self, calc: &'a Calc) -> Value {
@@ -221,14 +238,17 @@ impl<'a> Evaluator<'a> {
     }
 }
 
-fn number(num: f32, unit: &str) -> Value {
+fn number(num: f32, unit: &str, (width, height): (f32, f32)) -> Value {
     match unit {
         "" => Value::Number(num),
         "px" => Value::Length(num),
         "rem" => Value::Length(num * REM),
-        "em" | "ch" | "lh" | "ex" | "%" | "vw" | "vh" => {
-            Value::Unresolved(Unresolved::FontRelative)
-        }
+        // `--shadow-crop-mask`'s 100vmax spread: the window, as the browser reads it.
+        "vw" => Value::Length(num * width / 100.0),
+        "vh" => Value::Length(num * height / 100.0),
+        "vmin" => Value::Length(num * width.min(height) / 100.0),
+        "vmax" => Value::Length(num * width.max(height) / 100.0),
+        "em" | "ch" | "lh" | "ex" | "%" => Value::Unresolved(Unresolved::FontRelative),
         "ms" => Value::Time(num),
         "s" => Value::Time(num * 1000.0),
         _ => Value::Unresolved(Unresolved::Invalid),

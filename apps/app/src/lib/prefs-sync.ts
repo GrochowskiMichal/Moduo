@@ -4,8 +4,8 @@
 //   1. The full local value (owned by the consuming hook: React state + the
 //      `moduo.<domain>` localStorage mirror used for instant first paint).
 //   2. The *syncable subset* of that value, pushed to Supabase `user_preferences`
-//      (theme/shade/accent/radius/font for appearance; everything for focus).
-//      Per-device fields (density/textSize/tabs) never leave localStorage.
+//      (surface/tint/accent/contrast/radius/font… for appearance; everything for
+//      focus). Per-device fields (density/tabs) never leave localStorage.
 //   3. Sync metadata (`moduo.<domain>.sync`): which user the local subset belongs
 //      to, its client logical write time, and a dirty flag for offline writes.
 //

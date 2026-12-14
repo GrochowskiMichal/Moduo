@@ -27,6 +27,8 @@ export function createTauriMailCompose(
     queueSend: (input) => call("mail_queue_send", { input }),
     undoSend: (outboxId) => call("mail_undo_send", { outboxId }),
     listOutbox: (accountId) => call("mail_list_outbox", { accountId: accountId ?? null }),
+    resendUnconfirmed: (outboxId) => call("mail_resend_unconfirmed", { outboxId }),
+    discardUnconfirmed: (outboxId) => call("mail_discard_unconfirmed", { outboxId }),
     correspondents: (input) => call("mail_correspondents", { input }),
     sizeLimit: (accountId) => call("mail_size_limit", { accountId }),
     stageAttachment: (bytes) => call("mail_stage_attachment_bytes", { bytes: Array.from(bytes) }),

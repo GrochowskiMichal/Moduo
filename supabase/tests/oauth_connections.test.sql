@@ -296,9 +296,9 @@ SELECT test.ok(test.connect('E', 'W2', 'C', '{"tasks": "view"}') = 'ok 1'
   'signing in again after a disconnect makes a new connection');
 
 -- ── grants ───────────────────────────────────────────────────────────────────
-SELECT test.ok(NOT has_function_privilege('anon', 'public.workspace_api_keys_connect_oauth(uuid, text, jsonb, integer, boolean, uuid[])', 'EXECUTE')
+SELECT test.ok(NOT has_function_privilege('anon', 'public.workspace_api_keys_connect_oauth(uuid, text, jsonb, integer, boolean, uuid[], uuid)', 'EXECUTE')
                AND NOT has_function_privilege('anon', 'public.workspace_api_keys_rename(uuid, text)', 'EXECUTE')
-               AND has_function_privilege('authenticated', 'public.workspace_api_keys_connect_oauth(uuid, text, jsonb, integer, boolean, uuid[])', 'EXECUTE'),
+               AND has_function_privilege('authenticated', 'public.workspace_api_keys_connect_oauth(uuid, text, jsonb, integer, boolean, uuid[], uuid)', 'EXECUTE'),
   'connect and rename are for signed-in people only');
 SELECT test.ok(to_regprocedure('public.workspace_api_keys_connect_oauth(uuid, text, jsonb, integer, boolean)') IS NULL,
   'connect has one signature (the old five-argument one is gone; its callers match the new one by its defaults)');

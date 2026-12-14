@@ -2,6 +2,8 @@ export { HOTKEYS, type HotkeyId, type HotkeyScope as HotkeyScopeName, keysFor } 
 export { HotkeyScope, useHotkeyScope, withHotkeyScope } from "./scope";
 export {
   type AppHotkeyHandlers,
+  devPlatform,
+  drawsWindowButtons,
   type HotkeyHandler,
   isMacPlatform,
   isTypingTarget,

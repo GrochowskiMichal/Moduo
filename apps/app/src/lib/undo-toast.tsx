@@ -66,9 +66,9 @@ type UndoToastOptions = {
 };
 
 const LINK_DANGER =
-  "rounded-md font-display text-sm text-destructive underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50";
+  "rounded-md font-display text-sm text-destructive underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 const LINK_QUIET =
-  "rounded-md font-display text-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50";
+  "rounded-md font-display text-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring";
 
 /** The toast body: the description, then the escalation or the link as a button. */
 function toastBody(opts: UndoToastOptions, dismiss: () => void): ReactNode {

@@ -32,13 +32,13 @@ export function firstWords(text: string | null, max = 48): string {
   return `${flat.slice(0, max - 1).trimEnd()}…`;
 }
 
-/** A conversation's name as people read it: "#acme", or the people in a direct message. */
+/** A conversation's name as people read it: the name as typed ("acme", no "#", call 33), or the people in a direct message. */
 export function conversationName(
   channel: Pick<ChatChannel, "kind" | "name" | "dmKey">,
   personOf: ResolveContext["personOf"],
   me: string | null,
 ): string {
-  if (channel.kind === "channel") return `#${channel.name ?? ""}`;
+  if (channel.kind === "channel") return channel.name ?? "";
   const ids = (channel.dmKey ?? "").split(",").filter(Boolean);
   const others = ids.filter((id) => id !== me);
   const names = (others.length ? others : ids)
@@ -70,6 +70,15 @@ export function rememberMessageConversation(
 // ── message ─────────────────────────────────────────────────────────────────
 
 function authorOf(row: ChatMessageRef, personOf: ResolveContext["personOf"]): ReferencePerson {
+  // A D.I.'s post (ANW-3): its name alone, the round "D.I." avatar in its person's colour.
+  if (row.diId) {
+    return {
+      name: row.authorLabel?.trim() || "A D.I.",
+      id: row.authorId,
+      avatarUrl: null,
+      di: true,
+    };
+  }
   if (row.authorKind === "agent" || (!row.authorId && row.authorLabel)) {
     return { name: row.authorLabel?.trim() || "Agent", id: null, avatarUrl: null };
   }

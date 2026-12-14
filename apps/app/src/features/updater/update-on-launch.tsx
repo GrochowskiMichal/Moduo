@@ -8,13 +8,29 @@ import { toast } from "sonner";
 
 import { IS_DESKTOP } from "../settings/about";
 import { showUpdateToast, UPDATE_TOAST_ID } from "./update-toast";
-import { useUpdater } from "./use-updater";
+import { onNativeUpdateCheckRequest, type UpdaterState, useUpdater } from "./use-updater";
 
 const LAUNCH_CHECK_DELAY_MS = 8_000;
+/** Phases a requested re-check may start from (never mid-download or before a relaunch). */
+const RECHECK_FROM: ReadonlySet<UpdaterState["phase"]> = new Set(["idle", "up-to-date", "error"]);
 
 export function UpdateOnLaunch() {
   const { state, check, downloadAndInstall, relaunch } = useUpdater(false);
   const toastedRef = useRef(false);
+  const phaseRef = useRef(state.phase);
+
+  useEffect(() => {
+    phaseRef.current = state.phase;
+  }, [state.phase]);
+
+  // A UI bundle needs a newer app (SF-5): check again; the toast below offers it.
+  useEffect(
+    () =>
+      onNativeUpdateCheckRequest(() => {
+        if (RECHECK_FROM.has(phaseRef.current)) void check();
+      }),
+    [check],
+  );
 
   useEffect(() => {
     if (!IS_DESKTOP) return;

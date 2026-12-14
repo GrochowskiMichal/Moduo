@@ -4,6 +4,7 @@ import {
   Globe,
   HardDrive,
   Info,
+  Keyboard,
   KeyRound,
   type LucideIcon,
   Mail,
@@ -14,6 +15,7 @@ import {
   TerminalSquare,
   Timer,
   User,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -30,6 +32,7 @@ import { Eyebrow } from "../../components/ui/eyebrow";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { useShortcut } from "../../lib/shortcuts";
 import { cn } from "../../lib/utils";
+import { useAnw } from "../anw/use-anw";
 import { type LazySection, lazySection, SettingsSectionView } from "./section-loader";
 import { AccountSection } from "./sections/account-section";
 import {
@@ -62,6 +65,7 @@ const ApiKeysSection = lazySection(() =>
 const AppearanceSection = lazySection(() =>
   import("./sections/appearance-section").then((m) => m.AppearanceSection),
 );
+const DiSection = lazySection(() => import("../anw/settings/di-section").then((m) => m.DiSection));
 const BillingSection = lazySection(() =>
   import("./sections/billing-section").then((m) => m.BillingSection),
 );
@@ -71,6 +75,9 @@ const FocusSection = lazySection(() =>
 );
 const IntegrationsSection = lazySection(() =>
   import("./sections/integrations-section").then((m) => m.IntegrationsSection),
+);
+const KeyboardSection = lazySection(() =>
+  import("./keyboard/keyboard-section").then((m) => m.KeyboardSection),
 );
 const MailSection = lazySection(() => import("./mail/mail-section").then((m) => m.MailSection));
 const PreferencesSection = lazySection(() =>
@@ -95,6 +102,7 @@ type SectionEntry = {
 
 const SECTIONS: SectionEntry[] = [
   { id: "appearance", label: "Appearance", icon: Palette, Component: AppearanceSection },
+  { id: "keyboard", label: "Keyboard", icon: Keyboard, Component: KeyboardSection },
   { id: "account", label: "Account", icon: User, Component: AccountSection },
   { id: "billing", label: "Billing", icon: CreditCard, Component: BillingSection },
   { id: "workspace", label: "Workspace", icon: Building2, Component: WorkspaceSection },
@@ -102,6 +110,7 @@ const SECTIONS: SectionEntry[] = [
   { id: "storage", label: "Storage", icon: HardDrive, Component: StorageSection },
   { id: "integrations", label: "Integrations", icon: Plug, Component: IntegrationsSection },
   { id: "apikeys", label: "API keys", icon: KeyRound, Component: ApiKeysSection },
+  { id: "di", label: "Delegated identity", icon: UserRound, Component: DiSection },
   {
     id: "preferences",
     label: "Preferences",
@@ -200,6 +209,11 @@ export function SettingsModal() {
   // panel." No backdrop blur anywhere (tasks-v3 call 81).
   const isAppearance = section === "appearance";
 
+  // ANW's section exists only while ANW is on for the workspace (ANW-1's switch).
+  const { enabled: anwEnabled } = useAnw();
+  const shown = (id: SettingsSectionId) => id !== "di" || anwEnabled;
+  const current = shown(section) ? section : "appearance";
+
   const handleOpenChange = (next: boolean) => {
     // A user dismissal must also disarm the deep-link sticky buffer, or a
     // modal remount inside the TTL would re-open what was explicitly closed.
@@ -223,7 +237,7 @@ export function SettingsModal() {
         </DialogDescription>
 
         <Tabs
-          value={section}
+          value={current}
           onValueChange={(value) => setSection(value as SettingsSectionId)}
           orientation="vertical"
           className="contents"
@@ -235,7 +249,7 @@ export function SettingsModal() {
             <div className="flex items-center justify-between px-2 pt-1">
               <Eyebrow>Settings</Eyebrow>
               <DialogClose
-                className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Close settings"
               >
                 <X className="size-4" />
@@ -250,7 +264,7 @@ export function SettingsModal() {
                   aria-label={group.label}
                   className="rounded-none bg-transparent p-0 gap-1"
                 >
-                  {group.ids.map((id) => {
+                  {group.ids.filter(shown).map((id) => {
                     const { label, icon: Icon } = SECTION_BY_ID[id];
                     return (
                       <TabsTrigger
@@ -272,7 +286,7 @@ export function SettingsModal() {
           <div className="pane-scroll h-full min-h-0 overflow-y-auto px-2 py-4">
             {SECTIONS.map(({ id, Component }) => (
               <TabsContent key={id} value={id} className="data-[state=inactive]:hidden">
-                {id === section ? <SettingsSectionView section={Component} /> : null}
+                {id === current ? <SettingsSectionView section={Component} /> : null}
               </TabsContent>
             ))}
           </div>

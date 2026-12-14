@@ -182,7 +182,7 @@ export function ContactHub(props: ContactHubProps) {
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 aria-label="Contact name"
                 style={{ height: "auto" }}
-                className={cn(detailTitleVariants({ size: "page" }), "focus-visible:ring-0")}
+                className={detailTitleVariants({ size: "page" })}
               />
             ) : (
               <DetailTitle size="page">{contact.name || "Unnamed"}</DetailTitle>

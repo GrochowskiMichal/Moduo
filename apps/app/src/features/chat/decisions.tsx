@@ -33,12 +33,12 @@ export function decidedWhere(
   return `with ${names[0]}, ${names[1]} and ${rest} ${rest === 1 ? "other" : "others"}`;
 }
 
-/** The line's lead: "Decided with Mike · Oct 12". */
+/** The line's lead: "Decided with Mike, Oct 12". */
 export function decidedLead(
   row: Pick<ChatItemDecision, "channelKind" | "channelName" | "withNames" | "decisionAt">,
   now: Date = new Date(),
 ): string {
-  return `Decided ${decidedWhere(row)} · ${formatDate(row.decisionAt, now)}`;
+  return `Decided ${decidedWhere(row)}, ${formatDate(row.decisionAt, now)}`;
 }
 
 /**

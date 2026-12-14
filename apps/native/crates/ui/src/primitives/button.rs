@@ -72,8 +72,17 @@ pub struct Button {
     disabled: bool,
     invalid: bool,
     tooltip: Option<SharedString>,
+    hint: Option<SharedString>,
+    kbd: Option<SharedString>,
+    count: Option<SharedString>,
+    compact: bool,
+    shaped: bool,
+    quiet: bool,
     on_click: Option<OnPress>,
     roving: Option<super::Roving>,
+    trailing: Option<IconName>,
+    name: Option<SharedString>,
+    key: Option<(SharedString, SharedString)>,
 }
 
 impl Button {
@@ -89,9 +98,37 @@ impl Button {
             disabled: false,
             invalid: false,
             tooltip: None,
+            hint: None,
+            kbd: None,
+            count: None,
+            compact: false,
+            shaped: false,
+            quiet: false,
             on_click: None,
             roving: None,
+            trailing: None,
+            name: None,
+            key: None,
         }
+    }
+
+    /// A key hint inside the button, bare (on the primary fill, in its text colour), findable by
+    /// `id` (`<Button>Done <Kbd className="bg-transparent …">⏎</Kbd></Button>`).
+    pub fn key(mut self, id: impl Into<SharedString>, keys: impl Into<SharedString>) -> Self {
+        self.key = Some((id.into(), keys.into()));
+        self
+    }
+
+    /// A small icon after the label (a menu trigger's chevron, `size-icon-xs`).
+    pub fn trailing(mut self, icon: IconName) -> Self {
+        self.trailing = Some(icon);
+        self
+    }
+
+    /// The accessible name, when it says more than the label ("Move all 4 earlier tasks").
+    pub fn name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
     }
 
     /// A square icon button; `label` is its accessible name.
@@ -101,6 +138,25 @@ impl Button {
         b.size = ButtonSize::Icon;
         b.variant = ButtonVariant::Ghost;
         b
+    }
+
+    /// A quiet count after the label (`· 3`, `tabular-nums text-subtle-foreground`); the name reads it too.
+    pub fn count(mut self, count: impl Into<SharedString>) -> Self {
+        self.count = Some(count.into());
+        self
+    }
+
+    /// The tighter side padding (`px-2`) a toolbar button with an icon and a count takes.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
+
+    /// Its word at the shaped width, to the nearest device pixel, instead of a whole pixel up: a
+    /// row of chips that wraps or lines up as the web's does (the display panel's Show on rows).
+    pub fn shaped(mut self) -> Self {
+        self.shaped = true;
+        self
     }
 
     /// An icon before the label.
@@ -148,6 +204,24 @@ impl Button {
     }
 
     /// A control in a toolbar's roving row (`Toolbar::roving`).
+    /// A key after the tooltip's text, also read in the name ("Search (⌘K)").
+    pub fn hint(mut self, keys: impl Into<SharedString>) -> Self {
+        self.hint = Some(keys.into());
+        self
+    }
+
+    /// A key hint after the label (`<Kbd>` inside the button).
+    pub fn kbd(mut self, keys: impl Into<SharedString>) -> Self {
+        self.kbd = Some(keys.into());
+        self
+    }
+
+    /// Muted text that lifts to the foreground on hover (`text-muted-foreground hover:text-foreground`).
+    pub fn quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
+    }
+
     pub fn roving(mut self, roving: &super::Roving) -> Self {
         self.roving = Some(roving.clone());
         self
@@ -246,20 +320,43 @@ impl RenderOnce for Button {
             .when_some(Self::fill(self.variant, self.pressed, cx), |el, fill| {
                 el.bg(fill)
             })
+            // A pressed outline toggle drops its edge (`border-transparent`, as the Display
+            // menu's row toggles); the border keeps its width so nothing shifts.
             .when(self.variant == ButtonVariant::Outline, |el| {
-                el.border_1()
-                    .border_color(theme::color(cx, Token::Hairline))
+                el.border_1().border_color(if self.pressed {
+                    gpui_kit::transparent_black()
+                } else {
+                    theme::color(cx, Token::Hairline)
+                })
             })
             .when(self.disabled, |el| el.opacity(0.5))
             .when(self.invalid, |el| el.shadow(vec![invalid_ring(cx)]))
             // Named by its label (an icon alone is read by it too).
-            .when_some(self.label.clone(), |el, name| el.aria_label(name))
+            .when_some(
+                match (&self.name, &self.label, &self.count) {
+                    (Some(n), _, _) => Some(n.clone()),
+                    (None, Some(l), Some(c)) => Some(SharedString::from(format!("{l} {c}"))),
+                    (None, l, _) => l.clone(),
+                },
+                |el, name| match &self.hint {
+                    Some(h) => el.aria_label(SharedString::from(format!("{name} ({h})"))),
+                    None => el.aria_label(name),
+                },
+            )
             .when_some(self.tooltip.clone(), |el, t| {
-                el.tooltip(super::tooltip::tooltip(t))
+                el.tooltip(super::tooltip::tooltip_hint(t, self.hint.clone()))
                     .tooltip_show_delay(super::tooltip::TOOLTIP_DELAY)
             });
+        let el = el.when(self.quiet, |el| {
+            el.text_color(theme::color(cx, Token::MutedForeground))
+        });
+        // A quiet button's text lifts to the foreground on hover.
+        let lift = self
+            .quiet
+            .then(|| theme::color(cx, Self::foreground(self.variant)));
         let el = match self.size {
             ButtonSize::Icon | ButtonSize::IconSm => el.w(height),
+            ButtonSize::Sm if self.compact => el.px(sp(2.)),
             ButtonSize::Sm => el.px(sp(2.5)),
             ButtonSize::Md => el.px(sp(4.)),
             ButtonSize::Lg => el.px(sp(6.)),
@@ -268,7 +365,10 @@ impl RenderOnce for Button {
             el
         } else {
             let el = match hover {
-                Some(h) => el.hover(move |s| s.bg(h)),
+                Some(h) => el.hover(move |s| match lift {
+                    Some(f) => s.bg(h).text_color(f),
+                    None => s.bg(h),
+                }),
                 None if self.variant == ButtonVariant::Link => el.hover(|s| s.underline()),
                 None => el,
             };
@@ -278,12 +378,39 @@ impl RenderOnce for Button {
             }
         };
         let fg = theme::color(cx, Self::foreground(self.variant));
-        let label = (!self.size.is_icon()).then_some(self.label).flatten();
+        // A shaped button's word sits at its shaped width (`text::Label`); GPUI rounds a plain text
+        // box up a whole pixel, which a row of chips adds up chip by chip.
+        let shaped = self.shaped;
+        let label = (!self.size.is_icon())
+            .then_some(self.label)
+            .flatten()
+            .map(move |l| {
+                if shaped {
+                    text::Label::new(l).into_any_element()
+                } else {
+                    l.into_any_element()
+                }
+            });
         // Loading keeps the width: a spinner takes the icon's place, or, with no icon, sits over the
         // label, which stays laid out but unseen.
         let el = if !self.loading {
             el.children(self.icon.map(|i| Icon::new(i).size(icon_size)))
                 .children(label)
+                .children(self.count.clone().map(|c| {
+                    text::tabular(div())
+                        .text_color(theme::color(cx, Token::SubtleForeground))
+                        .child(c)
+                }))
+                .children(self.kbd.clone().map(super::kbd::Kbd::new))
+                .children(self.trailing.map(|i| Icon::new(i).size(IconSize::Xs)))
+                .children(self.key.clone().map(|(id, keys)| {
+                    let tone = if self.variant == ButtonVariant::Default {
+                        super::kbd::KbdTone::OnPrimary
+                    } else {
+                        super::kbd::KbdTone::Bare
+                    };
+                    super::kbd::Kbd::new(keys).tone(tone).id(id)
+                }))
         } else if self.icon.is_some() || label.is_none() {
             el.child(spinner(icon_size, fg, cx)).children(label)
         } else {

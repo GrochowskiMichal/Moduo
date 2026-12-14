@@ -18,9 +18,12 @@ import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { Switch } from "../../../components/ui/switch";
 import type { WorkspaceApiKey } from "../../../lib/runtime";
+import type { DelegatedIdentity } from "../../../lib/runtime.types.anw";
 import { formatFullDate } from "../../../lib/time-format";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
+import { ActsAsField } from "../../anw/acts-as-field";
+import { type ActsAs, boundDiId, diIdArg, myActiveDi, useWorkspaceDis } from "../../anw/my-di";
 import {
   ceilingHint,
   clampScopes,
@@ -45,7 +48,9 @@ import {
   scopeSummary,
   toKeyScopes,
 } from "../api-keys";
+import { disconnectAllCopy } from "../connected-apps";
 import { connectedAppLine, isCheckedApp, UNCHECKED_APP_NOTE } from "../oauth-consent";
+import { ConnectedApps } from "./connected-apps";
 import { KeyExpiryField, KeyScopeFields } from "./key-scope-fields";
 import { SettingsSectionShell } from "./section-shell";
 
@@ -284,7 +289,7 @@ function ApiKeyRow({
             label={`${app ? "Disconnect" : "Revoke"} ${apiKey.name}`}
             tooltip={app ? "Disconnect" : "Revoke key"}
             onClick={onRevoke}
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
           />
         </div>
       </div>
@@ -363,6 +368,60 @@ function ApiKeyRow({
 }
 
 /**
+ * ANW-3: the workspace's D.I.s (none while ANW is off, so nothing changes
+ * there) and whom a new key acts as. With my D.I. active, a new key can act as
+ * it, and does by default.
+ */
+function useNewKeyActsAs(
+  anw: Parameters<typeof useWorkspaceDis>[0],
+  workspaceId: string | null,
+  anwEnabled: boolean | undefined,
+  userId: string | null | undefined,
+) {
+  const dis = useWorkspaceDis(anw, workspaceId, anwEnabled === true);
+  const myDi = myActiveDi(dis, userId ?? null);
+  const [actsAs, setActsAs] = useState<ActsAs>("di");
+  const diId = boundDiId(actsAs, myDi);
+  const actingName = diId && myDi ? myDi.name : "you";
+  return { dis, myDi, actsAs, setActsAs, diId, actingName };
+}
+
+/** A key bound to a D.I. acts as it ("Acts as D.I. Mike"); its access is still capped by its person. */
+function boundOwner(
+  owner: KeyOwner,
+  key: WorkspaceApiKey,
+  dis: readonly DelegatedIdentity[],
+): KeyOwner {
+  if (!key.diId) return owner;
+  const di = dis.find((d) => d.id === key.diId);
+  return { ...owner, line: `Acts as ${di?.name ?? "a D.I."}` };
+}
+
+/** "Acts as: me / D.I. Mike" in the New API key form, when I have an active D.I. */
+function NewKeyActsAs({
+  myDi,
+  value,
+  onChange,
+  disabled,
+}: {
+  myDi: DelegatedIdentity | null;
+  value: ActsAs;
+  onChange: (next: ActsAs) => void;
+  disabled: boolean;
+}) {
+  if (!myDi) return null;
+  return (
+    <ActsAsField
+      diName={myDi.name}
+      value={value}
+      onChange={onChange}
+      hint={`As ${myDi.name}, everything it does reads “${myDi.name}”. It never gets more than you can do.`}
+      disabled={disabled}
+    />
+  );
+}
+
+/**
  * Workspace API keys for the Moduo MCP connector (docs/moduo-mcp-connector.md).
  * Each key is scoped per module on the none / view / edit ladder (admin is
  * never key-grantable), acts as the person who created it and never gets more
@@ -372,9 +431,15 @@ function ApiKeyRow({
  */
 export function ApiKeysSection() {
   const { runtime, userId } = useAuth();
-  const { selectedWorkspace, can, members, myPerms } = useWorkspace();
+  const { selectedWorkspace, can, members, myPerms, anwEnabled } = useWorkspace();
   const canManageKeys = can("ws.api_keys");
   const workspaceId = selectedWorkspace?.id ?? null;
+  const { dis, myDi, actsAs, setActsAs, diId, actingName } = useNewKeyActsAs(
+    runtime?.anw,
+    canManageKeys ? workspaceId : null,
+    anwEnabled,
+    userId,
+  );
 
   // null until the first load lands, so an existing list never flashes "No keys yet".
   const [keys, setKeys] = useState<WorkspaceApiKey[] | null>(null);
@@ -400,6 +465,8 @@ export function ApiKeysSection() {
   const [revokeTarget, setRevokeTarget] = useState<WorkspaceApiKey | null>(null);
   // null = unknown (still checking, or the check failed): say nothing.
   const [chatEnabled, setChatEnabled] = useState<boolean | null>(null);
+  // Bumped when the list below changes a connection, so Connected apps reads again.
+  const [appsVersion, setAppsVersion] = useState(0);
 
   // A workspace switch can resolve the old list after the new one — only the
   // latest request may land.
@@ -424,7 +491,9 @@ export function ApiKeysSection() {
   // can give (a role without Tasks starts the default at nothing).
   const shownNewScopes = clampScopes(newScopes, myCaps);
 
-  const ownerOf = (key: WorkspaceApiKey): KeyOwner => {
+  const ownerOf = (key: WorkspaceApiKey): KeyOwner => boundOwner(creatorOf(key), key, dis);
+
+  const creatorOf = (key: WorkspaceApiKey): KeyOwner => {
     if (!key.createdBy) {
       return {
         actor: null,
@@ -493,6 +562,7 @@ export function ApiKeysSection() {
     setChatEnabled(null);
     setNewScopes({ ...DEFAULT_KEY_SCOPES });
     setExpiry(DEFAULT_KEY_EXPIRY);
+    setActsAs("di");
   }, [workspaceId]);
 
   useEffect(() => {
@@ -548,6 +618,7 @@ export function ApiKeysSection() {
         name: name.trim(),
         scopes: scopesPayload(shownNewScopes),
         expiresInDays: expiryDays(expiry),
+        ...diIdArg(diId),
       });
       if (currentWorkspaceId.current !== startedIn) {
         // Switched workspace before the secret came back. The screen (and the
@@ -564,6 +635,7 @@ export function ApiKeysSection() {
       setName("");
       setNewScopes({ ...DEFAULT_KEY_SCOPES });
       setExpiry(DEFAULT_KEY_EXPIRY);
+      setActsAs("di");
       await refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't create the key.");
@@ -626,7 +698,11 @@ export function ApiKeysSection() {
       else await runtime.workspace.revokeApiKey(key.id);
       setKeys((prev) => prev?.filter((k) => k.id !== key.id) ?? prev);
       setEditingId((current) => (current === key.id ? null : current));
-      if (app) toast.success(`${key.name} is disconnected.`);
+      if (app) {
+        toast.success(`${key.name} is disconnected.`);
+        // Connected apps above lists it too (mine ends everywhere): read it again.
+        setAppsVersion((n) => n + 1);
+      }
     } catch (err) {
       toast.error(
         err instanceof Error
@@ -652,7 +728,11 @@ export function ApiKeysSection() {
 
   const endpoint = runtime?.workspace.getMcpEndpoint() ?? "";
   const revokingApp = revokeTarget ? isConnectedApp(revokeTarget) : false;
-  const disconnect = disconnectCopy(revokeTarget?.name ?? "");
+  // My own connection ends in every workspace it reaches (AO-S4); someone else's only here.
+  const disconnect =
+    revokeTarget && revokeTarget.createdBy === userId
+      ? disconnectAllCopy(revokeTarget.name)
+      : disconnectCopy(revokeTarget?.name ?? "");
   const appCount = keys?.filter(isConnectedApp).length ?? 0;
   const listLabel =
     keys && keys.length > 0
@@ -664,6 +744,8 @@ export function ApiKeysSection() {
       title="API keys"
       description="Connect your AI and agents to this workspace over MCP."
     >
+      {/* AO-12: mine in every workspace, so it shows whatever my role is here. */}
+      <ConnectedApps refreshToken={appsVersion} onChanged={() => void refresh()} />
       {!selectedWorkspace ? (
         <p className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
           No workspace selected.
@@ -800,10 +882,11 @@ export function ApiKeysSection() {
               hint="A key that stops working on its own limits what a leak can do."
               disabled={creating}
             />
+            <NewKeyActsAs myDi={myDi} value={actsAs} onChange={setActsAs} disabled={creating} />
             <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
               <p className="text-xs text-muted-foreground">
                 {newKeyGrantsAccess
-                  ? "The key acts as you. You'll see it once, right after you create it."
+                  ? `The key acts as ${actingName}. You'll see it once, right after you create it.`
                   : NO_ACCESS_HINT}
               </p>
               <Button

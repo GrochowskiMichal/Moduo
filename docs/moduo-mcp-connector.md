@@ -73,6 +73,26 @@ How an app such as Claude connects with only the URL
    token, loads the live connection for `(sub, client_id)` with the key checks
    (revoked, expired, creator still a member), then runs as that key.
 
+**One connection, several workspaces (AO-S4).** A connection is one
+`workspace_api_keys` row per workspace it reaches, sharing `connection_id`;
+each row keeps its own module levels, capped by the person's access there.
+`workspace_api_keys_connect_oauth_grant(authorization_id, [{workspace_id,
+scopes, di_id?}], expires_in_days, include_private_chat, replace_ids)` is the
+multi-workspace Approve: the connection then covers exactly the listed
+workspaces (so "All workspaces" never grows by itself), with one expiry and
+one private-channel setting. The old one-workspace `connect_oauth` is a
+wrapper around it. Settings uses `workspace_api_keys_my_connections`,
+`_connection_set_workspace` (add a workspace or change its levels),
+`_connection_remove` and `_disconnect`.
+
+The connector looks the token up with `workspace_api_keys__app_connection`
+(live, unexpired rows in workspaces the person is still in; `grant.ts`). With
+one workspace, nothing changes. With several, every tool lists a required
+`workspace` argument (name or id), the tools listed are those any workspace
+allows, and each call runs with the named workspace's key. Any other
+workspace answers "Not connected to this workspace…" as a tool error (never
+a 401, which would reopen consent). A pasted key ignores `workspace`.
+
 Prod settings (Authentication in the Supabase dashboard): OAuth server on,
 authorization path `/oauth/consent`, Site URL `https://app.moduo.app`, dynamic
 registration on, **TOTP, phone and WebAuthn MFA off** (an MFA-verified token
@@ -362,6 +382,7 @@ under [`modules/`](../supabase/functions/moduo-mcp/modules/).
 | Contacts (`contacts.ts`) | `contacts_list`, `contacts_get`, `contacts_search` | `contacts_create`, `contacts_update`, `contacts_set_status`, `contacts_link`, `contacts_unlink`, `contacts_delete`, `contacts_import` |
 | Email (`email.ts`, tissue threads, metadata only) | `email_list`, `email_get`, `email_search` | `email_snooze`, `email_unsnooze`, `email_follow_up`, `email_clear_follow_up`, `email_link`, `email_remove` |
 | Links (`links.ts`) | `links_search_entities`, `links_list`, `comments_list` | `links_suggest` (Edit: suggestions exist to be accepted), `links_create`, `links_set_kind`, `links_delete`, `comments_add` |
+| ANW (`anw.ts`; listed only where ANW is on, no scope of its own) | `anw_capsule` (ANW-13: an item's linked context, ranked, access-filtered, within a token budget; a key gets only its modules' types) | — |
 | Search (`search.ts`, GS-7) | `search`: listed for any key with View on a module it searches (no scope of its own) | — |
 
 `comments_list` (MOD-94) reads an item's comments, newest last; it needs View

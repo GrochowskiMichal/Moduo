@@ -50,7 +50,7 @@ export function WidgetSectionLabel({ children, count }: { children: ReactNode; c
     <div className="flex items-center gap-2 px-2 pb-0.5 pt-2 first:pt-1">
       <Eyebrow>{children}</Eyebrow>
       {typeof count === "number" ? (
-        <span className="text-2xs tabular-nums text-muted-foreground/70">{count}</span>
+        <span className="text-2xs tabular-nums text-subtle-foreground">{count}</span>
       ) : null}
     </div>
   );
@@ -66,7 +66,7 @@ export function WidgetGroupLabel({ children, count }: { children: ReactNode; cou
     <div className="flex items-center gap-2 px-3.5 pb-0.5 pt-2 first:pt-1">
       <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">{children}</span>
       {typeof count === "number" ? (
-        <span className="text-2xs tabular-nums text-muted-foreground/70">{count}</span>
+        <span className="text-2xs tabular-nums text-subtle-foreground">{count}</span>
       ) : null}
     </div>
   );
@@ -117,7 +117,7 @@ export function WidgetRow({
         ) : null}
       </span>
       {trailing ? (
-        <span className="shrink-0 pl-2 text-2xs tabular-nums text-muted-foreground/80">
+        <span className="shrink-0 pl-2 text-2xs tabular-nums text-subtle-foreground">
           {trailing}
         </span>
       ) : null}
@@ -151,7 +151,7 @@ export function WidgetMore({ count, onClick }: { count: number; onClick?: () => 
   const label = `+${count} more`;
   if (!onClick) {
     return (
-      <p className="mx-1.5 mb-1.5 mt-0.5 shrink-0 px-2 py-1 text-xs text-muted-foreground/70">
+      <p className="mx-1.5 mb-1.5 mt-0.5 shrink-0 px-2 py-1 text-xs text-subtle-foreground">
         {label}
       </p>
     );

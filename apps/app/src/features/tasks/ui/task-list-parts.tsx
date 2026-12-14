@@ -232,7 +232,7 @@ export function BacklogLine({
           e.stopPropagation();
           onToggle();
         }}
-        className="flex items-center gap-1.5 rounded-sm tabular-nums transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex items-center gap-1.5 rounded-sm tabular-nums transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <StatusIcon category="backlog" className="size-icon-xs" />
         Backlog · {count}
@@ -273,7 +273,7 @@ export function AddSectionLine({ onAdd }: { onAdd: (name: string) => void }) {
           e.stopPropagation();
           setAdding(true);
         }}
-        className="flex items-center gap-1.5 rounded-sm px-1 font-sans text-xs text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex items-center gap-1.5 rounded-sm px-1 font-sans text-xs text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus aria-hidden className="size-icon-xs" />
         Add section

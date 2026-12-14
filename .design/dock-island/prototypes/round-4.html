@@ -1,0 +1,655 @@
+<title>Live and the Dock</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Round 2 of the dock and island plan: Maciej's DI3 idea (Search and New move to
+   the top bar's right side, the bottom bar's centre becomes the island). The stage
+   draws the real Moduo shell; bar metrics mirror app-chrome.tsx (48 px bars, tabs
+   h-8 px-3 gap-2 at 13 px, right group gap-1, 32 px icon buttons). Dark only,
+   today's tokens.css values. */
+:root {
+  color-scheme: dark;
+  --background: oklch(0 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.14 0 0);
+  --popover: oklch(0.18 0 0);
+  --border: oklch(0.22 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --subtle-foreground: oklch(0.62 0 0);
+  --state-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --state-active: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --live: oklch(0.78 0.12 150);
+  --note: oklch(0.80 0.10 85);
+  --desk: oklch(0.30 0.02 250);
+  --desk-2: oklch(0.22 0.03 280);
+  --menubar: color-mix(in oklab, oklch(0.16 0 0) 82%, transparent);
+  --other-app: oklch(0.96 0 0);
+  --other-app-line: oklch(0.88 0 0);
+  --radius: 8px; --radius-lg: 12px; --radius-xl: 16px;
+  --bar-h: 48px; --panel-gap: 8px; --panel-pad: 8px; --panel-inset: 16px;
+  --font: "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { background: var(--background); color: var(--foreground); font-family: var(--font); font-size: 13px; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 32px; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* picker */
+.head { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; max-width: 1320px; margin: 0 auto 12px; }
+.head h1 { font-size: 16px; font-weight: 600; margin: 0; }
+.head p { margin: 0; color: var(--muted-foreground); font-size: 13px; }
+.picker, .variants { display: flex; flex-wrap: wrap; gap: 4px; max-width: 1320px; margin: 0 auto 8px; align-items: center; }
+.picker button, .variants button { font: inherit; border: 1px solid var(--border); background: transparent; border-radius: var(--radius); padding: 6px 10px; color: var(--muted-foreground); cursor: pointer; font-size: 13px; }
+.variants button { border: 0; font-size: 12px; padding: 4px 8px; }
+.variants span { color: var(--subtle-foreground); font-size: 12px; margin-right: 4px; }
+.picker button[aria-pressed="true"], .variants button[aria-pressed="true"] { background: var(--state-active); color: var(--foreground); }
+.picker button:focus-visible, .variants button:focus-visible { outline: 2px solid color-mix(in oklab, var(--foreground) 50%, transparent); outline-offset: 1px; }
+.caption { max-width: 1320px; margin: 4px auto 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; font-size: 13px; color: var(--muted-foreground); line-height: 1.5; }
+.caption b { color: var(--foreground); font-weight: 500; }
+.caption p { margin: 0; }
+.caption .good b { color: var(--live); } .caption .bad b { color: var(--note); }
+@media (max-width: 760px) { .caption { grid-template-columns: minmax(0, 1fr); } }
+.measure { max-width: 1320px; margin: 0 auto 10px; font-size: 12px; color: var(--muted-foreground); font-family: var(--mono); min-height: 18px; }
+.measure b { color: var(--foreground); font-weight: 500; }
+.measure .over { color: var(--note); }
+.stagewrap { max-width: 1320px; margin: 0 auto; overflow-x: auto; }
+.stage { height: 720px; position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); margin: 0 auto; }
+
+/* Moduo window */
+.win { position: absolute; inset: 0; background: var(--background); display: flex; flex-direction: column; }
+.topbar { height: var(--bar-h); display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; padding: 0 20px; flex: none; position: relative; }
+.ws { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.ws i { width: 20px; height: 20px; border-radius: 6px; background: oklch(0.32 0 0); display: inline-block; }
+.tabs { display: flex; gap: 4px; }
+.tab { height: 32px; padding: 0 12px; border-radius: var(--radius); display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 13px; white-space: nowrap; }
+.tab.on { background: var(--state-active); color: var(--foreground); }
+.tab svg { width: 14px; height: 14px; flex: none; }
+.right { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
+.ib { width: 32px; height: 32px; border-radius: var(--radius); display: grid; place-items: center; color: var(--muted-foreground); flex: none; }
+.ib svg { width: 16px; height: 16px; }
+.ib.hl { background: var(--state-hover); color: var(--foreground); }
+.chip { height: 32px; border-radius: var(--radius); display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; padding: 0 8px; white-space: nowrap; flex: none; }
+.chip.warn { color: var(--note); }
+.chip svg { width: 14px; height: 14px; }
+.avatar { width: 32px; height: 32px; border-radius: 99px; border: 1px solid var(--border); background: oklch(0.26 0.03 250); font-size: 11px; display: grid; place-items: center; flex: none; }
+.dot { width: 6px; height: 6px; border-radius: 99px; background: var(--muted-foreground); display: inline-block; flex: none; }
+.dot.live { background: var(--live); }
+.bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 10px; flex: none; }
+.bars i { width: 2px; background: currentColor; border-radius: 1px; }
+.bars i:nth-child(1){height:5px}.bars i:nth-child(2){height:9px}.bars i:nth-child(3){height:6px}
+.mid { flex: 1; min-height: 0; display: flex; gap: var(--panel-gap); padding: 0 16px; }
+.panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); min-height: 0; overflow: hidden; }
+.p-left { width: 240px; padding: var(--panel-pad); display: flex; flex-direction: column; gap: 2px; flex: none; }
+.p-center { flex: 1; min-width: 0; padding: 14px var(--panel-inset) var(--panel-inset); }
+.p-right { width: 300px; padding: var(--panel-pad); flex: none; }
+.nav { height: 30px; border-radius: var(--radius); display: flex; align-items: center; gap: 8px; padding: 0 8px; color: var(--muted-foreground); font-size: 13px; }
+.nav.on { background: var(--state-active); color: var(--foreground); }
+.nav small { color: var(--subtle-foreground); font-size: 12px; margin-left: auto; }
+.nav svg { width: 14px; height: 14px; flex: none; }
+.pdot { width: 8px; height: 8px; border-radius: 99px; flex: none; margin: 0 3px; }
+.hr { height: 1px; background: var(--border); margin: 6px 8px; }
+.sfoot { margin-top: auto; display: flex; gap: 4px; padding: 4px 0 0; }
+.sfoot span { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--radius); color: var(--muted-foreground); font-size: 12px; }
+.sfoot svg { width: 13px; height: 13px; }
+.ptitle { font-size: 15px; font-weight: 600; margin: 4px 0 14px; }
+.row { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: var(--radius); font-size: 13px; }
+.row .box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid oklch(0.45 0 0); flex: none; }
+.row .meta { margin-left: auto; color: var(--subtle-foreground); font-size: 12px; white-space: nowrap; }
+.row.sel { background: color-mix(in oklab, var(--foreground) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 14%, transparent); }
+.rtitle { height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 13px; font-weight: 500; }
+.rtitle svg { width: 12px; height: 12px; color: var(--muted-foreground); }
+.prop { display: flex; justify-content: space-between; padding: 7px 8px; font-size: 13px; color: var(--muted-foreground); }
+.prop b { color: var(--foreground); font-weight: 400; }
+
+/* Home grid */
+.homegrid { flex: 1; min-height: 0; padding: 0 16px; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); grid-auto-rows: minmax(0,1fr); gap: var(--panel-gap); }
+.w { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 12px 14px; font-size: 12px; color: var(--muted-foreground); overflow: hidden; }
+.w h5 { margin: 0 0 8px; font-size: 12px; color: var(--foreground); font-weight: 500; }
+
+/* bottom bar */
+.bottombar { height: var(--bar-h); display: flex; align-items: center; padding: 0 16px; flex: none; gap: 8px; position: relative; }
+.bottombar .side { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bottombar .side.end { justify-content: flex-end; }
+.bottombar .centre { display: flex; align-items: center; gap: 8px; flex: none; }
+.pdots { display: flex; gap: 6px; align-items: center; padding: 0 8px; }
+.pdots i { width: 6px; height: 6px; border-radius: 99px; background: oklch(0.4 0 0); display: inline-block; }
+.pdots i.on { background: var(--foreground); }
+
+/* the island: one capsule of slots. A slot is a tool at rest (an icon) and grows
+   in place into its live form (icon + words + one control). */
+.isl { display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 2px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); }
+.isl.flat { background: transparent; border-color: transparent; gap: 4px; }
+.slot { height: 32px; min-width: 32px; border-radius: 99px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; padding: 0 8px; }
+.isl.flat .slot { border-radius: var(--radius); }
+.slot svg { width: 16px; height: 16px; flex: none; }
+.slot.live { color: var(--foreground); padding: 0 12px 0 10px; }
+.slot.live svg { width: 14px; height: 14px; }
+.slot .w2 { color: var(--muted-foreground); max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.slot.hl { background: var(--state-active); }
+.slot .mini { height: 22px; padding: 0 8px; border-radius: 99px; font-size: 12px; display: inline-flex; align-items: center; background: var(--foreground); color: var(--background); font-weight: 500; }
+.slot .more { color: var(--subtle-foreground); }
+.slot.compact { padding: 0 8px; gap: 6px; }
+.isl .sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; flex: none; }
+
+/* mode row (Tasks 82b): six actions with keys, More, a note */
+.moderow { display: flex; align-items: center; gap: 4px; }
+.mbtn { height: 28px; padding: 0 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 13px; white-space: nowrap; }
+.kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; height: 18px; display: inline-flex; align-items: center; color: var(--subtle-foreground); }
+.mnote { margin-left: 8px; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
+.msep { color: var(--subtle-foreground); }
+
+/* the open card rises from the island */
+.card { position: absolute; bottom: 52px; width: 380px; background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px; box-shadow: 0 -12px 40px oklch(0 0 0 / .5); z-index: 10; font-size: 13px; }
+.card h4 { margin: 0 0 6px; font-size: 11px; color: var(--subtle-foreground); text-transform: uppercase; letter-spacing: .05em; font-weight: 500; }
+.card .big { font-size: 15px; font-weight: 500; margin-bottom: 2px; }
+.card .sub { color: var(--muted-foreground); font-size: 12px; margin-bottom: 8px; }
+.ilink { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 6px 0; border-top: 1px solid var(--border); }
+.ilink svg { width: 13px; height: 13px; color: var(--muted-foreground); flex: none; }
+.ilink span:last-child { margin-left: auto; color: var(--subtle-foreground); }
+.btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.btn { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: transparent; font-size: 12px; display: inline-flex; align-items: center; color: var(--foreground); white-space: nowrap; }
+.btn.primary { background: var(--foreground); color: var(--background); border-color: transparent; }
+.tip { position: absolute; z-index: 11; background: var(--popover); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; white-space: nowrap; }
+.tip .kbd { margin-left: 6px; }
+.ann { position: absolute; z-index: 12; font-size: 12px; color: oklch(0.2 0 0); background: var(--note); padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+.over-outline { outline: 2px dashed var(--note); outline-offset: 2px; border-radius: 6px; }
+
+/* other hosts */
+.desk { position: absolute; inset: 0; background: radial-gradient(120% 90% at 30% 20%, var(--desk), var(--desk-2)); overflow: hidden; }
+.menubar { position: absolute; top: 0; left: 0; right: 0; height: 30px; background: var(--menubar); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-size: 13px; color: oklch(0.95 0 0); z-index: 3; }
+.menubar .l, .menubar .r { display: flex; gap: 16px; align-items: center; }
+.menubar svg { width: 14px; height: 14px; }
+.mbitem { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 5px; }
+.mbitem.on { background: oklch(1 0 0 / .18); }
+.otherapp { position: absolute; inset: 50px 40px 24px 40px; background: var(--other-app); border-radius: 12px; box-shadow: 0 24px 60px oklch(0 0 0 / .5); overflow: hidden; }
+.otherapp .chrome { height: 36px; border-bottom: 1px solid var(--other-app-line); }
+.otherapp .doc { padding: 32px 48px; }
+.line { height: 9px; border-radius: 4px; background: var(--other-app-line); margin: 0 0 12px; }
+.mbpop { position: absolute; top: 36px; width: 330px; background: oklch(0.14 0 0 / .97); border: 1px solid oklch(0.26 0 0); border-radius: 12px; padding: 6px; z-index: 6; box-shadow: 0 16px 40px oklch(0 0 0 / .5); }
+.prow { display: flex; align-items: center; gap: 10px; padding: 8px; font-size: 13px; border-radius: 8px; }
+.prow + .prow { border-top: 1px solid oklch(0.22 0 0); border-radius: 0; }
+.prow .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.prow .t small { color: var(--muted-foreground); font-size: 12px; }
+.prow svg { width: 14px; height: 14px; color: var(--muted-foreground); flex: none; }
+.prow.rest { color: var(--muted-foreground); }
+.rail { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 48px; padding: 6px 0; border-radius: 16px 0 0 16px; background: oklch(0.06 0 0); border: 1px solid oklch(0.2 0 0); border-right: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 5; }
+.rslot { width: 40px; min-height: 36px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--muted-foreground); font-size: 10px; padding: 4px 0; }
+.rslot svg { width: 16px; height: 16px; }
+.rslot.live { color: var(--foreground); background: oklch(0.14 0 0); }
+.peek { position: absolute; right: 62px; width: 260px; background: oklch(0.1 0 0 / .97); border: 1px solid oklch(0.24 0 0); border-radius: 14px; padding: 10px 12px; z-index: 6; font-size: 12px; box-shadow: 0 10px 30px oklch(0 0 0 / .4); }
+.halves { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.halves > div { position: relative; overflow: hidden; border-right: 1px solid var(--border); }
+.hlabel { position: absolute; left: 12px; bottom: 10px; z-index: 9; font-size: 12px; color: oklch(0.95 0 0); background: oklch(0 0 0 / .55); padding: 3px 8px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* round 3: each live thing in its own capsule */
+.caps { display: flex; align-items: center; gap: 6px; }
+.cap { height: 32px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 12px 0 10px; font-size: 12px; white-space: nowrap; color: var(--foreground); }
+.cap svg { width: 14px; height: 14px; flex: none; color: var(--muted-foreground); }
+.cap .w2 { color: var(--muted-foreground); max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.cap.hl { background: var(--popover); border-color: oklch(0.32 0 0); }
+.cap.warn { color: var(--note); } .cap.warn svg { color: var(--note); }
+.cap.compact { padding: 0 10px; gap: 6px; }
+.cap.more { color: var(--muted-foreground); padding: 0 10px; }
+.cap .mini { height: 22px; padding: 0 8px; border-radius: 99px; font-size: 12px; display: inline-flex; align-items: center; background: var(--foreground); color: var(--background); font-weight: 500; margin-right: -6px; }
+.menu { position: absolute; top: 44px; right: 16px; width: 270px; background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 6px; z-index: 10; box-shadow: 0 12px 32px oklch(0 0 0 / .45); font-size: 13px; }
+.menu .mi { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; color: var(--foreground); }
+.menu .mi svg { width: 14px; height: 14px; color: var(--muted-foreground); flex: none; }
+.menu .mi small { margin-left: auto; color: var(--subtle-foreground); font-size: 12px; }
+.menu .mi.hl { background: var(--state-hover); }
+.menu .msep2 { height: 1px; background: var(--border); margin: 4px 0; }
+.menu.sub { right: 294px; top: 150px; width: 230px; }
+.dockpop { position: absolute; top: 36px; width: 360px; background: oklch(0.12 0 0 / .98); border: 1px solid oklch(0.26 0 0); border-radius: 14px; padding: 8px; z-index: 6; box-shadow: 0 16px 40px oklch(0 0 0 / .5); font-size: 13px; color: var(--foreground); }
+.seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: oklch(0.17 0 0); margin: 8px 0; }
+.seg span { flex: 1; text-align: center; height: 26px; line-height: 26px; border-radius: 6px; color: var(--muted-foreground); font-size: 12px; }
+.seg span.on { background: oklch(0.26 0 0); color: var(--foreground); }
+.drow { display: flex; align-items: center; gap: 10px; padding: 7px 6px; font-size: 13px; border-radius: 6px; }
+.drow .tm { font-family: var(--mono); font-size: 12px; color: var(--muted-foreground); width: 42px; flex: none; }
+.drow .meta { margin-left: auto; color: var(--subtle-foreground); font-size: 12px; white-space: nowrap; }
+.drow .box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid oklch(0.45 0 0); flex: none; }
+.drow.now { background: oklch(0.17 0 0); }
+.field { height: 34px; border-radius: 8px; border: 1px solid oklch(0.26 0 0); display: flex; align-items: center; padding: 0 10px; color: var(--subtle-foreground); font-size: 13px; margin-top: 8px; gap: 8px; }
+.field .kbd { margin-left: auto; }
+.field svg, .drow svg, .dockpanel h4 svg { width: 14px; height: 14px; flex: none; color: var(--muted-foreground); }
+.livecaps { display: flex; flex-wrap: wrap; gap: 6px; }
+.scratch { min-height: 120px; border-radius: 8px; background: oklch(0.15 0 0); padding: 10px; font-size: 13px; line-height: 1.5; color: var(--foreground); }
+.dockpanel { position: absolute; right: 62px; top: 60px; bottom: 40px; width: 340px; background: oklch(0.1 0 0 / .97); border: 1px solid oklch(0.24 0 0); border-radius: 14px; padding: 12px; z-index: 6; font-size: 13px; color: var(--foreground); box-shadow: 0 10px 30px oklch(0 0 0 / .45); display: flex; flex-direction: column; }
+.dockpanel h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.dockpanel h4 small { margin-left: auto; font-weight: 400; color: var(--subtle-foreground); font-size: 12px; }
+.rslot.on { background: oklch(0.2 0 0); color: var(--foreground); }
+.rbadge { width: 6px; height: 6px; border-radius: 99px; background: var(--live); }
+
+.card.left { left: 16px; }
+.wl { display: flex; flex-direction: column; gap: 2px; }
+.reply { display: flex; gap: 6px; margin-top: 8px; }
+.reply .field { flex: 1; margin: 0; }
+.tag { font-size: 11px; color: var(--subtle-foreground); border: 1px solid var(--border); border-radius: 99px; padding: 1px 6px; }
+</style>
+
+<div class="head">
+  <h1>Live capsules and the dock, round 4</h1>
+  <p>How many capsules fit, what each one does, the dock's tools after your round-3 answers, and more tool ideas. Keys 1 to 5 switch frames, V cycles states. Example data.</p>
+</div>
+<div class="picker" role="toolbar" aria-label="Frames" id="picker"></div>
+<div class="variants" id="variants" aria-label="States"></div>
+<div class="caption" id="caption"></div>
+<div class="measure" id="measure" aria-live="polite"></div>
+<div class="stagewrap"><div class="stage" id="stage"></div></div>
+
+<script>
+const S = (d, extra = "") => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${extra}>${d}</svg>`;
+const I = {
+  home: S('<path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
+  note: S('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>'),
+  task: S('<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>'),
+  cal: S('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>'),
+  mail: S('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
+  person: S('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
+  chat: S('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
+  search: S('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+  pen: S('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  plus: S('<path d="M12 5v14M5 12h14"/>'),
+  bell: S('<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>'),
+  help: S('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h0"/>'),
+  left: S('<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>'),
+  rightc: S('<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>'),
+  down: S('<path d="m6 9 6 6 6-6"/>'),
+  pencil: S('<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  timer: S('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>'),
+  music: S('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
+  tray: S('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>'),
+  agent: S('<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4M9 13h0M15 13h0"/>'),
+  cloudoff: S('<path d="m2 2 20 20"/><path d="M5.8 5.8A7 7 0 0 0 7 20h10M21 15.5A4.5 4.5 0 0 0 17.5 11 5.5 5.5 0 0 0 10 6.5"/>'),
+  pause: S('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>', ' fill="currentColor" stroke="none"'),
+  file: S('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'),
+  wifi: S('<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/>'),
+  logo: S('<path d="M5 19 12 5M12 19 19 5M5 12h14"/>', ' stroke-width="2.2"'),
+};
+
+const TABS = [["Home","home"],["Notes","note"],["Tasks","task"],["Calendar","cal"],["Email","mail"],["Contacts","person"],["Chat","chat"]];
+const ib = (k, cls = "") => `<div class="ib ${cls}" data-k="${k}">${I[k]}</div>`;
+
+function topbar(rightHtml, active = "Tasks") {
+  return `<div class="topbar">
+    <div class="ws"><i></i>Northwind Studio</div>
+    <div class="tabs">${TABS.map(([l,k])=>`<div class="tab ${l===active?"on":""}">${I[k]}${l}</div>`).join("")}</div>
+    <div class="right">${rightHtml}</div></div>`;
+}
+const avatar = `<div class="avatar">MG</div>`;
+// Today: Soundspace chip, Focus timer, Help, bell, you (call 96).
+const rightToday = `<div class="chip"><span class="bars"><i></i><i></i><i></i></span>Rain on glass</div>
+  <div class="chip tabular"><span class="dot"></span>18:02</div>${ib("help")}${ib("bell")}${avatar}`;
+// Maciej's idea: the top bar never changes shape. Search and New, then Help, bell, you.
+const rightIdea = (extra = "") => `${extra}${ib("search")}${ib("plus")}${ib("help")}${ib("bell")}${avatar}`;
+
+function middle() {
+  return `<div class="mid">
+    <div class="panel p-left">
+      <div class="nav">${I.mail}Inbox<small>3</small></div>
+      <div class="nav">${I.timer}Focus</div>
+      <div class="nav on">${I.cal}Today<small>7</small></div>
+      <div class="nav">${I.person}My tasks<small>10</small></div>
+      <div class="hr"></div>
+      <div class="nav"><span class="pdot" style="background:oklch(0.65 0.13 250)"></span>Northwind rebrand<small>12</small></div>
+      <div class="nav"><span class="pdot" style="background:oklch(0.7 0.14 150)"></span>Website<small>3</small></div>
+      <div class="nav"><span class="pdot" style="background:oklch(0.75 0.13 75)"></span>Hiring<small>2</small></div>
+      <div class="nav">${I.plus}New project</div>
+      <div class="sfoot"><span>${I.file}Archived</span><span>${I.file}Recently deleted</span></div>
+    </div>
+    <div class="panel p-center">
+      <div class="ptitle">Today</div>
+      <div class="row sel"><span class="box"></span>Northwind proposal<span class="meta">Focus</span></div>
+      <div class="row"><span class="box"></span>Send revised quote to Anna<span class="meta">Anna Nowak</span></div>
+      <div class="row"><span class="box"></span>Review homepage copy<span class="meta">Website</span></div>
+      <div class="row"><span class="box"></span>Book photographer<span class="meta">Fri</span></div>
+      <div class="row"><span class="box"></span>Interview notes for Leo<span class="meta">Hiring</span></div>
+    </div>
+    <div class="panel p-right">
+      <div class="rtitle">Details ${I.down}</div>
+      <div class="prop">Status<b>In progress</b></div>
+      <div class="prop">Project<b>Northwind rebrand</b></div>
+      <div class="prop">Contact<b>Anna Nowak</b></div>
+      <div class="prop">Estimate<b>45m</b></div>
+    </div></div>`;
+}
+function homeGrid() {
+  const w = (t, body, span = "") => `<div class="w" style="${span}"><h5>${t}</h5>${body}</div>`;
+  return `<div class="homegrid">
+    ${w("Up next", "Call with Anna Nowak<br>14:00 Google Meet", "grid-column: span 2")}
+    ${w("Focus", "Northwind proposal<br>18:02 of 45m")}
+    ${w("Inbox", "3 to triage")}
+    ${w("Today", "7 tasks, 2 done", "grid-column: span 2; grid-row: span 2")}
+    ${w("Waiting on", "Anna Nowak, quote v2")}
+    ${w("Soundspace", "Rain on glass")}
+    ${w("Notes", "Northwind kickoff notes", "grid-column: span 2")}
+  </div>`;
+}
+
+function bottombar({ left, centre, right }) {
+  return `<div class="bottombar"><div class="side">${left}</div><div class="centre">${centre}</div><div class="side end">${right}</div></div>`;
+}
+const toggles = { left: ib("left"), right: ib("rightc") };
+const todayCentre = `${ib("search")}${ib("pen")}${ib("plus")}`;
+
+function modeRow() {
+  const a = [["Today","1"],["Tomorrow","2"],["Next week","3"],["Someday","4"],["Project","P"],["Done","D"]];
+  return `<div class="moderow">${a.map(([l,k],i)=>`<span class="mbtn">${l}<span class="kbd">${k}</span></span>`).join("")}<span class="mbtn">More ${I.down.replace('<svg','<svg width="12" height="12"')}</span><span class="mnote">3 of 14 left, Esc to stop</span></div>`;
+}
+
+function win({ right, bottom, overlay = "", body = middle(), active = "Tasks" }) {
+  return `<div class="win">${topbar(right, active)}${body}${bottombar(bottom)}${overlay}</div>`;
+}
+
+/* cards that rise from a slot */
+const focusCard = `<h4>Focus</h4><div class="big">Northwind proposal</div><div class="sub tabular">18:02 of 45m, break at 45:00</div>
+  <div class="ilink">${I.mail}<span>Brief from Anna</span><span>thread</span></div>
+  <div class="ilink">${I.note}<span>Proposal draft</span><span>note</span></div>
+  <div class="btns"><span class="btn">Pause</span><span class="btn">Done, next task</span><span class="btn">Open Focus</span></div>`;
+const meetCard = `<h4>In 8 minutes</h4><div class="big">Call with Anna Nowak</div><div class="sub">14:00 to 14:30, Google Meet</div>
+  <div class="ilink">${I.note}<span>Northwind kickoff notes</span><span>agenda</span></div>
+  <div class="ilink">${I.task}<span>Send revised quote to Anna</span><span>open task</span></div>
+  <div class="ilink">${I.mail}<span>Re: Quote v2</span><span>2d ago</span></div>
+  <div class="btns"><span class="btn primary">Join</span><span class="btn">Open notes</span></div>`;
+
+/* ---- round 3 content ---- */
+I.bug = S('<path d="M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1V6a3 3 0 0 1 6 0v1.1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6zM12 20v-9M6.5 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"/>');
+I.book = S('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>');
+I.key = S('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h0M10 10h0M14 10h0M18 10h0M7 14h10"/>');
+I.life = S('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m5.6 5.6 3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/>');
+I.gear = S('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>');
+I.moon = S('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>');
+I.chev = S('<path d="m9 18 6-6-6-6"/>');
+
+// Top bar, decided (DI3.2): New, Search, bug reporter, bell, you. Help lives in your menu.
+const rightNew = (hl = "") => `${ib("plus")}${ib("search")}${ib("bug", hl === "bug" ? "hl" : "")}${ib("bell")}<div class="avatar" style="${hl === "me" ? "outline:2px solid oklch(0.5 0 0)" : ""}">MG</div>`;
+
+// Live things, each its own capsule (DI3.6 c). Order: sync trouble, call, meeting soon, Focus, agent, Soundspace.
+const CAP = {
+  sync:  { full: () => `${I.cloudoff}<span>Offline, 2 waiting</span>`, compact: () => `${I.cloudoff}`, warn: true },
+  meet:  { full: () => `${I.cal}<span>Anna in 8 min</span><span class="mini">Join</span>`, compact: () => `${I.cal}<span class="tabular">8m</span>` },
+  focus: { full: () => `<span class="dot live"></span><span class="tabular">18:02</span><span class="w2">Northwind proposal</span>`, compact: () => `<span class="dot live"></span><span class="tabular">18:02</span>` },
+  agent: { full: () => `${I.agent}<span class="w2">Claude, step 3 of 5</span>`, compact: () => `${I.agent}<span class="tabular">3/5</span>` },
+  agent2:{ full: () => `${I.agent}<span class="w2">Claude needs you</span>`, compact: () => `${I.agent}<span>!</span>` },
+  music: { full: () => `<span class="bars"><i></i><i></i><i></i></span><span class="w2">Rain on glass</span>`, compact: () => `<span class="bars"><i></i><i></i><i></i></span>` },
+};
+CAP.agent3 = { full: () => `${I.agent}<span class="w2">Codex, step 1 of 4</span>`, compact: () => `${I.agent}<span class="tabular">1/4</span>` };
+CAP.reply = { full: () => `${I.chat}<span class="w2">Anna replied</span>`, compact: () => `${I.chat}` };
+CAP.wrap = { full: () => `${I.note}<span class="w2">Wrap up Standup</span>`, compact: () => `${I.note}` };
+CAP.meetnow = { full: () => `${I.cal}<span class="w2">Anna, 12 min in</span>`, compact: () => `${I.cal}<span class="tabular">12m</span>` };
+const CAP_ORDER = ["sync", "meet", "meetnow", "focus", "agent2", "reply", "wrap", "agent", "agent3", "music"];
+function caps(live, { form = "full", hl = null, max = 4 } = {}) {
+  const ids = CAP_ORDER.filter((id) => live.includes(id));
+  const shown = ids.slice(0, max), rest = ids.length - shown.length;
+  const out = shown.map((id) => `<div class="cap ${form === "compact" ? "compact" : ""} ${CAP[id].warn ? "warn" : ""} ${hl === id ? "hl" : ""}" data-cap="${id}">${form === "compact" ? CAP[id].compact() : CAP[id].full()}</div>`);
+  if (rest > 0) out.push(`<div class="cap more">+${rest}</div>`);
+  return out.length ? `<div class="caps">${out.join("")}</div>` : "";
+}
+
+const avatarMenu = (helpOpen) => `<div class="menu">
+  <div class="mi"><span class="dot live"></span>Active</div>
+  <div class="mi">${I.moon}Do not disturb</div>
+  <div class="msep2"></div>
+  <div class="mi ${helpOpen ? "hl" : ""}">${I.help}Help<small>${I.chev.replace('<svg','<svg width="12" height="12"')}</small></div>
+  <div class="mi">${I.gear}Settings<small>⌘,</small></div></div>
+  ${helpOpen ? `<div class="menu sub">
+    <div class="mi">${I.book}Docs</div>
+    <div class="mi">${I.key}Keyboard shortcuts<small>?</small></div>
+    <div class="mi">${I.task}What's in Tasks</div>
+    <div class="msep2"></div>
+    <div class="mi">${I.life}Contact support</div></div>` : ""}`;
+const bugTip = `<div class="tip" style="top:44px;right:60px">Report a bug</div>`;
+
+function desk(inner, label, opts = {}) {
+  return `<div class="desk">
+    <div class="menubar"><div class="l"><b>Figma</b><span>File</span><span>Edit</span><span>View</span></div>
+    <div class="r">${opts.mb || ""}${I.wifi}<span class="tabular">Mon 13:52</span></div></div>
+    <div class="otherapp" style="${opts.appStyle || ""}"><div class="chrome"></div><div class="doc">${'<div class="line"></div>'.repeat(4)}<div class="line" style="width:60%"></div><br>${'<div class="line"></div>'.repeat(3)}</div></div>
+    ${inner}<div class="hlabel">${label}</div></div>`;
+}
+const mbItem = (on) => `<span class="mbitem ${on ? "on" : ""} tabular">${I.logo}<span class="dot live"></span>18:02</span>`;
+
+const focusList = `
+  <div class="drow now"><span class="dot live"></span>Northwind proposal<span class="meta tabular">18:02 of 45m</span></div>
+  <div class="drow"><span class="box"></span>Send revised quote to Anna<span class="meta">next</span></div>
+  <div class="drow"><span class="box"></span>Review homepage copy<span class="meta">20m</span></div>
+  <div class="btns"><span class="btn">Pause</span><span class="btn">Done, next</span></div>`;
+const tasksList = `
+  <div class="drow"><span class="box"></span>Send revised quote to Anna<span class="meta">Anna Nowak</span></div>
+  <div class="drow"><span class="box"></span>Review homepage copy<span class="meta">Website</span></div>
+  <div class="drow"><span class="box"></span>Book photographer<span class="meta">Fri</span></div>
+  <div class="drow"><span class="box"></span>Interview notes for Leo<span class="meta">Hiring</span></div>`;
+const notesList = `
+  <div class="scratch">Quick note<br><span style="color:var(--muted-foreground)">Anna wants the logo lockup in two weights. Ask Mira about the type licence.</span></div>
+  <div class="drow">${I.note}Northwind kickoff notes<span class="meta">pinned</span></div>
+  <div class="drow">${I.note}Hiring plan<span class="meta">yesterday</span></div>`;
+/* ---- round 4 ---- */
+// DI5 (a + c): full while they fit; then the lowest in the order go compact; then +N.
+function fitCaps(stage, live) {
+  const bb = stage.querySelector(".bottombar"), centre = bb.querySelector(".centre");
+  const k = stage.getBoundingClientRect().width / parseFloat(stage.style.width);
+  const avail = () => { const sides = [...bb.querySelectorAll(".side")].reduce((a, s) => a + [...s.children].reduce((b, c) => b + c.getBoundingClientRect().width / k, 0), 0); return bb.getBoundingClientRect().width / k - 32 - sides - 16 - 48; };
+  const ids = CAP_ORDER.filter((id) => live.includes(id));
+  let compact = 0, folded = 0;
+  const draw = () => {
+    const shown = ids.slice(0, ids.length - folded);
+    const full = shown.length - compact;
+    centre.innerHTML = `<div class="caps">${shown.map((id, i) => `<div class="cap ${i >= full ? "compact" : ""} ${CAP[id].warn ? "warn" : ""}">${i >= full ? CAP[id].compact() : CAP[id].full()}</div>`).join("")}${folded ? `<div class="cap more">+${folded}</div>` : ""}</div>`;
+    return centre.getBoundingClientRect().width / k;
+  };
+  while (draw() > avail()) {
+    const shown = ids.length - folded;
+    if (compact < shown) compact++; else folded++;
+    if (folded >= ids.length) break;
+  }
+  const shown = ids.length - folded;
+  $("measure").innerHTML = `Window <b>${stage.style.width}</b>, ${ids.length} live: <b>${shown - compact} full</b>, <b>${compact} compact</b>${folded ? `, <b>+${folded}</b> folded` : ""}. Room for capsules: <b>${Math.round(avail())} px</b>.`;
+}
+const NINE = ["sync", "meet", "focus", "agent2", "reply", "wrap", "agent", "agent3", "music"];
+const fitState = (w, live, name) => ({ name, html: () => win({ right: rightNew(), bottom: { left: toggles.left, centre: "", right: toggles.right } }), post: (stage) => fitCaps(stage, live) });
+
+// cards for each kind of capsule (DI8)
+const CARDS = {
+  focus: { cap: ["focus", "meet"], card: focusCard },
+  meetsoon: { cap: ["meet", "focus"], hl: "meet", card: meetCard },
+  meetnow: { cap: ["meetnow", "focus"], hl: "meetnow", card: `<h4>Now, 12 minutes in</h4><div class="big">Call with Anna Nowak</div><div class="sub">Until 14:30, Google Meet</div>
+    <div class="ilink">${I.note}<span>Northwind kickoff notes</span><span>open, 3 action lines</span></div>
+    <div class="ilink">${I.task}<span>Send revised quote to Anna</span><span>open task</span></div>
+    <div class="btns"><span class="btn primary">Back to the call</span><span class="btn">Add an action line</span></div>` },
+  wrap: { cap: ["wrap", "focus"], hl: "wrap", card: `<h4>Ended 4 minutes ago</h4><div class="big">Standup</div><div class="sub">3 action lines in the note</div>
+    <div class="ilink">${I.task}<span>Leo: send the homepage draft</span><span>make task</span></div>
+    <div class="ilink">${I.task}<span>Mira: book the photographer</span><span>make task</span></div>
+    <div class="ilink">${I.task}<span>Me: reply to Anna about v2</span><span>make task</span></div>
+    <div class="btns"><span class="btn primary">Make all 3 tasks</span><span class="btn">Open note</span><span class="btn">Dismiss</span></div>` },
+  agent2: { cap: ["agent2", "focus"], hl: "agent2", card: `<h4>Needs you</h4><div class="big">Claude on Website</div><div class="sub">Wants to run the database migration, step 4 of 5</div>
+    <div class="ilink">${I.task}<span>Migrate the contact form</span><span>task</span></div>
+    <div class="btns"><span class="btn primary">Open the task</span><span class="btn">Later</span></div>` },
+  agent: { cap: ["agent", "focus"], hl: "agent", card: `<h4>Working</h4><div class="big">Claude on Website</div><div class="sub">Writing tests, step 3 of 5, started 14 min ago</div>
+    <div class="ilink">${I.task}<span>Migrate the contact form</span><span>task</span></div>
+    <div class="btns"><span class="btn">Open the task</span></div>` },
+  reply: { cap: ["reply", "focus"], hl: "reply", card: `<h4>Something you were waiting on</h4><div class="big">Anna Nowak replied</div><div class="sub">"Quote v2 works, can we start Monday?" by email, 2 min ago</div>
+    <div class="ilink">${I.task}<span>Send revised quote to Anna</span><span>waiting on Anna</span></div>
+    <div class="btns"><span class="btn primary">Open the thread</span><span class="btn">Mark the task done</span><span class="btn">Dismiss</span></div>` },
+  music: { cap: ["music", "focus"], hl: "music", card: `<h4>Soundspace</h4><div class="big">Rain on glass</div><div class="sub">Playing for 32 min</div><div class="btns"><span class="btn">Pause</span><span class="btn">Next mix</span><span class="btn">Open Soundspace</span></div>` },
+  sync: { cap: ["sync", "focus"], hl: "sync", card: `<h4>Offline</h4><div class="big">2 changes waiting to sync</div><div class="sub">They're saved on this computer and go up when you're back online.</div><div class="btns"><span class="btn">Try now</span></div>` },
+};
+const cardState = (key, name) => ({ name, html: () => { const c = CARDS[key]; return win({ right: rightNew(), bottom: { left: toggles.left, centre: caps(c.cap, { hl: c.hl || c.cap[0] }), right: toggles.right }, overlay: `<div class="card" data-anchor="${c.hl || c.cap[0]}">${c.card}</div>` }); } });
+
+// dock tools after round 3 (DI18)
+const meetingTool = (phase) => {
+  const head = phase === "soon" ? ["In 8 min", "Call with Anna Nowak", `<span class="btn primary">Join</span>`] : phase === "now" ? ["Now, 12 min in", "Call with Anna Nowak", `<span class="btn primary">Back to the call</span>`] : ["Ended 4 min ago", "Standup", `<span class="btn primary">Make 3 tasks</span>`];
+  return `<div class="drow now"><span class="wl"><span style="color:var(--muted-foreground);font-size:12px">${head[0]}</span><b style="font-weight:500">${head[1]}</b></span><span class="meta">${head[2]}</span></div>
+    <div class="ilink">${I.note}<span>${phase === "after" ? "Standup notes, 3 action lines" : "Northwind kickoff notes (agenda)"}</span><span>note</span></div>
+    ${phase === "after" ? "" : `<div class="ilink">${I.task}<span>Send revised quote to Anna</span><span>linked task</span></div>
+    <div class="ilink">${I.person}<span>Anna Nowak, 2 open tasks</span><span>contact</span></div>
+    <div class="ilink">${I.mail}<span>Re: Quote v2</span><span>2d ago</span></div>`}`;
+};
+const eventsList = `
+  <div class="drow"><span class="tm">09:30</span>Standup<span class="meta">done</span></div>
+  <div class="drow now"><span class="tm">14:00</span>Call with Anna Nowak<span class="meta"><span class="btn primary">Join</span></span></div>
+  <div class="drow"><span class="tm">16:00</span>Website review<span class="meta">Leo, Mira</span></div>
+  <div class="drow"><span class="tm">17:30</span>Hiring notes<span class="meta">focus block</span></div>`;
+const TOOLS4 = {
+  meeting: ["Meeting", meetingTool("soon"), I.cal],
+  focus: ["Focus", focusList, I.timer],
+  tasks: ["Tasks", tasksList, I.task],
+  events: ["Events", eventsList, I.cal],
+  notes: ["Notes", notesList, I.note],
+};
+function menuDock4(tool, content) {
+  return `<div class="dockpop" style="right:96px">
+    <div class="livecaps">${caps(["meet", "focus"])}</div>
+    <div class="seg">${Object.keys(TOOLS4).map((k) => `<span class="${k === tool ? "on" : ""}">${TOOLS4[k][0]}</span>`).join("")}</div>
+    ${content || TOOLS4[tool][1]}
+    <div class="field">${I.plus}New task or note<span class="kbd">⌘N</span></div></div>`;
+}
+function sideDock4(tool, content, { label = "Side dock", peek = false, moduo = false } = {}) {
+  const slot = (k, icon, live) => `<div class="rslot ${tool === k ? "on" : ""} ${live ? "live" : ""}">${icon}${live ? `<span class="rbadge"></span>` : ""}</div>`;
+  const rail = `<div class="rail">${slot("meeting", I.cal, true)}${slot("focus", I.timer, true)}${slot("tasks", I.task)}${slot("events", I.cal)}${slot("notes", I.note)}${slot("new", I.plus)}</div>`;
+  const panel = tool ? `<div class="dockpanel"><h4>${TOOLS4[tool] ? TOOLS4[tool][0] : MORE[tool][0]}</h4>${content || TOOLS4[tool][1]}<div style="margin-top:auto"><div class="field">${I.plus}New task or note<span class="kbd">⌘N</span></div></div></div>` : "";
+  const pk = peek ? `<div class="peek" style="top:calc(50% - 110px)"><b>Call with Anna Nowak</b><div style="color:var(--muted-foreground);margin:2px 0 8px">In 5 min, Google Meet</div><span class="btn primary">Join</span> <span class="btn">Open notes</span></div>` : "";
+  if (moduo) {
+    return `<div class="desk"><div class="menubar"><div class="l"><b>Moduo</b><span>File</span><span>Edit</span></div><div class="r">${I.wifi}<span class="tabular">Mon 13:52</span></div></div>
+      <div style="position:absolute;inset:44px 30px 20px 30px;border-radius:12px;overflow:hidden;border:1px solid oklch(0.3 0 0)">${win({ right: rightNew(), bottom: { left: toggles.left, centre: caps(["meet", "focus"]), right: toggles.right } })}</div>
+      <div class="hlabel">Moduo in front: the side dock steps aside (capsules cover it)</div></div>`;
+  }
+  return desk(rail + panel + pk, label, { appStyle: "right:70px" });
+}
+// More tool ideas (from similar apps, screened by own / connect / skip)
+const MORE = {
+  waiting: ["Waiting on", `
+    <div class="drow"><span class="box"></span>Send revised quote to Anna<span class="meta"><span class="tag">replied</span></span></div>
+    <div class="drow"><span class="box"></span>Logo files from Mira<span class="meta">3 days</span></div>
+    <div class="drow"><span class="box"></span>Contract back from Leo<span class="meta">1 week</span></div>`],
+  mentions: ["Mentions", `
+    <div class="drow">${I.chat}<span class="wl"><b style="font-weight:500">Leo in #website</b><span style="color:var(--muted-foreground);font-size:12px">Can you check the hero copy before 4?</span></span></div>
+    <div class="reply"><div class="field">Reply to Leo</div></div>
+    <div class="drow">${I.chat}<span class="wl"><b style="font-weight:500">Mira</b><span style="color:var(--muted-foreground);font-size:12px">Photographer is booked for Friday</span></span></div>`],
+  agents: ["Agents", `
+    <div class="drow">${I.agent}<span class="wl"><b style="font-weight:500">Claude on Website</b><span style="color:var(--note);font-size:12px">Needs you: run the migration?</span></span><span class="meta"><span class="btn">Open</span></span></div>
+    <div class="drow">${I.agent}<span class="wl"><b style="font-weight:500">Codex on Hiring</b><span style="color:var(--muted-foreground);font-size:12px">Step 1 of 4, drafting the job post</span></span></div>`],
+  booking: ["Booking", `
+    <div class="drow">${I.cal}<span class="wl"><b style="font-weight:500">Intro call, 30 min</b><span style="color:var(--muted-foreground);font-size:12px">moduo.app/b/maciej/intro</span></span><span class="meta"><span class="btn">Copy link</span></span></div>
+    <div class="drow">${I.cal}<span class="wl"><b style="font-weight:500">Offer 3 times this week</b><span style="color:var(--muted-foreground);font-size:12px">Holds them until someone picks one</span></span></div>
+    <div class="drow">${I.person}<span class="wl"><b style="font-weight:500">Booked: Tom Berg</b><span style="color:var(--muted-foreground);font-size:12px">Thu 11:00 through Intro call</span></span></div>`],
+  pinned: ["Pinned", `
+    <div class="drow">${I.note}Northwind brand guidelines<span class="meta">note</span></div>
+    <div class="drow"><span class="pdot" style="background:oklch(0.65 0.13 250)"></span>Northwind rebrand<span class="meta">project</span></div>
+    <div class="drow">${I.person}Anna Nowak<span class="meta">contact</span></div>`],
+};
+
+/* ---- frames ---- */
+const FRAMES = [
+  {
+    key: "fit", label: "1 How many fit", width: 1024,
+    states: [
+      fitState(1024, ["focus", "meet", "music", "agent"], "Four live at 1024"),
+      fitState(1024, NINE, "Nine live at 1024"),
+      Object.assign(fitState(1280, NINE, "Nine live at 1280"), { width: 1280 }),
+      Object.assign(fitState(1440, NINE, "Nine live at 1440"), { width: 1440 }),
+    ],
+    good: "<b>Your a + c, worked out (DI5).</b> Every capsule shows in full while they fit. When they don't, the ones lowest in the order shrink to their compact form (an icon and a number) one at a time. Only if even that overflows do the last ones fold into +N. The numbers above are measured live in this page.",
+    bad: "<b>The order decides who shrinks first:</b> sync trouble, a meeting soon, a meeting in progress, Focus, an agent that needs you, a reply, a wrap-up, agents working, Soundspace. Nine at once is rare; two to four is the normal day.",
+  },
+  {
+    key: "what", label: "2 What each does", width: 1280,
+    states: [
+      cardState("focus", "Focus"), cardState("meetsoon", "Meeting soon"), cardState("meetnow", "Meeting now"), cardState("wrap", "After a meeting"),
+      cardState("agent2", "Agent needs you"), cardState("agent", "Agent working"), cardState("reply", "Anna replied"), cardState("music", "Soundspace"), cardState("sync", "Offline"),
+    ],
+    good: "<b>Every capsule, opened (DI8).</b> Each one says what's happening in a few words at rest, and its card holds the one main action plus the links only Moduo has.",
+    bad: "<b>v1 recommendation:</b> Focus, the meeting (soon and now), agents, Soundspace and sync trouble. \"Anna replied\" and the after-meeting wrap-up need new rules, so they come next.",
+  },
+  {
+    key: "menubar", label: "3 Menu bar dock", width: 1280,
+    states: [
+      { name: "Meeting soon", html: () => desk(menuDock4("meeting"), "Menu bar, on by default", { mb: mbItem(true) }) },
+      { name: "Meeting now", html: () => desk(menuDock4("meeting", meetingTool("now")), "Menu bar, on by default", { mb: mbItem(true) }) },
+      { name: "Just ended", html: () => desk(menuDock4("meeting", meetingTool("after")), "Menu bar, on by default", { mb: mbItem(true) }) },
+      { name: "Focus", html: () => desk(menuDock4("focus"), "Menu bar, on by default", { mb: mbItem(true) }) },
+      { name: "Tasks", html: () => desk(menuDock4("tasks"), "Menu bar, on by default", { mb: mbItem(true) }) },
+      { name: "Events", html: () => desk(menuDock4("events"), "Menu bar, on by default", { mb: mbItem(true) }) },
+      { name: "Notes", html: () => desk(menuDock4("notes"), "Menu bar, on by default", { mb: mbItem(true) }) },
+    ],
+    good: "<b>Your DI18 answer.</b> Agenda becomes <b>Meeting</b>: the meeting about to start, in progress or just ended, with its linked note (the agenda), its tasks, its people and the last thread. Then Focus, today's Tasks and today's Events as separate tools, Notes, and New at the bottom.",
+    bad: "<b>Five tabs is the most a 360 px popover holds comfortably.</b> More tools (frame 5) would mean picking which ones show, which is DI18's \"you pick and order them\".",
+  },
+  {
+    key: "side", label: "4 Side dock", width: 1280,
+    states: [
+      { name: "Moduo behind: rail shows", html: () => sideDock4(null, null, { label: "Moduo behind another app: the rail shows" }) },
+      { name: "Moduo in front", html: () => sideDock4(null, null, { moduo: true }) },
+      { name: "Meeting open", html: () => sideDock4("meeting") },
+      { name: "Meeting peek", html: () => sideDock4(null, null, { peek: true }) },
+      { name: "Notes open", html: () => sideDock4("notes") },
+    ],
+    good: "<b>Your DI6 answer:</b> hidden or pinned is yours (drag in to pin), and so is when it shows: only while Moduo isn't in front, or always. Both in Settings.",
+    bad: "<b>Open: which is the default</b> (DI6.1). With Moduo in front, the bottom bar's capsules already show what's live, so a second copy at the screen edge is a duplicate.",
+  },
+  {
+    key: "more", label: "5 More tool ideas", width: 1280,
+    states: Object.keys(MORE).map((k) => ({ name: MORE[k][0], html: () => sideDock4(k, MORE[k][1], { label: "Tool ideas from similar apps" }) })),
+    good: "<b>Tools similar apps have, screened by own / connect / skip.</b> Waiting on (Moduo-only: tasks waiting on a person, with replies marked). Mentions with a quick reply (NotchNook's quick reply, on Moduo's chat). Agents (NotchNook approves Claude Code actions). Booking: copy your link or offer times (Notion Calendar, Fantastical). Pinned items (Raycast's quicklinks).",
+    bad: "<b>Skipped:</b> clipboard history, snippets, calculator, system media, weather (they link to nothing in Moduo). <b>Not yet possible:</b> clocks for the people you meet (Dato's world clocks) need a time zone on contacts, which Moduo doesn't store; teammates have one.",
+  },
+];
+/* ---- picker and render ---- */
+let fi = 0, si = 0;
+const $ = (id) => document.getElementById(id);
+function renderPicker() {
+  $("picker").innerHTML = FRAMES.map((f, i) => `<button aria-pressed="${i === fi}" data-i="${i}">${f.label}</button>`).join("");
+  $("picker").querySelectorAll("button").forEach((b) => b.onclick = () => { fi = +b.dataset.i; si = 0; render(); });
+}
+function render() {
+  const f = FRAMES[fi];
+  renderPicker();
+  $("variants").innerHTML = f.states.length > 1 ? `<span>States</span>` + f.states.map((s, i) => `<button aria-pressed="${i === si}" data-i="${i}">${s.name}</button>`).join("") : "";
+  $("variants").querySelectorAll("button").forEach((b) => b.onclick = () => { si = +b.dataset.i; render(); });
+  $("caption").innerHTML = `<p class="good">${f.good}</p><p class="bad">${f.bad}</p>`;
+  const stage = $("stage");
+  stage.style.width = f.width + "px";
+  const st = f.states[si];
+  if (st.width) stage.style.width = st.width + "px";
+  stage.innerHTML = st.html();
+  if (st.post) st.post(stage);
+  // place a rising card over its slot
+  const card = stage.querySelector(".card");
+  if (card) {
+    const slot = stage.querySelector(`.cap[data-cap="${card.dataset.anchor}"]`);
+    if (slot) {
+      const sr = stage.getBoundingClientRect(), r = slot.getBoundingClientRect(), k = sr.width / f.width;
+      const left = Math.max(16, Math.min((r.left - sr.left + r.width / 2) / k - 190, f.width - 396));
+      card.style.left = left + "px";
+    }
+  }
+  if (!st.post) $("measure").innerHTML = f.measure ? measure(stage) : "";
+}
+function measure(stage) {
+  // rects come back in zoomed pixels if the page is zoomed: divide by k.
+  const k = stage.getBoundingClientRect().width / parseFloat(stage.style.width);
+  const wd = (el) => el.getBoundingClientRect().width / k;
+  const top = stage.querySelector(".topbar"), tabs = top.querySelector(".tabs"), right = top.querySelector(".right");
+  const pad = 40, W = wd(top);
+  const col = (W - pad - wd(tabs)) / 2;
+  let need = 0; const kids = [...right.children];
+  kids.forEach((c) => need += wd(c));
+  need += Math.max(0, kids.length - 1) * 4;
+  const over = need > col;
+  if (over) right.classList.add("over-outline");
+  const bb = stage.querySelector(".bottombar");
+  const sides = [...bb.querySelectorAll(".side")];
+  const centre = wd(bb.querySelector(".centre"));
+  const used = centre + sides.reduce((a, s) => a + [...s.children].reduce((b, c) => b + wd(c), 0), 0);
+  const free = wd(bb) - 32 - used;
+  return `Window <b>${Math.round(W)} px</b>. Tabs <b>${Math.round(wd(tabs))}</b>. Top bar right column <b>${Math.round(col)}</b>, its items need <b class="${over ? "over" : ""}">${Math.round(need)}</b>${over ? ` <span class="over">(over by ${Math.round(need - col)}: they push into the tabs)</span>` : ` (${Math.round(col - need)} spare)`}. Bottom bar: <b>${Math.round(free)} px</b> free.`;
+}
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest && e.target.closest("input,textarea")) return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= FRAMES.length) { fi = n - 1; si = 0; render(); }
+  if (e.key === "v" || e.key === "V") { si = (si + 1) % FRAMES[fi].states.length; render(); }
+});
+document.fonts && document.fonts.ready.then(render);
+render();
+</script>

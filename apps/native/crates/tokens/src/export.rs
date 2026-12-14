@@ -64,6 +64,12 @@ pub enum Expr {
     Oklch {
         oklch: [f32; 4],
     },
+    /// `oklch()` whose channels are expressions (`var()`, `calc()`), as the theme tokens compose
+    /// them: lightness from the surface, chroma and hue from the tint.
+    OklchOf {
+        #[serde(rename = "oklchOf")]
+        oklch_of: [Box<Expr>; 4],
+    },
     Rgb {
         rgb: [f32; 4],
     },
@@ -125,6 +131,7 @@ impl Expr {
                 calc: Calc::Single(e),
             } => e.refs(out),
             Expr::List { list } => list.items.iter().for_each(|e| e.refs(out)),
+            Expr::OklchOf { oklch_of } => oklch_of.iter().for_each(|e| e.refs(out)),
             _ => {}
         }
     }

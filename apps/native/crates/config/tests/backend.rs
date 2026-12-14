@@ -94,3 +94,15 @@ fn the_cloud_file_wins_over_a_local_shell() {
     assert!(b.is_cloud());
     assert!(b.label().contains("production"));
 }
+
+#[test]
+fn user_info_never_reads_as_local() {
+    let b = |url: &str| moduo_config::backend::Backend {
+        url: url.into(),
+        publishable_key: "k".into(),
+    };
+    assert!(b("http://localhost:54321@example.com").is_cloud());
+    assert!(b("http://127.0.0.1@evil.test/x").is_cloud());
+    assert!(!b("http://127.0.0.1:54321/").is_cloud());
+    assert!(!b("http://localhost:54321").is_cloud());
+}

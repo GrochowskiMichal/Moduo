@@ -88,5 +88,5 @@ export const COMPOSER_LINE_COPY = {
   replyPrivately: "Reply privately",
   former: (names: readonly string[]) => `${joinNames(names)} left the workspace`,
   join: "You're not in this channel",
-  offline: "You're offline · reading from this device",
+  offline: "You're offline, reading from this device",
 } as const;

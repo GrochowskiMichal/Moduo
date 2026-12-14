@@ -17,6 +17,9 @@ import type { WidgetInstance, WidgetSize, WidgetType } from "../engine/types";
  * lane at alpha; Notes has its own. Email/Time-tracking are capability-gated,
  * not permission-gated, so they omit this.
  */
+/** What gates a widget: the runtime, plus whether ANW is on for the workspace (ANW-12). */
+export type WidgetCaps = RuntimeCapabilities & { anw?: boolean };
+
 export type WidgetPermissionModule = "tasks" | "notes";
 
 /** Pure catalog entry for one widget type — no component, safe to unit-test. */
@@ -34,7 +37,7 @@ export interface WidgetMeta {
   /** Write-permission lane; "view" → read-only, "none" → placeholder + hidden from gallery. */
   permissionModule?: WidgetPermissionModule;
   /** Platform gate (email/time-tracking on desktop). Omitted = always available. */
-  isAvailable?: (caps: RuntimeCapabilities) => boolean;
+  isAvailable?: (caps: WidgetCaps) => boolean;
   /** Route the header "open" affordance deep-links to (e.g. "/tasks"). Omit = no header link. */
   openRoute?: string;
 }

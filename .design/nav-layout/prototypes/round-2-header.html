@@ -1,0 +1,453 @@
+<title>Left Panel Header</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout concept: a review sheet. Controls on top, then the same module twice,
+   no header (call 9 c) above a header (call 9 a), each a fixed-size frame of Moduo's
+   real shell scaled to fit. Single dark look on purpose: Moduo's default theme. */
+:root {
+  color-scheme: dark;
+  --background: oklch(0 0 0);
+  --card: oklch(0.14 0 0);
+  --border: oklch(0.22 0 0);
+  --foreground: oklch(0.985 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 86%, transparent);
+  --state-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --state-active: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --state-selected: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --state-selected-edge: color-mix(in oklab, var(--foreground) 22%, transparent);
+  --primary: oklch(0.985 0 0);
+  --sheet: oklch(0.1 0 0);
+  --note: oklch(0.6 0 0);
+  --guide: oklch(0.82 0.12 85);
+  --tag-blue: oklch(0.68 0.13 250);
+  --tag-green: oklch(0.72 0.14 150);
+  --tag-amber: oklch(0.78 0.13 80);
+  --tag-rose: oklch(0.7 0.13 15);
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --bar-h: 48px;
+  --row-h: 36px;
+  --panel-pad: 8px;
+  --panel-inset: 16px;
+  --panel-gap: 8px;
+  --radius: 8px;
+  --radius-xl: 16px;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--background); color: var(--foreground); }
+body { font-family: var(--font); font-size: 14px; line-height: 1.4; -webkit-font-smoothing: antialiased; }
+code { font-family: var(--mono); font-size: 12.5px; }
+.page { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 48px; max-width: 1680px; margin: 0 auto; display: grid; gap: 20px; }
+.intro { display: grid; gap: 6px; max-width: 76ch; }
+.intro h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.intro p { margin: 0; color: var(--muted-foreground); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--sheet); }
+@media (min-height: 1000px) { .controls { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; } }
+.ctl { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ctl > span { font-size: 11px; color: var(--muted-foreground); letter-spacing: 0.04em; text-transform: uppercase; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: var(--card); border: 1px solid var(--border); }
+.seg button { font: inherit; font-size: 13px; color: var(--muted-foreground); background: transparent; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.seg button:hover { background: var(--state-hover); color: var(--foreground); }
+.seg button[aria-pressed="true"] { background: var(--state-active); color: var(--foreground); }
+.seg button:focus-visible { outline: 2px solid var(--state-selected-edge); outline-offset: 1px; }
+.keys { font-size: 12px; color: var(--note); margin: 0; }
+.keys kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; color: var(--muted-foreground); }
+section.variant { display: grid; gap: 8px; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; align-items: baseline; }
+.cap h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.cap .call { color: var(--muted-foreground); font-size: 13px; }
+.cap .measure { font-family: var(--mono); font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.cap .measure b { color: var(--foreground); font-weight: 500; }
+.stage { width: 100%; overflow-x: auto; border-radius: 10px; outline: 1px solid var(--border); background: var(--background); }
+.stage-inner { position: relative; }
+.frame { position: absolute; top: 0; left: 0; transform-origin: top left; background: var(--background); overflow: hidden; display: grid; grid-template-rows: var(--bar-h) minmax(0, 1fr) var(--bar-h); }
+.guide { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--guide); pointer-events: none; z-index: 3; opacity: 0.85; }
+
+/* ---- shell ---- */
+.icon { width: 16px; height: 16px; stroke-width: 1.75; flex: none; }
+.icon.sm { width: 14px; height: 14px; }
+.icon.xs { width: 12px; height: 12px; }
+.ib { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); color: var(--muted-foreground); position: relative; flex: none; }
+.ib.sm { width: 26px; height: 26px; }
+.ib:hover { background: var(--state-hover); color: var(--foreground); }
+.dot { position: absolute; width: 6px; height: 6px; border-radius: 99px; background: var(--primary); top: 6px; right: 6px; }
+.av { width: 32px; height: 32px; border-radius: 99px; background: oklch(0.32 0 0); color: var(--foreground); font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.av.sm { width: 20px; height: 20px; font-size: 9px; }
+.ws-tile { width: 24px; height: 24px; border-radius: 6px; background: oklch(0.32 0 0); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 20px; }
+.topbar .l { display: flex; align-items: center; }
+.topbar .c { display: flex; align-items: center; gap: 4px; }
+.topbar .r { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.ws { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--radius); font-weight: 500; }
+.tab { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 6px; color: var(--muted-foreground); position: relative; cursor: pointer; }
+.tab:hover { background: var(--state-hover); color: var(--foreground); }
+.tab.on { background: var(--state-active); color: var(--foreground); }
+.tab .dot { top: 6px; right: auto; left: 22px; }
+.tab.icons { padding: 0; width: 32px; justify-content: center; }
+.tab.icons .dot { left: 20px; }
+.bottombar { display: flex; align-items: center; padding: 0 16px; }
+.bottombar .side { flex: 1; display: flex; align-items: center; }
+.bottombar .side.r { justify-content: flex-end; }
+.bottombar .mid { display: flex; gap: 8px; }
+.capsule { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 10px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); font-size: 13px; }
+.capsule .icon { color: var(--muted-foreground); }
+.capsule .t { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+.panels { display: flex; gap: var(--panel-gap); min-height: 0; min-width: 0; padding: 0 16px; position: relative; }
+.p { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.p.side { padding: var(--panel-pad); flex: none; }
+.p.center { flex: 1; padding: var(--ctitle-top) var(--panel-inset) var(--panel-inset); }
+
+/* left panel parts */
+.lhead { height: var(--row-h); display: flex; align-items: center; gap: 2px; padding-left: 8px; flex: none; }
+.lhead h3 { margin: 0; font-size: 15px; font-weight: 500; flex: 1; min-width: 0; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row { height: var(--row-h); display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: var(--radius); color: var(--foreground); flex: none; }
+.row .icon { color: var(--muted-foreground); }
+.row:hover { background: var(--state-hover); }
+.row.on { background: var(--state-active); }
+.row .n { margin-left: auto; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; }
+.row .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.muted { color: var(--muted-foreground); }
+.tagdot { width: 8px; height: 8px; border-radius: 99px; flex: none; margin: 0 4px; }
+.check { width: 14px; height: 14px; border-radius: 4px; flex: none; margin: 0 1px; }
+.hair { height: 1px; background: var(--border); margin: 8px; flex: none; }
+.sechead { height: calc(var(--row-h) - 6px); display: flex; align-items: center; padding: 0 8px; color: var(--muted-foreground); font-size: 13px; font-weight: 500; flex: none; }
+.sechead.full { height: var(--row-h); }
+.list { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.foot-row { display: flex; gap: 4px; padding-top: 8px; flex: none; }
+.foot-row span { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px; font-size: 13px; color: var(--muted-foreground); border-radius: 6px; white-space: nowrap; }
+.toolbar { display: flex; align-items: center; gap: 4px; flex: none; min-height: 28px; }
+.toolbar.first { height: var(--row-h); }
+.segc { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--state-hover); font-size: 13px; height: 28px; align-items: center; }
+.segc span { padding: 2px 8px; border-radius: 5px; color: var(--muted-foreground); white-space: nowrap; }
+.segc span.on { background: var(--state-active); color: var(--foreground); }
+.input { height: 30px; border: 1px solid var(--border); border-radius: var(--radius); display: flex; align-items: center; gap: 8px; padding: 0 8px; color: var(--subtle-foreground); margin: 6px 0 2px; flex: none; font-size: 13px; }
+.ghost { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--muted-foreground); font-size: 13px; }
+.eyebrow { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); padding: 10px 8px 4px; flex: none; display: flex; align-items: center; gap: 2px; }
+.eyebrow .grow { flex: 1; }
+.mm-cap { height: 28px; display: flex; align-items: center; padding: 0 2px 0 8px; font-weight: 500; flex: none; }
+.mm-cap.full { height: var(--row-h); }
+.mm-cap .grow { flex: 1; }
+.mm { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px 0; padding: 2px 4px 0; flex: none; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.mm span { height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; }
+.mm .wd { color: var(--muted-foreground); font-size: 11px; height: 22px; }
+.mm .out { color: var(--note); opacity: 0.6; }
+.mm .today { background: var(--foreground); color: var(--background); font-weight: 600; width: 26px; justify-self: center; }
+
+/* centre + right */
+.ctitle { height: 28px; display: flex; align-items: center; gap: 8px; flex: none; }
+.ctitle h3 { margin: 0; font-size: 17px; font-weight: 500; white-space: nowrap; }
+.ctitle .n { color: var(--muted-foreground); font-size: 15px; }
+.ctitle .tools { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius); font-size: 13px; color: var(--foreground); white-space: nowrap; }
+.hint { color: var(--muted-foreground); font-size: 12.5px; margin: 10px 0 8px; }
+.trow { height: var(--row-h); display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--radius); flex: none; }
+.trow.sel { background: var(--state-selected); box-shadow: inset 0 0 0 1px var(--state-selected-edge); }
+.trow .who { width: 120px; flex: none; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow .subj { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); }
+.trow .when { color: var(--muted-foreground); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.circ { width: 14px; height: 14px; border-radius: 99px; border: 1.5px solid var(--muted-foreground); flex: none; }
+.rtitle { height: var(--row-h); display: flex; align-items: center; gap: 6px; padding-left: 8px; flex: none; color: var(--foreground); font-weight: 500; }
+.prop { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 5px 8px; font-size: 13px; }
+.prop span:first-child { color: var(--muted-foreground); }
+.prose { color: var(--muted-foreground); font-size: 14px; display: grid; gap: 10px; margin-top: 14px; max-width: 60ch; }
+.prose b { color: var(--foreground); font-weight: 500; }
+.msg { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 8px 0; }
+.msg .who { font-weight: 500; font-size: 13.5px; }
+.msg .who small { color: var(--muted-foreground); font-weight: 400; margin-left: 6px; }
+.msg p { margin: 2px 0 0; color: var(--muted-foreground); }
+.week { display: grid; grid-template-columns: 44px repeat(7, 1fr); margin-top: 12px; font-size: 12px; flex: 1; min-height: 0; grid-template-rows: 30px repeat(8, 1fr); }
+.week .d { color: var(--muted-foreground); display: flex; align-items: center; justify-content: center; gap: 4px; border-bottom: 1px solid var(--border); }
+.week .d b { color: var(--foreground); font-weight: 500; }
+.week .h { color: var(--note); font-size: 11px; padding-top: 2px; text-align: right; padding-right: 8px; border-top: 1px solid var(--border); }
+.week .c { border-top: 1px solid var(--border); border-left: 1px solid var(--border); position: relative; }
+.ev { position: absolute; left: 3px; right: 3px; border-radius: 6px; padding: 3px 6px; font-size: 11.5px; line-height: 1.25; overflow: hidden; background: color-mix(in oklab, var(--tag-blue) 22%, var(--card)); border-left: 2px solid var(--tag-blue); }
+.ev.g { background: color-mix(in oklab, var(--tag-green) 20%, var(--card)); border-left-color: var(--tag-green); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="page">
+  <header class="intro">
+    <h1>Left panel header, round 2</h1>
+    <p>The same module twice on the real shell: on top with no header, the cleaner option (call 9 c); below with the module's name as a header (call 9 a). The dashed line is the shared first line, where the centre's title and the right panel's "Details" sit. The bars are drawn as the dock plan (DI3) decided them; switch "Bars" to see today's. Call numbers match <code>.design/nav-layout/REPLAN.md</code>.</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Prototype controls">
+    <div class="ctl"><span>Window</span><div class="seg" data-k="size"><button data-v="1024">1024 × 700</button><button data-v="1600">1600 × 900</button></div></div>
+    <div class="ctl"><span>Module</span><div class="seg" data-k="module"><button data-v="tasks">Tasks</button><button data-v="notes">Notes</button><button data-v="calendar">Calendar</button><button data-v="email">Mail</button><button data-v="contacts">Contacts</button><button data-v="chat">Chat</button></div></div>
+    <div class="ctl"><span>No header: first rows (12)</span><div class="seg" data-k="align"><button data-v="today">As today</button><button data-v="fixed">Lined up</button></div></div>
+    <div class="ctl"><span>Header (10)</span><div class="seg" data-k="header"><button data-v="name">Name</button><button data-v="controls">Name + controls</button></div></div>
+    <div class="ctl"><span>Tabs</span><div class="seg" data-k="labels"><button data-v="labels">Labels</button><button data-v="icons">Icons only</button></div></div>
+    <div class="ctl"><span>Row height</span><div class="seg" data-k="rowh"><button data-v="36">36</button><button data-v="32">32</button><button data-v="28">28</button></div></div>
+    <div class="ctl"><span>Bars</span><div class="seg" data-k="bars"><button data-v="di3">After DI3</button><button data-v="today">Today</button></div></div>
+    <div class="ctl"><span>First line</span><div class="seg" data-k="guide"><button data-v="on">Show</button><button data-v="off">Hide</button></div></div>
+    <div class="ctl"><span>Scale</span><div class="seg" data-k="fit"><button data-v="fit">Fit</button><button data-v="actual">Actual size</button></div></div>
+    <p class="keys">Keys: <kbd>1</kbd> 1024 <kbd>2</kbd> 1600 <kbd>M</kbd> next module <kbd>H</kbd> header variant <kbd>A</kbd> lined up</p>
+  </div>
+
+  <section class="variant" aria-labelledby="h-none">
+    <div class="cap"><h2 id="h-none">No header</h2><span class="call">Call 9 c, recommended</span><span class="measure" id="m-none"></span></div>
+    <div class="stage" id="s-none"><div class="stage-inner"><div class="frame" id="f-none"></div></div></div>
+  </section>
+
+  <section class="variant" aria-labelledby="h-head">
+    <div class="cap"><h2 id="h-head">Header with the module's name</h2><span class="call">Call 9 a</span><span class="measure" id="m-head"></span></div>
+    <div class="stage" id="s-head"><div class="stage-inner"><div class="frame" id="f-head"></div></div></div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script>
+const S = { size: "1024", module: "tasks", align: "fixed", header: "name", labels: "labels", rowh: "36", bars: "di3", guide: "on", fit: "fit" };
+try { const saved = JSON.parse(localStorage.getItem("headerproto") || "null"); if (saved) Object.assign(S, saved); } catch (e) {}
+
+const MODULES = [
+  { id: "home", label: "Home", icon: "house" },
+  { id: "notes", label: "Notes", icon: "file-text" },
+  { id: "tasks", label: "Tasks", icon: "square-check" },
+  { id: "calendar", label: "Calendar", icon: "calendar" },
+  { id: "email", label: "Email", icon: "mail", dot: true },
+  { id: "contacts", label: "Contacts", icon: "contact" },
+  { id: "chat", label: "Chat", icon: "message-square", dot: true },
+];
+const SUPPORTED = ["tasks", "notes", "calendar", "email", "contacts", "chat"];
+const NAMES = { tasks: "Tasks", notes: "Notes", calendar: "Calendar", email: "Mail", contacts: "Contacts", chat: "Chat" };
+const HEADER_CONTROLS = {
+  tasks: [["folder-plus", "New project"]],
+  notes: [["folder-plus", "New folder"]],
+  calendar: [["calendar-plus", "Add a calendar"], ["ellipsis", "Calendar options"]],
+  chat: [["message-square-plus", "New conversation"]],
+  contacts: [["upload", "Import contacts"], ["user-plus", "New contact"]],
+  email: [],
+};
+const I = (n, c = "") => `<i data-lucide="${n}" class="icon ${c}"></i>`;
+const row = (icon, label, n, on, extra = "", first = false) => `<div class="row ${on ? "on" : ""} ${extra}" ${first ? "data-first" : ""}>${icon}<span class="t">${label}</span>${n != null ? `<span class="n">${n}</span>` : ""}</div>`;
+
+// ctx: { head: bool } — head = header frame
+function header(m, ctx) {
+  if (!ctx.head) return "";
+  const ctl = ctx.ctl ? HEADER_CONTROLS[m].map(([i, t]) => `<span class="ib sm" title="${t}">${I(i, "sm")}</span>`).join("") : "";
+  return `<div class="lhead" data-first><h3>${NAMES[m]}</h3>${ctl}</div>`;
+}
+
+function left(m, ctx) {
+  const first = !ctx.head; // in the no-header frame, the first content row is the one to line up
+  const lined = ctx.lined;
+  if (m === "tasks") {
+    return `${header(m, ctx)}<div class="list">
+      ${row(I("inbox"), "Inbox", 2, true, "", first)}${row(I("target"), "Focus")}${row(I("calendar-clock"), "Upcoming")}${row(I("user"), "My tasks", 10)}
+      <div class="hair"></div>
+      ${row(I("layers"), "All", 8)}
+      ${row(`<span class="tagdot" style="background:var(--tag-blue)"></span>`, "Website relaunch", 3)}
+      ${row(`<span class="tagdot" style="background:var(--tag-green)"></span>`, "Autumn launch", 3)}
+      ${row(`<span class="tagdot" style="background:var(--tag-amber)"></span>`, "Hiring", 2)}
+      ${ctx.ctl ? "" : row(I("plus"), "New project", null, false, "muted")}
+      </div><div class="foot-row"><span>${I("archive", "sm")}Archived</span><span>${I("trash-2", "sm")}Recently deleted</span></div>`;
+  }
+  if (m === "notes") {
+    return `${header(m, ctx)}<div class="list">
+      <div class="sechead ${lined || ctx.head ? "full" : ""}" ${first ? "data-first" : ""}>Favorites</div>
+      ${row(I("file-text"), "Launch plan", null, true)}
+      <div class="sechead">Inbox</div>
+      ${row(I("file-text"), "Meeting with Anna")}${row(I("file-text"), "Brand voice notes")}
+      <div class="sechead">Folders</div>
+      ${row(I("folder"), "Clients")}${row(I("folder"), "Research")}${row(I("folder"), "Hiring")}
+      </div><div class="foot-row"><span>${I("globe", "sm")}Published</span><span>${I("archive", "sm")}Archived</span><span>${I("trash-2", "sm")}Deleted</span></div>`;
+  }
+  if (m === "calendar") {
+    const days = [];
+    const wd = ["M", "T", "W", "T", "F", "S", "S"].map(d => `<span class="wd">${d}</span>`).join("");
+    for (let i = 0; i < 35; i++) {
+      const n = i - 5; // Nov 2026 starts on a Sunday: 5 leading days from October
+      if (n < 1) days.push(`<span class="out">${26 + i}</span>`);
+      else if (n > 30) days.push(`<span class="out">${n - 30}</span>`);
+      else days.push(`<span class="${n === 29 ? "today" : ""}">${n}</span>`);
+    }
+    const eyebrowCtl = ctx.ctl ? "" : `<span class="ib sm">${I("plus", "sm")}</span><span class="ib sm">${I("ellipsis", "sm")}</span>`;
+    const cal = (c, l) => row(`<span class="check" style="background:var(${c})"></span>`, l);
+    return `${header(m, ctx)}<div class="list">
+      <div class="mm-cap ${lined || ctx.head ? "full" : ""}" ${first ? "data-first" : ""}><span class="grow">November 2026</span><span class="ib sm">${I("chevron-left", "sm")}</span><span class="ib sm">${I("chevron-right", "sm")}</span></div>
+      <div class="mm">${wd}${days.join("")}</div>
+      <div class="eyebrow"><span class="grow">Calendars</span>${eyebrowCtl}</div>
+      ${cal("--tag-blue", "Maciej")}${cal("--tag-green", "Studio")}${cal("--tag-amber", "Holidays in Poland")}
+      <div class="eyebrow"><span class="grow">Booking links</span></div>
+      ${row(I("link"), "30-minute intro call")}
+      </div>`;
+  }
+  if (m === "email") {
+    return `${header(m, ctx)}<div class="list">
+      ${row(I("inbox"), "Inbox", 12, true, "", first)}${row(I("reply"), "Follow-ups", 2)}${row(I("clock"), "Snoozed")}${row(I("file-pen"), "Drafts", 1)}${row(I("send"), "Sent")}
+      <div class="hair"></div>
+      ${row(`<span class="tagdot" style="background:var(--tag-blue)"></span>`, "Studio", 9)}
+      ${row(`<span class="tagdot" style="background:var(--tag-rose)"></span>`, "Personal", 3)}
+      </div><div class="foot-row"><span>${I("archive", "sm")}Archive</span><span>${I("trash-2", "sm")}Deleted</span><span>${I("shield-alert", "sm")}Spam</span></div>`;
+  }
+  if (m === "chat") {
+    return `${header(m, ctx)}<div class="list">
+      ${row(I("inbox"), "Catch up", 3, false, "", first)}
+      <div class="hair"></div>
+      <div class="sechead">Channels</div>
+      ${row(I("hash"), "general")}${row(I("hash"), "design", null, true)}${row(I("hash"), "launch", 2)}
+      <div class="sechead">Direct messages</div>
+      ${row(`<span class="av sm">MG</span>`, "Mike")}${row(`<span class="av sm">AK</span>`, "Anna")}
+      ${ctx.ctl ? "" : row(I("plus"), "New conversation", null, false, "muted")}
+      </div>`;
+  }
+  // contacts: today it carries an extra 8 px of padding (p-2) inside the card's own 8
+  const extra = !ctx.head && !lined ? "padding:8px;" : "";
+  const tb = ctx.ctl ? "" : `<span style="flex:1"></span><span class="ib sm">${I("upload", "sm")}</span><span class="ib sm">${I("plus", "sm")}</span>`;
+  return `<div style="display:flex;flex-direction:column;min-height:0;flex:1;${extra}">${header(m, ctx)}<div class="toolbar ${lined && !ctx.head ? "first" : ""}" ${first ? "data-first" : ""}><span class="segc"><span class="on">People 24</span><span>Companies 6</span></span>${tb}</div>
+    <div class="input">${I("search", "sm")}Find a person</div>
+    <div class="toolbar"><span class="ghost">Status ${I("chevron-down", "xs")}</span><span class="ghost">Tag ${I("chevron-down", "xs")}</span><span style="flex:1"></span><span class="ib sm">${I("arrow-up-down", "sm")}</span></div>
+    <div class="list"><div class="eyebrow">A</div>${row(`<span class="av sm">AK</span>`, "Anna Kowalska", null, true)}${row(`<span class="av sm">AN</span>`, "Adam Nowak")}
+    <div class="eyebrow">B</div>${row(`<span class="av sm">BZ</span>`, "Bartek Zieliński")}${row(`<span class="av sm">BW</span>`, "Basia Wójcik")}
+    <div class="eyebrow">C</div>${row(`<span class="av sm">CM</span>`, "Celina Mazur")}</div></div>`;
+}
+
+function center(m) {
+  if (m === "tasks") return `<div class="ctitle" data-title><h3>Inbox</h3><span class="n">2</span><span class="tools"><span class="btn">${I("list-filter", "sm")}Filter</span><span class="btn">${I("sliders-horizontal", "sm")}Display</span></span></div>
+    <p class="hint">Only you see your Inbox. File a task into a project or assign it, and it moves.</p>
+    <div class="trow sel"><span class="circ"></span>Reply to Anna about the brief</div><div class="trow"><span class="circ"></span>Book the photographer</div>`;
+  if (m === "notes") return `<div class="ctitle" data-title><h3>Launch plan</h3></div><div class="prose"><p><b>Goal:</b> ship the relaunch by 14 December with the new pricing page live.</p><p>Anna owns copy, Mike owns the release train. Photos are booked for the week before.</p><p>Open: the launch email, and whether the waitlist gets a day's head start.</p></div>`;
+  if (m === "calendar") {
+    const ds = [["Mon", 30], ["Tue", 1], ["Wed", 2], ["Thu", 3], ["Fri", 4], ["Sat", 5], ["Sun", 6]];
+    let g = `<span></span>` + ds.map(([d, n]) => `<span class="d">${d} <b>${n}</b></span>`).join("");
+    for (let h = 0; h < 8; h++) {
+      g += `<span class="h">${9 + h}:00</span>`;
+      for (let d = 0; d < 7; d++) {
+        let ev = "";
+        if (h === 1 && d === 0) ev = `<div class="ev" style="top:4px;height:calc(100% - 8px)">Design review</div>`;
+        if (h === 3 && d === 2) ev = `<div class="ev g" style="top:4px;height:calc(200% - 8px);z-index:1">Photo shoot</div>`;
+        if (h === 5 && d === 3) ev = `<div class="ev" style="top:4px;height:calc(100% - 8px)">Intro call, Celina</div>`;
+        g += `<span class="c">${ev}</span>`;
+      }
+    }
+    return `<div class="ctitle" data-title><h3>30 Nov – 6 Dec</h3><span class="tools"><span class="btn">Today</span><span class="ib sm">${I("chevron-left", "sm")}</span><span class="ib sm">${I("chevron-right", "sm")}</span><span class="btn">Week ${I("chevron-down", "xs")}</span></span></div><div class="week">${g}</div>`;
+  }
+  if (m === "email") {
+    const mails = [["Anna Kowalska", "Brief v3, with the new hero copy", "10:12", true], ["Stripe", "Your November invoice", "9:40"], ["Celina Mazur", "Intro call on Thursday?", "Yesterday"], ["Mike", "Release train for Friday", "Yesterday"], ["Figma", "Comments on Landing v7", "Fri"]];
+    return `<div class="ctitle" data-title><h3>Inbox</h3><span class="n">12</span></div><div style="display:grid;gap:2px;margin-top:10px">${mails.map(([w, s, t, sel]) => `<div class="trow ${sel ? "sel" : ""}"><span class="who">${w}</span><span class="subj">${s}</span><span class="when">${t}</span></div>`).join("")}</div>`;
+  }
+  if (m === "chat") return `<div class="ctitle" data-title><h3># design</h3></div>
+    <div class="msg"><span class="av sm" style="width:28px;height:28px">AK</span><div><div class="who">Anna<small>10:12</small></div><p>New hero shots are in the shared folder.</p></div></div>
+    <div class="msg"><span class="av sm" style="width:28px;height:28px">MG</span><div><div class="who">Mike<small>10:20</small></div><p>Looks good. I'll wire them into the landing page today.</p></div></div>`;
+  return `<div class="ctitle" data-title><h3>Anna Kowalska</h3></div><div class="prose"><p>Copywriter at Studio North. Last talked 3 days ago about the relaunch brief.</p></div>`;
+}
+
+function right(m) {
+  const t = m === "chat" ? "Channel" : m === "email" ? "Person" : m === "calendar" ? "Event" : "Details";
+  const props = m === "tasks" ? [["Status", "To do"], ["Assignee", "Me"], ["Priority", "Set priority"], ["Due", "Set date"], ["Project", "Inbox"]]
+    : m === "notes" ? [["Folder", "None"], ["Edited", "Today, 9:40"], ["Links", "2 tasks"], ["Shared", "Only you"]]
+    : m === "chat" ? [["Members", "4"], ["Pinned", "2 messages"], ["Linked", "Website relaunch"]]
+    : m === "calendar" ? [["When", "Mon 30 Nov, 10:00"], ["Length", "1 hour"], ["Calendar", "Studio"], ["Guests", "Anna, Mike"]]
+    : m === "email" ? [["Name", "Anna Kowalska"], ["Company", "Studio North"], ["Last email", "Today, 10:12"], ["Linked", "Website relaunch"]]
+    : [["Email", "anna@studionorth.co"], ["Company", "Studio North"], ["Status", "Client"], ["Tags", "Copy"]];
+  return `<div class="rtitle" data-rtitle>${t} ${I("chevron-down", "xs")}</div><div style="display:grid;gap:2px;margin-top:6px">${props.map(([a, b]) => `<div class="prop"><span>${a}</span><span>${b}</span></div>`).join("")}</div>`;
+}
+
+function dims() { return S.size === "1024" ? [1024, 700] : [1600, 900]; }
+
+function panels(W, ctx) {
+  const avail = W - 32 - 16;
+  const L = Math.max(240, Math.round(avail * 0.2));
+  const R = Math.max(280, Math.round(avail * 0.2));
+  const m = S.module;
+  return `<div class="panels" data-panels>
+    <div class="p side" style="width:${L}px" data-left>${left(m, ctx)}</div>
+    <div class="p center" data-center style="display:flex;flex-direction:column">${center(m)}</div>
+    <div class="p side" style="width:${R}px">${right(m)}</div></div>`;
+}
+
+const tabsIcons = () => S.labels === "icons";
+function topBar() {
+  const tabs = MODULES.map(t => `<span class="tab ${t.id === S.module ? "on" : ""} ${tabsIcons() ? "icons" : ""}" data-go="${t.id}" title="${t.label}">${I(t.icon, "sm")}${t.dot ? `<span class="dot"></span>` : ""}${tabsIcons() ? "" : t.label}</span>`).join("");
+  const r = S.bars === "di3"
+    ? `<span class="ib" title="New">${I("plus")}</span><span class="ib" title="Search">${I("search")}</span><span class="ib" title="Report a bug">${I("bug")}</span><span class="ib" title="Notifications">${I("bell")}<span class="dot"></span></span><span class="av">ST</span>`
+    : `<span class="ib" title="Help">${I("circle-help")}</span><span class="ib" title="Notifications">${I("bell")}<span class="dot"></span></span><span class="av">ST</span>`;
+  return `<div class="topbar"><div class="l"><span class="ws"><span class="ws-tile">S</span>Studio${I("chevron-down", "xs")}</span></div><div class="c">${tabs}</div><div class="r">${r}</div></div>`;
+}
+function bottomBar() {
+  const mid = S.bars === "di3"
+    ? `<span class="capsule">${I("timer", "sm")}Focus<span class="t">24:12</span></span>`
+    : `<span class="ib" title="Search">${I("search")}</span><span class="ib" title="Quick capture">${I("square-pen")}</span><span class="ib" title="Create new">${I("plus")}</span>`;
+  return `<div class="bottombar"><div class="side"><span class="ib">${I("chevrons-left")}</span></div><div class="mid">${mid}</div><div class="side r"><span class="ib">${I("chevrons-right")}</span></div></div>`;
+}
+
+function renderFrame(id, ctx) {
+  const [W, H] = dims();
+  const rh = Number(S.rowh);
+  const f = document.getElementById(id);
+  f.style.width = W + "px"; f.style.height = H + "px";
+  f.style.setProperty("--row-h", rh + "px");
+  f.style.setProperty("--ctitle-top", (8 + (rh - 28) / 2) + "px");
+  f.innerHTML = topBar() + panels(W, ctx) + bottomBar() + `<div class="guide" ${S.guide === "on" ? "" : "hidden"}></div>`;
+}
+
+function fit(stageId, frameId) {
+  const st = document.getElementById(stageId), fr = document.getElementById(frameId), inner = st.firstElementChild;
+  const [W, H] = dims();
+  const s = S.fit === "fit" ? Math.min(1, st.clientWidth / W) : 1;
+  fr.style.transform = `scale(${s})`;
+  inner.style.width = W * s + "px"; inner.style.height = H * s + "px";
+}
+
+const mid = el => { let y = el.offsetHeight / 2, n = el; while (n && !n.classList.contains("frame")) { y += n.offsetTop; n = n.offsetParent; } return y; };
+
+function measure(frameId, outId) {
+  const fr = document.getElementById(frameId);
+  const t = fr.querySelector("[data-title]"), first = fr.querySelector("[data-left] [data-first]");
+  const list = fr.querySelector("[data-left] .list");
+  if (!t || !first) return;
+  const line = mid(t);
+  const g = fr.querySelector(".guide"); g.style.top = Math.round(line) + "px";
+  const d = Math.round(mid(first) - line);
+  const where = Math.abs(d) <= 1 ? "<b>on the first line</b>" : `<b>${Math.abs(d)} px ${d < 0 ? "high" : "low"}</b>`;
+  const lh = list ? list.offsetHeight : 0;
+  document.getElementById(outId).innerHTML = `Left panel's first row: ${where}. Room for its list: ${lh} px, about ${Math.floor(lh / Number(S.rowh))} rows`;
+}
+
+function syncControls() {
+  document.querySelectorAll(".seg").forEach(seg => {
+    const k = seg.dataset.k;
+    seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === S[k])));
+  });
+}
+
+function render() {
+  if (!SUPPORTED.includes(S.module)) S.module = "tasks";
+  renderFrame("f-none", { head: false, lined: S.align === "fixed", ctl: false });
+  renderFrame("f-head", { head: true, lined: true, ctl: S.header === "controls" });
+  if (window.lucide) lucide.createIcons({ attrs: { "stroke-width": 1.75 } });
+  fit("s-none", "f-none"); fit("s-head", "f-head");
+  measure("f-none", "m-none"); measure("f-head", "m-head");
+  syncControls();
+  try { localStorage.setItem("headerproto", JSON.stringify(S)); } catch (e) {}
+}
+
+document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  S[seg.dataset.k] = b.dataset.v; render();
+}));
+document.addEventListener("click", e => {
+  const g = e.target.closest("[data-go]");
+  if (g && SUPPORTED.includes(g.dataset.go)) { S.module = g.dataset.go; render(); }
+});
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "1") S.size = "1024";
+  else if (k === "2") S.size = "1600";
+  else if (k === "m") S.module = SUPPORTED[(SUPPORTED.indexOf(S.module) + 1) % SUPPORTED.length];
+  else if (k === "h") S.header = S.header === "name" ? "controls" : "name";
+  else if (k === "a") S.align = S.align === "fixed" ? "today" : "fixed";
+  else return;
+  render();
+});
+window.addEventListener("resize", () => { fit("s-none", "f-none"); fit("s-head", "f-head"); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
+render();
+</script>

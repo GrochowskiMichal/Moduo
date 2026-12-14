@@ -39,11 +39,12 @@ impl CollectionHeader {
 impl RenderOnce for CollectionHeader {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let count = self.count.map(|c| {
+            // `tabular-nums`, on Chromium's baseline.
             text::font(
-                div()
+                text::tabular(div())
                     .flex_none()
                     .text_color(theme::color(cx, Token::SubtleForeground))
-                    .child(c),
+                    .child(text::Label::new(c)),
                 Family::Sans,
                 Token::TextSm,
                 Token::FontWeightRegular,
@@ -57,7 +58,7 @@ impl RenderOnce for CollectionHeader {
             .gap(sp(1.5))
             .h(theme::px(cx, Token::CtrlHSm))
             .text_color(theme::color(cx, Token::Foreground))
-            .child(div().min_w_0().truncate().child(self.label))
+            .child(text::line(self.label))
             .children(count)
             .when_some(self.action, |el, a| {
                 el.child(div().ml_auto().flex().flex_none().items_center().child(a))

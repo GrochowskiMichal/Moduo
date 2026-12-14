@@ -160,11 +160,15 @@ export function usePlanSelection(c: PlanChromeCtx) {
     },
     [workspaceId, legacyLayout, setSelection, setFullPageId],
   );
+  // Whether Tasks opened on a link (a task or a place in the address bar),
+  // read once: later the address bar mirrors the place, so it no longer says.
+  const [arrivedByLink] = useState(() => !!urlTaskId || !!urlPlace);
   const welcome = useTasksWelcome({
     runtime,
     workspaceId,
     isOwner: isWorkspaceOwner,
     onFirstView: openFirstView,
+    holdFirstView: arrivedByLink,
   });
   return {
     ...c,

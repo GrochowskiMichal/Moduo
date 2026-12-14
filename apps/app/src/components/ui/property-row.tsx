@@ -95,7 +95,7 @@ function PropertyValue({
         "text-left font-sans text-base text-foreground outline-none",
         "transition-colors duration-(--motion-fade) ease-(--ease-out)",
         "hover:bg-state-hover aria-expanded:bg-state-active",
-        "focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-visible:ring-2 focus-visible:ring-ring",
         "disabled:cursor-default disabled:hover:bg-transparent",
         empty && "text-muted-foreground",
         className,

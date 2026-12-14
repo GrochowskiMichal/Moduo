@@ -1,10 +1,12 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import { AuthScreen } from "@/components/auth/auth-card";
 import { EmailAuthPanel } from "@/components/auth/email-auth-panel";
+import type { AuthNotice } from "@/components/auth/sign-in-copy";
+import { CheckingMark } from "@/components/auth/sign-in-steps";
 import { IS_STAGING_PORTAL } from "@/features/settings/about";
 import {
-  ACCOUNT_DELETED_NOTICE,
   clearAccountDeletedMarker,
   isAccountDeletedMarked,
 } from "@/features/settings/delete-account";
@@ -23,19 +25,18 @@ export function AuthPage() {
   // An emailed auth link landed here and was dropped at boot (auth-url.ts). An
   // invite link still confirms the address server-side; the code does the rest.
   const ignoredLink = ignoredAuthLink();
-  const linkNotice =
-    ignoredLink === "session"
-      ? "Links don't sign you in here. Enter your email to get a 6-digit code."
-      : ignoredLink === "error"
-        ? "That link has expired or was already used. Enter your email to get a 6-digit code."
-        : null;
   // An app's sign-in sent them here (MCPO-4): say why, and that they come back.
   const [connecting] = useState(() => hasPendingConsent());
-  const notice =
-    linkNotice ??
-    (connecting
-      ? "Sign in to connect your app. You'll come back to choose what it can reach."
-      : null);
+  // One context card above the sign-in card (call 10a), the most recent cause first.
+  const notice: AuthNotice | null = justDeleted
+    ? "deleted"
+    : ignoredLink === "session"
+      ? "confirmed"
+      : ignoredLink === "error"
+        ? "link_expired"
+        : connecting
+          ? "connecting"
+          : null;
 
   useEffect(() => {
     if (justDeleted && !loading && !isSignedIn) clearAccountDeletedMarker();
@@ -57,7 +58,8 @@ export function AuthPage() {
       return;
     }
 
-    // Resume a workspace invite the user opened while signed out (DF-24).
+    // Resume a workspace invite the user opened while signed out (DF-24; since
+    // AO-7 /join signs in on the page, so only an older build leaves one).
     const pendingJoin = takePendingJoin();
     if (pendingJoin) {
       void navigate({ to: "/join", search: { invite: pendingJoin }, replace: true });
@@ -68,43 +70,21 @@ export function AuthPage() {
   }, [isSignedIn, loading, navigate, justDeleted]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="rounded-xl border border-border bg-card px-5 py-3 shadow-lg">
-          <p className="text-sm text-muted-foreground">Checking your session…</p>
-        </div>
-      </div>
-    );
+    // S0: the session check is the mark alone, centred.
+    return <CheckingMark />;
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background">
-      <div className="pointer-events-none absolute left-1/2 top-[-260px] h-[520px] w-[620px] -translate-x-1/2 rounded-full bg-foreground/5 blur-3xl" />
-
-      <div className="relative mx-auto flex min-h-screen w-full max-w-[480px] flex-col items-center justify-center gap-3 px-5 py-8">
-        {IS_STAGING_PORTAL && (
-          <div className="w-full">
-            <div className="mb-1 flex items-center gap-2">
-              <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-                STAGING
-              </span>
-              <span className="text-xs text-muted-foreground">
-                app.staging.moduo.app · invite-only
-              </span>
-            </div>
-          </div>
-        )}
-
-        {justDeleted ? (
-          <div role="status" className="w-full rounded-md border border-border bg-muted px-4 py-3">
-            <p className="text-sm leading-5 text-muted-foreground">{ACCOUNT_DELETED_NOTICE}</p>
-          </div>
-        ) : null}
-
-        <div className="w-full rounded-xl border border-border bg-card px-6 py-7 shadow-xl sm:px-7 sm:py-8">
-          <EmailAuthPanel notice={notice} />
-        </div>
-      </div>
-    </div>
+    <AuthScreen className="relative">
+      {IS_STAGING_PORTAL ? (
+        <p className="absolute top-4 left-4 flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="rounded-sm bg-primary/10 px-2 py-0.5 font-semibold text-primary">
+            STAGING
+          </span>
+          app.staging.moduo.app, invite-only
+        </p>
+      ) : null}
+      <EmailAuthPanel notice={notice} />
+    </AuthScreen>
   );
 }

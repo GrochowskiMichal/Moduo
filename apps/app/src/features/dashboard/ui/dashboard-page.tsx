@@ -54,7 +54,7 @@ const WEB_FALLBACK_CAPS: RuntimeCapabilities = {
  */
 export function DashboardPage() {
   const dash = useDashboardLayout();
-  const { selectedWorkspaceId, modulePermissions } = useWorkspace();
+  const { selectedWorkspaceId, modulePermissions, anwEnabled } = useWorkspace();
   const editMode = useEditMode();
   const { editing, exit, enter, toggle } = editMode;
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -62,8 +62,11 @@ export function DashboardPage() {
   // The types offered in the Add gallery — permission + platform filtered (AC8/AC9).
   const galleryAvailable = useMemo<WidgetType[]>(() => {
     const caps = getRuntime()?.capabilities ?? WEB_FALLBACK_CAPS;
-    return galleryTypes({ tasks: modulePermissions.tasks, notes: modulePermissions.notes }, caps);
-  }, [modulePermissions.tasks, modulePermissions.notes]);
+    return galleryTypes(
+      { tasks: modulePermissions.tasks, notes: modulePermissions.notes },
+      { ...caps, anw: anwEnabled },
+    );
+  }, [modulePermissions.tasks, modulePermissions.notes, anwEnabled]);
 
   const onAddWidget = (type: WidgetType, size: WidgetSize): boolean => {
     const added = dash.tryAddWidget(type, size);

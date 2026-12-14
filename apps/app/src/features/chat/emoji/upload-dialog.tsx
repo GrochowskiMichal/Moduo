@@ -145,7 +145,7 @@ export function AddEmojiDialog({
               type="button"
               onClick={() => fileRef.current?.click()}
               aria-label={prepared ? "Choose another image" : "Choose an image"}
-              className="grid size-16 shrink-0 place-items-center rounded-md bg-state-hover text-muted-foreground outline-none ring-1 ring-hairline ring-inset hover:bg-state-active focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="grid size-16 shrink-0 place-items-center rounded-md bg-state-hover text-muted-foreground outline-none ring-1 ring-hairline ring-inset hover:bg-state-active focus-visible:ring-2 focus-visible:ring-ring"
             >
               {preview ? (
                 <img src={preview} alt="" className="size-12 object-contain" />

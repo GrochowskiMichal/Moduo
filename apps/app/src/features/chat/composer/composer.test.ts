@@ -285,6 +285,56 @@ describe("⏎ while files are being added or taken out (CV-9)", () => {
   });
 });
 
+describe("the composer's look (chat fixes A)", () => {
+  const withFiles = (states: ("uploading" | "ready" | "failed")[]) => ({
+    files: states.map((state, i) => ({
+      key: String(i),
+      fileName: `f${i}.png`,
+      mime: "image/png",
+      sizeBytes: 10,
+      thumb: null,
+      state,
+      loaded: 10,
+      total: 10,
+      problem: null,
+    })),
+    notice: null,
+    busy: false,
+    returned: 0,
+    add: () => {},
+    remove: () => {},
+    dropStale: () => false,
+    take: () => null,
+  });
+  const send = () => screen.getByRole("button", { name: "Send" });
+
+  it("Send lights up for a message of files only", async () => {
+    mount({ files: withFiles(["ready"]) });
+    await settle();
+    expect(send().hasAttribute("data-ready")).toBe(true);
+    expect(send().className).toContain("bg-primary");
+  });
+
+  it("Send stays quiet with nothing to send (no words, only a stopped file)", async () => {
+    mount({ files: withFiles(["failed"]) });
+    await settle();
+    expect(send().hasAttribute("data-ready")).toBe(false);
+    expect(send().className).not.toContain("bg-primary");
+  });
+
+  it("the placeholder starts where the caret does and is cut short before the tools", async () => {
+    mount();
+    await settle();
+    const placeholder = screen.getByText("Message #general");
+    const classes = placeholder.className.split(/\s+/);
+    // The text box's own inset is its `px-1`: no extra `left-1` on top of it.
+    expect(classes).not.toContain("left-1");
+    // Both edges bound it, so `truncate` has a width to cut at.
+    expect(classes).toContain("inset-x-0");
+    expect(classes).toContain("truncate");
+  });
+});
+
 describe("grammar, handle chip, IME: the handle chip (CV-10, AC4.1)", () => {
   it("`MOD-142` counts once it's finished, and only with the workspace's key", () => {
     expect(handleFinishedAt("see MOD-142 ", 12, ["MOD"])).toEqual({

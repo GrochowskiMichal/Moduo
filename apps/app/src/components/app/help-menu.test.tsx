@@ -1,7 +1,8 @@
-// The top bar's Help menu (tasks-v3 call 96): what each item opens. Items that
-// open a dialog wait for the menu to close (gotchas/ui.md). jsdom doesn't
-// reproduce the focus hand-back that closes a dialog opened too early, so the
-// live check covers that; these tests check the dialog is open afterwards.
+// Help, in your menu (tasks-v3 call 96; moved there by dock and island DI3.2,
+// LC-3), and the top bar's Report a bug: what each item opens. Items that open
+// a dialog wait for your menu to close (gotchas/ui.md). jsdom doesn't reproduce
+// the focus hand-back that closes a dialog opened too early, so the live check
+// covers that; these tests check the dialog is open afterwards.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -20,12 +21,26 @@ rs.mock("@tanstack/react-router", () => ({
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
     select({ location: { pathname: "/tasks" } }),
 }));
+// Your menu's status rows read these; Help doesn't.
+rs.mock("@/lib/statuses/live", () => ({}));
+rs.mock("@/lib/statuses/store", () => ({
+  usePeopleNow: () => ({ people: new Map(), loaded: true }),
+  refreshPeopleNow: () => {},
+}));
+rs.mock("@/lib/statuses/api", () => ({
+  listSavedStatuses: async () => [],
+  clearMyStatus: async () => {},
+  forgetStatus: async () => {},
+  saveStatus: async () => {},
+  setMyStatus: async () => {},
+}));
 
 import { APP_VERSION } from "../../features/settings/about";
 import { TooltipProvider } from "../ui/tooltip";
 import { GlobalShortcutsDialog } from "./global-shortcuts-dialog";
 import { DOCS_URL } from "./help-links";
-import { HelpMenu } from "./help-menu";
+import { ReportBugButton } from "./help-menu";
+import { StatusMenu } from "./status-menu";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -57,47 +72,61 @@ afterEach(() => {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
-function renderMenu(onWhatsInTasks?: () => void) {
+function renderMenu(onShowMeAround?: () => void) {
   render(
     <TooltipProvider>
-      <HelpMenu onWhatsInTasks={onWhatsInTasks} />
+      <ReportBugButton />
+      <StatusMenu
+        userId="u1"
+        workspaceId="w1"
+        profileInitial="A"
+        onOpenSettings={() => {}}
+        onShowMeAround={onShowMeAround}
+      />
       <GlobalShortcutsDialog />
     </TooltipProvider>,
   );
 }
 
-async function choose(item: string) {
+const yourMenu = () => document.querySelector('[data-slot="status-menu-trigger"]') as HTMLElement;
+
+/** Your menu, then Help. */
+async function openHelp() {
+  fireEvent.click(yourMenu());
+  await settle();
   fireEvent.keyDown(screen.getByRole("button", { name: "Help" }), { key: "Enter" });
   await settle();
+}
+
+async function choose(item: string) {
+  await openHelp();
   fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(item) }));
   await settle();
 }
 
-describe("HelpMenu", () => {
-  it("lists Docs, Keyboard shortcuts with its ? key, Contact support and Report a bug", async () => {
+describe("Help in your menu", () => {
+  it("lists Docs, Keyboard shortcuts with its ? key and Contact support", async () => {
     renderMenu();
-    fireEvent.keyDown(screen.getByRole("button", { name: "Help" }), { key: "Enter" });
-    await settle();
+    await openHelp();
     const items = screen.getAllByRole("menuitem").map((el) => el.textContent);
-    expect(items).toEqual(["Docs", "Keyboard shortcuts?", "Contact support", "Report a bug"]);
+    expect(items).toEqual(["Docs", "Keyboard shortcuts?", "Contact support"]);
   });
 
-  it("with Tasks access, What's in Tasks reopens Tasks' welcome once the menu has closed (TV-U17)", async () => {
-    const whatsInTasks = rs.fn();
-    renderMenu(whatsInTasks);
-    fireEvent.keyDown(screen.getByRole("button", { name: "Help" }), { key: "Enter" });
-    await settle();
+  it("in a module with a first-visit modal, Show me around reopens it once the menu has closed (AO-10)", async () => {
+    const showMeAround = rs.fn();
+    renderMenu(showMeAround);
+    await openHelp();
     expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
       "Docs",
       "Keyboard shortcuts?",
-      "What’s in Tasks",
+      "Show me around",
       "Contact support",
-      "Report a bug",
     ]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "What’s in Tasks" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show me around" }));
     await settle();
     expect(screen.queryByRole("menu")).toBeNull();
-    expect(whatsInTasks).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-slot="status-menu"]')).toBeNull();
+    expect(showMeAround).toHaveBeenCalledTimes(1);
   });
 
   it("opens the docs through the runtime, so desktop uses the system browser", async () => {
@@ -106,16 +135,17 @@ describe("HelpMenu", () => {
     expect(h.openExternalUrl).toHaveBeenCalledWith(DOCS_URL);
   });
 
-  it("opens the keyboard shortcuts once the menu has closed", async () => {
+  it("opens the keyboard shortcuts once your menu has closed", async () => {
     renderMenu();
     await choose("Keyboard shortcuts");
     expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.querySelector('[data-slot="status-menu"]')).toBeNull();
     const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
 
     fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" });
     await settle();
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Help" }));
+    expect(document.activeElement).toBe(yourMenu());
   });
 
   it("writes to support@ from Contact support", async () => {
@@ -124,9 +154,10 @@ describe("HelpMenu", () => {
     expect(h.mailtos).toEqual(["mailto:support@moduo.app?subject=Moduo%20support"]);
   });
 
-  it("emails a bug report to hello@ with the app version and page attached", async () => {
+  it("Report a bug, its own button, emails a report to hello@ with the app version and page attached", async () => {
     renderMenu();
-    await choose("Report a bug");
+    fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
+    await settle();
     const dialog = screen.getByRole("dialog", { name: "Report a bug" });
     expect(dialog.textContent).toContain(`Moduo ${APP_VERSION}`);
     const send = screen.getByRole("button", { name: "Email report" });

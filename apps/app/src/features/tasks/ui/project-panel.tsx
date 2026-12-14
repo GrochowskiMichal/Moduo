@@ -76,7 +76,7 @@ import {
   ProjectStateValue,
 } from "./project-overview-parts";
 import { TaskStatusIcon } from "./status-icon";
-import { TimeReportSheet } from "./time-report-sheet";
+import { LazyTimeReportSheet } from "./time-report-sheet-lazy";
 import { useProjectEditable, useProjectFiles, useProjectTime } from "./use-project-overview-data";
 
 export { projectFacts } from "../project-overview";
@@ -659,7 +659,7 @@ function ProjectOverview({
           ) : null}
         </div>
       </Divided>
-      <TimeReportSheet
+      <LazyTimeReportSheet
         open={reportOpen}
         onOpenChange={setReportOpen}
         workspaceId={project.workspaceId}
@@ -672,7 +672,7 @@ function ProjectOverview({
 const ROW_BUTTON = cn(
   "flex min-h-(--ctrl-h-sm) w-full items-center gap-2 rounded-md px-1 text-left font-sans text-base text-foreground",
   "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover",
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
   "disabled:cursor-default disabled:hover:bg-transparent",
 );
 

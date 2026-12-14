@@ -63,6 +63,7 @@ import { type GestureTarget, GridEventCard, OverflowList, shownMinutes } from ".
 import { GridCursorMark } from "./grid-cursor";
 import { gridY, useNowTick } from "./grid-units";
 import { NowLine } from "./now-line";
+import { ProposalBlocks } from "./proposal-blocks";
 import { TaskBlockChip } from "./task-block-chip";
 import { formatHourLabel, formatTimeOfDay } from "./time-format";
 import { SecondZoneHours, ZONE_GUTTER_W } from "./zone-gutter";
@@ -1025,6 +1026,9 @@ const DayColumn = memo(function DayColumn({
       ) : null}
 
       <ComposerGhost geom={geom} />
+
+      {/* ANW-10: a D.I.'s proposed new or moved events, dashed, until decided */}
+      <ProposalBlocks geom={geom} />
 
       {/* loading shimmer */}
       {showLoadingChips ? (

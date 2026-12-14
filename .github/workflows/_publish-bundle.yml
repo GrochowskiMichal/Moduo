@@ -1,0 +1,229 @@
+name: Publish desktop UI bundle (shared)
+
+# Builds, signs and publishes one OTA UI bundle for a desktop channel (specs/ship-fast.md, SF-4):
+# installed desktop apps (SF-3 shell, SF-5 client) download it from the update server
+# (infra/update-server) instead of waiting for a native build. Called by release.yml (production,
+# after the web canary succeeded) and app-staging.yml (staging, after the staging deploy).
+#
+#   build    desktop-signing environment. Builds the desktop-target UI (`build:desktop`, the same
+#            PUBLIC_* values _desktop-release.yml bakes in; never the web build) with
+#            MODUO_BUNDLE_BUILD = epoch seconds, writes its bundle-manifest.json
+#            (scripts/release/ota-manifest.ts builtin), then packs bundle.zip, manifest.json and
+#            manifest.sig with the channel's signing key (ota-manifest.ts pack). The key is
+#            handed to that one step only. No key yet (ota-keygen.ts not run, or not uploaded):
+#            a notice, and nothing is published.
+#   publish  cloudflare-deploy environment, never sees the signing key. Verifies the three files
+#            against the public key compiled into the shell (apps/desktop/src-tauri/src/bundle/
+#            keys.rs, ota-manifest.ts verify); while keys.rs has no key for the channel, no shell
+#            would accept the bundle, so it stops with a notice. Then writes R2 moduo-releases:
+#              desktop/<channel>/bundles/<build>/{bundle.zip,manifest.json,manifest.sig}  immutable
+#              desktop/<channel>/bundle.json  {"build": N}, last, and only when N is newer
+#
+# Rollout share, pause and revoke for bundles: desktop-rollout.yml with kind=bundle.
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: "staging | production"
+        required: true
+        type: string
+      ref:
+        description: "The commit to build (already checked by the caller)"
+        required: true
+        type: string
+      web_origin:
+        description: "PUBLIC_WEB_ORIGIN for the desktop UI"
+        required: true
+        type: string
+      staging_portal:
+        description: "Sets PUBLIC_STAGING_PORTAL=true (the STAGING badge)"
+        required: false
+        type: boolean
+        default: false
+      desktop_channel:
+        description: "PUBLIC_DESKTOP_CHANNEL for the desktop UI"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The bundle signing keys live in this environment (develop, mike, v* only).
+    environment: desktop-signing
+    outputs:
+      signed: ${{ steps.pack.outputs.signed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Stamp the build
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          # The commit's time, not the clock's: the native build of the same commit stamps the
+          # same number (_desktop-release.yml), so an install that just took it isn't offered this
+          # bundle too, and a re-run never publishes old code under a newer number.
+          MODUO_BUNDLE_BUILD="$(git log -1 --format=%ct HEAD)"
+          MODUO_VERSION="$(cat VERSION)"
+          if [ "$CHANNEL" = staging ]; then MODUO_VERSION="$MODUO_VERSION-rc"; fi
+          MODUO_BUILD="$(git rev-parse --short=7 HEAD)"
+          {
+            echo "MODUO_BUNDLE_BUILD=$MODUO_BUNDLE_BUILD"
+            echo "MODUO_VERSION=$MODUO_VERSION"
+            echo "MODUO_BUILD=$MODUO_BUILD"
+          } >> "$GITHUB_ENV"
+          echo "bundle $MODUO_BUNDLE_BUILD · version $MODUO_VERSION · build $MODUO_BUILD"
+
+      - name: Build the desktop UI
+        env:
+          # Public, and exactly what _desktop-release.yml's build step passes.
+          PUBLIC_SUPABASE_URL: https://wtoonrvuqumihpkbvwvs.supabase.co
+          PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_NAVl-rzFzPOi5ZU84aC3pA_SOIR00so
+          PUBLIC_WEB_ORIGIN: ${{ inputs.web_origin }}
+          PUBLIC_STAGING_PORTAL: ${{ inputs.staging_portal && 'true' || '' }}
+          PUBLIC_DESKTOP_CHANNEL: ${{ inputs.desktop_channel }}
+        run: bun run --cwd apps/app build:desktop
+
+      - name: Write the built-in manifest
+        run: bun scripts/release/ota-manifest.ts builtin --dist apps/app/dist
+
+      # The channel's own key, in this step only. Each channel names only its own secret, so an
+      # unset production key never falls back to the staging one.
+      - name: Pack and sign
+        id: pack
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          MODUO_OTA_KEY: ${{ inputs.channel == 'production' && secrets.MODUO_OTA_KEY_PRODUCTION || inputs.channel == 'staging' && secrets.MODUO_OTA_KEY_STAGING || '' }}
+        run: |
+          if [ -z "$MODUO_OTA_KEY" ]; then
+            # Production: a release that skipped the native build reaches desktop only through this bundle.
+            level=notice; [ "$CHANNEL" = production ] && level=warning
+            echo "::$level::No $CHANNEL bundle signing key in desktop-signing yet (scripts/release/ota-keygen.ts makes it); built but not signed or published."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bun scripts/release/ota-manifest.ts pack --dist apps/app/dist --out "$RUNNER_TEMP/bundle" --channel "$CHANNEL"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the signed bundle
+        if: steps.pack.outputs.signed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ota-bundle-${{ inputs.channel }}
+          path: |
+            ${{ runner.temp }}/bundle/bundle.zip
+            ${{ runner.temp }}/bundle/manifest.json
+            ${{ runner.temp }}/bundle/manifest.sig
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The Cloudflare token lives in this environment (develop, mike, v* only).
+    environment: cloudflare-deploy
+    env:
+      CHANNEL: ${{ inputs.channel }}
+    steps:
+      # The commit built, for the shell's public keys (keys.rs) and the script.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Download the signed bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: ota-bundle-${{ inputs.channel }}
+          path: ${{ runner.temp }}/bundle
+
+      # Exit 3: keys.rs has no key for this channel yet, so no shell would accept the bundle.
+      - name: Verify against the shell's key
+        id: verify
+        run: |
+          set +e
+          bun scripts/release/ota-manifest.ts verify --dir "$RUNNER_TEMP/bundle" --channel "$CHANNEL"
+          code=$?
+          set -e
+          case "$code" in
+            0) echo "verified=true" >> "$GITHUB_OUTPUT" ;;
+            3)
+              echo "verified=false" >> "$GITHUB_OUTPUT"
+              [ "$CHANNEL" = production ] && echo "::warning::No production key in keys.rs: this release's UI reaches no desktop install as a bundle."
+              ;;
+            *) exit "$code" ;;
+          esac
+
+      # The channel pointer only moves forward: a re-run, or a run of an older commit, publishes
+      # nothing. Otherwise files first, under the build's own folder, then the pointer. A pointer
+      # read that fails for any reason but "not there" stops the run.
+      - name: Publish to R2 (update server)
+        if: steps.verify.outputs.verified == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER: npx --yes wrangler@4.147.0
+          BUCKET: moduo-releases
+        run: |
+          cd "$RUNNER_TEMP/bundle"
+          BUILD="$(jq -r .build manifest.json)"
+          case "$BUILD" in ''|*[!0-9]*) echo "::error::manifest.json has no build number."; exit 1 ;; esac
+          if POINTER="$($WRANGLER r2 object get "$BUCKET/desktop/$CHANNEL/bundle.json" --remote --pipe 2> r2-error.txt)"; then
+            CURRENT="$(jq -r '.build // empty' <<< "$POINTER")"
+            case "$CURRENT" in ''|*[!0-9]*) echo "::error::desktop/$CHANNEL/bundle.json holds no build number."; exit 1 ;; esac
+          elif grep -qiE 'does not exist|not found|NoSuchKey|10007' r2-error.txt; then
+            CURRENT=""
+          else
+            cat r2-error.txt
+            echo "::error::Couldn't read desktop/$CHANNEL/bundle.json; not publishing."
+            exit 1
+          fi
+          if [ -n "$CURRENT" ] && [ "$BUILD" -le "$CURRENT" ]; then
+            echo "::notice::The channel already points at bundle $CURRENT, not older than $BUILD; nothing published."
+            exit 0
+          fi
+          IMMUTABLE="public, max-age=31536000, immutable"
+          $WRANGLER r2 object put "$BUCKET/desktop/$CHANNEL/bundles/$BUILD/bundle.zip" --remote --file bundle.zip --content-type application/zip --cache-control "$IMMUTABLE"
+          $WRANGLER r2 object put "$BUCKET/desktop/$CHANNEL/bundles/$BUILD/manifest.json" --remote --file manifest.json --content-type application/json --cache-control "$IMMUTABLE"
+          $WRANGLER r2 object put "$BUCKET/desktop/$CHANNEL/bundles/$BUILD/manifest.sig" --remote --file manifest.sig --content-type "text/plain; charset=utf-8" --cache-control "$IMMUTABLE"
+          printf '{"build":%s}' "$BUILD" > pointer.json
+          $WRANGLER r2 object put "$BUCKET/desktop/$CHANNEL/bundle.json" --remote --file pointer.json --content-type application/json --cache-control no-store
+          echo "Bundle \`$BUILD\` published to \`desktop/$CHANNEL/bundles/$BUILD/\` (pointer: \`${CURRENT:-none}\` → \`$BUILD\`)." >> "$GITHUB_STEP_SUMMARY"

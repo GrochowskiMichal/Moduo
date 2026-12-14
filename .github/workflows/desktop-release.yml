@@ -2,7 +2,7 @@ name: Desktop Release (staging)
 
 # Runs when desktop app changes (apps/desktop) land on develop, nightly at 02:00 UTC, or on demand.
 # Builds the signed Mac universal .dmg + Windows NSIS installer from develop and publishes them
-# to the rolling `staging-latest` release. The build itself lives in _desktop-release.yml.
+# to the update server (R2). The build itself lives in _desktop-release.yml.
 
 on:
   workflow_dispatch:
@@ -35,8 +35,5 @@ jobs:
     secrets: inherit
     with:
       channel: staging
-      release_tag: staging-latest
-      release_name: "Staging — latest build"
-      prerelease: true
       web_origin: "https://app.staging.moduo.app"
       staging_portal: true

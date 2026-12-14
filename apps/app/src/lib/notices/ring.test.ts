@@ -4,8 +4,14 @@ import type { ChatMember } from "../../features/chat/model";
 import { validateChatSearch } from "../../features/chat/search";
 import { catchupCount } from "../../features/chat/shell/chat-tab";
 import { titleWithCount } from "./app-badge";
-import { noticesOffInBrowser, shouldAskChat } from "./chat-ask";
-import { getChatCounts, refreshChatCounts, resetChatCounts, setLiveChatCount } from "./chat-counts";
+import { shouldAskChat } from "./chat-ask";
+import {
+  getChatCounts,
+  perWorkspace,
+  refreshChatCounts,
+  resetChatCounts,
+  setLiveChatCount,
+} from "./chat-counts";
 import { chatServerPrefsFromRow } from "./chat-prefs";
 import {
   BURST_WINDOW_MS,
@@ -183,17 +189,37 @@ describe("counts outside Chat (§11 Count)", () => {
         mine: { a: member("mentions"), b: member("all"), c: member("none") },
         unread: { a: counts(2), b: counts(1), c: counts(4), d: counts(9) },
       }),
-    ).toBe(3);
+    ).toBe(12);
+  });
+
+  it("counts a conversation you read but aren't in (an @mention there), never one on Nothing", () => {
+    // The server sends such a conversation only for its open Catch up items.
+    expect(
+      catchupCount({
+        mine: { c: member("none") },
+        unread: { c: counts(4), d: { ...counts(2), unread: 0 } },
+      }),
+    ).toBe(2);
   });
 
   it("the switcher counts each workspace and the badge sums them, the open one live", async () => {
     resetChatCounts();
-    await refreshChatCounts("u1", ["w1", "w2", "w3"], "w1", async (ws) => (ws === "w2" ? 4 : 1));
+    await refreshChatCounts(
+      "u1",
+      ["w1", "w2", "w3"],
+      "w1",
+      perWorkspace(async (ws) => (ws === "w2" ? 4 : 1)),
+    );
     setLiveChatCount("w1", 2);
     expect(getChatCounts().byWorkspace).toEqual({ w1: 2, w2: 4, w3: 1 });
     expect(getChatCounts().total).toBe(7);
     // A failed read keeps the last number.
-    await refreshChatCounts("u1", ["w1", "w2", "w3"], "w1", async (ws) => (ws === "w2" ? null : 0));
+    await refreshChatCounts(
+      "u1",
+      ["w1", "w2", "w3"],
+      "w1",
+      perWorkspace(async (ws) => (ws === "w2" ? null : 0)),
+    );
     expect(getChatCounts().byWorkspace).toEqual({ w1: 2, w2: 4, w3: 0 });
     resetChatCounts();
     expect(getChatCounts().total).toBe(0);
@@ -205,8 +231,18 @@ describe("counts outside Chat (§11 Count)", () => {
     const slow = new Promise<number>((resolve) => {
       release = resolve;
     });
-    const older = refreshChatCounts("u1", ["w2"], null, () => slow);
-    await refreshChatCounts("u1", ["w2"], null, async () => 5);
+    const older = refreshChatCounts(
+      "u1",
+      ["w2"],
+      null,
+      perWorkspace(() => slow),
+    );
+    await refreshChatCounts(
+      "u1",
+      ["w2"],
+      null,
+      perWorkspace(async () => 5),
+    );
     release(9);
     await older;
     expect(getChatCounts().byWorkspace).toEqual({ w2: 5 });
@@ -215,14 +251,29 @@ describe("counts outside Chat (§11 Count)", () => {
 
   it("another person's refresh starts from none and drops the last one's reads", async () => {
     resetChatCounts();
-    await refreshChatCounts("u1", ["w2"], null, async () => 4);
+    await refreshChatCounts(
+      "u1",
+      ["w2"],
+      null,
+      perWorkspace(async () => 4),
+    );
     let release: (n: number) => void = () => {};
     const slow = new Promise<number>((resolve) => {
       release = resolve;
     });
-    const stale = refreshChatCounts("u1", ["w2"], null, () => slow);
+    const stale = refreshChatCounts(
+      "u1",
+      ["w2"],
+      null,
+      perWorkspace(() => slow),
+    );
     // Signed in as someone else: their read fails, and nothing of u1's shows.
-    await refreshChatCounts("u2", ["w2"], null, async () => null);
+    await refreshChatCounts(
+      "u2",
+      ["w2"],
+      null,
+      perWorkspace(async () => null),
+    );
     expect(getChatCounts().byWorkspace).toEqual({});
     release(7);
     await stale;
@@ -249,18 +300,15 @@ describe("the browser's one ask (AC7.7) and chat settings", () => {
     expect(shouldAskChat(null, "unsupported")).toBe(false);
   });
 
-  it("refused in the browser: Catch up says notifications are off", () => {
-    expect(noticesOffInBrowser("denied")).toBe(true);
-    expect(noticesOffInBrowser("off")).toBe(false);
-  });
-
   it("reads the server's chat settings, defaulting on", () => {
-    // CV-17 adds "Show me as online" (on) and "Show what I'm focusing on" (off).
+    // CV-17 adds "Show me as online" (on) and "Show what I'm focusing on" (off);
+    // CF-7 "Show link previews for my messages" (on).
     expect(chatServerPrefsFromRow(null)).toEqual({
       noticeShowText: true,
       emailWhenAway: true,
       showOnline: true,
       showFocusTask: false,
+      linkPreviews: true,
     });
     expect(
       chatServerPrefsFromRow({
@@ -268,12 +316,14 @@ describe("the browser's one ask (AC7.7) and chat settings", () => {
         email_when_away: false,
         show_online: false,
         show_focus_task: true,
+        link_previews: false,
       }),
     ).toEqual({
       noticeShowText: false,
       emailWhenAway: false,
       showOnline: false,
       showFocusTask: true,
+      linkPreviews: false,
     });
   });
 });

@@ -43,6 +43,26 @@ describe("EmailWebView (AC36)", () => {
     screen.getByText("Link an email to a task on your Mac and it shows here.");
   });
 
+  it("a links read that failed keeps the refs it couldn't read (S7)", () => {
+    const refs = [ref("r1", "Pilot terms"), ref("r2", "Not read"), ref("r3", "Read, no links")];
+    const links: Record<string, WebLinkedEntity[]> = {
+      r1: [{ kind: "task", id: "t1", title: "Sign the pilot" }],
+      r3: [],
+    };
+    render(
+      <EmailWebView
+        email={{ tissueRefs: refs }}
+        links={links}
+        linksFailed
+        highlightedRefId={null}
+      />,
+    );
+    const section = screen.getByRole("region", { name: "Linked conversations" });
+    expect(section.textContent).toContain("Pilot terms");
+    expect(section.textContent).toContain("Not read");
+    expect(section.textContent).not.toContain("Read, no links");
+  });
+
   it("honest banner, linked only, chips", () => {
     const refs = [
       ref("r1", "Pilot terms"),
@@ -131,15 +151,17 @@ describe("EmailWebView (AC36)", () => {
   });
 });
 
-// specs/mail-improve.md MI-0, AC25 (web): the web view hides compose and + in the bottom
-// bar while it shows, and its conversations sit in one centred column at --measure-thread.
+// specs/mail-improve.md MI-0, AC25 (web): the web view hides + while it shows (in the
+// top bar since dock and island LC-3; Quick capture has no button any more), and its
+// conversations sit in one centred column at --measure-thread.
 describe("no compose on web (AC25)", () => {
-  it("hides Quick capture and Create new while mounted; one centred column", async () => {
-    const { GlobalBottomBar } = await import("../../../components/app/global-bottom-bar");
+  it("hides Create new while mounted; one centred column", async () => {
+    const { NewButton, SearchButton } = await import("../../../components/app/top-bar-right");
     const { TooltipProvider } = await import("../../../components/ui/tooltip");
     const bar = render(
       <TooltipProvider>
-        <GlobalBottomBar />
+        <NewButton />
+        <SearchButton />
       </TooltipProvider>,
     );
     within(bar.container).getByRole("button", { name: /^Create new/ });
@@ -147,7 +169,6 @@ describe("no compose on web (AC25)", () => {
       <EmailWebView email={{ ...empty, loading: false }} highlightedRefId={null} />,
     );
     expect(within(bar.container).queryByRole("button", { name: /^Create new/ })).toBeNull();
-    expect(within(bar.container).queryByRole("button", { name: /^Quick capture/ })).toBeNull();
     within(bar.container).getByRole("button", { name: /^Search/ });
     const column = view.container.querySelector<HTMLElement>("[data-web-column]")!;
     expect(column.className).toContain("max-w-(--measure-thread)");

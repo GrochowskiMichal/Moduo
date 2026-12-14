@@ -34,7 +34,9 @@ type Row = {
 };
 
 async function measure(page: Page, story: string): Promise<Row[]> {
-  await page.goto(`/iframe.html?id=tasks-tasklistview--${story}&viewMode=story&globals=theme:dark`);
+  await page.goto(
+    `/iframe.html?id=tasks-tasklistview--${story}&viewMode=story&globals=surface:dark`,
+  );
   await page.locator('[role="row"][data-task-id]').first().waitFor({ timeout: 15_000 });
   return page.evaluate(() => {
     const cell = (row: HTMLElement) =>

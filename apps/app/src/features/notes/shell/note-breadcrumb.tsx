@@ -72,7 +72,7 @@ export function NoteBreadcrumb({
                     onClick={() =>
                       crumb.kind === "note" ? onOpenNote(crumb.id) : onOpenSection(crumb.section)
                     }
-                    className="truncate rounded-sm px-1 py-0.5 outline-none hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                    className="truncate rounded-sm px-1 py-0.5 outline-none hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {crumb.label}
                   </button>

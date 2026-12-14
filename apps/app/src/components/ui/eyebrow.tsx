@@ -7,7 +7,9 @@ import { cn } from "@/lib/utils";
 /**
  * The ONE section-eyebrow spec (DESIGN_RULES R4): body face at `text-2xs` —
  * the display face reads too large at 11px — medium weight, uppercase, wide
- * tracking, muted. Before DF-18 this string was written ~4 ways across the app
+ * tracking, muted. The quieter tones use the tertiary text level
+ * (`text-subtle-foreground`, ≥ 4.5:1 on every surface), never a one-off fade.
+ * Before DF-18 this string was written ~4 ways across the app
  * (`text-xs` in Notes/Settings/notifications, `font-display` in Execute, and a
  * `text-xs uppercase` dialect inside the shadcn menu primitives); extracting it
  * is what stops it drifting again.
@@ -33,8 +35,10 @@ const eyebrowVariants = cva("font-sans text-2xs font-medium uppercase tracking-w
   variants: {
     tone: {
       default: "text-muted-foreground",
-      muted: "text-muted-foreground/70",
-      tag: "font-normal text-muted-foreground/70",
+      // The tertiary text level, not a one-off /70 fade: /70 measured 3.56:1 on
+      // Light, under 4.5:1 (themes call 17). Still a step quieter than default.
+      muted: "text-subtle-foreground",
+      tag: "font-normal text-subtle-foreground",
       strong: "font-semibold tracking-widest text-muted-foreground",
       /** Colour comes from the parent (selected/hover states own it). */
       inherit: "",

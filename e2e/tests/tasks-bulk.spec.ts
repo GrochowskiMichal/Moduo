@@ -14,7 +14,7 @@ import {
 /**
  * Tasks v3 TV-U12 — "bottom-bar row and Mixed panel" (AC11.9, AC4.6): four
  * selected tasks turn the bottom bar into Complete · Focus · Assign · Tag ·
- * Date · Delete · More with "4 selected · Esc", the panel reads "4 tasks"
+ * Date · Delete · More with "4 selected, Esc clears", the panel reads "4 tasks"
  * with Mixed where they differ, and one change there is one Undo for all
  * four. (A read-only task named in "3 of 4 changed" is the module test's,
  * `use-tasks-module.bulk.test.tsx`.) Run it like the other Tasks specs:
@@ -98,7 +98,7 @@ test("bottom-bar row and Mixed panel: one Undo for the whole change", async ({ p
   for (const label of ["Complete", "Focus", "Assign", "Tag", "Date", "Delete", "More"]) {
     await expect(bar.getByRole("button", { name: new RegExp(`^${label}`) })).toBeVisible();
   }
-  await expect(bar.getByText("4 selected · Esc")).toBeVisible();
+  await expect(bar.getByText("4 selected, Esc clears")).toBeVisible();
 
   // The panel: "4 tasks", with Mixed where they differ.
   const expand = page.getByRole("button", { name: "Expand right panel" });
@@ -118,11 +118,12 @@ test("bottom-bar row and Mixed panel: one Undo for the whole change", async ({ p
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(priorities).toEqual(["low", null, "low", null]);
 
-  // Esc goes back to one task: the bar's own tools return.
+  // Esc goes back to one task: the selection's row leaves the bar's centre
+  // (its own tools moved to the top bar in LC-3).
   await row(1).click();
   await row(2).click({ modifiers: ["ControlOrMeta"] });
   await expect(bar).toBeHidden();
   await expect(page.getByRole("toolbar", { name: "2 tasks selected" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("toolbar", { name: "Global actions" })).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "2 tasks selected" })).toBeHidden();
 });

@@ -99,8 +99,8 @@ describe("Danger zone copy (PRIV-2 AC10, AC11)", () => {
     );
   });
 
-  it("confirms the deletion on the sign-in page", () => {
-    expect(ACCOUNT_DELETED_NOTICE).toBe("Your account and your data were deleted.");
+  it("confirms the deletion on the sign-in page, in round-4's words (AO-2)", () => {
+    expect(ACCOUNT_DELETED_NOTICE).toBe("Your account has been deleted.");
   });
 });
 

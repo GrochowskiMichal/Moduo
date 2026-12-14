@@ -16,6 +16,7 @@ import { dayShort, time24 } from "../calendar/booking/sentence";
 import { parseStored, toExcerptText } from "../chat/markup-v2";
 import { referenceTextToPlain } from "./references/text";
 import type { ReferenceRef } from "./references/types";
+import { dateChipLabel } from "./references/ui/date-chip";
 
 /** The minimal shape an activity/notification row needs to render an actor. */
 export type SpineActorFields = {
@@ -35,6 +36,9 @@ export function spineActorName(
     const guest = str(entry.payload?.guest_name) ?? str(entry.payload?.guest);
     if (guest) return guest;
   }
+  // A D.I.'s change (ANW-3) reads as its name, "D.I. Mike", never as the
+  // person and never "You": its id is the D.I.'s.
+  if (isDiActor(entry)) return diActorName(entry);
   if (entry.actorId && currentUserId && entry.actorId === currentUserId) return "You";
   if (entry.actorLabel) return entry.actorLabel;
   // Every "agent" row is Moduo's own work (MOD-149 follow-up): the mark beside it is Moduo's.
@@ -58,6 +62,33 @@ export function appActorKind(entry: Pick<SpineActorFields, "actorType">): "app" 
   if (entry.actorType === "api_key") return "app";
   if (entry.actorType === "agent") return "moduo";
   return null;
+}
+
+/**
+ * Whether a D.I. made the change through a key bound to it (ANW-3, spec
+ * decision 7): its avatar is the person's round one showing "D.I."
+ * (`PersonAvatar di`) in its person's colour (`diAvatar`), and its name is the recorded
+ * label, never the person's.
+ */
+export function isDiActor(entry: Pick<SpineActorFields, "actorType">): boolean {
+  return entry.actorType === "di";
+}
+
+/**
+ * A D.I.'s round "D.I." avatar for a trail line, or null for anyone else. Its
+ * colour keys on the person it acts for (the row's `di_person_id`), as a D.I.'s
+ * chat posts and comments do; the row's `actorId` is the D.I.'s own id.
+ */
+export function diAvatar(
+  entry: SpineActorFields & { payload?: Record<string, unknown> | null },
+): { name: string; id: string | null } | null {
+  if (!isDiActor(entry)) return null;
+  return { name: diActorName(entry), id: str(entry.payload?.di_person_id) };
+}
+
+/** A D.I.'s display name: the server's label ("D.I. Mike", "D.I. Mike G."). */
+export function diActorName(entry: Pick<SpineActorFields, "actorLabel">): string {
+  return entry.actorLabel || "A D.I.";
 }
 
 function str(v: unknown): string | null {
@@ -152,6 +183,9 @@ export function spineActivityLine(
       const n = typeof p.imported === "number" ? p.imported : null;
       return n && n > 1 ? `imported this note with ${n - 1} more` : "imported this note";
     }
+    // Chat's "Make a note" (CF-11): the count only, never the words.
+    case "notes.capture_from_chat":
+      return madeFromChatLine(p.messages);
     case "notes.duplicate":
       return "duplicated this note";
     case "notes.move":
@@ -425,6 +459,12 @@ export function spineActivityLine(
   }
 }
 
+/** "made this note from 3 messages" (Chat's Make a note, CF-11). */
+function madeFromChatLine(count: unknown): string {
+  const n = typeof count === "number" ? count : 1;
+  return n === 1 ? "made this note from a message" : `made this note from ${n} messages`;
+}
+
 /**
  * A chat excerpt in the stored form (`payload.format_version = 2`, CV-1) as
  * one line of words: marks dropped, references named for this reader (a
@@ -436,11 +476,19 @@ export function chatExcerptText(
   referenceName: ((ref: ReferenceRef) => string) | undefined,
 ): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
+  // A reference or date the server's 140 characters cut in half becomes "…";
+  // a whole one at the end (a message ending "due <date>") stays.
   const cut = value.replace(/moduo:\/?\/?[a-z_-]*\/?[A-Za-z0-9-]*$/, (rest) =>
-    /^moduo:\/\/[a-z][a-z_-]*\/[0-9a-fA-F-]{36}$/.test(rest) ? rest : "…",
+    /^moduo:\/\/[a-z][a-z_-]*\/[0-9a-fA-F-]{36}$/.test(rest) ||
+    /^moduo:\/\/date\/\d{4}-\d{2}-\d{2}$/.test(rest)
+      ? rest
+      : "…",
   );
-  const text = toExcerptText(parseStored(cut), (type, id) =>
-    referenceName ? referenceName({ type, id }) : "a linked item",
+  const text = toExcerptText(
+    parseStored(cut),
+    (type, id) => (referenceName ? referenceName({ type, id }) : "a linked item"),
+    // A date chip reads as the stream draws it ("Tomorrow", "Dec 9"), never "2026-12-09" (CF-6).
+    (day) => dateChipLabel(day),
   );
   return text || null;
 }

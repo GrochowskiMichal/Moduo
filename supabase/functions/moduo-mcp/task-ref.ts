@@ -7,6 +7,7 @@
  */
 
 import type { ToolContext } from "./registry.ts";
+import { once } from "./request-memo.ts";
 
 /** The answer for a task that's hidden from the key's person or not there. */
 export const TASK_NOT_FOUND = "Task not found in this workspace.";
@@ -17,13 +18,15 @@ export const HANDLE = /^([A-Za-z]{2,5})-(\d{1,9})$/;
 /**
  * The workspace's task key (TV-D8), or null while it has none. A failed read
  * throws, as the other reads do, so a handle never reads as "not there"
- * because a lookup failed.
+ * because a lookup failed. Read once per tool call (request-memo.ts).
  */
-export async function workspaceTaskKey(ctx: ToolContext): Promise<string | null> {
-  const { data, error } = await ctx.db.from("workspaces").select("task_key")
-    .eq("id", ctx.key.workspaceId).maybeSingle();
-  if (error) throw new Error(error.message);
-  return typeof data?.task_key === "string" ? data.task_key : null;
+export function workspaceTaskKey(ctx: ToolContext): Promise<string | null> {
+  return once(ctx, "task_key", async () => {
+    const { data, error } = await ctx.db.from("workspaces").select("task_key")
+      .eq("id", ctx.key.workspaceId).maybeSingle();
+    if (error) throw new Error(error.message);
+    return typeof data?.task_key === "string" ? data.task_key : null;
+  });
 }
 
 /**

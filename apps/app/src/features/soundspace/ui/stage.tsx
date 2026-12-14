@@ -369,7 +369,7 @@ function HeadButton({
       type="button"
       aria-label={`${binauralBeat(layer.id).name}, inside your head. Open its card`}
       onClick={onClick}
-      className="absolute rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="absolute rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
       style={{
         left: geo.cx - geo.R * 0.17,
         top: geo.cy - geo.R * 0.2,
@@ -435,7 +435,7 @@ function VoiceDot({
           className={cn(
             "absolute inset-1 grid cursor-grab place-items-center rounded-full bg-popover text-foreground shadow-md ring-1 ring-hairline outline-none",
             "transition-[transform,filter] duration-(--motion-base) ease-(--ease-spring) hover:brightness-125",
-            "focus-visible:ring-2 focus-visible:ring-ring/50",
+            "focus-visible:ring-2 focus-visible:ring-ring",
             selected && "ring-foreground",
             dragging && "scale-110 cursor-grabbing brightness-125",
             !v.on && "text-subtle-foreground",

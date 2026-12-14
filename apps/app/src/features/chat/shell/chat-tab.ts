@@ -12,18 +12,25 @@
 
 import { useCallback, useEffect, useMemo } from "react";
 
+import { useAnw } from "@/features/anw/use-anw";
 import { setLiveChatCount } from "@/lib/notices/chat-counts";
 import type { ModuoRuntime } from "@/lib/runtime.types";
 
 import { useChatPresence, useChatSnapshot, useChatStore } from "../store/react";
 import type { ChatSnapshot } from "../store/store";
+import { hideAnwRoom } from "./anw-room";
 
-/** Open Catch up items across the conversations you're in (none on Nothing). */
+/**
+ * Open Catch up items across the conversations you read (none on Nothing): one
+ * you aren't in, or left, counts its items too (an @mention there), as Catch up
+ * lists them. The server sends such a conversation's row only for those items
+ * (`chat_unread_counts`, migration 20261208200000_chat_final_fixes).
+ */
 export function catchupCount(snapshot: Pick<ChatSnapshot, "mine" | "unread">): number {
   let n = 0;
   for (const [channelId, counts] of Object.entries(snapshot.unread)) {
     const member = snapshot.mine[channelId];
-    if (!member || member.notifyLevel === "none") continue;
+    if (member?.notifyLevel === "none") continue;
     if (counts.catchup > 0) n += counts.catchup;
   }
   return n;
@@ -68,7 +75,10 @@ export function useChatTab({
   memberCount: number;
 }): ChatTab {
   const store = useChatStore(runtime, userId, workspaceId);
-  const snapshot = useChatSnapshot(store);
+  // ANW-7: the D.I. channel neither counts nor shows while ANW is off.
+  const anwOn = useAnw().enabled;
+  const rawSnapshot = useChatSnapshot(store);
+  const snapshot = useMemo(() => hideAnwRoom(rawSnapshot, anwOn), [rawSnapshot, anwOn]);
   const enabled = snapshot.status === "ready";
   // Presence needs only membership, so it keeps working while chat is paused (CV-17).
   useChatPresence(workspaceId, userId, enabled);

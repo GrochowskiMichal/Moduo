@@ -20,8 +20,9 @@ import type {
 import { defaultCalendarWindow } from "../features/calendar/window";
 import { type BusyBlockRow, busyBlockToEvent, type SharedCalendar } from "./calendar-busy";
 import { collectTruncations, READ_CAPS } from "./paged-select";
-import { jsonObject, type RpcArgs, runRpc } from "./runtime.db";
+import { jsonObject, type RpcArgs, runRpc, untypedDb } from "./runtime.db";
 import type { CalendarRuntime } from "./runtime.types";
+import { webCalendarCaldav } from "./runtime.web.calendar.caldav";
 import { webCalendarOffers } from "./runtime.web.calendar.offers";
 import { webCalendarOutlook } from "./runtime.web.calendar.outlook";
 import { supabaseClient } from "./runtime.web.client";
@@ -31,18 +32,23 @@ import { firstRow, selectCapped } from "./runtime.web.shared";
 // snake_case legacy column names (start_time/end_time/recurrence_rule) stay in
 // the DB; the model speaks the Wave-2 vocabulary (startsAt/endsAt/rrule).
 
-/** The people on a row: only objects with a string email; name and status get their defaults. */
+/**
+ * The people on a row: only objects with a string email; name and status get
+ * their defaults. Your own place keeps its `self` mark (the mirror and
+ * bookings write it), so a declined invitation reads as declined (LC-2).
+ */
 function attendeesOf(raw: unknown): CalendarAttendee[] {
   if (!Array.isArray(raw)) return [];
   const out: CalendarAttendee[] = [];
   for (const person of raw) {
     if (!person || typeof person !== "object") continue;
-    const { email, name, status } = person as Record<string, unknown>;
+    const { email, name, status, self } = person as Record<string, unknown>;
     if (typeof email !== "string") continue;
     out.push({
       email,
       name: typeof name === "string" ? name : "",
       status: typeof status === "string" ? status : "needsAction",
+      ...(self === true ? { self: true } : {}),
     });
   }
   return out;
@@ -115,6 +121,7 @@ function calendarAccountRowToModel(raw: unknown): CalendarAccountModel {
     lastSyncAt: r.last_sync_at ?? null,
     status: r.status ?? "ok",
     syncToken: r.sync_token ?? null,
+    providerCursor: r.provider_cursor ?? null,
     deletedAt: r.deleted_at ?? null,
     readOnly: r.read_only ?? false,
     busyDefault: r.busy_default ?? true,
@@ -589,13 +596,36 @@ export const webCalendar: CalendarRuntime = {
   // use the refresh token stored at connect, so the web app can mirror them.
   // Throwing (rather than returning []) keeps the sync loop from tombstoning
   // a provider this runtime cannot read.
-  async fetchExternalEvents({ provider, externalAccountId, timeMin, timeMax }) {
+  async fetchExternalEvents({ provider, externalAccountId, timeMin, timeMax, cursor }) {
+    // `cursor` (null on a first sync) asks for the change feed; undefined, the window's list.
     if (provider === "microsoft") {
-      return webCalendarOutlook.outlookEvents!({ externalAccountId, timeMin, timeMax });
+      return webCalendarOutlook.outlookEvents!({ externalAccountId, timeMin, timeMax, cursor });
     }
     if (provider !== "google") throw new Error("web_provider_sync_skipped");
     const { fetchGoogleWebEvents } = await import("../features/calendar/google-web");
-    return fetchGoogleWebEvents({ externalAccountId, timeMin, timeMax });
+    return fetchGoogleWebEvents({ externalAccountId, timeMin, timeMax, cursor });
+  },
+  // macro-calendar-change-feed: removals the app hasn't loaded, each on its calendar.
+  async mirrorRemovals({ workspaceId, accountId, removals }) {
+    // Not in the generated types until the migration reaches prod.
+    await runRpc(
+      untypedDb(supabaseClient).rpc("calendar_op_mirror_removals", {
+        p_workspace_id: workspaceId,
+        p_account_id: accountId,
+        p_removals: removals,
+      }),
+    );
+  },
+  // macro-calendar-change-feed: the cursor after its mirror write.
+  async setAccountCursor({ workspaceId, accountId, cursor }) {
+    // Not in the generated types until the migration reaches prod.
+    await runRpc(
+      untypedDb(supabaseClient).rpc("calendar_op_account_cursor", {
+        p_workspace_id: workspaceId,
+        p_account_id: accountId,
+        p_cursor: cursor,
+      }),
+    );
   },
   listenLive: listenCalendarLive,
   // CALR-8: Google first, then the mirror stores Google's answer.
@@ -822,4 +852,5 @@ export const webCalendar: CalendarRuntime = {
 
   ...webCalendarOffers,
   ...webCalendarOutlook,
+  ...webCalendarCaldav,
 };

@@ -19,6 +19,8 @@ export type MailRowPlace =
   | "followups"
   | "outbox"
   | "new_senders"
+  | "set_aside"
+  | "recent"
   | "folder";
 
 const ROLE_PLACES = new Set<string>(["inbox", "sent", "drafts", "archive", "trash", "spam"]);
@@ -104,7 +106,7 @@ const startOfDay = (ms: number) => {
 };
 
 /** Whole calendar days from `nowMs` to `ms` (negative in the past). */
-const dayDelta = (ms: number, nowMs: number) =>
+export const dayDelta = (ms: number, nowMs: number) =>
   Math.round((startOfDay(ms) - startOfDay(nowMs)) / DAY_MS);
 
 const clock = (ms: number) =>
@@ -131,7 +133,7 @@ export function formatRowTime(ms: number, nowMs: number): string {
 }
 
 /** A future moment: "9:00" today, "Mon 9:00" within a week, else the date. */
-function upcoming(ms: number, nowMs: number): string {
+export function upcoming(ms: number, nowMs: number): string {
   const days = dayDelta(ms, nowMs);
   if (days <= 0) return clock(ms);
   if (days <= 6) return `${weekday(ms)} ${clock(ms)}`;
@@ -139,7 +141,7 @@ function upcoming(ms: number, nowMs: number): string {
 }
 
 /** A future day: "Thu" within a week, else the date. */
-const upcomingDay = (ms: number, nowMs: number) =>
+export const upcomingDay = (ms: number, nowMs: number) =>
   dayDelta(ms, nowMs) <= 6 ? weekday(ms) : calendarDate(ms, nowMs);
 
 /** "No reply · 7 days" once the follow-up came due, else "Reminds Thu". */
@@ -204,7 +206,15 @@ function stateFlags(row: MailThreadRow, ctx: MailRowFlagContext): MailRowFlag[] 
   const out: MailRowFlag[] = [];
   if (ctx.notSent)
     out.push({ id: "not_sent", label: "Not sent", text: "Not sent", tone: "destructive" });
-  if (row.outboxState) {
+  if (row.outboxState === "unconfirmed") {
+    // The server may already have it: never resent on its own (Outbox: Resend or Discard).
+    out.push({
+      id: "outbox",
+      label: "Not confirmed: check Sent, then Resend or Discard in Outbox",
+      text: "Not confirmed",
+      tone: "warning",
+    });
+  } else if (row.outboxState) {
     const text = ctx.offline ? "Waiting for connection" : "Sending…";
     out.push({ id: "outbox", label: text, text });
   }

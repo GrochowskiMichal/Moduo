@@ -461,6 +461,45 @@ impl Query {
             .map(|_| ())
     }
 
+    /// An insert that answers the rows it wrote (`.insert().select()`).
+    pub async fn insert_returning<T: DeserializeOwned>(
+        self,
+        row: serde_json::Value,
+    ) -> Result<Vec<T>, Error> {
+        let body = self
+            .client
+            .send(
+                "POST",
+                &self.path(),
+                &self.all_params(),
+                Some(&row),
+                None,
+                Some("return=representation"),
+            )
+            .await?;
+        parse(&body)
+    }
+
+    /// An update that answers the rows it matched (`.update().select()`): none when the server's
+    /// rules filtered every row out.
+    pub async fn update_returning<T: DeserializeOwned>(
+        self,
+        patch: serde_json::Value,
+    ) -> Result<Vec<T>, Error> {
+        let body = self
+            .client
+            .send(
+                "PATCH",
+                &self.path(),
+                &self.all_params(),
+                Some(&patch),
+                None,
+                Some("return=representation"),
+            )
+            .await?;
+        parse(&body)
+    }
+
     pub async fn delete(self) -> Result<(), Error> {
         self.client
             .send(

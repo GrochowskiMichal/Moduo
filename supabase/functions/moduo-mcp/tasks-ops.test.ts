@@ -30,6 +30,7 @@ function fakeDb(tables: Record<string, Row[]>, rpcs: Record<string, (args: Row) 
   const requests: Array<{ table: string; from: number; to: number }> = [];
   function from(table: string) {
     const filters: Array<[string, unknown]> = [];
+    const lists: Array<[string, unknown[]]> = [];
     let window: [number, number] = [0, Number.MAX_SAFE_INTEGER];
     const query = {
       select: () => query,
@@ -41,6 +42,11 @@ function fakeDb(tables: Record<string, Row[]>, rpcs: Record<string, (args: Row) 
         filters.push([column, value]);
         return query;
       },
+      in: (column: string, values: unknown[]) => {
+        lists.push([column, values]);
+        return query;
+      },
+      not: () => query,
       or: () => query,
       order: () => query,
       limit: (n: number) => {
@@ -56,7 +62,8 @@ function fakeDb(tables: Record<string, Row[]>, rpcs: Record<string, (args: Row) 
       then<T>(resolve: (result: { data: Row[]; error: null }) => T) {
         requests.push({ table, from: window[0], to: window[1] });
         const all = (tables[table] ?? []).filter((row) =>
-          filters.every(([c, v]) => (row[c] ?? null) === v),
+          filters.every(([c, v]) => (row[c] ?? null) === v)
+          && lists.every(([c, vs]) => vs.includes(row[c] ?? null)),
         );
         // PostgREST's hard cap: never more than MAX_ROWS in one answer.
         const end = Math.min(window[1] + 1, window[0] + MAX_ROWS);
@@ -89,6 +96,7 @@ const task = (n: number, extra: Row = {}): Row => ({
   bucket_id: BUCKET,
   title: `Task ${n}`,
   status: "todo",
+  status_category: "todo",
   position: pad(n),
   deleted_at: null,
   ...extra,

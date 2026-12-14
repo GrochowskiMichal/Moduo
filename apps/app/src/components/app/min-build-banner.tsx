@@ -36,7 +36,7 @@ export function MinBuildBanner() {
   return (
     <div
       role="alert"
-      className="flex flex-row items-center gap-3 border-b border-warning/30 bg-warning/15 px-5 py-2 text-xs text-warning"
+      className="flex flex-row items-center gap-3 border-b border-warning/30 bg-warning/15 px-5 py-2 text-xs text-warning-text"
     >
       <ArrowDownToLine className="size-3.5 shrink-0" aria-hidden />
       <p className="min-w-0 flex-1">

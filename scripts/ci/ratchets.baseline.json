@@ -37,7 +37,6 @@
     "apps/app/src/lib/sync/store.ts": 85991,
     "apps/app/src/routes/pages/book-page.tsx": 33438,
     "apps/app/src/routes/pages/contacts-page.tsx": 33011,
-    "apps/desktop/src-tauri/src/commands/caldav.rs": 33474,
     "apps/desktop/src-tauri/src/store_redb/mod.rs": 46031,
     "apps/landing_awwwards/src/data/site.ts": 61573,
     "supabase/functions/_shared/account-erasure.test.ts": 40575,
@@ -307,22 +306,6 @@
       "attachRunUser": 17,
       "receive": 43,
       "reconcile": 23
-    },
-    "apps/app/src/features/mindmap/ui/components/mindmap-relations.tsx": {
-      "MindmapRelations": 33,
-      "MindmapRelations>useMemo(cb)#2": 36
-    },
-    "apps/app/src/features/mindmap/ui/custom-node.tsx": {
-      "MindmapCustomNode": 73
-    },
-    "apps/app/src/features/mindmap/ui/edge-style.ts": {
-      "normalizeEdgeData": 16
-    },
-    "apps/app/src/features/mindmap/ui/mermaid-import.ts": {
-      "parseMermaidToMindmap": 186
-    },
-    "apps/app/src/features/mindmap/ui/use-mindmap-keyboard.ts": {
-      "useMindmapKeyboard>useEffect(cb)>onKeyDown": 36
     },
     "apps/app/src/features/notes/editor/markdown.ts": {
       "replace#5": 22

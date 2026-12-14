@@ -252,14 +252,16 @@ export function splitMentions(text: string, names: string[]): CommentSegment[] {
 }
 
 /**
- * Who a comment reads as: "You", the member's name, the app that wrote it over
- * an API key (never shown as the person), or "Former member".
+ * Who a comment reads as: "You", the member's name, the D.I. that wrote it
+ * through a bound key ("D.I. Mike", ANW-3), the app that wrote it over an API
+ * key (never shown as the person), or "Former member".
  */
 export function commentAuthorName(
-  comment: Pick<SpineComment, "createdBy" | "authorKind" | "authorLabel">,
+  comment: Pick<SpineComment, "createdBy" | "authorKind" | "authorLabel" | "diId">,
   currentUserId: string | null,
   nameOf: (userId: string) => string | null,
 ): string {
+  if (comment.diId) return comment.authorLabel || "A D.I.";
   if (comment.authorKind === "api_key") return `${comment.authorLabel ?? "App"} (app)`;
   if (comment.createdBy && comment.createdBy === currentUserId) return "You";
   return (comment.createdBy && nameOf(comment.createdBy)) || "Former member";

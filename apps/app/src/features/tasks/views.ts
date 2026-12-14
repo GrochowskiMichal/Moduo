@@ -231,12 +231,13 @@ export type SeedViewKey = keyof typeof SEEDS;
  * "Upcoming" and the developer's "Mine" aren't seeded (the rows are there).
  */
 export const ROLE_SEED_VIEWS: Record<TasksRole, readonly SeedViewKey[]> = {
-  student: ["today"],
-  developer: ["this_week"],
-  pm: ["waiting", "due_this_week"],
-  founder: ["waiting_on_people"],
   client_work: ["waiting_on_client"],
+  founder: ["waiting_on_people"],
+  developer: ["this_week"],
   creator: ["pipeline", "publish_dates"],
+  student: ["today"],
+  // AO-5: agent's choice, like the student's (a day at a glance).
+  personal: ["today"],
 };
 
 /** Every person's: "Done last week" (AC4.8). */

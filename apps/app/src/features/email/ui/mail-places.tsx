@@ -47,12 +47,16 @@ export function OutboxPlace({
   refreshKey,
   nowMs,
   onEdit,
+  onResend,
+  onDiscard,
 }: {
   port: MailComposeEngine;
   /** Changes when the outbox may have changed (counts, thread version). */
   refreshKey: string;
   nowMs: number;
   onEdit: (outboxId: string) => void;
+  onResend?: (outboxId: string) => void;
+  onDiscard?: (outboxId: string) => void;
 }) {
   const items = usePortRead<MailOutboxItem>(() => port.listOutbox(), refreshKey);
   if (items.length === 0) {
@@ -70,7 +74,13 @@ export function OutboxPlace({
   }
   return (
     <div className="pane-scroll min-h-0 flex-1 overflow-y-auto">
-      <OutboxView items={items} nowMs={nowMs} onEdit={onEdit} />
+      <OutboxView
+        items={items}
+        nowMs={nowMs}
+        onEdit={onEdit}
+        onResend={onResend}
+        onDiscard={onDiscard}
+      />
     </div>
   );
 }

@@ -4,7 +4,7 @@ use moduo_tokens::Token;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Window};
 use moduo_ui::icon::IconName;
 use moduo_ui::primitives::{
-    Align, Button, ButtonVariant, Eyebrow, IconButton, IconButtonSize, Popover, Side,
+    Align, Button, ButtonSize, ButtonVariant, Eyebrow, IconButton, IconButtonSize, Popover, Side,
 };
 use moduo_ui::theme;
 
@@ -77,7 +77,19 @@ impl Page for FloatingPage {
                             .size(IconButtonSize::Sm),
                     )
                     .child(IconButton::new("ib-pressed", IconName::Plus, "Pressed").pressed(true))
-                    .child(IconButton::new("ib-off", IconName::Plus, "Disabled").disabled(true)),
+                    .child(IconButton::new("ib-off", IconName::Plus, "Disabled").disabled(true))
+                    .child(
+                        IconButton::new("ib-hint", IconName::Search, "Search")
+                            .hint("⌘K")
+                            .quiet(true),
+                    )
+                    .child(
+                        Button::new("ib-kbd", "Accept")
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Sm)
+                            .quiet(true)
+                            .kbd("1"),
+                    ),
                 cx,
             ))
             .child(block(

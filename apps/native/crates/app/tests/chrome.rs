@@ -80,13 +80,19 @@ fn mount(cx: &mut TestAppContext, list: Vec<Workspace>) -> (Entity<Host>, &mut V
 }
 
 #[gpui::test]
-fn tabs_come_from_the_module_table_cmd_1_selects_tasks(cx: &mut TestAppContext) {
-    assert_eq!(MODULES.len(), 1, "one row today: Tasks");
-    assert_eq!(MODULES[0].module, Module::Tasks);
+fn tabs_come_from_the_module_table_cmd_3_selects_tasks(cx: &mut TestAppContext) {
     let (host, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::Edit)]);
+    // The app opens on Tasks, the one native module, though Home leads the bar.
+    let active = vcx.update(|_, cx| host.read(cx).chrome.read(cx).active_module());
+    assert_eq!(active, Some(Module::Tasks));
     vcx.update(|window, cx| {
         assert_eq!(window.find("module-tab-tasks").label(), Some("Tasks"));
-        window.press("cmd-1", cx);
+        window.click("module-tab-home", cx);
+    });
+    vcx.run_until_parked();
+    vcx.update(|window, cx| {
+        assert_eq!(window.find("module-tab-tasks").selected(), Some(false));
+        window.press("cmd-3", cx);
     });
     vcx.run_until_parked();
     let active = vcx.update(|_, cx| host.read(cx).chrome.read(cx).active_module());
@@ -94,15 +100,80 @@ fn tabs_come_from_the_module_table_cmd_1_selects_tasks(cx: &mut TestAppContext) 
     vcx.update(|window, _| assert_eq!(window.find("module-tab-tasks").selected(), Some(true)));
 }
 
+/// NV-6: every module tab shows, in the web app's order (`app-chrome-constants.ts`).
+#[gpui::test]
+fn every_module_tab_shows(cx: &mut TestAppContext) {
+    let keys: Vec<&str> = MODULES.iter().map(|r| r.key).collect();
+    assert_eq!(
+        keys,
+        ["home", "notes", "tasks", "calendar", "email", "contacts", "chat"]
+    );
+    let (_, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::Edit)]);
+    vcx.update(|window, _| {
+        for (id, label) in [
+            ("home", "Home"),
+            ("notes", "Notes"),
+            ("tasks", "Tasks"),
+            ("calendar", "Calendar"),
+            ("email", "Email"),
+            ("contacts", "Contacts"),
+            ("chat", "Chat"),
+        ] {
+            let tab = window.find(gpui::ElementId::Name(format!("module-tab-{id}").into()));
+            assert!(tab.visible(), "{id} shows");
+            assert_eq!(tab.label(), Some(label));
+        }
+        // The right cluster in React's order: help, bell, avatar.
+        let help = window.find("help-menu").bounds();
+        let bell = window.find("notifications").bounds();
+        let avatar = window.find("avatar-menu").bounds();
+        assert!(help.right() <= bell.left() && bell.right() <= avatar.left());
+    });
+}
+
+/// NV-6: a module that is not native yet opens a quiet placeholder in the centre.
+#[gpui::test]
+fn an_unported_tab_opens_its_placeholder(cx: &mut TestAppContext) {
+    let (host, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::Edit)]);
+    vcx.update(|window, cx| {
+        assert!(window.try_find("module-placeholder").is_none());
+        window.click("module-tab-notes", cx);
+    });
+    vcx.run_until_parked();
+    let tab = vcx.update(|_, cx| host.read(cx).chrome.read(cx).active_tab());
+    assert_eq!(tab, Some("notes"));
+    vcx.update(|window, _| {
+        assert_eq!(window.find("module-tab-notes").selected(), Some(true));
+        let page = window.find("module-placeholder");
+        assert!(page.visible());
+        assert_eq!(page.label(), Some("Notes · Not in the native app yet"));
+        assert!(window.find("open-in-moduo").visible());
+    });
+}
+
+/// NV-6: "Open in Moduo" opens the web app on that module.
+#[gpui::test]
+fn open_in_moduo_opens_the_web_app_on_that_module(cx: &mut TestAppContext) {
+    let (_, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::Edit)]);
+    vcx.update(|window, cx| window.click("module-tab-calendar", cx));
+    vcx.run_until_parked();
+    vcx.update(|window, cx| window.click("open-in-moduo", cx));
+    vcx.run_until_parked();
+    assert_eq!(
+        vcx.opened_url().as_deref(),
+        Some("https://app.moduo.app/calendar")
+    );
+}
+
 #[gpui::test]
 fn a_module_with_permission_none_has_no_tab(cx: &mut TestAppContext) {
     let (host, vcx) = mount(cx, vec![ws("w1", "Alpha", Access::None)]);
     vcx.update(|window, cx| {
         assert!(window.try_find("module-tab-tasks").is_none());
-        window.press("cmd-1", cx);
+        window.press("cmd-3", cx);
     });
     let active = vcx.update(|_, cx| host.read(cx).chrome.read(cx).active_module());
-    assert_eq!(active, None, "⌘1 points at no hidden module");
+    assert_ne!(active, Some(Module::Tasks), "⌘3 points at no hidden module");
 }
 
 #[gpui::test]

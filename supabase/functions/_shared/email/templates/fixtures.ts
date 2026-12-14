@@ -42,6 +42,12 @@ export const BOOKING_ZOOM_FIXTURE: BookingEmailData = {
 
 export const EMAIL_FIXTURES: { [K in BuiltEmailKind]: EmailTemplateData[K] } = {
   auth_code: { code: "482913", email: "tom@becker.studio" },
+  account_deleted: {
+    email: "tom@becker.studio",
+    deletedAt: "2026-10-08T10:30:00Z",
+    zone: "Europe/Warsaw",
+    hadBilling: true,
+  },
   waitlist_invite: { email: "tom@becker.studio", joinedAt: "2026-10-02T09:14:00Z" },
   ops_alert: {
     reason: "failures",
@@ -80,6 +86,14 @@ export const EMAIL_FIXTURES: { [K in BuiltEmailKind]: EmailTemplateData[K] } = {
     removedBy: { name: "Anna Carter", email: "anna@northwind.studio" },
     at: "2026-10-08T09:12:00Z",
   },
+  welcome: {
+    name: "Tom Becker",
+    workspaceName: "Northwind Studio",
+    trialEndsAt: "2026-10-22T09:12:00Z",
+    zone: "Europe/Warsaw",
+  },
+  trial_ending: { endsAt: "2026-10-22T09:12:00Z", zone: "Europe/Warsaw" },
+  trial_ended: {},
   chat_waiting: {
     workspaceName: "Northwind Studio",
     conversationKind: "dm",
@@ -94,6 +108,7 @@ export const EMAIL_FIXTURES: { [K in BuiltEmailKind]: EmailTemplateData[K] } = {
 /** A label for each kind in the gallery, matching the IDs in the ratified email set. */
 export const EMAIL_LABELS: Record<BuiltEmailKind, string> = {
   auth_code: "A1 · Sign-in code",
+  account_deleted: "A2 · Account deleted",
   waitlist_invite: "B1 · Waitlist invite",
   ops_alert: "Ops alert (internal)",
   booking_guest_confirmed: "C1 · Booking confirmed (guest)",
@@ -106,5 +121,8 @@ export const EMAIL_LABELS: Record<BuiltEmailKind, string> = {
   workspace_invite: "B3 · Workspace invite",
   workspace_owner: "B4 · You're the owner now",
   workspace_removed: "B5 · Removed from a workspace",
+  welcome: "D1 · Welcome",
+  trial_ending: "D2 · Trial ends in 3 days",
+  trial_ended: "D3 · Trial ended",
   chat_waiting: "Chat · Messages waiting after an hour away",
 };

@@ -167,7 +167,7 @@ function ModuleSection({
         ) : null}
       </div>
       {rows.length === 0 ? (
-        <p className="px-2 py-0.5 text-sm text-muted-foreground/70">{emptyText}</p>
+        <p className="px-2 py-0.5 text-sm text-subtle-foreground">{emptyText}</p>
       ) : (
         <div className="space-y-1">
           {visible.map((row) => (

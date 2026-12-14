@@ -61,7 +61,7 @@ export function TemplatesView({
         <button
           type="button"
           onClick={() => onOpen(t)}
-          className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="truncate font-sans text-base text-foreground">{t.name}</span>
           <span className="shrink-0 font-sans text-xs text-muted-foreground">

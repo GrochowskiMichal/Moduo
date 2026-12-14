@@ -58,6 +58,8 @@ export type WorkspaceContextValue = {
   selectedWorkspaceId: string | null;
   selectedWorkspace: WorkspaceSummary | null;
   modulePermissions: ModulePermissions;
+  /** ANW is switched on for the selected workspace (ANW-1); read through useAnw(). */
+  anwEnabled: boolean;
   canManageWorkspace: boolean;
   /** The caller's effective permission keys in the selected workspace. */
   myPerms: PermissionKey[];

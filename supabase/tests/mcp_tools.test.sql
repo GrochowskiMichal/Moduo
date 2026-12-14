@@ -221,3 +221,36 @@ BEGIN
                   = 'api_key:E · via E planner', 'and the offer is recorded as the key''s');
 END;
 $$;
+
+-- ANW-4 AC5: a key bound to a D.I. with Pencil on Tasks reads tasks but can't
+-- write them directly, whatever the key's own scope says.
+UPDATE public.profiles SET plan_tier = 'duo' WHERE id = test.id('O');
+INSERT INTO public.workspace_features (workspace_id, feature, note)
+  VALUES (test.id('W'), 'anw', 'mcp_tools.test.sql') ON CONFLICT DO NOTHING;
+
+DO $$
+DECLARE
+  r text;
+  v_di uuid;
+BEGIN
+  r := test.as_user('E', format($q$SELECT public.anw_op_di_create(%L,
+    '{"tasks": "pencil", "calendar": "pencil", "notes": "watch", "contacts": "watch", "chat": "watch"}'::jsonb)$q$, test.id('W')));
+  PERFORM test.ok(r LIKE 'ok %', 'setup: E has a D.I. with Pencil on Tasks', r);
+  SELECT id INTO v_di FROM public.delegated_identities
+   WHERE workspace_id = test.id('W') AND principal_id = test.id('E') AND state = 'active';
+  INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by, di_id) VALUES
+    (test.id('KDI'), test.id('W'), 'E D.I.', 'mdo_kdi', md5('db-test-kdi'), '{"tasks": "edit", "links": "edit"}'::jsonb,
+     test.id('E'), v_di);
+
+  r := test.as_key('KDI', format($q$SELECT public.module_api_key_scope(%L, 'tasks', 'tasks')$q$, test.id('W')));
+  PERFORM test.ok(r = 'ok 1' AND public.module_api_key_effective_scopes(test.id('KDI')) ->> 'tasks' = 'view',
+    'a Pencil D.I.''s Edit key reads Tasks only', r);
+  r := test.as_key('KDI', format($q$SELECT public.tasks_op_create_with(%L, %L::jsonb, '{}'::jsonb)$q$, test.id('W'),
+    jsonb_build_object('id', test.id('TDI'), 'title', 'Pencil write', 'bucket_id', test.id('SB'))));
+  PERFORM test.ok(r LIKE '%edit access to Tasks%' AND NOT EXISTS (SELECT 1 FROM public.tasks WHERE id = test.id('TDI')),
+    'a Pencil D.I. can''t create a task directly', r);
+  r := test.as_key('K', format($q$SELECT public.tasks_op_create_with(%L, %L::jsonb, '{}'::jsonb)$q$, test.id('W'),
+    jsonb_build_object('id', test.id('TDE'), 'title', 'Person write', 'bucket_id', test.id('SB'))));
+  PERFORM test.ok(r = 'ok 1', 'E''s unbound key still writes tasks', r);
+END;
+$$;

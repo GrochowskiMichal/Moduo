@@ -46,7 +46,6 @@ import { $createParagraphNode, $isTextNode, type ElementNode } from "lexical";
 import { $createEntityRefNode, EntityRefNode } from "../../spine/editor/entity-ref-schema";
 import { referenceKind, referenceNoun } from "../../spine/references/kinds";
 import { $withEscapeCache, STORED_TEXT_EXPORT } from "./markdown-escape";
-import { $createEmbedNode, $isEmbedNode, EmbedNode } from "./schema/embed-node";
 import { $createPageRowNode, $isPageRowNode, PageRowNode } from "./schema/page-row-node";
 import { $createTaskLineNode, $isTaskLineNode, TaskLineNode } from "./schema/task-line-node";
 
@@ -107,22 +106,6 @@ export const PAGE_ROW_TRANSFORMER: ElementTransformer = {
   regExp: /^\[([^\]]+)\]\(moduo:\/\/note\/([A-Za-z0-9-]+)\)\s*$/,
   replace: (parentNode, _children, match) => {
     parentNode.replace($createPageRowNode(match[2]!, match[1]!));
-  },
-  type: "element",
-};
-
-/** `[label](moduo://mindmap/<id>)` alone on a line ⇄ the mindmap embed. */
-export const EMBED_TRANSFORMER: ElementTransformer = {
-  dependencies: [EmbedNode],
-  export: (node) => {
-    if (!$isEmbedNode(node)) return null;
-    const kind = (node as EmbedNode).__kind;
-    if (kind !== "mindmap") return ""; // legacy task embeds render null — drop
-    return `[Mindmap](moduo://mindmap/${(node as EmbedNode).__itemId})`;
-  },
-  regExp: /^\[[^\]]*\]\(moduo:\/\/mindmap\/([A-Za-z0-9-]+)\)\s*$/,
-  replace: (parentNode, _children, match) => {
-    parentNode.replace($createEmbedNode("mindmap", match[1]!));
   },
   type: "element",
 };
@@ -278,7 +261,6 @@ export const ENTITY_REF_TRANSFORMER: TextMatchTransformer = {
 export const NOTES_TRANSFORMERS: Transformer[] = [
   TABLE_TRANSFORMER,
   PAGE_ROW_TRANSFORMER,
-  EMBED_TRANSFORMER,
   HR_TRANSFORMER,
   // Task lines carry an id comment CHECK_LIST would swallow — they go first.
   TASK_LINE_TRANSFORMER,

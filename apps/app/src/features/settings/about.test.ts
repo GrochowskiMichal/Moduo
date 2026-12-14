@@ -5,8 +5,11 @@ import {
   ABOUT_RUNTIME_LINE,
   ABOUT_STORAGE_LINE,
   ABOUT_TAGLINE,
+  aboutVersionLines,
   APP_VERSION,
   desktopDownloads,
+  minBuildCurrentVersion,
+  resolveAppEnvironment,
   resolveDesktopChannel,
   versionLabel,
 } from "./about";
@@ -88,5 +91,42 @@ describe("Desktop downloads", () => {
     expect(resolveDesktopChannel({}, "app.moduo.app")).toBe("production");
     expect(resolveDesktopChannel({}, "app.staging.moduo.app")).toBeNull();
     expect(resolveDesktopChannel({}, "127.0.0.1")).toBeNull();
+  });
+});
+
+describe("resolveAppEnvironment (analytics' and feature flags' `environment`)", () => {
+  it("is the channel when there is one, else development on this machine, else preview", () => {
+    expect(resolveAppEnvironment("production", "localhost")).toBe("production");
+    expect(resolveAppEnvironment("staging", "app.staging.moduo.app")).toBe("staging");
+    expect(resolveAppEnvironment(null, "localhost")).toBe("development");
+    expect(resolveAppEnvironment(null, "127.0.0.1")).toBe("development");
+    expect(resolveAppEnvironment(null, "app.localhost")).toBe("development");
+    expect(resolveAppEnvironment(null, "moduo-git-x.vercel.app")).toBe("preview");
+    expect(resolveAppEnvironment(null, "")).toBe("preview");
+  });
+});
+
+// SF-5 (AC13): with OTA UI bundles the desktop app's shell and UI can differ, so About shows both.
+describe("shows shell and UI versions", () => {
+  it("desktop: the app (native shell) version and the UI build", () => {
+    expect(
+      aboutVersionLines({ desktop: true, shell: "1.3.0", ui: "1.4.0", build: "abc1234" }),
+    ).toEqual([
+      { label: "App", value: "1.3.0" },
+      { label: "UI", value: "1.4.0 · build abc1234" },
+    ]);
+  });
+
+  it("desktop before the shell version is known, and web: one line", () => {
+    expect(
+      aboutVersionLines({ desktop: true, shell: null, ui: "1.4.0", build: "abc1234" }),
+    ).toEqual([{ label: "Version", value: "1.4.0 · build abc1234" }]);
+    expect(
+      aboutVersionLines({ desktop: false, shell: "1.3.0", ui: "1.4.0", build: "abc1234" }),
+    ).toEqual([{ label: "Version", value: "1.4.0 · build abc1234" }]);
+  });
+
+  it("min_build compares the UI's version, not the shell's", () => {
+    expect(minBuildCurrentVersion()).toBe(APP_VERSION);
   });
 });

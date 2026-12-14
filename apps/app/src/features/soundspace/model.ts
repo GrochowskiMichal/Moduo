@@ -264,6 +264,17 @@ export function sceneFromMix(mixId: string, master: number): Scene {
   };
 }
 
+/**
+ * The scene after this one in the ready-made mixes (the bar's Next mix, LC-1):
+ * the mix after the one named, wrapping round; a space that isn't a named mix
+ * starts at the first. Keeps the volume.
+ */
+export function nextMixScene(scene: Scene): Scene {
+  const at = MIXES.findIndex((m) => m.name === scene.mixName);
+  const next = MIXES[(at + 1) % MIXES.length];
+  return next ? sceneFromMix(next.id, scene.master) : scene;
+}
+
 /** What a sound's row and card say under its name. */
 export function voiceSubtitle(v: Voice, soloId: PointSoundId | null): string {
   const tags = [!v.on ? "Paused" : null, soloId === v.id ? "Solo" : null].filter(Boolean);

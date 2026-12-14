@@ -52,7 +52,7 @@ function ItemCard({
         "px-(--pad-x-sm) py-(--pad-y-sm) font-sans text-card-foreground outline-none",
         "ring-1 ring-hairline ring-inset",
         "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-        "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+        "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
         selected && cn(SELECTED_OPTION, "hover:bg-state-selected-hover"),
         dropTarget && DROP_TARGET,
         dragging && DRAG_SOURCE,

@@ -40,7 +40,7 @@ describe("Eyebrow", () => {
         <Eyebrow tone="inherit">Selected</Eyebrow>
       </>,
     );
-    expect(screen.getByText("Buckets").className).toContain("text-muted-foreground/70");
+    expect(screen.getByText("Buckets").className).toContain("text-subtle-foreground");
     const inherit = screen.getByText("Selected").className;
     expect(inherit).not.toContain("text-muted-foreground");
   });
@@ -87,7 +87,8 @@ describe("Eyebrow", () => {
   it("exposes the recipe for controls that must own their own element", () => {
     // The collapsible timeline section headers are <button>s wearing the eyebrow.
     expect(eyebrowVariants()).toContain("text-2xs");
-    expect(eyebrowVariants({ tone: "muted" })).toContain("text-muted-foreground/70");
+    expect(eyebrowVariants({ tone: "muted" })).toContain("text-subtle-foreground");
+    expect(eyebrowVariants({ tone: "tag" })).toContain("text-subtle-foreground");
   });
 });
 
@@ -98,12 +99,9 @@ describe("Eyebrow", () => {
  * test, whether or not it currently happens to match the recipe: an on-recipe
  * copy is precisely what re-forks the moment `eyebrowVariants` changes.
  *
- * Two files are exempt, each for a structural reason:
+ * One file is exempt, for a structural reason:
  */
 const DRIFT_ALLOWLIST = new Set([
-  // Quarantined legacy: the mindmap runs its own palette + type ladder entirely
-  // (lint:tw IGNORED_PATHS). Migrated with the mindmap rethink, not before.
-  "src/features/mindmap/ui/components/mindmap-relations.tsx",
   // cmdk renders its group headings itself, so the recipe has to be applied
   // through `[&_[cmdk-group-heading]]:` descendant variants, not the component.
   "src/components/ui/command.tsx",

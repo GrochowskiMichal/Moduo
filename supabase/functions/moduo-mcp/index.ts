@@ -52,8 +52,12 @@ Deno.serve(
     withSupabase({ auth: "none", cors: { headers: CORS_HEADERS } }, (req, ctx) =>
       handleMcpRequest(req, {
         admin: ctx.supabaseAdmin,
-        keyClient: (keyId) =>
-          createAdminClient({ supabaseOptions: { global: { headers: { "x-moduo-key-id": keyId } } } }),
+        keyClient: (keyId, wakeId) =>
+          createAdminClient({
+            supabaseOptions: {
+              global: { headers: { "x-moduo-key-id": keyId, ...(wakeId ? { "x-moduo-wake-id": wakeId } : {}) } },
+            },
+          }),
         verifyToken,
         resourceMetadataUrl: ctx.oauthProtectedResource?.resourceMetadataUrl,
       }),

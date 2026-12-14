@@ -102,7 +102,7 @@ function Reactions({
 const quickButton = cn(
   "flex size-(--ctrl-h-sm) shrink-0 items-center justify-center rounded-md",
   "outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover",
-  "focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-state-active",
+  "focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-state-active",
 );
 
 function QuickReactionRow({
@@ -166,7 +166,7 @@ function QuickReactionRow({
           className={cn(
             "self-start rounded-sm px-1.5 font-sans text-xs text-muted-foreground",
             "outline-none transition-colors duration-(--motion-fade) ease-(--ease-out)",
-            "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+            "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
           )}
         >
           Customize…
