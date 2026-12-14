@@ -119,23 +119,30 @@ function beater(client: LiveClient, made: Omit<Personal, "beat" | "bye">) {
     const answer = await inTurn(() => here(ids, false)).catch(
       () => ({}) as Record<string, unknown>,
     );
-    for (const id of ids) {
-      const note = notes.get(id);
-      if (!note) continue;
-      const raw = answer[id];
-      const viewers = Array.isArray(raw) ? stringList(raw) : null;
-      note.accepted = viewers !== null;
-      note.answers += 1;
-      for (const l of made.listeners) {
-        if (l.noteId !== id) continue;
-        l.onViewers(viewers ?? []);
-        // Saves made before the server knew we were here were sent to nobody:
-        // catch up once we are let in (first time, or after a refusal).
-        const letIn = viewers !== null && !l.letIn;
-        l.letIn = viewers !== null;
-        if (letIn) l.onLetIn();
-      }
+    for (const id of ids) heard(id, answer[id]);
+    schedule();
+  }
+
+  /** One note's answer: its viewers (null: refused) to every join that holds it. */
+  function heard(id: string, raw: unknown) {
+    const note = notes.get(id);
+    if (!note) return;
+    const viewers = Array.isArray(raw) ? stringList(raw) : null;
+    note.accepted = viewers !== null;
+    note.answers += 1;
+    for (const l of made.listeners) {
+      if (l.noteId !== id) continue;
+      l.onViewers(viewers ?? []);
+      // Saves made before the server knew we were here were sent to nobody:
+      // catch up once we are let in (first time, or after a refusal).
+      const letIn = viewers !== null && !l.letIn;
+      l.letIn = viewers !== null;
+      if (letIn) l.onLetIn();
     }
+  }
+
+  /** The next beat: soon while a note is refused early on, else the slow one. */
+  function schedule() {
     if (notes.size === 0 || timer || queued) return;
     // A refused note (or one not saved yet) is re-asked quickly at first, then
     // keeps the slow beat, so a share granted later starts working without a reload.
