@@ -1077,7 +1077,7 @@ const WIDGETS = [
   ["Settled", ["Inbox"], true],
   ["Group 1: the day and the work", ["Focus", "Focus timer", "Today", "Up next", "Deadlines", "View", "Close the day", "Pick up"]],
   ["Group 2: people and promises", ["Waiting on", "On my plate", "People to reach", "Team now", "Board (agents)", "Catch up (Chat)", "Agent output pin"]],
-  ["Group 3: projects, clients, meetings", ["Hub", "Portfolio", "Decisions", "Meeting", "Pulse", "Activity", "Recently linked", "Recent notes"]],
+  ["Group 3: projects, clients, meetings", ["Hub", "Portfolio", "Decisions", "Meeting", "Pulse", "Activity", "Recently linked (folded into Activity, H71 a)", "Recent notes"]],
   ["Group 4: extras and faces", ["Clock", "Weather", "Countdown", "Time", "Soundspace", "Quick capture", "Shortcuts", "Habits (redraw only)", "Getting started", "the five new faces"]],
 ];
 
@@ -2763,7 +2763,7 @@ const G3W = [
     states: [["quiet", "A quiet client", "2x1", { quiet: true, name: "Brightline" }], ["fresh", "A new client: five weeks of history", "2x1", { fresh: true, name: "Kowalski & Co" }]] },
   { id: "activity", name: "Activity", cat: "W35", sizes: ["2x2", "4x4"], render: activityW, mod: "Chat", about: "What happened, in Activity's own sentences: who did what to which item, under its day, newest first. Unread lines carry a dot and stay strong. On a client's page it shows that client's.",
     states: [["hover", "Hover on a row: it opens the item", "2x2", { hoverRow: 0 }], ["scoped", "On Northwind's page", "2x2", { scoped: true, rows: ACT.filter((x) => x[4] === "Northwind") }], ["empty", "Nothing yet", "2x2", { rows: [] }]] },
-  { id: "linked", name: "Recently linked", cat: "W36", sizes: ["2x1", "2x2"], render: linkedW, mod: "Tasks", about: "New links between items, newest first: from, to, and the kind of link. A deleted end says so. Call H71 asks whether it folds into Activity.",
+  { id: "linked", name: "Recently linked", cat: "W36", sizes: ["2x1", "2x2"], render: linkedW, mod: "Tasks", about: "New links between items, newest first: from, to, and the kind of link. A deleted end says so. Folded into Activity by H71 a: kept here only as the drawing that was decided against.",
     states: [["del", "A deleted end", "2x2", { delRow: 1 }], ["empty", "Nothing linked yet", "2x2", { rows: [] }]] },
   { id: "rnotes", name: "Recent notes", cat: "W33", sizes: ["2x1", "2x2"], render: rnotesW, mod: "Notes", about: "Recently touched notes with their first line, as Notes lists them. A globe marks a published note.",
     states: [["hover", "Hover on a row", "2x2", { hoverRow: 0 }], ["empty", "No notes yet", "2x2", { rows: [] }], ["empty21", "No notes yet (2×1)", "2x1", { rows: [] }]] },

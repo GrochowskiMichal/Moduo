@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, late night, answered):** group 3 is settled. H71–H74 are all a (§6): Recently linked folds into Activity, Meeting shows the next meeting quietly when none is near, the Hub's smallest form shows the thing and its one next fact, Portfolio's word per client is worked out. The going-ahead list (§16.4) stands unless he leaves a note. Nothing waits on him. Next (H58 a): group 4, drawn whole in the studio with its questions at the end.
+- **Now (2026-12-14, late night):** he said "Start group 4". The plan is §17: Clock, Weather, Countdown, Time, Soundspace, Quick capture, Shortcuts, Habits (redraw only), Getting started and the five new faces, drawn whole in the studio with questions from H75 at the end.
+- **Earlier (2026-12-14, late night, answered):** group 3 is settled. H71–H74 are all a (§6): Recently linked folds into Activity, Meeting shows the next meeting quietly when none is near, the Hub's smallest form shows the thing and its one next fact, Portfolio's word per client is worked out. The going-ahead list (§16.4) stands unless he leaves a note. Nothing waits on him. Next (H58 a): group 4, drawn whole in the studio with its questions at the end.
 - **Earlier (2026-12-14, late night):** group 3 is drawn whole in the widget studio (§16): eight widgets (Hub, Portfolio, Decisions, Meeting, Pulse, Activity, Recently linked, Recent notes) at every size in all seven windows, their states and expanded views. Every frame passes the studio's checks, and groups 1 and 2 still do. Four calls wait on him at the end of the group, H71–H74 (§16.3), each drawn both ways; answers save in the studio's db `notes` as `call-H71`…`call-H74`. The going-ahead list is §16.4. Next after his answers: group 4.
 - **Earlier (2026-12-14, late, answered):** group 2 is settled. H68–H70 are all a (§6): Board folds what an agent holds into its row, Team now is people only, On my plate keeps chat next to Catch up. The going-ahead list (§15.4) stands unless he leaves a note. Nothing waits on him. Next (H58 a): group 3, drawn whole in the studio with its questions at the end.
 - **Earlier (2026-12-14, late):** group 2 is drawn whole in the widget studio (§15): seven widgets (Waiting on, On my plate, People to reach, Team now, Board, Catch up, Agent output pin) at every size in all seven windows, their states and expanded views, plus an agent's proposal drawn dashed in Focus. All 147 frames pass the studio's checks, and group 1 still does. Three calls wait on him at the end of the group, H68–H70 (§15.3), with my going-ahead list (§15.4). Next: his answers and frame notes, then group 3.
@@ -1386,7 +1387,7 @@ He said "Start group 3" (H58 a). Drawn like groups 1 and 2: every widget behind 
 | Meeting (W17) | 2×1, 2×2, 4×2 | before (from 30 minutes): who, the last mail and chat with them, open tasks with them, linked notes; during: Join, the note, Add task; after (up to 2 hours): Write the recap, Turn notes into tasks | before, during, after, nothing near (call H72), Moduo on the web | the meeting large on the left with Join, its prep on the right |
 | Pulse (W56) | 2×1; 4×2 is Portfolio's face (catalogue §5) | one client's touches as a day grid over 26 weeks; filled squares by count, never colour alone | quiet client, a new client (short history) | the face: one strip per client, the Portfolio rows' names |
 | Activity (W35) | 2×2, 4×4 | Activity's row: unread dot, the sentence, time ago (activity-feed-widget.tsx) | hover, nothing yet, one client page | none: a feed |
-| Recently linked (W36) | 2×1, 2×2 | from → to, each with its kind's icon, the kind on the right (recently-linked-widget.tsx) | nothing linked yet, a deleted end | none (and call H71) |
+| Recently linked (W36), folded into Activity by H71 a | 2×1, 2×2 | from → to, each with its kind's icon, the kind on the right (recently-linked-widget.tsx) | nothing linked yet, a deleted end | none (and call H71) |
 | Recent notes (W33) | 2×1, 2×2 | the note's title (globe if published), its first line, when touched (notes-widget.tsx) | nothing yet, a published note | none |
 
 The shipped empty states for Activity, Recent notes and Recently linked end in full stops and hints ("Press ⌘⇧N to capture one."); they're redrawn quiet, as §14.5 says.
@@ -1421,3 +1422,37 @@ Each: what, why, what I rejected.
 10. **On the web, Hub, Portfolio and Meeting leave mail out** and say so in one quiet line (K10).
 11. **Clients have their own picture colours** from the people palette; none is pink.
 
+## 17. Group 4: extras and faces (started 2026-12-14, late night)
+
+He said "Start group 4" (H58 a). Drawn like groups 1–3: every widget behind a picker, at true size at every size in all seven windows, with its states and expanded view. Questions come at the end of the group only, numbered from H75. No motion (H62 b). The settled rules hold, plus the face rules:
+- faces default to the app font; eight face fonts join it (H49: Geist, Fraunces italic, Big Shoulders, Nunito, Geist Mono, Bodoni Moda, Space Grotesk, Unbounded), each with Light, Regular and Bold, Light by default (H50);
+- big numbers use the five steps (H63 a); a face's number is fitted in its widest font at Bold (Unbounded, Bodoni Moda) in the smallest window first;
+- a sweeping second hand is a face setting, off by default, never under reduced motion (H31 b); not drawn moving (H62 b);
+- sky faces carry a quiet day, dusk and night hue, dropped in monochrome (H32 b);
+- a face is chosen in the expanded view, next to the resting tile shown live (H24 a, H28 a);
+- no emoji and no "·" in any copy, including the shipped strings this group rewrites.
+
+### 17.1 The matrix (agent's plan; sizes are the catalogue's unless marked)
+
+| Widget | Sizes | Faces or row | States drawn | Expanded |
+| --- | --- | --- | --- | --- |
+| Clock (W44) | 1×1, 2×1, 2×2 (H34 a) | Numerals (default), Dial, Day, World (four zones at 2×2) | each face at each size; fonts and weights | the face settings: face, font, weight, zones |
+| Weather (W45) | 1×1, 2×1 | Number (default), Sky, Chart | not set up, last value kept (stale), couldn't load, °F, the sky at day, dusk and night | the face settings, plus the place and °C/°F |
+| Countdown (W46) | 1×1, 2×1 | Number (default), Days, Ring, and the new Since face (counts up) | not set up, to an item (an event), the day itself, reached | the face settings, plus what it counts to |
+| Time (W11) | 1×1, 2×1, 2×2 | 1×1 the week's total as a big number; then one row per project with its hours | nothing tracked this week | the week by project and day |
+| Soundspace (W12) | 2×1, 2×2 | the mix and play or pause, then one row per sound with its level, on the shared row | paused, playing (drawn still), nothing in the mix yet, view only | the whole mixer |
+| Quick capture (W31) | 1×1 (a button), 2×1 (the field) | the capture field; Enter adds to Inbox, or to the page's scope (H6 b) | typing, just added, offline, on a client page, view only | none: it is an input |
+| Shortcuts (W38) | 1×1, 2×1 (up to 4), 2×2 (up to 8) | buttons that each do one thing | none yet, hover | edit the buttons |
+| Habits (W47) | 2×1, 2×2 | redraw only: drawn mark, name, the last seven days, streak, check | none yet, view only, more than fit | every habit, four weeks |
+| Getting started (W51) | 2×1, 2×2 | about five steps that tick themselves, each opening its setup | two of five done, all done | none |
+| New faces | each at its face size | Week ahead: usual range (2×1). Project progress: time against done (2×1). Day load: next gap (1×1). Countdown: since (in Countdown). View: by urgency (2×2) | | |
+
+Week ahead (later, with Calendar v2) and Day load (wave 2) aren't drawn yet, so their faces are drawn alone at their face size; the hosts' default forms come when the hosts are drawn. View was drawn in group 1, so its new face sits next to it. Project progress gets its face plus its default form (open against done, next due) so the face has something to switch from.
+
+Recently linked (W36) left the catalogue with H71 a; it is marked folded in the studio and the catalogue.
+
+### 17.2 Seams for other mini-projects (the ↔ line)
+
+- **Onboarding (#3):** Getting started's steps copy onboarding call 17a.
+- **Soundspace:** the widget moves onto the shared row and tokens; the module's own catalogue names lose their "·".
+- **Calendar v2:** Countdown to an event and Week ahead's face read Calendar.

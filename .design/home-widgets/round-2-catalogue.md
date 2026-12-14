@@ -93,7 +93,7 @@ Written 2026-11-29 for call H10 ("we need even more… let's ideate"). The 20 sh
 | W33 | Recent notes | Recently edited notes. | Notes | 2×1, 2×2 | yes | | existing |
 | W34 | Daily note | Today's note, made on first open, with its first lines. | Notes | 2×1, 2×2 | no | ◆ | Later: Notes v2 |
 | W35 | Activity | What happened in the scope. | Spine | 2×2, 4×4 | yes | | existing |
-| W36 | Recently linked | New links between items. | Spine | 2×1, 2×2 | yes | | existing; may fold into W35 |
+| W36 | Recently linked | New links between items. | Spine | 2×1, 2×2 | yes | | folded into W35 (H71 a, 2026-12-14) |
 
 ### I. Make it yours (the customization engine)
 
