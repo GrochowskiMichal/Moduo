@@ -136,8 +136,12 @@ const NAMED_WRITE_RPCS = new Set([
   "contact_merge",
   "email_build_updates_set",
   "email_prefs_set",
+  // DP-5: the leader's minute tick stamps this client (and reads the rest).
+  "client_tick",
   // NR-7: the live heartbeat records "I have this note open".
   "notes_live_here",
+  // DP-5: the same heartbeat for all of a tab's open notes.
+  "notes_live_here_many",
   "share_defaults_set",
   "workspace_api_keys_connect_oauth_grant",
   "workspace_api_keys_create",

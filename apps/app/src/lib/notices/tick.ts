@@ -41,9 +41,6 @@ export type TickDeps = {
 type Parts = { latest: boolean; held: number; now: unknown[]; claims: unknown[]; anw: boolean };
 export type TickPart = keyof Parts;
 
-// A name, not a literal: the min-build guard reads `.rpc("…")` literals and
-// doesn't list this write yet (an unlisted RPC counts as a write anyway).
-const CLIENT_TICK = "client_tick";
 /** A server without client_tick, or a too-old desktop build that may not write
  * (min-build.ts): the separate reads still pass. */
 const FALLBACK = new Set(["PGRST202", "42883", "MODUO_READ_ONLY"]);
@@ -65,11 +62,9 @@ export function createTick(deps: TickDeps) {
   let separate = false;
 
   /** A call naming this client; another person's id mints a new one and asks once more. */
-  async function asClient(fn: string, args: (id: string) => Record<string, unknown>) {
-    let res = await deps.rpc(fn, args(deps.clientId()));
-    if (res.error && /unknown client/i.test(res.error.message)) {
-      res = await deps.rpc(fn, args(deps.remint()));
-    }
+  async function asClient(call: (id: string) => PromiseLike<Answer>) {
+    let res = await call(deps.clientId());
+    if (res.error && /unknown client/i.test(res.error.message)) res = await call(deps.remint());
     return res;
   }
 
@@ -84,11 +79,13 @@ export function createTick(deps: TickDeps) {
       );
     const [seen, held, now, claims, anw] = await Promise.all([
       quiet(
-        asClient("user_op_client_seen", (id) => ({
-          p_client_id: id,
-          p_surface: deps.surface(),
-          p_active: active,
-        })).then((res) => (res.error ? undefined : res.data)),
+        asClient((id) =>
+          deps.rpc("user_op_client_seen", {
+            p_client_id: id,
+            p_surface: deps.surface(),
+            p_active: active,
+          }),
+        ).then((res) => (res.error ? undefined : res.data)),
       ),
       shown ? quiet(deps.heldCount()) : undefined,
       shown && ws ? read("chat_now") : undefined,
@@ -100,13 +97,15 @@ export function createTick(deps: TickDeps) {
 
   async function ask(ws: string | null, shown: boolean, active: boolean): Promise<TickValue> {
     if (!separate) {
-      const res = await asClient(CLIENT_TICK, (id) => ({
-        p_client_id: id,
-        p_surface: deps.surface(),
-        p_active: active,
-        p_shown: shown,
-        p_workspace_id: ws,
-      }));
+      const res = await asClient((id) =>
+        deps.rpc("client_tick", {
+          p_client_id: id,
+          p_surface: deps.surface(),
+          p_active: active,
+          p_shown: shown,
+          p_workspace_id: ws,
+        }),
+      );
       if (!res.error) return { ...record(res.data), shown };
       if (!FALLBACK.has(res.error.code ?? "")) throw new Error(res.error.message);
       separate = true;

@@ -31,9 +31,6 @@ export const HEARTBEAT_MS = 20_000;
  * race, not a refusal: re-ask quickly a few times first. */
 const EARLY_ATTEMPTS = 5;
 const EARLY_RETRY_MS = 1500;
-// A name, not a literal: the min-build guard reads `.rpc("…")` literals and
-// doesn't list this write yet (an unlisted RPC counts as a write anyway).
-const HERE_MANY = "notes_live_here_many";
 /** A server without the batch: one `notes_live_here` per note, as before. */
 const NO_BATCH = new Set(["PGRST202", "42883"]);
 
@@ -74,17 +71,23 @@ function stringList(value: unknown): string[] {
 /** The beat for every open note of this person on this client. */
 function beater(client: LiveClient, made: Omit<Personal, "beat" | "bye">) {
   const { notes, opts } = made;
-  const rpc = (fn: string, args: Record<string, unknown>) => untypedDb(client as Db).rpc(fn, args);
   let batch = true;
   let queued = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  /** The beat in flight, so a goodbye can't overtake it. */
-  let inFlight: Promise<unknown> = Promise.resolve();
+  // One call at a time, in order: a goodbye never overtakes the beat before
+  // it, and a note reopened at once says it's here after its goodbye (the tab
+  // keeps one session for every note).
+  let chain: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chain.then(fn);
+    chain = next.catch(() => {});
+    return next;
+  };
 
   /** Who views each note (null: refused). */
   async function here(ids: string[], leaving: boolean): Promise<Record<string, unknown>> {
     if (batch) {
-      const { data, error } = await rpc(HERE_MANY, {
+      const { data, error } = await untypedDb(client as Db).rpc("notes_live_here_many", {
         p_note_ids: ids,
         p_session_id: opts.sessionId,
         p_leaving: leaving,
@@ -113,9 +116,7 @@ function beater(client: LiveClient, made: Omit<Personal, "beat" | "bye">) {
     const ids = [...notes.keys()];
     if (ids.length === 0) return;
     for (const id of ids) notes.get(id)!.sent = true;
-    const call = here(ids, false);
-    inFlight = call.catch(() => {});
-    const answer = await call.catch(() => ({}) as Record<string, unknown>);
+    const answer = await inTurn(() => here(ids, false)).catch(() => ({}) as Record<string, unknown>);
     for (const id of ids) {
       const note = notes.get(id);
       if (!note) continue;
@@ -157,7 +158,7 @@ function beater(client: LiveClient, made: Omit<Personal, "beat" | "bye">) {
         clearTimeout(timer);
         timer = null;
       }
-      void inFlight.then(() => here([noteId], true));
+      void inTurn(() => here([noteId], true)).catch(() => {});
     },
   };
 }
