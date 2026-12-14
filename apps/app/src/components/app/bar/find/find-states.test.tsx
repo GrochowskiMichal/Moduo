@@ -1,0 +1,301 @@
+// The bar's Search when the server is slow, down or out of reach (SN-3, frames #find-loading,
+// #find-error, #find-offline), and late results that must not move the row under the cursor
+// (AC17): one quiet line each, what's already found stays.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, rs } from "@rstest/core";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
+
+type Row = Record<string, unknown>;
+
+const h = rs.hoisted(() => ({
+  path: "/",
+  navigated: [] as unknown[],
+  tasks: [] as Array<Record<string, unknown>>,
+  answer: (_q: string): Promise<Row[]> => Promise.resolve([]),
+  calls: 0,
+  engineMail: null as { rows: Row[] | null; searching: boolean } | null,
+  engineWatchers: new Set<() => void>(),
+  engineHook: (): { rows: Row[] | null; searching: boolean } | null => null,
+  prefs: { hiddenModules: [] as string[] },
+  perms: {
+    notes: "edit",
+    tasks: "edit",
+    calendar: "edit",
+    email: "edit",
+    contacts: "edit",
+    chat: "edit",
+  } as Record<string, string>,
+  runtime: {
+    spine: {
+      searchAll: async (_c: { query: string }) => [] as Row[],
+      recents: async () => [] as Row[],
+    },
+    chat: { message: async () => ({ data: null, error: null }) },
+  },
+}));
+h.runtime.spine.searchAll = (c: { query: string }) => {
+  h.calls += 1;
+  return h.answer(c.query);
+};
+
+rs.mock("@tanstack/react-router", () => ({
+  useNavigate: () => (to: unknown) => {
+    h.navigated.push(to);
+  },
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { pathname: h.path } }),
+}));
+rs.mock("../../../../providers/workspace-provider", () => ({
+  useWorkspace: () => ({
+    selectedWorkspaceId: "w1",
+    selectedWorkspace: { id: "w1", taskKey: "MOD" },
+    modulePermissions: h.perms,
+    members: [],
+  }),
+}));
+rs.mock("../../../../providers/auth-provider", () => ({
+  useAuth: () => ({ runtime: h.runtime, userId: "me" }),
+}));
+rs.mock("../../../../lib/preferences", () => ({
+  usePreferencesValue: () => h.prefs,
+}));
+rs.mock("../../../../lib/sync/store", () => ({
+  findWorkspaceStore: () => ({
+    getSnapshot: () => ({
+      bundle: { tasks: h.tasks, archivedTasks: [], buckets: [] },
+      attachmentCounts: new Map(),
+    }),
+  }),
+}));
+// This computer's Mail, answering whenever the test says (as the engine's own state does).
+rs.mock("../../../../features/email/hooks/use-palette-engine-mail", () => ({
+  usePaletteEngineMail: () => h.engineHook(),
+}));
+
+import { shortcutEvent } from "../../../../lib/shortcuts";
+import { baseModulesNavItems } from "../../app-chrome-constants";
+import { dispatchOpenPalette } from "../../global-command-palette";
+import { SearchNewBar } from "../bar";
+import { BUSY_MS } from "./use-find";
+
+h.engineHook = () =>
+  useSyncExternalStore(
+    (w) => {
+      h.engineWatchers.add(w);
+      return () => {
+        h.engineWatchers.delete(w);
+      };
+    },
+    () => h.engineMail,
+  );
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+  Element.prototype.scrollIntoView ??= () => {};
+});
+
+let online = true;
+beforeEach(() => {
+  h.path = "/";
+  h.answer = () => Promise.resolve([]);
+  h.calls = 0;
+  h.engineMail = null;
+  h.navigated = [];
+  h.tasks = [{ id: "t99", number: 99, title: "Fix the login" }];
+  online = true;
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+  localStorage.clear();
+});
+afterEach(() => {
+  rs.useRealTimers();
+  cleanup();
+});
+
+function hit(type: string, id: string, title: string, extra: Row = {}): Row {
+  return {
+    entity_type: type,
+    entity_id: id,
+    title,
+    context: null,
+    snippet: null,
+    icon: null,
+    match: "title",
+    rank: 0.75,
+    updated_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+    archived: false,
+    score: 0.5,
+    type_total: 1,
+    top: false,
+    ...extra,
+  };
+}
+
+const line = () => screen.getByRole("combobox") as HTMLInputElement;
+const options = () => screen.queryAllByRole("option").map((o) => o.textContent ?? "");
+
+async function settle(ms = 0) {
+  await act(async () => {
+    await rs.advanceTimersByTimeAsync(ms);
+  });
+}
+
+async function search(query: string) {
+  render(<SearchNewBar navItems={baseModulesNavItems} />);
+  act(() => {
+    window.dispatchEvent(new Event(shortcutEvent("palette")));
+  });
+  fireEvent.change(line(), { target: { value: query } });
+}
+
+describe("slow, error, offline lines; no reorder under the cursor", () => {
+  it("says it's still searching only after 800 ms, keeping what's found so far", async () => {
+    rs.useFakeTimers();
+    h.answer = () => new Promise(() => {});
+    await search("budget");
+    await settle(150 + BUSY_MS - 1);
+    expect(screen.queryByText(/Still searching the server/)).toBeNull();
+    await settle(1);
+    expect(screen.getByText("Still searching the server. Results so far:")).toBeTruthy();
+  });
+
+  it("a failed search says it couldn't reach the server, and Retry asks again", async () => {
+    rs.useFakeTimers();
+    h.answer = () => Promise.reject(new Error("502"));
+    await search("budget");
+    await settle(200);
+    expect(
+      screen.getByText(
+        "Search couldn't reach the server. Showing Recent and what's on this device.",
+      ),
+    ).toBeTruthy();
+    const before = h.calls;
+    h.answer = () => Promise.resolve([hit("note", "n1", "Budget 2027")]);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await settle(200);
+    expect(h.calls).toBe(before + 1);
+    expect(screen.queryByText(/couldn't reach the server/)).toBeNull();
+    expect(options().some((t) => t.includes("Budget 2027"))).toBe(true);
+  });
+
+  it("offline, it says so once and keeps what's on this device", async () => {
+    rs.useFakeTimers();
+    online = false;
+    await search("budget");
+    await settle(200);
+    expect(screen.getByText("Offline. Showing what's on this device.")).toBeTruthy();
+    expect(h.calls).toBe(0);
+  });
+
+  it("nothing in this module shows the first three from everywhere", async () => {
+    rs.useFakeTimers();
+    h.path = "/tasks";
+    let n = 0;
+    h.answer = () => {
+      n += 1;
+      return Promise.resolve(n === 1 ? [] : [hit("note", "n1", "Budget notes")]);
+    };
+    await search("budget");
+    await settle(200);
+    expect(screen.getByText("No matches in Tasks for “budget”")).toBeTruthy();
+    expect(options().some((t) => t.includes("Budget notes"))).toBe(true);
+  });
+
+  it("Mail found on this computer later goes below the row you moved to", async () => {
+    rs.useFakeTimers();
+    h.path = "/email";
+    const t = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+    h.answer = () =>
+      Promise.resolve([
+        hit("email_thread", "m1", "Invoice March", { updated_at: t(1) }),
+        hit("email_thread", "m2", "Invoice April", { updated_at: t(2) }),
+      ]);
+    h.engineMail = { rows: null, searching: true };
+    await search("invoice");
+    await settle(200);
+    expect(options().slice(0, 2)).toEqual([
+      expect.stringContaining("Invoice March"),
+      expect.stringContaining("Invoice April"),
+    ]);
+    // Move the highlight to the second row.
+    fireEvent.keyDown(line(), { key: "ArrowDown" });
+    const selected = () =>
+      screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true")
+        ?.textContent;
+    expect(selected()).toContain("Invoice April");
+
+    // This computer's Mail answers with a newer thread.
+    act(() => {
+      h.engineMail = {
+        rows: [hit("email_thread", "m0", "Invoice May", { updated_at: t(0.5) })],
+        searching: false,
+      };
+      for (const w of h.engineWatchers) w();
+    });
+    const order = options();
+    expect(order[0]).toContain("Invoice March");
+    expect(order[1]).toContain("Invoice April");
+    expect(order[2]).toContain("Invoice May");
+    expect(selected()).toContain("Invoice April");
+  });
+});
+
+// The palette's search cases, on the bar (GS-3, MOD-144, MR-13, CF-9): the same search,
+// laid out by the grammar.
+describe("today's ⌘K search, in the bar", () => {
+  it("everywhere: the Top result, then a group per module in tab order with its number", async () => {
+    rs.useFakeTimers();
+    h.answer = () =>
+      Promise.resolve([
+        hit("note", "n1", "Budget plan", { top: true, score: 0.9, type_total: 2 }),
+        ...[1, 2, 3, 4].map((i) => hit("task", `t${i}`, `Budget task ${i}`, { type_total: 12 })),
+        hit("note", "n2", "Budget notes", { type_total: 2 }),
+      ]);
+    await search("budget");
+    await settle(200);
+    const headings = [...document.querySelectorAll("[cmdk-group-heading]")].map(
+      (el) => el.textContent ?? "",
+    );
+    expect(headings[0]).toBe("Top result");
+    expect(headings[1]).toMatch(/^Notes/);
+    expect(headings[2]).toMatch(/^Tasks/);
+    expect(options().filter((t) => t.includes("Budget task"))).toHaveLength(3);
+    fireEvent.click(screen.getByRole("option", { name: /Show all 12/ }));
+    expect(screen.getByRole("radio", { name: /^Tasks/ }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+  });
+
+  it("a task's ID finds it first, with its ID, before the server answers", async () => {
+    rs.useFakeTimers();
+    h.answer = () => new Promise(() => {});
+    await search("MOD-99");
+    const first = screen.getAllByRole("option")[0];
+    expect(first?.textContent).toContain("Fix the login");
+    expect(first?.textContent).toContain("MOD-99");
+  });
+
+  it("Mail's / opens it on Email with Mail's filters; a filter writes its operator", async () => {
+    render(<SearchNewBar navItems={baseModulesNavItems} />);
+    act(() => dispatchOpenPalette({ chip: "email" }));
+    expect(screen.getByRole("radio", { name: /^Email/ }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    fireEvent.change(line(), { target: { value: "invoice" } });
+    fireEvent.click(screen.getByRole("button", { name: "Has attachment" }));
+    expect(line().value).toBe("invoice has:attachment");
+  });
+
+  it("See all in Chat opens Chat's search on the same words", async () => {
+    rs.useFakeTimers();
+    h.path = "/chat";
+    h.answer = () => Promise.resolve([hit("chat_message", "c1", "budget is late")]);
+    await search("budget");
+    await settle(200);
+    fireEvent.click(screen.getByRole("option", { name: /See all in Chat/ }));
+    expect(h.navigated).toEqual([{ to: "/chat", search: { view: "search", q: "budget" } }]);
+  });
+});
