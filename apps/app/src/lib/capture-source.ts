@@ -1,11 +1,12 @@
 // "The thing you're looking at rides along" (tasks-v3 call 93, AC5.4; TV-U14).
 //
 // A page with an email, note, event or contact open says so here; the capture
-// reads it when it opens and offers it as a dashed "Link to: …": one click links
-// it, and it links only when taken (search-and-new call 33 b, which replaced the
-// old "linked by default"). An action that says "from this" (chat's "Make a
-// task") passes `fromThis` and always links. Same shape as `create-events.ts`:
-// no React state crosses modules, just one current value.
+// reads it when it opens. The bar's New (search-and-new call 33 b) offers it as a
+// dashed "Link to: …" that links only once clicked, unless the action says "from
+// this" (`fromThis`, chat's "Make a task"). The old capture dialog, until SN-14
+// removes it, keeps "linked by default" with a removable "From: …" chip, except a
+// source marked `offer` (Mail v4's email). Same shape as `create-events.ts`: no
+// React state crosses modules, just one current value.
 
 import { useEffect } from "react";
 
@@ -25,9 +26,11 @@ export type CaptureSource = {
    * registry on first link). Called once, on create, only if the chip is kept.
    */
   resolve?: () => Promise<EntityRef | null>;
+  /** Offered, not linked, in the old capture dialog too (Mail v4's email, 2a:bar-capture). */
+  offer?: boolean;
   /**
-   * Made "from this" (chat's "Make a task" on a message): it starts linked, with a
-   * "From: …" chip. Anything else is offered and links only once clicked (33 b).
+   * Made "from this" (chat's "Make a task" on a message): it starts linked in the bar's
+   * New, where anything else is offered and links only once clicked (33 b).
    */
   fromThis?: boolean;
 };

@@ -367,7 +367,7 @@ describe("where it goes (AC10.1, AC10.2; calls 20a, 94)", () => {
     await waitFor(() =>
       expect(destination().getAttribute("aria-label")).toBe("Destination: No project"),
     );
-    expect(screen.getByText("Unfiled. Sam Ortiz finds it in My tasks")).toBeTruthy();
+    expect(screen.getByText("Unfiled · Sam Ortiz finds it in My tasks")).toBeTruthy();
   });
 
   it("a team with a default project fills it in; one without asks before Create", async () => {
@@ -541,8 +541,8 @@ describe("Create (AC10.3, AC5.4)", () => {
     expect(child.title).toBe("Draft the answer");
   });
 
-  it("made from this, the source rides along as From: and becomes a spawned-from link", async () => {
-    await createWith({ source: { ...source, fromThis: true } });
+  it("an open email rides along as From: and becomes a spawned-from link", async () => {
+    await createWith({ source });
     await waitFor(() => expect(fake.links.length).toBe(1));
     expect(fake.links[0]).toMatchObject({
       source: { type: "task", id: fake.saved[0].id },
@@ -552,15 +552,16 @@ describe("Create (AC10.3, AC5.4)", () => {
   });
 
   it("removing the From: chip links nothing", async () => {
-    await createWith({ source: { ...source, fromThis: true } }, true);
+    await createWith({ source }, true);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(fake.links).toEqual([]);
   });
 
-  it("an open email is only offered (33 b) and links nothing until its Link to: is clicked", async () => {
-    await createWith({ source });
+  it("an offered email (Mail v4, AC52) links nothing until its Link to: is clicked", async () => {
+    const offered = { ...source, offer: true };
+    await createWith({ source: offered });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
@@ -568,7 +569,7 @@ describe("Create (AC10.3, AC5.4)", () => {
   });
 
   it("an offered email links once its Link to: is clicked", async () => {
-    await createWith({ source }, false, true);
+    await createWith({ source: { ...source, offer: true } }, false, true);
     await waitFor(() => expect(fake.links.length).toBe(1));
     expect(fake.links[0]).toMatchObject({ target: { type: "email_thread", id: "e-1" } });
   });

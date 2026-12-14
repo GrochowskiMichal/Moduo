@@ -111,7 +111,13 @@ import {
   DestinationMenu,
   MakeEventRow,
 } from "./capture-parts";
-import { CapturePills, type OpenPill, type PillChange, type PillValues } from "./capture-pills";
+import {
+  CapturePills,
+  type OpenPill,
+  type PillChange,
+  type PillValues,
+  TaskAddPills,
+} from "./capture-pills";
 import { captureFooterHint, CaptureSourceChip, OFFER_NOTE, sourceStartsOn } from "./source-chip";
 import { $tokensToText, type MenuPick, TitleEditor, type TitleEditorApi } from "./title-editor";
 import { $createCaptureTokenNode, type TokenPerson, TokenPersonContext } from "./token-node";
@@ -284,14 +290,7 @@ export function TaskCaptureBody({
             ? EMPTY_DRAFT
             : {
                 ...EMPTY_DRAFT,
-                // A chat message's words stay words; its dates are offered (47 a).
-                segments: shellDraft
-                  ? [
-                      context?.literalDraft
-                        ? { text: shellDraft, literal: true }
-                        : { text: shellDraft },
-                    ]
-                  : [],
+                segments: shellSegments(shellDraft, Boolean(bar && context?.literalDraft)),
               });
       // Typed under another type (⌘2, then back): those words come along.
       if (mine && shellDraft.trim() && shellDraft !== plainText(mine.segments)) {
@@ -369,7 +368,9 @@ export function TaskCaptureBody({
   const eventRow = useRef<HTMLButtonElement | null>(null);
   // A chat message's dates, offered and not applied (47 a).
   const [dateOffer, setDateOffer] = useState<string[]>(() =>
-    context?.literalDraft && shellDraft.trim() ? resolveTitle([{ text: shellDraft }]).phrases : [],
+    bar && context?.literalDraft && shellDraft.trim()
+      ? resolveTitle([{ text: shellDraft }]).phrases
+      : [],
   );
   /**
    * People `@`-mentioned in the description: told once the task exists. The
@@ -405,7 +406,7 @@ export function TaskCaptureBody({
         sectionId: context?.destination?.sectionId ?? null,
       },
   );
-  const [sourceOn, setSourceOn] = useState(() => sourceStartsOn(context?.source));
+  const [sourceOn, setSourceOn] = useState(() => sourceStartsOn(context?.source, Boolean(bar)));
   const [restoredNotice, setRestoredNotice] = useState(initial.restored);
   const [pasted, setPasted] = useState<string | null>(initial.draft.pasted ?? null);
   const pastedRef = useRef(pasted);
@@ -1597,6 +1598,7 @@ export function TaskCaptureBody({
   };
 
   const footerHint = captureFooterHint({
+    bar: Boolean(bar),
     needsProject,
     unfiledFor: unfiledFor ? personName(unfiledFor) : null,
     // A restored draft's "Clear" comes first; the offer's line waits for it.
@@ -1655,6 +1657,7 @@ export function TaskCaptureBody({
       on={sourceOn}
       setOn={setSourceOn}
       titleApi={titleApi}
+      offerAlways={Boolean(bar)}
     />
   );
   const titleEditor = (
@@ -1696,9 +1699,22 @@ export function TaskCaptureBody({
       onTemplate={templateProvider && !template ? openTemplate : undefined}
       templateMode={Boolean(template)}
       templateDue={templateDue}
-      adds={bar ? taskAdds(values) : undefined}
     />
   );
+  const addPills = bar ? (
+    <TaskAddPills
+      values={values}
+      people={people}
+      teams={teams}
+      tags={tags}
+      me={userId}
+      onChange={onPillChange}
+      open={openPill}
+      onOpenChange={setOpenPill}
+      onTemplate={templateProvider && !template ? openTemplate : undefined}
+      adds={taskAdds(values)}
+    />
+  ) : null;
   // The description (call #15) shows in the dialog always, in the bar once asked
   // for (⇧↵ or its "+ Description") or once it holds words.
   const descriptionShown = !bar || showDescription || Boolean(description.trim());
@@ -1825,7 +1841,7 @@ export function TaskCaptureBody({
         </BarPillsRow>
         <div className="flex flex-col px-3">{middle}</div>
         <div data-slot="bar-adds" className="flex flex-wrap items-center gap-1.5 px-3 pt-1.5 pb-2">
-          {pills}
+          {template ? pills : addPills}
           {descriptionShown || template ? null : <DescriptionAdd onAdd={revealDescription} />}
         </div>
         {offerEvent && bar.makeEvent ? (
@@ -1889,6 +1905,12 @@ export function TaskCaptureBody({
       </div>
     </div>
   );
+}
+
+/** The opener's words; a chat message's stay words, its dates offered (47 a). */
+function shellSegments(text: string, literal: boolean): TitleSegment[] {
+  if (!text) return [];
+  return [literal ? { text, literal: true } : { text }];
 }
 
 /** What a picked template brings (TV-D15), under the line. */

@@ -1,8 +1,9 @@
-// What was open or selected when the capture opened (tasks-v3 call 93, TV-U14):
-// offered as a quiet dashed "Link to: …" that links only once clicked
-// (search-and-new call 33 b, everywhere since SN-8; Mail v4's email first, AC52).
-// Taken, or made "from this" (`fromThis`, chat's "Make a task"), it's a
-// "From: …" chip that × or Backspace takes off.
+// What was open or selected when the capture opened (tasks-v3 call 93, TV-U14).
+// In the bar's New it's offered as a quiet dashed "Link to: …" that links only once
+// clicked (search-and-new call 33 b), unless made "from this" (`fromThis`, chat's
+// "Make a task"). The old dialog keeps it linked by default, except a source marked
+// `offer` (Mail v4's email, AC52). Taken, it's a "From: …" chip that × or Backspace
+// takes off.
 
 import {
   CalendarDays,
@@ -28,24 +29,32 @@ const SOURCE_ICON: Record<CaptureSourceKind, typeof Mail> = {
 };
 
 /** The footer's line while an offered source isn't taken. */
-export const OFFER_NOTE = "Offered, not linked, until you click it";
+export const OFFER_NOTE = "The email is offered, not linked, until you click it";
 
-/** Whether the capture starts linked to its source: only when made "from this" (33 b). */
-export const sourceStartsOn = (source: CaptureSource | null | undefined): boolean =>
-  Boolean(source?.fromThis);
+/**
+ * Whether the capture starts linked to its source. In the bar only when made "from
+ * this" (33 b); in the old dialog unless it's an offer.
+ */
+export const sourceStartsOn = (source: CaptureSource | null | undefined, bar = false): boolean =>
+  bar ? Boolean(source?.fromThis) : !source?.offer;
 
 export function CaptureSourceChip({
   source,
   on,
   setOn,
   titleApi,
+  offerAlways = false,
 }: {
   source: CaptureSource | null | undefined;
   on: boolean;
   setOn: (on: boolean) => void;
   titleApi: RefObject<{ focus(): void } | null>;
+  /** The bar's New: whatever isn't linked stays offered (33 b). */
+  offerAlways?: boolean;
 }) {
   if (!source) return null;
+  // Taken off in the old dialog, a source that wasn't an offer is simply gone.
+  if (!on && !source.offer && !offerAlways) return null;
   if (!on)
     return (
       <button
@@ -88,8 +97,12 @@ export function captureFooterHint(input: {
   needsProject: boolean;
   unfiledFor: string | null;
   offered: boolean;
+  /** The bar's line: no middle dot (it reads as one sentence there). */
+  bar?: boolean;
 }): string | null {
   if (input.needsProject) return "A task for a team needs a project its members can see";
-  if (input.unfiledFor) return `Unfiled. ${input.unfiledFor} finds it in My tasks`;
+  if (input.unfiledFor) {
+    return `Unfiled${input.bar ? "." : " ·"} ${input.unfiledFor} finds it in My tasks`;
+  }
   return input.offered ? OFFER_NOTE : null;
 }

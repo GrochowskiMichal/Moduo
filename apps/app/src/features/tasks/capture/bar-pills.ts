@@ -72,89 +72,130 @@ export type BarPillsInput = {
 
 /** The pills, in the order they were typed, then the hand picks. */
 export function barPills(input: BarPillsInput): BarPill[] {
-  const { segments, highlights, fields, values } = input;
+  const typed = typedPills(input.segments, input.highlights, input.values);
+  const said = new Set(typed.map((p) => p.kind));
+  return [...typed, ...pickedPills(input, said), ...tagPills(input)];
+}
+
+/** The line's tokens, with the date words as one pill where they were typed. */
+function typedPills(
+  segments: BarPillsInput["segments"],
+  highlights: BarPillsInput["highlights"],
+  values: PillValues,
+): BarPill[] {
   const out: BarPill[] = [];
-  const tokenKinds = new Set<CaptureTokenKind>();
   segments.forEach((segment, index) => {
-    if (!("token" in segment) || segment.token.kind === "thing") return;
-    tokenKinds.add(segment.token.kind);
-    out.push(tokenPill(segment.token, index));
+    if ("token" in segment && segment.token.kind !== "thing") {
+      out.push(tokenPill(segment.token, index));
+    }
   });
-  if (highlights.length > 0) {
-    const firstIndex = Math.min(...highlights.map((h) => h.index));
-    const at = out.findIndex((p) => p.undo.kind === "token" && p.undo.index > firstIndex);
-    const pill: BarPill = {
-      key: "words",
-      ...wordsLabel(values),
-      undo: { kind: "words", spans: highlights.map((h) => ({ ...h })) },
-    };
-    if (at === -1) out.push(pill);
-    else out.splice(at, 0, pill);
-  }
-  // Hand picks the title doesn't already say.
-  const pick = (key: string, kind: BarPillKind, label: string, change: PillChange) =>
-    out.push({ key: `pick:${key}`, kind, label, undo: { kind: "pick", change } });
-  if (fields.dueDay && !tokenKinds.has("due")) {
-    pick("due", "due", dayLabel(fields.dueDay), { field: "due", value: null });
-  }
-  if (fields.scheduledAt && !tokenKinds.has("schedule")) {
-    pick("schedule", "schedule", formatDayTime(fields.scheduledAt), {
-      field: "schedule",
-      value: null,
-    });
-  }
-  if (fields.recurrence && !tokenKinds.has("repeat")) {
-    pick("repeat", "repeat", cap(recurrenceLabel(fields.recurrence)), {
-      field: "repeat",
-      value: null,
-    });
-  }
-  if (fields.assigneeId !== undefined && !tokenKinds.has("person")) {
-    pick(
-      "assignee",
-      "person",
-      fields.assigneeId === null ? "Unassigned" : input.personName(fields.assigneeId),
-      { field: "assignee", value: undefined },
-    );
-  }
-  if (fields.teamId && !tokenKinds.has("team")) {
-    pick("team", "team", input.teamName(fields.teamId), { field: "team", value: null });
-  }
-  if (fields.priority && !tokenKinds.has("priority")) {
+  if (highlights.length === 0) return out;
+  const firstIndex = Math.min(...highlights.map((h) => h.index));
+  const at = out.findIndex((p) => p.undo.kind === "token" && p.undo.index > firstIndex);
+  const pill: BarPill = {
+    key: "words",
+    ...wordsLabel(values),
+    undo: { kind: "words", spans: highlights.map((h) => ({ ...h })) },
+  };
+  out.splice(at === -1 ? out.length : at, 0, pill);
+  return out;
+}
+
+type PickSpec = {
+  kind: BarPillKind;
+  /** Its label when the field is set by hand; null when it isn't. */
+  label: (input: BarPillsInput) => string | null;
+  clear: PillChange;
+};
+
+const PICKS: PickSpec[] = [
+  {
+    kind: "due",
+    label: ({ fields }) => (fields.dueDay ? dayLabel(fields.dueDay) : null),
+    clear: { field: "due", value: null },
+  },
+  {
+    kind: "schedule",
+    label: ({ fields }) => (fields.scheduledAt ? formatDayTime(fields.scheduledAt) : null),
+    clear: { field: "schedule", value: null },
+  },
+  {
+    kind: "repeat",
+    label: ({ fields }) => (fields.recurrence ? cap(recurrenceLabel(fields.recurrence)) : null),
+    clear: { field: "repeat", value: null },
+  },
+  {
+    kind: "person",
+    label: ({ fields, personName }) => {
+      if (fields.assigneeId === undefined) return null;
+      return fields.assigneeId === null ? "Unassigned" : personName(fields.assigneeId);
+    },
+    clear: { field: "assignee", value: undefined },
+  },
+  {
+    kind: "team",
+    label: ({ fields, teamName }) => (fields.teamId ? teamName(fields.teamId) : null),
+    clear: { field: "team", value: null },
+  },
+  {
+    kind: "priority",
+    label: ({ fields }) => (fields.priority ? PRIORITY_LABEL[fields.priority] : null),
+    clear: { field: "priority", value: null },
+  },
+  {
+    kind: "estimate",
+    label: ({ fields }) => (fields.estimateMinutes ? estimateLabel(fields.estimateMinutes) : null),
+    clear: { field: "estimate", value: null },
+  },
+  {
+    kind: "remind",
+    label: ({ fields }) => (fields.remindAt ? `Remind ${formatDayTime(fields.remindAt)}` : null),
+    clear: { field: "remind", value: null },
+  },
+  {
+    kind: "status",
+    label: ({ fields, values }) =>
+      fields.status && values.status ? (values.statusName ?? CATEGORY_LABELS[fields.status]) : null,
+    clear: { field: "status", value: null },
+  },
+];
+
+/** Hand picks the title doesn't already say. */
+function pickedPills(input: BarPillsInput, said: ReadonlySet<BarPillKind>): BarPill[] {
+  const out: BarPill[] = [];
+  for (const spec of PICKS) {
+    const label = said.has(spec.kind) ? null : spec.label(input);
+    if (label === null) continue;
     out.push({
-      key: "pick:priority",
-      kind: "priority",
-      label: PRIORITY_LABEL[fields.priority],
-      level: fields.priority,
-      undo: { kind: "pick", change: { field: "priority", value: null } },
+      key: `pick:${spec.kind}`,
+      kind: spec.kind,
+      label,
+      ...(spec.kind === "priority" ? { level: input.fields.priority ?? null } : {}),
+      undo: { kind: "pick", change: spec.clear },
     });
   }
-  if (fields.estimateMinutes && !tokenKinds.has("estimate")) {
-    pick("estimate", "estimate", estimateLabel(fields.estimateMinutes), {
-      field: "estimate",
-      value: null,
-    });
-  }
-  if (fields.remindAt && !tokenKinds.has("remind")) {
-    pick("remind", "remind", `Remind ${formatDayTime(fields.remindAt)}`, {
-      field: "remind",
-      value: null,
-    });
-  }
-  if (fields.status && values.status) {
-    pick("status", "status", values.statusName ?? CATEGORY_LABELS[fields.status], {
-      field: "status",
-      value: null,
-    });
-  }
+  return out;
+}
+
+/** Tags picked by hand, each its own pill. */
+function tagPills({ fields, values }: BarPillsInput): BarPill[] {
+  const out: BarPill[] = [];
   for (const tag of fields.tags) {
     const known = values.tags.find((t) => t.id === tag.id);
     const name = known?.name || tag.name;
     if (!name) continue;
-    pick(`tag:${tag.id}`, "tag", name, {
-      field: "tag",
-      tag: { id: tag.id, name, color: known?.color ?? tag.color ?? null },
-      on: false,
+    out.push({
+      key: `pick:tag:${tag.id}`,
+      kind: "tag",
+      label: name,
+      undo: {
+        kind: "pick",
+        change: {
+          field: "tag",
+          tag: { id: tag.id, name, color: known?.color ?? tag.color ?? null },
+          on: false,
+        },
+      },
     });
   }
   return out;

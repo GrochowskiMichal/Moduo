@@ -19,6 +19,7 @@ import {
   Timer,
   User,
 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { PersonAvatar, TeamMark } from "../../../components/ui/avatar";
 import { Button } from "../../../components/ui/button";
@@ -107,11 +108,6 @@ type Props = {
   templateMode?: boolean;
   /** With a template: Due shows only when the template counts from its due date. */
   templateDue?: boolean;
-  /**
-   * The bar's "what else you can add" (SN-8, AC24): only the parts still unset,
-   * each offered with the typing that sets it; set ones show in the pills row.
-   */
-  adds?: TaskAdds;
 };
 
 const PRIORITIES: Array<{ level: PriorityLevel; label: string }> = [
@@ -148,7 +144,6 @@ export function CapturePills({
   onTemplate,
   templateMode = false,
   templateDue = false,
-  adds,
 }: Props) {
   const team = teams.find((t) => t.id === values.teamId) ?? null;
   const assigneeId = values.assigneeId === undefined ? me : values.assigneeId;
@@ -187,192 +182,72 @@ export function CapturePills({
       "Unassigned"
     ) : null;
 
-  const dueDraft = useDateDraft({
-    value: values.dueDay ? dayDate(values.dueDay) : null,
-    onChange: (d) => onChange({ field: "due", value: d ? isoDay(d) : null }),
-    withTime: false,
-    open: open === "due",
-    done: () => onOpenChange(null),
-  });
-
   const tagNames = values.tags.map((t) => t.name);
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {adds && !adds.assignee ? null : (
-        <PickerPill
-          label={adds ? "Assignee" : "Assign"}
-          hint={adds ? "@" : undefined}
-          offer={Boolean(adds)}
-          icon={adds ? Plus : shown || team ? undefined : User}
-          value={adds ? null : assignValue}
-          open={open === "assign"}
-          onOpenChange={toggle("assign")}
-          contentClassName="min-w-56"
-          content={
-            <>
-              {people.map((p) => (
-                <DropdownMenuItem
-                  key={p.userId}
-                  disabled={!p.canTakeTasks}
-                  onSelect={() =>
-                    onChange({ field: "assignee", value: p.isMe ? undefined : p.userId })
-                  }
-                >
-                  <PersonAvatar name={avatarName(p)} id={p.userId} src={p.avatarUrl} />
-                  <span className="truncate">{assigneeListName(p)}</span>
-                  {assigneeId === p.userId ? <Check className="ms-auto" aria-hidden /> : null}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuItem onSelect={() => onChange({ field: "assignee", value: null })}>
-                <User className="text-muted-foreground" aria-hidden />
-                Unassigned
-                {values.assigneeId === null ? <Check className="ms-auto" aria-hidden /> : null}
-              </DropdownMenuItem>
-              {teams.length > 0 ? (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuLabel>Teams</DropdownMenuLabel>
-                  {teams.map((t) => (
-                    <DropdownMenuItem
-                      key={t.id}
-                      onSelect={() =>
-                        onChange({ field: "team", value: values.teamId === t.id ? null : t.id })
-                      }
-                    >
-                      <TeamMark name={t.name} id={t.id} letters={t.mark || null} color={t.color} />
-                      <span className="truncate">{t.name}</span>
-                      {values.teamId === t.id ? <Check className="ms-auto" aria-hidden /> : null}
-                    </DropdownMenuItem>
-                  ))}
-                </>
-              ) : null}
-            </>
-          }
-        />
-      )}
-      {(templateMode && !templateDue) || (adds && !adds.due) ? null : (
-        <Popover
+      <PickerPill
+        label="Assign"
+        icon={shown || team ? undefined : User}
+        value={assignValue}
+        open={open === "assign"}
+        onOpenChange={toggle("assign")}
+        contentClassName="min-w-56"
+        content={
+          <AssignItems
+            people={people}
+            teams={teams}
+            values={values}
+            assigneeId={assigneeId}
+            onChange={onChange}
+          />
+        }
+      />
+      {templateMode && !templateDue ? null : (
+        <DuePill
+          dueDay={values.dueDay}
           open={open === "due"}
-          onOpenChange={(next) => (next ? onOpenChange("due") : dueDraft.close())}
+          setOpen={(next) => onOpenChange(next ? "due" : null)}
+          onChange={onChange}
         >
-          <PopoverTrigger asChild>
-            <ChipButton
-              icon={adds ? Plus : CalendarDays}
-              offer={Boolean(adds)}
-              active={Boolean(values.dueDay)}
-              className={values.dueDay ? undefined : "text-muted-foreground"}
-            >
-              {adds ? (
-                <>
-                  Due
-                  <ChipHint>fri</ChipHint>
-                </>
-              ) : values.dueDay ? (
-                <>
-                  <span className="sr-only">Due: </span>
-                  {formatDay(dayDate(values.dueDay))}
-                </>
-              ) : (
-                "Due"
-              )}
-            </ChipButton>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start" onEscapeKeyDown={dueDraft.cancel}>
-            <DatePickerPanel draft={dueDraft} />
-          </PopoverContent>
-        </Popover>
+          {values.dueDay ? (
+            <>
+              <span className="sr-only">Due: </span>
+              {formatDay(dayDate(values.dueDay))}
+            </>
+          ) : (
+            "Due"
+          )}
+        </DuePill>
       )}
       {templateMode ? null : (
         <>
-          {adds && !adds.tags ? null : (
-            <PickerPill
-              label="Tags"
-              hint={adds ? "#" : undefined}
-              offer={Boolean(adds)}
-              icon={adds ? Plus : Hash}
-              value={
-                tagNames.length
-                  ? tagNames.slice(0, 2).join(", ") +
-                    (tagNames.length > 2 ? ` +${tagNames.length - 2}` : "")
-                  : null
-              }
-              open={open === "tags"}
-              onOpenChange={toggle("tags")}
-              contentClassName="min-w-48"
-              content={
-                tags.length === 0 ? (
-                  <p className="px-2 py-1.5 text-sm text-muted-foreground">
-                    Type # in the title to make a tag.
-                  </p>
-                ) : (
-                  tags.map((t) => {
-                    const on = values.tags.some((x) => x.id === t.id);
-                    return (
-                      <DropdownMenuCheckboxItem
-                        key={t.id}
-                        checked={on}
-                        onSelect={(e) => e.preventDefault()}
-                        onCheckedChange={(checked) =>
-                          onChange({
-                            field: "tag",
-                            tag: { id: t.id, name: t.name, color: t.color },
-                            on: checked === true,
-                          })
-                        }
-                      >
-                        <span
-                          data-label={t.color ?? "gray"}
-                          className="tag-dot size-2 shrink-0 rounded-full"
-                          aria-hidden
-                        />
-                        <span className="truncate">{t.name}</span>
-                      </DropdownMenuCheckboxItem>
-                    );
-                  })
-                )
-              }
-            />
-          )}
-          {adds && !adds.priority ? null : (
-            <PickerPill
-              label="Priority"
-              offer={Boolean(adds)}
-              // The app's three bars, as rows and the details show priority:
-              // the level's bars once set, all faint while unset (MOD-134).
-              icon={adds ? Plus : <PriorityIcon level={values.priority} />}
-              value={
-                values.priority ? PRIORITIES.find((p) => p.level === values.priority)?.label : null
-              }
-              open={open === "priority"}
-              onOpenChange={toggle("priority")}
-              content={
-                <>
-                  {PRIORITIES.map((p) => (
-                    <DropdownMenuItem
-                      key={p.level}
-                      onSelect={() => onChange({ field: "priority", value: p.level })}
-                    >
-                      <span className="flex size-icon-sm items-center text-muted-foreground">
-                        <PriorityIcon level={p.level} />
-                      </span>
-                      {p.label}
-                      {values.priority === p.level ? (
-                        <Check className="ms-auto" aria-hidden />
-                      ) : null}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => onChange({ field: "priority", value: null })}>
-                    <span className="flex size-icon-sm items-center text-muted-foreground">
-                      <PriorityIcon level={null} />
-                    </span>
-                    No priority
-                  </DropdownMenuItem>
-                </>
-              }
-            />
-          )}
+          <PickerPill
+            label="Tags"
+            icon={Hash}
+            value={
+              tagNames.length
+                ? tagNames.slice(0, 2).join(", ") +
+                  (tagNames.length > 2 ? ` +${tagNames.length - 2}` : "")
+                : null
+            }
+            open={open === "tags"}
+            onOpenChange={toggle("tags")}
+            contentClassName="min-w-48"
+            content={<TagItems tags={tags} values={values} onChange={onChange} />}
+          />
+          <PickerPill
+            label="Priority"
+            // The app's three bars, as rows and the details show priority:
+            // the level's bars once set, all faint while unset (MOD-134).
+            icon={<PriorityIcon level={values.priority} />}
+            value={
+              values.priority ? PRIORITIES.find((p) => p.level === values.priority)?.label : null
+            }
+            open={open === "priority"}
+            onOpenChange={toggle("priority")}
+            content={<PriorityItems priority={values.priority} onChange={onChange} />}
+          />
           <MorePill
             values={values}
             people={people}
@@ -382,7 +257,7 @@ export function CapturePills({
             onOpenChange={toggle("more")}
             onTemplate={onTemplate}
           />
-          {adds ? null : <MoreChips values={values} people={people} onChange={onChange} />}
+          <MoreChips values={values} people={people} onChange={onChange} />
         </>
       )}
     </div>
@@ -454,6 +329,270 @@ function MoreChips({
         </Chip>
       ))}
     </>
+  );
+}
+
+/** Assign's list: people, Unassigned, then teams. */
+function AssignItems({
+  people,
+  teams,
+  values,
+  assigneeId,
+  onChange,
+}: {
+  people: readonly PillPerson[];
+  teams: readonly Team[];
+  values: PillValues;
+  assigneeId: string | null | undefined;
+  onChange: (change: PillChange) => void;
+}) {
+  return (
+    <>
+      {people.map((p) => (
+        <DropdownMenuItem
+          key={p.userId}
+          disabled={!p.canTakeTasks}
+          onSelect={() => onChange({ field: "assignee", value: p.isMe ? undefined : p.userId })}
+        >
+          <PersonAvatar name={avatarName(p)} id={p.userId} src={p.avatarUrl} />
+          <span className="truncate">{assigneeListName(p)}</span>
+          {assigneeId === p.userId ? <Check className="ms-auto" aria-hidden /> : null}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuItem onSelect={() => onChange({ field: "assignee", value: null })}>
+        <User className="text-muted-foreground" aria-hidden />
+        Unassigned
+        {values.assigneeId === null ? <Check className="ms-auto" aria-hidden /> : null}
+      </DropdownMenuItem>
+      {teams.length > 0 ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>Teams</DropdownMenuLabel>
+          {teams.map((t) => (
+            <DropdownMenuItem
+              key={t.id}
+              onSelect={() =>
+                onChange({ field: "team", value: values.teamId === t.id ? null : t.id })
+              }
+            >
+              <TeamMark name={t.name} id={t.id} letters={t.mark || null} color={t.color} />
+              <span className="truncate">{t.name}</span>
+              {values.teamId === t.id ? <Check className="ms-auto" aria-hidden /> : null}
+            </DropdownMenuItem>
+          ))}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** Tags' list, or how to make the first one. */
+function TagItems({
+  tags,
+  values,
+  onChange,
+}: {
+  tags: readonly Tag[];
+  values: PillValues;
+  onChange: (change: PillChange) => void;
+}) {
+  if (tags.length === 0) {
+    return (
+      <p className="px-2 py-1.5 text-sm text-muted-foreground">
+        Type # in the title to make a tag.
+      </p>
+    );
+  }
+  return tags.map((t) => {
+    const on = values.tags.some((x) => x.id === t.id);
+    return (
+      <DropdownMenuCheckboxItem
+        key={t.id}
+        checked={on}
+        onSelect={(e) => e.preventDefault()}
+        onCheckedChange={(checked) =>
+          onChange({
+            field: "tag",
+            tag: { id: t.id, name: t.name, color: t.color },
+            on: checked === true,
+          })
+        }
+      >
+        <span
+          data-label={t.color ?? "gray"}
+          className="tag-dot size-2 shrink-0 rounded-full"
+          aria-hidden
+        />
+        <span className="truncate">{t.name}</span>
+      </DropdownMenuCheckboxItem>
+    );
+  });
+}
+
+/** Priority's levels, then No priority. */
+function PriorityItems({
+  priority,
+  onChange,
+}: {
+  priority: PriorityLevel | null | undefined;
+  onChange: (change: PillChange) => void;
+}) {
+  return (
+    <>
+      {PRIORITIES.map((p) => (
+        <DropdownMenuItem
+          key={p.level}
+          onSelect={() => onChange({ field: "priority", value: p.level })}
+        >
+          <span className="flex size-icon-sm items-center text-muted-foreground">
+            <PriorityIcon level={p.level} />
+          </span>
+          {p.label}
+          {priority === p.level ? <Check className="ms-auto" aria-hidden /> : null}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={() => onChange({ field: "priority", value: null })}>
+        <span className="flex size-icon-sm items-center text-muted-foreground">
+          <PriorityIcon level={null} />
+        </span>
+        No priority
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/** Due, as a pill that opens the day picker. */
+function DuePill({
+  dueDay,
+  open,
+  setOpen,
+  onChange,
+  offer = false,
+  children,
+}: {
+  dueDay: string | null | undefined;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  onChange: (change: PillChange) => void;
+  offer?: boolean;
+  children: ReactNode;
+}) {
+  const dueDraft = useDateDraft({
+    value: dueDay ? dayDate(dueDay) : null,
+    onChange: (d) => onChange({ field: "due", value: d ? isoDay(d) : null }),
+    withTime: false,
+    open,
+    done: () => setOpen(false),
+  });
+  return (
+    <Popover open={open} onOpenChange={(next) => (next ? setOpen(true) : dueDraft.close())}>
+      <PopoverTrigger asChild>
+        <ChipButton
+          icon={offer ? Plus : CalendarDays}
+          offer={offer}
+          active={Boolean(dueDay)}
+          className={dueDay ? undefined : "text-muted-foreground"}
+        >
+          {children}
+        </ChipButton>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0" align="start" onEscapeKeyDown={dueDraft.cancel}>
+        <DatePickerPanel draft={dueDraft} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * The bar's "what else you can add" (SN-8, AC24): only the parts still unset, each a
+ * dashed offer with the typing that sets it ("Due fri", "Assignee @"). Once set, a part
+ * leaves this row for the pills row above it.
+ */
+export function TaskAddPills({
+  values,
+  people,
+  teams,
+  tags,
+  me,
+  onChange,
+  open,
+  onOpenChange,
+  onTemplate,
+  adds,
+}: Omit<Props, "templateMode" | "templateDue"> & { adds: TaskAdds }) {
+  const assigneeId = values.assigneeId === undefined ? me : values.assigneeId;
+  const toggle = (pill: Exclude<OpenPill, null>) => (next: boolean) =>
+    onOpenChange(next ? pill : null);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {adds.due ? (
+        <DuePill
+          dueDay={values.dueDay}
+          open={open === "due"}
+          setOpen={(next) => onOpenChange(next ? "due" : null)}
+          onChange={onChange}
+          offer
+        >
+          Due
+          <ChipHint>fri</ChipHint>
+        </DuePill>
+      ) : null}
+      {adds.priority ? (
+        <PickerPill
+          label="Priority"
+          offer
+          icon={Plus}
+          value={null}
+          open={open === "priority"}
+          onOpenChange={toggle("priority")}
+          content={<PriorityItems priority={values.priority} onChange={onChange} />}
+        />
+      ) : null}
+      {adds.assignee ? (
+        <PickerPill
+          label="Assignee"
+          hint="@"
+          offer
+          icon={Plus}
+          value={null}
+          open={open === "assign"}
+          onOpenChange={toggle("assign")}
+          contentClassName="min-w-56"
+          content={
+            <AssignItems
+              people={people}
+              teams={teams}
+              values={values}
+              assigneeId={assigneeId}
+              onChange={onChange}
+            />
+          }
+        />
+      ) : null}
+      {adds.tags ? (
+        <PickerPill
+          label="Tags"
+          hint="#"
+          offer
+          icon={Plus}
+          value={null}
+          open={open === "tags"}
+          onOpenChange={toggle("tags")}
+          contentClassName="min-w-48"
+          content={<TagItems tags={tags} values={values} onChange={onChange} />}
+        />
+      ) : null}
+      <MorePill
+        values={values}
+        people={people}
+        me={me}
+        onChange={onChange}
+        open={open === "more"}
+        onOpenChange={toggle("more")}
+        onTemplate={onTemplate}
+      />
+    </div>
   );
 }
 

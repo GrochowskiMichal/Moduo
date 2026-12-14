@@ -357,13 +357,14 @@ export function useV4Work(a: UseV4WorkArgs) {
   useDragWatch(a.store, a.enabled && drag !== null);
   const { spine, row } = a;
 
-  // New offers the focused email (2a:bar-capture, AC52; every source since 33 b): linked only if clicked.
+  // Quick capture offers the focused email (2a:bar-capture, AC52): linked only if clicked.
   const source = useMemo<CaptureSource | null>(
     () =>
       a.enabled && row
         ? {
             kind: "email",
             label: shortSubject(row.subject),
+            offer: true,
             ...(spine ? { resolve: () => spine.refFor({ ...row, snippet: "" }) } : {}),
           }
         : null,

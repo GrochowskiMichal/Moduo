@@ -1,6 +1,6 @@
-// The capture's source chip (TV-U14, search-and-new 33 b): whatever is open starts as a
-// "Link to: …" offer, unlinked, with the footer saying so, and links only once clicked;
-// a "from this" action (chat's "Make a task") starts linked.
+// The capture's source chip (TV-U14) and Mail v4's offer (2a:bar-capture, AC52): an
+// offered email starts as "Link to: …", unlinked, with the footer saying so, and links
+// only once clicked; any other source starts linked, as before.
 
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -21,7 +21,7 @@ function Harness({ source }: { source: CaptureSource }) {
         {captureFooterHint({
           needsProject: false,
           unfiledFor: null,
-          offered: !on,
+          offered: !!source.offer && !on,
         })}
       </span>
     </div>
@@ -29,22 +29,23 @@ function Harness({ source }: { source: CaptureSource }) {
 }
 
 describe("the capture's source", () => {
-  it("offers what's open, unlinked until clicked, and says so", () => {
-    render(<Harness source={{ kind: "email", label: "Spring campaign: hero photos…" }} />);
+  it("offers Mail v4's email, unlinked until clicked, and says so", () => {
+    render(
+      <Harness source={{ kind: "email", label: "Spring campaign: hero photos…", offer: true }} />,
+    );
     expect(screen.getByTestId("linked").textContent).toBe("not linked");
     expect(screen.getByTestId("hint").textContent).toBe(OFFER_NOTE);
-    expect(OFFER_NOTE).toBe("Offered, not linked, until you click it");
+    expect(OFFER_NOTE).toBe("The email is offered, not linked, until you click it");
     fireEvent.click(screen.getByRole("button", { name: "Link to: Spring campaign: hero photos…" }));
     expect(screen.getByTestId("linked").textContent).toBe("linked");
     expect(screen.getByText("From: Spring campaign: hero photos…")).toBeTruthy();
     expect(screen.getByTestId("hint").textContent).toBe("");
   });
 
-  it("starts linked only when made from this (33 b)", () => {
-    expect(sourceStartsOn({ kind: "note", label: "Brief" })).toBe(false);
-    expect(sourceStartsOn(null)).toBe(false);
-    expect(sourceStartsOn({ kind: "message", label: "Sofia", fromThis: true })).toBe(true);
-    render(<Harness source={{ kind: "message", label: "Brief", fromThis: true }} />);
+  it("keeps any other source linked from the start (today's From chip)", () => {
+    expect(sourceStartsOn({ kind: "note", label: "Brief" })).toBe(true);
+    expect(sourceStartsOn(null)).toBe(true);
+    render(<Harness source={{ kind: "note", label: "Brief" }} />);
     expect(screen.getByTestId("linked").textContent).toBe("linked");
     expect(screen.queryByRole("button", { name: /Link to/ })).toBeNull();
   });
@@ -54,7 +55,7 @@ describe("the capture's source", () => {
       "A task for a team needs a project its members can see",
     );
     expect(captureFooterHint({ needsProject: false, unfiledFor: "Mike", offered: true })).toBe(
-      "Unfiled. Mike finds it in My tasks",
+      "Unfiled · Mike finds it in My tasks",
     );
   });
 });
