@@ -4,7 +4,8 @@ process.env.TZ = "Europe/Warsaw";
 
 import { describe, expect, it } from "@rstest/core";
 
-import { type ComposerBusy, type ComposerContext, parseComposer } from "./parse";
+import { parseCapture } from "../../tasks/parse/capture-parser";
+import { type ComposerBusy, type ComposerContext, composerDayOf, parseComposer } from "./parse";
 
 // Wed 28 Oct 2026, 10:07 local. Working hours 9–18.
 const NOW = new Date(2026, 9, 28, 10, 7).getTime();
@@ -162,5 +163,55 @@ describe("reads what and when", () => {
     const a = parseComposer("Sync thu 1pm", ctx()).whenKey;
     expect(parseComposer("Sync with Kai thu 1pm", ctx()).whenKey).toBe(a);
     expect(parseComposer("Sync thu 2pm", ctx()).whenKey).not.toBe(a);
+  });
+});
+
+describe("Polish and English, read like task capture (SN-7)", () => {
+  it("reads Polish days and 24-hour times, and takes them out of the title", () => {
+    const p = parseComposer("Przegląd jutro o 15", ctx());
+    expect([p.title, p.startMs]).toEqual(["Przegląd", at(29, 15)]);
+    expect(kinds("Przegląd jutro o 15")).toEqual([
+      ["jutro", "day"],
+      ["o 15", "time"],
+    ]);
+    expect(parseComposer("Obiad w piątek o 13", ctx())).toMatchObject({
+      title: "Obiad",
+      startMs: at(30, 13),
+    });
+    expect(parseComposer("Call jutro 1530", ctx()).startMs).toBe(at(29, 15, 30));
+    expect(parseComposer("Pobudka jutro o 7", ctx()).startMs).toBe(at(29, 7));
+    expect(parseComposer("Wigilia 24.12. o 18", ctx()).startMs).toBe(
+      new Date(2026, 11, 24, 18).getTime(),
+    );
+  });
+
+  it("after midnight, tomorrow is the day that's coming", () => {
+    const late = ctx({ nowMs: new Date(2026, 9, 29, 0, 30).getTime(), base: { dayStartMs: day(29), startMinute: null } });
+    expect(composerDayOf(parseComposer("Review tomorrow 3pm", late).startMs)).toBe(day(29));
+    expect(composerDayOf(parseComposer("Przegląd jutro o 15", late).startMs)).toBe(day(29));
+  });
+
+  it("names the same day as task capture for every day phrase", () => {
+    for (const phrase of [
+      "today",
+      "tomorrow",
+      "fri",
+      "wed",
+      "dziś",
+      "jutro",
+      "pojutrze",
+      "pt",
+      "w piątek",
+      "do niedzieli",
+      "we środę",
+      "25.12.",
+      "za 3 dni",
+      "za tydzień",
+      "in 3 days",
+    ]) {
+      const event = composerDayOf(parseComposer(`Plan ${phrase}`, ctx()).startMs);
+      const due = parseCapture(`Plan ${phrase}`, new Date(NOW)).dueDate;
+      expect([phrase, event]).toEqual([phrase, due ? composerDayOf(new Date(due).getTime()) : null]);
+    }
   });
 });
