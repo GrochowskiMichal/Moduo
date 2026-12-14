@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-09, afternoon):** Inbox round 2 is in the widget studio (https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh, §12.2): his five round-1 notes answered, inbox zero at every size, error states in Mail's words, three illustration styles and the expanded view. Calls H51–H53 wait on him (picks save in the studio's db `notes`, docs `call-H51`…`call-H53`). Next: his picks and notes, then Focus to the same bar.
+- **Now (2026-12-14):** Inbox round 2 notes read (§6). He likes the new left side; his one change is the floating bottom line, now drawn pinned to the bottom edge and as top tabs (Buttons switch, call H54). His H51–H53 taps don't count: he couldn't undo them and asked to ignore them, so H51–H54 all wait on him. The studio's letter buttons now undo on a second click. Next: his picks, then Focus to the same bar.
+- **Before (2026-12-09, afternoon):** Inbox round 2 is in the widget studio (https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh, §12.2): his five round-1 notes answered, inbox zero at every size, error states in Mail's words, three illustration styles and the expanded view.
 - **Before that (2026-12-09, later):** Maciej wants every widget to be "a work of art", one at a time. The widget studio (`prototypes/widget-studio.html`, https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh) draws Inbox at true size at 4×2 and 4×4 in all seven windows, plus its states (§12). His notes save per frame into its database (collection `notes`). Next: read his Inbox notes, fix them, then the next widget (Focus) to the same bar.
 - **Before that (2026-12-09):** every open call is answered. Maciej answered all eleven calls on the sheet and then round 2 (H49: eight face fonts; H50: three weights), and left the responsive rule as drawn (§6). Nothing waits on him. Next: the widget kit prototype (step 1 below).
 - **Before that (2026-12-08, evening):** one decision sheet replaces the scattered calls: `prototypes/decision-sheet.html`, published at https://claude.ai/artifact/ShS9uAfoNrC5TmWiA4htVQ. Maciej's answers save into its database (collection `answers`, one document per call; read with `db_list`). It holds what he settled today (corners follow the app, H44; widgets responsive at every size, H46/H47), the agent's responsive rule with a live demo (§11), seven calls that need him (H43, H36, H37, H39, H41, H38, H48) and four that go ahead on the recommendation unless he objects (H34, H45, H40, H42).
@@ -535,6 +536,12 @@ Widget studio, Inbox round 1 notes, 2026-12-09 (saved in the studio's db `notes`
 - `state-web`: "This is very unappealing. I mentioned empty state illustrations above. We should think about them. Also, what about the open state (when it pops up after a click) for the widgets?"
 
 Correction to the entry above: withdrawing the big number on the left was the agent's reading of "weird", not his call. His `inbox-4x2-2560` note reverses it: the left part comes back on wide tiles, as the home of the counts (§12.2).
+
+Widget studio, Inbox round 2 notes, 2026-12-09 (db `notes`, by frame), read 2026-12-14:
+
+- `r2-busy-4x2-1024`: "Wouldn't the bottom row look better at the bottom, sticking to the widget's edge? Or at the top, as tabs? Looks weird just floating like that." → both drawn (Buttons switch); call H54.
+- `r2-busy-4x2-1920`: "I really like the left side now." → the counts column stands as drawn.
+- H51, H52, H53: the studio had all three on "a" (2026-12-14, 15:23–15:24). His message: "Can't unclick the "a" buttons, ignore them." → not answers; all three stay open. The studio now ignores those taps and undoes a pick on a second click.
 
 ## 7. Round 2: open calls
 
@@ -1165,3 +1172,7 @@ Maciej found the round-2 layouts weird (the wide Inbox above all) and asked for 
 - **H51 Back today and Waiting for a reply in the Inbox widget.** (a) keep both as counts that open their list (recommended); (b) keep Back today, drop Waiting for a reply (the Waiting on widget covers it); (c) drop both.
 - **H52 Illustration style for empty and error states, for every widget.** (a) line, hairline drawings closest to Linear (recommended); (b) soft solid shapes; (c) geometry, the rows themselves cleared.
 - **H53 Which part of an unread row is strong.** (a) the name only, as Mail's Cards rows (recommended); (b) both, as Mail's list; (c) the subject only. Seam with Mail: if he picks (a) for Home, Mail's list may want the same.
+
+### 12.4 Call H54 (sent 2026-12-14)
+
+- **H54 Where Back today and Waiting for a reply go on the narrower tiles (below 1920), when they don't fit as lists.** His `r2-busy-4x2-1024` note. (a) on the bottom edge, pinned, with "N more" on its left (recommended, agent's choice): the list stays one glance, and the 4×4 tiles still show all three lists at once; (b) at the top, as tabs in the title row (Unread, Back today, Waiting for a reply with their counts): the tile shows one list at a time and a tab switches it in place, a one-step control under H21 b. On 1920 and wider the counts column holds them either way.

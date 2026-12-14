@@ -120,6 +120,15 @@ b { font-weight: 600; }
 /* the bottom line on narrower tiles: "7 more" and the counts as buttons */
 .foot { height: 32px; flex: none; display: flex; align-items: flex-end; gap: 8px; font-size: 12px; }
 .foot .m { color: var(--subtle); flex: 1; align-self: center; margin-top: 8px; white-space: nowrap; }
+/* H54 a: the bottom line sits on the tile's bottom edge, however few rows there are */
+:root[data-foot="bottom"] .foot { margin-top: auto; }
+/* H54 b: the three lists as tabs in the title row; the tile shows one list at a time */
+.tabs { display: flex; gap: 2px; font-weight: 500; font-size: 12px; }
+.tab { height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: var(--r-md); color: var(--muted); white-space: nowrap; cursor: pointer; }
+.tab b { color: var(--subtle); font-weight: 500; font-variant-numeric: tabular-nums; }
+.tab.on { background: var(--chip); color: var(--fg); }
+.tab.on b { color: var(--fg); }
+.w .tt .tabs { margin-top: -3px; }
 .pill { height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: var(--r-md); background: var(--chip); color: var(--muted); white-space: nowrap; flex: none; cursor: pointer; }
 .pill svg { width: 12px; height: 12px; flex: none; color: var(--subtle); }
 .pill b { color: var(--fg); font-variant-numeric: tabular-nums; }
@@ -194,7 +203,7 @@ b { font-weight: 600; }
     </ul>
   </div>
   <div class="card" id="calls">
-    <h3>Three calls</h3>
+    <h3>Four calls</h3>
   </div>
   <ol class="rules">
     <li><b>A row is Mail's row.</b> The avatar, unread dot, name and message count, subject, first words, flags, and the date that turns into Done, Snooze, Set aside and Task on hover. When a mail is unread, the name is strong and the subject stays regular, as in Mail's Cards rows (H53).</li>
@@ -215,6 +224,7 @@ b { font-weight: 600; }
     <span><span class="lab">Corners</span><span class="seg" id="segRad"></span></span>
     <span><span class="lab">Accounts</span><span class="seg" id="segAcc"></span></span>
     <span><span class="lab">Illustrations</span><span class="seg" id="segIll"></span></span>
+    <span><span class="lab">Buttons</span><span class="seg" id="segFoot"></span></span>
   </div>
   <div class="sec" id="frames"></div>
   <span class="subtle" id="sum"></span>
@@ -323,7 +333,7 @@ const PARTS = { back: ["Back today", "clock"], wait: ["Waiting for a reply", "re
 
 /* ---------- state ---------- */
 const WINS = [[1024, 700], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [5120, 1440]];
-const S = { content: "busy", wt: "name", den: "comfortable", title: "on", rad: "soft", acc: "1", ill: "line" };
+const S = { content: "busy", wt: "name", den: "comfortable", title: "on", rad: "soft", acc: "1", ill: "line", foot: "bottom" };
 /* row heights per layout: [one line, two lines, three lines]. Fixed: spare height never stretches a row. */
 const ROWH = {
   comfortable: { stack: [32, 50, 70], line: [34, 54] },
@@ -452,14 +462,15 @@ function countsCol(n, back, wait, H, cw, opt) {
 }
 const zeroHTML = (mode, w) => `<div class="zero ${mode}">${ill("zero", w)}<div><div class="zt">Nothing new.</div><div class="zs">The last email came at 09:12, from Ana Nowak.</div></div></div>`;
 
-function shell(tw, th, pad, body, bodyStyle = "") {
-  const title = S.title === "on" ? `<div class="tt">Inbox</div>` : "";
+function shell(tw, th, pad, body, bodyStyle = "", tabs = "") {
+  const title = S.title === "on" ? `<div class="tt"><span>Inbox</span>${tabs}</div>` : tabs ? `<div class="tt">${tabs}</div>` : "";
   return `<div class="w" style="width:${tw}px;height:${th}px;padding:${pad}px">${title}<div class="body" style="${bodyStyle}">${body}</div></div>`;
 }
 
 function inbox(tw, th, opt = {}) {
   const pad = 16;
-  const W = tw - pad * 2, H = th - pad * 2 - (S.title === "on" ? 30 : 0);
+  const W = tw - pad * 2, tabsOn = S.foot === "top" && W < COLMIN && !opt.state;
+  const H = th - pad * 2 - (S.title === "on" || tabsOn ? 30 : 0);
   const c = CONTENT[opt.content || S.content];
   const unread = opt.unread || c.unread, back = opt.back ?? c.back, wait = opt.wait ?? c.wait;
   if (opt.state) return stateTile(tw, th, pad, W, H, opt);
@@ -491,6 +502,15 @@ function inbox(tw, th, opt = {}) {
   }
   /* narrower: the parts stack; what doesn't fit becomes buttons on the bottom line */
   const lay = W >= 560 ? "line" : "stack";
+  if (tabsOn) {
+    /* H54 b: Unread, Back today and Waiting for a reply as tabs; the list under them switches in place */
+    const tabs = `<span class="tabs">${parts.filter((p, i) => !i || p.rows.length).map((p, i) => `<span class="tab${i ? "" : " on"}">${esc(p.name)}<b>${p.rows.length}</b></span>`).join("")}</span>`;
+    if (!unread.length) return { html: shell(tw, th, pad, `<div class="col" style="flex:1">${zeroHTML("", 72)}</div>`, "", tabs), layout: "Tabs in the title row; Unread open, at inbox zero" };
+    const sysH = opt.sys ? opt.sys.h : 0;
+    const f = fit([parts[0]], H - sysH, lay, { noLabels: true, oneLineOK: W >= 1100, noSnip: opt.noSnippet });
+    const body = `<div class="col" style="flex:1">${opt.sys ? opt.sys.html : ""}${partHTML(f.parts[0], f, lay, true, opt)}</div>`;
+    return { html: shell(tw, th, pad, body, "", tabs), layout: `Tabs in the title row; Unread open, ${["one line", "two lines", "three lines"][f.v - 1]} per email${f.parts[0].more ? `, ${f.parts[0].more} more` : ""}` };
+  }
   if (!unread.length) {
     const zh = 72 + 16;
     let f = fit(parts.slice(1), H - zh, lay, { forceLabels: true });
@@ -596,8 +616,10 @@ document.addEventListener("input", (e) => { const n = e.target.closest("[data-no
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-pick]"); if (!b) return;
   const [id, v] = b.dataset.pick.split(":");
-  for (const x of document.querySelectorAll(`[data-pick^="${id}:"]`)) x.setAttribute("aria-pressed", String(x === b));
-  saveDoc(id, { pick: v });
+  /* clicking the picked letter again clears the pick */
+  const off = b.getAttribute("aria-pressed") === "true";
+  for (const x of document.querySelectorAll(`[data-pick^="${id}:"]`)) x.setAttribute("aria-pressed", String(!off && x === b));
+  saveDoc(id, { pick: off ? null : v });
 });
 
 /* round-1 notes, shown under the frame they were left on, with what changed */
@@ -618,9 +640,10 @@ const CALLS = [
   ["H51", "Back today and Waiting for a reply in the Inbox widget", "You asked whether we need them. They're W49's three parts; the Waiting on widget also lists mail waiting for a reply.", [["a", "Keep both, as counts that open their list (recommended): one glance says what's coming back today and who owes you an answer."], ["b", "Keep Back today, drop Waiting for a reply: the Waiting on widget covers it."], ["c", "Drop both: Inbox shows unread only."]]],
   ["H52", "Illustration style for empty and error states", "Drawn below on the same inbox-zero tile; the Illustrations switch puts each style on every state on this page. It becomes the style for every widget's empty states.", [["a", "Line: hairline drawings with one lighter detail, closest to Linear (recommended)."], ["b", "Soft: solid shapes in two greys."], ["c", "Geometry: the rows themselves, cleared."]]],
   ["H53", "Which part of an unread row is strong", "Mail's list makes both strong; Mail's Cards rows make only the name strong. Compare them with the Weights switch.", [["a", "The name only, as in Mail's Cards rows (recommended): the name is what you scan for, and the subject reads calmer."], ["b", "Both, as in Mail's list."], ["c", "The subject only."]]],
+  ["H54", "Where Back today and Waiting for a reply go when they don't fit as lists", "Your note on 4×2 at 1024: the bottom line floated under the last row. Compare both with the Buttons switch; on 1920 and wider the counts column holds them, so this is only the narrower tiles.", [["a", "On the bottom edge, pinned (recommended): the list stays one glance, and the 4×4 tiles still show all three lists at once."], ["b", "At the top, as tabs: Unread, Back today and Waiting for a reply; the tile shows one list at a time and the tab switches it in place."]]],
 ];
 function drawCalls() {
-  $("#calls").innerHTML = `<h3>Three calls</h3>` + CALLS.map(([id, t, why, opts]) => {
+  $("#calls").innerHTML = `<h3>Four calls</h3>` + CALLS.map(([id, t, why, opts]) => {
     const pick = NOTES["call-" + id] && NOTES["call-" + id].pick;
     return `<div class="call"><b>${id} ${esc(t)}</b><p class="muted" style="font-size:14px">${esc(why)}</p><ol type="a">${opts.map(([, l]) => `<li>${esc(l)}</li>`).join("")}</ol><div class="pick">${opts.map(([v]) => `<button type="button" data-pick="call-${id}:${v}" aria-pressed="${pick === v}">${v}</button>`).join("")}</div>${noteHTML("call-" + id, "Anything to add?")}</div>`;
   }).join("");
@@ -631,7 +654,7 @@ function frameHTML(id, head, tw, th, built, extra = "") {
   return `<div class="frame" data-frame="${id}"><div class="fhead"><h3>${head}</h3><span class="k">${tw}×${th} px, 100%</span></div><div class="subtle">${esc(built.layout || "")}</div><div class="scroller">${built.html}</div><div class="checks" data-checks></div>${extra}${noteHTML(id)}</div>`;
 }
 function draw() {
-  document.documentElement.dataset.wt = S.wt;
+  document.documentElement.dataset.wt = S.wt; document.documentElement.dataset.foot = S.foot;
   const r = { sharp: [0, 0], soft: [16, 8], round: [24, 16] }[S.rad];
   document.documentElement.style.setProperty("--r-xl", r[0] + "px"); document.documentElement.style.setProperty("--r-md", r[1] + "px");
   let html = "";
@@ -692,6 +715,7 @@ seg($("#segTitle"), "title", [["on", "On"], ["off", "Off"]]);
 seg($("#segRad"), "rad", [["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]]);
 seg($("#segAcc"), "acc", [["1", "One"], ["2", "Two"]]);
 seg($("#segIll"), "ill", [["line", "Line"], ["soft", "Soft"], ["geo", "Geometry"]]);
+seg($("#segFoot"), "foot", [["bottom", "Bottom edge"], ["top", "Top tabs"]]);
 $("#nav").innerHTML = ["Inbox", "Focus", "Today", "Waiting on", "Next meeting", "Project", "Clock", "Countdown"].map((n, i) => `<span class="${i ? "" : "on"}">${i ? "" : "Now: "}${n}</span>`).join("");
 
 draw();
@@ -703,7 +727,10 @@ document.fonts.ready.then(draw);
     let first = true;
     db.collection("notes").onSnapshot((snap) => {
       for (const doc of snap.docs) {
-        const data = doc.data(); NOTES[doc.id] = { ...(NOTES[doc.id] || {}), ...data };
+        const data = doc.data();
+        /* the H51–H53 taps before 15:25 UTC on 2026-12-14 couldn't be undone; he asked to ignore them */
+        if (/^call-H5[123]$/.test(doc.id) && (data.at || "") < "2026-12-14T15:25") data.pick = null;
+        NOTES[doc.id] = { ...(NOTES[doc.id] || {}), ...data };
         const t = document.querySelector(`[data-note="${doc.id}"]`); if (t && document.activeElement !== t) t.value = data.note || "";
       }
       if (first) { first = false; draw(); }
