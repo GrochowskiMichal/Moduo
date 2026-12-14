@@ -157,15 +157,14 @@ describe("each place's rows and chips (AC58)", () => {
     expect(row("v4:d2")?.querySelector("[data-row-who]")?.textContent).toContain("To Ana Ruiz");
   });
 
-  it('Sent: "To Marco Bellini", never your own name, and the Send again line', async () => {
+  it('Sent: "To Marco Bellini", never your own name, and no explainer line', async () => {
     await mount();
     await go("Sent");
     const who = row("v4:se1")?.querySelector("[data-row-who]")?.textContent ?? "";
     expect(who).toContain("To Marco Bellini");
     expect(who).not.toContain("Maciej");
-    expect(list().textContent).toContain(
-      "Send again opens a copy as a new draft: the monthly report, an invoice reminder.",
-    );
+    // No explainer line over Sent (Mike's list 14); the chip's tooltip says it.
+    expect(list().textContent).not.toContain("Send again opens a copy");
     // Sent today isn't offered again; yesterday's monthly report is.
     expect(flag("v4:se1", "send-again")).toBeNull();
     expect(flag("v4:se2", "send-again")?.textContent).toBe("Send again");

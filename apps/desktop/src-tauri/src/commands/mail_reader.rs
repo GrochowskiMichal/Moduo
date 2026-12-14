@@ -147,6 +147,59 @@ pub async fn mail_attachment_file(
     })
 }
 
+/// Shows an attachment's file in Finder (Explorer on Windows), fetched first when not
+/// cached (Mike's list 5: opening an attachment did nothing). It reveals the file, never
+/// runs it: the person opens it from there, as with any download. The path is resolved
+/// from the thread and attachment ids, never taken from the webview.
+#[tauri::command]
+pub async fn mail_reveal_attachment(
+    thread_id: String,
+    attachment_id: String,
+    host: State<'_, MailHost>,
+) -> Result<(), String> {
+    check_id(&thread_id)?;
+    let id: i64 = attachment_id.parse().map_err(|_| "invalid_id")?;
+    let store = host.store()?;
+    let (account, _, _) = store
+        .thread_attachment(&thread_id, id)
+        .map_err(s)?
+        .ok_or("attachment_not_found")?;
+    let path = attachment_file(&host, &store, &account, id).await?;
+    reveal(&path)
+}
+
+#[cfg(target_os = "macos")]
+fn reveal(path: &std::path::Path) -> Result<(), String> {
+    std::process::Command::new("open")
+        .arg("-R")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("reveal_failed: {e}"))
+}
+
+#[cfg(target_os = "windows")]
+fn reveal(path: &std::path::Path) -> Result<(), String> {
+    let mut arg = std::ffi::OsString::from("/select,");
+    arg.push(path);
+    std::process::Command::new("explorer")
+        .arg(arg)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("reveal_failed: {e}"))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn reveal(path: &std::path::Path) -> Result<(), String> {
+    // No "select the file" convention here: open its folder.
+    let dir = path.parent().ok_or("bad_path")?;
+    std::process::Command::new("xdg-open")
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("reveal_failed: {e}"))
+}
+
 async fn invite_of(
     host: &MailHost,
     store: &Store,

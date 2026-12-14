@@ -22,6 +22,7 @@ import { V4CardsList, type V4RowContext, V4RowsList, V4SectionsList } from "./ma
 import { V4DisplayMenu, V4GroupHeader, V4HeaderRow, V4Tabs } from "./mail-list-header";
 import { type V4ClearFacts, V4ClearState, V4SkeletonRows } from "./mail-list-states";
 import type { V4SearchSlot } from "./search-states";
+import { setUnreadOnly, useUnreadOnly } from "./unread-filter";
 import type { V4ListLayout } from "./use-v4-list";
 import type { V4TabDef } from "./use-v4-tabs";
 
@@ -91,7 +92,34 @@ export type MailV4CentreProps = {
   inboxMenu?: ReactNode;
 };
 
+/** Unread only left nothing (Mike's list 13): say so, and offer the rest back. */
+function UnreadEmpty() {
+  return (
+    <div
+      role="status"
+      data-unread-empty
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center"
+    >
+      <h3 className="font-display text-base font-semibold text-foreground">Nothing unread</h3>
+      <Button variant="ghost" size="sm" onClick={() => setUnreadOnly(false)}>
+        Show all
+      </Button>
+    </div>
+  );
+}
+
 function ListBody(p: MailV4CentreProps) {
+  const unreadOnly = useUnreadOnly();
+  const leftNothing =
+    unreadOnly &&
+    !p.search?.items &&
+    p.body.kind === "rows" &&
+    !p.body.arriving &&
+    p.items.length === 0;
+  return leftNothing ? <UnreadEmpty /> : <PlaceBody {...p} />;
+}
+
+function PlaceBody(p: MailV4CentreProps) {
   // Only while a query is on: an empty field leaves the place's list as it was.
   if (p.search?.items) return <SearchBody {...p} search={p.search} />;
   if (p.body.kind === "loading") return <V4SkeletonRows density={p.ctx.density} />;
@@ -255,7 +283,7 @@ export function MailV4Centre(p: MailV4CentreProps) {
               >
                 <ChevronLeft aria-hidden />
                 {p.backLabel}
-                <Kbd>Esc</Kbd>
+                <Kbd tone="inherit">Esc</Kbd>
               </Button>
             </div>
           )}

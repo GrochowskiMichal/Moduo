@@ -1,8 +1,9 @@
 // The v4 reader's toolbar on the email (specs/mail-v4.md §3, 2 b; #reader, #reader-more):
-// Back ("Inbox", Esc; Full only), Done e, Snooze s, Set aside ⇧S, Reply r, Task t and ⋯;
+// Back ("Inbox", Esc; Full only), Done e, Snooze s, Set aside ⇧S, Reply r, Reply all a
+// (with more than one other person on it), Task t and ⋯;
 // at the right "1 of 7" with previous and next (Full only). The ⋯ menu holds Pin p,
 // Remind if no reply w, Link to… l, Note n, Schedule ⇧M; Discuss in chat ⇧C, Assign to a
-// teammate @; Reply all a, Forward f, Move to… m, Group mail from {sender}, Print or Save
+// teammate @; Reply all a, Forward f, Move to… m, Group emails from {sender}, Print or Save
 // as PDF ⌘P; then today's Mark unread, Mute, Report spam and Delete at its end. Words
 // and keys fold away as the card narrows (the reader is a size container).
 
@@ -24,6 +25,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   NotebookPen,
+  Palette,
   Pin,
   Printer,
   Reply,
@@ -68,7 +70,8 @@ export type V4ReaderAction =
   | "mute"
   | "spam"
   | "delete"
-  | "send-again";
+  | "send-again"
+  | "colours";
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 
@@ -77,6 +80,7 @@ const TOOLS: { action: V4ReaderAction; label: string; key: string; icon: Icon }[
   { action: "snooze", label: "Snooze", key: "h", icon: Clock3 },
   { action: "set-aside", label: "Set aside", key: "⇧S", icon: Bookmark },
   { action: "reply", label: "Reply", key: "r", icon: Reply },
+  { action: "reply-all", label: "Reply all", key: "a", icon: ReplyAll },
   { action: "task", label: "Task", key: "t", icon: ListPlus },
 ];
 
@@ -96,6 +100,10 @@ function menuGroups(
     muted: boolean;
     /** The newest message is yours: "Send again" opens a copy as a new draft (#sent). */
     sentByYou?: boolean;
+    /** Reply all is in the toolbar (more than one other person): not again here. */
+    replyAll?: boolean;
+    /** Dark mode with HTML mail: whether it shows in its own colours; absent, not offered. */
+    colours?: boolean | null;
   },
   /** The Sent toolbar already shows Send again and Forward. */
   sent = false,
@@ -113,16 +121,28 @@ function menuGroups(
       { action: "assign", label: "Assign to a teammate", key: "@", icon: AtSign },
     ],
     [
-      { action: "reply-all", label: "Reply all", key: "a", icon: ReplyAll },
+      ...(o.replyAll
+        ? []
+        : [{ action: "reply-all" as const, label: "Reply all", key: "a", icon: ReplyAll }]),
       ...(sent ? [] : [{ action: "forward" as const, label: "Forward", key: "f", icon: Forward }]),
       ...(o.sentByYou && !sent
         ? [{ action: "send-again" as const, label: "Send again", icon: Send }]
         : []),
       { action: "move", label: "Move to…", key: "m", icon: FolderInput },
       ...(o.sender
-        ? [{ action: "group" as const, label: `Group mail from ${o.sender}`, icon: Layers }]
+        ? [{ action: "group" as const, label: `Group emails from ${o.sender}`, icon: Layers }]
         : []),
       { action: "print", label: "Print or Save as PDF", key: "⌘P", icon: Printer },
+      // Apart from the trackers line, which is about privacy (Mike's list 3).
+      ...(o.colours == null
+        ? []
+        : [
+            {
+              action: "colours" as const,
+              label: o.colours ? "Show in dark colours" : "Show original colours",
+              icon: Palette,
+            },
+          ]),
     ],
     [
       { action: "unread", label: o.unread ? "Mark read" : "Mark unread", key: "u" },
@@ -146,6 +166,9 @@ export type V4ReaderToolbarProps = {
     unread: boolean;
     muted: boolean;
     sentByYou?: boolean;
+    /** More than one other person on it: Reply all a sits beside Reply (Mike's list 8). */
+    replyAll?: boolean;
+    colours?: boolean | null;
   };
   /** A reply is open below: Done steps back from the primary look. */
   composing?: boolean;
@@ -166,9 +189,10 @@ export function V4ReaderToolbar({
 }: V4ReaderToolbarProps) {
   const tools = sent
     ? SENT_TOOLS
-    : canSetAside
-      ? TOOLS
-      : TOOLS.filter((t) => t.action !== "set-aside");
+    : TOOLS.filter(
+        (t) =>
+          (canSetAside || t.action !== "set-aside") && (menu.replyAll || t.action !== "reply-all"),
+      );
   return (
     <div
       role="toolbar"
@@ -188,7 +212,9 @@ export function V4ReaderToolbar({
             >
               <ChevronLeft aria-hidden />
               <span className="@max-xl:hidden">{back.label}</span>
-              <Kbd className="@max-3xl:hidden">Esc</Kbd>
+              <Kbd tone="inherit" className="@max-3xl:hidden">
+                Esc
+              </Kbd>
             </Button>
             <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-hairline" />
           </>
@@ -206,7 +232,11 @@ export function V4ReaderToolbar({
           >
             <t.icon aria-hidden />
             <span className="@max-xl:hidden">{t.label}</span>
-            {t.key ? <Kbd className="@max-3xl:hidden">{keyText(t.key)}</Kbd> : null}
+            {t.key ? (
+              <Kbd tone="inherit" className="@max-3xl:hidden">
+                {keyText(t.key)}
+              </Kbd>
+            ) : null}
           </Button>
         ))}
         <DropdownMenu>

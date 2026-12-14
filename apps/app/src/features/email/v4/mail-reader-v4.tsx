@@ -24,6 +24,7 @@ import type { MailBehavior } from "../engine/behavior";
 import { useAttachmentFiles } from "../reader/engine-reader";
 import type { ReaderSendNotes } from "../reader/mail-reader";
 import type { MessageAction } from "../reader/message-card";
+import { useOriginalColours } from "../reader/original-colours";
 import { isDarkTheme } from "../reader/reader-format";
 import { useSendNote } from "../reader/send-note";
 import { type ReaderLinks, useThreadLinks } from "../reader/thread-links";
@@ -286,6 +287,8 @@ function ToolbarFor({
   const position = p.full ? positionText(p.ids, row.threadId) : null;
   const { prev, next } = near;
   const go = p.onGo;
+  const original = useOriginalColours(row.threadId);
+  const dark = isDarkTheme();
   return (
     <V4ReaderToolbar
       back={p.full ? { label: p.backLabel, onBack: p.onBack } : null}
@@ -308,9 +311,24 @@ function ToolbarFor({
         unread: row.unread,
         muted: row.muted,
         sentByYou: sentByYou(thread, p.selfAddresses),
+        replyAll: othersOn(thread, p.selfAddresses) > 1,
+        colours: dark && thread.messages.some((m) => !!m.html) ? original : null,
       }}
     />
   );
+}
+
+/** How many people besides you are on the newest message (Reply all's audience). */
+export function othersOn(thread: MailThread, self: readonly string[]): number {
+  const last = thread.messages.at(-1);
+  if (!last) return 0;
+  const mine = new Set(self.map((a) => a.toLowerCase()));
+  const people = new Set<string>();
+  for (const a of [last.from, ...last.to, ...last.cc]) {
+    const email = a.email.toLowerCase();
+    if (email && !mine.has(email)) people.add(email);
+  }
+  return people.size;
 }
 
 /** The newest message is one you sent (the ⋯ menu's Send again, #sent). */
@@ -418,6 +436,7 @@ function ReaderOpen({ p, thread, near, invite, convo, inviteApi }: OpenProps) {
               onAttachment: files.available
                 ? (a) => void files.ensure(a).catch(() => {})
                 : undefined,
+              onReveal: files.reveal,
             }}
             apiRef={convo}
           />

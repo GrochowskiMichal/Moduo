@@ -395,12 +395,14 @@ describe("Mail v4's reader", () => {
     const names = within(bar)
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
-    expect(names.slice(0, 7)).toEqual([
+    expect(names.slice(0, 8)).toEqual([
       "InboxEsc",
       "Done",
       "Snooze",
       "Set aside",
       "Reply",
+      // More than one other person on it: Reply all sits beside Reply (Mike's list 8).
+      "Reply all",
       "Task",
       "More actions",
     ]);
@@ -446,10 +448,10 @@ describe("Mail v4's reader", () => {
       "Schedule⇧M",
       "Discuss in chat⇧C",
       "Assign to a teammate@",
-      "Reply alla",
+      // Reply all is in the toolbar for this conversation, so not again here.
       "Forwardf",
       "Move to…m",
-      "Group mail from Ana Ruiz",
+      "Group emails from Ana Ruiz",
       expect.stringMatching(/^Print or Save as PDF(⌘P|Ctrl\+P)$/),
       "Mark unreadu",
       "Mute",

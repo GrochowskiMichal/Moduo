@@ -155,7 +155,9 @@ function DisplayMenu<V extends DisplayValues>({
         align={align}
         container={portalContainer}
         aria-label="Display options"
-        className="flex w-80 flex-col p-1.5"
+        // w-max: a row of long choices (Mail's "Simple list") widens the panel
+        // instead of running past its edge.
+        className="flex w-max min-w-80 max-w-(--radix-popover-content-available-width) flex-col p-1.5"
         // Focus the panel, not its first control: that's an icon-only
         // segment, whose tooltip would pop up on every open. Tab still
         // reaches the controls in order.

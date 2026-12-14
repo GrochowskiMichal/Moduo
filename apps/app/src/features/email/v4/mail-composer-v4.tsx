@@ -176,27 +176,30 @@ function ComposerFields(
   const showBcc = reveal || !!state.bcc.trim();
   const shared = { suggest: p.suggestPeople, contacts: p.contacts };
   const subject = state.kind === "new" || state.kind === "forward";
+  // To, Cc, Bcc, Subject, then From only when there's a choice of address (Mike's list 21):
+  // with one account it said what you already knew, first.
+  const fromChoice = p.accounts.length > 1 || p.aliases.length > 0;
+  const saved = (
+    <span className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground">
+      {savedText(state)}
+    </span>
+  );
+  const fromRow = (
+    <FieldRow label="From">
+      <V4FromPicker
+        aliases={p.aliases}
+        accounts={p.accounts}
+        fromAddr={state.fromAddr}
+        accountId={state.accountId}
+        addressedTo={state.addressedTo ?? []}
+        onPick={from.pick}
+        open={p.fromOpen}
+        onOpenChange={p.setFromOpen}
+      />
+    </FieldRow>
+  );
   return (
     <>
-      <FieldRow
-        label="From"
-        trailing={
-          <span className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground">
-            {savedText(state)}
-          </span>
-        }
-      >
-        <V4FromPicker
-          aliases={p.aliases}
-          accounts={p.accounts}
-          fromAddr={state.fromAddr}
-          accountId={state.accountId}
-          addressedTo={state.addressedTo ?? []}
-          onPick={from.pick}
-          open={p.fromOpen}
-          onOpenChange={p.setFromOpen}
-        />
-      </FieldRow>
       <RecipientField
         label="To"
         value={state.to}
@@ -207,11 +210,14 @@ function ComposerFields(
         groupSuggest={groups.suggest}
         onPickGroup={(g) => groups.pickGroup("to", g)}
         trailing={
-          showCc && showBcc ? null : (
-            <Button variant="ghost" size="sm" onClick={() => setReveal(true)}>
-              Cc Bcc
-            </Button>
-          )
+          <>
+            {saved}
+            {showCc && showBcc ? null : (
+              <Button variant="ghost" size="sm" onClick={() => setReveal(true)}>
+                Cc Bcc
+              </Button>
+            )}
+          </>
         }
         {...shared}
       />
@@ -230,6 +236,7 @@ function ComposerFields(
       ) : null}
       {showBcc ? <BccRow {...p} /> : null}
       {subject ? <SubjectRow session={session} value={state.subject} /> : null}
+      {fromChoice ? fromRow : null}
     </>
   );
 }
@@ -443,7 +450,12 @@ function SendRow(
   const narrow = popped ? undefined : "@max-xl:sr-only";
   // A hint ("Sends when the upload finishes") takes the room the secondary buttons'
   // keys had; the popped-out window is too narrow for them beside its own row's hint.
-  const kbd = (text: string) => (hint || popped ? null : <Kbd className={fold}>{text}</Kbd>);
+  const kbd = (text: string) =>
+    hint || popped ? null : (
+      <Kbd tone="inherit" className={fold}>
+        {text}
+      </Kbd>
+    );
   return (
     <div
       data-composer-send-row
@@ -454,12 +466,7 @@ function SendRow(
     >
       <Button className="gap-1.5 px-3" onClick={() => p.sending.send(false)}>
         Send
-        <Kbd
-          className={cn(
-            "border-primary-foreground/30 bg-transparent text-primary-foreground",
-            fold,
-          )}
-        >
+        <Kbd tone="inherit" className={fold}>
           {k.send}
         </Kbd>
       </Button>
@@ -568,7 +575,7 @@ function PutBackRow({ onPutBack }: { onPutBack?: () => void }) {
       </span>
       <Button variant="ghost" size="sm" className="gap-1.5" onClick={onPutBack}>
         Put back
-        <Kbd>{keys().pop}</Kbd>
+        <Kbd tone="inherit">{keys().pop}</Kbd>
       </Button>
     </div>
   );

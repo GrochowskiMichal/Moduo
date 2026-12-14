@@ -376,7 +376,7 @@ function CardRow({
         group={item.kind === "group" ? item.group : null}
         cursor={lead.threadId === ctx.cursor}
         picked={ctx.picked.has(lead.threadId)}
-        density={ctx.density === "dense" ? "dense" : "compact"}
+        density={ctx.density}
         nowMs={ctx.nowMs}
         self={ctx.self}
         ring={null}

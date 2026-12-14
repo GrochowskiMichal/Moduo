@@ -276,6 +276,9 @@ function Flags({
               : f.warn
                 ? "text-warning"
                 : "text-muted-foreground",
+            // Send again shows on the row's hover or cursor (Mike's list 15), keeping its room so
+            // nothing shifts; on every Sent row at once it read as clutter.
+            f.id === "send-again" && "invisible group-hover:visible group-data-[sel]:visible",
           )}
         >
           {(() => {
@@ -323,6 +326,8 @@ function rowFacts(p: V4RowProps) {
     when: x?.when ?? v4When(row, p.nowMs),
     unread,
     strong: unread ? "font-semibold text-foreground" : "",
+    // A read row's name steps back (Mike's list 12), so unread ones stand out.
+    quiet: unread ? "" : "font-normal text-muted-foreground",
   };
 }
 
@@ -345,6 +350,7 @@ function RowName({ p, f, oneLine }: { p: V4RowProps; f: Facts; oneLine: boolean 
         "relative flex min-w-0 items-center gap-1.5 text-sm font-medium",
         oneLine && (p.card ? "max-w-44 shrink-0" : "w-44 shrink-0"),
         f.strong,
+        f.quiet,
       )}
     >
       {/* The unread dot hangs in the gap left of the name (call 160), so names line up

@@ -41,7 +41,8 @@ export function moveChoices(
     .filter((b) => !NOT_TARGETS.has(b.role))
     .filter((b) => !q || folderLabel(b).toLowerCase().includes(q))
     .map((box): MoveChoice => ({ kind: "folder", box }));
-  const named = boxes.some((b) => folderLabel(b).toLowerCase() === q);
+  // The server's own name counts too: "Trash" is there, shown as Deleted.
+  const named = boxes.some((b) => folderLabel(b).toLowerCase() === q || b.name.toLowerCase() === q);
   return canCreate && q && !named ? [...folders, { kind: "new", name: query.trim() }] : folders;
 }
 

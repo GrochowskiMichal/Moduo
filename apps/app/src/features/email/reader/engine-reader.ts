@@ -171,10 +171,13 @@ export function useAttachmentFiles(
     // fetchFile is a fresh bind each render; the engine identity is the dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, threadId, eagerKey]);
+  const revealFile = engine?.revealAttachment?.bind(engine);
   return {
     available: Boolean(fetchFile),
     fileUrl: (a: MailAttachment) => files[a.id]?.fileUrl ?? null,
     previewUrl: (a: MailAttachment) => files[a.id]?.dataUrl ?? null,
     ensure,
+    /** Absent when the engine can't show files (the web, the fixture). */
+    reveal: revealFile && threadId ? (a: MailAttachment) => revealFile(threadId, a.id) : undefined,
   };
 }

@@ -27,6 +27,7 @@ import {
 } from "./list-model";
 import { noteOpened } from "./recently-seen";
 import { markSeen, readSeenToday } from "./seen-today";
+import { unreadRows, useUnreadOnly } from "./unread-filter";
 import { isStillRowId } from "./use-v4-search";
 
 export type V4ListLayout = MailInboxLayout | "place";
@@ -61,7 +62,13 @@ export function useV4List(args: {
   openId: string | null;
   nowMs: number;
 }): V4List {
-  const { enabled, rows, layout, openId, nowMs } = args;
+  const { enabled, layout, openId, nowMs } = args;
+  // Display → Unread only (Mike's list 13).
+  const unreadOnly = useUnreadOnly();
+  const rows = useMemo(
+    () => unreadRows(args.rows, openId, unreadOnly),
+    [args.rows, openId, unreadOnly],
+  );
   // Grouped senders fold in the Inbox only; other places list every conversation.
   const { userId } = useAuth();
   const allGrouped = useGroupedSenders(userId);

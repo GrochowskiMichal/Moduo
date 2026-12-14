@@ -4,14 +4,18 @@
 // thread (`application/x-moduo-entity`).
 
 import { type DragEvent, type KeyboardEvent, useState } from "react";
+import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import type { MailAttachment } from "@/lib/runtime.types.mail-engine";
 
 import { MiddleTruncate } from "../ui/middle-truncate";
@@ -52,6 +56,8 @@ export type AttachmentStripProps = {
   previewUrl?: (a: MailAttachment) => string | null;
   onPreview?: (a: MailAttachment) => void;
   onOpen?: (a: MailAttachment) => void;
+  /** The preview's "Show in Finder" (desktop); absent, the preview has no action. */
+  onReveal?: (a: MailAttachment) => Promise<void>;
 };
 
 export function AttachmentStrip({
@@ -62,6 +68,7 @@ export function AttachmentStrip({
   previewUrl: inlineUrl,
   onPreview,
   onOpen,
+  onReveal,
 }: AttachmentStripProps) {
   const [preview, setPreview] = useState<MailAttachment | null>(null);
   const files = attachments.filter((a) => !a.isInline);
@@ -108,24 +115,35 @@ export function AttachmentStrip({
         attachment={preview}
         previewUrl={previewUrl}
         onClose={() => setPreview(null)}
+        onReveal={onReveal}
       />
     </>
   );
 }
 
-/** The Quick-Look-style preview: the file's name, its kind and size, an image itself.
- *  Mail v4 (MV4-8) opens it from search's file rows with Space, joined by a comma. */
+/** "Show in Finder" on a Mac, "Show in folder" elsewhere. */
+export const revealLabel = () => (isMacPlatform() ? "Show in Finder" : "Show in folder");
+
+/** The Quick-Look-style preview: the file's name, its kind and size, an image itself,
+ *  and on desktop "Show in Finder" to open or keep the file from there (Mike's list 5).
+ *  Mail v4 (MV4-8) opens it from search's file rows with Space. */
 export function AttachmentPreviewDialog({
   attachment,
   previewUrl,
   onClose,
-  separator = " · ",
+  onReveal,
+  separator = ", ",
 }: {
   attachment: MailAttachment | null;
   previewUrl: string | null;
   onClose: () => void;
+  onReveal?: (a: MailAttachment) => Promise<void>;
   separator?: string;
 }) {
+  const reveal = (a: MailAttachment) => {
+    if (!onReveal) return;
+    void onReveal(a).then(onClose, () => toast.error("Couldn't get this file. Try again."));
+  };
   return (
     <Dialog open={attachment !== null} onOpenChange={(o) => (o ? null : onClose())}>
       <DialogContent>
@@ -145,6 +163,11 @@ export function AttachmentPreviewDialog({
                 alt={attachment.filename}
                 className="max-h-96 w-full object-contain"
               />
+            ) : null}
+            {onReveal ? (
+              <DialogFooter>
+                <Button onClick={() => reveal(attachment)}>{revealLabel()}</Button>
+              </DialogFooter>
             ) : null}
           </>
         ) : null}

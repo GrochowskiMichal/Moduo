@@ -154,7 +154,7 @@ function Automated({
         {a.onGroupSender ? (
           <PanelRow
             icon={<Layers />}
-            label={`Group mail from ${person.name}`}
+            label={`Group emails from ${person.name}`}
             onClick={() => a.onGroupSender?.(person.email, person.name)}
           />
         ) : null}
@@ -226,7 +226,7 @@ function Unknown({
         </PanelSection>
       ) : null}
       {mail.length ? (
-        <PanelSection title={`Mail with ${firstName(person.name)}`} aside={mail.length}>
+        <PanelSection title={`Emails with ${firstName(person.name)}`} aside={mail.length}>
           <MailRows rows={mail.slice(0, 2)} nowMs={nowMs} onOpen={a.onOpenThread} />
         </PanelSection>
       ) : null}
