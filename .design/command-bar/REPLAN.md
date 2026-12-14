@@ -2,23 +2,19 @@
 
 ## Status (re-entry point)
 
-- **Round 3, 14 Dec: the decision page was restructured** after Maciej called round 2's page "very chaotic … too
-  much reading and clicking … I have to cross-check with the chat". Same URL and saved answers:
-  https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu. Source: `decisions/sheet.js` (content) + `decisions/index.html`.
-  - **Decide** tab: 13 decisions, one per screen, each option drawn as a small bar side by side (keys a/b/c, ← →).
-  - **Confirm** tab: 17 easy ones, one line each, “Yes” or the alternative, plus “Accept the rest as recommended”.
-  - **Done** tab: his answers with his notes and replies; decisions settled by his words elsewhere.
-  - **Research** tab: findings, matrix, community, design gaps, not-for-alpha, sources (`decisions/data.js`).
-- **Answered on 9 Dec** (recorded under each call): 1 a, 3 a, 8 a, 9 a, 10 a, 11 a, 20 b, 30 a.
+- **14 Dec: every call is decided** (43). On the decision page (same link, Done tab shows them all with replies):
+  https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu. Answers live in its db, collection `answers` (doc `c<n>`).
+- All as recommended except **28 b** (hint line always on, with a Settings switch). His notes that shape the spec:
+  **6** the top part is shared, the surface under it is each module's own; **34** Link mode added, existing
+  ways of linking stay; **28** above.
 - **Settled elsewhere:** 2 (Calendar C37, C55 a), 15 (DI11 b, DI38), 17 (DI3), 41 (Chat call 33: no `#` for
   channels), 43 (direction); Snooze = H (Chat call 27, built), ⌘N in Chat = New message (Chat calls 11, 27).
-- **Open (30):** Decide 6, 4, 22, 13, 34, 19, 39, 40, 28, 33, 37, 26, 23; Confirm 5, 7, 12, 38, 21, 24, 25, 27,
-  36, 16, 18, 31, 42, 14, 29, 32, 35. Read his answers with `db_list` on collection `answers` (doc `c<n>`).
 - **Prototype:** https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t (`prototypes/round-1b.html`, 17 scenes).
 - **Research (8 Dec):** `research/competitors-launchers.md`, `competitors-in-app.md`, `community.md`,
   `design-patterns.md`.
 - **Branch:** `t/maciej/command-bar-replan`, origin/maciej merged in on 2026-12-14.
-- **Next:** his answers → record here → spec with frames → blocks. Mail's call 149 waits on this.
+- **Next:** spec with frames (one frame per module for the lower part of New, per call 6) → his review → blocks.
+  Mail's call 149 waits on this and can now be answered from 6, 22, 33, 34.
 
 ## 0. What the sibling sessions changed (2026-11-29 → 2026-12-01)
 
@@ -308,7 +304,7 @@ Typed `/` already means “run a command” in Moduo's editors and composers.
 
 Evidence: [Apple guide](https://support.apple.com/guide/mac-help/spotlight-keyboard-shortcuts-mh26783/mac), [in-app §0.2](research/competitors-in-app.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 13. Acting on a result without opening it (★, changed 8 Dec)
 
@@ -322,7 +318,7 @@ Three conventions exist for “show this result's actions”.
 
 Evidence: [Apple guide](https://support.apple.com/guide/mac-help/find-what-you-need-with-spotlight-mchlp1008/mac), [launchers §2](research/competitors-launchers.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 21. What “here” means
 
@@ -333,7 +329,7 @@ Search and New can read “here” differently.
 
 **Recommendation: a.** Search wants breadth and New wants precision; results from where you are rank first anyway.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 26. What Search can find
 
@@ -346,7 +342,7 @@ Half of searching is going somewhere, not finding an item.
 
 Evidence: [Community P2, W1](research/community.md), [in-app §2.5](research/competitors-in-app.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 41. What `#` means (new 8 Dec)
 
@@ -373,7 +369,7 @@ Search could reopen fresh or with your last search.
 
 Evidence: [Apple guide](https://support.apple.com/guide/mac-help/spotlight-keyboard-shortcuts-mh26783/mac).
 
-Maciej: _(open)_
+Maciej: c (14 Dec, decision page).
 
 #### 36. The bar learns what you pick (new 8 Dec)
 
@@ -386,7 +382,7 @@ Raycast, LaunchBar and Spotlight rank what you chose for a query higher next tim
 
 Evidence: [Community L4, P2, W2](research/community.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 43. AI in the bar (new 8 Dec, settled)
 
@@ -406,7 +402,7 @@ Its button already left (DI3, built). You said “remove it or drop its button, 
 
 **Recommendation: a.** One door per job, and your own email copy already promises it. Overturns DF-20 (a), tasks-v3 call 90's key, Mail 49 a's three buttons and the old onboarding copy; the Getting started card reads the key from the registry either way.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 5. What New makes when you're not in a module
 
@@ -418,7 +414,7 @@ Maciej: _(open)_
 
 **Recommendation: a.** A known default beats a guess, and your tasks-v3 90b chose “one way per job” (typed words don't switch the type). The suggestion never acts on its own.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 6. ⌘N in each module (★, changed 8 Dec)
 
@@ -432,7 +428,7 @@ Today ⌘N means something different per module (Calendar's composer, Mail's com
 
 Evidence: [Community L2, P4](research/community.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page): "a, but the surface below the unified and repeatable top part (with different things we can add) should probably be different for each module." → The top part (line, type, pills, where it lands) is the same everywhere; what sits under it is each module's own. Drawn per module in the spec frames.
 
 #### 7. Retire ⌘⇧N “new note”
 
@@ -443,7 +439,7 @@ Maciej: _(open)_
 
 **Recommendation: a.** It's ⌘N ⌘2 with a different key, and browsers keep ⌘⇧N anyway. You can bind it back in Settings.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 22. From search to New in one key (★)
 
@@ -457,7 +453,7 @@ You searched for something that isn't there.
 
 Evidence: [In-app §2.1](research/competitors-in-app.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 23. Several kinds of thing in one module
 
@@ -469,7 +465,7 @@ Tasks has tasks and projects, Contacts people and companies, Chat messages and c
 
 **Recommendation: a.** One rule, nothing to remember, and it respects 90b (typing doesn't switch types). Linear's in-composer team picker is the nearest precedent.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 24. Enter in New
 
@@ -480,7 +476,7 @@ Tasks 91 decided ↵ creates and ⌘↵ creates more.
 
 **Recommendation: a.** Already decided for Tasks and in code; Linear carries the same fields over on “create more”.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 25. Duplicate guard
 
@@ -492,7 +488,7 @@ Making a person, company, project or channel that already exists.
 
 **Recommendation: a.** Contacts duplicates are a classic CRM mess; repeated tasks are normal.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 33. Linking what you make to what's open (changed 8 Dec)
 
@@ -503,7 +499,7 @@ Mail 32 a, your words: “Yes, but as an offer. Better to make the user click on
 
 **Recommendation: b.** Your Mail 32 a, applied everywhere; Tasks 93 was an agent's choice, so yours wins. Explicit “from this” actions stay linked because you asked for the link.
 
-Maciej: _(open)_
+Maciej: b (14 Dec, decision page).
 
 #### 34. Linking anything through the bar (★, new 8 Dec)
 
@@ -516,7 +512,7 @@ Your Calendar C27 note: “Maybe we should work on the cmd+k popup to make it gr
 
 Evidence: Prototype scene 15.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page): "A works well, but I still want to keep the conventional methods of linking." → Link mode is added; each module's existing ways of linking stay as they are.
 
 #### 37. Polish and English dates together (new 8 Dec)
 
@@ -530,7 +526,7 @@ No product checked parses Polish and English in the same sentence. Todoist reads
 
 Evidence: [In-app §3.8](research/competitors-in-app.md), [community P7](research/community.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 38. Undoing a parse, and text from elsewhere (new 8 Dec)
 
@@ -543,7 +539,7 @@ Parsers eat title words (“electric bill is due tomorrow” became “electric 
 
 Evidence: [Community P7](research/community.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 ### How it feels
 
@@ -561,7 +557,7 @@ New and Search now sit at the top right (DI3).
 
 Evidence: [Design §0, §2](research/design-patterns.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 39. How it opens (new 8 Dec)
 
@@ -574,7 +570,7 @@ The 1b prototype faded and scaled in over 110 ms.
 
 Evidence: [Design §3](research/design-patterns.md), [community L1, L2, P1](research/community.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 40. Compact until you type? (new 8 Dec)
 
@@ -585,7 +581,7 @@ Raycast and Windows' Command Palette can open as just the input and grow once yo
 
 **Recommendation: a.** Recent and the selection's actions are most of the value before typing, and the bar is never blank (design rule 16). (b) is quieter; it could be a Settings choice later.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 28. Teaching the keys (changed 8 Dec)
 
@@ -599,7 +595,7 @@ Tab for actions has no precedent in in-app palettes, and people don't find featu
 
 Evidence: [Community L6, P9](research/community.md).
 
-Maciej: _(open)_
+Maciej: b (14 Dec, decision page): "Always works for me, I don't think I want to manage the \"until learned\" version. Should have a setting in options if someone wants to turn it off, visible by default." → Hint line always on; Settings → Keyboard has a switch to hide it.
 
 #### 17. Where the New and Search buttons live (settled)
 
@@ -621,7 +617,7 @@ Mail 21 a chose presets, with single keys “a later, app-wide settings project�
 
 Evidence: [Community W1, W5](research/community.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 42. ⌘K inside text (new 8 Dec)
 
@@ -632,7 +628,7 @@ In Notes, Mail's composer and Chat's composer, ⌘K with words selected adds a l
 
 **Recommendation: a.** Keeps a habit every writer has, without losing Search.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 31. One action list per kind of item
 
@@ -643,7 +639,7 @@ The same action has different keys in different modules: Snooze is S in Mail, H 
 
 **Recommendation: a.** Superhuman, Mail's keyboard benchmark, uses H (“Remind me”); Chat's final plan proposes the same. Mail's Moduo preset would move from S to H, and its Superhuman preset would use H too.
 
-Maciej: Snooze = H settled by Chat's call 27 (8 Dec, built in Mail #1168). The one-action-list part stays open (Confirm list).
+Maciej: Snooze = H settled by Chat's call 27 (8 Dec, built in Mail #1168). One action list per kind of item: a (14 Dec).
 
 #### 18. The `?` shortcut sheet
 
@@ -654,7 +650,7 @@ Today it's partly hand-written.
 
 **Recommendation: a.** One source, never wrong; your Mail 21 a asked for the link.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 14. The web build's keys (changed 8 Dec)
 
@@ -665,7 +661,7 @@ Browsers keep ⌘N; ⌘1–⌘9 are probably theirs too. Mail 59 b hides New on 
 
 **Recommendation: a.** Moduo is desktop-first; a second key set is more to learn. No ⌥ + letter shortcuts while typing (they type Polish letters).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 ### Moduo Native and other apps
 
@@ -680,7 +676,7 @@ A Mac app is expected to list its commands in menus.
 
 **Recommendation: a.** Never the only path: the bar is an accelerator, and menus are how Mac people discover keys. Mike's shell; one key table feeds both.
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 32. Keys that work from any app (changed 8 Dec)
 
@@ -694,7 +690,7 @@ Settled: New from any app exists, without autofill (DI11 b), in Moduo Native (DI
 
 Evidence: [Launchers §8](research/competitors-launchers.md), [community P8](research/community.md).
 
-Maciej: _(open)_
+Maciej: b (14 Dec, decision page).
 
 #### 35. Spotlight and Raycast (new 8 Dec)
 
@@ -708,7 +704,7 @@ Spotlight now runs other apps' actions inline (App Intents) and searches inside 
 
 Evidence: [Launchers §1, §2, §11](research/competitors-launchers.md).
 
-Maciej: _(open)_
+Maciej: a (14 Dec, decision page).
 
 #### 15. New from any app (settled)
 

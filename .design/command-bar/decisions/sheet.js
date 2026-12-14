@@ -131,6 +131,9 @@ window.SHEET = {
   // ---- Already decided ----
   answered: [
     { n: 1, t: "Home / everything key", a: "a: Home stays ⌘1; ⌘1 in the bar means everything", note: "Feels like home shouldn't have a number, but I'm willing to pass this. It would be great if it could work like that, because I also wanted to allow people to hide/reorder modules.", reply: "Numbers follow the modules in your order, so reordering in Settings renumbers them; Home stays first." },
+    { n: 6, t: "⌘N in each module", a: "a: always the bar", note: "a, but the surface below the unified and repeatable top part (with different things we can add) should probably be different for each module.", reply: "Agreed: the top part (line, type, pills, where it lands) is the same everywhere; what sits under it is each module's own. I'll draw each module's version in the spec." },
+    { n: 28, t: "Teaching the keys", a: "b: hint line always on", note: "Always works for me, I don't think I want to manage the \"until learned\" version. Should have a setting in options if someone wants to turn it off, visible by default.", reply: "Done: always on, with a switch in Settings → Keyboard to hide it." },
+    { n: 34, t: "Linking anything through the bar", a: "a: one Link mode", note: "A works well, but I still want to keep the conventional methods of linking.", reply: "Yes: Link mode is added on top; each module's existing ways of linking stay." },
     { n: 3, t: "One bar or two", a: "a: one bar, two verbs" },
     { n: 8, t: "Numbers when a tab is hidden", a: "a: a hidden tab keeps its number", note: "Okay as long as we allow people to change that in settings later.", reply: "Yes: module keys are changeable like any other (16)." },
     { n: 9, t: "One module order", a: "a: the bar follows the tab order" },
