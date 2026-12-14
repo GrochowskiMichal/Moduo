@@ -138,6 +138,9 @@ const DAY_BEFORE_RE = new RegExp(
   "iu",
 );
 
+/** "o " ending right before: the preposition "about" ("Napisać o środzie"). */
+const ABOUT_BEFORE_RE = new RegExp(`${OPEN}o\\s+$`, "iu");
+
 /**
  * Words that may follow "o 15" and keep it a time. Anything else means "o" was
  * the preposition ("Rozmowa o 3 projektach"), so the number stays a word.
@@ -224,8 +227,10 @@ const isDue = (lead: string | undefined) => !!lead && /^(do|by)$/i.test(lead);
 
 const plDay: Matcher<Omit<DayWord, "start" | "end">> = {
   re: PL_DAY_RE,
-  read: (m, _text, now) => {
+  read: (m, text, now) => {
     const word = m[2].toLowerCase();
+    // "o środzie", "o piątku": "about" Wednesday, not a date.
+    if (!m[1] && ABOUT_BEFORE_RE.test(text.slice(0, m.index))) return null;
     if (word in PL_RELATIVE) {
       return {
         day: plusDays(midnight(now), relativeDays(PL_RELATIVE[word], now)),
@@ -315,7 +320,12 @@ const plClock: Matcher<Omit<ClockWord, "start" | "end">> = {
     const hour = Number(m[1] ?? m[3]);
     const minute = Number(m[2] ?? m[4] ?? 0);
     if (!validClock(hour, minute)) return null;
-    if (!clockEndsWell(text, m.index + m[0].length)) return null;
+    // A time for sure with minutes, at the start, or right after a day word
+    // ("Jutro o 15 dentysta"); otherwise what follows decides ("o 3 projekty").
+    const typedMinutes = m[2] !== undefined || m[4] !== undefined;
+    const before = text.slice(0, m.index);
+    const sure = typedMinutes || /^\s*$/.test(before) || DAY_BEFORE_RE.test(before);
+    if (!sure && !clockEndsWell(text, m.index + m[0].length)) return null;
     return { hour, minute };
   },
 };
@@ -446,6 +456,27 @@ const tomorrowAfterMidnight: chrono.Refiner = {
   },
 };
 
+/**
+ * Today's weekday with a time already gone is next week's ("w środę o 8" at
+ * 10:00 on a Wednesday), as chrono already reads "wednesday 8am".
+ */
+const weekdayTimePassed: chrono.Refiner = {
+  refine: (context, results) => {
+    const ref = context.refDate;
+    for (const result of results) {
+      const start = result.start;
+      if (!start.isCertain("weekday") || !start.isCertain("hour")) continue;
+      const at = start.date();
+      if (at >= ref || midnight(at).getTime() !== midnight(ref).getTime()) continue;
+      const next = plusDays(at, 7);
+      start.assign("day", next.getDate());
+      start.assign("month", next.getMonth() + 1);
+      start.assign("year", next.getFullYear());
+    }
+    return results;
+  },
+};
+
 /** English (chrono's casual reader) plus the Polish words and 24-hour forms above. */
 export const dateReader: chrono.Chrono = (() => {
   const reader = chrono.casual.clone();
@@ -457,7 +488,7 @@ export const dateReader: chrono.Chrono = (() => {
     clockParser(atHhmm),
     clockParser(bareHhmm),
   );
-  reader.refiners.push(tomorrowAfterMidnight);
+  reader.refiners.push(tomorrowAfterMidnight, weekdayTimePassed);
   return reader;
 })();
 

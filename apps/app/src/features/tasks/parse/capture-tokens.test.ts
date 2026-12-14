@@ -116,6 +116,14 @@ describe("quotes keep words literal", () => {
     expect(r.title).toBe("Friday photos");
     expect(captureDates(r).dueDay).toBe("2026-12-20");
   });
+
+  it("an emoji before the quotes doesn't shift which marks leave", () => {
+    const r = read([
+      { text: '🎉 "Friday" party ' },
+      { token: { kind: "due", day: "2026-12-20", label: "Sun" } },
+    ]);
+    expect(r.title).toBe("🎉 Friday party");
+  });
 });
 
 describe("pasted text isn't parsed", () => {

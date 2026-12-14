@@ -297,7 +297,9 @@ const QUOTE_MASK = "\uE001";
  * the quote marks leave the title (call 38 a). A pair with a quote inside an
  * ignored range (pasted text, a thing's name) isn't one: those are words.
  */
-const QUOTED = /"[^"\n]+"|“[^”\n]+”|„[^”"\n]+[”"]|«[^»\n]+»/g;
+// A straight quote right after a digit or letter is an inch mark or an
+// apostrophe (27", 32"), not an opening one.
+const QUOTED = /(?<![\p{L}\p{N}])"[^"\n]+"(?![\p{L}\p{N}])|“[^”\n]+”|„[^”"\n]+[”"]|«[^»\n]+»/gu;
 
 /** Where each quoted run's marks are: `[open, close]` offsets of the two quote marks. */
 function quotedPairs(
@@ -321,7 +323,10 @@ export function dropQuotes(
   ignore: ReadonlyArray<readonly [number, number]> = [],
 ): string {
   const marks = new Set(quotedPairs(text, ignore).flat());
-  return [...text].map((ch, i) => (marks.has(i) ? "" : ch)).join("");
+  // By UTF-16 index, as the marks are (an emoji is two).
+  let out = "";
+  for (let i = 0; i < text.length; i++) if (!marks.has(i)) out += text[i];
+  return out;
 }
 
 /** `[start, end)` ranges sorted and merged where they touch or overlap. */

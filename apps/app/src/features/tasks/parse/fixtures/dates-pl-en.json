@@ -19,7 +19,8 @@
     "Before 04:00, 'tomorrow'/'jutro' (and 'pojutrze') count from the day that's coming.",
     "Two-letter day abbreviations (pt, wt, sr, śr) read only in lowercase: 'PT', 'Sr.' are words.",
     "Words match whole: a letter or digit on either side stops them; Polish words read with or without Polish letters.",
-    "'o' is a preposition when a noun follows the number ('o 3 projekty')."
+    "'o' is a preposition when a noun follows the number ('o 3 projekty') and no day comes right before; 'o' + a day ('o środzie') means 'about'. 'o 15' at the start, after a day word, or with minutes is a time.",
+    "A weekday that is today, with a time already gone, is next week's."
   ],
   "cases": [
     {
@@ -505,6 +506,69 @@
         "scheduled": "2026-12-16T17:00"
       },
       "note": "English bare hours 1-6 read as afternoon; Polish 'o N' is 24-hour"
+    },
+    {
+      "phrase": "jutro o 15 before the title",
+      "input": "Jutro o 15 dentysta",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "dentysta",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T15:00"
+      },
+      "note": "after a day word, 'o N' is a time whatever follows"
+    },
+    {
+      "phrase": "o 15 at the start",
+      "input": "O 15 spotkanie",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "spotkanie",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T15:00"
+      }
+    },
+    {
+      "phrase": "o 15:30 with a word after",
+      "input": "Spotkanie o 15:30 biuro",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Spotkanie biuro",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T15:30"
+      },
+      "note": "with minutes it's always a time"
+    },
+    {
+      "phrase": "today's weekday with a time gone",
+      "input": "Zadzwoń w środę o 8",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-23T08:00"
+      },
+      "note": "Wednesday 08:00 has passed at 10:00, so next Wednesday"
+    },
+    {
+      "phrase": "today's weekday with a time to come",
+      "input": "Zadzwoń w środę o 18",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T18:00"
+      }
     },
     {
       "phrase": "jutro o 15",
@@ -999,6 +1063,19 @@
       "note": "nothing is read"
     },
     {
+      "phrase": "stays words: Napisać o środzie",
+      "input": "Napisać o środzie",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Napisać o środzie",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "'o' + a day in the locative means 'about'"
+    },
+    {
       "phrase": "stays words: Budget 2025",
       "input": "Budget 2025",
       "now": "2026-12-16T10:00",
@@ -1126,6 +1203,18 @@
         "scheduled": null
       },
       "note": "two-letter day abbreviations read only in lowercase"
+    },
+    {
+      "phrase": "inch marks aren't quotes",
+      "input": "Monitor 27\" jutro i 32\"",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Monitor 27\" i 32\"",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      }
     }
   ]
 }

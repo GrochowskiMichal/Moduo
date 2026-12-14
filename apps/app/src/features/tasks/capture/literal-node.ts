@@ -6,6 +6,8 @@
 
 import {
   $applyNodeReplacement,
+  $getSelection,
+  $isRangeSelection,
   type LexicalNode,
   type NodeKey,
   type SerializedTextNode,
@@ -37,6 +39,31 @@ export class CaptureLiteralNode extends TextNode {
     const dom = super.createDOM(config);
     dom.dataset.captureLiteral = "";
     return dom;
+  }
+
+  // Lexical's splitText makes every part after the first a plain TextNode,
+  // which would read as dates again (a paste or an @ pick inside the run):
+  // turn them back into literal runs, keeping the caret where it was.
+  splitText(...offsets: number[]): TextNode[] {
+    return super.splitText(...offsets).map((part) => {
+      if ($isCaptureLiteralNode(part)) return part;
+      const key = part.getKey();
+      const before = $getSelection();
+      const held = $isRangeSelection(before)
+        ? (["anchor", "focus"] as const)
+            .filter((which) => before[which].key === key)
+            .map((which) => [which, before[which].offset] as const)
+        : [];
+      const literal = $createCaptureLiteralNode(part.getTextContent());
+      literal.setFormat(part.getFormat());
+      literal.setStyle(part.getStyle());
+      part.replace(literal);
+      const after = $getSelection();
+      if ($isRangeSelection(after)) {
+        for (const [which, offset] of held) after[which].set(literal.getKey(), offset, "text");
+      }
+      return literal;
+    });
   }
 
   // Typing right before or after it is the person's own words again.
