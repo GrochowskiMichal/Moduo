@@ -196,7 +196,7 @@ export function useV4Composer(a: UseV4ComposerArgs): {
         >
           <ChevronLeft aria-hidden />
           {a.backLabel}
-          <Kbd>Esc</Kbd>
+          <Kbd tone="inherit">Esc</Kbd>
         </Button>
         <h2 className="truncate px-1.5 text-sm font-semibold text-foreground">
           {active.kind === "forward" ? "Forward" : "New email"}

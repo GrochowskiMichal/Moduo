@@ -207,7 +207,9 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
         >
           <ChevronLeft aria-hidden />
           <span className="@max-xl:hidden">{slot.backLabel}</span>
-          <Kbd className="@max-3xl:hidden">Esc</Kbd>
+          <Kbd tone="inherit" className="@max-3xl:hidden">
+            Esc
+          </Kbd>
         </Button>
         <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-hairline" />
         <Button
@@ -220,7 +222,9 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
         >
           <Send aria-hidden />
           <span className="@max-xl:hidden">{sendLabel}</span>
-          <Kbd className="@max-3xl:hidden">{sendKey}</Kbd>
+          <Kbd tone="inherit" className="@max-3xl:hidden">
+            {sendKey}
+          </Kbd>
         </Button>
         {canChangeTime ? (
           <V4SendLaterMenu
@@ -229,7 +233,11 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
             nowMs={p.nowMs}
             label="Change time"
             labelClass="@max-xl:hidden"
-            keyHint={<Kbd className="@max-3xl:hidden">{timeKey}</Kbd>}
+            keyHint={
+              <Kbd tone="inherit" className="@max-3xl:hidden">
+                {timeKey}
+              </Kbd>
+            }
             onPick={(atMs) => {
               setTimeOpen(false);
               p.onChangeTime(e, atMs);

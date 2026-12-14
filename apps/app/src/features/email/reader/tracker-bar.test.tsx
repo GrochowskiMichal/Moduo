@@ -40,7 +40,7 @@ describe("tracker bar (specs/mail-v3.md §8, AC25)", () => {
     );
     await tick();
     const bar = screen.getByRole("status", { name: "Privacy" });
-    expect(bar.textContent).toContain("2 trackers blocked · images off");
+    expect(bar.textContent).toContain("2 trackers blocked, images off");
     expect(screen.getByText("2 trackers blocked").tagName).toBe("B");
     screen.getByRole("button", { name: "Load images" });
 

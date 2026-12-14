@@ -72,6 +72,12 @@ export function useGroupedSenders(userId: string | null): GroupedSenders {
   return useSyncExternalStore(subscribe, get, get);
 }
 
+/** The address is already grouped, alone or with its whole domain. */
+export function isGroupedSender(g: GroupedSenders, email: string): boolean {
+  const e = email.trim().toLowerCase();
+  return g.senders.includes(e) || g.domains.includes(e.split("@")[1] ?? "");
+}
+
 /** Group one sender's mail into one row. */
 export function groupSenderFor(userId: string | null, email: string): void {
   const g = readGroupedSenders(userId);

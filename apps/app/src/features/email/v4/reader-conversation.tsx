@@ -57,6 +57,8 @@ export type V4ConversationProps = {
     fileUrl?: (a: MailAttachment) => string | null;
     previewUrl?: (a: MailAttachment) => string | null;
     onAttachment?: (a: MailAttachment) => void;
+    /** Shows the file in Finder from the preview (desktop only). */
+    onReveal?: (a: MailAttachment) => Promise<void>;
   };
   apiRef?: { current: V4ConversationApi | null };
   /** A notification or newsletter: its sender's initials stay gray, as in the list. */
@@ -167,6 +169,7 @@ function Body(p: V4ConversationProps & { m: MailMessage; newest: boolean }) {
         trackerBlocking={p.trackerBlocking}
         darkSurface={p.darkSurface}
         chrome={p.proxied ? "colours" : "bar"}
+        colourKey={p.threadId}
         onAlwaysImages={p.onAlwaysImages}
         onMailto={p.onMailto}
         onSelection={(text, left) =>
@@ -233,6 +236,7 @@ function Opened(
             fileUrl={p.files.fileUrl}
             previewUrl={p.files.previewUrl}
             onPreview={p.files.onAttachment}
+            onReveal={p.files.onReveal}
           />
         )}
         {p.original && p.loadOriginal ? (

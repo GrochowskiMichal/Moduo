@@ -49,6 +49,65 @@ export function visibleModuleNavItems(
 }
 
 /**
+ * The tabs in the person's module order (SN-13, AC41): Home first, then the modules in
+ * `order`, then any module `order` doesn't name, in the list's own order. Ids `order` names
+ * that aren't in `items` (not permitted here, flagged off) are skipped, so their place
+ * comes back with them. Apply it after `visibleModuleNavItems`: the tabs, the ⌘ numbers,
+ * the bar's tabs row and the keymap's Go to slots all read the result.
+ */
+export function orderModuleNavItems<T extends { module?: string }>(
+  items: readonly T[],
+  order: readonly string[],
+): T[] {
+  const home = items.filter((item) => !item.module);
+  const modules = items.filter((item) => !!item.module);
+  const rank = (item: T) => {
+    const at = order.indexOf(item.module ?? "");
+    return at >= 0 ? at : order.length + modules.indexOf(item);
+  };
+  return [...home, ...[...modules].sort((a, b) => rank(a) - rank(b))];
+}
+
+/**
+ * The top bar's module list (SN-13): the tabs this person may see (permissions, flags,
+ * Chat only once its tab shows), in their module order. The tabs, ⌘1–7, the keymap's Go to
+ * slots, the ? sheet, the bar and the capture's type keys all read this one list.
+ */
+export function chromeModuleNavItems(
+  perms: ModulePermissions,
+  isOn: (key: FlagKey) => boolean,
+  chatShows: boolean,
+  order: readonly string[],
+): ModuleNavItem[] {
+  return orderModuleNavItems(
+    visibleModuleNavItems(perms, isOn).filter((tab) => tab.module !== "chat" || chatShows),
+    order,
+  );
+}
+
+/**
+ * The full order after a move in Settings (SN-13): `id` goes before `before` (or last when
+ * `before` is null), inside the whole resolved order, so a module this workspace doesn't
+ * show keeps its place for the next one. Moving to the bottom puts it after every module,
+ * shown here or not.
+ */
+export function moveInModuleOrder(
+  order: readonly string[],
+  all: readonly string[],
+  id: string,
+  before: string | null,
+): string[] {
+  const full = orderModuleNavItems(
+    all.map((module) => ({ module })),
+    order,
+  ).map((item) => item.module as string);
+  const without = full.filter((m) => m !== id);
+  const at = before === null ? without.length : without.indexOf(before);
+  if (at < 0) return full;
+  return [...without.slice(0, at), id, ...without.slice(at)];
+}
+
+/**
  * Whether a module's tab is behind a flag that is off (SF-8). Everything that
  * lists modules on its own (the capture's types, ⌘K's actions, chat's create
  * commands) asks this, so a flagged-off module disappears everywhere at once.

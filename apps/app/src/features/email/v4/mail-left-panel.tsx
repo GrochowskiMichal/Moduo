@@ -19,13 +19,13 @@ import {
   Bookmark,
   ChevronRight,
   Clock,
-  Download,
   FileText,
   Folder,
   Funnel,
   History,
   Inbox,
   type LucideIcon,
+  Mails,
   OctagonAlert,
   PanelTop,
   PanelTopOpen,
@@ -452,6 +452,22 @@ function AccountPlace({
   );
 }
 
+/** A folder's icon by its role, as the places draw them (Mike's list 19); yours keep the folder. */
+const ROLE_ICONS: Partial<Record<MailMailbox["role"], LucideIcon>> = {
+  inbox: Inbox,
+  sent: Send,
+  drafts: FileText,
+  archive: Archive,
+  all: Mails,
+  trash: Trash2,
+  spam: OctagonAlert,
+};
+
+function FolderIcon({ role }: { role: MailMailbox["role"] }) {
+  const Icon = ROLE_ICONS[role] ?? Folder;
+  return <Icon aria-hidden />;
+}
+
 /** An account's folders, then "Load more history" (spec §1). */
 function AccountFolders({
   account: a,
@@ -481,7 +497,7 @@ function AccountFolders({
             key={b.id}
             level={1}
             label={folderLabel(b)}
-            icon={<Folder aria-hidden />}
+            icon={<FolderIcon role={b.role} />}
             count={b.unread}
             countLabel={`${b.unread} unread`}
             current={currentKey === mailViewKey(view)}
@@ -490,13 +506,16 @@ function AccountFolders({
           />
         );
       })}
+      {/* A quiet line under the folders, not another folder (Mike's list 11); it starts
+          where their names do. */}
       {onLoadHistory && a.syncState !== "backfilling" ? (
-        <NavRow
-          level={1}
-          label="Load more history"
-          icon={<Download aria-hidden />}
-          onSelect={() => onLoadHistory(a.id)}
-        />
+        <button
+          type="button"
+          onClick={() => onLoadHistory(a.id)}
+          className="flex h-(--row-h-sm) items-center rounded-md pr-1.5 pl-12.5 text-left text-xs text-subtle-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Load more history
+        </button>
       ) : null}
     </div>
   );

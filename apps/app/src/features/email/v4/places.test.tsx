@@ -120,6 +120,8 @@ const rowIds = () =>
   [...document.querySelectorAll<HTMLElement>("[data-mail-row]")].map((r) => r.dataset.threadId);
 const flag = (id: string, kind: string) =>
   row(id)?.querySelector<HTMLElement>(`[data-flag="${kind}"]`) ?? null;
+const again = (id: string) =>
+  row(id)?.querySelector<HTMLElement>('[data-row-action="Send again"]') ?? null;
 
 async function go(name: string) {
   fireEvent.click(within(places()).getByText(name));
@@ -157,24 +159,23 @@ describe("each place's rows and chips (AC58)", () => {
     expect(row("v4:d2")?.querySelector("[data-row-who]")?.textContent).toContain("To Ana Ruiz");
   });
 
-  it('Sent: "To Marco Bellini", never your own name, and the Send again line', async () => {
+  it('Sent: "To Marco Bellini", never your own name, and no explainer line', async () => {
     await mount();
     await go("Sent");
     const who = row("v4:se1")?.querySelector("[data-row-who]")?.textContent ?? "";
     expect(who).toContain("To Marco Bellini");
     expect(who).not.toContain("Maciej");
-    expect(list().textContent).toContain(
-      "Send again opens a copy as a new draft: the monthly report, an invoice reminder.",
-    );
-    // Sent today isn't offered again; yesterday's monthly report is.
-    expect(flag("v4:se1", "send-again")).toBeNull();
-    expect(flag("v4:se2", "send-again")?.textContent).toBe("Send again");
+    // No explainer line over Sent (Mike's list 14), and no Send again chip on every row
+    // (15): it's a hover action. Sent today isn't offered again; yesterday's report is.
+    expect(list().textContent).not.toContain("Send again");
+    expect(again("v4:se1")).toBeNull();
+    expect(again("v4:se2")?.getAttribute("title")).toBe("Send again opens a copy as a new draft");
   });
 
   it("Send again on a Sent row opens a copy as a new draft", async () => {
     await mount();
     await go("Sent");
-    fireEvent.click(flag("v4:se2", "send-again")!);
+    fireEvent.click(again("v4:se2")!);
     await settle(20);
     const column = document.querySelector("[data-v4-new-email]") as HTMLElement;
     expect(within(column).getByRole("textbox", { name: "Subject" })).toHaveProperty(

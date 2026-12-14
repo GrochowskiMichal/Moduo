@@ -213,7 +213,11 @@ describe("hide a tab", () => {
   });
 
   it("the Settings list hides and shows a tab, and keeps Home on", () => {
-    render(<TopBarGroup />);
+    render(
+      <TooltipProvider>
+        <TopBarGroup />
+      </TooltipProvider>,
+    );
     const home = screen.getByRole("switch", { name: "Show Home in the top bar" });
     expect(home.getAttribute("aria-checked")).toBe("true");
     expect(home.hasAttribute("disabled")).toBe(true);

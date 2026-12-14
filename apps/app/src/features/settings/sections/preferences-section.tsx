@@ -1,5 +1,7 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
+
+import { cn } from "@/lib/utils";
 
 import { Eyebrow } from "../../../components/ui/eyebrow";
 import {
@@ -715,20 +717,37 @@ export function PrefGroup({
   );
 }
 
+/** One setting: its title and description on the left, the control on the right. `leading`
+ *  sits before the title (a drag handle, SN-13); other props reach the row's div. */
 export function PrefRow({
   title,
   description,
+  leading,
   children,
+  className,
+  ...rest
 }: {
   title: ReactNode;
   description?: ReactNode;
+  leading?: ReactNode;
   children: ReactNode;
-}) {
+} & Omit<ComponentProps<"div">, "title" | "children">) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-border py-4 first:pt-2 last:border-b-0 last:pb-2">
-      <div className="flex flex-col gap-0.5">
-        <span className="text-sm font-medium text-foreground">{title}</span>
-        {description ? <span className="text-xs text-muted-foreground">{description}</span> : null}
+    <div
+      {...rest}
+      className={cn(
+        "flex items-center justify-between gap-4 border-b border-border py-4 first:pt-2 last:border-b-0 last:pb-2",
+        className,
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        {leading}
+        <div className="flex flex-col gap-0.5">
+          <span className="text-sm font-medium text-foreground">{title}</span>
+          {description ? (
+            <span className="text-xs text-muted-foreground">{description}</span>
+          ) : null}
+        </div>
       </div>
       <div className="shrink-0">{children}</div>
     </div>
