@@ -221,6 +221,8 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
       }}
       onCloseAutoFocus={(e) => {
         e.preventDefault();
+        // Reopened while the last close was still fading: the bar keeps focus.
+        if (current.current.open) return;
         const back = opener.current;
         opener.current = null;
         if (back?.isConnected) back.focus();
@@ -276,6 +278,11 @@ function BarContent({
   const setScope = (next: BarModuleId) =>
     setState((prev) => (prev.scope === next ? prev : { ...prev, scope: next, lens: {} }));
   const refocus = () => lineRef.current?.focus();
+  // The line takes focus on every opening. Radix's own open focus runs only when its
+  // content mounts, and a bar reopened during the close fade keeps the old content.
+  useEffect(() => {
+    lineRef.current?.focus();
+  }, []);
 
   const find = useFind({
     open: verb === "find",
@@ -315,6 +322,7 @@ function BarContent({
         onKeyDown={onLineKeyDown}
         onFocus={onLineFocus}
         placeholder={placeholderFor(verb, scope, tabs)}
+        icon={false}
         className="h-(--bar-line-h) text-base"
       />
       <div

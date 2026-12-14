@@ -9,6 +9,7 @@ import type { SearchAllRow, SearchHit } from "@contracts/search";
 import type { TaskStatusCategory } from "@contracts/vocabularies";
 import { Search } from "lucide-react";
 
+import { cn } from "../../../../lib/utils";
 import { Button } from "../../../ui/button";
 import { ChipButton } from "../../../ui/chip";
 import { CommandGroup, CommandItem } from "../../../ui/command";
@@ -50,6 +51,12 @@ function groupTitle(label: string, key: string) {
     </span>
   );
 }
+
+/** The frame's group headings: sentence case at the small text size, not small caps. */
+const GROUP = cn(
+  "[&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:normal-case",
+  "[&_[cmdk-group-heading]]:tracking-normal",
+);
 
 const SEE_ALL_TEXT = { email: "See all in Email", chat: "See all in Chat" } as const;
 
@@ -270,10 +277,16 @@ function EverywhereGroups({
   return (
     <>
       {view.top ? (
-        <CommandGroup heading="Top result">{row(view.top, { isTop: true })}</CommandGroup>
+        <CommandGroup className={GROUP} heading="Top result">
+          {row(view.top, { isTop: true })}
+        </CommandGroup>
       ) : null}
       {view.groups.map((group) => (
-        <CommandGroup key={group.module} heading={groupTitle(group.heading, numberLabel(group.n))}>
+        <CommandGroup
+          key={group.module}
+          className={GROUP}
+          heading={groupTitle(group.heading, numberLabel(group.n))}
+        >
           {group.rows.map((r) => row(r))}
           {group.more ? (
             <CommandItem
@@ -334,7 +347,7 @@ function NothingHere({
         No matches in {labelOf(view.module) ?? "this module"} for “{query}”
       </QuietLine>
       {view.everywhere.length > 0 ? (
-        <CommandGroup heading={groupTitle("Everywhere", numberLabel(1))}>
+        <CommandGroup className={GROUP} heading={groupTitle("Everywhere", numberLabel(1))}>
           {view.everywhere.map((r) => {
             const label = labelOf(moduleOfRow(r));
             return row(r, {

@@ -87,14 +87,18 @@ function CommandDialog({
 
 function CommandInput({
   className,
+  icon = true,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  /** The magnifier before the text (the one bar draws none, SN-3). */
+  icon?: boolean;
+}) {
   return (
     <div
       data-slot="command-input-wrapper"
       className="flex items-center gap-2 border-b border-border px-3"
     >
-      <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+      {icon ? <SearchIcon className="size-4 shrink-0 text-muted-foreground" /> : null}
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
