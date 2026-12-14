@@ -19,6 +19,8 @@
 //!   - **A former member, a viewer, a gone team and an area take no drops** (target None).
 //!   - **Project lanes never move a task to another project**: a move stays a deliberate Move.
 
+use std::sync::Arc;
+
 mod add;
 mod groups;
 mod status;
@@ -107,7 +109,7 @@ pub struct BoardColumn {
     /// The header's "+" (default n).
     pub add: BoardAdd,
     /// Every task in it, in the board's order (completed ones included).
-    pub tasks: Vec<Task>,
+    pub tasks: Vec<Arc<Task>>,
     /// A status column's category: a card names its own status when it differs.
     pub category: Option<TaskStatusCategory>,
     /// One project's own status (its ⋯ edits the project's statuses).
@@ -125,7 +127,7 @@ pub struct BoardLane {
     /// What a drop into another lane writes; None: lanes here take no moves (Project lanes).
     pub target: Option<BoardTarget>,
     /// Every task in it, in the board's order.
-    pub tasks: Vec<Task>,
+    pub tasks: Vec<Arc<Task>>,
 }
 
 /// A project as the board needs it.
@@ -280,7 +282,7 @@ pub fn effective_board_group(ctx: &BoardContext) -> BoardGroupBy {
 
 /// The board's columns, in order, each with its tasks (`tasks` already in the board's order).
 /// Every task is in exactly one column.
-pub fn build_board_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
+pub fn build_board_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
     match effective_board_group(ctx) {
         BoardGroupBy::Section => groups::section_columns(tasks, ctx),
         BoardGroupBy::Assignee => groups::assignee_columns(tasks, ctx),
@@ -310,7 +312,11 @@ pub(crate) fn priority_of(key: &str) -> Option<PriorityLevel> {
 
 /// The board's lanes, in the List's order for the same grouping; only lanes with tasks (empty
 /// lanes hide, call 85). `BoardLanes::None` gives no lanes.
-pub fn build_board_lanes(tasks: &[Task], lanes: BoardLanes, ctx: &BoardContext) -> Vec<BoardLane> {
+pub fn build_board_lanes(
+    tasks: &[Arc<Task>],
+    lanes: BoardLanes,
+    ctx: &BoardContext,
+) -> Vec<BoardLane> {
     let Some(group_by) = lane_group_by(lanes) else {
         return vec![];
     };

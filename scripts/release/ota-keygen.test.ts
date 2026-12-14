@@ -7,7 +7,8 @@ import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { generateOtaKeys } from "./ota-keygen";
+import { keyIdOf } from "./native-manifest";
+import { generateKeys, generateOtaKeys } from "./ota-keygen";
 import { canonicalManifest, manifestFor, signManifest, verifyManifest } from "./ota-manifest";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
@@ -69,5 +70,27 @@ describe("ota-keygen", () => {
     const before = readFileSync(path.join(out, "MODUO_OTA_KEY_STAGING.pem"), "utf8");
     expect(() => generateOtaKeys({ out, log: () => {} })).toThrow();
     expect(readFileSync(path.join(out, "MODUO_OTA_KEY_STAGING.pem"), "utf8")).toBe(before);
+  });
+
+  it("--product native writes MODUO_NATIVE_KEY_* and prints keys.rs lines with key ids", () => {
+    const out = mkdtempSync(path.join(tmpdir(), "native-keys-"));
+    const { lines, log } = capture();
+    const keys = generateKeys({ product: "native", out, log });
+    const printed = lines.join("\n");
+    for (const channel of ["staging", "production"] as const) {
+      const file = path.join(out, `MODUO_NATIVE_KEY_${channel.toUpperCase()}.pem`);
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(existsSync(path.join(out, `MODUO_OTA_KEY_${channel.toUpperCase()}.pem`))).toBe(false);
+      const pem = readFileSync(file, "utf8");
+      const body = pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, "");
+      expect(printed).not.toContain(body.slice(0, 24));
+      // The keys.rs tuple: (key id, public key bytes).
+      const id = keyIdOf(keys[channel]);
+      expect(printed).toContain(`("${id}", [${Array.from(keys[channel]).join(", ")}]),`);
+      expect(printed).toContain(`MODUO_NATIVE_KEY_${channel.toUpperCase()} --env desktop-signing`);
+    }
+    expect(printed).not.toContain("PRIVATE KEY");
+    expect(printed).toContain("apps/native/crates/updater/src/keys.rs");
+    expect(printed).not.toContain("MODUO_OTA_KEY");
   });
 });

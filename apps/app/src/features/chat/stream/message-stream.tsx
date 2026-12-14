@@ -5,7 +5,7 @@
 // (`rows.tsx`, `message-body.tsx`) stay compiled.
 
 // The stream (chat v2 §3, CV-7a; spike 1's recommended configuration,
-// docs/build/chat-v2/CV-0-S1.md): one virtualized list that opens at the
+// docs/archive/chat-v2/CV-0-S1.md): one virtualized list that opens at the
 // bottom, follows new messages while you're there, never pulls while you read
 // history, loads older pages near the top and newer ones near the bottom of a
 // jump window, keeps the reader's row still on prepends and size changes
@@ -54,12 +54,14 @@ import { isMarkUnreadClick } from "../shell/escape-keys";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
 import {
+  currentDensity,
   EDGE_PX,
   END_PX,
   estimate,
   freshKeyOf,
   rememberSizes,
   sizeCache,
+  STREAM_VIRTUAL,
   type StreamRow,
   TARGET_MS,
   withEnds,
@@ -73,6 +75,7 @@ import {
   toolbarRow,
 } from "./message-actions";
 import type { BodyContext } from "./message-body";
+import { useStreamMoreBelow } from "./more-below";
 import { useStreamOverlays } from "./overlays";
 import { useQuoted } from "./quoted";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
@@ -80,11 +83,6 @@ import { useStayAtEnd } from "./stay-at-end";
 import { messageVerbs, type VerbHandlers } from "./verbs";
 
 type Row = StreamRow;
-
-function currentDensity(): string {
-  if (typeof document === "undefined") return "comfortable";
-  return document.documentElement.dataset.density ?? "comfortable";
-}
 
 export type MessageStreamHandle = {
   /** Select the newest message and focus the stream (from the composer). */
@@ -304,11 +302,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       estimateSize,
       getItemKey,
       rangeExtractor,
-      overscan: 6,
-      anchorTo: "end",
+      ...STREAM_VIRTUAL,
       followOnAppend: follow,
-      scrollEndThreshold: END_PX,
-      useFlushSync: true,
     });
     // Compensate every size change wholly above the viewport, whatever the
     // scroll direction (TanStack skips them while scrolling backward). Since
@@ -420,6 +415,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         if (i >= 0) {
           landedOn.current = target;
           opened.current = true;
+          atEndRef.current = false; // a resize mustn't pull it to the end
+          setAtEnd(false);
           virtualizer.scrollToIndex(i, { align: "center" });
           setLit(target);
           return;
@@ -436,6 +433,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // A wider or narrower stream (the panel beside it resized) keeps its end.
     const toEnd = useCallback(() => virtualizer.scrollToEnd(), [virtualizer]);
     useStayAtEnd(scrollRef, atEndRef, toEnd, pinEnd);
+
+    const loadingFirst = !win.loaded && win.rows.length === 0;
+    // The bottom fade shows only while messages wait below (more-below.ts).
+    const hasNewer = useCallback(() => live.current.window.hasNewer, []);
+    const syncMoreBelow = useStreamMoreBelow(scrollRef, hasNewer, !loadingFirst);
     useEffect(() => {
       if (!lit) return;
       const t = setTimeout(() => setLit(null), TARGET_MS);
@@ -476,6 +478,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       const el = scrollRef.current;
       if (!el) return;
       const p = live.current;
+      syncMoreBelow();
       const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
       const end = fromBottom <= END_PX && !p.window.hasNewer;
       if (end !== atEndRef.current) {
@@ -486,7 +489,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       if (fromBottom < EDGE_PX && p.window.hasNewer && !p.window.loading) p.onLoadNewer();
       if (seenTimer.current) clearTimeout(seenTimer.current);
       seenTimer.current = setTimeout(reportSeen, 150);
-    }, [reportSeen]);
+    }, [reportSeen, syncMoreBelow]);
     useEffect(
       () => () => {
         if (seenTimer.current) clearTimeout(seenTimer.current);
@@ -1040,7 +1043,6 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       if (next !== undefined) setHovered(next);
     };
 
-    const loadingFirst = !win.loaded && win.rows.length === 0;
     const virtualItems = virtualizer.getVirtualItems();
     const viewingFrom = win.hasNewer ? (win.rows[win.hasOlder ? 1 : 0]?.createdAt ?? null) : null;
 

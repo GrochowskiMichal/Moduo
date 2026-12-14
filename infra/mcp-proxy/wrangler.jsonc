@@ -4,7 +4,7 @@
 //
 // The top level is for `wrangler dev` (forwards to the local stack's function). Production is
 // `env.production`, deployed only by .github/workflows/_deploy-mcp-proxy.yml from a release tag
-// (release.yml), or a tag re-run (deploy-prod.yml, target mcp), like apps/app and apps/landing.
+// (release.yml), or a tag re-run (deploy-prod.yml, target mcp), like apps/app and apps/landing-legacy.
 // Its custom domain is declared here, so a deploy keeps it (the first one creates the DNS record
 // in the moduo.app zone).
 {

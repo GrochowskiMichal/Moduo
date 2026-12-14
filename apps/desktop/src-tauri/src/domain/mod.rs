@@ -109,7 +109,7 @@ pub struct NoteDocState {
 // ─────────────────────────────────────────────────────────────────────────────
 // Tasks module v1 — ADHD bucket / commit / execute model.
 //
-// This is the spec'd Tasks module (docs/moduo-tasks-feature-spec.md §11): buckets
+// This is the spec'd Tasks module (docs/archive/moduo-tasks-feature-spec.md §11): buckets
 // (exclusive categories), tasks with both due_date and scheduled_at, a today's
 // commit queue, recurrence, energy, and a computed `drifted` signal. It is the
 // canonical (and only) Tasks model; the legacy Linear-style
@@ -181,7 +181,7 @@ pub struct Bucket {
     #[serde(default)]
     pub is_system: bool,
     /// Optional, presentational section label. Buckets sharing a `group` render
-    /// under a collapsible rail section (improvement-plan Session 4). Stored in
+    /// under a collapsible rail section (docs/archive/improvement-plan.md Session 4). Stored in
     /// the `group_label` column on the cloud side (reserved-word avoidance).
     #[serde(default)]
     pub group: Option<String>,

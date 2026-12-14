@@ -9,6 +9,7 @@ import { FeedItem } from "@/components/ui/feed";
 import { GroupHeader } from "@/components/ui/group-header";
 import { formatAge, formatStamp } from "@/lib/time-format";
 
+import { useCrew } from "../../anw/di-names";
 import { spineActivityLine, spineActorName } from "../../spine/activity";
 import type { ChatHistoryEntry, ChatPerson } from "../model";
 
@@ -25,6 +26,7 @@ export function HistorySection({
   personOf: (id: string) => ChatPerson | undefined;
 }) {
   const [all, setAll] = useState(false);
+  const crew = useCrew();
   const shown = history && !all ? history.slice(0, HISTORY_FIRST) : history;
   return (
     <section className="flex flex-col gap-0.5" aria-label="History">
@@ -44,6 +46,7 @@ export function HistorySection({
                   (entry.actorId ? personOf(entry.actorId)?.name : null) ?? entry.actorLabel,
               },
               selfId,
+              crew,
             );
             return (
               <FeedItem

@@ -1,0 +1,37 @@
+name: Native Release (staging)
+
+# Runs when Moduo Native (apps/native) changes land on mike or develop, or on demand. Builds the
+# signed, notarized Apple Silicon and Intel update zips and the universal .dmg, and publishes them
+# to the update server's staging channel (R2 native/staging/). The build itself lives in
+# _native-release.yml (ND-5, specs/native-distribution.md).
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - mike
+      - develop
+    paths:
+      - "apps/native/**"
+
+# A newer staging build supersedes an older one still building or waiting on Apple. The channel
+# pointer only moves forward anyway, so a cancelled older run never undoes a newer one.
+concurrency:
+  group: native-release-staging
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    uses: ./.github/workflows/_native-release.yml
+    # actions: write is for mac-watchdog alone (it cancels a run stuck waiting on the Mac).
+    permissions:
+      contents: read
+      actions: write
+    # inherit is required for the called jobs to see their environment's secrets (an explicit
+    # list leaves them empty); the sensitive ones live only in those environments.
+    secrets: inherit
+    with:
+      channel: staging

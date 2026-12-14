@@ -139,6 +139,7 @@ const NAMED_WRITE_RPCS = new Set([
   // NR-7: the live heartbeat records "I have this note open".
   "notes_live_here",
   "share_defaults_set",
+  "workspace_api_keys_connect_oauth_grant",
   "workspace_api_keys_create",
   "workspace_api_keys_revoke",
   "workspace_api_keys_set_scopes",

@@ -15,6 +15,7 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 
 use crate::delta::{read_delta, DeltaPage, DeltaRead, DeltaSpec};
+use crate::journal::{Journal, Note};
 use crate::landing::{LandedRows, LandingRule, SyncRow};
 use crate::overlay::{with_overlays, OverlayStack, RowOverlay};
 use crate::stamps::MissingStamp;
@@ -91,7 +92,10 @@ pub struct SyncedCollection<R: SyncRow, E> {
     /// Bumped by every change to the rows or their overlays (a cache key for views elsewhere).
     pub revision: u64,
     shown: Option<Rc<Vec<R>>>,
-    touched: Option<Touched>,
+    /// What the shown rows did since `take_journal` (the snapshot's reader).
+    journal: Journal,
+    /// What the held rows did since `take_touched` (the device copy's writer).
+    copy: Journal,
     // Shared, never taken out: a read whose future is dropped (a timeout, a cancelled task) must
     // not leave the collection without a reader.
     read: Option<Rc<RefCell<ReadFn<R, E>>>>,
@@ -109,7 +113,8 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
             truncated: None,
             revision: 0,
             shown: None,
-            touched: None,
+            journal: Journal::default(),
+            copy: Journal::default(),
             read: opts.read.map(|r| Rc::new(RefCell::new(r))),
             lag_ms: opts.lag_ms,
             max_pages: opts.max_pages,
@@ -125,7 +130,14 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
     /// The rows as shown (overlays on top); the same `Rc` until something changes.
     pub fn view(&mut self) -> Rc<Vec<R>> {
         self.shown
-            .get_or_insert_with(|| Rc::new(with_overlays(&self.landed.rows, &self.overlays.list())))
+            .get_or_insert_with(|| {
+                let shown = if self.overlays.is_empty() {
+                    self.landed.rows.values().cloned().collect()
+                } else {
+                    with_overlays(&self.landed.rows, &self.overlays.list())
+                };
+                Rc::new(shown)
+            })
             .clone()
     }
 
@@ -137,58 +149,87 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
 
     // ── Landing ───────────────────────────────────────────────────────────────
 
-    /// The ids whose rows changed since the last call (a superset), `All` after a whole read or
-    /// a restore, `None` when none did; then starts over.
+    /// The ids whose held rows changed since the last call, `All` when the next write must be
+    /// whole (`mark_unwritten`), `None` when none did; then starts over. A whole read names its
+    /// changed rows: a row that landed equal to the one held isn't one.
     pub fn take_touched(&mut self) -> Option<Touched> {
-        self.touched.take()
-    }
-
-    fn touch_all(&mut self) {
-        self.touched = Some(Touched::All);
-    }
-
-    fn touch<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
-        match &mut self.touched {
-            Some(Touched::All) => {}
-            Some(Touched::Ids(set)) => set.extend(ids.into_iter().map(str::to_string)),
-            None => {
-                self.touched = Some(Touched::Ids(ids.into_iter().map(str::to_string).collect()))
-            }
+        let j = std::mem::take(&mut self.copy);
+        if j.full {
+            return Some(Touched::All);
         }
+        let mut ids = j.upserted;
+        ids.extend(j.removed);
+        (!ids.is_empty()).then_some(Touched::Ids(ids))
+    }
+
+    /// The device copy may lack what was written (a failed write, a copy that wasn't read): the
+    /// next write is whole.
+    pub fn mark_unwritten(&mut self) {
+        self.copy.full = true;
+    }
+
+    /// What the shown rows did since the last call (overlays included); then starts over. A
+    /// whole read, a restore or a replaced slice is `full`, its ids exact all the same.
+    pub fn take_journal(&mut self) -> Journal {
+        std::mem::take(&mut self.journal)
     }
 
     pub fn apply_rows(&mut self, rows: &[R], rule: LandingRule, read_started_at: Option<i64>) {
-        if self.landed.apply_rows(rows, rule, read_started_at) {
-            self.touch(rows.iter().map(|r| r.id()));
+        self.land(rows.iter().cloned(), rule, read_started_at);
+    }
+
+    /// `apply_rows` with the rows moved in.
+    pub fn land(
+        &mut self,
+        rows: impl IntoIterator<Item = R>,
+        rule: LandingRule,
+        read_started_at: Option<i64>,
+    ) {
+        let mut note = (&mut self.journal, &mut self.copy);
+        if self.landed.land(rows, rule, read_started_at, &mut note) {
             self.invalidate();
         }
     }
 
     pub fn apply_whole(&mut self, rows: &[R], started_at: i64, truncated: Option<Truncation>) {
+        self.land_whole(rows.to_vec(), &[] as &[String], started_at, truncated);
+    }
+
+    /// `apply_whole` with the rows moved in; `kept`: held ids the read holds too (`LandedRows::land_whole`).
+    pub fn land_whole(
+        &mut self,
+        rows: Vec<R>,
+        kept: &[impl AsRef<str>],
+        started_at: i64,
+        truncated: Option<Truncation>,
+    ) {
+        let complete = truncated.is_none();
+        let mut note = (&mut self.journal, &mut self.copy);
         self.landed
-            .apply_whole(rows, started_at, truncated.is_none());
+            .land_whole(rows, kept, started_at, complete, &mut note);
         self.truncated = truncated;
-        self.touch_all();
+        self.journal.full = true;
         self.invalidate();
     }
 
     pub fn forget(&mut self, ids: &[impl AsRef<str>], read_started_at: Option<i64>) {
-        if self.landed.forget(ids, read_started_at) {
-            self.touch(ids.iter().map(|i| i.as_ref()));
+        let mut note = (&mut self.journal, &mut self.copy);
+        if self.landed.forget_noted(ids, read_started_at, &mut note) {
             self.invalidate();
         }
     }
 
     pub fn replace_slice(&mut self, in_slice: impl Fn(&R) -> bool, rows: &[R]) {
-        self.landed.replace_slice(in_slice, rows);
-        self.touch_all();
+        let mut note = (&mut self.journal, &mut self.copy);
+        self.landed.replace_slice_noted(in_slice, rows, &mut note);
+        self.journal.full = true;
         self.invalidate();
     }
 
     pub fn patch(&mut self, id: &str, fields: &R::Fields) -> bool {
         let done = self.landed.patch(id, fields);
         if done {
-            self.touch([id]);
+            (&mut self.journal, &mut self.copy).upserted(id);
             self.invalidate();
         }
         done
@@ -196,14 +237,28 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
 
     // ── Overlays ──────────────────────────────────────────────────────────────
 
+    fn note_overlay(&mut self, overlay: &RowOverlay<R>) {
+        self.journal.overlays = true;
+        match overlay {
+            RowOverlay::Patch { id, .. } => self.journal.upserted(id),
+            RowOverlay::Insert(row) => self.journal.upserted(row.id()),
+            RowOverlay::Remove(id) => self.journal.removed(id),
+        }
+    }
+
     pub fn show(&mut self, op: u64, overlay: RowOverlay<R>) {
+        self.note_overlay(&overlay);
         self.overlays.add(op, overlay);
         self.invalidate();
     }
 
     /// Take op `op`'s overlays away (a refusal, or its answer landed).
     pub fn drop_op(&mut self, op: u64) {
-        if !self.overlays.drop(op).is_empty() {
+        let gone = self.overlays.drop(op);
+        if !gone.is_empty() {
+            for overlay in &gone {
+                self.note_overlay(overlay);
+            }
             self.invalidate();
         }
     }
@@ -299,13 +354,14 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
         }
     }
 
-    /// Rows from the device copy (a live change that landed first is newer: it stays).
+    /// Rows from the device copy (a live change that landed first is newer: it stays). The copy
+    /// holds them already: only the snapshot's journal hears of them.
     pub fn restore(&mut self, copy: CollectionCopy<R>) {
-        self.landed.restore(copy.rows);
+        self.landed.restore_noted(copy.rows, &mut self.journal);
         if self.cursor.is_none() {
             self.cursor = copy.cursor;
         }
-        self.touch_all();
+        self.journal.full = true;
         self.invalidate();
     }
 }

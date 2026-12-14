@@ -69,12 +69,12 @@ export type KeyContext = {
   agentPolicy?: AgentPolicy;
 };
 
-/** A bound key's D.I. as the connector knows it. */
+/** A bound key's agent (D.I.) as the connector knows it. */
 export type KeyDi = {
   id: string;
-  /** "D.I. <first name>" */
+  /** The agent's stored name ("Kestrel"; CREW-2). */
   name: string;
-  /** The person it acts for, as named in `name`. */
+  /** The first name of the person it acts for ("Mike"). */
   person: string;
   state: DiState;
   /** PERMISSION_MODULES → watch | pencil | act */
@@ -338,7 +338,7 @@ export function toolRefusal(module: string, tool: ToolDef, key?: KeyContext): st
       ...mcpToolNeeds(tool.name),
     ].find((m) => diScopeCap(di, m) !== "edit");
     // Email and Links have no mandate of their own: say what governs them.
-    if (held === "email") return `${di.name} reads Email only: a D.I. never sends or changes email.`;
+    if (held === "email") return `${di.name} reads Email only: an agent never sends or changes email.`;
     if (held === "links") return `${di.name} can change links and comments only with Act in every module; ask ${di.person}.`;
     if (held) {
       const level = diMandateLevel(di, held);

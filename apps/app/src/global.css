@@ -37,6 +37,15 @@ body,
   color: var(--foreground);
 }
 
+/* Text is drawn without the stems macOS thickens by default (grayscale
+   antialiasing), as Linear, Slack and Notion do: light text on a dark
+   surface otherwise reads a weight heavier than it is. Inherited by
+   everything, so every module and theme gets the same rendering. */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 /* MOD-161: a sideways swipe that runs out of a scroller (the Board at its
    end, Home's pages, anything that doesn't scroll sideways) stops at the page.
    Without this the desktop app's WebKit view rubber-bands the whole window
@@ -435,6 +444,12 @@ body {
     motion-grow-out var(--motion-fade) var(--ease-in) forwards;
 }
 
+/* 2b · A surface that appears at once and only fades out (the one bar, SN-3:
+   a key opens it instantly, so typing lands in it with no animation in the way). */
+.motion-exit[data-state="closed"] {
+  animation: motion-fade-out var(--motion-fade) var(--ease-in) forwards;
+}
+
 /* A tooltip opens as "delayed-open" or "instant-open" (Radix), never "open".
    Same arrival as every other floating surface (DS-6: one recipe). */
 .motion-pop[data-state="delayed-open"],
@@ -779,17 +794,63 @@ body {
    One virtualized list (MessageStream). The scroller never anchors by itself
    (TanStack keeps the reader's row in place, spike 1), and its text fades at
    both ends (CH29): a mask, so no colour is involved in either theme. The
-   rows are absolutely placed by the virtualizer and contained for layout. */
+   bottom fade shows only while messages wait below what's in view
+   (`data-more-below`, set by MessageStream); at the newest message the last
+   line stays crisp by the composer. It's a hint, not a cut: short, and the
+   text under it dims (--stream-fade-bottom-floor) rather than vanishing. It
+   eases in and out rather than popping, and deepens while someone types.
+   The rows are absolutely placed by the virtualizer and contained for layout. */
+@property --chat-stream-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --chat-stream-fade-clear {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --chat-stream-fade-floor {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+
 .chat-stream {
+  --chat-stream-fade-bottom: 0;
+  --chat-stream-fade-clear: 0;
+  --chat-stream-fade-floor: var(--stream-fade-bottom-floor);
   overflow-y: auto;
   overflow-anchor: none;
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
     black var(--stream-fade-top),
-    black calc(100% - var(--stream-fade-bottom)),
-    transparent 100%
+    black calc(100% - var(--chat-stream-fade-bottom)),
+    color-mix(in srgb, black var(--chat-stream-fade-floor), transparent)
+      calc(100% - var(--chat-stream-fade-clear)),
+    color-mix(in srgb, black var(--chat-stream-fade-floor), transparent) 100%
   );
+  transition:
+    --chat-stream-fade-bottom var(--motion-fade) var(--ease-out),
+    --chat-stream-fade-clear var(--motion-fade) var(--ease-out),
+    --chat-stream-fade-floor var(--motion-fade) var(--ease-out);
+}
+
+.chat-stream[data-more-below] {
+  --chat-stream-fade-bottom: var(--stream-fade-bottom);
+}
+
+/* While someone is typing, their name floats over the stream's foot, just
+   above the composer, with no room of its own (chat-screen.tsx TypingLabel).
+   The foot fades deeper, then clears completely along the label's line, so
+   the label reads on nothing, with no chip behind it. */
+[data-conversation]:has(> [data-chat-composer] [data-chat-typing]) .chat-stream {
+  --chat-stream-fade-bottom: var(--stream-fade-typing);
+  --chat-stream-fade-clear: var(--stream-fade-typing-clear);
+  --chat-stream-fade-floor: 0%;
 }
 
 .chat-stream-item {
@@ -991,4 +1052,13 @@ body {
 [data-slot="auth-card"],
 [data-slot="first-visit"] {
   --ctrl-h: var(--auth-ctrl-h);
+}
+
+/* "Show keyboard hints" off (SN-2, AC6; lib/keymap/hints.ts): the keys beside menu items
+   and in tooltips go. The ? sheet and Settings → Keyboard keep theirs. */
+:root[data-key-hints="off"] [data-key-hint],
+:root[data-key-hints="off"] [data-slot="tooltip-content"] kbd,
+:root[data-key-hints="off"] [data-slot="dropdown-menu-shortcut"],
+:root[data-key-hints="off"] [data-slot="context-menu-shortcut"] {
+  display: none;
 }

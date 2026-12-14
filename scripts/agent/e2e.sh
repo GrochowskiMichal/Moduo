@@ -18,7 +18,7 @@
 # Env: E2E_LOCK_TIMEOUT  seconds to wait for the lock (default 2700)
 #      E2E_PORT          pin the dev-server port (default: derived from the path)
 #      E2E_BASE_URL      test a server you started yourself (no server starts)
-# See docs/agents/chat-v2-build.md ("The local stack") for why DOCKER_CONTEXT.
+# See docs/local-dev.md ("OrbStack and DOCKER_CONTEXT") for why DOCKER_CONTEXT.
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 root="$(cd "$here/../.." && pwd -P)"

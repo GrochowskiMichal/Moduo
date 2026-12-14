@@ -2,4 +2,5 @@
 //! ([`backend`]) and who it is to macOS ([`identity`]).
 
 pub mod backend;
+pub mod build_info;
 pub mod identity;

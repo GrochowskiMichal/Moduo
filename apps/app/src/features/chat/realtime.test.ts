@@ -72,7 +72,7 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
 const ME = "me";
 
 describe("postgresChangesSource", () => {
-  it("binds the message table with `select`, each source its own channel", () => {
+  it("binds the message table with `select`, each source its own channel (catchup through the shared feed, DP-0)", () => {
     const { socket, channels } = fakeSocket();
     const stop = postgresChangesSource(socket)({ workspaceId: WS, userId: ME }, () => {});
     const topics = channels.map((c) => c.topic);
@@ -81,8 +81,9 @@ describe("postgresChangesSource", () => {
       `chat-messages:${WS}:${ME}:${n}`,
       `chat-channels:${WS}:${ME}:${n}`,
       `chat-members:${WS}:${ME}:${n}`,
-      `chat-catchup:${WS}:${ME}:${n}`,
+      topics[3],
     ]);
+    expect(topics[3]).toMatch(new RegExp(`^catchup-live:${ME}:`));
     const messages = channels[0]!.bindings.find((b) => b.kind === "postgres_changes")!;
     expect(messages.filter).toMatchObject({
       table: "chat_messages",

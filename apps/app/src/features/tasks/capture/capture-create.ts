@@ -35,6 +35,8 @@ export type CaptureTaskPlan = {
   /** A subtask's place under its parent; "" puts a top-level task first in its list (default h). */
   position: string;
   dueDay: string | null;
+  /** The due day's time, "HH:MM" ("do piątku o 15", SN-7); only with `dueDay`. */
+  dueTime?: string | null;
   scheduledAt: string | null;
   recurrence: RecurrenceRule | null;
   priority: PriorityLevel | null;
@@ -115,6 +117,7 @@ export function planToTask(workspaceId: string, plan: CaptureTaskPlan): Task {
   });
   task.id = plan.id;
   if (plan.dueDay) task.dueOn = plan.dueDay;
+  if (plan.dueDay && plan.dueTime) task.dueTime = plan.dueTime;
   if (plan.sectionId) task.sectionId = plan.sectionId;
   if (plan.teamId) task.teamId = plan.teamId;
   if (plan.status) {

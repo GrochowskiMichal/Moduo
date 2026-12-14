@@ -78,6 +78,7 @@ import { DI_TYPE, PERSON_TYPE } from "../markup-v2/types";
 import type { ChatPerson } from "../model";
 import { onChatExit } from "../store/exit";
 import { Mention } from "../stream/message-body";
+import { agentHint } from "./agent-hint";
 import { openCreateCapture } from "./capture";
 import { ChatEmojiPicker } from "./emoji-picker";
 import {
@@ -553,10 +554,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     [people],
   );
   const personOf = useMemo(() => new Map(people.map((p) => [p.userId, p])), [people]);
-  // ANW-15 (AC21): the workspace's D.I.s, only while ANW is on; active ones are offered.
+  // ANW-15, CREW-5: the workspace's agents while ANW is on. Every live one is
+  // offered, a paused one too (its mention gets the paused reply).
   const anwOn = useAnw().enabled;
   const dis = useWorkspaceDis(runtime?.anw, workspaceId, anwOn);
-  const mentionableDis = useMemo(() => dis.filter((d) => d.state === "active"), [dis]);
+  const mentionableDis = useMemo(() => dis.filter((d) => d.state !== "revoked"), [dis]);
   const diNameOf = useMemo(() => new Map(dis.map((d) => [d.id, d.name])), [dis]);
 
   const atCandidates = useCallback(
@@ -571,7 +573,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         kind: "action",
         id: `di:${d.id}`,
         label: d.name,
-        hint: `Acts for ${personOf.get(d.principalId)?.name ?? "a member"}`,
+        hint: agentHint(personOf.get(d.principalId)?.name, d.role),
+        agent: { face: d.face ?? null, color: d.color ?? null, personId: d.principalId },
       })),
       ...(offersChannel(query)
         ? [

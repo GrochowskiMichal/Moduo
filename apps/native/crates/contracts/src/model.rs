@@ -18,8 +18,9 @@ pub struct ImportedFrom {
     pub key: String,
 }
 
-/// A task (`Task`).
-#[derive(Clone, Debug, PartialEq)]
+/// A task (`Task`). Not `Clone`: lists share `Arc<Task>` rows, and an edit that needs its own
+/// copy says so with [`Task::to_owned_row`].
+#[derive(Debug, PartialEq)]
 pub struct Task {
     pub id: String,
     pub workspace_id: String,
@@ -106,6 +107,48 @@ impl Default for Task {
 }
 
 impl Task {
+    /// A deep copy of the row: its own strings, to edit before it is shared again. `Task` is not
+    /// `Clone` so no list copies rows by accident; share `Arc<Task>` instead.
+    pub fn to_owned_row(&self) -> Task {
+        Task {
+            id: self.id.clone(),
+            workspace_id: self.workspace_id.clone(),
+            number: self.number,
+            creator_id: self.creator_id.clone(),
+            creator_unknown: self.creator_unknown,
+            assignee_id: self.assignee_id.clone(),
+            bucket_id: self.bucket_id.clone(),
+            parent_id: self.parent_id.clone(),
+            title: self.title.clone(),
+            description: self.description.clone(),
+            due_date: self.due_date.clone(),
+            due_on: self.due_on.clone(),
+            due_time: self.due_time.clone(),
+            scheduled_at: self.scheduled_at.clone(),
+            duration_minutes: self.duration_minutes,
+            estimate_minutes: self.estimate_minutes,
+            section_id: self.section_id.clone(),
+            team_id: self.team_id.clone(),
+            imported_from: self.imported_from.clone(),
+            time_spent_seconds: self.time_spent_seconds,
+            recurrence: self.recurrence.clone(),
+            energy_level: self.energy_level,
+            priority: self.priority,
+            status: self.status,
+            status_id: self.status_id.clone(),
+            status_category: self.status_category,
+            completed_at: self.completed_at.clone(),
+            completed_by: self.completed_by.clone(),
+            committed_for: self.committed_for.clone(),
+            commit_order: self.commit_order,
+            reschedule_count: self.reschedule_count,
+            position: self.position.clone(),
+            created_at: self.created_at.clone(),
+            updated_at: self.updated_at.clone(),
+            deleted_at: self.deleted_at.clone(),
+        }
+    }
+
     /// The estimate in minutes (`estimateOf`): its own column since TV-D10, else (a row from
     /// before it) `duration_minutes`, which held the estimate then.
     pub fn estimate(&self) -> Option<i64> {
@@ -370,7 +413,7 @@ pub struct Truncation {
 
 /// The Tasks read bundle the store holds (`TasksModuleBundle`). The `Option` collections are
 /// absent from a database before their migration.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct TasksModuleBundle {
     pub buckets: Vec<Bucket>,
     pub tasks: Vec<Task>,

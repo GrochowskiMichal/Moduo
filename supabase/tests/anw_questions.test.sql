@@ -318,9 +318,9 @@ BEGIN
        || ' ' || test.key_val('KM', format($q$SELECT public.anw_question(%L, %L) ->> 'state'$q$, test.id('W'), test.ref('D2')));
   PERFORM test.ok(v = 'defaulted expired', pfx || 'the D.I. reads defaulted and expired', v);
 
-  -- The cron job runs the reaper every 5 minutes.
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'anw-questions-due'
-                           AND schedule = '*/5 * * * *' AND command LIKE '%anw__questions_due%'),
+  -- The jobs dispatcher (DP-4) runs the reaper every 5 minutes.
+  PERFORM test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'anw-questions-due'
+                           AND period_min = 5 AND sql LIKE '%anw__questions_due%'),
     pfx || 'the reaper is scheduled every 5 minutes');
 END $$;
 
@@ -328,7 +328,7 @@ END $$;
 DO $$
 DECLARE
   v_due text := (SELECT prosrc FROM pg_proc WHERE oid = 'public.anw__questions_due(timestamptz, integer)'::regprocedure);
-  v_reply text := (SELECT prosrc FROM pg_proc WHERE oid = 'public.anw__question_reply()'::regprocedure);
+  v_reply text := (SELECT prosrc FROM pg_proc WHERE oid = 'private.anw__question_reply()'::regprocedure);
   pfx constant text := 'no deadlock between the reaper and a reply: ';
 BEGIN
   -- Two sessions can't run here: hold the order in the bodies.

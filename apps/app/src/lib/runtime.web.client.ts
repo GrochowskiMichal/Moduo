@@ -10,6 +10,7 @@ import { readOnlyFetch } from "./min-build";
 import { publicConfig } from "./public-config";
 import { createRequestCache } from "./request-cache";
 import { createIdentityGate, sessionResources } from "./resource-cache";
+import { limitRest } from "./sync/conductor/limiter";
 
 // ── Supabase client ────────────────────────────────────────────────────────────
 
@@ -21,13 +22,18 @@ export const SUPABASE_PUBLISHABLE_KEY: string =
 // No session ever comes from the URL (login CSRF): see auth-url.ts. The boot
 // scrub of a leftover token fragment runs from main.tsx, before the router.
 // Below the minimum client build every write is refused here (TV-D8); reads and
-// sign-in pass. See lib/min-build.ts.
+// sign-in pass. See lib/min-build.ts. No automatic retries (DP-0): postgrest-js
+// retried every GET three times on a 503/520, tripling a storm while the API
+// was overloaded; the app's own sync decides when to try again. At most 4
+// REST requests run at once, ops first (sync/conductor/limiter.ts); a write
+// refused here never takes a slot.
 export const supabaseClient: SupabaseClient<Database> = createClient<Database>(
   SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY,
   {
     auth: SUPABASE_AUTH_OPTIONS,
-    global: { fetch: readOnlyFetch((...args) => fetch(...args)) },
+    db: { retry: false },
+    global: { fetch: readOnlyFetch(limitRest((...args) => fetch(...args))) },
   },
 );
 

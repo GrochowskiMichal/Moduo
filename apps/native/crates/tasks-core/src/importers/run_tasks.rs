@@ -10,7 +10,7 @@ use super::run::{
     comment_body, ImportApi, ImportContext, ImportCounts, ImportDone, ImportOutcome, NamedProject,
     NewImportProject, ProjectTarget, ResolvedPlan, RunOptions, TaskAction,
 };
-use crate::positions::positions_after;
+use crate::order::positions::positions_after;
 
 /// A tag refusal names tags; the task can still be made without them.
 fn is_tag_refusal(message: &str) -> bool {

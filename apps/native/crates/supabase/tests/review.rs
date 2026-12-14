@@ -4,7 +4,7 @@
 
 mod common;
 
-use moduo_supabase::testing::Fake;
+use moduo_supabase::testing::{a_minimum_above_this_build, Fake};
 use moduo_supabase::{is_write, Client, Error, READ_RPCS};
 
 #[test]
@@ -19,7 +19,11 @@ async fn a_function_name_cannot_reach_another_path() {
     let fake = Fake::start().await;
     fake.answer("/rest/v1/rpc/task_op", 200, "{}");
     let c = common::signed_in(&fake).await;
-    c.set_min_build(Some("99.0.0"));
+    c.set_min_build(Some(&a_minimum_above_this_build()));
+    assert!(
+        c.read_only(),
+        "read-only, so only the name check stands between these names and task_op"
+    );
     for name in [
         "chat_files/../task_op",
         "chat_files/%2e%2e/task_op",

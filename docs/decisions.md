@@ -10,6 +10,11 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-12-09 · The site apps are renamed: `apps/site` (moduo.app) and `apps/landing-legacy`.
+- 2026-12-09 · The harness A/B rig and the docs/MCP evals are retired: `scripts/harness-ab/` (the rig, its arms, task sets, overlays and the MCP agent-experience eval) and `scripts/evals/docs/` are gone, with `bun run ab`, `mcp-eval` and `eval:docs`.
+- 2026-12-09 · Session titles are per session, not per checkout.
+- 2026-12-09 · The nightly variant hunt is retired: the `variant-hunt` routine and skill, `bun run routine seed` and `bug`, and the `benchmarks/escapes/` seed folder are gone.
+- 2026-12-09 · The weekly numbers job is retired: the desktop scheduled task on Mike's Mac and `scripts/agent/numbers.ts` are gone, and the 45k first-call budget is checked by hand with `bun scripts/agent/context-stats.ts`.
 - 2026-12-01 · The release's migration push goes through the session pooler (`SUPABASE_DB_URL`); reads and function deploys stay on the token.
 - 2026-11-30 · Migrations and Edge Functions ship from `release.yml` after one founder approval; prod's migration history is repaired once to match the repo (SF-1, SF-2, `specs/ship-fast.md`).
 - 2026-11-29 · Every business service gets one MCP server in `.mcp.json` (Cloudflare, Stripe, Resend, PostHog beside Moduo and Supabase), each the vendor's remote server with OAuth; a `stack` skill says what each is for; writes through them ask first.
@@ -21,15 +26,12 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-11-26 · `docs/ROADMAP.md` and `specs/BUILD_ORDER.md` are removed; what to build and in what order lives only in the Moduo queue.
 - 2026-11-26 · Six project skills and the product lab are removed.
 - 2026-11-26 · Diet, second pass: the path rules were audited line by line, the router speaks only for the bug and block lanes, superseded decisions and unreferenced shipped specs are deleted. *(partly superseded)*
-- 2026-11-26 · The context diet: what a session carries without asking is budgeted in bytes, and knowledge is opened in slices.
+- 2026-11-26 · The context diet: what a session carries without asking is budgeted in bytes, and knowledge is opened in slices. *(partly superseded)*
 - 2026-10-27 · HV-30: Harness v3 is closed out; work runs in two lanes, and AGENTS.md maps what landed rather than what was planned.
-- 2026-10-27 · HV-22: the hunt, retro and prod watch are Claude cloud routines and the weekly numbers a desktop scheduled task on Mike's Mac; each routine's deterministic half is `bun run routine <command>`, and the agent only judges and writes.
-- 2026-10-27 · HV-29: the MCP agent-experience eval runs on its own Supabase stack (project `moduo-mcp-eval`, ports 553xx), and its agent has no tools but the connector.
-- 2026-10-27 · HV-13: the docs eval grades answers with regex keys, not a model judge, and keeps the key out of the agent's sight.
+- 2026-10-27 · HV-22: the hunt, retro and prod watch are Claude cloud routines and the weekly numbers a desktop scheduled task on Mike's Mac; each routine's deterministic half is `bun run routine <command>`, and the agent only judges and writes. *(partly superseded)*
 - 2026-10-26 · HV-27: catching tests on Tier 2 PRs into develop run in four jobs, so the Claude token and PR code never share one.
 - 2026-10-26 · HV-23: the router is a command hook with keyword rules by default and Haiku as a budget-bound opt-in, not a `type: "prompt"` hook; the scout is its own read-only Haiku agent.
 - 2026-10-26 · HV-24: the Haiku risk hook is an async command hook that calls `claude -p --model haiku` itself and logs to the git common dir, not a `type: "prompt"` hook.
-- 2026-10-26 · HV-20: the A/B rig runs each attempt in a remote-less `git clone --shared` at the task's commit, inside srt through `srt-offline.mjs`, with the oracle copied in from the fix commit after the agent stops.
 - 2026-10-26 · HV-26: Tier 2 blocks race three drafts from a frozen contract commit, and `bun run drafts` keeps the smallest passing diff within 5 points of the best mutant kill rate.
 - 2026-10-26 · HV-8: the block queue is Moduo; specs keep the dependencies, `bun run queue` joins them with open PRs, and `bun run queue:import` is the only way blocks enter it.
 - 2026-10-26 · HV-28: the app Worker ships as a canary driven by our own script over Cloudflare's deployments API, judged by probes against the new version plus Workers analytics, and it needs zone-level version affinity to split.
@@ -46,7 +48,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-23 · HV-4: the SQL/RLS tests, Rust gates and an e2e smoke run in CI, each only on its paths; the test DB is built from a prod schema snapshot kept in the Actions cache.
 - 2026-10-23 · Harness v3: the flow board becomes the harness, all of it before the closed alpha (Mike's call).
 - 2026-10-23 · `oven-sh/setup-bun` is pinned to a commit like every other third-party action; the CodeQL backlog was triaged once and dismissed with reasons.
-- 2026-10-22 · MOD-60: the landing Worker answers unknown paths with a real 404 (`not_found_handling: "404-page"` + `apps/landing/404.html`), not index.html with a 200.
+- 2026-10-22 · MOD-60: the landing Worker answers unknown paths with a real 404 (`not_found_handling: "404-page"` + `apps/landing-legacy/404.html`), not index.html with a 200.
 - 2026-10-20 · Cross-person hand-offs go as a comment on the Moduo task, addressed to the person; an agent never instructs another person's agent. Phase 0 of "agents as workspace members" mirrors `/s2` and `/s3` into Moduo through our own connector. *(partly superseded)*
 - 2026-10-19 · The sensitive CI secrets live in environments, behind their branch policy.
 - 2026-10-19 · REL-6: mirror branches retired; `mike` and `maciej` get a ruleset so delete-on-merge can't remove them; `guard-git.sh` guards the three long-lived branches, not the mirrors (agent's choices inside the approved spec)
@@ -60,7 +62,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-17 · PLAT-4: the web app on Cloudflare: the Worker serves the SPA shell itself (`not_found_handling: "none"`), config is injected per environment, previews are versions of the staging Worker, no preview redirect allowlist. *(partly superseded)*
 - 2026-10-17 · PLAT-3: CI skips work through the Turborepo cache, not `--affected`; PR runs read the cache with the signing key but can't write.
 - 2026-10-17 · The workspace layout as built in PLAT-2 (agent's choices inside the approved spec).
-- 2026-10-19 · Release v2: a release is `/ship` → a `vX.Y.Z` tag → one workflow for web, landing and desktop; agent-written release notes behind a leak check; mirror branches retired.
+- 2026-10-19 · Release v2: a release is `/ship` → a `vX.Y.Z` tag → one workflow for web, landing and desktop; agent-written release notes behind a leak check; mirror branches retired. *(partly superseded)*
 - 2026-10-17 · Platform v2: GitHub Pro (personal, private repo) + Cloudflare, Mike's Mac as the first-choice desktop runner, Bun workspaces + Turborepo.
 - 2026-10-17 · The release runbook lives in [docs/release.md](../release.md); prod migrations go one of two ways.
 - 2026-10-16 · Lean mode: the process is trimmed to a pre-alpha pace, with a list of what to re-tighten before the first external beta. *(partly superseded)*
@@ -73,14 +75,14 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-07 · Claude Code is the only harness, on Anthropic models, and AGENTS.md is the single instruction file. *(partly superseded)*
 - 2026-08-17 · Agents land bigger chunks on `develop` (standing), Entire default is `develop`, domain values go through `@contracts`.
 - 2026-08-14 · DOC-1 (doc reconcile) — the doc set now declares an explicit authority hierarchy, and stale *status* claims are neutralized by banner, not by rewriting history.
-- 2026-07-11 · Onboarding handoff + backend-refactor decision memo written (`docs/onboarding/`), for Mike picking the project back up.
-- 2026-07-02 · Session naming convention + title hook.
+- 2026-07-11 · Onboarding handoff + backend-refactor decision memo written (`docs/archive/onboarding/`), for Mike picking the project back up.
 - 2026-06-25 · Claude Code workflow upgrade.
 
-1 superseded or dropped entry is left out; they stay in the area file.
+5 superseded or dropped entries are left out; they stay in the area file.
 
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 
+- 2026-12-13 · A person may have up to five ANW agents (a crew), each a D.I. with a stored name, face, colour, role, model and effort; another agent of the same person counts as that person (ANW Crew, Mike's engineer-mode calls C1 to C25; Maciej's UI calls M1 to M7 open).
 - 2026-11-30 · A key bound to a D.I. gets, per module, the lowest of its scope, its person's access and the mandate. Email is always read-only for a D.I., Links follow its lowest mandate level, and a paused or revoked D.I. stops its keys even while ANW is off (ANW-4, spec decision 8; Mike's engineer-mode calls, pending the designer on Links).
 - 2026-11-30 · The ANW operator command takes the prod service-role key only from `MODUO_PROD_SERVICE_ROLE_KEY` in the environment, not from `.env.cloud.local` (ANW-1 build, refines spec decision 2).
 - 2026-11-30 · ANW is switched on per workspace by an operator; off, nothing of it is visible or callable (ANW-1, Mike's engineer-mode call).
@@ -133,6 +135,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-12-11 · Moduo Native ships through the existing release system as a second product, with its own signed-manifest updater that rolls back a build that doesn't start (spec 12, `specs/native-distribution.md`, Mike's calls).
+- 2026-12-09 · Releases are numbered by calendar date (CalVer): tag `vYYYY.M.D.N`, app version `YYYY.MMDD.N`, build number `YYYYMMDDNNNN`; Maciej approved.
 - 2026-12-07 · `moduo-releases` is retired: release notes are GitHub releases in the Moduo repo, desktop builds publish only to R2, and the releases repo is archived with its two frozen bridge manifests (Mike's call).
 - 2026-12-07 · NV-19 look sweep, closed at "looks the same" rather than the strict budget (Mike's call). Result: 19 of 27 scenes pass the NV-4 budget on the default look; the 21-look sweep was not run.
 - 2026-12-01 · The screen edge and the menu-bar dock are built in Moduo Native (GPUI), not in the Tauri app.
@@ -140,7 +144,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-11-30 · Native Tasks visual parity is judged by a whole-window screenshot diff against the web app on one seeded workspace (NV, `specs/native-visual-parity.md`). Mike's calls on the native shell's looks.
 - 2026-11-30 · The desktop app runs a person's D.I. by launching their own Claude Code; it never touches their Claude sign-in (ANW-16, ANW-17, Mike's engineer-mode call).
 - 2026-11-30 · SF-6: a release builds the native desktop app only when the shell changes, or weekly.
-- 2026-11-30 · SF-5: how the desktop app checks for, downloads and applies OTA bundles.
+- 2026-11-30 · SF-5: how the desktop app checks for, downloads and applies OTA bundles. *(partly superseded)*
 - 2026-11-30 · SF-4: how OTA bundles are built, signed and published.
 - 2026-11-30 · SF-3: how the shell serves and health-checks OTA bundles.
 - 2026-11-30 · The Tauri desktop app takes signed OTA UI bundles: a web release reaches desktop users without a native build (SF-3 to SF-6, `specs/ship-fast.md`).
@@ -153,7 +157,6 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-19 · Download links follow the update server's current version, not the frozen GitHub bridge.
 - 2026-10-19 · Mac updater bundles are per-arch; the website `.dmg` stays universal (REL-5).
 - 2026-10-17 · Desktop updates come from our own update server on R2; GitHub freezes at a per-channel bridge release (PLAT-6). *(partly superseded)*
-- 2026-10-17 · Web and desktop take one version from the committed `VERSION` file, starting at 1.1.0.
 - 2026-10-07 · Both desktop release channels run one shared workflow, and only the `.dmg` is notarized. *(partly superseded)*
 - 2026-10-07 · Rust crates and Rsbuild move to the newest stable, not their pre-releases.
 - 2026-10-07 · Desktop Rust is pinned to nightly-2026-10-06, with the parallel front end on.
@@ -166,10 +169,14 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-02 · Calendar CAL-6b landed — desktop sync-writer re-point + cloud-prefs transport; CAL-6 now fully complete (AC12).
 - 2026-07-02 · Calendar CAL-6 external-mirror WEB half landed (desktop sync writer + cloud-prefs deferred); no new migration (rides CAL-2's applied `calendar_accounts`/mirror ops).
 
+1 superseded or dropped entry is left out; they stay in the area file.
+
 ## Toolchain and libraries → [decisions/toolchain.md](decisions/toolchain.md)
 
+- 2026-12-13 · A native module's store names no backend; its server calls live in one adapter crate per backend (`moduo-<module>-supabase`).
+- 2026-12-08 · The native app's snapshot tables and indexes are persistent maps from `imbl` (=7.0.2, exactly pinned, in `moduo-tasks-core`).
+- 2026-12-07 · The native app draws with Rune (one `dev` rev, git-pinned), not GPUI; blaze is the fast check loop beside cargo.
 - 2026-11-29 · The Supabase CLI is 3: CI pins 3.4.0, and `scripts/local/stack.sh` refuses anything older.
-- 2026-11-28 · GPUI comes from crates.io, exactly pinned (`gpui-kit = "=0.11.0"` on its `gpui-pre` snapshot), and stays behind one crate, `moduo-ui`.
 - 2026-11-26 · The `scripts/` and `tools/ast-grep` tests run on `bun test`, not Rstest; the app, backend and infra suites stay on Rstest.
 - 2026-10-22 · Biome is gone: `bun lint` (a pinned canary) lints, `bun fmt` formats.
 - 2026-10-22 · Bun 1.4.4: `bun check` type-checks, `bun fmt` formats, Biome only lints (MOD-517). *(partly superseded)*
@@ -188,7 +195,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-08 · Subframe is removed.
 - 2026-10-08 · Storybook is 10.6.1, with `@storybook/addon-mcp`.
 - 2026-10-08 · Claude Code gets TypeScript code intelligence from TypeScript 7's own language server, through a project plugin.
-- 2026-10-07 · Biome doesn't lint `apps/landing/**/*.html`, and `bun run lint:js` gates CI.
+- 2026-10-07 · Biome doesn't lint `apps/landing-legacy/**/*.html`, and `bun run lint:js` gates CI.
 - 2026-10-07 · The rest of the JS libraries move to their newest stable release, with four majors left on the line already in use. *(partly superseded)*
 - 2026-10-07 · Drag and drop stays on `@dnd-kit/core` 6.3.1, `@dnd-kit/sortable` 10.0.0, and `@dnd-kit/utilities` 3.2.2.
 - 2026-10-07 · The Lexical pack is 0.52.0, and Yjs is 13.6.33.
@@ -197,6 +204,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-07 · Unit tests run on Rstest 0.12, not Vitest.
 - 2026-07-29 · Compiler-codegen violations fixed app-wide; heavy routes code-split.
 - 2026-07-28 · React Compiler v1.0 enabled — automatic memoization across the app.
+
+1 superseded or dropped entry is left out; they stay in the area file.
 
 ## Email and import of mail → [decisions/email.md](decisions/email.md)
 
@@ -400,6 +409,11 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Data layer, Supabase, contracts → [decisions/data.md](decisions/data.md)
 
+- 2026-12-13 · DP-2: the leader tab as built: the focused (else a shown) tab leads, the client heartbeat is the one poll a hidden leader keeps, a poll over one tab's own state keeps a key per tab, and the lifecycle source is shut while nobody is signed in
+- 2026-12-13 · DP-3: sync_pull as built: the store batches the table reads it starts in one tick into one call, a call fails whole, and the server caps a lane at 5,000 rows and a call at 20,000
+- 2026-12-13 · DP-1: the Conductor's rules as built: a 4xx other than 401 is refused for good, an unreadable Retry-After waits 5 s, a rejoin is told apart by `via`, and a REST slot is held until the body arrives
+- 2026-12-13 · DP-4: the jobs dispatcher bounds each step with transaction_timeout (statement_timeout can't, inside a CALL), and a step that commits on its own is a static nested CALL
+- 2026-12-12 · DP: one data plane. The client talks to Supabase through one Conductor; a catch-up is one `sync_pull` request; the server sends lane-only hints over private Broadcast instead of Postgres Changes; scheduled work runs from one dispatcher (DP-0..DP-10)
 - 2026-10-24 · A task's status writes leave one at a time, in the order they were made, across stores; a write that comes back after its store stopped goes to the person's next store or device copy (MOD-587, MOD-569, MOD-561, HV-12 cache spot)
 - 2026-10-22 · DB-SEC-1: the security advisor's "SECURITY DEFINER callable by signed-in users" is expected for app RPCs and policy helpers; client EXECUTE goes only from trigger functions and helpers no client path reaches, and a callable helper must answer only about the caller
 - 2026-10-22 · DB-PERF-1: an advisor's "unused index" is not a reason to drop on a small database; drop only what is provably redundant, and make RLS cheap per row before adding indexes
@@ -427,6 +441,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Spine: links, activity, notifications, inbox → [decisions/spine.md](decisions/spine.md)
 
+- 2026-12-14 · SN-12, Search learns: picks are kept per person by the query's first three folded letters, ranked in a band of their own after exact titles, and reset for every workspace at once
+- 2026-12-14 · Search and New: ⌘K finds, ⌘N makes, a number picks the module, one bar for both; every key comes from one rebindable table
 - 2026-10-28 · GS-8, recents are written only through ops; `search_all`'s personal term is cut into the live body; opens are recorded at the entity-open listener
 - 2026-10-28 · GS-5, contacts, companies and events on the search contract: events are matched set-based with the calendar ceiling read once, people and companies per match with `can_access`, and an email's domain is a word
 - 2026-10-28 · GS-4, tasks are indexed by expression (not a stored column), so writers may run `search__unaccent`; `tasks_search` moves to the contract's word matching; projects are registered by a trigger
@@ -452,6 +468,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Tasks and Timeline → [decisions/tasks.md](decisions/tasks.md)
 
+- 2026-12-14 · Polish and English dates read in one sentence; undone, quoted and pasted words stay literal (SN-7, agent's choices under calls 37 a and 38 a)
 - 2026-11-30 · Agent-native workspace: Delegated Identities act under their own name, and in ANW workspaces they may ask and propose (ANW, Mike's engineer-mode call)
 - 2026-11-26 · A polish pass on Tasks: late in words everywhere, nothing at 0, a failed load claims nothing
 - 2026-10-20 · The plan view is a controller and a layout (PV-B3)
@@ -599,11 +616,14 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-14 · Your own keys: Settings → Keyboard rebinds any movable command; the keys you set win over the preset and the defaults, and the Mail v4 gate on presets and Keyboard is gone (SN-2)
+- 2026-12-14 · The one bar's Search (SN-3): its keys are read on its own line, its content mounts per opening, and only engines that filter get chips
+- 2026-12-14 · Every key the app binds comes from one table, `lib/keymap/commands.json`; the registry, the key labels and the ? sheet are views of it (SN-1) *(partly superseded)*
 - 2026-12-08 · Mono selects at 16% on Light; every other accent keeps 18%
 - 2026-12-08 · A mode row too long for the bar's centre moves its last actions under More ▾; Live keeps its width
 - 2026-12-08 · A text field marks focus with its edge at full strength, and a frameless field shows only its caret
 - 2026-12-08 · The themes alpha pass: an off Switch's track holds 3:1, quiet small caps sit on the tertiary text level, status words have text tokens of their own, and accent swatches take the filled controls' inner focus gap
-- 2026-12-08 · The shortcut sheet lists the desktop zoom keys; the window colour follows surface changes latest-wins; a cloud value can't snap a slider back mid-drag
+- 2026-12-08 · The shortcut sheet lists the desktop zoom keys; the window colour follows surface changes latest-wins; a cloud value can't snap a slider back mid-drag *(partly superseded)*
 - 2026-12-07 · Live and toasts alpha polish: a quiet Offline capsule, one linked task opens itself, two toasts that step under the bar's menus, no middle dot in the bar
 - 2026-12-01 · The themes visual pass shoots every anchor page on Black, Dark and Light at both contrasts from its own seeded workspace, and fails on invisible text or a hard-coded surface; it never compares pixels
 - 2026-12-01 · Settings → Appearance shows Surface with Match system, Tint, Contrast, Accent and a desktop Zoom row; every swatch is a scoped preview, and one store holds the appearance

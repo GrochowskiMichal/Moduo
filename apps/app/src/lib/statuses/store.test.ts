@@ -21,6 +21,7 @@ function setup() {
   let live: (() => void) | null = null;
   let liveStopped = false;
   let tick: (() => void) | null = null;
+  let settleTimer: (() => void) | null = null;
   let visible = true;
   const store = new PeopleNowStore("ws", {
     read: () => new Promise((resolve) => reads.push(resolve)),
@@ -38,11 +39,24 @@ function setup() {
     clearInterval: () => {
       tick = null;
     },
+    // DP-0: a live change re-reads after the settle, not at once.
+    setTimeout: (fn) => {
+      settleTimer = fn;
+      return 2;
+    },
+    clearTimeout: () => {
+      settleTimer = null;
+    },
   });
   return {
     store,
     reads,
-    fireLive: () => live?.(),
+    fireLive: () => {
+      live?.();
+      const fn = settleTimer;
+      settleTimer = null;
+      fn?.();
+    },
     tick: () => tick?.(),
     hide: () => {
       visible = false;

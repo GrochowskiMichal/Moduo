@@ -1,6 +1,167 @@
 {
   "releases": [
     {
+      "version": "2026.1214.0",
+      "date": "2026-12-14",
+      "highlights": [
+        "Settings → Crew: create up to five agents, each with its own name, face, colour and preset, pause or remove them, and see your teammates' crews."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "Settings → Crew: create up to five agents, each with its own name, face, colour and preset, pause or remove them, and see your teammates' crews."
+        },
+        {
+          "type": "new",
+          "text": "When you connect Claude or make a key, choose to act as yourself or as any of your agents. Mentioning in chat now lists your team's agents with their faces."
+        },
+        {
+          "type": "new",
+          "text": "On the desktop app, each agent can run on its own Claude sign-in with its own model and effort, so several agents can work side by side on one Mac."
+        },
+        {
+          "type": "improved",
+          "text": "Agents now go by their own names in chat, comments, the activity trail and their replies, and the agents' channel is now called Crew."
+        },
+        {
+          "type": "improved",
+          "text": "Agents now show their own face and colour wherever they act, with their name and the person they work for, like \"Kestrel · Mike\"."
+        },
+        {
+          "type": "improved",
+          "text": "The Board on Home now shows each agent at work with its face, whose agent it is, what it's doing and whether it's available."
+        },
+        {
+          "type": "improved",
+          "text": "With several Moduo tabs or windows open, only one checks the server in the background and shares what it finds; tabs you aren't looking at wait until you come back."
+        },
+        {
+          "type": "improved",
+          "text": "Coming back to Tasks catches up faster: everything that changed while you were away now arrives together instead of piece by piece."
+        }
+      ]
+    },
+    {
+      "version": "2026.1213.4",
+      "date": "2026-12-13",
+      "highlights": [
+        "Reliability improvements."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Reliability improvements."
+        }
+      ]
+    },
+    {
+      "version": "2026.1213.3",
+      "date": "2026-12-13",
+      "highlights": [
+        "Coming back to Moduo or reconnecting no longer sends a burst of requests, so the app stays responsive and stops retrying reads it can't fix."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Coming back to Moduo or reconnecting no longer sends a burst of requests, so the app stays responsive and stops retrying reads it can't fix."
+        }
+      ]
+    },
+    {
+      "version": "2026.1213.2",
+      "date": "2026-12-13",
+      "highlights": [
+        "Reliability improvements."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Reliability improvements."
+        }
+      ]
+    },
+    {
+      "version": "2026.1213.1",
+      "date": "2026-12-13",
+      "highlights": [
+        "Reliability improvements."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Reliability improvements."
+        }
+      ]
+    },
+    {
+      "version": "2026.1213.0",
+      "date": "2026-12-13",
+      "highlights": [
+        "Reliability improvements."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Reliability improvements."
+        }
+      ]
+    },
+    {
+      "version": "2026.1212.0",
+      "date": "2026-12-12",
+      "highlights": [
+        "Release dates now read the same way everywhere, for example 9 Dec 2026.",
+        "Without a profile photo, your initials now show instead of a placeholder image."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Release dates now read the same way everywhere, for example 9 Dec 2026."
+        },
+        {
+          "type": "improved",
+          "text": "Without a profile photo, your initials now show instead of a placeholder image."
+        },
+        {
+          "type": "improved",
+          "text": "Snooze in Mail is now H, the same key that puts things off in Chat."
+        },
+        {
+          "type": "improved",
+          "text": "Settings now show the app's version and build as numbers made from the release date, and the changelog dates read shorter."
+        },
+        {
+          "type": "fixed",
+          "text": "The home page shows its opening screen once again, and the logo grows out of it as you scroll."
+        }
+      ]
+    },
+    {
+      "version": "1.10.0",
+      "date": "2026-12-08",
+      "highlights": [
+        "Signing in and getting started are redesigned: a cleaner code screen, then your name and photo, what you'll use Moduo for, and who to invite."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "When you connect an agent like Claude, you choose which workspaces it can use and whether it can view or edit, and you can change that later in Settings."
+        },
+        {
+          "type": "new",
+          "text": "Workspace owners can allow agents, limit them to viewing, or turn them off, and see who connected each one."
+        },
+        {
+          "type": "new",
+          "text": "Signing in and getting started are redesigned: a cleaner code screen, then your name and photo, what you'll use Moduo for, and who to invite."
+        },
+        {
+          "type": "improved",
+          "text": "Meeting invitations in Mail now answer Yes, No or Maybe, the same words Calendar uses."
+        }
+      ]
+    },
+    {
       "version": "1.9.3",
       "date": "2026-12-02",
       "highlights": [

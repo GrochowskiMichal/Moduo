@@ -270,9 +270,9 @@ describe("_desktop-release.yml: the built-in UI carries its bundle manifest", ()
 });
 
 describe("desktop-rollout.yml: bundle rollout, pause and revoke apart from native", () => {
-  it("takes a kind, native or bundle, and writes the matching key", () => {
+  it("takes a kind, native, bundle or app, and writes the matching key", () => {
     expect(rollout).toMatch(/^\s{6}kind:\s*$/m);
-    expect(rollout).toMatch(/options:\s*\[\s*native\s*,\s*bundle\s*\]/);
+    expect(rollout).toMatch(/options:\s*\[\s*native\s*,\s*bundle\s*,\s*app\s*\]/);
     expect(code(rollout)).toContain("channel:$CHANNEL");
     expect(code(rollout)).toContain("bundle:$CHANNEL");
   });
@@ -280,6 +280,21 @@ describe("desktop-rollout.yml: bundle rollout, pause and revoke apart from nativ
   it("can revoke a bundle build", () => {
     expect(rollout).toMatch(/^\s{6}revoke:\s*$/m);
     expect(code(rollout)).toContain("bundle-revoked:$CHANNEL");
+  });
+});
+
+// ND-4 (specs/native-distribution.md, AC5): kind `app` sets Moduo Native's rollout, pause and
+// revoked list, apart from the Tauri app's.
+describe("desktop-rollout.yml: kind app for Moduo Native", () => {
+  it("writes native:<channel> for kind app", () => {
+    expect(code(rollout)).toMatch(/app\)\s*KEY="native:\$CHANNEL"/);
+  });
+
+  it("revokes an app build into native-revoked:<channel>, and a bundle build as before", () => {
+    const run = code(rollout);
+    expect(run).toMatch(/app\)\s*LIST_KEY="native-revoked:\$CHANNEL"/);
+    expect(run).toMatch(/bundle\)\s*LIST_KEY="bundle-revoked:\$CHANNEL"/);
+    expect(run).not.toContain("revoke is for kind bundle only");
   });
 });
 
@@ -341,5 +356,40 @@ describe("release.yml: native build skipped for UI-only", () => {
   it("the bundle still publishes after web whether or not the native app builds", () => {
     const bundle = job(release, "bundle");
     expect(condition(bundle)).not.toContain("outputs.desktop");
+  });
+});
+// VER-2 (specs/calver.md) AC5 and AC7: calendar versions through the desktop build and the GitHub
+// release. MSI can't carry a 2026.x version (its major is at most 255), so no build makes one.
+describe("VER-2: calendar versions in the release pipeline", () => {
+  const tauri = JSON.parse(
+    fs.readFileSync(path.join(root, "apps/desktop/src-tauri/tauri.conf.json"), "utf8"),
+  ) as { bundle: { targets: unknown } };
+
+  it("a local build makes no MSI, and Windows ships NSIS", () => {
+    const targets = tauri.bundle.targets;
+    expect(Array.isArray(targets)).toBe(true);
+    expect(targets as string[]).not.toContain("msi");
+    expect(targets as string[]).toContain("nsis");
+    expect(targets as string[]).toContain("dmg");
+    const windows = job(desktopRelease, "build-windows");
+    expect(windows).toMatch(/--bundles nsis/);
+    expect(windows).not.toMatch(/\bmsi\b/);
+  });
+
+  it("a production Mac build stamps the build number from version.mjs build; staging none", () => {
+    const mac = job(desktopRelease, "build-mac");
+    expect(mac).toMatch(/version\.mjs build/);
+    expect(mac).toMatch(/bundleVersion/);
+    // Only production: an rc version is no calendar version and has no build number.
+    expect(mac).toMatch(
+      /inputs\.channel == 'production'|CHANNEL" = production|channel }} = production/,
+    );
+  });
+
+  it("the GitHub release is titled with the app version, on the tag that shipped", () => {
+    const notes = job(release, "notes");
+    expect(notes).toMatch(/VERSION: \$\{\{ needs\.resolve\.outputs\.version \}\}/);
+    expect(notes).toMatch(/--title "Moduo \$VERSION"/);
+    expect(code(release)).toMatch(/check-tag\.sh "\$TAG"/);
   });
 });

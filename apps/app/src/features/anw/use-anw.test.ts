@@ -2,10 +2,11 @@
 // the workspace's switch is off, and shows them once a read says it's on:
 // after a workspace refresh, or within a minute on its own (AC2).
 
-import { afterEach, describe, expect, it, rs } from "@rstest/core";
+import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type PropsWithChildren } from "react";
 
+import { attachConductorUser } from "../../lib/sync/conductor/leader";
 import { WorkspaceContext } from "../workspaces/workspace-context";
 import { ANW_REFRESH_MS, useAnw, useAnwSwitch } from "./use-anw";
 
@@ -28,8 +29,14 @@ function fakeRuntime(on: Record<string, boolean | "pending" | "fail">) {
   return { runtime, reads, on };
 }
 
+// DP-2 (AC5): polls run only for a signed-in person.
+beforeEach(() => {
+  attachConductorUser("11111111-1111-4111-8111-111111111111");
+});
+
 afterEach(() => {
   cleanup();
+  attachConductorUser(null);
   rs.useRealTimers();
 });
 

@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-5-decode-failure-then-delete (fixed): a
+// HV-15 variant of 509-5-decode-failure-then-delete (fixed): a
 // follow-up that wouldn't decode was deleted by the Follow-ups view's read. It is now
 // left as it is.
 // Run: cargo test --lib unreadable_followup

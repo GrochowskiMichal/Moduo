@@ -332,9 +332,9 @@ BEGIN
   SELECT string_agg(f, ', ') INTO v_bad
     FROM unnest(ARRAY['chat__was_removed(uuid, uuid)', 'chat__name_taken(uuid, text, uuid, uuid)',
                       'chat__lock_name(uuid, text)', 'chat__enter(uuid, uuid, uuid, text)',
-                      'share_chat_message_guard()', 'account_erase_workspace_data(uuid, boolean)']) AS f
-   WHERE has_function_privilege('authenticated', 'public.' || f, 'EXECUTE')
-      OR has_function_privilege('anon', 'public.' || f, 'EXECUTE');
+                      'private.share_chat_message_guard()', 'account_erase_workspace_data(uuid, boolean)']) AS f
+   WHERE has_function_privilege('authenticated', CASE WHEN f LIKE 'private.%' THEN f ELSE 'public.' || f END, 'EXECUTE')
+      OR has_function_privilege('anon', CASE WHEN f LIKE 'private.%' THEN f ELSE 'public.' || f END, 'EXECUTE');
   PERFORM test.ok(v_bad IS NULL, 'grants: the helpers, the trigger and the erasure are server-only', v_bad);
   SELECT string_agg(f, ', ') INTO v_bad
     FROM unnest(ARRAY['chat_op_send(uuid, uuid, text, uuid)', 'chat_op_pin(uuid, boolean)',

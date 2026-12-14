@@ -8,11 +8,11 @@
  */
 
 import type { AnwLeaseEntityType } from "@contracts/vocabularies";
-import { LockKeyhole } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { AnwRuntime, ItemLease } from "../../lib/runtime.types.anw";
 import { cn } from "../../lib/utils";
+import { AgentAvatar } from "./agent-avatar";
 import { useAnw } from "./use-anw";
 
 export type LeaseReads = Pick<AnwRuntime, "itemLease" | "watchLease">;
@@ -94,8 +94,9 @@ export function LeaseLine({
 }) {
   const { enabled } = useAnw();
   const answer = useItemLease(runtime?.anw, workspaceId, entityType, entityId, enabled);
-  const text = answer?.lease ? leaseLineText(answer.lease, answer.now) : null;
-  if (!text) return null;
+  const lease = answer?.lease ?? null;
+  const text = lease && answer ? leaseLineText(lease, answer.now) : null;
+  if (!lease || !text) return null;
   return (
     <div
       data-slot="lease-line"
@@ -104,7 +105,8 @@ export function LeaseLine({
         className,
       )}
     >
-      <LockKeyhole aria-hidden className="size-icon-xs shrink-0" />
+      {/* CREW-3: the holder's face in its colour; a removed one, the "D.I." avatar. */}
+      <AgentAvatar di diId={lease.diId} name={lease.holderName ?? "D.I."} />
       <span className="min-w-0 truncate">{text}</span>
     </div>
   );

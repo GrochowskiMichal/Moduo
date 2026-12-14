@@ -12,6 +12,7 @@ import {
 } from "@contracts/vocabularies";
 
 import { isRelationKind, RELATION_KIND_LABELS } from "../../lib/entity-links";
+import { type Crew, crewLabel } from "../anw/crew-label";
 import { dayShort, time24 } from "../calendar/booking/sentence";
 import { parseStored, toExcerptText } from "../chat/markup-v2";
 import { referenceTextToPlain } from "./references/text";
@@ -29,6 +30,7 @@ export type SpineActorFields = {
 export function spineActorName(
   entry: SpineActorFields & { op?: string; payload?: Record<string, unknown> | null },
   currentUserId: string | null,
+  crew?: Crew,
 ): string {
   // A booking row records the host as its actor (booking_op_commit/release),
   // but the guest is who booked or canceled (TX-5, T16).
@@ -38,7 +40,7 @@ export function spineActorName(
   }
   // A D.I.'s change (ANW-3) reads as its name, "D.I. Mike", never as the
   // person and never "You": its id is the D.I.'s.
-  if (isDiActor(entry)) return diActorName(entry);
+  if (isDiActor(entry)) return diActorName(entry, crew);
   if (entry.actorId && currentUserId && entry.actorId === currentUserId) return "You";
   if (entry.actorLabel) return entry.actorLabel;
   // Every "agent" row is Moduo's own work (MOD-149 follow-up): the mark beside it is Moduo's.
@@ -81,14 +83,24 @@ export function isDiActor(entry: Pick<SpineActorFields, "actorType">): boolean {
  */
 export function diAvatar(
   entry: SpineActorFields & { payload?: Record<string, unknown> | null },
-): { name: string; id: string | null } | null {
+): { name: string; id: string | null; diId: string | null } | null {
   if (!isDiActor(entry)) return null;
-  return { name: diActorName(entry), id: str(entry.payload?.di_person_id) };
+  return {
+    name: diActorName(entry),
+    id: str(entry.payload?.di_person_id),
+    diId: entry.actorId ?? null,
+  };
 }
 
-/** A D.I.'s display name: the server's label ("D.I. Mike", "D.I. Mike G."). */
-export function diActorName(entry: Pick<SpineActorFields, "actorLabel">): string {
-  return entry.actorLabel || "A D.I.";
+/**
+ * A D.I.'s display name: "Kestrel · Mike" when the crew knows the agent
+ * (CREW-3), else the label the server stored with the row.
+ */
+export function diActorName(
+  entry: Pick<SpineActorFields, "actorLabel" | "actorId">,
+  crew?: Crew,
+): string {
+  return crewLabel(crew, entry.actorId, entry.actorLabel, { fallback: "A D.I." });
 }
 
 function str(v: unknown): string | null {

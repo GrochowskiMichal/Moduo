@@ -40,7 +40,7 @@
     "test": {
       "outputs": []
     },
-    "@moduo/landing#build": {
+    "@moduo/landing-legacy#build": {
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/app/public/favicon*",
@@ -49,7 +49,7 @@
       ],
       "outputs": ["dist/**"]
     },
-    "@moduo/landing#build:staging": {
+    "@moduo/landing-legacy#build:staging": {
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/app/public/favicon*",
@@ -62,8 +62,10 @@
       "inputs": [
         "tsconfig.json",
         "scripts/**",
-        "tools/ast-grep/*.ts",
-        "apps/app/src/components/ui/moduo-mark-path.ts"
+        "tools/**",
+        "apps/app/src/**",
+        "supabase/functions/_shared/**",
+        "bun.lock"
       ],
       "outputs": []
     },
@@ -103,6 +105,8 @@
     "//#test:scripts": {
       "inputs": [
         "$TURBO_ROOT$/apps/native/crates/contracts/src/**",
+        "$TURBO_ROOT$/apps/native/crates/updater/src/keys.rs",
+        "$TURBO_ROOT$/apps/native/crates/updater/tests/fixtures/**",
         "scripts/**",
         "tools/ast-grep/**",
         ".claude/hooks/guard-release*",

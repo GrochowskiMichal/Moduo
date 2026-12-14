@@ -103,6 +103,16 @@ export type SyncReadInput<T extends SyncTableName = SyncTableName> = {
   ids?: readonly string[];
 };
 
+/**
+ * One lane of a sync_pull (DP-3): what one table's read would ask, without the
+ * workspace (the pull names it once) and without `ids` (reads by id stay
+ * per table).
+ */
+export type SyncPullLane<T extends SyncTableName = SyncTableName> = Omit<
+  SyncReadInput<T>,
+  "workspaceId" | "ids"
+>;
+
 export type SyncReadResult<R = unknown> = {
   /** Live rows, mapped (rows that couldn't be read are dropped). */
   rows: R[];

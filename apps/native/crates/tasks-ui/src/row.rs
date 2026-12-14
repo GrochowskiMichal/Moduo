@@ -1,432 +1,431 @@
-//! The task row (`task-row.tsx` :307-620, its cells in `task-row-cells.tsx` and `task-meta.tsx`):
-//! [expand gutter] status glyph · title · source · project … agent mark and counts ……… priority ·
-//! date · avatar · Focus mark. The trap: GPUI redraws the whole list entity, so a row is a plain
-//! element built from its facts and the list's columns, with no entity, state or store of its own;
-//! the title is the one track that gives way when narrow.
+//! A task row's words and marks (old `row.rs`; `task-row.tsx`, `task-meta.tsx`): its element id,
+//! its status glyph's tone, and the quiet marks after the title in their fixed order. Read from
+//! `RowFacts`, so the List's rows and the Board's cards say the same; the drawing draws them.
+//!
+//! The trap: the counts give way whole from their start when short of room (React's
+//! `COUNTS_FROM_END`, MOD-138), so their order here is the order they read in.
 
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use moduo_tokens::Token;
-use moduo_ui::findable;
-use moduo_ui::gpui::{div, prelude::*, px, AnyElement, App, MouseButton, SharedString, Window};
-use moduo_ui::icon::{Icon, IconName, IconSize};
+use moduo_ui::icon::{icon, icon_in, IconSize};
 use moduo_ui::primitives::{
-    AssigneeAvatar, AssigneeSize, AvatarHue, PriorityIcon, Row, StatusGlyph, StatusIcon,
+    AssigneeAvatar, AssigneeSize, AvatarHue, PriorityIcon, Row, StatusIcon,
 };
-use moduo_ui::space::sp;
+use moduo_ui::rune::{self, El, PointerPress, Tx};
 use moduo_ui::text::{self, Family};
-use moduo_ui::theme;
+use moduo_ui::{sp, theme, IconName};
 
 use crate::columns::RowColumns;
 use crate::facts::{Glyph, RowFacts};
+use crate::host::TasksHost;
+use crate::list::{lo, lo_tx, named, status_glyph, xs, Picker};
+use crate::ui::TasksUi;
 use crate::words::DateKind;
 
-/// A press on one of the row's own controls, given the task id.
-pub type OnRowPress = Rc<dyn Fn(String, &mut Window, &mut App)>;
-
-/// What the list hands every row besides its facts and columns.
-#[derive(Clone, Default)]
-pub struct RowCtx {
-    /// The scope nests subtasks: every top-level row keeps the chevron's gutter.
-    pub expand_slot: bool,
-    /// The date column's width in px (its widest label, `--tl-col-date`).
-    pub date_px: f32,
-    pub can_edit: bool,
-    pub on_expand: Option<OnRowPress>,
-    pub on_queue: Option<OnRowPress>,
-    /// The cursor's and the multi-selection's rows: the Focus mark shows on them as on hover.
-    pub selected: Rc<std::collections::HashSet<SharedString>>,
-    /// The row under the pointer: its Focus mark shows (drawn only where it can be seen, so a
-    /// long list paints no hidden glyph per row).
-    pub hovered: Option<SharedString>,
-    /// A right press on a row's glyph: its status picker (`StatusGlyph`'s onContextMenu).
-    pub on_status_menu: Option<OnRowPress>,
-    /// A press on a row's date: its date panel (`DateCell`).
-    pub on_date: Option<OnRowPress>,
-    /// The open picker's row and what to wrap (the glyph or the date cell) so it hangs from it.
-    pub anchor: Option<(SharedString, AnchorSlot, PickerAnchor)>,
-}
-
-/// Where a row's picker hangs from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AnchorSlot {
-    Glyph,
-    Date,
-}
-
-/// Wraps the slot's element in the picker's surface (its trigger).
-pub type PickerAnchor = Rc<dyn Fn(AnyElement) -> AnyElement>;
-
 /// The row's element id: `task-<id>`, its parts `task-<id>-title`, `task-<id>-glyph`.
-pub fn row_id(task_id: &str) -> SharedString {
-    format!("task-{task_id}").into()
+pub fn row_id(task_id: &str) -> String {
+    format!("task-{task_id}")
 }
 
-/// A category's glyph and its tone (`glyphTone`: Done's check the accent's, Backlog and Won't do
-/// the quietest).
-pub fn status_glyph(glyph: Glyph) -> (StatusGlyph, Token) {
+/// A category glyph's tone (`glyphTone`: Done's check the accent's, Backlog and Won't do the
+/// quietest).
+pub fn status_tone(glyph: Glyph) -> Token {
     match glyph {
-        Glyph::Backlog => (StatusGlyph::Backlog, Token::SubtleForeground),
-        Glyph::Todo => (StatusGlyph::Todo, Token::MutedForeground),
-        Glyph::InProgress => (StatusGlyph::InProgress, Token::MutedForeground),
-        Glyph::Done => (StatusGlyph::Done, Token::Primary),
-        Glyph::WontDo => (StatusGlyph::WontDo, Token::SubtleForeground),
+        Glyph::Backlog | Glyph::WontDo => Token::SubtleForeground,
+        Glyph::Todo | Glyph::InProgress => Token::MutedForeground,
+        Glyph::Done => Token::Primary,
     }
 }
 
-fn named(
-    id: String,
-    label: String,
-) -> impl IntoElement + Styled + ParentElement + StatefulInteractiveElement {
-    findable(
-        div()
-            .id(SharedString::from(id))
-            .aria_label(SharedString::from(label)),
-    )
+/// One quiet mark after the title (`MetaCount`): its id, accessible name, icon and figures.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowMark {
+    pub id: String,
+    pub label: String,
+    pub icon: IconName,
+    pub value: Option<String>,
 }
 
-/// One quiet mark: an icon and, when it counts, its number (`MetaCount`).
-fn count(
-    id: String,
-    label: String,
-    icon: IconName,
-    value: Option<String>,
-    cx: &App,
-) -> (AnyElement, Option<f32>) {
-    // Its exact width (icon, gap-0.5, the figures), once the figures' label has been laid out.
-    let icon_px = f32::from(theme::px(cx, Token::IconXs));
-    let font_px = f32::from(theme::px(cx, Token::TextXs));
-    let exact = match &value {
-        Some(v) => {
-            moduo_ui::measured::width(v, font_px, true).map(|w| icon_px + f32::from(sp(0.5)) + w)
-        }
-        None => Some(icon_px),
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// The marks after the title, in their fixed order: tags, files, comments, subtasks, Blocked,
+/// Waiting, Repeats. (The agent's mark comes first and is the agent surface's.)
+pub fn row_marks(f: &RowFacts) -> Vec<RowMark> {
+    let id = row_id(&f.id);
+    let mark = |part: &str, label: String, icon: IconName, value: Option<String>| RowMark {
+        id: format!("{id}-{part}"),
+        label,
+        icon,
+        value,
     };
-    let el = named(id, label)
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(sp(0.5))
-        .text_color(theme::color(cx, Token::MutedForeground))
-        .child(Icon::new(icon).size(IconSize::Xs))
-        .children(value.map(|v| text::tabular(div()).child(text::Label::new(v).exact())))
-        .into_any_element();
-    (el, exact)
-}
-
-/// The agent's mark and the counts after the title, in their fixed order.
-/// `give_way`: a row's counts give way whole when short of room; a card's keep their line.
-pub(crate) fn details(f: &RowFacts, id: &str, give_way: bool, cx: &App) -> Option<AnyElement> {
-    let mut marks: Vec<(AnyElement, Option<f32>)> = Vec::new();
-    let agent = f
-        .agent
-        .as_ref()
-        .map(|mark| crate::agent_session::row_agent_mark(&f.id, mark, cx));
+    let mut marks = Vec::new();
     if !f.tags.is_empty() {
         let n = f.tags.len();
-        let label = format!(
-            "{n} {}: {}",
-            if n == 1 { "tag" } else { "tags" },
-            f.tags.join(", ")
-        );
-        marks.push(count(
-            format!("{id}-tags"),
-            label,
-            IconName::Tag,
-            Some(n.to_string()),
-            cx,
-        ));
+        let label = format!("{}: {}", plural(n, "tag", "tags"), f.tags.join(", "));
+        marks.push(mark("tags", label, IconName::Tag, Some(n.to_string())));
     }
     if f.attachments > 0 {
         let n = f.attachments;
-        let label = format!("{n} {}", if n == 1 { "file" } else { "files" });
-        marks.push(count(
-            format!("{id}-files"),
+        let label = plural(n, "file", "files");
+        marks.push(mark(
+            "files",
             label,
             IconName::Paperclip,
             Some(n.to_string()),
-            cx,
         ));
     }
     if f.comments > 0 {
         let n = f.comments;
-        let label = format!("{n} {}", if n == 1 { "comment" } else { "comments" });
-        marks.push(count(
-            format!("{id}-comments"),
+        let label = plural(n, "comment", "comments");
+        marks.push(mark(
+            "comments",
             label,
             IconName::MessageSquare,
             Some(n.to_string()),
-            cx,
         ));
     }
     if let Some((done, total)) = f.progress {
-        marks.push(count(
-            format!("{id}-subtasks"),
+        marks.push(mark(
+            "subtasks",
             format!("{done} of {total} subtasks done"),
             IconName::ListTree,
             Some(format!("{done}/{total}")),
-            cx,
         ));
     }
     if f.blocked {
-        marks.push(count(
-            format!("{id}-blocked"),
+        marks.push(mark(
+            "blocked",
             "Blocked".into(),
             IconName::CircleDashed,
             None,
-            cx,
         ));
     }
     if f.waiting {
-        marks.push(count(
-            format!("{id}-waiting"),
-            "Waiting".into(),
-            IconName::Hourglass,
-            None,
-            cx,
-        ));
+        marks.push(mark("waiting", "Waiting".into(), IconName::Hourglass, None));
     }
     if f.repeats {
-        marks.push(count(
-            format!("{id}-repeats"),
-            "Repeats".into(),
-            IconName::Repeat,
-            None,
-            cx,
-        ));
+        marks.push(mark("repeats", "Repeats".into(), IconName::Repeat, None));
     }
+    marks
+}
+
+/// Where a row's open picker hangs from: the menu's anchor (`row-picker-anchor`), the due date's
+/// popover (`row-due`).
+pub const PICKER_ANCHOR: &str = "row-picker-anchor";
+pub const DUE_ANCHOR: &str = "row-due";
+
+/// What the List hands every row besides its facts (worked out once per view pass, so the
+/// virtual rows read no state of their own).
+#[derive(Clone, Default)]
+pub struct RowCx {
+    pub columns: RowColumns,
+    /// The scope nests subtasks: every top-level row keeps the chevron's gutter.
+    pub expand_slot: bool,
+    /// The date column's width (its widest label plus the clock's room).
+    pub date_px: f32,
+    pub can_edit: bool,
+    /// The cursor's and the multi-selection's rows.
+    pub selected: Rc<HashSet<String>>,
+    /// The picker open on a row.
+    pub picker: Option<(Picker, String)>,
+}
+
+impl RowCx {
+    /// The row context the List draws with now.
+    pub fn of(t: &TasksUi) -> Self {
+        let l = &t.list;
+        let chars = l.date_chars();
+        let ch = text::ch_px(Family::Sans, Token::TextXs);
+        let mut selected: HashSet<String> = l.selected().into_iter().collect();
+        selected.extend((*t.ctx.cursor).clone());
+        RowCx {
+            columns: l.columns(),
+            expand_slot: l.expand_slot(),
+            // The widest label plus the clock's room (`CELL_EXTRA_CH`), and the cell's px-1 twice.
+            date_px: if chars > 0 {
+                (chars + 3) as f32 * ch // design-literal: CELL_EXTRA_CH, the clock's room
+            } else {
+                0.0
+            },
+            can_edit: *t.ctx.can_edit,
+            selected: Rc::new(selected),
+            picker: l.picker().map(|(k, id)| (k, id.to_string())),
+        }
+    }
+
+    /// What of this context one row draws from (its memo's version, `list::view`).
+    pub fn version_of(&self, id: &str) -> (RowColumns, bool, u32, bool, bool, Option<Picker>) {
+        (
+            self.columns,
+            self.expand_slot,
+            self.date_px.to_bits(),
+            self.can_edit,
+            self.selected.contains(id),
+            self.picker_on(id),
+        )
+    }
+
+    fn picker_on(&self, id: &str) -> Option<Picker> {
+        self.picker
+            .as_ref()
+            .filter(|(_, p)| p == id)
+            .map(|(k, _)| *k)
+    }
+}
+
+/// One quiet mark: an icon and, when it counts, its figures (`MetaCount`).
+fn mark_el(m: &RowMark) -> El {
+    named(m.id.clone(), m.label.clone())
+        .gap(sp(0.5))
+        .child(icon_in(m.icon, IconSize::Xs, Token::MutedForeground))
+        .children(m.value.clone().map(|v| xs(v, Token::MutedForeground)))
+}
+
+/// The agent's mark and the counts after the title, in their fixed order. `give_way`: a row's
+/// counts give way whole from their start when short of room; a card's keep their line.
+pub fn details_view(f: &RowFacts, give_way: bool) -> Option<El> {
+    let marks = row_marks(f);
+    let agent = f
+        .agent
+        .as_ref()
+        .map(|mark| crate::detail::row_agent_mark_view::<NoHost>(&f.id, mark, None));
     if marks.is_empty() && agent.is_none() {
         return None;
     }
+    let id = row_id(&f.id);
     if !give_way {
         return Some(
-            text::font(
-                div().flex().items_center().gap(sp(2.5)),
-                Family::Sans,
-                Token::TextXs,
-                Token::FontWeightRegular,
-                cx,
-            )
-            .children(agent.map(|a| div().flex_none().child(a)))
-            .children(marks.into_iter().map(|(m, _)| m))
-            .into_any_element(),
-        );
-    }
-    // The counts give way whole, from their start (React's `COUNTS_FROM_END`, MOD-138): laid out
-    // from the end on one 20 px line, what doesn't fit wraps onto a second line the box hides.
-    // Reversed into a reversed row, they still read in their own order.
-    // Each count's box is cut from snapped offsets from the end (Chromium's one inline run), so
-    // their device-pixel rounding doesn't add up across them; until the figures are measured,
-    // each keeps its own.
-    let gap = f32::from(sp(2.5));
-    let mut right = 0f32;
-    let mut cut: Vec<AnyElement> = Vec::with_capacity(marks.len());
-    let all_known = marks.iter().all(|(_, w)| w.is_some());
-    for (m, w) in marks.into_iter().rev() {
-        match w.filter(|_| all_known) {
-            Some(w) => {
-                let left = right - w;
-                let box_w = moduo_ui::measured::snap(right) - moduo_ui::measured::snap(left);
-                cut.push(div().flex_none().w(px(box_w)).child(m).into_any_element());
-                right = left - gap;
-            }
-            None => cut.push(m),
-        }
-    }
-    let marks = cut;
-    let counts = (!marks.is_empty()).then(|| {
-        div()
-            .id(SharedString::from(format!("{id}-counts")))
-            .flex()
-            .flex_row_reverse()
-            .flex_wrap()
-            .items_center()
-            .min_w_0()
-            .h(sp(5.))
-            .overflow_hidden()
-            .gap_x(sp(2.5))
-            .gap_y(sp(4.))
-            .py(px(1.)) // design-literal: py-px
-            .children(marks)
-    });
-    Some(
-        text::font(
-            div()
-                .flex()
-                .flex_grow(1.)
-                // The agent's dot always keeps its room (`min-w-3`).
-                .min_w(if agent.is_some() { sp(3.) } else { px(0.) }) // design-literal: min-w-0 without a mark
+            rune::row()
                 .items_center()
                 .gap(sp(2.5))
-                .overflow_hidden(),
-            Family::Sans,
-            Token::TextXs,
-            Token::FontWeightRegular,
-            cx,
-        )
-        .children(agent)
-        .children(counts)
-        .into_any_element(),
-    )
-}
-
-/// Quiet words after the title, in the cells' face.
-fn quiet(el: impl IntoElement + Styled + ParentElement, cx: &App) -> AnyElement {
-    text::font(
-        el,
-        Family::Sans,
-        Token::TextXs,
-        Token::FontWeightRegular,
-        cx,
-    )
-    .text_color(theme::color(cx, Token::MutedForeground))
-    .whitespace_nowrap()
-    .into_any_element()
-}
-
-/// One read-only task row from its facts.
-pub fn task_row(
-    f: &RowFacts,
-    cols: &RowColumns,
-    ctx: &RowCtx,
-    parent: Option<bool>,
-    fixes: Option<AnyElement>,
-    cx: &App,
-) -> Row {
-    let id = row_id(&f.id);
-    let (glyph, tone) = status_glyph(f.glyph);
-    let lead = findable(
-        div()
-            .id(SharedString::from(format!("{id}-glyph")))
-            .aria_label(f.status_name.clone()),
-    )
-    .flex()
-    .items_center()
-    .justify_center()
-    .child(StatusIcon::new(glyph).color(theme::color(cx, tone)))
-    .when_some(ctx.on_status_menu.clone(), |el, press| {
-        let tid = f.id.to_string();
-        el.on_mouse_down(MouseButton::Right, move |_, w, cx| {
-            cx.stop_propagation();
-            press(tid.clone(), w, cx);
-        })
+                .children(agent)
+                .children(marks.iter().map(mark_el)),
+        );
+    }
+    // Laid out from the end in a reversed, wrapping row one line high: what doesn't fit wraps
+    // onto a hidden second line, so the counts give way whole from their start (MOD-138).
+    let counts = (!marks.is_empty()).then(|| {
+        rune::row()
+            .key(format!("{id}-counts"))
+            .dir(rune::Direction::Rtl)
+            .flex_wrap()
+            .items_center()
+            .grow(1.0)
+            .shrink()
+            .min_w(0.0)
+            .h(sp(5.))
+            .clip_soft(0.0)
+            // Rune's order is (row, column): `gap-2.5` between marks, a wrapped line well apart.
+            .gaps(sp(4.), sp(2.5))
+            .children(
+                marks
+                    .iter()
+                    .rev()
+                    .map(|m| mark_el(m).dir(rune::Direction::Ltr)),
+            )
     });
-    let anchor_of = |slot: AnchorSlot| {
-        ctx.anchor
-            .as_ref()
-            .filter(|(tid, s, _)| tid.as_ref() == f.id.as_ref() && *s == slot)
-            .map(|(_, _, wrap)| wrap.clone())
-    };
-    let lead = match anchor_of(AnchorSlot::Glyph) {
-        Some(wrap) => wrap(lead.into_any_element()),
-        None => lead.into_any_element(),
-    };
+    Some(
+        rune::row()
+            .grow(1.0)
+            .min_w(if agent.is_some() { sp(3.) } else { 0.0 })
+            .items_center()
+            .gap(sp(2.5))
+            .clip_soft(0.0)
+            .children(agent)
+            .children(counts),
+    )
+}
 
-    let mut row = Row::new(id.clone())
+/// A host type for drawing helpers that attach no handler.
+struct NoHost;
+impl TasksHost for NoHost {
+    fn tasks(&mut self) -> &mut TasksUi {
+        unreachable!("drawing only")
+    }
+    fn run(&mut self, _: Vec<crate::TasksIntent>) {}
+}
+
+/// One task row (glyph, title, marks, the columns' cells), in the List's context now.
+pub fn task_row_view<S: TasksHost>(t: &TasksUi, facts: &RowFacts, depth: usize) -> El {
+    let cx = RowCx::of(t);
+    let parent = t.list.items().iter().find_map(|i| match i {
+        crate::layout::Item::Task {
+            facts: f, parent, ..
+        } if f.id == facts.id => *parent,
+        _ => None,
+    });
+    let fixes = t
+        .list
+        .late_fixes(&facts.id, &t.ctx)
+        .map(|fx| late_fixes_view::<S>(&facts.id, fx.break_down));
+    task_row::<S>(facts, parent, &cx, fixes, depth)
+}
+
+/// A late row's fixes while selected (`LateFixes`): Move · Won't do · Break down, laid over the
+/// row's quiet words on the row's own surface so nothing reflows. Move opens the List's
+/// `late-move` menu anchored here.
+pub fn late_fixes_view<S: TasksHost>(id: &str, break_down: bool) -> El {
+    let fix = |key: &str, label: &str| {
+        named(format!("task-{id}-{key}"), label)
+            .px(sp(1.))
+            .radius(theme::px(Token::RadiusSm))
+            .child(xs(label, Token::MutedForeground))
+    };
+    let dot = || xs("·", Token::SubtleForeground);
+    let mover = rune::row()
+        .key(crate::list::LATE_MOVE_ANCHOR)
+        .child(fix("move", "Move").on_press(|s: &mut S| s.tasks().list.menus.late_move.toggle()));
+    let wont = {
+        let id = id.to_string();
+        fix("wontdo", "Won\u{2019}t do").on_press(lo::<S>(move |t| {
+            if let Some(fx) = t.list.late_fixes(&id, &t.ctx) {
+                t.out.push(crate::TasksIntent::Edit(fx.wont_do));
+            }
+        }))
+    };
+    let mut fixes = rune::row()
+        .items_center()
+        .gap(sp(0.5))
+        .child(mover)
+        .child(dot())
+        .child(wont);
+    if break_down {
+        let id = id.to_string();
+        fixes = fixes.child(dot()).child(
+            fix("breakdown", "Break down")
+                .on_press(lo::<S>(move |t| t.list.break_down(&id, &mut t.out))),
+        );
+    }
+    // The row's surface under them: the card, then the selection's tint.
+    rune::row().h_full().fill(theme::c(Token::Card)).child(
+        rune::row()
+            .items_center()
+            .h_full()
+            .pl(sp(2.))
+            .fill(theme::c(Token::StateSelected))
+            .child(fixes),
+    )
+}
+
+/// One task row from its facts: `[expand gutter] glyph · title · source · project … agent and
+/// counts ……… priority · date · avatar · Focus mark`. Presses select (⇧ a range, ⌘ one more), a
+/// double press renames, a right press on the glyph opens Status, a press on the date the due
+/// panel.
+pub fn task_row<S: TasksHost>(
+    f: &RowFacts,
+    parent: Option<bool>,
+    cx: &RowCx,
+    fixes: Option<El>,
+    depth: usize,
+) -> El {
+    let id = row_id(&f.id);
+    let tid = f.id.clone();
+    let picker = cx.picker_on(&f.id);
+    let tone = status_tone(f.glyph);
+    let mut lead = named(format!("{id}-glyph"), f.status_name.clone())
+        .justify_center()
+        .child(
+            StatusIcon::new(status_glyph(f.glyph))
+                .color(theme::c(tone))
+                .build(),
+        );
+    if cx.can_edit {
+        let tid = tid.clone();
+        lead = lead.on_secondary_press(move |s: &mut S, _: PointerPress, tx: &mut Tx| {
+            let tid = tid.clone();
+            lo_tx::<S>(move |t| t.list.open_picker_on(Picker::Status, &tid, &t.ctx))(s, tx)
+        });
+    }
+    if picker == Some(Picker::Status) {
+        // The web anchors to the glyph's `size-icon` box, a step larger than the glyph.
+        lead = rune::row()
+            .key(PICKER_ANCHOR)
+            .size(theme::px(Token::Icon), theme::px(Token::Icon))
+            .items_center()
+            .justify_center()
+            .child(lead);
+    }
+    let mut row = Row::<S>::new(id.clone())
+        .selected(cx.selected.contains(&f.id))
         .done(f.done)
         .quiet_title(f.blocked)
+        .meta_gives_way(true)
         .lead(lead)
         .title(f.title.clone());
-    if ctx.expand_slot {
-        let slot = div()
-            .flex_none()
-            .size(sp(4.))
-            .flex()
+    if cx.expand_slot && depth == 0 {
+        let mut slot = rune::row()
+            .size(sp(4.), sp(4.))
             .items_center()
             .justify_center();
-        let slot = match parent {
-            Some(open) => {
-                let (tid, on) = (f.id.to_string(), ctx.on_expand.clone());
-                let label = if open {
-                    "Collapse subtasks"
-                } else {
-                    "Expand subtasks"
-                };
-                slot.child(
-                    findable(
-                        div()
-                            .id(SharedString::from(format!("{id}-expand")))
-                            .aria_label(SharedString::from(label)),
-                    )
-                    .flex()
-                    .items_center()
-                    .text_color(theme::color(cx, Token::MutedForeground))
-                    .when(f.done, |el| el.opacity(0.4)) // design-literal: opacity-40, a closed parent's chevron
-                    .on_click(move |_, w, cx| {
-                        cx.stop_propagation();
-                        if let Some(on) = &on {
-                            on(tid.clone(), w, cx);
-                        }
-                    })
-                    .child(
-                        Icon::new(if open {
-                            IconName::ChevronDown
-                        } else {
-                            IconName::ChevronRight
-                        })
-                        .size(IconSize::Xs),
-                    ),
-                )
+        if let Some(open) = parent {
+            let label = if open {
+                "Collapse subtasks"
+            } else {
+                "Expand subtasks"
+            };
+            let tid = tid.clone();
+            let mut chevron = named(format!("{id}-expand"), label)
+                .child(icon_in(
+                    if open {
+                        IconName::ChevronDown
+                    } else {
+                        IconName::ChevronRight
+                    },
+                    IconSize::Xs,
+                    Token::MutedForeground,
+                ))
+                .on_press(lo::<S>(move |t| t.list.toggle_expand(&tid, &t.ctx)));
+            if f.done {
+                chevron = chevron.opacity(0.4); // design-literal: opacity-40, a closed parent's chevron
             }
-            None => slot,
-        };
+            slot = slot.child(chevron);
+        }
         row = row.before(slot);
     }
     if let Some(source) = &f.source {
-        row = row.inline(quiet(
-            named(format!("{id}-source"), source.clone()).child(text::Label::new(source.clone())),
-            cx,
-        ));
+        row = row.inline(
+            named(format!("{id}-source"), source.clone())
+                .child(xs(source.clone(), Token::MutedForeground)),
+        );
     }
-    // The project's words.
-    let mut anchor = div().relative().flex_none().h(sp(5.)).flex().items_center();
     if let Some(project) = &f.project {
-        let mark: AnyElement = if f.inbox {
-            Icon::new(IconName::Inbox)
-                .size(IconSize::Xs)
-                .into_any_element()
+        let mark = if f.inbox {
+            icon_in(IconName::Inbox, IconSize::Xs, Token::MutedForeground)
         } else {
-            div()
-                .flex_none()
-                .size(sp(1.5))
-                .rounded_full()
-                .bg(AvatarHue::Gray.color(cx))
-                .into_any_element()
+            rune::el()
+                .size(sp(1.5), sp(1.5))
+                .radius(theme::px(Token::RadiusFull))
+                .fill(AvatarHue::Gray.color())
         };
-        anchor = anchor.child(quiet(
-            named(format!("{id}-project"), format!("Project: {project}"))
-                .px(sp(1.))
-                .flex()
-                .items_center()
-                .gap(sp(1.5))
-                .child(mark)
-                .child(text::Label::new(project.clone())),
-            cx,
-        ));
+        row = row.inline(
+            rune::row().h(sp(5.)).items_center().child(
+                named(format!("{id}-project"), format!("Project: {project}"))
+                    .px(sp(1.))
+                    .gap(sp(1.5))
+                    .child(mark)
+                    .child(xs(project.clone(), Token::MutedForeground)),
+            ),
+        );
     }
-    if f.project.is_some() {
-        row = row.inline(anchor);
-    }
-    // A late row's fixes sit at the title cell's end, beside the details (React's `fixesOver`:
-    // `end-full me-2.5` with details, `end-0` without), on the row's own surface.
-    let d = details(f, &id, true, cx);
+    let d = details_view(f, true);
     match fixes {
         Some(fx) => {
-            let over = div().absolute().top_0().bottom_0().flex().child(fx);
             let over = if d.is_some() {
-                over.right(moduo_ui::gpui::relative(1.)).mr(sp(2.5))
+                rune::row().pin(None, Some(0.0), Some(sp(2.5)), Some(0.0))
             } else {
-                over.right_0()
+                rune::row().pin(None, Some(0.0), Some(0.0), Some(0.0))
             };
             row = row.meta(
-                div()
-                    .relative()
-                    .min_w_0()
+                rune::row()
+                    .min_w(0.0)
                     .min_h(sp(5.))
-                    .flex()
                     .items_center()
                     .children(d)
-                    .child(over),
+                    .child(over.child(fx)),
             );
         }
         None => {
@@ -435,16 +434,17 @@ pub fn task_row(
             }
         }
     }
+    let cols = &cx.columns;
     if cols.priority {
-        row = row.column(
-            div()
-                .flex_none()
-                .w(theme::px(cx, Token::IconSm))
-                .flex()
-                .justify_center()
-                .text_color(theme::color(cx, Token::MutedForeground))
-                .when(f.priority > 0, |el| el.child(PriorityIcon::new(f.priority))),
-        );
+        let mut cell = rune::row().w(theme::px(Token::IconSm)).justify_center();
+        if f.priority > 0 {
+            cell = cell.child(
+                PriorityIcon::new(f.priority)
+                    .color(theme::c(Token::MutedForeground))
+                    .build(),
+            );
+        }
+        row = row.column(cell);
     }
     if cols.date {
         let cell = f.date.as_ref().map(|d| {
@@ -453,43 +453,32 @@ pub fn task_row(
             } else {
                 Token::MutedForeground
             };
-            named(format!("{id}-date"), d.description.clone())
-                .flex()
-                .items_center()
-                .gap(sp(1.))
-                .text_color(theme::color(cx, tone))
-                .when(d.kind == DateKind::Scheduled, |el| {
-                    el.child(Icon::new(IconName::Clock).size(IconSize::Xs))
-                })
-                .child(
-                    text::tabular(named(format!("{}-when", f.id), d.label.clone()))
-                        .child(text::Label::new(d.label.clone())),
-                )
-        });
-        let cell = cell.map(|c| match ctx.on_date.clone() {
-            Some(on) => {
-                let tid = f.id.to_string();
-                c.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(move |_, w, cx| {
-                        cx.stop_propagation();
-                        on(tid.clone(), w, cx);
-                    })
-                    .into_any_element()
+            let mut c = named(format!("{id}-date"), d.description.clone()).gap(sp(1.));
+            if d.kind == DateKind::Scheduled {
+                c = c.child(icon_in(IconName::Clock, IconSize::Xs, tone));
             }
-            None => c.into_any_element(),
+            c = c.child(
+                xs(d.label.clone(), tone)
+                    .key(format!("{}-when", f.id))
+                    .label(d.label.clone()),
+            );
+            if cx.can_edit {
+                let tid = tid.clone();
+                c = c.on_press(lo::<S>(move |t| {
+                    t.list.open_picker_on(Picker::Due, &tid, &t.ctx)
+                }));
+            }
+            c
         });
-        let column = div()
-            .flex_none()
-            .min_w(px(ctx.date_px))
+        let mut column = rune::row()
+            .min_w(cx.date_px)
             .px(sp(1.))
-            .flex()
             .justify_end()
-            .children(cell)
-            .into_any_element();
-        row = row.column(match anchor_of(AnchorSlot::Date) {
-            Some(wrap) => wrap(column),
-            None => column,
-        });
+            .children(cell);
+        if picker == Some(Picker::Due) {
+            column = column.key(DUE_ANCHOR);
+        }
+        row = row.column(column);
     }
     if cols.assignee {
         let face = f.assignee.as_ref().map(|(uid, name)| {
@@ -504,66 +493,86 @@ pub fn task_row(
             } else {
                 avatar.person(uid.clone(), name.clone(), None)
             };
-            named(format!("{id}-assignee"), label).flex().child(avatar)
+            named(format!("{id}-assignee"), label).child(avatar.build())
         });
         row = row.column(
-            div()
-                .flex_none()
-                .size(theme::px(cx, Token::Icon))
-                .flex()
+            rune::row()
+                .size(theme::px(Token::Icon), theme::px(Token::Icon))
                 .items_center()
                 .justify_center()
                 .children(face),
         );
     }
     if cols.queue {
-        let mut cell = div()
-            .flex_none()
-            .w(theme::px(cx, Token::Icon))
-            .flex()
+        let mut cell = rune::row()
+            .w(theme::px(Token::Icon))
             .items_center()
             .justify_center();
-        let shown = f.queued || ctx.selected.contains(&f.id) || ctx.hovered.as_ref() == Some(&f.id);
-        if !f.done && (ctx.can_edit || f.queued) {
-            let (tid, on) = (f.id.to_string(), ctx.on_queue.clone());
-            let label = match (ctx.can_edit, f.queued) {
+        // Queued or selected: always; otherwise while the row is hovered (`group-hover`, the
+        // Row's hover group), which is paint only and never touches state.
+        let shown = f.queued || cx.selected.contains(&f.id);
+        if !f.done && (cx.can_edit || f.queued) {
+            let label = match (cx.can_edit, f.queued) {
                 (true, true) => "Remove from Focus",
                 (true, false) => "Add to Focus",
                 _ => "In your Focus",
             };
             // Mine: the accent's; offered: the muted tone at 40% (`text-muted-foreground/40`).
-            let tone = if f.queued {
-                theme::color(cx, Token::Primary)
+            let ink = if f.queued {
+                theme::c(Token::Primary)
             } else {
-                theme::color_alpha(cx, Token::MutedForeground, 40.0)
+                theme::c_alpha(Token::MutedForeground, 40.0)
             };
-            cell = cell.child(
-                named(format!("{id}-queue"), label.into())
-                    .flex()
-                    .items_center()
-                    .text_color(tone)
-                    .on_click(move |_, w, cx| {
-                        cx.stop_propagation();
-                        if let Some(on) = &on {
-                            on(tid.clone(), w, cx);
-                        }
-                    })
-                    .size(theme::px(cx, Token::IconSm))
-                    // The glyph is drawn only where it shows (hover, selection, queued): a hidden
-                    // one per row would cost every frame of a long list.
-                    .when(shown, |el| {
-                        el.child(Icon::new(IconName::ListChecks).size(IconSize::Sm))
-                    }),
-            );
+            let mut mark = named(format!("{id}-queue"), label)
+                .size(theme::px(Token::IconSm), theme::px(Token::IconSm));
+            let glyph = icon(IconName::ListChecks, IconSize::Sm, ink);
+            mark = mark.child(if shown {
+                glyph
+            } else {
+                glyph.group_opacity(0.0, 1.0) // design-literal: hidden until the row is hovered
+            });
+            if cx.can_edit {
+                let tid = tid.clone();
+                mark = mark.on_press(lo::<S>(move |t| {
+                    t.out.push(crate::TasksIntent::ToggleQueue(tid.clone()))
+                }));
+            }
+            cell = cell.child(mark);
         }
         row = row.column(cell);
     }
-    // A row without a date column still hangs its date panel from its end (d on a dateless
-    // view).
-    if !cols.date {
-        if let Some(wrap) = anchor_of(AnchorSlot::Date) {
-            row = row.column(wrap(div().into_any_element()));
+    // A picker a key opened (Project, Schedule), or the due panel on a dateless view, hangs from
+    // the row's end.
+    match picker {
+        Some(Picker::Project | Picker::Schedule) => {
+            row = row.column(rune::el().key(PICKER_ANCHOR).w(0.0).h_full());
         }
+        Some(Picker::Due) if !cols.date => {
+            row = row.column(rune::el().key(DUE_ANCHOR).w(0.0).h_full());
+        }
+        _ => {}
     }
-    row
+    let (click, edit) = (tid.clone(), tid);
+    let built = row
+        .on_press(|_: &mut S| {})
+        .on_double_press(lo::<S>(move |t| {
+            t.list.start_edit(&edit, &t.ctx, &mut t.out)
+        }))
+        .build();
+    built.on_press_tx(move |s: &mut S, tx: &mut Tx| {
+        let m = tx.mods();
+        let mods = moduo_tasks_core::selection::select_mods_of(m.shift, m.cmd, m.ctrl);
+        let id = click.clone();
+        lo_tx::<S>(move |t| t.list.click(&id, mods, &t.ctx, &mut t.out))(s, tx)
+    })
+}
+
+/// The title's face in a row (`text-md`, snug), for the in-place editor to match.
+pub fn title_size() -> Token {
+    Token::TextMd
+}
+
+/// The list's quiet face (`text-xs`), muted.
+pub fn quiet(words: impl Into<String>) -> El {
+    xs(words, Token::MutedForeground)
 }

@@ -467,7 +467,7 @@ BEGIN
   PERFORM test.ok(v LIKE 'P0002%', 'purge: it can''t be restored', v);
   PERFORM test.ok(test.value_as('A', format($q$SELECT count(*) FROM public.chat_recently_deleted(%L) WHERE id = %L$q$,
     test.id('W'), test.ref('T'))) = '0', 'purge: it leaves Recently deleted');
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-purge-deleted'), 'purge: the hourly job is scheduled');
+  PERFORM test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'chat-purge-deleted' AND period_min = 60), 'purge: the hourly job is scheduled');
   -- Only channels: a direct message soft-deleted elsewhere (the v1 conversion's) is never purged.
   UPDATE public.chat_channels SET deleted_at = now() - interval '31 days' WHERE id = test.ref('DM');
   PERFORM public.chat__purge_deleted(50);

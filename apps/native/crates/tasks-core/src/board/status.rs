@@ -1,6 +1,8 @@
 //! Status columns: one project's own statuses, the shared names across projects, or the five
 //! categories.
 
+use std::sync::Arc;
+
 use std::collections::HashMap;
 
 use moduo_contracts::model::{ProjectStatus, Task};
@@ -23,7 +25,7 @@ const CATEGORY_KEYS: [StatusKey; 5] = [
     StatusKey::Archived,
 ];
 
-pub(super) fn status_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
+pub(super) fn status_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
     let project = board_project(ctx);
     let set = project.map_or_else(Vec::new, |p| {
         status_set_for(&ctx.statuses, Some((&p.id, p.is_system)))
@@ -122,11 +124,11 @@ fn folds(category: TaskStatusCategory) -> bool {
 }
 
 fn project_status_columns(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     set: &[ProjectStatus],
     ctx: &BoardContext,
 ) -> Vec<BoardColumn> {
-    let mut by_status: HashMap<String, Vec<Task>> = HashMap::new();
+    let mut by_status: HashMap<String, Vec<Arc<Task>>> = HashMap::new();
     let mut orphans = vec![];
     for task in tasks {
         // Its own status, else its category's first (a status not read yet).
@@ -191,8 +193,8 @@ fn project_status_columns(
     columns
 }
 
-fn category_columns(tasks: &[Task], ctx: &BoardContext) -> Vec<BoardColumn> {
-    let mut by_key: HashMap<StatusKey, Vec<Task>> = HashMap::new();
+fn category_columns(tasks: &[Arc<Task>], ctx: &BoardContext) -> Vec<BoardColumn> {
+    let mut by_key: HashMap<StatusKey, Vec<Arc<Task>>> = HashMap::new();
     for task in tasks {
         by_key
             .entry(status_key_of(task))
@@ -245,7 +247,7 @@ pub struct SharedStatus {
 /// The status names every project in view shares (53a: "if every project in view uses the same
 /// names, they group by name"), or None. None too when the shared set is just the five
 /// categories by their usual names: the category columns are the same board.
-pub fn shared_status_names(tasks: &[Task], ctx: &BoardContext) -> Option<Vec<SharedStatus>> {
+pub fn shared_status_names(tasks: &[Arc<Task>], ctx: &BoardContext) -> Option<Vec<SharedStatus>> {
     let mut project_ids: Vec<&str> = vec![];
     for t in tasks {
         if !project_ids.contains(&t.bucket_id.as_str()) {
@@ -288,11 +290,11 @@ pub fn shared_status_names(tasks: &[Task], ctx: &BoardContext) -> Option<Vec<Sha
 }
 
 fn named_status_columns(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     shared: &[SharedStatus],
     ctx: &BoardContext,
 ) -> Vec<BoardColumn> {
-    let mut by_name: HashMap<String, Vec<Task>> = HashMap::new();
+    let mut by_name: HashMap<String, Vec<Arc<Task>>> = HashMap::new();
     for task in tasks {
         let own = task
             .status_id

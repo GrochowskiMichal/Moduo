@@ -35,6 +35,17 @@ export function rememberSizes(key: string, sizes: Map<string, number>): void {
 export const EDGE_PX = 600;
 /** "At the end": within this of the bottom (spike 1's scrollEndThreshold). */
 export const END_PX = 80;
+/**
+ * The stream's fixed virtualizer options: it opens at and follows the end, with
+ * 8 px under the newest message, inside the scroller, so it never touches the composer.
+ */
+export const STREAM_VIRTUAL = {
+  overscan: 6,
+  paddingEnd: 8,
+  anchorTo: "end",
+  scrollEndThreshold: END_PX,
+  useFlushSync: true,
+} as const;
 /** How long a jump's target stays lit. */
 export const TARGET_MS = 2500;
 
@@ -73,4 +84,10 @@ export function estimate(row: StreamRow | undefined): number {
 export function freshKeyOf(rows: readonly StreamRow[]): string | undefined {
   const at = rows.findIndex((r) => r.type === "new");
   return at >= 0 ? rows[at + 1]?.key : undefined;
+}
+
+/** The density the rows are sized for (a size cache is kept per density). */
+export function currentDensity(): string {
+  if (typeof document === "undefined") return "comfortable";
+  return document.documentElement.dataset.density ?? "comfortable";
 }

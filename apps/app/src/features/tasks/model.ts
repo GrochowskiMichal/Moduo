@@ -1,6 +1,6 @@
 // Tasks module v1 data model — the ADHD bucket / commit / execute model.
 //
-// Canonical going forward (see docs/moduo-tasks-feature-spec.md §11 and
+// Canonical going forward (see docs/archive/moduo-tasks-feature-spec.md §11 and
 // docs/moduo-architecture-vocabulary.md). Mirrors the Rust domain structs in
 // src-tauri/src/domain/mod.rs (serde camelCase fields, snake_case enum values).
 //

@@ -194,7 +194,7 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultSize: "M",
     defaultConfig: {},
   },
-  // ANW-12 (specs/anw-v1.md AC18): D.I.s at work, leases, approvals and
+  // ANW-12 (specs/anw-v1.md AC18): agents at work, leases, approvals and
   // questions waiting for me. Offered only where ANW is on; an instance left
   // on the layout renders nothing while it is off.
   board: {

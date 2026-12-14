@@ -33,7 +33,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/ta
 import { useShortcut } from "../../lib/shortcuts";
 import { cn } from "../../lib/utils";
 import { useAnw } from "../anw/use-anw";
-import { readMailV4 } from "../email/v4/flag";
 import { type LazySection, lazySection, SettingsSectionView } from "./section-loader";
 import { AccountSection } from "./sections/account-section";
 import {
@@ -66,7 +65,9 @@ const ApiKeysSection = lazySection(() =>
 const AppearanceSection = lazySection(() =>
   import("./sections/appearance-section").then((m) => m.AppearanceSection),
 );
-const DiSection = lazySection(() => import("../anw/settings/di-section").then((m) => m.DiSection));
+const CrewSection = lazySection(() =>
+  import("../anw/settings/crew-section").then((m) => m.CrewSection),
+);
 const BillingSection = lazySection(() =>
   import("./sections/billing-section").then((m) => m.BillingSection),
 );
@@ -111,7 +112,8 @@ const SECTIONS: SectionEntry[] = [
   { id: "storage", label: "Storage", icon: HardDrive, Component: StorageSection },
   { id: "integrations", label: "Integrations", icon: Plug, Component: IntegrationsSection },
   { id: "apikeys", label: "API keys", icon: KeyRound, Component: ApiKeysSection },
-  { id: "di", label: "Delegated identity", icon: UserRound, Component: DiSection },
+  // ANW Crew (CREW-4): the id stays "di" so deep links keep working.
+  { id: "di", label: "Crew", icon: UserRound, Component: CrewSection },
   {
     id: "preferences",
     label: "Preferences",
@@ -161,9 +163,6 @@ function useScrollToSub(
   }, [open, section, sub, done]);
 }
 
-/** Keyboard is Mail v4's (MV4-12b): with the flag off the section isn't there (AC72). */
-const mailShown = (id: SettingsSectionId) => id !== "keyboard" || readMailV4();
-
 export function SettingsModal() {
   const [open, setOpen] = useState(false);
   const [section, setSection] = useState<SettingsSectionId>("appearance");
@@ -175,7 +174,7 @@ export function SettingsModal() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const applyDetail = (detail: SettingsOpenDetail) => {
-      if (detail.section && isSettingsSectionId(detail.section) && mailShown(detail.section)) {
+      if (detail.section && isSettingsSectionId(detail.section)) {
         setSection(detail.section);
       }
       setSub(detail.sub ?? null);
@@ -215,7 +214,7 @@ export function SettingsModal() {
 
   // ANW's section exists only while ANW is on for the workspace (ANW-1's switch).
   const { enabled: anwEnabled } = useAnw();
-  const shown = (id: SettingsSectionId) => mailShown(id) && (id !== "di" || anwEnabled);
+  const shown = (id: SettingsSectionId) => id !== "di" || anwEnabled;
   const current = shown(section) ? section : "appearance";
 
   const handleOpenChange = (next: boolean) => {

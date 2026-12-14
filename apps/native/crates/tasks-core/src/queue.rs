@@ -6,6 +6,8 @@
 //! and a drag anchors only on a task still queued on the server (a just-finished one still showing
 //! never counts).
 
+use std::sync::Arc;
+
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
@@ -13,7 +15,7 @@ use moduo_contracts::model::{Task, TaskQueueEntry};
 use moduo_contracts::vocab::TaskStatus;
 
 use crate::check_off::focus_anchor;
-use crate::positions::between_positions;
+use crate::order::positions::between_positions;
 
 /// One person's line-up, in order (`queueEntriesOf`).
 pub fn queue_entries_of(entries: &[TaskQueueEntry], user_id: Option<&str>) -> Vec<TaskQueueEntry> {
@@ -54,8 +56,12 @@ pub fn claims_by_task(
 }
 
 /// My queue's tasks in order, the ones I just finished still in place (`queueTasks`).
-pub fn queue_tasks(mine: &[TaskQueueEntry], kept: &[TaskQueueEntry], tasks: &[Task]) -> Vec<Task> {
-    let by_id: HashMap<&str, &Task> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
+pub fn queue_tasks(
+    mine: &[TaskQueueEntry],
+    kept: &[TaskQueueEntry],
+    tasks: &[Arc<Task>],
+) -> Vec<Arc<Task>> {
+    let by_id: HashMap<&str, &Arc<Task>> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
     let mut rows: Vec<&TaskQueueEntry> = mine
         .iter()
         .chain(kept.iter().filter(|r| {
@@ -81,7 +87,7 @@ pub fn queue_tasks(mine: &[TaskQueueEntry], kept: &[TaskQueueEntry], tasks: &[Ta
 }
 
 /// My open queued tasks: the Queue row's count (`openQueueCount`).
-pub fn open_queue_count(queued: &[Task]) -> usize {
+pub fn open_queue_count(queued: &[Arc<Task>]) -> usize {
     queued.iter().filter(|t| t.category().is_open()).count()
 }
 

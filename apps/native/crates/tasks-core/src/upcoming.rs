@@ -10,6 +10,8 @@
 //!     red, never "overdue".
 //!   - **A move's Undo compares moments**, never strings: the server writes "+00:00" for "Z".
 
+use std::sync::Arc;
+
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
@@ -41,7 +43,7 @@ pub struct UpcomingCoverage {
 pub struct UpcomingGroup {
     pub key: &'static str,
     pub label: String,
-    pub tasks: Vec<Task>,
+    pub tasks: Vec<Arc<Task>>,
 }
 
 fn ts(iso: &Option<String>) -> Option<Timestamp> {
@@ -137,14 +139,17 @@ fn priority_rank(p: Option<PriorityLevel>) -> usize {
 }
 
 /// Upcoming's order: by day; within a day timed rows first (by time), then priority, then the
+/// A row with what Upcoming orders it by: its place, its day, its time.
+type Keyed<'a> = (usize, Option<Date>, Option<Timestamp>, &'a Arc<Task>);
+
 /// sidebar's project order, then the incoming order. Stable.
 pub fn order_upcoming(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     now: &ZonedDateTime,
     project_rank: impl Fn(&str) -> usize,
-) -> Vec<Task> {
+) -> Vec<Arc<Task>> {
     let tz = tz_of(now);
-    let mut keyed: Vec<(usize, Option<Date>, Option<Timestamp>, &Task)> = tasks
+    let mut keyed: Vec<Keyed> = tasks
         .iter()
         .enumerate()
         .map(|(i, t)| (i, row_day_of(t, tz), time_of(t, tz), t))
@@ -185,11 +190,11 @@ pub fn upcoming_label(group: &str, now: &ZonedDateTime) -> String {
 }
 
 /// Upcoming's groups, in order: the seven days always, Earlier and Later only with work in them.
-pub fn upcoming_groups(tasks: &[Task], now: &ZonedDateTime) -> Vec<UpcomingGroup> {
+pub fn upcoming_groups(tasks: &[Arc<Task>], now: &ZonedDateTime) -> Vec<UpcomingGroup> {
     UPCOMING_GROUPS
         .iter()
         .filter_map(|&key| {
-            let list: Vec<Task> = tasks
+            let list: Vec<Arc<Task>> = tasks
                 .iter()
                 .filter(|t| upcoming_group_of(t, now) == key)
                 .cloned()
@@ -243,9 +248,13 @@ fn planned_minutes(task: &Task, tz: &TimeZone) -> i64 {
 }
 
 /// The quiet line after a header's name: "· Thu, Oct 15 · 3 · ~2h 30m"; None for Earlier and Later.
-pub fn upcoming_header_line(group: &str, tasks: &[Task], now: &ZonedDateTime) -> Option<String> {
+pub fn upcoming_header_line(
+    group: &str,
+    tasks: &[Arc<Task>],
+    now: &ZonedDateTime,
+) -> Option<String> {
     let day = upcoming_day(group, now)?;
-    let open: Vec<&Task> = tasks.iter().filter(|t| t.category().is_open()).collect();
+    let open: Vec<&Arc<Task>> = tasks.iter().filter(|t| t.category().is_open()).collect();
     let date = if group == "today" || group == "tomorrow" {
         format!("{}, {}", day.strftime("%a"), format_date(day, now.date()))
     } else {

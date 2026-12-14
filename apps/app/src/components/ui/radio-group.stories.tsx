@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
 
+import { DiAvatar, PersonAvatar } from "./avatar";
 import { Label } from "./label";
 import { RadioGroup, RadioGroupItem, RadioGroupTile } from "./radio-group";
 
@@ -84,3 +85,50 @@ function TileGroup({ disabled = false }: { disabled?: boolean }) {
 export const Tiles: Story = { render: () => <TileGroup /> };
 
 export const TilesDisabled: Story = { render: () => <TileGroup disabled /> };
+
+function LeadingGroup() {
+  const [value, setValue] = useState("wren");
+  return (
+    <RadioGroup aria-label="Acts as" value={value} onValueChange={setValue} className="w-96 gap-2">
+      <RadioGroupTile
+        value="me"
+        title="Me"
+        line="Changes show as you"
+        leading={<PersonAvatar name="Mike Grochowski" id="u-mike" size="default" />}
+        selected={value === "me"}
+      />
+      <RadioGroupTile
+        value="wren"
+        title="Wren"
+        line="Pricing pages · Builder"
+        leading={
+          <DiAvatar
+            name="Wren"
+            personId="u-mike"
+            agent={{ face: "f2", color: "teal" }}
+            size="default"
+          />
+        }
+        selected={value === "wren"}
+      />
+      <RadioGroupTile
+        value="juno"
+        title="Juno"
+        line="Paused · Assistant"
+        disabled
+        leading={
+          <DiAvatar
+            name="Juno"
+            personId="u-mike"
+            agent={{ face: "f5", color: null }}
+            size="default"
+          />
+        }
+        selected={value === "juno"}
+      />
+    </RadioGroup>
+  );
+}
+
+/** Acts as (CREW-5): a face or an avatar leads each tile; a paused agent is disabled. */
+export const TilesWithLeading: Story = { render: () => <LeadingGroup /> };

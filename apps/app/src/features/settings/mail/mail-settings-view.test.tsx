@@ -93,7 +93,6 @@ describe("MailSettingsView (AC36)", () => {
       "Block trackers",
       "Spell check",
       "Done on send",
-      "Shortcut hints",
       "Sender logos",
       "Screener",
       "Blocked mail goes to",
@@ -102,6 +101,8 @@ describe("MailSettingsView (AC36)", () => {
     ]) {
       expect(screen.getAllByLabelText(name).length).toBeGreaterThan(0);
     }
+    // "Shortcut hints" moved to Settings → Keyboard's "Show keyboard hints" (SN-2).
+    expect(screen.queryByLabelText("Shortcut hints")).toBeNull();
     for (const label of [
       "Aliases and signatures",
       "Snippets",

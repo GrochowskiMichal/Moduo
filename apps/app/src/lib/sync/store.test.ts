@@ -24,6 +24,7 @@ rs.mock("../../features/tasks/realtime", () => ({
 }));
 rs.mock("sonner", () => ({ toast: Object.assign(() => {}, { error: () => {} }) }));
 
+import { DbError } from "../runtime.db";
 import type { ModuoRuntime } from "../runtime.types";
 import { cacheKey, memoryCache } from "./cache";
 import {
@@ -31,6 +32,7 @@ import {
   keepWorkspaceCopies,
   setStoreOptionsForTests,
   stampMinus,
+  SYNC_TABLES,
   waitingSyncCount,
   wipeSyncCopies,
   WorkspaceStore,
@@ -1297,5 +1299,223 @@ describe("archived projects ride apart (TV-U6)", () => {
     expect(fourth.archivedTasks?.map((t) => t.id).sort()).toEqual(["t-live", "t-old"]);
     write.fail();
     expect(store.getSnapshot().bundle.tasks.map((t) => t.id)).toEqual(["t-live"]);
+  });
+});
+
+describe("persistent refusal (DP-1, AC4)", () => {
+  // A read the server refuses for good (a lost share, RLS saying no) stops the
+  // automatic retries and stays on the sync card (`syncError`); a transient
+  // failure keeps trying, backing off. Try now (`reload`) always reads.
+  // Timers are faked from just before the failing read, so every retry the
+  // store schedules is one the test controls.
+  const refuseWith = (server: ReturnType<typeof fakeServer>, error: unknown) => {
+    const real = server.syncRead.getMockImplementation()!;
+    server.syncRead.mockImplementation(async () => {
+      throw error;
+    });
+    return () => server.syncRead.mockImplementation(real);
+  };
+
+  /** How many catch-ups read the server so far (each reads `tasks` once). */
+  const catchUps = (server: ReturnType<typeof fakeServer>) =>
+    server.syncRead.mock.calls.filter(([input]) => input.table === "tasks").length;
+
+  /** Open a store, then fail its next read with `error` under fake timers. */
+  async function failingRead(error: unknown) {
+    const server = fakeServer();
+    server.tables.tasks = [task("a")];
+    const { store, release } = makeStore(server);
+    await settled(store);
+    rs.useFakeTimers();
+    const answer = refuseWith(server, error);
+    void store.syncNow();
+    await rs.advanceTimersByTimeAsync(100);
+    return { server, store, release, answer, before: catchUps(server) };
+  }
+
+  it("persistent refusal stops the loop", async () => {
+    const { server, store, release, answer, before } = await failingRead(
+      new DbError({ message: "permission denied for table tasks", code: "42501" }),
+    );
+    try {
+      expect(store.getSnapshot().syncError).toContain("permission denied");
+      expect(store.getSnapshot().bundle.tasks.map((t) => t.id)).toEqual(["a"]);
+      await rs.advanceTimersByTimeAsync(5 * 60_000);
+      expect(catchUps(server)).toBe(before);
+      expect(store.getSnapshot().syncError).toContain("permission denied");
+      // Try now still reads, and a server that answers again clears the card.
+      answer();
+      void store.reload();
+      await rs.advanceTimersByTimeAsync(1000);
+      expect(catchUps(server)).toBeGreaterThan(before);
+      expect(store.getSnapshot().syncError).toBeNull();
+    } finally {
+      rs.useRealTimers();
+      release();
+    }
+  });
+
+  it("a 403 by status alone is refused for good too", async () => {
+    const { server, store, release, before } = await failingRead(
+      Object.assign(new Error("Forbidden"), { status: 403 }),
+    );
+    try {
+      expect(store.getSnapshot().syncError).toBe("Forbidden");
+      await rs.advanceTimersByTimeAsync(5 * 60_000);
+      expect(catchUps(server)).toBe(before);
+    } finally {
+      rs.useRealTimers();
+      release();
+    }
+  });
+
+  it("a transient failure keeps trying, backing off, and clears once it reads", async () => {
+    const { server, store, release, answer, before } = await failingRead(
+      Object.assign(new Error("Service Unavailable"), { status: 503 }),
+    );
+    try {
+      expect(store.getSnapshot().syncError).toBe("Service Unavailable");
+      await rs.advanceTimersByTimeAsync(5 * 60_000);
+      const tries = catchUps(server) - before;
+      // Backing off to a 60 s cap: a handful of tries in 5 minutes, not a loop.
+      expect(tries).toBeGreaterThanOrEqual(3);
+      expect(tries).toBeLessThanOrEqual(20);
+      answer();
+      await rs.advanceTimersByTimeAsync(61_000);
+      expect(store.getSnapshot().syncError).toBeNull();
+    } finally {
+      rs.useRealTimers();
+      release();
+    }
+  });
+});
+
+describe("sync_pull (DP-3, AC6)", () => {
+  /** The store's reads that didn't go through a sync_pull. */
+  const directReads = (server: ReturnType<typeof fakeServer>) =>
+    server.syncRead.mock.calls.length -
+    server.syncPull.mock.calls.reduce((n, [input]) => n + input.lanes.length, 0);
+
+  it("a first load is two sync_pulls: open tasks and everything small, then the rest", async () => {
+    const server = fakeServer();
+    server.tables.tasks = [task("open"), task("done", { status: "done", statusCategory: "done" })];
+    const { store } = makeStore(server);
+    await settled(store);
+
+    expect(server.syncPull).toHaveBeenCalledTimes(2);
+    const [first, second] = server.syncPull.mock.calls.map(([input]) => input);
+    expect(first!.workspaceId).toBe(WS);
+    expect(first!.lanes.map((l) => l.table)).toEqual(
+      SYNC_TABLES.filter((t) => t.phase === 1).map((t) => t.name),
+    );
+    expect(first!.lanes.find((l) => l.table === "tasks")?.part).toBe("open");
+    expect(first!.lanes.every((l) => l.since === null)).toBe(true);
+    expect(second!.lanes.map((l) => l.table).sort()).toEqual(
+      ["tasks", ...SYNC_TABLES.filter((t) => t.phase === 2).map((t) => t.name)].sort(),
+    );
+    expect(second!.lanes.find((l) => l.table === "tasks")?.part).toBe("rest");
+    expect(directReads(server)).toBe(0);
+    expect(
+      store
+        .getSnapshot()
+        .bundle.tasks.map((t) => t.id)
+        .sort(),
+    ).toEqual(["done", "open"]);
+  });
+
+  it("delta is one sync_pull", async () => {
+    const server = fakeServer();
+    server.tables.tasks = [task("a"), task("b"), task("c")];
+    server.tables.queue = [queueRow("q-a", "a", at(2)), queueRow("q-b", "b", at(2))];
+    server.tables.tagLinks = [tagLink("l-a", "a", at(2))];
+    const { store } = makeStore(server);
+    await settled(store);
+
+    // Meanwhile: a renamed, b deleted, d added, q-b out of the queue for real.
+    const rows = server.tables.tasks as Task[];
+    rows[0] = { ...rows[0]!, title: "a renamed", updatedAt: at(10) };
+    rows[1] = { ...rows[1]!, deletedAt: at(11), updatedAt: at(11) };
+    rows.push(task("d", { updatedAt: at(12) }));
+    server.tables.queue = [queueRow("q-a", "a", at(2))];
+    server.graves.queue = [{ id: "q-b", at: at(13) }];
+    server.syncPull.mockClear();
+    server.syncRead.mockClear();
+
+    await store.syncNow();
+    await settled(store);
+
+    expect(server.syncPull).toHaveBeenCalledTimes(1);
+    expect(directReads(server)).toBe(0);
+    const lanes = server.syncPull.mock.calls[0]![0].lanes;
+    // Every lane, once: deltas from their cursors (the lookback early), the
+    // whole-read lanes whole.
+    expect(lanes.map((l) => l.table).sort()).toEqual(SYNC_TABLES.map((t) => t.name).sort());
+    for (const t of SYNC_TABLES) {
+      const lane = lanes.find((l) => l.table === t.name)!;
+      if (!t.delta) expect(lane.since).toBeNull();
+    }
+    expect(lanes.find((l) => l.table === "tasks")?.since).toBe(stampMinus(at(1), 5 * 60_000));
+    expect(lanes.find((l) => l.table === "queue")?.since).toBe(stampMinus(at(2), 5 * 60_000));
+    expect(lanes.find((l) => l.table === "tasks")?.part).toBeUndefined();
+
+    // Every lane lands as it did through the per-table reads.
+    const snap = store.getSnapshot();
+    expect(snap.bundle.tasks.map((t) => t.id).sort()).toEqual(["a", "c", "d"]);
+    expect(titleOf(store, "a")).toBe("a renamed");
+    expect(snap.queue.map((e) => e.id)).toEqual(["q-a"]);
+    expect(snap.bundle.tagLinks.map((l) => l.id)).toEqual(["l-a"]);
+  });
+
+  it("a lane past its ceiling reads on from where it stopped, in a later pull", async () => {
+    const server = fakeServer();
+    server.tables.tasks = [task("a")];
+    const { store } = makeStore(server);
+    await settled(store);
+
+    // The tasks lane comes back cut at its ceiling once, then the rest.
+    const real = server.syncRead.getMockImplementation()!;
+    let cut = true;
+    server.syncRead.mockImplementation(async (input: SyncReadInput) => {
+      const res = await real(input);
+      if (input.table === "tasks" && input.since && cut) {
+        cut = false;
+        return {
+          ...res,
+          rows: res.rows.slice(0, 1),
+          maxUpdatedAt: at(20),
+          truncated: { scope: "tasks", shown: 1, total: null },
+        };
+      }
+      return res;
+    });
+    const rows = server.tables.tasks as Task[];
+    rows.push(task("b", { updatedAt: at(20) }), task("c", { updatedAt: at(21) }));
+    server.syncPull.mockClear();
+
+    await store.syncNow();
+    await settled(store);
+
+    const pulls = server.syncPull.mock.calls.map(([input]) => input.lanes);
+    expect(pulls).toHaveLength(2);
+    expect(pulls[1]!.map((l) => l.table)).toEqual(["tasks"]);
+    expect(pulls[1]![0]!.since).toBe(at(20));
+    expect(
+      store
+        .getSnapshot()
+        .bundle.tasks.map((t) => t.id)
+        .sort(),
+    ).toEqual(["a", "b", "c"]);
+  });
+
+  it("a refused pull is a refused read: the copy stays and says it isn't up to date", async () => {
+    const server = fakeServer();
+    server.tables.tasks = [task("a")];
+    const { store } = makeStore(server);
+    await settled(store);
+    server.refuseReads("permission denied for function sync_pull");
+    await store.syncNow();
+    await settled(store);
+    expect(store.getSnapshot().bundle.tasks.map((t) => t.id)).toEqual(["a"]);
+    expect(store.getSnapshot().syncError).not.toBeNull();
   });
 });

@@ -90,7 +90,7 @@ export function stack(): Stack {
 
 export function psql(dbUrl: string, sql: string): string {
   if (!/@(127\.0\.0\.1|localhost)[:/]/.test(dbUrl)) throw new Error("psql: local stack only.");
-  let run: ReturnType<typeof Bun.spawnSync>;
+  let run: Bun.SyncSubprocess<"pipe", "pipe">;
   try {
     run = Bun.spawnSync(["psql", dbUrl, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"], {
       stdin: Buffer.from(sql),

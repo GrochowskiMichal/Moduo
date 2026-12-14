@@ -16,7 +16,6 @@ INSERT INTO test.mx_allow (fn, persona, why) VALUES
 
 CREATE TABLE test.mx_unreached (fn text PRIMARY KEY);
 INSERT INTO test.mx_unreached (fn) VALUES
-  ('anw_op_di_create'),
   ('anw_op_di_set_settings'),
   ('anw_op_propose'),
   ('anw_op_run_finish'),
@@ -63,6 +62,8 @@ INSERT INTO test.mx_unreached (fn) VALUES
   ('chat_op_react'),
   ('chat_op_remind'),
   ('chat_op_restore_channel'),
+  ('chat_op_schedule'),
+  ('chat_op_schedule_edit'),
   ('chat_op_set_prefs'),
   ('chat_op_typing'),
   ('chat_op_wrap_up'),

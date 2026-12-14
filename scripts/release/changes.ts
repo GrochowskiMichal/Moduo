@@ -1,10 +1,11 @@
 /**
  * Release notes, from pending `.changes/` files to what people read (REL-1,
- * specs/release-v2.md). `release-notes/releases.json` is the source of truth:
+ * docs/decisions/workflow.md). `release-notes/releases.json` is the source of truth:
  * the app bundles it (What's new), the landing renders `/changelog` from it,
  * and `CHANGELOG.md` and the updater-manifest notes are rendered from it here.
  *
- *   collect   pending notes → the next version (any `new` → minor, else patch)
+ *   collect   pending notes → the next version: the release date (Warsaw) and that day's next
+ *             revision, YYYY.MMDD.N (calendar versions, VER-1; scripts/release/version.mjs)
  *   release   a releases.json entry: public items grouped New, Improved, Fixed,
  *             Security; internal notes left out; at most two highlights
  *   render    CHANGELOG.md and the Markdown for updater notes
@@ -14,9 +15,9 @@
  * CLI:
  *   bun scripts/release/changes.ts status                 pending notes and the next version
  *   bun scripts/release/changes.ts prepare [--date D]     bump VERSION, add the release to
- *        [--version X.Y.Z] [--reliability]                releases.json, rewrite CHANGELOG.md,
+ *        [--version V] [--reliability]                    releases.json, rewrite CHANGELOG.md,
  *                                                          delete the consumed note files
- *   bun scripts/release/changes.ts notes <X.Y.Z>          updater Markdown for a released version
+ *   bun scripts/release/changes.ts notes <version>        updater Markdown for a released version
  *   bun scripts/release/changes.ts coming-next            updater Markdown for pending notes
  *   bun scripts/release/changes.ts changelog              rewrite CHANGELOG.md from releases.json
  */
@@ -37,6 +38,7 @@ import {
   ROOT,
   SECURITY_LINE,
 } from "./check-notes.ts";
+import { isReleaseVersion, nextCalVer, warsawDate } from "./version.mjs";
 
 /** The order items are listed in, everywhere. */
 const TYPE_ORDER: NoteType[] = ["new", "improved", "fixed", "security"];
@@ -48,8 +50,6 @@ const GROUP_TITLES: Record<NoteType, string> = {
   security: "Security",
 };
 
-const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
-
 // ── collect and version ──────────────────────────────────────────────────────
 
 /** Notes people will see (internal ones are never published). */
@@ -57,14 +57,12 @@ export function publicNotes(notes: Note[]): Note[] {
   return notes.filter((n) => !n.internal);
 }
 
-/** The next version: any public `new` note → minor, otherwise patch. */
-export function nextVersion(current: string, notes: Note[]): string {
-  const m = SEMVER.exec(current.trim());
-  if (!m) throw new Error(`VERSION must be X.Y.Z (got "${current}")`);
-  const [major, minor, patch] = m.slice(1).map(Number);
-  return publicNotes(notes).some((n) => n.type === "new")
-    ? `${major}.${minor + 1}.0`
-    : `${major}.${minor}.${patch + 1}`;
+/**
+ * The next version (VER-1): the release date (YYYY-MM-DD) and that day's next free revision
+ * among the versions already released, e.g. 2026.1209.0, then 2026.1209.1 the same day.
+ */
+export function nextVersion(date: string, released: string[]): string {
+  return nextCalVer(date, released);
 }
 
 // ── build a release ──────────────────────────────────────────────────────────
@@ -104,7 +102,9 @@ function releaseOrder(notes: Note[]): Note[] {
 export const RELIABILITY_LINE = "Reliability improvements.";
 
 export function buildRelease(version: string, date: string, notes: Note[]): Release {
-  if (!SEMVER.test(version)) throw new Error(`version must be X.Y.Z (got "${version}")`);
+  if (!isReleaseVersion(version)) {
+    throw new Error(`version must be YYYY.MMDD.N (got "${version}")`);
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`date must be YYYY-MM-DD (got "${date}")`);
   return { version, date, highlights: releaseHighlights(notes), items: releaseItems(notes) };
 }
@@ -215,12 +215,18 @@ export function prepareRelease(
           text: RELIABILITY_LINE,
         },
       ];
-  const version = opts.version ?? nextVersion(current, released);
+  const releasesFile = readReleases(root);
+  const version =
+    opts.version ??
+    nextVersion(
+      opts.date,
+      releasesFile.releases.map((r) => r.version),
+    );
   if (compareSemver(version, current) <= 0) {
     throw new Error(`version ${version} must be higher than VERSION ${current}`);
   }
   const release = buildRelease(version, opts.date, released);
-  const releases = addRelease(readReleases(root), release);
+  const releases = addRelease(releasesFile, release);
   writeReleases(releases, root);
   fs.writeFileSync(path.join(root, "CHANGELOG.md"), renderChangelog(releases));
   fs.writeFileSync(path.join(root, "VERSION"), `${version}\n`);
@@ -236,8 +242,9 @@ function compareSemver(a: string, b: string): number {
   return 0;
 }
 
+/** The release date: today in Warsaw, the founders' day (a 00:30 release is not yesterday's). */
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return warsawDate();
 }
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
@@ -255,7 +262,8 @@ function main(args: string[]): void {
       if (errors.length) throw new Error(errors.join("\n"));
       const current = fs.readFileSync(path.join(ROOT, "VERSION"), "utf8").trim();
       const shown = publicNotes(notes);
-      console.log(`VERSION ${current} → next ${nextVersion(current, notes)}`);
+      const released = readReleases().releases.map((r) => r.version);
+      console.log(`VERSION ${current} → next ${nextVersion(today(), released)}`);
       console.log(`${shown.length} public note(s), ${notes.length - shown.length} internal`);
       for (const n of shown) console.log(`  ${n.type.padEnd(8)} ${n.text}`);
       return;
@@ -286,7 +294,7 @@ function main(args: string[]): void {
     }
     default:
       throw new Error(
-        "usage: changes.ts status | prepare | notes <X.Y.Z> | coming-next | changelog",
+        "usage: changes.ts status | prepare | notes <version> | coming-next | changelog",
       );
   }
 }

@@ -32,6 +32,8 @@ export type LocalRun = {
   live: boolean;
   /** The thread's progress message, once the run has one. */
   lineMessageId: string | null;
+  /** The Claude seat it started on (CREW-6); null until started. */
+  seat: string | null;
 };
 
 const runs = new Map<string, LocalRun>();
@@ -67,6 +69,7 @@ export const runStore = {
       count: 0,
       live: true,
       lineMessageId: null,
+      seat: null,
     });
     emit();
   },
@@ -81,6 +84,9 @@ export const runStore = {
       }
       return { base, count: base + run.lines.length };
     });
+  },
+  started(runId: string, seat: string) {
+    update(runId, () => ({ seat }));
   },
   lineMessage(runId: string, messageId: string) {
     update(runId, () => ({ lineMessageId: messageId }));

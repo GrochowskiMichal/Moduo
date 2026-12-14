@@ -814,9 +814,16 @@
   /* How tall the fade is at the foot of a menu that scrolls, while more items
      wait below (`[data-more-below]`, global.css; TV-U10). */
   --menu-fade: 1.75rem; /* 28 */
-  /* A conversation's stream fades its text at both ends (chat v2, CH29). */
+  /* A conversation's stream fades its text at both ends (chat v2, CH29). The
+     bottom one is a hint, shown only while more waits below: short, and it
+     dims the text to --stream-fade-bottom-floor rather than hiding it. */
   --stream-fade-top: 1.75rem;    /* 28 */
-  --stream-fade-bottom: 1.25rem; /* 20 */
+  --stream-fade-bottom: 0.75rem; /* 12 */
+  --stream-fade-bottom-floor: 40%;
+  /* While someone types, the foot fades out above their name and is clear
+     along its line (the label's height). */
+  --stream-fade-typing: 2.5rem;        /* 40 */
+  --stream-fade-typing-clear: 1.25rem; /* 20 */
   /* Where the stuck day pill pins: its band (a 14 px gap above the pill's
      row) starts here, so the pill itself sits clear of the top fade. */
   --stream-day-stuck-top: calc(var(--stream-fade-top) - 0.875rem); /* 14 */
@@ -954,6 +961,16 @@
      sm:max-w-2xl). The native Sheet reads them (NV-17). */
   --sheet-w: 24rem; /* 384 */
   --sheet-w-lg: 42rem; /* 672 */
+  /* The one bar for ⌘K and ⌘N (specs/search-and-new.md, frame #find-here): 640 wide,
+     its top edge fixed 96 px down so it never jumps as results come and go, at most
+     480 tall; the line is 52 tall, rows 38, the scope tabs 26, filter chips 24. */
+  --bar-w: 40rem; /* 640 */
+  --bar-top: 6rem; /* 96 */
+  --bar-max-h: 30rem; /* 480 */
+  --bar-line-h: 3.25rem; /* 52 */
+  --bar-row-h: 2.375rem; /* 38 */
+  --bar-tab-h: 1.625rem; /* 26 */
+  --bar-chip-h: 1.5rem; /* 24 */
   /* A list row's own background, opaque, for the quick actions' fade (§2): rest, hover,
      selected. global.css sets --row-bg on each row from these. */
   --mail-row-bg: var(--background);

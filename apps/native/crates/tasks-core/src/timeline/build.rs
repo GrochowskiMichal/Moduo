@@ -422,7 +422,7 @@ impl<'a> Ctx<'a, '_> {
 
     fn task_scope_rows(&mut self) -> Vec<TimelineRow<'a>> {
         let input = self.input;
-        let all: Vec<&'a Task> = input.tasks.iter().collect();
+        let all: Vec<&'a Task> = input.tasks.iter().map(|t| &**t).collect();
         match input.group {
             TimelineGroup::Assignee => return self.assignee_groups(&all, 0, ""),
             TimelineGroup::None => return self.task_rows(&all, 0, None, Order::Date),

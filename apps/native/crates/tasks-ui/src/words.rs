@@ -19,6 +19,15 @@ pub struct Clock {
     pub hour12: bool,
 }
 
+/// The clock to the day: today, the zone and the hour cycle. It changes at midnight, never with a
+/// minute.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DayKey {
+    pub today: Date,
+    pub zone: jiff::tz::TimeZone,
+    pub hour12: bool,
+}
+
 /// The clock every view takes: one place, so a frozen clock reaches them all. It reads on the
 /// app's time region (`moduo_ui::region`: the saved hour cycle, else the device's).
 pub fn clock() -> Clock {
@@ -36,6 +45,15 @@ impl Clock {
 
     pub fn today(&self) -> Date {
         self.now.date()
+    }
+
+    /// What a fact that reads only the day sees of the clock (`Ctx::day_clock`).
+    pub fn day_key(&self) -> DayKey {
+        DayKey {
+            today: self.today(),
+            zone: self.now.time_zone().clone(),
+            hour12: self.hour12,
+        }
     }
 
     fn local(&self, iso: &str) -> Option<ZonedDateTime> {
@@ -104,6 +122,20 @@ pub fn format_stamp(iso: &str, clock: &Clock) -> String {
             format!(
                 "{}, {}",
                 format_date(d.date(), clock.today()),
+                clock.time(&d)
+            )
+        })
+        .unwrap_or_default()
+}
+
+/// "Today, 3:00 PM", "Fri, 9:00 AM", "Oct 7, 9:00 AM" (`formatDayTime`).
+pub fn format_day_time(iso: &str, clock: &Clock) -> String {
+    clock
+        .local(iso)
+        .map(|d| {
+            format!(
+                "{}, {}",
+                format_day(d.date(), clock.today()),
                 clock.time(&d)
             )
         })
@@ -226,14 +258,14 @@ pub fn row_time(task: &Task) -> Option<String> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DateKind {
     Scheduled,
     Due,
 }
 
 /// The one date a row shows.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct RowDate {
     pub kind: DateKind,
     /// "10:00 AM", "Thu", "Oct 14", "Oct 8 · late".
@@ -249,7 +281,7 @@ pub struct RowDate {
 pub fn row_date(task: &Task, clock: &Clock) -> Option<RowDate> {
     // A row that carries only its due day (`due_on`) reads it as that day's local midnight.
     if task.due_date.is_none() && task.due_on.is_some() {
-        let mut t = task.clone();
+        let mut t = task.to_owned_row();
         t.due_date = moduo_contracts::task_rows::due_on_to_local_instant(
             task.due_on.as_deref(),
             clock.now.time_zone(),

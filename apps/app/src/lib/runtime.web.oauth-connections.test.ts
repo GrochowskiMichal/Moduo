@@ -56,8 +56,15 @@ rs.mock("@supabase/supabase-js", () => {
   };
   const client = new Proxy(
     {
-      from: () => chain(null),
-      rpc: async (fn: string, args: Record<string, unknown>) => {
+      from(this: { rest?: unknown } | undefined) {
+        if (!this?.rest) throw new TypeError("undefined is not an object (evaluating 'this.rest')");
+        return chain(null);
+      },
+      // supabase-js's rpc and from are methods that read this.rest: a detached call
+      // (`const rpc = client.rpc; rpc(…)`) throws there, as it does in the app.
+      rest: {},
+      async rpc(this: { rest?: unknown } | undefined, fn: string, args: Record<string, unknown>) {
+        if (!this?.rest) throw new TypeError("undefined is not an object (evaluating 'this.rest')");
         recorded.rpcs.push({ fn, args });
         const answer = recorded.answers[fn];
         return answer ? answer(args) : { data: null, error: null };
@@ -147,7 +154,9 @@ describe("connectOAuthApp", () => {
 
   it("refuses an answer without a connection", async () => {
     recorded.answers.workspace_api_keys_connect_oauth_grant = () => ({ data: null, error: null });
-    await expect(webRuntime.workspace.connectOAuthApp(input)).rejects.toThrow();
+    await expect(webRuntime.workspace.connectOAuthApp(input)).rejects.toThrow(
+      "Connecting returned nothing.",
+    );
   });
 });
 

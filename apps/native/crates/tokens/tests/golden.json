@@ -213,9 +213,37 @@
         "text": "oklch(0 calc(0 * 1 * 0) 0)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -1059,12 +1087,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.72 + 0 * (0.8 - 0.72)) calc(0 * 1 * 1.3) 0) 86%, transparent)",
@@ -1386,9 +1425,37 @@
         "text": "oklch(0.965 calc(0 * 0.35 * 0.77) 0)",
         "color": [0.953923, 0.954098, 0.954115, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -2231,12 +2298,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.45 + 0 * (0.4 - 0.45)) calc(0 * 0.35 * 1.3) 0) 86%, transparent)",
@@ -2556,9 +2634,37 @@
         "text": "oklch(0 calc(0.0204 * 1 * 0) 70)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -3402,12 +3508,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.72 + 0 * (0.8 - 0.72)) calc(0.0204 * 1 * 1.3) 70) 86%, transparent)",
@@ -3728,9 +3845,37 @@
         "text": "oklch(0 calc(0 * 1 * 0) 0)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -4577,12 +4722,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.72 + 0 * (0.8 - 0.72)) calc(0 * 1 * 1.3) 0) 86%, transparent)",
@@ -4902,9 +5058,37 @@
         "text": "oklch(0.965 calc(0 * 0.35 * 0.77) 0)",
         "color": [0.953923, 0.954098, 0.954115, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -5747,12 +5931,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.45 + 0 * (0.4 - 0.45)) calc(0 * 0.35 * 1.3) 0) 86%, transparent)",
@@ -6074,9 +6269,37 @@
         "text": "oklch(0 calc(0 * 1 * 0) 0)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -6922,12 +7145,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.72 + 0 * (0.8 - 0.72)) calc(0 * 1 * 1.3) 0) 86%, transparent)",
@@ -7249,9 +7483,37 @@
         "text": "oklch(0.15 calc(0 * 1 * 0.77) 0)",
         "color": [0.0434721, 0.0434891, 0.0434907, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -8093,12 +8355,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.73 + 0 * (0.8 - 0.73)) calc(0 * 1 * 1.3) 0) 86%, transparent)",
@@ -8420,9 +8693,37 @@
         "text": "oklch(0 calc(0.0204 * 1 * 0) 70)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -9266,12 +9567,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.72 + 0 * (0.8 - 0.72)) calc(0.0204 * 1 * 1.3) 70) 86%, transparent)",
@@ -9591,9 +9903,37 @@
         "text": "oklch(0.15 calc(0.0187 * 1 * 0.77) 195)",
         "color": [0.0183601, 0.0512849, 0.0509526, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -10434,12 +10774,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.73 + 1 * (0.8 - 0.73)) calc(0.0187 * 1 * 1.3) 195) 86%, transparent)",
@@ -10759,9 +11110,37 @@
         "text": "oklch(0.965 calc(0.0204 * 0.35 * 0.77) 320)",
         "color": [0.960942, 0.949959, 0.963634, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -11603,12 +11982,23 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
         "px": 28
+      },
+      "stream-fade-typing": {
+        "text": "2.5rem",
+        "px": 40
+      },
+      "stream-fade-typing-clear": {
+        "text": "1.25rem",
+        "px": 20
       },
       "subtle-foreground": {
         "text": "color-mix(in oklab, oklch(calc(0.45 + 1 * (0.4 - 0.45)) calc(0.0204 * 0.35 * 1.3) 320) 86%, transparent)",
@@ -11981,9 +12371,37 @@
           "text": "oklch(0 calc(0 * 1 * 0) 0)",
           "color": [0, 0, 0, 1]
         },
+        "bar-chip-h": {
+          "text": "1.5rem",
+          "px": 24
+        },
         "bar-h": {
           "text": "3rem",
           "px": 48
+        },
+        "bar-line-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
+        "bar-max-h": {
+          "text": "30rem",
+          "px": 480
+        },
+        "bar-row-h": {
+          "text": "2.375rem",
+          "px": 38
+        },
+        "bar-tab-h": {
+          "text": "1.625rem",
+          "px": 26
+        },
+        "bar-top": {
+          "text": "6rem",
+          "px": 96
+        },
+        "bar-w": {
+          "text": "40rem",
+          "px": 640
         },
         "blue-active": {
           "text": "oklch(0.60 0.18 245)",
@@ -12829,12 +13247,23 @@
           "px": 14
         },
         "stream-fade-bottom": {
-          "text": "1.25rem",
-          "px": 20
+          "text": "0.75rem",
+          "px": 12
+        },
+        "stream-fade-bottom-floor": {
+          "text": "40%"
         },
         "stream-fade-top": {
           "text": "1.75rem",
           "px": 28
+        },
+        "stream-fade-typing": {
+          "text": "2.5rem",
+          "px": 40
+        },
+        "stream-fade-typing-clear": {
+          "text": "1.25rem",
+          "px": 20
         },
         "subtle-foreground": {
           "text": "color-mix(in oklab, oklch(calc(0.72 + 0 * (0.8 - 0.72)) calc(0 * 1 * 1.3) 0) 86%, transparent)",
@@ -13156,9 +13585,37 @@
           "text": "oklch(0 calc(0 * 1 * 0) 0)",
           "color": [0, 0, 0, 1]
         },
+        "bar-chip-h": {
+          "text": "1.5rem",
+          "px": 24
+        },
         "bar-h": {
           "text": "3rem",
           "px": 48
+        },
+        "bar-line-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
+        "bar-max-h": {
+          "text": "30rem",
+          "px": 480
+        },
+        "bar-row-h": {
+          "text": "2.375rem",
+          "px": 38
+        },
+        "bar-tab-h": {
+          "text": "1.625rem",
+          "px": 26
+        },
+        "bar-top": {
+          "text": "6rem",
+          "px": 96
+        },
+        "bar-w": {
+          "text": "40rem",
+          "px": 640
         },
         "blue-active": {
           "text": "oklch(0.60 0.18 245)",
@@ -14001,12 +14458,23 @@
           "px": 14
         },
         "stream-fade-bottom": {
-          "text": "1.25rem",
-          "px": 20
+          "text": "0.75rem",
+          "px": 12
+        },
+        "stream-fade-bottom-floor": {
+          "text": "40%"
         },
         "stream-fade-top": {
           "text": "1.75rem",
           "px": 28
+        },
+        "stream-fade-typing": {
+          "text": "2.5rem",
+          "px": 40
+        },
+        "stream-fade-typing-clear": {
+          "text": "1.25rem",
+          "px": 20
         },
         "subtle-foreground": {
           "text": "color-mix(in oklab, oklch(calc(0.72 + 0 * (0.8 - 0.72)) calc(0 * 1 * 1.3) 0) 86%, transparent)",
@@ -14328,9 +14796,37 @@
           "text": "oklch(0 calc(0 * 1 * 0) 0)",
           "color": [0, 0, 0, 1]
         },
+        "bar-chip-h": {
+          "text": "1.5rem",
+          "px": 24
+        },
         "bar-h": {
           "text": "3rem",
           "px": 48
+        },
+        "bar-line-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
+        "bar-max-h": {
+          "text": "30rem",
+          "px": 480
+        },
+        "bar-row-h": {
+          "text": "2.375rem",
+          "px": 38
+        },
+        "bar-tab-h": {
+          "text": "1.625rem",
+          "px": 26
+        },
+        "bar-top": {
+          "text": "6rem",
+          "px": 96
+        },
+        "bar-w": {
+          "text": "40rem",
+          "px": 640
         },
         "blue-active": {
           "text": "oklch(0.60 0.18 245)",
@@ -15174,12 +15670,23 @@
           "px": 14
         },
         "stream-fade-bottom": {
-          "text": "1.25rem",
-          "px": 20
+          "text": "0.75rem",
+          "px": 12
+        },
+        "stream-fade-bottom-floor": {
+          "text": "40%"
         },
         "stream-fade-top": {
           "text": "1.75rem",
           "px": 28
+        },
+        "stream-fade-typing": {
+          "text": "2.5rem",
+          "px": 40
+        },
+        "stream-fade-typing-clear": {
+          "text": "1.25rem",
+          "px": 20
         },
         "subtle-foreground": {
           "text": "color-mix(in oklab, oklch(calc(0.72 + 0 * (0.8 - 0.72)) calc(0 * 1 * 1.3) 0) 86%, transparent)",

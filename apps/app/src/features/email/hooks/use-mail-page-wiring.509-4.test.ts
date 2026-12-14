@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-4-stale-derived-field (regression test): the
+// HV-15 variant of 509-4-stale-derived-field (regression test): the
 // Mail Today panel lists "tasks due today" by the derived local day `dueOn`, falling
 // back to the local day of the instant `dueDate` (`isDueOn`, panels/panel-wiring.ts),
 // never by comparing the instant with the day "YYYY-MM-DD" or by its UTC day. The

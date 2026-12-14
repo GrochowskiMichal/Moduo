@@ -81,7 +81,8 @@ fn plan<R: io::Read + io::Seek>(archive: &mut ZipArchive<R>) -> Result<Vec<Plann
         let entry = archive
             .by_index_raw(index)
             .map_err(|_| InstallError::BadZip)?;
-        let name = entry.name().to_string();
+        // zip 9 checks the name's encoding; a name it can't read is a bad archive.
+        let name = entry.name().map_err(|_| InstallError::BadZip)?.to_string();
         let symlink =
             entry.is_symlink() || entry.unix_mode().is_some_and(|m| m & S_IFMT == S_IFLNK);
         let dir = entry.is_dir();

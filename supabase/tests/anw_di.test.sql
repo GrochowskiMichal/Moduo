@@ -1,6 +1,6 @@
 -- ANW-2 (specs/anw-v1.md decision 5, AC3): the D.I. record.
--- AC3: in an ANW workspace a member can create one D.I., named
--- "D.I. <first name>", with a mandate per module (Watch, Pencil or Act); they
+-- AC3: in an ANW workspace a member can create a D.I. (CREW-1: up to five,
+-- named "<first name>'s agent" unless given a name), with a mandate per module (Watch, Pencil or Act); they
 -- can change the mandate, pause, resume and revoke it; every member can see
 -- all D.I.s and whom each acts for.
 --
@@ -70,14 +70,14 @@ BEGIN
   PERFORM test.ok(
     (SELECT array_agg(column_name::text ORDER BY column_name::text) FROM information_schema.columns
       WHERE table_schema = 'public' AND table_name = 'delegated_identities')
-    = ARRAY['created_at', 'hands_off', 'id', 'mandate', 'playbook_note_id', 'principal_id',
-            'requests_from_others', 'revoked_at', 'settings', 'sponsor_id', 'state', 'updated_at',
-            'workspace_id'],
-    'every column of decision 5 exists now, and no stored name');
+    = ARRAY['color', 'created_at', 'effort', 'face', 'hands_off', 'id', 'mandate', 'model', 'name',
+            'playbook_note_id', 'principal_id', 'requests_from_others', 'revoked_at', 'role', 'settings',
+            'sponsor_id', 'state', 'updated_at', 'workspace_id'],
+    'every column of decision 5 exists, plus the crew''s identity (CREW-1)');
 
   -- The ops and the read: definers, search_path pinned, no PUBLIC or anon EXECUTE.
   v_bad := '';
-  FOR v_verb IN SELECT unnest(ARRAY['public.anw_op_di_create(uuid,jsonb)', 'public.anw_op_di_set_mandate(uuid,jsonb)',
+  FOR v_verb IN SELECT unnest(ARRAY['public.anw_op_di_create(uuid,jsonb,jsonb)', 'public.anw_op_di_set_mandate(uuid,jsonb)',
                                     'public.anw_op_di_pause(uuid)', 'public.anw_op_di_resume(uuid)',
                                     'public.anw_op_di_revoke(uuid)', 'public.anw_dis(uuid)']) LOOP
     IF NOT (SELECT p.prosecdef AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%')
@@ -146,9 +146,9 @@ BEGIN
   PERFORM test.ok(test.call('X', format('SELECT public.anw_dis(%L)::text', test.id('W'))) LIKE '42501 %',
     'a non-member can''t list W''s D.I.s');
 
-  -- M creates theirs with the defaults; the name is derived.
+  -- M creates theirs with the defaults; unnamed, it's "<first name>'s agent" (CREW-1).
   v := test.call('M', format('SELECT public.anw_op_di_create(%L) ->> ''name''', test.id('W')));
-  PERFORM test.ok(v = 'D.I. Mike', 'create: named "D.I. <first name>"', v);
+  PERFORM test.ok(v = 'Mike''s agent', 'create: named "<first name>''s agent"', v);
   v_m := (test.di('M')).id;
   PERFORM test.ok(v_m IS NOT NULL AND (test.di('M')).sponsor_id = test.id('M'),
     'create: one row, acting for and sponsored by its person');
@@ -156,14 +156,16 @@ BEGIN
     = '{"notes":"watch","tasks":"pencil","calendar":"pencil","contacts":"watch","chat":"watch"}'::jsonb,
     'create: the default mandate');
 
-  -- A second one for the same person is refused.
-  v := test.call('M', format('SELECT public.anw_op_di_create(%L)::text', test.id('W')));
-  PERFORM test.ok(v = '23505 You already have a D.I. in this workspace.', 'one D.I. per person', v);
+  -- A second one for the same person is allowed now (CREW-1, up to five), numbered; removed again here.
+  v := test.call('M', format('SELECT public.anw_op_di_create(%L) ->> ''id''', test.id('W')));
+  PERFORM test.ok((SELECT name FROM public.delegated_identities WHERE id = v::uuid) = 'Mike''s agent 2',
+    'a second agent for the same person, numbered', v);
+  PERFORM test.call('M', format('SELECT public.anw_op_di_revoke(%L)::text', v));
 
   -- N creates theirs with a mandate for some modules; the rest default.
   v := test.call('N', format('SELECT public.anw_op_di_create(%L, %L::jsonb) ->> ''name''',
     test.id('W'), '{"notes": "act", "chat": "pencil"}'));
-  PERFORM test.ok(v = 'D.I. Nora', 'a display name with spaces still gives the first name', v);
+  PERFORM test.ok(v = 'Nora''s agent', 'a display name with spaces still gives the first name', v);
   v_n := (test.di('N')).id;
   PERFORM test.ok((test.di('N')).mandate
     = '{"notes":"act","tasks":"pencil","calendar":"pencil","contacts":"watch","chat":"pencil"}'::jsonb,
@@ -178,13 +180,13 @@ BEGIN
   v := test.call('O', format(
     'SELECT string_agg((d ->> ''name'') || ''='' || (d ->> ''principal_id''), '','') FROM jsonb_array_elements(public.anw_dis(%L)) d',
     test.id('W')));
-  PERFORM test.ok(v = format('D.I. Mike=%s,D.I. Nora=%s', test.id('M'), test.id('N')),
+  PERFORM test.ok(v = format('Mike''s agent=%s,Nora''s agent=%s', test.id('M'), test.id('N')),
     'the owner, without a D.I., sees both and whom each acts for', v);
   v := test.call('N', format(
     'SELECT string_agg(d ->> ''name'', '','') FROM jsonb_array_elements(public.anw_dis(%L)) d', test.id('W')));
-  PERFORM test.ok(v = 'D.I. Nora,D.I. Mike', 'a member sees their own first', v);
+  PERFORM test.ok(v = 'Nora''s agent,Mike''s agent', 'a member sees their own first', v);
   v := test.call('N', format('SELECT count(*)::text FROM public.delegated_identities WHERE workspace_id = %L', test.id('W')));
-  PERFORM test.ok(v = '2', 'a member reads both rows through RLS', v);
+  PERFORM test.ok(v = '3', 'a member reads every row through RLS, the revoked one too', v);
   v := test.call('X', format('SELECT count(*)::text FROM public.delegated_identities WHERE workspace_id = %L', test.id('W')));
   PERFORM test.ok(v = '0', 'a non-member reads no row', v);
 
@@ -216,7 +218,7 @@ BEGIN
   v := test.call('O', format(
     'SELECT string_agg((d ->> ''name'') || '':'' || (d ->> ''state''), '','') FROM jsonb_array_elements(public.anw_dis(%L)) d',
     test.id('W')));
-  PERFORM test.ok(v = 'D.I. Mike:paused,D.I. Nora:active', 'others see it paused', v);
+  PERFORM test.ok(v = 'Mike''s agent:paused,Nora''s agent:active', 'others see it paused', v);
   v := test.call('M', format('SELECT public.anw_op_di_resume(%L) ->> ''state''', v_m));
   PERFORM test.ok(v = 'active' AND (test.di('M')).state = 'active', 'resume', v);
 
@@ -236,7 +238,7 @@ BEGIN
     = '55000 This D.I. is revoked.', 'a revoked D.I.''s mandate can''t change');
   v := test.call('O', format(
     'SELECT string_agg(d ->> ''name'', '','') FROM jsonb_array_elements(public.anw_dis(%L)) d', test.id('W')));
-  PERFORM test.ok(v = 'D.I. Nora', 'a revoked D.I. leaves the list', v);
+  PERFORM test.ok(v = 'Nora''s agent', 'a revoked D.I. leaves the list', v);
   v := test.call('M', format('SELECT public.anw_op_di_create(%L) ->> ''state''', test.id('W')));
   PERFORM test.ok(v = 'active' AND (test.di('M')).id <> v_m, 'after revoking, its person may create a new one', v);
 
@@ -259,7 +261,7 @@ BEGIN
     = '42501 Not available in this workspace.', 'off: lifecycle ops refuse');
   PERFORM test.ok(test.call('N', format('SELECT count(*)::text FROM public.delegated_identities WHERE workspace_id = %L', test.id('W')))
     = '0', 'off: members read no row');
-  PERFORM test.ok((SELECT count(*) FROM public.delegated_identities WHERE workspace_id = test.id('W')) = 3,
+  PERFORM test.ok((SELECT count(*) FROM public.delegated_identities WHERE workspace_id = test.id('W')) = 4,
     'off: every row stays');
   INSERT INTO public.workspace_features (workspace_id, feature) VALUES (test.id('W'), 'anw');
 
@@ -267,7 +269,7 @@ BEGIN
   DELETE FROM public.workspace_members WHERE workspace_id = test.id('W') AND user_id = test.id('N');
   v := test.call('O', format(
     'SELECT string_agg(d ->> ''name'', '','') FROM jsonb_array_elements(public.anw_dis(%L)) d', test.id('W')));
-  PERFORM test.ok(v = 'D.I. Mike', 'a former member''s D.I. isn''t listed', v);
+  PERFORM test.ok(v = 'Mike''s agent', 'a former member''s D.I. isn''t listed', v);
 END;
 $$;
 

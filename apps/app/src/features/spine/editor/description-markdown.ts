@@ -200,6 +200,9 @@ function $onlyBacktickInBlock(node: TextNode): boolean {
  * (`defuseReferences`), so saving never turns words into a reference; inline
  * code is never read for references and stays as it is.
  */
+/** A private-use character carrying `&#40;` through Lexical's exporter. */
+const PAREN_STAND_IN = "\u{E040}";
+
 /** Words starting "(" then a moduo: address keep that "(" as `&#40;`: whatever ends in "]" before them can't make them a link. */
 function defuseLeadingParen(words: string): string {
   return words.startsWith("(") && readsAsModuoAddress(words.slice(1))
@@ -223,7 +226,13 @@ export const DESCRIPTION_TEXT: TextMatchTransformer = {
       // Right after an element (a moduo: link saved as its words could end in
       // "]"), a leading "(moduo:…" keeps its "(" spelled out too.
       if (previous && $isElementNode(previous)) defused = defuseLeadingParen(defused);
-      return defused !== text && exportFormat ? exportFormat(node, defused) : null;
+      if (defused === text || !exportFormat) return null;
+      // Lexical 0.53+ escapes an "&" that starts a numeric reference, so the
+      // spelled-out "(" goes through its exporter as a stand-in.
+      return exportFormat(node, defused.replaceAll("&#40;", PAREN_STAND_IN)).replaceAll(
+        PAREN_STAND_IN,
+        "&#40;",
+      );
     }
     return defuseReferences(
       escapeMarkdownText(text, { lonelyBacktick: $onlyBacktickInBlock(node) }),

@@ -16,7 +16,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { IS_DESKTOP } from "../../features/settings/about";
-import { formatShortcut, SHORTCUTS } from "../../lib/shortcuts";
+import { shortcutLabel } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import {
   DropdownMenu,
@@ -30,8 +30,6 @@ import { BugReportDialog, copyText, openMailto } from "./bug-report-dialog";
 import { dispatchOpenShortcuts } from "./global-shortcuts-dialog";
 import { DOCS_URL, mailtoUrl, SUPPORT_EMAIL } from "./help-links";
 import { TopBarButton } from "./top-bar-button";
-
-const helpShortcut = SHORTCUTS.find((s) => s.id === "help");
 
 /**
  * Help's row in your menu and its submenu, opening to the left (your menu sits
@@ -111,9 +109,7 @@ export function HelpSubmenu({
         <DropdownMenuItem onSelect={() => done(dispatchOpenShortcuts)}>
           <Keyboard aria-hidden />
           Keyboard shortcuts
-          {helpShortcut ? (
-            <DropdownMenuShortcut>{formatShortcut(helpShortcut)}</DropdownMenuShortcut>
-          ) : null}
+          <DropdownMenuShortcut>{shortcutLabel("help")}</DropdownMenuShortcut>
         </DropdownMenuItem>
         {onShowMeAround ? (
           <DropdownMenuItem onSelect={() => done(onShowMeAround)}>
