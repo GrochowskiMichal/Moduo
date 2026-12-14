@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, evening):** group 1 is settled. H63–H67 are all a (§6), so Inbox's unread count now moves in the same steps as every big number on Home. His notes on Focus's empty state apply to every empty state on Home (§14.5). Nothing waits on him. Next (H58 a): group 2, people and promises, drawn whole in the studio with its questions at the end.
+- **Now (2026-12-14, late):** group 2 is drawn whole in the widget studio (§15): seven widgets (Waiting on, On my plate, People to reach, Team now, Board, Catch up, Agent output pin) at every size in all seven windows, their states and expanded views, plus an agent's proposal drawn dashed in Focus. All 147 frames pass the studio's checks, and group 1 still does. Three calls wait on him at the end of the group, H68–H70 (§15.3), with my going-ahead list (§15.4). Next: his answers and frame notes, then group 3.
+- **Earlier (2026-12-14, evening):** group 1 is settled. H63–H67 are all a (§6), so Inbox's unread count now moves in the same steps as every big number on Home. His notes on Focus's empty state apply to every empty state on Home (§14.5). Nothing waits on him. Next (H58 a): group 2, people and promises, drawn whole in the studio with its questions at the end.
 - **Earlier (2026-12-14, later):** his notes on Focus's empty state were applied; his H63–H67 picks hadn't saved, so they were asked again in chat.
 - **Earlier (2026-12-14, late night):** group 1 is drawn whole in the widget studio (§14): eight widgets at every size in all seven windows, their states and expanded views, plus Inbox's Light and Black surfaces and focus ring. Every frame passes the studio's checks. Five calls wait on him at the end of the group, H63–H67 (§14.3); answers save in the studio's db `notes` as `call-H63`…`call-H67`. Next: his answers and frame notes, then group 2 (people and promises).
 - **Earlier (2026-12-14, night):** everything in §13 is answered (§6): H55–H61 a, H62 b (no motion until his own motion pass), R45 and R29 right, the going-ahead list ok. Nothing waits on him. Next (H58 a): group 1 of the remaining widgets (the day and the work) drawn whole in the widget studio, plus Inbox's Light and Black surfaces and focus ring, questions at the end of the group.
@@ -1328,3 +1329,23 @@ Board is offered only when agents are on for the workspace. While they're off, i
 - **On my plate:** "mail that needs your reply" is a new input. Both inputs are small rules in their modules (catalogue §2); the data contract is Mike's.
 - **People to reach:** draws today's reasons. Contacts v4 is re-planning statuses, so its words may change.
 - **Catch up and On my plate:** both show chat that's waiting for you (call H70).
+
+### 15.3 Group 2's questions (H68–H70, each drawn both ways in the studio)
+
+- **H68: On Board, does what an agent holds sit in its row?** a (rec): fold it into the agent's row, "Scout: Working on Plan next week", one list of who's at work and on what. b: keep a separate Held list, as Mike built it; the same agents then appear twice. Why a: drawn as people (H41 b), an agent's row can say what it's on, the way Team now does for people.
+- **H69: Is Team now people only?** a (rec): people only; agents stay on Board, which is offered only when agents are on. b: agents in Team now too, with what they're working on instead of a load line; they still appear on Board. Why a: Board already shows agents and what they need from you, so b repeats them.
+- **H70: Does On my plate keep chat when Catch up is on the same page?** a (rec): keep it; what a widget shows never depends on its neighbours. b: On my plate leaves chat to Catch up when both are on the page, and says so in one quiet line. Why a: a widget that changes with what's next to it is harder to trust; the repeat is small.
+
+Answers save in the studio's db `notes` as `call-H68`…`call-H70`; the list below is `call-ahead2`.
+
+### 15.4 Going ahead (agent's choices, deferred — confirmed for building, revisitable)
+
+Each: what, why, what I rejected.
+1. **Board's sizes are 2×2 and 4×2**, my mapping of Mike's M and L. Why: two groups need two lines each at least. Rejected: a 2×1, too small for two groups.
+2. **Waiting on's one step keeps the approved word, Got it**; Nudge shows on hover and opens the thread. Why: H20–H25 approved Got it. Rejected: Nudge as the main step (it sends something, so it shouldn't be one tap).
+3. **Wide tiles:** On my plate and People to reach lift their first item with its one action (Reply, Write); Waiting on and Catch up have no next thing, so their count sits on the left, as Inbox's does (H56 a, §11.1 rule 3 widened). Rejected: lifting the oldest Waiting on item (there's nothing for you to do on it).
+4. **Team now has no left column**; very wide tiles go to two columns. Why: a team list has no next thing and no key number. Rejected: a headcount on the left (a repeated count).
+5. **Agent output pin takes the agent's name as its title**, drawn as a person. Running keeps the last result, dimmed; a failed run says why in words. Rejected: a generic "Agent output" title (two pins would look the same).
+6. **An agent's proposal is a dashed row in the widget that shows that item**, with "Proposed by" and accept or dismiss on the row (H41 b). Drawn on Focus; Today and the others follow. Rejected: proposals collected only on Board (they'd be away from the work).
+7. **On the web, Waiting on and On my plate leave mail out** and say so in one quiet line at the bottom (K10). Rejected: hiding the widgets on the web (the rest of what they show is there).
+8. **Catch up's second line starts with the time** (rule 6), and its words are Chat's own. Rejected: the time on the right (the row would lose a third of its width to it at 2×1).

@@ -1859,7 +1859,7 @@ function plateRow(x, v, h, o = {}) {
   return pRow(avP(who), esc(what), `<span class="ni" style="margin:0;width:14px">${svg(kindIc[kind])}</span><span>${esc(who)}</span><span class="sub" style="overflow:hidden;text-overflow:ellipsis">${esc(why)}</span>`, right, v, h, { hover: o.hover, mid: v === 1 && o.wide ? esc(who) : "" });
 }
 function plateW(tw, th, o = {}) {
-  const items = o.rows || PLATE;
+  const items = o.noChat ? PLATE.filter((x) => x[0] !== "chat") : o.rows || PLATE;
   const r = room(tw, th);
   if (!items.length) return { html: tile("On my plate", tw, th, zq("plateNone", "Nothing waiting on you", tw, th), { bodyStyle: "flex-direction:column" }), layout: "Nothing waiting on you" };
   const webFoot = o.web ? foot(`<span class="m" style="display:inline-flex;gap:6px;align-items:center">${svg("mail")}Mail that needs your reply shows in Moduo for Mac</span>`) : "";
@@ -1872,7 +1872,8 @@ function plateW(tw, th, o = {}) {
     const lb = listBody(items.slice(1), { ...r, W: LW }, (x, v, h, i) => plateRow(x, wideRow ? 1 : v, wideRow ? ROW1.one : h, { hover: o.hoverRow === i + 1, wide: wideRow }), "On my plate", { hs: wideRow ? [[1, ROW1.one]] : undefined, foot: webFoot });
     return { html: tile("On my plate", tw, th, left + `<div style="width:${LW}px;flex:none;display:flex">${lb.html}</div>`, { bodyStyle: "gap:40px" }), layout: `The oldest on the left with ${act}; ${lb.f.shown} more on the right` };
   }
-  const lb = listBody(items, r, (x, v, h, i) => plateRow(x, v, h, { hover: o.hoverRow === i, wide: r.W >= 560 }), "On my plate", { foot: webFoot, reserve: o.web ? 32 : 0 });
+  const chatFoot = o.noChat ? foot(`<span class="m" style="display:inline-flex;gap:6px;align-items:center">${svg("chat")}Chat waiting for you is in Catch up</span>`) : "";
+  const lb = listBody(items, r, (x, v, h, i) => plateRow(x, v, h, { hover: o.hoverRow === i, wide: r.W >= 560 }), "On my plate", { foot: webFoot || chatFoot, reserve: o.web || o.noChat ? 32 : 0 });
   return { html: tile("On my plate", tw, th, lb.html), layout: `${lb.f.v === 2 ? "Two lines" : "One line"} per item, oldest first${lb.f.more ? `, ${lb.f.more} more` : ""}` };
 }
 
@@ -1926,7 +1927,7 @@ function teamRow(x, v, h, o = {}) {
   return pRow(avP(name), `${esc(name)}`, `${nowS}<span class="sub" style="overflow:hidden;text-overflow:ellipsis">${esc(load)}</span>`, right, 2, h, { hover: o.hover });
 }
 function teamW(tw, th, o = {}) {
-  const items = o.rows || TEAM;
+  const items = o.agents ? [...TEAM.slice(0, 3), ["Scout", "Working on Plan next week", "An agent"], ["Ledger", "Working on Invoice Acme", "An agent"], ...TEAM.slice(3)] : o.rows || TEAM;
   const r = room(tw, th);
   const name = o.team ? "Design team" : "Team now";
   if (o.solo) return { html: tile("Team now", tw, th, zq("teamSolo", "Just you here for now", tw, th, `<div style="margin-top:12px">${btn("Invite someone", "plus", true)}</div>`), { bodyStyle: "flex-direction:column" }), layout: "Just you in the workspace" };
@@ -1943,6 +1944,8 @@ const BOARDW = [
   ["question", "Ledger", "Which rate for the Acme invoice: 2025's or 2026's?", "A question for you", "35 min", "Reply"],
   ["approval", "Scout", "New task: Chase the Northwind invoice", "A new task to approve", "1 hour", "Review"],
 ];
+/* what agents hold, as Mike's Board lists it (H68 b) */
+const BOARDH = [["Scout", "Plan next week"], ["Ledger", "Invoice Acme, launch phase one"]];
 /* at work: [agent, what it's doing (its leases, folded in), available now] */
 const BOARDA = [
   ["Scout", "Working on Plan next week", 0],
@@ -1967,7 +1970,7 @@ function boardW(tw, th, o = {}) {
   if (r.W >= LCMIN) {
     const LW = Math.round((r.W - 40) * 0.58), RW = r.W - 40 - LW;
     const lb = listBody(wait, { ...r, W: LW, H: r.H - 28 }, (x, v, h, i) => boardWaitRow(x, v, h, { hover: o.hoverRow === i }), "Board");
-    const atRows = at.map((x) => boardAtRow(x, 1, ROW1.one)).join("");
+    const atRows = o.split ? BOARDA.map((x) => boardAtRow([x[0], x[2] ? "Available now" : "At work", x[2]], 1, ROW1.one)).join("") + glab("Held") + BOARDH.map((x) => pRow(avP(x[0]), esc(x[1]), "", `<span class="tw">${esc(x[0])}</span>`, 1, ROW1.one)).join("") : at.map((x) => boardAtRow(x, 1, ROW1.one)).join("");
     const L = `<div class="col" style="width:${LW}px;flex:none">${glab("Waiting for you")}${wait.length ? lb.html : `<div class="t2 dim" style="margin-top:4px">Nothing waiting for you</div>`}</div>`;
     const R = `<div class="col" style="width:${RW}px;flex:none">${glab("At work")}${atRows}</div>`;
     return { html: tile("Board", tw, th, L + R, { bodyStyle: "gap:40px" }), layout: "What waits for you on the left, who's at work on the right" };
@@ -2157,11 +2160,52 @@ document.addEventListener("click", (e) => {
 });
 
 /* ===================== group-2 questions (H68 onward), each drawn ===================== */
-const G2Q = [];
+const G2Q = [
+  { id: "H68", t: "On Board, what an agent holds sits in its row",
+    why: "Mike's Board lists agents at work and, separately, the tasks and events they hold. Drawn as people (H41 b), each agent's row can say what it's working on, so the second list goes. An agent that holds two things says both in its row.",
+    opts: [["a", "Fold it into the agent's row", "\"Scout: Working on Plan next week\". One list of who's at work and on what.", "fold"],
+           ["b", "Keep a Held list, as built", "At work and Held as two lists. The same agents appear twice.", "split"]] },
+  { id: "H69", t: "Team now is people; agents stay on Board",
+    why: "Agents are drawn like people (H41 b), so they could sit in Team now next to everyone else. They'd show what they're working on instead of a load line. Board already shows them, and what they need from you.",
+    opts: [["a", "People only", "Team now is your colleagues. Agents are on Board, offered only where agents are on.", "people"],
+           ["b", "Agents too", "Everyone working in the workspace in one list. Agents appear on Board as well.", "agents"]] },
+  { id: "H70", t: "On my plate keeps chat, even next to Catch up",
+    why: "On my plate gathers everything waiting on you, chat included. Catch up is chat only. With both on one page, a mention shows twice.",
+    opts: [["a", "Keep it: each widget is whole on its own", "What a widget shows never depends on its neighbours, so it reads the same on every page.", "keep"],
+           ["b", "Leave chat to Catch up when both are on the page", "No repeats. On my plate says where its chat went, and changes when you move Catch up away.", "leave"]] },
+];
 const G2QDONE = {};
-const G2AHEAD = [];
+const G2AHEAD = [
+  "Board's sizes are 2×2 and 4×2, Mike's M and L. Rejected: a 2×1, too small for two groups.",
+  "Waiting on's one step keeps the approved word, Got it. Nudge shows on hover and opens the thread.",
+  "On wide tiles, On my plate and People to reach lift their first item with its one action (Reply, Write). Waiting on and Catch up have no next thing, so their count sits on the left, as Inbox's does.",
+  "Team now has no left column; very wide tiles go to two columns.",
+  "Agent output pin takes the agent's name as its title, drawn as a person. Running keeps the last result, dimmed. A failed run says why, in words.",
+  "An agent's proposal is a dashed row in the widget that shows that item, with Proposed by and accept or dismiss on the row (H41 b). Drawn on Focus; Today and the others follow.",
+  "On the web, Waiting on and On my plate leave mail out and say so in one quiet line at the bottom (mail is on your Mac, K10).",
+  "Catch up's second line starts with the time (rule 6). Its words are Chat's own.",
+];
+function g2Fig(w, s, W, o, cap) {
+  const H = (WINS.find((x) => x[0] === W) || [W, 900])[1];
+  const { b } = renderAt(G2W.find((x) => x.id === w), s, W, H, o);
+  return `<figure style="display:grid;gap:6px;margin:0">${b.html}<figcaption class="cap2">${esc(cap || `${s.replace("x", "×")} in a ${W}×${H} window`)}</figcaption></figure>`;
+}
+function g2QVis(q, key) {
+  const row = (x) => `<div class="vis" style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">${x}</div>`;
+  if (q.id === "H68") return row(g2Fig("board", "4x2", 1920, key === "split" ? { split: true } : {}));
+  if (q.id === "H69") return row(g2Fig("team", "2x2", 1920, key === "agents" ? { agents: true } : {}));
+  if (q.id === "H70") return row(g2Fig("plate", "2x2", 1440, key === "leave" ? { noChat: true } : {}) + g2Fig("catch", "2x2", 1440));
+  return "";
+}
 function drawG2Q() {
-  const host = $("#g2q"); if (host) host.innerHTML = "";
+  const host = $("#g2q"); if (!host) return;
+  host.innerHTML = G2Q.map((q) => {
+    const pick = G2QDONE[q.id] || (NOTES["call-" + q.id] && NOTES["call-" + q.id].pick);
+    const rec = q.opts[0][0];
+    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3>${G2QDONE[q.id] ? `<span class="k">Answered ${G2QDONE[q.id]}</span>` : ""}<p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g2QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
+  }).join("");
+  const a = $("#g2ahead");
+  if (a) a.innerHTML = `<h3>Going ahead (my choices)</h3><p class="subtle">Recorded in the plan (§15) with why and what I rejected. Leave a note if one is wrong.</p><ul>${G2AHEAD.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${noteHTML("call-ahead2", "Anything here you'd change?")}`;
 }
 
 /* G2JS:END */
