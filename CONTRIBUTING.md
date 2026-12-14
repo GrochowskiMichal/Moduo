@@ -7,12 +7,12 @@ direction, release cadence, testing gates, and how LLM agents should behave.
 > **Effective date:** 2026-05-14; releases from tags since 2026-10-19
 > (Release v2). The mirror branches `main`, `prod-app`, `staging-app`,
 > `prod-landing` and `staging-landing` were retired in REL-6 (no workflow uses them): production ships only from
-> `vX.Y.Z` tags on `develop`, through `/release` ([docs/release.md](./docs/release.md)).
+> `vYYYY.M.D.N` tags on `develop`, through `/release` ([docs/release.md](./docs/release.md)).
 
 ## Branch hierarchy
 
 ```
-vX.Y.Z tags         ← releases. /release tags a merge commit on develop.
+vYYYY.M.D.N tags    ← releases. /release tags a merge commit on develop.
 develop             ← integration. Sync target for personal branches.
    ↑    ↑              Only personal branches merge in.
 maciej  mike        ← personal long-running branches (one per dev).
@@ -54,8 +54,8 @@ remain the canonical base for every new task branch.
 ## Sync flow
 
 ```
-task branch  →  personal branch  →  develop  →  vX.Y.Z tag
-                  (when ready)     (when ready)   (/release)
+task branch  →  personal branch  →  develop  →  vYYYY.M.D.N tag
+                  (when ready)     (when ready)     (/release)
 ```
 
 - **Task → personal**: as soon as the task is complete and passes its own
@@ -74,7 +74,7 @@ task branch  →  personal branch  →  develop  →  vX.Y.Z tag
   the designer said to keep the work on a task branch, or a duplication-guard
   conflict is unresolved.
 - **Develop → production**: `/release` opens the release PR
-  (`release/vX.Y.Z → develop`), merges it and tags the merge commit; the tag
+  (`release/vYYYY.M.D.N → develop`), merges it and tags the merge commit; the tag
   deploys web, landing and desktop. It asks one question: ship now, or hand it
   to the other founder.
 
@@ -118,9 +118,13 @@ billing, the updater) are recommended for a hand-off to the other founder.
 
 ## Release tags
 
-`vX.Y.Z`, SemVer on 1.x (`VERSION` is the single source). `/release` picks the
-version from the release notes: any new feature → minor, otherwise patch, major
-only when asked. Every tag points at a release-PR merge commit on `develop`.
+Calendar versions (since 2026-12-09, decision in `docs/decisions/desktop-release.md`): the tag `vYYYY.M.D.N`
+(`v2026.12.9.0`) ships the app version `YYYY.MMDD.N` (`2026.1209.0`, in
+`VERSION`, the single source), whose build number is `YYYYMMDDNNNN`
+(`202612090000`). The date is the release day in Warsaw and N that day's next
+free revision, from 0. `/release` picks it; there is no minor or major. Older
+`v1.x.y` tags stay as history. Every tag points at a release-PR merge commit on
+`develop`.
 
 ### Hotfix flow
 
@@ -182,7 +186,7 @@ Follow [AGENTS.md §Session start](./AGENTS.md#session-start).
 so it pre-fills automatically.)
 
 - [ ] Targets the correct base branch (`maciej` / `mike` for task PRs;
-      `develop` for personal sync; `release/vX.Y.Z` only from `/release`).
+      `develop` for personal sync; `release/vYYYY.M.D.N` only from `/release`).
 - [ ] A short "Test this" (step → expected → surface) in the PR body.
 
 ## Branch model activation

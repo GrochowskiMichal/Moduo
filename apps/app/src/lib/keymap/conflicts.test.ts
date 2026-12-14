@@ -2,6 +2,7 @@
 // and Replace moves the key and unbinds the other command.
 
 import { describe, expect, it } from "@rstest/core";
+import type { HotkeyChord as Hotkey } from "@tanstack/hotkeys";
 
 import { conflictsFor, reservedKeys } from "./conflicts";
 import { commandKeys, type KeymapLayers, TABLE_MODULES, takeKey } from "./effective";
@@ -75,7 +76,7 @@ describe("conflictsFor", () => {
     });
     // A wider scope's key under a narrower one: ? opens the sheet; Email's ? overrides it
     // on purpose, but a person's ? for Archive would hide the sheet without saying so.
-    expect(conflictsFor("email.archive", "Shift+/", mac)?.kind).toBe("clash");
+    expect(conflictsFor("email.archive", "Shift+/" as string as Hotkey, mac)?.kind).toBe("clash");
     // G starts Email's g chords.
     const g = conflictsFor("email.pin", "G", mac);
     expect(g?.kind).toBe("clash");

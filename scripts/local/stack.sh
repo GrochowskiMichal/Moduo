@@ -10,9 +10,6 @@
 #   bun run local:status    URLs and keys
 #   stack.sh ci             GitHub Actions only (checks.yml db-test): a throwaway
 #                           stack in the runner, built from the cached snapshot
-#   stack.sh isolated <url> bootstrap a second, throwaway stack on its own ports
-#                           (the MCP eval's, scripts/harness-ab/mcp-eval/stack.ts);
-#                           refuses the shared stack's ports
 #
 # Why not `supabase db reset`: the repo cannot rebuild the DB from
 # supabase/migrations (22 prod tables have no migration; see
@@ -64,6 +61,7 @@ snapshot() {
   prod_rows "select format('insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values (%L, %L, %L, %L, %L) on conflict (id) do nothing;', id, name, public, file_size_limit, allowed_mime_types) as sql from storage.buckets order by id" > "$tmp/buckets.sql"
   prod_rows "select format('alter publication supabase_realtime add table %I.%I;', schemaname, tablename) as sql from pg_publication_tables where pubname = 'supabase_realtime' order by 1" > "$tmp/publication.sql"
   prod_rows "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command) as sql from cron.job order by jobname" > "$tmp/cron.sql"
+  prod_rows "$JOB_STEPS_SQL" > "$tmp/job-steps.sql"
   date -u +%Y%m%d%H%M%S > "$tmp/snapshot-at"
   rm -rf "$SNAP.old"; [[ -d "$SNAP" ]] && mv "$SNAP" "$SNAP.old"
   mv "$tmp" "$SNAP"; rm -rf "$SNAP.old"
@@ -78,6 +76,24 @@ snapshot() {
 prod_rows() {
   local out; out="$(supabase db query --remote --read-only --output-format json "$1")"
   jq -r 'if type == "array" then .[] else .rows[]? end | .sql' <<< "$out"
+}
+
+# DP-4's steps (private.job_steps) are rows, so the schema dump leaves them out,
+# and the migration that seeds them counts as applied once prod has it: without
+# them every test that reads a step's schedule fails. Their settings only, never
+# their run history (last_*, runs, failures).
+JOB_STEPS_SQL="select format('insert into private.job_steps (name, sql, period_min, offset_min, timeout_s, position, enabled) values (%L, %L, %s, %s, %s, %s, %L) on conflict (name) do nothing;', name, sql, period_min, offset_min, timeout_s, position, enabled) as sql from private.job_steps order by position, name"
+
+# Prod's job steps, before the migrations prod lacks (one may change a step). A
+# snapshot from before job-steps.sql replays the seed of the migration that made
+# the table, when the table came with the dump and is empty.
+job_steps() {
+  if [[ -f "$SNAP/job-steps.sql" ]]; then
+    "${PSQL[@]}" -1 -f "$SNAP/job-steps.sql" >/dev/null
+  elif [[ "$("${PSQL[@]}" -tAc "select to_regclass('private.job_steps') is not null and not exists (select 1 from private.job_steps)")" == t ]]; then
+    awk '/^INSERT INTO private\.job_steps/{p=1} p{print} p&&/;[[:space:]]*$/{p=0}' \
+      supabase/migrations/20261213010000_dp4_jobs_dispatcher.sql | "${PSQL[@]}" -1 >/dev/null
+  fi
 }
 
 bootstrap() {
@@ -130,6 +146,7 @@ SQL
   if [[ -f "$SNAP/cron.sql" ]]; then
     "${PSQL[@]}" -1 -f "$SNAP/cron.sql" -c "update cron.job set active = false" >/dev/null
   fi
+  job_steps
   # Repo migrations prod hasn't applied = work not on prod yet. Prod recorded
   # some files under another version than their name (create_tasks_module), so
   # a file counts as applied when its version or its name is in prod's list.
@@ -228,24 +245,9 @@ case "${1:-up}" in
     if bootstrapped; then echo "✗ $DB_URL is already bootstrapped: not a fresh runner." >&2; exit 1; fi
     bootstrap
     ;;
-  isolated)
-    # HV-29's eval stack: its own project id and ports, brought up and torn down
-    # by scripts/harness-ab/mcp-eval/stack.ts. Only the bootstrap lives here, so
-    # the eval's DB is built exactly like the shared one. Never the shared
-    # stack's ports, never a dump of prod (the snapshot must already exist).
-    url="${2:-}"
-    [[ "$url" =~ ^postgresql://[a-z_]+:postgres@127\.0\.0\.1:([0-9]+)/postgres$ ]] || { echo "usage: stack.sh isolated postgresql://supabase_admin:postgres@127.0.0.1:<port>/postgres" >&2; exit 2; }
-    port="${BASH_REMATCH[1]}"
-    if (( port >= 54320 && port <= 54329 )); then echo "✗ $port is the shared stack's port: the isolated bootstrap refuses it." >&2; exit 1; fi
-    for f in public.sql auth.sql storage.sql realtime.sql extensions.sql roles.sql buckets.sql publication.sql cron.sql applied-migrations snapshot-at; do
-      [[ -f "$SNAP/$f" ]] || { echo "✗ $SNAP/$f is missing: run bun run local:snapshot first." >&2; exit 1; }
-    done
-    DB_URL="$url"; PSQL=(psql "$DB_URL" -v ON_ERROR_STOP=1 -q -X)
-    if bootstrapped; then echo "✓ $DB_URL is already bootstrapped"; else bootstrap; fi
-    ;;
   functions)
     [[ -f supabase/functions/.env ]] || cp supabase/functions/.env.example supabase/functions/.env
     supabase functions serve --env-file supabase/functions/.env --import-map supabase/functions/deno.json
     ;;
-  *) echo "usage: stack.sh up|reset|snapshot|down|status|functions|ci|isolated <url>" >&2; exit 2 ;;
+  *) echo "usage: stack.sh up|reset|snapshot|down|status|functions|ci" >&2; exit 2 ;;
 esac

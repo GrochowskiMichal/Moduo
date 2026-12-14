@@ -1,7 +1,7 @@
 /**
  * Size and placement rules for the exports, in one place so the exporter and
  * the drift test use the same numbers. Rules: .design/brand/BRAND_BRIEF.md
- * §3, §6 and §13; email sizes: specs/transactional-email.md T6.
+ * §3, §6 and §13; email sizes: docs/decisions/email.md.
  */
 
 import type { Master } from "./masters";

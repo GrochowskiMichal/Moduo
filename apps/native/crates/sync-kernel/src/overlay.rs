@@ -5,6 +5,7 @@
 //! the write is a server row like any other: it lands under the overlay (stamp rule) and the
 //! overlay stays on top until the answer.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use indexmap::IndexMap;
@@ -47,6 +48,11 @@ impl<O> OverlayStack<O> {
         gone.into_iter().map(|(_, item)| item).collect()
     }
 
+    /// Every overlay, oldest first, without a copy.
+    pub fn iter(&self) -> impl Iterator<Item = &O> {
+        self.items.iter().map(|(_, item)| item)
+    }
+
     /// Every overlay, oldest first.
     pub fn list(&self) -> Vec<O>
     where
@@ -83,28 +89,124 @@ pub fn with_overlays<R: SyncRow>(rows: &IndexMap<String, R>, overlays: &[RowOver
     if overlays.is_empty() {
         return rows.values().cloned().collect();
     }
-    let mut map = rows.clone();
-    for o in overlays {
-        match o {
-            RowOverlay::Insert(row) => {
-                if let Some(real) = row.id().strip_prefix("tmp-") {
-                    if map.contains_key(real) {
-                        continue;
+    let effect = OverlayEffect::of(rows, overlays);
+    effect.shown(rows).cloned().collect()
+}
+
+/// What a table's overlays do to its held rows, worked out per id: never a copy of the table. It
+/// is exactly `rows` with the overlays laid over in order (as an `IndexMap` takes inserts and
+/// removals): a held row changed in place, a held row taken out, and rows shown after the held
+/// ones (new rows, and held ones taken out and shown again).
+#[derive(Clone, Debug)]
+pub struct OverlayEffect<R> {
+    /// Held rows shown changed, in their place.
+    pub changed: HashMap<String, R>,
+    /// Held rows taken out of their place (one shown again is in `appended`).
+    pub removed: HashSet<String>,
+    /// Rows shown after the held ones, in order.
+    pub appended: IndexMap<String, R>,
+}
+
+impl<R> Default for OverlayEffect<R> {
+    fn default() -> Self {
+        Self {
+            changed: HashMap::new(),
+            removed: HashSet::new(),
+            appended: IndexMap::new(),
+        }
+    }
+}
+
+impl<R: SyncRow> OverlayEffect<R> {
+    pub fn of<'a>(
+        rows: &IndexMap<String, R>,
+        overlays: impl IntoIterator<Item = &'a RowOverlay<R>>,
+    ) -> Self
+    where
+        R: 'a,
+    {
+        let mut e = Self::default();
+        for o in overlays {
+            match o {
+                RowOverlay::Insert(row) => {
+                    if let Some(real) = row.id().strip_prefix("tmp-") {
+                        if e.has(rows, real) {
+                            continue;
+                        }
+                    }
+                    let id = row.id();
+                    if let Some(at) = e.appended.get_mut(id) {
+                        *at = row.clone();
+                    } else if rows.contains_key(id) && !e.removed.contains(id) {
+                        e.changed.insert(id.to_string(), row.clone());
+                    } else {
+                        e.appended.insert(id.to_string(), row.clone());
                     }
                 }
-                map.insert(row.id().to_string(), row.clone());
-            }
-            RowOverlay::Remove(id) => {
-                map.shift_remove(id);
-            }
-            RowOverlay::Patch { id, fields } => {
-                if let Some(row) = map.get_mut(id) {
-                    row.apply(fields);
+                RowOverlay::Remove(id) => {
+                    if e.appended.shift_remove(id).is_none()
+                        && rows.contains_key(id)
+                        && !e.removed.contains(id)
+                    {
+                        e.changed.remove(id);
+                        e.removed.insert(id.clone());
+                    }
+                }
+                RowOverlay::Patch { id, fields } => {
+                    if let Some(row) = e.appended.get_mut(id) {
+                        row.apply(fields);
+                    } else if !e.removed.contains(id) {
+                        if let Some(held) = rows.get(id) {
+                            e.changed
+                                .entry(id.clone())
+                                .or_insert_with(|| held.clone())
+                                .apply(fields);
+                        }
+                    }
                 }
             }
         }
+        e
     }
-    map.into_values().collect()
+}
+
+impl<R> OverlayEffect<R> {
+    /// Whether a row is shown under `id`.
+    fn has<Q>(&self, rows: &IndexMap<String, Q>, id: &str) -> bool {
+        self.appended.contains_key(id) || (rows.contains_key(id) && !self.removed.contains(id))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.changed.is_empty() && self.removed.is_empty() && self.appended.is_empty()
+    }
+
+    /// The row shown under `id` (`rows`: the held rows this was worked out over).
+    pub fn get<'a>(&'a self, rows: &'a IndexMap<String, R>, id: &str) -> Option<&'a R> {
+        if let Some(row) = self.appended.get(id) {
+            return Some(row);
+        }
+        if self.removed.contains(id) {
+            return None;
+        }
+        self.changed.get(id).or_else(|| rows.get(id))
+    }
+
+    /// Every id the overlays change.
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        self.changed
+            .keys()
+            .chain(self.removed.iter())
+            .chain(self.appended.keys())
+            .map(String::as_str)
+    }
+
+    /// The rows as shown, in order.
+    pub fn shown<'a>(&'a self, rows: &'a IndexMap<String, R>) -> impl Iterator<Item = &'a R> {
+        rows.iter()
+            .filter(|(id, _)| !self.removed.contains(id.as_str()))
+            .map(|(id, row)| self.changed.get(id).unwrap_or(row))
+            .chain(self.appended.values())
+    }
 }
 
 /// What one write does as it goes: show its changes, land its answer, or roll back.

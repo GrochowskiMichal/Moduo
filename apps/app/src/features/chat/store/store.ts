@@ -46,6 +46,9 @@
 
 import { currentPreferences } from "../../../lib/preferences";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { tabClock } from "../../../lib/sync/conductor/leader";
+import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
+import { createScheduler, type Scheduler } from "../../../lib/sync/conductor/scheduler";
 import { readDelta } from "../../../lib/sync/kernel/delta";
 import { Backoff, drainOutbox, Outbox } from "../../../lib/sync/kernel/outbox";
 import { nextOp, OverlayStack } from "../../../lib/sync/kernel/overlay";
@@ -198,16 +201,19 @@ export class ChatStore {
   private wiped = false;
   private booting: Promise<void> | null = null;
   private stopLive: (() => void) | null = null;
-  private joinTimer: ReturnType<typeof setTimeout> | null = null;
-  private accessTimer: ReturnType<typeof setInterval> | null = null;
-  private gapTimer: ReturnType<typeof setInterval> | null = null;
+  private catchups: Scheduler | null = null;
+  /** What the next catch-up reads: "focus" skips the sidebar, unless something else asked too. */
+  private catchupReason: "focus" | "rejoin" | null = null;
+  private stopLifecycle: (() => void) | null = null;
+  /** The live source dropped since its last join: the next join is a rejoin. */
+  private liveLost = false;
+  private stopClocks: (() => void) | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private limitTimer: ReturnType<typeof setTimeout> | null = null;
   private syncing: Promise<void> | null = null;
   private syncAgain = false;
   private accessRunning: Promise<void> | null = null;
   private accessAgain = false;
-  private lastFocusSync = 0;
 
   private listeners = new Set<() => void>();
   private catchupListeners = new Set<() => void>();
@@ -230,7 +236,7 @@ export class ChatStore {
     this.live = opts.live ?? null;
     this.timing = { ...DEFAULT_CHAT_TIMING, ...opts.timing };
     this.deltaLimit = opts.deltaLimit ?? DELTA_LIMIT;
-    this.backoff = new Backoff(this.timing.retryMs, this.timing.retryMs);
+    this.backoff = new Backoff(this.timing.retryMs, this.timing.retryMs, Math.random);
     this.files = opts.files ?? null;
     this.keyRepliesOn =
       opts.keyRepliesOn ?? ((keyId) => currentPreferences().chatKeyReplies[keyId] ?? true);
@@ -450,15 +456,25 @@ export class ChatStore {
   private start(): void {
     if (this.disposed || this.running) return;
     this.running = true;
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", this.onFocus);
-      window.addEventListener("online", this.onOnline);
-      window.addEventListener("offline", this.onOffline);
-      window.addEventListener("pagehide", this.onExit);
-    }
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", this.onVisibility);
-    }
+    const quick = this.timing.joinDebounceMs;
+    this.catchups = createScheduler({
+      run: () => {
+        const reason = this.catchupReason ?? "focus";
+        this.catchupReason = null;
+        return this.sync(reason);
+      },
+      windowMs: quick,
+      returnGapMs: this.timing.focusThrottleMs,
+      rejoinDelayMs: [quick, quick * 2.5],
+    });
+    this.stopLifecycle = onLifecycle((event) => {
+      if (event === "focus" || event === "visible") this.onFocus();
+      else if (event === "hidden") this.onExit();
+      else if (event === "online") this.onOnline();
+      else if (event === "offline") this.onOffline();
+    });
+    // Closing the tab: read marks leave with a keepalive request (the lifecycle source has no pagehide).
+    if (typeof window !== "undefined") window.addEventListener("pagehide", this.onExit);
     // CV-9: a send waiting on its files goes once they're up.
     // Only while such a send waits, and never past the offline backoff: the
     // queue repaints many times a second while anything uploads.
@@ -477,20 +493,15 @@ export class ChatStore {
     this.stopLive = null;
     this.stopFiles?.();
     this.stopFiles = null;
-    for (const t of [this.joinTimer, this.retryTimer, this.countsTimer, this.limitTimer])
-      if (t) clearTimeout(t);
-    for (const t of [this.accessTimer, this.gapTimer]) if (t) clearInterval(t);
-    this.joinTimer = this.retryTimer = this.countsTimer = this.limitTimer = null;
-    this.accessTimer = this.gapTimer = null;
-    if (typeof window !== "undefined") {
-      window.removeEventListener("focus", this.onFocus);
-      window.removeEventListener("online", this.onOnline);
-      window.removeEventListener("offline", this.onOffline);
-      window.removeEventListener("pagehide", this.onExit);
-    }
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", this.onVisibility);
-    }
+    this.catchups?.dispose();
+    this.catchups = null;
+    this.stopLifecycle?.();
+    this.stopLifecycle = null;
+    if (typeof window !== "undefined") window.removeEventListener("pagehide", this.onExit);
+    for (const t of [this.retryTimer, this.countsTimer, this.limitTimer]) if (t) clearTimeout(t);
+    this.stopClocks?.();
+    this.retryTimer = this.countsTimer = this.limitTimer = null;
+    this.stopClocks = null;
     void this.flushMarks();
     void this.persistNow();
   }
@@ -610,28 +621,27 @@ export class ChatStore {
   private startLive(): void {
     if (!this.live || this.stopLive || !this.running) return;
     this.stopLive = this.live({ workspaceId: this.workspaceId, userId: this.userId }, this.onLive);
-    this.accessTimer = setInterval(() => void this.checkAccess(), this.timing.accessCheckMs);
     // Realtime drops changes with every socket still SUBSCRIBED and no error: the
     // local poller restarts about every 20 minutes, and past the plan's
-    // messages-per-second cap every change is dropped. A rejoin-only gap fill never notices.
-    this.gapTimer = setInterval(() => {
-      if (typeof document === "undefined" || document.visibilityState === "visible") {
-        void this.sync("interval");
-      }
-    }, this.timing.gapFillMs);
+    // messages-per-second cap every change is dropped. A rejoin-only gap fill never
+    // notices. Both repair this tab's store, on the leader's clock (DP-2).
+    const ws = this.workspaceId;
+    const clocks = [
+      tabClock(`chat-access:${ws}`, this.timing.accessCheckMs, () => this.checkAccess()),
+      tabClock(`chat-gap:${ws}`, this.timing.gapFillMs, () => this.sync("interval")),
+    ];
+    this.stopClocks = () => clocks.forEach((stop) => stop());
+  }
+
+  /** Ask for a catch-up through the scheduler (conductor/scheduler.ts). */
+  private catchUp(reason: "focus" | "online" | "rejoin"): void {
+    this.catchupReason = reason === "focus" && this.catchupReason !== "rejoin" ? "focus" : "rejoin";
+    this.catchups?.request(reason);
   }
 
   private onFocus = () => {
     if (!this.running || this.status !== "ready") return;
-    const now = Date.now();
-    if (now - this.lastFocusSync < this.timing.focusThrottleMs) return;
-    this.lastFocusSync = now;
-    void this.sync("focus");
-  };
-
-  private onVisibility = () => {
-    if (document.visibilityState === "visible") this.onFocus();
-    else this.onExit();
+    this.catchUp("focus");
   };
 
   /** Hiding: pending drafts and the copy are written now. Closing: read marks leave too (keepalive). */
@@ -653,7 +663,7 @@ export class ChatStore {
       this.booting = this.boot();
       return;
     }
-    void this.sync("online");
+    this.catchUp("online");
     void this.drain();
     void this.flushMarks();
   };
@@ -1423,6 +1433,7 @@ export class ChatStore {
       case "joined":
         return this.liveJoined();
       case "lost":
+        this.liveLost = true;
         return;
     }
   };
@@ -1507,11 +1518,15 @@ export class ChatStore {
 
   private liveJoined(): void {
     for (const fn of this.messageListeners) fn(null);
-    if (this.joinTimer) clearTimeout(this.joinTimer);
-    this.joinTimer = setTimeout(() => {
-      this.joinTimer = null;
-      void this.sync("rejoin");
-    }, this.timing.joinDebounceMs);
+    const lost = this.liveLost;
+    this.liveLost = false;
+    // A rejoin after a drop waits out its jitter (every client rejoins at once
+    // after a server restart). The start's own joins (four sources at once)
+    // read what came since the device copy now, once: a return-like ask, so
+    // the joins after the first add nothing.
+    if (lost) return this.catchUp("rejoin");
+    this.catchupReason = "rejoin";
+    this.catchups?.request("focus");
   }
 
   /** Whether a message is one you wrote yourself (a post through your key isn't: it's new to you, CV-21). */

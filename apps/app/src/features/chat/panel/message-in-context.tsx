@@ -6,7 +6,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { PersonAvatar } from "@/components/ui/avatar";
+import { AgentAvatar } from "@/features/anw/agent-avatar";
+import { useCrew } from "@/features/anw/di-names";
 import { formatPastDay, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +56,8 @@ export function MessageInContext({
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   // The message sits in the middle of the list; only the list scrolls (never the stream).
   const listRef = useRef<HTMLOListElement>(null);
+  // Before the early returns below: a hook must run on every render.
+  const crew = useCrew();
   useLayoutEffect(() => {
     const list = listRef.current;
     const here = list?.querySelector<HTMLElement>("[data-current]");
@@ -92,7 +95,7 @@ export function MessageInContext({
         const prev = loaded.rows[i - 1];
         const newDay = !prev || formatPastDay(prev.createdAt) !== formatPastDay(m.createdAt);
         const person = m.authorId ? personOf(m.authorId) : undefined;
-        const name = authorName(m, person);
+        const name = authorName(m, person, crew);
         const here = m.id === messageId;
         return (
           <li key={m.id}>
@@ -106,12 +109,12 @@ export function MessageInContext({
               data-current={here ? "" : undefined}
               className={cn("flex min-w-0 gap-2 rounded-md px-2 py-1.5", here && "bg-state-active")}
             >
-              <PersonAvatar
+              <AgentAvatar
                 name={name}
                 id={m.authorId ?? m.authorLabel ?? undefined}
                 src={person?.avatarUrl}
                 size="icon"
-                di={viaDi(m)}
+                diId={viaDi(m) ? m.diId : null}
                 className="mt-0.5"
               />
               <div className="min-w-0 flex-1">

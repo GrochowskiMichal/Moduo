@@ -6,7 +6,7 @@
 #   all three   never deleted
 #   anywhere    no bare force-push (--force-with-lease is fine on your own task branch), no refs/entire,
 #               no --mirror/--all/--prune
-# Production ships from vX.Y.Z tags only (guard-release.sh), so there are no mirror branches to guard.
+# Production ships from vYYYY.M.D.N tags only (guard-release.sh), so there are no mirror branches to guard.
 # Every `git push` in a chained or multi-line command is checked.
 # Also (HV-1): no `git checkout <branch>` / `git switch` in the main checkout while another Claude
 # session has it as its working directory (on 23 Oct a switch moved the branch under a running

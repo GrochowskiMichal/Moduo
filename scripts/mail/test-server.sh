@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local IMAP (Dovecot) + SMTP sink (Mailpit) for the mail integration tests
-# (specs/mail-rebuild.md, Tests). Its own containers and ports: it never touches
+# (docs/decisions/email.md, Tests). Its own containers and ports: it never touches
 # the shared Supabase stack.
 #   scripts/mail/test-server.sh up [--messages N]   start (seeds Maildir from the fixture)
 #   scripts/mail/test-server.sh down                stop and remove these containers only

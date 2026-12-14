@@ -1,4 +1,4 @@
-// NR-7 live probe (specs/notes-refresh.md AC12) against the LOCAL stack's real
+// NR-7 live probe (docs/decisions/notes.md) against the LOCAL stack's real
 // Realtime server, with 20261016120000_notes_live_channel.sql applied.
 // `bun run local:up` first, then
 //

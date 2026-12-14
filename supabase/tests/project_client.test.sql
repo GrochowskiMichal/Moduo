@@ -206,7 +206,7 @@ BEGIN
                           WHERE tgname = 'buckets_project_check' AND tgrelid = 'public.buckets'::regclass
                             AND pg_get_triggerdef(oid) LIKE '%client_company_id%'),
     'the guard trigger watches client_company_id');
-  PERFORM test.ok(NOT has_function_privilege('authenticated', 'public.buckets__project_check()', 'EXECUTE')
+  PERFORM test.ok(NOT has_function_privilege('authenticated', 'private.buckets__project_check()', 'EXECUTE')
               AND NOT has_function_privilege('anon', 'public.projects__apply_fields(public.buckets, jsonb)', 'EXECUTE'),
     'the internal helpers stay server-only');
 END;

@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 
 use moduo_auth::Auth;
 use moduo_supabase::{Client, Error};
-use moduo_ui::gpui::Global;
 use serde_json::Value;
 
 use crate::workspaces::WorkspaceStore;
@@ -25,8 +24,6 @@ pub trait DeviceData: Send + Sync {
 /// Every device store, so sign-out reaches them all.
 #[derive(Clone, Default)]
 pub struct DeviceDataRegistry(Arc<Mutex<Vec<Arc<dyn DeviceData>>>>);
-
-impl Global for DeviceDataRegistry {}
 
 impl DeviceDataRegistry {
     pub fn register(&self, data: Arc<dyn DeviceData>) {
@@ -84,6 +81,13 @@ fn clear_device(s: &Session) {
 pub async fn log_out(s: &Session, navigate: impl FnOnce()) {
     let ended = s.auth.end_local();
     navigate();
+    finish_log_out(s, ended).await;
+}
+
+/// The part of [`log_out`] after the screen has changed: the device copies go, then the server is
+/// told (best effort). The window ends the session itself on the UI thread
+/// (`moduo_auth::Auth::end_local`), shows sign-in, then runs this on tokio.
+pub async fn finish_log_out(s: &Session, ended: Option<moduo_auth::Session>) {
     clear_device(s);
     if let Some(session) = ended {
         s.auth.revoke(&session).await;

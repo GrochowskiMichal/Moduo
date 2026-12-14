@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
-// AC39 "no legacy email engine paths" (specs/mail-rebuild.md decision 24, MR-16).
+// AC39 "no legacy email engine paths" (docs/decisions/email.md, MR-16).
 // LEGACY lists every path of the old mail engine and UI. PENDING_REMOVAL was the
 // ratchet that let them stay until the cutover; MR-16 deleted them, so it is
 // empty and any legacy path that comes back fails outright.
@@ -23,7 +23,7 @@ const LEGACY = [
   `${ui}/ui/email-reader.tsx`,
   `${ui}/ui/email-compose.tsx`,
   `${ui}/ui/email-sync-banner.tsx`,
-  // The EM-9 envelope search; search runs through ⌘K on the engine (specs/mail-v3.md AC37).
+  // The EM-9 envelope search; search runs through ⌘K on the engine (docs/decisions/email.md).
   `${ui}/search.ts`,
   `${ui}/search.test.ts`,
 ] as const;

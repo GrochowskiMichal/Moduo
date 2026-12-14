@@ -61,7 +61,7 @@ BEGIN
   PERFORM test.ok(jsonb_typeof(j) = 'object', 'M reads the board', j::text);
   PERFORM test.ok(jsonb_array_length(j -> 'dis') = 1 AND j -> 'dis' -> 0 ->> 'id' = dm::text,
     'only the active D.I. is at work', j::text);
-  PERFORM test.ok(j -> 'dis' -> 0 ->> 'name' = 'D.I. Mike', 'the D.I. carries its name', j::text);
+  PERFORM test.ok(j -> 'dis' -> 0 ->> 'name' = 'Mike''s agent', 'the D.I. carries its name', j::text);
   PERFORM test.ok((j -> 'dis' -> 0 ->> 'available_now')::boolean IS FALSE,
     'without runner presence nobody is available now', j::text);
   PERFORM test.ok(jsonb_array_length(j -> 'leases') = 0 AND jsonb_array_length(j -> 'approvals') = 0
@@ -96,7 +96,7 @@ BEGIN
   PERFORM test.ok(jsonb_array_length(j -> 'approvals') = 2,
     'M sees both pending approvals of their own D.I.', j::text);
   PERFORM test.ok(j -> 'approvals' @> jsonb_build_array(jsonb_build_object(
-      'entity_id', test.id('TS'), 'title', 'Shared task', 'message_id', ms, 'channel_id', room, 'di_name', 'D.I. Mike')),
+      'entity_id', test.id('TS'), 'title', 'Shared task', 'message_id', ms, 'channel_id', room, 'di_name', 'Mike''s agent')),
     'an approval carries its item, title, message and channel', j::text);
   PERFORM test.ok(jsonb_array_length(j -> 'leases') = 2, 'M sees both leases', j::text);
   PERFORM test.ok(jsonb_array_length(j -> 'questions') = 0, 'questions to X are not M''s', j::text);
@@ -111,7 +111,7 @@ BEGIN
   PERFORM test.ok(jsonb_array_length(j -> 'leases') = 1
     AND j -> 'leases' -> 0 ->> 'entity_id' = test.id('TS')::text
     AND j -> 'leases' -> 0 ->> 'title' = 'Shared task'
-    AND j -> 'leases' -> 0 ->> 'di_name' = 'D.I. Mike',
+    AND j -> 'leases' -> 0 ->> 'di_name' = 'Mike''s agent',
     'X sees only the lease on the item they can see', j::text);
 
   -- A deleted message drops its row.

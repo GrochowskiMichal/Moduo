@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A second Supabase Auth on the shared local stack with the OAuth 2.1 server on
-# (MCPO-1, specs/mcp-oauth.md), for testing app sign-in without restarting the
+# (MCPO-1, docs/decisions/mcp.md), for testing app sign-in without restarting the
 # stack other sessions use. It copies the running Auth container's settings,
 # adds the OAuth server, and listens on 127.0.0.1:54399 against the same
 # database. Once the stack restarts with supabase/config.toml's

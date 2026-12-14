@@ -44,6 +44,8 @@ export type ReferencePerson = {
   avatarUrl: string | null;
   /** A D.I. (ANW-3): the round avatar shows "D.I."; `id` is its person's, for the colour. */
   di?: boolean;
+  /** That D.I.'s id (CREW-3): its face and colour while it's live. */
+  diId?: string | null;
 };
 
 /** What leads a reference: a status icon, a person, a colour dot, or the type's icon. */

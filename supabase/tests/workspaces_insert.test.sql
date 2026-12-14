@@ -112,9 +112,9 @@ BEGIN
              WHERE attrelid = 'public.workspaces'::regclass AND attname IN ('deleted_at', 'owner_id'))),
     'trigger: workspaces_plan_limit is on, AFTER each row inserted, restored or given a new owner');
   PERFORM test.ok(
-    to_regprocedure('public.workspaces__plan_limit()') IS NOT NULL
-    AND NOT has_function_privilege('anon', to_regprocedure('public.workspaces__plan_limit()'), 'EXECUTE')
-    AND NOT has_function_privilege('authenticated', to_regprocedure('public.workspaces__plan_limit()'), 'EXECUTE'),
+    to_regprocedure('private.workspaces__plan_limit()') IS NOT NULL
+    AND NOT has_function_privilege('anon', to_regprocedure('private.workspaces__plan_limit()'), 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', to_regprocedure('private.workspaces__plan_limit()'), 'EXECUTE'),
     'grants: no client role can call the trigger''s function');
 END;
 $$;

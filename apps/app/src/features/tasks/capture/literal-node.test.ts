@@ -48,7 +48,9 @@ describe("CaptureLiteralNode", () => {
     );
     expect(types).toEqual([true, true, true]);
     ed.read(() => {
-      const kids = $getRoot().getFirstChildOrThrow<import("lexical").ElementNode>().getChildren();
+      const kids = (
+        $getRoot().getFirstChildOrThrow() as import("lexical").ElementNode
+      ).getChildren();
       expect(kids.map((k) => [k.getTextContent(), $isCaptureLiteralNode(k)])).toEqual([
         ["Spotkajmy", true],
         [" się", true],

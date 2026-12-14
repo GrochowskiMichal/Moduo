@@ -1,0 +1,39 @@
+//! Every integration test of `ui` in one binary: one link instead of one per file.
+
+mod overlay_support;
+
+mod avatar;
+mod button;
+mod calendar;
+mod chip;
+mod command;
+mod date_field;
+mod dialog;
+mod display_menu;
+mod feed;
+mod filter_bar;
+mod filter_menu;
+mod filter_model;
+mod floating;
+mod focus;
+mod icon;
+mod inline_text;
+mod input;
+mod list;
+mod menu;
+mod nav_row;
+mod pane_scroll;
+mod panels;
+mod rail_parts;
+mod regions;
+mod segmented;
+mod select;
+mod sheet;
+mod sheet_width;
+mod static_primitives;
+mod textarea;
+mod toast;
+mod toggles;
+mod toolbar;
+mod tooltip;
+mod virtual_stack;

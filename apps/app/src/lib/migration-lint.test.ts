@@ -33,7 +33,7 @@ const stripComments = (sql: string) =>
 const bareName = (name: string) =>
   name
     .replace(/"/g, "")
-    .replace(/^public\./i, "")
+    .replace(/^(?:public|private)\./i, "")
     .toLowerCase();
 
 /** Text between the `(` at `open` and its matching `)`. */
@@ -277,7 +277,7 @@ const CHECKS: Check[] = [
           return on;
         })
         .map((fn) => fn.key),
-    bad: `CREATE OR REPLACE FUNCTION public.x_trg() RETURNS trigger LANGUAGE plpgsql AS $$
+    bad: `CREATE OR REPLACE FUNCTION private.x_trg() RETURNS trigger LANGUAGE plpgsql AS $$
           DECLARE v_bypass text; BEGIN
             v_bypass := current_setting('share.bypass', true);
             PERFORM set_config('share.bypass', '1', true);
@@ -285,7 +285,7 @@ const CHECKS: Check[] = [
             PERFORM set_config('share.bypass', coalesce(v_bypass, ''), true);
             RETURN OLD;
           END $$;`,
-    good: `CREATE OR REPLACE FUNCTION public.x_trg() RETURNS trigger LANGUAGE plpgsql AS $$
+    good: `CREATE OR REPLACE FUNCTION private.x_trg() RETURNS trigger LANGUAGE plpgsql AS $$
            DECLARE v_bypass text; BEGIN
              v_bypass := current_setting('share.bypass', true);
              PERFORM set_config('share.bypass', '1', true);
@@ -340,10 +340,10 @@ const CHECKS: Check[] = [
         ),
         ...m.sql.matchAll(/\b(?:NEW|OLD)\.\w+[^;\n]*\bAND\s+TG_TABLE_NAME\b/gi),
       ].map((x) => x[0].replace(/\s+/g, " ")),
-    bad: `CREATE FUNCTION public.x_trg() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    bad: `CREATE FUNCTION private.x_trg() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
             IF TG_TABLE_NAME = 'notes' AND NEW.parent_id IS NOT NULL THEN RETURN NEW; END IF;
             RETURN NEW; END $$;`,
-    good: `CREATE FUNCTION public.x_trg() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+    good: `CREATE FUNCTION private.x_trg() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
              IF TG_TABLE_NAME = 'notes' THEN
                IF NEW.parent_id IS NOT NULL THEN RETURN NEW; END IF;
              END IF;
@@ -390,6 +390,42 @@ const CHECKS: Check[] = [
         .map((st) => st.trim().replace(/\s+/g, " ").slice(0, 100)),
     bad: `DO $$ BEGIN RAISE SQLSTATE 'PGRST' USING MESSAGE = '{"code":"x"}', DETAIL = json_build_object('status', 403)::text; END $$;`,
     good: `DO $$ BEGIN RAISE SQLSTATE 'PGRST' USING MESSAGE = '{"code":"x"}', DETAIL = json_build_object('status', 403, 'headers', json_build_object())::text; END $$;`,
+  },
+  {
+    id: "trigger-functions-private",
+    gotcha:
+      "a trigger function in public sits in PostgREST's schema cache, and a CREATE OR REPLACE public.<fn> after DP-9 makes a second copy beside the moved one (DP-9)",
+    fix:
+      "create trigger functions in the non-exposed private schema (CREATE FUNCTION private.x_trg() RETURNS trigger …) and attach them with " +
+      "EXECUTE FUNCTION private.x_trg(). Since DP-9 every trigger function lives there: redefine a moved one as private.<fn>, never public.<fn>",
+    since: "20261213160000",
+    find: (m) => [
+      ...[...m.sql.matchAll(/CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([\w."]+)\s*\(/gi)]
+        .filter((f) => !/\./.test(f[1]) || /^"?public"?\./i.test(f[1]))
+        .filter((f) => {
+          const open = f.index + f[0].length - 1;
+          const close = open + parenBody(m.sql, open).length + 1;
+          return /^\s*\)\s*RETURNS\s+trigger\b/i.test(m.sql.slice(close));
+        })
+        .map((f) => `CREATE FUNCTION ${f[1]} RETURNS trigger`),
+      ...[...m.sql.matchAll(/\bEXECUTE\s+(?:FUNCTION|PROCEDURE)\s+([\w."%]+)\s*\(/gi)]
+        // a schema-less name resolves to public, except Postgres's own trigger functions
+        .filter((f) =>
+          /\./.test(f[1])
+            ? /^"?public"?\./i.test(f[1])
+            : !/^(?:suppress_redundant_updates_trigger|tsvector_update_trigger(?:_column)?)$/i.test(
+                f[1],
+              ),
+        )
+        .map((f) => `EXECUTE FUNCTION ${f[1]}`),
+    ],
+    bad: `CREATE OR REPLACE FUNCTION public.x_stamp() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN NEW; END $;
+          CREATE TRIGGER x_stamp BEFORE UPDATE ON public.x FOR EACH ROW EXECUTE FUNCTION public.x_stamp();
+          DO $do$ BEGIN EXECUTE format('CREATE TRIGGER y BEFORE UPDATE ON public.y FOR EACH ROW EXECUTE FUNCTION public.%I()', 'y_stamp'); END $do$;`,
+    good: `CREATE OR REPLACE FUNCTION private.x_stamp() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+           CREATE FUNCTION public.x_count(p uuid) RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+           CREATE TRIGGER x_stamp BEFORE UPDATE ON public.x FOR EACH ROW EXECUTE FUNCTION private.x_stamp();
+           CREATE TRIGGER x_same BEFORE UPDATE ON public.x FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger();`,
   },
 ];
 

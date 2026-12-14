@@ -1,0 +1,44 @@
+//! Every integration test of `tasks-core` in one binary: one link instead of one per file.
+
+mod importers_kit;
+
+mod activity;
+mod all_groups;
+mod all_place;
+mod board;
+mod bulk;
+mod capture_parser;
+mod derived;
+mod derived_after;
+mod description_markdown;
+mod display;
+mod drop_write;
+mod drops;
+mod drops_board;
+mod drops_rail;
+mod filters;
+mod focus;
+mod folds;
+mod grouping;
+mod importers;
+mod importers_people;
+mod importers_run;
+mod inbox;
+mod indexes;
+mod model;
+mod onboarding;
+mod positions;
+mod queue;
+mod recurrence;
+mod recurrence_review;
+mod search;
+mod selection;
+mod sidebar;
+mod statuses;
+mod time;
+mod timeline;
+mod timeline_rows;
+mod trash;
+mod upcoming;
+mod views;
+mod write_plan;

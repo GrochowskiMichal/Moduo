@@ -13,7 +13,7 @@
  *   layers   src/lib/** never imports src/features/**: lib is the layer
  *            features build on, not the other way round.
  *   tanstack TanStack DB (`@tanstack/db`, `@tanstack/react-db`) is reached
- *            only through src/lib/sync/tanstack/ (specs/tanstack-spine.md);
+ *            only through src/lib/sync/tanstack/ (docs/decisions/data.md);
  *            TanStack Query and Store arrive as DB's dependencies and are
  *            never imported by app code.
  *
@@ -133,7 +133,7 @@ const FIX: Record<Violation["rule"], string> = {
   layers:
     "src/lib must not import src/features. Move the shared code down into src/lib (as timestampMicros moved to lib/sync/stamps.ts), or have the feature pass it in.",
   tanstack:
-    "Import TanStack DB only inside src/lib/sync/tanstack/ and expose what features need from there; TanStack Query and Store are not app APIs (specs/tanstack-spine.md).",
+    "Import TanStack DB only inside src/lib/sync/tanstack/ and expose what features need from there; TanStack Query and Store are not app APIs (docs/decisions/data.md).",
 };
 
 async function walk(dir: string): Promise<string[]> {

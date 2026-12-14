@@ -1247,6 +1247,63 @@ export function isDiState(value: unknown): value is DiState {
   return typeof value === "string" && (DI_STATES as readonly string[]).includes(value);
 }
 
+/** An agent's face (CREW-1, delegated_identities.face CHECK in 20261213180000). */
+export const DI_FACES = [
+  "f1",
+  "f2",
+  "f3",
+  "f4",
+  "f5",
+  "f6",
+  "f7",
+  "f8",
+  "f9",
+  "f10",
+  "f11",
+  "f12",
+] as const;
+export type DiFace = (typeof DI_FACES)[number];
+export const diFaceSchema = z.enum(DI_FACES);
+export function isDiFace(value: unknown): value is DiFace {
+  return typeof value === "string" && (DI_FACES as readonly string[]).includes(value);
+}
+
+/**
+ * An agent's colour: the avatar hues (CREW-1, delegated_identities.color CHECK
+ * in 20261213180000; NULL takes its person's). Red and gray stay for errors and
+ * "no one".
+ */
+export const DI_COLORS = ["blue", "green", "amber", "violet", "teal", "pink"] as const;
+export type DiColor = (typeof DI_COLORS)[number];
+export const diColorSchema = z.enum(DI_COLORS);
+export function isDiColor(value: unknown): value is DiColor {
+  return typeof value === "string" && (DI_COLORS as readonly string[]).includes(value);
+}
+
+/** The model an agent runs on (CREW-1, delegated_identities.model CHECK in 20261213180000). */
+export const DI_MODELS = ["auto", "opus", "sonnet", "haiku"] as const;
+export type DiModel = (typeof DI_MODELS)[number];
+export const diModelSchema = z.enum(DI_MODELS);
+export function isDiModel(value: unknown): value is DiModel {
+  return typeof value === "string" && (DI_MODELS as readonly string[]).includes(value);
+}
+
+/** An agent's reasoning effort (CREW-1, delegated_identities.effort CHECK in 20261213180000). */
+export const DI_EFFORTS = ["auto", "low", "medium", "high"] as const;
+export type DiEffort = (typeof DI_EFFORTS)[number];
+export const diEffortSchema = z.enum(DI_EFFORTS);
+export function isDiEffort(value: unknown): value is DiEffort {
+  return typeof value === "string" && (DI_EFFORTS as readonly string[]).includes(value);
+}
+
+/** Live agents per person per workspace (CREW-1, crew_max in anw_op_di_create). */
+export const CREW_MAX = 5;
+/** An agent's name length, trimmed (delegated_identities.name CHECK). */
+export const DI_NAME_MIN = 2;
+export const DI_NAME_MAX = 24;
+/** An agent's role length (delegated_identities.role CHECK). */
+export const DI_ROLE_MAX = 40;
+
 /**
  * A D.I.'s mandate for one module (ANW-2): Watch reads, Pencil proposes, Act
  * writes. The mandate's modules are PERMISSION_MODULES (anw__mandate_valid).
@@ -1257,6 +1314,16 @@ export const diMandateLevelSchema = z.enum(DI_MANDATE_LEVELS);
 export function isDiMandateLevel(value: unknown): value is DiMandateLevel {
   return typeof value === "string" && (DI_MANDATE_LEVELS as readonly string[]).includes(value);
 }
+
+/** The mandate presets a new agent starts from (CREW-1, AC13): whole mandates. */
+export const DI_MANDATE_PRESETS: Record<
+  "builder" | "assistant" | "observer",
+  Record<PermissionModule, DiMandateLevel>
+> = {
+  builder: { tasks: "act", notes: "act", calendar: "watch", contacts: "watch", chat: "watch" },
+  assistant: { tasks: "pencil", calendar: "pencil", notes: "watch", contacts: "watch", chat: "watch" },
+  observer: { tasks: "watch", notes: "watch", calendar: "watch", contacts: "watch", chat: "watch" },
+};
 
 /** What a D.I. does with other people's requests (ANW-2 column, ANW-15 behaviour). */
 export const DI_REQUEST_POLICIES = ["answer", "propose", "act", "off"] as const;

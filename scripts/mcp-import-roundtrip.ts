@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * The "import through your AI" round-trip, end to end on the LOCAL stack
- * (Tasks v3 TV-D16; specs/tasks-v3.md §12, AC2.6, AC3.4, AC3.6). It does what
+ * (Tasks v3 TV-D16; docs/decisions/tasks.md). It does what
  * an AI with Todoist's connector would do through the Moduo connector, over
  * HTTP, with a real API key:
  *

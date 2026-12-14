@@ -474,8 +474,8 @@ export async function proposeOp(ctx: ToolContext, fn: string, args: Row, reason?
     state: p.state ?? "pending",
     message_id: p.message_id ?? null,
     note: fn.startsWith("calendar_op_")
-      ? `Proposed, not applied: ${person}, whose calendar it is, decides by replying in the D.I. channel; a new or moved event shows on their calendar as a dashed block until then. Check it with anw_proposal_status.`
-      : `Proposed, not applied: ${person} or someone who can edit it decides by replying in the D.I. channel. Check it with anw_proposal_status.`,
+      ? `Proposed, not applied: ${person}, whose calendar it is, decides by replying in the Crew channel; a new or moved event shows on their calendar as a dashed block until then. Check it with anw_proposal_status.`
+      : `Proposed, not applied: ${person} or someone who can edit it decides by replying in the Crew channel. Check it with anw_proposal_status.`,
   };
 }
 

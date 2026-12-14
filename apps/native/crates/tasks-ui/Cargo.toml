@@ -1,6 +1,6 @@
 [package]
 name = "moduo-tasks-ui"
-description = "The Tasks views (NT-13 on): the List's rows and columns, drawn from the store's facts."
+description = "The Tasks views on Rune: one plain state value (TasksUi) plus view functions over the store's facts."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -8,6 +8,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+# No moduo-tasks-commands: the views never run a command. They push a `TasksIntent` that the app
+# drains and runs on the stores' thread (as the GPUI app did in `tasks_ops.rs`), so this crate
+# stays free of the Supabase client and tokio.
 [dependencies]
 serde_json = "1"
 jiff = "=1.0.3"
@@ -17,21 +20,3 @@ moduo-sync-kernel = { path = "../sync-kernel" }
 moduo-tasks-store = { path = "../tasks-store" }
 moduo-tokens = { path = "../tokens" }
 moduo-ui = { workspace = true }
-
-[[bench]]
-# NT-16 Gate A: prints per-step build times over 10,000 tasks (see the file header).
-name = "list"
-harness = false
-
-[[bench]]
-# NT-51 Gate B: the Board with 400 cards per column (see the file header).
-name = "board"
-harness = false
-
-[[bench]]
-# NT-51 Gate B: the Timeline with 2,000 rows (see the file header).
-name = "timeline"
-harness = false
-
-[dev-dependencies]
-moduo-ui = { workspace = true, features = ["test-support"] }

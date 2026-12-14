@@ -7,7 +7,8 @@
 //     a publication column list wouldn't narrow it, spike 3);
 //   • chat_channels  filtered workspace_id=eq.<ws>;
 //   • chat_members   filtered to you;
-//   • chat_catchup   filtered to you.
+//   • chat_catchup   filtered to you, through the app's one shared channel
+//     (`listenCatchup`, DP-0), which the counts outside Chat also hear.
 // A published table is keyed by its own row id (CV-22): a removed row sends
 // only that key, past every read rule, and a subscription filtered on another
 // column gets no deletes at all, so removals the store needs arrive as updates.
@@ -23,6 +24,8 @@
 // seam and takes the Supabase client as its socket.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { listenCatchup } from "@/lib/runtime.web.catchup-live";
 
 import { CHAT_MESSAGE_COLUMN_LIST } from "./columns";
 import { mapChannel, mapMember, mapMessage, memberLeft } from "./mappers";
@@ -178,17 +181,6 @@ export function postgresChangesSource(socket: ChatSocket): ChatLiveSource {
           if (member && member.workspaceId === ws) sink({ type: "member", member });
         },
       },
-      {
-        name: "catchup",
-        table: "chat_catchup",
-        filter: `user_id=eq.${me}`,
-        on: (p) => {
-          // Only this workspace's rows recount it. A delete carries only the
-          // key (no workspace): an extra recount is harmless, so it passes.
-          if (p.eventType !== "DELETE" && field(p.new, "workspace_id") !== ws) return;
-          sink({ type: "catchup" });
-        },
-      },
     ];
 
     const n = ++generation;
@@ -220,8 +212,31 @@ export function postgresChangesSource(socket: ChatSocket): ChatLiveSource {
       return channel;
     });
 
+    // The shared feed is often joined already (the app-wide counts hold it),
+    // so its first "joined" says nothing new: the three channels above report
+    // the start's own joins. Only a rejoin after a loss fills a gap.
+    let catchupLost = false;
+    const stopCatchup = listenCatchup(
+      me,
+      (e) => {
+        // Only this workspace's rows recount it. A delete carries only the
+        // key (no workspace): an extra recount is harmless, so it passes.
+        if (e.type === "change") {
+          if (e.workspaceId === null || e.workspaceId === ws) sink({ type: "catchup" });
+        } else if (e.type === "lost") {
+          catchupLost = true;
+          sink({ type: "lost", source: "catchup" });
+        } else if (catchupLost) {
+          catchupLost = false;
+          sink({ type: "joined", source: "catchup" });
+        }
+      },
+      socket,
+    );
+
     return () => {
       for (const channel of channels) void socket.removeChannel(channel);
+      stopCatchup();
     };
   };
 }

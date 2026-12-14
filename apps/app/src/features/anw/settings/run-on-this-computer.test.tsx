@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import type { DelegatedIdentity, DiRunnerPort } from "../../../lib/runtime.types.anw";
 import { runnerOn } from "../runner/runner-setting";
@@ -23,6 +23,7 @@ function fake(opts: { installed?: boolean } = {}) {
   const calls: string[] = [];
   let key: string | null = null;
   let folder: string | null = null;
+  let seat = "default";
   const desktop: DiRunnerPort = {
     check: async (path) => {
       calls.push(`check ${path}`);
@@ -46,6 +47,12 @@ function fake(opts: { installed?: boolean } = {}) {
     },
     clearFolder: async () => {
       folder = null;
+    },
+    seats: async () => [{ id: "account2", path: "~/.claude-account2" }],
+    seat: async () => seat,
+    setSeat: async (_d, s) => {
+      seat = s;
+      calls.push(`setSeat ${s}`);
     },
     start: async () => {},
     stop: async () => true,
@@ -79,7 +86,7 @@ describe("Run on this computer", () => {
     expect(f.created).toEqual([
       {
         workspaceId: "ws-1",
-        name: "D.I. runner · Mike's Mac",
+        name: "Agent runner · Mike's Mac · D.I. Mike",
         scopes: runnerKeyScopes(DI.mandate),
         expiresInDays: null,
         diId: "di-1",
@@ -128,6 +135,40 @@ describe("Run on this computer", () => {
     await screen.findByText(/may read \/Users\/mike\/proj when you ask it, never for others/);
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     await screen.findByText(/None: sessions read nothing/);
+  });
+
+  it("each agent picks its seat on this computer, and its model and effort (CREW-6)", async () => {
+    const f = fake();
+    const patches: unknown[] = [];
+    render(
+      <RunOnThisComputer
+        desktop={f.desktop}
+        createApiKey={f.createApiKey}
+        workspaceId="ws-1"
+        di={{ ...DI, model: "auto", effort: "auto" }}
+        setIdentity={async (diId, patch) => {
+          patches.push([diId, patch]);
+        }}
+      />,
+    );
+    const seat = screen.getByRole("radiogroup", { name: "Seat" });
+    // Default and every signed-in profile this computer has.
+    within(seat).getByRole("radio", { name: "Default" });
+    fireEvent.click(await within(seat).findByRole("radio", { name: "~/.claude-account2" }));
+    await waitFor(() => expect(f.calls).toContain("setSeat account2"));
+
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Model" })).getByRole("radio", {
+        name: "Opus",
+      }),
+    );
+    await waitFor(() => expect(patches).toContainEqual(["di-1", { model: "opus" }]));
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Effort" })).getByRole("radio", {
+        name: "High",
+      }),
+    );
+    await waitFor(() => expect(patches).toContainEqual(["di-1", { effort: "high" }]));
   });
 
   it("the key's scopes follow the mandate", () => {

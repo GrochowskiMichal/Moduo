@@ -1,6 +1,6 @@
 # Local development stack
 
-The whole loop runs on your Mac: Postgres, Auth, Storage, Realtime, Edge Functions, email (Mailpit) and Stripe webhooks. Prod (`wtoonrvuqumihpkbvwvs`) is only touched when a release train ships (see [decisions/workflow.md](decisions/workflow.md), 2026-10-09).
+The whole loop runs on your Mac: Postgres, Auth, Storage, Realtime, Edge Functions, email (Mailpit) and Stripe test events. Prod (`wtoonrvuqumihpkbvwvs`) is only touched by a release: releases go out via `/release` and `.github/workflows/release.yml` ([release.md](release.md)).
 
 ## One-time setup (per machine)
 
@@ -19,7 +19,7 @@ Homebrew's `stripe` formula refuses to install while the Xcode Command Line Tool
 bun run local:up          # start the stack (bootstraps the DB the first time) + point .env.local at it
 bun run dev:web           # app on http://127.0.0.1:8081, talking to the local stack
 bun run local:functions   # optional: serve every Edge Function with hot reload
-bun run local:stripe      # optional: forward Stripe test webhooks to the local stripe-webhook
+bun run local:stripe      # optional: print Stripe test-mode events as JSON (stripe listen --print-json; forwards nowhere)
 bun run env:cloud         # switch .env.local back to the cloud project
 bun run local:down        # stop (data kept)
 ```
@@ -27,6 +27,11 @@ bun run local:down        # stop (data kept)
 - **Sign in:** `dev@moduo.local`. The app emails a 6-digit code; read it in Mailpit at http://127.0.0.1:54324. Nothing leaves the machine.
 - **Studio** (tables, SQL, auth users): http://127.0.0.1:54323.
 - **One stack for all worktrees:** `project_id = "moduo"`, so every worktree shares the same containers and data. Only one can run at a time, which is the point.
+
+## OrbStack and DOCKER_CONTEXT
+
+- The stack runs under **OrbStack** at `127.0.0.1:54322` (Postgres) and `:54321` (API). If Docker's machine-wide context points at another engine (Docker Desktop), Supabase CLI commands can't find it ("No such container: supabase_db_moduo"): prefix your own commands with `DOCKER_CONTEXT=orbstack` and never switch the context back. `scripts/agent/e2e.sh` sets it for you when OrbStack holds the stack.
+- A worktree whose `.env.local` points at the cloud project makes `dev:web` and e2e talk to **prod**: run `DOCKER_CONTEXT=orbstack bun run env:local` first and check it prints `→ local stack (http://127.0.0.1:54321)`.
 
 ## How the database is built
 
@@ -53,7 +58,7 @@ Billing runs on Supabase's **Stripe Sync Engine** ([decisions/billing.md](decisi
 
 - **Plan and limit behavior:** insert rows into `stripe.subscriptions` / `stripe.prices` in Studio (or SQL). `recompute_entitlement()` then sets the profile's plan exactly as on prod.
 - **Checkout, portal, trials** (`create-checkout-session`, `create-portal-session`, `start-trial`, `extend-trial`) run locally with test keys in `supabase/functions/.env`. They create real test-mode objects in Stripe, but the local DB only sees them after you mirror them by hand.
-- **A full webhook round trip** (Stripe → Sync Engine → trigger) is tested on cloud with test mode, at a release train.
+- **A full webhook round trip** (Stripe → Sync Engine → trigger) is tested on cloud with test mode, before a release.
 
 `bun run local:stripe` (Stripe CLI in Docker; log in once with `docker run --rm -it -v "$HOME/.config/stripe:/root/.config/stripe" stripe/stripe-cli login`) is there for watching and triggering test events.
 
@@ -72,7 +77,7 @@ E2E_BASE_URL=http://127.0.0.1:8131 bun run perf   # seeds (or keeps) the fixture
 
 ## Apps signing in (OAuth server, MCPO)
 
-`supabase/config.toml` turns Supabase Auth's OAuth 2.1 server on (`[auth.oauth_server]`, consent at `/oauth/consent`, dynamic registration on), so apps like Claude sign in locally as they will on prod (specs/mcp-oauth.md). The stack picks that up on its next restart. Until then, and whenever a restart would cut off other sessions, run a second Auth with it on, against the same database:
+`supabase/config.toml` turns Supabase Auth's OAuth 2.1 server on (`[auth.oauth_server]`, consent at `/oauth/consent`, dynamic registration on), so apps like Claude sign in locally as they will on prod (specs/mcp-oauth.md, removed 2026-11-26; in git history; decisions in [decisions/mcp.md](decisions/mcp.md)). The stack picks that up on its next restart. Until then, and whenever a restart would cut off other sessions, run a second Auth with it on, against the same database:
 
 ```bash
 scripts/local/oauth-auth.sh up      # http://127.0.0.1:54399; `down` removes it

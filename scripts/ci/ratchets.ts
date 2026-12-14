@@ -1,5 +1,5 @@
 /**
- * Size and complexity ratchets (HV-5, specs/harness-v3.md AC20). Two limits on source code:
+ * Size and complexity ratchets (HV-5, docs/decisions/workflow.md). Two limits on source code:
  *
  *   size        a file over 32 KB (about 8K tokens: an agent reads it in pieces and loses the thread)
  *   complexity  a function whose cognitive complexity is over 15 (SonarSource's metric and default)

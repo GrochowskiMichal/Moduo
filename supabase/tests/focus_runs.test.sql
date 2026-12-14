@@ -82,7 +82,7 @@ BEGIN
   FOREACH v_fn IN ARRAY ARRAY[
     'public.focus_runs__apply(public.focus_runs, jsonb)', 'public.focus_runs__runner(uuid)',
     'public.focus_runs__lock(uuid)', 'public.focus_runs__clamp(timestamptz)',
-    'public.focus_runs_member_removed()', 'public.account_erase_workspace_data(uuid, boolean)'] LOOP
+    'private.focus_runs_member_removed()', 'public.account_erase_workspace_data(uuid, boolean)'] LOOP
     PERFORM test.ok(NOT has_function_privilege('authenticated', v_fn, 'EXECUTE')
                 AND NOT has_function_privilege('anon', v_fn, 'EXECUTE'),
       format('grants: %s is the server''s only', v_fn));

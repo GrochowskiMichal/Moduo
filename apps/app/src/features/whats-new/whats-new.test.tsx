@@ -174,7 +174,7 @@ describe("shows once per version", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "See what's new" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Moduo 1.1.0 · 18 October 2026")).toBeTruthy();
+    expect(within(dialog).getByText("Moduo 1.1.0 · 18 Oct 2026")).toBeTruthy();
 
     // A reload on the same version: no toast.
     act(() => toast.dismiss());
@@ -213,7 +213,7 @@ describe("the dialog", () => {
     expect(within(dialog).getByText(SECURITY_LINE)).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole("button", { name: /^1\.0\.0/ }));
-    expect(within(dialog).getByText("Moduo 1.0.0 · 1 October 2026")).toBeTruthy();
+    expect(within(dialog).getByText("Moduo 1.0.0 · 1 Oct 2026")).toBeTruthy();
     expect(within(dialog).getByText("Moduo for web, Mac and Windows.")).toBeTruthy();
     // And back to the newer one.
     fireEvent.click(within(dialog).getByRole("button", { name: /^1\.1\.0/ }));
@@ -240,7 +240,7 @@ describe("the dialog", () => {
       }),
     );
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Moduo 1.2.0 · 25 October 2026")).toBeTruthy();
+    expect(within(dialog).getByText("Moduo 1.2.0 · 25 Oct 2026")).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: /^1\.1\.0/ })).toBeTruthy();
   });
 });
@@ -258,6 +258,6 @@ describe("history in Settings → About", () => {
     expect(rows[1]).toContain("1.0.0");
     fireEvent.click(screen.getByRole("button", { name: /^1\.0\.0/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Moduo 1.0.0 · 1 October 2026")).toBeTruthy();
+    expect(within(dialog).getByText("Moduo 1.0.0 · 1 Oct 2026")).toBeTruthy();
   });
 });

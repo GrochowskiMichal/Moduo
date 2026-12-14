@@ -50,7 +50,7 @@ describe("30 rows, cold", () => {
     }
     const sorted = [...runs].sort((a, b) => a - b);
     const p95 = sorted[Math.floor(sorted.length * 0.95)] as number;
-    // The numbers the record quotes (docs/build/chat-v2/CV-0-S4.md).
+    // The numbers the record quotes (docs/archive/chat-v2/CV-0-S4.md).
     console.info(
       `chat markup perf: 30 rows cold · first ${runs[0]?.toFixed(2)} ms · median ${median(runs).toFixed(3)} ms · p95 ${p95.toFixed(3)} ms · max ${sorted[sorted.length - 1]?.toFixed(2)} ms`,
     );

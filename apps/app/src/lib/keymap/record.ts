@@ -4,11 +4,11 @@
 // bindings match them, so a Polish layout's ⌥N records ⌥N, not ń; other keys by name.
 
 import {
-  ALL_KEYS,
   type HotkeyChord as Hotkey,
   normalizeHotkey,
   normalizeKeyName,
   PUNCTUATION_CODE_MAP,
+  validateHotkey,
 } from "@tanstack/hotkeys";
 
 const MODIFIER_NAMES = new Set(["Meta", "Control", "Alt", "Shift", "AltGraph", "OS", "Hyper"]);
@@ -23,7 +23,9 @@ function physicalKey(event: KeyboardEvent): string | null {
   if (punctuation) return punctuation;
   if (code === "Space" || event.key === " ") return "Space";
   const named = normalizeKeyName(event.key);
-  return (ALL_KEYS as ReadonlySet<string>).has(named) ? named : null;
+  // A key the library knows: no issue at all (an unknown key is only a warning).
+  const check = validateHotkey(named);
+  return check.valid && check.warnings.length === 0 ? named : null;
 }
 
 /**

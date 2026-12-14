@@ -142,7 +142,8 @@ BEGIN
               AND NOT EXISTS (SELECT 1 FROM pg_publication_tables
                            WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'user_saved_statuses'),
     'shape: statuses are published, saved statuses are not');
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'user-statuses-expire' AND schedule = '*/5 * * * *'),
+  -- Every 5 minutes, a step of the jobs dispatcher (DP-4).
+  PERFORM test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'user-statuses-expire' AND period_min = 5),
     'shape: the expiry job runs every 5 minutes');
 END;
 $$;

@@ -13,7 +13,7 @@ import {
   steps,
 } from "./skill-refs.ts";
 
-// HV-3 (specs/harness-v3.md AC15, AC17): every skill a project skill names
+// HV-3 (docs/decisions/workflow.md): every skill a project skill names
 // exists and is one the model may call, unless the line tells the person to
 // type it; the workflow skills call the engineering skills by exact name.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");

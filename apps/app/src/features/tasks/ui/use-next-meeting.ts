@@ -1,17 +1,17 @@
 // The next meeting for Focus's divider (Tasks v3 TV-F8, call 64): my own
 // calendar's events for the next day, read on opening Focus and every five
-// minutes after, then looked at each minute. Calendar is another module: a
+// minutes after by the leading tab (features/calendar/day-poll.ts), then
+// looked at each minute. Calendar is another module: a
 // read that fails (no access, offline) just means no divider.
 
 import { useEffect, useMemo, useState } from "react";
 
 import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { registerPoll } from "../../../lib/sync/conductor/leader";
+import { calendarDayPoll } from "../../calendar/day-poll";
 import type { CalendarEventModel } from "../../calendar/events";
 import { type NextMeeting, nextMeeting } from "../focus-screen";
 import { useMinuteTick } from "../use-today";
-
-const REFRESH_MS = 5 * 60_000;
-const DAY_MS = 24 * 60 * 60_000;
 
 export function useNextMeeting(input: {
   runtime: ModuoRuntime | null;
@@ -29,27 +29,9 @@ export function useNextMeeting(input: {
       setEvents([]);
       return;
     }
-    let alive = true;
-    const read = () => {
-      const now = Date.now();
-      runtime.calendar
-        .listModule(workspaceId, {
-          fromIso: new Date(now - DAY_MS).toISOString(),
-          toIso: new Date(now + DAY_MS).toISOString(),
-        })
-        .then((bundle) => {
-          if (alive) setEvents(bundle.events);
-        })
-        .catch(() => {
-          // No calendar here (access, offline, an older desktop runtime): no divider.
-        });
-    };
-    read();
-    const id = window.setInterval(read, REFRESH_MS);
-    return () => {
-      alive = false;
-      window.clearInterval(id);
-    };
+    // A read that fails (access, offline, an older desktop runtime) brings
+    // nothing: no divider.
+    return registerPoll(calendarDayPoll(runtime, workspaceId), setEvents);
   }, [enabled, runtime, workspaceId, me]);
 
   const tick = useMinuteTick(enabled && events.length > 0);

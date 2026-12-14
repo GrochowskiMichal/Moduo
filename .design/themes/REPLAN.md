@@ -2,7 +2,7 @@
 
 ## Status (re-entry point)
 
-- **Phase:** planning done 2026-11-29. Spec: [specs/themes.md](../../specs/themes.md) (Ready, blocks TH-1…TH-7). All seven blocks merged into maciej: TH-1 #984, TH-2 #1087, TH-3 #1102, TH-4 #1106, TH-5 #1108, TH-6 #1114, TH-7 #1116. Alpha pass (calls 16–31) built 2026-12-08 on `t/maciej/themes-polish`.
+- **Phase:** planning done 2026-11-29. Spec: `specs/themes.md` (removed 2026-12-09; in git history) (Ready, blocks TH-1…TH-7). All seven blocks merged into maciej: TH-1 #984, TH-2 #1087, TH-3 #1102, TH-4 #1106, TH-5 #1108, TH-6 #1114, TH-7 #1116. Alpha pass (calls 16–31) built 2026-12-08 on `t/maciej/themes-polish`.
 - **Decided:** Dark is the default (panel #161616); a lighter Black stays as the darker alternative; the surfaces are Black, Dark and Light; brand keeps pure-black Canvas (3a); everyone moves to Dark (5a); Contrast Standard/High following macOS (6a); text stays #fafafa (7a); no named presets (11a); no theme switch outside Settings (12c).
 - **Also decided (round 2):** Black = pure canvas + #0e0e0e panels (1a); tints = presets + Custom Hue/Amount (4a); accents = 8 presets + Custom Hue (9a); one Light, white panels (10a); Zoom row + keys (14a).
 - **Also decided:** 13 follow-up = eight tints (Maciej, "Eight tints, write spec").

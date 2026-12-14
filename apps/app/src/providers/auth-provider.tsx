@@ -26,6 +26,7 @@ import {
   runtimeConfigError,
   type RuntimeSession,
 } from "../lib/runtime";
+import { attachConductorUser } from "../lib/sync/conductor/leader";
 import { attachSyncUser, wipeSyncCopies } from "../lib/sync/store";
 import { forgetTimeRegion, syncTimeRegion } from "../lib/time-region";
 
@@ -102,6 +103,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     let active = true;
 
     const bootstrap = async () => {
+      // No polls and no catch-ups until the session is known (DP-2).
+      attachConductorUser(null);
       const client = await initRuntime();
       if (!active) return;
       setRt(client);
@@ -237,6 +240,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const sessionUserId = session?.user?.id ?? null;
   useEffect(() => {
     if (loading) return;
+    // One tab per person polls; nobody signed in, nothing polls (DP-2).
+    attachConductorUser(sessionUserId);
     attachFocusUser(sessionUserId);
     attachTagUser(sessionUserId);
     void attachSyncUser(sessionUserId);

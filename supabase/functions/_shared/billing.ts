@@ -2,7 +2,7 @@
  * Shared Stripe helpers for the billing Edge Functions.
  *
  * Entitlements are NOT written here: the Stripe Sync Engine mirrors
- * stripe.subscriptions and a DB trigger (public.sync_entitlement_from_subscription)
+ * stripe.subscriptions and a DB trigger (private.sync_entitlement_from_subscription)
  * resolves profiles.plan_tier. These functions only create Stripe objects.
  * Prices are looked up by lookup_key (pro|duo|team × monthly|yearly), so no
  * STRIPE_PRICE_* secrets are needed.

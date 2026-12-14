@@ -29,6 +29,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
+import { AgentAvatar, AgentName } from "../../anw/agent-avatar";
+import { useCrew } from "../../anw/di-names";
 import { CustomEmojiGlyph } from "../../chat/emoji/custom-emoji";
 import { useWorkspaceEmoji, type WorkspaceEmoji } from "../../chat/emoji/store";
 import { splitTextTokens, tokenText } from "../../chat/markup-v2/tokens";
@@ -76,12 +78,20 @@ export function CommentAvatar({
    * Written by a D.I. (ANW-3): its name ("D.I. Mike") and the id its colour
    * keys on; the round avatar shows "D.I.", never the person's initials or photo.
    */
-  di?: { name: string; id?: string | null } | null;
+  di?: { name: string; id?: string | null; diId?: string | null } | null;
   className?: string;
 }) {
+  // CREW-3: the agent's face in its colour; a removed or unknown one, the person's "D.I.".
   if (di)
     return (
-      <PersonAvatar name={di.name} id={di.id ?? undefined} di size="icon" className={className} />
+      <AgentAvatar
+        name={di.name}
+        id={di.id ?? undefined}
+        di
+        diId={di.diId}
+        size="icon"
+        className={className}
+      />
     );
   if (app) return <AppAvatar kind={app} size="icon" className={className} />;
   return (
@@ -242,6 +252,7 @@ export function CommentCard({
   author,
   app = false,
   di = false,
+  diId = null,
   authorName,
   time,
   timeTitle,
@@ -258,6 +269,8 @@ export function CommentCard({
    * ("D.I. Mike") and the avatar is the person's round one showing "D.I.".
    */
   di?: boolean;
+  /** The agent that wrote it (CREW-3): its face, and "Kestrel · Mike" over `authorName`. */
+  diId?: string | null;
   authorName: string;
   time: string;
   /** The full date, as a tooltip on the relative time. */
@@ -270,16 +283,17 @@ export function CommentCard({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const crew = useCrew();
   return (
     <FeedCard
       avatar={
         <CommentAvatar
           person={author}
           app={app ? "app" : null}
-          di={di ? { name: authorName, id: author?.id } : null}
+          di={di ? { name: authorName, id: author?.id, diId } : null}
         />
       }
-      author={authorName}
+      author={di ? <AgentName crew={crew} diId={diId} stored={authorName} /> : authorName}
       time={time}
       timeTitle={timeTitle}
       meta={meta}
