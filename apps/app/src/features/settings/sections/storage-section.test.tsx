@@ -42,8 +42,7 @@ function status(over: Partial<StorageStatus> = {}): StorageStatus {
 function file(id: string, over: Partial<LargestAttachment> = {}): LargestAttachment {
   return {
     id,
-    taskId: `t-${id}`,
-    taskTitle: `Task ${id}`,
+    place: { type: "task", taskId: `t-${id}`, taskTitle: `Task ${id}` },
     fileName: `${id}.png`,
     mime: "image/png",
     sizeBytes: 3 * MB,
@@ -173,6 +172,37 @@ describe("the largest files", () => {
     expect(opened).toEqual([{ type: "task", id: "t-big" }]);
   });
 
+  it("lists Chat's files with the conversation's name, never deletable here (call 26)", async () => {
+    const chatFile = file("deck", {
+      sizeBytes: 9 * MB,
+      canDelete: false,
+      uploaderId: "u-sam",
+      place: {
+        type: "chat",
+        channelId: "c-1",
+        messageId: "m-1",
+        chainId: "m-root",
+        conversationName: "Kestrel launch",
+      },
+    });
+    renderView(fakeRuntime({ files: [chatFile, file("big")] }), "editor");
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows[0]?.textContent).toContain("deck.png");
+    expect(rows[0]?.textContent).toContain("Kestrel launch · Sam");
+    expect(rows[0]?.textContent).not.toContain("#");
+    expect(screen.queryByRole("button", { name: "Delete deck.png" })).toBeNull();
+
+    const opened: unknown[] = [];
+    const onOpen = (e: Event) => opened.push((e as CustomEvent).detail);
+    window.addEventListener(ENTITY_OPEN_EVENT, onOpen);
+    fireEvent.click(screen.getByRole("button", { name: "Kestrel launch" }));
+    window.removeEventListener(ENTITY_OPEN_EVENT, onOpen);
+    // The conversation's name opens the message, beside its chain.
+    expect(opened).toEqual([
+      { type: "chat_channel", id: "c-1", messageId: "m-1", chainId: "m-root" },
+    ]);
+  });
+
   it("Delete moves the file to the trash and reads the list again", async () => {
     const rt = fakeRuntime({ files: [file("a"), file("b")] });
     renderView(rt);
@@ -185,7 +215,7 @@ describe("the largest files", () => {
 
   it("says so when there are none", async () => {
     renderView(fakeRuntime({ files: [] }), "editor");
-    expect(await screen.findByText("No files on the tasks you can see yet.")).toBeTruthy();
+    expect(await screen.findByText("No files you can see yet.")).toBeTruthy();
   });
 
   it("says the list stops at the largest 50", async () => {

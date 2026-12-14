@@ -20,6 +20,7 @@ import {
 import { cn } from "../../lib/utils";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../ui/resizable";
 import { Sheet, SheetContent } from "../ui/sheet";
+import { useRightMode } from "./feature-panels-right-mode";
 
 type Props = {
   feature: FeatureLayoutKey;
@@ -44,6 +45,14 @@ type Props = {
    * surfaces that own their own scroller + sticky chrome (Chat's conversation).
    */
   flushCenter?: boolean;
+  /**
+   * A wider right panel while something in it needs the room (Chat's reply
+   * chain, chat final call 7: about 420 px). Opt-in: the panel resizes in
+   * place to `size`, or to the width you last dragged it to in this mode
+   * (kept per feature and `key`), and goes back to its usual width after.
+   * The usual width's saved layout is left alone meanwhile.
+   */
+  rightMode?: { key: string; size: string } | null;
   /**
    * Opt-in (Mail v4, call 46 a): below this window width the right card hides by
    * default, and the bottom bar's right toggle shows it over the centre card
@@ -222,6 +231,7 @@ export function FeaturePanelsShell({
   notice,
   resizable = true,
   flushCenter = false,
+  rightMode = null,
   rightOverlayBelow,
 }: Props) {
   const [panelState, setPanelState] = useState(() => readFeaturePanelState(feature));
@@ -412,14 +422,22 @@ export function FeaturePanelsShell({
     };
   }, [layoutKey, leftKey, resizable, feature, showLeftFull, showRightFull]);
 
+  const modeWidth = useRightMode(`${LAYOUT_STORAGE_PREFIX}:${feature}`, rightMode, showRightFull);
   const onLayoutChanged = useCallback(
     (layout: Layout) => {
       if (!resizable) return;
-      writePersistedLayout(layoutKey, layout);
+      // In a wider mode the width you drag is that mode's; the usual layout stays.
       const left = layout[`${feature}-left`];
+      if (modeWidth.inMode()) {
+        modeWidth.remember();
+        // The rail's own width still counts; the usual layout stays as it was.
+        if (left !== undefined) writePersistedLayout(leftKey, { [`${feature}-left`]: left });
+        return;
+      }
+      writePersistedLayout(layoutKey, layout);
       if (left !== undefined) writePersistedLayout(leftKey, { [`${feature}-left`]: left });
     },
-    [layoutKey, leftKey, resizable, feature],
+    [layoutKey, leftKey, resizable, feature, modeWidth],
   );
 
   const panels = (
@@ -465,6 +483,7 @@ export function FeaturePanelsShell({
       {showRightFull ? (
         <ResizablePanel
           id={`${feature}-right`}
+          panelRef={modeWidth.panelRef}
           // A fixed (not resizable) right panel sits exactly at the floor: a
           // share of the window could fall under 280 px on a small one.
           defaultSize={resizable ? "20%" : RIGHT_MIN}

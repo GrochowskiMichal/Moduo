@@ -42,18 +42,30 @@ export type StorageStatus = {
   ownedWorkspaces: number | null;
 };
 
+/** Where a listed file lives: a task, or a message in a conversation (chat-final call 26). */
+export type LargestAttachmentPlace =
+  | { type: "task"; taskId: string; taskTitle: string }
+  | {
+      type: "chat";
+      channelId: string;
+      messageId: string;
+      /** The reply chain the message is in, when it is a reply. */
+      chainId: string | null;
+      /** The conversation's name: a channel's as typed, a direct message's people. */
+      conversationName: string;
+    };
+
 /** One row of Settings → Storage's largest-files list (`attachments_largest`, AT-3). */
 export type LargestAttachment = {
   id: string;
-  taskId: string;
-  taskTitle: string;
+  place: LargestAttachmentPlace;
   fileName: string;
   mime: string;
   sizeBytes: number;
   /** Null once the uploader's account is deleted. */
   uploaderId: string | null;
   createdAt: string;
-  /** The reader has edit access to the task. */
+  /** The reader has edit access to the task (never for a chat file: it goes with its message). */
   canDelete: boolean;
 };
 

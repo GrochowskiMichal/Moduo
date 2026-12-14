@@ -169,7 +169,21 @@ export const HOTKEYS = {
   },
   "catchup.down": { scope: "catchup", label: "Next item", keys: ["ArrowDown"] },
   "catchup.up": { scope: "catchup", label: "Previous item", keys: ["ArrowUp"] },
-  "catchup.leave": { scope: "catchup", label: "Leave Catch up", keys: ["Escape"] },
+  // Esc's last rung in a conversation (call 16): nothing nearer took it (a
+  // menu, the edit, a selection, a panel item), so the conversation is read and
+  // its newest message in focus. The composer's empty-box Esc does the same.
+  "chat.mark-read": {
+    scope: "chat",
+    label: "Mark read and go to the newest",
+    keys: ["Escape"],
+  },
+  // Catch up's Esc leaves it, over the conversation's "mark read".
+  "catchup.leave": {
+    scope: "catchup",
+    label: "Leave Catch up",
+    keys: ["Escape"],
+    overrides: true,
+  },
   "catchup.done": { scope: "catchup", label: "Done", keys: ["Space"] },
   "catchup.open": { scope: "catchup", label: "Open", keys: ["Enter"] },
   "catchup.reply": { scope: "catchup", label: "Reply", keys: ["R"] },

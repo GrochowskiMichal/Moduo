@@ -3,6 +3,7 @@
 // couldn't read this conversation, the audience warning first ("2 people who
 // aren't in Founders will see this", CH55). The op decides; this asks.
 
+import { MessageCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -143,7 +144,7 @@ function MovePicker({
                 )}
               >
                 <span className="w-3 shrink-0 text-subtle-foreground" aria-hidden>
-                  {channel.kind === "channel" ? "#" : "@"}
+                  {channel.kind === "channel" ? <MessageCircle className="size-icon-xs" /> : "@"}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-foreground">{title}</span>
                 {channel.isPrivate && channel.kind === "channel" ? (

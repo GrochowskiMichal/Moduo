@@ -44,8 +44,13 @@ describe("GlobalShortcutsDialog", () => {
     expect(nextUnread?.textContent).toBe("⌥⇧↓");
     const edit = screen.getByText("Edit your last message (empty box)").previousElementSibling;
     expect(edit?.textContent).toBe("↑");
-    const catchup = screen.getByText("Reply · Done · task · Later · open").previousElementSibling;
+    const catchup = screen.getByText("Reply, Done, task, Later, open").previousElementSibling;
     expect(catchup?.textContent).toBe("RSpaceTH⏎");
+    // Call 16: Esc's last rung and ⌥-click.
+    expect(chat.textContent).toContain("mark the conversation read and go to the newest message");
+    expect(chat.textContent).toContain("Mark unread from here");
+    // Call 29: no middle dot in Chat's rows.
+    expect(chat.textContent).not.toContain("·");
   });
 
   it("lists the zoom keys only in the desktop app (themes call 25)", () => {

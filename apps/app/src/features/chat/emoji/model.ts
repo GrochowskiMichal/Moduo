@@ -167,7 +167,7 @@ export const EMOJI_LIMITS = {
   perWorkspace: CUSTOM_EMOJI_PER_WORKSPACE,
 } as const;
 
-/** "Added by Mike Chen · Oct 9" (you: "Added by you"; an erased account: no name). */
+/** "Added by Mike Chen, Oct 9" (you: "Added by you"; an erased account: no name). */
 export function addedByLine(
   e: Pick<CustomEmoji, "createdBy" | "createdAt">,
   selfId: string | null,
@@ -180,5 +180,5 @@ export function addedByLine(
       ? "you"
       : (nameOf(e.createdBy) ?? "a former member");
   const day = formatDay(e.createdAt);
-  return who ? `Added by ${who} · ${day}` : `Added ${day}`;
+  return who ? `Added by ${who}, ${day}` : `Added ${day}`;
 }

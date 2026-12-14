@@ -30,8 +30,14 @@ import type { ChatChannel, ChatMember, ChatMessage } from "./model";
 
 /** What a live source tells the store. Rows arrive whole (or as the `select` list). */
 export type ChatLiveEvent =
-  /** `insert`: a new message (an update is an edit, a reaction, a delete, a move). */
-  | { type: "message"; row: ChatMessage; insert: boolean }
+  /**
+   * `insert`: a new message (an update is an edit, a reaction, a delete, a move).
+   * `missing`: fields the update left out. `chat_messages` keeps the default
+   * replica identity, so an update that doesn't touch a long (out-of-line)
+   * body arrives without it (probed on the local stack, 2026-12-08): the row
+   * maps it as "" and the store fills it in or reads the row again.
+   */
+  | { type: "message"; row: ChatMessage; insert: boolean; missing?: (keyof ChatMessage)[] }
   /** A hard delete carries only the primary key: the store ignores ids it doesn't hold. */
   | { type: "message-gone"; id: string }
   | { type: "channel"; channel: ChatChannel }
@@ -95,6 +101,16 @@ const str = (v: unknown) => (typeof v === "string" ? v : null);
 const field = (row: unknown, key: string) =>
   row && typeof row === "object" ? str((row as Record<string, unknown>)[key]) : null;
 
+/** A `snake_case` column as the row's field. */
+const fieldOf = (column: string) =>
+  column.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()) as keyof ChatMessage;
+
+/** The bound columns a message payload left out, as the row's fields. */
+export function missingFields(raw: unknown): (keyof ChatMessage)[] {
+  const has = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return CHAT_MESSAGE_COLUMN_LIST.filter((c) => !(c in has)).map(fieldOf);
+}
+
 /** Postgres Changes as the store's live source. */
 export function postgresChangesSource(socket: ChatSocket): ChatLiveSource {
   return ({ workspaceId: ws, userId: me }, sink) => {
@@ -117,7 +133,10 @@ export function postgresChangesSource(socket: ChatSocket): ChatLiveSource {
             return;
           }
           const row = mapMessage(p.new);
-          if (row) sink({ type: "message", row, insert: p.eventType === "INSERT" });
+          if (!row) return;
+          const insert = p.eventType === "INSERT";
+          const missing = insert ? [] : missingFields(p.new);
+          sink({ type: "message", row, insert, ...(missing.length ? { missing } : {}) });
         },
       },
       {

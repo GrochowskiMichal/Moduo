@@ -166,6 +166,8 @@ export type ChatMessage = {
   /** Marked as a decision (CV-14): a quiet label, Details' Decisions, the items it's linked to. */
   decisionAt: string | null;
   decisionBy: string | null;
+  /** CF-7: the sender removed the link preview (absent on rows read before it). */
+  linkPreviewHiddenAt?: string | null;
   editedAt: string | null;
   deletedAt: string | null;
   /** v1 only; the store never reads it (it equals `id` until CV-23). */
@@ -307,6 +309,27 @@ export type ChatError = { code: string | null; message: string };
 /** A store read or write: its data, or the error (supabase-js reports on `error`). */
 export type ChatResult<T> = { data: T; error: null } | { data: null; error: ChatError };
 
+/**
+ * A message of yours waiting to be sent (CF-8, `chat_scheduled_messages`):
+ * only you read it. Sent ones leave the table (the message has the same id);
+ * one the server couldn't send stays with `failedAt` and the reason, its text
+ * kept.
+ */
+export type ChatScheduledMessage = {
+  id: string;
+  workspaceId: string;
+  channelId: string;
+  authorId: string;
+  replyToId: string | null;
+  /** The stored form, as a message's. */
+  body: string;
+  sendAt: string;
+  failedAt: string | null;
+  failedReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 /** What `chat_op_move_messages` answers (CV-16). */
 export type ChatMoveAnswer =
   | { status: "confirm"; newly: number }
@@ -355,6 +378,8 @@ export type ChatSearchQuery = {
   fromId?: string | null;
   /** Only messages at or after this instant (the date filter). */
   after?: string | null;
+  /** Only messages strictly before this instant: the end of days you picked (CF-9). */
+  until?: string | null;
   hasFile?: boolean;
   /** The last hit of the previous page: the next page is strictly older. */
   before?: { createdAt: string; messageId: string } | null;
@@ -441,6 +466,11 @@ export type ChatRuntime = {
     confirm: boolean;
     undo?: boolean;
   }): Promise<ChatResult<ChatMoveAnswer>>;
+  /**
+   * "Forward to…" (chat final, call 10): how many people in `targetId` couldn't
+   * read the message's conversation (Move's audience warning shows first).
+   */
+  forwardAudience(args: { messageId: string; targetId: string }): Promise<ChatResult<number>>;
   /** Several messages by id (what you can read of them). */
   messages(ids: readonly string[]): Promise<ChatResult<ChatMessage[]>>;
   /** Catch up's open items in this workspace (CV-11). */
@@ -465,6 +495,23 @@ export type ChatRuntime = {
   }): Promise<ChatResult<number>>;
   /** You read the chain on the right: its Catch up items close. */
   chainRead(rootId: string): Promise<ChatResult<null>>;
+  // ── Scheduled send (CF-8): your own messages waiting to go ──
+  /** Your scheduled (and failed) messages in a conversation, soonest first. */
+  scheduled(channelId: string): Promise<ChatResult<ChatScheduledMessage[]>>;
+  /** Schedule a message under an id you mint (the id it is sent under). */
+  schedule(args: {
+    id: string;
+    channelId: string;
+    body: string;
+    sendAt: string;
+    replyToId?: string | null;
+  }): Promise<ChatResult<ChatScheduledMessage>>;
+  /** A waiting message's new text (its time stays). */
+  scheduleEdit(id: string, body: string): Promise<ChatResult<ChatScheduledMessage>>;
+  /** False: nothing of yours by that id (already sent). */
+  scheduleCancel(id: string): Promise<ChatResult<boolean>>;
+  /** Send it now, as a send: the server's refusal comes back. */
+  scheduleSendNow(id: string): Promise<ChatResult<ChatMessage>>;
   /** A conversation's reply chains (roots with replies), newest activity first. */
   chains(channelId: string): Promise<ChatResult<ChatMessage[]>>;
   /** CV-9: a conversation's files, newest message first; `before` = the last file of the previous page. */
@@ -479,6 +526,12 @@ export type ChatRuntime = {
   chainFollowing(rootId: string): Promise<boolean>;
   followChain(rootId: string, following: boolean): Promise<ChatResult<null>>;
   markRead(args: { channelId: string; messageId: string }): Promise<ChatResult<null>>;
+  /**
+   * The page is hiding or closing: send these marks at once, on requests that
+   * outlive the page (fetch `keepalive`), with no answer. False: they couldn't
+   * go this way (no session held), and the store sends them as usual.
+   */
+  markReadOnExit?(marks: { channelId: string; messageId: string }[]): boolean;
   markUnread(args: { channelId: string; messageId: string }): Promise<ChatResult<null>>;
   /** "I'm typing" (or stopped): the server broadcasts it under the session's id. Best effort. */
   typing(args: { channelId: string; parentId: string | null; stop: boolean }): Promise<void>;
@@ -493,6 +546,11 @@ export type ChatRuntime = {
   listMyMemberships(workspaceId: string, userId: string): Promise<ChatMember[]>;
   listChannelMembers(channelId: string): Promise<ChatMember[]>;
   unreadCounts(workspaceId: string): Promise<ChatUnread[]>;
+  /**
+   * Each named workspace's open Catch up count in one call (`chat_catchup_counts`;
+   * a workspace left out of the answer counts 0). Throws when the call fails.
+   */
+  catchupCounts(workspaceIds: readonly string[]): Promise<Record<string, number>>;
   listPinned(channelId: string): Promise<ChatMessage[]>;
   /** The conversation's decisions (Details), newest marked first. */
   listDecisions(channelId: string): Promise<ChatMessage[]>;
@@ -586,6 +644,34 @@ export type ChatRuntime = {
   decisionsForItem(type: string, id: string): Promise<ChatItemDecision[]>;
   /** The tasks, notes and events made from these messages ("Became a task"). */
   madeFrom(messageIds: readonly string[]): Promise<ChatMadeFrom[]>;
+
+  // ── Link previews (CF-7; throw on failure) ──
+  /** The previews of messages' first outside links (Edge Function `chat-link-preview`).
+   *  `base` is the Supabase URL the answer's signed image paths go after. */
+  linkPreviews(
+    items: readonly { messageId: string; url: string }[],
+  ): Promise<{ previews: Record<string, unknown>; limited: string[]; base: string }>;
+  /** Removes your own message's preview, for everyone. */
+  removeLinkPreview(messageId: string): Promise<void>;
+  /**
+   * "Make a note" (CF-11, call 22): a note in your Notes Inbox from messages of
+   * one conversation you read, with the content built here, linked
+   * `spawned-from` the first of them. Private to you when the conversation is
+   * private. A retry with the same `noteId` returns that note (`created` false).
+   */
+  makeNote(
+    input: ChatMakeNoteInput,
+  ): Promise<{ id: string; workspaceId: string; created: boolean }>;
+};
+
+/** What {@link ChatRuntime.makeNote} stores: the note's id, title and built doc. */
+export type ChatMakeNoteInput = {
+  noteId: string;
+  messageIds: readonly string[];
+  title: string;
+  docStateB64: string;
+  bodyText: string;
+  bodyMd: string;
 };
 
 /** A message as a reference (chat_message_refs): no words when it's deleted. */

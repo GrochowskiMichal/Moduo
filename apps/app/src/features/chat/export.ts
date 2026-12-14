@@ -376,8 +376,8 @@ export function conversationMarkdown(
   for (const f of conversation.files ?? []) {
     filesOf.set(f.messageId, [...(filesOf.get(f.messageId) ?? []), f]);
   }
-  const heading = channel.kind === "channel" ? `#${title}` : title;
-  const lines: string[] = [`# ${heading}`, ""];
+  // The name as typed, never "#name" (call 33).
+  const lines: string[] = [`# ${title}`, ""];
   if (channel.topic) lines.push(channel.topic, "");
   const byId = new Map(messages.map((m) => [m.id, m]));
   for (const m of messages) {

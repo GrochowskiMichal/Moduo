@@ -553,6 +553,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Chat → [decisions/chat.md](decisions/chat.md)
 
+- 2026-12-08 · Leaving a private channel asks first; Unmute restores your earlier level (call 12 follow-ups)
+- 2026-12-08 · Scheduled send (CF-8, call 14): one author-only table, sent by a minute job through chat_op_send as the author
+- 2026-12-08 · Chat final pass, calls 15, 26, 33 and 34 as built (CF-9 and the small calls)
 - 2026-11-30 · The "D.I." channel carries ANW's agent threads, questions and approvals (ANW-7, ANW-8, ANW-11, Mike's engineer-mode call)
 - 2026-10-20 · A sign-out keeps Chat's waiting sends (Track C3, as Tasks since #509)
 - 2026-10-16 · CV-21 (agents and MCP tools) — the agent's choices; five are open calls for Maciej

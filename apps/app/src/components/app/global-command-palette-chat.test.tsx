@@ -14,6 +14,8 @@ const h = rs.hoisted(() => {
     rows: [] as Row[],
     types: [] as string[][],
     chatSearches: 0,
+    chatArgs: [] as Row[],
+    chatHits: [] as Row[],
     message: null as null | { id: string; channelId: string; parentId: string | null },
     navigations: [] as unknown[],
     auth: null as unknown,
@@ -24,16 +26,25 @@ const h = rs.hoisted(() => {
         string,
         string
       >,
-      members: [],
+      members: [
+        {
+          userId: "u-sofia",
+          displayName: "Sofia Ortiz",
+          avatarUrl: null,
+          isActive: true,
+          removedAt: null,
+        },
+      ],
     },
   };
   h.auth = {
     userId: "me",
     runtime: {
       chat: {
-        search: async () => {
+        search: async (args: Row) => {
           h.chatSearches++;
-          return { data: [], error: null };
+          h.chatArgs.push(args);
+          return { data: h.chatHits, error: null };
         },
         findConversations: async () => {
           h.chatSearches++;
@@ -83,6 +94,8 @@ beforeEach(() => {
   h.rows = [];
   h.types = [];
   h.chatSearches = 0;
+  h.chatArgs = [];
+  h.chatHits = [];
   h.message = null;
   h.navigations = [];
   h.workspace.modulePermissions = { chat: "edit", tasks: "edit", notes: "edit", contacts: "edit" };
@@ -205,5 +218,60 @@ describe("⌘K's Messages and Conversations (GS-6)", () => {
     await typeInPalette("plans");
     await waitFor(() => expect(h.types.length).toBeGreaterThan(0), { timeout: 2000 });
     expect(screen.queryByText("See all in Chat")).toBeNull();
+  });
+});
+
+describe("⌘K's Messages with Chat's typed filters (CF-9)", () => {
+  it("from: and has:file ask Chat's own search, and show its messages alone", async () => {
+    h.rows = [hit("task", "t1", "Deck task")];
+    h.chatHits = [
+      {
+        messageId: "m1",
+        channelId: "c1",
+        channelKind: "channel",
+        channelName: "open-plans",
+        parentId: null,
+        replyToId: null,
+        authorId: "u-sofia",
+        authorLabel: null,
+        createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+        snippet: "the deck for Friday",
+      },
+    ];
+    await typeInPalette("deck from:sofia has:file");
+    await screen.findByText("Sofia Ortiz", undefined, { timeout: 2000 });
+    expect(h.chatArgs.at(-1)).toMatchObject({ query: "deck", fromId: "u-sofia", hasFile: true });
+    // Once the tokens are Chat's, its messages show alone: the filters are a message's.
+    await waitFor(() => expect(screen.queryByText("Deck task")).toBeNull());
+    expect(within(group("Messages") as HTMLElement).getByText("open-plans")).toBeTruthy();
+  });
+
+  it("See all in Chat carries the typed filters", async () => {
+    await typeInPalette("deck from:sofia");
+    fireEvent.click(await screen.findByText("See all in Chat"));
+    expect(h.navigations.at(-1)).toMatchObject({
+      to: "/chat",
+      search: { view: "search", q: "deck from:sofia" },
+    });
+  });
+
+  it("with All, a token that names nothing in Chat leaves ⌘K as it was (prose, Mail's operators)", async () => {
+    h.rows = [hit("task", "t1", "Logged task")];
+    await typeInPalette("logged in:yes");
+    await screen.findByText("Logged task", undefined, { timeout: 2000 });
+    expect(h.types.length).toBeGreaterThan(0);
+    expect(h.chatArgs).toHaveLength(0);
+  });
+
+  it("on the Email chip Mail keeps its own from:, and Chat is never asked", async () => {
+    render(<GlobalCommandPalette />);
+    act(() => {
+      dispatchOpenPalette({ chip: "email" });
+    });
+    const input = await screen.findByPlaceholderText(/Search/);
+    fireEvent.change(input, { target: { value: "deck from:sofia" } });
+    await waitFor(() => expect(h.types.length).toBeGreaterThan(0), { timeout: 2000 });
+    await act(async () => new Promise((r) => setTimeout(r, 300)));
+    expect(h.chatArgs).toHaveLength(0);
   });
 });

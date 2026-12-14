@@ -227,7 +227,7 @@ test("the New pill sits at the read mark and never jumps", async ({ page }) => {
   await sendAs(room.member, room.general, `unread one ${tag}`);
   await sendAs(room.member, room.general, `unread two ${tag}`);
   await openGeneral(page);
-  const pill = page.getByRole("separator", { name: "New messages" });
+  const pill = page.getByRole("separator", { name: "New messages", includeHidden: true });
   await expect(pill).toBeVisible({ timeout: 15_000 });
   const order = await page
     .locator('[role="separator"][aria-label="New messages"], [role="article"]')
@@ -315,7 +315,7 @@ test("the message keys", async ({ page }) => {
   // + opens the menu with the six quick reactions on top.
   await pick();
   await page.keyboard.press("+");
-  await expect(page.getByRole("button", { name: "React 🙏" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "React 🙏" })).toBeVisible();
   await page.keyboard.press("Escape");
   // T opens the capture as Task, prefilled with the message (AC2.7, CV-7b).
   await pick();
