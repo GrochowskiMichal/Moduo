@@ -29,6 +29,7 @@ import {
 } from "../../lib/capture-registry";
 import { getCaptureSource } from "../../lib/capture-source";
 import { HotkeyScope, useAppHotkeys } from "../../lib/hotkeys";
+import { usePreferencesValue } from "../../lib/preferences";
 import { isMacPlatform, onShortcut } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -42,7 +43,11 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { moduleHiddenByFlag, visibleModuleNavItems } from "./app-chrome-constants";
+import {
+  moduleHiddenByFlag,
+  orderModuleNavItems,
+  visibleModuleNavItems,
+} from "./app-chrome-constants";
 import { announceOverlayOpen, onOtherOverlayOpen } from "./global-overlay-events";
 
 const OVERLAY_ID = "capture";
@@ -86,9 +91,11 @@ export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
 
   // SF-8: a flagged-off module has no capture type, as it has no tab.
   const flags = useFlags();
+  // The type keys follow the person's module order, as the tabs' numbers do (SN-13).
+  const { moduleOrder } = usePreferencesValue();
   const visibleModules = useMemo(
-    () => visibleModuleNavItems(modulePermissions, flags.on),
-    [modulePermissions, flags.on],
+    () => orderModuleNavItems(visibleModuleNavItems(modulePermissions, flags.on), moduleOrder),
+    [modulePermissions, flags.on, moduleOrder],
   );
   // The type's body; a pick from the chip menu hands focus back to its line.
   const bodyRef = useRef<HTMLDivElement>(null);

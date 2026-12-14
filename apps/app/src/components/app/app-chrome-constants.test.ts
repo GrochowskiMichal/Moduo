@@ -11,6 +11,8 @@ import type { FlagKey } from "../../lib/flags";
 import {
   baseModulesNavItems,
   hiddenReachableRoutes,
+  moveInModuleOrder,
+  orderModuleNavItems,
   visibleModuleNavItems,
 } from "./app-chrome-constants";
 import type { ModuleNavItem } from "./app-chrome-types";
@@ -75,5 +77,57 @@ describe("flagged module hidden", () => {
     expect(visibleModuleNavItems(ALL, undefined, WITH_FLAGGED).map((t) => t.href)).not.toContain(
       "/contacts",
     );
+  });
+});
+
+// SN-13 (AC41): the person's module order, resolved over the tabs they may see.
+describe("module order", () => {
+  const ids = (items: readonly ModuleNavItem[]) => items.map((item) => item.module ?? "home");
+  const MODULES = ["notes", "tasks", "calendar", "email", "contacts", "chat"];
+
+  it("Home first, then the order, then the rest in the default order", () => {
+    expect(ids(orderModuleNavItems(baseModulesNavItems, []))).toEqual([
+      "home",
+      ...MODULES,
+    ]);
+    expect(ids(orderModuleNavItems(baseModulesNavItems, ["chat", "tasks"]))).toEqual([
+      "home",
+      "chat",
+      "tasks",
+      "notes",
+      "calendar",
+      "email",
+      "contacts",
+    ]);
+    // A module the order names but this person can't see is skipped; Home can't be ordered.
+    const noCalendar = visibleModuleNavItems({ ...ALL, calendar: "none" });
+    expect(ids(orderModuleNavItems(noCalendar, ["calendar", "home", "email"]))).toEqual([
+      "home",
+      "email",
+      "notes",
+      "tasks",
+      "contacts",
+      "chat",
+    ]);
+  });
+
+  it("the capture's type keys follow the order", () => {
+    const ordered = orderModuleNavItems(visibleModuleNavItems(ALL), ["tasks", "notes"]);
+    expect(captureTypeForDigit(2, ordered, CAPTURE_TYPES)?.module).toBe("tasks");
+    expect(captureTypeForDigit(3, ordered, CAPTURE_TYPES)?.module).toBe("notes");
+  });
+
+  it("a move writes the full order, keeping a module that isn't listed in its place", () => {
+    expect(moveInModuleOrder([], MODULES, "chat", "notes")).toEqual([
+      "chat",
+      "notes",
+      "tasks",
+      "calendar",
+      "email",
+      "contacts",
+    ]);
+    expect(moveInModuleOrder(["chat"], MODULES, "chat", null)).toEqual(MODULES);
+    // An unknown `before` changes nothing.
+    expect(moveInModuleOrder([], MODULES, "tasks", "mindmap")).toEqual(MODULES);
   });
 });

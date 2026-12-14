@@ -164,6 +164,11 @@ export interface Preferences {
    *  the cloud since the hide can bring the tab back with its next unrelated
    *  write (only onboarding, folds, first visits and lastSeenVersion merge forward). */
   hiddenModules: HideableModule[];
+  /** The order of the module tabs after Home (SN-13, AC41), following the person. Only
+   *  what they set: a module missing here (new, or never moved) comes after the listed
+   *  ones, in the default order; `orderModuleNavItems` resolves it. A hidden tab keeps its
+   *  place (AO-9). Syncs last-write-wins with the whole blob, like `hiddenModules`. */
+  moduleOrder: HideableModule[];
   /** When each module's first-visit modal was seen (AO-10, call 31a): once
    *  per person per module, following them to every device. Tasks' entry
    *  also reads the older `tasksOnboarding.welcomeSeenAt`. Merges forward. */
@@ -204,6 +209,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   },
   tasksFolds: {},
   hiddenModules: [],
+  moduleOrder: [],
   firstVisit: {},
   lastSeenVersion: null,
   keyPreset: "moduo",
@@ -369,6 +375,7 @@ const tasksFoldsSchema = z
     return Object.fromEntries(entries.slice(0, TASKS_FOLDS_KEEP));
   });
 // Known module ids only, once each; anything else (Home, a retired module) drops.
+// The module order (SN-13) is cleaned the same way, keeping its order.
 const hiddenModulesSchema = z
   .array(z.unknown())
   .catch([])
@@ -418,6 +425,7 @@ const preferencesSchema = z.object({
   tasksOnboarding: tasksOnboardingSchema,
   tasksFolds: tasksFoldsSchema,
   hiddenModules: hiddenModulesSchema,
+  moduleOrder: hiddenModulesSchema,
   firstVisit: firstVisitSchema,
   lastSeenVersion: z
     .string()
