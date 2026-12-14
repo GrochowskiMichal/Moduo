@@ -444,6 +444,12 @@ body {
     motion-grow-out var(--motion-fade) var(--ease-in) forwards;
 }
 
+/* 2b · A surface that appears at once and only fades out (the one bar, SN-3:
+   a key opens it instantly, so typing lands in it with no animation in the way). */
+.motion-exit[data-state="closed"] {
+  animation: motion-fade-out var(--motion-fade) var(--ease-in) forwards;
+}
+
 /* A tooltip opens as "delayed-open" or "instant-open" (Radix), never "open".
    Same arrival as every other floating surface (DS-6: one recipe). */
 .motion-pop[data-state="delayed-open"],

@@ -102,8 +102,13 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Shared: a form field's label; the command palette's kind of result; the
   // paywall's plan names and its section eyebrow.
   "src/components/ui/field.tsx": ["label"],
+  "src/components/app/result-row.tsx": ["TYPE_LABEL[row.entity_type] ?? row.entity_type"],
+  // The one bar's result groups: a module's name from the tab row and its key (SN-3).
+  "src/components/app/bar/find/find-body.tsx": [
+    "groupTitle(group.heading, numberLabel(group.n))",
+    'groupTitle("Everywhere", numberLabel(1))',
+  ],
   "src/components/app/global-search-palette.tsx": [
-    "TYPE_LABEL[row.entity_type] ?? row.entity_type",
     // Result groups from palette-search's fixed PALETTE_GROUPS ("Tasks", "Notes").
     "group.heading",
     // The action groups the palette names itself ("Navigate", "Workspace").
