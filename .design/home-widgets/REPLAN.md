@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, late, answered):** group 2 is settled. H68–H70 are all a (§6): Board folds what an agent holds into its row, Team now is people only, On my plate keeps chat next to Catch up. The going-ahead list (§15.4) stands unless he leaves a note. Nothing waits on him. Next (H58 a): group 3, drawn whole in the studio with its questions at the end.
+- **Now (2026-12-14, late night):** group 3 is drawn whole in the widget studio (§16): eight widgets (Hub, Portfolio, Decisions, Meeting, Pulse, Activity, Recently linked, Recent notes) at every size in all seven windows, their states and expanded views. Every frame passes the studio's checks, and groups 1 and 2 still do. Four calls wait on him at the end of the group, H71–H74 (§16.3), each drawn both ways; answers save in the studio's db `notes` as `call-H71`…`call-H74`. The going-ahead list is §16.4. Next after his answers: group 4.
+- **Earlier (2026-12-14, late, answered):** group 2 is settled. H68–H70 are all a (§6): Board folds what an agent holds into its row, Team now is people only, On my plate keeps chat next to Catch up. The going-ahead list (§15.4) stands unless he leaves a note. Nothing waits on him. Next (H58 a): group 3, drawn whole in the studio with its questions at the end.
 - **Earlier (2026-12-14, late):** group 2 is drawn whole in the widget studio (§15): seven widgets (Waiting on, On my plate, People to reach, Team now, Board, Catch up, Agent output pin) at every size in all seven windows, their states and expanded views, plus an agent's proposal drawn dashed in Focus. All 147 frames pass the studio's checks, and group 1 still does. Three calls wait on him at the end of the group, H68–H70 (§15.3), with my going-ahead list (§15.4). Next: his answers and frame notes, then group 3.
 - **Earlier (2026-12-14, evening):** group 1 is settled. H63–H67 are all a (§6), so Inbox's unread count now moves in the same steps as every big number on Home. His notes on Focus's empty state apply to every empty state on Home (§14.5). Nothing waits on him. Next (H58 a): group 2, people and promises, drawn whole in the studio with its questions at the end.
 - **Earlier (2026-12-14, later):** his notes on Focus's empty state were applied; his H63–H67 picks hadn't saved, so they were asked again in chat.
@@ -1387,3 +1388,28 @@ The shipped empty states for Activity, Recent notes and Recently linked end in f
 - **Contacts v4:** Hub and Portfolio read clients from Contacts; K4 (where people live) is still open, so the client words may change.
 - **Calendar v2:** Meeting's before, during and after copy Calendar's event words.
 - **Notes v2:** Recent notes and the Hub's notes copy Notes' row; Decisions may move to Notes later (catalogue).
+
+### 16.3 Group 3's questions (H71–H74, each drawn both ways in the studio)
+
+- **H71: Does Recently linked fold into Activity?** a (rec): fold it; links are Activity sentences like any other, and Recently linked leaves the catalogue. b: keep both; Activity leaves links out when both are on the page. Why a: Activity already says "Jonas linked Phase 2 risks to Northwind", so the second widget repeats it, and b makes Activity change with its neighbours (the rule behind H70 a).
+- **H72: What does Meeting show when nothing is near?** a (rec): the next meeting, quietly ("Next meeting, tomorrow 10:00", its title, and "Prep shows here 30 minutes before"). b: an empty state, "No meeting in the next 30 minutes". Why a: most of the day nothing is near, and the tile is still worth a glance; b is an empty tile most of the day.
+- **H73: What does the Hub show at 1×1 and 2×1 (Pinned item)?** a (rec): the thing and its one next fact: a client with its next meeting (at 2×1 also its open tasks); a pinned task with its ring, title and when. b: name and picture, centred, as shipped. Why a: b is a shortcut with nothing to read; a keeps the one click and adds the reason to look.
+- **H74: Is Portfolio's word per client worked out, or the Contacts status?** a (rec): worked out (Waiting on you, On track, Quiet for 3 weeks, New), Waiting on you first. b: the status set in Contacts (Client, Lead, Past client), sorted by name. Why a: a status set by hand doesn't say what needs you. ↔ Contacts v4 (K4 open) may change the statuses.
+
+Answers save in the studio's db `notes` as `call-H71`…`call-H74`; the list below is `call-ahead3`.
+
+### 16.4 Going ahead (agent's choices, deferred — confirmed for building, revisitable)
+
+Each: what, why, what I rejected.
+1. **Hub, from 860 px inside:** the next meeting sits large on the left with Join (H56 a); open tasks and latest are two columns. Narrower, the meeting is one line above the two blocks. Rejected: the approved drawing's three equal columns (the meeting is the next thing, so it leads).
+2. **Hub's blocks share the height fairly:** rows go one at a time to the block showing fewest; a block that can't show all says how many more. Rejected: fixed halves (a short block wastes its half).
+3. **Portfolio:** Waiting on you first; the state is a shape and a word, never colour alone; columns appear as the width allows, in the order next meeting, tasks, last touch, unread; a setting shows projects instead of clients. Rejected: a coloured health dot (colour alone).
+4. **Decisions on narrow tiles:** the sentence gets both lines and the time sits on the right; who said it is the picture. Rejected: one cut line plus who and where (half a decision says nothing).
+5. **Meeting:** before from 30 minutes, during while it runs, after for 2 hours; on narrow tiles the prep lines keep only their time. Rejected: a fixed "today's meetings" list (Calendar and Today already show it).
+6. **Pulse:** the cell size comes from the height (seven days) and the weeks fill the width, 26 at least, a year at most; empty days are outlines. At 4×2 it's Portfolio's face, one strip per client; past 18 px a cell the strip shows more weeks instead of fatter cells. Rejected: a fixed 26 weeks (wide tiles were half empty).
+7. **Activity:** a day label only for days it shows; two lines a row when that still shows three items, else one. Rejected: reserving three day labels (a 2×2 showed one item).
+8. **Recently linked:** from on the first line, then the arrow, to and the kind on the second; a deleted end says so in italics.
+9. **Recent notes:** Notes' own row, title and first line, a small globe for a published note.
+10. **On the web, Hub, Portfolio and Meeting leave mail out** and say so in one quiet line (K10).
+11. **Clients have their own picture colours** from the people palette; none is pink.
+

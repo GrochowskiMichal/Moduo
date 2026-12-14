@@ -82,7 +82,7 @@ function waitingW(tw, th, o = {}) {
   const r = room(tw, th);
   if (!items.length) return { html: tile("Waiting on", tw, th, zq("waitNone", "Nobody owes you anything", tw, th), { bodyStyle: "flex-direction:column" }), layout: "Nothing waiting" };
   const per = (x, v, h, i) => waitOnRow(x, v, h, { hover: o.hoverRow === i, done: o.doneRow === i, wide: r.W >= 560 });
-  const webFoot = o.web ? foot(`<span class="m" style="display:inline-flex;gap:6px;align-items:center">${svg("mail")}Mail you're waiting on shows in Moduo for Mac</span>`) : "";
+  const webFoot = o.web ? foot(`<span class="m g3web">${svg("mail")}Mail you're waiting on shows in Moduo for Mac</span>`) : "";
   /* wide: the key number on the left (§11.1 rule 3, widened); Waiting on has no next thing to lift */
   if (r.W >= LCMIN) {
     const cw = lcol(r.W), LW = r.W - cw - 40;
@@ -116,7 +116,7 @@ function plateW(tw, th, o = {}) {
   const items = o.noChat ? PLATE.filter((x) => x[0] !== "chat") : o.rows || PLATE;
   const r = room(tw, th);
   if (!items.length) return { html: tile("On my plate", tw, th, zq("plateNone", "Nothing waiting on you", tw, th), { bodyStyle: "flex-direction:column" }), layout: "Nothing waiting on you" };
-  const webFoot = o.web ? foot(`<span class="m" style="display:inline-flex;gap:6px;align-items:center">${svg("mail")}Mail that needs your reply shows in Moduo for Mac</span>`) : "";
+  const webFoot = o.web ? foot(`<span class="m g3web">${svg("mail")}Mail that needs your reply shows in Moduo for Mac</span>`) : "";
   /* wide: the oldest thing large on the left with its one action (H56 a) */
   if (r.W >= LCMIN) {
     const cw = lcol(r.W), LW = r.W - cw - 40;
