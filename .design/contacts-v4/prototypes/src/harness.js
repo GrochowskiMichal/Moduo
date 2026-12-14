@@ -62,7 +62,7 @@ function bottombar(c, right) {
 function render() {
   if (!DK.cur && !S.critic) initDeck();
   const root = document.documentElement;
-  if (!S.critic && DK.none && !DK.free) {
+  if (!S.critic && DK.none && !DK.free && !S.keys) {
     root.dataset.theme = S.theme; root.dataset.density = S.dens; root.removeAttribute("data-narrow");
     document.getElementById("app").innerHTML = noShot();
     strip(); return;
@@ -95,7 +95,9 @@ const ALLCALLS = () => GROUPS.flatMap((g) => g.calls);
 const ANS = {};
 const CS = { hidden: false, store: "none", db: null, copied: false, scroll: 0, shown: null };
 const cesc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
-const answered = (cl) => { const a = ANS[cl.id]; return !!a && cl.parts.every((p) => a.picks && a.picks[p.k]); };
+/* A saved pick counts only if it is one of the call's option letters. */
+const pickOf = (cl, p) => { const a = ANS[cl.id], v = a && a.picks && a.picks[p.k]; return v && p.opts.some((o) => o.k === v) ? v : ""; };
+const answered = (cl) => cl.parts.every((p) => pickOf(cl, p));
 const groupName = (g) => (g.f ? `${g.f}. ${FR[g.f].n}` : g.n);
 const parseSee = (s) => { const m = s.match(/^(\d+)(.*)$/); return { f: +m[1], v: m[2] }; };
 const memo = (fn) => { let v; return () => (v === undefined ? (v = fn()) : v); };
@@ -135,7 +137,11 @@ function initDeck() {
 function openCall(id, opt, quiet) {
   DK.cur = id; DK.list = false; DK.about = false;
   if (id === WALK) DK.job = opt != null ? +opt : 0;
-  else { const cl = CALLS()[id], p = cl.parts[0], a = ANS[id]; DK.opt = opt || (a && a.picks && a.picks[p.k]) || p.rec || p.opts[0].k; }
+  else {
+    // Open on the recommended option when it has a screen (a saved pick keeps its tag); else the saved pick, the recommendation, the first.
+    const cl = CALLS()[id], p = cl.parts[0], recDrawn = p.opts.some((o) => o.k === p.rec && o.see);
+    DK.opt = (opt && p.opts.some((o) => o.k === opt) && opt) || (recDrawn ? p.rec : pickOf(cl, p) || p.rec || p.opts[0].k);
+  }
   apply(quiet);
 }
 function apply(quiet) {
@@ -221,7 +227,7 @@ function shownBox(see, head) {
   const { f, v } = parseSee(see);
   const t = TRY[see];
   let h = `<div class="dk-shown">${head}`;
-  h += t ? `<p class="dk-try"><b>${t.lead}:</b> ${esc(t.t)}</p>` : `<p class="dk-try"><b>A picture:</b> read it; there's nothing to try.</p>`;
+  h += t ? `<p class="dk-try"><b>${t.lead}:</b> ${esc(t.t)}</p>` : `<p class="dk-try"><b>A picture</b> to read.</p>`;
   return h;
 }
 function aboutBox(see, self) {
@@ -240,7 +246,7 @@ function callCard(cl) {
   let h = `<div class="dk-body"><div class="dk-sec t3">${esc(sec.n)}, ${sec.items.indexOf(cl.id) + 1} of ${sec.items.length}</div><h2 class="dk-t">${cl.star ? "★ " : ""}${cl.id}. ${cesc(cl.t)}</h2>`;
   if (WAITS.has(cl.id)) h += `<p class="dk-wait">Waits for ${klink("K4")}: it still describes K4 a's panels and gets redrawn once K4 is settled.</p>`;
   for (const p of cl.parts) {
-    const pick = a.picks && a.picks[p.k];
+    const pick = pickOf(cl, p);
     h += `<p class="dk-q">${cesc(p.q)}</p><div class="dk-opts">`;
     for (const o of p.opts) {
       const on = DK.opt === o.k;
@@ -277,7 +283,7 @@ function listView() {
     h += `<h3 class="dk-lh"><span>${esc(s.n)}</span><span class="t3 num">${calls.filter(answered).length}/${calls.length}</span></h3>${s.sub ? `<p class="dk-lsub t3">${cesc(s.sub)}</p>` : ""}`;
     for (const id of s.items) {
       if (id === WALK) { h += `<button class="dk-li" data-dopen="${WALK}" aria-current="${DK.cur === WALK}"><span class="dk-dot walk" aria-hidden="true"></span><span class="dk-id"></span><span class="dk-lt">Walkthrough with Mike, ${WALKG().walk.length} jobs</span></button>`; continue; }
-      const cl = CALLS()[id], done = answered(cl), pk = done ? ANS[id].picks[cl.parts[0].k] : "";
+      const cl = CALLS()[id], done = answered(cl), pk = done ? pickOf(cl, cl.parts[0]) : "";
       h += `<button class="dk-li${done ? " done" : ""}" data-dopen="${id}" aria-current="${DK.cur === id}"><span class="dk-dot" aria-hidden="true"></span><span class="dk-id num">${id}</span><span class="dk-lt">${cl.star ? "★ " : ""}${cesc(cl.t)}</span><span class="t3 dk-lm">${done ? `${pk}<span class="sr">, answered</span>` : WAITS.has(id) ? "waits for K4" : ""}</span></button>`;
     }
   }
@@ -297,7 +303,7 @@ function answersText() {
     lines.push("", `[${groupName(g)}]`);
     for (const cl of g.calls) {
       const a = ANS[cl.id] || { picks: {} };
-      const parts = cl.parts.map((p) => { const k = a.picks && a.picks[p.k]; const o = p.opts.find((x) => x.k === k); return (cl.parts.length > 1 ? p.k + ": " : "") + (o ? `${o.k} (${o.l})` : "—"); });
+      const parts = cl.parts.map((p) => { const k = pickOf(cl, p); const o = p.opts.find((x) => x.k === k); return (cl.parts.length > 1 ? p.k + ": " : "") + (o ? `${o.k} (${o.l})` : "—"); });
       lines.push(`${cl.id}: ${parts.join("; ")}${a.note ? " — " + a.note : ""}`);
     }
   }
@@ -340,7 +346,7 @@ document.addEventListener("click", (ev) => {
     return;
   }
   if (d.dopen) { const [id, o] = d.dopen.split("|"); openCall(id, o || null); return; }
-  if (d.dview) { DK.opt = d.dview; DK.about = false; apply(); return; }
+  if (d.dview) { const p = CALLS()[DK.cur].parts[0]; if (!p.opts.some((o) => o.k === d.dview)) return; DK.opt = d.dview; DK.about = false; apply(); return; }
   if (d.djob !== undefined) { DK.job = +d.djob; DK.about = false; apply(); return; }
   if (d.dpick) {
     const [id, pk, ok] = d.dpick.split("|");
