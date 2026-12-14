@@ -16,6 +16,7 @@
 - **Branch:** `t/maciej/command-bar-replan`, origin/maciej merged in on 2026-12-14.
 - **14 Dec: spec written:** `specs/search-and-new.md` (Draft; 45 ACs, blocks SN-1…SN-14 + Mike's SN-N1…N4).
   It raised **calls 44** (L opens Link mode) **and 45** (↵ sends a message from the bar, with Undo): Maciej picked **a on both** (14 Dec).
+- **14 Dec, later:** native blocks rewritten for Rune (Mike moved Moduo Native off GPUI on 7 Dec): SN-N1…N6, incl. the bar on Rune (SN-N3) and native Polish/English dates (SN-N2); filed for Mike in Moduo.
 - **Next:** the spec is Ready → `/s2 SN-1` and `SN-7` in parallel when he says go.
   Mail's call 149 can be answered from 6, 22, 33, 34.
 
