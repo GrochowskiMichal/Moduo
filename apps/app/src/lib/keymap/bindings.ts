@@ -62,7 +62,8 @@ const subs = new Set<() => void>();
 export const currentBindings = (): Bindings => current;
 
 export function setBindings(next: Bindings): void {
-  if (next === current) return;
+  // A re-read preference is a new object with the same keys: nothing to rebind then.
+  if (next === current || JSON.stringify(next) === JSON.stringify(current)) return;
   current = next;
   for (const f of subs) f();
 }

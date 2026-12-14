@@ -100,6 +100,8 @@ describe("Settings → Keyboard (#keys-settings)", () => {
     record("Go to", "Tasks", { key: "j", code: "KeyJ", metaKey: true });
     expect(caps(row("Go to", "Tasks"))).toEqual(["⌘J"]);
     expect(row("Go to", "Tasks").textContent).toContain("yours");
+    // The keyboard stays on the row it changed.
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Change the keys for Tasks");
     expect(currentPreferences().keymap.bindings).toEqual({ "go.tasks": ["Mod+J"] });
     expect(readLocalPreferences().keymap.bindings).toEqual({ "go.tasks": ["Mod+J"] });
     // The app's ⌘ slot for Tasks follows at once (AC39).
@@ -136,13 +138,18 @@ describe("Settings → Keyboard (#keys-settings)", () => {
       },
     );
     expect(caps(row("General", "Keyboard shortcuts"))).toEqual(["?"]);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Change the keys for Keyboard shortcuts",
+    );
     expect(screen.queryByText(/Press other keys/)).toBeNull();
 
     // Reset puts one key back; Reset all the rest.
     fireEvent.click(within(row("Go to", "Tasks")).getByRole("button", { name: "Reset" }));
     expect(caps(row("Go to", "Tasks"))).toEqual(["⌘3"]);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Change the keys for Tasks");
     fireEvent.click(screen.getByRole("button", { name: "Reset all keys" }));
     expect(currentPreferences().keymap.bindings).toEqual({});
+    expect(document.activeElement).toBe(screen.getByPlaceholderText("Find a command or a key"));
     expect(caps(row("Search and New", "Quick capture"))).toEqual(["⌘⇧K"]);
     expect(screen.getByRole("button", { name: "Reset all keys" }).hasAttribute("disabled")).toBe(
       true,

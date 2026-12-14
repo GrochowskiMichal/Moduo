@@ -9,7 +9,7 @@
 
 import type { HotkeyChord as Hotkey } from "@tanstack/hotkeys";
 import { Lock } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { YoursMark } from "@/components/app/yours-mark";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { V4_ONLY_KEYS } from "@/features/email/v4-keys";
-import { readMailV4 } from "@/features/email/v4/flag";
+import { onMailV4, readMailV4 } from "@/features/email/v4/flag";
 import { KEY_PRESETS, keyPresetId } from "@/lib/hotkeys/preset-names";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import { type Bindings, setBindings } from "@/lib/keymap/bindings";
@@ -38,8 +38,8 @@ import { filterKeyList, keyboardList, type KeyRowModel } from "./keyboard-model"
 const PRESET_ITEMS = KEY_PRESETS.map((p) => ({ value: p.id, label: p.name }));
 
 /** Mail v4's keys are bound only with Mail v4 on (features/email/v4-keys.ts). */
-const mailBound = (id: CommandId) =>
-  !(V4_ONLY_KEYS as readonly string[]).includes(id) || readMailV4();
+const mailBoundOn = (v4: boolean) => (id: CommandId) =>
+  v4 || !(V4_ONLY_KEYS as readonly string[]).includes(id);
 
 /** Saves the person's keys: the synced preference, and at once for the keys in use. */
 function saveBindings(bindings: Bindings) {
@@ -60,14 +60,25 @@ export function KeyboardSection() {
   const [query, setQuery] = useState("");
   const [recording, setRecording] = useState<CommandId | null>(null);
   const [pending, setPending] = useState<Pending>({ kind: "listening" });
+  const mailV4 = useSyncExternalStore(onMailV4, readMailV4);
+  // Where focus goes once a row stops listening or its Reset goes: back to its keys, so a
+  // keyboard user keeps their place (the box and Reset leave the page).
+  const listRef = useRef<HTMLDivElement>(null);
+  const findRef = useRef<HTMLInputElement>(null);
+  const [refocus, setRefocus] = useState<{ id: CommandId } | null>(null);
+  useEffect(() => {
+    if (!refocus) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-key-row="${refocus.id}"] button`)?.focus();
+  }, [refocus]);
   const isMac = isMacPlatform();
   const web = !inDesktopShell();
   const groups = filterKeyList(
-    keyboardList({ layers, isMac, web, desktop: isZoomSupported(), bound: mailBound }),
+    keyboardList({ layers, isMac, web, desktop: isZoomSupported(), bound: mailBoundOn(mailV4) }),
     query,
   );
 
   const stop = () => {
+    if (recording) setRefocus({ id: recording });
     setRecording(null);
     setPending({ kind: "listening" });
   };
@@ -106,6 +117,7 @@ export function KeyboardSection() {
           />
         </div>
         <Input
+          ref={findRef}
           size="sm"
           type="search"
           value={query}
@@ -113,7 +125,7 @@ export function KeyboardSection() {
           placeholder="Find a command or a key"
           aria-label="Find a command or a key"
         />
-        <div className="flex flex-col gap-0.5" data-keys-list="">
+        <div ref={listRef} className="flex flex-col gap-0.5" data-keys-list="">
           {groups.length === 0 ? (
             <p className="px-2 py-3 text-sm text-muted-foreground">
               No command or key matches “{query.trim()}”.
@@ -163,7 +175,10 @@ export function KeyboardSection() {
                     onRecord={row.id ? () => start(row.id as CommandId) : undefined}
                     onReset={
                       row.id && row.yours
-                        ? () => saveBindings(resetBinding(layers.bindings, row.id as CommandId))
+                        ? () => {
+                            saveBindings(resetBinding(layers.bindings, row.id as CommandId));
+                            setRefocus({ id: row.id as CommandId });
+                          }
                         : undefined
                     }
                   />
@@ -180,6 +195,8 @@ export function KeyboardSection() {
             onClick={() => {
               stop();
               saveBindings(resetBinding(layers.bindings, "all"));
+              // The button turns itself off: Find keeps the keyboard on the page.
+              findRef.current?.focus();
             }}
           >
             Reset all keys
