@@ -63,6 +63,8 @@ type DisplayMenuProps<V extends DisplayValues> = {
   onOpenChange?: (open: boolean) => void;
   /** Where the panel mounts (default: the body); see PopoverContent. */
   portalContainer?: HTMLElement | null;
+  /** The panel's own classes over its 320 px default (a module whose rows run wider). */
+  contentClassName?: string;
 };
 
 function sameValue(a: DisplayValues, b: DisplayValues): boolean {
@@ -129,6 +131,7 @@ function DisplayMenu<V extends DisplayValues>({
   defaultOpen,
   onOpenChange,
   portalContainer,
+  contentClassName,
 }: DisplayMenuProps<V>) {
   const idPrefix = React.useId();
   const set = (id: string, next: string | readonly string[]) =>
@@ -155,9 +158,7 @@ function DisplayMenu<V extends DisplayValues>({
         align={align}
         container={portalContainer}
         aria-label="Display options"
-        // w-max: a row of long choices (Mail's "Simple list") widens the panel
-        // instead of running past its edge.
-        className="flex w-max min-w-80 max-w-(--radix-popover-content-available-width) flex-col p-1.5"
+        className={cn("flex w-80 flex-col p-1.5", contentClassName)}
         // Focus the panel, not its first control: that's an icon-only
         // segment, whose tooltip would pop up on every open. Tab still
         // reaches the controls in order.

@@ -9,8 +9,11 @@ import type { MailAttachment, MailThread } from "@/lib/runtime.types.mail-engine
 import { AttachmentPreviewDialog } from "../reader/attachments";
 import { originalColoursOn, toggleOriginalColours } from "../reader/original-colours";
 import { TrackerBar } from "../reader/tracker-bar";
+import type { MailDisplay } from "./display";
 import { folderLabel } from "./folder-menu";
+import { V4DisplayMenu } from "./mail-list-header";
 import { othersOn } from "./mail-reader-v4";
+import { moveChoices } from "./move-dialog-v4";
 import { V4ReaderToolbar } from "./reader-toolbar";
 import { setUnreadOnly, unreadOnlyNow, unreadRows } from "./unread-filter";
 
@@ -30,6 +33,8 @@ function threadWith(from: string, to: string[], cc: string[] = []): MailThread {
 function openMenu() {
   fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
 }
+
+const DISPLAY: MailDisplay = { layout: "full", inbox: "tabs", density: "comfortable" };
 
 const BASE_MENU = { sender: "Ana", pinned: false, unread: false, muted: false };
 
@@ -158,6 +163,29 @@ describe("Mike's list", () => {
     expect(screen.queryByRole("menuitem", { name: /Reply all/ })).toBeNull();
   });
 
+  it("8: in Sent, whose toolbar has no Reply all, the ⋯ menu keeps it", () => {
+    render(
+      <V4ReaderToolbar
+        back={null}
+        position={null}
+        onAction={() => {}}
+        sent
+        menu={{ ...BASE_MENU, replyAll: true }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Reply all" })).toBeNull();
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: /Reply all/ })).toBeTruthy();
+  });
+
+  it("13: Display offers Unread only in the Inbox, not in places that list all", () => {
+    const { rerender } = render(<V4DisplayMenu value={DISPLAY} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /Display/ }));
+    expect(screen.getByRole("button", { name: "Unread only" })).toBeTruthy();
+    rerender(<V4DisplayMenu value={DISPLAY} onChange={() => {}} filterable={false} />);
+    expect(screen.queryByRole("button", { name: "Unread only" })).toBeNull();
+  });
+
   it("9: the ⋯ menu says Group emails from…", () => {
     render(<V4ReaderToolbar back={null} position={null} onAction={() => {}} menu={BASE_MENU} />);
     openMenu();
@@ -185,5 +213,23 @@ describe("Mike's list", () => {
     expect(box("inbox", "INBOX")).toBe("Inbox");
     expect(box("sent", "Sent Items")).toBe("Sent");
     expect(box("custom", "Notes", "INBOX/Notes")).toBe("INBOX / Notes");
+  });
+
+  it("16: Move finds a folder by the server's name as well as Mail's", () => {
+    const box = (role: "trash" | "spam" | "custom", name: string) => ({
+      id: name,
+      accountId: "a",
+      name,
+      path: name,
+      role,
+      unread: 0,
+      total: 0,
+    });
+    const boxes = [box("trash", "Trash"), box("spam", "Junk"), box("custom", "Invoices")];
+    const names = (q: string) =>
+      moveChoices(boxes, q, true).map((c) => (c.kind === "folder" ? c.box.name : c.kind));
+    expect(names("trash")).toEqual(["Trash"]);
+    expect(names("deleted")).toEqual(["Trash"]);
+    expect(names("junk")).toEqual(["Junk"]);
   });
 });

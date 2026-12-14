@@ -89,11 +89,15 @@ const stop = (fn: () => void) => (e: MouseEvent) => {
 function HoverAction({
   label,
   hint,
+  tip,
   icon: Icon,
   onClick,
 }: {
   label: string;
-  hint: string;
+  /** Its key, shown in the tooltip; none for an action without one. */
+  hint?: string;
+  /** The tooltip, over "label (key)". */
+  tip?: string;
   icon: typeof Check;
   onClick: () => void;
 }) {
@@ -101,7 +105,7 @@ function HoverAction({
     <span
       aria-hidden
       data-row-action={label}
-      title={`${label} (${keyText(hint)})`}
+      title={tip ?? (hint ? `${label} (${keyText(hint)})` : label)}
       onClick={stop(onClick)}
       className="flex h-(--ctrl-h-xs) w-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-state-active hover:text-foreground"
     >
@@ -117,11 +121,14 @@ function DateSlot({
   ids,
   actions,
   still,
+  sendAgain,
 }: {
   when: string;
   ids: string[];
   actions: V4RowActions;
   still?: boolean;
+  /** Sent's Send again, among the hover actions (Mike's list 15). */
+  sendAgain?: () => void;
 }) {
   const setAside = actions.setAside;
   const rest = still ? "" : "group-hover:hidden";
@@ -135,7 +142,9 @@ function DateSlot({
       >
         {when}
       </time>
-      {still ? null : <SlotActions ids={ids} actions={actions} setAside={setAside} />}
+      {still ? null : (
+        <SlotActions ids={ids} actions={actions} setAside={setAside} sendAgain={sendAgain} />
+      )}
     </span>
   );
 }
@@ -144,14 +153,24 @@ function SlotActions({
   ids,
   actions,
   setAside,
+  sendAgain,
 }: {
   ids: string[];
   actions: V4RowActions;
   setAside: V4RowActions["setAside"];
+  sendAgain?: () => void;
 }) {
   return (
     <>
       <span data-row-actions className="hidden items-center gap-0.5 group-hover:flex">
+        {sendAgain ? (
+          <HoverAction
+            label="Send again"
+            tip="Send again opens a copy as a new draft"
+            icon={Send}
+            onClick={sendAgain}
+          />
+        ) : null}
         <HoverAction label="Done" hint="e" icon={Check} onClick={() => actions.done(ids)} />
         <HoverAction label="Snooze" hint="h" icon={Clock3} onClick={() => actions.snooze(ids)} />
         {setAside ? (
@@ -235,7 +254,6 @@ const FLAG_ICONS: Record<V4Flag["id"], typeof Check> = {
   sends: Clock3,
   failed: AlertTriangle,
   late: Clock3,
-  "send-again": Send,
   back: Clock3,
   followup: Reply,
   done: Archive,
@@ -243,16 +261,7 @@ const FLAG_ICONS: Record<V4Flag["id"], typeof Check> = {
   moved: Folder,
 };
 
-function Flags({
-  flags,
-  compact,
-  onSendAgain,
-}: {
-  flags: readonly V4Flag[];
-  compact: boolean;
-  /** Pointer-only, as the hover actions (the reader's ⋯ has Send again for the keys). */
-  onSendAgain?: () => void;
-}) {
+function Flags({ flags, compact }: { flags: readonly V4Flag[]; compact: boolean }) {
   if (flags.length === 0) return null;
   return (
     <span
@@ -266,19 +275,13 @@ function Flags({
         <span
           key={f.id}
           data-flag={f.id}
-          title={f.id === "send-again" ? "Send again opens a copy as a new draft" : undefined}
-          onClick={f.id === "send-again" && onSendAgain ? stop(onSendAgain) : undefined}
           className={cn(
-            f.id === "send-again" && onSendAgain && "cursor-pointer hover:bg-state-active",
             "inline-flex h-(--ctrl-h-xs) items-center gap-1 rounded-sm bg-state-hover px-2 text-2xs font-medium whitespace-nowrap",
             f.hot
               ? "text-foreground ring-1 ring-hairline ring-inset"
               : f.warn
                 ? "text-warning"
                 : "text-muted-foreground",
-            // Send again shows on the row's hover or cursor (Mike's list 15), keeping its room so
-            // nothing shifts; on every Sent row at once it read as clutter.
-            f.id === "send-again" && "invisible group-hover:visible group-data-[sel]:visible",
           )}
         >
           {(() => {
@@ -423,7 +426,7 @@ function OneLine({ p, f, ids }: { p: V4RowProps; f: Facts; ids: string[] }) {
       <span aria-hidden className="contents">
         <RowName p={p} f={f} oneLine />
         <RowSubject p={p} f={f} oneLine />
-        <Flags flags={f.flags} compact onSendAgain={sendAgainOf(p)} />
+        <Flags flags={f.flags} compact />
         <RowSlot p={p} f={f} ids={ids} />
       </span>
     </>
@@ -450,7 +453,7 @@ function TwoLine({ p, f, ids }: { p: V4RowProps; f: Facts; ids: string[] }) {
             {f.snippet}
           </span>
         )}
-        <Flags flags={f.flags} compact={false} onSendAgain={sendAgainOf(p)} />
+        <Flags flags={f.flags} compact={false} />
       </span>
     </>
   );
@@ -504,7 +507,15 @@ function RowSlot({ p, f, ids }: { p: V4RowProps; f: Facts; ids: string[] }) {
         <SlotButton label="Block" hint="b" onClick={() => block(id)} />
       </span>
     );
-  return <DateSlot when={f.when} ids={ids} actions={p.actions} still={p.extras?.still} />;
+  return (
+    <DateSlot
+      when={f.when}
+      ids={ids}
+      actions={p.actions}
+      still={p.extras?.still}
+      sendAgain={sendAgainOf(p)}
+    />
+  );
 }
 
 const ROW_HEIGHT_CLASS: Record<MailDensity, string> = {

@@ -147,10 +147,12 @@ pub async fn mail_attachment_file(
     })
 }
 
-/// Shows an attachment's file in Finder (Explorer on Windows), fetched first when not
-/// cached (Mike's list 5: opening an attachment did nothing). It reveals the file, never
-/// runs it: the person opens it from there, as with any download. The path is resolved
-/// from the thread and attachment ids, never taken from the webview.
+/// Shows an attachment in Finder (Explorer on Windows), fetched first when not cached
+/// (Mike's list 5: opening an attachment did nothing). The cache names files by their
+/// hash, so a copy under the email's own name (cleaned: `named_copy_name`) goes in a
+/// folder of its own in the temp dir, as Apple Mail's own downloads do, and that copy is
+/// revealed. It reveals, never runs: the person opens it from there. The paths are
+/// resolved from the thread and attachment ids, never taken from the webview.
 #[tauri::command]
 pub async fn mail_reveal_attachment(
     thread_id: String,
@@ -160,12 +162,41 @@ pub async fn mail_reveal_attachment(
     check_id(&thread_id)?;
     let id: i64 = attachment_id.parse().map_err(|_| "invalid_id")?;
     let store = host.store()?;
-    let (account, _, _) = store
+    let (account, _, filename) = store
         .thread_attachment(&thread_id, id)
         .map_err(s)?
         .ok_or("attachment_not_found")?;
-    let path = attachment_file(&host, &store, &account, id).await?;
-    reveal(&path)
+    let cached = attachment_file(&host, &store, &account, id).await?;
+    let dir = std::env::temp_dir().join("Moduo Mail").join(id.to_string());
+    std::fs::create_dir_all(&dir).map_err(s)?;
+    let copy = dir.join(named_copy_name(&filename));
+    std::fs::copy(&cached, &copy).map_err(s)?;
+    reveal(&copy)
+}
+
+/// An attachment's file name as the email gives it, made safe to write: its last path
+/// part only, no control or reserved characters, no leading dots, at most 120 chars
+/// (keeping the extension), and "attachment" when nothing is left.
+pub fn named_copy_name(raw: &str) -> String {
+    let last = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let clean: String = last
+        .chars()
+        .filter(|c| !c.is_control() && !"<>:\"|?*".contains(*c))
+        .collect();
+    let clean = clean.trim().trim_start_matches('.').trim().to_string();
+    if clean.is_empty() {
+        return "attachment".into();
+    }
+    const MAX: usize = 120;
+    if clean.chars().count() <= MAX {
+        return clean;
+    }
+    let ext: String = match clean.rsplit_once('.') {
+        Some((_, e)) if e.chars().count() <= 10 => format!(".{e}"),
+        _ => String::new(),
+    };
+    let stem: String = clean.chars().take(MAX - ext.chars().count()).collect();
+    format!("{}{ext}", stem.trim_end())
 }
 
 #[cfg(target_os = "macos")]
@@ -180,10 +211,11 @@ fn reveal(path: &std::path::Path) -> Result<(), String> {
 
 #[cfg(target_os = "windows")]
 fn reveal(path: &std::path::Path) -> Result<(), String> {
-    let mut arg = std::ffi::OsString::from("/select,");
-    arg.push(path);
+    use std::os::windows::process::CommandExt;
+    // Explorer parses its own command line: quote the path as one `/select,` argument
+    // (the name is cleaned of `"` by `named_copy_name`).
     std::process::Command::new("explorer")
-        .arg(arg)
+        .raw_arg(format!("/select,\"{}\"", path.display()))
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("reveal_failed: {e}"))
@@ -629,6 +661,21 @@ pub fn mail_release_new_senders(thread_ids: Vec<String>, host: State<'_, MailHos
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_copy_names_are_safe() {
+        assert_eq!(named_copy_name("budget-2026.xlsx"), "budget-2026.xlsx");
+        assert_eq!(named_copy_name("../../etc/passwd"), "passwd");
+        assert_eq!(named_copy_name("C:\\x\\a.pdf"), "a.pdf");
+        assert_eq!(named_copy_name(".."), "attachment");
+        assert_eq!(named_copy_name(".hidden"), "hidden");
+        assert_eq!(named_copy_name("a\0b\n\"c\".txt"), "abc.txt");
+        assert_eq!(named_copy_name(""), "attachment");
+        let long = format!("{}.pdf", "x".repeat(300));
+        let got = named_copy_name(&long);
+        assert_eq!(got.chars().count(), 120);
+        assert!(got.ends_with(".pdf"));
+    }
 
     #[test]
     fn ids_are_validated() {

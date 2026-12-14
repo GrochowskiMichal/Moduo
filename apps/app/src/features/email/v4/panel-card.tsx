@@ -45,7 +45,7 @@ import type { MailWho } from "../reader/who-card";
 import type { MailPanelView, MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import { readerExcerpt } from "./frame-selection";
-import { groupSenderFor } from "./grouped-senders";
+import { groupSenderFor, isGroupedSender, useGroupedSenders } from "./grouped-senders";
 import { type ProjectHint, useLinkSuggestion } from "./link-suggest";
 import { offlineNow } from "./offline";
 import { type V4ContactState, V4ContactView } from "./panel-contact";
@@ -476,6 +476,8 @@ type ViewsCtx = {
   onKey: (intent: MailKeyId, threadIds: string[]) => boolean;
   /** The signed-in person (grouped senders are kept per person). */
   userId: string | null;
+  /** That person's grouped senders: one already grouped isn't offered again. */
+  grouped: ReturnType<typeof useGroupedSenders>;
   /** The note `n` just made for this email: its editor takes the keyboard. */
   focusNote: { threadId: string; noteId: string } | null;
   /** "Link to {project}" (call 169). */
@@ -513,10 +515,13 @@ function contactView(c: ViewsCtx) {
         // The fixture's open work has no Tasks rows behind it.
         onOpenTask: fixture ? undefined : a.base.onOpenTask,
         onOpenThread: a.base.onOpenThread,
-        onGroupSender: (email, name) => {
-          groupSenderFor(c.userId, email);
-          toast(`Mail from ${name} is grouped in the Inbox`);
-        },
+        onGroupSender:
+          address && isGroupedSender(c.grouped, address)
+            ? undefined
+            : (email, name) => {
+                groupSenderFor(c.userId, email);
+                toast(`Mail from ${name} is grouped in the Inbox`);
+              },
         onUnsubscribe:
           unsubscribe && address && person
             ? () =>
@@ -702,6 +707,7 @@ export function useV4Panel(a: UseV4PanelArgs) {
   const linked = useThreadLinks(base.links, enabled ? threadId : null);
   const fixtureFacts = threadId && world.panel.fixture ? world.panel.facts(threadId) : null;
   const { userId } = useAuth();
+  const grouped = useGroupedSenders(userId);
   // History is the agents' queue's (MV4-11), whatever the links say.
   const history = useAgentHistory(a.engine, enabled ? threadId : null, a.version, userId, nowMs);
   const known = factsFromLinks(linked, base.taskFor) ?? fixtureFacts ?? NO_FACTS;
@@ -731,6 +737,7 @@ export function useV4Panel(a: UseV4PanelArgs) {
     day,
     onKey: gestures.onKey,
     userId,
+    grouped,
     focusNote: gestures.focus,
     suggestion,
   };

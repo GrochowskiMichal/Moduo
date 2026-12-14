@@ -91,14 +91,17 @@ const DISPLAY_CONTROLS: readonly DisplayControl<DisplayValue>[] = [
 export function V4DisplayMenu({
   value,
   onChange,
+  filterable = true,
 }: {
   value: MailDisplay;
   onChange: (next: Partial<MailDisplay>) => void;
+  /** The Inbox: Show → Unread only is offered (elsewhere every place lists all). */
+  filterable?: boolean;
 }) {
-  const unreadOnly = useUnreadOnly();
+  const unreadOnly = useUnreadOnly() && filterable;
   const shown: DisplayValue = { ...value, show: unreadOnly ? ["unread"] : [] };
   const change = ({ show, ...next }: DisplayValue) => {
-    setUnreadOnly(show.includes("unread"));
+    if (filterable) setUnreadOnly(show.includes("unread"));
     const patch: Partial<MailDisplay> = {};
     if (next.layout !== value.layout) patch.layout = next.layout;
     if (next.inbox !== value.inbox) patch.inbox = next.inbox;
@@ -106,7 +109,14 @@ export function V4DisplayMenu({
     if (Object.keys(patch).length > 0) onChange(patch);
   };
   return (
-    <DisplayMenu controls={DISPLAY_CONTROLS} value={shown} onValueChange={change}>
+    <DisplayMenu
+      controls={filterable ? DISPLAY_CONTROLS : DISPLAY_CONTROLS.filter((c) => c.id !== "show")}
+      value={shown}
+      onValueChange={change}
+      // Its widest row ("Simple list") widens the panel instead of running past its edge
+      // (Mike's list 1).
+      contentClassName="w-max max-w-(--radix-popover-content-available-width) min-w-80"
+    >
       <Button
         variant="ghost"
         size="sm"

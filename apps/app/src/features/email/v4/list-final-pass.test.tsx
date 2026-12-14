@@ -5,6 +5,7 @@
 // (L8), leaving a group lands on its row (L9), a Done in a card stays in the card (L16),
 // and `u` right after opening sticks (L18).
 
+import { MAIL_FLAG_BITS } from "@contracts/mail";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
@@ -25,6 +26,7 @@ import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
 import { resetGroupedSendersForTest } from "./grouped-senders";
 import { resetSearchTabsForTest } from "./saved-tabs";
+import { setUnreadOnly } from "./unread-filter";
 
 const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
 const settle = async (n = 10) => {
@@ -57,6 +59,7 @@ beforeEach(() => {
   mode = null;
 });
 afterEach(() => {
+  setUnreadOnly(false);
   cleanup();
   window.localStorage.clear();
 });
@@ -64,15 +67,19 @@ afterEach(() => {
 type Mount = {
   scenario?: MailFixtureScenario[];
   big?: number;
+  /** Changes the big fixture's messages before the engine loads them. */
+  edit?: (fixture: ReturnType<typeof generateFixture>) => void;
   inbox?: "tabs" | "sections" | "cards" | "simple";
   initialThreadId?: string;
 };
 
 async function mount(o: Mount = {}) {
   const scenario = o.scenario ?? ["v4"];
-  const engine = o.big
+  const big = o.big ? generateFixture({ messages: o.big }) : null;
+  if (big) o.edit?.(big);
+  const engine = big
     ? createFakeMailEngine({
-        fixture: generateFixture({ messages: o.big }),
+        fixture: big,
         now: () => FIXTURE_NOW_MS,
       })
     : createFakeMailEngine({ scenario, now: () => V4_NOW_MS });
@@ -235,6 +242,35 @@ describe("a folded grouped sender (L6, L2, L9)", () => {
     await press("a", { metaKey: true, code: "KeyA" });
     await settle();
     expect(mode?.lead).toBe(`${shown} selected`);
+  });
+
+  it("⌘A under Unread only picks the unread rows shown, never the read mail it hides", async () => {
+    await mount({});
+    act(() => setUnreadOnly(true));
+    await settle();
+    const shown = list().querySelectorAll("[data-mail-row]").length;
+    expect(shown).toBeGreaterThan(0);
+    await press("a", { metaKey: true, code: "KeyA" });
+    await settle();
+    expect(mode?.lead).toBe(`${shown} selected`);
+  });
+
+  it("Unread only reads on past pages with nothing unread, so it never says so falsely", async () => {
+    await mount({
+      big: 3000,
+      inbox: "simple",
+      edit: (f) => {
+        // Everything read except the oldest few: the first pages hold nothing unread.
+        const byAge = [...f.messages].sort((a, b) => a.dateMs - b.dateMs);
+        const keep = new Set(byAge.slice(0, 40));
+        for (const m of f.messages) if (!keep.has(m)) m.flags |= MAIL_FLAG_BITS.seen;
+      },
+    });
+    act(() => setUnreadOnly(true));
+    for (let i = 0; i < 30 && list().querySelectorAll("[data-mail-row]").length === 0; i++)
+      await settle(20);
+    expect(list().querySelectorAll("[data-mail-row]").length).toBeGreaterThan(0);
+    expect(list().textContent).not.toContain("Nothing unread");
   });
 
   it("Esc out of an opened group puts the cursor on the group's row", async () => {

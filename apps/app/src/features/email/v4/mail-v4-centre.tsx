@@ -37,6 +37,8 @@ export type V4CentreBody =
 
 export type MailV4CentreProps = {
   title: string;
+  /** The engine has more of this list to read (Unread only keeps reading while it's short). */
+  listHasMore?: boolean;
   display: MailDisplay;
   onDisplay: (patch: Partial<MailDisplay>) => void;
   /** The Inbox's tabs (Tabs layout only). */
@@ -112,11 +114,14 @@ function ListBody(p: MailV4CentreProps) {
   const unreadOnly = useUnreadOnly();
   const leftNothing =
     unreadOnly &&
+    p.layout !== "place" &&
     !p.search?.items &&
     p.body.kind === "rows" &&
     !p.body.arriving &&
     p.items.length === 0;
-  return leftNothing ? <UnreadEmpty /> : <PlaceBody {...p} />;
+  if (!leftNothing) return <PlaceBody {...p} />;
+  // Still reading pages for unread mail: rows arriving, not "Nothing unread" yet.
+  return p.listHasMore ? <V4SkeletonRows n={4} density={p.ctx.density} /> : <UnreadEmpty />;
 }
 
 function PlaceBody(p: MailV4CentreProps) {
@@ -224,7 +229,7 @@ function Header(p: MailV4CentreProps) {
       ) : (
         <span className="flex-1" />
       )}
-      <V4DisplayMenu value={p.display} onChange={p.onDisplay} />
+      <V4DisplayMenu value={p.display} onChange={p.onDisplay} filterable={p.layout !== "place"} />
       {p.inboxMenu}
     </V4HeaderRow>
   );

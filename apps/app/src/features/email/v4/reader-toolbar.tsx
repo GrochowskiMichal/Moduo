@@ -121,7 +121,8 @@ function menuGroups(
       { action: "assign", label: "Assign to a teammate", key: "@", icon: AtSign },
     ],
     [
-      ...(o.replyAll
+      // In view in the toolbar, so not again here; Sent's toolbar has no Reply all.
+      ...(o.replyAll && !sent
         ? []
         : [{ action: "reply-all" as const, label: "Reply all", key: "a", icon: ReplyAll }]),
       ...(sent ? [] : [{ action: "forward" as const, label: "Forward", key: "f", icon: Forward }]),
