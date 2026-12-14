@@ -96,39 +96,41 @@ export type FindViewInput = {
   perGroup?: number;
 };
 
-/** Lay one answer out (see the file's header). */
-export function buildFindView(input: FindViewInput): FindView {
-  const { scope, tabs } = input;
-  const listed = new Set(tabs.map((t) => t.id));
-  const known = input.hits.filter((h) => {
-    const m = moduleOfRow(h);
-    return m !== null && listed.has(m);
-  });
+function inModule(module: BarModuleId) {
+  return (h: SearchAllRow) => moduleOfRow(h) === module;
+}
 
-  if (scope === "home") {
-    const ordered = withLead(known, input.lead);
-    const top = ordered.find((h) => h.top) ?? ordered[0] ?? null;
-    const lead = input.lead ?? null;
-    const first = lead ?? top;
-    const perGroup = input.perGroup ?? 3;
-    const groups: FindGroup[] = [];
-    for (const tab of tabs) {
-      if (tab.id === "home") continue;
-      const mine = ordered.filter((h) => moduleOfRow(h) === tab.id);
-      const rest = mine.filter((h) => !first || !same(h, first));
-      const rows = rest.slice(0, perGroup);
-      if (rows.length === 0) continue;
-      const total = totalOf(mine);
-      const shown = rows.length + (mine.length > rest.length ? 1 : 0);
-      groups.push({ module: tab.id, n: tab.n, heading: tab.label, rows, total, more: total > shown });
-    }
-    return { kind: "everywhere", top: first, groups };
+/** Everywhere: the Top result, then each module's first rows in tab order. */
+function everywhereView(
+  known: readonly SearchAllRow[],
+  input: FindViewInput,
+): Extract<FindView, { kind: "everywhere" }> {
+  const ordered = withLead(known, input.lead);
+  const first = input.lead ?? ordered.find((h) => h.top) ?? ordered[0] ?? null;
+  const perGroup = input.perGroup ?? 3;
+  const groups: FindGroup[] = [];
+  for (const tab of input.tabs) {
+    if (tab.id === "home") continue;
+    const mine = ordered.filter(inModule(tab.id));
+    const rest = first ? mine.filter((h) => !same(h, first)) : mine;
+    const rows = rest.slice(0, perGroup);
+    if (rows.length === 0) continue;
+    const total = totalOf(mine);
+    const shown = rows.length + (mine.length > rest.length ? 1 : 0);
+    groups.push({ module: tab.id, n: tab.n, heading: tab.label, rows, total, more: total > shown });
   }
+  return { kind: "everywhere", top: first, groups };
+}
 
-  const mine = withLead(
-    bestFirst(known.filter((h) => moduleOfRow(h) === scope)),
-    input.lead && moduleOfRow(input.lead) === scope ? input.lead : null,
-  );
+/** One module: its rows best first; with none, the first three from everywhere (call 2). */
+function scopedView(
+  known: readonly SearchAllRow[],
+  input: FindViewInput,
+  listed: ReadonlySet<BarModuleId>,
+): FindView {
+  const { scope } = input;
+  const lead = input.lead && moduleOfRow(input.lead) === scope ? input.lead : null;
+  const mine = withLead(bestFirst(known.filter(inModule(scope))), lead);
   if (mine.length === 0) {
     const everywhere = (input.fallback ?? [])
       .filter((h) => {
@@ -140,6 +142,16 @@ export function buildFindView(input: FindViewInput): FindView {
   }
   const seeAll = scope === "email" || scope === "chat" ? scope : null;
   return { kind: "scoped", module: scope, rows: mine, seeAll };
+}
+
+/** Lay one answer out (see the file's header). */
+export function buildFindView(input: FindViewInput): FindView {
+  const listed = new Set(input.tabs.map((t) => t.id));
+  const known = input.hits.filter((h) => {
+    const m = moduleOfRow(h);
+    return m !== null && listed.has(m);
+  });
+  return input.scope === "home" ? everywhereView(known, input) : scopedView(known, input, listed);
 }
 
 /** The rows in the order the list draws them (for the highlight and the stable merge). */

@@ -21,7 +21,7 @@ import {
 } from "../../../ui/dropdown-menu";
 import { RecentGroup, ResultRow } from "../../result-row";
 import type { BarModuleId, BarTab } from "../scope";
-import { moduleOfRow, showAllText } from "./find-view";
+import { type FindView, moduleOfRow, showAllText } from "./find-view";
 import {
   applyLensChip,
   DUE_LABEL,
@@ -40,6 +40,16 @@ const NOTICE_TEXT = {
   error: "Search couldn't reach the server. Showing Recent and what's on this device.",
   timeout: "Search took too long. Try fewer words.",
 } as const;
+
+/** A group's heading: the module's name and its number (⌘3), as the frame draws it. */
+function groupTitle(label: string, key: string) {
+  return (
+    <span className="flex items-center gap-2">
+      <span>{label}</span>
+      <span className="font-mono normal-case">{key}</span>
+    </span>
+  );
+}
 
 const SEE_ALL_TEXT = { email: "See all in Email", chat: "See all in Chat" } as const;
 
@@ -196,24 +206,156 @@ export type FindBodyProps = {
   now?: Date;
 };
 
-export function FindBody({
-  data,
-  query,
-  onQuery,
-  scope,
-  tabs,
+type RowOpts = { isTop?: boolean; trailing?: React.ReactNode };
+type DrawRow = (r: SearchAllRow, opts?: RowOpts) => React.ReactNode;
+
+/** Before typing: Recent, scoped to the module you're in (SN-4 adds the actions). */
+function RecentBody({ data, scope, now }: Pick<FindBodyProps, "data" | "scope" | "now">) {
+  const recent = data.recent;
+  if (!recent) return null;
+  const rows = scope === "home" ? recent.rows : recent.rows.filter((r) => moduleOfRow(r) === scope);
+  if (rows.length === 0) return null;
+  return (
+    <RecentGroup
+      recent={{ ...recent, rows }}
+      taskIds={data.taskIds}
+      now={now}
+      onOpen={data.openRow}
+    />
+  );
+}
+
+/** One quiet line: why the server's rows are missing, or that it's still asking. */
+function FindNotice({ data, scope }: Pick<FindBodyProps, "data" | "scope">) {
+  if (data.notice) {
+    return (
+      <QuietLine slot="bar-notice">
+        <span>{NOTICE_TEXT[data.notice]}</span>
+        {data.notice === "error" ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={data.retry}
+          >
+            Retry
+          </Button>
+        ) : null}
+      </QuietLine>
+    );
+  }
+  if (!data.busy) return null;
+  const mail = scope === "email" && data.mailOnDevice;
+  return (
+    <QuietLine slot="bar-busy">
+      {mail
+        ? "Still searching the server. Mail on this computer so far:"
+        : "Still searching the server. Results so far:"}
+    </QuietLine>
+  );
+}
+
+function EverywhereGroups({
+  view,
+  row,
   onScope,
   numberLabel,
-  lens,
-  onLens,
-  refocus,
-  now,
-}: FindBodyProps) {
+}: {
+  view: Extract<FindView, { kind: "everywhere" }>;
+  row: DrawRow;
+  onScope: (scope: BarModuleId) => void;
+  numberLabel: (n: number) => string;
+}) {
+  return (
+    <>
+      {view.top ? (
+        <CommandGroup heading="Top result">{row(view.top, { isTop: true })}</CommandGroup>
+      ) : null}
+      {view.groups.map((group) => (
+        <CommandGroup key={group.module} heading={groupTitle(group.heading, numberLabel(group.n))}>
+          {group.rows.map((r) => row(r))}
+          {group.more ? (
+            <CommandItem
+              value={`show-all:${group.module}`}
+              onSelect={() => onScope(group.module)}
+              className="text-muted-foreground"
+            >
+              <Search />
+              <span>{showAllText(group.total)}</span>
+            </CommandItem>
+          ) : null}
+        </CommandGroup>
+      ))}
+    </>
+  );
+}
+
+function ScopedRows({
+  view,
+  row,
+  data,
+}: {
+  view: Extract<FindView, { kind: "scoped" }>;
+  row: DrawRow;
+  data: FindData;
+}) {
+  const seeAll = view.seeAll && data.canSeeAll(view.seeAll) ? view.seeAll : null;
+  return (
+    <CommandGroup>
+      {view.rows.map((r) => row(r))}
+      {seeAll ? (
+        <CommandItem value={`action:see-all-in-${seeAll}`} onSelect={() => data.seeAll(seeAll)}>
+          <Search />
+          <span>{SEE_ALL_TEXT[seeAll]}</span>
+        </CommandItem>
+      ) : null}
+    </CommandGroup>
+  );
+}
+
+function NothingHere({
+  view,
+  row,
+  query,
+  tabs,
+  numberLabel,
+}: {
+  view: Extract<FindView, { kind: "nothing" }>;
+  row: DrawRow;
+  query: string;
+  tabs: readonly BarTab[];
+  numberLabel: (n: number) => string;
+}) {
+  const labelOf = (m: BarModuleId | null) => (m ? tabs.find((t) => t.id === m)?.label : undefined);
+  return (
+    <>
+      <QuietLine slot="bar-nothing">
+        No matches in {labelOf(view.module) ?? "this module"} for “{query}”
+      </QuietLine>
+      {view.everywhere.length > 0 ? (
+        <CommandGroup heading={groupTitle("Everywhere", numberLabel(1))}>
+          {view.everywhere.map((r) => {
+            const label = labelOf(moduleOfRow(r));
+            return row(r, {
+              trailing: label ? (
+                <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
+              ) : undefined,
+            });
+          })}
+        </CommandGroup>
+      ) : null}
+    </>
+  );
+}
+
+export function FindBody(props: FindBodyProps) {
+  const { data, query, onQuery, scope, tabs, onScope, numberLabel, lens, onLens, refocus, now } =
+    props;
   const trimmed = query.trim();
   const { view } = data;
-  const tabOf = (m: BarModuleId) => tabs.find((t) => t.id === m) ?? null;
 
-  const row = (r: SearchAllRow, opts: { isTop?: boolean; trailing?: React.ReactNode } = {}) => (
+  const row: DrawRow = (r, opts = {}) => (
     <ResultRow
       key={`${r.entity_type}:${r.entity_id}`}
       row={r}
@@ -228,50 +370,11 @@ export function FindBody({
     />
   );
 
-  // Before typing: Recent, scoped to the module you're in (SN-4 adds the actions).
-  if (!data.searching) {
-    const rows = data.recent
-      ? scope === "home"
-        ? data.recent.rows
-        : data.recent.rows.filter((r) => moduleOfRow(r) === scope)
-      : [];
-    if (!data.recent || rows.length === 0) return null;
-    return (
-      <RecentGroup
-        recent={{ ...data.recent, rows }}
-        taskIds={data.taskIds}
-        now={now}
-        onOpen={data.openRow}
-      />
-    );
-  }
-
-  const busyText =
-    scope === "email" && data.mailOnDevice
-      ? "Still searching the server. Mail on this computer so far:"
-      : "Still searching the server. Results so far:";
+  if (!data.searching) return <RecentBody data={data} scope={scope} now={now} />;
 
   return (
     <>
-      {data.notice ? (
-        <QuietLine slot="bar-notice">
-          <span>{NOTICE_TEXT[data.notice]}</span>
-          {data.notice === "error" ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="ml-auto"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={data.retry}
-            >
-              Retry
-            </Button>
-          ) : null}
-        </QuietLine>
-      ) : data.busy ? (
-        <QuietLine slot="bar-busy">{busyText}</QuietLine>
-      ) : null}
-
+      <FindNotice data={data} scope={scope} />
       {view.kind !== "everywhere" ? (
         <LensRow
           module={view.module}
@@ -284,79 +387,12 @@ export function FindBody({
           refocus={refocus}
         />
       ) : null}
-
       {view.kind === "everywhere" ? (
-        <>
-          {view.top ? (
-            <CommandGroup heading="Top result">{row(view.top, { isTop: true })}</CommandGroup>
-          ) : null}
-          {view.groups.map((group) => (
-            <CommandGroup
-              key={group.module}
-              heading={
-                <span className="flex items-center gap-2">
-                  <span>{group.heading}</span>
-                  <span className="font-mono normal-case">{numberLabel(group.n)}</span>
-                </span>
-              }
-            >
-              {group.rows.map((r) => row(r))}
-              {group.more ? (
-                <CommandItem
-                  value={`show-all:${group.module}`}
-                  onSelect={() => onScope(group.module)}
-                  className="text-muted-foreground"
-                >
-                  <Search />
-                  <span>{showAllText(group.total)}</span>
-                </CommandItem>
-              ) : null}
-            </CommandGroup>
-          ))}
-        </>
+        <EverywhereGroups view={view} row={row} onScope={onScope} numberLabel={numberLabel} />
       ) : null}
-
-      {view.kind === "scoped" ? (
-        <CommandGroup>
-          {view.rows.map((r) => row(r))}
-          {view.seeAll && data.canSeeAll(view.seeAll) ? (
-            <CommandItem
-              value={`action:see-all-in-${view.seeAll}`}
-              onSelect={() => view.seeAll && data.seeAll(view.seeAll)}
-            >
-              <Search />
-              <span>{SEE_ALL_TEXT[view.seeAll]}</span>
-            </CommandItem>
-          ) : null}
-        </CommandGroup>
-      ) : null}
-
+      {view.kind === "scoped" ? <ScopedRows view={view} row={row} data={data} /> : null}
       {view.kind === "nothing" && !data.busy && !data.notice ? (
-        <>
-          <QuietLine slot="bar-nothing">
-            No matches in {tabOf(view.module)?.label ?? "this module"} for “{trimmed}”
-          </QuietLine>
-          {view.everywhere.length > 0 ? (
-            <CommandGroup
-              heading={
-                <span className="flex items-center gap-2">
-                  <span>Everywhere</span>
-                  <span className="font-mono normal-case">{numberLabel(1)}</span>
-                </span>
-              }
-            >
-              {view.everywhere.map((r) => {
-                const m = moduleOfRow(r);
-                const label = m ? tabOf(m)?.label : undefined;
-                return row(r, {
-                  trailing: label ? (
-                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">{label}</span>
-                  ) : undefined,
-                });
-              })}
-            </CommandGroup>
-          ) : null}
-        </>
+        <NothingHere view={view} row={row} query={trimmed} tabs={tabs} numberLabel={numberLabel} />
       ) : null}
     </>
   );

@@ -88,7 +88,6 @@ export type GlobalSearchPaletteProps = {
   now?: Date;
 };
 
-
 function TypeChips({
   chips,
   chip,

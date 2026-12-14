@@ -30,7 +30,9 @@ import { useAuth } from "../../../../providers/auth-provider";
 import { useWorkspace } from "../../../../providers/workspace-provider";
 import { type BarModuleId, type BarTab, chipOfScope } from "../scope";
 import { buildFindView, type FindView } from "./find-view";
-import { applyTaskLens, type TaskFacts, type TaskLens } from "./lens";
+import { applyTaskLens, type TaskLens } from "./lens";
+import { type FindRecent, useFindRecent } from "./recent";
+import { type TaskChoices, useTaskCopy } from "./task-copy";
 
 const NO_LOCAL_MAIL = { rows: null, searching: false } as const;
 // One search cadence across the app (useMentionSearch, the palette).
@@ -42,7 +44,6 @@ const LIMIT_ALL = 8;
 const LIMIT_SCOPED = 50;
 // The nothing-here fallback shows three.
 const LIMIT_FALLBACK = 3;
-const RECENT_LIMIT = 8;
 
 /** Why the server's rows are missing: offline, unreachable, or it gave up after 5 s. */
 export type FindNotice = "offline" | "error" | "timeout" | null;
@@ -64,11 +65,7 @@ function localDay(now = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export type FindRecent = {
-  rows: SearchRecent[];
-  onRemove: (row: SearchRecent) => void;
-  onClear: () => void;
-};
+export type { FindRecent };
 
 export type FindData = {
   /** The query is searched (two characters, a word that isn't excluded). */
@@ -91,10 +88,7 @@ export type FindData = {
   taskChoices: TaskChoices;
 };
 
-export type TaskChoices = {
-  projects: Array<{ id: string; name: string }>;
-  members: Array<{ id: string; name: string }>;
-};
+export type { TaskChoices };
 
 export function useFind(args: {
   open: boolean;
@@ -121,7 +115,6 @@ export function useFind(args: {
   const [notice, setNotice] = useState<FindNotice>(null);
   const [attempt, setAttempt] = useState(0);
   const [context, setContext] = useState<{ type: string; id: string } | null>(null);
-  const [recents, setRecents] = useState<SearchRecent[]>([]);
   const reqRef = useRef(0);
   const chatOn = modulePermissions.chat !== "none";
 
@@ -149,25 +142,7 @@ export function useFind(args: {
     setPending(false);
     setBusy(false);
     setNotice(null);
-    setRecents([]);
   }, [open]);
-
-  // Recent, read once per opening; a failed read leaves it out.
-  useEffect(() => {
-    if (!open || !runtime || !selectedWorkspaceId) return;
-    let live = true;
-    runtime.spine.recents({ workspaceId: selectedWorkspaceId, limit: RECENT_LIMIT }).then(
-      (r) => {
-        if (live) setRecents(r);
-      },
-      () => {
-        if (live) setRecents([]);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [open, runtime, selectedWorkspaceId]);
 
   // search_all, debounced, the last request winning; the previous answer stays up until
   // the next arrives, so typing never flashes the list empty.
@@ -261,35 +236,16 @@ export function useFind(args: {
 
   // This computer's copy of Tasks: a task's ID finds it at once (MOD-144), task rows show
   // their ID, and the Tasks lens reads status, assignee, project and due from it.
-  const tasksReachable = modulePermissions.tasks !== "none";
-  const bundle =
-    open && runtime && selectedWorkspaceId && tasksReachable
-      ? (findWorkspaceStore(runtime, selectedWorkspaceId)?.getSnapshot().bundle ?? null)
-      : null;
-  const lead = useMemo<SearchAllRow | null>(() => {
-    if (!trimmed || !taskKey || !bundle) return null;
-    if (scope !== "home" && scope !== "tasks") return null;
-    const archived = bundle.archivedTasks ?? [];
-    const tasks = [...bundle.tasks, ...archived];
-    const id = taskIdForHandle(trimmed, tasks, taskKey);
-    const task = id ? tasks.find((t) => t.id === id) : null;
-    if (!task) return null;
-    return {
-      entity_type: "task",
-      entity_id: task.id,
-      title: task.title,
-      context: null,
-      snippet: null,
-      icon: null,
-      match: "handle",
-      rank: 1,
-      updated_at: (task as { updatedAt?: string }).updatedAt ?? "",
-      archived: archived.some((t) => t.id === task.id),
-      score: 1,
-      type_total: 1,
-      top: true,
-    };
-  }, [trimmed, taskKey, bundle, scope]);
+  const { lead, facts, taskChoices, taskIds } = useTaskCopy({
+    bundle:
+      open && runtime && selectedWorkspaceId && modulePermissions.tasks !== "none"
+        ? (findWorkspaceStore(runtime, selectedWorkspaceId)?.getSnapshot().bundle ?? null)
+        : null,
+    taskKey,
+    query: trimmed,
+    scope,
+    members,
+  });
 
   // Mail on this computer (GS-9, MR-13): the engine answers on the desktop.
   const mailWanted = scope === "home" || scope === "email";
@@ -306,20 +262,6 @@ export function useFind(args: {
   const mail = engineMail ?? NO_LOCAL_MAIL;
   const merged = useMemo(() => mergeMailRows(rows, mail.rows), [rows, mail.rows]);
 
-  const facts = useMemo(() => {
-    const out = new Map<string, TaskFacts>();
-    if (!bundle || scope !== "tasks") return out;
-    for (const t of [...bundle.tasks, ...(bundle.archivedTasks ?? [])]) {
-      out.set(t.id, {
-        category: taskCategoryOf(t),
-        assigneeId: t.assigneeId,
-        projectId: t.bucketId,
-        dueOn: t.dueOn ?? t.dueDate?.slice(0, 10) ?? null,
-      });
-    }
-    return out;
-  }, [bundle, scope]);
-
   const view = useMemo(() => {
     if (chatFilters.active) {
       return buildFindView({ hits: chatFilters.rows, scope: "chat", tabs });
@@ -328,28 +270,6 @@ export function useFind(args: {
     return buildFindView({ hits, scope, tabs, lead, fallback });
   }, [chatFilters.active, chatFilters.rows, merged, scope, tabs, lead, fallback, taskLens, facts]);
 
-  const taskChoices = useMemo<TaskChoices>(() => {
-    if (!bundle || scope !== "tasks") return { projects: [], members: [] };
-    return {
-      projects: bundle.buckets
-        .filter((b) => !(b as { archivedAt?: string | null }).archivedAt)
-        .map((b) => ({ id: b.id, name: b.name })),
-      members: members
-        .filter((m) => m.isActive && !m.removedAt)
-        .map((m) => ({ id: m.userId, name: m.displayName || "Member" })),
-    };
-  }, [bundle, scope, members]);
-
-  // Every task row says its ID, quieter (MOD-144), and its files (AT-3).
-  const taskIds = useMemo(() => {
-    if (!taskKey || !bundle) return null;
-    const out = new Map<string, string>();
-    for (const task of [...bundle.tasks, ...(bundle.archivedTasks ?? [])]) {
-      const handle = taskHandle(taskKey, task.number);
-      if (handle) out.set(task.id, handle);
-    }
-    return out.size > 0 ? out : null;
-  }, [taskKey, bundle]);
   const fileCounts = useMemo(() => {
     if (!open || !runtime || !selectedWorkspaceId) return null;
     const counts = findWorkspaceStore(runtime, selectedWorkspaceId)?.getSnapshot().attachmentCounts;
@@ -428,34 +348,7 @@ export function useFind(args: {
     [navigate, onLeave, seeAllInChat, trimmed],
   );
 
-  const recent: FindRecent | null =
-    runtime && selectedWorkspaceId
-      ? {
-          rows: recents,
-          onRemove: (row) => {
-            const before = recents;
-            setRecents(
-              before.filter(
-                (r) => r.entity_type !== row.entity_type || r.entity_id !== row.entity_id,
-              ),
-            );
-            runtime.spine
-              .forgetRecent({
-                workspaceId: selectedWorkspaceId,
-                type: row.entity_type,
-                id: row.entity_id,
-              })
-              .catch(() => setRecents(before));
-          },
-          onClear: () => {
-            const before = recents;
-            setRecents([]);
-            runtime.spine
-              .clearRecents({ workspaceId: selectedWorkspaceId })
-              .catch(() => setRecents(before));
-          },
-        }
-      : null;
+  const recent = useFindRecent(open, runtime, selectedWorkspaceId);
 
   return {
     searching: searchable,

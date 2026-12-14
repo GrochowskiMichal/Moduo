@@ -72,24 +72,33 @@ function strokesOf(id: "palette" | "new-item", isMac: boolean): Stroke[] {
  * it never switches verbs mid-word; ⌥N that makes no letter (a dead key) is New.
  */
 function typesALetter(e: BarKeyEvent, stroke: Stroke): boolean {
-  return stroke.alt && e.key.length === 1 && /\p{L}/u.test(e.key) && e.key.toLowerCase() !== stroke.key;
+  return (
+    stroke.alt && e.key.length === 1 && /\p{L}/u.test(e.key) && e.key.toLowerCase() !== stroke.key
+  );
 }
 
-export function barKeyAction(e: BarKeyEvent, ctx: BarKeyContext): BarKeyAction {
-  for (const stroke of strokesOf("palette", ctx.isMac)) {
-    if (matches(stroke, e, ctx)) return { type: "verb", verb: "find" };
-  }
-  for (const stroke of strokesOf("new-item", ctx.isMac)) {
-    if (matches(stroke, e, ctx) && !typesALetter(e, stroke)) return { type: "verb", verb: "new" };
-  }
+function verbOf(e: BarKeyEvent, ctx: BarKeyContext): BarVerb | null {
+  if (strokesOf("palette", ctx.isMac).some((s) => matches(s, e, ctx))) return "find";
+  const isNew = (s: Stroke) => matches(s, e, ctx) && !typesALetter(e, s);
+  return strokesOf("new-item", ctx.isMac).some(isNew) ? "new" : null;
+}
+
+function numberOf(e: BarKeyEvent, ctx: BarKeyContext): number | null {
   const digit = /^Digit([1-9])$/.exec(e.code);
   const n = digit ? Number(digit[1]) : 0;
   if (n < 1 || n > MAX_N || e.shiftKey) return null;
   const mod = ctx.isMac ? e.metaKey : e.ctrlKey;
   const other = ctx.isMac ? e.ctrlKey : e.metaKey;
-  if (mod && !e.altKey && !other) return { type: "number", n };
-  if (ctx.web && e.altKey && !mod && !other) return { type: "number", n };
-  return null;
+  if (other) return null;
+  if (mod && !e.altKey) return n;
+  return ctx.web && e.altKey && !mod ? n : null;
+}
+
+export function barKeyAction(e: BarKeyEvent, ctx: BarKeyContext): BarKeyAction {
+  const verb = verbOf(e, ctx);
+  if (verb) return { type: "verb", verb };
+  const n = numberOf(e, ctx);
+  return n === null ? null : { type: "number", n };
 }
 
 /** The key whose hold shows the numbers: ⌘ on a Mac, Ctrl elsewhere, ⌥ in the browser. */

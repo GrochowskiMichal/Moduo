@@ -64,7 +64,11 @@ export function lensChipOn(chip: LensChip, query: string): boolean {
 export function applyLensChip(chip: LensChip, query: string): string {
   if (chip.kind === "toggle") {
     const re = tokenRe(chip.token, false);
-    if (re.test(query)) return query.replace(re, "$1").replace(/\s{2,}/g, " ").trim();
+    if (re.test(query))
+      return query
+        .replace(re, "$1")
+        .replace(/\s{2,}/g, " ")
+        .trim();
     return `${query.trimEnd()}${query.trim() ? " " : ""}${chip.token}`;
   }
   if (chip.kind === "operator") {

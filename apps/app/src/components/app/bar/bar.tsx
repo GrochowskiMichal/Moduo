@@ -28,40 +28,31 @@ import { useAuth } from "../../../providers/auth-provider";
 import { CommandDialog, CommandInput, CommandList } from "../../ui/command";
 import { Kbd } from "../../ui/kbd";
 import type { ModuleNavItem } from "../app-chrome-types";
+import { announceOverlayOpen, onOtherOverlayOpen } from "../global-overlay-events";
 import { BAR_OPEN_EVENT, type OpenBarOptions } from "./bar-events";
+import { useHoldNumbers, useSaidCount, useStableRows } from "./bar-hooks";
 import { FindBody } from "./find/find-body";
-import { keepAboveHighlight, rowKey, viewRows } from "./find/find-view";
-import { readHistory, rememberBarSearch, stepHistory } from "./find/history";
+import { viewRows } from "./find/find-view";
+import { readHistory, rememberBarSearch } from "./find/history";
 import type { TaskLens } from "./find/lens";
 import { useFind } from "./find/use-find";
 import { HintLine } from "./hint-line";
+import { type BarKeyContext, holdKey, holdLabel, numberLabel as formatNumber } from "./keys";
+import { lineKeyStep } from "./line-keys";
 import {
-  barKeyAction,
-  type BarKeyContext,
-  holdKey,
-  holdLabel,
-  numberLabel as formatNumber,
-} from "./keys";
-import {
+  barHere,
   type BarModuleId,
   type BarTab,
-  type BarVerb,
-  barHere,
   barTabs,
+  type BarVerb,
   findTabLabel,
   NEW_TYPES,
   newTabLabel,
-  tabForNumber,
   scopeOfChip,
-  tabNamed,
 } from "./scope";
-import { announceOverlayOpen, onOtherOverlayOpen } from "../global-overlay-events";
 
 const PALETTE_OPEN_EVENT = "moduo:palette:open";
-/** Holding the number key this long shows the numbers (#find-hold). */
-export const HOLD_MS = 350;
-/** The result count is said once the list has settled this long. */
-const ANNOUNCE_MS = 500;
+const NO_ROWS: SearchAllRow[] = [];
 const OVERLAY_ID = "palette";
 
 function placeholderFor(verb: BarVerb, scope: BarModuleId, tabs: readonly BarTab[]): string {
@@ -272,14 +263,14 @@ function BarContent({
   onClose: () => void;
   onLineFocus: () => void;
 }) {
-  const { verb, scope, query, histAt, lens } = state;
+  const { verb, scope, query, lens } = state;
   const ctx = useMemo<BarKeyContext>(
     () => ({ isMac: isMacPlatform(), web: !inDesktopShell() }),
     [],
   );
   const history = useMemo(() => readHistory(userId), [userId]);
   const lineRef = useRef<HTMLInputElement | null>(null);
-  const [holding, setHolding] = useState(false);
+  const holding = useHoldNumbers(holdKey(ctx));
 
   const setQuery = (q: string) => setState((prev) => ({ ...prev, query: q, histAt: -1 }));
   const setScope = (next: BarModuleId) =>
@@ -294,133 +285,26 @@ function BarContent({
     taskLens: lens,
     onLeave: onClose,
   });
-
-  // Late results never move the highlighted row (AC17).
-  const next = verb === "find" && find.searching ? viewRows(find.view) : [];
-  const [stable, setStable] = useState<{
-    q: string;
-    src: SearchAllRow[];
-    rows: SearchAllRow[];
-  }>({ q: "", src: [], rows: [] });
-  // The same search (query, scope and filters) keeps its rows under the highlight; a new
-  // one shows as it came.
-  const searchKey = `${scope}|${JSON.stringify(lens)}|${query.trim()}`;
-  if (next !== stable.src && !sameRows(next, stable.src)) {
-    const rows =
-      stable.q === searchKey
-        ? keepAboveHighlight(stable.rows, next, rowKey, selected || null)
-        : next;
-    setStable({ q: searchKey, src: next, rows });
-  }
-  const first = stable.rows[0] ?? null;
-  const firstKey = first ? rowKey(first) : null;
-  const [seenFirst, setSeenFirst] = useState<string | null>(null);
-  if (firstKey !== seenFirst) {
-    setSeenFirst(firstKey);
-    if (firstKey) setSelected(firstKey);
-  }
-
-  // The count, said once the list settles (screen readers).
-  const [said, setSaid] = useState("");
-  const count = stable.rows.length;
-  useEffect(() => {
-    if (verb !== "find" || !find.searching) {
-      setSaid("");
-      return;
-    }
-    const t = setTimeout(
-      () => setSaid(count === 0 ? "No results" : count === 1 ? "1 result" : `${count} results`),
-      ANNOUNCE_MS,
-    );
-    return () => clearTimeout(t);
-  }, [count, verb, find.searching]);
-
-  // Holding ⌘ (⌥ in the browser) shows the numbers; letting go, leaving the window or
-  // switching away hides them.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const key = holdKey(ctx);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = () => {
-      clearTimeout(timer);
-      timer = undefined;
-      setHolding(false);
-    };
-    const down = (e: globalThis.KeyboardEvent) => {
-      if (e.key === key) {
-        if (!e.repeat && timer === undefined) timer = setTimeout(() => setHolding(true), HOLD_MS);
-        return;
-      }
-      clearTimeout(timer);
-    };
-    const up = (e: globalThis.KeyboardEvent) => {
-      if (e.key === key) stop();
-    };
-    const hidden = () => {
-      if (document.visibilityState !== "visible") stop();
-    };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", stop);
-    document.addEventListener("visibilitychange", hidden);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", stop);
-      document.removeEventListener("visibilitychange", hidden);
-    };
-  }, [ctx]);
+  const searching = verb === "find" && find.searching;
+  const rows = useStableRows(
+    searching ? viewRows(find.view) : NO_ROWS,
+    `${scope}|${JSON.stringify(lens)}|${query.trim()}`,
+    selected,
+    setSelected,
+  );
+  const said = useSaidCount(rows.length, searching);
+  const count = rows.length;
 
   const onLineKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    const action = barKeyAction(e, ctx);
-    if (action?.type === "verb") {
-      e.preventDefault();
-      if (action.verb === verb) onClose();
-      else setState((prev) => ({ ...prev, verb: action.verb }));
-      return;
-    }
-    if (action?.type === "number") {
-      e.preventDefault();
-      // Pressing New's number again picks the module's second type: SN-8.
-      const tab = tabForNumber(tabs, action.n);
-      if (tab) setScope(tab.id);
-      return;
-    }
-    if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
-      const tab = tabNamed(tabs, query);
-      if (tab) {
-        e.preventDefault();
-        setState((prev) => ({ ...prev, scope: tab.id, query: "", histAt: -1, lens: {} }));
-      }
-      return;
-    }
-    if (e.key === "Backspace" && query === "" && scope !== "home") {
-      e.preventDefault();
-      setScope("home");
-      return;
-    }
-    if (verb !== "find") return;
-    const recalled = histAt >= 0 && query === history[histAt];
-    if (e.key === "ArrowUp" && (query === "" || recalled)) {
-      const step = stepHistory(history, histAt, 1);
-      if (step) {
-        e.preventDefault();
-        setState((prev) => ({ ...prev, query: step.text, histAt: step.at }));
-      }
-      return;
-    }
-    if (e.key === "ArrowDown" && recalled) {
-      const step = stepHistory(history, histAt, -1);
-      if (step) {
-        e.preventDefault();
-        setState((prev) => ({ ...prev, query: step.text, histAt: step.at }));
-      }
-    }
+    const step = lineKeyStep(e, state, { ctx, tabs, history });
+    if (step === null) return;
+    e.preventDefault();
+    if (step === "close") onClose();
+    else setState((prev) => ({ ...prev, ...step }));
   };
 
   const numberLabel = (n: number) => formatNumber(n, ctx);
-  const view = verb === "find" && find.searching ? withRows(find.view, stable.rows) : find.view;
+  const view = searching ? withRows(find.view, rows) : find.view;
 
   return (
     <>
@@ -492,16 +376,6 @@ function BarContent({
       <HintLine hold={holdLabel(ctx)} canOpen={verb === "find" && count > 0} />
     </>
   );
-}
-
-function sameRows(a: readonly SearchAllRow[], b: readonly SearchAllRow[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    const x = a[i];
-    const y = b[i];
-    if (!x || !y || rowKey(x) !== rowKey(y)) return false;
-  }
-  return true;
 }
 
 /** A scoped view drawn with its rows held under the highlight (the other views show as built). */

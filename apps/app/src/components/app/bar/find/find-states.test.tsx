@@ -264,9 +264,7 @@ describe("today's ⌘K search, in the bar", () => {
     expect(headings[2]).toMatch(/^Tasks/);
     expect(options().filter((t) => t.includes("Budget task"))).toHaveLength(3);
     fireEvent.click(screen.getByRole("option", { name: /Show all 12/ }));
-    expect(screen.getByRole("radio", { name: /^Tasks/ }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(screen.getByRole("radio", { name: /^Tasks/ }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("a task's ID finds it first, with its ID, before the server answers", async () => {
@@ -281,9 +279,7 @@ describe("today's ⌘K search, in the bar", () => {
   it("Mail's / opens it on Email with Mail's filters; a filter writes its operator", async () => {
     render(<SearchNewBar navItems={baseModulesNavItems} />);
     act(() => dispatchOpenPalette({ chip: "email" }));
-    expect(screen.getByRole("radio", { name: /^Email/ }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(screen.getByRole("radio", { name: /^Email/ }).getAttribute("aria-checked")).toBe("true");
     fireEvent.change(line(), { target: { value: "invoice" } });
     fireEvent.click(screen.getByRole("button", { name: "Has attachment" }));
     expect(line().value).toBe("invoice has:attachment");

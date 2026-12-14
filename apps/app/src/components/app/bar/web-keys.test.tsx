@@ -40,7 +40,7 @@ describe("binding: ⌥N and ⌥1–7 outside Tauri", () => {
   });
 
   it("digits match the physical key, so ⌘3 works on AZERTY", () => {
-    expect(barKeyAction(press("Digit3", "\"", { metaKey: true }), mac)).toEqual({
+    expect(barKeyAction(press("Digit3", '"', { metaKey: true }), mac)).toEqual({
       type: "number",
       n: 3,
     });
