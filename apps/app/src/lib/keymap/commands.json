@@ -1,0 +1,1249 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "id": "palette",
+      "label": "Command palette",
+      "group": "Search and New",
+      "scope": "global",
+      "defaultKeys": ["Mod+K"],
+      "rebindable": true,
+      "inInputs": true
+    },
+    {
+      "id": "capture",
+      "label": "Quick capture",
+      "group": "Search and New",
+      "scope": "global",
+      "defaultKeys": ["Mod+Shift+K"],
+      "rebindable": true,
+      "inInputs": true
+    },
+    {
+      "id": "new-item",
+      "label": "New item",
+      "group": "Search and New",
+      "scope": "global",
+      "defaultKeys": ["Mod+N", "Alt+N"],
+      "rebindable": true,
+      "web": ["Alt+N"]
+    },
+    {
+      "id": "new-note",
+      "label": "New note",
+      "group": "Search and New",
+      "scope": "global",
+      "defaultKeys": ["Mod+Shift+N", "Alt+Shift+N"],
+      "rebindable": true,
+      "web": ["Alt+Shift+N"]
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "group": "General",
+      "scope": "global",
+      "defaultKeys": ["Mod+,"],
+      "rebindable": false
+    },
+    {
+      "id": "workspace-switcher",
+      "label": "Workspace switcher",
+      "group": "General",
+      "scope": "global",
+      "defaultKeys": ["Mod+Shift+W"],
+      "rebindable": true
+    },
+    {
+      "id": "notifications",
+      "label": "Notifications",
+      "group": "General",
+      "scope": "global",
+      "defaultKeys": ["Mod+/"],
+      "rebindable": true
+    },
+    {
+      "id": "help",
+      "label": "Keyboard shortcuts",
+      "group": "General",
+      "scope": "global",
+      "defaultKeys": ["Shift+/"],
+      "rebindable": true
+    },
+    {
+      "id": "go.home",
+      "label": "Go to Home",
+      "group": "Go to",
+      "scope": "global",
+      "defaultKeys": [
+        {
+          "positional": "Mod+{n}"
+        }
+      ],
+      "rebindable": true,
+      "params": {
+        "module": "home"
+      }
+    },
+    {
+      "id": "go.notes",
+      "label": "Go to Notes",
+      "group": "Go to",
+      "scope": "global",
+      "defaultKeys": [
+        {
+          "positional": "Mod+{n}"
+        }
+      ],
+      "rebindable": true,
+      "params": {
+        "module": "notes"
+      }
+    },
+    {
+      "id": "go.tasks",
+      "label": "Go to Tasks",
+      "group": "Go to",
+      "scope": "global",
+      "defaultKeys": [
+        {
+          "positional": "Mod+{n}"
+        }
+      ],
+      "rebindable": true,
+      "params": {
+        "module": "tasks"
+      }
+    },
+    {
+      "id": "go.calendar",
+      "label": "Go to Calendar",
+      "group": "Go to",
+      "scope": "global",
+      "defaultKeys": [
+        {
+          "positional": "Mod+{n}"
+        }
+      ],
+      "rebindable": true,
+      "params": {
+        "module": "calendar"
+      }
+    },
+    {
+      "id": "go.email",
+      "label": "Go to Email",
+      "group": "Go to",
+      "scope": "global",
+      "defaultKeys": [
+        {
+          "positional": "Mod+{n}"
+        }
+      ],
+      "rebindable": true,
+      "params": {
+        "module": "email"
+      }
+    },
+    {
+      "id": "go.contacts",
+      "label": "Go to Contacts",
+      "group": "Go to",
+      "scope": "global",
+      "defaultKeys": [
+        {
+          "positional": "Mod+{n}"
+        }
+      ],
+      "rebindable": true,
+      "params": {
+        "module": "contacts"
+      }
+    },
+    {
+      "id": "go.chat",
+      "label": "Go to Chat",
+      "group": "Go to",
+      "scope": "global",
+      "defaultKeys": [
+        {
+          "positional": "Mod+{n}"
+        }
+      ],
+      "rebindable": true,
+      "params": {
+        "module": "chat"
+      }
+    },
+    {
+      "id": "zoom-in",
+      "label": "Zoom in",
+      "group": "General",
+      "scope": "global",
+      "defaultKeys": ["Mod+=", "Mod++"],
+      "rebindable": false,
+      "inInputs": true
+    },
+    {
+      "id": "zoom-out",
+      "label": "Zoom out",
+      "group": "General",
+      "scope": "global",
+      "defaultKeys": ["Mod+-"],
+      "rebindable": false,
+      "inInputs": true
+    },
+    {
+      "id": "zoom-reset",
+      "label": "Actual size",
+      "group": "General",
+      "scope": "global",
+      "defaultKeys": ["Mod+0"],
+      "rebindable": false,
+      "inInputs": true
+    },
+    {
+      "id": "fullscreen",
+      "label": "Toggle full screen",
+      "group": "General",
+      "scope": "global",
+      "defaultKeys": [
+        {
+          "key": "Control+Meta+F",
+          "only": "mac"
+        },
+        {
+          "key": "F11",
+          "only": "other"
+        }
+      ],
+      "rebindable": false
+    },
+    {
+      "id": "capture.type",
+      "label": "Switch the capture's type",
+      "group": "Search and New",
+      "scope": "modal",
+      "defaultKeys": ["Mod+1", "Mod+2", "Mod+3", "Mod+4", "Mod+5", "Mod+6", "Mod+7"],
+      "rebindable": false,
+      "inInputs": true,
+      "overrides": true
+    },
+    {
+      "id": "panel.back",
+      "label": "Back out of the open item",
+      "group": "General",
+      "scope": "panel",
+      "defaultKeys": ["Escape"],
+      "rebindable": false
+    },
+    {
+      "id": "panel.view",
+      "label": "Switch the panel's view",
+      "group": "General",
+      "scope": "panel",
+      "defaultKeys": [
+        "Alt+1",
+        "Alt+2",
+        "Alt+3",
+        "Alt+4",
+        "Alt+5",
+        "Alt+6",
+        "Alt+7",
+        "Alt+8",
+        "Alt+9"
+      ],
+      "rebindable": true
+    },
+    {
+      "id": "tasks.search",
+      "label": "Search tasks",
+      "group": "Tasks",
+      "scope": "tasks",
+      "defaultKeys": ["/"],
+      "rebindable": true
+    },
+    {
+      "id": "tasks.filter",
+      "label": "Filter tasks",
+      "group": "Tasks",
+      "scope": "tasks",
+      "defaultKeys": ["F"],
+      "rebindable": true
+    },
+    {
+      "id": "task-page.close",
+      "label": "Close the task",
+      "group": "Tasks",
+      "scope": "task-page",
+      "defaultKeys": ["Escape", "Mod+["],
+      "rebindable": false
+    },
+    {
+      "id": "task-page.prev",
+      "label": "Previous task",
+      "group": "Tasks",
+      "scope": "task-page",
+      "defaultKeys": ["ArrowUp", "K"],
+      "rebindable": true
+    },
+    {
+      "id": "task-page.next",
+      "label": "Next task",
+      "group": "Tasks",
+      "scope": "task-page",
+      "defaultKeys": ["ArrowDown", "J"],
+      "rebindable": true
+    },
+    {
+      "id": "focus.enter",
+      "label": "Done · take the offer",
+      "group": "Tasks",
+      "scope": "focus",
+      "defaultKeys": ["Enter"],
+      "rebindable": false
+    },
+    {
+      "id": "focus.decline",
+      "label": "Decline the offer",
+      "group": "Tasks",
+      "scope": "focus",
+      "defaultKeys": ["Escape"],
+      "rebindable": false
+    },
+    {
+      "id": "focus.capture",
+      "label": "Capture",
+      "group": "Tasks",
+      "scope": "focus",
+      "defaultKeys": ["C"],
+      "rebindable": true
+    },
+    {
+      "id": "focus.skip",
+      "label": "Skip",
+      "group": "Tasks",
+      "scope": "focus",
+      "defaultKeys": ["S"],
+      "rebindable": true
+    },
+    {
+      "id": "focus.hand-off",
+      "label": "Hand off",
+      "group": "Tasks",
+      "scope": "focus",
+      "defaultKeys": ["W"],
+      "rebindable": true
+    },
+    {
+      "id": "focus.promote",
+      "label": "Make it the Now card",
+      "group": "Tasks",
+      "scope": "focus",
+      "defaultKeys": ["Shift+F"],
+      "rebindable": true
+    },
+    {
+      "id": "chat.prev",
+      "label": "Previous conversation",
+      "group": "Chat",
+      "scope": "chat",
+      "defaultKeys": ["Alt+ArrowUp"],
+      "rebindable": true,
+      "inInputs": true
+    },
+    {
+      "id": "chat.next",
+      "label": "Next conversation",
+      "group": "Chat",
+      "scope": "chat",
+      "defaultKeys": ["Alt+ArrowDown"],
+      "rebindable": true,
+      "inInputs": true
+    },
+    {
+      "id": "chat.prev-unread",
+      "label": "Previous unread",
+      "group": "Chat",
+      "scope": "chat",
+      "defaultKeys": ["Alt+Shift+ArrowUp"],
+      "rebindable": true,
+      "inInputs": true
+    },
+    {
+      "id": "chat.next-unread",
+      "label": "Next unread",
+      "group": "Chat",
+      "scope": "chat",
+      "defaultKeys": ["Alt+Shift+ArrowDown"],
+      "rebindable": true,
+      "inInputs": true
+    },
+    {
+      "id": "catchup.down",
+      "label": "Next item",
+      "group": "Chat",
+      "scope": "catchup",
+      "defaultKeys": ["ArrowDown"],
+      "rebindable": true
+    },
+    {
+      "id": "catchup.up",
+      "label": "Previous item",
+      "group": "Chat",
+      "scope": "catchup",
+      "defaultKeys": ["ArrowUp"],
+      "rebindable": true
+    },
+    {
+      "id": "chat.mark-read",
+      "label": "Mark read and go to the newest",
+      "group": "Chat",
+      "scope": "chat",
+      "defaultKeys": ["Escape"],
+      "rebindable": false
+    },
+    {
+      "id": "catchup.leave",
+      "label": "Leave Catch up",
+      "group": "Chat",
+      "scope": "catchup",
+      "defaultKeys": ["Escape"],
+      "rebindable": false,
+      "overrides": true
+    },
+    {
+      "id": "catchup.done",
+      "label": "Done",
+      "group": "Chat",
+      "scope": "catchup",
+      "defaultKeys": ["Space"],
+      "rebindable": true
+    },
+    {
+      "id": "catchup.open",
+      "label": "Open",
+      "group": "Chat",
+      "scope": "catchup",
+      "defaultKeys": ["Enter"],
+      "rebindable": false
+    },
+    {
+      "id": "catchup.reply",
+      "label": "Reply",
+      "group": "Chat",
+      "scope": "catchup",
+      "defaultKeys": ["R"],
+      "rebindable": true
+    },
+    {
+      "id": "catchup.task",
+      "label": "Make a task",
+      "group": "Chat",
+      "scope": "catchup",
+      "defaultKeys": ["T"],
+      "rebindable": true
+    },
+    {
+      "id": "catchup.later",
+      "label": "Later",
+      "group": "Chat",
+      "scope": "catchup",
+      "defaultKeys": ["H"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.today",
+      "label": "Today",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["T", "Shift+T"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.day",
+      "label": "Day view",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["D", "Shift+D"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.week",
+      "label": "Week view",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["W", "Shift+W"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.month",
+      "label": "Month view",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["M", "Shift+M"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.prev",
+      "label": "Previous period",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Mod+ArrowLeft"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.next",
+      "label": "Next period",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Mod+ArrowRight"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.cursor-up",
+      "label": "Cursor up",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["ArrowUp"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.cursor-down",
+      "label": "Cursor down",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["ArrowDown"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.cursor-left",
+      "label": "Cursor left",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["ArrowLeft"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.cursor-right",
+      "label": "Cursor right",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["ArrowRight"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.next-event",
+      "label": "Next event",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["J"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.prev-event",
+      "label": "Previous event",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["K"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.card",
+      "label": "Open the card",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Space"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.open",
+      "label": "Open, or a new event",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Enter"],
+      "rebindable": false
+    },
+    {
+      "id": "calendar.menu",
+      "label": "Open the event menu",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Control+Enter"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.new",
+      "label": "New event",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["N"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.earlier",
+      "label": "15 minutes earlier",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Alt+ArrowUp"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.later",
+      "label": "15 minutes later",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Alt+ArrowDown"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.prev-day",
+      "label": "A day earlier",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Alt+ArrowLeft"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.next-day",
+      "label": "A day later",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Alt+ArrowRight"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.shorter",
+      "label": "Shorter",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Alt+Shift+ArrowUp"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.longer",
+      "label": "Longer",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Alt+Shift+ArrowDown"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.copy",
+      "label": "Copy the event",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Mod+C"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.paste",
+      "label": "Paste the event",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Mod+V"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.duplicate",
+      "label": "Duplicate the event",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Mod+D"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.undo",
+      "label": "Undo",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Mod+Z"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.zone",
+      "label": "Show or hide a second time zone",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Z"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.plan",
+      "label": "Open Plan",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Alt+3"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.delete",
+      "label": "Delete the event",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Delete", "Backspace"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.add-meet",
+      "label": "Add a Meet link",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["V"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.link",
+      "label": "Link a person, note or task",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["L"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.private",
+      "label": "Make private or public",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["P"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.join",
+      "label": "Join the meeting on now",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Mod+Shift+J"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.place-task",
+      "label": "Place the selected task",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["S"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.find-task",
+      "label": "Find a task",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["/"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.offer",
+      "label": "Offer specific times",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["O"],
+      "rebindable": true
+    },
+    {
+      "id": "calendar.all-day",
+      "label": "Show every all-day row",
+      "group": "Calendar",
+      "scope": "calendar",
+      "defaultKeys": ["Shift+A"],
+      "rebindable": true
+    },
+    {
+      "id": "home.prev-page",
+      "label": "Previous page",
+      "group": "Home",
+      "scope": "home",
+      "defaultKeys": ["ArrowLeft"],
+      "rebindable": true
+    },
+    {
+      "id": "home.next-page",
+      "label": "Next page",
+      "group": "Home",
+      "scope": "home",
+      "defaultKeys": ["ArrowRight"],
+      "rebindable": true
+    },
+    {
+      "id": "home.exit-edit",
+      "label": "Leave edit mode",
+      "group": "Home",
+      "scope": "home",
+      "defaultKeys": ["Escape"],
+      "rebindable": false
+    },
+    {
+      "id": "home.join",
+      "label": "Join the meeting on now",
+      "group": "Home",
+      "scope": "home",
+      "defaultKeys": ["Mod+Shift+J"],
+      "rebindable": true
+    },
+    {
+      "id": "email.next",
+      "label": "Next thread",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["J", "ArrowDown"],
+      "rebindable": true
+    },
+    {
+      "id": "email.prev",
+      "label": "Previous thread",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["K", "ArrowUp"],
+      "rebindable": true
+    },
+    {
+      "id": "email.open",
+      "label": "Open the thread",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Enter"],
+      "rebindable": false
+    },
+    {
+      "id": "email.archive",
+      "label": "Done",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["E"],
+      "rebindable": true
+    },
+    {
+      "id": "email.undone",
+      "label": "Not done",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+E"],
+      "rebindable": true
+    },
+    {
+      "id": "email.remind",
+      "label": "Remind me if no reply",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["W"],
+      "rebindable": true
+    },
+    {
+      "id": "email.pin",
+      "label": "Pin",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["P"],
+      "rebindable": true
+    },
+    {
+      "id": "email.delete",
+      "label": "Delete",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+3", "Backspace"],
+      "rebindable": true
+    },
+    {
+      "id": "email.move",
+      "label": "Move",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["M"],
+      "rebindable": true
+    },
+    {
+      "id": "email.snooze",
+      "label": "Snooze",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["H"],
+      "rebindable": true
+    },
+    {
+      "id": "email.set-aside",
+      "label": "Set aside",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+S"],
+      "rebindable": true
+    },
+    {
+      "id": "email.convert",
+      "label": "Make a task",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["T"],
+      "rebindable": true
+    },
+    {
+      "id": "email.reply",
+      "label": "Reply",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["R"],
+      "rebindable": true
+    },
+    {
+      "id": "email.reply-all",
+      "label": "Reply all",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["A"],
+      "rebindable": true
+    },
+    {
+      "id": "email.forward",
+      "label": "Forward",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["F"],
+      "rebindable": true
+    },
+    {
+      "id": "email.compose",
+      "label": "New message",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["C", "Mod+N"],
+      "rebindable": true,
+      "overrides": true
+    },
+    {
+      "id": "email.unread",
+      "label": "Mark unread / read",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["U"],
+      "rebindable": true
+    },
+    {
+      "id": "email.link",
+      "label": "Link to a task, contact or note",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["L"],
+      "rebindable": true
+    },
+    {
+      "id": "email.note",
+      "label": "Private note",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["N"],
+      "rebindable": true
+    },
+    {
+      "id": "email.select",
+      "label": "Select",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["X"],
+      "rebindable": true
+    },
+    {
+      "id": "email.extend-down",
+      "label": "Extend selection down",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+J"],
+      "rebindable": true
+    },
+    {
+      "id": "email.extend-up",
+      "label": "Extend selection up",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+K"],
+      "rebindable": true
+    },
+    {
+      "id": "email.select-all",
+      "label": "Select all in tab",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Mod+A"],
+      "rebindable": true
+    },
+    {
+      "id": "email.undo",
+      "label": "Undo",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Z", "Mod+Z"],
+      "rebindable": true
+    },
+    {
+      "id": "email.tab-prev",
+      "label": "Previous tab",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["["],
+      "rebindable": true
+    },
+    {
+      "id": "email.tab-next",
+      "label": "Next tab",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["]"],
+      "rebindable": true
+    },
+    {
+      "id": "email.clear-selection",
+      "label": "Clear selection",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Escape"],
+      "rebindable": false
+    },
+    {
+      "id": "email.panel-today",
+      "label": "Today panel",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Alt+1"],
+      "rebindable": true
+    },
+    {
+      "id": "email.panel-contact",
+      "label": "Contact panel",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Alt+2"],
+      "rebindable": true
+    },
+    {
+      "id": "email.panel-task",
+      "label": "Task panel",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Alt+3"],
+      "rebindable": true
+    },
+    {
+      "id": "email.panel-details",
+      "label": "Details panel",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Alt+4"],
+      "rebindable": true
+    },
+    {
+      "id": "email.panel-note",
+      "label": "Note panel",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Alt+5"],
+      "rebindable": true
+    },
+    {
+      "id": "email.panel-toggle",
+      "label": "Show or hide the side panel",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Alt+0"],
+      "rebindable": true
+    },
+    {
+      "id": "email.pane-next",
+      "label": "Next pane",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["F6"],
+      "rebindable": true
+    },
+    {
+      "id": "email.pane-prev",
+      "label": "Previous pane",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+F6"],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-inbox",
+      "label": "Go to Inbox",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "I"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-followups",
+      "label": "Go to Follow-ups",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "F"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-snoozed",
+      "label": "Go to Snoozed",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "S"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-archive",
+      "label": "Go to Archive",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "A"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-sent",
+      "label": "Go to Sent",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "T"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-drafts",
+      "label": "Go to Drafts",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "D"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-set-aside",
+      "label": "Go to Set aside",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "H"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-recent",
+      "label": "Go to Recently seen",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "R"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-personal",
+      "label": "Go to Personal",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "P"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-custom",
+      "label": "Go to your first tab",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "V"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-notifications",
+      "label": "Go to Notifications",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "N"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.go-newsletters",
+      "label": "Go to Newsletters",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": [["G", "L"]],
+      "rebindable": true
+    },
+    {
+      "id": "email.legend",
+      "label": "Triage keys",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+/"],
+      "rebindable": true,
+      "overrides": true
+    },
+    {
+      "id": "email.search",
+      "label": "Search mail",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["/"],
+      "rebindable": true
+    },
+    {
+      "id": "email.expand-all",
+      "label": "Expand all messages",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["O"],
+      "rebindable": true
+    },
+    {
+      "id": "email.allow",
+      "label": "Allow this new sender",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Y"],
+      "rebindable": true
+    },
+    {
+      "id": "email.block",
+      "label": "Block this new sender",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["B"],
+      "rebindable": true
+    },
+    {
+      "id": "email.maybe",
+      "label": "Invite: Maybe",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+Y"],
+      "rebindable": true
+    },
+    {
+      "id": "email.decline",
+      "label": "Invite: No",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+N"],
+      "rebindable": true
+    },
+    {
+      "id": "email.schedule",
+      "label": "Schedule",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+M"],
+      "rebindable": true
+    },
+    {
+      "id": "email.discuss",
+      "label": "Discuss in chat",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+C"],
+      "rebindable": true
+    },
+    {
+      "id": "email.assign",
+      "label": "Assign to a teammate",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Shift+2"],
+      "rebindable": true
+    },
+    {
+      "id": "email.print",
+      "label": "Print or Save as PDF",
+      "group": "Email",
+      "scope": "email",
+      "defaultKeys": ["Mod+P"],
+      "rebindable": true
+    }
+  ]
+}
