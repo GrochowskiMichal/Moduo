@@ -820,6 +820,10 @@
   --stream-fade-top: 1.75rem;    /* 28 */
   --stream-fade-bottom: 0.75rem; /* 12 */
   --stream-fade-bottom-floor: 40%;
+  /* While someone types, the foot fades out above their name and is clear
+     along its line (the label's height). */
+  --stream-fade-typing: 2.5rem;        /* 40 */
+  --stream-fade-typing-clear: 1.25rem; /* 20 */
   /* Where the stuck day pill pins: its band (a 14 px gap above the pill's
      row) starts here, so the pill itself sits clear of the top fade. */
   --stream-day-stuck-top: calc(var(--stream-fade-top) - 0.875rem); /* 14 */

@@ -149,11 +149,14 @@ type ChatPanelEntry =
   | { key: string; type: "message"; id: string; channelId: string; author: string }
   | { key: string; type: "chain"; id: string };
 
-/** The floating "is typing" label: drawn only while someone is, on the card's own colour. */
+/**
+ * The floating "is typing" label: drawn only while someone is. It has no chip:
+ * the stream's foot fades out under it (global.css, `[data-chat-typing]`).
+ */
 function TypingLabel({ text }: { text: string | null }) {
   if (!text) return null;
   return (
-    <span className="min-w-0 truncate rounded-md bg-card px-2 py-0.5 text-xs text-muted-foreground">
+    <span data-chat-typing className="min-w-0 truncate px-2 py-0.5 text-xs text-muted-foreground">
       {text}
     </span>
   );
@@ -1514,7 +1517,8 @@ export function ChatScreen({
             <>
               {/* Who's typing floats over the stream's foot, just above the
                   composer: it holds no room, so the stream runs down to the
-                  composer, and nothing moves when someone starts or stops. */}
+                  composer, and nothing moves when someone starts or stops.
+                  The foot fades out under it instead (global.css). */}
               <p
                 className="pointer-events-none absolute bottom-full left-4 right-4 flex"
                 aria-live="polite"
