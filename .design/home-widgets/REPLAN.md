@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, late):** group 2 is drawn whole in the widget studio (§15): seven widgets (Waiting on, On my plate, People to reach, Team now, Board, Catch up, Agent output pin) at every size in all seven windows, their states and expanded views, plus an agent's proposal drawn dashed in Focus. All 147 frames pass the studio's checks, and group 1 still does. Three calls wait on him at the end of the group, H68–H70 (§15.3), with my going-ahead list (§15.4). Next: his answers and frame notes, then group 3.
+- **Now (2026-12-14, late, answered):** group 2 is settled. H68–H70 are all a (§6): Board folds what an agent holds into its row, Team now is people only, On my plate keeps chat next to Catch up. The going-ahead list (§15.4) stands unless he leaves a note. Nothing waits on him. Next (H58 a): group 3, drawn whole in the studio with its questions at the end.
+- **Earlier (2026-12-14, late):** group 2 is drawn whole in the widget studio (§15): seven widgets (Waiting on, On my plate, People to reach, Team now, Board, Catch up, Agent output pin) at every size in all seven windows, their states and expanded views, plus an agent's proposal drawn dashed in Focus. All 147 frames pass the studio's checks, and group 1 still does. Three calls wait on him at the end of the group, H68–H70 (§15.3), with my going-ahead list (§15.4). Next: his answers and frame notes, then group 3.
 - **Earlier (2026-12-14, evening):** group 1 is settled. H63–H67 are all a (§6), so Inbox's unread count now moves in the same steps as every big number on Home. His notes on Focus's empty state apply to every empty state on Home (§14.5). Nothing waits on him. Next (H58 a): group 2, people and promises, drawn whole in the studio with its questions at the end.
 - **Earlier (2026-12-14, later):** his notes on Focus's empty state were applied; his H63–H67 picks hadn't saved, so they were asked again in chat.
 - **Earlier (2026-12-14, late night):** group 1 is drawn whole in the widget studio (§14): eight widgets at every size in all seven windows, their states and expanded views, plus Inbox's Light and Black surfaces and focus ring. Every frame passes the studio's checks. Five calls wait on him at the end of the group, H63–H67 (§14.3); answers save in the studio's db `notes` as `call-H63`…`call-H67`. Next: his answers and frame notes, then group 2 (people and promises).
@@ -577,6 +578,12 @@ H63–H67, 2026-12-14 evening. His picks in the studio didn't save, so he answer
 - H65 a: Today, from 2×2 down, shows only what's ahead. The 8×2 line keeps the whole day.
 - H66 a: Close the day's button says "Roll the rest to tomorrow" where it fits, "Close the day" on narrow tiles.
 - H67 a: task titles on Home are 15 px, as in Tasks.
+
+H68–H70, 2026-12-14 late. He answered in chat: "All three a".
+
+- H68 a: on Board, what an agent holds sits in its row ("Scout: Working on Plan next week"). No separate Held list.
+- H69 a: Team now is people only. Agents stay on Board.
+- H70 a: On my plate keeps chat, even when Catch up is on the same page. What a widget shows never depends on its neighbours.
 
 ## 7. Round 2: open calls
 

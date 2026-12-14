@@ -445,8 +445,8 @@ b { font-weight: 600; }
 </section>
 
 <section class="sec" id="g2q-sec">
-  <h2>Group 2: questions</h2>
-  <p class="muted">The calls group 2 raised, each drawn both ways at true size. Answer here or in chat. Everything else in the group follows group 1's rules or is my own choice, listed after the questions.</p>
+  <h2>Group 2: three questions, answered</h2>
+  <p class="muted">Answered 2026-12-14 in chat: "All three a". Each is still drawn both ways for the record. Everything else in the group follows group 1's rules or is my own choice, listed after the questions; leave a note there if one is wrong.</p>
   <div class="dec" id="g2q"></div>
   <div class="card bucket" id="g2ahead"></div>
 </section>
@@ -2174,7 +2174,7 @@ const G2Q = [
     opts: [["a", "Keep it: each widget is whole on its own", "What a widget shows never depends on its neighbours, so it reads the same on every page.", "keep"],
            ["b", "Leave chat to Catch up when both are on the page", "No repeats. On my plate says where its chat went, and changes when you move Catch up away.", "leave"]] },
 ];
-const G2QDONE = {};
+const G2QDONE = { H68: "a", H69: "a", H70: "a" };
 const G2AHEAD = [
   "Board's sizes are 2×2 and 4×2, Mike's M and L. Rejected: a 2×1, too small for two groups.",
   "Waiting on's one step keeps the approved word, Got it. Nudge shows on hover and opens the thread.",
@@ -2202,7 +2202,7 @@ function drawG2Q() {
   host.innerHTML = G2Q.map((q) => {
     const pick = G2QDONE[q.id] || (NOTES["call-" + q.id] && NOTES["call-" + q.id].pick);
     const rec = q.opts[0][0];
-    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3>${G2QDONE[q.id] ? `<span class="k">Answered ${G2QDONE[q.id]}</span>` : ""}<p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g2QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
+    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3>${G2QDONE[q.id] ? `<span class="k">Answered ${G2QDONE[q.id]}, 2026-12-14</span>` : ""}<p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g2QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
   }).join("");
   const a = $("#g2ahead");
   if (a) a.innerHTML = `<h3>Going ahead (my choices)</h3><p class="subtle">Recorded in the plan (§15) with why and what I rejected. Leave a note if one is wrong.</p><ul>${G2AHEAD.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${noteHTML("call-ahead2", "Anything here you'd change?")}`;
