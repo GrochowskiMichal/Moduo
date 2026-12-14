@@ -47,36 +47,25 @@ export function readProjectLine(
   line: string,
   people: readonly Lead[],
   literal: { lead: boolean; due: boolean },
-): {
-  name: string;
-  lead: Lead | null;
-  leadWords: string | null;
-  dueDay: string | null;
-  dueWords: string | null;
-} {
+): { name: string; lead: Lead | null; dueDay: string | null } {
   let name = line;
   let lead: Lead | null = null;
-  let leadWords: string | null = null;
   if (!literal.lead) {
     const at = /(^|\s)@(\S+)/.exec(line);
     const word = at?.[2]?.toLowerCase();
     lead = word ? (people.find((p) => p.name.toLowerCase().startsWith(word)) ?? null) : null;
-    if (lead && at) {
-      leadWords = `@${at[2]}`;
-      name = name.replace(leadWords, " ");
-    }
+    // Cut the matched words where they were found, not their first look-alike ("x@ana.com").
+    if (lead && at) name = `${line.slice(0, at.index)} ${line.slice(at.index + at[0].length)}`;
   }
   let dueDay: string | null = null;
-  let dueWords: string | null = null;
   if (!literal.due) {
     const parsed = parseCapture(name);
     if (parsed.dueDate && parsed.matched) {
       dueDay = parsed.dueDate.slice(0, 10);
-      dueWords = parsed.spans.map(([s, e]) => name.trim().slice(s, e)).join(" ") || null;
       name = parsed.title;
     }
   }
-  return { name: name.replace(/\s+/g, " ").trim(), lead, leadWords, dueDay, dueWords };
+  return { name: name.replace(/\s+/g, " ").trim(), lead, dueDay };
 }
 
 export function ProjectNewBody({
@@ -151,7 +140,9 @@ export function ProjectNewBody({
         if (Object.keys(fields).length > 0) {
           await runtime.tasks
             .updateProject({ workspaceId, projectId: id, patch: fields })
-            .catch(() => undefined);
+            .catch(() => {
+              toast.error(`Made ${name}, but couldn't set its lead, date or colour.`);
+            });
         }
         return true;
       });
@@ -186,23 +177,37 @@ export function ProjectNewBody({
           return false;
         });
     }
-    undoToast(name, {
+    const toastId = undoToast(name, {
       description: "Project",
+      // It leaves the lists at once; the server delete follows once the create has landed.
       onUndo: () => {
-        void saved.then((ok) => {
-          if (ok)
-            void runtime.tasks.deleteProject({ workspaceId, projectId: id }).catch(() => undefined);
+        const gone = store.begin([{ table: "buckets", remove: id }]);
+        void saved.then(async (ok) => {
+          if (!ok) return gone.settle();
+          await runtime.tasks
+            .deleteProject({ workspaceId, projectId: id })
+            .then(() => store.syncNow().catch(() => undefined))
+            .then(
+              () => gone.settle(),
+              () => {
+                gone.fail();
+                toast.error(`Couldn't undo ${name}.`);
+              },
+            );
         });
       },
       link: { label: "Open", onClick: () => openReferenceFull({ type: "project", id }) },
     });
-    void saved.finally(() => {
-      busy.current = false;
+    // Not made after all: its toast goes, the error says why.
+    void saved.then((ok) => {
+      if (!ok) toast.dismiss(toastId);
     });
     if (!more) {
       onDone();
       return;
     }
+    // ⌘↵: one press made one project; the next line can go at once.
+    busy.current = false;
     // ⌘↵: the next one starts empty, its lead and colour kept (never its date).
     type("");
     setLiteral({ lead: false, due: false });

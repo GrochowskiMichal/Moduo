@@ -601,14 +601,15 @@ export function TaskCaptureBody({
   // ── where it goes ─────────────────────────────────────────────────────────
   // A kept draft's project may be gone since (deleted, or no longer shared with you):
   // it lands "here" instead of in a project nobody can open.
+  // The bar's New only: the old dialog runs unchanged with the flag off (spec §16).
+  const inBar = Boolean(bar);
   useEffect(() => {
-    if (!bundle || !destination.projectId) return;
+    if (!inBar || !bundle || !destination.projectId) return;
     if (projects.some((p) => p.id === destination.projectId)) return;
-    setDestination({
-      projectId: context?.destination?.projectId ?? null,
-      sectionId: context?.destination?.sectionId ?? null,
-    });
-  }, [bundle, projects, destination.projectId, context]);
+    const back = context?.destination?.projectId ?? null;
+    if (back === destination.projectId) return;
+    setDestination({ projectId: back, sectionId: context?.destination?.sectionId ?? null });
+  }, [inBar, bundle, projects, destination.projectId, context]);
   const team = teams.find((t) => t.id === values.teamId) ?? null;
   const teamDefault = team?.defaultProjectId
     ? (projects.find((p) => p.id === team.defaultProjectId) ?? null)

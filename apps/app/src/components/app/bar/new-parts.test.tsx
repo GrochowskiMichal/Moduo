@@ -4,6 +4,7 @@
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Toaster } from "sonner";
 
 import { barPills, taskAdds } from "../../../features/tasks/capture/bar-pills";
 import { EMPTY_FIELDS, saveDraft } from "../../../features/tasks/capture/capture-draft";
@@ -16,6 +17,7 @@ const WS = "w1";
 
 const h = rs.hoisted(() => ({
   bundle: null as unknown,
+  store: null as unknown,
   workspace: { selectedWorkspaceId: "w1", modulePermissions: { tasks: "edit" } },
   auth: { runtime: null as unknown, userId: "u-me" },
   templates: { templates: [], loaded: true, supported: true },
@@ -44,7 +46,7 @@ const h = rs.hoisted(() => ({
 }));
 
 rs.mock("../../../lib/sync/react", () => ({
-  useWorkspaceStore: () => null,
+  useWorkspaceStore: () => h.store,
   useStoreSnapshot: () => ({ loaded: true, bundle: h.bundle }),
 }));
 rs.mock("../../../providers/auth-provider", () => ({ useAuth: () => h.auth }));
@@ -105,6 +107,7 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
+  h.store = null;
   cleanup();
   window.localStorage.clear();
 });
@@ -187,6 +190,12 @@ describe("Project: what the line reads, and its adds (AC24)", () => {
     expect(read.lead?.userId).toBe("u-ana");
     expect(read.dueDay).toMatch(/-12-20$/);
     expect(read.name).toBe("Spring launch");
+  });
+
+  it("the lead's words are cut where they were found, not from an email address", () => {
+    const read = readProjectLine("Mail x@ana.com @ana", people, { lead: false, due: false });
+    expect(read.lead?.userId).toBe("u-ana");
+    expect(read.name).toBe("Mail x@ana.com");
   });
 
   it("a pill clicked back to words stays words", () => {
@@ -286,5 +295,81 @@ describe("Inbox: Make it an event (AC25)", () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(offer()).toBeNull();
+  });
+});
+
+describe("Project: making it, and Undo", () => {
+  type Write = {
+    changes: unknown[];
+    settle: ReturnType<typeof rs.fn>;
+    fail: ReturnType<typeof rs.fn>;
+  };
+  function fakeStore() {
+    const writes: Write[] = [];
+    h.store = {
+      begin: (changes: unknown[]) => {
+        const w = { changes, settle: rs.fn(), fail: rs.fn() };
+        writes.push(w);
+        return w;
+      },
+      syncNow: rs.fn(async () => {}),
+    };
+    return writes;
+  }
+  const tasksApi = () =>
+    (h.auth.runtime as { tasks: Record<string, ReturnType<typeof rs.fn>> }).tasks;
+
+  function make(line: string) {
+    const onDone = rs.fn();
+    render(
+      <>
+        <ProjectNewBody
+          token={<span>Project</span>}
+          tabsRow={<div>tabs</div>}
+          draft={line}
+          onDraftChange={() => {}}
+          onDone={onDone}
+          registerEscape={() => {}}
+        />
+        <Toaster />
+      </>,
+    );
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Project name" }), { key: "Enter" });
+    return onDone;
+  }
+
+  it("↵ makes it with its lead and date, and Undo takes it out of the lists, then off the server", async () => {
+    const writes = fakeStore();
+    tasksApi().createProject.mockImplementation(async () => ({ id: "x" }));
+    tasksApi().deleteProject = rs.fn(async () => {});
+    const onDone = make("Spring launch @ana do 20.12.");
+    expect(onDone).toHaveBeenCalled();
+    expect(tasksApi().createProject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fields: expect.objectContaining({ name: "Spring launch", leadId: "u-ana" }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    const removal = writes.find((w) => JSON.stringify(w.changes).includes('"remove"'));
+    expect(removal).toBeTruthy();
+    await waitFor(() => expect(tasksApi().deleteProject).toHaveBeenCalled());
+    await waitFor(() => expect(removal?.settle).toHaveBeenCalled());
+  });
+
+  it("a create the server refuses takes its toast away and says why", async () => {
+    const writes = fakeStore();
+    tasksApi().createProject.mockImplementation(async () => {
+      throw new Error("no");
+    });
+    make("Spring launch");
+    await waitFor(() => expect(screen.getByText("Couldn't make the project.")).toBeTruthy());
+    expect(writes[0].fail).toHaveBeenCalled();
+    // Sonner keeps a dismissed toast for its exit, marked removed.
+    await waitFor(() => {
+      const made = [...document.querySelectorAll("[data-sonner-toast]")].find((t) =>
+        t.textContent?.includes("Undo"),
+      );
+      expect(!made || made.getAttribute("data-removed") === "true").toBe(true);
+    });
   });
 });
