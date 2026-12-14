@@ -73,6 +73,7 @@ import {
   toolbarRow,
 } from "./message-actions";
 import type { BodyContext } from "./message-body";
+import { useStreamMoreBelow } from "./more-below";
 import { useStreamOverlays } from "./overlays";
 import { useQuoted } from "./quoted";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
@@ -436,6 +437,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // A wider or narrower stream (the panel beside it resized) keeps its end.
     const toEnd = useCallback(() => virtualizer.scrollToEnd(), [virtualizer]);
     useStayAtEnd(scrollRef, atEndRef, toEnd, pinEnd);
+
+    const loadingFirst = !win.loaded && win.rows.length === 0;
+    // The bottom fade shows only while messages wait below (more-below.ts).
+    const hasNewer = useCallback(() => live.current.window.hasNewer, []);
+    const syncMoreBelow = useStreamMoreBelow(scrollRef, hasNewer, !loadingFirst);
     useEffect(() => {
       if (!lit) return;
       const t = setTimeout(() => setLit(null), TARGET_MS);
@@ -476,6 +482,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       const el = scrollRef.current;
       if (!el) return;
       const p = live.current;
+      syncMoreBelow();
       const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
       const end = fromBottom <= END_PX && !p.window.hasNewer;
       if (end !== atEndRef.current) {
@@ -486,7 +493,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       if (fromBottom < EDGE_PX && p.window.hasNewer && !p.window.loading) p.onLoadNewer();
       if (seenTimer.current) clearTimeout(seenTimer.current);
       seenTimer.current = setTimeout(reportSeen, 150);
-    }, [reportSeen]);
+    }, [reportSeen, syncMoreBelow]);
     useEffect(
       () => () => {
         if (seenTimer.current) clearTimeout(seenTimer.current);
@@ -1040,7 +1047,6 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       if (next !== undefined) setHovered(next);
     };
 
-    const loadingFirst = !win.loaded && win.rows.length === 0;
     const virtualItems = virtualizer.getVirtualItems();
     const viewingFrom = win.hasNewer ? (win.rows[win.hasOlder ? 1 : 0]?.createdAt ?? null) : null;
 
