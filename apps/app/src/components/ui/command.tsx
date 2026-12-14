@@ -32,6 +32,9 @@ function CommandDialog({
   commandProps,
   showCloseButton = false,
   onCloseAutoFocus,
+  onOpenAutoFocus,
+  onEscapeKeyDown,
+  placement,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string;
@@ -43,6 +46,10 @@ function CommandDialog({
   showCloseButton?: boolean;
   /** Where focus goes when it closes (default: back to what opened it). */
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
+  onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>["onOpenAutoFocus"];
+  onEscapeKeyDown?: React.ComponentProps<typeof DialogContent>["onEscapeKeyDown"];
+  /** Where it sits and how it arrives (DialogContent). */
+  placement?: React.ComponentProps<typeof DialogContent>["placement"];
 }) {
   return (
     <Dialog {...props}>
@@ -50,6 +57,9 @@ function CommandDialog({
         className={cn("overflow-hidden p-0", className)}
         showCloseButton={showCloseButton}
         onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={onOpenAutoFocus}
+        onEscapeKeyDown={onEscapeKeyDown}
+        placement={placement}
       >
         {/* Inside the content: a title outside it is drawn in the page all
             the time, an invisible heading on every screen that has a palette. */}

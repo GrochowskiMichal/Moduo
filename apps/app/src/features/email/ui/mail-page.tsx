@@ -31,7 +31,7 @@ import {
 } from "../panels/side-panel";
 import { MailReader } from "../reader/mail-reader";
 import { useThreadLinks } from "../reader/thread-links";
-import { openMailSearch } from "../search/open";
+import { onMailSearchPage, openMailSearch } from "../search/open";
 import { type MailPanelView, mailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import type { V4AsideHandle } from "../v4/mail-composer-v4";
@@ -381,9 +381,14 @@ export function MailPage({
       else openMailSearch();
       return true;
     });
+    // The bar's "See all in Email" (SN-3): Mail's search on the same query.
+    const offPage = onMailSearchPage((q) => {
+      setTimeout(() => shell.current?.search(q), 0);
+    });
     return () => {
       offNew();
       offSearch();
+      offPage();
     };
   }, [v4]);
   useMailPanelFrame(store, v4);

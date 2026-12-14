@@ -13,7 +13,7 @@ import {
 import { toast } from "sonner";
 
 import { useUploadQueueBoot } from "@/features/attachments/hooks/use-attachments";
-import { useFlags, useFlagsSync } from "@/hooks/use-flag";
+import { useFlag, useFlags, useFlagsSync } from "@/hooks/use-flag";
 
 import { ensureProfileAvatar } from "../../features/branding/profile-avatar";
 import { useChatTab } from "../../features/chat/shell/chat-tab";
@@ -77,6 +77,8 @@ import { visibleModuleNavItems } from "./app-chrome-constants";
 import { CaptureShell } from "./capture-shell";
 import { dispatchCreateNew } from "./create-events";
 import { GlobalBottomBar } from "./global-bottom-bar";
+import { SearchNewBar } from "./bar/bar";
+import { dispatchOpenBar } from "./bar/bar-events";
 import { GlobalCommandPalette } from "./global-command-palette";
 import { GlobalShortcutsDialog } from "./global-shortcuts-dialog";
 import { LiveCapsules } from "./live-capsules";
@@ -106,7 +108,11 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   // The Cmd-, shortcut is handled inside SettingsModal so it can toggle the
   // modal open / closed without bouncing through the /settings route. Keep
   // useShortcut wiring here for the rest.
-  useShortcut("new-item", () => dispatchCreateNew());
+  // With the one bar on (SN-3), ⌘N opens it on New; otherwise the module makes its item.
+  const searchAndNew = useFlag("search-and-new");
+  useShortcut("new-item", () =>
+    searchAndNew ? dispatchOpenBar({ verb: "new" }) : dispatchCreateNew(),
+  );
   const { runtime, userEmail, userId } = useAuth();
   // AT-2: pending uploads resume for whoever is signed in.
   useUploadQueueBoot(userId ?? null, runtime);
@@ -668,7 +674,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             ) : null}
           </div>
         </div>
-        <GlobalCommandPalette />
+        {searchAndNew ? <SearchNewBar navItems={modulesNavItems} /> : <GlobalCommandPalette />}
         <CaptureShell />
         <GlobalShortcutsDialog modules={navModules} />
         <SettingsModal />
