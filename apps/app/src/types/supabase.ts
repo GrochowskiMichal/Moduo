@@ -12734,6 +12734,7 @@ export type Database = {
           updated_at: string
         }[]
       }
+      search_op_clear_picks: { Args: never; Returns: number }
       search_op_clear_recents: {
         Args: { p_workspace_id: string | null }
         Returns: number
@@ -12750,6 +12751,15 @@ export type Database = {
         Args: {
           p_entity_id: string | null
           p_entity_type: string | null
+          p_workspace_id: string | null
+        }
+        Returns: boolean
+      }
+      search_op_record_pick: {
+        Args: {
+          p_entity_id: string | null
+          p_entity_type: string | null
+          p_query: string | null
           p_workspace_id: string | null
         }
         Returns: boolean

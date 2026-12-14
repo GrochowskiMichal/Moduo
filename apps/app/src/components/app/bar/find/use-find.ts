@@ -27,6 +27,7 @@ import { useAuth } from "../../../../providers/auth-provider";
 import { useWorkspace } from "../../../../providers/workspace-provider";
 import { type BarModuleId, type BarTab, chipOfScope } from "../scope";
 import { buildFindView, type FindView } from "./find-view";
+import { learnPick } from "./learn";
 import { applyTaskLens, type TaskLens } from "./lens";
 import { type FindRecent, useFindRecent } from "./recent";
 import { type TaskChoices, useTaskCopy } from "./task-copy";
@@ -314,6 +315,8 @@ export function useFind(args: {
   const openRow = useCallback(
     (row: SearchHit) => {
       onLeave();
+      // What you open after typing ranks higher for those letters next time (SN-12).
+      learnPick(runtime?.spine, selectedWorkspaceId, trimmed, row);
       if (typeof window === "undefined") return;
       if (row.entity_type === "chat_message") {
         void openMessage(row.entity_id, trimmed);
@@ -327,7 +330,7 @@ export function useFind(args: {
         }),
       );
     },
-    [openMessage, onLeave, trimmed],
+    [openMessage, onLeave, trimmed, runtime, selectedWorkspaceId],
   );
 
   // Mail's search page is Mail v4's; without it Mail searches here, in the bar.

@@ -3,7 +3,8 @@
 // command a person can move, grouped as Settings groups them: click its keys, press new
 // ones. A clash shows before anything saves, with Replace; a reserved key is refused with
 // its reason; a changed key says "yours" with Reset; Reset all keys at the end. Fixed keys
-// are listed locked. Keys, the preset and the hints switch are per-person preferences
+// are listed locked. The Search and New group ends with "Reset what Search learned"
+// (SN-12). Keys, the preset and the hints switch are per-person preferences
 // (`user_preferences.preferences.keymap`, `keyPreset`, `keyHints`), synced to every
 // computer. "Keys from any app" belongs to Moduo for Mac (SN-N5) and isn't drawn here.
 
@@ -34,6 +35,7 @@ import { isZoomSupported } from "@/lib/zoom";
 
 import { SettingsSectionShell } from "../sections/section-shell";
 import { filterKeyList, keyboardList, type KeyRowModel } from "./keyboard-model";
+import { LearnedRow, matchesLearnedRow } from "./learned-row";
 
 const PRESET_ITEMS = KEY_PRESETS.map((p) => ({ value: p.id, label: p.name }));
 
@@ -185,6 +187,7 @@ export function KeyboardSection() {
                   />
                 ),
               )}
+              {group.title === "Search and New" && matchesLearnedRow(query) ? <LearnedRow /> : null}
             </section>
           ))}
         </div>
