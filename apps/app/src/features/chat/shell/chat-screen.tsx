@@ -1474,40 +1474,37 @@ export function ChatScreen({
             renderFiles={renderFiles}
           />
         </MadeFromScope>
-        <div data-chat-composer className="shrink-0 px-3 pb-3">
+        <div data-chat-composer className="shrink-0 px-3">
           {snap.offline ? <OfflineLine /> : null}
           {holdLine ? <HoldLine text={holdLine} /> : null}
           {managersPending ? null : line ? (
-            <ComposerLineView
-              line={line}
-              onUnarchive={() =>
-                guarded(
-                  () => store?.archiveChannel(channel.id, false) ?? Promise.resolve(),
-                  "Couldn't unarchive the channel.",
-                )
-              }
-              onChoosePlan={() => dispatchOpenSettings({ section: "billing" })}
-              onReplyPrivately={(() => {
-                // The newest post in view: Reply privately goes to its author with it in
-                // the draft (CH50, call 24); with nothing to answer, there's no button.
-                const post = newestPost(streamWin?.rows, selfId);
-                return post ? () => replyPrivately(post) : undefined;
-              })()}
-              onJoin={() =>
-                guarded(
-                  () => store?.join(channel.id) ?? Promise.resolve(),
-                  "Couldn't join the channel.",
-                )
-              }
-            />
+            // Under a line there's no typing slot, so it keeps the bottom margin itself.
+            <div className="pb-3">
+              <ComposerLineView
+                line={line}
+                onUnarchive={() =>
+                  guarded(
+                    () => store?.archiveChannel(channel.id, false) ?? Promise.resolve(),
+                    "Couldn't unarchive the channel.",
+                  )
+                }
+                onChoosePlan={() => dispatchOpenSettings({ section: "billing" })}
+                onReplyPrivately={(() => {
+                  // The newest post in view: Reply privately goes to its author with it in
+                  // the draft (CH50, call 24); with nothing to answer, there's no button.
+                  const post = newestPost(streamWin?.rows, selfId);
+                  return post ? () => replyPrivately(post) : undefined;
+                })()}
+                onJoin={() =>
+                  guarded(
+                    () => store?.join(channel.id) ?? Promise.resolve(),
+                    "Couldn't join the channel.",
+                  )
+                }
+              />
+            </div>
           ) : (
             <>
-              <p
-                className="h-5 truncate px-3 pt-0.5 text-xs text-muted-foreground"
-                aria-live="polite"
-              >
-                {typingLine(typingNames)}
-              </p>
               {replyingTo ? (
                 <div
                   data-slot="replying-to"
@@ -1594,6 +1591,14 @@ export function ChatScreen({
                   else readToNewest();
                 }}
               />
+              {/* Who's typing sits under the composer, in its bottom margin (as
+                  Slack and Discord do), so the stream runs down to the composer. */}
+              <p
+                className="h-4 truncate px-3 text-xs leading-4 text-muted-foreground"
+                aria-live="polite"
+              >
+                {typingLine(typingNames)}
+              </p>
             </>
           )}
         </div>

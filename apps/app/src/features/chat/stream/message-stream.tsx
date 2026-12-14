@@ -60,6 +60,7 @@ import {
   freshKeyOf,
   rememberSizes,
   sizeCache,
+  STREAM_VIRTUAL,
   type StreamRow,
   TARGET_MS,
   withEnds,
@@ -305,11 +306,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       estimateSize,
       getItemKey,
       rangeExtractor,
-      overscan: 6,
-      anchorTo: "end",
+      ...STREAM_VIRTUAL,
       followOnAppend: follow,
-      scrollEndThreshold: END_PX,
-      useFlushSync: true,
     });
     // Compensate every size change wholly above the viewport, whatever the
     // scroll direction (TanStack skips them while scrolling backward). Since
