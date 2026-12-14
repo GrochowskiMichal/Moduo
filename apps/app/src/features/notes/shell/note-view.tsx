@@ -28,8 +28,6 @@ import { SubpagesList } from "./subpages-list";
 import { useAgentEdit } from "./use-agent-edit";
 import { useNoteLinks } from "./use-note-links";
 
-/** The key a fresh note answers to here (⌘N in the app, ⌥N in a browser). */
-
 export function NoteView({
   topBar,
   runtime,

@@ -12,14 +12,7 @@ import {
   SCOPE_PARENT,
 } from "../hotkeys/registry";
 import table from "./commands.json";
-import {
-  COMMAND_GROUPS,
-  COMMANDS,
-  goToKeys,
-  isPositionalKey,
-  type KeySpec,
-  POSITIONAL_COMMANDS,
-} from "./table";
+import { COMMANDS, goToKeys, isPositionalKey, type KeySpec, POSITIONAL_COMMANDS } from "./table";
 
 const MODIFIERS = new Set(["Mod", "Control", "Alt", "Shift", "Meta"]);
 const NAMED = new Set([
@@ -67,6 +60,20 @@ function keyProblem(key: KeySpec): string | null {
   return "unreadable key";
 }
 
+/** Settings' headings (the spec's SN-1 design): General, Search and New, Go to, the modules. */
+const HEADINGS: readonly string[] = [
+  "General",
+  "Search and New",
+  "Go to",
+  "Home",
+  "Notes",
+  "Tasks",
+  "Calendar",
+  "Email",
+  "Contacts",
+  "Chat",
+];
+
 describe("the key table", () => {
   it("every command id is unique and every key parses", () => {
     const ids = COMMANDS.map((c) => c.id);
@@ -80,7 +87,8 @@ describe("the key table", () => {
     const problems: string[] = [];
     for (const c of COMMANDS) {
       if (!c.label.trim()) problems.push(`${c.id} has no label`);
-      if (!COMMAND_GROUPS.includes(c.group)) problems.push(`${c.id} has group ${c.group}`);
+      // Pinned here, not read from the generated list (that one comes from this table).
+      if (!HEADINGS.includes(c.group)) problems.push(`${c.id} has group ${c.group}`);
       if (!scopes.has(c.scope)) problems.push(`${c.id} has scope ${c.scope}`);
       if (typeof c.rebindable !== "boolean") problems.push(`${c.id} has no rebindable`);
       if (c.defaultKeys.length === 0) problems.push(`${c.id} has no key`);

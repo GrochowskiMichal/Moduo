@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 // Writes apps/app/src/lib/keymap/commands.gen.ts from the one key table,
 // apps/app/src/lib/keymap/commands.json (specs/search-and-new.md, SN-1, Assumption 1).
-// The generated file holds types only, so it adds nothing to the bundle: the ids as a
-// union (a typo fails to compile), the groups and the module slots the positional
-// "Go to" keys expand into.
+// The generated file holds the ids as a union (a typo fails to compile), the module
+// slots the positional "Go to" keys expand into, and `COMMAND_GROUPS`, the groups in
+// table order (not Settings' heading order).
 //
 //   bun run gen:keymap            rewrite the file
 //   bun run gen:keymap --check    fail if the file is out of date (gen-commands.test.ts,

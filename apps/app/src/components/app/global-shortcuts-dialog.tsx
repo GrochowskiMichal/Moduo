@@ -14,7 +14,7 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { CalendarKeysSection } from "../../features/calendar/ui/calendar-keys-section";
-import { V4_ONLY_KEYS } from "../../features/email/keys";
+import { V4_ONLY_KEYS } from "../../features/email/v4-keys";
 import { readMailV4 } from "../../features/email/v4/flag";
 import { dispatchOpenSettings } from "../../features/settings/settings-events";
 import { useReturnFocus } from "../../hooks/use-return-focus";
@@ -42,7 +42,7 @@ export function dispatchOpenShortcuts(): void {
 /** Every module, in the table's order: the list when no shell hands one over. */
 const ALL_MODULES = POSITIONAL_COMMANDS.map((c) => c.params?.module ?? "");
 
-/** Mail v4's keys are bound only with Mail v4 on (features/email/keys.ts). */
+/** Mail v4's keys are bound only with Mail v4 on (features/email/v4-keys.ts). */
 const mailBound = (id: CommandId) =>
   !(V4_ONLY_KEYS as readonly string[]).includes(id) || readMailV4();
 
@@ -76,39 +76,47 @@ function runs(rows: SheetRow[]): Array<{ where?: string; rows: SheetRow[] }> {
   return out;
 }
 
+/** `children` (Chat's element keys) follow the page's own rows, before narrower places. */
 function Group({ group, children }: { group: SheetGroup; children?: ReactNode }) {
+  const parts = runs(group.rows);
+  const ownFirst = parts[0]?.where === undefined ? 1 : 0;
+  const run = (part: (typeof parts)[number]) => (
+    <Fragment key={part.where ?? ""}>
+      {part.where ? <h4 className="pt-1 text-xs text-muted-foreground">{part.where}</h4> : null}
+      <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5">
+        {part.rows.map((row) => (
+          <Fragment key={row.id}>
+            <dt className="text-sm text-foreground">{row.label}</dt>
+            <dd>
+              <RowKeys row={row} />
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+    </Fragment>
+  );
   return (
     <section aria-label={group.title} className="flex flex-col gap-1.5" data-keys-group="">
       <h3 className="text-xs text-muted-foreground">{group.title}</h3>
-      {runs(group.rows).map((run) => (
-        <Fragment key={run.where ?? ""}>
-          {run.where ? <h4 className="pt-1 text-xs text-muted-foreground">{run.where}</h4> : null}
-          <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5">
-            {run.rows.map((row) => (
-              <Fragment key={row.id}>
-                <dt className="text-sm text-foreground">{row.label}</dt>
-                <dd>
-                  <RowKeys row={row} />
-                </dd>
-              </Fragment>
-            ))}
-          </dl>
-        </Fragment>
-      ))}
+      {parts.slice(0, ownFirst).map(run)}
       {children}
+      {parts.slice(ownFirst).map(run)}
     </section>
   );
 }
 
-/** Chat's keys that its elements bind, by where they work, under Chat's table rows. */
+/** Chat's keys that its elements bind, by where they work, under Chat's table rows. The
+ *  "Anywhere in Chat" ones continue those rows, so they take no heading of their own. */
 function ChatElementKeys() {
   const groups = new Map<ChatKeyScope, ReturnType<typeof chatKeyRows>>();
   for (const row of chatKeyRows()) groups.set(row.scope, [...(groups.get(row.scope) ?? []), row]);
   return (
-    <div className="flex flex-col gap-2 pt-2" data-shortcuts-chat="">
+    <div className="flex flex-col gap-2" data-shortcuts-chat="">
       {[...groups.entries()].map(([scope, list]) => (
         <div key={scope} className="flex flex-col gap-1.5">
-          <h4 className="text-xs text-muted-foreground">{scope}</h4>
+          {scope === "Anywhere in Chat" ? null : (
+            <h4 className="pt-1 text-xs text-muted-foreground">{scope}</h4>
+          )}
           <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5">
             {list.map((row) => (
               <Fragment key={`${scope}:${row.desc}`}>
@@ -193,14 +201,19 @@ export function GlobalShortcutsDialog({
         </DialogHeader>
         <div className="grid grid-cols-2 gap-x-6 gap-y-4">
           {groups.map((group) =>
-            group.title === "Calendar" ? null : (
+            // Calendar's section keeps its longer descriptions and spans the sheet, in
+            // the module's place (before General).
+            group.title === "Calendar" ? (
+              <div key={group.title} className="col-span-2">
+                <CalendarKeysSection />
+              </div>
+            ) : (
               <Group key={group.title} group={group}>
                 {group.title === "Chat" ? <ChatElementKeys /> : null}
               </Group>
             ),
           )}
         </div>
-        {groups.some((g) => g.title === "Calendar") ? <CalendarKeysSection /> : null}
       </DialogContent>
     </Dialog>
   );

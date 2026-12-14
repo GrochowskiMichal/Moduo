@@ -3,8 +3,10 @@
 // groups them, and no key that isn't bound here (CV22-7).
 
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
+import { MAIL_V4_KEY } from "../../features/email/v4/flag";
+import { SETTINGS_OPEN_EVENT } from "../../features/settings/settings-events";
 import { setKeyMap } from "../../lib/hotkeys/preset";
 import { resetZoomForTest } from "../../lib/zoom";
 import { dispatchOpenShortcuts, GlobalShortcutsDialog } from "./global-shortcuts-dialog";
@@ -18,6 +20,7 @@ afterEach(() => {
   Reflect.deleteProperty(window.navigator, "platform");
   resetZoomForTest();
   setKeyMap(null);
+  window.localStorage.removeItem(MAIL_V4_KEY);
   window.history.pushState({}, "", "/");
 });
 
@@ -78,12 +81,18 @@ describe("the ? sheet", () => {
     );
     expect(chatText.indexOf("Catch up")).toBeLessThan(chatText.indexOf("Leave Catch up"));
     const chat = screen.getByRole("region", { name: "Chat" });
-    for (const scope of ["Anywhere in Chat", "The composer", "A message", "The chain panel"])
+    // "Anywhere in Chat" keys continue the conversation's rows, without a heading.
+    expect(chat.textContent).not.toContain("Anywhere in Chat");
+    for (const scope of ["The composer", "A message", "The chain panel"])
       expect(chat.textContent).toContain(scope);
     expect(
       screen.getByText("Edit your last message (empty box)").nextElementSibling?.textContent,
     ).toBe("↑");
     expect(chat.textContent).toContain("Mark unread from here");
+    // The element keys follow the conversation's rows; Catch up's place comes last.
+    // ("Next item" is Catch up's first row; "Catch up" also ends Step back's label.)
+    expect(chatText.indexOf("New conversation here")).toBeLessThan(chatText.indexOf("Next item"));
+    expect(chatText.indexOf("The chain panel")).toBeLessThan(chatText.indexOf("Next item"));
     // Call 29: no middle dot in the sheet.
     expect(document.body.textContent).not.toContain("·");
   });
@@ -91,6 +100,27 @@ describe("the ? sheet", () => {
   it("shows Calendar's own section on Calendar", () => {
     openOn("/calendar");
     expect(screen.getByRole("region", { name: "Calendar" }).textContent).toContain("The grid");
+    // In the module's place: before General.
+    expect(groupTitles()).toEqual(["Search and New", "Go to", "Calendar", "General"]);
+  });
+
+  it("opens Settings → Keyboard once the sheet has closed (Mail v4 only, until SN-2)", async () => {
+    openOn("/tasks");
+    expect(screen.queryByRole("button", { name: "Change in Settings → Keyboard" })).toBeNull();
+    cleanup();
+
+    window.localStorage.setItem(MAIL_V4_KEY, "1");
+    const opened: unknown[] = [];
+    const onOpen = (e: Event) => opened.push((e as CustomEvent).detail);
+    window.addEventListener(SETTINGS_OPEN_EVENT, onOpen);
+    try {
+      openOn("/tasks");
+      fireEvent.click(screen.getByRole("button", { name: "Change in Settings → Keyboard" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await waitFor(() => expect(opened).toEqual([{ section: "keyboard" }]));
+    } finally {
+      window.removeEventListener(SETTINGS_OPEN_EVENT, onOpen);
+    }
   });
 
   it("lists the zoom and full screen keys only in the desktop app (themes call 25)", () => {

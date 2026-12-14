@@ -1,7 +1,8 @@
 // The ? sheet's rows (SN-1, AC37, frame #keys-sheet): generated from the key table,
 // grouped as Settings → Keyboard groups them, with the keys that work now (the
 // preset's where it moved one, through `liveDef`). A key that isn't bound here
-// isn't listed (CV22-7): zoom only in the desktop app, full screen only there,
+// isn't listed (CV22-7): zoom and full screen only in the desktop app (a browser keeps
+// its own full-screen keys),
 // each "Go to" only for a module you may use, and only the module you're in.
 
 import { liveDef } from "../hotkeys/live-def";
