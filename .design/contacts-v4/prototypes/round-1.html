@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Contacts v4, round 1</title>
-<meta name="claude:search" content="A clickable design prototype of a contacts and light CRM module for a desktop workspace app, drawn in its real three-panel shell. Thirteen frames with variants cover a simple first-visit to power-user progression, candidate panel layouts and the chosen one-screen layout, people lists, person and company pages, sales boards, a needs-you queue, personal contacts, capture, import and merge, sharing and other modules. A side panel lists numbered design decisions with options to pick and saves the answers." />
+<meta name="claude:search" content="A clickable design prototype of a contacts and light CRM module for a desktop workspace app, drawn in its real three-panel shell. Thirteen frames with variants cover a simple first-visit to power-user progression, candidate panel layouts and the chosen one-screen layout, people lists, person and company pages, sales boards, a needs-you queue, personal contacts, capture, import and merge, sharing and other modules. A side panel walks through numbered design decisions one at a time: each option brings up the screen that draws it, with a hint of what to click, and the picks are saved." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -778,32 +778,87 @@ html[data-narrow] .crow > .c-co { display: none; }
 .tmore { padding: 0.25rem 0 0.25rem 2.25rem; font-size: var(--text-xs); }
 .walk { margin: 0; padding: var(--pad-y-sm) var(--pad-x) var(--pad-y) 2rem; display: grid; gap: var(--pad-y-sm); font-size: var(--text-sm); }
 .walk li { display: flex; gap: var(--pad-x-sm); align-items: flex-start; justify-content: space-between; }
+/* ── The decision panel (harness chrome, not app UI): one decision at a time, the picture follows the option you look at ── */
+.strip { position: relative; }
+.strip .row { flex-wrap: nowrap; min-width: 0; }
+#capNow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scode { display: inline-flex; align-items: center; height: 1rem; padding: 0 0.25rem; border-radius: var(--radius-sm); border: 1px solid var(--hairline); font-size: var(--text-2xs); color: var(--foreground); font-weight: var(--font-weight-medium); }
+.schip { display: inline-flex; align-items: center; gap: 2px; min-height: var(--hit-min); padding: 0 var(--pad-x-sm); border-radius: var(--radius-sm); background: var(--foreground); color: var(--background); font-size: var(--text-xs); white-space: nowrap; }
+.cbtn[aria-pressed="true"], .cbtn[aria-expanded="true"] { background: var(--control-raised); }
+.cbtn .ic, .klink .ic { vertical-align: -0.125em; }
+.vmenu { position: absolute; z-index: 40; top: calc(100% + 2px); right: var(--pad-x); width: min(34rem, calc(100vw - 2 * var(--pad-x))); max-height: 70vh; overflow: auto; padding: var(--pad-y) var(--pad-x); border-radius: var(--radius-md); background: var(--popover); border: 1px solid var(--border); box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: var(--pad-y); font-size: var(--text-xs); }
+.vm-sec { display: flex; flex-direction: column; gap: var(--pad-y-sm); }
+.vm-two { flex-direction: row; gap: var(--pad-x); flex-wrap: wrap; }
+.vm-two > div { display: flex; flex-direction: column; gap: var(--pad-y-sm); }
+.vm-h { color: var(--foreground); font-weight: var(--font-weight-medium); }
+.vm-h .t3 { color: var(--muted-foreground); font-weight: var(--font-weight-regular, 400); }
+.vm-frames { display: grid; gap: 2px; }
+.vm-f { display: grid; grid-template-columns: 10rem 1fr; align-items: center; gap: var(--pad-x-sm); }
+.vm-fn { color: var(--muted-foreground); }
+.dk-head { flex-shrink: 0; display: flex; align-items: center; gap: var(--pad-x-sm); padding: var(--pad-y-sm) var(--pad-x); border-bottom: 1px dashed var(--timeline-outline); }
+.dk-head .grow, .dk-foot .grow { flex: 1; }
+.dk-body { flex: 1; min-height: 0; overflow: auto; padding: var(--pad-y) var(--pad-x); display: flex; flex-direction: column; gap: var(--pad-y); }
+.dk-sec { font-size: var(--text-xs); }
+.dk-t { margin: 0; font-size: var(--text-base, 1rem); font-weight: var(--font-weight-semibold); line-height: 1.3; }
+.dk-q { margin: 0; line-height: 1.45; }
+.dk-wait { margin: 0; padding: var(--pad-y-sm); border-radius: var(--radius-sm); background: var(--background); font-size: var(--text-xs); line-height: 1.45; }
+.dk-opts { display: flex; flex-direction: column; gap: var(--pad-y-sm); }
+.dopt { display: flex; align-items: flex-start; gap: var(--pad-x-sm); width: 100%; text-align: left; padding: var(--pad-y-sm); border-radius: var(--radius-md); background: var(--background); border: 1px solid transparent; color: var(--foreground); line-height: 1.4; min-height: var(--hit-min); }
+.dopt:hover { background: var(--state-hover); }
+.dopt[aria-pressed="true"] { border-color: var(--foreground); }
+.dk-k { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: var(--radius-full); border: 1px solid var(--timeline-outline); font-size: var(--text-xs); font-weight: var(--font-weight-semibold); }
+.dopt[aria-pressed="true"] .dk-k { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.dk-l { flex: 1; min-width: 0; }
+.dk-tags { display: flex; flex-wrap: wrap; gap: var(--pad-y-sm); margin-top: 2px; font-size: var(--text-2xs); }
+.dk-tags .rec { margin-left: 0; }
+.rec.mine { color: var(--foreground); border-color: var(--foreground); }
+.dk-shown { margin: -2px 0 var(--pad-y-sm) 1.75rem; padding: var(--pad-y-sm) var(--pad-x-sm); border-left: 2px solid var(--info); display: flex; flex-direction: column; gap: var(--pad-y-sm); font-size: var(--text-xs); line-height: 1.45; }
+.dk-shown p { margin: 0; }
+.dk-try b { color: var(--info); }
+.dk-about summary { cursor: pointer; color: var(--muted-foreground); }
+.dk-about summary:hover { color: var(--foreground); }
+.dk-about p { margin-top: var(--pad-y-sm); color: var(--muted-foreground); }
+.dk-act { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pad-x-sm); font-size: var(--text-xs); }
+.pbtn { min-height: var(--ctrl-h-sm, 2rem); padding: 0 var(--pad-x); border-radius: var(--radius-sm); background: var(--primary); color: var(--primary-foreground); font-weight: var(--font-weight-medium); font-size: var(--text-sm); }
+.pbtn:hover { background: var(--primary-hover); }
+.dk-picked { display: inline-flex; align-items: center; gap: var(--pad-y-sm); min-height: var(--ctrl-h-sm, 2rem); font-weight: var(--font-weight-medium); }
+.klink { display: inline; min-height: 0; padding: 0; color: var(--foreground); text-decoration: underline; text-decoration-color: var(--timeline-outline); text-underline-offset: 2px; font: inherit; }
+.klink:hover { text-decoration-color: var(--foreground); }
+.dk-foot { flex-shrink: 0; display: flex; align-items: center; gap: var(--pad-x-sm); padding: var(--pad-y-sm) var(--pad-x); border-top: 1px dashed var(--timeline-outline); }
+.dk-list { gap: 0; padding-top: 0; }
+.dk-lh { margin: 0; padding: var(--pad-y) 0 var(--pad-y-sm); display: flex; justify-content: space-between; font-size: var(--text-xs); font-weight: var(--font-weight-semibold); }
+.dk-li { display: grid; grid-template-columns: 0.75rem 2.25rem 1fr auto; align-items: center; gap: var(--pad-y-sm); width: 100%; text-align: left; min-height: var(--hit-min); padding: 2px var(--pad-y-sm); border-radius: var(--radius-sm); color: var(--foreground); }
+.dk-li:hover { background: var(--state-hover); }
+.dk-li[aria-current="true"] { background: var(--control-raised); }
+.dk-dot { width: 0.5rem; height: 0.5rem; border-radius: var(--radius-full); border: 1.5px solid var(--muted-foreground); }
+.dk-li.done .dk-dot { background: var(--foreground); border-color: var(--foreground); }
+.dk-dot.walk { border-style: dashed; }
+.dk-id { color: var(--muted-foreground); font-size: var(--text-xs); }
+.dk-lt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-lm { font-size: var(--text-xs); white-space: nowrap; }
+.noshot { flex: 1; display: grid; place-items: center; text-align: center; color: var(--muted-foreground); background: var(--timeline-band); }
+.noshot b { color: var(--foreground); font-size: var(--text-base, 1rem); }
+.noshot p { margin: var(--pad-y-sm) 0 0; }
+#app [data-try] { outline: 2px dashed var(--info); outline-offset: 2px; }
+.dk-sib { display: block; margin-top: var(--pad-y-sm); line-height: 1.7; color: var(--muted-foreground); }
+.dk-sib > span { display: block; }
+.dk-lsub { margin: 0 0 var(--pad-y-sm); font-size: var(--text-xs); line-height: 1.45; }
 </style>
 </head>
 <body>
 <div class="stage">
   <div class="strip" id="strip">
     <div class="row">
-      <span class="tag">Contacts v4, round 1</span>
-      <span class="cap" id="capCalls"></span>
+      <span class="tag">Contacts v4</span>
+      <span class="cap" id="capNow"></span>
       <span class="grow"></span>
-      <button class="cbtn" id="callsToggle" aria-pressed="true">Calls panel</button>
-      <span class="cap">Frame <span class="kbd">1</span>–<span class="kbd">9</span>, <span class="kbd">0</span> = 10, <span class="kbd">D</span> = 11, <span class="kbd">B</span> = 12, <span class="kbd">O</span> = 13, variant <span class="kbd">V</span>, row <span class="kbd">J</span> <span class="kbd">K</span>, keys <span class="kbd">?</span></span>
+      <span id="stateChip"></span>
+      <button class="cbtn" id="viewBtn" aria-expanded="false" aria-controls="vmenu">View</button>
+      <button class="cbtn" id="callsToggle" aria-pressed="true">Decisions</button>
     </div>
-    <div class="row">
-      <div class="pseg" id="frameSeg" role="group" aria-label="Frame"></div>
-    </div>
-    <div class="row">
-      <div class="pseg" id="varSeg" role="group" aria-label="Variant"></div>
-    </div>
-    <div class="row">
-      <div class="pseg" id="hardSeg" role="group" aria-label="State"></div>
-      <div class="pseg" id="themeSeg" role="group" aria-label="Theme"></div>
-      <div class="pseg" id="densSeg" role="group" aria-label="Density"></div>
-    </div>
-    <div class="row"><span class="cap" id="capNote"></span></div>
+    <div class="vmenu" id="vmenu" role="dialog" aria-label="View" hidden></div>
   </div>
-  <div class="work"><div class="appwrap"><div class="appframe" id="app"></div></div><aside class="calls" id="calls" aria-label="Calls for these frames"></aside></div>
+  <div class="work"><div class="appwrap"><div class="appframe" id="app"></div></div><aside class="calls" id="calls" aria-label="Decisions"></aside></div>
 </div>
 <script>
 "use strict";
@@ -866,9 +921,16 @@ function bottombar(c, right) {
   return `<footer class="bottombar ${right ? "" : "noright"}">${l}<div class="bb-c">${m}</div>${r}</footer>`;
 }
 
+
 function render() {
-  const c = ctx();
+  if (!DK.cur && !S.critic) initDeck();
   const root = document.documentElement;
+  if (!S.critic && DK.none && !DK.free) {
+    root.dataset.theme = S.theme; root.dataset.density = S.dens; root.removeAttribute("data-narrow");
+    document.getElementById("app").innerHTML = noShot();
+    strip(); return;
+  }
+  const c = ctx();
   root.dataset.theme = S.theme; root.dataset.density = S.dens;
   if (c.narrow) root.setAttribute("data-narrow", ""); else root.removeAttribute("data-narrow");
   if (S.critic) root.setAttribute("data-critic", "");
@@ -882,83 +944,213 @@ function render() {
   const keep = rows.find((n) => n.dataset.id === S.sel) || rows[0];
   rows.forEach((n) => n.setAttribute("tabindex", n === keep ? "0" : "-1"));
   if (typeof afterRender === "function") afterRender();
+  markTry();
   strip();
 }
 
-function strip() {
-  if (S.critic) return;
-  const F = FR[S.f];
-  document.getElementById("capCalls").innerHTML = `<b>${S.f}. ${esc(F.n)}</b>, calls ${F.calls}. <b>${S.v.toUpperCase()}</b>: ${esc(F.v[S.v])}`;
-  document.getElementById("capNote").innerHTML = (F.note && F.note[S.v]) || "";
-  document.getElementById("frameSeg").innerHTML = Object.keys(FR).map((k) => `<button aria-pressed="${+k === S.f}" data-f="${k}">${k} ${esc(FR[k].n)}</button>`).join("");
-  document.getElementById("varSeg").innerHTML = Object.keys(F.v).map((k) => `<button aria-pressed="${k === S.v}" data-v="${k}" title="${esc(F.v[k])}">${k.toUpperCase()} ${esc(F.v[k])}</button>`).join("");
-  document.getElementById("hardSeg").innerHTML = HARD.map(([k, n]) => `<button aria-pressed="${k === S.hard}" data-h="${k}">${n}</button>`).join("");
-  document.getElementById("themeSeg").innerHTML = ["dark", "light"].map((k) => `<button aria-pressed="${k === S.theme}" data-t="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
-  document.getElementById("densSeg").innerHTML = [["comfortable", "Comfortable"], ["compact", "Compact"], ["dense", "Dense"]].map(([k, n]) => `<button aria-pressed="${k === S.dens}" data-d="${k}">${n}</button>`).join("");
-  callsPanel();
-}
-
-/* ── The calls panel: answers save to the artifact's own store (Claude reads them back), or to this browser ── */
+/* ── Decisions: one at a time, and the picture follows the option you look at.
+   Looking never writes: only the Pick button and Your words save, to the same store and in the same shape as before. ── */
+const WALK = "walk13";
+const WAITS = new Set(["K5", "K6", "K7", "K14", "K26"]); // they still describe K4 a's panels (g13's note); re-cut once K4 is settled
+const UIKEY = "contacts-v4-r1-ui"; // which decision is open; never answers
+const DK = { cur: null, opt: null, job: 0, list: false, free: false, none: false, view: false, tried: "", about: false };
 const ALLCALLS = () => GROUPS.flatMap((g) => g.calls);
 const ANS = {};
-const CS = { open: null, hidden: false, store: "none", db: null, copied: false, scroll: 0, shown: null };
+const CS = { hidden: false, store: "none", db: null, copied: false, scroll: 0, shown: null };
 const cesc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 const answered = (cl) => { const a = ANS[cl.id]; return !!a && cl.parts.every((p) => a.picks && a.picks[p.k]); };
 const groupName = (g) => (g.f ? `${g.f}. ${FR[g.f].n}` : g.n);
 const parseSee = (s) => { const m = s.match(/^(\d+)(.*)$/); return { f: +m[1], v: m[2] }; };
+const memo = (fn) => { let v; return () => (v === undefined ? (v = fn()) : v); };
+const CALLS = memo(() => Object.fromEntries(ALLCALLS().map((cl) => [cl.id, cl])));
+const GOF = memo(() => Object.fromEntries(GROUPS.flatMap((g) => g.calls.map((cl) => [cl.id, g]))));
+const WALKG = memo(() => GROUPS.find((g) => g.id === WALK));
+const DECK = memo(() => {
+  const g13 = GROUPS.find((g) => g.id === "g13");
+  const secs = [{ n: "Now: one screen, with Mike", items: [WALK, ...g13.calls.map((cl) => cl.id)] }];
+  for (const g of GROUPS) if (g !== g13 && g.id !== WALK) secs.push({ n: g.f ? FR[g.f].n : g.n.replace(/ \(read first\)$/, ""), sub: g.sub, items: g.calls.map((cl) => cl.id) });
+  return secs;
+});
+const ORDER = memo(() => DECK().flatMap((s) => s.items));
+const secOf = (id) => DECK().find((s) => s.items.includes(id));
+/* Which options each screen draws, for "Also on this screen". */
+const SEEBY = memo(() => { const m = {}; for (const cl of ALLCALLS()) for (const p of cl.parts) for (const o of p.opts) if (o.see) (m[o.see] = m[o.see] || []).push(`${cl.id} ${o.k}`); return m; });
+
+/* The picture for one option: its own drawing; else the closest drawn option of the same call; else the frame it belongs to; else none. */
+function screenOf(cl, k) {
+  const p = cl.parts[0];
+  const o = p.opts.find((x) => x.k === k);
+  if (o && o.see) return { see: o.see, own: true };
+  const alt = p.opts.find((x) => x.k === p.rec && x.see) || p.opts.find((x) => x.see);
+  if (alt) return { see: alt.see, via: alt.k };
+  const g = GOF()[cl.id];
+  if (g && g.f) return { see: `${g.f}a`, frame: true };
+  return null;
+}
+function show(f, v) { S.f = f; S.v = v; S.sel = null; S.item = null; S.itemFor = null; S.fv = 0; S.dd = false; S.vk = (S.vk || 0) + 1; if (S.hard !== "narrow") S.hard = ""; DK.tried = ""; }
+function showSee(see) { const { f, v } = parseSee(see); show(f, v); }
+function saveUi() { try { localStorage.setItem(UIKEY, JSON.stringify({ cur: DK.cur })); } catch (e) { /* no storage */ } }
+function initDeck() {
+  let cur = WALK;
+  try { const u = JSON.parse(localStorage.getItem(UIKEY) || "{}"); if (u.cur && (u.cur === WALK || CALLS()[u.cur])) cur = u.cur; } catch (e) { /* no storage */ }
+  openCall(cur, null, true);
+}
+function openCall(id, opt, quiet) {
+  DK.cur = id; DK.list = false; DK.about = false;
+  if (id === WALK) DK.job = opt != null ? +opt : 0;
+  else { const cl = CALLS()[id], p = cl.parts[0], a = ANS[id]; DK.opt = opt || (a && a.picks && a.picks[p.k]) || p.rec || p.opts[0].k; }
+  apply(quiet);
+}
+function apply(quiet) {
+  DK.free = false; saveUi();
+  if (DK.cur === WALK) { DK.none = false; showSee(WALKG().walk[DK.job][1]); }
+  else { const sc = screenOf(CALLS()[DK.cur], DK.opt); DK.none = !sc; if (sc) showSee(sc.see); else if (S.hard !== "narrow") S.hard = ""; }
+  if (!quiet) render();
+}
+const curKey = () => `${S.f}${S.v}`;
+const scode = (k) => `<span class="scode">${k}</span>`;
+const scName = (k) => { const { f, v } = parseSee(k); return `${esc(FR[f].n)}, ${esc(FR[f].v[v])}`; };
+const klink = (id, opt, label) => `<button class="klink" data-dopen="${id}${opt ? "|" + opt : ""}">${label || id + (opt ? " " + opt : "")}</button>`;
+const linkK = (html, self) => html.replace(/\bK\d{1,2}\b/g, (m) => (CALLS()[m] && m !== self ? klink(m) : m));
+const atDate = (id) => { const at = ANS[id] && ANS[id].at; if (!at) return ""; const d = new Date(at); return isNaN(d) ? "" : `, ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`; };
+const saveLine = () => (CS.store === "db" ? "Saved as you go; Claude reads it directly." : CS.store === "local" ? "Saved in this browser only: use Copy answers and paste them in chat." : "");
+const noShot = () => { const cl = CALLS()[DK.cur]; return `<div class="noshot"><div><b>${cl.id} has no screen</b><p>It's decided in words: read the options on the right and pick one.</p></div></div>`; };
+
+/* Outline what to click until the first click in the app. */
+function markTry() {
+  if (S.critic) return;
+  const k = curKey(), t = TRY[k];
+  if (!t || !t.hl || DK.tried === k) return;
+  document.querySelectorAll(t.hl).forEach((n) => n.setAttribute("data-try", ""));
+}
+
+function strip() {
+  if (S.critic) return;
+  document.getElementById("capNow").innerHTML = capText();
+  const hs = HARD.find(([k]) => k === S.hard);
+  document.getElementById("stateChip").innerHTML = S.hard && !(DK.none && !DK.free) ? `<button class="schip" data-h="" aria-label="${esc(hs[1])} is on. Back to normal">${esc(hs[1])}${ic("x", "xs")}</button>` : "";
+  vmenu();
+  callsPanel();
+}
+function capText() {
+  const k = curKey();
+  if (DK.free) return `Browsing ${scode(k)} ${scName(k)} <button class="cbtn" data-dact="back">Back to ${DK.cur === WALK ? "the walkthrough" : DK.cur}</button>`;
+  if (DK.cur === WALK) return `<b>Walkthrough, job ${DK.job + 1}</b> ${scode(k)} ${scName(k)}`;
+  const cl = CALLS()[DK.cur];
+  if (DK.none) return `<b>${cl.id}</b> has no screen`;
+  const sc = screenOf(cl, DK.opt);
+  if (sc.own) return `<b>${cl.id} ${DK.opt}</b> on screen ${scode(k)} ${scName(k)}`;
+  if (sc.via) return `<b>${cl.id} ${DK.opt}</b> isn't drawn. On screen: <b>${cl.id} ${sc.via}</b> ${scode(k)}`;
+  return `<b>${cl.id}</b> isn't drawn. On screen: the frame it belongs to ${scode(k)} ${esc(FR[S.f].n)}`;
+}
+
+function vmenu() {
+  const m = document.getElementById("vmenu");
+  document.getElementById("viewBtn").setAttribute("aria-expanded", String(DK.view));
+  m.hidden = !DK.view;
+  if (!DK.view) return;
+  const seg = (items, cur, attr) => `<div class="pseg">${items.map(([k, n]) => `<button aria-pressed="${k === cur}" data-${attr}="${k}">${n}</button>`).join("")}</div>`;
+  const by = SEEBY();
+  m.innerHTML = `<div class="vm-sec"><div class="vm-h">Check a state</div>${seg(HARD, S.hard, "h")}</div>`
+    + `<div class="vm-sec vm-two"><div><div class="vm-h">Theme</div>${seg([["dark", "Dark"], ["light", "Light"]], S.theme, "t")}</div><div><div class="vm-h">Density</div>${seg([["comfortable", "Comfortable"], ["compact", "Compact"], ["dense", "Dense"]], S.dens, "d")}</div></div>`
+    + `<div class="vm-sec"><div class="vm-h">All screens <span class="t3">to browse; the decision on the right stays open</span></div><div class="vm-frames">${Object.keys(FR).map((f) => `<div class="vm-f"><span class="vm-fn">${f}. ${esc(FR[f].n)}</span><span class="pseg">${Object.keys(FR[f].v).map((v) => { const k = f + v, on = curKey() === k && (DK.free || !DK.none); return `<button aria-pressed="${on}" data-browse="${k}" title="${esc(FR[f].v[v])}${by[k] ? ". Draws " + by[k].join(", ") : ""}">${k}</button>`; }).join("")}</span></div>`).join("")}</div></div>`;
+}
 
 function callsPanel() {
   const el = document.getElementById("calls");
-  if (!el || S.critic) return;
-  const keep = el.querySelector(".calls-body");
-  if (keep) CS.scroll = keep.scrollTop;
+  if (!el || S.critic || !DK.cur) return;
+  const old = el.querySelector(".dk-body");
+  if (old) CS.scroll = old.scrollTop;
   el.hidden = CS.hidden;
   document.getElementById("callsToggle").setAttribute("aria-pressed", String(!CS.hidden));
   if (CS.hidden) return;
-  const fg = GROUPS.find((g) => g.f === S.f);
-  const open = CS.open || (fg ? fg.id : GROUPS[0].id);
-  const all = ALLCALLS();
-  const done = all.filter(answered).length;
-  const saved = CS.store === "db" ? "Saved as you go; Claude reads them directly." : CS.store === "local" ? "Saved in this browser only: use Copy answers and paste them in chat." : "";
-  let h = `<div class="calls-head"><div class="calls-title"><b>Calls</b><span class="t3 num">${done} of ${all.length} answered</span><span class="grow"></span><button class="cbtn" data-cact="copy">${CS.copied ? "Copied" : "Copy answers"}</button><button class="cbtn" data-cact="hide" aria-label="Hide the calls panel">Hide</button></div><p class="t3">Calls are grouped by the frame that shows them. Pick an option; <b>See</b> switches the picture to the variant that shows it. ★ = load-bearing. ${saved}</p></div><div class="calls-body">`;
-  for (const g of GROUPS) {
-    const isOpen = g.id === open;
-    const n = g.calls.filter(answered).length;
-    if (g.walk) {
-      h += `<section class="cgroup${isOpen ? " open" : ""}"><button class="cg-head" data-cgroup="${g.id}" aria-expanded="${isOpen}"><span class="cg-name">${cesc(g.n)}</span><span class="t3 num">${g.walk.length} jobs</span></button>`;
-      if (isOpen) h += `<p class="t3 cg-sub">${cesc(g.sub)}</p><ol class="walk">${g.walk.map(([t, see]) => { const sv = parseSee(see); const here = sv.f === S.f && sv.v === S.v; return `<li><span>${cesc(t)}</span><button class="csee${here ? " here" : ""}" data-csee="${see}" aria-label="See frame ${sv.f} variant ${sv.v.toUpperCase()}">${here ? "Showing" : "Start at"} ${sv.f}${sv.v.toUpperCase()}</button></li>`; }).join("")}</ol>`;
-      h += `</section>`; continue;
-    }
-    h += `<section class="cgroup${isOpen ? " open" : ""}"><button class="cg-head" data-cgroup="${g.id}" aria-expanded="${isOpen}"><span class="cg-name">${g.f ? `<span class="kbd">${g.f}</span>${cesc(FR[g.f].n)}` : cesc(g.n)}</span><span class="t3 num">${g.calls.map((cl) => cl.id).join(", ")}</span><span class="cg-count num${n === g.calls.length ? " full" : ""}">${n}/${g.calls.length}</span></button>`;
-    if (isOpen) {
-      if (g.sub) h += `<p class="t3 cg-sub">${cesc(g.sub)}</p>`;
-      for (const cl of g.calls) {
-        const a = ANS[cl.id] || { picks: {}, note: "" };
-        h += `<article class="call${answered(cl) ? " done" : ""}" id="call-${cl.id}"><h3>${cl.star ? "★ " : ""}${cl.id}. ${cesc(cl.t)}${cl.cut ? ` <span class="rec">${cesc(cl.cut)}</span>` : ""}</h3>`;
-        for (const p of cl.parts) {
-          h += `<p class="cq">${cesc(p.q)}</p><div class="copts" role="radiogroup" aria-label="${cl.id}${cl.parts.length > 1 ? " " + p.k : ""}">`;
-          for (const o of p.opts) {
-            const on = a.picks && a.picks[p.k] === o.k;
-            const sv = o.see ? parseSee(o.see) : null;
-            const here = sv && sv.f === S.f && sv.v === S.v;
-            h += `<div class="copt"><button role="radio" aria-checked="${on}" class="cpick" data-cpick="${cl.id}|${p.k}|${o.k}"><span class="rdot" aria-hidden="true"></span><span><b class="ok">${o.k}</b> ${cesc(o.l)}${o.k === p.rec ? ' <span class="rec">Recommended</span>' : ""}</span></button>${sv ? `<button class="csee${here ? " here" : ""}" data-csee="${o.see}" aria-label="See frame ${sv.f} variant ${sv.v.toUpperCase()}">${here ? "Showing" : "See"} ${sv.f}${sv.v.toUpperCase()}</button>` : ""}</div>`;
-          }
-          h += `</div>${p.why ? `<p class="cwhy t3">Why: ${cesc(p.why)}</p>` : ""}`;
-        }
-        h += `<label class="cnote"><span class="t3">Your words (optional)</span><textarea rows="2" data-cnote="${cl.id}">${cesc(a.note || "")}</textarea></label></article>`;
-      }
-    }
-    h += `</section>`;
-  }
-  h += `</div>`;
+  const all = ALLCALLS(), done = all.filter(answered).length;
+  const back = DK.cur === WALK ? "the walkthrough" : DK.cur;
+  let h = `<div class="dk-head"><button class="cbtn" data-dact="list" aria-pressed="${DK.list}">${DK.list ? `${ic("left", "xs")} Back to ${back}` : "All decisions"}</button><span class="t3 num">${done} of ${all.length} answered</span><span class="grow"></span><button class="cbtn" data-cact="copy">${CS.copied ? "Copied" : "Copy answers"}</button></div>`;
+  h += DK.list ? listView() : DK.cur === WALK ? walkCard() : callCard(CALLS()[DK.cur]);
   el.innerHTML = h;
-  const body = el.querySelector(".calls-body");
+  const body = el.querySelector(".dk-body");
+  const key = DK.list ? "list" : DK.cur;
   if (body) {
-    const sec = body.querySelector(".cgroup.open");
-    if (CS.shown !== open && sec) body.scrollTop = Math.max(0, sec.offsetTop - body.offsetTop);
-    else body.scrollTop = CS.scroll;
+    if (CS.shown === key) body.scrollTop = CS.scroll;
+    else if (DK.list) { const cur = body.querySelector('[aria-current="true"]'); body.scrollTop = cur ? Math.max(0, cur.offsetTop - body.offsetTop - 120) : 0; }
+    else body.scrollTop = 0;
   }
-  CS.shown = open;
+  CS.shown = key;
+}
+
+const browseHead = (base) => `<p><b>Browsing</b> ${scode(curKey())} ${scName(curKey())}. <button class="klink" data-dact="back">Back to ${base}</button></p>`;
+function shownBox(see, head) {
+  const { f, v } = parseSee(see);
+  const t = TRY[see];
+  let h = `<div class="dk-shown">${head}`;
+  h += t ? `<p class="dk-try"><b>${t.lead}:</b> ${esc(t.t)}</p>` : `<p class="dk-try"><b>A picture:</b> read it; there's nothing to try.</p>`;
+  return h;
+}
+function aboutBox(see, self) {
+  const { f, v } = parseSee(see);
+  let h = "";
+  const also = (SEEBY()[see] || []).filter((x) => x !== self);
+  if (also.length) h += `<p class="t3">Also on this screen: ${also.map((x) => { const [id, o] = x.split(" "); return klink(id, o); }).join(" ")}</p>`;
+  const sib = Object.keys(FR[f].v).filter((x) => x !== v);
+  const note = FR[f].note && FR[f].note[v] ? `<p>${FR[f].note[v]}</p>` : "";
+  const more = sib.length ? `<div class="dk-sib"><span>Other screens in frame ${f}, to browse:</span>${sib.map((x) => `<button class="klink" data-browse="${f}${x}">${f}${x}</button> ${esc(FR[f].v[x])}`).join("<br>")}</div>` : "";
+  if (note || more) h += `<details class="dk-about"${DK.about ? " open" : ""}><summary>About this screen</summary>${note}${more}</details>`;
+  return h + `</div>`;
+}
+function callCard(cl) {
+  const sec = secOf(cl.id), a = ANS[cl.id] || { picks: {}, note: "" };
+  let h = `<div class="dk-body"><div class="dk-sec t3">${esc(sec.n)}, ${sec.items.indexOf(cl.id) + 1} of ${sec.items.length}</div><h2 class="dk-t">${cl.star ? "★ " : ""}${cl.id}. ${cesc(cl.t)}</h2>`;
+  if (WAITS.has(cl.id)) h += `<p class="dk-wait">Waits for ${klink("K4")}: it still describes K4 a's panels and gets redrawn once K4 is settled.</p>`;
+  for (const p of cl.parts) {
+    const pick = a.picks && a.picks[p.k];
+    h += `<p class="dk-q">${cesc(p.q)}</p><div class="dk-opts">`;
+    for (const o of p.opts) {
+      const on = DK.opt === o.k;
+      h += `<button class="dopt" data-dview="${o.k}" aria-pressed="${on}"><span class="dk-k">${o.k}</span><span class="dk-l">${cesc(o.l)}<span class="dk-tags">${o.k === p.rec ? '<span class="rec">Recommended</span>' : ""}${pick === o.k ? `<span class="rec mine">Your pick${atDate(cl.id)}</span>` : ""}${o.see ? "" : '<span class="t3">Not drawn</span>'}</span></span></button>`;
+      if (!on) continue;
+      const sc = screenOf(cl, o.k);
+      if (DK.free) { h += shownBox(curKey(), browseHead(sc ? sc.see : cl.id)) + aboutBox(curKey(), ""); continue; }
+      if (!sc) { h += `<div class="dk-shown"><p class="dk-try"><b>No screen:</b> this one is decided in words.</p></div>`; continue; }
+      const head = sc.own ? `<p><b>On screen</b> ${scode(sc.see)} ${scName(sc.see)}</p>` : sc.via ? `<p><b>${o.k} isn't drawn.</b> On screen to compare: ${sc.via} ${scode(sc.see)} ${scName(sc.see)}</p>` : `<p><b>Not drawn.</b> On screen: the frame it belongs to ${scode(sc.see)} ${scName(sc.see)}</p>`;
+      h += shownBox(sc.see, head) + aboutBox(sc.see, `${cl.id} ${sc.own ? o.k : sc.via || ""}`);
+    }
+    h += `</div><div class="dk-act">${pick === DK.opt ? `<span class="dk-picked">${ic("check", "xs")}${DK.opt} is your pick</span>` : `<button class="pbtn" data-dpick="${cl.id}|${p.k}|${DK.opt}">Pick ${DK.opt}</button>`}<span class="t3">${saveLine()}</span></div>`;
+    h += `<label class="cnote"><span class="t3">Your words (optional)</span><textarea rows="2" data-cnote="${cl.id}">${cesc(a.note || "")}</textarea></label>`;
+    if (p.why) h += `<p class="cwhy t3">Why: ${linkK(cesc(p.why), cl.id)}</p>`;
+  }
+  return h + `</div>` + foot(cl.id);
+}
+function walkCard() {
+  const g = WALKG(), sec = secOf(WALK);
+  let h = `<div class="dk-body"><div class="dk-sec t3">${esc(sec.n)}, 1 of ${sec.items.length}</div><h2 class="dk-t">${cesc(g.n)}</h2><p class="dk-q">${cesc(g.sub)}</p><div class="dk-opts">`;
+  g.walk.forEach(([t, see], i) => {
+    const on = DK.job === i;
+    h += `<button class="dopt" data-djob="${i}" aria-pressed="${on}"><span class="dk-k">${i + 1}</span><span class="dk-l">${cesc(t)}</span></button>`;
+    if (on) h += DK.free ? shownBox(curKey(), browseHead(see)) + aboutBox(curKey(), "") : shownBox(see, `<p><b>Starts at</b> ${scode(see)} ${scName(see)}</p>`) + aboutBox(see, "");
+  });
+  const narrow = S.hard === "narrow";
+  h += `</div><div class="dk-act"><button class="cbtn" data-h="${narrow ? "" : "narrow"}" aria-pressed="${narrow}">1024×700 ${narrow ? "on" : "off"}</button><span class="t3">For the job you do again in a small window.</span></div><p class="t3">Nothing to pick here. Next: ${klink("K4")} and ${klink("K69")} to K76.</p></div>`;
+  return h + foot(WALK);
+}
+function listView() {
+  let h = `<div class="dk-body dk-list">`;
+  for (const s of DECK()) {
+    const calls = s.items.filter((id) => id !== WALK).map((id) => CALLS()[id]);
+    h += `<h3 class="dk-lh"><span>${esc(s.n)}</span><span class="t3 num">${calls.filter(answered).length}/${calls.length}</span></h3>${s.sub ? `<p class="dk-lsub t3">${cesc(s.sub)}</p>` : ""}`;
+    for (const id of s.items) {
+      if (id === WALK) { h += `<button class="dk-li" data-dopen="${WALK}" aria-current="${DK.cur === WALK}"><span class="dk-dot walk" aria-hidden="true"></span><span class="dk-id"></span><span class="dk-lt">Walkthrough with Mike, ${WALKG().walk.length} jobs</span></button>`; continue; }
+      const cl = CALLS()[id], done = answered(cl), pk = done ? ANS[id].picks[cl.parts[0].k] : "";
+      h += `<button class="dk-li${done ? " done" : ""}" data-dopen="${id}" aria-current="${DK.cur === id}"><span class="dk-dot" aria-hidden="true"></span><span class="dk-id num">${id}</span><span class="dk-lt">${cl.star ? "★ " : ""}${cesc(cl.t)}</span><span class="t3 dk-lm">${done ? `${pk}<span class="sr">, answered</span>` : WAITS.has(id) ? "waits for K4" : ""}</span></button>`;
+    }
+  }
+  return h + `</div>`;
+}
+function foot(id) {
+  const o = ORDER(), i = o.indexOf(id), pv = o[i - 1], nx = o[i + 1];
+  const nm = (x) => (x === WALK ? "Walkthrough" : x);
+  const nextOpen = o.slice(i + 1).find((x) => x !== WALK && !answered(CALLS()[x]));
+  return `<div class="dk-foot">${pv ? `<button class="cbtn" data-dopen="${pv}">${ic("left", "xs")}${nm(pv)}</button>` : ""}<span class="grow"></span>${nextOpen && nextOpen !== nx ? `<button class="cbtn" data-dopen="${nextOpen}">Next unanswered: ${nextOpen}</button>` : ""}${nx ? `<button class="cbtn" data-dopen="${nx}">${nm(nx)}${ic("right", "xs")}</button>` : ""}</div>`;
 }
 
 function answersText() {
@@ -978,31 +1170,43 @@ function answersText() {
 async function saveAnswer(id) {
   const a = ANS[id]; if (!a) return;
   const body = { picks: a.picks || {}, note: a.note || "", at: new Date().toISOString() };
+  a.at = body.at;
   if (CS.db) { try { await CS.db.doc(`${DBCOL}/` + id).set(body); return; } catch (e) { CS.store = "local"; } }
   try { localStorage.setItem(LSKEY, JSON.stringify(ANS)); } catch (e) { /* no storage */ }
 }
 
+/* A click in the app counts as trying the screen: the outline goes. Registered before the frames' own capture listeners. */
 document.addEventListener("click", (ev) => {
-  const t = ev.target.closest("#calls button, #callsToggle"); if (!t) return;
+  if (ev.target.closest && ev.target.closest("#app") && TRY[curKey()]) { DK.tried = curKey(); document.querySelectorAll("#app [data-try]").forEach((n) => n.removeAttribute("data-try")); }
+}, true);
+document.addEventListener("toggle", (ev) => { if (ev.target.classList && ev.target.classList.contains("dk-about")) DK.about = ev.target.open; }, true);
+
+/* The strip, the View menu and the decision panel. */
+document.addEventListener("click", (ev) => {
+  const inside = ev.target.closest && ev.target.closest("#vmenu, #viewBtn");
+  if (DK.view && !inside) { DK.view = false; vmenu(); }
+  const t = ev.target.closest && ev.target.closest("#calls button, #strip button"); if (!t) return;
   ev.stopPropagation();
+  const d = t.dataset;
   if (t.id === "callsToggle") { CS.hidden = !CS.hidden; render(); return; }
-  if (t.dataset.cact === "hide") { CS.hidden = true; render(); return; }
-  if (t.dataset.cact === "copy") {
+  if (t.id === "viewBtn") { DK.view = !DK.view; vmenu(); return; }
+  if (d.h !== undefined) { S.hard = d.h; if (S.f !== 13) S.sel = null; render(); return; }
+  if (d.t) { S.theme = d.t; render(); return; }
+  if (d.d) { S.dens = d.d; render(); return; }
+  if (d.browse) { showSee(d.browse); DK.free = true; render(); return; }
+  if (d.dact === "back") { apply(); return; }
+  if (d.dact === "list") { DK.list = !DK.list; callsPanel(); return; }
+  if (d.cact === "copy") {
     const txt = answersText();
     const done = () => { CS.copied = true; callsPanel(); setTimeout(() => { CS.copied = false; callsPanel(); }, 1600); };
     try { navigator.clipboard.writeText(txt).then(done, () => fallbackCopy(txt)); } catch (e) { fallbackCopy(txt); }
     return;
   }
-  if (t.dataset.cgroup) {
-    const g = GROUPS.find((x) => x.id === t.dataset.cgroup);
-    const fg = GROUPS.find((x) => x.f === S.f); const open = CS.open || (fg ? fg.id : GROUPS[0].id);
-    if (g.id === open) { CS.open = "__none"; callsPanel(); return; }
-    if (g.f) { go(g.f); return; }
-    CS.open = g.id; callsPanel(); return;
-  }
-  if (t.dataset.csee) { const fg = GROUPS.find((x) => x.f === S.f); const cur = CS.open || (fg ? fg.id : GROUPS[0].id); const { f, v } = parseSee(t.dataset.csee); S.f = f; S.v = v; S.sel = null; S.dd = false; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; CS.open = cur; render(); return; }
-  if (t.dataset.cpick) {
-    const [id, pk, ok] = t.dataset.cpick.split("|");
+  if (d.dopen) { const [id, o] = d.dopen.split("|"); openCall(id, o || null); return; }
+  if (d.dview) { DK.opt = d.dview; DK.about = false; apply(); return; }
+  if (d.djob !== undefined) { DK.job = +d.djob; DK.about = false; apply(); return; }
+  if (d.dpick) {
+    const [id, pk, ok] = d.dpick.split("|");
     const a = (ANS[id] = ANS[id] || { picks: {}, note: "" });
     a.picks = { ...a.picks, [pk]: ok };
     callsPanel(); saveAnswer(id);
@@ -1026,20 +1230,16 @@ document.addEventListener("change", (ev) => { const id = ev.target.dataset && ev
   if (!db) { callsPanel(); return; }
   CS.db = db; CS.store = "db";
   db.collection(DBCOL).onSnapshot((snap) => {
-    for (const d of snap.docs) { const b = d.data(); if (b) ANS[d.id] = { picks: { ...(b.picks || {}) }, note: typeof b.note === "string" ? b.note : "" }; }
+    for (const d of snap.docs) { const b = d.data(); if (b) ANS[d.id] = { picks: { ...(b.picks || {}) }, note: typeof b.note === "string" ? b.note : "", at: typeof b.at === "string" ? b.at : "" }; }
     if (!document.activeElement || !document.activeElement.dataset || !document.activeElement.dataset.cnote) callsPanel();
   }, () => { CS.store = "local"; callsPanel(); });
 })();
 
 /* ── Interaction ──────────────────────────────────────────────────── */
-function go(f, v) { CS.open = null; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; S.f = f; S.v = v || Object.keys(FR[f].v)[0]; S.sel = null; S.dd = false; render(); }
+/* Keys still jump between frames: that is browsing, and the decision on the right stays open. */
+function go(f, v) { show(f, v || Object.keys(FR[f].v)[0]); DK.free = true; render(); }
 document.addEventListener("click", (ev) => {
   const t = ev.target.closest("button, [role=button][data-id]"); if (!t) { if (S.dd) { S.dd = false; render(); } return; }
-  if (t.dataset.f) return go(+t.dataset.f);
-  if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; return render(); }
-  if (t.dataset.h !== undefined) { S.hard = t.dataset.h; if (S.f !== 13) S.sel = null; return render(); }
-  if (t.dataset.t) { S.theme = t.dataset.t; return render(); }
-  if (t.dataset.d) { S.dens = t.dataset.d; return render(); }
   if (t.id === "rpsw") { S.dd = !S.dd; return render(); }
   if (t.id === "keysclose") { S.keys = false; return render(); }
   if (t.dataset.view) { S.dd = false; return render(); }
@@ -1055,14 +1255,14 @@ document.addEventListener("keydown", (ev) => {
   if ((k === "b" || k === "B") && FR[12]) { go(12); ev.preventDefault(); return; }
   if ((k === "o" || k === "O") && FR[13]) { go(13); ev.preventDefault(); return; }
   if (k === "?") { S.keys = !S.keys; render(); return; }
-  if (k === "v" || k === "V") { const ks = Object.keys(FR[S.f].v); S.v = ks[(ks.indexOf(S.v) + 1) % ks.length]; S.sel = null; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; render(); return; }
+  if (k === "v" || k === "V") { const ks = Object.keys(FR[S.f].v); go(S.f, ks[(ks.indexOf(S.v) + 1) % ks.length]); return; }
   if (k === "j" || k === "k" || k === "ArrowDown" || k === "ArrowUp") {
     const list = [...document.querySelectorAll("#centre [data-id]")]; if (!list.length) return;
     let i = list.findIndex((n) => n.dataset.id === S.sel); const fwd = k === "j" || k === "ArrowDown";
     i = fwd ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1);
     S.sel = list[i].dataset.id; render(); const n = document.querySelector(`#centre [data-id="${S.sel}"]`); if (n) n.focus(); ev.preventDefault(); return;
   }
-  if (k === "Escape") { S.dd = false; S.keys = false; render(); return; }
+  if (k === "Escape") { S.dd = false; S.keys = false; DK.view = false; render(); return; }
 });
 window.addEventListener("resize", () => render());
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => render());
@@ -2621,6 +2821,35 @@ const GROUPS = [
       why: "Evidence: product brief §5 (“you pay for the people you have”; Free is a real tier). Pricing is yours; this only keeps Contacts out of the plan table unless you want it there." }] },
   ] },
 ];
+/* ── What to click on each screen. Keyed by screen (frame + variant); "hl" outlines the targets until the first click in the app.
+   Screens without an entry are pictures: the decision panel says so and offers the screen's own note. ── */
+const TRY = {
+  "1a": { lead: "Try", t: "Click any row: that person shows in the right panel.", hl: '#centre [data-id="lars"]' },
+  "1d": { lead: "Look", t: "Rows are ticked, so the bottom bar shows the selection actions." },
+  "4a": { lead: "Try", t: "Click a card: its entry opens in the right panel.", hl: '#centre [data-id="d1"]' },
+  "4b": { lead: "Try", t: "Click a card: its deal opens in the right panel.", hl: '#centre [data-id="d1"]' },
+  "4d": { lead: "Try", t: "Click a person: their card shows on the right.", hl: '#centre [data-id="kasia"]' },
+  "5a": { lead: "Try", t: "Click a row: the person and why they're here show on the right.", hl: '#centre [data-id="eirik"]' },
+  "6b": { lead: "Try", t: "Click a row: their card shows on the right.", hl: '#centre [data-id="kasia"]' },
+  "11a": { lead: "Try", t: "Click Next in the welcome to see the second highlight.", hl: "#app [data-fv]" },
+  "11b": { lead: "Try", t: "Click a name in the list: their card shows on the right. Rows under Coming up work the same way.", hl: '#centre [data-id="kasia"]' },
+  "11c": { lead: "Look", t: "Add details on Mara's card, on the right, lists what her card doesn't have yet." },
+  "11d": { lead: "Try", t: "Click Eirik: his card shows on the right. Companies joined the left panel when Ada typed where he works.", hl: '#centre [data-id="eirik"]' },
+  "11e": { lead: "Try", t: "Click a row: it shows on the right. Everything in the left panel is there because Ada made it.", hl: '#centre [data-id="sofie"]' },
+  "12a": { lead: "Try", t: "Click a name in the left panel: their page opens in the centre.", hl: '#railp [data-id="kasia"]' },
+  "12b": { lead: "Try", t: "Click a task, mail or project on Eirik's page: it opens on the right, with a way back to his card.", hl: '#centre [data-item="task:Send logotype files"]' },
+  "12c": { lead: "Try", t: "Click a card on the board: its entry opens on the right.", hl: '#centre [data-id="d1"]' },
+  "12d": { lead: "Look", t: "The word People opened everyone as a table in the centre. Rows are ticked, so the bottom bar shows the selection actions." },
+  "12e": { lead: "Try", t: "Click a name: their card shows on the right. The left panel holds only People and New list.", hl: '#centre [data-id="kasia"]' },
+  "12f": { lead: "Try", t: "Click a task or project on Eirik's page: it opens on the right. The left panel is now the list you came from.", hl: '#centre [data-item="task:Send logotype files"]' },
+  "13a": { lead: "Try", t: "Click Kasia under People: she opens in the centre. Then click the word People: everyone opens as a list. The arrow beside it shows or hides the names.", hl: '#railp [data-n13="person:kasia"], #railp .tr:has(> [data-n13="people"])' },
+  "13b": { lead: "Try", t: "Click a row in the list: it shows on the right, and the same name is outlined in the left panel. The arrow beside People hides the long list.", hl: '#centre [data-id="anna"], #railp .tr:has(> [data-tog="people"])' },
+  "13c": { lead: "Try", t: "Click Sales under Lists, or Halden under Pinned: each opens in the centre and the left panel stays put. A task on Eirik's page opens on the right.", hl: '#railp [data-n13="list:sales"]' },
+  "13d": { lead: "Try", t: "Lars is on the right. Click the arrow at the top of the right panel (or press Enter, or double-click his row): he moves to the centre. ← People brings you back.", hl: "#rpanel [data-from13]" },
+  "13e": { lead: "Try", t: "Click ← People above Lars's page: the list comes back with Lars still the row you're on.", hl: '#centre [data-n13="people"]' },
+  "13f": { lead: "Try", t: "Click the arrow beside Fjordline: its people show underneath, and they're under People too.", hl: '#railp [data-tog="co:fjordline"]' },
+  "13g": { lead: "Try", t: "Click Kasia under People: she previews on the right and the centre keeps Coming up. The arrow at the top of the right panel moves her to the centre.", hl: '#railp [data-n13="person:kasia"]' },
+};
 render();
 </script>
 </body>
