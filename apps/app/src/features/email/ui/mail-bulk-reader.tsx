@@ -22,7 +22,7 @@ export const BULK_ACTIONS: readonly {
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 }[] = [
   { id: "done", label: "Done", key: "e", icon: Check },
-  { id: "snooze", label: "Snooze…", key: "s", icon: Clock },
+  { id: "snooze", label: "Snooze…", key: "h", icon: Clock },
   { id: "task", label: "Make tasks", key: "t", icon: ListTodo },
   { id: "move", label: "Move…", key: "m", icon: FolderInput },
   { id: "delete", label: "Delete", key: "#", icon: Trash2 },

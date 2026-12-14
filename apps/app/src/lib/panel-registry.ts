@@ -30,6 +30,8 @@ export type PanelViewDef = {
   label: string;
   group: PanelViewGroup;
   icon: LucideIcon;
+  /** A quiet note beside the label in the menu (Mail v4's Note: "after n"). */
+  hint?: string;
 };
 
 export type PanelModule = "tasks" | "calendar" | "email" | "notes" | "contacts" | "chat";

@@ -103,7 +103,7 @@ export const shortcuts = {
         { keys: k("KeyR"), does: "Reply" },
         { keys: k("KeyE"), does: "Archive" },
         { keys: k("KeyT"), does: "Turn the email into a task" },
-        { keys: k("KeyS"), does: "Snooze" },
+        { keys: k("KeyH"), does: "Snooze" },
         { keys: k("KeyM"), does: "Move to a folder" },
         { keys: k("KeyP"), does: "Pin or unpin" },
         { keys: k("Shift+Digit3"), does: "Delete" },

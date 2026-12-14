@@ -1,6 +1,15 @@
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ChevronsLeft, ChevronsRight, Pencil, Plus } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 
 import { useUploadQueueBoot } from "@/features/attachments/hooks/use-attachments";
@@ -17,7 +26,6 @@ import {
   dispatchDashboardToggleEdit,
 } from "../../features/dashboard/edit-mode-events";
 import { PageDots } from "../../features/dashboard/ui/page-dots";
-import { MailEngineProvider } from "../../features/email/engine/mail-engine-provider";
 import { EmailDueWebSweep } from "../../features/email/hooks/use-email-due-web-sweep";
 import { useMailBadge } from "../../features/email/store/use-mail-store";
 import {
@@ -54,7 +62,7 @@ import {
   recordEntityOpen,
   recordLocationOpen,
 } from "../../lib/entity-open";
-import { useAppHotkeys } from "../../lib/hotkeys";
+import { drawsWindowButtons, useAppHotkeys } from "../../lib/hotkeys";
 import { initialsOf } from "../../lib/initials";
 import { useGlobalShortcuts, useShortcut } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
@@ -77,6 +85,17 @@ import { ModuleTabs } from "./module-tabs";
 import { SkipLink } from "./skip-link";
 import { TopBarRight } from "./top-bar-right";
 import { useUnknownRouteRedirect } from "./use-unknown-route-redirect";
+
+/** Windows draws its window buttons at the top bar's right end (specs/mail-v4.md AC67);
+ *  loaded only there, so the first load stays as it was. */
+const TopBarWindowButtons = lazy(() => import("./window-buttons"));
+// Renders nothing and starts mail in the background, so it loads after the first screen.
+const MailEngineProvider = lazy(() =>
+  import("../../features/email/engine/mail-engine-provider").then((m) => ({
+    default: m.MailEngineProvider,
+  })),
+);
+const windowButtons = drawsWindowButtons();
 
 export function AppChrome({ profileInitial }: { profileInitial: string }) {
   // Focus time saves from any page (TV-P0): the engine's sink lives here.
@@ -527,7 +546,9 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             {/* DF-21f — web-only email follow-up-due sweep (renders nothing). */}
             <EmailDueWebSweep />
             {/* MR-8 — the desktop mail engine, app-wide (renders nothing). */}
-            <MailEngineProvider />
+            <Suspense fallback={null}>
+              <MailEngineProvider />
+            </Suspense>
             <UpdateOnLaunch />
             {/* "Updated to X · See what's new" once, and the What's new dialog (REL-4). */}
             <WhatsNewOnLaunch />
@@ -554,6 +575,11 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
                   : undefined
               }
             />
+            {windowButtons ? (
+              <Suspense fallback={null}>
+                <TopBarWindowButtons />
+              </Suspense>
+            ) : null}
           </div>
         </nav>
 

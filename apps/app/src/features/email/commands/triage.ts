@@ -3,7 +3,7 @@
 // commands keep the undo stack, so `z` undoes the last action: inside the
 // window the engine cancels it, after it the engine queues the inverse.
 
-import type { MailOpInput } from "@/lib/runtime.types.mail-engine";
+import type { MailAsideOp, MailOpInput } from "@/lib/runtime.types.mail-engine";
 
 import { type MailStore, mailStore, type MailUndoEntry, UNDO_STACK_MAX } from "../store/mail-store";
 
@@ -32,6 +32,19 @@ export function createMailCommands(store: MailStore = mailStore, now: () => numb
         threadIds: [...input.threadIds],
         atMs: now(),
       };
+      store.setState((s) => ({ undoStack: [...s.undoStack, entry].slice(-UNDO_STACK_MAX) }));
+      return entry;
+    },
+    /** Mail v4 (MV4-6): Set aside (or back to the Inbox), remembered for Undo like `apply`.
+     *  Null when the engine hasn't the verb (the UI offers none then). */
+    async setAside(kind: MailAsideOp, threadIds: readonly string[]): Promise<MailUndoEntry | null> {
+      const engine = engineOrThrow();
+      if (threadIds.length === 0 || !engine.setAside) return null;
+      const { opIds } = await engine.setAside({
+        threadIds: [...threadIds],
+        on: kind === "set_aside",
+      });
+      const entry: MailUndoEntry = { opIds, kind, threadIds: [...threadIds], atMs: now() };
       store.setState((s) => ({ undoStack: [...s.undoStack, entry].slice(-UNDO_STACK_MAX) }));
       return entry;
     },

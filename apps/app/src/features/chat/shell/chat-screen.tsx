@@ -10,7 +10,7 @@
 
 import type { WorkspaceRole } from "@contracts/vocabularies";
 import { CornerUpLeft, Loader2, MessageSquareText, MessagesSquare, User, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { onCreateNew } from "@/components/app/create-events";
@@ -51,17 +51,14 @@ import {
 } from "../chains";
 import { ChatComposer, type ChatComposerHandle } from "../composer/chat-composer";
 import { CHANNEL_REFUSED_COPY } from "../composer/grammar";
+import { ConversationMentionedIn } from "../conversation-mentioned-in";
 import { ReplyToDialog, WrapUpDialog } from "../dialogs/chain-dialogs";
-import {
-  AddPeopleDialog,
-  ConfirmDialog,
-  EditChannelDialog,
-  makePrivateCopy,
-  RecentlyDeletedDialog,
-} from "../dialogs/channel-dialogs";
+import { RecentlyDeletedDialog } from "../dialogs/channel-dialogs";
 import { type MoveStep, moveTargets, MoveToDialog } from "../dialogs/move-dialog";
-import { NewConversationDialog } from "../dialogs/new-conversation-dialog";
+import { NewChannelDialog } from "../dialogs/new-channel-dialog";
+import { NewMessageDialog } from "../dialogs/new-message-dialog";
 import { CustomEmojiProvider } from "../emoji/context";
+import { noteEmojiUse } from "../emoji/frequent";
 import { useComposerFiles } from "../files/composer-files";
 import { FilesView } from "../files/files-view";
 import { MessageFiles } from "../files/message-files";
@@ -71,7 +68,7 @@ import { FindBar } from "../find/find-bar";
 import type { SearchParams } from "../find/model";
 import { inFilterConversations, rememberSearch, reopenSearch } from "../find/model";
 import { captureDestination, useLinkFilesHere } from "../linking";
-import { mentionsOf, messageTree, parseStored, toBodyText } from "../markup-v2";
+import { mentionsOf, parseStored } from "../markup-v2";
 import type {
   ChatChannel,
   ChatMessage,
@@ -80,14 +77,16 @@ import type {
   ChatSearchHit,
 } from "../model";
 import { ChainItem } from "../panel/chain-item";
+import { ChannelDetails } from "../panel/channel-details";
 import { detailsStamp } from "../panel/details-model";
-import { DetailsView } from "../panel/details-view";
-import { ChannelLinkSection, LinkChip } from "../panel/link-section";
+import { LinkChip } from "../panel/link-section";
 import { MessageInContext } from "../panel/message-in-context";
 import { PersonCard } from "../panel/person-card";
 import { ReplyChainsView } from "../panel/reply-chains-view";
 import { useConversationDetails } from "../panel/use-conversation-details";
 import { useReplyChains } from "../panel/use-reply-chains";
+import { removePreviewVerb } from "../previews/message-link-preview";
+import { useScheduledTail } from "../schedule/scheduled-here";
 import {
   chatTypingStore,
   useChatPresence,
@@ -96,17 +95,23 @@ import {
   useChatTypingSnapshot,
 } from "../store/react";
 import type { ChatWindow, ChatWriteResult } from "../store/store";
+import { ForwardDialog } from "../stream/forward-dialog";
 import { MadeFromScope, useMadeFrom } from "../stream/made-from";
 import { MessageStream, type MessageStreamHandle } from "../stream/message-stream";
 import { authorName, viaKey } from "../stream/rows";
+import { messageVerbs } from "../stream/verbs";
 import { readThroughHidden, wrappedReplyIds } from "../timeline";
 import { hideAnwRoom } from "./anw-room";
 import { BrowseChannels } from "./browse-channels";
-import { ChatSidebar, useCollapsedSections } from "./chat-sidebar";
+import { useChainFocus } from "./chain-focus";
+import { ChatSidebar, useClosedConversations, useCollapsedSections } from "./chat-sidebar";
 import { composerLine, newestPost } from "./composer-state";
 import { ComposerLineView, ConversationStart, HoldLine, OfflineLine } from "./conversation-states";
 import { ConversationToolbar } from "./conversation-toolbar";
+import { escapeIsFree } from "./escape-keys";
+import { sidebarRowHandlers } from "./sidebar-actions";
 import { buildChatSidebar, conversationTitle, dmPeople, sidebarOrder } from "./sidebar-model";
+import { wordsOf, wordsOfMany } from "./task-words";
 import {
   managesChannel,
   mergePeople,
@@ -115,6 +120,10 @@ import {
   useChannelManagers,
   useChatCapsRows,
 } from "./use-chat-rights";
+import { useForward } from "./use-forward";
+import { useMessageLanding } from "./use-landing";
+import { useLeaveConfirm } from "./use-leave-confirm";
+import { useMakeNote } from "./use-make-note";
 
 /** "Deleted · Undo" stays this long; then the server deletes (§6 #10). */
 const DELETE_UNDO_MS = 8000;
@@ -150,13 +159,6 @@ function typingLine(names: string[]): string | null {
 function webOrigin(): string {
   const configured = publicConfig().webOrigin.replace(/\/+$/, "");
   return configured || window.location.origin;
-}
-
-/** A message's words on one line (a task's title from it). */
-function wordsOf(m: ChatMessage): string {
-  return toBodyText(messageTree(m.id, m.updatedAt, m.body))
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 /** How long "Moved to …" offers Undo (the op accepts it for 10 s). */
@@ -210,6 +212,12 @@ export type ChatScreenProps = {
     opts?: { messageId?: string; chainId?: string; replace?: boolean },
   ) => void;
 };
+
+/** The right panel while a reply chain is open in it (call 7). */
+const CHAIN_PANEL = { key: "chain", size: "420px" };
+function chainMode(catchup: boolean, stack: readonly { type: string }[]) {
+  return !catchup && stack.at(-1)?.type === "chain" ? CHAIN_PANEL : null;
+}
 
 export function ChatScreen({
   runtime,
@@ -300,6 +308,7 @@ export function ChatScreen({
     [snap.channels, snap.mine, snap.unread, selfId, personOf],
   );
   const [collapsed, toggleSection] = useCollapsedSections();
+  const [closedDms, closeDm] = useClosedConversations(workspaceId, conversationId);
 
   // ── search (CV-19) ──────────────────────────────────────────────────────────
   // The bottom bar's Search opens Chat's Search while Chat is open (⌘K stays ⌘K),
@@ -334,24 +343,40 @@ export function ChatScreen({
     },
     [snap.channels, selfId, personOf],
   );
-  const openHit = useCallback(
-    (hit: ChatSearchHit, replace = false) =>
-      onOpen(hit.channelId, {
-        messageId: hit.messageId,
-        ...(hit.parentId ? { chainId: hit.parentId } : {}),
-        replace,
-      }),
-    [onOpen],
-  );
   // A conversation's own Search: the find bar under its toolbar (frame 2 "find").
   const [finding, setFinding] = useState(false);
   // A new conversation closes it.
   useEffect(() => setFinding(false), [conversationId]);
-  const ordered = useMemo(() => sidebarOrder(model, collapsed), [model, collapsed]);
+  const ordered = useMemo(
+    () => sidebarOrder(model, collapsed, conversationId, closedDms),
+    [model, collapsed, conversationId, closedDms],
+  );
 
   const channel = conversationId ? snap.channels[conversationId] : undefined;
   const member = conversationId ? snap.mine[conversationId] : undefined;
   const streamWin = conversationId ? snap.windows[conversationId] : undefined;
+  const streamRef = useRef<MessageStreamHandle | null>(null);
+  // A message named by the link lands (use-landing.ts); each jump from inside Chat bumps it.
+  const { bumpJump, openChainLater } = useMessageLanding({
+    store,
+    ready,
+    conversationId,
+    messageId,
+    chainId,
+    streamWin,
+    streamRef,
+  });
+  const openHit = useCallback(
+    (hit: ChatSearchHit, replace = false) => {
+      bumpJump(hit.messageId);
+      onOpen(hit.channelId, {
+        messageId: hit.messageId,
+        ...(hit.parentId ? { chainId: hit.parentId } : {}),
+        replace,
+      });
+    },
+    [onOpen, bumpJump],
+  );
   const managers = useChannelManagers(
     channel?.id ?? null,
     channel?.kind ?? null,
@@ -385,18 +410,6 @@ export function ChatScreen({
 
   // Leaving Chat closes the open conversation, so coming back counts as a return (the "New" pill).
   useEffect(() => () => store?.close(), [store]);
-
-  // A message named by the link that isn't in the window: load the window around it.
-  const landed = useRef<string | null>(null);
-  useEffect(() => {
-    if (!store || !ready || !conversationId || !messageId || !streamWin?.loaded) return;
-    if (landed.current === messageId) return;
-    landed.current = messageId;
-    if (streamWin.rows.some((m) => m.id === messageId)) return;
-    void store.openAt(conversationId, messageId).then((at) => {
-      if (!at) toast("That message isn't available.");
-    });
-  }, [store, ready, conversationId, messageId, streamWin]);
 
   // Who's typing: join the open conversation's topic only as a member (CV-1).
   useEffect(() => {
@@ -435,10 +448,17 @@ export function ChatScreen({
       }),
     [openInPanel, personOf],
   );
+  // A chain opens at a reply only when opened for it (a link, a hit, a jump).
+  const chainFocus = useChainFocus();
+  const noteChainFocus = chainFocus.note;
   const openChain = useCallback(
-    (rootId: string) => openInPanel({ key: `chain:${rootId}`, type: "chain", id: rootId }),
-    [openInPanel],
+    (rootId: string, replyId?: string | null) => {
+      noteChainFocus(rootId, replyId);
+      openInPanel({ key: `chain:${rootId}`, type: "chain", id: rootId });
+    },
+    [openInPanel, noteChainFocus],
   );
+  openChainLater.current = openChain;
   const loadChain = useCallback((rootId: string) => void store?.openChain(rootId), [store]);
   const rowById = useCallback((id: string) => store?.rowById(id), [store]);
   // A link's chain (`t`) opens on the right once the conversation is there.
@@ -448,7 +468,7 @@ export function ChatScreen({
     if (!chainId) openedChain.current = null;
     if (!ready || !known || !chainId || openedChain.current === chainId) return;
     openedChain.current = chainId;
-    openChain(chainId);
+    openChain(chainId, messageId);
     // Let go of `t` once it's open, so the next link to this chain opens it again.
     if (conversationId)
       onOpen(conversationId, { messageId: messageId ?? undefined, replace: true });
@@ -490,20 +510,17 @@ export function ChatScreen({
     ].join("|"),
   );
 
-  // ── New conversation (⌘N, the bottom bar's +, the left panel's row) ───────
-  const [newOpen, setNewOpen] = useState(false);
+  // ── Starting a conversation (call 11): New message (⌘N and the top bar's New,
+  // call 27) or New channel, from the left panel's row and Browse channels ───
+  const [starting, setStarting] = useState<"message" | "channel" | null>(null);
   // ── A manager's dialogs (CV-15) ─────────────────────────────────────────────
-  const [lifecycleDialog, setLifecycleDialog] = useState<
-    "add" | "edit" | "private" | "delete" | "deleted" | null
-  >(null);
-  const closeLifecycle = (open: boolean) => {
-    if (!open) setLifecycleDialog(null);
-  };
+  const [deletedOpen, setDeletedOpen] = useState(false);
   const canStart = rights.canPost && !snap.paused;
+  const canCreate = canStart && (rights.createPublic || rights.createPrivate);
   useEffect(
     () =>
       onCreateNew(() => {
-        if (canStart) setNewOpen(true);
+        if (canStart) setStarting("message");
       }),
     [canStart],
   );
@@ -520,11 +537,20 @@ export function ChatScreen({
     const next = list[(i + dir + list.length) % list.length];
     if (next) onOpen(next.channel.id);
   };
+  // Esc's last rung (call 16): the conversation read, its newest message in focus.
+  const readToNewest = () => {
+    if (!store || !conversationId) return;
+    void store.markAllRead(conversationId).then(() => streamRef.current?.focusLast());
+  };
   useAppHotkeys({
     "chat.prev": walk(-1, false),
     "chat.next": walk(1, false),
     "chat.prev-unread": walk(-1, true),
     "chat.next-unread": walk(1, true),
+    "chat.mark-read": (e) => {
+      if (!conversationId || catchup || browsing || search || !escapeIsFree(e)) return false;
+      readToNewest();
+    },
   });
 
   // ── writes ────────────────────────────────────────────────────────────────
@@ -532,7 +558,6 @@ export function ChatScreen({
   // A switch of conversation is the trigger.
   useEffect(() => setEditingId(null), [conversationId]);
 
-  const streamRef = useRef<MessageStreamHandle | null>(null);
   const composerRef = useRef<ChatComposerHandle | null>(null);
   // CV-9: the files going with the next message, and a message's files in the stream.
   const composerFiles = useComposerFiles({
@@ -545,6 +570,17 @@ export function ChatScreen({
     (m: ChatMessage) => <MessageFiles message={m} runtime={runtime} />,
     [runtime],
   );
+  // The stream's and the reply chain's reactions, Retry and Delete: one each.
+  const reactTo = useCallback(
+    (m: ChatMessage, key: string, on: boolean) => {
+      if (!store || m.sendState) return;
+      if (on) noteEmojiUse(selfId, [key]);
+      void store.react(m.id, key, on).then((res) => failed(res, "Couldn't add the reaction."));
+    },
+    [store, selfId],
+  );
+  const retrySend = useCallback((m: ChatMessage) => store?.retry(m.id), [store]);
+  const discardSend = useCallback((m: ChatMessage) => store?.discard(m.id), [store]);
   const filesStamp = (streamWin?.rows ?? [])
     .filter((r) => (r.fileCount ?? 0) > 0 && !r.deletedAt && !r.sendState)
     .map((r) => r.id)
@@ -707,6 +743,9 @@ export function ChatScreen({
       ),
     [snap.channels, snap.mine, people, selfId, conversationId],
   );
+  // Forward to… (call 10): the same picker; the audience warning first.
+  const leaveConfirm = useLeaveConfirm();
+  const forward = useForward({ store, conversationId, personOf, paused: snap.paused });
   const askMove = useCallback((ms: ChatMessage[]) => {
     if (ms.length === 0) return;
     setMoveStep({ step: "pick" });
@@ -762,6 +801,23 @@ export function ChatScreen({
   // A switch of conversation is the trigger.
   useEffect(() => setReplyingTo(null), [conversationId]);
 
+  // CF-8: Send later and your scheduled messages (grey, the stream's tail).
+  const later = useScheduledTail({
+    store,
+    conversationId: conversationId ?? null,
+    streamRows: streamWin?.rows,
+    replyingTo,
+    setReplyingTo,
+    composerRef,
+    streamRef,
+    runtime,
+    workspaceId,
+    selfId,
+    people,
+    ctx: { selfId, personOf, onPersonClick: openPerson },
+    onDone: returnToComposer,
+  });
+
   // Wrap up ("Which reply settled it?") and Reply to… (CV-12).
   const [wrapFor, setWrapFor] = useState<string | null>(null);
   const [attachFor, setAttachFor] = useState<ChatMessage | null>(null);
@@ -797,7 +853,7 @@ export function ChatScreen({
       const newDecision = markDecision && !!prior && !prior.decisionAt;
       void store.wrapUp(rootId, settledId, markDecision).then((res) => {
         if (failed(res, "Couldn't wrap it up.")) return;
-        toast(newDecision ? "Wrapped up · marked as a decision" : "Wrapped up", {
+        toast(newDecision ? "Wrapped up, marked as a decision" : "Wrapped up", {
           id: `chat-wrap-${rootId}`,
           duration: WRAP_UNDO_MS,
           action: {
@@ -873,10 +929,12 @@ export function ChatScreen({
   const makeTaskFromMany = useCallback(
     (ms: ChatMessage[]) => {
       const first = ms[0];
-      if (first) makeTaskWith(first, ms.map(wordsOf).filter(Boolean).join(" · "));
+      if (first) makeTaskWith(first, wordsOfMany(ms));
     },
     [makeTaskWith],
   );
+  // "Make a note" (CF-11, call 22): ⋯ and the mode row's Note (./use-make-note.ts).
+  const noteMany = useMakeNote(runtime?.chat ?? null, snap.channels, selfId, personOf, addMadeFrom);
 
   // ── Remind me (CV-11): a message's ⋯ / H, and `/remind` for the conversation ──
   const [remindFor, setRemindFor] = useState<{ messageId: string } | { channelId: string } | null>(
@@ -915,7 +973,10 @@ export function ChatScreen({
     selfId,
     personOf,
     onPersonClick: undefined,
-    onOpenConversation: (channelId, messageId) => onOpen(channelId, messageId ? { messageId } : {}),
+    onOpenConversation: (channelId, messageId) => {
+      if (messageId) bumpJump(messageId);
+      onOpen(channelId, messageId ? { messageId } : {});
+    },
     onLeave: () => onLeaveCatchup?.(),
     onMakeTask: makeTaskFrom,
     // The panel may be opening: try for a few frames until the box is there.
@@ -982,6 +1043,19 @@ export function ChatScreen({
       .then(() => toast("Link copied"))
       .catch(() => toast("Couldn't copy the link."));
   }, []);
+
+  const pinMessage = (m: ChatMessage) => {
+    const pinned = !m.pinnedAt;
+    void store?.pin(m.id, pinned).then((res) => {
+      if (!failed(res, "Couldn't update the pin.")) {
+        toast(pinned ? "Pinned to the conversation" : "Unpinned");
+      }
+    });
+  };
+  const markUnreadAt = (m: ChatMessage) =>
+    void store
+      ?.markUnread(m.channelId, m.id)
+      .then((res) => failed(res, "Couldn't mark as unread."));
 
   const openDmWith = useCallback(
     (ids: string[]) => {
@@ -1074,12 +1148,23 @@ export function ChatScreen({
       collapsed={collapsed}
       onToggleSection={toggleSection}
       onOpen={(id) => onOpen(id)}
-      onNewConversation={canStart ? () => setNewOpen(true) : undefined}
+      onNewMessage={canStart ? () => setStarting("message") : undefined}
+      onNewChannel={canCreate ? () => setStarting("channel") : undefined}
       onBrowse={onBrowse}
       catchupCurrent={catchup}
       onOpenCatchup={() => onOpenCatchup?.()}
-      onRecentlyDeleted={
-        rights.canPost && !snap.paused ? () => setLifecycleDialog("deleted") : undefined
+      onRecentlyDeleted={rights.canPost && !snap.paused ? () => setDeletedOpen(true) : undefined}
+      closed={closedDms}
+      rowHandlers={
+        store && !snap.paused
+          ? sidebarRowHandlers(
+              store,
+              closeDm,
+              (err, fallback) => toast(errorText(err, fallback)),
+              leaveConfirm.ask,
+              (id) => id === conversationId && onOpen(null, { replace: true }),
+            )
+          : undefined
       }
     />
   );
@@ -1140,11 +1225,7 @@ export function ChatScreen({
         channels={snap.channels}
         mine={snap.mine}
         canJoin={!snap.paused}
-        onNewChannel={
-          canStart && (rights.createPublic || rights.createPrivate)
-            ? () => setNewOpen(true)
-            : undefined
-        }
+        onNewChannel={canCreate ? () => setStarting("channel") : undefined}
         onOpen={(id) => onOpen(id)}
         onJoin={async (id) => {
           try {
@@ -1242,12 +1323,16 @@ export function ChatScreen({
             )
           }
           onMarkRead={markRead}
-          onLeave={() =>
-            guarded(async () => {
-              await store?.leave(channel.id);
-              onOpen(null, { replace: true });
-            }, "Couldn't leave the channel.")
-          }
+          onLeave={() => {
+            const leave = () =>
+              guarded(async () => {
+                await store?.leave(channel.id);
+                onOpen(null, { replace: true });
+              }, "Couldn't leave the channel.");
+            // A private channel asks first: only a manager can add you back.
+            if (channel.isPrivate) leaveConfirm.ask(channel.name ?? "the channel", leave);
+            else leave();
+          }}
           onArchive={(archived) =>
             guarded(
               () => store?.archiveChannel(channel.id, archived) ?? Promise.resolve(),
@@ -1288,6 +1373,7 @@ export function ChatScreen({
                 workspaceName={workspaceName}
               />
             }
+            tail={later.tail}
             onLoadOlder={() => void store?.loadOlder(channel.id)}
             onLoadNewer={() => void store?.loadNewer(channel.id)}
             onJumpToLatest={() => void store?.jumpToLatest(channel.id)}
@@ -1323,21 +1409,8 @@ export function ChatScreen({
               />
             )}
             onDelete={deleteWithUndo}
-            onReact={(m, key, on) => {
-              if (!store || m.sendState) return;
-              void store
-                .react(m.id, key, on)
-                .then((res) => failed(res, "Couldn't add the reaction."));
-            }}
-            onPin={(m) => {
-              if (!store) return;
-              const pinned = !m.pinnedAt;
-              void store.pin(m.id, pinned).then((res) => {
-                if (!failed(res, "Couldn't update the pin.")) {
-                  toast(pinned ? "Pinned to the conversation" : "Unpinned");
-                }
-              });
-            }}
+            onReact={reactTo}
+            onPin={pinMessage}
             onDecision={toggleDecision}
             onTask={makeTaskFrom}
             onRemind={(m) => setRemindFor({ messageId: m.id })}
@@ -1347,11 +1420,7 @@ export function ChatScreen({
                 : undefined
             }
             onCopyLink={copyLink}
-            onMarkUnread={(m) => {
-              void store
-                ?.markUnread(m.channelId, m.id)
-                .then((res) => failed(res, "Couldn't mark as unread."));
-            }}
+            onMarkUnread={markUnreadAt}
             onOpenChain={(m) => openChain(m.parentId ?? m.id)}
             onReply={(m) => {
               if (!canWrite) {
@@ -1364,7 +1433,7 @@ export function ChatScreen({
             onJumpTo={(m) => {
               // A reply of a wrapped chain isn't drawn: its chain opens instead.
               if (streamHidden.has(m.id)) {
-                openChain(m.parentId ?? m.id);
+                openChain(m.parentId ?? m.id, m.id);
                 return;
               }
               if (streamRef.current?.jumpTo(m.id)) return;
@@ -1380,11 +1449,13 @@ export function ChatScreen({
             replyToFor={(m) =>
               mayAttach(m, channel, chainRights) ? () => setAttachFor(m) : undefined
             }
-            onRetry={(m) => store?.retry(m.id)}
-            onDiscard={(m) => store?.discard(m.id)}
+            onRetry={retrySend}
+            onDiscard={discardSend}
             onMoveMany={channel.archivedAt ? undefined : askMove}
+            onForward={forward.ask}
             canMoveOthers={canManage}
             onTaskMany={makeTaskFromMany}
+            onNoteMany={noteMany}
             onDeleteMany={deleteManyWithUndo}
             onPersonClick={openPerson}
             personPreview={(id) => (
@@ -1417,11 +1488,10 @@ export function ChatScreen({
               }
               onChoosePlan={() => dispatchOpenSettings({ section: "billing" })}
               onReplyPrivately={(() => {
-                // The newest post in view: Reply privately goes to its author with it in the draft (CH50).
+                // The newest post in view: Reply privately goes to its author with it in
+                // the draft (CH50, call 24); with nothing to answer, there's no button.
                 const post = newestPost(streamWin?.rows, selfId);
-                if (post) return () => replyPrivately(post);
-                const manager = managers?.find((id) => id !== selfId);
-                return manager ? () => openDmWith([manager]) : undefined;
+                return post ? () => replyPrivately(post) : undefined;
               })()}
               onJoin={() =>
                 guarded(
@@ -1453,7 +1523,7 @@ export function ChatScreen({
                       )}
                     </b>
                   </span>
-                  <span className="min-w-0 flex-1 truncate">· {excerptOf(replyingTo)}</span>
+                  <span className="min-w-0 flex-1 truncate">{excerptOf(replyingTo)}</span>
                   <button
                     type="button"
                     aria-label="Cancel reply"
@@ -1501,6 +1571,7 @@ export function ChatScreen({
                   streamRef.current?.showLatest();
                   return true;
                 }}
+                onSendLater={later.sendLater}
                 onDraftChange={(stored) => store?.setDraft(channel.id, null, stored)}
                 onTyping={(active) =>
                   typingStore?.send(
@@ -1518,9 +1589,9 @@ export function ChatScreen({
                   )
                 }
                 onEscapeEmpty={() => {
-                  // Esc first lets go of the reply, then steps into the stream.
+                  // Esc first lets go of the reply, then reads to the newest (call 16).
                   if (replyingTo) setReplyingTo(null);
-                  else streamRef.current?.focusLast();
+                  else readToNewest();
                 }}
               />
             </>
@@ -1568,6 +1639,50 @@ export function ChatScreen({
               personOf={personOf}
               onLoad={loadChain}
               onPersonClick={openPerson}
+              // As in the stream: its files, reactions (in a live conversation
+              // open here), and Retry / Delete on a reply that didn't go.
+              renderFiles={renderFiles}
+              focusId={chainFocus.focusFor(entry.id)}
+              hidden={hidden}
+              verbsFor={
+                channel && !channel.archivedAt && root?.channelId === channel.id
+                  ? (m) =>
+                      messageVerbs(
+                        m,
+                        {
+                          onReact: reactTo,
+                          onReply: () => {},
+                          onTask: makeTaskFrom,
+                          onDelete: deleteWithUndo,
+                          onPin: pinMessage,
+                          onCopyLink: copyLink,
+                          onMarkUnread: markUnreadAt,
+                          onDecision: toggleDecision,
+                          onRemind: (x) => setRemindFor({ messageId: x.id }),
+                          onMoveMany: askMove,
+                          onForward: forward.ask,
+                          canMoveOthers: canManage,
+                        },
+                        {
+                          selfId,
+                          canWrite: canWriteHere,
+                          onNote: m.sendState || !noteMany ? undefined : () => noteMany([m]),
+                          onRemovePreview: removePreviewVerb(
+                            m.id,
+                            canWriteHere,
+                            m.authorId === selfId && m.authorKind === "user",
+                          ),
+                        },
+                      )
+                  : undefined
+              }
+              onReact={
+                channel && !channel.archivedAt && root?.channelId === channel.id
+                  ? reactTo
+                  : undefined
+              }
+              onRetry={retrySend}
+              onDiscard={discardSend}
               onWrapUp={root && canWrapUp(root) ? () => askWrapUp(entry.id) : undefined}
               onReopen={root && canWrapUp(root) ? () => reopen(entry.id) : undefined}
               onUnmarkDecision={
@@ -1616,6 +1731,7 @@ export function ChatScreen({
         label: "Open in conversation",
         onOpen: () => {
           panelStack.clear();
+          bumpJump(entry.id);
           onOpen(entry.channelId, { messageId: entry.id });
         },
       },
@@ -1630,7 +1746,6 @@ export function ChatScreen({
       ),
     };
   });
-  const channelTitle = channel ? conversationTitle(channel, selfId, personOf) : "";
   const right = catchup ? (
     (catchupUi.right ?? undefined)
   ) : channel ? (
@@ -1639,102 +1754,31 @@ export function ChatScreen({
       viewKeysInFields
       views={{
         details: () => (
-          <DetailsView
-            canBeManager={canBeManager}
+          <ChannelDetails
+            store={store}
+            runtime={runtime}
             channel={channel}
             member={member ?? null}
             selfId={selfId}
             personOf={personOf}
+            canBeManager={canBeManager}
             online={online}
             stateOf={stateOf}
             statusOf={statusOf}
-            members={details.members}
-            pinned={details.pinned}
-            decisions={details.decisions}
-            keyReaders={details.keyReaders}
-            history={details.history}
-            canArchive={
-              channel.kind === "channel" &&
-              canManage &&
-              !snap.paused &&
-              (!channel.isDefault || !!channel.archivedAt)
-            }
+            details={details}
             managers={managers}
-            canManage={canManage && !snap.paused}
-            canAddPeople={
-              !snap.paused &&
-              (channel.isPrivate ? canManage : rights.canPost && (canManage || !!member))
-            }
-            onAddPeople={() => setLifecycleDialog("add")}
-            onRemovePerson={(userId) =>
-              guarded(async () => {
-                await store?.removeMember(channel.id, userId);
-                toast(`Removed ${personOf(userId)?.name ?? "them"} from ${channelTitle}`);
-              }, "Couldn't remove them.")
-            }
-            onSetManager={(userId, on) =>
-              guarded(
-                () => store?.setManager(channel.id, userId, on) ?? Promise.resolve(),
-                "Couldn't change the managers.",
-              )
-            }
-            onSetAnnouncement={(on) =>
-              guarded(
-                () => store?.setAnnouncement(channel.id, on) ?? Promise.resolve(),
-                "Couldn't change who posts.",
-              )
-            }
-            onMakePrivate={() => setLifecycleDialog("private")}
-            onEditChannel={() => setLifecycleDialog("edit")}
-            onDelete={channel.isDefault ? undefined : () => setLifecycleDialog("delete")}
-            onNotify={(notifyLevel) =>
-              guarded(
-                () => store?.setPrefs(channel.id, { notifyLevel }) ?? Promise.resolve(),
-                "Couldn't save that setting.",
-              )
-            }
-            onPinToSidebar={(starred) =>
-              guarded(
-                () => store?.setPrefs(channel.id, { starred }) ?? Promise.resolve(),
-                "Couldn't pin it.",
-              )
-            }
-            onArchive={(archived) =>
-              guarded(
-                () => store?.archiveChannel(channel.id, archived) ?? Promise.resolve(),
-                "Couldn't archive the channel.",
-              )
-            }
-            onLeave={() =>
-              guarded(async () => {
-                await store?.leave(channel.id);
-                onOpen(null, { replace: true });
-              }, "Couldn't leave the channel.")
-            }
+            canManage={canManage}
+            canPost={rights.canPost}
+            paused={snap.paused}
+            people={people}
             onOpenPerson={openPerson}
             onOpenMessage={openMessageInPanel}
-            chains={chainList}
-            onOpenChain={(root) => openChain(root.id)}
-            linkSection={
-              <ChannelLinkSection
-                key={channel.id}
-                channel={channel}
+            onGone={() => onOpen(null, { replace: true })}
+            mentionedIn={
+              <ConversationMentionedIn
                 runtime={runtime}
-                canLink={
-                  !!member &&
-                  rights.canPost &&
-                  (!channel.managersOnly || canManage) &&
-                  !channel.archivedAt &&
-                  !snap.paused
-                }
-                canAddPeople={
-                  !channel.archivedAt &&
-                  !snap.paused &&
-                  (channel.isPrivate ? canManage : rights.canPost)
-                }
-                memberIds={new Set((details.members ?? []).map((m) => m.userId))}
-                onLink={(link) => store?.linkChannel(channel.id, link) ?? Promise.resolve()}
-                onAddPeople={(ids) => store?.addMembers(channel.id, ids) ?? Promise.resolve()}
+                workspaceId={workspaceId}
+                channelId={channel.id}
               />
             }
           />
@@ -1779,6 +1823,8 @@ export function ChatScreen({
         flushCenter
         center={center}
         right={right}
+        // A reply chain opens the panel wider and keeps the width you drag (call 7).
+        rightMode={chainMode(!!catchup, panelStack.stack)}
       />
       <WrapUpDialog
         open={!!wrapFor}
@@ -1833,27 +1879,37 @@ export function ChatScreen({
           }
         }}
       />
-      <NewConversationDialog
-        open={newOpen}
-        onOpenChange={setNewOpen}
+      {leaveConfirm.dialog}
+      <ForwardDialog
+        open={forward.open}
+        onOpenChange={(open) => !open && forward.close()}
+        sourceTitle={channel ? conversationTitle(channel, selfId, personOf) : ""}
+        targets={moveTargetsFor}
+        step={forward.step}
+        busy={forward.busy}
+        onPick={forward.pick}
+        onConfirm={forward.confirm}
+      />
+      <NewMessageDialog
+        open={starting === "message"}
+        onOpenChange={(open) => setStarting(open ? "message" : null)}
         selfId={selfId}
         people={people}
-        canCreatePublic={rights.createPublic}
-        canCreatePrivate={rights.createPrivate}
-        onCreateChannel={async (input) => {
-          if (!store) return;
-          const created = await store.createChannel(input);
-          onOpen(created.id);
-        }}
         onOpenDm={async (userIds) => {
-          if (!store) return;
-          const dm = await store.openDm(userIds);
-          onOpen(dm.id);
+          const dm = await store?.openDm(userIds);
+          if (dm) onOpen(dm.id);
         }}
         onCaptureNote={() => dispatchOpenCapture({ type: "note" })}
-        onBrowse={() => onBrowse?.()}
-        runtime={runtime}
-        workspaceId={workspaceId}
+      />
+      <NewChannelDialog
+        open={starting === "channel"}
+        onOpenChange={(open) => setStarting(open ? "channel" : null)}
+        canCreatePublic={rights.createPublic}
+        canCreatePrivate={rights.createPrivate}
+        onCreate={async (input) => {
+          const created = await store?.createChannel(input);
+          if (created) onOpen(created.id);
+        }}
       />
       {catchupUi.dialogs}
       <LaterDialog
@@ -1867,78 +1923,9 @@ export function ChatScreen({
         onPick={(at) => remindFor && remind(remindFor, at)}
         onClose={() => setRemindFor(null)}
       />
-      {channel && channel.kind === "channel" ? (
-        <>
-          <AddPeopleDialog
-            open={lifecycleDialog === "add"}
-            onOpenChange={closeLifecycle}
-            channelName={channelTitle}
-            people={people.filter(
-              (p) => !(details.members ?? []).some((m) => m.userId === p.userId),
-            )}
-            onAdd={async (ids) => {
-              const added = (await store?.addMembers(channel.id, ids)) ?? 0;
-              // The server skips anyone already in it or no longer in the workspace,
-              // and (for someone who isn't a manager) anyone a manager removed.
-              if (added < ids.length) {
-                const why = canManage
-                  ? "the rest are already in it or have left the workspace."
-                  : "only a manager can add back someone who was removed.";
-                toast(
-                  added === 0
-                    ? `Nobody was added: ${why}`
-                    : `Added ${added} of ${ids.length}: ${why}`,
-                );
-              }
-            }}
-          />
-          <EditChannelDialog
-            open={lifecycleDialog === "edit"}
-            onOpenChange={closeLifecycle}
-            channel={channel}
-            canRename={canManage}
-            onSave={async (patch) => {
-              if (patch.name === undefined && patch.topic === undefined) return;
-              await store?.updateChannel(channel.id, patch);
-            }}
-          />
-          <ConfirmDialog
-            slot="make-private"
-            open={lifecycleDialog === "private"}
-            onOpenChange={closeLifecycle}
-            {...(() => {
-              const copy = makePrivateCopy(channelTitle, details.members?.length ?? 0);
-              return { title: copy.title, body: copy.body };
-            })()}
-            action="Make private"
-            onConfirm={() =>
-              guarded(
-                () => store?.makePrivate(channel.id) ?? Promise.resolve(),
-                "Couldn't make it private.",
-              )
-            }
-          />
-          <ConfirmDialog
-            slot="delete-channel"
-            open={lifecycleDialog === "delete"}
-            onOpenChange={closeLifecycle}
-            title={`Delete ${channelTitle}?`}
-            body="It goes to Recently deleted for 30 days, where its managers and admins can restore it. After that it's gone for good."
-            action="Delete"
-            destructive
-            onConfirm={() =>
-              guarded(async () => {
-                await store?.deleteChannel(channel.id);
-                onOpen(null, { replace: true });
-                toast(`Deleted ${channelTitle}`);
-              }, "Couldn't delete the channel.")
-            }
-          />
-        </>
-      ) : null}
       <RecentlyDeletedDialog
-        open={lifecycleDialog === "deleted"}
-        onOpenChange={closeLifecycle}
+        open={deletedOpen}
+        onOpenChange={setDeletedOpen}
         load={() => store?.recentlyDeleted() ?? Promise.resolve([])}
         onRestore={async (id) => {
           if (!store) return;

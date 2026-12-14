@@ -5,9 +5,10 @@
 // - The pool meter is an aggregate across every workspace the owner has, so
 //   only the owner and admins see it (no names, no counts).
 // - The largest-files list comes from `attachments_largest`, which runs under
-//   the reader's own access: a file shows only when its task does, and Delete
-//   only when the reader may edit that task. No total counts files you can't
-//   see.
+//   the reader's own access: a file shows only when its task or its
+//   conversation does (chat-final call 26: with the conversation's name), and
+//   Delete only when the reader may edit that task; a chat file goes with its
+//   message. No total counts files you can't see.
 // - The 80%/95% notices and the strip's "Free up space" open this section.
 
 import { HardDrive, Trash2 } from "lucide-react";
@@ -179,7 +180,7 @@ export function StorageSectionView({ runtime, workspaceId, role, userId, members
   return (
     <SettingsSectionShell
       title="Storage"
-      description="Files on tasks in this workspace. Deleting one frees its space at once; it stays restorable for 30 days."
+      description="Files on tasks and in conversations in this workspace. Deleting a task's file frees its space at once; it stays restorable for 30 days."
     >
       {pool ? (
         <Group eyebrow={<Eyebrow className="px-1">Space</Eyebrow>}>
@@ -234,53 +235,18 @@ export function StorageSectionView({ runtime, workspaceId, role, userId, members
         ) : files.length === 0 ? (
           <div className="flex items-center gap-3 text-sm text-muted-foreground">
             <HardDrive className="size-icon text-subtle-foreground" aria-hidden />
-            No files on the tasks you can see yet.
+            No files you can see yet.
           </div>
         ) : (
           <ul className="-mx-2 flex flex-col" aria-label="Largest files">
-            {files.map((f) => {
-              const Icon = fileIconFor(f.mime);
-              const who = uploaderLabel(f.uploaderId, members, userId);
-              const when = f.createdAt ? formatDate(f.createdAt) : null;
-              return (
-                <li
-                  key={f.id}
-                  data-slot="storage-file"
-                  className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2 hover:bg-state-hover"
-                >
-                  <Icon className="size-icon shrink-0 text-muted-foreground" aria-hidden />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-foreground">{f.fileName}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      <button
-                        type="button"
-                        onClick={() => openFileTask(f.taskId)}
-                        className="inline-block max-w-full truncate rounded-sm align-bottom text-foreground/80 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {f.taskTitle.trim() || "Untitled task"}
-                      </button>
-                      {[who, when]
-                        .filter(Boolean)
-                        .map((part) => ` · ${part}`)
-                        .join("")}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-sans text-xs tabular-nums text-muted-foreground">
-                    {formatBytes(f.sizeBytes)}
-                  </span>
-                  {f.canDelete ? (
-                    <IconButton
-                      icon={Trash2}
-                      label={`Delete ${f.fileName}`}
-                      onClick={() => remove(f)}
-                    />
-                  ) : (
-                    // Keeps the sizes lined up where Delete isn't offered.
-                    <span className="size-(--ctrl-h-sm) shrink-0" aria-hidden />
-                  )}
-                </li>
-              );
-            })}
+            {files.map((f) => (
+              <LargestFileRow
+                key={f.id}
+                file={f}
+                who={uploaderLabel(f.uploaderId, members, userId)}
+                onDelete={() => remove(f)}
+              />
+            ))}
           </ul>
         )}
         {files !== null && files.length >= LARGEST_SHOWN ? (
@@ -294,12 +260,74 @@ export function StorageSectionView({ runtime, workspaceId, role, userId, members
   );
 }
 
-/** A file's task name leaves Settings for that task (it opens in Tasks). */
-function openFileTask(taskId: string) {
-  dispatchCloseSettings();
-  window.dispatchEvent(
-    new CustomEvent(ENTITY_OPEN_EVENT, { detail: { type: "task", id: taskId } }),
+/** One file: its name, where it lives (a link out of Settings), who and when, its size. */
+function LargestFileRow({
+  file,
+  who,
+  onDelete,
+}: {
+  file: LargestAttachment;
+  who: string | null;
+  onDelete: () => void;
+}) {
+  const Icon = fileIconFor(file.mime);
+  const when = file.createdAt ? formatDate(file.createdAt) : null;
+  const place = file.place;
+  return (
+    <li
+      data-slot="storage-file"
+      className="flex min-w-0 items-center gap-3 rounded-md px-2 py-2 hover:bg-state-hover"
+    >
+      <Icon className="size-icon shrink-0 text-muted-foreground" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm text-foreground">{file.fileName}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          <button
+            type="button"
+            data-place={place.type}
+            onClick={() => openFilePlace(place)}
+            className="inline-block max-w-full truncate rounded-sm align-bottom text-foreground/80 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {placeLabel(place)}
+          </button>
+          {[who, when]
+            .filter(Boolean)
+            .map((part) => ` · ${part}`)
+            .join("")}
+        </p>
+      </div>
+      <span className="shrink-0 font-sans text-xs tabular-nums text-muted-foreground">
+        {formatBytes(file.sizeBytes)}
+      </span>
+      {file.canDelete ? (
+        <IconButton icon={Trash2} label={`Delete ${file.fileName}`} onClick={onDelete} />
+      ) : (
+        // Keeps the sizes lined up where Delete isn't offered.
+        <span className="size-(--ctrl-h-sm) shrink-0" aria-hidden />
+      )}
+    </li>
   );
+}
+
+/** Where a file lives, as its link reads: the task's title, or its conversation's name (call 26). */
+export function placeLabel(place: LargestAttachment["place"]): string {
+  if (place.type === "task") return place.taskTitle.trim() || "Untitled task";
+  return place.conversationName.trim() || "A conversation";
+}
+
+/** A file's place leaves Settings for it: its task in Tasks, or its message in Chat. */
+function openFilePlace(place: LargestAttachment["place"]) {
+  dispatchCloseSettings();
+  const detail =
+    place.type === "task"
+      ? { type: "task", id: place.taskId }
+      : {
+          type: "chat_channel",
+          id: place.channelId,
+          messageId: place.messageId,
+          ...(place.chainId ? { chainId: place.chainId } : {}),
+        };
+  window.dispatchEvent(new CustomEvent(ENTITY_OPEN_EVENT, { detail }));
 }
 
 /** A labelled cluster (eyebrow above a card), like the other settings sections. */

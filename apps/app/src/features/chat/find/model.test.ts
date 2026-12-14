@@ -79,6 +79,8 @@ describe("chat search model (CV-19)", () => {
       channelId: "c1",
       fromId: "u1",
       after: "2026-10-09T12:00:00.000Z",
+      // A preset runs up to now (CF-9's days you pick end on a day).
+      until: null,
       hasFile: true,
     });
     expect(searchQuery("w", {}, now)).toMatchObject({

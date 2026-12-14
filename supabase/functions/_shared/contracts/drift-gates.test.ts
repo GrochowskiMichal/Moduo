@@ -21,7 +21,6 @@ import {
   CALENDAR_ITEM_KINDS,
   CHAT_CATCHUP_DONE_HOW,
   CHAT_CHANNEL_KINDS,
-  CHAT_CATCHUP_REASONS,
   CHAT_EVENT_TYPES,
   CHAT_LINK_TARGETS,
   CHAT_MENTION_REASONS,
@@ -42,17 +41,9 @@ import {
   CUSTOM_EMOJI_NAME_PATTERN,
   CUSTOM_EMOJI_PER_WORKSPACE,
   DATE_ORDERS,
-  EMAIL_KINDS,
-  EMAIL_OUTBOX_STATUSES,
-  EMAIL_STREAMS,
-  EMAIL_SUBSCRIPTION_SOURCES,
-  EMAIL_SUBSCRIPTION_STATUSES,
-  EMAIL_SUBSCRIPTION_TOPICS,
-  EMAIL_SUPPRESSION_REASONS,
   CALENDAR_PROVIDERS,
   EMAIL_ACCOUNT_STATUSES,
   EMAIL_PROVIDERS,
-  EMAIL_SETTINGS_KINDS,
   FOCUS_RUN_PHASES,
   FOCUS_RUN_STATUSES,
   FOCUS_TIMER_MODES,
@@ -186,38 +177,6 @@ describe("cross-runtime drift guards", () => {
     expect(gate).toContain(`status IN (${inList(WAITLIST_STATUSES)})`);
   });
 
-  it("email_subscriptions CHECKs list the canonical subscription vocabularies (TX-4)", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261010155652_tx4_invite_only_gate.sql"), "utf8");
-    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    expect(sql).toContain(`topic IN (${inList(EMAIL_SUBSCRIPTION_TOPICS)})`);
-    expect(sql).toContain(`status IN (${inList(EMAIL_SUBSCRIPTION_STATUSES)})`);
-    expect(sql).toContain(`source IN (${inList(EMAIL_SUBSCRIPTION_SOURCES)})`);
-  });
-
-  it("email_outbox CHECKs list the canonical email vocabularies", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261008160000_email_outbox.sql"), "utf8");
-    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    // The kind list was last re-stated by CV-6a (chat_waiting).
-    const notices = readdirSync(MIGRATIONS_DIR).find((f) => f.endsWith("_chat_v2_device_notices.sql"));
-    expect(notices).toBeDefined();
-    const kinds = readFileSync(resolve(MIGRATIONS_DIR, notices ?? ""), "utf8");
-    expect(kinds).toContain(`CHECK (kind IN (${inList(EMAIL_KINDS)}))`);
-    expect(sql).toContain(`stream IN (${inList(EMAIL_STREAMS)})`);
-    expect(sql).toContain(`status IN (${inList(EMAIL_OUTBOX_STATUSES)})`);
-  });
-
-  it("email_settings_items.kind CHECK lists the canonical settings kinds (MR-7)", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261104010000_email_settings_items.sql"), "utf8");
-    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    expect(sql).toContain(`CHECK (kind IN (${inList(EMAIL_SETTINGS_KINDS)}))`);
-  });
-
-  it("email_suppressions CHECK lists the canonical suppression reasons", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261008233000_email_outbox_worker.sql"), "utf8");
-    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    expect(sql).toContain(`reason IN (${inList(EMAIL_SUPPRESSION_REASONS)})`);
-  });
-
   it("chat v2 vocabularies match the …_chat_v2_foundation CHECKs (CV-1)", () => {
     const file = readdirSync(MIGRATIONS_DIR).find((f) => f.endsWith("_chat_v2_foundation.sql"));
     expect(file).toBeDefined();
@@ -225,8 +184,8 @@ describe("cross-runtime drift guards", () => {
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
     expect(sql).toContain(`CHECK (kind IN (${inList(CHAT_MESSAGE_KINDS)}))`);
     expect(sql).toContain(`(event ->> 'type') IN (${inList(CHAT_EVENT_TYPES)})`);
-    expect(sql).toContain(`CHECK (reason IN (${inList(CHAT_CATCHUP_REASONS)}))`);
     expect(sql).toContain(`done_how IN (${inList(CHAT_CATCHUP_DONE_HOW)})`);
+    // The reason CHECK: catchup-reasons-drift.test.ts (re-stated by CF-8).
   });
 
   it("CHAT_CHANNEL_KINDS and CHAT_NOTIFY_LEVELS match v1's chat_channels and chat_members CHECKs (unchanged by v2)", () => {

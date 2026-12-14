@@ -19,95 +19,25 @@ import { getUploadQueue } from "@/lib/uploads";
 import { formatBytes } from "@/lib/uploads/errors";
 import { cn } from "@/lib/utils";
 
-import type { ChatFile, ChatMessage, ChatRuntime } from "../model";
+import type { ChatFile, ChatMessage } from "../model";
 import { fileShape, fitMedia } from "./model";
+import { useMessageFiles } from "./read-cache";
+import {
+  type FileHint,
+  fileHintsOf,
+  hintBox,
+  localPictureOf,
+  occurrence,
+  releaseLocalPicture,
+  subscribeFileHints,
+} from "./shape-hints";
 
-// ── Reading: one request per burst of rows, cached by message ───────────────
-
-const RETRY_MS = 5_000;
-
-type Cache = {
-  files: Map<string, ChatFile[]>;
-  wanted: Set<string>;
-  timer: ReturnType<typeof setTimeout> | null;
-  listeners: Set<() => void>;
-  version: number;
-  /** One per cache: a stable function keeps useSyncExternalStore from resubscribing each render. */
-  subscribe: (fn: () => void) => () => void;
-};
-
-const noSubscribe = () => () => {};
-
-const caches = new WeakMap<ChatRuntime, Cache>();
-
-function cacheFor(chat: ChatRuntime): Cache {
-  let c = caches.get(chat);
-  if (!c) {
-    const listeners = new Set<() => void>();
-    c = {
-      files: new Map(),
-      wanted: new Set(),
-      timer: null,
-      listeners,
-      version: 0,
-      subscribe: (fn) => {
-        listeners.add(fn);
-        return () => {
-          listeners.delete(fn);
-        };
-      },
-    };
-    caches.set(chat, c);
-  }
-  return c;
-}
-
-function request(chat: ChatRuntime, messageId: string) {
-  const c = cacheFor(chat);
-  if (c.files.has(messageId) || c.wanted.has(messageId)) return;
-  c.wanted.add(messageId);
-  c.timer ??= setTimeout(() => {
-    c.timer = null;
-    const ids = [...c.wanted];
-    c.wanted.clear();
-    void chat.messageFiles?.(ids).then((res) => {
-      if (res.error) {
-        // Ask again in a moment while a row still shows them.
-        setTimeout(() => {
-          if (c.listeners.size === 0) return;
-          for (const id of ids) request(chat, id);
-        }, RETRY_MS);
-        return;
-      }
-      const byMessage = new Map<string, ChatFile[]>(ids.map((id) => [id, []]));
-      for (const f of res.data) byMessage.get(f.messageId)?.push(f);
-      for (const [id, files] of byMessage) c.files.set(id, files);
-      c.version += 1;
-      for (const fn of c.listeners) fn();
-    });
-  }, 16);
-}
-
-/** A sent message's files (null while they load). */
-export function useMessageFiles(chat: ChatRuntime | null, messageId: string): ChatFile[] | null {
-  const c = chat ? cacheFor(chat) : null;
-  // The snapshot is the message's files themselves: with the React Compiler on,
-  // a read beside `useSyncExternalStore` is memoised away (gotchas/ui.md, RF-1).
-  const files = useSyncExternalStore(
-    c?.subscribe ?? noSubscribe,
-    () => c?.files.get(messageId) ?? null,
-    () => c?.files.get(messageId) ?? null,
-  );
-  useEffect(() => {
-    if (chat) request(chat, messageId);
-  }, [chat, messageId]);
-  return files;
-}
-
-/** Tests only. */
-export function clearMessageFilesCache(chat: ChatRuntime): void {
-  caches.delete(chat);
-}
+export {
+  clearMessageFilesCache,
+  prefetchMessageFiles,
+  useMessageFiles,
+  usePrefetchFiles,
+} from "./read-cache";
 
 /** When a page of signed links is made again: two minutes before they die. */
 export function resignDelayMs(ttlSeconds: number): number {
@@ -211,13 +141,9 @@ function SentFiles({ message, runtime }: { message: ChatMessage; runtime: ModuoR
   });
   const links = useSignedLinks(runtime, paths, CHAT_FILE_LINK_TTL_SECONDS.preview);
   if (!files) {
-    // The row keeps its place while the files load: one media box.
-    return (
-      <div
-        aria-hidden
-        className="my-2 h-feed-media-h w-feed-media max-w-full rounded-md bg-muted"
-      />
-    );
+    // The row keeps its place while the files load: each file's own box when
+    // its shape is known (U3), else one media box.
+    return <FilesPlaceholder messageId={message.id} />;
   }
   if (files.length === 0) return null;
   const media = files.filter((f) => fileShape(f) !== "chip");
@@ -239,7 +165,15 @@ function SentFiles({ message, runtime }: { message: ChatMessage; runtime: ModuoR
         return fileShape(f) === "pdf" ? (
           <PdfCard key={f.id} file={f} onOpen={() => setOpen(indexOf(f))} />
         ) : (
-          <ImagePreview key={f.id} file={f} url={url} onOpen={() => setOpen(indexOf(f))} />
+          <ImagePreview
+            key={f.id}
+            file={f}
+            url={url}
+            // Your own picture shows from its local copy until the stored one has loaded.
+            local={localPictureOf(message.id, f, occurrence(files, indexOf(f)))}
+            onStored={(local) => releaseLocalPicture(message.id, local)}
+            onOpen={() => setOpen(indexOf(f))}
+          />
         );
       })}
       {chips.length > 0 ? (
@@ -267,14 +201,34 @@ function SentFiles({ message, runtime }: { message: ChatMessage; runtime: ModuoR
 
 function ImagePreview({
   file,
-  url,
+  url: stored,
+  local = null,
+  onStored,
   onOpen,
 }: {
   file: ChatFile;
   url: string | null;
+  /** Your own picture's local copy: shown until the stored one has loaded (U3). */
+  local?: string | null;
+  /** The stored picture has loaded: the local copy can go. */
+  onStored?: (local: string) => void;
   onOpen: () => void;
 }) {
   const box = fitMedia(file.width, file.height);
+  // Load the stored picture behind the local copy; swap once it's decoded.
+  useEffect(() => {
+    if (!local || !stored || typeof Image === "undefined") return;
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      if (live) onStored?.(local);
+    };
+    img.src = stored;
+    return () => {
+      live = false;
+    };
+  }, [local, stored, onStored]);
+  const url = local ?? stored;
   return (
     <button
       type="button"
@@ -324,7 +278,7 @@ function PdfCard({ file, onOpen }: { file: ChatFile; onOpen: () => void }) {
           {file.fileName}
         </span>
         <span className="shrink-0 text-xs text-muted-foreground">
-          PDF · {formatBytes(file.sizeBytes)}
+          PDF, {formatBytes(file.sizeBytes)}
         </span>
       </span>
     </button>
@@ -358,13 +312,144 @@ function FileChip({ file, onOpen }: { file: ChatFile; onOpen: () => void }) {
   );
 }
 
+/** A message's known files (`./shape-hints.ts`), read as a snapshot. */
+function useFileHints(messageId: string): readonly FileHint[] | undefined {
+  return useSyncExternalStore(
+    subscribeFileHints,
+    () => fileHintsOf(messageId),
+    () => fileHintsOf(messageId),
+  );
+}
+
+/** While a sent message's files load: each file's own box when known, else one media box. */
+function FilesPlaceholder({ messageId }: { messageId: string }) {
+  const hints = useFileHints(messageId);
+  if (!hints || hints.length === 0) {
+    return (
+      <div
+        aria-hidden
+        data-slot="files-placeholder"
+        className="my-2 h-feed-media-h w-feed-media max-w-full rounded-md bg-muted"
+      />
+    );
+  }
+  return <HintedFiles hints={hints} />;
+}
+
+/**
+ * Files drawn from what's known of them (U3), in the stream's own layout: the
+ * pictures in their fitted boxes (your local copy in them, if held), a PDF's
+ * media box, the rest as chips. The same heights as the files once loaded.
+ */
+function HintedFiles({
+  hints,
+  progress,
+}: {
+  hints: readonly FileHint[];
+  /** Uploads still moving, by file name (your message on its way). */
+  progress?: ReadonlyMap<string, { loaded: number; total: number }>;
+}) {
+  const boxes = hints.map((h) => ({ h, ...hintBox(h) }));
+  const chips = boxes.filter((b) => b.shape === "chip");
+  return (
+    <div
+      data-slot="files-placeholder"
+      className={cn("my-2 flex flex-col items-start gap-2", progress && "opacity-60")}
+    >
+      {boxes
+        .filter((b) => b.shape !== "chip")
+        .map(({ h, width, height }, i) => {
+          const moving = progress?.get(h.fileName);
+          return (
+            // eslint-disable-next-line react/no-array-index-key -- one message's files, never reordered
+            <div
+              key={i}
+              className="relative max-w-full overflow-hidden rounded-md bg-muted ring-1 ring-hairline"
+            >
+              {h.local ? (
+                <img
+                  src={h.local}
+                  alt={h.fileName}
+                  width={width}
+                  height={height}
+                  draggable={false}
+                  className="block max-w-full object-cover"
+                />
+              ) : (
+                <svg aria-hidden width={width} height={height} className="block max-w-full" />
+              )}
+              {moving ? (
+                <div className="absolute inset-x-2 bottom-2">
+                  <Progress
+                    value={moving.loaded}
+                    max={moving.total}
+                    label={`Uploading ${h.fileName}`}
+                  />
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      {chips.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {chips.map(({ h }, i) => (
+            // eslint-disable-next-line react/no-array-index-key -- one message's files, never reordered
+            <HintChip key={i} hint={h} moving={progress?.get(h.fileName)} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function HintChip({
+  hint,
+  moving,
+}: {
+  hint: FileHint;
+  moving?: { loaded: number; total: number };
+}) {
+  const Icon = fileIconFor(hint.mime);
+  return (
+    <div className="flex h-12 w-feed-media max-w-full items-center gap-3 rounded-md px-3 ring-1 ring-hairline ring-inset">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-state-active text-muted-foreground">
+        <Icon className="size-icon-sm" aria-hidden />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span
+          className={cn("truncate font-medium text-foreground", moving ? "text-sm" : "text-md")}
+        >
+          {hint.fileName}
+        </span>
+        {moving ? (
+          <Progress value={moving.loaded} max={moving.total} label={`Uploading ${hint.fileName}`} />
+        ) : null}
+      </span>
+      {moving ? null : (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {formatBytes(hint.sizeBytes)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Your message on its way: its files' uploads, as the queue moves them. */
 function UnsentFiles({ messageId }: { messageId: string }) {
   const queue = getUploadQueue();
   const snap = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot);
+  const hints = useFileHints(messageId);
   const items = snap.items.filter(
     (i) => i.target.entityType === "chat_message" && i.target.entityId === messageId,
   );
+  const stopped = items.some((i) => i.state === "failed" || i.state === "rejected");
+  // Known from the send: drawn as they'll look once sent (no chip-to-box jump, U3).
+  if (hints && hints.length > 0 && !stopped) {
+    const progress = new Map(
+      items.map((i) => [i.fileName, { loaded: i.loaded, total: i.total || i.sizeBytes }]),
+    );
+    return <HintedFiles hints={hints} progress={progress} />;
+  }
   if (items.length === 0) return null;
   return (
     <div data-slot="message-files" className="my-2 flex flex-wrap gap-2 opacity-60">

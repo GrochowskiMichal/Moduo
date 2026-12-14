@@ -32,7 +32,10 @@ export type FlagMeta = {
  * Every flag the app knows. Add a key here (with owner and removeBy), gate the
  * surface with it, and create the flag in PostHog; a key PostHog doesn't know is off.
  */
-export const FLAG_KEYS = {} as const satisfies Record<string, FlagMeta>;
+export const FLAG_KEYS = {
+  // Mail v4 (specs/mail-v4.md): goes when MV4-14 switches it on for everyone.
+  "mail-v4": { owner: "maciej", removeBy: "2027-03-31" },
+} as const satisfies Record<string, FlagMeta>;
 
 export type FlagKey = keyof typeof FLAG_KEYS;
 

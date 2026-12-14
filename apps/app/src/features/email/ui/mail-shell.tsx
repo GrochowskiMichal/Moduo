@@ -3,39 +3,24 @@
 // registry (AC42); every removal auto-advances (AC14); multi-select acts as
 // one undoable action (AC13); failures sit in the failed-actions bar (AC12).
 
-import {
-  type ComponentProps,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { LABEL_COLORS, type LabelColor } from "@/components/tag-colors";
 import { isMacPlatform, useChordPending } from "@/lib/hotkeys/use-app-hotkeys";
 import { getRuntime } from "@/lib/runtime";
 import { mailViewKey } from "@/lib/runtime.types";
-import type {
-  MailMailbox,
-  MailOpInput,
-  MailTab,
-  MailThreadRow,
-  MailView,
-} from "@/lib/runtime.types.mail-engine";
-import { undoToast } from "@/lib/undo-toast";
+import type { MailOpInput, MailTab, MailView } from "@/lib/runtime.types.mail-engine";
 
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import { createBulkCommands, type ZeroAge } from "../commands/bulk";
 import { createMailCommands } from "../commands/triage";
+import type { MailDensity } from "../engine/behavior";
 import { useSavedSearches } from "../hooks/use-saved-searches";
-import { mailKeyHint, type MailKeyId } from "../keys";
-import { showMailPanel, toggleMailPanel } from "../panels/side-panel";
-import { openMailSearch } from "../search/open";
+import { mailKeyHint, type MailKeyId, V4_ONLY_KEYS } from "../keys";
+import { panelForKey, showMailPanel, toggleMailPanel } from "../panels/side-panel";
 import { cyclePane, focusIn } from "../shell/panes";
-import { useReadOnOpen } from "../shell/read-on-open";
+import { flagged, useReadOnOpen } from "../shell/read-on-open";
 import {
   advanceAfterRemoval,
   allThreadIds,
@@ -45,27 +30,44 @@ import {
   targets,
   togglePick,
 } from "../shell/selection";
-import type { LinkedKindsRead } from "../shell/use-linked-kinds";
+import type { MailActKind, MailActOptions, MailShellProps } from "../shell/shell-props";
 import { useListGroups } from "../shell/use-list-groups";
-import { useThreadWindow } from "../shell/use-thread-window";
 import { type MailStore, mailStore, type MailUndoEntry } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
-import { MailHintLine, restHint, triageToastLabel } from "./hint-line";
-import { type MailBulkAction, MailBulkReader } from "./mail-bulk-reader";
+import type { MailLeftPanelProps } from "../v4/mail-left-panel";
+import { MailV4Centre } from "../v4/mail-v4-centre";
+import { backfillHandlers, MailV4Frame } from "../v4/mail-v4-frame";
+import { useReportCursor } from "../v4/panel-follow";
+import { forgetTabUndo, undoTabRemoval } from "../v4/saved-tabs";
+import { useMailV4Centre } from "../v4/use-mail-v4-centre";
+import { useShellList, useShellOpen } from "../v4/use-shell-v4";
+import { useV4Recent, v4PlaceRows } from "../v4/use-v4-places";
+import {
+  isStillRowId,
+  searchRowsOr,
+  searchTabbed,
+  useV4Search,
+  useV4SearchBinding,
+} from "../v4/use-v4-search";
+import { MailHintLine, restHint } from "./hint-line";
+import type { MailBulkAction } from "./mail-bulk-reader";
 import { MailLegendDialog } from "./mail-legend-dialog";
-import { MailRail, UNIFIED_FOLDERS } from "./mail-rail";
-import type { MailDensity, MailRowActions } from "./mail-row";
+import { MailRail } from "./mail-rail";
+import type { MailRowActions } from "./mail-row";
 import { rowPlace } from "./mail-row-model";
 import {
-  type MailConnectProvider,
-  MailFirstSync,
-  mailListState,
-  MailListStateView,
-  MailNextTabs,
-  type MailTabUnread,
-} from "./mail-states";
-import { cycleTab, liveTab, type MailTabDef, MailTabs, mailTabs, sameTab } from "./mail-tabs";
-import { KEYED_TOAST } from "./mail-toast";
+  MAIL_TRIAGE_TOAST,
+  MailListBody,
+  otherTabsWithUnread,
+  PlaceHeading,
+  ReaderSlot,
+  scopedInboxView,
+  showTriageToast,
+  useAccountMailboxes,
+  viewFolderName,
+} from "./mail-shell-parts";
+import { mailListState, MailListStateView, MailNextTabs } from "./mail-states";
+import { cycleTab, MailTabs, sameTab } from "./mail-tabs";
 import { decideNewSender, NewSendersPanel } from "./new-senders-panel";
 import { useRailViewCounts } from "./rail-counts";
 import { humaniseError } from "./system-copy";
@@ -75,13 +77,15 @@ import { useFailedAccounts } from "./use-failed-accounts";
 import { useMailShellKeys } from "./use-mail-shell-keys";
 
 /** Ops that take a thread out of the current list (auto-advance after them). */
-const REMOVES = new Set<MailOpInput["kind"]>([
+const REMOVES = new Set<MailActKind>([
   "done",
   "undone",
   "delete",
   "snooze",
   "spam",
   "move",
+  "set_aside",
+  "unset_aside",
 ]);
 
 const selEngine = (s: { engine: unknown }) => s.engine;
@@ -92,62 +96,6 @@ const INBOX: MailView = { kind: "unified", role: "inbox" };
 
 const openMailSettings = () => dispatchOpenSettings({ section: "mail" });
 
-/** The scoped account's inbox, where its tab counts are keyed (`mailbox:<id>|<tab>`). */
-function scopedInboxView(
-  mailboxes: Record<string, MailMailbox[]>,
-  accountId: string | null,
-): MailView | undefined {
-  const box = accountId ? mailboxes[accountId]?.find((b) => b.role === "inbox") : undefined;
-  return box ? { kind: "mailbox", mailboxId: box.id } : undefined;
-}
-
-/** The other tabs with unread mail, offered from a clear tab (spec §4). */
-function otherTabsWithUnread(
-  tabs: readonly MailTabDef[],
-  current: MailTab,
-  counts: ReturnType<MailStore["getState"]>["counts"],
-  countView: MailView,
-): MailTabUnread[] {
-  return tabs
-    .filter((t) => !sameTab(t.tab, current))
-    .map((t) => ({ ...t, unread: counts?.byViewKey[mailViewKey(countView, t.tab)] ?? 0 }))
-    .filter((t) => t.unread > 0);
-}
-
-/** The list pane's body: a place the page renders (the Outbox), the rows, or the list state. */
-function MailListBody({
-  place,
-  view,
-  state,
-  onConnect,
-  onTab,
-  onBackToInbox,
-  children,
-}: {
-  place?: (view: MailView) => ReactNode | null;
-  view: MailView;
-  state: ReturnType<typeof mailListState>;
-  onConnect: (provider?: MailConnectProvider) => void;
-  onTab: (tab: MailTab) => void;
-  onBackToInbox: () => void;
-  children: ReactNode;
-}) {
-  const own = place?.(view);
-  if (own != null) return own;
-  if (state.kind === "rows") return children;
-  if (state.kind === "first_sync") return <MailFirstSync />;
-  return (
-    <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-      <MailListStateView
-        state={state}
-        onConnect={onConnect}
-        onTab={onTab}
-        onBackToInbox={onBackToInbox}
-      />
-    </div>
-  );
-}
-
 /** Bulk reader buttons, each the same as its key (spec §6). */
 const BULK_INTENTS: Record<Exclude<MailBulkAction, "done" | "delete">, MailKeyId> = {
   snooze: "email.snooze",
@@ -155,193 +103,22 @@ const BULK_INTENTS: Record<Exclude<MailBulkAction, "done" | "delete">, MailKeyId
   move: "email.move",
 };
 
-/**
- * One toast for every triage action (specs/mail-improve.md §3, AC10): where the threads
- * went, Undo and its key. A click's toast teaches the key. One at a time: the latest
- * action's replaces the last.
- */
-function showTriageToast(t: {
-  kind: MailOpInput["kind"];
-  count: number;
-  args: MailOpInput["args"] | undefined;
-  boxes: Record<string, MailMailbox[]>;
-  teach: string | undefined;
-  onUndo: () => void;
-}) {
-  const boxId = (t.args as { mailboxId?: string } | undefined)?.mailboxId;
-  const target = boxId
-    ? Object.values(t.boxes)
-        .flat()
-        .find((b) => b.id === boxId)?.name
-    : null;
-  undoToast(triageToastLabel(t.kind, t.count, t.args, target), {
-    onUndo: t.onUndo,
-    undoKey: isMacPlatform() ? "⌘Z" : "Ctrl+Z",
-    id: MAIL_TRIAGE_TOAST,
-    className: KEYED_TOAST,
-    description: t.teach ? `Next time press ${t.teach}` : undefined,
-  });
-}
+export { MAIL_TRIAGE_TOAST } from "./mail-shell-parts";
+export type {
+  MailActKind,
+  MailActOptions,
+  MailShellApi,
+  MailShellProps,
+} from "../shell/shell-props";
 
-/** The reader slot: the bulk summary while two or more threads are picked (spec §6). */
-function ReaderSlot({
-  bulk,
-  reader,
-}: {
-  bulk: ComponentProps<typeof MailBulkReader> | null;
-  reader: () => ReactNode;
-}) {
-  if (bulk) return <MailBulkReader {...bulk} />;
-  return reader() ?? null;
-}
+/** v4 places whose rows aren't the engine's list: ⌘A picks only what they show. */
+const SHOWN_ONLY = new Set<MailView["kind"]>(["outbox", "recent", "set_aside"]);
 
-/** Mail's triage toasts share one id: the latest action's replaces the last. */
-export const MAIL_TRIAGE_TOAST = "mail-triage";
+/** Set aside is a place in Mail v4 on an engine that has the verb (MV4-6). */
+const asidePlace = (v4: boolean, engine: { setAside?: unknown } | null) => v4 && !!engine?.setAside;
 
-/** `quiet`: no result toast (Send & Done: the undo-send toast speaks for it).
- *  `teach`: the key a pointer action could have used, said in the toast. */
-export type MailActOptions = { quiet?: boolean; teach?: string };
-
-/** What the page drives from outside the shell: pickers that finish an action
- * (snooze, move) go through `act` so they auto-advance like Done (AC14). */
-export type MailShellApi = {
-  /** Applies an op as one undoable action; answers with its undo entry (null if refused). */
-  act(
-    kind: MailOpInput["kind"],
-    threadIds: string[],
-    args?: MailOpInput["args"],
-    opts?: MailActOptions,
-  ): Promise<MailUndoEntry | null>;
-  /** Undoes that entry and selects and opens the first thread it restored. */
-  undo(entry: MailUndoEntry): Promise<void>;
-  /** The loaded row for a thread, when it is in the current window. */
-  row(threadId: string): MailThreadRow | null;
-  /** Selects and opens a thread. */
-  open(threadId: string): void;
-};
-
-export type MailShellProps = {
-  store?: MailStore;
-  now?: () => number;
-  density?: MailDensity;
-  previewLines?: 1 | 2;
-  /** Shortcut hints after a click (X21, on by default). */
-  showHints?: boolean;
-  screenerOn?: boolean;
-  customTabs?: readonly { id: string; label: string }[];
-  /** The reader slot; with `listEmpty` it shows `empty` (inbox zero's next tabs) or
-   *  stays blank (spec §4, specs/mail-improve.md AC22). */
-  renderReader?: (
-    threadId: string | null,
-    ctx: { listEmpty: boolean; empty: ReactNode },
-  ) => ReactNode;
-  /** Runs before the undo key undoes triage: true when it undid something (a send). */
-  onUndoFirst?: () => boolean;
-  /** Actions beside "N selected" (multi-select), e.g. Labels. */
-  renderSelectionActions?: (threadIds: string[]) => ReactNode;
-  /** Connect an account; the first-run card names the provider it picked. */
-  onConnect?: (provider?: MailConnectProvider) => void;
-  /** Reconnect: the connect dialog in reconnect mode for that account (AC5). */
-  onReconnect?: (accountId: string) => void;
-  /** Retry now: Sync now for that account (AC5). */
-  onRetryAccount?: (accountId: string) => void;
-  /** A place the page renders itself instead of the thread list (the Outbox); null = the list. */
-  renderPlace?: (view: MailView) => ReactNode | null;
-  /** Above the list for a place (failed sends at the top of Drafts). */
-  renderListTop?: (view: MailView) => ReactNode;
-  /** Keys handed to sibling surfaces (snooze picker, move, compose, spine). */
-  onIntent?: (intent: MailKeyId, threadIds: string[]) => void;
-  initialView?: MailView;
-  /** Opens with this thread selected (the `?thread=` deep link). */
-  initialThreadId?: string | null;
-  /** Filled with the shell's imperative API (see `MailShellApi`). */
-  apiRef?: { current: MailShellApi | null };
-  /** Shows Subscriptions in the rail; the page renders it in the reader slot. */
-  onOpenSubscriptions?: () => void;
-  subscriptionsActive?: boolean;
-  /** Shows Attachments in the rail; the page renders it in the reader slot. */
-  onOpenAttachments?: () => void;
-  attachmentsActive?: boolean;
-  /** The rail's Sync button: Sync now across accounts. */
-  onSyncNow?: () => void;
-  /** The rail's settings button; defaults to Settings → Mail. */
-  onOpenSettings?: () => void;
-  /** Called when a rail folder is picked (the page leaves Subscriptions). */
-  onViewChange?: (view: MailView) => void;
-  /** The open thread changed (the page's Today panel acts on it). */
-  onCursorChange?: (threadId: string | null) => void;
-  /** The row flags' batched spine read (`MailSpinePort.linkedKindsFor`, decision 7). */
-  linkedKindsFor?: LinkedKindsRead;
-  /** Threads with a draft whose send failed: their rows say "Not sent". */
-  notSentThreadIds?: ReadonlySet<string>;
-};
-
-const SMART_VIEW_NAMES: Partial<Record<MailView["kind"], string>> = {
-  snoozed: "Snoozed",
-  followups: "Follow-ups",
-  new_senders: "New senders",
-  outbox: "Outbox",
-};
-
-/** The folder name the empty state names. */
-function viewFolderName(view: MailView, mailboxes: Record<string, MailMailbox[]>): string {
-  if (view.kind === "unified") {
-    return UNIFIED_FOLDERS.find((f) => f.role === view.role)?.label ?? "this folder";
-  }
-  if (view.kind === "mailbox") {
-    return (
-      Object.values(mailboxes)
-        .flat()
-        .find((b) => b.id === view.mailboxId)?.name ?? "this folder"
-    );
-  }
-  return "this view";
-}
-
-/** Outside Inbox, the place's name sits where the tabs would be (spec §3). */
-function PlaceHeading({
-  view,
-  mailboxes,
-  hidden,
-  accountCount,
-}: {
-  view: MailView;
-  mailboxes: Record<string, MailMailbox[]>;
-  hidden: boolean;
-  accountCount: number;
-}) {
-  if (hidden || accountCount === 0) return null;
-  return (
-    <h2 className="truncate px-4 pt-3 text-sm font-semibold text-foreground">
-      {SMART_VIEW_NAMES[view.kind] ?? viewFolderName(view, mailboxes)}
-    </h2>
-  );
-}
-
-/** Each account's mailboxes, refetched when the engine's threads change. */
-function useAccountMailboxes(
-  engine: ReturnType<MailStore["getState"]>["engine"],
-  accounts: readonly { id: string }[],
-  version: unknown,
-): Record<string, MailMailbox[]> {
-  const [mailboxes, setMailboxes] = useState<Record<string, MailMailbox[]>>({});
-  useEffect(() => {
-    if (!engine) return;
-    let gone = false;
-    void Promise.all(
-      accounts.map(async (a) => [a.id, await engine.listMailboxes(a.id)] as const),
-    ).then(
-      (pairs) => {
-        if (!gone) setMailboxes(Object.fromEntries(pairs));
-      },
-      () => {},
-    );
-    return () => {
-      gone = true;
-    };
-  }, [engine, accounts, version]);
-  return mailboxes;
-}
+/** Today's list knows two densities: v4's Dense reads as Compact there. */
+const oneLineDensity = (d: MailDensity) => (d === "dense" ? "compact" : d);
 
 export function MailShell({
   store = mailStore,
@@ -373,6 +150,13 @@ export function MailShell({
   onCursorChange,
   linkedKindsFor,
   notSentThreadIds,
+  v4 = false,
+  right,
+  readerTaken = false,
+  closeComposer,
+  onCloseReaderSlot,
+  aside = null,
+  v4Outbox = null,
 }: MailShellProps) {
   const engine = useMailStore(selEngine, store) as ReturnType<MailStore["getState"]>["engine"];
   const counts = useMailStore((s) => s.counts, store);
@@ -389,18 +173,42 @@ export function MailShell({
 
   const [view, setView] = useState<MailView>(initialView);
   const savedSearches = useSavedSearches();
-  const tabs = useMemo(() => mailTabs(customTabs), [customTabs]);
-  const [picked, setTab] = useState<MailTab>({ kind: "personal" });
-  // A custom tab deleted while selected falls back to Personal (spec edge cases).
-  const tab = liveTab(tabs, picked);
   const tabbed = view.kind === "unified" && view.role === "inbox";
   const [scope, setScope] = useState<string | null>(null);
   const mailboxes = useAccountMailboxes(engine, accounts, version);
   // A folder belongs to one account already; the scope narrows the unified views.
   const scoped = view.kind === "mailbox" ? null : scope;
-  const listTab = tabbed ? tab : null;
-  const win = useThreadWindow(engine, view, listTab, version, scoped);
   const scopedInbox = scopedInboxView(mailboxes, scoped);
+  // v4 (MV4-2): Display, the saved searches' tabs and their rows.
+  const [picked, setTab] = useState<MailTab>({ kind: "personal" });
+  const box = v4PlaceRows(v4, v4Outbox, useV4Recent({ v4, view, engine, version }), view);
+  // v4: Mail's own search (MV4-8); its results stand in for the place's rows.
+  const search = useV4Search({
+    enabled: v4,
+    engine,
+    version,
+    scope: scoped,
+    mailboxes,
+    nowMs: now(),
+  });
+  const src = useShellList({
+    v4,
+    store,
+    engine,
+    version,
+    counts,
+    view,
+    tabbed,
+    scopedInbox,
+    scoped,
+    accounts,
+    saved: savedSearches,
+    customTabs,
+    picked,
+    // v4's Outbox (the compose port's sends) and Recently seen aren't the engine's rows.
+    placeRows: searchRowsOr(search, box.rows),
+  });
+  const { display, setDisplay, v4Tabs, tabs, tab, listTab, win, rows, loading } = src;
   const viewCounts = useRailViewCounts(engine, version, {
     screenerOn,
     nowMs: now(),
@@ -408,27 +216,44 @@ export function MailShell({
   });
   const groups = useListGroups({
     store,
-    rows: win.rows,
+    rows,
     tab: listTab,
     accounts,
     linkedKindsFor,
     // `act` is declared below; this runs only from a click.
     done: (threadIds) => void act("done", threadIds),
   });
-  const { items, ids } = groups;
 
   const place = rowPlace(view, mailboxes);
 
   const [sel, setSel] = useState<MailSelection>(() =>
     initialThreadId ? { ...EMPTY_SELECTION, cursor: initialThreadId } : EMPTY_SELECTION,
   );
+  const {
+    fullOpen,
+    setFullOpen,
+    opened,
+    list: v4List,
+  } = useShellOpen({
+    v4,
+    display,
+    // A deep link (`?thread=`) opens its email in place in Full.
+    initialOpen: initialThreadId !== null,
+    sel,
+    rows,
+    tabbed: searchTabbed(search, tabbed),
+    nowMs: now(),
+  });
+  const items = groups.items;
+  const ids = v4 ? v4List.ids : groups.ids;
   const [hovered, setHovered] = useState<string | null>(null);
   const readerRef = useRef<HTMLElement>(null);
   // A ⌘A read in flight; a tab or place change makes it stale (spec edge cases).
   const selectAllSeq = useRef(0);
   const [legend, setLegend] = useState(false);
   const [cleared, setCleared] = useState(0);
-  const failedAccount = useFailedAccounts(engine, failedOps, win.rows);
+  const failedAccount = useFailedAccounts(engine, failedOps, rows);
+  const found = useV4SearchBinding(search, { sel, setSel, fullOpen, setFullOpen, ids });
 
   // An account removed while scoped: the scope clears and the list returns to Inbox.
   useEffect(() => {
@@ -447,6 +272,9 @@ export function MailShell({
     if (mailViewKey(v) === mailViewKey(INBOX)) setScope(null);
     setView(v);
     setSel(EMPTY_SELECTION);
+    v4List.reset();
+    setFullOpen(false);
+    search.stop();
     onViewChange?.(v);
     // Opening a folder rounds it now instead of on the next sweep.
     if (v.kind === "mailbox") void engine?.openFolder?.(v.mailboxId).catch(() => {});
@@ -456,11 +284,18 @@ export function MailShell({
     selectAllSeq.current++;
     setTab(next);
     setSel((s) => (s.picked.length > 0 ? { ...s, picked: [] } : s));
+    v4List.reset();
+    setFullOpen(false);
   };
-  /** ⌘A (AC20): the loaded rows at once, then every id in the tab from the engine. */
+  /** ⌘A (AC20): the loaded rows at once, then every id in the tab from the engine. v4's
+   *  own lists (an opened group, the Outbox, Recently seen, a search tab) pick only the
+   *  rows shown: the engine's walk would pick conversations behind them. */
   const selectAll = () => {
-    setSel((s) => pickAll(ids, s));
-    if (!engine) return;
+    if (found.selectAll()) return;
+    setSel((s) => pickAll(v4List.expand(ids), s));
+    const own =
+      !!v4List.group || SHOWN_ONLY.has(view.kind) || !!(listTab && v4Tabs.rowsFor(listTab));
+    if (!engine || (v4 && own)) return;
     const my = ++selectAllSeq.current;
     void allThreadIds(engine, { view, tab: listTab, accountId: scoped }).then(
       (all) => {
@@ -471,9 +306,9 @@ export function MailShell({
   };
 
   // Latest list, selection and place for stable callbacks.
-  const live = useRef({ ids, sel, view, tab: listTab });
+  const live = useRef({ ids, sel, view, tab: listTab, within: v4List.within });
   useEffect(() => {
-    live.current = { ids, sel, view, tab: listTab };
+    live.current = { ids, sel, view, tab: listTab, within: v4List.within };
   });
   // The toast's Undo outlives the render that made it: it calls the latest undo.
   const undoRef = useRef<(entry?: MailUndoEntry) => Promise<void>>(async () => {});
@@ -498,15 +333,14 @@ export function MailShell({
   }, [accounts]);
 
   /** The list's move before the engine answers: advance past removed threads, or drop the picks. */
-  const moveFirst = useCallback((kind: MailOpInput["kind"], threadIds: string[]) => {
-    const { ids: list, sel: s } = live.current;
+  const moveFirst = useCallback((kind: MailActKind, threadIds: string[]) => {
+    const { ids: list, sel: s, within } = live.current;
     if (!REMOVES.has(kind)) {
       setSel((cur) => ({ ...cur, picked: [] }));
       return 0;
     }
-    setSel(
-      advanceAfterRemoval(list, { ...s, cursor: s.cursor ?? threadIds[0] ?? null }, threadIds),
-    );
+    const cursor = s.cursor ?? threadIds[0] ?? null;
+    setSel(advanceAfterRemoval(within(threadIds) ?? list, { ...s, cursor }, threadIds));
     const cleared = kind === "done" || kind === "delete" ? threadIds.length : 0;
     if (cleared) setCleared((n) => n + cleared);
     return cleared;
@@ -514,7 +348,7 @@ export function MailShell({
 
   const act = useCallback(
     async (
-      kind: MailOpInput["kind"],
+      kind: MailActKind,
       threadIds: string[],
       args?: MailOpInput["args"],
       opts: MailActOptions = {},
@@ -523,6 +357,7 @@ export function MailShell({
       const before = live.current.sel;
       const from = { view: live.current.view, tab: live.current.tab, list: live.current.ids };
       const cleared = moveFirst(kind, threadIds);
+      forgetTabUndo();
       try {
         const entry = await bulk.apply(kind, threadIds, args);
         if (entry) {
@@ -535,6 +370,7 @@ export function MailShell({
               boxes: boxesRef.current,
               teach: opts.teach,
               onUndo: () => void undoRef.current(entry),
+              v4,
             });
         }
         return entry;
@@ -547,7 +383,7 @@ export function MailShell({
         return null;
       }
     },
-    [bulk, moveFirst],
+    [bulk, moveFirst, v4],
   );
 
   useEffect(() => {
@@ -555,8 +391,13 @@ export function MailShell({
     apiRef.current = {
       act: (kind, threadIds, args, opts) => act(kind, threadIds, args, opts),
       undo: (entry) => undoAndOpen(entry),
-      row: (id) => win.rows.find((r) => r.threadId === id) ?? null,
-      open: (id) => setSel({ ...EMPTY_SELECTION, cursor: id }),
+      row: (id) => rows.find((r) => r.threadId === id) ?? null,
+      open: (id) => {
+        setSel({ ...EMPTY_SELECTION, cursor: id });
+        // v4 Full: an email opened from outside (a link, the panel, a draft) opens in place.
+        if (v4 && display.layout === "full") setFullOpen(true);
+      },
+      search: (q) => found.open(q),
     };
   });
 
@@ -584,12 +425,12 @@ export function MailShell({
     setSel({ ...EMPTY_SELECTION, cursor: first });
   }
 
-  useEffect(() => {
-    onCursorChange?.(sel.cursor);
-  }, [sel.cursor, onCursorChange]);
+  // The panel follows the cursor, else the row j would land on (call 159).
+  useReportCursor(onCursorChange, found, ids, opened);
 
   // Opening a thread reads it: the dot goes at once, the engine hears in a batch (AC8).
-  const readNow = useReadOnOpen(engine, sel.cursor, win.rows);
+  const read = useReadOnOpen(engine, opened, rows);
+  const readNow = read.readNow;
 
   /** A click's toast names the key that does it (X21 hints, now in the toast). */
   const keyFor = useCallback(
@@ -597,7 +438,9 @@ export function MailShell({
     [showHints],
   );
   /** A key's op. In New senders the sender is decided first (AC24 edge case). */
-  const actKey = (kind: MailOpInput["kind"], threadIds: string[]) => {
+  const actKey = (kind: MailActKind, threadIds: string[]) => {
+    // An Outbox email isn't a conversation: the triage keys leave it alone (MV4-7).
+    if (threadIds.some(isStillRowId)) return;
     if (view.kind === "new_senders" && threadIds.length > 0) {
       toast("Allow or block the sender first", { id: MAIL_TRIAGE_TOAST });
       return;
@@ -618,21 +461,104 @@ export function MailShell({
     [act, keyFor, onIntent],
   );
 
-  const cur = () => targets(live.current.sel);
+  // A folded grouped sender's row stands for all its conversations (v4), unless one is open.
+  const cur = () => {
+    const t = targets(live.current.sel);
+    return found.targets(fullOpen ? t : v4List.expand(t));
+  };
   const toggleKind = (
     on: MailOpInput["kind"],
     off: MailOpInput["kind"],
     flag: "unread" | "pinned",
   ) => {
     const t = cur();
-    const first = win.rows.find((r) => r.threadId === t[0]);
-    actKey(first?.[flag] ? off : on, t);
+    const kind = flagged(rows, t[0], flag, readNow) ? off : on;
+    // Opened just now: the read waiting to go would undo this `u`.
+    if (kind === "mark_unread") read.forget(t);
+    actKey(kind, t);
   };
   const intent = (id: MailKeyId, t: string[]) => {
     if (t.length === 0 && id !== "email.compose") return false;
+    if (id !== "email.compose" && t.some(isStillRowId)) return false;
+    if (!v4 && V4_ONLY_KEYS.includes(id)) return false;
     onIntent?.(id, t);
   };
 
+  const folderName = viewFolderName(view, mailboxes);
+  const countView = scopedInbox ?? view;
+  const state = mailListState({
+    accounts,
+    loading,
+    rowCount: rows.length,
+    view,
+    isInbox: tabbed,
+    folderName,
+    tabLabel: tabs.find((t) => sameTab(t.tab, tab))?.label,
+    clearedToday: cleared,
+    others: otherTabsWithUnread(tabbed ? tabs : [], tab, counts, countView),
+  });
+  const v4c = useMailV4Centre({
+    enabled: v4,
+    store,
+    engine,
+    now,
+    view,
+    tabbed,
+    folderName,
+    mailboxes,
+    display,
+    setDisplay,
+    v4Tabs,
+    tab,
+    switchTab,
+    saved: savedSearches,
+    accounts,
+    scope: scoped,
+    hues,
+    accountNames,
+    outboxCount,
+    pendingOps,
+    snoozedCount: viewCounts.snoozed,
+    setAsideCount: viewCounts.setAside,
+    asideSlot: aside,
+    rows,
+    placeExtras: box.extras,
+    placeNote: box.note,
+    win,
+    loading,
+    state,
+    list: v4List,
+    sel,
+    setSel,
+    fullOpen,
+    setFullOpen,
+    readNow,
+    forgetRead: read.forget,
+    self: groups.self,
+    act,
+    keyFor,
+    onIntent,
+    readerTaken,
+    closeComposer,
+    onCloseReaderSlot,
+    onOpenSubscriptions,
+    onRetryAccount,
+    onConnect,
+    otherState: (st) => (
+      <MailListStateView
+        state={st}
+        onConnect={(p) => onConnect?.(p)}
+        onTab={switchTab}
+        onBackToInbox={() => selectView(INBOX)}
+      />
+    ),
+    reader: (slot) =>
+      renderReader?.(found.readerId, { listEmpty: state.kind !== "rows", empty: null, v4: slot }),
+    readerRef,
+    right,
+    search: found,
+    children: <MailLegendDialog open={legend} onOpenChange={setLegend} />,
+  });
   useMailShellKeys({
     ids,
     sel,
@@ -644,6 +570,9 @@ export function MailShell({
     toggle: toggleKind,
     undo: () => {
       if (onUndoFirst?.()) return;
+      // v4: the toast leaves with the Undo, whichever way it came (B5).
+      if (v4) toast.dismiss(MAIL_TRIAGE_TOAST);
+      if (v4 && undoTabRemoval()) return;
       void undoAndOpen();
     },
     cycleTab: (delta) => {
@@ -652,9 +581,18 @@ export function MailShell({
     },
     openLegend: () => setLegend(true),
     intent,
-    goTo: selectView,
+    // Set aside (on an engine that has it) and Recently seen only in v4; today's Mail leaves g h, g r.
+    goTo: (v) => {
+      if (v.kind === "set_aside" && !asidePlace(v4, engine)) return false;
+      if (v.kind === "recent" && !v4) return false;
+      selectView(v);
+    },
     selectAll,
-    setPanel: (panel) => showMailPanel(store, panel),
+    setPanel: (panel) => {
+      const view = panelForKey(panel, v4);
+      if (!view) return false;
+      showMailPanel(store, view);
+    },
     togglePanel: () => toggleMailPanel(store),
     cyclePane,
     goTab: (kind) => {
@@ -666,6 +604,8 @@ export function MailShell({
       if (!tabbed) selectView(INBOX);
       switchTab(def.tab);
     },
+    // v4's Enter, Esc and ⇧E (none while v4 is off); v4 opens grouped senders itself.
+    ...v4c.keys,
   });
   const chord = useChordPending("email");
 
@@ -677,22 +617,9 @@ export function MailShell({
   const bulkRows = (() => {
     if (sel.picked.length < 2) return null;
     const pickedSet = new Set(sel.picked);
-    return win.rows.filter((r) => pickedSet.has(r.threadId));
+    return rows.filter((r) => pickedSet.has(r.threadId));
   })();
 
-  const folderName = viewFolderName(view, mailboxes);
-  const countView = scopedInbox ?? view;
-  const state = mailListState({
-    accounts,
-    loading: win.loading,
-    rowCount: win.rows.length,
-    view,
-    isInbox: tabbed,
-    folderName,
-    tabLabel: tabs.find((t) => sameTab(t.tab, tab))?.label,
-    clearedToday: cleared,
-    others: otherTabsWithUnread(tabbed ? tabs : [], tab, counts, countView),
-  });
   const goInbox = () => selectView(INBOX);
 
   const zero = (age: ZeroAge) => {
@@ -701,174 +628,200 @@ export function MailShell({
     });
   };
 
+  const onScope = (id: string) => {
+    selectAllSeq.current++;
+    setScope((s) => (s === id ? null : id));
+    setSel(EMPTY_SELECTION);
+    if (view.kind === "mailbox") setView(INBOX);
+  };
+  // What the left panel and today's rail share.
+  const places: MailLeftPanelProps = {
+    current: view,
+    counts,
+    accounts,
+    mailboxes,
+    hues,
+    outboxCount,
+    screenerOn,
+    onSelect: selectView,
+    viewCounts,
+    savedSearches,
+    onOpenSearch: found.open,
+    loading: counts === null,
+    scope,
+    onScope,
+    onReconnect,
+    ...backfillHandlers(engine, commands),
+    setAside: asidePlace(v4, engine),
+    // A saved search's Make a tab: only while the Inbox shows Tabs (S1).
+    inboxTabs: display.inbox === "tabs",
+    // v4: the Outbox's place reads the compose port (failed sends included, MV4-7).
+    ...box.places,
+  };
+
+  const listPane = (
+    <section
+      aria-label="Mail list"
+      data-mail-pane="list"
+      data-skip-target="mail-list"
+      className="flex min-h-0 w-(--mail-list-w) shrink-0 flex-col border-r border-hairline"
+    >
+      {tabbed && accounts.length > 0 ? (
+        <MailTabs
+          view={view}
+          tabs={tabs}
+          current={tab}
+          counts={counts}
+          countView={scopedInbox}
+          onSelect={switchTab}
+          onZero={zero}
+          onCustomTabs={onOpenSettings}
+        />
+      ) : null}
+      <PlaceHeading
+        view={view}
+        mailboxes={mailboxes}
+        hidden={tabbed}
+        accountCount={accounts.length}
+      />
+      <MailSystemLines
+        accounts={accounts}
+        outboxCount={outboxCount}
+        pendingOps={pendingOps}
+        awayCount={awayReturned.length}
+        failed={failedOps}
+        failedAccount={failedAccount}
+        followups={followupsDue}
+        nudgeAllowed={tabbed && tab.kind === "personal"}
+        selfAddresses={accounts.map((a) => a.address)}
+        nowMs={now()}
+        onReconnect={onReconnect}
+        onRetry={onRetryAccount}
+        onDismissAway={() => commands.clearAwayAnnouncement()}
+        onRetryOps={(opIds) => void Promise.all(opIds.map((id) => commands.retry(id)))}
+        onUndoOps={(opIds) => void Promise.all(opIds.map((id) => commands.discard(id)))}
+        onOpenThread={(id) => setSel({ ...EMPTY_SELECTION, cursor: id })}
+        onDismissFollowup={(id) => void commands.dismissFollowup(id).catch(() => {})}
+      />
+      <div className="pt-2">
+        {renderListTop?.(view)}
+        {view.kind === "new_senders" ? (
+          <NewSendersPanel
+            rows={rows}
+            openThreadId={sel.cursor}
+            onDecide={(sender, decision) =>
+              decideNewSender(sender, decision, {
+                commands,
+                save: async (kind, value) => {
+                  const email = getRuntime()?.email;
+                  if (!email) throw new Error("Settings aren't available");
+                  return email.upsertSetting({ id: crypto.randomUUID(), kind, value });
+                },
+              })
+            }
+          />
+        ) : null}
+      </div>
+      {sel.picked.length > 0 ? (
+        <div className="mx-2 mb-1 flex items-center gap-2 px-1 text-xs text-muted-foreground">
+          <span role="status">{sel.picked.length} selected</span>
+          {renderSelectionActions?.([...sel.picked])}
+        </div>
+      ) : null}
+      <MailListBody
+        place={renderPlace}
+        view={view}
+        state={state}
+        onConnect={(p) => onConnect?.(p)}
+        onTab={switchTab}
+        onBackToInbox={goInbox}
+      >
+        <MailThreadList
+          items={items}
+          readNow={readNow}
+          cursor={sel.cursor}
+          picked={sel.picked}
+          hovered={hovered ?? sel.cursor}
+          hues={hues}
+          accountNames={accountNames}
+          showHue={accounts.length > 1 && scope === null}
+          density={oneLineDensity(density)}
+          previewLines={previewLines}
+          place={place}
+          self={groups.self}
+          linkedKinds={groups.linkedKinds}
+          notSent={notSentThreadIds}
+          offlineAccounts={groups.offlineAccounts}
+          nowMs={now()}
+          actions={rowActions}
+          groupActions={groups.groupActions}
+          onNearEnd={win.loadMore}
+        />
+      </MailListBody>
+      {/* v4 is quiet: no hint line (design review 1). */}
+      <MailHintLine
+        enabled={showHints && !v4}
+        rest={restHint(view, state.kind === "rows")}
+        chord={chord}
+      />
+    </section>
+  );
+  const readerPane = (
+    <section
+      ref={readerRef}
+      aria-label="Reader"
+      data-mail-pane="reader"
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <ReaderSlot
+        bulk={bulkRows ? { count: sel.picked.length, rows: bulkRows, onAction: onBulk } : null}
+        reader={() =>
+          renderReader?.(sel.cursor, {
+            listEmpty: state.kind !== "rows",
+            // Inbox zero: the reader offers the tabs still waiting (AC22).
+            empty:
+              state.kind === "tab_clear" ? (
+                <MailNextTabs others={state.others} onTab={switchTab} />
+              ) : null,
+          })
+        }
+      />
+    </section>
+  );
+  const panes = (
+    <>
+      {listPane}
+      {readerPane}
+      <MailLegendDialog open={legend} onOpenChange={setLegend} />
+    </>
+  );
+
+  if (v4) {
+    return (
+      <MailV4Frame store={store} places={places} right={v4c.right}>
+        <MailV4Centre {...v4c.centre} />
+      </MailV4Frame>
+    );
+  }
+
   return (
     // min-w-0: the shell gives the side panel its room (it never pushes it off screen).
     <div className="flex h-full min-h-0 w-full min-w-0">
       <aside data-mail-pane="rail" className="flex w-56 shrink-0 flex-col border-r border-hairline">
         <MailRail
-          current={view}
-          counts={counts}
-          accounts={accounts}
-          mailboxes={mailboxes}
-          hues={hues}
-          outboxCount={outboxCount}
-          screenerOn={screenerOn}
-          onSelect={selectView}
+          {...places}
           onOpenSubscriptions={onOpenSubscriptions}
           subscriptionsActive={subscriptionsActive}
           onOpenAttachments={onOpenAttachments}
           attachmentsActive={attachmentsActive}
-          viewCounts={viewCounts}
           onSync={onSyncNow}
           onOpenSettings={onOpenSettings}
           onCompose={() => onIntent?.("email.compose", [])}
-          loading={counts === null}
-          scope={scope}
-          onScope={(id) => {
-            selectAllSeq.current++;
-            setScope((s) => (s === id ? null : id));
-            setSel(EMPTY_SELECTION);
-            if (view.kind === "mailbox") setView(INBOX);
-          }}
           nowMs={now()}
           onConnect={() => onConnect?.()}
-          onCancelBackfill={
-            engine?.cancelBackfill
-              ? (id) => void commands.cancelBackfill(id).catch(() => {})
-              : undefined
-          }
-          onLoadHistory={
-            engine?.backfill ? (id) => void commands.backfill(id).catch(() => {}) : undefined
-          }
-          savedSearches={savedSearches}
-          onOpenSearch={openMailSearch}
         />
       </aside>
-      <section
-        aria-label="Mail list"
-        data-mail-pane="list"
-        data-skip-target="mail-list"
-        className="flex min-h-0 w-(--mail-list-w) shrink-0 flex-col border-r border-hairline"
-      >
-        {tabbed && accounts.length > 0 ? (
-          <MailTabs
-            view={view}
-            tabs={tabs}
-            current={tab}
-            counts={counts}
-            countView={scopedInbox}
-            onSelect={switchTab}
-            onZero={zero}
-            onCustomTabs={onOpenSettings}
-          />
-        ) : null}
-        <PlaceHeading
-          view={view}
-          mailboxes={mailboxes}
-          hidden={tabbed}
-          accountCount={accounts.length}
-        />
-        <MailSystemLines
-          accounts={accounts}
-          outboxCount={outboxCount}
-          pendingOps={pendingOps}
-          awayCount={awayReturned.length}
-          failed={failedOps}
-          failedAccount={failedAccount}
-          followups={followupsDue}
-          nudgeAllowed={tabbed && tab.kind === "personal"}
-          selfAddresses={accounts.map((a) => a.address)}
-          nowMs={now()}
-          onReconnect={onReconnect}
-          onRetry={onRetryAccount}
-          onDismissAway={() => commands.clearAwayAnnouncement()}
-          onRetryOps={(opIds) => void Promise.all(opIds.map((id) => commands.retry(id)))}
-          onUndoOps={(opIds) => void Promise.all(opIds.map((id) => commands.discard(id)))}
-          onOpenThread={(id) => setSel({ ...EMPTY_SELECTION, cursor: id })}
-          onDismissFollowup={(id) => void commands.dismissFollowup(id).catch(() => {})}
-        />
-        <div className="pt-2">
-          {renderListTop?.(view)}
-          {view.kind === "new_senders" ? (
-            <NewSendersPanel
-              rows={win.rows}
-              openThreadId={sel.cursor}
-              onDecide={(sender, decision) =>
-                decideNewSender(sender, decision, {
-                  commands,
-                  save: async (kind, value) => {
-                    const email = getRuntime()?.email;
-                    if (!email) throw new Error("Settings aren't available");
-                    return email.upsertSetting({ id: crypto.randomUUID(), kind, value });
-                  },
-                })
-              }
-            />
-          ) : null}
-        </div>
-        {sel.picked.length > 0 ? (
-          <div className="mx-2 mb-1 flex items-center gap-2 px-1 text-xs text-muted-foreground">
-            <span role="status">{sel.picked.length} selected</span>
-            {renderSelectionActions?.([...sel.picked])}
-          </div>
-        ) : null}
-        <MailListBody
-          place={renderPlace}
-          view={view}
-          state={state}
-          onConnect={(p) => onConnect?.(p)}
-          onTab={switchTab}
-          onBackToInbox={goInbox}
-        >
-          <MailThreadList
-            items={items}
-            readNow={readNow}
-            cursor={sel.cursor}
-            picked={sel.picked}
-            hovered={hovered ?? sel.cursor}
-            hues={hues}
-            accountNames={accountNames}
-            showHue={accounts.length > 1 && scope === null}
-            density={density}
-            previewLines={previewLines}
-            place={place}
-            self={groups.self}
-            linkedKinds={groups.linkedKinds}
-            notSent={notSentThreadIds}
-            offlineAccounts={groups.offlineAccounts}
-            nowMs={now()}
-            actions={rowActions}
-            groupActions={groups.groupActions}
-            onNearEnd={win.loadMore}
-          />
-        </MailListBody>
-        <MailHintLine
-          enabled={showHints}
-          rest={restHint(view, state.kind === "rows")}
-          chord={chord}
-        />
-      </section>
-      <section
-        ref={readerRef}
-        aria-label="Reader"
-        data-mail-pane="reader"
-        className="flex min-h-0 min-w-0 flex-1 flex-col"
-      >
-        <ReaderSlot
-          bulk={bulkRows ? { count: sel.picked.length, rows: bulkRows, onAction: onBulk } : null}
-          reader={() =>
-            renderReader?.(sel.cursor, {
-              listEmpty: state.kind !== "rows",
-              // Inbox zero: the reader offers the tabs still waiting (AC22).
-              empty:
-                state.kind === "tab_clear" ? (
-                  <MailNextTabs others={state.others} onTab={switchTab} />
-                ) : null,
-            })
-          }
-        />
-      </section>
-      <MailLegendDialog open={legend} onOpenChange={setLegend} />
+      {panes}
     </div>
   );
 }

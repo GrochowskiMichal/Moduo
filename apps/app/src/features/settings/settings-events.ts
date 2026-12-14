@@ -1,5 +1,6 @@
 export const SETTINGS_SECTION_IDS = [
   "appearance",
+  "keyboard",
   "account",
   "billing",
   "workspace",
@@ -24,7 +25,17 @@ export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 export const SETTINGS_GROUPS = [
   {
     label: "Personal",
-    ids: ["account", "billing", "appearance", "preferences", "timeregion", "focus", "chat", "mail"],
+    ids: [
+      "account",
+      "billing",
+      "appearance",
+      "keyboard",
+      "preferences",
+      "timeregion",
+      "focus",
+      "chat",
+      "mail",
+    ],
   },
   {
     label: "Workspace",

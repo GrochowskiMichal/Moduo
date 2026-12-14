@@ -43,6 +43,26 @@ describe("EmailWebView (AC36)", () => {
     screen.getByText("Link an email to a task on your Mac and it shows here.");
   });
 
+  it("a links read that failed keeps the refs it couldn't read (S7)", () => {
+    const refs = [ref("r1", "Pilot terms"), ref("r2", "Not read"), ref("r3", "Read, no links")];
+    const links: Record<string, WebLinkedEntity[]> = {
+      r1: [{ kind: "task", id: "t1", title: "Sign the pilot" }],
+      r3: [],
+    };
+    render(
+      <EmailWebView
+        email={{ tissueRefs: refs }}
+        links={links}
+        linksFailed
+        highlightedRefId={null}
+      />,
+    );
+    const section = screen.getByRole("region", { name: "Linked conversations" });
+    expect(section.textContent).toContain("Pilot terms");
+    expect(section.textContent).toContain("Not read");
+    expect(section.textContent).not.toContain("Read, no links");
+  });
+
   it("honest banner, linked only, chips", () => {
     const refs = [
       ref("r1", "Pilot terms"),

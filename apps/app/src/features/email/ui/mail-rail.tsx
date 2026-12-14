@@ -222,7 +222,8 @@ function NewMessage({ onCompose }: { onCompose?: () => void }) {
   );
 }
 
-function drafts(counts: Props["counts"], mailboxes: Props["mailboxes"]): number {
+/** Drafts' count: the drafts folders' totals, else the unified count. */
+export function drafts(counts: Props["counts"], mailboxes: Props["mailboxes"]): number {
   const total = Object.values(mailboxes)
     .flat()
     .filter((b) => b.role === "drafts")

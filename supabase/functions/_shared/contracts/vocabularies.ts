@@ -1621,7 +1621,12 @@ export function parseChatEventType(input: unknown): SafeParseResult<ChatEventTyp
   return parseOrError(chatEventTypeSchema, input);
 }
 
-/** Why a Catch up item is addressed to you (`chat_catchup.reason`, CH8, CH38). */
+/**
+ * Why a Catch up item is addressed to you (`chat_catchup.reason`, CH8, CH38).
+ * `send_failed` (CF-8): a scheduled message of yours couldn't go, a quiet line
+ * like `added` and `removed`. The CHECK was last re-stated by
+ * 20261208205000_chat_scheduled_send.sql.
+ */
 export const CHAT_CATCHUP_REASONS = [
   "dm",
   "mention",
@@ -1634,6 +1639,7 @@ export const CHAT_CATCHUP_REASONS = [
   "added",
   "removed",
   "level_reset",
+  "send_failed",
 ] as const;
 export type ChatCatchupReason = (typeof CHAT_CATCHUP_REASONS)[number];
 export const chatCatchupReasonSchema = z.enum(CHAT_CATCHUP_REASONS);
@@ -2236,8 +2242,10 @@ export function normalizeSearchMatch(input: unknown): SearchMatch {
 // ---------------------------------------------------------------------------
 // Mail settings that follow the user (MR-7, specs/mail-rebuild.md decision 16):
 // one owner-scoped row per rule, custom tab, Priority person, blocked sender,
-// Screener decision, sender override, snippet, alias (with its signature) or
-// saved search. Postgres: `email_settings_items.kind` CHECK and
+// Screener decision, sender override, snippet, alias (with its signature),
+// saved search, template (Mail v4, 14 a) or grouped sender (Mail v4, 7 a).
+// Postgres: `email_settings_items.kind` CHECK (widened by
+// 20261208130000_email_settings_template_grouped_sender.sql) and
 // `email_op_settings_upsert`.
 // ---------------------------------------------------------------------------
 
@@ -2251,6 +2259,8 @@ export const EMAIL_SETTINGS_KINDS = [
   "snippet",
   "alias",
   "saved_search",
+  "template",
+  "grouped_sender",
 ] as const;
 export type EmailSettingsKind = (typeof EMAIL_SETTINGS_KINDS)[number];
 export const emailSettingsKindSchema = z.enum(EMAIL_SETTINGS_KINDS);

@@ -25,13 +25,13 @@ export function mentionedInName(
   return row.channelKind === "channel" ? (row.channelName ?? "a channel") : "a direct message";
 }
 
-/** "Conversation: Acme · 3 new", "Conversation: Acme", "Conversation: Acme · archived". */
+/** "Conversation: Acme, 3 new", "Conversation: Acme", "Conversation: Acme, archived". */
 export function conversationLine(
   row: Pick<ChatItemConversation, "channelKind" | "channelName" | "unread" | "archived">,
 ): string {
   const base = `Conversation: ${mentionedInName(row)}`;
-  if (row.archived) return `${base} · archived`;
-  return row.unread > 0 ? `${base} · ${row.unread} new` : base;
+  if (row.archived) return `${base}, archived`;
+  return row.unread > 0 ? `${base}, ${row.unread} new` : base;
 }
 
 /** The lines to draw: linked conversations first, then the mentions of the others. */
@@ -175,7 +175,7 @@ export function MentionedInLines({
                 >
                   <Icon className="size-icon-xs shrink-0" aria-hidden />
                   <span className="truncate">
-                    Mentioned in {mentionedInName(r)} · {formatDate(r.since, now)}
+                    Mentioned in {mentionedInName(r)}, {formatDate(r.since, now)}
                   </span>
                 </button>
               </li>

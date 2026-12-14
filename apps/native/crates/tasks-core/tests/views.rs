@@ -295,8 +295,12 @@ fn names(role: Option<TasksRole>) -> Vec<String> {
 #[test]
 fn the_roles_views_then_done_last_week_for_everyone() {
     assert_eq!(
-        names(Some(TasksRole::Pm)),
-        ["Waiting", "Due this week", "Done last week"]
+        names(Some(TasksRole::Creator)),
+        ["Pipeline", "Publish dates", "Done last week"]
+    );
+    assert_eq!(
+        names(Some(TasksRole::Personal)),
+        ["Today", "Done last week"]
     );
     assert_eq!(names(None), ["Done last week"]);
     assert_eq!(names(Some(TasksRole::Student)), ["Today", "Done last week"]);

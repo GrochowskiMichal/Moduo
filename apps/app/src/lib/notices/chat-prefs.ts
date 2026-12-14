@@ -1,6 +1,7 @@
 // Your chat settings kept on the server (CV-6a): "Show message text" (the
 // server leaves a notice's text out while it's off, CH33), "Email when
-// away", and (CV-17) "Show me as online" and "Show what I'm focusing on".
+// away", (CV-17) "Show me as online" and "Show what I'm focusing on", and
+// (CF-7) "Show link previews for my messages".
 // Read with `user_chat_prefs()`, changed only through
 // `user_op_set_chat_prefs(patch)` (the columns are op-only). The last read is
 // kept for the tab, for the signed-in person only, so presence can follow
@@ -16,6 +17,8 @@ export type ChatServerPrefs = {
   showOnline: boolean;
   /** Teammates who can see the task see which one you're focusing on. */
   showFocusTask: boolean;
+  /** CF-7: your direct messages show link previews (on by default). */
+  linkPreviews: boolean;
 };
 
 export const DEFAULT_CHAT_SERVER_PREFS: ChatServerPrefs = {
@@ -23,6 +26,7 @@ export const DEFAULT_CHAT_SERVER_PREFS: ChatServerPrefs = {
   emailWhenAway: true,
   showOnline: true,
   showFocusTask: false,
+  linkPreviews: true,
 };
 
 export function chatServerPrefsFromRow(raw: unknown): ChatServerPrefs {
@@ -33,6 +37,7 @@ export function chatServerPrefsFromRow(raw: unknown): ChatServerPrefs {
     emailWhenAway: flag(r.email_when_away, DEFAULT_CHAT_SERVER_PREFS.emailWhenAway),
     showOnline: flag(r.show_online, DEFAULT_CHAT_SERVER_PREFS.showOnline),
     showFocusTask: flag(r.show_focus_task, DEFAULT_CHAT_SERVER_PREFS.showFocusTask),
+    linkPreviews: flag(r.link_previews, DEFAULT_CHAT_SERVER_PREFS.linkPreviews),
   };
 }
 
@@ -109,6 +114,7 @@ export async function setChatServerPrefs(
   if (patch.emailWhenAway !== undefined) body.email_when_away = patch.emailWhenAway;
   if (patch.showOnline !== undefined) body.show_online = patch.showOnline;
   if (patch.showFocusTask !== undefined) body.show_focus_task = patch.showFocusTask;
+  if (patch.linkPreviews !== undefined) body.link_previews = patch.linkPreviews;
   // A read that started before this save must not put the old value back.
   generation += 1;
   const since = generation;

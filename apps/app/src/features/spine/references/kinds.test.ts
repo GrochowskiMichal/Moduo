@@ -4,6 +4,7 @@
 // reach Object.prototype.
 
 import { describe, expect, it } from "@rstest/core";
+import { MessageCircle } from "lucide-react";
 
 import { FALLBACK_ENTITY_ICON, resolveEntityIcon } from "../icon-map";
 import { deletedLabel, openInLabel, referenceKey, referenceKind, referenceNoun } from "./kinds";
@@ -28,5 +29,9 @@ describe("referenceKind", () => {
       expect(resolveEntityIcon(type)).toBe(FALLBACK_ENTITY_ICON);
       expect(resolveEntityIcon("task", type)).toBe(resolveEntityIcon("task"));
     }
+  });
+
+  it("a conversation draws Chat's bubble, never a '#' (that is tags, call 33)", () => {
+    expect(resolveEntityIcon("chat_channel")).toBe(MessageCircle);
   });
 });

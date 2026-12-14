@@ -10,6 +10,7 @@ import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 import { useAppearance } from "@/lib/appearance";
 import { useBottomBarPresent, useBottomBarSurfaceOpen } from "@/lib/bottom-bar-presence";
+import { useToastPlacement } from "@/lib/toast-placement";
 
 /**
  * Two toasts at most, as frame 4 draws them (call 11 b). A third pushes the
@@ -29,6 +30,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const barShown = useBottomBarPresent();
   // A bar menu or Live card opens into this spot: under it while it's open (call 14).
   const underBarSurface = useBottomBarSurfaceOpen();
+  // A page may narrow toasts while it shows (Mail v4: one at a time).
+  const placement = useToastPlacement();
 
   return (
     <Sonner
@@ -42,7 +45,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       position="bottom-center"
       offset={{ bottom: barShown ? TOAST_OFFSET_ABOVE_BAR : TOAST_OFFSET_NO_BAR }}
       expand
-      visibleToasts={TOASTS_VISIBLE}
+      // A page may ask for fewer at once (Mail v4: one, §11 B5).
+      visibleToasts={placement?.visible ?? TOASTS_VISIBLE}
       gap={TOAST_GAP_PX}
       icons={{
         success: <CircleCheckIcon className="size-4" />,

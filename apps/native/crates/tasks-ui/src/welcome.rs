@@ -42,7 +42,7 @@ pub fn role_words(role: TasksRole) -> (&'static str, &'static str) {
     match role {
         TasksRole::Student => ("School or study", "Courses, assignments, exams"),
         TasksRole::Developer => ("Software", "Issues, bugs, releases"),
-        TasksRole::Pm => ("Projects for a team", "Plans, milestones, who does what"),
+        TasksRole::Personal => ("My life outside work", "Home, plans, errands"),
         TasksRole::Founder => (
             "A company or its operations",
             "Everything that keeps it running",

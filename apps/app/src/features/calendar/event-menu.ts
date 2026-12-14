@@ -5,7 +5,8 @@
 // disagree. "Move to another calendar" lists only moves Moduo can make whole:
 // one event, never two (the spec's "New events go to" assumption).
 
-import { type HotkeyId, HOTKEYS, keysFor } from "../../lib/hotkeys/registry";
+import { liveDef } from "../../lib/hotkeys/live-def";
+import { type HotkeyId, keysFor } from "../../lib/hotkeys/registry";
 import { canAddMeet, canMakePrivate } from "./event-view";
 import type { CalendarAccountModel, CalendarEventModel } from "./events";
 import { formatChord } from "./keys-sheet";
@@ -92,7 +93,7 @@ export function ariaShortcut(id: HotkeyId, isMac: boolean): string {
 }
 
 function chordOf(id: HotkeyId, isMac: boolean): string {
-  return id === "calendar.delete" ? "Backspace" : String(keysFor(HOTKEYS[id], isMac)[0] ?? "");
+  return id === "calendar.delete" ? "Backspace" : String(keysFor(liveDef(id), isMac)[0] ?? "");
 }
 
 /**

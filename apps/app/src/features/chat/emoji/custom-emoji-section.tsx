@@ -84,7 +84,7 @@ export function CustomEmojiGroup({ userId }: { userId: string | null }) {
 
   return (
     <PrefGroup
-      label={`Custom emoji · ${selectedWorkspace?.name ?? "This workspace"}`}
+      label={`Custom emoji, ${selectedWorkspace?.name ?? "This workspace"}`}
       description={`Anyone in the workspace with the switch can add one: PNG, GIF or WebP, up to ${Math.round(EMOJI_LIMITS.bytes / 1024)} KB. Animated ones play when you hover them.`}
     >
       <div className="flex flex-col gap-3 py-4" data-slot="custom-emoji">

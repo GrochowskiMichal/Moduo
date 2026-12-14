@@ -200,6 +200,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Email and import of mail → [decisions/email.md](decisions/email.md)
 
+- 2026-12-07 · Mail v4 calls 66–171 settled on Maciej's go-ahead to build the recommendations once cross-checked against other mail clients, user complaints and the product brief ([specs/mail-v4.md](../../specs/mail-v4.md) "Calls settled 2026-12-07").
+- 2026-12-01 · Mail v4 (MV4-2…13 built, final pass): behind the per-person flag `mail-v4`, on the fixture engine first, with optional engine port methods the UI degrades without ([specs/mail-v4.md](../../specs/mail-v4.md), §Final pass and §Engine and server lane).
 - 2026-11-08 · MI (built): Mail, improved closes the 17 holes as a polish pass, no migration and no contract change ([specs/mail-improve.md](../../specs/mail-improve.md), PR GrochowskiMichal/Moduo#804).
 - 2026-11-06 · MV (built): Mail v3's screens sit on engine reads, not page-side guesses ([specs/mail-v3.md](../../specs/mail-v3.md), PR GrochowskiMichal/Moduo#797).
 - 2026-11-06 · MV (plan): Mail v3 lands as one refactor on `t/mike/mail-v3`, on a local store v2 with no Supabase migration and no contracts change ([specs/mail-v3.md](../../specs/mail-v3.md)).
@@ -551,6 +553,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Chat → [decisions/chat.md](decisions/chat.md)
 
+- 2026-12-08 · Leaving a private channel asks first; Unmute restores your earlier level (call 12 follow-ups)
+- 2026-12-08 · Scheduled send (CF-8, call 14): one author-only table, sent by a minute job through chat_op_send as the author
+- 2026-12-08 · Chat final pass, calls 15, 26, 33 and 34 as built (CF-9 and the small calls)
 - 2026-11-30 · The "D.I." channel carries ANW's agent threads, questions and approvals (ANW-7, ANW-8, ANW-11, Mike's engineer-mode call)
 - 2026-10-20 · A sign-out keeps Chat's waiting sends (Track C3, as Tasks since #509)
 - 2026-10-16 · CV-21 (agents and MCP tools) — the agent's choices; five are open calls for Maciej

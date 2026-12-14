@@ -732,6 +732,13 @@
   --timeline-outline:     color-mix(in oklab, var(--foreground) 24%, transparent);
   --timeline-progress:    color-mix(in oklab, var(--foreground) 52%, transparent);
   --timeline-late:        color-mix(in oklab, var(--muted-foreground) 46%, var(--card));
+  /* Chat's stream (chat fixes D, CF-1): the row being edited in place holds a
+     steady neutral fill of its own, between hover (5%) and a jump's lit row
+     (state-active, 9%), and never answers the pointer; the bar beside a quote
+     in a message reads as a bar, not a hairline. Utilities: bg-feed-editing,
+     border-feed-quote-bar. */
+  --feed-editing:         color-mix(in oklab, var(--foreground) 7%, transparent);
+  --feed-quote-bar:       color-mix(in oklab, var(--foreground) 28%, transparent);
 
   /* DEPRECATED legacy selection recipe (an opaque accent tint + an accent
      bar/border). DS-2 moved every consumer to the state layer and
@@ -810,6 +817,9 @@
   /* A conversation's stream fades its text at both ends (chat v2, CH29). */
   --stream-fade-top: 1.75rem;    /* 28 */
   --stream-fade-bottom: 1.25rem; /* 20 */
+  /* Where the stuck day pill pins: its band (a 14 px gap above the pill's
+     row) starts here, so the pill itself sits clear of the top fade. */
+  --stream-day-stuck-top: calc(var(--stream-fade-top) - 0.875rem); /* 14 */
   /* The largest box a picture or a video takes in a feed (chat v2 §17, CV-9):
      its stored size fit inside this, so the row's height is known before it loads. */
   --feed-media-max-w: 22.5rem; /* 360 */
@@ -1247,6 +1257,12 @@
   --motion-shift:   0.5rem; /* a panel slides in from this far */
   --motion-grow:    0.96;   /* a popover grows from this scale at its origin */
 
+  /* A message landing in a chat feed (chat final, call 5): it fades up this
+     long from this far below, and your send fades from grey on confirm. Both
+     zero under reduced motion: "off", not the short fade the rest keep. */
+  --motion-arrive:  120ms;
+  --motion-rise:    0.375rem;
+
   --ease-out:     cubic-bezier(0.16, 1, 0.3, 1);    /* drift-in */
   --ease-in-out:  cubic-bezier(0.65, 0, 0.35, 1);
   --ease-in:      cubic-bezier(0.7, 0, 0.84, 0);
@@ -1270,6 +1286,8 @@
   --motion-fade:    80ms;
   --motion-shift:   0;
   --motion-grow:    1;
+  --motion-arrive:  0ms;
+  --motion-rise:    0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1282,6 +1300,8 @@
     --motion-fade:    80ms;
     --motion-shift:   0;
     --motion-grow:    1;
+    --motion-arrive:  0ms;
+    --motion-rise:    0;
   }
 }
 
@@ -1428,6 +1448,9 @@
   --color-timeline-outline:     var(--timeline-outline);
   --color-timeline-progress:    var(--timeline-progress);
   --color-timeline-late:        var(--timeline-late);
+  /* Chat's stream (CF-1): bg-feed-editing, border-feed-quote-bar. */
+  --color-feed-editing:         var(--feed-editing);
+  --color-feed-quote-bar:       var(--feed-quote-bar);
   /* Text levels (call 38): text-foreground · text-muted-foreground ·
      text-subtle-foreground. Avatar / team-mark hue fill: bg-label-fill. */
   --color-subtle-foreground:    var(--subtle-foreground);

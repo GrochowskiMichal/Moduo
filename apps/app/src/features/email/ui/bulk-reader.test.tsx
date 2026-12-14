@@ -101,7 +101,7 @@ describe("bulk reader (AC20)", () => {
     const buttons = within(reader)
       .getAllByRole("button")
       .map((b) => b.textContent);
-    expect(buttons).toEqual(["Donee", "Snooze…s", "Make taskst", "Move…m", "Delete#"]);
+    expect(buttons).toEqual(["Donee", "Snooze…h", "Make taskst", "Move…m", "Delete#"]);
     within(reader).getByText(/clears the selection\./);
     expect(screen.queryByText("One conversation")).toBeNull();
 

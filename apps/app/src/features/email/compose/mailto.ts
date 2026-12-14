@@ -86,7 +86,8 @@ export async function drainMailto(
   return opened;
 }
 
-const escapeHtml = (s: string) =>
+/** Text safe inside HTML, attribute values included (it escapes `"`). */
+export const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** Fills a new-message compose spec from a mailto prefill; the body is escaped text. */

@@ -456,6 +456,10 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.chat-link-preview]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.create-checkout-session]
 verify_jwt = false
 import_map = "./functions/deno.json"

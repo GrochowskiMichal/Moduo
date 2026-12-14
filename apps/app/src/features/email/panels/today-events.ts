@@ -43,3 +43,22 @@ export function todayEvents(events: readonly SourceEvent[], nowMs: number): Toda
     )
     .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startMs - b.startMs);
 }
+
+/** Calendar's timed events from `fromMs` to `toMs`, recurring series expanded: what an
+ *  invite's day in the reader is compared with (clashes, free hours). All-day events
+ *  don't take hours, so they're left out. */
+export function eventsBetween(
+  events: readonly SourceEvent[],
+  fromMs: number,
+  toMs: number,
+): { title: string; startMs: number; endMs: number }[] {
+  return events
+    .filter((e) => !e.allDay)
+    .flatMap((e) =>
+      expandEventOccurrences(e, fromMs, toMs).map((o) => ({
+        title: e.title || "(no title)",
+        startMs: o.startMs,
+        endMs: o.endMs,
+      })),
+    );
+}

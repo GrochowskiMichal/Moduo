@@ -454,6 +454,17 @@ export class FakeChatServer {
             this.change(id, { channelId: targetId, pinnedAt: null, pinnedBy: null });
           return ok<ChatMoveAnswer>({ status: "moved", ids: all, from, to: targetId });
         }),
+      forwardAudience: ({ messageId, targetId }) =>
+        this.gate("forwardAudience", (): ChatResult<number> => {
+          const row = this.rows.get(messageId);
+          if (!row || !this.readable.has(row.channelId) || !this.readable.has(targetId)) {
+            return {
+              data: null,
+              error: { code: "P0002", message: "That message no longer exists." },
+            };
+          }
+          return ok(this.moveNewly);
+        }),
       chainRead: () => this.gate("chainRead", () => ok(null)),
       messages: (ids) =>
         this.gate("messages", () =>

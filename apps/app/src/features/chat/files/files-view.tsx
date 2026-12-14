@@ -130,7 +130,7 @@ export function FilesView({
                 <Icon className="size-icon-sm shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-foreground">{f.fileName}</span>
                 <span className="shrink-0 text-xs text-subtle-foreground">
-                  {firstName(f.authorId, selfId, personOf)} · {formatPastDay(f.sentAt)}
+                  {firstName(f.authorId, selfId, personOf)}, {formatPastDay(f.sentAt)}
                 </span>
               </button>
             </li>

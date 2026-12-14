@@ -397,7 +397,9 @@ function SidebarDemo({ children }: { children?: React.ReactNode }) {
         }
         onOpen={noop}
         onOpenCatchup={noop}
-        onNewConversation={noop}
+        onNewMessage={noop}
+        onNewChannel={noop}
+        onBrowse={noop}
       />
       {children}
     </div>

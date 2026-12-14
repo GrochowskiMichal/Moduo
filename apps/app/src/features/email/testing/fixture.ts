@@ -41,6 +41,16 @@ export type FixtureMessage = {
   autoSubmitted: string | null;
   attachmentNames: string[];
   hasInvite: boolean;
+  // The curated `v4` world (v4-fixture.ts) sets these; the generator leaves them out,
+  // so the reference mailbox stays byte-identical.
+  /** Each attachment's size in bytes, in `attachmentNames` order (else 1 KB). */
+  attachmentSizes?: number[];
+  /** The sender's HTML part, when it has one. */
+  bodyHtml?: string;
+  /** Trackers the engine would block in the HTML. */
+  trackerCount?: number;
+  /** Display names of the To and Cc addresses. */
+  names?: Record<string, string>;
 };
 
 export type Fixture = { accounts: FixtureAccount[]; messages: FixtureMessage[] };
