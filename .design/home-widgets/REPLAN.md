@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14):** Inbox round 2 notes read (§6). He likes the new left side; his one change is the floating bottom line, now drawn pinned to the bottom edge and as top tabs (Buttons switch, call H54). His H51–H53 taps don't count: he couldn't undo them and asked to ignore them, so H51–H54 all wait on him. The studio's letter buttons now undo on a second click. Next: his picks, then Focus to the same bar.
+- **Now (2026-12-14, later):** H51–H54 answered "a" for all (§6). Inbox is settled as drawn in the studio: name-only bold, line illustrations, both counts kept, the buttons pinned to the bottom edge, the counts column from 1920 up. Still undrawn for Inbox: Light and Black surfaces, the keyboard focus ring (H37 b), the grow animation. Next: Focus in the studio, to the same bar.
+- **Earlier (2026-12-14):** Inbox round 2 notes read (§6). He liked the new left side; his one change was the floating bottom line, drawn pinned and as top tabs (call H54). His first H51–H53 taps didn't count (he couldn't undo them).
 - **Before (2026-12-09, afternoon):** Inbox round 2 is in the widget studio (https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh, §12.2): his five round-1 notes answered, inbox zero at every size, error states in Mail's words, three illustration styles and the expanded view.
 - **Before that (2026-12-09, later):** Maciej wants every widget to be "a work of art", one at a time. The widget studio (`prototypes/widget-studio.html`, https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh) draws Inbox at true size at 4×2 and 4×4 in all seven windows, plus its states (§12). His notes save per frame into its database (collection `notes`). Next: read his Inbox notes, fix them, then the next widget (Focus) to the same bar.
 - **Before that (2026-12-09):** every open call is answered. Maciej answered all eleven calls on the sheet and then round 2 (H49: eight face fonts; H50: three weights), and left the responsive rule as drawn (§6). Nothing waits on him. Next: the widget kit prototype (step 1 below).
@@ -542,6 +543,13 @@ Widget studio, Inbox round 2 notes, 2026-12-09 (db `notes`, by frame), read 2026
 - `r2-busy-4x2-1024`: "Wouldn't the bottom row look better at the bottom, sticking to the widget's edge? Or at the top, as tabs? Looks weird just floating like that." → both drawn (Buttons switch); call H54.
 - `r2-busy-4x2-1920`: "I really like the left side now." → the counts column stands as drawn.
 - H51, H52, H53: the studio had all three on "a" (2026-12-14, 15:23–15:24). His message: "Can't unclick the "a" buttons, ignore them." → not answers; all three stay open. The studio now ignores those taps and undoes a pick on a second click.
+
+H51–H54, 2026-12-14, in chat: ""a" for all" →
+
+- H51 a: Inbox keeps Back today and Waiting for a reply, as counts that open their list (under the big number from 1920 up, as buttons below that).
+- H52 a: line illustrations (hairline, one lighter detail) are the empty- and error-state style for every widget.
+- H53 a: in an unread row only the name is strong; the subject is regular. Seam: Mail's own list still makes both strong; whether Mail follows is Mail's call.
+- H54 a: on tiles narrower than the 1920 window, the buttons and "N more" sit pinned to the tile's bottom edge. Top tabs are out.
 
 ## 7. Round 2: open calls
 

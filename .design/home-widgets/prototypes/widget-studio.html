@@ -203,7 +203,7 @@ b { font-weight: 600; }
     </ul>
   </div>
   <div class="card" id="calls">
-    <h3>Four calls</h3>
+    <h3>Four calls, answered</h3>
   </div>
   <ol class="rules">
     <li><b>A row is Mail's row.</b> The avatar, unread dot, name and message count, subject, first words, flags, and the date that turns into Done, Snooze, Set aside and Task on hover. When a mail is unread, the name is strong and the subject stays regular, as in Mail's Cards rows (H53).</li>
@@ -642,10 +642,12 @@ const CALLS = [
   ["H53", "Which part of an unread row is strong", "Mail's list makes both strong; Mail's Cards rows make only the name strong. Compare them with the Weights switch.", [["a", "The name only, as in Mail's Cards rows (recommended): the name is what you scan for, and the subject reads calmer."], ["b", "Both, as in Mail's list."], ["c", "The subject only."]]],
   ["H54", "Where Back today and Waiting for a reply go when they don't fit as lists", "Your note on 4×2 at 1024: the bottom line floated under the last row. Compare both with the Buttons switch; on 1920 and wider the counts column holds them, so this is only the narrower tiles.", [["a", "On the bottom edge, pinned (recommended): the list stays one glance, and the 4×4 tiles still show all three lists at once."], ["b", "At the top, as tabs: Unread, Back today and Waiting for a reply; the tile shows one list at a time and the tab switches it in place."]]],
 ];
+const ANSWERED = { H51: "a", H52: "a", H53: "a", H54: "a" };
 function drawCalls() {
-  $("#calls").innerHTML = `<h3>Four calls</h3>` + CALLS.map(([id, t, why, opts]) => {
-    const pick = NOTES["call-" + id] && NOTES["call-" + id].pick;
-    return `<div class="call"><b>${id} ${esc(t)}</b><p class="muted" style="font-size:14px">${esc(why)}</p><ol type="a">${opts.map(([, l]) => `<li>${esc(l)}</li>`).join("")}</ol><div class="pick">${opts.map(([v]) => `<button type="button" data-pick="call-${id}:${v}" aria-pressed="${pick === v}">${v}</button>`).join("")}</div>${noteHTML("call-" + id, "Anything to add?")}</div>`;
+  $("#calls").innerHTML = `<h3>Four calls, answered</h3>` + CALLS.map(([id, t, why, opts]) => {
+    /* answered in chat on 2026-12-14: "a" for all */
+    const pick = ANSWERED[id] || (NOTES["call-" + id] && NOTES["call-" + id].pick);
+    return `<div class="call"><b>${id} ${esc(t)}</b>${ANSWERED[id] ? `<span class="k">Answered ${ANSWERED[id]}, 2026-12-14</span>` : ""}<p class="muted" style="font-size:14px">${esc(why)}</p><ol type="a">${opts.map(([, l]) => `<li>${esc(l)}</li>`).join("")}</ol><div class="pick">${opts.map(([v]) => `<button type="button" data-pick="call-${id}:${v}" aria-pressed="${pick === v}">${v}</button>`).join("")}</div>${noteHTML("call-" + id, "Anything to add?")}</div>`;
   }).join("");
 }
 
