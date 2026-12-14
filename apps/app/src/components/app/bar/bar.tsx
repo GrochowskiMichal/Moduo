@@ -8,6 +8,8 @@
 // - ⌘1–⌘7 (⌥1–7 in the browser) pick a tab; holding ⌘ for 350 ms shows the numbers.
 // - A tab's name then Tab scopes to it; Backspace on an empty line widens to Everywhere.
 // - ↑ on an empty line recalls earlier searches, ↓ goes back.
+// - ↵ opens the highlighted result, ⌘↵ opens it in the right panel, Tab lists its actions
+//   (SN-5, frame #find-actions); in the actions ↵ runs one and Esc goes back to the results.
 // The keys are read on the line itself (element-local, before the app's global bindings on
 // `document`, which skip a handled event), so the key table's global ⌘1–7 never fire here.
 //
@@ -25,17 +27,21 @@ import { usePreferencesValue } from "../../../lib/preferences";
 import { inDesktopShell, onShortcut } from "../../../lib/shortcuts";
 import { cn } from "../../../lib/utils";
 import { useAuth } from "../../../providers/auth-provider";
+import { useWorkspace } from "../../../providers/workspace-provider";
 import { CommandDialog, CommandInput, CommandList } from "../../ui/command";
 import { Kbd } from "../../ui/kbd";
 import type { ModuleNavItem } from "../app-chrome-types";
 import { announceOverlayOpen, onOtherOverlayOpen } from "../global-overlay-events";
+import { clearPanelPeek, dropPanelPeekOffPage } from "../panel-peek";
 import { BAR_OPEN_EVENT, type OpenBarOptions } from "./bar-events";
 import { useHeldEverywhere, useHoldNumbers, useSaidCount, useStableRows } from "./bar-hooks";
+import { FindActions } from "./find/find-actions";
 import { FindBody } from "./find/find-body";
 import { viewRows } from "./find/find-view";
 import { readHistory, rememberBarSearch } from "./find/history";
 import type { TaskLens } from "./find/lens";
 import { useFind } from "./find/use-find";
+import { type ResultActionsOpen, useResultActions } from "./find/use-result-actions";
 import { HintLine } from "./hint-line";
 import { type BarKeyContext, holdKey, holdLabel, numberLabel as formatNumber } from "./keys";
 import { barKeyStep, lineKeyStep } from "./line-keys";
@@ -49,6 +55,7 @@ import {
   NEW_TYPES,
   newTabLabel,
   scopeOfChip,
+  tabNamed,
 } from "./scope";
 
 const PALETTE_OPEN_EVENT = "moduo:palette:open";
@@ -76,6 +83,8 @@ type BarState = {
   /** Where ↑ has got to in the history (-1: your own line). */
   histAt: number;
   lens: TaskLens;
+  /** Tab on a result: its actions, and the row to highlight again on Esc (SN-5). */
+  actions: ResultActionsOpen | null;
 };
 
 const CLOSED: BarState = {
@@ -85,11 +94,17 @@ const CLOSED: BarState = {
   query: "",
   histAt: -1,
   lens: {},
+  actions: null,
 };
 
 export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { userId } = useAuth();
+  // What ⌘↵ put in a panel belongs to the page it was opened on.
+  useEffect(() => dropPanelPeekOffPage(pathname), [pathname]);
+  // And to the workspace it was opened in.
+  const { selectedWorkspaceId } = useWorkspace();
+  useEffect(() => clearPanelPeek(), [selectedWorkspaceId]);
   const prefs = usePreferencesValue();
   const tabs = useMemo(
     () => barTabs(navItems, prefs.hiddenModules),
@@ -136,6 +151,7 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
         }
         setState((p) => ({
           ...p,
+          actions: null,
           verb: opts.verb,
           ...(opts.scope ? { scope: opts.scope, lens: {} } : {}),
           ...(opts.query !== undefined ? { query: opts.query, histAt: -1 } : {}),
@@ -156,6 +172,7 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
         query: opts.query ?? "",
         histAt: -1,
         lens: {},
+        actions: null,
       };
       current.current = next;
       setState(next);
@@ -218,6 +235,14 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
       onOpenChange={(next) => {
         if (!next) close();
       }}
+      onEscapeKeyDown={(e) => {
+        // Esc in a result's actions goes back to the results; a second Esc closes.
+        const back = current.current.actions;
+        if (!back) return;
+        e.preventDefault();
+        setState((p) => ({ ...p, actions: null }));
+        setSelected(back.from);
+      }}
       title={state.verb === "find" ? "Search" : "New"}
       description="Search everything, or make something new."
       placement="top"
@@ -248,6 +273,7 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
           selected={selected}
           setSelected={setSelected}
           userId={userId ?? null}
+          pathname={pathname}
           onClose={close}
           holding={holding}
           onLineFocus={() => {
@@ -266,6 +292,7 @@ function BarContent({
   selected,
   setSelected,
   userId,
+  pathname,
   onClose,
   holding,
   onLineFocus,
@@ -276,6 +303,7 @@ function BarContent({
   selected: string;
   setSelected: (value: string) => void;
   userId: string | null;
+  pathname: string;
   onClose: () => void;
   holding: boolean;
   onLineFocus: () => void;
@@ -285,9 +313,12 @@ function BarContent({
   const history = useMemo(() => readHistory(userId), [userId]);
   const lineRef = useRef<HTMLInputElement | null>(null);
 
-  const setQuery = (q: string) => setState((prev) => ({ ...prev, query: q, histAt: -1 }));
+  const setQuery = (q: string) =>
+    setState((prev) => ({ ...prev, query: q, histAt: -1, actions: null }));
   const setScope = (next: BarModuleId) =>
-    setState((prev) => (prev.scope === next ? prev : { ...prev, scope: next, lens: {} }));
+    setState((prev) =>
+      prev.scope === next ? prev : { ...prev, scope: next, lens: {}, actions: null },
+    );
   const refocus = () => lineRef.current?.focus();
   // The line takes focus on every opening. Radix's own open focus runs only when its
   // content mounts, and a bar reopened during the close fade keeps the old content.
@@ -306,21 +337,42 @@ function BarContent({
   const searching = verb === "find" && find.searching;
   const searchKey = `${scope}|${JSON.stringify(lens)}|${query.trim()}`;
   const found = useHeldEverywhere(find.view, searchKey, selected);
+  // While a result's actions show, a late answer never moves the highlight off them.
   const rows = useStableRows(
     searching ? viewRows(found) : NO_ROWS,
     searchKey,
     selected,
-    setSelected,
+    state.actions ? ignoreHighlight : setSelected,
   );
   const said = useSaidCount(rows.length, searching && find.notice !== "error");
   const count = rows.length;
 
+  const result = useResultActions({
+    on: verb === "find",
+    open: state.actions,
+    setOpen: (actions) => setState((prev) => ({ ...prev, actions })),
+    selected,
+    setSelected,
+    rows,
+    find,
+    pathname,
+    userId,
+    onClose,
+    isMac: ctx.isMac,
+  });
+
   const onLineKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    const step = lineKeyStep(e, state, { ctx, tabs, history });
-    if (step === null) return;
+    // In a result's actions ↑ and ↓ move between them and Backspace does nothing: an empty
+    // line there isn't one to recall a search into or widen.
+    const listing = state.actions !== null && LIST_KEYS.has(e.key);
+    const step = listing ? null : lineKeyStep(e, state, { ctx, tabs, history });
+    if (step === null) {
+      if (result.onKey(e)) e.preventDefault();
+      return;
+    }
     e.preventDefault();
     if (step === "close") onClose();
-    else setState((prev) => ({ ...prev, ...step }));
+    else setState((prev) => ({ ...prev, ...step, actions: null }));
   };
   // Verbs and numbers work wherever focus is in the bar (a chip, Retry), not only on the
   // line, so ⌘1–7 never reach the app's Go to keys behind it. The line handles its own.
@@ -330,7 +382,7 @@ function BarContent({
     if (step === null) return;
     e.preventDefault();
     if (step === "close") onClose();
-    else setState((prev) => ({ ...prev, ...step }));
+    else setState((prev) => ({ ...prev, ...step, actions: null }));
   };
 
   const numberLabel = (n: number) => formatNumber(n, ctx);
@@ -385,7 +437,14 @@ function BarContent({
         })}
       </div>
       <CommandList className="max-h-none min-h-0 flex-1 p-1.5">
-        {verb === "find" ? (
+        {result.list ? (
+          <FindActions
+            item={result.list.item}
+            actions={result.list.actions}
+            isMac={ctx.isMac}
+            onRun={result.run}
+          />
+        ) : verb === "find" ? (
           <FindBody
             data={{ ...find, view }}
             query={query}
@@ -406,9 +465,24 @@ function BarContent({
       <div role="status" aria-live="polite" className="sr-only">
         {said}
       </div>
-      <HintLine hold={holdLabel(ctx)} canOpen={verb === "find" && count > 0} />
+      <HintLine
+        hold={holdLabel(ctx)}
+        mode={hintMode(verb, result.list !== null)}
+        canOpen={count > 0 || result.highlighted !== null}
+        onResult={result.highlighted !== null && !tabNamed(tabs, query)}
+        canPanel={result.canPanel}
+        isMac={ctx.isMac}
+      />
     </div>
   );
+}
+
+const ignoreHighlight = () => {};
+const LIST_KEYS = new Set(["ArrowUp", "ArrowDown", "Backspace"]);
+
+function hintMode(verb: BarVerb, listing: boolean) {
+  if (verb !== "find") return "new" as const;
+  return listing ? ("actions" as const) : ("results" as const);
 }
 
 /** A scoped view drawn with its rows held under the highlight (the other views show as built). */
