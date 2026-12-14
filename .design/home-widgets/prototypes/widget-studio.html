@@ -178,7 +178,87 @@ b { font-weight: 600; }
 .cbx { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--hair); display: inline-grid; place-items: center; vertical-align: -2px; margin-right: 6px; }
 .cbx.on { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .cbx svg { width: 10px; height: 10px; }
-@media (max-width: 600px) { h1 { font-size: 28px; } .card { padding: 16px; } }
+
+/* ---------- what's left to decide ---------- */
+.dec { display: grid; gap: 28px; }
+.dq { display: grid; gap: 14px; padding: 22px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.dq .num { font: 500 12px "Geist Mono", ui-monospace, monospace; color: var(--subtle); }
+.dq h3 { font-size: 18px; letter-spacing: -0.01em; text-wrap: balance; }
+.dq .why { color: var(--muted); font-size: 14px; max-width: 78ch; }
+.opts { display: grid; gap: 14px; grid-template-columns: 1fr; }
+.opts.two { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.opt { display: grid; gap: 10px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: oklch(0.145 0 0); }
+.opt.rec { border-color: var(--hair); }
+.opt .ol { display: flex; gap: 8px; align-items: baseline; }
+.opt .ol b { font-size: 14px; }
+.opt .tag { font-size: 11px; color: var(--ok); border: 1px solid oklch(0.78 0.12 150 / 0.4); border-radius: 999px; padding: 0 7px; white-space: nowrap; }
+.opt p { font-size: 13px; color: var(--muted); }
+.vis { overflow-x: auto; border-radius: 10px; background: oklch(0.1 0 0); border: 1px solid var(--line); padding: 12px; }
+.vis.flat { padding: 0; border: 0; background: none; }
+.cap2 { font-size: 12px; color: var(--subtle); }
+.bucket { display: grid; gap: 10px; }
+.bucket ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; max-width: 86ch; }
+.bucket li::marker { color: var(--subtle); }
+.bucket li { color: var(--muted); font-size: 14px; }
+.bucket li b { color: var(--fg); }
+.tally { display: flex; gap: 10px; flex-wrap: wrap; }
+.tally span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--muted); }
+.tally span b { color: var(--fg); }
+/* sketches: wireframes drawn in the app's greys */
+.sk { background: var(--tile); border-radius: var(--r-xl); display: flex; flex-direction: column; overflow: hidden; position: relative; flex: none; padding: 16px; font-size: 13px; }
+.sk .t { font-size: 13px; font-weight: 600; height: 26px; flex: none; display: flex; justify-content: space-between; }
+.sk .r { display: flex; align-items: center; gap: 10px; height: 34px; flex: none; color: var(--fg); white-space: nowrap; overflow: hidden; }
+.sk .r .c { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--subtle); flex: none; }
+.sk .r .x { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.sk .r .d { color: var(--subtle); font-size: 12px; flex: none; }
+.sk .r .who { font-weight: 600; width: 120px; flex: none; color: var(--fg); font-size: 13px; }
+.sk .r .av { width: 20px; height: 20px; border-radius: 50%; background: var(--chip); flex: none; display: grid; place-items: center; font-size: 10px; color: var(--muted); font-weight: 600; }
+.sk .lc { display: flex; flex-direction: column; flex: none; }
+.sk .bign { font-weight: 250; letter-spacing: -0.045em; line-height: 0.9; font-size: 104px; }
+.sk .cap { font-size: 13px; color: var(--subtle); margin-top: 6px; }
+.sk .nx { font-size: 11px; color: var(--subtle); text-transform: uppercase; letter-spacing: 0.06em; }
+.sk .nt { font-size: 22px; font-weight: 550; line-height: 1.2; letter-spacing: -0.01em; margin-top: 8px; text-wrap: balance; }
+.sk .nm { font-size: 13px; color: var(--subtle); margin-top: 6px; }
+.sk .ft { margin-top: auto; display: flex; gap: 8px; align-items: center; font-size: 12px; height: 28px; flex: none; }
+.sk .ft .m { flex: 1; color: var(--subtle); }
+.sk .empty { margin-top: auto; }
+/* mini Home windows */
+.mh { position: relative; background: oklch(0.11 0 0); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
+.mh .bar { position: absolute; left: 0; right: 0; height: 8%; background: oklch(0.14 0 0); }
+.mh .bar.top { top: 0; } .mh .bar.bot { bottom: 0; }
+.mh .g { position: absolute; left: 3%; right: 3%; top: 11%; bottom: 11%; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(4, 1fr); gap: 3px; }
+.mh .g > div { background: var(--tile); border-radius: 5px; font-size: 10.5px; color: var(--muted); padding: 4px 6px; overflow: hidden; line-height: 1.25; }
+.mh .g > div i { font-style: normal; color: var(--subtle); display: block; font-size: 10px; }
+.mh .dim { position: absolute; inset: 0; background: oklch(0 0 0 / 0.55); }
+.mh .box { position: absolute; background: var(--tile); border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; gap: 6px; align-content: start; }
+.mh .box .bt { font-size: 11px; font-weight: 600; display: flex; justify-content: space-between; }
+.mh .box .gg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.mh .box .gg span { height: 34px; border-radius: 4px; background: var(--chip); font-size: 9.5px; color: var(--muted); padding: 3px 4px; }
+.mh .strip { position: absolute; left: 3%; right: 3%; bottom: 10%; height: 26%; background: var(--tile); border: 1px solid var(--line); border-radius: 8px; display: flex; gap: 6px; padding: 8px; overflow: hidden; }
+.mh .strip span { flex: none; width: 15%; border-radius: 4px; background: var(--chip); font-size: 9.5px; color: var(--muted); padding: 3px 4px; }
+.mh .edit .g > div { outline: 1px dashed var(--hair); outline-offset: -1px; }
+.roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px 14px; }
+.roles figure { margin: 0; display: grid; gap: 6px; }
+.roles figcaption { font-size: 13px; color: var(--muted); }
+.roles figcaption b { color: var(--fg); }
+.wl { display: grid; gap: 10px; }
+.wl .grp { display: grid; gap: 6px; }
+.wl .grp > span { font-size: 12px; color: var(--subtle); }
+.wl .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wl .chips span { font-size: 12.5px; border: 1px solid var(--line); border-radius: 7px; padding: 3px 9px; color: var(--muted); background: var(--bg); }
+.wl .chips span.done { color: var(--ok); border-color: oklch(0.78 0.12 150 / 0.4); }
+.anim { display: flex; gap: 14px; flex-wrap: wrap; align-items: start; }
+.anim .mh .g > div { opacity: 1; }
+.anim.play .mh.a .g > div { animation: arrive 260ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .anim.play .mh.a .g > div { animation: none; } }
+.replay { font: inherit; font-size: 13px; color: var(--fg); background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-height: 32px; cursor: pointer; justify-self: start; }
+.handle { position: absolute; right: -9px; bottom: -9px; width: 14px; height: 14px; border-right: 2px solid var(--fg); border-bottom: 2px solid var(--fg); border-radius: 0 0 4px 0; }
+.szl { position: absolute; right: -9px; bottom: -34px; font: 500 11px "Geist Mono", monospace; color: var(--fg); background: var(--card2); border-radius: 5px; padding: 1px 6px; }
+.menu { position: absolute; background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 4px; display: grid; gap: 1px; font-size: 12px; box-shadow: 0 10px 30px oklch(0 0 0 / 0.5); }
+.menu span { padding: 4px 10px; border-radius: 5px; color: var(--muted); display: flex; justify-content: space-between; gap: 18px; }
+.menu span.on { background: var(--chip); color: var(--fg); }
+@media (max-width: 600px) { h1 { font-size: 28px; } .card { padding: 16px; } .dq { padding: 16px; } }
 </style>
 </head>
 <body>
@@ -186,9 +266,16 @@ b { font-weight: 600; }
 
 <header>
   <h1>Home widget studio</h1>
-  <p class="lead">One widget at a time, drawn at true size at every window: nothing on this page is scaled. Inbox is first. Leave a note under any frame that isn't right; when Inbox is right, the next widget gets the same treatment.</p>
+  <p class="lead">Widgets drawn at true size at every window: nothing on this page is scaled. First, everything still open in the plan, with pictures. Below it, Inbox as settled (H51 to H54).</p>
   <div class="nav" id="nav"></div>
 </header>
+
+<section class="sec" id="decide-sec">
+  <h2>What's left to decide, all of it</h2>
+  <p class="muted">Every call from H1 to H54 is answered. This is everything still open in the Home widgets plan, sorted three ways. Pick a letter under each call; a second click clears it. Notes save too. When you're done, tell me in chat.</p>
+  <div class="tally" id="tally"></div>
+  <div class="dec" id="decide"></div>
+</section>
 
 <section class="sec">
   <h2>Inbox, round 2</h2>
@@ -460,7 +547,8 @@ function countsCol(n, back, wait, H, cw, opt) {
     .map(([k, r], i) => `<span class="cn${opt.hoverCount === i ? " hov" : ""}">${svg(PARTS[k][1])}<span class="l">${PARTS[k][0]}</span><span class="c">${r.length}</span>${svg("chev")}</span>`).join("");
   return `<div class="cc" style="width:${cw}px"><div class="big" style="font-size:${fs}px">${n}</div><div class="cap">unread</div>${nav ? `<div class="cnav">${nav}</div>` : ""}</div>`;
 }
-const zeroHTML = (mode, w) => `<div class="zero ${mode}">${ill("zero", w)}<div><div class="zt">Nothing new.</div><div class="zs">The last email came at 09:12, from Ana Nowak.</div></div></div>`;
+let ZLINE = true; /* H57: the line under "Nothing new." */
+const zeroHTML = (mode, w) => `<div class="zero ${mode}">${ill("zero", w)}<div><div class="zt">Nothing new.</div>${ZLINE ? `<div class="zs">The last email came at 09:12, from Ana Nowak.</div>` : ""}</div></div>`;
 
 function shell(tw, th, pad, body, bodyStyle = "", tabs = "") {
   const title = S.title === "on" ? `<div class="tt"><span>Inbox</span>${tabs}</div>` : tabs ? `<div class="tt">${tabs}</div>` : "";
@@ -655,6 +743,155 @@ function drawCalls() {
 function frameHTML(id, head, tw, th, built, extra = "") {
   return `<div class="frame" data-frame="${id}"><div class="fhead"><h3>${head}</h3><span class="k">${tw}×${th} px, 100%</span></div><div class="subtle">${esc(built.layout || "")}</div><div class="scroller">${built.html}</div><div class="checks" data-checks></div>${extra}${noteHTML(id)}</div>`;
 }
+/* ---------- what's left to decide (2026-12-14) ---------- */
+const TASKS = [["Send Northwind the revised scope", "14:00"], ["Review Q1 hiring plan comments", "Today"], ["Book the offsite venue", "Today"], ["Draft the January newsletter", "Today"], ["Pay the Stripe invoice", "Today"], ["Call Paulina about the contract", "Tomorrow"], ["Update the brand deck", "Fri"], ["Reply to the podcast invite", "Fri"]];
+const WAITS = [["JS", "Jonas Schmidt", "Signed contract", "3 days"], ["AN", "Ana Nowak", "Venue quote", "2 days"], ["PZ", "Paulina Zielińska", "Invoice details", "Today"], ["MK", "Marek Kowalski", "Logo files", "5 days"], ["EW", "Ewa Wójcik", "Feedback on the deck", "1 week"]];
+const taskRow = ([t, d]) => `<div class="r"><span class="c"></span><span class="x">${esc(t)}</span><span class="d">${esc(d)}</span></div>`;
+const waitRow = ([a, n, t, d]) => `<div class="r"><span class="av">${a}</span><span class="who">${esc(n)}</span><span class="x" style="color:var(--muted)">${esc(t)}</span><span class="d">${esc(d)}</span></div>`;
+const pillS = (ic, l, n) => `<span class="pill">${svg(ic)}${esc(l)}<b>${n}</b></span>`;
+function skFocus(w, h, left) {
+  const title = `<div class="t"><span>Focus</span></div>`;
+  if (!left) {
+    const n = Math.floor((h - 32 - 26 - 28) / 34);
+    return `<div class="sk" style="width:${w}px;height:${h}px">${title}${TASKS.slice(0, n).map(taskRow).join("")}<div class="ft"><span class="m">${TASKS.length - n} more</span>${pillS("clock", "Overdue", 2)}</div></div>`;
+  }
+  const cw = 300, n = Math.floor((h - 32 - 26 - 28) / 34);
+  const lc = left === "item"
+    ? `<div class="lc" style="width:${cw}px"><span class="nx">Next</span><div class="nt">Send Northwind the revised scope</div><div class="nm">Northwind, due 14:00, 45 min</div><span class="btn" style="margin-top:16px;align-self:flex-start">Start</span><div class="cap" style="margin-top:auto">8 left today</div></div>`
+    : `<div class="lc" style="width:${cw}px"><div class="bign">8</div><div class="cap">left today</div><div class="cnav" style="margin-top:auto"><span class="cn">${svg("clock")}<span class="l">Overdue</span><span class="c">2</span>${svg("chev")}</span></div></div>`;
+  const rows = (left === "item" ? TASKS.slice(1) : TASKS).slice(0, n);
+  return `<div class="sk" style="width:${w}px;height:${h}px">${title}<div style="display:flex;gap:40px;flex:1;min-height:0">${lc}<div style="flex:1;display:flex;flex-direction:column;min-width:0">${rows.map(taskRow).join("")}</div></div></div>`;
+}
+function skWait(w, h) {
+  const n = Math.min(WAITS.length, Math.floor((h - 32 - 26 - 28) / 34));
+  return `<div class="sk" style="width:${w}px;height:${h}px"><div class="t"><span>Waiting on</span></div>${WAITS.slice(0, n).map(waitRow).join("")}<div class="ft"><span class="m">${WAITS.length - n ? WAITS.length - n + " more" : ""}</span></div></div>`;
+}
+/* a mini Home window: tiles as [x, y, w, h, name, note] on the 8×4 grid */
+function miniHome(W, H, tiles, extra = "", cls = "") {
+  const g = tiles.map(([x, y, w, h, n, i]) => `<div style="grid-column:${x + 1}/span ${w};grid-row:${y + 1}/span ${h}">${esc(n)}${i ? `<i>${esc(i)}</i>` : ""}</div>`).join("");
+  const size = W ? `width:${W}px;height:${H}px` : "width:100%;aspect-ratio:1.6";
+  return `<div class="mh ${cls}" style="${size}"><div class="bar top"></div><div class="g">${g}</div><div class="bar bot"></div>${extra}</div>`;
+}
+const HOME = [[0, 0, 4, 2, "Focus", "4×2"], [4, 0, 2, 2, "Today", "2×2"], [6, 0, 2, 2, "Waiting on", "2×2"], [0, 2, 4, 2, "Inbox", "4×2"], [4, 2, 2, 2, "Portfolio", "2×2"], [6, 2, 2, 1, "Deadlines", "2×1"], [6, 3, 1, 1, "Clock"], [7, 3, 1, 1, "Cap­ture"]];
+const ROLES = [
+  ["client_work", "Client work", "Agencies and freelancers: what's due, who owes you, every client at a glance.", [[0, 0, 4, 2, "Focus", "4×2"], [4, 0, 2, 2, "Today", "2×2"], [6, 0, 2, 2, "Waiting on", "2×2"], [0, 2, 4, 2, "Inbox", "4×2"], [4, 2, 2, 2, "Portfolio", "clients"], [6, 2, 2, 1, "Deadlines"], [6, 3, 1, 1, "Clock"], [7, 3, 1, 1, "Cap­ture"]]],
+  ["founder", "Founder", "The day, the inbox, the team and the calls only you can make.", [[0, 0, 4, 2, "Today", "4×2, the day line"], [4, 0, 4, 2, "Inbox", "4×2"], [0, 2, 2, 2, "Decisions"], [2, 2, 2, 2, "Team now"], [4, 2, 2, 2, "Waiting on"], [6, 2, 2, 1, "Deadlines"], [6, 3, 1, 1, "Count­down"], [7, 3, 1, 1, "Clock"]]],
+  ["developer", "Developer", "Deep work first: the next task, a timer, a saved view of your issues.", [[0, 0, 4, 2, "Focus", "4×2"], [4, 0, 2, 2, "Focus timer"], [6, 0, 2, 2, "Today"], [0, 2, 4, 2, "View", "a saved list, e.g. my open issues"], [4, 2, 2, 2, "Recent notes"], [6, 2, 2, 1, "Shortcuts"], [6, 3, 2, 1, "Clock", "two zones"]]],
+  ["creator", "Creator", "Making things: the work, the notes, the dates that matter.", [[0, 0, 4, 2, "Focus", "4×2"], [4, 0, 2, 2, "Today"], [6, 0, 2, 1, "Countdown", "to a launch"], [6, 1, 2, 1, "Capture"], [0, 2, 4, 2, "Recent notes", "4×2"], [4, 2, 2, 2, "Deadlines"], [6, 2, 2, 1, "Weather"], [6, 3, 2, 1, "Clock"]]],
+  ["student", "Student", "Classes, deadlines and focused study.", [[0, 0, 4, 2, "Today", "4×2, classes"], [4, 0, 2, 2, "Deadlines"], [6, 0, 2, 2, "Focus timer"], [0, 2, 4, 2, "Focus", "4×2"], [4, 2, 2, 2, "Recent notes"], [6, 2, 2, 1, "Countdown", "to exams"], [6, 3, 2, 1, "Weather"]]],
+  ["personal", "Personal", "Life admin, calm: the day, the weather, what's next.", [[0, 0, 4, 2, "Today", "4×2"], [4, 0, 2, 1, "Weather"], [4, 1, 2, 1, "Countdown"], [6, 0, 2, 2, "Clock", "2×2 dial"], [0, 2, 4, 2, "Focus", "4×2"], [4, 2, 2, 2, "Recent notes"], [6, 2, 2, 1, "Capture"], [6, 3, 2, 1, "Pick up"]]],
+];
+const WIDGETS = [
+  ["Settled", ["Inbox"], true],
+  ["Group 1: the day and the work", ["Focus", "Focus timer", "Today", "Up next", "Deadlines", "View", "Close the day", "Pick up"]],
+  ["Group 2: people and promises", ["Waiting on", "On my plate", "People to reach", "Team now", "Board (agents)", "Catch up (Chat)", "Agent output pin"]],
+  ["Group 3: projects, clients, meetings", ["Hub", "Portfolio", "Decisions", "Meeting", "Pulse", "Activity", "Recently linked", "Recent notes"]],
+  ["Group 4: extras and faces", ["Clock", "Weather", "Countdown", "Time", "Soundspace", "Quick capture", "Shortcuts", "Habits (redraw only)", "Getting started", "the five new faces"]],
+];
+
+const DECIDE = [
+  { id: "H55", t: "Inbox's rules become the rules for every list widget",
+    why: "You settled Inbox; the plan said the bar for the rest waits for your verdict on it, but never asked. The rules: rows keep their height and stack from the top, and the bottom stays empty. What doesn't fit becomes \"N more\" and buttons pinned to the bottom edge. From the 1920 window, a left column holds the widget's big number or first item. Only names are strong. Empty and error states use line drawings and the module's own words. This replaces two lines of the responsive rule (§11.1): spare room no longer widens the row spacing, and the left column starts at 860 px inside the tile, not 600.",
+    opts: [["a", "Yes, for every list widget", "Focus, Waiting on, Deadlines and the rest start from Inbox's rules, so Home reads as one set.", "kit"], ["b", "Inbox only", "Each widget is decided from scratch as it's drawn.", null]] },
+  { id: "H56", t: "What the left column holds on wide tiles, for widgets with a next thing",
+    why: "Inbox's left column holds its big number. Focus, Today, Up next and Meeting have a next thing you act on. The responsive rule drew that thing large with its one action (Start, Join). Both drawn below for Focus at 4×2 in a 1920×1080 window, at true size.",
+    opts: [["a", "The next thing, large, with its one action", "Start is one click from Home. The count sits at the bottom of the column. Widgets with no next thing (Waiting on, Deadlines) keep Inbox's big number.", "item"], ["b", "The big number, as in Inbox", "Every wide list looks the same; the next task is the first row on the right.", "num"]] },
+  { id: "H57", t: "The line under \"Nothing new.\"",
+    why: "Inbox zero says \"The last email came at 09:12, from Ana Nowak.\" under \"Nothing new.\". It shows Inbox is live, but it's a summary line you didn't ask for (P4). When the data is stale, the widget says so on its own line either way. Both drawn at 4×2 in a 1440×900 window, at true size.",
+    opts: [["a", "Drop it", "\"Nothing new.\" and the drawing, nothing else. Calmer, and true to your rule against digest lines.", false], ["b", "Keep it", "One quiet line that proves the widget isn't stuck.", true]] },
+  { id: "H58", t: "How the remaining widgets get drawn",
+    why: "Inbox took three rounds, one widget at a time. 33 widgets and the five new faces are left (below). With H55 settled, most of the work is applying the rules well, not deciding again. Inbox's leftovers (Light and Black surfaces, the keyboard focus ring and the grow animation) go into group 1 either way.",
+    opts: [["a", "In four groups, one review each", "Each group is drawn at every size and window in the studio, with questions batched at the end of the group. Four reviews instead of 33.", "groups"], ["b", "One widget at a time, as with Inbox", "The slowest way, and the most control.", null]] },
+  { id: "H59", t: "Where the gallery opens when you add a widget",
+    why: "Edit mode isn't drawn yet. You said no panels on Home because they cover part of it. Sketches of a 1440×900 window.",
+    opts: [["a", "The same centred box as an expanded widget", "One box pattern for Home (H22): widgets by module, then Across modules, then Extras, each with a live preview at its sizes. Drag one out onto the grid, or click to drop it in the first free spot.", "box"], ["b", "A strip along the bottom while editing", "The grid stays visible above it, but the strip covers the bottom row.", "strip"], ["c", "A page of its own", "Room for big previews, but you lose sight of your Home while choosing.", "page"]] },
+  { id: "H60", t: "How you resize a widget",
+    why: "Each widget has a few sizes (H11). Sketches of a Focus tile in edit mode.",
+    opts: [["a", "Drag its corner; it snaps to the next size", "The size shows while you drag (4×2). Its sizes are also listed in its settings, for the keyboard (H37).", "drag"], ["b", "Pick a size from a menu", "Right-click or ⋯ in edit mode, then Small, Medium, Large or Wide. No dragging.", "menu"]] },
+  { id: "H61", t: "The six starter pages, one per onboarding role",
+    why: "H8 b chose starter pages by role. Onboarding asks one of six roles. On the first Home, Getting started takes the top right 2×2 until you finish or dismiss it. If you answered \"a team\", Team now takes the place of the bottom right tiles. Every page fills all 32 cells and uses only widgets in wave 1 or 2.",
+    opts: [["a", "As drawn", "Change any page with a note under it.", "roles"], ["b", "One page for everyone", "Simpler first run; the role only changes Getting started's list.", null]] },
+  { id: "H62", t: "How Home arrives when you open it",
+    why: "Brand decision 53: arrive, then stop. Nothing moves afterwards (no live reordering, no ambient motion beyond a face you turned on). Press Play to compare.",
+    opts: [["a", "The tiles fade up together, once", "260 ms on open and on a page turn, then still. None when reduced motion is on, or when you come back within a minute.", "arrive"], ["b", "No motion", "Home is simply there.", "none"]] },
+];
+const READINGS = [
+  { id: "R45", t: "H45, numbers in rows", note: "Your note: \"The widget numbers should follow the app font, unless those are faces or big numbers of course\". My reading: numbers in rows (counts, times, dates) use the app font you pick; faces and big numbers keep their own font (Geist display, or the face's font)." },
+  { id: "R29", t: "H29, the gallery's category names", note: "You were between \"Extras\" and \"Other\". I picked Extras, because Other reads as leftovers. The multi-module category is \"Across modules\"." },
+];
+const AHEAD = [
+  "<b>P1 to P5</b> (§4): every size drawn, never stretched; meaning never on colour alone; every row a link, 28 px targets, nothing under 11 px; quiet by default, no middle dots; one fact, one place.",
+  "<b>Kit rules</b>: in a second line the date or time comes first and keeps its width; a widget picks its layout from its size in pixels.",
+  "<b>Meeting is one widget</b> that changes with the meeting (before, during, after), not separate Prep and Wrap widgets.",
+  "<b>On my plate keeps an item until you answer it</b>, which is where it stops overlapping Activity and notifications.",
+  "<b>Portfolio shows clients or projects</b> as a setting, not two widgets. <b>Pinned item</b> becomes the Hub's smallest size.",
+  "<b>Getting started</b> (W51) as agreed with onboarding: items tick themselves; dismiss for good.",
+  "<b>The island</b>: the dock draws your Small and Medium widgets on its black surface with the dark tokens (DI9 a, decided in the dock project).",
+];
+const ELSEWHERE = [
+  "<b>Mike</b>: the widget data contracts (§5), including the fields Inbox needs (first words, flags, message count, each account's sync state). Filed when the widget is built.",
+  "<b>Mail</b>: whether Mail's own list follows H53 and makes only the name strong.",
+  "<b>Command bar (#5)</b>: the keys for running Home from the keyboard (H37).",
+  "<b>Themes (#6)</b>: per-widget colour, after themes land (H17).",
+  "<b>Parked by you</b>: Display mode (H40), stacks (H9), At risk and On this day (W54, W58).",
+];
+
+function decVis(q, o) {
+  const [v, , , key] = o;
+  if (q.id === "H55") {
+    if (key === "kit") return `<div class="vis" style="display:flex;gap:12px">${skFocus(440, 282, null)}${skWait(300, 282)}</div><span class="cap2">Sketches at 1024×700 sizes: Focus 4×2 and Waiting on 2×2 with Inbox's rules. Rows from the top, the bottom line pinned.</span>`;
+    return `<div class="vis">${inbox(492, 282, { content: "busy" }).html}</div><span class="cap2">Inbox as settled, 4×2 at 1024×700. The others would start from a blank page.</span>`;
+  }
+  if (q.id === "H56") return `<div class="vis">${skFocus(940, 472, key)}</div>`;
+  if (q.id === "H57") { const k = ZLINE; ZLINE = key; const h = inbox(700, 382, { content: "zero" }).html; ZLINE = k; return `<div class="vis">${h}</div>`; }
+  if (q.id === "H58") {
+    if (key !== "groups") return `<div class="vis wl"><div class="chips">${WIDGETS.flatMap((g) => g[1]).map((n, i) => `<span${i ? "" : ' class="done"'}>${i ? i + 1 + ". " : ""}${esc(n)}</span>`).join("")}</div></div><span class="cap2">33 rounds after Inbox.</span>`;
+    return `<div class="vis wl">${WIDGETS.map(([g, ws, done]) => `<div class="grp"><span>${esc(g)}</span><div class="chips">${ws.map((n) => `<span${done ? ' class="done"' : ""}>${esc(n)}</span>`).join("")}</div></div>`).join("")}</div>`;
+  }
+  if (q.id === "H59") {
+    const W = 560, H = 350;
+    const tiles = HOME;
+    const cats = ["Focus", "Focus timer", "Today", "Up next", "Deadlines", "View", "Inbox", "Waiting on"];
+    if (key === "box") return `<div class="vis">${miniHome(W, H, tiles, `<div class="dim"></div><div class="box" style="left:15%;top:14%;width:70%;height:72%"><div class="bt"><span>Add a widget</span><span style="color:var(--subtle);font-weight:400;display:flex;gap:10px"><span style="color:var(--fg)">Tasks</span><span>Calendar</span><span>Mail</span><span>Across modules</span><span>Extras</span></span></div><div class="gg">${cats.map((c) => `<span>${c}</span>`).join("")}</div></div>`, "edit")}</div>`;
+    if (key === "strip") return `<div class="vis">${miniHome(W, H, tiles, `<div class="strip">${cats.map((c) => `<span>${c}</span>`).join("")}</div>`, "edit")}</div>`;
+    return `<div class="vis"><div class="mh" style="width:${W}px;height:${H}px"><div class="bar top"></div><div class="box" style="left:3%;top:11%;right:3%;bottom:11%;border:0;background:none;padding:6px"><div class="bt"><span>Add a widget</span><span style="color:var(--subtle);font-weight:400">Back to Home</span></div><div class="gg" style="grid-template-columns:repeat(4,1fr)">${cats.concat(["Clock", "Weather", "Countdown", "Hub"]).map((c) => `<span style="height:54px">${c}</span>`).join("")}</div></div><div class="bar bot"></div></div></div>`;
+  }
+  if (q.id === "H60") {
+    const tile = `<div style="position:relative;display:inline-block;outline:1px dashed var(--hair);outline-offset:3px;border-radius:var(--r-xl)">${skFocus(440, 282, null)}`;
+    if (key === "drag") return `<div class="vis" style="padding:24px 24px 44px">${tile}<span class="handle"></span><span class="szl">4×2</span></div></div>`;
+    return `<div class="vis" style="padding:20px">${tile}<div class="menu" style="right:12px;top:40px"><span>Small<i style="font-style:normal;color:var(--subtle)">1×1</i></span><span>Medium<i style="font-style:normal;color:var(--subtle)">2×1</i></span><span>Large<i style="font-style:normal;color:var(--subtle)">2×2</i></span><span class="on">Wide<i style="font-style:normal">4×2</i></span></div></div></div>`;
+  }
+  if (q.id === "H61") {
+    if (key !== "roles") return `<div class="vis">${miniHome(420, 262, [[0, 0, 4, 2, "Today", "4×2"], [4, 0, 2, 2, "Focus"], [6, 0, 2, 2, "Getting started", "first run"], [0, 2, 4, 2, "Inbox"], [4, 2, 2, 2, "Waiting on"], [6, 2, 2, 1, "Weather"], [6, 3, 2, 1, "Clock"]])}</div><span class="cap2">One page for every role.</span>`;
+    return `<div class="roles">${ROLES.map(([id, n, d, t]) => `<figure>${miniHome(0, 0, t)}<figcaption><b>${esc(n)}.</b> ${esc(d)}</figcaption>${noteHTML("start-" + id, "Change anything on this page?")}</figure>`).join("")}</div>`;
+  }
+  if (q.id === "H62") return `<div class="anim${key === "arrive" ? " a-on" : ""}" data-anim>${miniHome(420, 262, HOME, "", key === "arrive" ? "a" : "")}</div>`;
+  return "";
+}
+function decHTML(q) {
+  const pick = NOTES["call-" + q.id] && NOTES["call-" + q.id].pick;
+  const rec = q.opts[0][0];
+  const two = q.id === "H58" || q.id === "H62";
+  const body = q.id === "H61"
+    ? `<div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${decVis(q, o)}</div>`).join("")}</div>`
+    : `<div class="opts${two ? " two" : ""}">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${decVis(q, o)}</div>`).join("")}</div>`;
+  const play = q.id === "H62" ? `<button type="button" class="replay" data-replay>Play</button>` : "";
+  return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3><p class="why">${esc(q.why)}</p>${play}${body}<div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
+}
+function drawDecide() {
+  const r = READINGS.map((q) => { const pick = NOTES["call-" + q.id] && NOTES["call-" + q.id].pick; return `<div class="call"><b>${esc(q.t)}</b><p class="muted" style="font-size:14px">${esc(q.note)}</p><div class="pick"><button type="button" data-pick="call-${q.id}:ok" aria-pressed="${pick === "ok"}">That's right</button><button type="button" data-pick="call-${q.id}:no" aria-pressed="${pick === "no"}">Not quite</button></div>${noteHTML("call-" + q.id, "If not, what did you mean?")}</div>`; }).join("");
+  $("#tally").innerHTML = `<span><b>${DECIDE.length}</b> need you (H55 to H62)</span><span><b>${READINGS.length}</b> of my readings to confirm</span><span><b>${AHEAD.length}</b> going ahead unless you object</span><span><b>${ELSEWHERE.length}</b> not yours, or parked</span>`;
+  $("#decide").innerHTML = `<div class="bucket"><h3>1. Need you</h3></div>${DECIDE.map(decHTML).join("")}
+  <div class="card bucket"><h3>2. My readings of your notes: right?</h3>${r}</div>
+  <div class="card bucket"><h3>3. Going ahead unless you object</h3><p class="subtle">My choices, recorded in the plan with why and what I rejected. Leave a note if one is wrong.</p><ul>${AHEAD.map((x) => `<li>${x}</li>`).join("")}</ul>${noteHTML("call-ahead", "Anything here you'd change?")}</div>
+  <div class="card bucket"><h3>4. Not yours, or parked</h3><ul>${ELSEWHERE.map((x) => `<li>${x}</li>`).join("")}</ul></div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-replay]"); if (!b) return;
+  const a = b.closest(".dq").querySelectorAll("[data-anim]");
+  for (const x of a) { x.classList.remove("play"); void x.offsetWidth; x.classList.add("play"); }
+});
+
 function draw() {
   document.documentElement.dataset.wt = S.wt; document.documentElement.dataset.foot = S.foot;
   const r = { sharp: [0, 0], soft: [16, 8], round: [24, 16] }[S.rad];
@@ -703,6 +940,7 @@ function draw() {
   $("#sum").textContent = `${n} frames checked at true size: ${bad ? bad + " with a problem" : "nothing cut off, no text under 11 px, no row taller than its text"}.`;
   window.__studio = { n, bad, ...S };
   drawCalls();
+  drawDecide();
 }
 
 function seg(el, key, opts) {

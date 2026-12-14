@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, later):** H51–H54 answered "a" for all (§6). Inbox is settled as drawn in the studio: name-only bold, line illustrations, both counts kept, the buttons pinned to the bottom edge, the counts column from 1920 up. Still undrawn for Inbox: Light and Black surfaces, the keyboard focus ring (H37 b), the grow animation. Next: Focus in the studio, to the same bar.
+- **Now (2026-12-14, evening):** he asked for everything left to decide, with pictures, in one place. It's the top of the widget studio (§13): calls H55–H62, two readings to confirm (R45, R29), and lists of what goes ahead unless he objects and what isn't his. Answers save in the studio's db `notes` (docs `call-H55`…`call-H62`, `call-R45`, `call-R29`, `call-ahead`, and `start-<role>` notes for H61). Next: his answers, then the remaining widgets as H58 says.
+- **Earlier (2026-12-14, later):** H51–H54 answered "a" for all (§6). Inbox is settled as drawn in the studio: name-only bold, line illustrations, both counts kept, the buttons pinned to the bottom edge, the counts column from 1920 up. Still undrawn for Inbox: Light and Black surfaces, the keyboard focus ring (H37 b), the grow animation. Next: Focus in the studio, to the same bar.
 - **Earlier (2026-12-14):** Inbox round 2 notes read (§6). He liked the new left side; his one change was the floating bottom line, drawn pinned and as top tabs (call H54). His first H51–H53 taps didn't count (he couldn't undo them).
 - **Before (2026-12-09, afternoon):** Inbox round 2 is in the widget studio (https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh, §12.2): his five round-1 notes answered, inbox zero at every size, error states in Mail's words, three illustration styles and the expanded view.
 - **Before that (2026-12-09, later):** Maciej wants every widget to be "a work of art", one at a time. The widget studio (`prototypes/widget-studio.html`, https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh) draws Inbox at true size at 4×2 and 4×4 in all seven windows, plus its states (§12). His notes save per frame into its database (collection `notes`). Next: read his Inbox notes, fix them, then the next widget (Focus) to the same bar.
@@ -1184,3 +1185,32 @@ Maciej found the round-2 layouts weird (the wide Inbox above all) and asked for 
 ### 12.4 Call H54 (sent 2026-12-14)
 
 - **H54 Where Back today and Waiting for a reply go on the narrower tiles (below 1920), when they don't fit as lists.** His `r2-busy-4x2-1024` note. (a) on the bottom edge, pinned, with "N more" on its left (recommended, agent's choice): the list stays one glance, and the 4×4 tiles still show all three lists at once; (b) at the top, as tabs in the title row (Unread, Back today, Waiting for a reply with their counts): the tile shows one list at a time and a tab switches it in place, a one-step control under H21 b. On 1920 and wider the counts column holds them either way.
+
+## 13. Everything left to decide (2026-12-14, evening)
+
+Maciej: "List out everything I need to decide on with visual aid as an artifact, let's get it done." Every call H1–H54 was answered, so this is the inventory of what's still open, sorted into four buckets, at the top of the widget studio (https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh). Sources: this plan's open and agent's-choice lines, the old decision sheet's db (nothing new after 2026-12-09) and the hub's shared notes (onboarding roles, the dock's DI9).
+
+### 13.1 Calls that need him (H55–H62), each drawn
+
+- **H55 Inbox's rules become the rules for every list widget.** Rows keep their height and stack from the top; "N more" and buttons pinned to the bottom edge; from the 1920 window a left column holds the big number or first item; only names strong; line drawings and the module's own words for states. Replaces two lines of §11.1: rule 7's wider row spacing goes, and rule 3's split moves from 600 px to 860 px inside the tile. (a) every list widget (recommended); (b) Inbox only.
+- **H56 What the left column holds on wide tiles, for widgets with a next thing** (Focus, Today, Up next, Meeting). (a) the next thing large with its one action (Start, Join), the count at the bottom; widgets with no next thing keep the big number (recommended, as §11.1 rule 3 drew it); (b) the big number, as Inbox.
+- **H57 The line under "Nothing new."** (a) drop it: P4 and his rule against digest lines; staleness has its own line anyway (recommended); (b) keep "The last email came at 09:12, from Ana Nowak."
+- **H58 How the remaining widgets get drawn.** 33 widgets and the five new faces are left. (a) four groups (the day and the work; people and promises; projects, clients, meetings; extras and faces), each drawn whole in the studio with questions at the end of the group, Inbox's leftovers in group 1 (recommended); (b) one at a time, as with Inbox.
+- **H59 Where the gallery opens in edit mode.** (a) the same centred box as an expanded widget, categories as H18/H29, live previews, drag out or click to place (recommended: one box pattern, no panels); (b) a strip along the bottom; (c) a page of its own.
+- **H60 How you resize a widget.** (a) drag the corner, snapping to the widget's sizes, with the size shown; sizes also in its settings for the keyboard (recommended); (b) a size menu in edit mode.
+- **H61 The six starter pages** (client work, founder, developer, creator, student, personal; onboarding's roles). Each fills 32 cells from wave 1 and 2 widgets; Getting started takes the top right 2×2 on the first Home; "a team" swaps Team now into the bottom right. (a) as drawn, notes per page (recommended); (b) one page for everyone.
+- **H62 How Home arrives.** (a) tiles fade up together once, 260 ms, on open and page turn; none under reduced motion or on a return within a minute (recommended; decision 53, arrive then stop); (b) no motion.
+
+### 13.2 Readings to confirm
+
+- **R45:** H45's note read as: numbers in rows follow the app font; faces and big numbers keep their own.
+- **R29:** H29, "Extras" picked between his two; "Across modules" for the multi-module category.
+
+### 13.3 Going ahead unless he objects (agent's choices, already recorded)
+
+P1–P5 (§4); the kit rules (§10.3); Meeting as one widget; On my plate keeps an item until answered; Portfolio clients or projects as a setting and Pinned item as the Hub's smallest size (H16); Getting started as agreed with onboarding; the island draws Small and Medium widgets on its black surface (DI9 a).
+
+### 13.4 Not his, or parked
+
+Mike: the widget data contracts (§5) incl. Inbox's fields (§12.2). Mail: whether its list follows H53. #5: keys for H37. #6: per-widget colour (H17). Parked by him: Display mode (H40), stacks (H9), W54 and W58.
+
