@@ -17,6 +17,7 @@
     "'do'/'by' + a day is the deadline; its time is the due time. A bare day with a time schedules; a bare day alone is a due day.",
     "Weekdays are the next one, today included. 'DD.MM.' is its next occurrence; a year is taken as typed.",
     "Before 04:00, 'tomorrow'/'jutro' (and 'pojutrze') count from the day that's coming.",
+    "Two-letter day abbreviations (pt, wt, sr, śr) read only in lowercase: 'PT', 'Sr.' are words.",
     "Words match whole: a letter or digit on either side stops them; Polish words read with or without Polish letters.",
     "'o' is a preposition when a noun follows the number ('o 3 projekty')."
   ],
@@ -663,6 +664,18 @@
       }
     },
     {
+      "phrase": "3.1.2027. (a sentence's closing dot)",
+      "input": "Urlop 3.1.2027.",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Urlop",
+        "due": "2027-01-03",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
       "phrase": "do 30.4.",
       "input": "Zeznanie do 30.4.",
       "now": "2026-12-16T10:00",
@@ -839,6 +852,31 @@
       "expect": {
         "title": "Siłownia",
         "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "tomorrow after midnight, on the night clocks go forward",
+      "input": "Gym tomorrow",
+      "now": "2026-03-29T00:30",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Gym",
+        "due": "2026-03-29",
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "the day is 23 hours long: count days, not hours"
+    },
+    {
+      "phrase": "jutro after midnight, on the night clocks go back",
+      "input": "Siłownia jutro",
+      "now": "2026-10-25T00:30",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Siłownia",
+        "due": "2026-10-25",
         "dueTime": null,
         "scheduled": null
       }
@@ -1049,6 +1087,45 @@
         "dueTime": null,
         "scheduled": null
       }
+    },
+    {
+      "phrase": "stays words: Book PT session",
+      "input": "Book PT session",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Book PT session",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "two-letter day abbreviations read only in lowercase"
+    },
+    {
+      "phrase": "stays words: Interview Sr. engineer",
+      "input": "Interview Sr. engineer",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Interview Sr. engineer",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "two-letter day abbreviations read only in lowercase"
+    },
+    {
+      "phrase": "stays words: WT check",
+      "input": "WT check",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "WT check",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "two-letter day abbreviations read only in lowercase"
     }
   ]
 }

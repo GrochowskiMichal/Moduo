@@ -108,9 +108,15 @@ const EN_LEAD = "(?:(on|by)\\s+)?";
 
 const PL_DAY_RE = () => new RegExp(`${OPEN}${PL_LEAD}(${PL_DAY_WORDS})${CLOSE}`, "iu");
 const EN_DAY_RE = () => new RegExp(`${OPEN}${EN_LEAD}(${EN_DAY_WORDS})${CLOSE}`, "iu");
-/** "25.12." (its next occurrence) or "25.12.2027"; the closing dot is what makes it a date. */
+/**
+ * "25.12." (its next occurrence) or "25.12.2027" (a sentence's closing dot
+ * after the year belongs to it); the dot after the month is what makes it a date.
+ */
 const DOTTED_RE = () =>
-  new RegExp(`(?<![${WORD}.])${PL_LEAD}(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?(?![${WORD}.])`, "iu");
+  new RegExp(
+    `(?<![${WORD}.])${PL_LEAD}(\\d{1,2})\\.(\\d{1,2})\\.(?:(\\d{4})\\.?)?(?![${WORD}.])`,
+    "iu",
+  );
 /** "za 3 dni", "za tydzień", "za 2 tygodnie" (English "in 3 days" is chrono's own). */
 const IN_DAYS_RE = () =>
   new RegExp(
@@ -175,8 +181,6 @@ const AFTER_CLOCK_OK = new Set([
   "tmrw",
 ]);
 
-const DAY_MS = 86_400_000;
-
 function midnight(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
@@ -229,6 +233,8 @@ const plDay: Matcher<Omit<DayWord, "start" | "end">> = {
         weekday: null,
       };
     }
+    // "PT", "Sr." and "WT" are English words: the two-letter abbreviations read only in lowercase.
+    if (word.length === 2 && m[2] !== word) return null;
     const weekday = PL_WEEKDAYS[word];
     return { day: nextWeekday(weekday, now), due: isDue(m[1]), weekday };
   },
@@ -426,7 +432,12 @@ const tomorrowAfterMidnight: chrono.Refiner = {
     if (context.refDate.getHours() >= TOMORROW_CUTOFF_HOUR) return results;
     for (const result of results) {
       if (!/(?:^|\s)(?:tomorrow|tmrw|tmr)(?=\s|$)/i.test(result.text)) continue;
-      const day = new Date(result.start.date().getTime() - DAY_MS);
+      // A calendar day back, not 24 hours: the night clocks change has 23 or 25.
+      const day = new Date(
+        result.start.get("year") ?? 0,
+        (result.start.get("month") ?? 1) - 1,
+        (result.start.get("day") ?? 1) - 1,
+      );
       result.start.assign("day", day.getDate());
       result.start.assign("month", day.getMonth() + 1);
       result.start.assign("year", day.getFullYear());
