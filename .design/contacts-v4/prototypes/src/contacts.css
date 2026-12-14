@@ -235,3 +235,25 @@ html[data-narrow] .crow > .c-co { display: none; }
 .nstep[data-item] { cursor: default; border-radius: var(--radius-md); }
 .nstep[data-item]:hover { background: var(--state-hover); }
 .nstep[data-selected] { background: var(--state-selected); box-shadow: inset 0 0 0 1px var(--state-selected-edge); }
+
+/* ── Frame 13: one screen. Tree rows: an arrow slot, then the row (Notes' tree) ── */
+.tr { display: flex; align-items: center; min-height: var(--row-h); border-radius: var(--radius-md); color: var(--foreground); }
+.tr:hover { background: var(--state-hover); }
+.tr.cur { background: var(--state-selected); box-shadow: inset 0 0 0 1px var(--state-selected-edge); }
+.tr.mirror { box-shadow: inset 0 0 0 1px var(--state-selected-edge); }
+.tr .tchev { width: 1.25rem; height: var(--row-h); flex-shrink: 0; display: grid; place-items: center; color: var(--subtle-foreground); border-radius: var(--radius-sm); }
+.tr button.tchev:hover { color: var(--foreground); }
+.tr .tmain { flex: 1; min-width: 0; height: var(--row-h); display: flex; align-items: center; gap: 0.5rem; padding-right: var(--panel-pad); font-size: var(--text-sm); color: inherit; text-align: left; }
+.tr .tmain > .ic { color: var(--muted-foreground); }
+.tr.cur .tmain > .ic { color: var(--foreground); }
+.tr .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr .meta { font-size: var(--text-xs); color: var(--subtle-foreground); }
+.tr .lk { color: var(--subtle-foreground); display: inline-flex; }
+.tr.kid .tmain { padding-left: 1rem; }
+.tr.kid2 .tmain { padding-left: 2rem; }
+.tr.kid .tchev, .tr.kid2 .tchev { order: 0; }
+.tr.addrow .tmain { color: var(--muted-foreground); }
+.crow.imp > span:first-child { display: flex; align-items: center; gap: 0.5rem; }
+.tmore { padding: 0.25rem 0 0.25rem 2.25rem; font-size: var(--text-xs); }
+.walk { margin: 0; padding: var(--pad-y-sm) var(--pad-x) var(--pad-y) 2rem; display: grid; gap: var(--pad-y-sm); font-size: var(--text-sm); }
+.walk li { display: flex; gap: var(--pad-x-sm); align-items: flex-start; justify-content: space-between; }

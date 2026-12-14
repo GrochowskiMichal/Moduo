@@ -43,7 +43,7 @@ const GROUPS = [
       why: "Evidence: the first-visit pattern (one frame per module, at most three highlights, once per person), judgment: the second highlight is the one place a personal user learns the CRM exists without having to meet it." }] },
   ] },
 
-  { id: "g12", f: 12, sub: "Both worlds: two ways to split the same three panels, each run through Day 1 with friends, a client work session, the Sales board and 412 people to sort and select. Drawn on 12-08 after your K4 note. Candidate A (12a to 12d) is recommended; B (12e, 12f) draws only where it differs, and today's page is 1c. Answer K4 first: K5, K6, K7, K14 and K26 still describe K4 a's panels and get re-cut to match your answer.", calls: [
+  { id: "g13", f: 13, sub: "One screen for both, drawn on 12-14 after your and Mike's note. Answer K4 first (f is recommended), then K69 to K76, which settle how it behaves. Frame 12 keeps the two earlier candidates (d and e). K5, K6, K7, K14 and K26 still describe K4 a's panels and get re-cut once K4 is settled. Then do the walkthrough below.", calls: [
     { id: "K4", star: true, t: "Where the list and the record live", cut: "Alpha", parts: [{ k: "q", q: "How do the three panels split, so a studio can work a whole client from one screen and someone with friends and birthdays still sees a simple address book?",
       opts: [
         { k: "a", l: "Left: navigation (People first; Companies, lists and saved views once you have them, K67). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern)", see: "1a" },
@@ -51,11 +51,71 @@ const GROUPS = [
         { k: "c", l: "Today: the left panel is the list, the centre is the record", see: "1c" },
         { k: "d", l: "Your people on the left. The left panel lists what you can open: Coming up, then companies, lists and views as you make them, then everyone A to Z. The centre is what's open: a person's or company's page with all the work, or a list, board or table with its filters and columns. The right panel is what you clicked inside it: the person's card, then any task, mail, meeting, note or project you click on their page", see: "12a" },
         { k: "e", l: "The list follows you. a's panels while you browse; opening someone's full page puts their workspace in the centre and swaps the left panel to the list you came from, with a way back", see: "12e" },
-      ], rec: "d",
-      why: "Evidence: your 12-08 note on K4 (a client's whole workspace in the centre with its things on the right, a clean way to browse, a left panel that isn't one row on Day 1), Chat's and Notes' panels (the left lists what you open), Tasks v3 (call 32), judgment. d keeps the power of today's page (c) and moves the browsing tools that made it messy (filters, sort, the status and tag menus, the duplicates banner) out of the left panel into the centre, where a board or a table gets the full width. The left panel keeps only names and places, so someone with friends and birthdays sees their address book there. e keeps browsing just as clean, but the left panel changes under you and is one row on Day 1 until you open someone. a gets the same workspace only after ⌘↩ (a second step, and the list is gone while you're in it), b replaces the list on every click, and both leave Day 1's left panel one row long. Consequences: Coming up is the left panel's top row (K26), a person's page is the centre (K8), and the right panel's views (Details, Notes, Linked, Prep) gain whatever you click." }] },
+        { k: "f", l: "One screen for both (you and Mike, 12-14). d's panels, with People and Companies working like pages in Notes: click the word to open that list in the centre (filters, columns, selection; a click on a row previews it on the right), and use its arrow to show or hide the names underneath, even while the list is open. A name opens that person in the centre with their context on the right. Lists and views open in the centre. Whatever is previewed on the right moves to the centre with one step, and back returns you to the list as you left it", see: "13a" },
+      ], rec: "f",
+      why: "Evidence: your and Mike's 12-14 note (one screen that works for both; a contact in the centre with context on the right for personal use; a list in the centre with a preview on the right for CRM work; a way to move the contact from the right panel to the centre; People and Companies as expandable sections whose name opens the list even when collapsed), your 12-08 note on K4, the Notes tree (a click opens a page, its arrow shows the pages under it), Tasks' sidebar (it remembers which groups you closed), Chat. f is d with two changes: Companies works like People, and both can close, so a studio's left panel stays short while a person on their own keeps their address book in view. Its cost: right after a big import the open People section is long and noisy until you clean up or close it (13b). It beats e because nothing in the left panel changes under you, and a and b because the person's workspace is one click away and Day 1's left panel is the address book. K69 to K76 settle the details. Consequences: Coming up is the left panel's top row (K26), a person's page is the centre (K8), and the right panel's views (Details, Notes, Linked, Prep) gain whatever you click." }] },
+    { id: "K69", star: true, t: "A name in the left panel", cut: "Alpha", parts: [{ k: "q", q: "What does a click on a person's name in the left panel do?",
+      opts: [
+        { k: "a", l: "Opens them in the centre: their page with all the work, their card on the right", see: "13a" },
+        { k: "b", l: "Previews them on the right; the centre keeps what it showed, and the arrow or ⌘↩ moves them to the centre", see: "13g" },
+      ], rec: "a",
+      why: "Evidence: your 12-14 note (the contact in the centre, context on the right), Notes and Chat (a click in the left panel opens it in the centre). b saves the centre but adds a step to every page, and the left panel then means two things: the word People opens, a name previews." }] },
+    { id: "K70", t: "People open or closed", cut: "Alpha", parts: [{ k: "q", q: "Is the People section open or closed when you start, and what happens as it grows?",
+      opts: [
+        { k: "a", l: "Open for everyone. Close it once and Moduo remembers, per person, like the groups in Tasks' sidebar", see: "13a" },
+        { k: "b", l: "Open until about 200 people, then closed by itself (you can still open it)" },
+        { k: "c", l: "Closed for everyone; the list in the centre is how you browse" },
+      ], rec: "a",
+      why: "Evidence: Tasks' sidebar (collapse is remembered per group), your note (a personal user wants their contacts in view). b decides for you and changes the left panel the day you import, the 2,014 case in 13b. c is K4 a's left panel again: nearly empty on Day 1." }] },
+    { id: "K71", t: "What Companies holds", cut: "Alpha", parts: [{ k: "q", q: "What's under Companies when it's open?",
+      opts: [
+        { k: "a", l: "Company names only. A company's page lists its people", see: "13c" },
+        { k: "b", l: "Each company opens to show its people", see: "13f" },
+      ], rec: "a",
+      why: "Evidence: judgment, Notes' nesting. b puts a client's people one click away but shows everyone twice (under People and under their company), and the left panel gets three levels deep. The company page already lists its people." }] },
+    { id: "K72", t: "Pinned", cut: "Alpha", parts: [{ k: "q", q: "Can you pin people and companies to the top of the left panel?",
+      opts: [
+        { k: "a", l: "Yes: one Pinned section under Coming up, for people and companies together", see: "13c" },
+        { k: "b", l: "No pinning; the People and Companies sections are enough" },
+      ], rec: "a",
+      why: "Evidence: today's Contacts has Favorites, Notes has Favorites, Tasks has Pinned. With People closed, Pinned is what keeps a studio's left panel useful: the two clients you're on this month." }] },
+    { id: "K73", t: "The left panel while a list is open", cut: "Alpha", parts: [{ k: "q", q: "When the People list is open in the centre, what happens to the names in the left panel?",
+      opts: [
+        { k: "a", l: "Nothing moves. The row you're on is outlined in both places", see: "13b" },
+        { k: "b", l: "People closes itself while its list is in the centre, and opens again when you leave" },
+      ], rec: "a",
+      why: "Evidence: your rule that nothing moves unless you moved it (12-08 note on e), Notes. b saves space but changes the left panel under you." }] },
+    { id: "K74", star: true, t: "From the right panel to the centre", cut: "Alpha", parts: [{ k: "q", q: "How does someone previewed on the right move to the centre, and how do you get back?",
+      opts: [
+        { k: "a", l: "The arrow in the right panel's top row, ⌘↩, Enter or a double click on the row. ← People (or the list's name) above their page returns to the list with its filters, scroll and the row you were on", see: "13e" },
+        { k: "b", l: "Only the arrow and ⌘↩; Enter and double click do nothing" },
+      ], rec: "a",
+      why: "Evidence: your 12-14 note (move the contact from the right panel to the centre), Tasks (⌘↩ and a double click open a task's full page), Mail v4. Enter is the fastest way through a list from the keyboard." }] },
+    { id: "K75", t: "Lists, pipelines and views in the left panel", cut: "Alpha", parts: [{ k: "q", q: "Do lists, pipelines and saved views expand like People?",
+      opts: [
+        { k: "a", l: "No: they open in the centre and have no arrow. Only People and Companies expand", see: "13c" },
+        { k: "b", l: "Yes: each one's arrow shows its members underneath" },
+      ], rec: "a",
+      why: "Evidence: judgment. A board or a filtered table is the point of a list; its members under it would repeat the centre and make the left panel long again, the mess your 12-08 note described." }] },
+    { id: "K76", t: "Where Contacts opens", cut: "Alpha", parts: [{ k: "q", q: "What's in the centre when you come back to Contacts?",
+      opts: [
+        { k: "a", l: "Whatever you had open last. On your first visit after an import: Coming up if something is near, otherwise the People list" },
+        { k: "b", l: "Always Coming up" },
+        { k: "c", l: "Always the People list" },
+      ], rec: "a",
+      why: "Evidence: Notes and Chat reopen where you were, K26 (Coming up), K68 (the welcome). b and c are simpler to explain but throw away where you were." }] },
   ] },
 
-  { id: "g1", f: 1, sub: "The directory, drawn with K4 a's panels (navigation on the left, the list in the centre). K4 itself is under frame 12.", calls: [
+  { id: "walk13", n: "Walkthrough: one screen, two kinds of user", calls: [], sub: "Do this with Mike before you answer K4, each of you playing one side. For every job, count the clicks (⌘K counts as one), note anything that moved when you didn't move it, check that back takes you where you were, and note what's on screen that this person doesn't need. Then do one job again with 1024×700 on. Pick by one rule: someone on their own never meets a table unless they click People, a studio never leaves Contacts to work a client, and nothing moves unless you moved it.", walk: [
+    ["On your own, 64 people: find Kasia and call her.", "13a"],
+    ["On your own: see this week's birthdays and add a line to Mama's page.", "13a"],
+    ["On your own, right after importing 2,014 from Google: clear out the half-named addresses. Does the open People section help, or would you close it?", "13b"],
+    ["The studio: a morning on Halden. Open Eirik from Pinned, work through his task, mail and project on the right, then Halden's page. Did you ever need to leave?", "13c"],
+    ["The studio: move five deals on Sales and give each a next step. Does the left panel still help here?", "13c"],
+    ["The studio, before a 2 PM call with Lars: find him in the People list, read his card on the right, move him to the centre, then go back. Is the list as you left it?", "13d"],
+  ] },
+
+  { id: "g1", f: 1, sub: "The directory, drawn with K4 a's panels (navigation on the left, the list in the centre). K4 itself is under frame 13.", calls: [
     { id: "K5", t: "People and companies: one list or two", cut: "Alpha", parts: [{ k: "q", q: "How are people and companies listed?",
       opts: [
         { k: "a", l: "Separate People and Companies in the left panel, each with its own columns" },

@@ -51,7 +51,7 @@ function rp(title, body, o = {}) {
   const views = o.views || PVIEWS;
   const dd = S.dd ? `<div class="dd" role="menu">${views.map((n, i) => `<button role="menuitem" data-view="${n}">${n}<span class="kbd">⌥${i + 1}</span></button>`).join("")}</div>` : "";
   const back = o.back ? `<button class="back"${o.backItem ? ` data-item="${o.backItem}"` : ""}>${ic("left", "xs")}${esc(o.back)}</button>` : "";
-  return `<aside class="panel rp" aria-label="${esc(title)}" id="rpanel"><div class="rp-title">${back}<button class="rp-sw" id="rpsw" aria-haspopup="menu" aria-expanded="${S.dd}">${esc(title)}${ic("down", "xs")}</button><span class="grow"></span>${o.open ? `<button class="btn icon" aria-label="Open the full page" title="Open the full page  ⌘↩">${ic("arrowR", "xs")}</button>` : ""}<button class="btn icon" aria-label="More">${ic("more", "xs")}</button></div>${dd}<div class="rp-body">${body}</div></aside>`;
+  return `<aside class="panel rp" aria-label="${esc(title)}" id="rpanel"><div class="rp-title">${back}<button class="rp-sw" id="rpsw" aria-haspopup="menu" aria-expanded="${S.dd}">${esc(title)}${ic("down", "xs")}</button><span class="grow"></span>${o.open ? `<button class="btn icon" aria-label="Open in the centre" title="Open in the centre  ⌘↩"${o.openTo ? ` data-n13="${o.openTo}" data-from13="${o.from13 || ""}"` : ""}>${ic("arrowR", "xs")}</button>` : ""}<button class="btn icon" aria-label="More">${ic("more", "xs")}</button></div>${dd}<div class="rp-body">${body}</div></aside>`;
 }
 
 /* The collection header (kit CollectionHeader + FilterBar + DisplayMenu). */

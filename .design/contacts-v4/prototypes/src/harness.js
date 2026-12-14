@@ -116,6 +116,11 @@ function callsPanel() {
   for (const g of GROUPS) {
     const isOpen = g.id === open;
     const n = g.calls.filter(answered).length;
+    if (g.walk) {
+      h += `<section class="cgroup${isOpen ? " open" : ""}"><button class="cg-head" data-cgroup="${g.id}" aria-expanded="${isOpen}"><span class="cg-name">${cesc(g.n)}</span><span class="t3 num">${g.walk.length} jobs</span></button>`;
+      if (isOpen) h += `<p class="t3 cg-sub">${cesc(g.sub)}</p><ol class="walk">${g.walk.map(([t, see]) => { const sv = parseSee(see); const here = sv.f === S.f && sv.v === S.v; return `<li><span>${cesc(t)}</span><button class="csee${here ? " here" : ""}" data-csee="${see}" aria-label="See frame ${sv.f} variant ${sv.v.toUpperCase()}">${here ? "Showing" : "Start at"} ${sv.f}${sv.v.toUpperCase()}</button></li>`; }).join("")}</ol>`;
+      h += `</section>`; continue;
+    }
     h += `<section class="cgroup${isOpen ? " open" : ""}"><button class="cg-head" data-cgroup="${g.id}" aria-expanded="${isOpen}"><span class="cg-name">${g.f ? `<span class="kbd">${g.f}</span>${cesc(FR[g.f].n)}` : cesc(g.n)}</span><span class="t3 num">${g.calls.map((cl) => cl.id).join(", ")}</span><span class="cg-count num${n === g.calls.length ? " full" : ""}">${n}/${g.calls.length}</span></button>`;
     if (isOpen) {
       if (g.sub) h += `<p class="t3 cg-sub">${cesc(g.sub)}</p>`;
@@ -151,6 +156,7 @@ function callsPanel() {
 function answersText() {
   const lines = [`${TITLE} answers`];
   for (const g of GROUPS) {
+    if (!g.calls.length) continue;
     lines.push("", `[${groupName(g)}]`);
     for (const cl of g.calls) {
       const a = ANS[cl.id] || { picks: {} };
@@ -186,7 +192,7 @@ document.addEventListener("click", (ev) => {
     if (g.f) { go(g.f); return; }
     CS.open = g.id; callsPanel(); return;
   }
-  if (t.dataset.csee) { const fg = GROUPS.find((x) => x.f === S.f); const cur = CS.open || (fg ? fg.id : GROUPS[0].id); const { f, v } = parseSee(t.dataset.csee); S.f = f; S.v = v; S.sel = null; S.dd = false; S.fv = 0; S.item = null; CS.open = cur; render(); return; }
+  if (t.dataset.csee) { const fg = GROUPS.find((x) => x.f === S.f); const cur = CS.open || (fg ? fg.id : GROUPS[0].id); const { f, v } = parseSee(t.dataset.csee); S.f = f; S.v = v; S.sel = null; S.dd = false; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; CS.open = cur; render(); return; }
   if (t.dataset.cpick) {
     const [id, pk, ok] = t.dataset.cpick.split("|");
     const a = (ANS[id] = ANS[id] || { picks: {}, note: "" });
@@ -218,11 +224,11 @@ document.addEventListener("change", (ev) => { const id = ev.target.dataset && ev
 })();
 
 /* ── Interaction ──────────────────────────────────────────────────── */
-function go(f, v) { CS.open = null; S.fv = 0; S.item = null; S.f = f; S.v = v || Object.keys(FR[f].v)[0]; S.sel = null; S.dd = false; render(); }
+function go(f, v) { CS.open = null; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; S.f = f; S.v = v || Object.keys(FR[f].v)[0]; S.sel = null; S.dd = false; render(); }
 document.addEventListener("click", (ev) => {
   const t = ev.target.closest("button, [role=button][data-id]"); if (!t) { if (S.dd) { S.dd = false; render(); } return; }
   if (t.dataset.f) return go(+t.dataset.f);
-  if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; S.fv = 0; S.item = null; return render(); }
+  if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; return render(); }
   if (t.dataset.h !== undefined) { S.hard = t.dataset.h; S.sel = null; return render(); }
   if (t.dataset.t) { S.theme = t.dataset.t; return render(); }
   if (t.dataset.d) { S.dens = t.dataset.d; return render(); }
@@ -239,8 +245,9 @@ document.addEventListener("keydown", (ev) => {
   if (k === "0" && FR[10]) { go(10); ev.preventDefault(); return; }
   if ((k === "d" || k === "D") && FR[11]) { go(11); ev.preventDefault(); return; }
   if ((k === "b" || k === "B") && FR[12]) { go(12); ev.preventDefault(); return; }
+  if ((k === "o" || k === "O") && FR[13]) { go(13); ev.preventDefault(); return; }
   if (k === "?") { S.keys = !S.keys; render(); return; }
-  if (k === "v" || k === "V") { const ks = Object.keys(FR[S.f].v); S.v = ks[(ks.indexOf(S.v) + 1) % ks.length]; S.sel = null; S.fv = 0; S.item = null; render(); return; }
+  if (k === "v" || k === "V") { const ks = Object.keys(FR[S.f].v); S.v = ks[(ks.indexOf(S.v) + 1) % ks.length]; S.sel = null; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; render(); return; }
   if (k === "j" || k === "k" || k === "ArrowDown" || k === "ArrowUp") {
     const list = [...document.querySelectorAll("#centre [data-id]")]; if (!list.length) return;
     let i = list.findIndex((n) => n.dataset.id === S.sel); const fwd = k === "j" || k === "ArrowDown";

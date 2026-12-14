@@ -1,5 +1,5 @@
 /* ── Frames: state, frame definitions, and each frame's centre, left, right and overlays ── */
-const S = { f: 12, v: "a", hard: "", theme: "dark", dens: "comfortable", sel: null, dd: false, keys: false, critic: /[?&]critic/.test(location.search) };
+const S = { f: 13, v: "a", hard: "", theme: "dark", dens: "comfortable", sel: null, dd: false, keys: false, critic: /[?&]critic/.test(location.search) };
 const HARD = [["", "Normal"], ["empty", "Empty"], ["loading", "Loading"], ["error", "Error"], ["offline", "Offline"], ["long", "Long names"], ["narrow", "1024×700"]];
 
 const FR = {
@@ -23,7 +23,7 @@ const FR = {
     note: { a: "Tom's view of Eirik. Ada's thread shows who, when and the subject; the body stays hers until she shares it. Ada's Only you lines aren't there at all.", b: "Every contact has a share control. Work contacts start shared, personal ones start private.", c: "The defaults live in Settings, Contacts, and include what agents can read." } },
   10: { n: "Elsewhere", calls: "K49 to K52, K64", v: { a: "In Mail", b: "Calendar prep", c: "On Home" },
     note: { a: "Mail's right panel shows the Person view from Contacts (Contact ⌥1): the same card, the same next step.", b: "Before this meeting: each guest's Next time, last talk and open work, from Contacts.", c: "Home widgets from Contacts: People to reach, Pipeline, Dates, Clients." } },
-  12: { n: "Both worlds", calls: "K4", v: { a: "A. Day 1: a friend", b: "A. A client: all the work", c: "A. The Sales board", d: "A. 412 people: sort and select", e: "B. Day 1: before you open anyone", f: "B. A client: the list beside" },
+  12: { n: "Both worlds", calls: "K4 d and e (K4 is under frame 13)", v: { a: "A. Day 1: a friend", b: "A. A client: all the work", c: "A. The Sales board", d: "A. 412 people: sort and select", e: "B. Day 1: before you open anyone", f: "B. A client: the list beside" },
     note: {
       a: "Candidate A, your people on the left. The left panel lists what you can open, the centre is what's open, and the right panel is what you clicked inside it (Chat's and Notes' rule). Day 1, Ada alone with 64 imported people: the left panel is her address book (Coming up, New list, then everyone A to Z), never one row. Click a name: the centre is Mara (what's coming up, your lines, what happened) and the right panel is her card. No pipeline words anywhere.",
       b: "Day 90, Fieldwork Studio, the same layout grown: Companies, Lists and Views sit above the same A to Z. Eirik's page in the centre holds all the work (next step, open work, every mail, meeting, task and note). Whatever you click there opens in the right panel; here, the task. Its back arrow returns to Eirik's card. Try a mail, the meeting, a note or a project.",
@@ -31,6 +31,16 @@ const FR = {
       d: "The People header in the left panel opens everyone as a table in the centre: columns, Filter, Display and selection, with the selection mode in the bottom bar. The browsing tools live here, not in the left panel, which is what made today's left panel messy (1c).",
       e: "Candidate B, the list follows you. While you browse, the panels are K4 a's (navigation on the left, the list in the centre, a click shows the card on the right), as frame 11 draws them. On Day 1 the left panel is People and New list: the emptiness you pointed at.",
       f: "B, after ⌘↩ or a double click on Eirik: the centre is his whole workspace and the right panel shows what you click in it, as in A. The left panel swaps from navigation to the list you came from (People, last talked first), with a back arrow to the rest of Contacts, the way Notes swaps its tree for Trash. B's board and table look like A's (12c, 12d) with navigation on the left.",
+    } },
+  13: { n: "One screen", calls: "K4, K69 to K76", v: { a: "Ada alone: People open", b: "Ada alone: 2,014 after an import", c: "The studio: a client in the centre", d: "The studio: the People list", e: "The studio: moved to the centre", f: "K71 b: companies open to their people", g: "K69 b: a name previews on the right" },
+    note: {
+      a: "One screen for both, as you and Mike shaped it on 12-14 (K4 f). Ada on her own: People is open in the left panel, so her address book is right there. Click a name and the person opens in the centre, with context on the right (her card). Click the word People to open everyone as a list in the centre; the arrow shows or hides the names. Pinned keeps Mama and Tata on top. Everything here clicks: names, arrows, People, Coming up.",
+      b: "Ada imported all 2,014 of her Google contacts. She clicked People: the list is in the centre with Added today on, three rows ticked for clean-up and the selection mode in the bottom bar. The left panel stays as she left it (K73 a), with Ben outlined because he's the row she's on. This is the cost of an open People section: after a big import it fills with half-named addresses until she cleans up or closes it (K70). ⌘K still finds anyone.",
+      c: "Fieldwork Studio. Ada closed People once and Moduo remembers it (K70 a); Companies she keeps open (K71 a: names only). She opened Eirik from Pinned: his whole workspace is in the centre, and the task she clicked is on the right. Lists open in the centre with no arrow (K75 a).",
+      d: "Ada clicked the word People: everyone as a list in the centre, with Filter, Display, columns and selection. A click on a row previews them on the right. The arrow in the right panel's top row, ⌘↩, Enter or a double click moves them to the centre (13e).",
+      e: "Lars moved from the right panel to the centre (K74 a). ← People goes back to the list with its filters and scroll kept. The right panel is context again: his card, then whatever you click on his page.",
+      f: "K71 b: companies open to their people. Halden is open under Companies, with Eirik, Sofie and Martin under it, so a client's people are one click away. They also stay under People, so everyone appears twice. The centre shows Halden's page.",
+      g: "K69 b: a name previews on the right instead. Ada clicked Mara in the left panel: the centre keeps what it showed (Coming up) and Mara's card is on the right; the arrow or ⌘↩ moves her to the centre. One more step to every page, but the centre never changes under you.",
     } },
   11: { n: "Simple first", calls: "K67, K68, K6 c, K7, K26 d", v: { a: "First visit", b: "Day 1: friends and birthdays", c: "Add details", d: "Week 3: a first client, a first list", e: "Day 90: the same screen, grown" },
     note: { a: "Ada opens Contacts for the first time. The welcome frame every module uses, with two highlights, each a full-size crop of the screen (redrawn after your K68 note): what Contacts is for, and that any list can grow stages later (Next shows the second). Behind it, an empty People list offers Import and Add. The left panel has only People.", b: "Day 1, after importing 64 people from Google. The left panel has People and a quiet New list. Each row is a face, a name and one line: a birthday that's near, a role or a city. Coming up shows only because something is near (a reminder, and birthdays a week ahead). Mara's card shows only what's filled in; Add details offers the rest. No labels, companies, stages, owners, columns or locks.", c: "Add details lists what Mara's card doesn't have yet. Works at, Keep in touch and Linked people are the first doors into the deeper parts; nothing else on screen changes until one is used.", d: "Week 3. Ada added Eirik and typed where he works, so Halden got a page and Companies joined the left panel. New list offers stages: with them, Clients becomes a board; without them it's a group, like Holiday cards. Nothing asks who can see it, because Ada works alone.", e: "Day 90, the same screen grown. Ada's workspace is now Fieldwork Studio with three teammates, so sharing and the locks appeared. Companies, two lists with stages, two plain lists and two saved views are there because she made them. The list has columns because there's something to put in them. Coming up shows the top four of nine; See all opens the full list (frame 5)." } },
@@ -52,6 +62,9 @@ function ctx() {
   if ((S.f === 1 || S.f === 12) && S.v === "d") { c.selecting = true; c.picked = ["lars", "ingrid", "ana"]; }
   const alone = (S.f === 11 && S.v !== "e") || (S.f === 12 && (S.v === "a" || S.v === "e"));
   WS.name = alone ? "Ada Lind" : WS0.name; WS.mark = alone ? "A" : WS0.mark;
+  if (S.f === 13 && T13.vk !== S.vk) { t13init(S.v); T13.vk = S.vk; }
+  if (S.f === 13 && T13.solo) { WS.name = "Ada Lind"; WS.mark = "A"; }
+  if (S.f === 13 && T13.big && T13.centre === "people") { c.selecting = true; c.picked = IMP_PICK; c.solo13 = true; }
   if (S.f === 11) c.stage = S.v === "a" ? "new" : S.v === "d" ? "w3" : S.v === "e" ? "d90" : "d1";
   return c;
 }
@@ -483,7 +496,162 @@ function bothRight(c) {
   if (v === "d") { const k = PPL[S.sel] ? S.sel : "lars"; return rp("Details", personDetails(k, { head: true }), { open: true }); }
   return "";
 }
-document.addEventListener("click", (ev) => { const t = ev.target.closest("[data-item]"); if (!t || S.f !== 12) return; ev.stopPropagation(); S.item = t.dataset.item; S.itemFor = PPL[S.sel] ? S.sel : "eirik"; S.dd = false; render(); }, true);
+document.addEventListener("click", (ev) => { const t = ev.target.closest("[data-item]"); if (!t || (S.f !== 12 && S.f !== 13)) return; ev.stopPropagation(); S.item = t.dataset.item; S.itemFor = S.f === 13 ? T13.centre.slice(7) : PPL[S.sel] ? S.sel : "eirik"; S.dd = false; render(); }, true);
+
+/* ── Frame 13: one screen for both (Maciej and Mike, 12-14). People and Companies are rows that open their list in the
+   centre, and their arrow shows the names underneath: Notes' tree rule (a click opens, the arrow expands). ── */
+const T13 = { vk: -1, centre: "", from: "", open: {}, nameClick: "centre", solo: false, big: false, compPeople: false };
+function t13init(v) {
+  const solo = v === "a" || v === "b" || v === "g";
+  Object.assign(T13, { solo, big: v === "b", compPeople: v === "f", nameClick: v === "g" ? "right" : "centre", from: v === "e" ? "people" : "",
+    open: { people: solo, companies: v === "c" || v === "f", "co:halden": v === "f" } });
+  T13.centre = { a: "person:mara", b: "people", c: "person:eirik", d: "people", e: "person:lars", f: "co:halden", g: "coming" }[v];
+  S.sel = { a: "mara", b: "ben", c: "eirik", d: "lars", e: "lars", f: null, g: "mara" }[v];
+  S.item = null; S.itemFor = null;
+}
+const PINS = () => (T13.solo ? [["person:mama", avaI("M", "amber", "md"), "Mama"], ["person:tata", avaI("T", "blue", "md"), "Tata"]] : [["co:halden", ava("halden", "md"), "Halden"], ["person:eirik", ava("eirik", "md"), "Eirik Dahl"]]);
+const CO_ORDER = ["fjordline", "halden", "harbour", "kiln", "lumen", "nordlys", "print"];
+const CO_PPL = { halden: [["person:eirik", "eirik"], ["person:sofie", "sofie"], ["", "MK"]], nordlys: [["person:ana", "ana"]], fjordline: [["person:lars", "lars"]], harbour: [["person:ingrid", "ingrid"]] };
+function t13person(k) { return T13.solo ? D1[k] : PPL[k]; }
+/* One tree row: an optional arrow, then the row itself (two sibling buttons, never nested). */
+function tr(key, lead, name, meta, o = {}) {
+  const cur = T13.centre === key;
+  const pk = key.startsWith("person:") ? key.slice(7) : "";
+  const mirror = !cur && pk && S.sel === pk && !T13.centre.startsWith("person:");
+  const chev = o.tog ? `<button class="tchev" data-tog="${o.tog}" aria-label="${T13.open[o.tog] ? "Hide" : "Show"} ${esc(name)}" aria-expanded="${!!T13.open[o.tog]}">${ic(T13.open[o.tog] ? "down" : "right", "xs")}</button>` : `<span class="tchev" aria-hidden="true"></span>`;
+  return `<div class="tr${o.kid ? " kid" : ""}${o.kid2 ? " kid2" : ""}${cur ? " cur" : ""}${mirror ? " mirror" : ""}${o.add ? " addrow" : ""}">${chev}<button class="tmain"${key ? ` data-n13="${key}"` : ""}${cur ? ' aria-current="page"' : ""}>${lead}<span class="nm">${esc(name)}</span>${o.mark || ""}${meta !== "" ? `<span class="meta num">${meta}</span>` : ""}</button></div>`;
+}
+function treeLeft(c) {
+  if (c.hard === "loading") return leftNav(c, "people");
+  const solo = T13.solo, empty = c.hard === "empty";
+  if (empty) return `<aside class="panel lp" aria-label="Contacts" id="railp"><div class="rail"><div class="sec">${tr("people", ic("contacts"), "People", "")}</div></div><div class="sfoot"><button class="btn">${ic("upload", "xs")}Import</button></div></aside>`;
+  const gift = `<span class="lk">${ic("gift", "xs")}</span>`, lock = `<span class="lk">${ic("lock", "xs")}</span>`;
+  let h = `<div class="sec">${tr("coming", ic("cal"), "Coming up", solo ? 3 : 9)}</div>`;
+  h += `<div class="sec"><div class="sec-h">Pinned</div>${PINS().map(([k, a, n]) => tr(k, a, n, "")).join("")}</div>`;
+  let main = tr("people", ic("contacts"), "People", solo ? (T13.big ? "2,014" : 64) : COUNTS.people, { tog: "people" });
+  if (T13.open.people && T13.big) main += IMP.map(([k, i, n]) => tr(`person:${k}`, D1[k] ? avaI(D1[k].i, D1[k].hue, "md") : avaI(i, "gray", "md"), n, "", { kid: true })).join("") + `<div class="tmore t3">2,005 more</div>`;
+  else if (T13.open.people) {
+    const ks = solo ? Object.keys(D1).filter((k) => k !== "eirik").sort((a, b) => D1[a].n.localeCompare(D1[b].n)) : B_PEOPLE;
+    main += ks.map((k) => { const p = t13person(k); return tr(`person:${k}`, solo ? avaI(p.i, p.hue, "md") : ava(k, "md"), solo ? d1n(k) : p.n, "", { kid: true, mark: solo ? (p.soon ? gift : "") : k === "mara" ? gift : isPriv(k) ? lock : "" }); }).join("");
+  }
+  if (!solo) {
+    main += tr("companies", ic("building"), "Companies", COUNTS.companies, { tog: "companies" });
+    if (T13.open.companies) for (const k of CO_ORDER) {
+      const kids = T13.compPeople && CO_PPL[k];
+      main += tr(`co:${k}`, ava(k, "md"), CO[k].n, "", { kid: true, tog: kids ? `co:${k}` : "" });
+      if (kids && T13.open[`co:${k}`]) main += CO_PPL[k].map(([key, p]) => (PPL[p] ? tr(key, ava(p, "md"), PPL[p].n, "", { kid2: true }) : tr("", avaI(p, "gray", "md"), "Martin Krog", "", { kid2: true }))).join("");
+    }
+  }
+  h += `<div class="sec">${main}${solo ? tr("", ic("plus"), "New list", "", { add: true }) : ""}</div>`;
+  if (!solo) h += `<div class="sec"><div class="sec-h">Lists<span class="grow"></span><button class="btn icon secadd" aria-label="New list">${ic("plus", "xs")}</button></div>${tr("list:sales", ic("board"), "Sales", 6)}${tr("", ic("board"), "Podcast guests", 14)}${tr("list:holiday", ic("list"), "Holiday cards", 41, { mark: lock })}${tr("", ic("list"), "Newsletter friends", 63)}</div><div class="sec"><div class="sec-h">Views</div>${tr("", ic("filter"), "Leads with no next step", 3)}${tr("", ic("filter"), "Close friends", 9)}</div>`;
+  return `<aside class="panel lp" aria-label="Contacts" id="railp"><div class="rail">${h}</div><div class="sfoot"><button class="btn">${ic("upload", "xs")}Import</button>${solo ? "" : `<button class="btn">${ic("trash", "xs")}Deleted</button>`}</div></aside>`;
+}
+/* ← back to the list you moved them from (K74). */
+const crumb13 = () => (T13.from ? `<div class="crumb"><button class="back" data-n13="${T13.from}">${ic("left", "xs")}${T13.from === "people" ? "People" : T13.from === "companies" ? "Companies" : T13.from === "coming" ? "Coming up" : T13.from === "list:sales" ? "Sales" : "Holiday cards"}</button></div>` : "");
+/* 2,014 people after importing everything from Google: the clean-up list. */
+const IMP = [["_i1", "AN", "a.nilsen@gmail.com", "", "Other contacts"], ["anna", "AB", "Anna Berg", "anna.berg@gmail.com", "My contacts"], ["_i3", "AS", "Arne Strand", "arne@strand-bygg.no", "Other contacts"], ["_i4", "AT", "Astrid Tveit", "", "Other contacts"], ["_i5", "BB", "b.bakke@outlook.com", "", "Other contacts"], ["ben", "BO", "Ben Okafor", "ben.okafor@hey.com", "My contacts"], ["_i7", "BH", "Berit Hansen", "berit.h@online.no", "Other contacts"], ["_i8", "BS", "booking@studio-ljus.no", "", "Other contacts"], ["_i9", "CL", "Camilla Lunde", "camilla@lunde.no", "Other contacts"]];
+const IMP_PICK = ["_i1", "_i5", "_i8"];
+function importList(c) {
+  const hard = listHard(c, "people"); if (hard) return chead("People", "") + hard;
+  return chead("People", "2,014", `<button class="chip" aria-pressed="true">Added today <span class="t3 num">1,950</span></button>`) + `<div class="cbody"><div class="crow chdr imp" aria-hidden="true"><span>Name</span><span>Email</span><span class="c-co">From Google</span><span>Last talked</span><span>Added</span></div>${IMP.map(([k, i, n, e, from]) => `<button class="crow imp" data-id="${k}"${S.sel === k ? " data-selected" : ""}><span><span class="chk"><span class="cb2${IMP_PICK.includes(k) ? " on" : ""}"></span></span>${D1[k] ? avaI(D1[k].i, D1[k].hue) : avaI(i, "gray")}<span class="nm">${esc(n)}</span></span><span class="t2">${esc(e || (n.includes("@") ? "" : "No email"))}</span><span class="c-co t2">${esc(from)}</span><span class="t2">${from === "My contacts" ? "Mon" : "Never"}</span><span class="t2">Today</span></button>`).join("")}</div>`;
+}
+/* Someone the import brought in with little more than an address. */
+const impRow = (k) => IMP.find((x) => x[0] === k);
+function impPage(k) {
+  const r = impRow(k);
+  return `<div class="page" style="padding-top:var(--pad-x)"><div class="phead">${avaI(r[1], "gray", "xl")}<div class="pname">${esc(r[2])}</div><div class="psub"><span>${esc(r[3] || (r[2].includes("@") ? "Only an email address" : "No email"))}</span></div></div><div class="pacts"><button class="btn">${ic("mail", "xs")}Write ${kbd("W")}</button><button class="btn">${ic("pen", "xs")}Add a line ${kbd("L")}</button><button class="btn">Keep</button><button class="btn">Delete</button></div>${timeline([["", [["imp", "Imported from Google Contacts", r[4] === "Other contacts" ? "From Other contacts: people you emailed, not people you saved" : "With 2,013 others", "Today"]]]])}</div>`;
+}
+const impCard = (k) => { const r = impRow(k); return `<div class="props">${prop("From", "Google, " + esc(r[4]), r[4] === "Other contacts" ? "People you emailed, not people you saved" : "")}${prop("Last talked", r[4] === "My contacts" ? "Mon" : "Never in Moduo", r[4] === "My contacts" ? "" : "Your Gmail has 1 thread, 2023")}</div>`; };
+function soloList13(c) {
+  const hard = listHard(c, "people"); if (hard) return chead("People", c.hard === "empty" ? "" : 64) + hard;
+  const ks = Object.keys(D1).filter((k) => k !== "eirik").sort((a, b) => D1[a].n.localeCompare(D1[b].n));
+  if (!S.sel || !D1[S.sel]) S.sel = ks[0];
+  const groups = {};
+  for (const k of ks) (groups[D1[k].n[0]] = groups[D1[k].n[0]] || []).push(k);
+  return chead("People", 64) + `<div class="cbody">${Object.entries(groups).map(([L, g]) => `<div class="grp"><div class="grp-h">${L}</div>${g.map(srow).join("")}</div>`).join("")}</div>`;
+}
+function companiesTable(c) {
+  const hard = listHard(c, "people"); if (hard) return chead("Companies", "") + hard;
+  if (!S.sel || !CO[S.sel]) S.sel = "halden";
+  return chead("Companies", COUNTS.companies) + `<div class="cbody"><div class="crow chdr" aria-hidden="true"><span>Name</span><span>Labels</span><span class="c-co">People</span><span>Last talked</span><span>Owner</span></div>${CO_ORDER.map((k) => `<button class="crow" data-id="${k}"${S.sel === k ? " data-selected" : ""}><span>${ava(k)}<span class="nm">${esc(CO[k].n)}</span></span><span>${lbl(CO[k].kind)}</span><span class="c-co t2 num">${CO[k].ppl}</span><span class="t2">${k === "halden" ? "Today" : k === "nordlys" ? "Nov 15" : "Nov 29"}</span><span class="t2">${esc(TEAM[CO[k].owner][0])}</span></button>`).join("")}</div>`;
+}
+function comingList13(c) {
+  const hard = listHard(c, "needs"); if (hard) return chead("Coming up", "") + hard;
+  if (T13.solo) { if (!S.sel) S.sel = "cu:mara"; return chead("Coming up", 3) + `<div class="cbody">${comingUp([["ben", "clock", "Send Ben the photos", "Your reminder, Thu", "task"], ["mama", "gift", "Mama's birthday", "Sat Dec 12, in 4 days. She turns 65", "bday"], ["mara", "gift", "Mara's birthday", "Mon Dec 14, in 6 days. She turns 34", "bday"]], { d1: true }).replace('<div class="grp-h">Coming up</div>', "")}</div>`; }
+  if (!S.sel) S.sel = "cu:ingrid";
+  return chead("Coming up", 9) + `<div class="cbody">${comingUp([["ingrid", "task", "Follow up on the pitch", "Harbour Bank, 2 days late", "task"], ["eirik", "task", "Send logotype files", "Halden, due Fri", "task"], ["lars", "board", "Fjordline booking flow has no next step", "Qualified for 9 days", "task"], ["ana", "building", "Nordlys has gone quiet", "Nobody has talked to them in 23 days", "reach"], ["ola", "repeat", "Reach out to Ola", "Every 3 months, last talked Oct 5", "reach"], ["ben", "repeat", "Reach out to Ben", "Every 2 months, last talked in August", "reach"], ["mara", "gift", "Mara's birthday", "Mon Dec 14, in 6 days", "bday"]]).replace('<div class="grp-h">Coming up</div>', "")}</div>`;
+}
+function t13Centre(c) {
+  const cen = T13.centre;
+  if (c.hard === "empty") return chead("People", "") + listHard({ hard: "empty" }, "people");
+  if (cen.startsWith("person:")) {
+    const k = cen.slice(7);
+    const hard = listHard(c, "people"); if (hard && c.hard !== "offline") return hard;
+    if (T13.solo && impRow(k) && !D1[k]) return crumb13() + impPage(k);
+    if (T13.solo) return crumb13() + friendPage(D1[k] ? k : "mara");
+    if (k === "eirik" && S.item == null) { S.item = DEF_ITEM; S.itemFor = "eirik"; }
+    return crumb13() + bothPage(PPL[k] ? k : "eirik");
+  }
+  if (cen.startsWith("co:")) { const pg = companyPage(cen.slice(3)); return T13.from ? pg.replace(/^<div class="crumb">.*?<\/div>/, crumb13()) : pg.replace('<button class="back">', '<button class="back" data-n13="companies">'); }
+  if (cen === "people") { if (T13.big) return importList(c); if (T13.solo) return soloList13(c); if (!S.sel || !PPL[S.sel]) S.sel = "eirik"; return peopleList({ ...c, v: "x" }); }
+  if (cen === "companies") return companiesTable(c);
+  if (cen === "coming") return comingList13(c);
+  if (cen === "list:sales") { if (!S.sel || !DEALS.find((d) => d.id === S.sel)) S.sel = "d3"; return board({ ...c, v: "a" }); }
+  if (cen === "list:holiday") { if (!S.sel || !PPL[S.sel]) S.sel = "mara"; return plainList(c); }
+  return "";
+}
+/* The right panel: context for what's in the centre, or a preview of the row you clicked with the way to move it to the centre. */
+function t13Right(c) {
+  if (c.hard === "empty" || c.hard === "error" || c.hard === "loading") return "";
+  const cen = T13.centre, sel = (S.sel || "").replace("cu:", "");
+  const promote = (to) => ({ open: true, openTo: to, from13: cen });
+  const preview = () => {
+    if (T13.solo && D1[sel]) return rp("Details", simpleCard(sel), { ...promote(`person:${sel}`), views: ["Details", "Notes"] });
+    if (T13.solo && sel.startsWith("_i")) { const r = impRow(sel); return rp("Details", `<div class="phead">${avaI(r[1], "gray", "xl")}<div class="pname">${esc(r[2])}</div><div class="psub"><span>${esc(r[3] || "Only an email address")}</span></div></div>${impCard(sel)}`, { ...promote(`person:${sel}`), views: ["Details", "Notes"] }); }
+    if (PPL[sel]) return rp("Details", personDetails(sel, { head: true }), promote(`person:${sel}`));
+    if (CO[sel]) return rp("Details", companyDetails(sel), { ...promote(`co:${sel}`), views: ["Details", "People", "Linked", "Notes"] });
+    const d = DEALS.find((x) => x.id === sel); if (d) return rp("Entry", entryPanel(sel), { ...promote(`co:${d.co}`), views: ["Entry", "Linked", "Notes"] });
+    return "";
+  };
+  if (cen.startsWith("person:")) {
+    const k = cen.slice(7);
+    if (T13.solo && impRow(k) && !D1[k]) return rp("Details", impCard(k), { views: ["Details", "Notes"] });
+    if (T13.solo) return rp("Details", friendCard(D1[k] ? k : "mara"), { views: ["Details", "Notes"] });
+    const p = PPL[k] ? k : "eirik"; const it = curItem(p);
+    return it !== "none" ? itemPanel(it, p) : rp("Details", personDetails(p, {}));
+  }
+  if (cen.startsWith("co:")) return rp("Details", companyDetails(cen.slice(3)), { views: ["Details", "People", "Linked", "Notes"] });
+  return preview();
+}
+function go13(to, from) {
+  /* Back to a list: the person you moved out of it stays the selected row. */
+  const was = T13.centre.startsWith("person:") ? T13.centre.slice(7) : T13.centre.startsWith("co:") ? T13.centre.slice(3) : null;
+  T13.centre = to; T13.from = from || ""; S.item = null; S.itemFor = null; S.dd = false;
+  if (to.startsWith("person:")) S.sel = to.slice(7);
+  else if (to.startsWith("co:")) S.sel = null;
+  else S.sel = was && (to === "coming" ? `cu:${was}` : was);
+  render();
+}
+document.addEventListener("click", (ev) => {
+  if (S.f !== 13) return;
+  const tog = ev.target.closest("[data-tog]");
+  if (tog) { ev.stopPropagation(); T13.open[tog.dataset.tog] = !T13.open[tog.dataset.tog]; render(); return; }
+  const n = ev.target.closest("[data-n13]"); if (!n) return;
+  ev.stopPropagation();
+  const to = n.dataset.n13;
+  if (n.dataset.from13 !== undefined) return go13(to, n.dataset.from13);
+  /* K69 b: a name in the left panel previews on the right; the centre keeps what it showed. */
+  if (T13.nameClick === "right" && to.startsWith("person:") && n.closest("#railp")) { S.sel = to.slice(7); S.dd = false; render(); return; }
+  go13(to, "");
+}, true);
+/* K74: ⌘↩, Enter or a double click moves the selected row from the right panel to the centre. */
+function promote13() {
+  if (S.f !== 13 || T13.centre.startsWith("person:") || T13.centre.startsWith("co:")) return false;
+  const b = document.querySelector("#rpanel [data-from13]"); if (!b) return false;
+  go13(b.dataset.n13, b.dataset.from13); return true;
+}
+document.addEventListener("dblclick", (ev) => { if (S.f === 13 && ev.target.closest("#centre [data-id]")) promote13(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && S.f === 13 && !(ev.target.matches && ev.target.matches("input, textarea")) && promote13()) ev.preventDefault(); });
 
 /* ── Dispatch ── */
 function renderLeft(c) {
@@ -494,6 +662,7 @@ function renderLeft(c) {
     return `<aside class="panel lp" aria-label="Home"><div class="rail"><div class="sec">${["Today", "This week"].map((n, x) => `<button class="rrow" ${x === 0 ? "data-selected" : ""}>${ic("home")}<span class="nm">${n}</span></button>`).join("")}</div></div></aside>`;
   }
   if (f === 11) return simpleNav(c);
+  if (f === 13) return treeLeft(c);
   if (f === 12) return v === "e" ? simpleNav({ ...c, stage: "d1" }) : v === "f" ? bothLeftB(c) : bothLeftA(c, v === "c" ? "sales" : v === "d" ? "all" : "");
   if (f === 1 && v === "c") return oldLeft();
   const cur = f === 1 ? "people" : f === 2 ? "people" : f === 3 ? "companies" : f === 4 ? (v === "d" ? "holiday" : "sales") : f === 5 ? "needs" : f === 6 ? "people" : f === 7 ? (v === "b" ? "needs" : "people") : f === 8 ? (v === "c" ? "needs" : "people") : "people";
@@ -519,6 +688,7 @@ function renderCentre(c) {
     case 10: if (v === "a") return mailReader(); if (v === "b") return calEvent(); return homeWidgets();
     case 11: if (v === "e") return dayNinety(c); return dayOne(c);
     case 12: return bothCentre(c);
+    case 13: return t13Centre(c);
   }
   return "";
 }
@@ -542,6 +712,7 @@ function renderRight(c) {
     return rp("Details", simpleCard(p, { menu: v === "c" }), { open: true, views: ["Details", "Notes"] });
   }
   if (f === 12) return bothRight(c);
+  if (f === 13) return t13Right(c);
   return "";
 }
 function renderOverlays(c) {
@@ -561,6 +732,7 @@ function renderOverlays(c) {
 }
 function bottomMode(c) {
   if (S.f === 5 && S.v === "b") return `<div class="moderow" role="toolbar" aria-label="Review"><span class="num"><b>3</b> of 9</span><span class="msep"></span><button class="btn">Write ${kbd("W")}</button><button class="btn">Add a line ${kbd("L")}</button><button class="btn">Snooze ${kbd("S")}</button><button class="btn">Stop tracking</button><button class="btn primary">Next ${kbd("J")}</button><button class="btn">Done ${kbd("esc")}</button></div>`;
+  if (c.solo13) return `<div class="moderow" role="toolbar" aria-label="Selection"><span class="num"><b>3</b> selected</span><span class="msep"></span><button class="btn">Add to list ${kbd("⇧L")}</button><button class="btn">Label</button><button class="btn">Merge</button><button class="btn">Delete</button><button class="btn">Clear ${kbd("esc")}</button></div>`;
   if (c.selecting) return `<div class="moderow" role="toolbar" aria-label="Selection"><span class="num"><b>3</b> selected</span><span class="msep"></span><button class="btn">Add to list ${kbd("⇧L")}</button><button class="btn">Label</button><button class="btn">Share</button><button class="btn">Export</button><button class="btn">Merge</button><button class="btn">Delete</button><button class="btn">Clear ${kbd("esc")}</button></div>`;
   return "";
 }
