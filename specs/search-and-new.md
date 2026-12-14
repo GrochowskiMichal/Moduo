@@ -140,6 +140,9 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **Keys from any app** (Moduo for Mac only, 32 b): Settings → Keyboard offers ⌃⌥N New, ⌃⌥S Search, ⌃⌥M the island with a clash check, **off until you turn them on**; Getting started offers the same.
 
 ### 8. Moduo Native and other apps (29, 32, 35) — Mike's lane
+Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mike's call) and has Tasks only so far. It gets the same bar, keys and dates as the web app, from the same table and the same test cases, so the two can't drift.
+- **The same bar** (§0–§5) on Rune, Tasks first; the tabs row lists the modules native has, and a module joins it when it ports (A).
+- **The same dates** (§4.4): native's own capture parser learns the same Polish and English, checked against the web's cases.
 - **Menus carry the grammar** (29 a): File › New ▸ each type with its key; Edit › Search ⌘K; Go › Home ⌘1 … Chat ⌘7; each module's actions under its own menu, from the one action list.
 - **Keys from any app** (32 b) as §7.
 - **Spotlight** (35 a): New task, note, event and message actions and an Open action as App Intents; Moduo items indexed so ⌘Space finds them. A Raycast extension on Moduo's MCP comes after alpha.
@@ -231,6 +234,8 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **AC43** — Native's menus list New ▸ each type, Search and Go to with their keys from the table.
 - **AC44** — Keys from any app are offered in Settings → Keyboard and Getting started, off until turned on, with a clash check (Mac only).
 - **AC45** — Spotlight shows Moduo's New and Open actions and finds Moduo items.
+- **AC46** — Native's capture parser reads every Polish and English case of AC32 the same way the web's does, from one shared list of cases.
+- **AC47** — In Moduo Native, ⌘K and ⌘N open the same bar as the web (AC1–AC17 and AC20–AC25 for the modules native has); ⌘⇧K no longer opens a separate Inbox capture.
 
 ## Tests that prove them
 
@@ -276,11 +281,13 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 | `features/settings/sections/top-bar-group.test.tsx` · "reorder modules, Home first" | AC41 | Reordering changes tab order and numbers; Home can't move. |
 | `e2e/search/bar.spec.ts` · "find, act, make, link" | AC1, AC12, AC13, AC19, AC23 | One pass through the real app: search, Tab actions, ⇧↵, Link mode, ⌘↵ in New. |
 | `apps/native/crates/app/tests/keymap_table.rs` · "native table matches the shared table" | AC42 | Native's ids and default keys equal the JSON's (Mike). |
+| `apps/native/crates/tasks-core/tests/it/capture_parser.rs` · "Polish and English cases from the shared list" | AC46 | Native reads the same JSON cases the web's `capture-parser.pl.test.ts` reads, with the same results. |
+| `apps/native/crates/app/tests/it/bar.rs` · "verbs, numbers, Search and New on Rune" | AC47 | The bar's keys and states, run in `rune::Runtime` the way `tests/it/hotkeys.rs` runs today. |
 | Manual (Mike): menus, keys from any app, Spotlight | AC43–AC45 | Checked on a Mac build. |
 
 ## Assumptions & technical decisions
 
-1. **The table lives at `apps/app/src/lib/keymap/commands.json`** (A). One entry per command: `id`, `label`, `group`, `scope`, `defaultKeys` (`KeySpec[]`: a keystroke string, `{ key, only: "mac" | "other" }`, a chord pair, or `{ positional: "Mod+{n}" }`), `rebindable`, `inInputs?`, `overrides?`, `params?`, `inBar?` (`keywords`, `icon`), `appliesTo?`, `web?` (the web build's keys). TypeScript reads it through a generated `commands.gen.ts` (ids as a union, so a typo fails to compile); `registry.ts`'s `HOTKEYS` becomes a view of it, so `useAppHotkeys`, scopes and the three registry checks keep working unchanged. Moduo Native reads the same file with `include_str!` (Mike, SN-N1). Rejected: a Supabase table (keys must work before sign-in and offline), two hand-kept tables (they drift: native's `hotkeys.rs` already holds 94 entries copied by hand), a new workspace package (one file doesn't earn one).
+1. **The table lives at `apps/app/src/lib/keymap/commands.json`** (A). One entry per command: `id`, `label`, `group`, `scope`, `defaultKeys` (`KeySpec[]`: a keystroke string, `{ key, only: "mac" | "other" }`, a chord pair, or `{ positional: "Mod+{n}" }`), `rebindable`, `inInputs?`, `overrides?`, `params?`, `inBar?` (`keywords`, `icon`), `appliesTo?`, `web?` (the web build's keys). TypeScript reads it through a generated `commands.gen.ts` (ids as a union, so a typo fails to compile); `registry.ts`'s `HOTKEYS` becomes a view of it, so `useAppHotkeys`, scopes and the three registry checks keep working unchanged. Moduo Native reads the same file with `include_str!` (Mike, SN-N1). Rejected: a Supabase table (keys must work before sign-in and offline), two hand-kept tables (they drift: native's Rune `hotkeys.rs` and `tasks-ui/src/keys.rs` copy the web's ids and keys by hand today), a new workspace package (one file doesn't earn one).
 2. **Keys are stored in the synced Preferences domain** (`user_preferences.preferences.keymap`, beside the built `keyPreset`), shape `{ version: 1, bindings: Record<CommandId, KeySpec[]> }`, only what the person changed (`[]` = unbound), mirrored to localStorage by the existing store (A). No migration: `prefs_op_set` already accepts the `preferences` domain. Rejected: a new `keymap` column (REPLAN §4's first idea; it needs the op's whitelist and eight touchpoints changed for no gain), storing the whole keymap (freezes old defaults), per-workspace keys (keys belong to hands).
 3. **Layers:** defaults → the preset (MV4-12b's `presets.ts`, unchanged) → the person's bindings. `effectiveKeymap`, `conflictsFor`, `reservedKeys(platform)`, `setBinding`, `resetBinding(id | "all")` live in `lib/keymap/` and replace `preset.ts`'s `KeyMap` store (the preset map becomes one layer). The preset layer stops depending on the Mail v4 flag once SN-2 ships (A).
 4. **Positional module keys:** `{ positional: "Mod+{n}" }` resolves against the person's module order (`preferences.moduleOrder`, SN-13) over the modules they may use, hidden ones included (AO-9). The bar's numbers read the same resolution, so rebinding "Go to Tasks" moves the bar's key too (16 a). Rejected: a function default (can't cross into Rust).
@@ -319,10 +326,12 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 | SN-12 | **Search learns** | `search_picks` migration and ops, `search__picked` cut into `search_all`, the pick recorded on open from the bar, Reset in Settings → Keyboard | AC16 | SN-3 |
 | SN-13 | **Module order** | Reorder in Settings → Preferences → Top bar (Home first); top bar, ⌘ numbers and the bar follow | AC41, AC2 | SN-1 |
 | SN-14 | **Switch on, remove the old** | Flag on; ⌘N everywhere opens the bar; ⌘⇧K and ⌘⇧N retired; "New in Inbox" command; Home widget opens the bar; ⌘K in text (42); old palette container, capture shell, module ⌘N forms and `shortcuts.ts` deleted; onboarding reads New's key | AC34, AC35 | SN-4, SN-6, SN-9, SN-10 |
-| SN-N1 | **Native reads the table** (Mike) | `include_str!` of `commands.json`; native bindings and display from it; parity test | AC42 | SN-1 |
-| SN-N2 | **Native menus** (Mike) | File › New ▸ types, Edit › Search, Go › modules, module menus from the action list | AC43 | SN-N1, SN-5 |
-| SN-N3 | **Keys from any app** (Mike) | Offered ⌃⌥N, ⌃⌥S, ⌃⌥M with a clash check, off until on; Getting started offer | AC44 | SN-N1, SN-2 |
-| SN-N4 | **Spotlight** (Mike) | App Intents for New and Open; item index | AC45 | SN-N1, SN-14 |
+| SN-N1 | **Native reads the table** (Mike) | `include_str!` of `commands.json`; the shell's and Tasks' Rune bindings, display and positional module keys from it; the person's keymap | AC42 | SN-1, SN-2 |
+| SN-N2 | **Native dates in Polish and English** (Mike) | Native's capture parser reads SN-7's rules; both suites read one list of cases | AC46 | SN-7 |
+| SN-N3 | **The bar on Rune** (Mike) | ⌘K and ⌘N open the bar in Moduo Native: Search (Tasks, everywhere), New (task, project, Inbox), Link mode; ⌘⇧K retired | AC47 | SN-N1, SN-N2, SN-3, SN-8 |
+| SN-N4 | **Native menus** (Mike) | File › New ▸ types, Edit › Search, Go › modules, module menus from the action list | AC43 | SN-N1, SN-N3, SN-5 |
+| SN-N5 | **Keys from any app** (Mike) | Offered ⌃⌥N, ⌃⌥S, ⌃⌥M with a clash check, off until on; Getting started offer | AC44 | SN-N3 |
+| SN-N6 | **Spotlight** (Mike) | App Intents for New and Open; item index | AC45 | SN-N3 |
 
 ## Block briefs
 
@@ -394,7 +403,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 
 - **Goal:** the capture parser reads Polish and English in one sentence, 24-hour first, with pills that undo, quotes that stay literal and pasted text left alone.
 - **Acceptance criteria:** **AC21** — Dates, times, @people and #tags become pills; clicking a pill or ⌫ right after it returns its words; quoted words never parse; pasted text from an email, message or the clipboard isn't parsed. **AC32** — Polish and English dates parse in one sentence: jutro/tomorrow, dziś, pojutrze, pon…ndz and full day names in their cases (piątek, piątku, w piątek, do piątku), "o 15", 15:30, 1530, 25.12. (next occurrence), "za 3 dni"/"in 3 days"; "do"/"by" + a day sets Due; a bare time is its next occurrence; after midnight "tomorrow" is the coming day.
-- **Tests:** `features/tasks/parse/capture-parser.pl.test.ts`; `features/tasks/parse/capture-tokens.test.ts` (new).
+- **Tests:** `features/tasks/parse/capture-parser.pl.test.ts`, reading its cases from `features/tasks/parse/fixtures/dates-pl-en.json` (input, reference time, expected date/time/due) so Moduo Native's parser tests read the same file (SN-N2); `features/tasks/parse/capture-tokens.test.ts` (new).
 - **Start here:** `features/tasks/parse/capture-parser.ts:14,332,452` (chrono, `parseCapture`); `capture-tokens.ts:25-40,133,224,269` (kinds, `resolveTitle`, `captureDates`, `keepOnClear`); `capture/token-node.tsx:157`; `features/tasks/capture/task-capture.tsx:1465-1489` (Esc undo order); `features/calendar/composer/parse.ts:77,90,359` (English-only reader to switch over).
 - **Design:** frame `#new-polish`. Assumption 14 (chrono custom parsers; no translation pass).
 - **Decisions that apply:** Tasks 92 "what leaves the title" (`docs/decisions/tasks.md:3334`).
@@ -472,34 +481,54 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **Start here:** `components/app/create-events.ts:11-22` and each listener (Tasks `use-plan-actions.tsx:261`, Notes `use-notes-shell.ts:138`, Calendar `calendar-composer.tsx:211`, Chat `chat-screen.tsx:522`, Contacts `contacts-page.tsx:221`, Mail `mail-page.tsx:378`, Home `quick-capture-widget.tsx:35`); `NewNoteKeyPlugin` `note-editor.tsx:423-436`; `app-chrome.tsx:142-152` (⌘⇧N); onboarding Getting started (auth-onboarding W51).
 - **Design:** delete, don't hide: the old palette container, `capture-shell.tsx`, module ⌘N forms reached only from ⌘N, `lib/shortcuts.ts`'s hand list. Calendar's `N` key and drawing on the grid keep the composer (C10).
 - **Traps:** the flag stays as a kill switch for one release, then goes.
-- **Not in this block:** native (SN-N*).
+- **Not in this block:** native (SN-N1…N6, Mike).
 
 ### SN-N1 · Native reads the table (Mike)
 
-- **Goal:** Moduo Native binds and displays keys from `commands.json`.
-- **Acceptance criteria:** **AC42** — Moduo Native reads the same table: the same command ids and default keys, checked by a test.
-- **Tests:** `apps/native/crates/app/tests/keymap_table.rs`.
-- **Start here:** `apps/native/crates/app/src/hotkeys.rs:13-104,670,680` (94 hand-copied bindings, `display()`); `specs/native-foundation.md:717-729` (NF-28).
-- **Design:** `include_str!` the JSON; map `scope` to GPUI `key_context`; positional keys over native's `MODULES` (`chrome.rs:43,247-263`).
-- **Not in this block:** menus (SN-N2).
+- **Goal:** Moduo Native binds and shows its keys from `apps/app/src/lib/keymap/commands.json` instead of its two hand-kept Rust tables, including the person's own keys.
+- **Acceptance criteria:** **AC42** — Moduo Native reads the same table: the same command ids and default keys as the web app, checked by a test.
+- **Tests:** `apps/native/crates/app/tests/keymap_table.rs` (ids and default keys equal the JSON's); keep `tests/it/hotkeys.rs` (`no_two_bindings_in_one_scope_share_a_key`, `fields_swallow_plain_keys_but_not_the_palette`, `the_narrowest_scope_wins`) green over the new source.
+- **Start here (on `develop`):** `apps/native/crates/app/src/hotkeys.rs:22-78` (`Scope`, `Action`, `Binding`), `:78-190` (`BINDINGS`, chords already `mod+k` like the web), `:197-269` (`matches`, `lookup`, `global`, `display`, `shown`); `apps/native/crates/tasks-ui/src/keys.rs:24-149,581-621` (Tasks' table and scopes); `apps/native/crates/app/src/chrome/mod.rs:59` (`MODULES`, for positional ⌘1–7); `apps/native/RUNE.md` "Key routing"; `docs/decisions/toolchain.md` 2026-12-07 (Rune).
+- **Design:** `include_str!` the JSON (or a build script that checks it); map the table's `scope` to native's scopes (`Global` = `AppSpec::on_key`, `Panel`, Tasks' `KeyScope`s); `Action` stays the Rust side's dispatch, keyed by command id. Positional `Mod+{n}` resolves over the modules native has, in the person's `preferences.moduleOrder` (SN-13). The person's `preferences.keymap` (SN-2) applies on top, read from the synced preferences the app already loads. The spec's Assumptions 1–4 hold.
+- **Traps:** macOS keeps ⌘H ⌘M ⌘Q ⌘W ⌃⌘F for the menu bar (NF-29); a key a field types never reaches a scope (RUNE.md).
+- **Not in this block:** the bar itself (SN-N3), menus (SN-N4).
 
-### SN-N2 · Native menus (Mike)
+### SN-N2 · Native dates in Polish and English (Mike)
+
+- **Goal:** what you type in Moduo Native's capture parses exactly as on the web, in Polish and English.
+- **Acceptance criteria:** **AC46** — Native's capture parser reads every Polish and English case of AC32 the same way the web's does, from one shared list of cases.
+- **Tests:** `apps/native/crates/tasks-core/tests/it/capture_parser.rs` reading the shared cases file SN-7 writes (`apps/app/src/features/tasks/parse/fixtures/dates-pl-en.json`).
+- **Start here (on `develop`):** `apps/native/crates/tasks-core/src/capture_parser/mod.rs`, `dates.rs` (native's port of the web parser); the web side after SN-7: `apps/app/src/features/tasks/parse/capture-parser.ts`, `capture-tokens.ts`.
+- **Design:** spec §4.4 and Assumption 14 (24-hour first; "do"/"by" + a day sets Due; a bare day schedules; quotes stay literal; pasted text isn't parsed). Port the rules, not chrono: the cases file is the contract.
+- **Traps:** "pt" and "sob" are English fragments too (whole words only); "o" alone is never a time.
+
+### SN-N3 · The bar on Rune (Mike)
+
+- **Goal:** in Moduo Native, ⌘K and ⌘N open the same Search and New bar as the web app, for the modules native has (Tasks today).
+- **Acceptance criteria:** **AC47** — In Moduo Native, ⌘K and ⌘N open the same bar as the web (AC1–AC17 and AC20–AC25 for the modules native has); ⌘⇧K no longer opens a separate Inbox capture.
+- **Tests:** `apps/native/crates/app/tests/it/bar.rs` in `rune::Runtime` (verbs open and switch keeping text; ⌘3 twice = Project; hold ⌘ shows numbers; Tab actions; Esc rules; ⌘↵ add-and-next); screenshot-compare against the frames.
+- **Start here (on `develop`):** `apps/native/crates/app/src/window.rs:460-472` (`Action::Palette` / `Capture` / `NewItem` → `bar()`), `apps/native/crates/app/src/panels.rs:105-114` (`BarAction`: Search, Compose, Create), `apps/native/crates/app/src/tasks/host.rs:804-826` (today: Tasks' own search field and quick add), `apps/native/crates/app/src/chrome/bar.rs:76` (`search_button`); search: `apps/native/crates/tasks-core/src/search/mod.rs` and `search_all` (`apps/native/crates/supabase/src/read_only.rs:65`); `apps/native/RUNE.md` (anchored overlays, `TextEdit` with IME, `virtual_rows`).
+- **Design:** frames `#find-here` … `#new-polish` (artifact https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t); spec §0–§5, built on the same contracts as the web's SN-3, SN-4, SN-5, SN-6 and SN-8. The tabs row lists the modules native has; the rest join when they port (A). One overlay, top centre, 640 wide, fixed top edge, no opening animation (19 a, 39 a). `BarAction::Compose` and the ⌘⇧K binding go (4 a).
+- **Traps:** Rune runs `AppSpec::on_key` last, so the bar's own keys belong on the bar's focused element; ⌘1–7 inside the bar must beat the window's module switch.
+- **Not in this block:** modules native doesn't have yet.
+
+### SN-N4 · Native menus (Mike)
 
 - **Goal:** Moduo Native's menu bar carries the grammar, so the keys can be learned from the menus.
 - **Acceptance criteria:** **AC43** — Native's menus list New ▸ each type, Search and Go to with their keys from the table.
 - **Tests:** manual on a Mac build (each menu item shows the table's key and runs the command).
-- **Start here:** `apps/native/crates/app/src/chrome.rs:703-750` (menus today), `:43` (`MODULES`); the table from SN-N1; the action list `lib/actions/item-actions.ts` (SN-5) for each module's menu.
+- **Start here (on `develop`):** `apps/native/crates/app/src/lib.rs:121-170` (`rune::AppSpec`, `.standard_menus()`, `.menu_item(..)`), `apps/native/crates/app/src/about.rs:31` (a custom `rune::MenuItem`); the table (SN-N1); the action list `lib/actions/item-actions.ts` (SN-5) for each module's menu.
 - **Design:** File › New ▸ Task ⌘N ⌘3 … in tab order; Edit › Search ⌘K; Go › Home ⌘1 … Chat ⌘7; one menu per module with its item actions (29 a).
 
-### SN-N3 · Keys from any app (Mike)
+### SN-N5 · Keys from any app (Mike)
 
 - **Goal:** New, Search and the island can be opened from any app on the Mac, when the person turns it on.
 - **Acceptance criteria:** **AC44** — Keys from any app are offered in Settings → Keyboard and Getting started, off until turned on, with a clash check (Mac only).
 - **Tests:** manual on a Mac build (off by default; turning on registers ⌃⌥N, ⌃⌥S, ⌃⌥M; a key another app holds shows the clash).
 - **Start here:** dock-island decisions DI11 b (system-wide capture, no autofill) and DI38 (keys live in Native's registry); `specs/screen-edge.md:65`; the Settings → Keyboard row drawn in frame `#keys-settings`.
-- **Design:** the keys open the same bar over the current app, on the same numbers (30 a).
+- **Design:** the keys open the same bar (SN-N3) over the current app, on the same numbers (30 a).
 
-### SN-N4 · Spotlight (Mike)
+### SN-N6 · Spotlight (Mike)
 
 - **Goal:** ⌘Space can make Moduo things and find them (35 a).
 - **Acceptance criteria:** **AC45** — Spotlight shows Moduo's New and Open actions and finds Moduo items.
@@ -532,7 +561,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - [x] **Design constraints acknowledged**: tokens only, shadcn-wrapped primitives (`CommandDialog`), DESIGN_RULES; no middle dot in UI copy; no new tokens.
 - [x] **Manual-test surfaces**: ⌘K and ⌘N in each module, Settings → Keyboard, the ? sheet, the web build, Polish sentences.
 
-**Ready to execute.** Order: SN-1, SN-7 (parallel), then SN-2, SN-3, SN-13; SN-5, SN-12; SN-4, SN-6, SN-8; SN-9, SN-10, SN-11; SN-14. Native SN-N1…N4 on Mike's lane after SN-1.
+**Ready to execute.** Order: SN-1, SN-7 (parallel), then SN-2, SN-3, SN-13; SN-5, SN-12; SN-4, SN-6, SN-8; SN-9, SN-10, SN-11; SN-14. Native on Mike's lane: SN-N1 after SN-2, SN-N2 after SN-7, SN-N3 after SN-8, then SN-N4…N6.
 
 ## Open questions
 
