@@ -132,7 +132,12 @@ export type SpineRuntime = {
    * only an item you can see, never for an API key. Throws a `DbError` on a failed
    * write; the caller lets it go, since learning never gets in the way of opening.
    */
-  recordPick(input: { workspaceId: string; query: string; type: string; id: string }): Promise<void>;
+  recordPick(input: {
+    workspaceId: string;
+    query: string;
+    type: string;
+    id: string;
+  }): Promise<void>;
   /**
    * "Reset what Search learned" (SN-12): clears every pick of yours, in every
    * workspace. Throws on a failed write.

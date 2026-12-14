@@ -44,12 +44,7 @@ export function LearnedRow() {
         {state === "done" ? "Search starts fresh" : "Results you open rank higher next time"}
       </span>
       <span className="ml-auto flex items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!runtime || state !== "idle"}
-          onClick={reset}
-        >
+        <Button variant="outline" size="sm" disabled={!runtime || state !== "idle"} onClick={reset}>
           {LEARNED_LABEL}
         </Button>
       </span>
