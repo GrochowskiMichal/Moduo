@@ -453,6 +453,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Tasks and Timeline → [decisions/tasks.md](decisions/tasks.md)
 
+- 2026-12-14 · Polish and English dates read in one sentence; undone, quoted and pasted words stay literal (SN-7, agent's choices under calls 37 a and 38 a)
 - 2026-11-30 · Agent-native workspace: Delegated Identities act under their own name, and in ANW workspaces they may ask and propose (ANW, Mike's engineer-mode call)
 - 2026-11-26 · A polish pass on Tasks: late in words everywhere, nothing at 0, a failed load claims nothing
 - 2026-10-20 · The plan view is a controller and a layout (PV-B3)

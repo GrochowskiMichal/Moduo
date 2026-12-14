@@ -149,6 +149,19 @@ type ChatPanelEntry =
   | { key: string; type: "message"; id: string; channelId: string; author: string }
   | { key: string; type: "chain"; id: string };
 
+/**
+ * The floating "is typing" label: drawn only while someone is. It has no chip:
+ * the stream's foot fades out under it (global.css, `[data-chat-typing]`).
+ */
+function TypingLabel({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <span data-chat-typing className="min-w-0 truncate px-2 py-0.5 text-xs text-muted-foreground">
+      {text}
+    </span>
+  );
+}
+
 function typingLine(names: string[]): string | null {
   if (names.length === 0) return null;
   if (names.length === 1) return `${names[0]} is typing…`;
@@ -1474,7 +1487,7 @@ export function ChatScreen({
             renderFiles={renderFiles}
           />
         </MadeFromScope>
-        <div data-chat-composer className="shrink-0 px-3 pb-3">
+        <div data-chat-composer className="relative shrink-0 px-3 pb-3">
           {snap.offline ? <OfflineLine /> : null}
           {holdLine ? <HoldLine text={holdLine} /> : null}
           {managersPending ? null : line ? (
@@ -1502,11 +1515,15 @@ export function ChatScreen({
             />
           ) : (
             <>
+              {/* Who's typing floats over the stream's foot, just above the
+                  composer: it holds no room, so the stream runs down to the
+                  composer, and nothing moves when someone starts or stops.
+                  The foot fades out under it instead (global.css). */}
               <p
-                className="h-5 truncate px-3 pt-0.5 text-xs text-muted-foreground"
+                className="pointer-events-none absolute bottom-full left-4 right-4 flex"
                 aria-live="polite"
               >
-                {typingLine(typingNames)}
+                <TypingLabel text={typingLine(typingNames)} />
               </p>
               {replyingTo ? (
                 <div

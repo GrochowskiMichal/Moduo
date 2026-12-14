@@ -228,13 +228,6 @@ export const BASELINE: readonly BaselineEntry[] = [
     why: "Risk: Paste handler; returns true whatever the queued update does.",
   },
   {
-    rule: "lexical-update-in-command",
-    file: "apps/app/src/features/tasks/capture/title-editor.tsx",
-    snippet:
-      "editor.update(() => { const selection = $getSelection(); if ($isRangeSelection(selection)) { selection.insertText(text.r",
-    why: "Risk: Paste handler; returns true whatever the queued update does.",
-  },
-  {
     rule: "webview-origin-ts",
     file: "apps/app/src/features/billing/checkout.ts",
     snippet: "window.location.origin",
