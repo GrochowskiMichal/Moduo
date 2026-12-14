@@ -499,7 +499,7 @@ Why: Evidence: the first-visit pattern (one frame per module, at most three high
 
 #### Frame 13: One screen
 
-_One screen for both, drawn on 12-14 after your and Mike's note. Answer K4 first (f is recommended), then K69 to K76, which settle how it behaves. Frame 12 keeps the two earlier candidates (d and e). K5, K6, K7, K14 and K26 still describe K4 a's panels and get re-cut once K4 is settled. Then do the walkthrough below._
+_One screen for both, drawn on 12-14 after your and Mike's note. Do the walkthrough below with Mike first, then answer K4 (f is recommended) and K69 to K76, which settle how it behaves. Frame 12 keeps the two earlier candidates (d and e). K5, K6, K7, K14 and K26 still describe K4 a's panels and get re-cut once K4 is settled._
 
 ##### ★ K4. Where the list and the record live (Alpha)
 

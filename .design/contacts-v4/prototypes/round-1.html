@@ -1037,7 +1037,7 @@ document.addEventListener("click", (ev) => {
   const t = ev.target.closest("button, [role=button][data-id]"); if (!t) { if (S.dd) { S.dd = false; render(); } return; }
   if (t.dataset.f) return go(+t.dataset.f);
   if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; return render(); }
-  if (t.dataset.h !== undefined) { S.hard = t.dataset.h; S.sel = null; return render(); }
+  if (t.dataset.h !== undefined) { S.hard = t.dataset.h; if (S.f !== 13) S.sel = null; return render(); }
   if (t.dataset.t) { S.theme = t.dataset.t; return render(); }
   if (t.dataset.d) { S.dens = t.dataset.d; return render(); }
   if (t.id === "rpsw") { S.dd = !S.dd; return render(); }
@@ -1875,6 +1875,7 @@ const IMP = [["_i1", "AN", "a.nilsen@gmail.com", "", "Other contacts"], ["anna",
 const IMP_PICK = ["_i1", "_i5", "_i8"];
 function importList(c) {
   const hard = listHard(c, "people"); if (hard) return chead("People", "") + hard;
+  if (!S.sel || !impRow(S.sel)) S.sel = "ben";
   return chead("People", "2,014", `<button class="chip" aria-pressed="true">Added today <span class="t3 num">1,950</span></button>`) + `<div class="cbody"><div class="crow chdr imp" aria-hidden="true"><span>Name</span><span>Email</span><span class="c-co">From Google</span><span>Last talked</span><span>Added</span></div>${IMP.map(([k, i, n, e, from]) => `<button class="crow imp" data-id="${k}"${S.sel === k ? " data-selected" : ""}><span><span class="chk"><span class="cb2${IMP_PICK.includes(k) ? " on" : ""}"></span></span>${D1[k] ? avaI(D1[k].i, D1[k].hue) : avaI(i, "gray")}<span class="nm">${esc(n)}</span></span><span class="t2">${esc(e || (n.includes("@") ? "" : "No email"))}</span><span class="c-co t2">${esc(from)}</span><span class="t2">${from === "My contacts" ? "Mon" : "Never"}</span><span class="t2">Today</span></button>`).join("")}</div>`;
 }
 /* Someone the import brought in with little more than an address. */
@@ -1972,8 +1973,17 @@ function promote13() {
   const b = document.querySelector("#rpanel [data-from13]"); if (!b) return false;
   go13(b.dataset.n13, b.dataset.from13); return true;
 }
-document.addEventListener("dblclick", (ev) => { if (S.f === 13 && ev.target.closest("#centre [data-id]")) promote13(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && S.f === 13 && !(ev.target.matches && ev.target.matches("input, textarea")) && promote13()) ev.preventDefault(); });
+/* A double click on a row: the first click re-renders the row, so the browser never sends dblclick. Two clicks on the same centre row within 400 ms count as one. */
+let last13 = { id: "", at: 0 };
+document.addEventListener("click", (ev) => {
+  if (S.f !== 13) return;
+  const row = ev.target.closest && ev.target.closest("[data-id]"); const id = row && row.dataset.id;
+  if (!id || !document.querySelector(`#centre [data-id="${CSS.escape(id)}"]`)) { last13 = { id: "", at: 0 }; return; }
+  const now = Date.now();
+  if (last13.id === id && now - last13.at < 400) { last13 = { id: "", at: 0 }; promote13(); return; }
+  last13 = { id, at: now };
+}, true);
+document.addEventListener("keydown", (ev) => { const t = ev.target; if (ev.key === "Enter" && S.f === 13 && (t === document.body || (t.closest && t.closest("#centre") && !t.matches("input, textarea"))) && promote13()) ev.preventDefault(); });
 
 /* ── Dispatch ── */
 function renderLeft(c) {
@@ -2103,7 +2113,7 @@ const GROUPS = [
       why: "Evidence: the first-visit pattern (one frame per module, at most three highlights, once per person), judgment: the second highlight is the one place a personal user learns the CRM exists without having to meet it." }] },
   ] },
 
-  { id: "g13", f: 13, sub: "One screen for both, drawn on 12-14 after your and Mike's note. Answer K4 first (f is recommended), then K69 to K76, which settle how it behaves. Frame 12 keeps the two earlier candidates (d and e). K5, K6, K7, K14 and K26 still describe K4 a's panels and get re-cut once K4 is settled. Then do the walkthrough below.", calls: [
+  { id: "g13", f: 13, sub: "One screen for both, drawn on 12-14 after your and Mike's note. Do the walkthrough below with Mike first, then answer K4 (f is recommended) and K69 to K76, which settle how it behaves. Frame 12 keeps the two earlier candidates (d and e). K5, K6, K7, K14 and K26 still describe K4 a's panels and get re-cut once K4 is settled.", calls: [
     { id: "K4", star: true, t: "Where the list and the record live", cut: "Alpha", parts: [{ k: "q", q: "How do the three panels split, so a studio can work a whole client from one screen and someone with friends and birthdays still sees a simple address book?",
       opts: [
         { k: "a", l: "Left: navigation (People first; Companies, lists and saved views once you have them, K67). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern)", see: "1a" },

@@ -43,7 +43,7 @@ const GROUPS = [
       why: "Evidence: the first-visit pattern (one frame per module, at most three highlights, once per person), judgment: the second highlight is the one place a personal user learns the CRM exists without having to meet it." }] },
   ] },
 
-  { id: "g13", f: 13, sub: "One screen for both, drawn on 12-14 after your and Mike's note. Answer K4 first (f is recommended), then K69 to K76, which settle how it behaves. Frame 12 keeps the two earlier candidates (d and e). K5, K6, K7, K14 and K26 still describe K4 a's panels and get re-cut once K4 is settled. Then do the walkthrough below.", calls: [
+  { id: "g13", f: 13, sub: "One screen for both, drawn on 12-14 after your and Mike's note. Do the walkthrough below with Mike first, then answer K4 (f is recommended) and K69 to K76, which settle how it behaves. Frame 12 keeps the two earlier candidates (d and e). K5, K6, K7, K14 and K26 still describe K4 a's panels and get re-cut once K4 is settled.", calls: [
     { id: "K4", star: true, t: "Where the list and the record live", cut: "Alpha", parts: [{ k: "q", q: "How do the three panels split, so a studio can work a whole client from one screen and someone with friends and birthdays still sees a simple address book?",
       opts: [
         { k: "a", l: "Left: navigation (People first; Companies, lists and saved views once you have them, K67). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern)", see: "1a" },

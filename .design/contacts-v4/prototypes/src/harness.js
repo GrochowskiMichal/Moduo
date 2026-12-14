@@ -229,7 +229,7 @@ document.addEventListener("click", (ev) => {
   const t = ev.target.closest("button, [role=button][data-id]"); if (!t) { if (S.dd) { S.dd = false; render(); } return; }
   if (t.dataset.f) return go(+t.dataset.f);
   if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; S.fv = 0; S.vk = (S.vk || 0) + 1; S.item = null; return render(); }
-  if (t.dataset.h !== undefined) { S.hard = t.dataset.h; S.sel = null; return render(); }
+  if (t.dataset.h !== undefined) { S.hard = t.dataset.h; if (S.f !== 13) S.sel = null; return render(); }
   if (t.dataset.t) { S.theme = t.dataset.t; return render(); }
   if (t.dataset.d) { S.dens = t.dataset.d; return render(); }
   if (t.id === "rpsw") { S.dd = !S.dd; return render(); }

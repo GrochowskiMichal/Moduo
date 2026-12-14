@@ -553,6 +553,7 @@ const IMP = [["_i1", "AN", "a.nilsen@gmail.com", "", "Other contacts"], ["anna",
 const IMP_PICK = ["_i1", "_i5", "_i8"];
 function importList(c) {
   const hard = listHard(c, "people"); if (hard) return chead("People", "") + hard;
+  if (!S.sel || !impRow(S.sel)) S.sel = "ben";
   return chead("People", "2,014", `<button class="chip" aria-pressed="true">Added today <span class="t3 num">1,950</span></button>`) + `<div class="cbody"><div class="crow chdr imp" aria-hidden="true"><span>Name</span><span>Email</span><span class="c-co">From Google</span><span>Last talked</span><span>Added</span></div>${IMP.map(([k, i, n, e, from]) => `<button class="crow imp" data-id="${k}"${S.sel === k ? " data-selected" : ""}><span><span class="chk"><span class="cb2${IMP_PICK.includes(k) ? " on" : ""}"></span></span>${D1[k] ? avaI(D1[k].i, D1[k].hue) : avaI(i, "gray")}<span class="nm">${esc(n)}</span></span><span class="t2">${esc(e || (n.includes("@") ? "" : "No email"))}</span><span class="c-co t2">${esc(from)}</span><span class="t2">${from === "My contacts" ? "Mon" : "Never"}</span><span class="t2">Today</span></button>`).join("")}</div>`;
 }
 /* Someone the import brought in with little more than an address. */
@@ -650,8 +651,17 @@ function promote13() {
   const b = document.querySelector("#rpanel [data-from13]"); if (!b) return false;
   go13(b.dataset.n13, b.dataset.from13); return true;
 }
-document.addEventListener("dblclick", (ev) => { if (S.f === 13 && ev.target.closest("#centre [data-id]")) promote13(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && S.f === 13 && !(ev.target.matches && ev.target.matches("input, textarea")) && promote13()) ev.preventDefault(); });
+/* A double click on a row: the first click re-renders the row, so the browser never sends dblclick. Two clicks on the same centre row within 400 ms count as one. */
+let last13 = { id: "", at: 0 };
+document.addEventListener("click", (ev) => {
+  if (S.f !== 13) return;
+  const row = ev.target.closest && ev.target.closest("[data-id]"); const id = row && row.dataset.id;
+  if (!id || !document.querySelector(`#centre [data-id="${CSS.escape(id)}"]`)) { last13 = { id: "", at: 0 }; return; }
+  const now = Date.now();
+  if (last13.id === id && now - last13.at < 400) { last13 = { id: "", at: 0 }; promote13(); return; }
+  last13 = { id, at: now };
+}, true);
+document.addEventListener("keydown", (ev) => { const t = ev.target; if (ev.key === "Enter" && S.f === 13 && (t === document.body || (t.closest && t.closest("#centre") && !t.matches("input, textarea"))) && promote13()) ev.preventDefault(); });
 
 /* ── Dispatch ── */
 function renderLeft(c) {
