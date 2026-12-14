@@ -29,6 +29,7 @@ export async function completeReferencedTask({
   userId,
   taskId,
   done,
+  sayLone = false,
   findStore = findWorkspaceStore,
 }: {
   runtime: ModuoRuntime;
@@ -36,6 +37,8 @@ export async function completeReferencedTask({
   userId: string | null;
   taskId: string;
   done: boolean;
+  /** Toast "Done" with Undo for a task without subtasks too (the surface it was on is gone). */
+  sayLone?: boolean;
   /** The workspace's shared store (a test hands in its own). */
   findStore?: (runtime: ModuoRuntime, workspaceId: string) => StoreLike | null;
 }): Promise<void> {
@@ -62,7 +65,7 @@ export async function completeReferencedTask({
       task,
       copy: snap.bundle.tasks,
       lineupBefore: queueEntriesOf(snap.queue, userId).map((e) => e.taskId),
-      sayLone: false,
+      sayLone,
     });
     return;
   }

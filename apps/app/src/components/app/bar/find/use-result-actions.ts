@@ -3,6 +3,7 @@
  * ⌘↵ into the right panel, and running an action. The list itself is `lib/actions/item-actions`.
  */
 import type { SearchHit } from "@contracts/search";
+import { isClosedTask } from "@contracts/vocabularies";
 import type { KeyboardEvent } from "react";
 
 import {
@@ -11,6 +12,7 @@ import {
   type ItemRef,
   runnableActions,
 } from "../../../../lib/actions/item-actions";
+import { findWorkspaceStore } from "../../../../lib/sync/store";
 import { useAuth } from "../../../../providers/auth-provider";
 import { useWorkspace } from "../../../../providers/workspace-provider";
 import { canPeek, panelModuleAt } from "../../panel-peek";
@@ -44,12 +46,20 @@ export function useResultActions(a: Args) {
   const highlighted =
     a.on && !a.open ? hitForValue(a.selected, a.rows, a.find.recent?.rows ?? NO_HITS) : null;
 
+  // A task's own status, from this computer's copy (search knows only its project's).
+  const closedInCopy = (taskId: string): boolean => {
+    if (!runtime || !selectedWorkspaceId) return false;
+    const copy = findWorkspaceStore(runtime, selectedWorkspaceId)?.getSnapshot().bundle.tasks;
+    const task = copy?.find((t) => t.id === taskId);
+    return task ? isClosedTask(task) : false;
+  };
+
   const contextFor = (hit: SearchHit): ItemActionContext => ({
     permission: (module) => modulePermissions[module] ?? "none",
     open: (where) => a.find.openRow(hit, where),
     canOpenInPanel: panelModuleAt(a.pathname) !== null && canPeek(hit.entity_type),
     completeTask: async (taskId) => {
-      if (!runtime || !selectedWorkspaceId) return;
+      if (!runtime || !selectedWorkspaceId) throw new Error("No workspace to finish it in.");
       // Loaded on use: the bar's chunk carries Tasks' write path only when it runs.
       const { completeReferencedTask } =
         await import("../../../../features/spine/references/complete-task");
@@ -59,6 +69,8 @@ export function useResultActions(a: Args) {
         userId: a.userId,
         taskId,
         done: true,
+        // The bar is gone by now: say Done, with Undo, even for a task on its own.
+        sayLone: true,
       });
     },
   });
@@ -69,6 +81,7 @@ export function useResultActions(a: Args) {
     title: hit.title,
     handle: hit.entity_type === "task" ? a.find.taskIds?.get(hit.entity_id) : null,
     archived: hit.archived,
+    closed: hit.entity_type === "task" ? closedInCopy(hit.entity_id) : false,
   });
 
   const show = (hit: SearchHit) => {

@@ -27,11 +27,12 @@ import { usePreferencesValue } from "../../../lib/preferences";
 import { inDesktopShell, onShortcut } from "../../../lib/shortcuts";
 import { cn } from "../../../lib/utils";
 import { useAuth } from "../../../providers/auth-provider";
+import { useWorkspace } from "../../../providers/workspace-provider";
 import { CommandDialog, CommandInput, CommandList } from "../../ui/command";
 import { Kbd } from "../../ui/kbd";
 import type { ModuleNavItem } from "../app-chrome-types";
 import { announceOverlayOpen, onOtherOverlayOpen } from "../global-overlay-events";
-import { dropPanelPeekOffPage } from "../panel-peek";
+import { clearPanelPeek, dropPanelPeekOffPage } from "../panel-peek";
 import { BAR_OPEN_EVENT, type OpenBarOptions } from "./bar-events";
 import { useHeldEverywhere, useHoldNumbers, useSaidCount, useStableRows } from "./bar-hooks";
 import { FindActions } from "./find/find-actions";
@@ -54,6 +55,7 @@ import {
   NEW_TYPES,
   newTabLabel,
   scopeOfChip,
+  tabNamed,
 } from "./scope";
 
 const PALETTE_OPEN_EVENT = "moduo:palette:open";
@@ -100,6 +102,9 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
   const { userId } = useAuth();
   // What ⌘↵ put in a panel belongs to the page it was opened on.
   useEffect(() => dropPanelPeekOffPage(pathname), [pathname]);
+  // And to the workspace it was opened in.
+  const { selectedWorkspaceId } = useWorkspace();
+  useEffect(() => clearPanelPeek(), [selectedWorkspaceId]);
   const prefs = usePreferencesValue();
   const tabs = useMemo(
     () => barTabs(navItems, prefs.hiddenModules),
@@ -464,7 +469,7 @@ function BarContent({
         hold={holdLabel(ctx)}
         mode={hintMode(verb, result.list !== null)}
         canOpen={count > 0 || result.highlighted !== null}
-        onResult={result.highlighted !== null}
+        onResult={result.highlighted !== null && !tabNamed(tabs, query)}
         canPanel={result.canPanel}
         isMac={ctx.isMac}
       />

@@ -87,6 +87,8 @@ export type ItemRef = {
   /** A task's handle (MOD-142): its link names it. */
   handle?: string | null;
   archived?: boolean;
+  /** A task that is done or closed (Tasks' menu offers Mark not done or Reopen there). */
+  closed?: boolean;
 };
 
 /** Where an open goes: the item's own page, or the right panel beside what you're on. */
@@ -149,7 +151,10 @@ const canEdit = (lane: ModulePermission) => lane === "edit" || lane === "admin";
 
 /** The link someone else can open: a task by its handle, anything else by its deep link. */
 export function itemLink(item: ItemRef): string | null {
-  if (itemKindOf(item.type) === "task") return taskUrl(item.handle || item.id);
+  const kind = itemKindOf(item.type);
+  if (kind === "task") return taskUrl(item.handle || item.id);
+  // Mail lives on this computer: a thread's address opens for nobody else.
+  if (kind === "email") return null;
   const target = entityOpenTarget(item.type, item.id);
   if (!target) return null;
   const query = new URLSearchParams(target.search ?? {}).toString();
@@ -170,7 +175,7 @@ const OPEN_PANEL: ItemActionDef = {
   label: "Open in the right panel",
   icon: PanelRight,
   key: { fixed: "Mod+Enter" },
-  can: (item, ctx) => ctx.canOpenInPanel && itemKindOf(item.type) !== "message",
+  can: (_item, ctx) => ctx.canOpenInPanel,
   run: (_item, ctx) => ctx.open("panel"),
 };
 
@@ -211,7 +216,7 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
       id: "mark-done",
       label: "Mark done",
       icon: CircleCheck,
-      can: (item, ctx) => !item.archived && canEdit(ctx.permission("tasks")),
+      can: (item, ctx) => !item.archived && !item.closed && canEdit(ctx.permission("tasks")),
       run: markTaskDone,
     },
     { id: "add-to-focus", label: "Add to Focus", icon: Target },

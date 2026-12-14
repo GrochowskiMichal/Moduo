@@ -78,6 +78,9 @@ describe("item actions", () => {
     expect(viewer).toEqual(["open", "open-panel", "copy-link"]);
     const archived = runnableActions({ ...task, archived: true }, ctx()).map((a) => a.id);
     expect(archived).not.toContain("mark-done");
+    // Done or closed already: Tasks' menu offers Mark not done or Reopen, not Mark done.
+    const closed = runnableActions({ ...task, closed: true }, ctx()).map((a) => a.id);
+    expect(closed).not.toContain("mark-done");
   });
 
   it("leaves Open in the right panel out where there is no panel", () => {
@@ -94,5 +97,7 @@ describe("item actions", () => {
       /\/contacts\?type=contact&id=c1$/,
     );
     expect(itemLink({ type: "chat_message", id: "m1", title: "hi" })).toBeNull();
+    // Mail lives on this computer: a thread's link would open for nobody else.
+    expect(itemLink({ type: "email_thread", id: "e1", title: "Re: brief" })).toBeNull();
   });
 });

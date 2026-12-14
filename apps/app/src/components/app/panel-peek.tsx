@@ -18,6 +18,7 @@ import {
   referencePanelOpen,
   referencePanelTitle,
 } from "../../features/spine/references/ui/reference-panel";
+import { itemKindOf } from "../../lib/actions/item-actions";
 import type { PanelModule } from "../../lib/panel-registry";
 import type { PanelItem } from "./right-panel";
 
@@ -55,9 +56,12 @@ export function panelModuleAt(pathname: string): PanelModule | null {
   return module && routeToFeatureLayout(pathname) === module ? module : null;
 }
 
-/** Whether `type` can show as an item in a panel (the reference card knows its kind). */
+/**
+ * Whether `type` can show as an item in a panel: the reference card knows its kind, and it
+ * isn't a chat message (a message opens in its conversation).
+ */
 export function canPeek(type: string): boolean {
-  return referenceKind(type) !== "other";
+  return referenceKind(type) !== "other" && itemKindOf(type) !== "message";
 }
 
 /**

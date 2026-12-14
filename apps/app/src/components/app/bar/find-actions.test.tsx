@@ -222,7 +222,8 @@ describe("a result's actions (Tab)", () => {
     });
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(h.completed).toEqual([
-      expect.objectContaining({ workspaceId: "w1", taskId: "t1", done: true }),
+      // The bar has closed, so the check-off says Done with Undo even for a lone task.
+      expect.objectContaining({ workspaceId: "w1", taskId: "t1", done: true, sayLone: true }),
     ]);
   });
 });
@@ -243,6 +244,21 @@ describe("⌘↵ opens in the right panel", () => {
     press({ key: "Enter", ctrlKey: true });
     expect(panelPeekNow()).toBeNull();
     expect(opened).toEqual([expect.objectContaining({ type: "task", id: "t1" })]);
+  });
+
+  it("leaves a chat message to its conversation, and says so in the hints", async () => {
+    h.path = "/chat";
+    h.rows = [hit("chat_message", "m1", "Acme call moved to Friday")];
+    await search("acme");
+    expect(highlighted()).toContain("Acme call moved to Friday");
+    expect(hints()).toContain("Actions");
+    expect(hints()).not.toContain("Right panel");
+    press({ key: "Tab" });
+    const names = options().map((o) => o.getAttribute("aria-label"));
+    expect(names).not.toContain(`Open in the right panel, ${formatKey("Mod+Enter", false)}`);
+    press({ key: "Escape" });
+    press({ key: "Enter", ctrlKey: true });
+    expect(panelPeekNow()).toBeNull();
   });
 
   it("↵ still opens it on its page", async () => {
