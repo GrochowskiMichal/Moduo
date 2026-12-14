@@ -600,7 +600,7 @@ const G1Q = [
     opts: [["a", "15 px, as in Tasks", "A task looks the same on Home and in Tasks.", "15"],
            ["b", "14 px, as in Mail", "Every list on Home has the same title size. Tasks and Home differ by a pixel.", "14"]] },
 ];
-const G1QDONE = {};
+const G1QDONE = { H63: "a", H64: "a", H65: "a", H66: "a", H67: "a" }; /* his chat answer, 2026-12-14: "Yes, all a" */
 function g1Fig(w, s, W, o, cap) {
   const H = (WINS.find((x) => x[0] === W) || [W, 900])[1];
   const { b } = renderAt(G1W.find((x) => x.id === w), s, W, H, o);
@@ -625,6 +625,6 @@ function drawG1Q() {
   host.innerHTML = G1Q.map((q) => {
     const pick = G1QDONE[q.id] || (NOTES["call-" + q.id] && NOTES["call-" + q.id].pick);
     const rec = q.opts[0][0];
-    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3><p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g1QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
+    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3>${G1QDONE[q.id] ? `<span class="k">Answered ${G1QDONE[q.id]}, 2026-12-14</span>` : ""}<p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g1QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
   }).join("");
 }

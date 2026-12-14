@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, later):** his two notes on Focus's empty state are applied to every group-1 empty state (§14.5). His H63–H67 picks didn't save in the studio, so they are asked again in chat. Next: his picks, then group 2.
+- **Now (2026-12-14, evening):** group 1 is settled. H63–H67 are all a (§6), so Inbox's unread count now moves in the same steps as every big number on Home. His notes on Focus's empty state apply to every empty state on Home (§14.5). Nothing waits on him. Next (H58 a): group 2, people and promises, drawn whole in the studio with its questions at the end.
+- **Earlier (2026-12-14, later):** his notes on Focus's empty state were applied; his H63–H67 picks hadn't saved, so they were asked again in chat.
 - **Earlier (2026-12-14, late night):** group 1 is drawn whole in the widget studio (§14): eight widgets at every size in all seven windows, their states and expanded views, plus Inbox's Light and Black surfaces and focus ring. Every frame passes the studio's checks. Five calls wait on him at the end of the group, H63–H67 (§14.3); answers save in the studio's db `notes` as `call-H63`…`call-H67`. Next: his answers and frame notes, then group 2 (people and promises).
 - **Earlier (2026-12-14, night):** everything in §13 is answered (§6): H55–H61 a, H62 b (no motion until his own motion pass), R45 and R29 right, the going-ahead list ok. Nothing waits on him. Next (H58 a): group 1 of the remaining widgets (the day and the work) drawn whole in the widget studio, plus Inbox's Light and Black surfaces and focus ring, questions at the end of the group.
 - **Earlier (2026-12-14, evening):** he asked for everything left to decide, with pictures, in one place. It's the top of the widget studio (§13): calls H55–H62, two readings to confirm (R45, R29), and lists of what goes ahead unless he objects and what isn't his. Answers save in the studio's db `notes` (docs `call-H55`…`call-H62`, `call-R45`, `call-R29`, `call-ahead`, and `start-<role>` notes for H61). Next: his answers, then the remaining widgets as H58 says.
@@ -567,6 +568,14 @@ H55–H62, R45, R29 and the going-ahead list, 2026-12-14 (studio db `notes`, 16:
 - H62 b, his note: "No motion for now, I will do a full pas through animations and motion in the app. Let's keep it simple for now." → Home has no arrival motion; Inbox's grow animation is also left for his motion pass, so it leaves group 1.
 - R45: "That's right". R29: "That's right".
 - Going ahead list (§13.3), his note: "ok".
+
+H63–H67, 2026-12-14 evening. His picks in the studio didn't save, so he answered in chat: "Yes, all a".
+
+- H63 a: every big number on Home moves in five steps (32, 48, 64, 88, 120). Inbox's unread count moves to them too (64, 88 or 120 on the tiles where it shows).
+- H64 a: Today at 8×2 is the line through the day, 08:00 to 21:00, in three lanes with a now line.
+- H65 a: Today, from 2×2 down, shows only what's ahead. The 8×2 line keeps the whole day.
+- H66 a: Close the day's button says "Roll the rest to tomorrow" where it fits, "Close the day" on narrow tiles.
+- H67 a: task titles on Home are 15 px, as in Tasks.
 
 ## 7. Round 2: open calls
 
@@ -1278,7 +1287,7 @@ Agent's choices, recorded for the end-of-group questions: big numbers in group 1
   - No full stop.
   - The text is regular weight, in the muted colour.
 - **Inbox (agent's call, deferred, revisitable):** Inbox's empty-state text takes the same quieter weight and loses its full stops ("Nothing new", "Mail lives on your Mac"), so empty states match across Home. Its layout stays as settled. Rejected: leaving Inbox louder than the rest.
-- **H63–H67:** no picks reached the studio's database (checked 2026-12-14 evening). Asked again in chat.
+- **H63–H67:** no picks reached the studio's database (checked 2026-12-14 evening). Asked again in chat; he answered "Yes, all a" (§6).
 
 ### 14.4 Going ahead (agent's choices, listed in the studio under the calls)
 
