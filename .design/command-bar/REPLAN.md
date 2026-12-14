@@ -2,24 +2,23 @@
 
 ## Status (re-entry point)
 
-- **Round:** 2, the pre-alpha pass, sent 2026-12-08. Maciej asked (8 Dec) for a full competitor, design and
-  community analysis before answering: "This will be the last pass before an alpha release for this feature."
-  Nothing answered yet; calls 1–33 keep their numbers, 34–43 are new.
-- **Decision page:** https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu (source `decisions/`). Answers he picks there
-  are saved in the page's database (collection `answers`, one document per call: `answers/c<n>` with pick, note,
-  at); read them with the artifacts `db_list` tool, then record them under each call below in his words.
-- **Prototype:** https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t (`prototypes/round-1b.html`, updated 8 Dec to match
-  the sheet: no opening animation, offered links, module tabs, ⌘↵ right panel, Link mode, ↑ recall, Polish parsing; 17 scenes).
-- **Research (8 Dec):** `research/competitors-launchers.md` (Spotlight 26/27, Raycast 2, Alfred 6, LaunchBar,
-  PowerToys, Flow), `research/competitors-in-app.md` (Linear, GitHub, Todoist, Things, Akiflow, Notion, Slack,
-  Superhuman, Fantastical and more; parsing grammars; Polish), `research/community.md` (35 themes from Reddit, HN and
-  forums), `research/design-patterns.md` (numbers, motion, navigation, accessibility, 30 details, 12 anti-patterns).
-  Round 1b's `references.md` was from memory; these replace it.
-- **Load-bearing (★), answer first:** 3, 1, 8, 20, 10, 13, 4, 6, 22, 34, 19, 16.
-- **Settled by his own words elsewhere (recorded, not re-asked):** 2 (Calendar C37, C55 a), 15 (DI11 b, DI38),
-  17 (DI3), 43 (direction 21 Oct). Call 33's recommendation flipped to his Mail 32 a.
-- **Branch:** `t/maciej/command-bar-replan`, origin/maciej merged in on 2026-12-08.
-- **Next:** read his answers from the page → record them here → spec with frames → blocks.
+- **Round 3, 14 Dec: the decision page was restructured** after Maciej called round 2's page "very chaotic … too
+  much reading and clicking … I have to cross-check with the chat". Same URL and saved answers:
+  https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu. Source: `decisions/sheet.js` (content) + `decisions/index.html`.
+  - **Decide** tab: 13 decisions, one per screen, each option drawn as a small bar side by side (keys a/b/c, ← →).
+  - **Confirm** tab: 17 easy ones, one line each, “Yes” or the alternative, plus “Accept the rest as recommended”.
+  - **Done** tab: his answers with his notes and replies; decisions settled by his words elsewhere.
+  - **Research** tab: findings, matrix, community, design gaps, not-for-alpha, sources (`decisions/data.js`).
+- **Answered on 9 Dec** (recorded under each call): 1 a, 3 a, 8 a, 9 a, 10 a, 11 a, 20 b, 30 a.
+- **Settled elsewhere:** 2 (Calendar C37, C55 a), 15 (DI11 b, DI38), 17 (DI3), 41 (Chat call 33: no `#` for
+  channels), 43 (direction); Snooze = H (Chat call 27, built), ⌘N in Chat = New message (Chat calls 11, 27).
+- **Open (30):** Decide 6, 4, 22, 13, 34, 19, 39, 40, 28, 33, 37, 26, 23; Confirm 5, 7, 12, 38, 21, 24, 25, 27,
+  36, 16, 18, 31, 42, 14, 29, 32, 35. Read his answers with `db_list` on collection `answers` (doc `c<n>`).
+- **Prototype:** https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t (`prototypes/round-1b.html`, 17 scenes).
+- **Research (8 Dec):** `research/competitors-launchers.md`, `competitors-in-app.md`, `community.md`,
+  `design-patterns.md`.
+- **Branch:** `t/maciej/command-bar-replan`, origin/maciej merged in on 2026-12-14.
+- **Next:** his answers → record here → spec with frames → blocks. Mail's call 149 waits on this.
 
 ## 0. What the sibling sessions changed (2026-11-29 → 2026-12-01)
 
@@ -180,7 +179,7 @@ task. Nothing per verb to edit.
 
 ## 5. Decisions (round 2, 8 Dec)
 
-Generated from `decisions/calls.js`, which the decision page renders; edit there and regenerate. ★ = load-bearing.
+The record of every decision (round 2 text, 8 Dec), with his answers in his words. Since 14 Dec the page's shorter wording lives in `decisions/sheet.js`; the options and recommendations are the same. ★ = load-bearing.
 
 ### The grammar
 
@@ -205,7 +204,7 @@ Evidence: Apple does the same split inside Spotlight: ⌘1–⌘4 narrow it, and
 
 Evidence: No product pairs ⌘K/⌘N on one bar; the closest are Akiflow (one bar, Enter makes a task) and Obsidian (Enter creates when nothing matches). [In-app research §0](research/competitors-in-app.md), [design §8b](research/design-patterns.md).
 
-Maciej: _(open)_
+Maciej: a (9 Dec).
 
 #### 1. The Home / everything key (★, changed 8 Dec)
 
@@ -218,7 +217,7 @@ You asked for ⌘~ as Home. ⌘` is the Mac's own “next window” key and apps
 
 Evidence: [Feasibility notes](research/references.md).
 
-Maciej: _(open)_
+Maciej: a (9 Dec, decision page): "Feels like home shouldn't have a number, but I'm willing to pass this. It would be great if it could work like that, because I also wanted to allow people to hide/reorder modules." → Numbers follow the modules in your order; reordering in Settings renumbers them, Home stays first.
 
 #### 8. Numbers when a tab is hidden (★, changed 8 Dec)
 
@@ -231,7 +230,7 @@ Onboarding's AO-9 (built) keeps a hidden tab's ⌘ number; Chat's CH4 said numbe
 
 Evidence: [Community P4](research/community.md).
 
-Maciej: _(open)_
+Maciej: a (9 Dec): "Okay as long as we allow people to change that in settings later." → Module keys are changeable like any other (16).
 
 #### 9. One module order everywhere
 
@@ -242,7 +241,7 @@ Search's type chips run Tasks, Notes, Contacts, Events, Chat, Email; the tabs ru
 
 **Recommendation: a.** The number you press must sit where you see it. Amends search decisions Q2 and Q14.
 
-Maciej: _(open)_
+Maciej: a (9 Dec).
 
 #### 20. How the modules show inside the bar (★, changed 8 Dec)
 
@@ -255,7 +254,7 @@ You said “we have tabs inside it that can filter modules” (C37). Round 1b pr
 
 Evidence: [Design §1, §5](research/design-patterns.md), [community P9](research/community.md).
 
-Maciej: _(open)_
+Maciej: b (9 Dec): module tabs always visible, numbers shown while ⌘ is held, name + Tab switches.
 
 #### 30. Same numbers in the island and system New
 
@@ -266,7 +265,7 @@ The dock plan's New field shows ⌘1 Task, ⌘2 Note, ⌘3 Event; the app uses N
 
 **Recommendation: a.** The same key must make the same thing wherever you are.
 
-Maciej: _(open)_
+Maciej: a (9 Dec).
 
 ### Search
 
@@ -283,7 +282,7 @@ C37 settled that results stay in the bar. Mail and Chat also have full search pa
 
 Evidence: [Community P11, L3](research/community.md).
 
-Maciej: _(open)_
+Maciej: a (9 Dec).
 
 #### 11. What the bar shows before you type
 
@@ -296,7 +295,7 @@ Before you type, the bar can show something useful or nothing.
 
 Evidence: [In-app §2.2, §2.14](research/competitors-in-app.md).
 
-Maciej: _(open)_
+Maciej: a (9 Dec).
 
 #### 12. Commands inside the bar
 
@@ -360,7 +359,7 @@ Moduo's grammar says `#` is a tag. Slack and Discord users read it as a channel,
 
 Evidence: [In-app §0.3](research/competitors-in-app.md).
 
-Maciej: _(open)_
+Maciej: settled by Chat's call 33 (8 Dec): `#` is dropped before channel names, so `#` means tags only (option a).
 
 #### 27. Reopening Search (changed 8 Dec)
 
@@ -644,7 +643,7 @@ The same action has different keys in different modules: Snooze is S in Mail, H 
 
 **Recommendation: a.** Superhuman, Mail's keyboard benchmark, uses H (“Remind me”); Chat's final plan proposes the same. Mail's Moduo preset would move from S to H, and its Superhuman preset would use H too.
 
-Maciej: _(open)_
+Maciej: Snooze = H settled by Chat's call 27 (8 Dec, built in Mail #1168). The one-action-list part stays open (Confirm list).
 
 #### 18. The `?` shortcut sheet
 
