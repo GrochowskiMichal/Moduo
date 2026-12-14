@@ -242,7 +242,7 @@ DECLARE
               title, context, snippet, icon, match, rank, updated_at, archived, score, type_total, top, o)$q$,
     test.id('W')));
 BEGIN
-  PERFORM test.ok(v LIKE 'note,note,%', 'a message by someone named like the query isn''t an exact title', v);
+  PERFORM test.ok(v LIKE 'note,note,%chat_message%', 'a message by someone named like the query isn''t an exact title', v);
 END;
 $$;
 

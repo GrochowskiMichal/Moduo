@@ -101,7 +101,7 @@ export type FindViewInput = {
   fallback?: readonly SearchAllRow[];
   /** Rows per module group everywhere (3). */
   perGroup?: number;
-  /** This computer's mail threads were merged in (the desktop's engine, GS-9). */
+  /** The desktop's Mail engine is on, so this computer's threads join the server's (GS-9). */
   localMail?: boolean;
 };
 
