@@ -7,11 +7,12 @@
 // same list), its ⌘ number (spec, "Hide tab") and the hint in its tooltip.
 
 import { AppWindow, Eye, EyeOff, Pencil } from "lucide-react";
-import { type ComponentProps, type Ref, useRef } from "react";
+import { type ComponentProps, type Ref, useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import { noteOpenedOnPurposeAt } from "../../features/first-visit/first-visit";
 import { dispatchOpenSettings } from "../../features/settings/settings-events";
+import { setKeymapModules, useKeyMap } from "../../lib/keymap/layers";
 import {
   currentPreferences,
   HIDEABLE_MODULES,
@@ -119,7 +120,11 @@ function ModuleTab({ item, active, index, onClick, badgeCount = 0, ref, ...rest 
       </TooltipTrigger>
       <TooltipContent>
         <span>{item.label}</span>
-        {hint ? <kbd className="ml-2 font-mono text-xs text-muted-foreground">{hint}</kbd> : null}
+        {hint ? (
+          <kbd data-key-hint="" className="ml-2 font-mono text-xs text-muted-foreground">
+            {hint}
+          </kbd>
+        ) : null}
       </TooltipContent>
     </Tooltip>
   );
@@ -138,6 +143,12 @@ type ModuleTabsProps = {
 /** The centre of the top bar: the visible tabs, each with its menu. */
 export function ModuleTabs({ items, pathname, onNavigate, badgeFor }: ModuleTabsProps) {
   const { hiddenModules } = usePreferencesValue();
+  // The ⌘ numbers follow this list (hidden tabs keep theirs, AO-9), and so does a person's
+  // own key for a module (SN-2): the keymap learns it here. Redraws when a key changes,
+  // so each tab's tooltip shows the key that works now.
+  const moduleList = items.map((item) => item.module ?? "home").join(" ");
+  useEffect(() => setKeymapModules(moduleList.split(" ")), [moduleList]);
+  useKeyMap();
   const rowRef = useRef<HTMLDivElement>(null);
   // Hide and Edit run once the menu has closed (rules/ui-radix: the closing
   // menu hands focus back to its trigger, which Hide just removed).

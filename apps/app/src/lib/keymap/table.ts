@@ -10,6 +10,7 @@
 import type { HotkeyChord as Hotkey } from "@tanstack/hotkeys";
 
 import type { HotkeyScope } from "../hotkeys/registry";
+import { type Bindings, currentBindings, hasBinding } from "./bindings";
 import type { CommandGroup, CommandId, PositionalCommandId } from "./commands.gen";
 import table from "./commands.json";
 
@@ -72,16 +73,34 @@ export const POSITIONAL_COMMANDS: readonly CommandEntry[] = COMMANDS.filter((c) 
 export const positionalHotkey = (key: PositionalKey, n: number): Hotkey =>
   key.positional.replace("{n}", String(n)) as Hotkey;
 
+/** The web build's module numbers inside the bar (call 14 a): ⌥1–⌥7, as the browser keeps
+ *  ⌘1–⌘9 for its tabs. */
+export const WEB_POSITIONAL: PositionalKey = { positional: "Alt+{n}" };
+
 /**
  * The key each module's "Go to" command has, given the modules you may use in tab order:
- * the Nth gets `Mod+N`, as the ⌘ numbers do today. A module you can't use has none.
+ * the Nth gets `Mod+N` (on the web build, `Alt+N`), unless the person gave the command a
+ * key of their own (SN-2, AC39), which holds on both builds. A module you can't use, or
+ * whose key the person took away, has none. The bar's numbers read this, so a person's
+ * ⌘T for Tasks is Tasks inside the bar too.
  */
-export function goToKeys(visibleModules: readonly string[]): Map<PositionalCommandId, Hotkey> {
+export function goToKeys(
+  visibleModules: readonly string[],
+  opts: { web?: boolean; bindings?: Bindings } = {},
+): Map<PositionalCommandId, Hotkey> {
+  const bindings = opts.bindings ?? currentBindings();
   const out = new Map<PositionalCommandId, Hotkey>();
   visibleModules.forEach((module, i) => {
     const entry = POSITIONAL_COMMANDS.find((c) => c.params?.module === module);
     const key = entry?.defaultKeys.find(isPositionalKey);
-    if (entry && key) out.set(entry.id as PositionalCommandId, positionalHotkey(key, i + 1));
+    if (!entry || !key) return;
+    const id = entry.id as PositionalCommandId;
+    if (entry.rebindable && hasBinding(bindings, id)) {
+      const own = bindings[id].find((k): k is Hotkey => typeof k === "string");
+      if (own) out.set(id, own);
+      return;
+    }
+    out.set(id, positionalHotkey(opts.web ? WEB_POSITIONAL : key, i + 1));
   });
   return out;
 }

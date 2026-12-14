@@ -8,6 +8,9 @@ import {
   keysFor,
   useAppHotkeys,
 } from "./hotkeys";
+import { liveDef } from "./hotkeys/live-def";
+import { currentBindings } from "./keymap/bindings";
+import { isYours } from "./keymap/effective";
 import { formatKey } from "./keymap/format";
 import { command, type CommandId } from "./keymap/table";
 
@@ -59,19 +62,21 @@ export function inDesktopShell(): boolean {
 }
 
 /**
- * A binding's key as it reads here ("⌘K", "Ctrl Shift K"), from the table: its first
- * key on this platform, or in a browser the key the table gives the web build when the
- * browser keeps the desktop one (⌘N opens a window, so New item reads ⌥N).
+ * A binding's key as it reads here ("⌘K", "Ctrl Shift K"): its first key that works now
+ * (the preset's or the person's own, SN-2) on this platform, or in a browser the key the
+ * table gives the web build when the browser keeps the desktop one (⌘N opens a window,
+ * so New item reads ⌥N) and the person hasn't given it their own (AC40).
  */
 export function shortcutLabel(
   id: HotkeyId,
   isMac = isMacPlatform(),
   web = !inDesktopShell(),
 ): string {
-  const def = HOTKEYS[id] as (typeof HOTKEYS)[HotkeyId] | undefined;
-  if (!def) return "";
-  const webKey = web && !id.startsWith("module-") ? command(id as CommandId).web?.[0] : undefined;
-  const key = webKey ?? keysFor(def, isMac)[0];
+  if (!(id in HOTKEYS)) return "";
+  const slot = id.startsWith("module-");
+  const own = !slot && isYours(id as CommandId, currentBindings());
+  const webKey = web && !slot && !own ? command(id as CommandId).web?.[0] : undefined;
+  const key = webKey ?? keysFor(liveDef(id), isMac)[0];
   return key ? formatKey(key, isMac) : "";
 }
 

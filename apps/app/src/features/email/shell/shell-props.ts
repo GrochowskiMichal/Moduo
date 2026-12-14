@@ -51,7 +51,7 @@ export type MailShellProps = {
   now?: () => number;
   density?: MailDensity;
   previewLines?: 1 | 2;
-  /** Shortcut hints after a click (X21, on by default). */
+  /** Shortcut hints after a click (X21): Settings → Keyboard's "Show keyboard hints". */
   showHints?: boolean;
   screenerOn?: boolean;
   customTabs?: readonly { id: string; label: string }[];

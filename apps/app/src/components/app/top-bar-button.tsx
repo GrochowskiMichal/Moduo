@@ -38,7 +38,11 @@ export function TopBarButton({
       </TooltipTrigger>
       <TooltipContent>
         <span>{label}</span>
-        {hint ? <kbd className="ml-2 font-mono text-xs text-muted-foreground">{hint}</kbd> : null}
+        {hint ? (
+          <kbd data-key-hint="" className="ml-2 font-mono text-xs text-muted-foreground">
+            {hint}
+          </kbd>
+        ) : null}
       </TooltipContent>
     </Tooltip>
   );

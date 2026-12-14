@@ -1,18 +1,19 @@
 import "./lib/auth-url-boot";
 import { RouterProvider } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import ReactDOM from "react-dom/client";
 
 import { RootErrorBoundary } from "./components/app/root-error-boundary";
 import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
-import { onMailV4, readMailV4 } from "./features/email/v4/flag";
 import { APP_BUILD, IS_DESKTOP } from "./features/settings/about";
 import { startAppearance } from "./lib/appearance";
 import { installChunkReload } from "./lib/chunk-reload";
 import { useConfirmBeforeQuit } from "./lib/confirm-before-quit";
-import { applyKeyPreset } from "./lib/hotkeys/preset";
 import { useKeepInMenuBar } from "./lib/keep-in-menu-bar";
+import { setBindings } from "./lib/keymap/bindings";
+import { applyKeyHints } from "./lib/keymap/hints";
+import { applyKeyPreset } from "./lib/keymap/layers";
 import { startNewVersionCheck } from "./lib/new-version-check";
 import { applyMotion, readLocalPreferences, usePreferences } from "./lib/preferences";
 import { useShowWindowAfterFirstCommit } from "./lib/show-window";
@@ -25,7 +26,12 @@ import "./global.css";
 // startAppearance also follows the system (Match system, contrast "system").
 // The cloud-synced values are reconciled later inside useAppearance/usePreferences.
 startAppearance();
-applyMotion(readLocalPreferences().motion);
+// First paint also uses this computer's copy of the person's own keys and the hints
+// switch (the preset's keys load in their own chunk once PreferencesSync mounts).
+const localPreferences = readLocalPreferences();
+applyMotion(localPreferences.motion);
+setBindings(localPreferences.keymap.bindings);
+applyKeyHints(localPreferences.keyHints);
 
 // A chunk the host no longer serves (a tab older than the last 3 deploys) reloads once.
 installChunkReload();
@@ -48,10 +54,11 @@ window.addEventListener("unhandledrejection", (event) => {
 // the localStorage mirror — this keeps the mirror in sync for the next launch.
 function PreferencesSync() {
   const { preferences } = usePreferences({ syncOwner: true });
-  // The keyboard preset, for every module (MV4-12b). Only with Mail v4 on: the choice
-  // follows the person, and a computer without the flag keeps today's keys (AC72).
-  const preset = useSyncExternalStore(onMailV4, readMailV4) ? preferences.keyPreset : "moduo";
-  useEffect(() => applyKeyPreset(preset), [preset]);
+  // The keymap's layers (SN-2): the preset (MV4-12b) for every module, under the
+  // person's own keys; both follow the person to every computer. And "Show keyboard hints".
+  useEffect(() => applyKeyPreset(preferences.keyPreset), [preferences.keyPreset]);
+  useEffect(() => setBindings(preferences.keymap.bindings), [preferences.keymap]);
+  useEffect(() => applyKeyHints(preferences.keyHints), [preferences.keyHints]);
   return null;
 }
 

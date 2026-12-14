@@ -6,6 +6,8 @@
 
 import { presetDef } from "@/lib/hotkeys/presets";
 import { isSequenceKey, keysFor } from "@/lib/hotkeys/registry";
+import { currentBindings } from "@/lib/keymap/bindings";
+import { isYours } from "@/lib/keymap/effective";
 
 import { formatMailKey, type MailKeyId } from "../keys";
 import { keyWords } from "./keys-platform";
@@ -136,9 +138,13 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
   },
 ];
 
-/** Every key of a binding under a preset, as Mail writes keys (a chord reads "g h"). */
+/** Every key of a binding under a preset, or the person's own keys for it (SN-2), as Mail
+ *  writes keys (a chord reads "g h"). */
 function keysOf(id: MailKeyId, preset: string, mac: boolean): string[] {
-  return keysFor(presetDef(id, preset), mac).map((k) =>
+  const bindings = currentBindings();
+  const def = presetDef(id, preset);
+  const own = isYours(id, bindings) ? { ...def, keys: bindings[id] as typeof def.keys } : def;
+  return keysFor(own, mac).map((k) =>
     isSequenceKey(k) ? k.map((step) => formatMailKey(step, mac)).join(" ") : formatMailKey(k, mac),
   );
 }
