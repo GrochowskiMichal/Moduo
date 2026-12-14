@@ -10,6 +10,7 @@ import { CAPTURE_TYPES, captureTypeForDigit } from "../../lib/capture-registry";
 import type { FlagKey } from "../../lib/flags";
 import {
   baseModulesNavItems,
+  chromeModuleNavItems,
   hiddenReachableRoutes,
   moveInModuleOrder,
   orderModuleNavItems,
@@ -106,6 +107,23 @@ describe("module order", () => {
       "contacts",
       "chat",
     ]);
+  });
+
+  it("the chrome's list: permissions, flags, Chat only once its tab shows, then the order", () => {
+    const on = () => true;
+    expect(ids(chromeModuleNavItems(ALL, on, true, ["chat", "tasks"]))).toEqual([
+      "home",
+      "chat",
+      "tasks",
+      "notes",
+      "calendar",
+      "email",
+      "contacts",
+    ]);
+    // Chat moved second but its tab doesn't show here: Tasks is ⌘2, nothing shifts past it.
+    const noChat = chromeModuleNavItems(ALL, on, false, ["chat", "tasks"]);
+    expect(ids(noChat)).toEqual(["home", "tasks", "notes", "calendar", "email", "contacts"]);
+    expect(captureTypeForDigit(2, noChat, CAPTURE_TYPES)?.module).toBe("tasks");
   });
 
   it("the capture's type keys follow the order", () => {

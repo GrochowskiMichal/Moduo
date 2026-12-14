@@ -69,9 +69,27 @@ export function orderModuleNavItems<T extends { module?: string }>(
 }
 
 /**
+ * The top bar's module list (SN-13): the tabs this person may see (permissions, flags,
+ * Chat only once its tab shows), in their module order. The tabs, ⌘1–7, the keymap's Go to
+ * slots, the ? sheet, the bar and the capture's type keys all read this one list.
+ */
+export function chromeModuleNavItems(
+  perms: ModulePermissions,
+  isOn: (key: FlagKey) => boolean,
+  chatShows: boolean,
+  order: readonly string[],
+): ModuleNavItem[] {
+  return orderModuleNavItems(
+    visibleModuleNavItems(perms, isOn).filter((tab) => tab.module !== "chat" || chatShows),
+    order,
+  );
+}
+
+/**
  * The full order after a move in Settings (SN-13): `id` goes before `before` (or last when
  * `before` is null), inside the whole resolved order, so a module this workspace doesn't
- * show keeps its place for the next one.
+ * show keeps its place for the next one. Moving to the bottom puts it after every module,
+ * shown here or not.
  */
 export function moveInModuleOrder(
   order: readonly string[],

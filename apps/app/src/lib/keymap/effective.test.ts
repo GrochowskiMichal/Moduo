@@ -127,7 +127,7 @@ describe("effectiveKeymap", () => {
 });
 
 describe("Go to keys", () => {
-  it("positional module keys follow the module order and survive hiding", () => {
+  it("positional module keys follow the modules you may use, and your own Go to key", () => {
     // Someone without Calendar: Email is the 4th module, so ⌘4.
     const noCalendar = ["home", "notes", "tasks", "email", "contacts", "chat"];
     expect(commandKeys("go.email", layers({ modules: noCalendar }))).toEqual(["Mod+4"]);
@@ -155,8 +155,10 @@ describe("Go to keys", () => {
     // The others keep their numbers; ⌘3 is free.
     expect(map["module-4"]).toBeUndefined();
     expect(goToKeys(TABLE_MODULES, { bindings: mine.bindings }).get("go.calendar")).toBe("Mod+4");
+  });
 
-    // Someone who moved Chat second and hid Email (SN-13, AC41): ⌘2 is Chat, and hidden
+  it("positional module keys follow the module order and survive hiding", () => {
+    // Someone who moved Chat second and hid Email (AC41, AC2): ⌘2 is Chat, and hidden
     // Email keeps ⌘6, its place in their order.
     const reordered = ["home", "chat", "notes", "tasks", "calendar", "email", "contacts"];
     expect(commandKeys("go.chat", layers({ modules: reordered }))).toEqual(["Mod+2"]);

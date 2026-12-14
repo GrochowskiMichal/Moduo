@@ -29,7 +29,6 @@ import {
 } from "../../lib/capture-registry";
 import { getCaptureSource } from "../../lib/capture-source";
 import { HotkeyScope, useAppHotkeys } from "../../lib/hotkeys";
-import { usePreferencesValue } from "../../lib/preferences";
 import { isMacPlatform, onShortcut } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -43,11 +42,8 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import {
-  moduleHiddenByFlag,
-  orderModuleNavItems,
-  visibleModuleNavItems,
-} from "./app-chrome-constants";
+import { moduleHiddenByFlag, visibleModuleNavItems } from "./app-chrome-constants";
+import type { ModuleNavItem } from "./app-chrome-types";
 import { announceOverlayOpen, onOtherOverlayOpen } from "./global-overlay-events";
 
 const OVERLAY_ID = "capture";
@@ -57,9 +53,12 @@ export { dispatchOpenCapture } from "../../lib/capture-open";
 type Props = {
   /** The registered types; tests pass their own. Task (the first) opens by default. */
   types?: readonly CaptureTypeDef[];
+  /** The top bar's module list (app-chrome's, in the person's order); tests and stories
+   *  leave it out and get the permitted modules in the default order. */
+  modules?: readonly ModuleNavItem[];
 };
 
-export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
+export function CaptureShell({ types = CAPTURE_TYPES, modules }: Props) {
   const { modulePermissions, selectedWorkspaceId } = useWorkspace();
   const { userId } = useAuth();
   const [open, setOpen] = useState(false);
@@ -91,17 +90,13 @@ export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
 
   // SF-8: a flagged-off module has no capture type, as it has no tab.
   const flags = useFlags();
-  // The type keys follow the person's module order, as the tabs' numbers do (SN-13).
-  // Keyed on its text: every preference write hands back a new array.
-  const moduleOrderKey = usePreferencesValue().moduleOrder.join(" ");
-  const visibleModules = useMemo(
-    () =>
-      orderModuleNavItems(
-        visibleModuleNavItems(modulePermissions, flags.on),
-        moduleOrderKey.split(" "),
-      ),
-    [modulePermissions, flags.on, moduleOrderKey],
+  // The type keys follow the top bar's list (SN-13: its order, and Chat only once its tab
+  // shows), so a number means the same module in both places.
+  const fallbackModules = useMemo(
+    () => visibleModuleNavItems(modulePermissions, flags.on),
+    [modulePermissions, flags.on],
   );
+  const visibleModules = modules ?? fallbackModules;
   // The type's body; a pick from the chip menu hands focus back to its line.
   const bodyRef = useRef<HTMLDivElement>(null);
   const openRef = useRef(false);

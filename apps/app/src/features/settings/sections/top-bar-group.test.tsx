@@ -103,8 +103,11 @@ describe("reorder modules, Home first", () => {
       "Show Tasks in the top bar",
       "Show Notes in the top bar",
     ]);
-    // The handle keeps focus after its row moved.
+    // The handle keeps focus after its row moved, and the new place is read out.
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Notes");
+    expect(document.querySelector('[data-slot="top-bar-announce"]')?.textContent).toBe(
+      "Notes is now 3 of 7",
+    );
 
     // The top bar's tabs, in the new order.
     const items = topBar();

@@ -20,7 +20,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
 
 import {
   moveInModuleOrder,
@@ -76,6 +76,8 @@ export function TopBarGroup() {
   );
   const listed = items.map(hideableModuleOf).filter((id): id is HideableModule => id !== null);
   const sensors = useSensors(useSensor(PointerSensor, POINTER));
+  // A move by key, read out by screen readers (a drag has dnd-kit's own announcements).
+  const [announced, setAnnounced] = useState("");
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
@@ -86,7 +88,12 @@ export function TopBarGroup() {
     const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
     if (step === 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
-    moveModuleTo(listed, id, listed.indexOf(id) + step);
+    const to = listed.indexOf(id) + step;
+    if (to < 0 || to >= listed.length) return;
+    moveModuleTo(listed, id, to);
+    // Say where it went: its number is its place after Home.
+    const label = items.find((item) => hideableModuleOf(item) === id)?.label ?? id;
+    setAnnounced(`${label} is now ${to + 2} of ${listed.length + 1}`);
     // The row moved in the DOM: its handle keeps focus.
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>(`[data-move-module="${id}"]`)?.focus(),
@@ -134,6 +141,9 @@ export function TopBarGroup() {
           </SortableContext>
         </DndContext>
       </PrefGroup>
+      <span role="status" aria-live="polite" data-slot="top-bar-announce" className="sr-only">
+        {announced}
+      </span>
     </div>
   );
 }

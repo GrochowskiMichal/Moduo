@@ -22,7 +22,7 @@ import {
   normalizeTasksRole,
   type TasksRole,
 } from "@contracts/vocabularies";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { z } from "zod";
 
 import { EMPTY_KEYMAP, type KeymapPrefs, sanitizeKeymap } from "./keymap/bindings";
@@ -167,7 +167,9 @@ export interface Preferences {
   /** The order of the module tabs after Home (SN-13, AC41), following the person. Only
    *  what they set: a module missing here (new, or never moved) comes after the listed
    *  ones, in the default order; `orderModuleNavItems` resolves it. A hidden tab keeps its
-   *  place (AO-9). Syncs last-write-wins with the whole blob, like `hiddenModules`. */
+   *  place (AO-9). Syncs last-write-wins with the whole blob, like `hiddenModules`; an
+   *  older build that doesn't know the field drops it on its next write, as with any new
+   *  field. */
   moduleOrder: HideableModule[];
   /** When each module's first-visit modal was seen (AO-10, call 31a): once
    *  per person per module, following them to every device. Tasks' entry
@@ -743,6 +745,15 @@ export interface UsePreferences {
  *  by the single <PreferencesSync/> in main.tsx. */
 export function usePreferencesValue(): Preferences {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+const moduleOrderKey = () => store.moduleOrder.join(" ");
+
+/** The person's module order alone (SN-13): redraws only when it changes, not on every
+ *  preference write, so the app chrome can read it. */
+export function useModuleOrder(): readonly HideableModule[] {
+  const key = useSyncExternalStore(subscribe, moduleOrderKey, moduleOrderKey);
+  return useMemo(() => (key ? (key.split(" ") as HideableModule[]) : []), [key]);
 }
 
 /**
