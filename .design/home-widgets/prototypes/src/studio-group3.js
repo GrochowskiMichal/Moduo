@@ -603,7 +603,7 @@ const G3Q = [
     opts: [["a", "Worked out from what's happening", "Waiting on you first, then the rest. The word changes on its own as mail, tasks and meetings move.", "derived"],
            ["b", "The Contacts status", "What you set by hand in Contacts. Sorted by name, since a status doesn't say what needs you.", "status"]] },
 ];
-const G3QDONE = {};
+const G3QDONE = { H71: "a", H72: "a", H73: "a", H74: "a" };
 const G3AHEAD = [
   "Hub, from 860 px inside: the next meeting sits large on the left with Join (H56 a), open tasks and latest as two columns. Narrower, the meeting is one line above the two blocks. Rejected: three equal columns, as the first drawing had them; the meeting is the next thing, so it leads.",
   "Hub's blocks share the height fairly: rows go one at a time to the block showing fewest, and each block that can't show all says how many more.",
@@ -635,7 +635,7 @@ function drawG3Q() {
   host.innerHTML = G3Q.map((q) => {
     const pick = G3QDONE[q.id] || (NOTES["call-" + q.id] && NOTES["call-" + q.id].pick);
     const rec = q.opts[0][0];
-    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3>${G3QDONE[q.id] ? `<span class="k">Answered ${G3QDONE[q.id]}</span>` : ""}<p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g3QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
+    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3>${G3QDONE[q.id] ? `<span class="k">Answered ${G3QDONE[q.id]}, 2026-12-14</span>` : ""}<p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g3QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
   }).join("");
   const a = $("#g3ahead");
   if (a) a.innerHTML = `<h3>Going ahead (my choices)</h3><p class="subtle">Recorded in the plan (§16) with why and what I rejected. Leave a note if one is wrong.</p><ul>${G3AHEAD.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${noteHTML("call-ahead3", "Anything here you'd change?")}`;

@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, late night):** group 3 is drawn whole in the widget studio (§16): eight widgets (Hub, Portfolio, Decisions, Meeting, Pulse, Activity, Recently linked, Recent notes) at every size in all seven windows, their states and expanded views. Every frame passes the studio's checks, and groups 1 and 2 still do. Four calls wait on him at the end of the group, H71–H74 (§16.3), each drawn both ways; answers save in the studio's db `notes` as `call-H71`…`call-H74`. The going-ahead list is §16.4. Next after his answers: group 4.
+- **Now (2026-12-14, late night, answered):** group 3 is settled. H71–H74 are all a (§6): Recently linked folds into Activity, Meeting shows the next meeting quietly when none is near, the Hub's smallest form shows the thing and its one next fact, Portfolio's word per client is worked out. The going-ahead list (§16.4) stands unless he leaves a note. Nothing waits on him. Next (H58 a): group 4, drawn whole in the studio with its questions at the end.
+- **Earlier (2026-12-14, late night):** group 3 is drawn whole in the widget studio (§16): eight widgets (Hub, Portfolio, Decisions, Meeting, Pulse, Activity, Recently linked, Recent notes) at every size in all seven windows, their states and expanded views. Every frame passes the studio's checks, and groups 1 and 2 still do. Four calls wait on him at the end of the group, H71–H74 (§16.3), each drawn both ways; answers save in the studio's db `notes` as `call-H71`…`call-H74`. The going-ahead list is §16.4. Next after his answers: group 4.
 - **Earlier (2026-12-14, late, answered):** group 2 is settled. H68–H70 are all a (§6): Board folds what an agent holds into its row, Team now is people only, On my plate keeps chat next to Catch up. The going-ahead list (§15.4) stands unless he leaves a note. Nothing waits on him. Next (H58 a): group 3, drawn whole in the studio with its questions at the end.
 - **Earlier (2026-12-14, late):** group 2 is drawn whole in the widget studio (§15): seven widgets (Waiting on, On my plate, People to reach, Team now, Board, Catch up, Agent output pin) at every size in all seven windows, their states and expanded views, plus an agent's proposal drawn dashed in Focus. All 147 frames pass the studio's checks, and group 1 still does. Three calls wait on him at the end of the group, H68–H70 (§15.3), with my going-ahead list (§15.4). Next: his answers and frame notes, then group 3.
 - **Earlier (2026-12-14, evening):** group 1 is settled. H63–H67 are all a (§6), so Inbox's unread count now moves in the same steps as every big number on Home. His notes on Focus's empty state apply to every empty state on Home (§14.5). Nothing waits on him. Next (H58 a): group 2, people and promises, drawn whole in the studio with its questions at the end.
@@ -585,6 +586,13 @@ H68–H70, 2026-12-14 late. He answered in chat: "All three a".
 - H68 a: on Board, what an agent holds sits in its row ("Scout: Working on Plan next week"). No separate Held list.
 - H69 a: Team now is people only. Agents stay on Board.
 - H70 a: On my plate keeps chat, even when Catch up is on the same page. What a widget shows never depends on its neighbours.
+
+H71–H74, 2026-12-14 late night. He answered in chat: "All four a".
+
+- H71 a: Recently linked folds into Activity. Links are Activity sentences like any other; Recently linked leaves the catalogue.
+- H72 a: when no meeting is near, Meeting shows the next one quietly, with "Prep shows here 30 minutes before".
+- H73 a: Hub's smallest form (Pinned item, 1×1 and 2×1) shows the thing and its one next fact: a client with its next meeting, a task with its ring and when.
+- H74 a: Portfolio's word per client is worked out (Waiting on you, On track, Quiet for 3 weeks, New), Waiting on you first. Not the Contacts status.
 
 ## 7. Round 2: open calls
 
