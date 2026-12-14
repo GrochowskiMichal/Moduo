@@ -77,8 +77,9 @@ export function KeyboardSection() {
     query,
   );
 
-  const stop = () => {
-    if (recording) setRefocus({ id: recording });
+  /** Stops listening; focus goes back to the row unless it already moved on (Tab). */
+  const stop = (refocusRow = true) => {
+    if (recording && refocusRow) setRefocus({ id: recording });
     setRecording(null);
     setPending({ kind: "listening" });
   };
@@ -166,7 +167,7 @@ export function KeyboardSection() {
                       );
                       stop();
                     }}
-                    onCancel={stop}
+                    onCancel={(refocusRow) => stop(refocusRow)}
                   />
                 ) : (
                   <KeyRow
@@ -288,7 +289,7 @@ function RecordingRow({
   isMac: boolean;
   onKey: (key: Hotkey) => void;
   onReplace: (key: Hotkey, owners: CommandId[]) => void;
-  onCancel: () => void;
+  onCancel: (refocusRow?: boolean) => void;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLButtonElement>(null);
@@ -322,7 +323,7 @@ function RecordingRow({
     // Tab out of the row (past Replace) stops listening too.
     const onFocusOut = (event: FocusEvent) => {
       const next = event.relatedTarget as Node | null;
-      if (next && !rowRef.current?.contains(next)) latest.current.onCancel();
+      if (next && !rowRef.current?.contains(next)) latest.current.onCancel(false);
     };
     const row = rowRef.current;
     window.addEventListener("keydown", onKeyDown, true);

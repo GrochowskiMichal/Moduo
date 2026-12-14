@@ -205,6 +205,10 @@ describe("Settings → Keyboard (#keys-settings)", () => {
     const next = within(row("General", "Switch the panel's view")).getByRole("button");
     fireEvent.focusOut(box, { relatedTarget: next });
     expect(screen.queryByRole("button", { name: /^Press new keys/ })).toBeNull();
+    // Focus went on with Tab: it isn't pulled back to the row.
+    expect(document.activeElement?.getAttribute("aria-label")).not.toBe(
+      "Change the keys for Keyboard shortcuts",
+    );
   });
 
   it("lists the preset's keys", async () => {
