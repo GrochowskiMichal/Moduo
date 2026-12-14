@@ -15,8 +15,8 @@
   `design-patterns.md`.
 - **Branch:** `t/maciej/command-bar-replan`, origin/maciej merged in on 2026-12-14.
 - **14 Dec: spec written:** `specs/search-and-new.md` (Draft; 45 ACs, blocks SN-1…SN-14 + Mike's SN-N1…N4).
-  It raises **calls 44** (what L opens; rec a, Link mode) **and 45** (does ↵ send a message from the bar; rec a).
-- **Next:** his walk through the frames and the two calls → Ready to execute → `/s2 SN-1` and `SN-7` in parallel.
+  It raised **calls 44** (L opens Link mode) **and 45** (↵ sends a message from the bar, with Undo): Maciej picked **a on both** (14 Dec).
+- **Next:** the spec is Ready → `/s2 SN-1` and `SN-7` in parallel when he says go.
   Mail's call 149 can be answered from 6, 22, 33, 34.
 
 ## 0. What the sibling sessions changed (2026-11-29 → 2026-12-01)

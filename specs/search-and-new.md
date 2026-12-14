@@ -1,10 +1,10 @@
 # Spec: Search and New, one bar for finding and making
 
-> Status: **Draft** · Owner: maciej · Planned 2026-11-29 → 2026-12-14 (/s1, `t/maciej/command-bar-replan`) · Related: `.design/command-bar/REPLAN.md` (the decision record), `.design/command-bar/research/` (competitors, community, design patterns)
+> Status: **Ready** (every call answered, 44 and 45 on 14 Dec; building starts on Maciej's go) · Owner: maciej · Planned 2026-11-29 → 2026-12-14 (/s1, `t/maciej/command-bar-replan`) · Related: `.design/command-bar/REPLAN.md` (the decision record), `.design/command-bar/research/` (competitors, community, design patterns)
 >
 > **Design:** [Search and New, final frames](https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t), source `.design/command-bar/prototypes/final.html`. `#id` is a frame in its switcher (`window.studio.states`); a UI section is built to match its frame. The frames are drawn on the real shell (New and Search in the top bar, Live capsules in the bottom bar).
 >
-> **Decisions:** `REPLAN.md` §5, calls 1–43, every one answered by Maciej (9 and 14 Dec, on the [decision page](https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu)) or settled by his words in another plan. Numbers in brackets cite a call. **(A)** marks an agent's choice: deferred to by Maciej, confirmed for building, revisitable. Calls **44–45** are new, raised by the drawing; they are under *Open questions* with a recommendation, and the briefs that depend on them say so.
+> **Decisions:** `REPLAN.md` §5, calls 1–43, every one answered by Maciej (9 and 14 Dec, on the [decision page](https://claude.ai/artifact/3w6c2kg1sbNP6HaxgX5miu)) or settled by his words in another plan. Numbers in brackets cite a call. **(A)** marks an agent's choice: deferred to by Maciej, confirmed for building, revisitable. Calls **44–45** were raised by the drawing and answered by Maciej on 14 Dec: both a.
 >
 > **Builds on:** the ⌘K palette (GS-2…GS-10, DF-10), Quick capture (SH-1, TV-U14, Tasks calls 90–94), the hotkey registry (TS-6) and Mail v4's preset layer (MV4-12b). It changes them only where this spec says.
 
@@ -80,7 +80,7 @@ It replaces four create doors (⌘N per module, ⌘⇧K Quick capture, ⌘⇧N n
 
 ### 3. Link mode (34) *(#link)*
 - "Link to…" opens the bar in **Link mode**: the line reads "Link {item} to…", the tabs row hides, results come from everywhere; **↵ links and closes**, **⌘↵ links and stays** for the next (a check marks what's linked), Esc goes back.
-- It opens from: a result's actions (Tab → Link to…), the selection's actions in Search, the right panel's "+ Link" menu's "Search everything…" row, and **L** (call 44, pending; rec: L opens Link mode everywhere).
+- It opens from: a result's actions (Tab → Link to…), the selection's actions in Search, the right panel's "+ Link" menu's "Search everything…" row, and **L** in every module (call 44 a).
 - **Each module's own ways of linking stay** (his note on 34): the right panel's + Link picker, drag and drop onto the right panel, `[[` in Notes, @mentions. They write the same links.
 - The toast: "Linked {a} to {b}" with Undo.
 
@@ -111,7 +111,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 | **Email** (Mail) | To `@`, Cc | "Start from a template" (Mail's templates) while the line is empty | **Opens Mail's composer** with the recipients, subject and template filled (6 a) |
 | **Person** (Contacts) | Email, Phone, Company, Tags `#` | **Duplicate guard** (25 a): "Already in Contacts" lists matches as you type; ↓ ↵ opens one instead, ↵ alone still adds | Add |
 | **Company** (⌘6 twice) | Website, Tags `#` | The same guard for companies | Add |
-| **Message** (Chat) | Schedule | **"To"**: a person and channel search (Chat call 11); ↓ ↵ picks, or type `@` | **Sends** with Undo in the toast (call 45, pending; rec) |
+| **Message** (Chat) | Schedule | **"To"**: a person and channel search (Chat call 11); ↓ ↵ picks, or type `@` | **Sends** with Undo in the toast (call 45 a) |
 | **Channel** (⌘7 twice) | — | Private switch; "Members, topic and the rest are set in Details later" (Chat call 11) | Add |
 
 #### 4.3 Where ⌘N goes in each module (6 a, 4 a, 7 a)
@@ -212,7 +212,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **AC28** — Booking link: a length choice (30 min selected), working hours and the link it makes. *(#new-booking)*
 - **AC29** — Email: ↵ opens Mail's composer with @ recipients and the subject filled; with an empty line, templates are offered. *(#new-email)*
 - **AC30** — Person and Company: matches you can see show under the line as you type; ↓ ↵ opens one, ↵ alone adds. *(#new-person, #new-company)*
-- **AC31** — Message: the To list searches people and channels; picking one makes a To pill; ↵ then sends with Undo (per call 45). Channel: a name and Private. *(#new-message, #new-channel)*
+- **AC31** — Message: the To list searches people and channels; picking one makes a To pill; ↵ then sends, with Undo in the toast for 5 seconds (call 45 a). Channel: a name and Private. *(#new-message, #new-channel)*
 - **AC32** — Polish and English dates parse in one sentence per §4.4, 24-hour first. *(#new-polish)*
 - **AC33** — A view-only module's type is greyed with the reason; offline, tasks and notes queue and other types say they need a connection. *(#new-viewonly, #new-offline)*
 - **AC34** — ⌘N in every module opens the bar (no module opens its own form on ⌘N); ⌘⇧K and ⌘⇧N do nothing by default; "New in Inbox" is a command with no key that can be given one.
@@ -310,11 +310,11 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 | SN-3 | **The bar and Search** | The bar shell (flagged), both verbs, tabs row and numbers on hold, scope "here", Search ported from the palette (tab-order groups, scoped lens, nothing-here fallback, see all), hint line, Esc and focus, ↑ history, states, web ⌥ keys | AC1, AC3, AC4, AC5, AC7, AC9, AC10, AC15, AC17, AC18, AC40 | SN-1 |
 | SN-4 | **Search before and beyond typing** | Before typing (selection's actions, linked, Recent, places), places and filters as results, calendar date, `/` commands, the New row and ⇧↵ | AC8, AC11, AC12, AC14 | SN-3, SN-5 |
 | SN-5 | **One action list and Tab** | `item-actions.ts` for every kind; Tab actions on a result; ⌘↵ right panel | AC13, AC36 (bar side) | SN-3 |
-| SN-6 | **Link mode** | Link mode with all its entry points; L per call 44 | AC19 | SN-5 |
+| SN-6 | **Link mode** | Link mode with all its entry points; L opens Link mode (44 a) | AC19 | SN-5 |
 | SN-7 | **Dates in Polish and English** | chrono custom Polish parsers, 24-hour first, quotes, pasted text not parsed, pill undo; Calendar's composer uses the same reader | AC21, AC32 | — |
 | SN-8 | **New: the shared top and Tasks** | New verb on the bar: token, line, destination, tabs row with second types, pills, link offer, ↵/⌘↵/⇧↵, draft with destination; Task, Project and the Inbox task with "Make it an event" | AC2, AC20, AC22, AC23, AC24 (task, project), AC25 | SN-3, SN-7 |
 | SN-9 | **New: Notes and Calendar** | Note (↵ editor, ⌘↵ save, templates), Event (day strip, adds), Booking link | AC24, AC26, AC27, AC28, AC33 | SN-8 |
-| SN-10 | **New: Mail, Contacts and Chat** | Email (composer prefill, templates), Person and Company (duplicate guard), Message (To picker, send per call 45), Channel | AC24, AC29, AC30, AC31 | SN-8 |
+| SN-10 | **New: Mail, Contacts and Chat** | Email (composer prefill, templates), Person and Company (duplicate guard), Message (To picker, ↵ sends with Undo, 45 a), Channel | AC24, AC29, AC30, AC31 | SN-8 |
 | SN-11 | **Menus read the action list** | Context menus and bottom-bar mode rows in Tasks, Notes, Calendar, Mail, Contacts and Chat read `item-actions.ts` names and keys | AC36 | SN-5, SN-2 |
 | SN-12 | **Search learns** | `search_picks` migration and ops, `search__picked` cut into `search_all`, the pick recorded on open from the bar, Reset in Settings → Keyboard | AC16 | SN-3 |
 | SN-13 | **Module order** | Reorder in Settings → Preferences → Top bar (Home first); top bar, ⌘ numbers and the bar follow | AC41, AC2 | SN-1 |
@@ -386,7 +386,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **Acceptance criteria:** **AC19** — Link to… opens Link mode; ↵ links and closes with Undo; ⌘↵ links and stays with a check; the right panel's + Link, drag and drop and `[[` still link as today.
 - **Tests:** `components/app/bar/link-mode.test.tsx`.
 - **Start here:** `lib/runtime.web.spine.ts:163-194` (`createLink`, `links_op_create`); `features/spine/ui/drop-link-toast.tsx:135` (`createLinkWithToast`); `features/spine/ui/mention-picker.tsx`, `features/contacts/ui/entity-link-picker.tsx:28`; Mail `L` `mail-page.tsx:489,772-790`; Calendar `L` `calendar/ui/event-view-rows.tsx:485-539`; Tasks `task-detail-collections.tsx:545-581`.
-- **Design:** frame `#link`. **Call 44 (pending, rec a):** L opens Link mode in Mail, Calendar and (new) Tasks and Notes; the + Link pickers stay as clicks and gain a "Search everything…" row that opens Link mode. If 44 b, L keeps each module's picker and Link mode opens only from the bar's actions and that row.
+- **Design:** frame `#link`. **Call 44 a (Maciej, 14 Dec):** L opens Link mode in Mail, Calendar and (new) Tasks and Notes; the + Link pickers stay as clicks and gain a "Search everything…" row that opens Link mode. Today\'s per-module L pickers (Mail, Calendar) are replaced by Link mode; their + Link clicks stay.
 - **Traps:** linking an item you can only view is refused server-side; grey those rows.
 - **Not in this block:** —
 
@@ -429,7 +429,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **Acceptance criteria:** **AC24** for these types; **AC29** (Email: ↵ opens Mail's composer with @ recipients and the subject; templates on an empty line); **AC30** (duplicate guard for people and companies you can see); **AC31** (Message: To picker of people and channels; ↵ sends with Undo per call 45; Channel: name and Private).
 - **Tests:** `features/email/bar-type.test.tsx`, `features/contacts/bar-type.test.tsx`, `features/chat/bar-type.test.tsx`.
 - **Start here:** `features/email/ui/mail-page.tsx:378` (`openCompose("new")`, add a prefill); Mail templates (`specs/mail-v4.md` MV4-4, settings kind `template`); `features/contacts/dedupe.ts:153` (`probeDuplicate`; add companies), `contact-form-dialog.tsx:135-139,267-277`; `features/chat/capture-type.tsx:146-169,369-378` (`openDm`, `send`); Chat call 11 (`.design/chat-final/SPEC.md:371-373`).
-- **Design:** frames `#new-email`, `#new-person`, `#new-company`, `#new-message`, `#new-channel`. **Call 45 (pending, rec a):** ↵ sends, Undo deletes within 5 s; if 45 b, ↵ opens the conversation with the draft in its composer.
+- **Design:** frames `#new-email`, `#new-person`, `#new-company`, `#new-message`, `#new-channel`. **Call 45 a (Maciej, 14 Dec):** ↵ sends; the toast's Undo deletes the message within 5 s.
 - **Traps:** Email needs Mail on this computer: greyed on the web (Mail 59 b); no `#` before channel names (Chat call 33).
 - **Not in this block:** —
 
@@ -522,9 +522,9 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 
 ## Definition-of-Ready gate
 
-- [x] **Scope, Product behavior, Edge cases, Acceptance criteria** are filled and unambiguous (two pending calls, 44 and 45, are written into SN-6 and SN-10 with both branches).
+- [x] **Scope, Product behavior, Edge cases, Acceptance criteria** are filled and unambiguous (calls 44 and 45 answered: both a).
 - [x] **Every acceptance criterion has at least one test** in *Tests that prove them*, with its plain-English note.
-- [ ] **Open questions is empty**: calls 44 and 45 wait for Maciej.
+- [x] **Open questions is empty**: calls 44 and 45 answered 14 Dec (both a).
 - [x] **Data model is named and Supabase-first**: keys and module order in the synced Preferences domain (no migration); `search_picks` (one Tier 2 migration, SN-12).
 - [x] **Spine wiring**: links (Link mode, the New offer), search, mentions (@ per type); no new notifications; MCP unchanged (the bar is UI; `links_create` already exists).
 - [x] **Execution blocks** are decomposed, sequenced and context-sized.
@@ -532,9 +532,12 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - [x] **Design constraints acknowledged**: tokens only, shadcn-wrapped primitives (`CommandDialog`), DESIGN_RULES; no middle dot in UI copy; no new tokens.
 - [x] **Manual-test surfaces**: ⌘K and ⌘N in each module, Settings → Keyboard, the ? sheet, the web build, Polish sentences.
 
-Ready to execute once calls 44 and 45 are answered: SN-1, SN-7 (parallel), then SN-2, SN-3, SN-13; SN-5, SN-12; SN-4, SN-6, SN-8; SN-9, SN-10, SN-11; SN-14. Native SN-N1…N4 on Mike's lane after SN-1.
+**Ready to execute.** Order: SN-1, SN-7 (parallel), then SN-2, SN-3, SN-13; SN-5, SN-12; SN-4, SN-6, SN-8; SN-9, SN-10, SN-11; SN-14. Native SN-N1…N4 on Mike's lane after SN-1.
 
 ## Open questions
 
-- [ ] **44. Which "Link to…" does L open?** (a) **L opens Link mode** in every module (Mail, Calendar, and new in Tasks and Notes); the right panel's + Link pickers, drag and drop, `[[` and @mentions stay as they are, and the pickers gain a "Search everything…" row. (b) L keeps opening each module's own picker; Link mode opens only from the bar's actions and that row. **Recommendation: a.** One key, one way, the same search everywhere; your "conventional methods" stay as clicks and gestures. *Frame #link.*
-- [ ] **45. Does ↵ send a message from the bar?** (a) **↵ sends**, with Undo in the toast for 5 seconds (it deletes the message); Slack's ⌘N composer works this way. (b) ↵ opens the conversation with your words in its composer; you send there. **Recommendation: a.** New message from anywhere is the job; opening Chat to press ↵ again is the extra step people complain about. *Frame #new-message.*
+None open. Answered 14 Dec, kept for the record: **Maciej picked a on both.**
+
+
+- [x] **44. Which "Link to…" does L open?** (a) **L opens Link mode** in every module (Mail, Calendar, and new in Tasks and Notes); the right panel's + Link pickers, drag and drop, `[[` and @mentions stay as they are, and the pickers gain a "Search everything…" row. (b) L keeps opening each module's own picker; Link mode opens only from the bar's actions and that row. **Recommendation: a.** One key, one way, the same search everywhere; your "conventional methods" stay as clicks and gestures. *Frame #link.*
+- [x] **45. Does ↵ send a message from the bar?** (a) **↵ sends**, with Undo in the toast for 5 seconds (it deletes the message); Slack's ⌘N composer works this way. (b) ↵ opens the conversation with your words in its composer; you send there. **Recommendation: a.** New message from anywhere is the job; opening Chat to press ↵ again is the extra step people complain about. *Frame #new-message.*
