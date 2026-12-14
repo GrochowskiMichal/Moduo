@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, late night):** group 1 is drawn whole in the widget studio (§14): eight widgets at every size in all seven windows, their states and expanded views, plus Inbox's Light and Black surfaces and focus ring. Every frame passes the studio's checks. Five calls wait on him at the end of the group, H63–H67 (§14.3); answers save in the studio's db `notes` as `call-H63`…`call-H67`. Next: his answers and frame notes, then group 2 (people and promises).
+- **Now (2026-12-14, later):** his two notes on Focus's empty state are applied to every group-1 empty state (§14.5). His H63–H67 picks didn't save in the studio, so they are asked again in chat. Next: his picks, then group 2.
+- **Earlier (2026-12-14, late night):** group 1 is drawn whole in the widget studio (§14): eight widgets at every size in all seven windows, their states and expanded views, plus Inbox's Light and Black surfaces and focus ring. Every frame passes the studio's checks. Five calls wait on him at the end of the group, H63–H67 (§14.3); answers save in the studio's db `notes` as `call-H63`…`call-H67`. Next: his answers and frame notes, then group 2 (people and promises).
 - **Earlier (2026-12-14, night):** everything in §13 is answered (§6): H55–H61 a, H62 b (no motion until his own motion pass), R45 and R29 right, the going-ahead list ok. Nothing waits on him. Next (H58 a): group 1 of the remaining widgets (the day and the work) drawn whole in the widget studio, plus Inbox's Light and Black surfaces and focus ring, questions at the end of the group.
 - **Earlier (2026-12-14, evening):** he asked for everything left to decide, with pictures, in one place. It's the top of the widget studio (§13): calls H55–H62, two readings to confirm (R45, R29), and lists of what goes ahead unless he objects and what isn't his. Answers save in the studio's db `notes` (docs `call-H55`…`call-H62`, `call-R45`, `call-R29`, `call-ahead`, and `start-<role>` notes for H61). Next: his answers, then the remaining widgets as H58 says.
 - **Earlier (2026-12-14, later):** H51–H54 answered "a" for all (§6). Inbox is settled as drawn in the studio: name-only bold, line illustrations, both counts kept, the buttons pinned to the bottom edge, the counts column from 1920 up. Still undrawn for Inbox: Light and Black surfaces, the keyboard focus ring (H37 b), the grow animation. Next: Focus in the studio, to the same bar.
@@ -1268,6 +1269,16 @@ Agent's choices, recorded for the end-of-group questions: big numbers in group 1
 - **H65 Today drops what's over.** a: from 2×2 down, only what's ahead (recommended; the next thing is always on top). b: the whole day with what's over dimmed. The 8×2 line keeps the whole day either way.
 - **H66 Close the day's button says what it does.** a: "Roll the rest to tomorrow" where it fits, "Close the day" on narrow tiles (recommended). b: "Close the day" everywhere.
 - **H67 Task titles keep Tasks' 15 px.** a: 15 px as in Tasks (recommended; each row copies its module's row, H55 a). b: 14 px as in Mail, so every list on Home matches.
+
+### 14.5 His frame notes (2026-12-14) and what changed
+
+- **Focus, "The queue is empty" (2×2), verbatim:** "illustration should be centered, the text shouldn't end with a dot, and it shouldn't be that loud and bold." On the 1×1: "same as above".
+- **Changed (agent applied it to every empty state in group 1, not just Focus):**
+  - The drawing and text sit centred in the tile: stacked on tall or narrow tiles, side by side on short wide ones.
+  - No full stop.
+  - The text is regular weight, in the muted colour.
+- **Inbox (agent's call, deferred, revisitable):** Inbox's empty-state text takes the same quieter weight and loses its full stops ("Nothing new", "Mail lives on your Mac"), so empty states match across Home. Its layout stays as settled. Rejected: leaving Inbox louder than the rest.
+- **H63–H67:** no picks reached the studio's database (checked 2026-12-14 evening). Asked again in chat.
 
 ### 14.4 Going ahead (agent's choices, listed in the studio under the calls)
 

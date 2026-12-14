@@ -108,3 +108,7 @@
 .dll .wh { overflow: hidden; text-overflow: ellipsis; color: var(--subtle); }
 .mr.dr.gone { opacity: 0.45; }
 .t14 .tt1, .t14 .tr .tt1 { font-size: 14px; }
+/* empty states: centred, quiet (his notes on Focus's empty state, 2026-12-14) */
+.zero.r { margin: auto; justify-content: center; }
+.zero.c { gap: 12px; }
+.zt { font-weight: 450; color: var(--muted); }

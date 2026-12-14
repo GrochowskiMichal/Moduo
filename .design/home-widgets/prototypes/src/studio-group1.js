@@ -35,6 +35,8 @@ const ILL1 = {
   pickupEmpty: '<g fill="none" stroke="var(--il)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="10" width="50" height="54" rx="4"/><path d="M26 24h30M26 34h30M26 44h18"/></g><path d="M60 6v22l6-5 6 5V6" fill="var(--tile)" stroke="var(--il2)" stroke-width="1.25" stroke-linejoin="round"/>',
 };
 const ill1 = (kind, w) => `<svg viewBox="0 0 96 72" width="${w}" height="${Math.round(w * 0.75)}" aria-hidden="true">${ILL1[kind]}</svg>`;
+/* empty states: drawing centred, quiet text, no full stop (his notes on Focus's empty state, 2026-12-14) */
+const zq = (kind, text, tw, th, extra) => { const col = tw < 200 || th >= 150; const w = tw < 200 ? 44 : th >= 260 ? 88 : th >= 150 ? 64 : 48; return `<div class="zero ${col ? "c" : "r"}">${ill1(kind, w)}<div><div class="zt">${text}</div>${extra || ""}</div></div>`; };
 
 /* ---------- the shared kit ---------- */
 const G1 = { w: "focus", view: "tasks", all: true };
@@ -108,7 +110,7 @@ function focusW(tw, th, o = {}) {
   const r = room(tw, th);
   if (!q.length) {
     const z = tw >= 200 && th >= 160;
-    return { html: tile("Focus", tw, th, `<div class="zero ${z ? "v" : ""}" style="${z ? "margin-top:auto" : "margin:auto 0"}">${ill1("tasksDone", z ? 88 : 56)}<div><div class="zt">${tw < 200 ? "All done." : "Your queue is empty."}</div></div></div>`, { bodyStyle: "flex-direction:column" }), layout: "Queue empty" };
+    return { html: tile("Focus", tw, th, zq("tasksDone", tw < 200 ? "All done" : "Your queue is empty", tw, th), { bodyStyle: "flex-direction:column" }), layout: "Queue empty" };
   }
   /* 1×1: the next task only */
   if (one) {
@@ -212,7 +214,7 @@ function todayW(tw, th, o = {}) {
   const isPast = (e) => (e[1] ? mins(e[1]) : mins(e[0]) + 1) <= now;
   const list = o.showPast ? (o.events || DAY) : (o.events || DAY).filter((e) => !isPast(e));
   if (!list.length) {
-    return { html: tile("Today", tw, th, `<div class="zero v" style="margin-top:auto">${ill1("calEmpty", 88)}<div><div class="zt">Nothing else today.</div></div></div>`, { right: dayTitleRight(r), bodyStyle: "flex-direction:column" }), layout: "Nothing left today" };
+    return { html: tile("Today", tw, th, zq("calEmpty", "Nothing else today", tw, th), { right: dayTitleRight(r), bodyStyle: "flex-direction:column" }), layout: "Nothing left today" };
   }
   /* 8×2: one day line from 08:00 to 21:00 */
   if (o.size === "8x2") return todayLine(tw, th, now, o);
@@ -275,7 +277,7 @@ function upNextW(tw, th, o = {}) {
   const r = room(tw, th);
   const st = o.st || "event";
   if (st === "none") {
-    return { html: tile("Up next", tw, th, `<div class="zero ${tw < 200 ? "" : ""}" style="margin:auto 0">${ill1("nothingNext", tw < 200 ? 52 : 60)}<div><div class="zt">Nothing else today.</div></div></div>`), layout: "Nothing left today" };
+    return { html: tile("Up next", tw, th, zq("nothingNext", "Nothing else today", tw, th)), layout: "Nothing left today" };
   }
   if (st === "task") {
     const [title, proj, due] = QUEUE[0];
@@ -315,7 +317,7 @@ function deadlinesW(tw, th, o = {}) {
   const one = o.size ? o.size === "1x1" : tw < 200;
   const rows = o.rows || DL;
   const r = room(tw, th);
-  if (!rows.length) return { html: tile("Deadlines", tw, th, `<div class="zero v" style="margin-top:auto">${ill1("noDeadlines", tw < 200 ? 52 : 80)}<div><div class="zt">${tw < 200 ? "None due." : "Nothing due in the next month."}</div></div></div>`, { bodyStyle: "flex-direction:column" }), layout: "No deadlines" };
+  if (!rows.length) return { html: tile("Deadlines", tw, th, zq("noDeadlines", tw < 200 ? "None due" : "Nothing due in the next month", tw, th), { bodyStyle: "flex-direction:column" }), layout: "No deadlines" };
   const first = rows[0], late = first[0] < 0;
   const bigN = (wmax, hmax) => {
     const f = snap(Math.min(wmax / (String(Math.abs(first[0])).length * 0.62), hmax));
@@ -379,7 +381,7 @@ function viewW(tw, th, o = {}) {
   if (src === "unset") return { html: tile("View", tw, th, `<div class="zero ${th >= 260 ? "c" : ""}" style="${th >= 260 ? "" : "margin:auto 0"}">${ill1("viewUnset", th >= 260 ? 96 : 60)}<div><div class="zt">Pick a saved list</div>${th >= 260 ? `<div class="zs">Any view, folder or channel, from any module.</div>` : ""}</div>${btn("Set up")}</div>`, { icon: "list" }), layout: "Not set up yet: Set up opens its settings (H19, H24 a)" };
   const V = VIEWS[src];
   const rows = o.empty ? [] : V.rows;
-  if (!rows.length) return { html: tile(V.name, tw, th, `<div class="zero v" style="margin-top:auto">${ill1("tasksDone", 72)}<div><div class="zt">Nothing in this view.</div></div></div>`, { icon: V.icon, bodyStyle: "flex-direction:column" }), layout: "The view is empty" };
+  if (!rows.length) return { html: tile(V.name, tw, th, zq("tasksDone", "Nothing in this view", tw, th), { icon: V.icon, bodyStyle: "flex-direction:column" }), layout: "The view is empty" };
   const lay = r.W >= 560 ? [[2, ROW1.two], [1, ROW1.one]] : [[2, ROW1.two], [1, ROW1.one]];
   const per = src === "tasks" ? (t, v, h) => tRow(t, v, h) : src === "notes" ? noteRow : chatRow;
   /* ultrawide: two columns, newest first down the left, as Inbox */
@@ -419,8 +421,8 @@ function twoRow(x, v, h, act, o = {}) {
 function closeW(tw, th, o = {}) {
   const st = o.st || "open";
   const r = room(tw, th);
-  if (st === "closed") return { html: tile("Close the day", tw, th, `<div class="zero ${th >= 260 ? "v" : ""}" style="margin-top:auto">${ill1("dayClosed", th >= 260 ? 88 : 56)}<div><div class="zt">${keep("Day closed at 18:12.")}</div></div></div>`, { bodyStyle: "flex-direction:column" }), layout: "Closed: nothing else (H57 a's reasoning)" };
-  if (st === "clear") return { html: tile("Close the day", tw, th, `<div class="col" style="flex:1"><div class="zero" style="margin-top:auto">${ill1("dayClosed", 56)}<div><div class="zt">Nothing left open.</div></div></div>${foot(`<span class="m"></span>${btn("Close the day", "moon")}`)}</div>`), layout: "Everything handled; one button left" };
+  if (st === "closed") return { html: tile("Close the day", tw, th, zq("dayClosed", keep("Day closed at 18:12"), tw, th), { bodyStyle: "flex-direction:column" }), layout: "Closed: nothing else (H57 a's reasoning)" };
+  if (st === "clear") return { html: tile("Close the day", tw, th, `<div class="col" style="flex:1">${zq("dayClosed", "Nothing left open", tw, th - 56)}${foot(`<span class="m"></span>${btn("Close the day", "moon")}`)}</div>`), layout: "Everything handled; one button left" };
   const items = CLOSE;
   const f = fitRows(items.length, r.H - 36, [[2, ROW1.two], [1, ROW1.one]], 0, r.W);
   const shown = Math.min(f.shown, items.length);
@@ -429,7 +431,7 @@ function closeW(tw, th, o = {}) {
 }
 function pickW(tw, th, o = {}) {
   const r = room(tw, th);
-  if (o.st === "none") return { html: tile("Pick up", tw, th, `<div class="zero ${th >= 260 ? "v" : ""}" style="margin-top:auto">${ill1("pickupEmpty", th >= 260 ? 80 : 52)}<div><div class="zt">Nothing half-done.</div></div></div>`, { bodyStyle: "flex-direction:column" }), layout: "Nothing to pick up" };
+  if (o.st === "none") return { html: tile("Pick up", tw, th, zq("pickupEmpty", "Nothing half-done", tw, th), { bodyStyle: "flex-direction:column" }), layout: "Nothing to pick up" };
   const f = fitRows(PICK.length, r.H, [[2, ROW1.two], [1, ROW1.one]], 32, r.W);
   return { html: tile("Pick up", tw, th, `<div class="col" style="flex:1">${PICK.slice(0, f.shown).map((x, i) => twoRow(x, f.v, f.h, "", { hover: o.hoverRow === i })).join("")}${f.more ? foot(`<span class="m">${r.title ? "" : "Pick up, "}${f.more} more</span>`) : ""}</div>`), layout: `${f.v === 2 ? "Two lines" : "One line"} per thing${f.more ? `, ${f.more} more` : ""}` };
 }
