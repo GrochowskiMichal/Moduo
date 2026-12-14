@@ -37,6 +37,15 @@ body,
   color: var(--foreground);
 }
 
+/* Text is drawn without the stems macOS thickens by default (grayscale
+   antialiasing), as Linear, Slack and Notion do: light text on a dark
+   surface otherwise reads a weight heavier than it is. Inherited by
+   everything, so every module and theme gets the same rendering. */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 /* MOD-161: a sideways swipe that runs out of a scroller (the Board at its
    end, Home's pages, anything that doesn't scroll sideways) stops at the page.
    Without this the desktop app's WebKit view rubber-bands the whole window

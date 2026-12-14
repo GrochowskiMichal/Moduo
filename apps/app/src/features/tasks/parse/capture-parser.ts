@@ -15,6 +15,7 @@ import * as chrono from "chrono-node";
 import { RRule, type Weekday } from "rrule";
 
 import { formatDay, formatDayTime } from "../../../lib/time-format";
+import { dateReader, isDeadline } from "../../spine/date-words";
 import { findSlashDates, takeSlashDates } from "../../spine/grammar";
 import type { RecurrenceRule } from "../model";
 
@@ -23,8 +24,13 @@ export type ParsedCapture = {
   title: string;
   /** A parsed clock time (hour known), as a plan-able scheduled time. */
   scheduledAt: string | null;
-  /** A parsed date with no time — treated as a due date. */
+  /**
+   * The due day (its noon or chrono's moment): a date without a time, or a
+   * deadline ("do piątku", "by Friday 3pm").
+   */
   dueDate: string | null;
+  /** A deadline's clock time, "HH:MM" ("do piątku o 15"); null without one. */
+  dueTime: string | null;
   recurrence: RecurrenceRule | null;
   /** Human-readable interpretation for the confirmation toast (empty if none). */
   summary: string;
@@ -283,6 +289,45 @@ function stripSpans(
 
 /** A character no date word contains: what a kept or ignored range reads as. */
 const MASK = "\uE000";
+/** What a quote mark reads as while dates are read: dropped from the title after. */
+const QUOTE_MASK = "\uE001";
+
+/**
+ * Quoted words ("“Friday” photos", „piątek”, "jutro"): never read as dates, and
+ * the quote marks leave the title (call 38 a). A pair with a quote inside an
+ * ignored range (pasted text, a thing's name) isn't one: those are words.
+ */
+// A straight quote right after a digit or letter is an inch mark or an
+// apostrophe (27", 32"), not an opening one.
+const QUOTED = /(?<![\p{L}\p{N}])"[^"\n]+"(?![\p{L}\p{N}])|“[^”\n]+”|„[^”"\n]+[”"]|«[^»\n]+»/gu;
+
+/** Where each quoted run's marks are: `[open, close]` offsets of the two quote marks. */
+function quotedPairs(
+  text: string,
+  ignore: ReadonlyArray<readonly [number, number]>,
+): Array<[number, number]> {
+  const inIgnored = (i: number) => ignore.some(([a, b]) => i >= a && i < b);
+  const out: Array<[number, number]> = [];
+  for (const m of text.matchAll(QUOTED)) {
+    const open = m.index ?? 0;
+    const close = open + m[0].length - 1;
+    if (inIgnored(open) || inIgnored(close)) continue;
+    out.push([open, close]);
+  }
+  return out;
+}
+
+/** The title without the quote marks of quoted words (when no date is read at all). */
+export function dropQuotes(
+  text: string,
+  ignore: ReadonlyArray<readonly [number, number]> = [],
+): string {
+  const marks = new Set(quotedPairs(text, ignore).flat());
+  // By UTF-16 index, as the marks are (an emoji is two).
+  let out = "";
+  for (let i = 0; i < text.length; i++) if (!marks.has(i)) out += text[i];
+  return out;
+}
 
 /** `[start, end)` ranges sorted and merged where they touch or overlap. */
 function mergeRanges(ranges: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
@@ -335,17 +380,23 @@ export function parseCapture(
   opts: CaptureParseOptions = {},
 ): ParsedCapture {
   const raw = input.trim();
-  const ranges = mergeRanges([
+  const ignored = mergeRanges([
     ...(opts.ignore ?? []).map(([a, b]): [number, number] => [
       Math.max(0, a),
       Math.min(raw.length, b),
     ]),
     ...keptRanges(raw, opts.keep ?? []),
   ]);
+  const quotes = quotedPairs(raw, ignored);
+  const ranges = mergeRanges([
+    ...ignored,
+    ...quotes.map(([open, close]): [number, number] => [open + 1, close]),
+  ]);
   if (ranges.length === 0) return parseRaw(raw, refDate);
   // Same length and offsets, so the spans still point into `raw`.
   let masked = raw;
   for (const [a, b] of ranges) masked = masked.slice(0, a) + MASK.repeat(b - a) + masked.slice(b);
+  for (const i of quotes.flat()) masked = masked.slice(0, i) + QUOTE_MASK + masked.slice(i + 1);
   const parsed = parseRaw(masked, refDate);
   // Each masked run is one merged range, in order: put the words back.
   let n = 0;
@@ -354,7 +405,8 @@ export function parseCapture(
       const range = ranges[n++];
       return range ? raw.slice(range[0], range[1]) : "";
     });
-  return { ...parsed, title: unmask(parsed.title) };
+  const title = unmask(parsed.title).replaceAll(QUOTE_MASK, "").replace(/\s+/g, " ").trim();
+  return { ...parsed, title };
 }
 
 function parseRaw(input: string, refDate: Date): ParsedCapture {
@@ -363,6 +415,7 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
     title: raw,
     scheduledAt: null,
     dueDate: null,
+    dueTime: null,
     recurrence: null,
     summary: "",
     matched: false,
@@ -440,6 +493,7 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
   const spans: Array<[number, number]> = [];
   let scheduledAt: string | null = null;
   let dueDate: string | null = null;
+  let dueTime: string | null = null;
   let recurrence: RecurrenceRule | null = null;
   const parts: string[] = [];
 
@@ -449,7 +503,9 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
   // ── chrono: time / date ────────────────────────────────────────────────────
   // The first clear date phrase. One inside the repeat ("every monday at 9")
   // only lends its clock time; the repeat already says which days.
-  const results = chrono.parse(raw, refDate, { forwardDate: true }).filter(isClearDate);
+  // Polish and English in one sentence (SN-7): chrono's English plus the
+  // Polish words and 24-hour forms (spine/date-words).
+  const results = dateReader.parse(raw, refDate, { forwardDate: true }).filter(isClearDate);
   const dateResult = results[0];
   const insideRepeat =
     !!dateResult &&
@@ -501,7 +557,14 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
   // ── resolve a one-off date/time when there's no recurrence ──────────────────
   if (!recurrence && dateResult) {
     const date = resolveDate(dateResult);
-    if (timeOfDay) {
+    // "do"/"by" + a day is the deadline, its time the due time (§4.4).
+    const deadline =
+      namesDay(dateResult) && isDeadline(dateResult.text, raw.slice(0, dateResult.index));
+    if (deadline && timeOfDay) {
+      dueDate = date.toISOString();
+      dueTime = `${String(timeOfDay.hour).padStart(2, "0")}:${String(timeOfDay.minute).padStart(2, "0")}`;
+      parts.push(`due ${chronoLabel(date, true)}`);
+    } else if (timeOfDay) {
       scheduledAt = date.toISOString();
       parts.push(`scheduled ${chronoLabel(date, true)}`);
     } else {
@@ -516,6 +579,7 @@ function parseRaw(input: string, refDate: Date): ParsedCapture {
     title,
     scheduledAt,
     dueDate,
+    dueTime,
     recurrence,
     summary: parts.join(" · "),
     matched,

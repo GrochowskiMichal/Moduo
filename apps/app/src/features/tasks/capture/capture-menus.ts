@@ -442,13 +442,15 @@ const PRIORITY_TOKEN: Record<PriorityLevel, CaptureToken> = {
 
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
-/** "4pm" → today 4 PM (or tomorrow when it's passed); "tomorrow 9am"; a day alone is 9 AM. */
+/** "4pm" → today 4 PM (or tomorrow when it's passed); "tomorrow 9am"; "by friday 3pm"; a day alone is 9 AM. */
 export function whenOf(text: string, now: Date = new Date()): string | null {
   const parsed = parseCapture(/\d/.test(text) && !/\bat\b/.test(text) ? `at ${text}` : text, now);
   if (parsed.scheduledAt) return parsed.scheduledAt;
   if (parsed.dueDate) {
     const d = new Date(parsed.dueDate);
-    d.setHours(9, 0, 0, 0);
+    // A deadline's own time ("by friday 3pm", "do piątku o 15"), else 9 AM.
+    const [h, m] = (parsed.dueTime ?? "09:00").split(":").map(Number);
+    d.setHours(h, m, 0, 0);
     return d.toISOString();
   }
   return null;
