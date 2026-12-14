@@ -44,6 +44,8 @@ export function createTauriMailEngine(
         : Promise.reject(new Error("Show original needs the conversation")),
     attachmentFile: (threadId, attachmentId) =>
       call("mail_attachment_file", { threadId, attachmentId }),
+    revealAttachment: (threadId, attachmentId) =>
+      call("mail_reveal_attachment", { threadId, attachmentId }),
     getInvite: (threadId, messageId) => call("mail_get_invite", { threadId, messageId }),
     // The scope ("one" or "all" of a repeating event) goes along when asked (E12).
     rsvp: (threadId, messageId, answer, opts) =>

@@ -3,7 +3,7 @@
 // again, Recently seen's "What you opened lately"), each place's empty line, and the end
 // of an account's Archive with what isn't on this computer and Load more history.
 
-import { Clock3, History, Send } from "lucide-react";
+import { Clock3, History } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -21,12 +21,6 @@ export function V4PlaceLine({ place, note }: { place: V4PlaceKey | null; note?: 
     return (
       <V4SystemLine icon={<Clock3 aria-hidden className="size-icon-sm shrink-0" />}>
         {note}
-      </V4SystemLine>
-    );
-  if (place === "sent")
-    return (
-      <V4SystemLine icon={<Send aria-hidden className="size-icon-sm shrink-0" />}>
-        Send again opens a copy as a new draft: the monthly report, an invoice reminder.
       </V4SystemLine>
     );
   if (place === "recent")

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 
+import { Button } from "./button";
 import { Kbd } from "./kbd";
 
 const meta: Meta<typeof Kbd> = {
@@ -30,5 +31,19 @@ export const InlineHint: Story = {
     <p className="text-sm text-muted-foreground">
       Press <Kbd>?</Kbd> to see every shortcut.
     </p>
+  ),
+};
+
+/** Inside a button the key takes the button's colour, on filled and ghost alike. */
+export const InButton: Story = {
+  render: () => (
+    <div className="flex items-center gap-2">
+      <Button size="sm">
+        Send <Kbd tone="inherit">⌘↵</Kbd>
+      </Button>
+      <Button size="sm" variant="ghost">
+        Done <Kbd tone="inherit">e</Kbd>
+      </Button>
+    </div>
   ),
 };

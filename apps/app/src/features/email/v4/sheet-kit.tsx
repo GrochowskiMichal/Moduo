@@ -64,9 +64,7 @@ export function V4Sheet(props: {
             onClick={submit}
           >
             {props.action}
-            <Kbd className="border-primary-foreground/25 bg-transparent text-primary-foreground/80">
-              {keyText("⌘↵", mac)}
-            </Kbd>
+            <Kbd tone="inherit">{keyText("⌘↵", mac)}</Kbd>
           </Button>
         </div>
       </DialogContent>

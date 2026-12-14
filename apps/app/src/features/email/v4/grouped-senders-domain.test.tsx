@@ -43,7 +43,10 @@ describe("Group the whole domain (G1)", () => {
   it("isn't offered for a free-mail sender", () => {
     header("sam@gmail.com");
     expect(screen.queryByRole("menuitem", { name: /Group the whole domain/ })).toBeNull();
-    screen.getByRole("menuitem", { name: /Ungroup Sam/ });
+    // Ungroup is in the header itself, not under ⋯ (Mike's list 10).
+    expect(screen.queryByRole("menuitem", { name: /Ungroup/ })).toBeNull();
+    // The open menu hides the page from the accessibility tree; the button is behind it.
+    screen.getByRole("button", { name: "Ungroup", hidden: true });
   });
 
   it("is offered for a company's sender", () => {
