@@ -77,6 +77,7 @@ import {
   type SyncCache,
   withEntryBefore,
 } from "./cache";
+import { createHintPuller } from "./conductor/hints";
 import { isPersistentRefusal, RETRY_CAP_MS, RetryPolicy } from "./conductor/retry";
 import { createScheduler, type Scheduler } from "./conductor/scheduler";
 import { createSyncedCollection, type SyncedCollection } from "./kernel/collection";
@@ -458,7 +459,11 @@ export class WorkspaceStore {
   /** A read that follows the running one (see `sync`). */
   private again: Promise<void> | null = null;
   private againReload = false;
+  /** The lanes a follow-up lane read pulls ("all": a full read was asked for). */
+  private againLanes: Set<SyncTableName> | "all" | null = null;
   private catchups: Scheduler | null = null;
+  /** DP-6: lane hints, turned into lane pulls (at most one a second). */
+  private hints: ReturnType<typeof createHintPuller<SyncTableName>> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private flushing = false;
@@ -622,6 +627,7 @@ export class WorkspaceStore {
   private start(): void {
     if (this.disposed) return;
     this.stopLive = this.listen(this.workspaceId, this.userId, this.onLive);
+    this.hints = createHintPuller<SyncTableName>({ pull: (lanes) => this.sync("quiet", lanes) });
     this.catchups = createScheduler({
       run: async () => {
         if (!this.holds.held()) return;
@@ -656,6 +662,8 @@ export class WorkspaceStore {
     }
     this.catchups?.dispose();
     this.catchups = null;
+    this.hints?.dispose();
+    this.hints = null;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.accessTimer) clearTimeout(this.accessTimer);
     this.retryTimer = null;
@@ -828,23 +836,30 @@ export class WorkspaceStore {
    * One read at a time. A read asked for while one runs follows it, once (a
    * Retry among them makes the follow-up a reload), and resolves after it:
    * the running read may have started before what the caller wants to see.
+   * `lanes` (a lane hint, DP-6) reads only those tables; a follow-up reads
+   * the union of the lanes asked for meanwhile, or everything if any asked.
    */
-  private sync(kind: "open" | "quiet" | "reload"): Promise<void> {
+  private sync(kind: "open" | "quiet" | "reload", lanes?: readonly SyncTableName[]): Promise<void> {
     if (this.disposed) return Promise.resolve();
     if (this.syncing) {
       if (kind === "reload") this.againReload = true;
+      if (!lanes || kind === "reload") this.againLanes = "all";
+      else if (this.againLanes !== "all")
+        this.againLanes = new Set([...(this.againLanes ?? []), ...lanes]);
       this.again ??= this.syncing.then(() => {
         const next = this.againReload ? "reload" : "quiet";
+        const nextLanes = this.againLanes === "all" ? undefined : [...(this.againLanes ?? [])];
         this.again = null;
         this.againReload = false;
+        this.againLanes = null;
         if (this.disposed || (!this.holds.held() && next !== "reload")) return;
-        return this.sync(next);
+        return this.sync(next, nextLanes);
       });
       return this.again;
     }
     const run = (async () => {
       try {
-        await this.syncOnce(kind);
+        await this.syncOnce(kind, lanes);
       } finally {
         this.syncing = null;
       }
@@ -853,7 +868,10 @@ export class WorkspaceStore {
     return run;
   }
 
-  private async syncOnce(kind: "open" | "quiet" | "reload"): Promise<void> {
+  private async syncOnce(
+    kind: "open" | "quiet" | "reload",
+    lanes?: readonly SyncTableName[],
+  ): Promise<void> {
     // The device copy goes in first: a read that lands before it would be
     // overwritten by an older copy's flags.
     this.hydrated ??= this.hydrate();
@@ -865,21 +883,27 @@ export class WorkspaceStore {
       this.table("tasks").cursor !== null &&
       this.restLoaded &&
       startedAt - this.fullReadAt < this.timing.fullReadMs;
+    // A lane pull (DP-6) reads only its lanes, skips the grant feed and isn't
+    // a catch-up; before there is a delta cursor it is a normal read.
+    const laneOnly = delta && lanes !== undefined;
     try {
       // The grant feed's starting point is taken before the tables are read,
       // so a change made while they load is still seen by the next read.
-      const feed = this.accessCursor === null ? this.readAccessFeed() : null;
-      if (!this.runtime.tasks.syncRead) await this.readBundle();
-      else if (!delta) await this.readFirst();
-      else await this.readChanges();
-      await (feed ?? this.readAccessFeed());
+      if (laneOnly) await this.readChanges(lanes);
+      else {
+        const feed = this.accessCursor === null ? this.readAccessFeed() : null;
+        if (!this.runtime.tasks.syncRead) await this.readBundle();
+        else if (!delta) await this.readFirst();
+        else await this.readChanges();
+        await (feed ?? this.readAccessFeed());
+      }
     } catch (e) {
       this.onReadFailed(e);
       return;
     }
     // Only a read that worked counts for the throttle: after a failure the
     // next cue (reconnect, return) reads at once.
-    this.catchups?.ran(startedAt);
+    if (!laneOnly) this.catchups?.ran(startedAt);
     const first = !this.reachedServer;
     this.reachedServer = true;
     this.fromCache = false;
@@ -1085,11 +1109,11 @@ export class WorkspaceStore {
     this.fullReadAt = started;
   }
 
-  /** A later read: only what changed since each cursor (whole for stampless tables). */
-  private async readChanges(): Promise<void> {
+  /** A later read: only what changed since each cursor (whole for stampless tables); `only`: just those tables. */
+  private async readChanges(only?: readonly SyncTableName[]): Promise<void> {
     const started = Date.now();
     await Promise.all(
-      SYNC_TABLES.map(async (t) => {
+      SYNC_TABLES.filter((t) => !only || only.includes(t.name)).map(async (t) => {
         if (!t.delta) {
           const res = await this.read(t.name, null);
           const before = t.name === "buckets" ? new Set(this.table("buckets").rows.keys()) : null;
@@ -1508,6 +1532,15 @@ export class WorkspaceStore {
     }
     if (event.type === "access") {
       this.noteAccessChanges([event.change]);
+      return;
+    }
+    if (event.type === "hint") {
+      // Lanes this store holds; an area shows while one of its projects does
+      // (TV-D10), so a project hint pulls areas too.
+      const lanes = SYNC_TABLES.map((t) => t.name).filter(
+        (n) => event.lanes.includes(n) || (n === "areas" && event.lanes.includes("buckets")),
+      );
+      if (lanes.length > 0) this.hints?.hint(lanes);
       return;
     }
     const { change } = event;

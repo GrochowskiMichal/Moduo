@@ -2,7 +2,8 @@
 // Mounted once in the app shell, so every page, the bell and the panel share
 // one cache. It reads through `runtime.spine.previews` (RLS = can_access),
 // names assignees from the workspace's member list, and keeps tasks, projects
-// and tags live through the Tasks Realtime link (TV-D5), which it holds only
+// and tags live through the Tasks Realtime link (TV-D5; lane hints since
+// DP-6, which re-read the kinds a hint names), which it holds only
 // while such a reference is on screen. Notes, events, contacts and emails have
 // no Realtime feed yet: they refresh when the window comes back and when a
 // cached answer is a few minutes old.
@@ -134,6 +135,16 @@ export function ReferencesProvider({ children }: { children: ReactNode }) {
       // reference may turn into "Private item", or back.
       if (event.type === "access") {
         store.invalidate((kind) => isLiveKind(kind));
+        return;
+      }
+      // DP-6: a hint names lanes, not rows: re-read the matching kinds.
+      if (event.type === "hint") {
+        const kinds = new Set<string | null>(
+          event.lanes.map((l) =>
+            l === "tasks" ? "task" : l === "buckets" ? "project" : l === "tags" ? "tag" : null,
+          ),
+        );
+        store.invalidate((kind) => kinds.has(kind));
         return;
       }
       const { change } = event;
