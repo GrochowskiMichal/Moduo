@@ -603,6 +603,11 @@ H75–H77, 2026-12-14 late night. He answered in chat: "All three a".
 - H76 a: Time counts the last 7 days. The expanded view and the timesheet in Tasks keep calendar weeks.
 - H77 a: a countdown that has passed says so quietly ("Passed 2 days ago") and offers Count up (the Since face) or Remove. It never flips on its own.
 
+H78–H79, 2026-12-14 late night, while the build spec was written (asked in a question card):
+
+- H78 (Upcoming, Agenda, Month and Pinned note were approved but never drawn): "Draw a short group 5 (Recommended)" → the four are drawn in the studio as group 5; the spec carries them as its last blocks, gated on those answers.
+- H79 (how the new Home reaches people): "There are no other people using the app yet. You can replace right away." → no flag; each block replaces today's Home directly, so Home must work after every block.
+
 ## 7. Round 2: open calls
 
 Answer by number. ★ = load-bearing.
