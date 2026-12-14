@@ -326,6 +326,7 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 | SN-12 | **Search learns** | `search_picks` migration and ops, `search__picked` cut into `search_all`, the pick recorded on open from the bar, Reset in Settings → Keyboard | AC16 | SN-3 |
 | SN-13 | **Module order** | Reorder in Settings → Preferences → Top bar (Home first); top bar, ⌘ numbers and the bar follow | AC41, AC2 | SN-1 |
 | SN-14 | **Switch on, remove the old** | Flag on; ⌘N everywhere opens the bar; ⌘⇧K and ⌘⇧N retired; "New in Inbox" command; Home widget opens the bar; ⌘K in text (42); old palette container, capture shell, module ⌘N forms and `shortcuts.ts` deleted; onboarding reads New's key | AC34, AC35 | SN-4, SN-6, SN-9, SN-10 |
+| SN-15 | **Module filters on the server** | Notes (Folder, Tags, Edited), Calendar (Date) and Contacts (Company, Tag, Status) filter chips in scoped Search, backed by filter parameters on their search functions | AC9 (the rest) | SN-3 |
 | SN-N1 | **Native reads the table** (Mike) | `include_str!` of `commands.json`; the shell's and Tasks' Rune bindings, display and positional module keys from it; the person's keymap | AC42 | SN-1, SN-2 |
 | SN-N2 | **Native dates in Polish and English** (Mike) | Native's capture parser reads SN-7's rules; both suites read one list of cases | AC46 | SN-7 |
 | SN-N3 | **The bar on Rune** (Mike) | ⌘K and ⌘N open the bar in Moduo Native: Search (Tasks, everywhere), New (task, project, Inbox), Link mode; ⌘⇧K retired | AC47 | SN-N1, SN-N2, SN-3, SN-8 |
@@ -377,6 +378,7 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 - **Design:** frames `#find-here`, `#find-commands`, `#find-filter`, `#find-date`, `#new-from-search`. ⇧↵ creates through the same create path New uses (SN-8 adds the full body; until then ⇧↵ makes a plain task here).
 - **Decisions that apply:** call 26 a amends search Q10 (places now results); call 9 a amends Q2/Q14.
 - **Traps:** one-character queries search places and commands only.
+- **Also in this block (from SN-3, 14 Dec):** Recent must open from this computer's cache and refresh in place (Assumption 18; SN-3 fetches it from the server on every open); the bar's search history (`moduo:bar:searches`) and Mail v4's recent searches are cleared on sign-out and account deletion; the palette's navigation and Settings actions, missing with the flag on, come back as Places and commands.
 - **Not in this block:** learning (SN-12).
 
 ### SN-5 · One action list and Tab
@@ -484,6 +486,16 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 - **Traps:** the flag stays as a kill switch for one release, then goes.
 - **Not in this block:** native (SN-N1…N6, Mike).
 
+### SN-15 · Module filters on the server
+
+- **Goal:** every module's scoped Search has its own filter chips (call 10 a); SN-3 built Tasks, Mail and Chat, and the server can't filter the others yet.
+- **Acceptance criteria:** **AC9** — Scoped Search shows that module's filter chips; Email and Chat end with "See all in Email / Chat", which opens their search page on the same query. (This block: Notes Folder, Tags, Edited; Calendar Calendar, Date; Contacts Company, Tag, Status.)
+- **Tests:** `supabase/tests/search_filters.test.sql` (each filter narrows rows, never widens them past what the caller can see, and an API key gets the same filtering); `components/app/bar/find-view.test.ts` · "scoped lens" extended to the three modules.
+- **Start here:** `supabase/migrations/20261029090000_search_all.sql:509-511` (`search_all` signature), `:59` (`notes__search`); `20261029130000_contacts_events_search.sql` (contacts and events sources); `supabase/functions/_shared/contracts/search.ts`; SN-3's chips in `components/app/bar/` (read its decision at the top of `docs/decisions/design-system.md`).
+- **Design:** frame `#find-results` (chips above results). One optional `p_filters jsonb` on `search_all` passed down to each module's search function; unknown keys are ignored. Tier 2 migration, Mike reviews; Supabase writes ask first (AGENTS.md 11).
+- **Traps:** every full rewrite of `search_all` keeps the `search__frecency` term (GS-8) and, after SN-12, `search__picked`; keep the invoker security of `search_all` (GS-3).
+- **Not in this block:** learning (SN-12).
+
 ### SN-N1 · Native reads the table (Mike)
 
 - **Goal:** Moduo Native binds and shows its keys from `apps/app/src/lib/keymap/commands.json` instead of its two hand-kept Rust tables, including the person's own keys.
@@ -562,7 +574,7 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 - [x] **Design constraints acknowledged**: tokens only, shadcn-wrapped primitives (`CommandDialog`), DESIGN_RULES; no middle dot in UI copy; no new tokens.
 - [x] **Manual-test surfaces**: ⌘K and ⌘N in each module, Settings → Keyboard, the ? sheet, the web build, Polish sentences.
 
-**Ready to execute.** Order: SN-1, SN-7 (parallel), then SN-2, SN-3, SN-13; SN-5, SN-12; SN-4, SN-6, SN-8; SN-9, SN-10, SN-11; SN-14. Native on Mike's lane: SN-N1 after SN-2, SN-N2 after SN-7, SN-N3 after SN-8, then SN-N4…N6.
+**Ready to execute.** Order: SN-1, SN-7 (parallel), then SN-2, SN-3, SN-13; SN-5, SN-12; SN-4, SN-6, SN-8; SN-9, SN-10, SN-11, SN-15; SN-14. Native on Mike's lane: SN-N1 after SN-2, SN-N2 after SN-7, SN-N3 after SN-8, then SN-N4…N6.
 
 ## Open questions
 
