@@ -9,8 +9,7 @@
 //   computer found, and Retry runs the query again (§2.7).
 // Pure layout lives in find-view.ts, the look in find-body.tsx.
 
-import type { SearchAllRow, SearchHit, SearchRecent } from "@contracts/search";
-import { taskCategoryOf } from "@contracts/vocabularies";
+import type { SearchAllRow, SearchHit } from "@contracts/search";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -20,12 +19,10 @@ import { usePaletteEngineMail } from "../../../../features/email/hooks/use-palet
 import { mergeMailRows } from "../../../../features/email/search-palette";
 import { openMailSearchPage } from "../../../../features/email/search/open";
 import { useMailStore } from "../../../../features/email/store/use-mail-store";
-import { taskIdForHandle } from "../../../../features/tasks/search";
 import { useFlags } from "../../../../hooks/use-flag";
 import { ENTITY_OPEN_EVENT } from "../../../../lib/entity-open";
 import { chipTypes, openEntityFromUrl, searchableQuery } from "../../../../lib/palette-search";
 import { findWorkspaceStore } from "../../../../lib/sync/store";
-import { taskHandle } from "../../../../lib/task-handle";
 import { useAuth } from "../../../../providers/auth-provider";
 import { useWorkspace } from "../../../../providers/workspace-provider";
 import { type BarModuleId, type BarTab, chipOfScope } from "../scope";

@@ -9,6 +9,8 @@ export function HintLine({ hold, canOpen }: { hold: string; canOpen: boolean }) 
   return (
     <div
       data-slot="bar-hints"
+      // The keys are on the line and the rows already; read aloud they would only repeat.
+      aria-hidden="true"
       className="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted-foreground"
     >
       <span>Hold {hold} for numbers</span>

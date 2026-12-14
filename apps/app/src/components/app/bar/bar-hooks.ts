@@ -11,9 +11,17 @@ export const HOLD_MS = 350;
 /** The result count is said once the list has settled this long. */
 const ANNOUNCE_MS = 500;
 
+const HELD: Record<string, "metaKey" | "ctrlKey" | "altKey"> = {
+  Meta: "metaKey",
+  Control: "ctrlKey",
+  Alt: "altKey",
+};
+
 /**
  * Holding `key` (⌘, Ctrl, or ⌥ in the browser) for 350 ms shows the numbers; letting go,
- * pressing anything else first, leaving the window or switching away hides them.
+ * pressing a key without it, leaving the window or switching away hides them. A key pressed
+ * with it still down (⌘K opening the bar, ⌘3) starts the 350 ms again, so ⌘K then a long
+ * hold shows them. Mounted with the bar's root, so it sees the ⌘ that opened it.
  */
 export function useHoldNumbers(key: string): boolean {
   const [holding, setHolding] = useState(false);
@@ -25,12 +33,21 @@ export function useHoldNumbers(key: string): boolean {
       timer = undefined;
       setHolding(false);
     };
+    const start = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setHolding(true), HOLD_MS);
+    };
+    const flag = HELD[key];
     const down = (e: KeyboardEvent) => {
-      if (e.key !== key) {
-        clearTimeout(timer);
+      if (e.key === key) {
+        if (!e.repeat && timer === undefined) start();
         return;
       }
-      if (!e.repeat && timer === undefined) timer = setTimeout(() => setHolding(true), HOLD_MS);
+      if (flag && e[flag]) start();
+      else {
+        clearTimeout(timer);
+        timer = undefined;
+      }
     };
     const up = (e: KeyboardEvent) => {
       if (e.key === key) stop();

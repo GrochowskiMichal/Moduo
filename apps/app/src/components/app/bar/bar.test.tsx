@@ -204,6 +204,24 @@ describe("hold shows numbers after 350 ms, name+Tab switches", () => {
     expect(numbers()).toBe(0);
   });
 
+  it("the key that opened the bar, still held, shows the numbers after 350 ms", () => {
+    rs.useFakeTimers();
+    mount();
+    // ⌥ goes down, ⌥N is pressed (the bar opens on it), and ⌥ stays held.
+    fireEvent.keyDown(window, { key: "Alt", altKey: true });
+    fireEvent.keyDown(window, { key: "n", code: "KeyN", altKey: true });
+    openFind();
+    const numbers = () => screen.getByRole("radiogroup").querySelectorAll("kbd").length;
+    act(() => {
+      rs.advanceTimersByTime(349);
+    });
+    expect(numbers()).toBe(0);
+    act(() => {
+      rs.advanceTimersByTime(1);
+    });
+    expect(numbers()).toBeGreaterThan(0);
+  });
+
   it("a tab's name then Tab scopes to it and clears the line", () => {
     mount();
     openFind();

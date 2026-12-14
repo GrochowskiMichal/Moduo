@@ -162,11 +162,17 @@ describe("slow, error, offline lines; no reorder under the cursor", () => {
     expect(screen.getByText("Still searching the server. Results so far:")).toBeTruthy();
   });
 
-  it("a failed search says it couldn't reach the server, and Retry asks again", async () => {
+  it("a failed search says it couldn't reach the server, keeps Recent, and Retry asks again", async () => {
     rs.useFakeTimers();
     h.answer = () => Promise.reject(new Error("502"));
+    const recents = h.runtime.spine.recents;
+    h.runtime.spine.recents = async () => [
+      { ...hit("note", "r1", "Budget review notes"), last_opened_at: new Date().toISOString() },
+    ];
     await search("budget");
     await settle(200);
+    h.runtime.spine.recents = recents;
+    expect(options().some((t) => t.includes("Budget review notes"))).toBe(true);
     expect(
       screen.getByText(
         "Search couldn't reach the server. Showing Recent and what's on this device.",

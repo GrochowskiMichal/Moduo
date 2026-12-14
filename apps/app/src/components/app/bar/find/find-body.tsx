@@ -388,6 +388,7 @@ export function FindBody(props: FindBodyProps) {
   return (
     <>
       <FindNotice data={data} scope={scope} />
+      {data.notice === "error" ? <RecentBody data={data} scope={scope} now={now} /> : null}
       {view.kind !== "everywhere" ? (
         <LensRow
           module={view.module}

@@ -64,6 +64,10 @@ function placeholderFor(verb: BarVerb, scope: BarModuleId, tabs: readonly BarTab
   return `Search ${label.toLowerCase()}`;
 }
 
+function barKeyContext(): BarKeyContext {
+  return { isMac: isMacPlatform(), web: !inDesktopShell() };
+}
+
 type BarState = {
   open: boolean;
   verb: BarVerb;
@@ -92,6 +96,8 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
     [navItems, prefs.hiddenModules],
   );
   const [state, setState] = useState<BarState>(CLOSED);
+  // Here, not in the content: the ⌘ that opened the bar went down before the content existed.
+  const holding = useHoldNumbers(holdKey(barKeyContext()));
   // The highlighted row (cmdk's value), held here because cmdk keeps it on its root.
   const [selected, setSelected] = useState("");
   // What had focus before the bar opened: it gets focus back on close.
@@ -138,7 +144,10 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
       }
       const here = barHere(latest.current.pathname, latest.current.tabs);
       const active = typeof document !== "undefined" ? document.activeElement : null;
-      opener.current = active instanceof HTMLElement ? active : null;
+      // Reopened during the close fade: the first opener still gets focus back.
+      if (!opener.current?.isConnected) {
+        opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      }
       buffering.current = true;
       const next: BarState = {
         open: true,
@@ -225,7 +234,10 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
         if (current.current.open) return;
         const back = opener.current;
         opener.current = null;
-        if (back?.isConnected) back.focus();
+        // Something the bar opened may have taken focus already: leave it there.
+        const now = document.activeElement;
+        const lost = !now || now === document.body || !now.isConnected;
+        if (lost && back?.isConnected) back.focus();
       }}
     >
       {state.open ? (
@@ -237,6 +249,7 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
           setSelected={setSelected}
           userId={userId ?? null}
           onClose={close}
+          holding={holding}
           onLineFocus={() => {
             buffering.current = false;
           }}
@@ -254,6 +267,7 @@ function BarContent({
   setSelected,
   userId,
   onClose,
+  holding,
   onLineFocus,
 }: {
   state: BarState;
@@ -263,16 +277,13 @@ function BarContent({
   setSelected: (value: string) => void;
   userId: string | null;
   onClose: () => void;
+  holding: boolean;
   onLineFocus: () => void;
 }) {
   const { verb, scope, query, lens } = state;
-  const ctx = useMemo<BarKeyContext>(
-    () => ({ isMac: isMacPlatform(), web: !inDesktopShell() }),
-    [],
-  );
+  const ctx = useMemo(barKeyContext, []);
   const history = useMemo(() => readHistory(userId), [userId]);
   const lineRef = useRef<HTMLInputElement | null>(null);
-  const holding = useHoldNumbers(holdKey(ctx));
 
   const setQuery = (q: string) => setState((prev) => ({ ...prev, query: q, histAt: -1 }));
   const setScope = (next: BarModuleId) =>
