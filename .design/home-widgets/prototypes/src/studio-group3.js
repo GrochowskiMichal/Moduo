@@ -565,13 +565,13 @@ window.__g3all = () => {
 };
 /* a review overlay for any group: frames whose id matches, scaled to fit; "st" picks states, expanded views and figures */
 window.__rev = (group, wid, wins, scale) => {
-  const G = { 2: [G2, drawG2, "#g2"], 3: [G3, drawG3, "#g3"] }[group];
+  const G = { 2: [G2, drawG2, "#g2"], 3: [G3, drawG3, "#g3"], 4: typeof G4 === "undefined" ? null : [G4, drawG4, "#g4"] }[group];
   G[0].w = wid; G[1]();
   const frames = [...document.querySelectorAll(G[2] + " [data-frame]")].filter((f) => (wins === "st" ? /-st-|-x$|-prop$/.test(f.dataset.frame) : wins.some((W) => f.dataset.frame.endsWith("-" + W))));
   let o = document.getElementById("rev");
   if (!o) { o = document.createElement("div"); o.id = "rev"; document.body.appendChild(o); }
   o.style.cssText = "position:fixed;inset:0;z-index:99;background:var(--bg,#050505);overflow:auto;padding:12px";
-  o.innerHTML = `<div class="g3rev" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;transform-origin:0 0">${frames.map((f) => `<div><div style="font:11px monospace;color:#888">${f.dataset.frame}</div>${f.querySelector(".scroller").innerHTML}</div>`).join("")}</div>`;
+  o.innerHTML = `<div class="g3rev" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;transform-origin:0 0">${frames.map((f) => `<div><div style="font:11px monospace;color:#888">${f.dataset.frame}</div><div class="scroller" style="border:0">${f.querySelector(".scroller").innerHTML}</div></div>`).join("")}</div>`;
   const inner = o.firstChild; const s = scale || Math.min(1, (innerWidth - 30) / inner.scrollWidth); inner.style.transform = `scale(${s})`;
   o.scrollTop = 0;
   return frames.length + " frames at " + s.toFixed(2);
