@@ -71,10 +71,18 @@ describe("the ? sheet", () => {
     expect(keysOf("Chat", "Next unread")).toBe("⌥⇧↓");
     expect(keysOf("Chat", "Previous conversation")).toBe("⌥↑");
     expect(keysOf("Chat", "Later")).toBe("H");
+    // Catch up's keys sit under their own heading, after the conversation's.
+    const chatText = screen.getByRole("region", { name: "Chat" }).textContent ?? "";
+    expect(chatText.indexOf("Mark read and go to the newest")).toBeLessThan(
+      chatText.indexOf("Catch up"),
+    );
+    expect(chatText.indexOf("Catch up")).toBeLessThan(chatText.indexOf("Leave Catch up"));
     const chat = screen.getByRole("region", { name: "Chat" });
     for (const scope of ["Anywhere in Chat", "The composer", "A message", "The chain panel"])
       expect(chat.textContent).toContain(scope);
-    expect(screen.getByText("Edit your last message (empty box)").nextElementSibling?.textContent).toBe("↑");
+    expect(
+      screen.getByText("Edit your last message (empty box)").nextElementSibling?.textContent,
+    ).toBe("↑");
     expect(chat.textContent).toContain("Mark unread from here");
     // Call 29: no middle dot in the sheet.
     expect(document.body.textContent).not.toContain("·");

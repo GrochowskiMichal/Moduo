@@ -65,20 +65,36 @@ function RowKeys({ row }: { row: SheetRow }) {
   );
 }
 
+/** A group's rows split where they change scope, so Catch up's keys sit under "Catch up". */
+function runs(rows: SheetRow[]): Array<{ where?: string; rows: SheetRow[] }> {
+  const out: Array<{ where?: string; rows: SheetRow[] }> = [];
+  for (const row of rows) {
+    const last = out.at(-1);
+    if (last && last.where === row.where) last.rows.push(row);
+    else out.push({ where: row.where, rows: [row] });
+  }
+  return out;
+}
+
 function Group({ group, children }: { group: SheetGroup; children?: ReactNode }) {
   return (
     <section aria-label={group.title} className="flex flex-col gap-1.5" data-keys-group="">
       <h3 className="text-xs text-muted-foreground">{group.title}</h3>
-      <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5">
-        {group.rows.map((row) => (
-          <Fragment key={row.id}>
-            <dt className="text-sm text-foreground">{row.label}</dt>
-            <dd>
-              <RowKeys row={row} />
-            </dd>
-          </Fragment>
-        ))}
-      </dl>
+      {runs(group.rows).map((run) => (
+        <Fragment key={run.where ?? ""}>
+          {run.where ? <h4 className="pt-1 text-xs text-muted-foreground">{run.where}</h4> : null}
+          <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5">
+            {run.rows.map((row) => (
+              <Fragment key={row.id}>
+                <dt className="text-sm text-foreground">{row.label}</dt>
+                <dd>
+                  <RowKeys row={row} />
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+        </Fragment>
+      ))}
       {children}
     </section>
   );

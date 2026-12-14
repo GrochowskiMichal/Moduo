@@ -23,6 +23,8 @@ export type SheetRow = {
   /** Each key as it reads here; with `range`, the first and last of a run (⌘1–⌘7). */
   keys: string[];
   range?: boolean;
+  /** Where inside its group the key works, when that's narrower (Catch up in Chat). */
+  where?: string;
 };
 
 export type SheetGroup = { title: CommandGroup; rows: SheetRow[] };
@@ -61,6 +63,14 @@ const DESKTOP_ONLY = new Set<CommandId>(["zoom-in", "zoom-out", "zoom-reset", "f
 
 const RANGE_FROM = 4;
 
+/** Scopes narrower than their group's page, named as the sheet heads them. */
+const WHERE: Partial<Record<CommandEntry["scope"], string>> = {
+  "task-page": "A task's page",
+  focus: "Focus",
+  catchup: "Catch up",
+  panel: "The right panel",
+};
+
 function rowKeys(entry: CommandEntry, ctx: SheetContext): Pick<SheetRow, "keys" | "range"> {
   const bindings =
     ctx.web && entry.web ? entry.web : keysFor(liveDef(entry.id as HotkeyId), ctx.isMac);
@@ -71,8 +81,17 @@ function rowKeys(entry: CommandEntry, ctx: SheetContext): Pick<SheetRow, "keys" 
     : { keys };
 }
 
+const where = (entry: CommandEntry) => (WHERE[entry.scope] ? { where: WHERE[entry.scope] } : {});
+
 const shown = (entry: CommandEntry, ctx: SheetContext) =>
   (!DESKTOP_ONLY.has(entry.id) || ctx.desktop) && (ctx.bound?.(entry.id) ?? true);
+
+/** The page's own keys first, then each narrower place's, in table order within each. */
+function byWhere(rows: SheetRow[]): SheetRow[] {
+  const own = rows.filter((r) => r.where === undefined);
+  const places = [...new Set(rows.flatMap((r) => (r.where === undefined ? [] : [r.where])))];
+  return [...own, ...places.flatMap((place) => rows.filter((r) => r.where === place))];
+}
 
 /** The sheet's groups, in the frame's order: Search and New, Go to, the module, General. */
 export function keyboardSheet(ctx: SheetContext): SheetGroup[] {
@@ -84,7 +103,7 @@ export function keyboardSheet(ctx: SheetContext): SheetGroup[] {
       const rows = COMMANDS.filter((c) => c.group === title && shown(c, ctx)).flatMap(
         (c): SheetRow[] => {
           if (!c.defaultKeys.some(isPositionalKey))
-            return [{ id: c.id, label: c.label, ...rowKeys(c, ctx) }];
+            return [{ id: c.id, label: c.label, ...rowKeys(c, ctx), ...where(c) }];
           const key = goTo.get(c.id as PositionalCommandId);
           // "Go to Tasks" reads "Tasks" under its "Go to" heading.
           return key
@@ -98,7 +117,7 @@ export function keyboardSheet(ctx: SheetContext): SheetGroup[] {
             : [];
         },
       );
-      return { title, rows };
+      return { title, rows: byWhere(rows) };
     })
     .filter((g) => g.rows.length > 0);
 }
