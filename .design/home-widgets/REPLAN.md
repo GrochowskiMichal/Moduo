@@ -1299,3 +1299,32 @@ Agent's choices, recorded for the end-of-group questions: big numbers in group 1
 - **A closed day says when it closed and stops there.** It doesn't preview tomorrow.
 - **View is drawn for a Tasks view, a Notes folder and a Chat channel.** Mail labels and Contacts statuses come with those modules.
 
+
+## 15. Group 2: people and promises (started 2026-12-14, evening)
+
+He said "Start group 2" (H58 a). Group 2 is drawn like group 1: every widget behind a picker, at true size at every size in all seven windows, with its states and its expanded view. Questions come at the end of the group only, numbered from H68. No motion (H62 b). Group 1's settled rules hold:
+- every row copies its module's real row (H55 a);
+- a next thing goes on the left from 860 px inside, else the key number (H56 a);
+- big numbers use the five steps (H63 a);
+- empty states are centred and quiet, with no full stop (§14.5).
+
+### 15.1 The matrix (agent's plan; sizes are the catalogue's unless marked)
+
+| Widget | Sizes | Row (copied from) | States drawn | Wide (860 px inside and up) |
+| --- | --- | --- | --- | --- |
+| Waiting on (W14) | 2×1, 2×2, 4×2 | who, what, age, Got it (expanded-widgets prototype, approved H20–H25); second line: the age first, then where it is | a row ticked Got it, hover, nothing waiting, Moduo on the web (mail is on your Mac, K10) | the key number on the left (§11.1 rule 3, widened); no next thing to lift |
+| On my plate (W15) | 2×1, 2×2, 4×2 | who, what, why it's yours, age (Catch up's words for chat) | hover (Reply, Open), quiet, nothing waiting on you, Moduo on the web | the oldest item large on the left with Reply |
+| People to reach (W21) | 2×1, 2×2 | the person, the reason first, the company (Needs attention and Reconnect, merged as H11 says) | hover (Write, Later), nobody to reach | the first person large on the left with Write |
+| Team now (W28) | 2×2, 4×2, 4×4 | the person, Chat's now line, Tasks' load line (team-widget.tsx), with commas instead of middle dots | hover (a row opens that person's tasks), one team picked, just you in the workspace | two columns from 1700 px inside; a list has no next thing |
+| Board (W52, agents) | 2×2, 4×2 (agent's mapping of Mike's M and L) | agents drawn as people: an initials avatar, no AI colour, badge or icon (H41 b) | a question waiting, hover, nothing from agents, an agent's proposal drawn dashed where the work is (H41 b) | what waits for you on the left, who is at work on the right |
+| Catch up (W50) | 2×1, 2×2 | who in bold, why it's yours, the time (Chat's catchup/widget.ts) | all caught up, a quiet line (no author), hover | the count on the left, as Inbox |
+| Agent output pin (W59) | 2×1, 2×2 | the agent as a person, when it ran, its latest result | running now, the last run failed, not set up | none: the result is the widget |
+
+Board is offered only when agents are on for the workspace. While they're off, it's not in the gallery and nothing about agents shows on Home (H41's answer), so that state is not drawn.
+
+### 15.2 Seams for other mini-projects (the ↔ line)
+
+- **Waiting on:** "questions you asked in chat with no reply" is a new input.
+- **On my plate:** "mail that needs your reply" is a new input. Both inputs are small rules in their modules (catalogue §2); the data contract is Mike's.
+- **People to reach:** draws today's reasons. Contacts v4 is re-planning statuses, so its words may change.
+- **Catch up and On my plate:** both show chat that's waiting for you (call H70).
