@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, night):** everything in §13 is answered (§6): H55–H61 a, H62 b (no motion until his own motion pass), R45 and R29 right, the going-ahead list ok. Nothing waits on him. Next (H58 a): group 1 of the remaining widgets (the day and the work) drawn whole in the widget studio, plus Inbox's Light and Black surfaces and focus ring, questions at the end of the group.
+- **Now (2026-12-14, late night):** group 1 is drawn whole in the widget studio (§14): eight widgets at every size in all seven windows, their states and expanded views, plus Inbox's Light and Black surfaces and focus ring. Every frame passes the studio's checks. Five calls wait on him at the end of the group, H63–H67 (§14.3); answers save in the studio's db `notes` as `call-H63`…`call-H67`. Next: his answers and frame notes, then group 2 (people and promises).
+- **Earlier (2026-12-14, night):** everything in §13 is answered (§6): H55–H61 a, H62 b (no motion until his own motion pass), R45 and R29 right, the going-ahead list ok. Nothing waits on him. Next (H58 a): group 1 of the remaining widgets (the day and the work) drawn whole in the widget studio, plus Inbox's Light and Black surfaces and focus ring, questions at the end of the group.
 - **Earlier (2026-12-14, evening):** he asked for everything left to decide, with pictures, in one place. It's the top of the widget studio (§13): calls H55–H62, two readings to confirm (R45, R29), and lists of what goes ahead unless he objects and what isn't his. Answers save in the studio's db `notes` (docs `call-H55`…`call-H62`, `call-R45`, `call-R29`, `call-ahead`, and `start-<role>` notes for H61). Next: his answers, then the remaining widgets as H58 says.
 - **Earlier (2026-12-14, later):** H51–H54 answered "a" for all (§6). Inbox is settled as drawn in the studio: name-only bold, line illustrations, both counts kept, the buttons pinned to the bottom edge, the counts column from 1920 up. Still undrawn for Inbox: Light and Black surfaces, the keyboard focus ring (H37 b), the grow animation. Next: Focus in the studio, to the same bar.
 - **Earlier (2026-12-14):** Inbox round 2 notes read (§6). He liked the new left side; his one change was the floating bottom line, drawn pinned and as top tabs (call H54). His first H51–H53 taps didn't count (he couldn't undo them).
@@ -1253,3 +1254,28 @@ He said "Start group 1" (H58 a). Group 1 is drawn whole in the widget studio, on
 Rules carried from Inbox (H55 a): rows keep their height and stack from the top; "N more" and buttons pinned to the bottom edge; only names strong; line drawings and the module's own words for states; the title row hides below 160 px tall (§11.1 rule 5). Rows copy each module's real row from `origin/maciej`, as Inbox copied Mail's.
 
 Agent's choices, recorded for the end-of-group questions: big numbers in group 1 snap to the type steps (H35: 64, 88, 120, plus 32 and 48 for small tiles) rather than scaling freely as Inbox's does; Close the day's closed state drops "Tomorrow starts with…" (H57 a's reasoning); View draws Tasks, Notes and Chat sources, and Mail labels and Contacts statuses are owed.
+
+### 14.2 What's drawn (2026-12-14, late night)
+
+- **Where:** the widget studio, section "Group 1: the day and the work", with a picker for the eight widgets, a source switch for View, four or seven windows, and a Dark, Black or Light surface switch that turns every frame on the page. The kit lives in `prototypes/src/studio-group1.js` and `.css`, inlined into `widget-studio.html` by `prototypes/src/inline-group1.py`.
+- **Checks:** every frame of every widget, View with each of its three sources, passes the studio's checks: nothing cut off, no text under 11 px, no row taller than its text. A new check also fails a frame if any number, time or button label is clipped.
+- **Inbox leftovers:** 4×2 at 1440 on Dark, Black and Light; the keyboard focus ring on the tile and on a row; the same ring on Focus and Today.
+
+### 14.3 Calls H63–H67 (sent 2026-12-14), each drawn both ways at true size
+
+- **H63 Big numbers move in steps, Inbox's too.** a: five sizes (32, 48, 64, 88, 120) for every widget, so Inbox's count moves to them too (recommended; numbers line up from tile to tile). b: every number fills its tile, as Inbox's does now.
+- **H64 Today at 8×2 is a line through the day.** a: 08:00 to 21:00 in three lanes with a now line (recommended; the day's shape and its gaps at a glance). b: the 4×2 list, only wider.
+- **H65 Today drops what's over.** a: from 2×2 down, only what's ahead (recommended; the next thing is always on top). b: the whole day with what's over dimmed. The 8×2 line keeps the whole day either way.
+- **H66 Close the day's button says what it does.** a: "Roll the rest to tomorrow" where it fits, "Close the day" on narrow tiles (recommended). b: "Close the day" everywhere.
+- **H67 Task titles keep Tasks' 15 px.** a: 15 px as in Tasks (recommended; each row copies its module's row, H55 a). b: 14 px as in Mail, so every list on Home matches.
+
+### 14.4 Going ahead (agent's choices, listed in the studio under the calls)
+
+- **A size keeps its layout at every window.** A 1×1 is one fact even when a 5120 window makes it 600 px wide; the window only adds detail inside it, such as the next task's project and a Start button. Why: pixels alone turned some 1×1 tiles into lists. Rejected: switching layouts by pixels only.
+- **Under 300 px wide, rows stay two lines.** Fewer rows show, instead of each title being cut to a few words. Rejected: one-line rows at every width.
+- **The Focus timer has no left column.** The digits are the widget.
+- **Today's 8×2 line has three lanes:** Meetings, Personal and Your work, each label under its bar. Why: a 30-minute meeting is 30 px wide at 1440, too narrow for a label inside. Rejected: blocks with the label inside, as in Calendar's week view.
+- **Join is a quiet button, as in Calendar; Start on the next task is the filled one.**
+- **A closed day says when it closed and stops there.** It doesn't preview tomorrow.
+- **View is drawn for a Tasks view, a Notes folder and a Chat channel.** Mail labels and Contacts statuses come with those modules.
+
