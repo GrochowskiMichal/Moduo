@@ -56,7 +56,7 @@ $$;
 
 -- ── setup checks ─────────────────────────────────────────────────────────────
 
-SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'email-trial-ending' AND schedule = '41 * * * *'),
+SELECT test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'email-trial-ending' AND period_min = 60 AND offset_min = 41),
   'the D2 sweep runs hourly');
 SELECT test.ok(EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'workspaces_enqueue_welcome'
                         AND tgrelid = 'public.workspaces'::regclass),
@@ -225,8 +225,8 @@ SELECT test.ok(NOT has_function_privilege(r, f, 'EXECUTE'), r || ' can''t call '
 FROM unnest(ARRAY['anon', 'authenticated']) AS r,
      unnest(ARRAY['public.email__trial_ending_sweep(timestamptz)', 'public.email__user_zone(uuid)',
                   'public.email__iso_time(timestamptz)',
-                  'public.email__welcome_profile(public.profiles)', 'public.workspaces__enqueue_welcome()',
-                  'public.profiles__trial_emails()']) AS f;
+                  'public.email__welcome_profile(public.profiles)', 'private.workspaces__enqueue_welcome()',
+                  'private.profiles__trial_emails()']) AS f;
 SELECT test.ok(NOT has_column_privilege(r, 'public.profiles', 'welcome_email_at', p), r || ' can''t ' || p || ' welcome_email_at')
 FROM unnest(ARRAY['anon', 'authenticated']) AS r, unnest(ARRAY['INSERT', 'UPDATE']) AS p;
 SELECT test.ok(has_column_privilege('authenticated', 'public.profiles', 'display_name', 'UPDATE'),

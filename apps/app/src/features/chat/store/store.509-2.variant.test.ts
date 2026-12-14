@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-2-outbox-overtaken: an edit of my
+// HV-15 variant of 509-2-outbox-overtaken: an edit of my
 // message that is still being sent goes straight to the server (`edit` never
 // looks at the outbox, unlike `remove`), so it jumps the send, is refused, and
 // the send lands last with the old words. Fixed in MOD-562; un-parked.

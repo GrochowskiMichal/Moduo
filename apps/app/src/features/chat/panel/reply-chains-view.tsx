@@ -6,7 +6,8 @@
 
 import { MessagesSquare } from "lucide-react";
 
-import { PersonAvatar } from "@/components/ui/avatar";
+import { AgentAvatar } from "@/features/anw/agent-avatar";
+import { useCrew } from "@/features/anw/di-names";
 import { formatAge, formatWhen } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,7 @@ export function ReplyChainsView({
   rowById,
   onOpen,
 }: Common & { groups: { open: ChainEntry[]; wrapped: ChainEntry[] } | null }) {
+  const crew = useCrew();
   if (!groups) return <p className="px-3 text-sm text-subtle-foreground">Loading…</p>;
   if (groups.open.length === 0 && groups.wrapped.length === 0) {
     return (
@@ -42,7 +44,7 @@ export function ReplyChainsView({
     const root = e.root;
     // A D.I.'s chain (ANW-3) reads as the D.I., never the person.
     const author = viaDi(root)
-      ? authorName(root, undefined)
+      ? authorName(root, root.authorId ? personOf(root.authorId) : undefined, crew)
       : firstName(root.authorId, selfId, personOf);
     const person = root.authorId ? personOf(root.authorId) : undefined;
     const settled = root.settledId ? rowById(root.settledId) : undefined;
@@ -58,12 +60,12 @@ export function ReplyChainsView({
             "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
           )}
         >
-          <PersonAvatar
+          <AgentAvatar
             name={person?.name ?? author}
             id={root.authorId ?? undefined}
             src={person?.avatarUrl}
             size="sm"
-            di={viaDi(root)}
+            diId={viaDi(root) ? root.diId : null}
             className="mt-px"
           />
           <span className="min-w-0">

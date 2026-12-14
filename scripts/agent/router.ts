@@ -11,14 +11,14 @@
 //   MODUO_ROUTER=haiku   asks Haiku through `claude -p` within the budget and
 //                        falls back to the rules when it is late or wrong
 //   MODUO_ROUTER=off     adds nothing
-//   MODUO_ROUTER_BUDGET_MS  the Haiku budget (default 1800); a rig arm that
-//                        wants Haiku's answers raises it and the hook's
-//                        timeout in .claude/settings.json together (~5–7 s)
+//   MODUO_ROUTER_BUDGET_MS  the Haiku budget (default 1800); to get Haiku's
+//                        answers, raise it and the hook's timeout in
+//                        .claude/settings.json together (~5–7 s)
 //
 // Haiku through `claude -p` on the Max login takes ~4.5 s today (CLI start
 // plus the call), over AC3's ~2 s, so the rules are the default and Haiku is
-// an arm for the A/B rig. Every decision goes to .claude/logs/router.jsonl
-// (gitignored, no prompt text) as the rig's data; an override in words
+// opt-in. Every decision goes to .claude/logs/router.jsonl
+// (gitignored, no prompt text); an override in words
 // ("treat this as a block", "fast lane") is logged as a label.
 
 import { appendFileSync, mkdirSync } from "node:fs";
@@ -229,7 +229,7 @@ function log(r: Route, sessionId: unknown, ms: number) {
     const row = { at: new Date().toISOString(), session_id: sessionId ?? null, ...r, ms };
     appendFileSync(path.join(dir, "router.jsonl"), `${JSON.stringify(row)}\n`);
   } catch {
-    // The log is the rig's data, never a reason to fail the prompt.
+    // The log is data, never a reason to fail the prompt.
   }
 }
 

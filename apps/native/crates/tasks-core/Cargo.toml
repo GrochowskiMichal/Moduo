@@ -18,4 +18,7 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 rrule = "=0.14.0"
 # NT-50: the importers read exports with the same patterns as the TypeScript (already in the lockfile).
 regex = "1"
+# Persistent maps for the snapshot's tables and indexes (native perf plan, steps 2b and 3):
+# the store updates one per changed id and a snapshot holds it for a pointer copy.
+imbl = "=7.0.2"
 

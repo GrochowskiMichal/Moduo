@@ -106,3 +106,20 @@ fn user_info_never_reads_as_local() {
     assert!(!b("http://127.0.0.1:54321/").is_cloud());
     assert!(!b("http://localhost:54321").is_cloud());
 }
+
+/// ND-1 (AC2): a release build never reads the repo's env files, even run inside the repo; a
+/// debug build does. VERSION stands in for `.env.local`, which CI checkouts don't have.
+#[test]
+fn a_release_build_reads_only_baked_and_process_values() {
+    use moduo_config::backend::repo_file;
+    assert!(
+        repo_file("VERSION", false).is_some(),
+        "a debug build reads the repo's files"
+    );
+    assert_eq!(
+        repo_file("VERSION", true),
+        None,
+        "a release build never does"
+    );
+    assert_eq!(repo_file(".env.local", true), None);
+}

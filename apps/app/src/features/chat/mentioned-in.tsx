@@ -13,6 +13,7 @@ import { ENTITY_OPEN_EVENT } from "@/lib/entity-open";
 import { formatDate } from "@/lib/time-format";
 import { useAuth } from "@/providers/auth-provider";
 
+import { onLifecycle } from "../../lib/sync/conductor/lifecycle";
 import { resolveEntityIcon } from "../spine/icon-map";
 import { WorkspaceContext } from "../workspaces/workspace-context";
 import { DecisionLines } from "./decisions";
@@ -73,11 +74,13 @@ export function useItemConversations(entityType: string, entityId: string): Chat
     };
     window.addEventListener(CONVERSATION_STARTED_EVENT, onStarted);
     // Coming back to the window refreshes the "3 new".
-    window.addEventListener("focus", read);
+    const stopHearing = onLifecycle((event) => {
+      if (event === "focus") void read();
+    });
     return () => {
       live = false;
       window.removeEventListener(CONVERSATION_STARTED_EVENT, onStarted);
-      window.removeEventListener("focus", read);
+      stopHearing();
     };
   }, [runtime, canChat, entityType, entityId, selectedWorkspaceId]);
 

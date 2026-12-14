@@ -143,9 +143,16 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
 function keysOf(id: MailKeyId, preset: string, mac: boolean): string[] {
   const def = presetDef(id, preset);
   const layers = { preset: presetMap(preset), bindings: currentBindings(), modules: null };
-  return keysFor({ ...def, keys: commandKeys(id, layers) }, mac).map((k) =>
-    isSequenceKey(k) ? k.map((step) => formatMailKey(step, mac)).join(" ") : formatMailKey(k, mac),
-  );
+  // Deduped: `?` is bound twice (`?` and Shift+/, commands.json), and reads once.
+  return [
+    ...new Set(
+      keysFor({ ...def, keys: commandKeys(id, layers) }, mac).map((k) =>
+        isSequenceKey(k)
+          ? k.map((step) => formatMailKey(step, mac)).join(" ")
+          : formatMailKey(k, mac),
+      ),
+    ),
+  ];
 }
 
 function rowKeys(row: RowDef, preset: string, mac: boolean): string[] {

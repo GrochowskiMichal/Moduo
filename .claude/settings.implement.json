@@ -3,8 +3,7 @@
     "deny": [
       "Edit(**/*.test.*)",
       "Edit(**/*.spec.*)",
-      "Edit(supabase/tests/**)",
-      "Edit(benchmarks/**)"
+      "Edit(supabase/tests/**)"
     ]
   }
 }

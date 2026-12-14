@@ -1,4 +1,4 @@
-// Regression test for the HV-15 variants of benchmarks/escapes/561, 587 and
+// Regression test for the HV-15 variants of 561, 587 and
 // 645-1 (found three times): a reference card's Reopen called opSetStatus
 // directly, past the store's `statusMustWait` / `sendingStatus`, so it went
 // live ahead of the card's own check-off still on its way and the task ended

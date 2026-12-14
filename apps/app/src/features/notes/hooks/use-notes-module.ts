@@ -10,6 +10,7 @@ import { toast } from "sonner";
 
 import type { Truncation } from "../../../lib/paged-select";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { registerPoll } from "../../../lib/sync/conductor/leader";
 import { undoToast } from "../../../lib/undo-toast";
 import { endPosition } from "../../tasks/helpers";
 import type { Draft } from "../draft-note";
@@ -90,45 +91,55 @@ export function useNotesModule(runtime: ModuoRuntime | null, params: Params) {
   }, [engine]);
 
   // ── load: cache paint → server refresh → cache write ──────────────────────
-  const load = useCallback(async () => {
-    if (!ready) {
-      setNotes([]);
-      setLoading(false);
-      return;
-    }
-    const req = ++reqRef.current;
-    try {
-      const [bundle, favs] = await Promise.all([
+  const readList = useCallback(
+    () =>
+      Promise.all([
         runtime!.notesV2.listMeta(workspaceId!),
         // Favorites are personal and degrade to [] pre-deploy; a failed read
         // keeps the ones on screen rather than walling the sidebar.
         withFavorites
           ? runtime!.notesV2.listFavorites(workspaceId!).catch(() => null)
           : Promise.resolve(null),
-      ]);
-      if (reqRef.current !== req) return;
-      if (favs) setFavorites(favs);
-      serverLoadedRef.current = true;
-      setListFresh(true);
-      // Merge unsettled optimistic creates so a load racing a capture can't
-      // drop the just-created note (and deselect it via the stale-id sweep).
-      const merged = [...bundle.notes];
-      for (const [id, note] of pendingCreatesRef.current) {
-        if (!merged.some((n) => n.id === id)) merged.push(note);
+      ]),
+    [runtime, workspaceId, withFavorites],
+  );
+  /** Read the list, or show one read already (by the tab that polls, DP-2). */
+  const loadList = useCallback(
+    async (read?: Awaited<ReturnType<typeof readList>>) => {
+      if (!ready) {
+        setNotes([]);
+        setLoading(false);
+        return;
       }
-      setNotes(merged);
-      setDegraded(bundle.degraded);
-      setTruncated(bundle.truncated);
-      setLoadError(null);
-      setLoading(false);
-      void writeMetaCache(userId!, workspaceId!, bundle.notes);
-    } catch (e) {
-      if (reqRef.current !== req) return;
-      // Outage: keep whatever is painted (cache), surface quietly.
-      setLoadError(e instanceof Error ? e.message : "Couldn't load notes.");
-      setLoading(false);
-    }
-  }, [ready, runtime, userId, workspaceId, withFavorites]);
+      const req = ++reqRef.current;
+      try {
+        const [bundle, favs] = read ?? (await readList());
+        if (reqRef.current !== req) return;
+        if (favs) setFavorites(favs);
+        serverLoadedRef.current = true;
+        setListFresh(true);
+        // Merge unsettled optimistic creates so a load racing a capture can't
+        // drop the just-created note (and deselect it via the stale-id sweep).
+        const merged = [...bundle.notes];
+        for (const [id, note] of pendingCreatesRef.current) {
+          if (!merged.some((n) => n.id === id)) merged.push(note);
+        }
+        setNotes(merged);
+        setDegraded(bundle.degraded);
+        setTruncated(bundle.truncated);
+        setLoadError(null);
+        setLoading(false);
+        void writeMetaCache(userId!, workspaceId!, bundle.notes);
+      } catch (e) {
+        if (reqRef.current !== req) return;
+        // Outage: keep whatever is painted (cache), surface quietly.
+        setLoadError(e instanceof Error ? e.message : "Couldn't load notes.");
+        setLoading(false);
+      }
+    },
+    [ready, userId, workspaceId, readList],
+  );
+  const load = useCallback(() => loadList(), [loadList]);
   refreshRef.current = () => void load();
   useEffect(() => {
     window.addEventListener(NOTES_IMPORTED_EVENT, fireRefresh);
@@ -141,28 +152,28 @@ export function useNotesModule(runtime: ModuoRuntime | null, params: Params) {
   // note showed only after leaving Notes. Re-read the list when the window
   // comes back and every minute while it shows, never over our own unsettled
   // writes (an optimistic rename would flicker back to the server's title).
+  // One tab per person reads it per interval and every tab on the workspace's
+  // Notes shows the answer (DP-2).
   const syncStatusRef = useRef(syncStatus);
   syncStatusRef.current = syncStatus;
   const inflightRef = useRef(0);
   useEffect(() => {
     if (!ready) return;
-    let last = Date.now();
-    const refresh = () => {
-      if (document.visibilityState !== "visible") return;
-      if (Date.now() - last < BACKGROUND_REFRESH_MIN_MS) return;
-      if (inflightRef.current > 0 || syncStatusRef.current !== "synced") return;
-      last = Date.now();
-      void load();
-    };
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    const timer = window.setInterval(refresh, BACKGROUND_REFRESH_EVERY_MS);
-    return () => {
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-      window.clearInterval(timer);
-    };
-  }, [ready, load]);
+    return registerPoll(
+      {
+        key: `notes-list:${workspaceId}`,
+        everyMs: BACKGROUND_REFRESH_EVERY_MS,
+        returnMs: BACKGROUND_REFRESH_MIN_MS,
+        // The page read it as it opened.
+        wait: true,
+        read: readList,
+      },
+      (read) => {
+        if (inflightRef.current > 0 || syncStatusRef.current !== "synced") return;
+        void loadList(read);
+      },
+    );
+  }, [ready, workspaceId, readList, loadList]);
 
   useEffect(() => {
     let cancelled = false;

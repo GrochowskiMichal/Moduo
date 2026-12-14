@@ -18,12 +18,14 @@ for (const key of [
   "MODUO_LANE_SANDBOX",
   "MODUO_ALLOW_BYPASS",
   "GUARD_GIT_CLAUDE_CWDS",
+  "MODUO_SESSION_ID",
+  "CLAUDE_ENV_FILE",
 ]) {
   delete env[key];
 }
 
 describe(".claude/hooks", () => {
-  it("has a shell test for every guard and the session-start hook", () => {
+  it("has a shell test for every guard and the session hooks", () => {
     for (const hook of [
       "guard-git",
       "guard-release",
@@ -32,6 +34,7 @@ describe(".claude/hooks", () => {
       "guard-glob",
       "guard-lane",
       "session-start",
+      "session-title",
     ]) {
       expect(scripts).toContain(`${hook}.test.sh`);
     }

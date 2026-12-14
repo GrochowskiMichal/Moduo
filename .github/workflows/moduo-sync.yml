@@ -2,7 +2,7 @@ name: moduo-sync
 
 # GitHub → Moduo (Harness v3, HV-7, AC11): a block PR titled "[ID] …" moves the block's Moduo
 # task, with no model call. Draft opened → Building; ready → In review; merged → Awaiting release;
-# closed unmerged → To do with a comment; a release (release.yml succeeded on a vX.Y.Z tag) →
+# closed unmerged → To do with a comment; a release (release.yml succeeded on a vYYYY.M.D.N tag) →
 # Shipped for every "[ID]" merged since the previous tag. The table and its tests live in
 # scripts/agent/moduo-sync.ts and moduo-sync.test.ts.
 #
@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to mark Shipped (vX.Y.Z), when the automatic run missed it"
+        description: "Release tag to mark Shipped (vYYYY.M.D.N), when the automatic run missed it"
         required: true
 
 permissions:

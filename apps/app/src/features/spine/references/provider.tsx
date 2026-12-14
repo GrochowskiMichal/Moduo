@@ -16,6 +16,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { useAuth } from "../../../providers/auth-provider";
 import { listenTasksLive } from "../../tasks/realtime";
 import { useWorkspace } from "../../workspaces/workspace-context";
@@ -170,19 +171,14 @@ export function ReferencesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!store || typeof window === "undefined") return;
     let last = 0;
-    const onReturn = () => {
+    return onLifecycle((event) => {
+      if (event !== "focus" && event !== "visible") return;
       if (document.visibilityState !== "visible") return;
       const now = Date.now();
       if (now - last < RESYNC_COALESCE_MS) return;
       last = now;
       store.invalidate((kind) => !isLiveKind(kind));
-    };
-    window.addEventListener("focus", onReturn);
-    document.addEventListener("visibilitychange", onReturn);
-    return () => {
-      window.removeEventListener("focus", onReturn);
-      document.removeEventListener("visibilitychange", onReturn);
-    };
+    });
   }, [store]);
 
   return (

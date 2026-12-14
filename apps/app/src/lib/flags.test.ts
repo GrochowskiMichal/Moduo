@@ -39,6 +39,7 @@ import {
   stopFlags,
   subscribeFlags,
 } from "./flags";
+import { attachConductorUser } from "./sync/conductor/leader";
 
 const USER = "11111111-1111-4111-8111-111111111111";
 const OTHER = "33333333-3333-4333-8333-333333333333";
@@ -73,10 +74,13 @@ beforeEach(() => {
   h.state.requests = [];
   setUrl("");
   rs.useFakeTimers({ now: Date.parse("2026-11-30T12:00:00Z") });
+  // DP-2 (AC5): polls run only for a signed-in person.
+  attachConductorUser(USER);
 });
 
 afterEach(() => {
   stopFlags();
+  attachConductorUser(null);
   rs.useRealTimers();
 });
 

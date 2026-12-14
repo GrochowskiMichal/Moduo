@@ -332,7 +332,7 @@ const MANDATE = { tasks: "pencil", calendar: "pencil", notes: "watch", contacts:
 const ALL_EDIT = { tasks: "edit", notes: "edit", calendar: "edit", contacts: "edit", email: "edit", chat: "edit", links: "edit" };
 
 /** authenticate()'s reads with a bound key: effective scopes all Edit (as if SQL didn't cap), and its D.I. */
-function boundAdmin(opts: { state?: string; anw?: boolean; diError?: boolean } = {}) {
+function boundAdmin(opts: { state?: string; anw?: boolean; diError?: boolean; mandate?: Record<string, string> } = {}) {
   const calls: string[] = [];
   const from = (table: string) => {
     const rows =
@@ -359,7 +359,7 @@ function boundAdmin(opts: { state?: string; anw?: boolean; diError?: boolean } =
       expect(args).toEqual({ p_key_id: "key-1" });
       if (opts.diError) return Promise.resolve({ data: null, error: { code: "XX000", message: "boom" } });
       return Promise.resolve({
-        data: { id: "di-1", name: "D.I. Mike", person: "Mike", state: opts.state ?? "active", mandate: MANDATE },
+        data: { id: "di-1", name: "Kestrel", person: "Mike", state: opts.state ?? "active", mandate: opts.mandate ?? MANDATE },
         error: null,
       });
     }
@@ -381,7 +381,7 @@ describe("a Pencil D.I. cannot write directly", () => {
     const k = await authenticate(request(), admin);
     expect(k).not.toBeNull();
     expect(calls).toContain("anw_key_di");
-    expect(k?.di).toEqual({ id: "di-1", name: "D.I. Mike", person: "Mike", state: "active", mandate: MANDATE });
+    expect(k?.di).toEqual({ id: "di-1", name: "Kestrel", person: "Mike", state: "active", mandate: MANDATE });
     // Pencil and Watch read only; Act keeps the key's Edit; email reads only;
     // links follow the lowest mandate level.
     expect(k?.scopes).toEqual({
@@ -405,7 +405,7 @@ describe("a Pencil D.I. cannot write directly", () => {
   it("a write tool is refused in the D.I.'s words, before touching the database", async () => {
     const k = (await authenticate(request(), boundAdmin().admin)) as KeyContext;
     await expect(callThroughSdk("tasks_queue_add", { task: "x" }, { key: k, db: untouchable })).rejects.toThrow(
-      "D.I. Mike has Pencil for Tasks; ask Mike.",
+      "Kestrel has Pencil for Tasks; ask Mike.",
     );
     const answer = await answerMessage(
       { id: 1, method: "tools/call", params: { name: "tasks_queue_add", arguments: { task: "x" } } },
@@ -414,7 +414,7 @@ describe("a Pencil D.I. cannot write directly", () => {
     );
     const body = await answer.json();
     expect(body.result.isError).toBe(true);
-    expect(body.result.content[0].text).toBe("D.I. Mike has Pencil for Tasks; ask Mike.");
+    expect(body.result.content[0].text).toBe("Kestrel has Pencil for Tasks; ask Mike.");
   });
 
   it("an unbound key keeps the API-keys advice", () => {
@@ -424,8 +424,8 @@ describe("a Pencil D.I. cannot write directly", () => {
 
   it("a paused or revoked D.I.'s key is refused by name", async () => {
     for (const [state, words] of [
-      ["paused", "D.I. Mike is paused"],
-      ["revoked", "D.I. Mike was revoked"],
+      ["paused", "Kestrel is paused"],
+      ["revoked", "Kestrel was revoked"],
     ] as const) {
       const { admin } = boundAdmin({ state });
       const res = await handleMcpRequest(
@@ -457,6 +457,36 @@ describe("a Pencil D.I. cannot write directly", () => {
     expect(k).not.toBeNull();
     expect(k?.di).toBeUndefined();
     expect(k?.scopes).toEqual(ALL_EDIT);
+  });
+});
+
+describe("refusals name the agent (CREW-2, AC6)", () => {
+  const NOTES_PENCIL = { ...MANDATE, notes: "pencil" };
+
+  it("a Pencil refusal names the agent and its person", async () => {
+    const k = (await authenticate(request(), boundAdmin({ mandate: NOTES_PENCIL }).admin)) as KeyContext;
+    const found = findTool("notes_create");
+    expect(found?.tool.access).toBe("edit");
+    expect(toolRefusal(found?.module ?? "", found?.tool as ToolDef, k)).toBe("Kestrel has Pencil for Notes; ask Mike.");
+  });
+
+  it("email and links refusals name the agent, never a D.I.", async () => {
+    const k = (await authenticate(request(), boundAdmin().admin)) as KeyContext;
+    const email = toolRefusal("email", { ...probe, name: "email_probe", access: "edit" }, k);
+    expect(email).toBe("Kestrel reads Email only: an agent never sends or changes email.");
+    expect(email).not.toContain("D.I.");
+  });
+
+  it("a paused agent's key is refused by its name, pointing to Settings → Crew", async () => {
+    const { admin } = boundAdmin({ state: "paused" });
+    await expect(authenticate(request(), admin)).rejects.toThrow(
+      "Kestrel is paused, so its keys can't be used. Mike can resume it in Moduo → Settings → Crew.",
+    );
+  });
+
+  it("a removed agent's key is refused by its name", async () => {
+    const { admin } = boundAdmin({ state: "revoked" });
+    await expect(authenticate(request(), admin)).rejects.toThrow("Kestrel was revoked, so its keys no longer work.");
   });
 });
 

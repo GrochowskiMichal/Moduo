@@ -888,5 +888,5 @@ SELECT test.ok(has_function_privilege('authenticated', g.fn, 'execute') = g.app,
 SELECT test.ok(has_function_privilege('service_role', g.fn, 'execute'), 'the server runs ' || g.fn) FROM test.fn_grants_13 g;
 SELECT test.ok(NOT EXISTS (SELECT 1 FROM test.fn_grants_13 g, aclexplode((SELECT proacl FROM pg_proc WHERE oid = g.fn::regprocedure)) a
                             WHERE a.grantee = 0), 'no CV-13 function is open to PUBLIC');
-SELECT test.ok(NOT has_function_privilege('authenticated', 'public.chat__guard_conversation_of()', 'execute'),
+SELECT test.ok(NOT has_function_privilege('authenticated', 'private.chat__guard_conversation_of()', 'execute'),
   'the trigger function is nobody''s to call');

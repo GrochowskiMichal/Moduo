@@ -3,6 +3,8 @@
 //! description words, imported key, and its own handle `MOD-142`), and `#tag` / `@name` words that
 //! become filter values.
 
+use std::sync::Arc;
+
 mod words;
 
 use moduo_contracts::model::Task;
@@ -99,7 +101,7 @@ pub enum TasksDeepLinkTarget {
 /// reader's Inbox, All for a project they can't see), a bucket, or none.
 pub fn resolve_tasks_deep_link(
     id: &str,
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     bucket_ids: &[String],
     inbox_id: Option<&str>,
 ) -> TasksDeepLinkTarget {
@@ -175,7 +177,11 @@ fn split_handle(handle: &str) -> Option<(&str, &str)> {
 
 /// The loaded task a handle names under the workspace's current key (`taskIdForHandle`); a space
 /// reads as the hyphen ("mod 99", MOD-144).
-pub fn task_id_for_handle(handle: &str, tasks: &[Task], task_key: Option<&str>) -> Option<String> {
+pub fn task_id_for_handle(
+    handle: &str,
+    tasks: &[Arc<Task>],
+    task_key: Option<&str>,
+) -> Option<String> {
     let (key, number) = parse_handle(handle)?;
     if !key.eq_ignore_ascii_case(task_key?) {
         return None;
@@ -200,7 +206,7 @@ pub enum HandleLinkStep {
 
 pub fn handle_link_step(
     handle: &str,
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     task_key: Option<&str>,
     rest_loaded: bool,
 ) -> HandleLinkStep {
@@ -276,12 +282,12 @@ pub fn task_matches_query(task: &Task, query: &str, task_key: Option<&str>) -> b
 
 /// The list a view shows: the tasks passing every filter condition and the search query.
 pub fn visible_tasks(
-    tasks: &[Task],
+    tasks: &[Arc<Task>],
     conditions: &[FilterCondition],
     query: &str,
     task_key: Option<&str>,
     ctx: &TaskFilterContext,
-) -> Vec<Task> {
+) -> Vec<Arc<Task>> {
     filter_tasks(tasks, conditions, ctx)
         .into_iter()
         .filter(|t| task_matches_query(t, query, task_key))

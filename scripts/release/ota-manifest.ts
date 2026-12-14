@@ -175,7 +175,7 @@ function privateKeyOf(secret: string): KeyObject {
 }
 
 /** The raw 32-byte ed25519 public key of a private key (PEM or base64 PEM). */
-export function publicKeyOf(privateKey: string): Uint8Array {
+export function publicKeyOf(privateKey: string): Uint8Array<ArrayBuffer> {
   const jwk = createPublicKey(privateKeyOf(privateKey)).export({ format: "jwk" });
   return Uint8Array.from(Buffer.from(jwk.x!, "base64url"));
 }
@@ -355,7 +355,8 @@ export function verifyBundle(input: {
 // ── CLI ─────────────────────────────────────────────────────────────────────────────────────────
 
 function flags(args: string[]): Record<string, string> {
-  const out: Record<string, string> = {};
+  // No prototype: a flag named like "__proto__" stays a plain key.
+  const out: Record<string, string> = Object.create(null);
   for (let i = 0; i < args.length; i += 2) {
     const name = args[i]!;
     const value = args[i + 1];

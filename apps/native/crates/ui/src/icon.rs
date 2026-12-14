@@ -1,7 +1,8 @@
-//! Icons: lucide's, as the web app draws them, sized on the density ladder.
+//! Icons: lucide's, as the web app draws them, sized on the density ladder. The SVGs are embedded
+//! at build time (`build.rs` makes one `rune::Icon` per file in `assets/icons`).
 
-use gpui_kit::{prelude::*, px, svg, App, Hsla, Window};
 use moduo_tokens::{Resolved, Token};
+use rune::{Color, El};
 
 use crate::theme;
 
@@ -32,48 +33,28 @@ impl IconSize {
         }
     }
 
-    /// Pixels in this appearance.
-    pub fn px(self, tokens: &Resolved) -> f32 {
+    /// Points in `tokens`.
+    pub fn px_in(self, tokens: &Resolved) -> f32 {
         tokens.px(self.token()).unwrap_or_default()
     }
-}
 
-/// One icon, in the current text colour unless told otherwise.
-#[derive(IntoElement)]
-pub struct Icon {
-    name: IconName,
-    size: IconSize,
-    color: Option<Hsla>,
-}
-
-impl Icon {
-    pub fn new(name: IconName) -> Self {
-        Self {
-            name,
-            size: IconSize::default(),
-            color: None,
-        }
-    }
-
-    pub fn size(mut self, size: IconSize) -> Self {
-        self.size = size;
-        self
-    }
-
-    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
-        self.color = Some(color.into());
-        self
+    /// Points in the current appearance.
+    pub fn px(self) -> f32 {
+        theme::px(self.token())
     }
 }
 
-impl RenderOnce for Icon {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let size = px(self.size.px(theme::tokens(cx)));
-        let color = self.color.unwrap_or_else(|| window.text_style().color);
-        svg()
-            .path(self.name.path())
-            .size(size)
-            .flex_none()
-            .text_color(color)
-    }
+/// One icon at a size on the ladder, in `color`.
+pub fn icon(name: IconName, size: IconSize, color: Color) -> El {
+    rune::icon(name.icon(), size.px()).color(color)
+}
+
+/// One icon at a size on the ladder, in a colour token.
+pub fn icon_in(name: IconName, size: IconSize, color: Token) -> El {
+    icon(name, size, theme::c(color))
+}
+
+/// One icon at an exact size in points (a glyph the web app sizes in `size-*` classes).
+pub fn icon_px(name: IconName, size: f32, color: Color) -> El {
+    rune::icon(name.icon(), size).color(color)
 }

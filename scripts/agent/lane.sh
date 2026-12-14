@@ -12,10 +12,7 @@
 # scripts/agent/frozen-tests.test.ts.
 # Lanes keep the shared ~/.claude, not their own CLAUDE_CONFIG_DIR: a new config folder answers
 # "Not logged in" (the macOS Keychain login is keyed by the folder) and loses the workspace trust.
-# The profiles come from this script's checkout, the workspace is the cwd's checkout, so the A/B rig
-# (scripts/harness-ab/) can run a lane in a clone at an old commit. The rig swaps the srt profile with
-# MODUO_LANE_PROFILE, the Claude settings with MODUO_LANE_SETTINGS (both default to the files below) and
-# srt itself with MODUO_LANE_SRT (scripts/harness-ab/srt-offline.mjs, which also closes the stack's ports).
+# The profiles come from this script's checkout, the workspace is the cwd's checkout.
 # The lane profile's allowLocalBinding opens every localhost port, the stack's included: a
 # `127.0.0.1:<port>` entry in allowedDomains restricts nothing.
 set -euo pipefail
@@ -31,13 +28,12 @@ command -v claude >/dev/null 2>&1 || { echo "lane: claude is not on PATH." >&2; 
 
 root=$(git rev-parse --show-toplevel)
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-profile=${MODUO_LANE_PROFILE:-$here/.claude/sandbox/lane.srt.json}
+profile=$here/.claude/sandbox/lane.srt.json
 gitdir=$(git rev-parse --path-format=absolute --git-common-dir)
 turbo=""
-# A caller's own profile (the A/B rig's) is final: TURBO_API never widens it.
-if [ -n "${TURBO_API:-}" ] && [ -z "${MODUO_LANE_PROFILE:-}" ]; then turbo=${TURBO_API#*://}; turbo=${turbo%%/*}; fi
+if [ -n "${TURBO_API:-}" ]; then turbo=${TURBO_API#*://}; turbo=${turbo%%/*}; fi
 settings=$(mktemp "${TMPDIR:-/tmp}/lane-srt.XXXXXX")
-base_settings=${MODUO_LANE_SETTINGS:-$here/.claude/settings.lane.json}
+base_settings=$here/.claude/settings.lane.json
 claude_settings=$base_settings
 frozen='{"filesystem":{"denyWrite":[]}}'
 if [ "$implement" = 1 ]; then
@@ -60,4 +56,4 @@ jq --arg root "$root" --arg git "$gitdir" --arg turbo "$turbo" --argjson frozen 
 cd "$root"
 # srt takes the command string with -c; a single positional string is read as the program name.
 inner=$(printf '%q ' claude -p --permission-mode bypassPermissions --settings "$claude_settings" "$@")
-MODUO_LANE=1 MODUO_LANE_SANDBOX=1 "${MODUO_LANE_SRT:-srt}" --settings "$settings" -c "$inner" </dev/null
+MODUO_LANE=1 MODUO_LANE_SANDBOX=1 srt --settings "$settings" -c "$inner" </dev/null

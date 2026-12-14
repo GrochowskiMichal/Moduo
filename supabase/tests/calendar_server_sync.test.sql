@@ -163,7 +163,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM vault.decrypted_secrets WHERE name IN ('calendar_sync_url', 'calendar_sync_secret')) THEN
     PERFORM test.ok(public.calendar_sync__kick() IS NULL, 'no Vault secrets, no call');
   END IF;
-  PERFORM test.ok((SELECT schedule FROM cron.job WHERE jobname = 'calendar-server-sync') = '*/5 * * * *',
-    'pg_cron runs the sync every 5 minutes');
+  -- Every 5 minutes, a step of the jobs dispatcher (DP-4).
+  PERFORM test.ok((SELECT period_min = 5 FROM private.job_steps WHERE name = 'calendar-server-sync'),
+    'the jobs dispatcher runs the sync every 5 minutes');
 END;
 $$;

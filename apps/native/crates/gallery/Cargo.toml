@@ -9,14 +9,9 @@ default-run = "moduo-gallery"
 [lints]
 workspace = true
 
-[features]
-# Dev-only: the text sheet's snapshot for the parity calibration (NV-4). Never in a release build.
-parity = ["moduo-ui/test-support"]
-
 [dependencies]
 moduo-tokens = { path = "../tokens" }
 moduo-ui = { workspace = true }
 
 [dev-dependencies]
 serde_json = "1"
-moduo-ui = { workspace = true, features = ["test-support"] }

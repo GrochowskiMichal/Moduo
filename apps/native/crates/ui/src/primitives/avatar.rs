@@ -3,16 +3,10 @@
 //! (`avatarHue`, FNV-1a, ported bit for bit). Groups fold the rest into "+n". Presence is told by
 //! shape, and only green means reachable.
 
-use std::path::PathBuf;
-
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    div, img, prelude::*, AnyElement, App, ElementId, Hsla, ImageSource, ObjectFit, Pixels, Role,
-    SharedString, Window,
-};
 use moduo_tokens::{Rgba, Token};
+use rune::{Color, El, Shadow};
 
-use crate::icon::{Icon, IconName, IconSize};
+use crate::icon::{self, IconName, IconSize};
 use crate::mark::ModuoMark;
 use crate::space::sp;
 use crate::text::{self, Family};
@@ -58,8 +52,8 @@ impl AvatarHue {
     }
 
     /// The solid hue (`--label`): dots and marks.
-    pub fn color(self, cx: &App) -> Hsla {
-        theme::color(cx, self.base())
+    pub fn color(self) -> Color {
+        theme::c(self.base())
     }
 
     fn base(self) -> Token {
@@ -86,11 +80,12 @@ pub fn avatar_hue(key: &str) -> AvatarHue {
 }
 
 /// The hue mixed about half into the card (`--label-fill`), under the initials.
-pub fn label_fill(hue: AvatarHue, cx: &App) -> Hsla {
-    let t = theme::tokens(cx);
+pub fn label_fill(hue: AvatarHue) -> Color {
+    let t = theme::tokens();
     let base = t.color(hue.base()).unwrap_or(Rgba::TRANSPARENT);
     let card = t.color(Token::Card).unwrap_or(Rgba::TRANSPARENT);
-    theme::to_hsla(moduo_tokens::mix("oklab", base, Some(48.0), card, None).unwrap_or(base))
+    // design-literal: avatar.tsx mixes the hue 48% into the card
+    theme::to_color(moduo_tokens::mix("oklab", base, Some(48.0), card, None).unwrap_or(base))
 }
 
 fn name_words(name: &str) -> Vec<String> {
@@ -163,13 +158,14 @@ pub enum AvatarSize {
 impl AvatarSize {
     pub const ALL: [AvatarSize; 5] = [Self::Icon, Self::Sm, Self::Default, Self::Lg, Self::Feed];
 
-    pub fn px(self, cx: &App) -> Pixels {
+    /// The side, in points.
+    pub fn px(self) -> f32 {
         match self {
-            Self::Icon => theme::px(cx, Token::Icon),
+            Self::Icon => theme::px(Token::Icon),
             Self::Sm => sp(6.),
             Self::Default => sp(8.),
             Self::Lg => sp(10.),
-            Self::Feed => theme::px(cx, Token::AvatarFeed),
+            Self::Feed => theme::px(Token::AvatarFeed),
         }
     }
 
@@ -183,44 +179,46 @@ impl AvatarSize {
     }
 }
 
-fn source(src: &SharedString) -> ImageSource {
-    if src.starts_with("http://") || src.starts_with("https://") {
-        ImageSource::from(src.clone())
-    } else {
-        ImageSource::from(PathBuf::from(src.as_ref()))
-    }
+/// Two letters centred in a box `px` tall.
+fn letters(content: String, size: AvatarSize, px: f32) -> El {
+    let style = text::font(Family::Sans, size.text(), Token::FontWeightSemibold).lh(px);
+    rune::text(content)
+        .font(style)
+        .color(theme::c(Token::Foreground))
 }
 
 /// A person: their photo when they have one, else two initials on their hue. `None` is "unassigned".
-#[derive(IntoElement)]
+#[derive(Clone)]
 pub struct PersonAvatar {
-    id: SharedString,
-    name: Option<SharedString>,
-    key: Option<SharedString>,
-    src: Option<SharedString>,
+    key: String,
+    name: Option<String>,
+    id: Option<String>,
+    photo: Option<rune::Pixels>,
     size: AvatarSize,
 }
 
 impl PersonAvatar {
-    pub fn new(id: impl Into<SharedString>, name: Option<SharedString>) -> Self {
+    /// `key` is the element key (its initials are `<key>-initials`).
+    pub fn new(key: impl Into<String>, name: Option<String>) -> Self {
         Self {
-            id: id.into(),
+            key: key.into(),
             name,
-            key: None,
-            src: None,
+            id: None,
+            photo: None,
             size: AvatarSize::Icon,
         }
     }
 
     /// The person's id: keys the hue, so a rename keeps it.
-    pub fn id_key(mut self, key: impl Into<SharedString>) -> Self {
-        self.key = Some(key.into());
+    pub fn id_key(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
         self
     }
 
-    /// Their photo (never logged: it can be a signed URL).
-    pub fn src(mut self, src: impl Into<SharedString>) -> Self {
-        self.src = Some(src.into());
+    /// Their photo, loaded by the caller (`rune::ImageCache`; never logged: its URL can be
+    /// signed). The initials stay underneath: they show while it loads and when it fails.
+    pub fn photo(mut self, photo: rune::Pixels) -> Self {
+        self.photo = Some(photo);
         self
     }
 
@@ -228,62 +226,45 @@ impl PersonAvatar {
         self.size = size;
         self
     }
-}
 
-impl RenderOnce for PersonAvatar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let px = self.size.px(cx);
-        // `--radius-full` is 9999px; GPUI draws a radius past half the box square, and clips no
-        // child to a rounded parent, so the fill takes the clamped radius too.
-        let radius = theme::px(cx, Token::AvatarRadius).min(px / 2.);
-        let base = div()
-            .id(ElementId::Name(self.id.clone()))
-            .test_support()
-            .relative()
-            .flex_none()
-            .size(px)
-            .overflow_hidden()
-            .rounded(radius);
+    pub fn build(self) -> El {
+        let px = self.size.px();
+        let radius = theme::px(Token::AvatarRadius).min(px / 2.);
+        let base = rune::el()
+            .key(self.key.clone())
+            .size(px, px)
+            .radius(radius)
+            .clip_rounded(radius);
         let Some(name) = self.name else {
             return base
-                .border_1()
-                .border_dashed()
-                .border_color(theme::color(cx, Token::SubtleForeground));
+                .border(1.0, theme::c(Token::SubtleForeground))
+                .border_dash(sp(0.75), sp(0.75));
         };
         let initials = initials_of(&name);
         let hue = if initials == "?" {
             AvatarHue::Gray
         } else {
-            avatar_hue(self.key.as_deref().unwrap_or(&name))
+            avatar_hue(self.id.as_deref().unwrap_or(&name))
         };
-        let letters = text::font(
-            div()
-                .id(ElementId::Name(format!("{}-initials", self.id).into()))
-                .test_support()
-                .aria_label(SharedString::from(initials.clone()))
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(radius)
-                .bg(label_fill(hue, cx))
-                .text_color(theme::color(cx, Token::Foreground)),
-            Family::Sans,
-            self.size.text(),
-            Token::FontWeightSemibold,
-            cx,
-        )
-        .line_height(px)
-        .child(initials);
-        base.child(letters).children(self.src.map(|src| {
-            // The initials stay underneath: they show while it loads and when it fails.
-            img(source(&src))
-                .absolute()
-                .inset_0()
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .with_fallback(|| div().into_any_element())
-        }))
+        let face = rune::el()
+            .key(format!("{}-initials", self.key))
+            .label(initials.clone())
+            .w_full()
+            .h_full()
+            .center()
+            .radius(radius)
+            .fill(label_fill(hue))
+            .child(letters(initials, self.size, px));
+        let el = base.child(face);
+        match self.photo {
+            Some(p) => el.child(
+                rune::el()
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .radius(radius)
+                    .pixels_fit(&p, rune::SurfaceFit::Fill),
+            ),
+            None => el,
+        }
     }
 }
 
@@ -298,7 +279,7 @@ pub enum AppKind {
 }
 
 /// Not a person: a connected app or Moduo itself, never a missing person.
-#[derive(IntoElement)]
+#[derive(Clone, Copy, Debug)]
 pub struct AppAvatar {
     kind: AppKind,
     size: AvatarSize,
@@ -316,64 +297,59 @@ impl AppAvatar {
         self.size = size;
         self
     }
-}
 
-impl RenderOnce for AppAvatar {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn build(self) -> El {
         let glyph = match self.size {
             AvatarSize::Icon => IconSize::Xs,
             AvatarSize::Sm | AvatarSize::Feed => IconSize::Sm,
             AvatarSize::Default => IconSize::Md,
             AvatarSize::Lg => IconSize::Lg,
         };
-        let fg = theme::color(cx, Token::Foreground);
-        div()
-            .flex_none()
-            .size(self.size.px(cx))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme::px(cx, Token::AvatarRadius))
-            .bg(label_fill(AvatarHue::Gray, cx))
-            .text_color(fg)
+        let fg = theme::c(Token::Foreground);
+        let px = self.size.px();
+        rune::el()
+            .size(px, px)
+            .center()
+            .radius(theme::px(Token::AvatarRadius).min(px / 2.))
+            .fill(label_fill(AvatarHue::Gray))
             .child(match self.kind {
-                AppKind::App => Icon::new(IconName::Plug)
-                    .size(glyph)
-                    .color(fg)
-                    .into_any_element(),
-                AppKind::Moduo => ModuoMark::new(glyph).into_any_element(),
+                AppKind::App => icon::icon(IconName::Plug, glyph, fg),
+                AppKind::Moduo => ModuoMark::new(glyph).color(fg).build(),
             })
     }
 }
 
 /// A team: two letters on its hue in a rounded square, so people and teams never read alike.
-#[derive(IntoElement)]
+#[derive(Clone, Debug)]
 pub struct TeamMark {
-    name: SharedString,
-    key: Option<SharedString>,
-    letters: Option<SharedString>,
+    name: String,
+    id: Option<String>,
+    letters: Option<String>,
     color: Option<AvatarHue>,
     size: AvatarSize,
+    key: Option<String>,
 }
 
 impl TeamMark {
-    pub fn new(name: impl Into<SharedString>) -> Self {
+    pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            key: None,
+            id: None,
             letters: None,
             color: None,
             size: AvatarSize::Icon,
+            key: None,
         }
     }
 
-    pub fn id_key(mut self, key: impl Into<SharedString>) -> Self {
-        self.key = Some(key.into());
+    /// The team's id: keys the hue, so a rename keeps it.
+    pub fn id_key(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
         self
     }
 
     /// The team's own letters, when someone edited them.
-    pub fn letters(mut self, letters: impl Into<SharedString>) -> Self {
+    pub fn letters(mut self, letters: impl Into<String>) -> Self {
         self.letters = Some(letters.into());
         self
     }
@@ -388,15 +364,15 @@ impl TeamMark {
         self.size = size;
         self
     }
-}
 
-impl RenderOnce for TeamMark {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let hue = self
-            .color
-            .unwrap_or_else(|| avatar_hue(self.key.as_deref().unwrap_or(&self.name)));
-        let letters: String = self
-            .letters
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// The two letters it shows.
+    pub fn shown_letters(&self) -> String {
+        self.letters
             .as_ref()
             .map(|l| l.trim().to_string())
             .filter(|l| !l.is_empty())
@@ -404,41 +380,41 @@ impl RenderOnce for TeamMark {
             .chars()
             .take(2)
             .collect::<String>()
-            .to_uppercase();
-        let px = self.size.px(cx);
-        text::font(
-            div()
-                .flex_none()
-                .size(px)
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(theme::px(cx, Token::RadiusSm))
-                .bg(label_fill(hue, cx))
-                .text_color(theme::color(cx, Token::Foreground)),
-            Family::Sans,
-            self.size.text(),
-            Token::FontWeightSemibold,
-            cx,
-        )
-        .line_height(px)
-        .child(letters)
+            .to_uppercase()
+    }
+
+    pub fn build(self) -> El {
+        let hue = self
+            .color
+            .unwrap_or_else(|| avatar_hue(self.id.as_deref().unwrap_or(&self.name)));
+        let shown = self.shown_letters();
+        let px = self.size.px();
+        let el = rune::el()
+            .size(px, px)
+            .center()
+            .radius(theme::px(Token::RadiusSm))
+            .fill(label_fill(hue))
+            .child(letters(shown, self.size, px));
+        match self.key {
+            Some(k) => el.key(k),
+            None => el,
+        }
     }
 }
 
 /// Avatars overlapping, the rest folded into "+n".
-#[derive(IntoElement)]
 pub struct AvatarGroup {
-    id: SharedString,
+    key: String,
     max: usize,
     size: AvatarSize,
-    children: Vec<AnyElement>,
+    children: Vec<El>,
 }
 
 impl AvatarGroup {
-    pub fn new(id: impl Into<SharedString>) -> Self {
+    /// `key` is the element key (its count is `<key>-count`).
+    pub fn new(key: impl Into<String>) -> Self {
         Self {
-            id: id.into(),
+            key: key.into(),
             max: 3,
             size: AvatarSize::Default,
             children: Vec::new(),
@@ -456,57 +432,53 @@ impl AvatarGroup {
         self.size = size;
         self
     }
-}
 
-impl ParentElement for AvatarGroup {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
+    pub fn child(mut self, child: El) -> Self {
+        self.children.push(child);
+        self
     }
-}
 
-impl RenderOnce for AvatarGroup {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn children(mut self, children: impl IntoIterator<Item = El>) -> Self {
+        self.children.extend(children);
+        self
+    }
+
+    pub fn build(self) -> El {
         let total = self.children.len();
         let more = total.saturating_sub(self.max);
-        let ring = theme::color(cx, Token::Background);
-        let mut el = div().flex().items_center();
+        let ring = theme::c(Token::Background);
+        let full = theme::px(Token::RadiusFull);
+        // `border-2 border-background`, outside each avatar; `-ml-2` overlaps them.
+        let ringed = |el: El, first: bool| {
+            let el = el.radius(full).border(sp(0.5), ring).border_layout();
+            if first {
+                el
+            } else {
+                el.ml(-sp(2.))
+            }
+        };
+        let mut el = rune::row().key(self.key.clone()).center_y();
         for (i, child) in self.children.into_iter().take(self.max).enumerate() {
-            el = el.child(
-                div()
-                    .flex_none()
-                    .rounded_full()
-                    .border_2()
-                    .border_color(ring)
-                    .when(i > 0, |el| el.ml(-sp(2.)))
-                    .child(child),
-            );
+            el = el.child(ringed(rune::el().child(child), i == 0));
         }
         if more > 0 {
-            let label = SharedString::from(format!("+{more}"));
-            el = el.child(
-                text::font(
-                    div()
-                        .id(ElementId::Name(format!("{}-count", self.id).into()))
-                        .test_support()
-                        .aria_label(label.clone())
-                        .ml(-sp(2.))
-                        .flex_none()
-                        .size(self.size.px(cx))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .border_2()
-                        .border_color(ring)
-                        .bg(theme::color(cx, Token::Muted))
-                        .text_color(theme::color(cx, Token::MutedForeground)),
-                    Family::Sans,
-                    Token::TextSm,
-                    Token::FontWeightRegular,
-                    cx,
-                )
-                .child(label),
-            );
+            let label = format!("+{more}");
+            let px = self.size.px();
+            let style = text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular);
+            el = el.child(ringed(
+                rune::el()
+                    .key(format!("{}-count", self.key))
+                    .label(label.clone())
+                    .size(px, px)
+                    .center()
+                    .fill(theme::c(Token::Muted))
+                    .child(
+                        rune::text(label)
+                            .font(style)
+                            .color(theme::c(Token::MutedForeground)),
+                    ),
+                false,
+            ));
         }
         el
     }
@@ -546,8 +518,8 @@ impl Presence {
     }
 }
 
-/// The presence badge, on an avatar's corner (inside a `relative` wrapper) or inline in text.
-#[derive(IntoElement)]
+/// The presence badge, on an avatar's corner (a child of the avatar's box) or inline in text.
+#[derive(Clone, Copy, Debug)]
 pub struct PresenceBadge {
     state: Presence,
     large: bool,
@@ -574,52 +546,47 @@ impl PresenceBadge {
         self.inline = inline;
         self
     }
-}
 
-impl RenderOnce for PresenceBadge {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn build(self) -> El {
         if self.state == Presence::Offline {
-            return div().into_any_element();
+            return rune::el();
         }
-        let card = theme::color(cx, Token::Card);
-        let grey = theme::color(cx, Token::MutedForeground);
+        let card = theme::c(Token::Card);
+        let grey = theme::c(Token::MutedForeground);
+        let full = theme::px(Token::RadiusFull);
         let size = if self.large { sp(3.) } else { sp(2.5) };
-        let el = div()
-            .id(ElementId::Name(self.state.words().into()))
-            .role(Role::Image)
-            .aria_label(self.state.words())
-            .flex_none()
-            .size(size)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .shadow(vec![gpui_kit::BoxShadow {
+        let mut el = rune::el()
+            .role("img")
+            .label(self.state.words())
+            .size(size, size)
+            .center()
+            .radius(full)
+            // A ring in the card's colour parts it from the avatar under it.
+            .box_shadow(Shadow {
+                x: 0.0,
+                y: 0.0,
+                blur: 0.0,
+                spread: sp(0.5),
                 color: card,
-                offset: gpui_kit::point(sp(0.), sp(0.)),
-                blur_radius: sp(0.),
-                spread_radius: sp(0.5),
                 inset: false,
-            }])
-            .when(!self.inline, |el| {
-                el.absolute().right(-sp(0.5)).bottom(-sp(0.5))
             });
+        if !self.inline {
+            el = el.pin(None, None, Some(-sp(0.5)), Some(-sp(0.5)));
+        }
+        let dot = |side: f32, color: Color| rune::el().size(side, side).radius(full).fill(color);
         match self.state {
-            Presence::Reachable => el.bg(theme::color(cx, Token::PresenceReachable)),
-            Presence::DoNotDisturb => el
-                .bg(grey)
-                .child(div().h(sp(0.5)).w(size * 0.6).rounded_full().bg(card)),
-            Presence::InCall => el
-                .bg(grey)
-                .child(div().size(sp(1.)).rounded_full().bg(card)),
-            Presence::Away => el.border_2().border_color(grey).bg(card),
-            Presence::Focusing => el
-                .border_2()
-                .border_color(grey)
-                .bg(card)
-                .child(div().size(sp(1.)).rounded_full().bg(grey)),
+            Presence::Reachable => el.fill(theme::c(Token::PresenceReachable)),
+            Presence::DoNotDisturb => el.fill(grey).child(
+                rune::el()
+                    .h(sp(0.5))
+                    .w(size * 0.6) // design-literal: the bar is 60% of the badge
+                    .radius(full)
+                    .fill(card),
+            ),
+            Presence::InCall => el.fill(grey).child(dot(sp(1.), card)),
+            Presence::Away => el.border(sp(0.5), grey).fill(card),
+            Presence::Focusing => el.border(sp(0.5), grey).fill(card).child(dot(sp(1.), grey)),
             Presence::Offline => el,
         }
-        .into_any_element()
     }
 }

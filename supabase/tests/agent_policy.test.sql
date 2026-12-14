@@ -294,6 +294,6 @@ SELECT test.ok(NOT has_function_privilege('authenticated', 'public.workspace_age
                AND NOT has_function_privilege('authenticated', 'public.workspace_agent_policy__cap(text)', 'EXECUTE')
                AND NOT has_function_privilege('authenticated', 'public.module_api_key_scope(uuid, text, text)', 'EXECUTE')
                AND NOT has_function_privilege('authenticated', 'public.module_api_key_effective_scopes(uuid)', 'EXECUTE')
-               AND NOT has_function_privilege('authenticated', 'public.workspace_api_keys__agent_policy_guard()', 'EXECUTE')
+               AND NOT has_function_privilege('authenticated', 'private.workspace_api_keys__agent_policy_guard()', 'EXECUTE')
                AND has_function_privilege('service_role', 'public.workspace_agent_policy__can_set(uuid)', 'EXECUTE'),
   'the helpers and resolvers stay off client roles');

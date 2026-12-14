@@ -1,20 +1,187 @@
-//! The popover (`popover.tsx`): a floating surface opened by a trigger, placed on a side and an
-//! alignment, moved to the other side when it would leave the window, closed by Esc or a press
-//! outside. Opening moves focus into it; Esc gives focus back to what had it. Nested popovers close
-//! innermost first. This is the one floating layer: menus, selects and pickers build on it.
+//! The popover (`popover.tsx`) and the overlay layer every floating thing in a window lives in.
+//!
+//! # How overlays work in Moduo
+//!
+//! A floating surface (a popover, a menu, a select's list, a dialog, a sheet) is not drawn where
+//! its trigger is: it goes into the window's [`Overlays`], which the window mounts above its
+//! body with [`root`]. A window view does this once:
+//!
+//! ```ignore
+//! fn view(s: &Window, cx: &mut Cx<Window>) -> El {
+//!     let mut overlays = Overlays::new(cx);          // also installs the tooltip look
+//!     let body = shell(s, &mut overlays);             // primitives push into it as they build
+//!     overlays.toasts(&s.toasts, |s| &mut s.toasts);  // the toast host, bottom right
+//!     root(body, overlays)
+//! }
+//! ```
+//!
+//! A surface whose content opens surfaces of its own (a popover in a popover, a menu in a
+//! dialog) builds that content into a nested `Overlays::default()` and hands it over with
+//! `.nested(..)`: the nested surfaces then mount after their parent and stack above it.
+//!
+//! Every overlay primitive takes `&mut Overlays` in its `.build(..)` and returns the element that
+//! stays in place (the trigger), or nothing for a surface without one (a dialog). Primitives are
+//! controlled: the caller keeps whether a surface is open in its own state and builds it only
+//! then; the surface reports closing through its callback.
+//!
+//! What the layer guarantees, for every surface built on it:
+//! - **Placement.** A surface anchored to a trigger (`El::anchored_fit`) opens on its side, moves
+//!   to the other side when it would leave the window, and is clamped inside the window, also
+//!   when the window is narrower or shorter than the surface.
+//! - **Dismissal.** Each open surface is a Rune modal scoped to the overlay host
+//!   ([`MODAL_HOST`]): it traps focus, a press outside closes it, Escape closes the topmost one
+//!   only, and focus goes back to what had it when the surface opened. A surface opened from
+//!   inside another (a popover in a dialog, a submenu) stays live above it.
+//! - **Toasts stay live.** The toast host is mounted outside the modal host, so a press on a
+//!   toast while a dialog is open reaches the toast and does not close the dialog.
+//! - **A menu item that opens a dialog** closes the menu and opens the dialog in the same
+//!   change; the modal stack hands focus straight to the dialog, never back to the menu's
+//!   trigger.
+//! - **Look.** Everything floating draws with `style::floating_surface` and arrives with the
+//!   `.motion-pop` pattern ([`pop_in`]).
+//!
+//! The popover itself: a floating surface opened by a trigger, placed on a side and an
+//! alignment, closed by Esc or a press outside. Opening moves focus into it; closing gives focus
+//! back. Nested popovers close innermost first. Menus, selects and pickers build on the same
+//! layer.
 
 use std::rc::Rc;
 
-use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    anchored, canvas, deferred, div, point, prelude::*, AnyElement, App, Bounds, ElementId, Entity,
-    FocusHandle, Global, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, SharedString, Window,
-};
 use moduo_tokens::Token;
+use rune::{Curve, Cx, Easing, El, Transition, Tx, Vec2};
 
 use crate::space::sp;
-use crate::style;
-use crate::theme;
+use crate::{motion, style, theme};
+
+/// The key of the element every modal surface is scoped to: the window body and its overlays.
+/// The toast host sits outside it.
+pub const MODAL_HOST: &str = "overlay-host";
+
+/// The key of the outermost element [`root`] mounts.
+pub const ROOT_KEY: &str = "overlay-root";
+
+/// A window's overlay layer: the floating surfaces its view built this pass, in paint order, and
+/// its toast host. Create one per view pass, hand `&mut` to every primitive that floats, and
+/// mount it with [`root`].
+#[derive(Clone, Default)]
+pub struct Overlays {
+    layer: Vec<El>,
+    toasts: Option<El>,
+    /// The toasts step under the floating surfaces (a bottom-bar card is open into their spot).
+    toasts_under: bool,
+}
+
+impl Overlays {
+    /// A new layer for this view pass; it also installs Moduo's tooltip look
+    /// ([`super::tooltip::install`]).
+    pub fn new<S: 'static>(cx: &mut Cx<S>) -> Self {
+        super::tooltip::install(cx);
+        Self::default()
+    }
+
+    /// Adds a surface (or a scrim) above everything pushed before it.
+    pub fn push(&mut self, el: El) {
+        self.layer.push(el);
+    }
+
+    /// Appends a nested layer (the overlays a surface's own content built) after everything in
+    /// this one, so a surface opened from inside another stacks above it.
+    pub fn append(&mut self, nested: Overlays) {
+        self.layer.extend(nested.layer);
+        if nested.toasts.is_some() {
+            self.toasts = nested.toasts;
+            self.toasts_under = nested.toasts_under;
+        }
+    }
+
+    /// Whether nothing floats.
+    pub fn is_empty(&self) -> bool {
+        self.layer.is_empty() && self.toasts.is_none()
+    }
+
+    /// Sets the toast host (`super::toast` does, through `Overlays::toasts`).
+    pub(crate) fn set_toasts(&mut self, region: Option<El>, under: bool) {
+        self.toasts = region;
+        self.toasts_under = under;
+    }
+
+    /// One surface of a window (a rail, a centre, a pane) as a Rune `region`: `build` runs again
+    /// only when a `Tracked` value it read was written (or the appearance or the time region
+    /// changed); otherwise its last subtree is reused whole, and so are the floating surfaces it
+    /// pushed, replayed into this layer in their order.
+    ///
+    /// `build` must read the state it shows through `Tracked` values. Debug builds build every
+    /// reused region again to check (Rune's own check), and this panics on the first difference,
+    /// so a stale region fails the test that showed it.
+    ///
+    /// The floating surfaces are kept per `id` on the UI thread: `id` is unique within a window,
+    /// and one thread draws one window's Tasks at a time.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn region(&mut self, id: &str, build: impl FnOnce(&mut Overlays) -> El) -> El {
+        #[cfg(debug_assertions)]
+        let warned = rune::memo::region_warnings().len();
+        let mut fresh = None;
+        let inputs = (crate::theme::epoch(), crate::region::time_region());
+        let el = rune::region_with(id, inputs, || {
+            let mut nested = Overlays::default();
+            let el = build(&mut nested);
+            fresh = Some(nested);
+            el
+        });
+        // Built (or, in a debug build, built again to check the reuse): these are the floats.
+        // Reused in a release build: the floats the last build pushed.
+        let floats = match fresh {
+            Some(nested) => {
+                FLOATS.with_borrow_mut(|f| f.insert(id.to_string(), nested.clone()));
+                Some(nested)
+            }
+            None => FLOATS.with_borrow(|f| f.get(id).cloned()),
+        };
+        if let Some(nested) = floats {
+            self.append(nested);
+        }
+        #[cfg(debug_assertions)]
+        if let Some(stale) = rune::memo::region_warnings().get(warned) {
+            panic!("{stale}");
+        }
+        el
+    }
+}
+
+thread_local! {
+    /// The floating surfaces each `Overlays::region` pushed when it last built.
+    static FLOATS: std::cell::RefCell<std::collections::HashMap<String, Overlays>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Mounts `overlays` above `body`, which fills the window: the body and its floating surfaces in
+/// the modal host ([`MODAL_HOST`]), the toast host above and outside it; or, while a surface has
+/// opened into the toasts' spot, under the floating surfaces (`ToastPlace::AboveBar`).
+pub fn root(body: El, overlays: Overlays) -> El {
+    let Overlays {
+        layer,
+        toasts,
+        toasts_under,
+    } = overlays;
+    let (under, over) = if toasts_under {
+        (toasts, None)
+    } else {
+        (None, toasts)
+    };
+    let host = rune::el()
+        .key(MODAL_HOST)
+        .w_full()
+        .h_full()
+        .child(body.w_full().h_full())
+        .children(under)
+        .children(layer);
+    rune::el()
+        .key(ROOT_KEY)
+        .w_full()
+        .h_full()
+        .child(host)
+        .children(over)
+}
 
 /// Which side of the trigger the surface opens on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,69 +200,129 @@ pub enum Align {
     End,
 }
 
-type Content = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
-
-/// What one popover keeps between renders.
-pub struct PopoverState {
-    open: bool,
-    trigger: Bounds<Pixels>,
-    surface: Bounds<Pixels>,
-    focus: Option<FocusHandle>,
-    restore: Option<FocusHandle>,
+impl Side {
+    pub(crate) fn rune(self) -> rune::Side {
+        match self {
+            Side::Top => rune::Side::Top,
+            Side::Bottom => rune::Side::Bottom,
+        }
+    }
 }
 
-/// The open popovers, innermost last: only the innermost closes on Esc, and a press outside
-/// closes each one it lands outside of.
-#[derive(Default)]
-struct OpenStack(Vec<Entity<PopoverState>>);
+impl Align {
+    pub(crate) fn rune(self) -> rune::Align {
+        match self {
+            Align::Start => rune::Align::Start,
+            Align::Center => rune::Align::Center,
+            Align::End => rune::Align::End,
+        }
+    }
+}
 
-impl Global for OpenStack {}
+fn tween(d: std::time::Duration, easing: [f32; 4]) -> Curve {
+    Curve::tween(
+        d.as_secs_f32(),
+        Easing::cubic(easing[0], easing[1], easing[2], easing[3]),
+    )
+}
 
-/// What runs each time a popover opens.
-type OnOpen = Rc<dyn Fn(&mut Window, &mut App)>;
-type Nudge = Rc<dyn Fn(&mut Window, &mut App) -> Pixels>;
+/// The `.motion-pop` entrance: fades in and grows from the side it opened on (only fades under
+/// reduced motion); leaves with a fade.
+pub(crate) fn pop_in(el: El, side: rune::Side, align: rune::Align) -> El {
+    let spec = motion::spec(motion::Pattern::Pop, &theme::tokens());
+    let along = match align {
+        rune::Align::Start => 0.0,
+        rune::Align::Center => 0.5,
+        rune::Align::End => 1.0,
+    };
+    let origin = match side {
+        rune::Side::Top => Vec2::new(along, 1.0),
+        rune::Side::Bottom => Vec2::new(along, 0.0),
+        rune::Side::Left => Vec2::new(1.0, along),
+        rune::Side::Right => Vec2::new(0.0, along),
+    };
+    let t = if spec.scale_from < 1.0 {
+        Transition::scale_anchor(spec.scale_from, origin).combined(Transition::opacity())
+    } else {
+        Transition::opacity()
+    };
+    let enter = spec.movement.max(spec.fade);
+    el.transition(t).transition_motion(
+        tween(enter, spec.easing),
+        Curve::tween(spec.fade.as_secs_f32(), Easing::EASE_IN),
+    )
+}
 
-#[derive(IntoElement)]
-pub struct Popover {
-    id: ElementId,
-    trigger: AnyElement,
-    content: Option<Content>,
+/// A slide-and-fade entrance from `(dx, dy)` over `movement` (a sheet, a toast); a fade alone
+/// when it does not move.
+pub(crate) fn slide_in(el: El, dx: f32, dy: f32, movement: std::time::Duration) -> El {
+    let spec = motion::spec(motion::Pattern::Panel, &theme::tokens());
+    let t = if movement.is_zero() || (dx == 0.0 && dy == 0.0) {
+        Transition::opacity()
+    } else {
+        Transition::offset(dx, dy).combined(Transition::opacity())
+    };
+    el.transition(t).transition_motion(
+        tween(movement.max(spec.fade), spec.easing),
+        Curve::tween(spec.fade.as_secs_f32(), Easing::EASE_IN),
+    )
+}
+
+type OpenChange<S> = Rc<dyn Fn(&mut S, bool, &mut Tx)>;
+
+/// A floating surface from a trigger. Controlled: the caller keeps `open` and flips it in
+/// [`Popover::on_open_change`]; pressing the trigger asks to open (or close), a press outside or
+/// Esc asks to close.
+pub struct Popover<S> {
+    key: String,
+    trigger: El,
+    content: Option<El>,
+    open: bool,
     side: Side,
     align: Align,
-    padding: Option<Pixels>,
-    request: Option<Rc<std::cell::Cell<bool>>>,
-    /// The trigger sits on the active fill while open (`data-[state=open]:bg-state-active`).
+    padding: Option<f32>,
+    width: Option<f32>,
     fill_open: bool,
-    /// How far the trigger's exact (unsnapped) edge sits right of its laid-out one.
-    nudge: Option<Nudge>,
-    on_open: Option<OnOpen>,
-    width: Option<Pixels>,
-    surface_id: Option<SharedString>,
+    surface_key: Option<String>,
+    role: &'static str,
+    on_open_change: Option<OpenChange<S>>,
+    nested: Option<Overlays>,
 }
 
-impl Popover {
-    pub fn new(id: impl Into<ElementId>, trigger: impl IntoElement) -> Self {
+impl<S: 'static> Popover<S> {
+    /// `key` names the trigger's anchor (`{key}`) and the surface (`{key}-surface`).
+    pub fn new(key: impl Into<String>, trigger: El) -> Self {
         Self {
-            id: id.into(),
-            trigger: trigger.into_any_element(),
+            key: key.into(),
+            trigger,
             content: None,
+            open: false,
             side: Side::Bottom,
             align: Align::Start,
             padding: None,
-            request: None,
-            fill_open: false,
-            nudge: None,
-            on_open: None,
             width: None,
-            surface_id: None,
+            fill_open: false,
+            surface_key: None,
+            role: "dialog",
+            on_open_change: None,
+            nested: None,
         }
     }
 
-    pub fn content(
-        mut self,
-        content: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
-    ) -> Self {
-        self.content = Some(Rc::new(content));
+    /// What the surface shows (built only while open is cheapest: `if open { .content(..) }`).
+    pub fn content(mut self, content: El) -> Self {
+        self.content = Some(content);
+        self
+    }
+
+    /// The overlays the content built (a popover inside this one): they mount above it.
+    pub fn nested(mut self, nested: Overlays) -> Self {
+        self.nested = Some(nested);
+        self
+    }
+
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
         self
     }
 
@@ -110,31 +337,29 @@ impl Popover {
     }
 
     /// The surface's inner padding (`p-0`, `p-1.5`); 4 px unless set.
-    pub fn padding(mut self, padding: Pixels) -> Self {
+    pub fn padding(mut self, padding: f32) -> Self {
         self.padding = Some(padding);
         self
     }
 
     /// The surface's width, its border and padding inside it (`w-64`, `w-80`).
-    pub fn width(mut self, width: Pixels) -> Self {
+    pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
     }
 
-    /// The surface's own element id (what tests and the parity player find).
-    pub fn surface_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.surface_id = Some(id.into());
+    /// The surface's own key (what tests and the parity player find).
+    pub fn surface_key(mut self, key: impl Into<String>) -> Self {
+        self.surface_key = Some(key.into());
         self
     }
 
-    /// Runs each time it opens (a panel that starts over, focuses its field).
-    pub fn on_open(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_open = Some(Rc::new(f));
+    /// The surface's role (`dialog` unless set; a listbox picker says `listbox`).
+    pub fn role(mut self, role: &'static str) -> Self {
+        self.role = role;
         self
     }
 
-    /// Opened from outside (a key, a press elsewhere): set the flag and redraw; the next render
-    /// opens the popover as a press on the trigger would, then clears it.
     /// While open, the trigger sits on `state-active` (`data-[state=open]:bg-state-active` on a
     /// header's Filter and Display).
     pub fn fill_when_open(mut self) -> Self {
@@ -142,221 +367,83 @@ impl Popover {
         self
     }
 
-    /// The trigger's exact edge, `nudge` right of where it is laid out. The web places the surface
-    /// from the unsnapped layout (a header word's 69.53 px, which GPUI lays out at 70) and rounds
-    /// it to a device pixel (floating-ui's `roundByDPR`); GPUI's `anchored` rounds to a whole
-    /// logical pixel. With a nudge the surface takes the web's half pixel.
-    pub fn anchor_nudge(
-        mut self,
-        nudge: impl Fn(&mut Window, &mut App) -> Pixels + 'static,
-    ) -> Self {
-        self.nudge = Some(Rc::new(nudge));
+    /// Runs when the popover asks to open (`true`, a press on the trigger) or to close (`false`:
+    /// the trigger again, a press outside, Esc). A panel that starts over on open does it here.
+    pub fn on_open_change(mut self, f: impl Fn(&mut S, bool) + 'static) -> Self {
+        self.on_open_change = Some(Rc::new(move |s, open, _| f(s, open)));
         self
     }
 
-    pub fn open_on(mut self, request: Rc<std::cell::Cell<bool>>) -> Self {
-        self.request = Some(request);
+    /// [`Popover::on_open_change`] with the change's transaction (to move focus, say).
+    pub fn on_open_change_tx(mut self, f: impl Fn(&mut S, bool, &mut Tx) + 'static) -> Self {
+        self.on_open_change = Some(Rc::new(f));
         self
     }
 
-    /// The surface corner that sits on the trigger corner.
-    fn corners(&self) -> (gpui_kit::Anchor, gpui_kit::Anchor) {
-        use gpui_kit::Anchor::*;
-        match (self.side, self.align) {
-            (Side::Bottom, Align::Start) => (TopLeft, BottomLeft),
-            (Side::Bottom, Align::Center) => (TopCenter, BottomCenter),
-            (Side::Bottom, Align::End) => (TopRight, BottomRight),
-            (Side::Top, Align::Start) => (BottomLeft, TopLeft),
-            (Side::Top, Align::Center) => (BottomCenter, TopCenter),
-            (Side::Top, Align::End) => (BottomRight, TopRight),
+    /// Pushes the open surface into `overlays` and returns the trigger.
+    pub fn build(self, overlays: &mut Overlays) -> El {
+        let open = self.open;
+        let change = self.on_open_change.clone();
+        let toggle = change.clone();
+        let mut trigger = self.trigger.expanded(open);
+        if let Some(f) = toggle {
+            trigger = trigger.on_press_tx(move |s: &mut S, tx: &mut Tx| f(s, !open, tx));
         }
-    }
-}
-
-fn close(state: &Entity<PopoverState>, window: &mut Window, cx: &mut App) {
-    let restore = state.update(cx, |s, cx| {
-        s.open = false;
-        cx.notify();
-        s.restore.take()
-    });
-    cx.default_global::<OpenStack>().0.retain(|e| e != state);
-    if let Some(restore) = restore {
-        restore.focus(window, cx);
-    }
-    window.refresh();
-}
-
-/// Closes the innermost open popover (a panel's pick is done, as Radix's `onOpenChange(false)`).
-pub fn dismiss_popover(window: &mut Window, cx: &mut App) {
-    let top = cx.default_global::<OpenStack>().0.last().cloned();
-    if let Some(state) = top {
-        close(&state, window, cx);
-    }
-}
-
-impl RenderOnce for Popover {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| PopoverState {
-            open: false,
-            trigger: Bounds::default(),
-            surface: Bounds::default(),
-            focus: None,
-            restore: None,
-        });
-        let focus = state.update(cx, |s, cx| {
-            s.focus.get_or_insert_with(|| cx.focus_handle()).clone()
-        });
-        let (open, trigger) = {
-            let s = state.read(cx);
-            (s.open, s.trigger)
-        };
-        let (surface_corner, trigger_corner) = self.corners();
-        let offset = match self.side {
-            Side::Bottom => sp(1.),
-            Side::Top => -sp(1.),
-        };
-
-        if self.request.as_ref().is_some_and(|r| r.take()) && !open {
-            let previous = window.focused(cx);
-            state.update(cx, |s, cx| {
-                s.open = true;
-                s.restore = previous;
-                cx.notify();
-            });
-            cx.default_global::<OpenStack>().0.push(state.clone());
-            focus.focus(window, cx);
-            if let Some(f) = self.on_open.clone() {
-                f(window, cx);
-            }
-            window.refresh();
+        let mut anchor = rune::row().key(self.key.clone()).child(trigger);
+        if open && self.fill_open {
+            anchor = anchor
+                .radius(theme::px(Token::RadiusMd))
+                .fill(theme::c(Token::StateActive));
         }
-        let open = state.read(cx).open;
-        let toggle = state.clone();
-        let opener = focus.clone();
-        let on_open = self.on_open.clone();
-        let measure = state.clone();
-        let wrapper = div()
-            .id(self.id.clone())
-            .relative()
-            .flex_none()
-            .when(open && self.fill_open, |el| {
-                el.rounded(theme::px(cx, Token::RadiusMd))
-                    .bg(theme::color(cx, Token::StateActive))
-            })
-            .child(self.trigger)
-            // Records where the trigger is, for the surface to attach to.
-            .child(
-                canvas(
-                    move |bounds, _, cx| measure.update(cx, |s, _| s.trigger = bounds),
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0()
-                .size_full(),
-            )
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(move |_, window, cx| {
-                if toggle.read(cx).open {
-                    close(&toggle, window, cx);
-                    return;
-                }
-                let previous = window.focused(cx);
-                toggle.update(cx, |s, cx| {
-                    s.open = true;
-                    s.restore = previous;
-                    cx.notify();
-                });
-                cx.default_global::<OpenStack>().0.push(toggle.clone());
-                opener.focus(window, cx);
-                if let Some(f) = &on_open {
-                    f(window, cx);
-                }
-                window.refresh();
-            });
-
-        let Some(content) = self.content.filter(|_| open) else {
-            return wrapper;
-        };
-        let escape = state.clone();
-        let outside = state.clone();
-        let measure_surface = state.clone();
-        let surface = style::floating_surface(
-            div()
-                .id(ElementId::Name(
-                    self.surface_id
-                        .clone()
-                        .unwrap_or_else(|| format!("{}-surface", self.id).into()),
-                ))
-                .test_support()
-                .when_some(self.width, |el, w| el.w(w))
-                .track_focus(&focus)
-                .p(self.padding.unwrap_or(sp(1.)))
-                .occlude()
-                .child(content(window, cx))
-                .child(
-                    canvas(
-                        move |bounds, _, cx| measure_surface.update(cx, |s, _| s.surface = bounds),
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .inset_0()
-                    .size_full(),
-                )
-                .on_key_down(move |e: &KeyDownEvent, window, cx| {
-                    if e.keystroke.key == "escape" && !e.keystroke.modifiers.modified() {
-                        cx.stop_propagation();
-                        close(&escape, window, cx);
-                    }
-                })
-                .on_mouse_down_out(move |e: &MouseDownEvent, window, cx| {
-                    // Not when the press lands in a popover opened from this one.
-                    let stack = cx.default_global::<OpenStack>().0.clone();
-                    let mine = stack.iter().position(|s| *s == outside);
-                    let inside_inner = mine.is_some_and(|at| {
-                        stack[at + 1..]
-                            .iter()
-                            .any(|inner| inner.read(cx).surface.contains(&e.position))
-                    });
-                    if !inside_inner {
-                        close(&outside, window, cx);
-                    }
-                }),
-            cx,
-        )
-        .shadow(style::shadow(cx, Token::ShadowMd));
-        let surface = match self.nudge {
-            Some(nudge) => {
-                let nudge = nudge(window, cx);
-                let w = self
-                    .width
-                    .unwrap_or_else(|| state.read(cx).surface.size.width);
-                let x = f32::from(match self.align {
-                    Align::Start => trigger.left(),
-                    Align::Center => trigger.center().x - w / 2.,
-                    Align::End => trigger.right() - w,
-                });
-                let scale = window.scale_factor().max(1.);
-                let web = ((x + f32::from(nudge)) * scale).round() / scale;
-                div()
-                    .relative()
-                    .left(Pixels::from(web - x.round()))
-                    .child(surface)
-                    .into_any_element()
-            }
-            None => surface.into_any_element(),
-        };
-        // The surface takes no room where the trigger is: it floats over everything.
-        wrapper.child(
-            div().absolute().top_0().left_0().size_0().child(
-                deferred(
-                    anchored()
-                        .attach(trigger, trigger_corner)
-                        .anchor(surface_corner)
-                        .offset(point(sp(0.), offset))
-                        .child(surface),
-                )
-                .with_priority(super::menu::floating_priority(cx)),
-            ),
-        )
+        if !open {
+            return anchor;
+        }
+        let surface_key = self
+            .surface_key
+            .unwrap_or_else(|| format!("{}-surface", self.key));
+        let mut surface = rune::col()
+            .key(surface_key)
+            .role(self.role)
+            // The padding sits inside the 1 px border, as the web's border-box does.
+            .padding(self.padding.unwrap_or(sp(1.)) + 1.0) // design-literal: the border's width
+            .children(self.content);
+        if let Some(w) = self.width {
+            surface = surface.w(w);
+        }
+        overlays.push(float(
+            surface,
+            &self.key,
+            self.side.rune(),
+            self.align.rune(),
+            change.map(|f| Rc::new(move |s: &mut S, tx: &mut Tx| f(s, false, tx)) as CloseFn<S>),
+        ));
+        if let Some(nested) = self.nested {
+            overlays.append(nested);
+        }
+        anchor
     }
+}
+
+/// A close request.
+pub(crate) type CloseFn<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
+
+/// Makes `surface` a floating surface anchored to `anchor` on `side`/`align`, 4 px off it: the
+/// look, the placement (flip and clamp inside the window), the modal (focus in and back, a
+/// press outside or Esc runs `close`) and the entrance.
+pub(crate) fn float<S: 'static>(
+    surface: El,
+    anchor: &str,
+    side: rune::Side,
+    align: rune::Align,
+    close: Option<CloseFn<S>>,
+) -> El {
+    let surface = style::floating_surface(surface)
+        .anchored_fit(anchor, side, align, sp(1.))
+        .focus_return(anchor);
+    let surface = match close {
+        Some(f) => surface.modal_tx(true, move |s: &mut S, tx: &mut Tx| f(s, tx)),
+        None => surface.modal_trap(),
+    }
+    .modal_scope(MODAL_HOST);
+    pop_in(surface, side, align)
 }

@@ -7,6 +7,10 @@
 import {
   type AnwLeaseEntityType,
   isAnwWakeReason,
+  isDiColor,
+  isDiEffort,
+  isDiFace,
+  isDiModel,
   normalizeAnwProposalState,
   normalizeAnwQuestionState,
   normalizeAnwTopicType,
@@ -35,6 +39,11 @@ type DiRow = {
   workspace_id: string;
   principal_id: string;
   name: string;
+  color?: string | null;
+  face?: string;
+  role?: string | null;
+  model?: string;
+  effort?: string;
   mandate: DiMandate;
   state: DelegatedIdentity["state"];
   requests_from_others: DelegatedIdentity["requestsFromOthers"];
@@ -51,6 +60,11 @@ export function diFromRow(row: DiRow): DelegatedIdentity {
     workspaceId: row.workspace_id,
     principalId: row.principal_id,
     name: row.name,
+    color: isDiColor(row.color) ? row.color : null,
+    face: isDiFace(row.face) ? row.face : "f1",
+    role: row.role ?? null,
+    model: isDiModel(row.model) ? row.model : "auto",
+    effort: isDiEffort(row.effort) ? row.effort : "auto",
     mandate: row.mandate,
     state: row.state,
     requestsFromOthers: row.requests_from_others,
@@ -133,6 +147,11 @@ export function boardFromJson(data: unknown): AnwBoard {
         id: str(r.id),
         principalId: str(r.principal_id),
         name: str(r.name),
+        face: isDiFace(r.face) ? r.face : null,
+        color: isDiColor(r.color) ? r.color : null,
+        person: typeof r.person === "string" && r.person.trim() ? r.person : null,
+        working: r.working === true,
+        activity: typeof r.activity === "string" && r.activity.trim() ? r.activity.trim() : null,
         availableNow: r.available_now === true,
       })),
     leases: rowsOf(o.leases)
@@ -316,14 +335,18 @@ export const webAnw: AnwRuntime = {
       DiRow[] | null;
     return (data ?? []).map(diFromRow);
   },
-  createDi(workspaceId, mandate) {
-    // The mandate is sent only when given: the server's defaults fill the rest.
+  createDi(workspaceId, mandate, identity) {
+    // The mandate and identity are sent only when given: the server's defaults fill the rest.
     return one(
       db().rpc("anw_op_di_create", {
         p_workspace_id: workspaceId,
         ...(mandate ? { p_mandate: mandate } : {}),
+        ...(identity ? { p_identity: identity } : {}),
       }),
     );
+  },
+  setDiIdentity(diId, identity) {
+    return one(db().rpc("anw_op_di_set_identity", { p_di_id: diId, p_identity: identity }));
   },
   setDiMandate(diId, mandate) {
     return one(db().rpc("anw_op_di_set_mandate", { p_di_id: diId, p_mandate: mandate }));
@@ -690,6 +713,8 @@ export function wakeClaimFromJson(data: unknown): WakeClaim | null {
     playbook: strOrNull(o.playbook),
     playbookNoteId: strOrNull(o.playbook_note_id),
     othersPolicy: othersPolicyOf(o.messages),
+    model: isDiModel(o.model) ? o.model : "auto",
+    effort: isDiEffort(o.effort) ? o.effort : "auto",
   };
 }
 

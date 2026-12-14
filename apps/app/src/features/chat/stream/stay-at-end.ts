@@ -13,12 +13,17 @@ export function useStayAtEnd(
   /** Set by a build that removed a row under a reader at the end (the "New" pill on send). */
   pinEnd: RefObject<boolean>,
 ): void {
+  // Only while the reader is still there: a jump that landed in this commit, or a
+  // frame ago, has taken them off the end.
+  const toEndIfThere = () => {
+    if (atEndRef.current) toEnd();
+  };
   useLayoutEffect(() => {
     if (!pinEnd.current) return;
     pinEnd.current = false;
-    toEnd();
+    toEndIfThere();
     // Again once the rows below have been measured.
-    requestAnimationFrame(toEnd);
+    requestAnimationFrame(toEndIfThere);
   });
   useEffect(() => {
     const el = scrollRef.current;
@@ -27,7 +32,7 @@ export function useStayAtEnd(
     const observer = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
       width = el.clientWidth;
-      if (atEndRef.current) requestAnimationFrame(toEnd);
+      if (atEndRef.current) requestAnimationFrame(() => atEndRef.current && toEnd());
     });
     observer.observe(el);
     return () => observer.disconnect();

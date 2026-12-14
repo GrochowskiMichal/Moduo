@@ -25,6 +25,7 @@ import { normalizeAccessChangeResource } from "@contracts/vocabularies";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 import { supabaseClient } from "@/lib/runtime.web.client";
+import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import type { AccessChange } from "@/lib/sync/types";
 
 import {
@@ -62,7 +63,13 @@ export type TasksLiveEvent =
   | { type: "resync"; reason: "reconnect" | "return" }
   /** Who can see a project or a task changed (the grant feed, TV-D11b). */
   | { type: "access"; change: AccessChange };
-type Listener = (event: TasksLiveEvent) => void;
+/**
+ * `via` is "rejoin" when a `resync` comes from the socket rejoining (not the
+ * network coming back, which reads the same): the store's catch-up waits out
+ * the rejoin jitter for it (every client rejoins at once after a restart).
+ */
+export type ResyncVia = "rejoin";
+type Listener = (event: TasksLiveEvent, via?: ResyncVia) => void;
 
 class TasksLink {
   private refs = 0;
@@ -70,6 +77,7 @@ class TasksLink {
   /** TV-D11b's tables, one channel each (see the header). */
   private sideChannels: RealtimeChannel[] = [];
   private joinedOnce = false;
+  private stopLifecycle: (() => void) | null = null;
   private listeners = new Set<Listener>();
 
   constructor(
@@ -113,7 +121,7 @@ class TasksLink {
       if (status !== "SUBSCRIBED") return;
       // The first join is the initial load's job; every later join is a
       // reconnect that may have missed changes.
-      if (this.joinedOnce) this.emit({ type: "resync", reason: "reconnect" });
+      if (this.joinedOnce) this.emit({ type: "resync", reason: "reconnect" }, "rejoin");
       this.joinedOnce = true;
     });
     this.channel = channel;
@@ -149,13 +157,10 @@ class TasksLink {
         )
         .subscribe(),
     ];
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", this.onReturn);
-      window.addEventListener("online", this.onOnline);
-    }
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", this.onVisibility);
-    }
+    this.stopLifecycle = onLifecycle((event) => {
+      if (event === "focus" || event === "visible") this.emit({ type: "resync", reason: "return" });
+      if (event === "online") this.emit({ type: "resync", reason: "reconnect" });
+    });
   }
 
   private close(): void {
@@ -164,25 +169,12 @@ class TasksLink {
     for (const side of this.sideChannels) void supabaseClient.removeChannel(side);
     this.sideChannels = [];
     this.joinedOnce = false;
-    if (typeof window !== "undefined") {
-      window.removeEventListener("focus", this.onReturn);
-      window.removeEventListener("online", this.onOnline);
-    }
-    if (typeof document !== "undefined") {
-      document.removeEventListener("visibilitychange", this.onVisibility);
-    }
+    this.stopLifecycle?.();
+    this.stopLifecycle = null;
   }
 
-  private onReturn = () => this.emit({ type: "resync", reason: "return" });
-
-  private onOnline = () => this.emit({ type: "resync", reason: "reconnect" });
-
-  private onVisibility = () => {
-    if (document.visibilityState === "visible") this.onReturn();
-  };
-
-  private emit(event: TasksLiveEvent): void {
-    for (const fn of this.listeners) fn(event);
+  private emit(event: TasksLiveEvent, via?: ResyncVia): void {
+    for (const fn of this.listeners) fn(event, via);
   }
 }
 

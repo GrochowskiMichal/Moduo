@@ -8,4 +8,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# ND-10's end-to-end run, never a shipped build: its own bundle id, Keychain service and data
+# folder (identity::E2E), so a test run never touches an installed Moduo Native.
+e2e = []
+
 [dependencies]

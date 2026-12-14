@@ -6,6 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
 
+import { attachConductorUser } from "../../lib/sync/conductor/leader";
 import {
   __resetFocusEngineForTest,
   attachFocusUser,
@@ -190,6 +191,8 @@ async function settle() {
 beforeEach(() => {
   rs.useFakeTimers();
   rs.setSystemTime(T0);
+  // DP-2 (AC5): polls run only for a signed-in person.
+  attachConductorUser(USER);
   localStorage.clear();
   __resetFocusEngineForTest({ alert: () => {} });
   __resetFocusRunForTest();
@@ -199,6 +202,7 @@ beforeEach(() => {
 afterEach(() => {
   __resetFocusRunForTest();
   __resetFocusEngineForTest();
+  attachConductorUser(null);
   rs.useRealTimers();
 });
 

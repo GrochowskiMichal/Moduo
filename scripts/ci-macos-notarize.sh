@@ -9,8 +9,9 @@
 # processing. Without <file> it staples nothing: a zipped .app (the per-arch updater apps) can't be
 # stapled, and Gatekeeper checks its ticket online.
 #
-#   ci-macos-notarize.sh wait-all <dir>        `wait` on every submission a Mac build made, in parallel:
-#                                              <dir>/notary-id.txt (the .dmg, stapled: <dir>/Moduo_universal.dmg)
+#   ci-macos-notarize.sh wait-all <dir> [<dmg>]  `wait` on every submission a Mac build made, in parallel:
+#                                              <dir>/notary-id.txt (the .dmg, stapled: <dir>/<dmg>, by default
+#                                              Moduo_universal.dmg, the Tauri app's; Moduo Native passes its own)
 #                                              and each <dir>/notary-id-<arch>.txt (a zipped per-arch .app).
 #                                              Exits 1 if any was rejected, else 3 if any is still processing.
 #
@@ -116,9 +117,10 @@ except Exception: print("")' 2>/dev/null || true)
 
   wait-all)
     dir="$1"
+    dmg="${2:-Moduo_universal.dmg}"
     [[ -f "$dir/notary-id.txt" ]] || { echo "::error::$dir/notary-id.txt is missing."; exit 1; }
     pids=(); names=()
-    bash "$0" wait "$(cat "$dir/notary-id.txt")" "$dir/Moduo_universal.dmg" > "$dir/.notary-dmg.log" 2>&1 &
+    bash "$0" wait "$(cat "$dir/notary-id.txt")" "$dir/$dmg" > "$dir/.notary-dmg.log" 2>&1 &
     pids+=($!); names+=(dmg)
     for idfile in "$dir"/notary-id-*.txt; do
       [[ -f "$idfile" ]] || continue
@@ -142,7 +144,7 @@ except Exception: print("")' 2>/dev/null || true)
     ;;
 
   *)
-    echo "usage: $0 check | submit <file> | wait <id> [<file>] | wait-all <dir>" >&2
+    echo "usage: $0 check | submit <file> | wait <id> [<file>] | wait-all <dir> [<dmg>]" >&2
     exit 2
     ;;
 esac

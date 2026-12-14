@@ -14,6 +14,8 @@ import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { FilterBar, FilterButton } from "@/components/ui/filter-bar";
 import { Input } from "@/components/ui/input";
+import { AgentAvatar } from "@/features/anw/agent-avatar";
+import { useCrew } from "@/features/anw/di-names";
 import { formatPastDay, formatTime } from "@/lib/time-format";
 
 import type { ChatPerson, ChatRuntime, ChatSearchHit } from "../model";
@@ -56,6 +58,7 @@ export function ChatSearchView({
   onOpenPerson,
   selfId,
 }: ChatSearchViewProps) {
+  const crew = useCrew();
   const q = params.q ?? "";
   // The box owns what is typed: the link follows it a beat later (a router
   // update), so reading the value back from the link would move the caret.
@@ -174,7 +177,7 @@ export function ChatSearchView({
               <HitRow
                 key={hit.messageId}
                 hit={hit}
-                author={authorOf(hit, personOf)}
+                author={authorOf(hit, personOf, crew)}
                 avatarUrl={hit.authorId ? personOf(hit.authorId)?.avatarUrl : null}
                 where={conversationLabel(hit)}
                 onOpen={() => onOpenHit(hit)}
@@ -272,7 +275,7 @@ function HitRow({
         onClick={onOpen}
       >
         {hit.authorId ? (
-          <PersonAvatar name={author} id={hit.authorId} src={avatarUrl} di={!!hit.diId} />
+          <AgentAvatar name={author} id={hit.authorId} src={avatarUrl} diId={hit.diId} />
         ) : (
           <MessageCircle className="size-icon shrink-0 text-muted-foreground" aria-hidden />
         )}

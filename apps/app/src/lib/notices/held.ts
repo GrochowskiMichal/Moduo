@@ -1,11 +1,13 @@
 // "3 held until Focus ends" (CV-18, #33): your notices a running Focus is
 // holding. The server writes them `held_for_focus` and never pushes them; when
 // the run stops running it closes them into one summary ("3 messages while you
-// focused"). Read from your own rows (RLS), every 30 s while shown.
+// focused"). Read from your own rows (RLS), every 30 s while shown, by the
+// leading tab (DP-2), which shares the count with the others.
 
 import { useEffect, useState } from "react";
 
 import { supabaseClient } from "@/lib/runtime.web.client";
+import { registerPoll } from "@/lib/sync/conductor/leader";
 
 export const HELD_REFRESH_MS = 30_000;
 
@@ -26,18 +28,9 @@ async function readHeldCount(): Promise<number> {
 /** How many of your notices Focus holds now (0 when none or unknown). */
 export function useHeldForFocus(): number {
   const [count, setCount] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    const read = () =>
-      void readHeldCount().then((n) => {
-        if (!cancelled) setCount(n);
-      });
-    read();
-    const timer = setInterval(read, HELD_REFRESH_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, []);
+  useEffect(
+    () => registerPoll({ key: "held", everyMs: HELD_REFRESH_MS, read: readHeldCount }, setCount),
+    [],
+  );
   return count;
 }

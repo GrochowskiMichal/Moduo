@@ -8,6 +8,8 @@
 //!     date): calendar days in the person's zone, never through UTC.
 //!   - **A task's group is its own field**, never its parent's.
 
+use std::sync::Arc;
+
 use std::collections::HashMap;
 
 use jiff::civil::Date;
@@ -24,7 +26,7 @@ use crate::statuses::{status_group_key, status_group_of, status_key_of, StatusKe
 pub struct TaskGroup {
     pub key: String,
     pub label: String,
-    pub tasks: Vec<Task>,
+    pub tasks: Vec<Arc<Task>>,
 }
 
 /// What the groups are named and ordered by.
@@ -284,7 +286,7 @@ fn label_of(by: GroupBy, key: &str, ctx: &GroupContext, now: &Zoned) -> String {
 }
 
 /// Partition tasks into ordered, labelled groups (`groupTasks`).
-pub fn group_tasks(tasks: &[Task], by: GroupBy, ctx: &GroupContext) -> Vec<TaskGroup> {
+pub fn group_tasks(tasks: &[Arc<Task>], by: GroupBy, ctx: &GroupContext) -> Vec<TaskGroup> {
     if by == GroupBy::None || (by == GroupBy::Section && ctx.sections.is_empty()) {
         return vec![TaskGroup {
             key: "all".into(),
@@ -294,7 +296,7 @@ pub fn group_tasks(tasks: &[Task], by: GroupBy, ctx: &GroupContext) -> Vec<TaskG
     }
     let now = ctx.now.clone().unwrap_or_else(Zoned::now);
     let mut order: Vec<String> = Vec::new();
-    let mut map: HashMap<String, Vec<Task>> = HashMap::new();
+    let mut map: HashMap<String, Vec<Arc<Task>>> = HashMap::new();
     for t in tasks {
         let key = group_key_for(t, by, &now, &ctx.statuses);
         map.entry(key.clone())
