@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-14, evening):** he asked for everything left to decide, with pictures, in one place. It's the top of the widget studio (§13): calls H55–H62, two readings to confirm (R45, R29), and lists of what goes ahead unless he objects and what isn't his. Answers save in the studio's db `notes` (docs `call-H55`…`call-H62`, `call-R45`, `call-R29`, `call-ahead`, and `start-<role>` notes for H61). Next: his answers, then the remaining widgets as H58 says.
+- **Now (2026-12-14, night):** everything in §13 is answered (§6): H55–H61 a, H62 b (no motion until his own motion pass), R45 and R29 right, the going-ahead list ok. Nothing waits on him. Next (H58 a): group 1 of the remaining widgets (the day and the work) drawn whole in the widget studio, plus Inbox's Light and Black surfaces and focus ring, questions at the end of the group.
+- **Earlier (2026-12-14, evening):** he asked for everything left to decide, with pictures, in one place. It's the top of the widget studio (§13): calls H55–H62, two readings to confirm (R45, R29), and lists of what goes ahead unless he objects and what isn't his. Answers save in the studio's db `notes` (docs `call-H55`…`call-H62`, `call-R45`, `call-R29`, `call-ahead`, and `start-<role>` notes for H61). Next: his answers, then the remaining widgets as H58 says.
 - **Earlier (2026-12-14, later):** H51–H54 answered "a" for all (§6). Inbox is settled as drawn in the studio: name-only bold, line illustrations, both counts kept, the buttons pinned to the bottom edge, the counts column from 1920 up. Still undrawn for Inbox: Light and Black surfaces, the keyboard focus ring (H37 b), the grow animation. Next: Focus in the studio, to the same bar.
 - **Earlier (2026-12-14):** Inbox round 2 notes read (§6). He liked the new left side; his one change was the floating bottom line, drawn pinned and as top tabs (call H54). His first H51–H53 taps didn't count (he couldn't undo them).
 - **Before (2026-12-09, afternoon):** Inbox round 2 is in the widget studio (https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh, §12.2): his five round-1 notes answered, inbox zero at every size, error states in Mail's words, three illustration styles and the expanded view.
@@ -551,6 +552,19 @@ H51–H54, 2026-12-14, in chat: ""a" for all" →
 - H52 a: line illustrations (hairline, one lighter detail) are the empty- and error-state style for every widget.
 - H53 a: in an unread row only the name is strong; the subject is regular. Seam: Mail's own list still makes both strong; whether Mail follows is Mail's call.
 - H54 a: on tiles narrower than the 1920 window, the buttons and "N more" sit pinned to the tile's bottom edge. Top tabs are out.
+
+H55–H62, R45, R29 and the going-ahead list, 2026-12-14 (studio db `notes`, 16:56–17:01), read when he said in chat "Done, read them":
+
+- H55 a: Inbox's rules are the rules for every list widget (§13.1). §11.1 rule 7's wider row spacing goes; rule 3's split moves to 860 px inside the tile.
+- H56 a: on wide tiles, widgets with a next thing put it on the left, large, with its one action; widgets without one keep the big number.
+- H57 a: the line under "Nothing new." is dropped. The studio's inbox zero now shows the heading and the drawing only.
+- H58 a: the remaining 33 widgets and five faces are drawn in four groups (the day and the work; people and promises; projects, clients, meetings; extras and faces), questions at the end of each group. Inbox's leftovers (Light and Black surfaces, the focus ring) go into group 1.
+- H59 a: the gallery opens in the same centred box as an expanded widget.
+- H60 a: resize by dragging the corner, snapping to the widget's sizes, with the size shown; sizes also in the widget's settings for the keyboard.
+- H61 a: the six starter pages as drawn. No per-page notes.
+- H62 b, his note: "No motion for now, I will do a full pas through animations and motion in the app. Let's keep it simple for now." → Home has no arrival motion; Inbox's grow animation is also left for his motion pass, so it leaves group 1.
+- R45: "That's right". R29: "That's right".
+- Going ahead list (§13.3), his note: "ok".
 
 ## 7. Round 2: open calls
 
@@ -1214,3 +1228,6 @@ P1–P5 (§4); the kit rules (§10.3); Meeting as one widget; On my plate keeps 
 
 Mike: the widget data contracts (§5) incl. Inbox's fields (§12.2). Mail: whether its list follows H53. #5: keys for H37. #6: per-widget colour (H17). Parked by him: Display mode (H40), stacks (H9), W54 and W58.
 
+### 13.5 Answered (2026-12-14)
+
+All of it, the same evening: H55–H61 a, H62 b, R45 and R29 right, §13.3 ok. Verbatim in §6. The studio's top section now reads as the record.

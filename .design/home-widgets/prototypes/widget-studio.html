@@ -271,8 +271,8 @@ b { font-weight: 600; }
 </header>
 
 <section class="sec" id="decide-sec">
-  <h2>What's left to decide, all of it</h2>
-  <p class="muted">Every call from H1 to H54 is answered. This is everything still open in the Home widgets plan, sorted three ways. Pick a letter under each call; a second click clears it. Notes save too. When you're done, tell me in chat.</p>
+  <h2>Everything left to decide: answered</h2>
+  <p class="muted">You answered all of this on 2026-12-14: H55 to H61 as recommended, H62 b (no motion for now), both readings right, nothing to change in what goes ahead. Kept here as the record. Next, the remaining widgets in four groups (H58 a).</p>
   <div class="tally" id="tally"></div>
   <div class="dec" id="decide"></div>
 </section>
@@ -547,7 +547,7 @@ function countsCol(n, back, wait, H, cw, opt) {
     .map(([k, r], i) => `<span class="cn${opt.hoverCount === i ? " hov" : ""}">${svg(PARTS[k][1])}<span class="l">${PARTS[k][0]}</span><span class="c">${r.length}</span>${svg("chev")}</span>`).join("");
   return `<div class="cc" style="width:${cw}px"><div class="big" style="font-size:${fs}px">${n}</div><div class="cap">unread</div>${nav ? `<div class="cnav">${nav}</div>` : ""}</div>`;
 }
-let ZLINE = true; /* H57: the line under "Nothing new." */
+let ZLINE = false; /* H57 a: the line under "Nothing new." is dropped */
 const zeroHTML = (mode, w) => `<div class="zero ${mode}">${ill("zero", w)}<div><div class="zt">Nothing new.</div>${ZLINE ? `<div class="zs">The last email came at 09:12, from Ana Nowak.</div>` : ""}</div></div>`;
 
 function shell(tw, th, pad, body, bodyStyle = "", tabs = "") {
@@ -868,22 +868,23 @@ function decVis(q, o) {
   if (q.id === "H62") return `<div class="anim${key === "arrive" ? " a-on" : ""}" data-anim>${miniHome(420, 262, HOME, "", key === "arrive" ? "a" : "")}</div>`;
   return "";
 }
+const DECIDED = { H55: "a", H56: "a", H57: "a", H58: "a", H59: "a", H60: "a", H61: "a", H62: "b" };
 function decHTML(q) {
-  const pick = NOTES["call-" + q.id] && NOTES["call-" + q.id].pick;
+  const pick = DECIDED[q.id] || (NOTES["call-" + q.id] && NOTES["call-" + q.id].pick);
   const rec = q.opts[0][0];
   const two = q.id === "H58" || q.id === "H62";
   const body = q.id === "H61"
     ? `<div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${decVis(q, o)}</div>`).join("")}</div>`
     : `<div class="opts${two ? " two" : ""}">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${decVis(q, o)}</div>`).join("")}</div>`;
   const play = q.id === "H62" ? `<button type="button" class="replay" data-replay>Play</button>` : "";
-  return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3><p class="why">${esc(q.why)}</p>${play}${body}<div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
+  return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3>${DECIDED[q.id] ? `<span class="k">Answered ${DECIDED[q.id]}, 2026-12-14</span>` : ""}<p class="why">${esc(q.why)}</p>${play}${body}<div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
 }
 function drawDecide() {
   const r = READINGS.map((q) => { const pick = NOTES["call-" + q.id] && NOTES["call-" + q.id].pick; return `<div class="call"><b>${esc(q.t)}</b><p class="muted" style="font-size:14px">${esc(q.note)}</p><div class="pick"><button type="button" data-pick="call-${q.id}:ok" aria-pressed="${pick === "ok"}">That's right</button><button type="button" data-pick="call-${q.id}:no" aria-pressed="${pick === "no"}">Not quite</button></div>${noteHTML("call-" + q.id, "If not, what did you mean?")}</div>`; }).join("");
-  $("#tally").innerHTML = `<span><b>${DECIDE.length}</b> need you (H55 to H62)</span><span><b>${READINGS.length}</b> of my readings to confirm</span><span><b>${AHEAD.length}</b> going ahead unless you object</span><span><b>${ELSEWHERE.length}</b> not yours, or parked</span>`;
-  $("#decide").innerHTML = `<div class="bucket"><h3>1. Need you</h3></div>${DECIDE.map(decHTML).join("")}
-  <div class="card bucket"><h3>2. My readings of your notes: right?</h3>${r}</div>
-  <div class="card bucket"><h3>3. Going ahead unless you object</h3><p class="subtle">My choices, recorded in the plan with why and what I rejected. Leave a note if one is wrong.</p><ul>${AHEAD.map((x) => `<li>${x}</li>`).join("")}</ul>${noteHTML("call-ahead", "Anything here you'd change?")}</div>
+  $("#tally").innerHTML = `<span><b>${DECIDE.length}</b> answered (H55 to H62)</span><span><b>${READINGS.length}</b> readings confirmed</span><span><b>${AHEAD.length}</b> going ahead</span><span><b>${ELSEWHERE.length}</b> not yours, or parked</span>`;
+  $("#decide").innerHTML = `<div class="bucket"><h3>1. Your calls</h3></div>${DECIDE.map(decHTML).join("")}
+  <div class="card bucket"><h3>2. My readings of your notes: both right</h3>${r}</div>
+  <div class="card bucket"><h3>3. Going ahead (you: "ok")</h3><p class="subtle">My choices, recorded in the plan with why and what I rejected. Leave a note if one is wrong.</p><ul>${AHEAD.map((x) => `<li>${x}</li>`).join("")}</ul>${noteHTML("call-ahead", "Anything here you'd change?")}</div>
   <div class="card bucket"><h3>4. Not yours, or parked</h3><ul>${ELSEWHERE.map((x) => `<li>${x}</li>`).join("")}</ul></div>`;
 }
 document.addEventListener("click", (e) => {
