@@ -9,12 +9,15 @@
   ways of linking stay; **28** above.
 - **Settled elsewhere:** 2 (Calendar C37, C55 a), 15 (DI11 b, DI38), 17 (DI3), 41 (Chat call 33: no `#` for
   channels), 43 (direction); Snooze = H (Chat call 27, built), ⌘N in Chat = New message (Chat calls 11, 27).
-- **Prototype:** https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t (`prototypes/round-1b.html`, 17 scenes).
+- **Prototype:** https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t, now the **final frames** (`prototypes/final.html`,
+  37 frames with `#id`s the spec cites; `round-1b.html` stays as history).
 - **Research (8 Dec):** `research/competitors-launchers.md`, `competitors-in-app.md`, `community.md`,
   `design-patterns.md`.
 - **Branch:** `t/maciej/command-bar-replan`, origin/maciej merged in on 2026-12-14.
-- **Next:** spec with frames (one frame per module for the lower part of New, per call 6) → his review → blocks.
-  Mail's call 149 waits on this and can now be answered from 6, 22, 33, 34.
+- **14 Dec: spec written:** `specs/search-and-new.md` (Draft; 45 ACs, blocks SN-1…SN-14 + Mike's SN-N1…N4).
+  It raises **calls 44** (what L opens; rec a, Link mode) **and 45** (does ↵ send a message from the bar; rec a).
+- **Next:** his walk through the frames and the two calls → Ready to execute → `/s2 SN-1` and `SN-7` in parallel.
+  Mail's call 149 can be answered from 6, 22, 33, 34.
 
 ## 0. What the sibling sessions changed (2026-11-29 → 2026-12-01)
 
@@ -60,7 +63,7 @@ with a 1 s window. Beside it:
   hand-written description list, plus a hand-written Chat list. Calendar's and Mail's sheets read the registry.
 - Keys outside the registry on purpose: Lexical editor keys (Notes ⌘K link, ⌘E, ⌘⇧S; Chat composer ⌘E), element
   handlers (Tasks list j/k, ⌘A, ⌘⌫), Calendar's offer mode and booking panel ⌘C, Mindmap (hidden).
-- **No rebinding exists.** No stored keymap, no UI. The only related setting is Mail's "show shortcut hints".
+- **No rebinding exists.** No stored keymap, no UI. The only related setting is Mail's "show shortcut hints". *(Stale since MV4-12b: presets exist (`lib/hotkeys/preset.ts`, Settings → Keyboard with Mail v4 on); single-key rebinding still doesn't. The spec builds on the presets.)*
 
 **Global keys today**
 
