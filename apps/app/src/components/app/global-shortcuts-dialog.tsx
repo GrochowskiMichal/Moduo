@@ -1,27 +1,34 @@
-// The app-wide keyboard-shortcuts help sheet (DF-16 / critique CC-10: there was
-// no shortcuts legend anywhere in the shell). Opened by `?` from anywhere and by
-// Help → Keyboard shortcuts in your menu (call 96, LC-3). Keys stay in lockstep with the canonical
-// `SHORTCUTS` list so they can never drift from what actually fires; the
-// descriptions are hand-written for clarity (the raw labels read "Module 1"…).
+// The app-wide keyboard-shortcuts sheet (DF-16; SN-1, AC37, frame #keys-sheet). Opened by
+// `?` from anywhere and by Help → Keyboard shortcuts in your menu (call 96, LC-3). Every
+// row is generated from the one key table (lib/keymap/commands.json) through
+// `keyboardSheet`: the keys that work now (a preset's where it moved one), grouped as
+// Settings → Keyboard groups them: Search and New, Go to, the module you're in, General.
 //
-// A module can keep its own `?` legend (email's triage keys) by claiming `?` in
-// the CAPTURE phase — it then beats the bubble-phase global handler and this
-// sheet stays closed on that route. Mirrors the tasks/email Kbd + dialog pattern.
+// Two parts stay hand-made, each reading the table for its keys: Calendar's section
+// (its longer descriptions, features/calendar/keys-sheet.ts) and Chat's keys that its
+// own elements bind (the composer, a message: `chatKeyRows`).
+//
+// A module can keep its own `?` legend (email's triage keys) by binding `?` in its scope
+// with `overrides`; the narrower scope wins and this sheet stays closed there.
 
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { CalendarKeysSection } from "../../features/calendar/ui/calendar-keys-section";
+import { V4_ONLY_KEYS } from "../../features/email/v4-keys";
+import { readMailV4 } from "../../features/email/v4/flag";
+import { dispatchOpenSettings } from "../../features/settings/settings-events";
 import { useReturnFocus } from "../../hooks/use-return-focus";
+import { keyboardSheet, type SheetGroup, type SheetRow } from "../../lib/keymap/sheet";
+import { type CommandId, POSITIONAL_COMMANDS } from "../../lib/keymap/table";
 import {
   chatKeyRows,
   type ChatKeyScope,
-  formatShortcut,
+  inDesktopShell,
   isMacPlatform,
   onShortcut,
-  type ShortcutId,
-  SHORTCUTS,
 } from "../../lib/shortcuts";
 import { isZoomSupported } from "../../lib/zoom";
+import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Kbd } from "../ui/kbd";
 
@@ -32,31 +39,113 @@ export function dispatchOpenShortcuts(): void {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT));
 }
 
-/** Human-readable description per shortcut id (the raw labels are terse). */
-const DESCRIPTIONS: Array<{ id: ShortcutId; desc: string }> = [
-  { id: "palette", desc: "Search & jump to anything" },
-  { id: "capture", desc: "Quick capture (a task; ⌘ + a module's number switches the type)" },
-  { id: "new-item", desc: "New item in the current module" },
-  { id: "new-note", desc: "New note from anywhere" },
-  { id: "settings", desc: "Open settings" },
-  { id: "workspace-switcher", desc: "Switch workspace" },
-  { id: "notifications", desc: "Open notifications" },
-  { id: "help", desc: "Show this help" },
-];
+/** Every module, in the table's order: the list when no shell hands one over. */
+const ALL_MODULES = POSITIONAL_COMMANDS.map((c) => c.params?.module ?? "");
 
-function keyFor(id: ShortcutId): string {
-  const entry = SHORTCUTS.find((s) => s.id === id);
-  return entry ? formatShortcut(entry) : "";
+/** Mail v4's keys are bound only with Mail v4 on (features/email/v4-keys.ts). */
+const mailBound = (id: CommandId) =>
+  !(V4_ONLY_KEYS as readonly string[]).includes(id) || readMailV4();
+
+function RowKeys({ row }: { row: SheetRow }) {
+  if (row.range) {
+    return (
+      <span className="flex items-center gap-1">
+        <Kbd>{row.keys[0]}</Kbd>
+        <span className="text-muted-foreground">–</span>
+        <Kbd>{row.keys[1]}</Kbd>
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {row.keys.map((k) => (
+        <Kbd key={k}>{k}</Kbd>
+      ))}
+    </span>
+  );
 }
 
-// The ⌘1…⌘N module jumps collapse into one row. Both ends come from SHORTCUTS,
-// so the row can't fall behind the tabs again (it read ⌘1–⌘6 after Chat
-// became the 7th tab).
-const MODULE_SHORTCUTS = SHORTCUTS.filter((s) => s.id.startsWith("module-"));
+/** A group's rows split where they change scope, so Catch up's keys sit under "Catch up". */
+function runs(rows: SheetRow[]): Array<{ where?: string; rows: SheetRow[] }> {
+  const out: Array<{ where?: string; rows: SheetRow[] }> = [];
+  for (const row of rows) {
+    const last = out.at(-1);
+    if (last && last.where === row.where) last.rows.push(row);
+    else out.push({ where: row.where, rows: [row] });
+  }
+  return out;
+}
 
-export function GlobalShortcutsDialog() {
+/** `children` (Chat's element keys) follow the page's own rows, before narrower places. */
+function Group({ group, children }: { group: SheetGroup; children?: ReactNode }) {
+  const parts = runs(group.rows);
+  const ownFirst = parts[0]?.where === undefined ? 1 : 0;
+  const run = (part: (typeof parts)[number]) => (
+    <Fragment key={part.where ?? ""}>
+      {part.where ? <h4 className="pt-1 text-xs text-muted-foreground">{part.where}</h4> : null}
+      <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5">
+        {part.rows.map((row) => (
+          <Fragment key={row.id}>
+            <dt className="text-sm text-foreground">{row.label}</dt>
+            <dd>
+              <RowKeys row={row} />
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+    </Fragment>
+  );
+  return (
+    <section aria-label={group.title} className="flex flex-col gap-1.5" data-keys-group="">
+      <h3 className="text-xs text-muted-foreground">{group.title}</h3>
+      {parts.slice(0, ownFirst).map(run)}
+      {children}
+      {parts.slice(ownFirst).map(run)}
+    </section>
+  );
+}
+
+/** Chat's keys that its elements bind, by where they work, under Chat's table rows. The
+ *  "Anywhere in Chat" ones continue those rows, so they take no heading of their own. */
+function ChatElementKeys() {
+  const groups = new Map<ChatKeyScope, ReturnType<typeof chatKeyRows>>();
+  for (const row of chatKeyRows()) groups.set(row.scope, [...(groups.get(row.scope) ?? []), row]);
+  return (
+    <div className="flex flex-col gap-2" data-shortcuts-chat="">
+      {[...groups.entries()].map(([scope, list]) => (
+        <div key={scope} className="flex flex-col gap-1.5">
+          {scope === "Anywhere in Chat" ? null : (
+            <h4 className="pt-1 text-xs text-muted-foreground">{scope}</h4>
+          )}
+          <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5">
+            {list.map((row) => (
+              <Fragment key={`${scope}:${row.desc}`}>
+                <dt className="text-sm text-foreground">{row.desc}</dt>
+                <dd className="flex flex-wrap items-center gap-1">
+                  {row.keys.map((k) => (
+                    <Kbd key={k}>{k}</Kbd>
+                  ))}
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function GlobalShortcutsDialog({
+  modules = ALL_MODULES,
+}: {
+  /** The modules you may use, in tab order: the ⌘ numbers the Go to rows show. */
+  modules?: readonly string[];
+}) {
   const [open, setOpen] = useState(false);
   const returnFocus = useReturnFocus(open);
+  // "Change in Settings" opens Settings once the sheet has closed and handed focus back,
+  // or the returning focus lands behind the Settings dialog (.claude/rules/ui-radix.md).
+  const openSettingsNext = useRef(false);
 
   useEffect(() => onShortcut("help", () => setOpen(true)), []);
 
@@ -67,94 +156,64 @@ export function GlobalShortcutsDialog() {
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, []);
 
-  const rows: Array<{ keys: ReactNode; desc: string }> = DESCRIPTIONS.map(({ id, desc }) => ({
-    keys: <Kbd>{keyFor(id)}</Kbd>,
-    desc,
-  }));
-  const firstModule = MODULE_SHORTCUTS.at(0);
-  const lastModule = MODULE_SHORTCUTS.at(-1);
-  if (firstModule && lastModule) {
-    rows.push({
-      keys: (
-        <span className="flex items-center gap-1">
-          <Kbd>{formatShortcut(firstModule)}</Kbd>
-          <span className="text-muted-foreground">–</span>
-          <Kbd>{formatShortcut(lastModule)}</Kbd>
-        </span>
-      ),
-      desc: "Jump to a module",
-    });
-  }
-
-  // Desktop zoom (themes call 25): only where the keys are bound, the desktop
-  // app; a browser keeps its own zoom. Kept out of SHORTCUTS, which dispatches.
-  if (open && isZoomSupported()) {
-    const mod = isMacPlatform() ? "⌘" : "Ctrl ";
-    rows.push(
-      {
-        keys: (
-          <span className="flex items-center gap-1">
-            <Kbd>{`${mod}+`}</Kbd>
-            <Kbd>{`${mod}−`}</Kbd>
-          </span>
-        ),
-        desc: "Zoom in or out",
-      },
-      { keys: <Kbd>{`${mod}0`}</Kbd>, desc: "Actual size" },
-    );
-  }
-
-  // Chat's key map (chat v2 §16, CV-22), grouped by where each key works.
-  const chatGroups = new Map<ChatKeyScope, ReturnType<typeof chatKeyRows>>();
-  for (const row of chatKeyRows()) {
-    const list = chatGroups.get(row.scope) ?? [];
-    list.push(row);
-    chatGroups.set(row.scope, list);
-  }
-
-  // On Calendar its keys come first (CALR-4); elsewhere they follow Chat's.
-  const onCalendar = open && window.location.pathname.startsWith("/calendar");
+  const groups = open
+    ? keyboardSheet({
+        isMac: isMacPlatform(),
+        web: !inDesktopShell(),
+        pathname: window.location.pathname,
+        modules,
+        desktop: isZoomSupported(),
+        bound: mailBound,
+      })
+    : [];
+  // Settings → Keyboard shows with Mail v4 until SN-2 opens it to everyone.
+  const canChange = open && readMailV4();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        className="max-h-[85vh] max-w-md overflow-y-auto"
-        onCloseAutoFocus={returnFocus}
+        className="max-h-[85vh] max-w-3xl overflow-y-auto"
+        onCloseAutoFocus={(event) => {
+          if (!openSettingsNext.current) return returnFocus(event);
+          openSettingsNext.current = false;
+          event.preventDefault();
+          dispatchOpenSettings({ section: "keyboard" });
+        }}
       >
-        <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>Move around Moduo without the mouse.</DialogDescription>
+        <DialogHeader className="flex-row items-center gap-3 pr-8">
+          <div className="flex min-w-0 flex-col gap-2">
+            <DialogTitle>Keyboard shortcuts</DialogTitle>
+            <DialogDescription>Move around Moduo without the mouse.</DialogDescription>
+          </div>
+          {canChange ? (
+            <Button
+              className="ml-auto"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                openSettingsNext.current = true;
+                setOpen(false);
+              }}
+            >
+              Change in Settings → Keyboard
+            </Button>
+          ) : null}
         </DialogHeader>
-        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5">
-          {rows.map(({ keys, desc }) => (
-            <Fragment key={desc}>
-              <dt>{keys}</dt>
-              <dd className="text-sm text-muted-foreground">{desc}</dd>
-            </Fragment>
-          ))}
-        </dl>
-        {onCalendar ? <CalendarKeysSection /> : null}
-        <section aria-label="Chat" className="flex flex-col gap-2" data-shortcuts-chat="">
-          <h3 className="font-display text-sm text-foreground">Chat</h3>
-          {[...chatGroups.entries()].map(([scope, list]) => (
-            <div key={scope} className="flex flex-col gap-1.5">
-              <h4 className="text-xs text-muted-foreground">{scope}</h4>
-              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5">
-                {list.map((row) => (
-                  <Fragment key={`${scope}:${row.desc}`}>
-                    <dt className="flex flex-wrap items-center gap-1">
-                      {row.keys.map((k) => (
-                        <Kbd key={k}>{k}</Kbd>
-                      ))}
-                    </dt>
-                    <dd className="text-sm text-muted-foreground">{row.desc}</dd>
-                  </Fragment>
-                ))}
-              </dl>
-            </div>
-          ))}
-        </section>
-        {onCalendar ? null : <CalendarKeysSection />}
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+          {groups.map((group) =>
+            // Calendar's section keeps its longer descriptions and spans the sheet, in
+            // the module's place (before General).
+            group.title === "Calendar" ? (
+              <div key={group.title} className="col-span-2">
+                <CalendarKeysSection />
+              </div>
+            ) : (
+              <Group key={group.title} group={group}>
+                {group.title === "Chat" ? <ChatElementKeys /> : null}
+              </Group>
+            ),
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

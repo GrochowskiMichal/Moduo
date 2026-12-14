@@ -310,14 +310,19 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);
+  // The ? sheet's Go to rows: the same list the ⌘ numbers walk (Home has no module key).
+  const navModules = useMemo(
+    () => modulesNavItems.map((tab) => tab.module ?? "home"),
+    [modulesNavItems],
+  );
   useUnknownRouteRedirect(navHrefs, flags.ready);
 
-  // ⌘1..⌘6 navigate to the Nth visible module tab. Fixed useShortcut calls
+  // ⌘1..⌘7 navigate to the Nth visible module tab. Fixed useShortcut calls
   // keep hook order stable across renders; handlers no-op when the index
   // exceeds the current visible list. The count matches the max number of
-  // visible tabs — keep it in sync with
-  // baseModulesNavItems + SHORTCUTS so no tab loses its ⌘N and no shortcut
-  // points past the list.
+  // visible tabs — keep it in sync with baseModulesNavItems and the key
+  // table's `go.*` entries (lib/keymap/commands.json) so no tab loses its ⌘N
+  // and no shortcut points past the list.
   // A ⌘ number is an on-purpose open, like a tab (module-tabs.tsx): the
   // module may show its first-visit modal (AO-10, call 31a). Links, search
   // and capture navigate without noting it.
@@ -665,7 +670,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
         </div>
         <GlobalCommandPalette />
         <CaptureShell />
-        <GlobalShortcutsDialog />
+        <GlobalShortcutsDialog modules={navModules} />
         <SettingsModal />
         <AnalyticsConsentPrompt />
       </div>

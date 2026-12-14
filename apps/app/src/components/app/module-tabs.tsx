@@ -19,7 +19,7 @@ import {
   updatePreferences,
   usePreferencesValue,
 } from "../../lib/preferences";
-import { formatShortcut, type ShortcutId, SHORTCUTS } from "../../lib/shortcuts";
+import { type ShortcutId, shortcutLabel } from "../../lib/shortcuts";
 import { undoToast } from "../../lib/undo-toast";
 import {
   ContextMenu,
@@ -91,8 +91,7 @@ type ModuleTabProps = {
 /** One tab. Extra props reach the button, so the context menu can wrap it. */
 function ModuleTab({ item, active, index, onClick, badgeCount = 0, ref, ...rest }: ModuleTabProps) {
   const shortcutId = `module-${index + 1}` as ShortcutId;
-  const shortcut = SHORTCUTS.find((s) => s.id === shortcutId);
-  const hint = shortcut ? formatShortcut(shortcut) : "";
+  const hint = shortcutLabel(shortcutId);
   const ariaLabel = hint ? `${item.label} (${hint})` : item.label;
   return (
     <Tooltip>

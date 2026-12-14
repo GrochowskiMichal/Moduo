@@ -48,7 +48,7 @@ import {
   usePreferencesValue,
 } from "../../../lib/preferences";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
-import { formatShortcut, SHORTCUTS } from "../../../lib/shortcuts";
+import { shortcutLabel } from "../../../lib/shortcuts";
 import { undoToast } from "../../../lib/undo-toast";
 import { useAssignees } from "../assignees";
 import { positionsBefore, todayStr } from "../helpers";
@@ -90,7 +90,6 @@ type Open =
 const SNOOZED_KEY = "snoozed";
 /** The snoozes preferences keep per workspace (`preferences.ts`). */
 const MAX_SNOOZES = 500;
-const captureShortcut = SHORTCUTS.find((s) => s.id === "capture");
 
 /** First name, as rows and notes say it ("Mike"). */
 function firstName(name: string): string {
@@ -500,7 +499,7 @@ export function useInboxView({
     [tasks, openTask],
   );
 
-  const captureHint = captureShortcut ? formatShortcut(captureShortcut) : "⌘⇧K";
+  const captureHint = shortcutLabel("capture");
   const note = "Only you see your Inbox. File a task into a project or assign it, and it moves.";
   const emptyState = (
     <EmptyState

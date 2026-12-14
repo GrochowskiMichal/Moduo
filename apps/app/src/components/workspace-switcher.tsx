@@ -5,7 +5,7 @@ import { WorkspaceMark } from "../features/workspaces/ui/workspace-mark";
 import { useEntitlement } from "../hooks/use-entitlement";
 import { useChatCounts } from "../lib/notices/chat-counts";
 import { setWorkspacePaused, usePausedWorkspaces } from "../lib/notices/pauses";
-import { formatShortcut, SHORTCUTS, useShortcut } from "../lib/shortcuts";
+import { shortcutLabel, useShortcut } from "../lib/shortcuts";
 import { useAuth } from "../providers/auth-provider";
 import { useWorkspace } from "../providers/workspace-provider";
 import { Button } from "./ui/button";
@@ -141,9 +141,8 @@ export function WorkspaceSwitcher({ onOpenSettings }: Props) {
   // guard, so a zero-workspace state must never be reachable from here).
   if (!selectedWorkspace) return null;
 
-  const switcherShortcut = SHORTCUTS.find((s) => s.id === "workspace-switcher");
   const canDeleteWorkspaces = workspaces.length > 1;
-  const switcherHint = switcherShortcut ? formatShortcut(switcherShortcut) : "";
+  const switcherHint = shortcutLabel("workspace-switcher");
 
   return (
     <>

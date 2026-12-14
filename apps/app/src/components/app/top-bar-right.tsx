@@ -7,7 +7,7 @@
 import { Plus, Search } from "lucide-react";
 
 import type { ChatTab } from "../../features/chat/shell/chat-tab";
-import { formatShortcut, SHORTCUTS } from "../../lib/shortcuts";
+import { shortcutLabel } from "../../lib/shortcuts";
 import { NotificationCenter } from "../notification-center";
 import { useHiddenBottomBarTools } from "./bottom-bar-mode";
 import { dispatchCreateNew } from "./create-events";
@@ -19,9 +19,6 @@ import { StatusMenu, type StatusMenuProps } from "./status-menu";
 import { TimeRegionPrompt } from "./time-region-prompt";
 import { TopBarButton } from "./top-bar-button";
 
-const newItemShortcut = SHORTCUTS.find((s) => s.id === "new-item");
-const paletteShortcut = SHORTCUTS.find((s) => s.id === "palette");
-
 /** New (+): a new item in the module you're in. Mail on the web hides it. */
 export function NewButton() {
   const hidden = useHiddenBottomBarTools();
@@ -30,7 +27,7 @@ export function NewButton() {
     <TopBarButton
       icon={Plus}
       label="Create new"
-      hint={newItemShortcut ? formatShortcut(newItemShortcut) : undefined}
+      hint={shortcutLabel("new-item")}
       onClick={() => dispatchCreateNew()}
     />
   );
@@ -47,7 +44,7 @@ export function SearchButton() {
       icon={Search}
       label="Search"
       on={on}
-      hint={paletteShortcut ? formatShortcut(paletteShortcut) : undefined}
+      hint={shortcutLabel("palette")}
       onClick={() => {
         if (!requestModuleSearch()) dispatchOpenPalette();
       }}

@@ -84,6 +84,7 @@
     "docs:index": "bun scripts/docs/decisions.ts index",
     "build:notes-doc": "bun ./scripts/build-notes-doc.ts",
     "format": "bun fmt",
+    "gen:keymap": "bun scripts/keymap/gen-commands.ts",
     "format:fix": "bun scripts/bun-lint.ts --fix && bun fmt",
     "test": "turbo run test test:scripts",
     "test:scripts": "bun test scripts tools/ast-grep --path-ignore-patterns='scripts/harness-ab/tasks/**' --pass-with-no-tests --parallel --timeout=30000",
