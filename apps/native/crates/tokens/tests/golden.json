@@ -1059,8 +1059,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -2231,8 +2234,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -3402,8 +3408,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -4577,8 +4586,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -5747,8 +5759,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -6922,8 +6937,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -8093,8 +8111,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -9266,8 +9287,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -10434,8 +10458,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -11603,8 +11630,11 @@
         "px": 14
       },
       "stream-fade-bottom": {
-        "text": "1.25rem",
-        "px": 20
+        "text": "0.75rem",
+        "px": 12
+      },
+      "stream-fade-bottom-floor": {
+        "text": "40%"
       },
       "stream-fade-top": {
         "text": "1.75rem",
@@ -12829,8 +12859,11 @@
           "px": 14
         },
         "stream-fade-bottom": {
-          "text": "1.25rem",
-          "px": 20
+          "text": "0.75rem",
+          "px": 12
+        },
+        "stream-fade-bottom-floor": {
+          "text": "40%"
         },
         "stream-fade-top": {
           "text": "1.75rem",
@@ -14001,8 +14034,11 @@
           "px": 14
         },
         "stream-fade-bottom": {
-          "text": "1.25rem",
-          "px": 20
+          "text": "0.75rem",
+          "px": 12
+        },
+        "stream-fade-bottom-floor": {
+          "text": "40%"
         },
         "stream-fade-top": {
           "text": "1.75rem",
@@ -15174,8 +15210,11 @@
           "px": 14
         },
         "stream-fade-bottom": {
-          "text": "1.25rem",
-          "px": 20
+          "text": "0.75rem",
+          "px": 12
+        },
+        "stream-fade-bottom-floor": {
+          "text": "40%"
         },
         "stream-fade-top": {
           "text": "1.75rem",

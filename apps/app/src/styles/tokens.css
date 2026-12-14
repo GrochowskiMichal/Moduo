@@ -814,9 +814,12 @@
   /* How tall the fade is at the foot of a menu that scrolls, while more items
      wait below (`[data-more-below]`, global.css; TV-U10). */
   --menu-fade: 1.75rem; /* 28 */
-  /* A conversation's stream fades its text at both ends (chat v2, CH29). */
+  /* A conversation's stream fades its text at both ends (chat v2, CH29). The
+     bottom one is a hint, shown only while more waits below: short, and it
+     dims the text to --stream-fade-bottom-floor rather than hiding it. */
   --stream-fade-top: 1.75rem;    /* 28 */
-  --stream-fade-bottom: 1.25rem; /* 20 */
+  --stream-fade-bottom: 0.75rem; /* 12 */
+  --stream-fade-bottom-floor: 40%;
   /* Where the stuck day pill pins: its band (a 14 px gap above the pill's
      row) starts here, so the pill itself sits clear of the top fade. */
   --stream-day-stuck-top: calc(var(--stream-fade-top) - 0.875rem); /* 14 */
