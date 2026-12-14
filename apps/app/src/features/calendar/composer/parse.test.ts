@@ -186,7 +186,10 @@ describe("Polish and English, read like task capture (SN-7)", () => {
   });
 
   it("after midnight, tomorrow is the day that's coming", () => {
-    const late = ctx({ nowMs: new Date(2026, 9, 29, 0, 30).getTime(), base: { dayStartMs: day(29), startMinute: null } });
+    const late = ctx({
+      nowMs: new Date(2026, 9, 29, 0, 30).getTime(),
+      base: { dayStartMs: day(29), startMinute: null },
+    });
     expect(composerDayOf(parseComposer("Review tomorrow 3pm", late).startMs)).toBe(day(29));
     expect(composerDayOf(parseComposer("Przegląd jutro o 15", late).startMs)).toBe(day(29));
   });
@@ -211,7 +214,10 @@ describe("Polish and English, read like task capture (SN-7)", () => {
     ]) {
       const event = composerDayOf(parseComposer(`Plan ${phrase}`, ctx()).startMs);
       const due = parseCapture(`Plan ${phrase}`, new Date(NOW)).dueDate;
-      expect([phrase, event]).toEqual([phrase, due ? composerDayOf(new Date(due).getTime()) : null]);
+      expect([phrase, event]).toEqual([
+        phrase,
+        due ? composerDayOf(new Date(due).getTime()) : null,
+      ]);
     }
   });
 });

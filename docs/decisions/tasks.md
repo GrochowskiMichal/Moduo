@@ -2,6 +2,16 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+## 2026-12-14 · Polish and English dates read in one sentence; undone, quoted and pasted words stay literal (SN-7, agent's choices under calls 37 a and 38 a)
+
+status: current
+
+- **One reader for both modules.** `features/spine/date-words.ts` holds the Polish words (dziś/jutro/pojutrze, pon…ndz and the day names in their cases, with or without Polish letters), dotted dates ("25.12.", its next one), "za 3 dni / za tydzień", and the 24-hour forms ("o 15", "o 9:30", "1530" after a day word or "o"/"at"). Task capture runs them as chrono custom parsers beside chrono's English; Calendar's composer calls the same matchers for its days and 24-hour times. Why: Assumption 14 (no translation pass; undo needs the original words). Rejected: a Polish chrono locale (none exists), translating to English first.
+- **24-hour first, English kept as tested.** Polish "o 3" is 03:00; English "at 5" keeps the daytime rule (17:00) its tests pin, and the composer keeps its own English hour rule. Bare "1530" reads only after a day word or "o"/"at", so "Budget 2025" stays words; "o" followed by a noun ("Rozmowa o 3 projektach") is the preposition.
+- **"do"/"by" + a day is the deadline**, with its time as the task's due time ("do piątku o 15" → due Friday 15:00, `due_time`). A bare day with a time schedules; a bare day alone stays a due date, because a task has no day-only schedule (33a). For Maciej to confirm: §4.4's "a bare day schedules" read this way for tasks; the Event type uses the day as the event's day.
+- **After midnight "tomorrow"/"jutro" mean the day that's coming** until 04:00.
+- **Undo is per occurrence.** ⌫ right after a token or highlighted date words (and later a pill click, SN-8) turns that run into a literal segment (`{ text, literal: true }`, a `capture-literal` Lexical node) that is never read as a date; the same words typed again elsewhere read again. Pasted text joins the title the same way. Quoted words ("…", “…”, „…”, «…») never read and lose their quotes. Esc still keeps a phrase everywhere in the draft (unchanged).
+
 ## 2026-11-30 · Agent-native workspace: Delegated Identities act under their own name, and in ANW workspaces they may ask and propose (ANW, Mike's engineer-mode call)
 
 status: current · supersedes: 2026-10-10 "Tasks v3 re-plan — agents, switching, onboarding"

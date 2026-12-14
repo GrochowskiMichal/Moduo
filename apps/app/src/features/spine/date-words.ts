@@ -97,8 +97,7 @@ const PL_RELATIVE: Record<string, number> = {
 const EN_RELATIVE: Record<string, number> = { today: 0, tomorrow: 1, tmrw: 1 };
 
 /** Longest first, so "piątku" wins over "pt"-like prefixes in an alternation. */
-const alternation = (words: string[]) =>
-  [...words].sort((a, b) => b.length - a.length).join("|");
+const alternation = (words: string[]) => [...words].sort((a, b) => b.length - a.length).join("|");
 
 const PL_DAY_WORDS = alternation([...Object.keys(PL_WEEKDAYS), ...Object.keys(PL_RELATIVE)]);
 const EN_DAY_WORDS = alternation([...Object.keys(EN_WEEKDAYS), ...Object.keys(EN_RELATIVE)]);
@@ -118,8 +117,7 @@ const IN_DAYS_RE = () =>
     `${OPEN}za\\s+(?:(\\d{1,3})\\s+)?(dzień|dzien|dni|dnia|tydzień|tydzien|tygodnie|tygodni)${CLOSE}`,
     "iu",
   );
-const IN_DAYS_EN_RE = () =>
-  new RegExp(`${OPEN}in\\s+(\\d{1,3})\\s+(days?|weeks?)${CLOSE}`, "iu");
+const IN_DAYS_EN_RE = () => new RegExp(`${OPEN}in\\s+(\\d{1,3})\\s+(days?|weeks?)${CLOSE}`, "iu");
 
 /** A Polish clock: "o 15", "o 9:30", "o 1530" (24-hour, as typed). */
 const PL_CLOCK_RE = () =>
@@ -213,7 +211,10 @@ export type DayWord = {
 /** A clock time typed in words: "o 15", "o 9:30", "jutro 1530", "at 1530". */
 export type ClockWord = { start: number; end: number; hour: number; minute: number };
 
-type Matcher<T> = { re: () => RegExp; read: (m: RegExpExecArray, text: string, now: Date) => T | null };
+type Matcher<T> = {
+  re: () => RegExp;
+  read: (m: RegExpExecArray, text: string, now: Date) => T | null;
+};
 
 const isDue = (lead: string | undefined) => !!lead && /^(do|by)$/i.test(lead);
 
@@ -333,7 +334,11 @@ const bareHhmm: Matcher<Omit<ClockWord, "start" | "end">> = {
 };
 
 /** Every match of one matcher in `text`, left to right. */
-function scan<T>(matcher: Matcher<T>, text: string, now: Date): Array<T & { start: number; end: number }> {
+function scan<T>(
+  matcher: Matcher<T>,
+  text: string,
+  now: Date,
+): Array<T & { start: number; end: number }> {
   const out: Array<T & { start: number; end: number }> = [];
   const re = new RegExp(matcher.re().source, `${matcher.re().flags}g`);
   for (const m of text.matchAll(re)) {
@@ -359,11 +364,7 @@ function firstOfOverlaps<T extends { start: number; end: number }>(hits: T[]): T
  * dotted dates, "za 3 dni"; with `english`, English day words and "in 3 days"
  * too (chrono reads those for tasks; Calendar's composer asks for them here).
  */
-export function findDayWords(
-  text: string,
-  now: Date,
-  opts: { english?: boolean } = {},
-): DayWord[] {
+export function findDayWords(text: string, now: Date, opts: { english?: boolean } = {}): DayWord[] {
   const matchers = [plDay, dotted, inDays, ...(opts.english ? [enDay, inDaysEn] : [])];
   return firstOfOverlaps(matchers.flatMap((m) => scan(m, text, now)));
 }

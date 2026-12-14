@@ -87,7 +87,12 @@ describe("quotes keep words literal", () => {
       ['Read "tomorrow 3pm"', "Read tomorrow 3pm"],
     ] as const) {
       const r = read([{ text }]);
-      expect([text, r.title, r.highlights, captureDates(r).dueDay]).toEqual([text, title, [], null]);
+      expect([text, r.title, r.highlights, captureDates(r).dueDay]).toEqual([
+        text,
+        title,
+        [],
+        null,
+      ]);
     }
   });
 
@@ -134,9 +139,12 @@ describe("pasted text isn't parsed", () => {
 
 describe("a deadline's time", () => {
   it('"do piątku o 15" gives the due day and its time', () => {
-    const r = read([{ text: "Wyślij ofertę Acme do piątku o 15 " }, {
-      token: { kind: "tag", tagId: "t-b", label: "billing" },
-    }]);
+    const r = read([
+      { text: "Wyślij ofertę Acme do piątku o 15 " },
+      {
+        token: { kind: "tag", tagId: "t-b", label: "billing" },
+      },
+    ]);
     expect(r.title).toBe("Wyślij ofertę Acme");
     expect(captureDates(r)).toEqual({
       dueDay: "2026-12-18",

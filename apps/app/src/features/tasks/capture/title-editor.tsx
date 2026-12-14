@@ -292,14 +292,13 @@ function Behaviour({
           // date (38 a): it goes in as literal words, on one line.
           const words = /\r?\n/.test(text) ? text.replace(/\s*\r?\n\s*/g, " ").trim() : text;
           if (!words) return false;
+          // A command handler already runs inside an update.
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection)) return false;
           event.preventDefault();
-          editor.update(() => {
-            const selection = $getSelection();
-            if (!$isRangeSelection(selection)) return;
-            const literal = $createCaptureLiteralNode(words);
-            selection.insertNodes([literal]);
-            literal.selectEnd();
-          });
+          const literal = $createCaptureLiteralNode(words);
+          selection.insertNodes([literal]);
+          literal.selectEnd();
           return true;
         },
         COMMAND_PRIORITY_HIGH,
