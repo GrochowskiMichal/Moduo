@@ -161,7 +161,10 @@ try {
   let landedAt: number | null = null;
   for (let i = 0; i < 40 && landedAt === null; i += 1) {
     const hint = m.heard.find(
-      (h) => h.event === "changed" && Array.isArray(h.payload.lanes) && h.payload.lanes.includes("tasks"),
+      (h) =>
+        h.event === "changed" &&
+        Array.isArray(h.payload.lanes) &&
+        h.payload.lanes.includes("tasks"),
     );
     if (hint) {
       const pulled = await M.client.rpc("sync_pull", {
@@ -176,7 +179,10 @@ try {
     }
   }
   const ms1 = landedAt === null ? null : Math.round(landedAt - t0);
-  check(ms1 !== null && ms1 < 1000, `M's pull lands O's task within 1 s of the save (${ms1 ?? "never"} ms)`);
+  check(
+    ms1 !== null && ms1 < 1000,
+    `M's pull lands O's task within 1 s of the save (${ms1 ?? "never"} ms)`,
+  );
 
   const hints = m.heard.filter((h) => h.event === "changed");
   const text = JSON.stringify(hints.map((h) => h.payload));
@@ -201,7 +207,11 @@ try {
     sendHttp !== "sent" && !m.heard.some((h) => h.payload.forged === true),
     `a member can't send on the workspace topic (${sendHttp})`,
   );
-  await m.channel.send({ type: "broadcast", event: "changed", payload: { lanes: ["x"], forged: true } });
+  await m.channel.send({
+    type: "broadcast",
+    event: "changed",
+    payload: { lanes: ["x"], forged: true },
+  });
   await wait(800);
   check(
     !m.heard.some((h) => h.payload.forged === true),

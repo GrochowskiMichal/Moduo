@@ -200,13 +200,6 @@ export const BASELINE: readonly BaselineEntry[] = [
   },
   {
     rule: "async-iife-finally-reset",
-    file: "apps/app/src/lib/sync/store.ts",
-    snippet:
-      "(async () => { try { await this.syncOnce(kind); } finally { this.syncing = null; } })()",
-    why: "Deliberate: the body awaits an async method first, so `finally` runs after the store.",
-  },
-  {
-    rule: "async-iife-finally-reset",
     file: "apps/app/src/lib/sync/tanstack/supabase-collection.ts",
     snippet:
       "(async () => { const lossesBefore = losses; // Settles the read either way: access lost meanwhile drops what it // lande",

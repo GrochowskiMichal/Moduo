@@ -57,9 +57,10 @@ describe("lane hints (DP-6)", () => {
     hint(["buckets"]);
     await settled(store);
     expect(server.syncPull).toHaveBeenCalledTimes(1);
-    expect(
-      server.syncPull.mock.calls[0]![0].lanes.map((l) => l.table).sort(),
-    ).toEqual(["areas", "buckets"]);
+    expect(server.syncPull.mock.calls[0]![0].lanes.map((l) => l.table).sort()).toEqual([
+      "areas",
+      "buckets",
+    ]);
     release();
     store.dispose();
   });
