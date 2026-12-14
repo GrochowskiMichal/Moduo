@@ -12,7 +12,6 @@ import { notifyProfileUpdated, writeStoredAvatar } from "@/features/profile/prof
 import type { AuthMnemonic } from "@/lib/runtime";
 import { useAuth } from "@/providers/auth-provider";
 
-import defaultProfilePic from "../../../../../assets/icon.png";
 import { AuthCard, AuthCardHeader, AuthStack } from "./auth-card";
 import { type CodeState, CodeStep } from "./code-step";
 import {
@@ -489,7 +488,7 @@ export function EmailAuthPanel({ notice, invite }: EmailAuthPanelProps) {
         aria-label="Choose profile picture"
       >
         <Avatar className="size-14 border border-border">
-          <AvatarImage src={avatarDataUrl ?? defaultProfilePic} alt="" />
+          {avatarDataUrl ? <AvatarImage src={avatarDataUrl} alt="" /> : null}
           <AvatarFallback className="font-display text-lg">{avatarInitial || "?"}</AvatarFallback>
         </Avatar>
       </button>

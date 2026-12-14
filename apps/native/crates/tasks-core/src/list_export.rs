@@ -5,6 +5,8 @@
 //! The traps: a due day is the day on this device (TV-D9), never the instant's UTC day; and lines
 //! end in CRLF, as a spreadsheet expects (the app adds the UTF-8 byte-order mark when it writes).
 
+use std::sync::Arc;
+
 use std::collections::HashMap;
 
 use jiff::tz::TimeZone;
@@ -43,19 +45,19 @@ pub fn category_words(c: TaskStatusCategory) -> &'static str {
 }
 
 /// Tasks in the list's order, each subtask right under its parent when the parent is listed too.
-pub fn nested(tasks: &[Task]) -> Vec<(&Task, usize)> {
+pub fn nested(tasks: &[Arc<Task>]) -> Vec<(&Arc<Task>, usize)> {
     let ids: std::collections::HashSet<&str> = tasks.iter().map(|t| t.id.as_str()).collect();
-    let mut children: HashMap<&str, Vec<&Task>> = HashMap::new();
+    let mut children: HashMap<&str, Vec<&Arc<Task>>> = HashMap::new();
     for t in tasks {
         if let Some(p) = t.parent_id.as_deref().filter(|p| ids.contains(p)) {
             children.entry(p).or_default().push(t);
         }
     }
     fn walk<'t>(
-        t: &'t Task,
+        t: &'t Arc<Task>,
         d: usize,
-        ch: &HashMap<&str, Vec<&'t Task>>,
-        out: &mut Vec<(&'t Task, usize)>,
+        ch: &HashMap<&str, Vec<&'t Arc<Task>>>,
+        out: &mut Vec<(&'t Arc<Task>, usize)>,
     ) {
         out.push((t, d));
         for c in ch.get(t.id.as_str()).into_iter().flatten() {
@@ -80,7 +82,7 @@ fn title_of(t: &Task) -> &str {
 }
 
 /// The CSV text (`tasksAsCsv`): a header, then one CRLF-ended line per task.
-pub fn tasks_as_csv(tasks: &[Task], ctx: &ListExportContext<'_>) -> String {
+pub fn tasks_as_csv(tasks: &[Arc<Task>], ctx: &ListExportContext<'_>) -> String {
     let mut out = vec![csv_line(&[
         "ID",
         "Title",

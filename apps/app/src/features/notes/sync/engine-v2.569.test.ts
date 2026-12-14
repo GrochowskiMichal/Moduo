@@ -1,5 +1,5 @@
 // Regression test for the Notes variant of
-// benchmarks/escapes/569-late-write-to-disposed-store (found by the HV-15
+// 569-late-write-to-disposed-store (found by the HV-15
 // variant hunt). A meta op (a rename, a move, a create) still on its way at
 // sign-out whose request then failed on the network was "queued" into the
 // stopped engine's owner, and `enqueueMetaOp` wrote nothing for a stopped

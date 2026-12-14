@@ -1,6 +1,6 @@
 # Domain docs (for the engineering skills)
 
-How skills such as `tdd`, `diagnosing-bugs`, `grill-with-docs`, `domain-modeling` and `improve-codebase-architecture` should read and write Moduo's domain documentation. Layout: **single-context**.
+How skills such as `tdd`, `diagnosing-bugs`, `grilling` and `improve-codebase-architecture` (the `mattpocock-skills` plugin, [agent-setup.md](../agent-setup.md)) should read and write Moduo's domain documentation. Layout: **single-context**.
 
 ## Before exploring, read
 

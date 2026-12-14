@@ -221,11 +221,11 @@ DECLARE
   d jsonb;
 BEGIN
   d := public.anw_key_di(test.ref('KV'));
-  PERFORM test.ok(d ->> 'id' = test.di('V')::text AND d ->> 'name' = 'D.I. Vera' AND d ->> 'person' = 'Vera'
+  PERFORM test.ok(d ->> 'id' = test.di('V')::text AND d ->> 'name' = 'Vera''s agent' AND d ->> 'person' = 'Vera'
                   AND d ->> 'state' = 'active' AND d -> 'mandate' ->> 'tasks' = 'act',
     'a bound key''s D.I.: id, name, person, state and mandate', d::text);
   d := public.anw_key_di(test.ref('KM'));
-  PERFORM test.ok(d ->> 'state' = 'revoked' AND d ->> 'name' = 'D.I. Mike',
+  PERFORM test.ok(d ->> 'state' = 'revoked' AND d ->> 'name' = 'Mike''s agent',
     'a revoked D.I. is still named, so the connector can refuse it by name', d::text);
   PERFORM test.ok(public.anw_key_di(test.ref('KP')) IS NULL, 'an unbound key has none');
   PERFORM test.ok(

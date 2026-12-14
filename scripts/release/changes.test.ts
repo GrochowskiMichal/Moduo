@@ -47,11 +47,15 @@ describe("release notes pipeline", () => {
       n("security", SECURITY_LINE),
     ];
 
-    // Any public `new` → minor; otherwise patch. Internal notes don't count.
-    expect(nextVersion("1.1.0", notes)).toBe("1.2.0");
-    expect(nextVersion("1.1.3", [n("fixed", "A fix.")])).toBe("1.1.4");
-    expect(nextVersion("1.1.3", [n("new", "Hidden.", { internal: true })])).toBe("1.1.4");
-    expect(() => nextVersion("1.1", notes)).toThrow();
+    // CalVer (VER-1): the release date and the releases already cut that day pick it.
+    expect(nextVersion("2026-12-09", ["1.9.3"])).toBe("2026.1209.0");
+    expect(nextVersion("2026-12-09", ["2026.1209.0", "1.9.3"])).toBe("2026.1209.1");
+    expect(nextVersion("2026-12-09", ["2026.1209.1", "2026.1209.0", "2026.1208.4"])).toBe(
+      "2026.1209.2",
+    );
+    expect(nextVersion("2027-01-05", ["2026.1231.3"])).toBe("2027.105.0");
+    expect(() => nextVersion("2026-13-01", [])).toThrow();
+    expect(() => nextVersion("9.12.2026", [])).toThrow();
 
     const release = buildRelease("1.2.0", "2026-11-02", notes);
     expect(release).toEqual({
@@ -130,16 +134,16 @@ describe("release notes pipeline", () => {
       }),
     });
     const result = prepareRelease({ root, date: "2026-11-02" });
-    expect(result.version).toBe("1.2.0");
-    expect(fs.readFileSync(path.join(root, "VERSION"), "utf8")).toBe("1.2.0\n");
+    expect(result.version).toBe("2026.1102.0");
+    expect(fs.readFileSync(path.join(root, "VERSION"), "utf8")).toBe("2026.1102.0\n");
     expect(readReleases(root).releases[0]).toEqual({
-      version: "1.2.0",
+      version: "2026.1102.0",
       date: "2026-11-02",
       highlights: ["You can log a mood from the dashboard."],
       items: [{ type: "new", text: "You can log a mood from the dashboard." }],
     });
     expect(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8")).toContain(
-      "## 1.2.0 · 2026-11-02",
+      "## 2026.1102.0 · 2026-11-02",
     );
     // Consumed notes (internal too) are deleted; the README stays.
     expect(fs.readdirSync(path.join(root, ".changes"))).toEqual(["README.md"]);
@@ -155,7 +159,7 @@ describe("release notes pipeline", () => {
     );
     const root = tempRepo(files);
     expect(prepareRelease({ root, date: "2026-11-02", reliability: true }).release).toEqual({
-      version: "1.1.1",
+      version: "2026.1102.0",
       date: "2026-11-02",
       highlights: ["Reliability improvements."],
       items: [{ type: "improved", text: "Reliability improvements." }],
@@ -168,6 +172,21 @@ describe("release notes pipeline", () => {
         version: "1.0.9",
       }),
     ).toThrow(/must be higher/);
+  });
+
+  it("numbers a second release the same day with the next revision", () => {
+    const root = tempRepo({
+      VERSION: "2026.1102.0\n",
+      ".changes/fix.md": noteFile("fixed", "Moods save reliably again."),
+      "release-notes/releases.json": JSON.stringify({
+        releases: [
+          { version: "2026.1102.0", date: "2026-11-02", highlights: [], items: [] },
+          { version: "1.9.3", date: "2026-11-01", highlights: [], items: [] },
+        ],
+      }),
+    });
+    expect(prepareRelease({ root, date: "2026-11-02" }).version).toBe("2026.1102.1");
+    expect(fs.readFileSync(path.join(root, "VERSION"), "utf8")).toBe("2026.1102.1\n");
   });
 
   it("refuses to prepare while a note leaks", () => {

@@ -5,7 +5,7 @@
 // (`rows.tsx`, `message-body.tsx`) stay compiled.
 
 // The stream (chat v2 §3, CV-7a; spike 1's recommended configuration,
-// docs/build/chat-v2/CV-0-S1.md): one virtualized list that opens at the
+// docs/archive/chat-v2/CV-0-S1.md): one virtualized list that opens at the
 // bottom, follows new messages while you're there, never pulls while you read
 // history, loads older pages near the top and newer ones near the bottom of a
 // jump window, keeps the reader's row still on prepends and size changes
@@ -54,6 +54,7 @@ import { isMarkUnreadClick } from "../shell/escape-keys";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
 import {
+  currentDensity,
   EDGE_PX,
   END_PX,
   estimate,
@@ -82,11 +83,6 @@ import { useStayAtEnd } from "./stay-at-end";
 import { messageVerbs, type VerbHandlers } from "./verbs";
 
 type Row = StreamRow;
-
-function currentDensity(): string {
-  if (typeof document === "undefined") return "comfortable";
-  return document.documentElement.dataset.density ?? "comfortable";
-}
 
 export type MessageStreamHandle = {
   /** Select the newest message and focus the stream (from the composer). */
@@ -419,6 +415,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         if (i >= 0) {
           landedOn.current = target;
           opened.current = true;
+          atEndRef.current = false; // a resize mustn't pull it to the end
+          setAtEnd(false);
           virtualizer.scrollToIndex(i, { align: "center" });
           setLit(target);
           return;

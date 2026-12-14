@@ -1,0 +1,29 @@
+[package]
+name = "moduo-perf"
+description = "Dev-only: the native Tasks performance harness (bun run native:perf). Never shipped."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# A binary, not a bench: it mounts the real window (moduo-app) headless, drives the real store and
+# commands against an in-memory server, and prints/writes p50/p95/max per scenario. Nothing here
+# reaches the network, the Keychain or the local Supabase stack.
+[[bin]]
+name = "moduo-perf"
+path = "src/main.rs"
+
+[dependencies]
+jiff = "=1.0.3"
+moduo-app = { path = "../app" }
+moduo-contracts = { path = "../contracts" }
+moduo-sync-kernel = { path = "../sync-kernel" }
+moduo-tasks-commands = { path = "../tasks-commands" }
+moduo-tasks-core = { path = "../tasks-core" }
+moduo-tasks-store = { path = "../tasks-store" }
+moduo-tasks-ui = { path = "../tasks-ui" }
+moduo-ui = { workspace = true }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync"] }

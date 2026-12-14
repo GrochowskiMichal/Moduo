@@ -1,4 +1,4 @@
-// Regression test (un-parked HV-15 proof) for a variant of benchmarks/escapes/645-3-error-as-empty: when the uploads
+// Regression test (un-parked HV-15 proof) for a variant of 645-3-error-as-empty: when the uploads
 // database fails to open, `idbUploadStore().all()` answers [] (and the failed
 // open is cached), so the "Reset local cache" guard reads 0 files waiting and
 // that no other account has any: the reset deletes `moduo-uploads` with files

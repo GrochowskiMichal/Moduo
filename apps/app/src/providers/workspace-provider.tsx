@@ -42,6 +42,7 @@ import {
   readLocalPreferences,
   usePreferencesValue,
 } from "../lib/preferences";
+import { onLifecycle } from "../lib/sync/conductor/lifecycle";
 import { browserOffline, isNetworkError } from "../lib/sync/network";
 import { keepWorkspaceCopies } from "../lib/sync/store";
 import { useAuth } from "./auth-provider";
@@ -635,13 +636,12 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
     void run();
     // Opened offline from the remembered list: read the real one once the
     // network is back (TV-D11a).
-    const onOnline = () => {
-      void refreshWorkspaces().catch(() => {});
-    };
-    window.addEventListener("online", onOnline);
+    const stopHearing = onLifecycle((event) => {
+      if (event === "online") void refreshWorkspaces().catch(() => {});
+    });
     return () => {
       active = false;
-      window.removeEventListener("online", onOnline);
+      stopHearing();
     };
   }, [refreshWorkspaces, runtime, userId]);
 

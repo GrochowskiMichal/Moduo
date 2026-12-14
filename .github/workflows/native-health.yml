@@ -1,0 +1,157 @@
+name: Native health gate
+
+# The health gate for Moduo Native (ND-9, specs/native-distribution.md AC10). Every 30 minutes it
+# asks PostHog how each channel's newest published build starts (scripts/release/native-health.ts
+# check: personless counts over 24 h). A crash-free rate under 97% over at least 20 attempts pauses
+# that channel's rollout on its own, with no approval (KV `native:<channel>`, the key
+# desktop-rollout.yml kind=app writes), and opens a GitHub issue saying it paused or why the pause
+# failed. It only ever pauses: resume by hand with desktop-rollout.yml.
+#
+# - check (desktop-signing, which holds HOG_PERSONAL_API_KEY; it needs query read): read-only. A
+#   build whose issue (opened by this workflow: --author, as anyone may open an issue on a public
+#   repo) is still open was handled already and is skipped. Close the issue once a newer build is
+#   published.
+# - pause (environment native-health: develop only, no reviewers; Mike's call 2026-12-12): its one
+#   secret, NATIVE_HEALTH_KV_TOKEN, is a Cloudflare token with Workers KV Storage: Edit only, so it
+#   uses the KV REST API, not wrangler. Missing token: a warning, and the issue says the pause failed.
+#   Repo: CLOUDFLARE_ACCOUNT_ID (secret), UPDATE_CONFIG_KV_ID (variable, the moduo-update-config id).
+#
+# A schedule runs the default branch's copy of this file: it takes effect once it is on develop.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: native-health
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UPDATE_SERVER_URL: ${{ vars.UPDATE_SERVER_URL || 'https://updates.moduo.app' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # HOG_PERSONAL_API_KEY lives here (develop, mike, v* only).
+    environment: desktop-signing
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      unhealthy: ${{ steps.check.outputs.unhealthy }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .bun-version
+            scripts/release
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Ask PostHog about each channel's newest build
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOG_PERSONAL_API_KEY: ${{ secrets.HOG_PERSONAL_API_KEY }}
+          HOG_PROJECT_ID: ${{ vars.HOG_PROJECT_ID }}
+          HOG_HOST: ${{ vars.HOG_HOST }}
+        run: |
+          gh issue list --repo "$GITHUB_REPOSITORY" --state open --author app/github-actions \
+            --search "Moduo Native health gate in:title" \
+            --limit 100 --json title > "$RUNNER_TEMP/open-issues.json"
+          # Exit 3: a channel couldn't be checked. The others are still acted on, then the run fails.
+          set +e
+          UNHEALTHY="$(bun scripts/release/native-health.ts check --origin "$UPDATE_SERVER_URL" --open-issues "$RUNNER_TEMP/open-issues.json")"
+          CODE=$?
+          set -e
+          case "$CODE" in 0|3) ;; *) exit "$CODE" ;; esac
+          echo "unhealthy=$UNHEALTHY" >> "$GITHUB_OUTPUT"
+          echo "Unhealthy and not yet handled: \`$UNHEALTHY\`" >> "$GITHUB_STEP_SUMMARY"
+          exit "$CODE"
+
+  pause:
+    needs: check
+    # !cancelled(): a check that failed for one channel still hands over the other's report.
+    if: ${{ !cancelled() && needs.check.outputs.unhealthy != '' && needs.check.outputs.unhealthy != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Develop only, no reviewers: the pause runs unattended (Mike's call, 2026-12-12).
+    environment: native-health
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .bun-version
+            scripts/release
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Pause each unhealthy channel and open its issue
+        env:
+          TOKEN: ${{ secrets.NATIVE_HEALTH_KV_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          UPDATE_CONFIG_KV_ID: ${{ vars.UPDATE_CONFIG_KV_ID }}
+          GH_TOKEN: ${{ github.token }}
+          UNHEALTHY: ${{ needs.check.outputs.unhealthy }}
+        run: |
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces/$UPDATE_CONFIG_KV_ID/values"
+          FAILED=0
+          while read -r REPORT; do
+            CHANNEL="$(jq -r .channel <<< "$REPORT")"
+            case "$CHANNEL" in staging|production) ;; *) echo "::error::bad channel $CHANNEL"; exit 1 ;; esac
+            # The KV key native:<channel>, its colon URL-encoded.
+            KEY="native%3A$CHANNEL"
+            OUTCOME=failed
+            VALUE=""
+            REASON=""
+            if [ -z "$TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$UPDATE_CONFIG_KV_ID" ]; then
+              # Not set up yet: a warning, not a red run every 30 minutes. The issue still opens.
+              REASON="the NATIVE_HEALTH_KV_TOKEN secret, CLOUDFLARE_ACCOUNT_ID or UPDATE_CONFIG_KV_ID is not set"
+              echo "::warning::$CHANNEL not paused: $REASON."
+            else
+              # A missing key (404) is the default settings; any other answer stops this channel.
+              CODE="$(curl -sS -o "$RUNNER_TEMP/current" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$API/$KEY")" || CODE=000
+              case "$CODE" in
+                200) CONFIG="$(cat "$RUNNER_TEMP/current")" ;;
+                404) CONFIG=none ;;
+                *) REASON="reading native:$CHANNEL answered HTTP $CODE" ;;
+              esac
+              if [ -z "$REASON" ]; then
+                WRITE="$(bun scripts/release/native-health.ts plan --report "$REPORT" --config "$CONFIG" | jq -r '.write // empty')"
+                if [ -z "$WRITE" ]; then
+                  OUTCOME=already
+                elif curl -fsS -o /dev/null -X PUT -H "Authorization: Bearer $TOKEN" --data-binary "$WRITE" "$API/$KEY"; then
+                  OUTCOME=paused
+                  VALUE="$WRITE"
+                  echo "Paused: \`native:$CHANNEL\` = \`$WRITE\`" >> "$GITHUB_STEP_SUMMARY"
+                else
+                  REASON="writing native:$CHANNEL failed"
+                fi
+              fi
+              [ "$OUTCOME" != failed ] || { FAILED=1; echo "::error::$CHANNEL not paused: $REASON."; }
+            fi
+            ISSUE="$(bun scripts/release/native-health.ts issue --report "$REPORT" --outcome "$OUTCOME" --value "$VALUE" --reason "$REASON")"
+            jq -r .body <<< "$ISSUE" > "$RUNNER_TEMP/issue.md"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$(jq -r .title <<< "$ISSUE")" --body-file "$RUNNER_TEMP/issue.md"
+          done < <(jq -c '.[]' <<< "$UNHEALTHY")
+          exit "$FAILED"

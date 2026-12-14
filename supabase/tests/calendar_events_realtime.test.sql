@@ -39,8 +39,8 @@ BEGIN
   PERFORM test.ok((SELECT updated_at FROM public.calendar_events WHERE workspace_id = test.id('W')) > now(),
     'a stamp a writer sends is replaced by the database clock');
 
-  PERFORM test.ok(NOT has_function_privilege('anon', 'public.tasks_stamp_updated_at()', 'EXECUTE')
-              AND NOT has_function_privilege('authenticated', 'public.tasks_stamp_updated_at()', 'EXECUTE'),
+  PERFORM test.ok(NOT has_function_privilege('anon', 'private.tasks_stamp_updated_at()', 'EXECUTE')
+              AND NOT has_function_privilege('authenticated', 'private.tasks_stamp_updated_at()', 'EXECUTE'),
     'the stamp function stays internal');
 END;
 $$;

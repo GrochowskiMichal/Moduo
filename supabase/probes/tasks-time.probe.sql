@@ -490,10 +490,10 @@ BEGIN
   END LOOP;
   FOREACH fn IN ARRAY ARRAY[
     'tasks_time__sum(uuid)', 'tasks_time__total(uuid)', 'tasks_time__mine(uuid, uuid)', 'tasks_time__store_total(uuid)',
-    'tasks_time__answer(uuid, uuid, text, uuid)', 'tasks_time_legacy()', 'tasks_time_legacy_created()'
+    'tasks_time__answer(uuid, uuid, text, uuid)', 'private.tasks_time_legacy()', 'private.tasks_time_legacy_created()'
   ] LOOP
-    ASSERT NOT has_function_privilege('anon', 'public.' || fn, 'EXECUTE'), 'grants: anon can call ' || fn;
-    ASSERT NOT has_function_privilege('authenticated', 'public.' || fn, 'EXECUTE'), 'grants: authenticated can call ' || fn;
+    ASSERT NOT has_function_privilege('anon', CASE WHEN fn LIKE 'private.%' THEN fn ELSE 'public.' || fn END, 'EXECUTE'), 'grants: anon can call ' || fn;
+    ASSERT NOT has_function_privilege('authenticated', CASE WHEN fn LIKE 'private.%' THEN fn ELSE 'public.' || fn END, 'EXECUTE'), 'grants: authenticated can call ' || fn;
   END LOOP;
   ASSERT NOT has_table_privilege('anon', 'public.task_time_entries', 'SELECT'), 'grants: anon reads entries';
   ASSERT NOT has_table_privilege('anon', 'public.task_time_entries', 'TRUNCATE'), 'grants: anon truncates entries';

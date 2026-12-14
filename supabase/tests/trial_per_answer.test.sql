@@ -300,9 +300,9 @@ BEGIN
               AND NOT has_function_privilege('anon', 'public.plan__subscriptions_of(uuid)', 'EXECUTE')
               AND has_function_privilege('service_role', 'public.plan__subscriptions_of(uuid)', 'EXECUTE'),
     'plan__subscriptions_of is server-only');
-  PERFORM test.ok(NOT has_function_privilege('authenticated', 'public.profiles__plan_reresolve_members()', 'EXECUTE')
-              AND NOT has_function_privilege('anon', 'public.profiles__plan_reresolve_members()', 'EXECUTE')
-              AND NOT has_function_privilege('authenticated', 'public.workspaces__owner_reresolve_members()', 'EXECUTE')
+  PERFORM test.ok(NOT has_function_privilege('authenticated', 'private.profiles__plan_reresolve_members()', 'EXECUTE')
+              AND NOT has_function_privilege('anon', 'private.profiles__plan_reresolve_members()', 'EXECUTE')
+              AND NOT has_function_privilege('authenticated', 'private.workspaces__owner_reresolve_members()', 'EXECUTE')
               AND NOT has_function_privilege('authenticated', 'public.plan__reresolve_members(uuid, uuid)', 'EXECUTE')
               AND NOT has_function_privilege('anon', 'public.plan__reresolve_members(uuid, uuid)', 'EXECUTE')
               AND has_function_privilege('service_role', 'public.plan__reresolve_members(uuid, uuid)', 'EXECUTE'),

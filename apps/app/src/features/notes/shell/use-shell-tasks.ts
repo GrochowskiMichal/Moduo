@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { useTaskCommands } from "../../tasks/tasks-context";
 import { useNotesTaskBridge } from "../hooks/use-notes-task-bridge";
 
@@ -32,16 +33,17 @@ export function useShellTasks(input: {
   // "Reflects on refresh/refocus": re-pull the tasks bundle when the window
   // regains focus, at most every 5 s.
   const lastFocusReload = useRef(0);
-  useEffect(() => {
-    const onFocus = () => {
-      const now = Date.now();
-      if (now - lastFocusReload.current < 5000) return;
-      lastFocusReload.current = now;
-      void reloadTasks();
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [reloadTasks]);
+  useEffect(
+    () =>
+      onLifecycle((event) => {
+        if (event !== "focus") return;
+        const now = Date.now();
+        if (now - lastFocusReload.current < 5000) return;
+        lastFocusReload.current = now;
+        void reloadTasks();
+      }),
+    [reloadTasks],
+  );
 
   const taskBridge = useNotesTaskBridge({
     runtime,

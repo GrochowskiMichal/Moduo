@@ -1,201 +1,169 @@
 //! One menu row (`DropdownMenuItem` and its kin): its indicator, icon, words, shortcut and
 //! submenu arrow, and what pressing and hovering it do.
 
-#[allow(unused_imports)]
-use super::*;
+use std::rc::Rc;
 
-fn indicator(item: &MenuItem, select: bool, dot: gpui_kit::Hsla) -> Option<AnyElement> {
+use moduo_tokens::Token;
+use rune::{El, Tx};
+
+use super::menu::{pick, Kind, MenuItem, MenuLens, MenuModel};
+use crate::icon::{icon, IconName, IconSize};
+use crate::space::sp;
+use crate::text::{self, Family, TextRole};
+use crate::theme;
+
+/// What every row of one level shares.
+pub(crate) struct RowCx<S> {
+    pub(crate) model: Rc<MenuModel<S>>,
+    pub(crate) lens: MenuLens<S>,
+    pub(crate) depth: usize,
+    /// Drawn as a select's list (the check on the right).
+    pub(crate) select: bool,
+}
+
+fn indicator<S>(item: &MenuItem<S>, select: bool, ink: rune::Color) -> Option<El> {
     match item.kind {
-        Kind::Radio(true) if select => Some(
-            Icon::new(IconName::Check)
-                .size(IconSize::Sm)
-                .into_any_element(),
-        ),
-        Kind::Checkbox(true) => Some(
-            Icon::new(IconName::Check)
-                .size(IconSize::Sm)
-                .into_any_element(),
-        ),
+        Kind::Radio(true) if select => Some(icon(IconName::Check, IconSize::Sm, ink)),
+        Kind::Checkbox(true) => Some(icon(IconName::Check, IconSize::Sm, ink)),
         // Radix's `CircleIcon size-2 fill-current`: a filled dot.
-        Kind::Radio(true) => Some(div().size(sp(2.)).rounded_full().bg(dot).into_any_element()),
+        Kind::Radio(true) => Some(
+            rune::el()
+                .w(sp(2.))
+                .h(sp(2.))
+                .radius(theme::px(Token::RadiusFull))
+                .fill(ink),
+        ),
         _ => None,
     }
 }
 
-pub(super) fn row(
-    state: &Entity<MenuState>,
-    depth: usize,
+/// One row of a level: `(highlighted, its submenu open)`.
+pub(crate) fn row<S: 'static>(
+    cx: &RowCx<S>,
     ix: usize,
-    item: &MenuItem,
+    item: &MenuItem<S>,
     (highlighted, open_sub): (bool, bool),
-    // Drawn as a select's list, and the row's height.
-    (select, height): (bool, Pixels),
-    cx: &mut App,
-) -> AnyElement {
+) -> El {
     match item.kind {
         Kind::Separator => {
-            return div()
-                .flex_none()
+            return rune::el()
                 .h(sp(0.25))
                 .mx(-sp(1.))
                 .my(sp(1.))
-                .bg(theme::color(cx, Token::Border))
-                .into_any_element();
+                .fill(theme::c(Token::Border));
         }
         Kind::Label => {
-            return div()
+            return rune::row()
                 .px(sp(2.))
                 .py(sp(1.5))
-                .child(super::super::Eyebrow::new(item.label.clone()))
-                .into_any_element();
+                .child(text::role_text(TextRole::Eyebrow, item.label.clone()));
         }
         _ => {}
     }
-    let c = |t: Token| theme::color(cx, t);
+    let c = theme::c;
     let lit = highlighted || open_sub;
     let (fg, bg) = match (item.destructive, lit) {
+        // A destructive word sits on its own wash: the text step that holds 4.5:1 there
+        // (`text-danger-text`, themes call 18).
         (true, true) => (
-            c(Token::Destructive),
-            Some(theme::color_alpha(cx, Token::Destructive, 10.0)),
+            c(Token::DangerText),
+            Some(theme::c_alpha(Token::Destructive, 10.0)),
         ),
-        (true, false) => (c(Token::Destructive), None),
+        (true, false) => (c(Token::DangerText), None),
         (false, true) => (c(Token::Foreground), Some(c(Token::StateActive))),
         (false, false) => (c(Token::PopoverForeground), None),
     };
     let muted = if item.destructive {
-        c(Token::Destructive)
+        c(Token::DangerText)
     } else {
         c(Token::MutedForeground)
     };
     let checkable = matches!(item.kind, Kind::Checkbox(_) | Kind::Radio(_));
     let role = match item.kind {
-        Kind::Checkbox(_) => Role::MenuItemCheckBox,
-        Kind::Radio(_) => Role::MenuItemRadio,
-        _ => Role::MenuItem,
+        Kind::Checkbox(_) => "menuitemcheckbox",
+        Kind::Radio(_) => "menuitemradio",
+        _ => "menuitem",
     };
-    let el = div()
-        .id(ElementId::Name(item.id.clone()))
-        .test_support()
+    let style = text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular);
+    let mut el = rune::row()
+        .key(item.id.clone())
         .role(role)
-        .aria_label(item.label.clone())
-        .aria_selected(highlighted)
-        .when(checkable, |el| {
-            let on = matches!(item.kind, Kind::Checkbox(true) | Kind::Radio(true));
-            el.aria_toggled(if on { Toggled::True } else { Toggled::False })
-        })
-        .when(matches!(item.kind, Kind::Submenu(_)), |el| {
-            el.aria_expanded(open_sub)
-        })
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
+        .label(item.label.clone())
+        .focus_selected(highlighted)
+        .center_y()
         .gap(sp(2.))
         .px(sp(2.))
         .py(sp(1.5))
-        // `py-1.5` round one `text-sm` line, its edges where Chromium paints them (`row_heights`).
-        // A lead too: GPUI sets the line a whole 19 px, which would grow the item past it; a lead
-        // taller than the line (an avatar) stays centred over the padding.
-        .h(height)
-        .when(checkable && !select, |el| el.pl(sp(8.)))
-        .when(checkable && select, |el| el.pr(sp(8.)))
-        .rounded(theme::px(cx, Token::RadiusSm))
-        .text_color(fg)
-        .when_some(bg, |el, bg| el.bg(bg))
-        .when(item.disabled, |el| el.opacity(0.5));
-    let el = text::font(
-        el,
-        Family::Sans,
-        Token::TextSm,
-        Token::FontWeightRegular,
-        cx,
-    )
-    .when(checkable, |el| {
-        el.child(
-            div()
-                .absolute()
-                .when(!select, |el| el.left(sp(2.)))
-                .when(select, |el| el.right(sp(2.)))
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(sp(3.5))
-                .children(indicator(item, select, fg)),
-        )
-    })
-    .children(item.lead.as_ref().map(|f| f(cx)))
-    .children(
-        item.icon
-            .map(|i| Icon::new(i).size(IconSize::Sm).color(muted)),
-    )
-    .child(
-        div()
-            .flex_1()
-            .flex()
-            .child(text::Label::new(item.label.clone())),
-    )
-    .children(item.shortcut.clone().map(|keys| {
-        text::font(
-            div().ml_auto().pl(sp(4.)),
-            Family::Mono,
-            Token::TextXs,
-            Token::FontWeightRegular,
-            cx,
-        )
-        .text_color(c(Token::MutedForeground))
-        .child(keys)
-    }))
-    .when(matches!(item.kind, Kind::Submenu(_)), |el| {
-        let measure = state.clone();
-        let id = item.id.clone();
-        el.child(
-            div().ml_auto().child(
-                Icon::new(IconName::ChevronRight)
-                    .size(IconSize::Sm)
-                    .color(muted),
-            ),
-        )
-        .child(
-            canvas(
-                move |bounds, _, cx| {
-                    measure.update(cx, |s, _| {
-                        s.rows.retain(|(r, _)| *r != id);
-                        s.rows.push((id.clone(), bounds));
-                    })
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
-            .size_full(),
-        )
-    });
-    if item.disabled {
-        return el.into_any_element();
+        .radius(theme::px(Token::RadiusSm));
+    if let Some(bg) = bg {
+        el = el.fill(bg);
     }
-    let hover = state.clone();
-    let press = state.clone();
-    let picked = item.clone();
-    let is_sub = matches!(item.kind, Kind::Submenu(_));
-    el.on_mouse_move(move |_, _, cx| {
-        let changed = hover.read(cx).levels.get(depth).copied().flatten() != Some(ix);
-        if changed {
-            hover.update(cx, |s, cx| {
-                s.levels.truncate(depth + 1);
-                if let Some(l) = s.levels.get_mut(depth) {
-                    *l = Some(ix);
-                }
-                s.surfaces.truncate(s.levels.len());
-                if is_sub {
-                    s.levels.push(None);
-                }
-                cx.notify();
-            });
+    if checkable {
+        let on = matches!(item.kind, Kind::Checkbox(true) | Kind::Radio(true));
+        el = el.checked(on);
+        el = if cx.select {
+            el.pr(sp(8.))
+        } else {
+            el.pl(sp(8.))
+        };
+        let side = if cx.select {
+            (None, Some(sp(2.)))
+        } else {
+            (Some(sp(2.)), None)
+        };
+        el = el.child(
+            rune::row()
+                .pin(side.0, Some(0.0), side.1, Some(0.0))
+                .w(sp(3.5))
+                .center()
+                .children(indicator(item, cx.select, fg)),
+        );
+    }
+    if let Some(lead) = &item.lead {
+        el = el.child(lead());
+    }
+    if let Some(i) = item.icon {
+        el = el.child(icon(i, IconSize::Sm, muted));
+    }
+    // The label keeps its intrinsic width (a `grow(1.0)` row has a zero flex-basis and would
+    // leave the menu at its minimum, cutting the shortcut column off); a spacer takes the slack.
+    el = el
+        .child(
+            rune::row()
+                .shrink()
+                .min_w(0.0)
+                .child(rune::text(item.label.clone()).font(style).color(fg)),
+        )
+        .child(rune::el().grow(1.0));
+    if let Some(keys) = &item.shortcut {
+        el = el.child(
+            rune::row().pl(sp(4.)).child(
+                rune::text(keys.clone())
+                    .font(text::font(
+                        Family::Mono,
+                        Token::TextXs,
+                        Token::FontWeightRegular,
+                    ))
+                    .color(c(Token::MutedForeground)),
+            ),
+        );
+    }
+    let is_sub = item.is_submenu();
+    if is_sub {
+        el = el
+            .expanded(open_sub)
+            .child(icon(IconName::ChevronRight, IconSize::Sm, muted));
+    }
+    if item.disabled {
+        return el.opacity(0.5).disabled(true);
+    }
+    let lens = cx.lens;
+    let depth = cx.depth;
+    let model = cx.model.clone();
+    el.on_hover_change(move |s: &mut S, on: bool, _: &mut Tx| {
+        if on {
+            lens(s).hover(depth, ix, is_sub);
         }
     })
-    .on_click(move |_, window, cx| {
-        cx.stop_propagation();
-        pick(&press, depth, ix, &picked, window, cx);
-    })
-    .into_any_element()
+    .on_press_tx(move |s: &mut S, tx: &mut Tx| pick(s, lens, &model, depth, ix, tx))
 }

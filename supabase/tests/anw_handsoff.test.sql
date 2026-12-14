@@ -229,7 +229,7 @@ BEGIN
   UPDATE public.delegated_identities SET settings = settings || '{"max_sessions_per_day": 100}'::jsonb WHERE id = test.di('M');
 
   -- Per hour (ANW-15's rule, still on insert).
-  PERFORM test.ok(position('max_wakes_per_hour' IN pg_get_functiondef('public.anw__wake_before_insert()'::regprocedure)) > 0,
+  PERFORM test.ok(position('max_wakes_per_hour' IN pg_get_functiondef('private.anw__wake_before_insert()'::regprocedure)) > 0,
     'per-hour, per-day and per-thread limits; stop; pause all: the hourly limit is checked on insert');
 
   -- "stop" by a person ends a thread for every D.I.
@@ -510,13 +510,13 @@ DECLARE
   f text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['public.anw__schedule_wakes(timestamptz)', 'public.anw__changed_since(uuid, timestamptz)',
-                           'public.anw__chat_command()', 'public.anw__paused_all(uuid)', 'public.anw__require_admin(uuid)',
-                           'public.anw__command_word(text)', 'public.anw__keep_going_reply()',
-                           'public.anw__question_answer_wake()', 'public.anw__wake_askers(uuid)',
+                           'private.anw__chat_command()', 'public.anw__paused_all(uuid)', 'public.anw__require_admin(uuid)',
+                           'public.anw__command_word(text)', 'private.anw__keep_going_reply()',
+                           'private.anw__question_answer_wake()', 'public.anw__wake_askers(uuid)',
                            'public.anw__wake_asked_by(uuid)', 'public.anw_run_narrowed(uuid)'] LOOP
     PERFORM test.ok(NOT has_function_privilege('authenticated', f, 'EXECUTE')
                     AND NOT has_function_privilege('anon', f, 'EXECUTE'), 'grants: ' || f || ' is internal');
   END LOOP;
-  PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'anw-handsoff-wake' AND schedule = '* * * * *'),
+  PERFORM test.ok(EXISTS (SELECT 1 FROM private.job_steps WHERE name = 'anw-handsoff-wake' AND period_min = 1),
     'grants: the scheduler runs every minute');
 END $$;

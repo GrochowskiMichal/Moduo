@@ -1,4 +1,4 @@
-// Regression test (un-parked HV-15 proof) for a variant of benchmarks/escapes/645-3-error-as-empty: a failed uploads DB open reads as "no files waiting". Fails with the fix reverted.
+// Regression test (un-parked HV-15 proof) for a variant of 645-3-error-as-empty: a failed uploads DB open reads as "no files waiting". Fails with the fix reverted.
 // Run: bun run --cwd apps/app test src/lib/uploads/index.645-3.test.ts
 //
 // Settings → Advanced → "Reset local cache" reads countPendingUploads before

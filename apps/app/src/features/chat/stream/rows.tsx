@@ -26,6 +26,9 @@ import { chipClasses } from "@/components/ui/chip";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Reactions } from "@/components/ui/reactions";
+import { AgentAvatar, AgentName } from "@/features/anw/agent-avatar";
+import type { Crew } from "@/features/anw/crew-label";
+import { useCrew } from "@/features/anw/di-names";
 import { LazyApprovalMessage, LazyQuestionCard } from "@/features/anw/lazy";
 import { RunWatchLine } from "@/features/anw/runner/watch-line";
 import { Reference } from "@/features/spine/references/ui/reference";
@@ -452,13 +455,25 @@ function pickerStateOf(m: ChatMessage, handlers: RowHandlers): PickerState | und
   return { open: isOpen(m), onOpenChange: (open) => change(m, open) };
 }
 
+/** The row's author: an agent's name with its person muted (CREW-3), a key's person, or the name. */
+function shownAuthor(
+  message: ChatMessage,
+  person: ChatPerson | undefined,
+  name: string,
+  crew: Crew,
+): ReactNode {
+  if (viaDi(message))
+    return <AgentName crew={crew} diId={message.diId} stored={message.authorLabel} />;
+  return viaKey(message) ? (person?.name ?? "Former member") : name;
+}
+
 /** An author's name: opens their card on click, previews it on hover (CV-8b). */
 function AuthorName({
   name,
   userId,
   handlers,
 }: {
-  name: string;
+  name: ReactNode;
   userId: string | null;
   handlers: RowHandlers;
 }) {
@@ -495,12 +510,14 @@ function AuthorLine({
   message,
   person,
   name,
+  crew,
   handlers,
   after,
 }: {
   message: ChatMessage;
   person: ChatPerson | undefined;
   name: string;
+  crew: Crew;
   handlers: RowHandlers;
   /** After the time: a run's "↳ Name" (call 6). */
   after?: ReactNode;
@@ -508,7 +525,7 @@ function AuthorLine({
   return (
     <div className="flex min-w-0 items-baseline gap-2 leading-normal">
       <AuthorName
-        name={viaKey(message) ? (person?.name ?? "Former member") : name}
+        name={shownAuthor(message, person, name, crew)}
         userId={message.authorId}
         handlers={handlers}
       />
@@ -604,7 +621,8 @@ export function MessageRow({
   /** A reply whose message isn't here draws a stub of its quote (the stream; U17). */
   quoteStub?: boolean;
 }) {
-  const name = authorName(message, person);
+  const crew = useCrew();
+  const name = authorName(message, person, crew);
   const pending = message.sendState === "sending" || message.sendState === "waiting";
   return (
     <div className={first ? "pt-(--feed-person-gap)" : undefined}>
@@ -635,12 +653,12 @@ export function MessageRow({
         )}
       >
         {first ? (
-          <PersonAvatar
+          <AgentAvatar
             name={name}
             id={message.authorId ?? message.authorLabel ?? undefined}
             src={person?.avatarUrl}
             size="feed"
-            di={viaDi(message)}
+            diId={message.diId}
             className="mt-0.5"
           />
         ) : (
@@ -665,6 +683,7 @@ export function MessageRow({
               message={message}
               person={person}
               name={name}
+              crew={crew}
               handlers={handlers}
               after={
                 inRun ? (

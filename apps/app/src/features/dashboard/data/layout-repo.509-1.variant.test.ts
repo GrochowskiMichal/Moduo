@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-1-error-read-as-empty: a failed cloud read on a
+// HV-15 variant of 509-1-error-read-as-empty: a failed cloud read on a
 // device with no cached layout seeds the default with a fresh stamp, which then beats the
 // account's real (older-stamped) layout and rides up over it on the next edit. Fixed in MOD-558; kept as a regression test.
 // Run: bun run --cwd apps/app test src/features/dashboard/data/layout-repo.509-1.variant.test.ts

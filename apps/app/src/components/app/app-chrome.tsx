@@ -64,6 +64,7 @@ import {
 } from "../../lib/entity-open";
 import { drawsWindowButtons, useAppHotkeys } from "../../lib/hotkeys";
 import { initialsOf } from "../../lib/initials";
+import { useModuleOrder } from "../../lib/preferences";
 import { useGlobalShortcuts, useShortcut } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -73,7 +74,7 @@ import { IconButton } from "../ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { WorkspaceSwitcher } from "../workspace-switcher";
 import { AnalyticsConsentPrompt } from "./analytics-consent-prompt";
-import { visibleModuleNavItems } from "./app-chrome-constants";
+import { chromeModuleNavItems } from "./app-chrome-constants";
 import { SearchSurface, useNewItemKey } from "./bar/search-surface";
 import { CaptureShell } from "./capture-shell";
 import { GlobalBottomBar } from "./global-bottom-bar";
@@ -300,12 +301,12 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
 
   const chatTabShows = chatBadge.shows;
   const flags = useFlags();
+  // The person's module order (SN-13): the tabs, ⌘ numbers, the bar's tabs row, the
+  // keymap's Go to slots and the capture's type keys all read this one list.
+  const moduleOrder = useModuleOrder();
   const modulesNavItems = useMemo(
-    () =>
-      visibleModuleNavItems(modulePermissions, flags.on).filter(
-        (tab) => tab.module !== "chat" || chatTabShows,
-      ),
-    [modulePermissions, flags.on, chatTabShows],
+    () => chromeModuleNavItems(modulePermissions, flags.on, chatTabShows, moduleOrder),
+    [modulePermissions, flags.on, chatTabShows, moduleOrder],
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);
@@ -668,7 +669,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
           </div>
         </div>
         <SearchSurface navItems={modulesNavItems} />
-        <CaptureShell />
+        <CaptureShell modules={modulesNavItems} />
         <GlobalShortcutsDialog modules={navModules} />
         <SettingsModal />
         <AnalyticsConsentPrompt />

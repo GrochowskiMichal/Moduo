@@ -213,9 +213,37 @@
         "text": "oklch(0 calc(0 * 1 * 0) 0)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -1397,9 +1425,37 @@
         "text": "oklch(0.965 calc(0 * 0.35 * 0.77) 0)",
         "color": [0.953923, 0.954098, 0.954115, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -2578,9 +2634,37 @@
         "text": "oklch(0 calc(0.0204 * 1 * 0) 70)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -3761,9 +3845,37 @@
         "text": "oklch(0 calc(0 * 1 * 0) 0)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -4946,9 +5058,37 @@
         "text": "oklch(0.965 calc(0 * 0.35 * 0.77) 0)",
         "color": [0.953923, 0.954098, 0.954115, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -6129,9 +6269,37 @@
         "text": "oklch(0 calc(0 * 1 * 0) 0)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -7315,9 +7483,37 @@
         "text": "oklch(0.15 calc(0 * 1 * 0.77) 0)",
         "color": [0.0434721, 0.0434891, 0.0434907, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -8497,9 +8693,37 @@
         "text": "oklch(0 calc(0.0204 * 1 * 0) 70)",
         "color": [0, 0, 0, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -9679,9 +9903,37 @@
         "text": "oklch(0.15 calc(0.0187 * 1 * 0.77) 195)",
         "color": [0.0183601, 0.0512849, 0.0509526, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -10858,9 +11110,37 @@
         "text": "oklch(0.965 calc(0.0204 * 0.35 * 0.77) 320)",
         "color": [0.960942, 0.949959, 0.963634, 1]
       },
+      "bar-chip-h": {
+        "text": "1.5rem",
+        "px": 24
+      },
       "bar-h": {
         "text": "3rem",
         "px": 48
+      },
+      "bar-line-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "bar-max-h": {
+        "text": "30rem",
+        "px": 480
+      },
+      "bar-row-h": {
+        "text": "2.375rem",
+        "px": 38
+      },
+      "bar-tab-h": {
+        "text": "1.625rem",
+        "px": 26
+      },
+      "bar-top": {
+        "text": "6rem",
+        "px": 96
+      },
+      "bar-w": {
+        "text": "40rem",
+        "px": 640
       },
       "blue-active": {
         "text": "oklch(0.60 0.18 245)",
@@ -12091,9 +12371,37 @@
           "text": "oklch(0 calc(0 * 1 * 0) 0)",
           "color": [0, 0, 0, 1]
         },
+        "bar-chip-h": {
+          "text": "1.5rem",
+          "px": 24
+        },
         "bar-h": {
           "text": "3rem",
           "px": 48
+        },
+        "bar-line-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
+        "bar-max-h": {
+          "text": "30rem",
+          "px": 480
+        },
+        "bar-row-h": {
+          "text": "2.375rem",
+          "px": 38
+        },
+        "bar-tab-h": {
+          "text": "1.625rem",
+          "px": 26
+        },
+        "bar-top": {
+          "text": "6rem",
+          "px": 96
+        },
+        "bar-w": {
+          "text": "40rem",
+          "px": 640
         },
         "blue-active": {
           "text": "oklch(0.60 0.18 245)",
@@ -13277,9 +13585,37 @@
           "text": "oklch(0 calc(0 * 1 * 0) 0)",
           "color": [0, 0, 0, 1]
         },
+        "bar-chip-h": {
+          "text": "1.5rem",
+          "px": 24
+        },
         "bar-h": {
           "text": "3rem",
           "px": 48
+        },
+        "bar-line-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
+        "bar-max-h": {
+          "text": "30rem",
+          "px": 480
+        },
+        "bar-row-h": {
+          "text": "2.375rem",
+          "px": 38
+        },
+        "bar-tab-h": {
+          "text": "1.625rem",
+          "px": 26
+        },
+        "bar-top": {
+          "text": "6rem",
+          "px": 96
+        },
+        "bar-w": {
+          "text": "40rem",
+          "px": 640
         },
         "blue-active": {
           "text": "oklch(0.60 0.18 245)",
@@ -14460,9 +14796,37 @@
           "text": "oklch(0 calc(0 * 1 * 0) 0)",
           "color": [0, 0, 0, 1]
         },
+        "bar-chip-h": {
+          "text": "1.5rem",
+          "px": 24
+        },
         "bar-h": {
           "text": "3rem",
           "px": 48
+        },
+        "bar-line-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
+        "bar-max-h": {
+          "text": "30rem",
+          "px": 480
+        },
+        "bar-row-h": {
+          "text": "2.375rem",
+          "px": 38
+        },
+        "bar-tab-h": {
+          "text": "1.625rem",
+          "px": 26
+        },
+        "bar-top": {
+          "text": "6rem",
+          "px": 96
+        },
+        "bar-w": {
+          "text": "40rem",
+          "px": 640
         },
         "blue-active": {
           "text": "oklch(0.60 0.18 245)",

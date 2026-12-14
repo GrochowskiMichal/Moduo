@@ -112,17 +112,43 @@ describe("scoped lens, everywhere groups, nothing here", () => {
     expect(view.groups).toEqual([]);
   });
 
-  it("scoped: that module's rows flat, best first; a task found by its ID leads", () => {
+  it("scoped: that module's rows flat, in the server's order; a task found by its ID leads", () => {
     const hits = [
-      hit("task", "t1", { score: 0.2 }),
       hit("bucket", "p1", { score: 0.8 }),
       hit("note", "n1", { score: 0.99 }),
       hit("task", "t2", { score: 0.5 }),
+      hit("task", "t1", { score: 0.2 }),
     ];
     const view = buildFindView({ hits, scope: "tasks", tabs, lead: hit("task", "t9") });
     if (view.kind !== "scoped") throw new Error(view.kind);
     expect(view.rows.map((r) => r.entity_id)).toEqual(["t9", "p1", "t2", "t1"]);
     expect(view.seeAll).toBeNull();
+  });
+
+  it("scoped: what you picked for these letters stays where search_all put it (SN-12)", () => {
+    // search_all's bands: the exact title, then your pick (an older note, lower score),
+    // then the other exact hits. Sorting by score alone would drop the pick to last.
+    const hits = [
+      hit("note", "exact", { title: "Wombat", score: 0.7 }),
+      hit("note", "picked", { title: "Wombat budget", score: 0.3 }),
+      hit("note", "fresh", { title: "Wombat plan", score: 0.8 }),
+    ];
+    const view = buildFindView({ hits, scope: "notes", tabs });
+    if (view.kind !== "scoped") throw new Error(view.kind);
+    expect(view.rows.map((r) => r.entity_id)).toEqual(["exact", "picked", "fresh"]);
+  });
+
+  it("scoped Mail sorts by score once this computer's threads joined; the server's alone keep its order", () => {
+    const hits = [
+      hit("email_thread", "e1", { score: 0.2 }),
+      hit("email_thread", "e2", { score: 0.9 }),
+    ];
+    const merged = buildFindView({ hits, scope: "email", tabs, localMail: true });
+    if (merged.kind !== "scoped") throw new Error(merged.kind);
+    expect(merged.rows.map((r) => r.entity_id)).toEqual(["e2", "e1"]);
+    const web = buildFindView({ hits, scope: "email", tabs });
+    if (web.kind !== "scoped") throw new Error(web.kind);
+    expect(web.rows.map((r) => r.entity_id)).toEqual(["e1", "e2"]);
   });
 
   it("Email and Chat end with See all", () => {

@@ -61,7 +61,7 @@ SELECT pg_temp.ok(bool_and(NOT has_function_privilege('anon', f, 'EXECUTE') AND 
   'every TX-3 function (14): service_role only')
 FROM unnest(ARRAY[
   'public.email_enqueue(text, text, uuid, jsonb, text, timestamptz)', 'public.email_cancel(text)',
-  'public.email_outbox__kick()', 'public.email_outbox__after_insert()', 'public.email_outbox__tick()',
+  'public.email_outbox__kick()', 'private.email_outbox__after_insert()', 'public.email_outbox__tick()',
   'public.email_outbox__authorize(text)', 'public.email_outbox__run_start(integer)', 'public.email_outbox__run_stop(uuid)',
   'public.email_outbox__claim(integer, integer)',
   'public.email_outbox__finish(uuid, text, text, text, timestamptz)', 'public.email_suppression__add(text, text, text)',

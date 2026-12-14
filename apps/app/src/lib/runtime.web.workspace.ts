@@ -49,10 +49,11 @@ function connectionWorkspaces(rows: unknown[]): ConnectionWorkspace[] {
  * (AO-S4's workspace_api_keys_my_connections). Throws when the read fails.
  */
 async function readConnectionLevels(): Promise<Map<string, ConnectionLevels>> {
-  const rpc = supabaseClient.rpc as unknown as (
-    fn: string,
-  ) => PromiseLike<{ data: unknown; error: any }>;
-  const data = await runRpc(rpc("workspace_api_keys_my_connections"));
+  // Called as a method: supabase-js's rpc reads this.rest, so a detached copy throws.
+  const db = supabaseClient as unknown as {
+    rpc(fn: string): PromiseLike<{ data: unknown; error: any }>;
+  };
+  const data = await runRpc(db.rpc("workspace_api_keys_my_connections"));
   return new Map(
     (Array.isArray(data) ? (data as Record<string, any>[]) : [])
       .filter((c) => c && typeof c.connection_id === "string")
@@ -651,12 +652,12 @@ export const webWorkspace: WorkspaceRuntime = {
     replaceIds,
   }) {
     // AO-S4's grant isn't in the prod-generated types until its migration ships.
-    const rpc = supabaseClient.rpc as unknown as (
-      fn: string,
-      args: Record<string, unknown>,
-    ) => PromiseLike<{ data: unknown; error: any }>;
+    // Called as a method: supabase-js's rpc reads this.rest, so a detached copy throws.
+    const db = supabaseClient as unknown as {
+      rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: any }>;
+    };
     const data = await runRpc(
-      rpc("workspace_api_keys_connect_oauth_grant", {
+      db.rpc("workspace_api_keys_connect_oauth_grant", {
         p_authorization_id: authorizationId,
         p_workspaces: workspaces.map((w) => ({
           workspace_id: w.workspaceId,

@@ -95,31 +95,26 @@ BEGIN
   INSERT INTO test.ids SELECT 'Q', id FROM public.chat_channels WHERE workspace_id = test.id('W') AND name = 'builds';
 END $$;
 
--- ── The D.I. name ───────────────────────────────────────────────────────────
+-- ── The agent's name (CREW-2: its stored name, not one derived from its person) ──
 DO $$
 BEGIN
-  PERFORM test.ok(public.anw__di_name(test.id('M'), test.id('W')) = 'D.I. Mike G.',
-    'two members share a first name (any case): the D.I. name adds the last initial',
-    public.anw__di_name(test.id('M'), test.id('W')));
-  PERFORM test.ok(public.anw__di_name(test.id('M2'), test.id('W')) = 'D.I. mike A.',
-    'the other Mike gets his own initial', public.anw__di_name(test.id('M2'), test.id('W')));
-  PERFORM test.ok(public.anw__di_name(test.id('N'), test.id('W')) = 'D.I. Nora',
-    'a unique first name stays alone');
-  PERFORM test.ok(public.anw__di_name(test.id('M'), test.id('WY')) = 'D.I. Mike',
-    'the same person is "D.I. Mike" where nobody shares the name');
-  UPDATE public.profiles SET display_name = 'Mike' WHERE id = test.id('M2');
-  PERFORM test.ok(public.anw__di_name(test.id('M2'), test.id('W')) = 'D.I. Mike',
-    'a one-word name has no initial to add');
-  UPDATE public.profiles SET display_name = 'mike Adams' WHERE id = test.id('M2');
-  PERFORM test.ok(to_regprocedure('public.anw__di_name(uuid)') IS NULL,
-    'the workspace-blind name is gone');
+  PERFORM test.ok(public.anw__di_label(test.di('M')) = 'Mike''s agent',
+    'an agent''s label is its stored name, whoever shares its person''s first name',
+    public.anw__di_label(test.di('M')));
+  PERFORM test.ok(public.anw__di_label(test.di('N')) = 'Nora''s agent',
+    'each agent has its own stored name', public.anw__di_label(test.di('N')));
+  PERFORM test.ok(public.anw__di_label(test.di('M', 'WY')) = 'Mike''s agent',
+    'the same person''s agent in another workspace has its own name');
+  PERFORM test.ok(to_regprocedure('public.anw__di_name(uuid)') IS NULL
+                  AND to_regprocedure('public.anw__di_name(uuid,uuid)') IS NULL,
+    'the derived names are gone');
   PERFORM test.ok(
-    NOT has_function_privilege('authenticated', 'public.anw__di_name(uuid,uuid)', 'EXECUTE')
-    AND NOT has_function_privilege('anon', 'public.anw__di_name(uuid,uuid)', 'EXECUTE')
+    NOT has_function_privilege('authenticated', 'public.anw__di_label(uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.anw__di_label(uuid)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.perm_di_id()', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.perm_di_id()', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.anw__check_binding(uuid,uuid,uuid)', 'EXECUTE')
-    AND NOT has_function_privilege('authenticated', 'public.anw__stamp_di()', 'EXECUTE'),
+    AND NOT has_function_privilege('authenticated', 'private.anw__stamp_di()', 'EXECUTE'),
     'the name, perm_di_id and the binding helpers are the service role''s');
 END $$;
 
@@ -184,7 +179,7 @@ BEGIN
     jsonb_build_object('id', test.id('T1'), 'title', 'Ship it', 'bucket_id', test.id('SB'))));
   SELECT actor_type, actor_id, actor_label INTO r FROM public.module_activity
    WHERE entity_id = test.id('T1') AND op = 'tasks.create';
-  PERFORM test.ok(r.actor_type = 'di' AND r.actor_id = test.di('M') AND r.actor_label = 'D.I. Mike G.',
+  PERFORM test.ok(r.actor_type = 'di' AND r.actor_id = test.di('M') AND r.actor_label = 'Mike''s agent',
     'writes through a bound key are attributed to the D.I.: a task change',
     v || ' / ' || coalesce(r.actor_type, '-') || ':' || coalesce(r.actor_label, '-'));
   PERFORM test.ok((SELECT owner_id FROM public.tasks WHERE id = test.id('T1')) = test.id('M'),
@@ -201,17 +196,17 @@ BEGIN
   v := test.key_val('KD', format($q$SELECT (public.comments_op_add(%L, 'task', %L, 'Looks good'))::text$q$,
     test.id('W'), test.id('T1')));
   SELECT di_id, author_label INTO r FROM public.comments WHERE entity_id = test.id('T1') AND body = 'Looks good';
-  PERFORM test.ok(r.di_id = test.di('M') AND r.author_label = 'D.I. Mike G.',
+  PERFORM test.ok(r.di_id = test.di('M') AND r.author_label = 'Mike''s agent',
     'writes through a bound key are attributed to the D.I.: a comment', v);
 
   -- A chat message and its activity line.
   v := test.key_val('KD', format($q$SELECT (public.chat_op_agent_post(%L, %L, 'Build is green')).id::text$q$,
     test.id('W'), test.ref('Q')));
   SELECT di_id, author_label, author_kind INTO r FROM public.chat_messages WHERE id::text = v;
-  PERFORM test.ok(r.di_id = test.di('M') AND r.author_label = 'D.I. Mike G.',
+  PERFORM test.ok(r.di_id = test.di('M') AND r.author_label = 'Mike''s agent',
     'writes through a bound key are attributed to the D.I.: a chat message', v);
   PERFORM test.ok(public.chat__sender_label((SELECT m FROM public.chat_messages m WHERE id::text = v), test.id('M'))
-                  = 'D.I. Mike G.',
+                  = 'Mike''s agent',
     'its notices name the D.I., not "Mike · via …"');
 
   -- Clients never set or change di_id.
@@ -244,7 +239,7 @@ BEGIN
          FROM public.chat_channels c JOIN public.chat_messages m ON m.channel_id = c.id
         WHERE m.id = %L$q$, test.id('M'), test.id('N'), v_msg));
   SELECT actor_type, actor_id, actor_label, payload INTO r FROM public.module_activity WHERE id::text = v;
-  PERFORM test.ok(r.actor_type = 'di' AND r.actor_id = test.di('M') AND r.actor_label = 'D.I. Mike G.',
+  PERFORM test.ok(r.actor_type = 'di' AND r.actor_id = test.di('M') AND r.actor_label = 'Mike''s agent',
     'chat__activity mirrors the D.I. attribution of module_activity_log',
     v || ' / ' || coalesce(r.actor_type, '-') || ':' || coalesce(r.actor_label, '-'));
   PERFORM test.ok(r.payload ->> 'di_person_id' = test.id('M')::text,

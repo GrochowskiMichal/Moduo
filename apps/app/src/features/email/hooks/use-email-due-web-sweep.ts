@@ -17,6 +17,7 @@ import { useEffect, useRef } from "react";
 
 import { isTauriRuntime } from "../../../lib/runtime";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { selectWebFollowUpDue } from "../due-web-sweep";
@@ -58,11 +59,12 @@ export function useEmailDueWebSweep(ctx: Ctx): void {
     };
 
     void tick();
-    const onFocus = () => void tick();
-    window.addEventListener("focus", onFocus);
+    const stopHearing = onLifecycle((event) => {
+      if (event === "focus") void tick();
+    });
     return () => {
       cancelled = true;
-      window.removeEventListener("focus", onFocus);
+      stopHearing();
     };
   }, [isDesktop]);
 }

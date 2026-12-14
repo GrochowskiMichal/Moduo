@@ -6,6 +6,12 @@ paths:
   .github/workflows/_desktop-release.yml:
     ignore:
       - 'property "[a-z0-9_]+" is not defined in object type'
+  .github/workflows/_native-release.yml:
+    ignore:
+      - 'property "[a-z0-9_]+" is not defined in object type'
+  .github/workflows/_pick-mac-runner.yml:
+    ignore:
+      - 'property "[a-z0-9_]+" is not defined in object type'
   .github/workflows/_deploy-web.yml:
     ignore:
       - 'property "[a-z0-9_]+" is not defined in object type'

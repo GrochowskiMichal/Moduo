@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/509-1-error-read-as-empty: `liveBucketOrInbox` drops the
+// HV-15 variant of 509-1-error-read-as-empty: `liveBucketOrInbox` drops the
 // error of its "is this project live?" read, so a failed read reads as "no such project" and a
 // move (or a capture) into a real project files the task in the Inbox. Fixed in MOD-560; kept as a regression test.
 // Run: bun run --cwd apps/app test src/lib/runtime.web.tasks.509-1.variant.test.ts

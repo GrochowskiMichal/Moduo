@@ -10,6 +10,8 @@
 //!   - **Undo is offered once**, puts back only what is still in the changed state, and its own
 //!     write offers no second Undo.
 
+use std::sync::Arc;
+
 use std::collections::HashMap;
 
 use futures::FutureExt;
@@ -76,8 +78,8 @@ fn message_of(e: &ServerError) -> String {
 #[derive(Clone)]
 struct Landed {
     write: BulkWrite,
-    before: Task,
-    after: Task,
+    before: Arc<Task>,
+    after: Arc<Task>,
 }
 
 impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
@@ -209,7 +211,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                         landed.push(Landed {
                             write: write.clone(),
                             before: before.clone(),
-                            after,
+                            after: Arc::new(after),
                         });
                     }
                 }
@@ -229,7 +231,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                             landed.push(Landed {
                                 write: write.clone(),
                                 before: before.clone(),
-                                after,
+                                after: Arc::new(after),
                             });
                         }
                     }
@@ -377,7 +379,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             return Vec::new();
         }
         let mut refused: Vec<BulkRefusal> = Vec::new();
-        let mut going: Vec<Task> = Vec::new();
+        let mut going: Vec<Arc<Task>> = Vec::new();
         for id in ids {
             let Some(t) = ctx.find_live(id) else {
                 continue;

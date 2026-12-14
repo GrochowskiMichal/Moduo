@@ -1,7 +1,7 @@
-// Settings → Mail saved an item (MV4-12a): every settings mirror is its own copy
-// (`startEmailSettingsMirror` per caller), so the open Mail page's mirror pulls the
+// Settings → Mail saved an item (MV4-12a): the open Mail page's mirror pulls the
 // change now instead of on the next window focus, and the composer's template
-// picker and automatic Bcc read it at once.
+// picker and automatic Bcc read it at once. Since DP-0 the screens share one
+// mirror per person, so this read mostly finds the save already applied.
 
 import type { EmailSettingsMirror } from "./mirror";
 

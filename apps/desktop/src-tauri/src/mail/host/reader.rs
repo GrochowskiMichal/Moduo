@@ -248,7 +248,7 @@ impl Store {
             // A follow-up this build can't read (another build's shape, a
             // partial write) is left as it is, never deleted by a read: the
             // build that wrote it, or the person arming or clearing it, decides
-            // (benchmarks/escapes/509-5-decode-failure-then-delete).
+            // (509-5-decode-failure-then-delete).
             let Ok(f) = serde_json::from_str::<FollowUp>(&raw) else {
                 continue;
             };
@@ -674,7 +674,7 @@ pub fn substance_snippet(text: Option<&str>, stored: &str, subject: &str) -> Str
 #[cfg(test)]
 mod tests;
 
-// HV-15 variant of benchmarks/escapes/509-5-decode-failure-then-delete (fixed): a
+// HV-15 variant of 509-5-decode-failure-then-delete (fixed): a
 // follow-up that wouldn't decode was deleted by the Follow-ups view's read. It is now
 // left as it is.
 // Run: cargo test --lib unreadable_followup

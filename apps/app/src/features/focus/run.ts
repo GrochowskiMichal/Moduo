@@ -24,6 +24,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { registerPoll } from "../../lib/sync/conductor/leader";
+import { onLifecycle } from "../../lib/sync/conductor/lifecycle";
 import {
   adoptFocusRun,
   focusClockIsHere,
@@ -107,7 +109,7 @@ let deviceId = readDeviceId();
 let epoch = 0;
 let unsubRealtime: (() => void) | null = null;
 let unsubSession: (() => void) | null = null;
-let pollHandle: ReturnType<typeof setInterval> | null = null;
+let stopPoll: (() => void) | null = null;
 let heartbeatHandle: ReturnType<typeof setInterval> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingTake = false;
@@ -869,18 +871,18 @@ function onStorage(event: StorageEvent): void {
 function listenToWindow(): void {
   if (windowListening || typeof window === "undefined") return;
   windowListening = true;
-  window.addEventListener("focus", onVisible);
-  document.addEventListener("visibilitychange", onVisible);
-  window.addEventListener("online", onVisible);
+  onLifecycle((event) => {
+    if (event === "focus" || event === "visible" || event === "online") onVisible();
+  });
   window.addEventListener("storage", onStorage);
 }
 
 function stopTimers(): void {
-  if (pollHandle !== null) clearInterval(pollHandle);
+  stopPoll?.();
   if (heartbeatHandle !== null) clearInterval(heartbeatHandle);
   if (saveTimer !== null) clearTimeout(saveTimer);
   if (pendingEnd) clearTimeout(pendingEnd.handle);
-  pollHandle = null;
+  stopPoll = null;
   heartbeatHandle = null;
   saveTimer = null;
   pendingTake = false;
@@ -947,7 +949,19 @@ export function attachRunUser(
   unsubSession = subscribeFocusSession(reconcile);
   heartbeatHandle = setInterval(heartbeat, HEARTBEAT_MS);
   if (rt) {
-    pollHandle = setInterval(poll, POLL_MS);
+    // One tab per person polls (DP-2); the others hear the run it saves
+    // through `storage`.
+    stopPoll = registerPoll(
+      {
+        key: "focus-run",
+        everyMs: POLL_MS,
+        read: async () => {
+          poll();
+          return null;
+        },
+      },
+      () => {},
+    );
     const subscribe = opts.subscribe === undefined ? defaultSubscribe : opts.subscribe;
     if (subscribe) {
       unsubRealtime = subscribe(

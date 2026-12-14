@@ -2,7 +2,7 @@ name: Deploy web (shared)
 
 # Deploys one commit to production (specs/release-v2.md, REL-2): the web app to app.moduo.app
 # (Worker moduo-app-production), then the landing to moduo.app (moduo-landing-production, whose
-# /book and /static go to that app Worker). Called by release.yml (a vX.Y.Z tag) and
+# /book and /static go to that app Worker). Called by release.yml (a vYYYY.M.D.N tag) and
 # deploy-prod.yml (redeploy a tag). The caller checks the commit first (scripts/release/check-tag.sh).
 #
 # The commit is rebuilt with the production version label (VERSION, no -rc): the same source and
@@ -15,7 +15,7 @@ name: Deploy web (shared)
 # by itself and fails the job, so the landing, desktop and the release notes don't ship.
 #
 # Manual rollback: Cloudflare dashboard → Workers → moduo-app-production → Deployments → Rollback,
-# or `npx wrangler rollback --env production` in apps/app (same for apps/landing). See docs/release.md.
+# or `npx wrangler rollback --env production` in apps/app (same for apps/landing-legacy). See docs/release.md.
 on:
   workflow_call:
     inputs:
@@ -216,15 +216,22 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      # The pages are an Astro build (apps/landing_awwwards), so the landing needs dependencies.
+      # The pages are an Astro build (apps/site), so the landing needs dependencies.
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # A rollback can deploy a tag cut before 2026-12-09, when the folder was still apps/landing.
+      - name: Locate the landing
+        run: |
+          d=apps/landing-legacy
+          [ -d "$d" ] || d=apps/landing
+          echo "LANDING_DIR=$d" >> "$GITHUB_ENV"
+
       - name: Build the landing
-        run: node apps/landing/build.mjs
+        run: node "$LANDING_DIR/build.mjs"
 
       - name: Deploy
-        working-directory: apps/landing
+        working-directory: ${{ env.LANDING_DIR }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

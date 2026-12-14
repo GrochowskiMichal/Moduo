@@ -1,4 +1,4 @@
-// HV-15 variant of benchmarks/escapes/822-1-queue-bypass: an edit that changes a
+// HV-15 variant of 822-1-queue-bypass: an edit that changes a
 // task's status together with another field (writeTask's field-level save) goes
 // live past an older check-off still waiting in the outbox for the same task,
 // so the older check-off lands last and wins. Fixed in MOD-724 (writeTask says

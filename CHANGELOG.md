@@ -5,6 +5,77 @@ https://moduo.app/changelog.
 
 <!-- Generated from release-notes/releases.json by scripts/release/changes.ts. Don't edit by hand. -->
 
+## 2026.1214.0 · 2026-12-14
+
+### New
+
+- Settings → Crew: create up to five agents, each with its own name, face, colour and preset, pause or remove them, and see your teammates' crews.
+- When you connect Claude or make a key, choose to act as yourself or as any of your agents. Mentioning in chat now lists your team's agents with their faces.
+- On the desktop app, each agent can run on its own Claude sign-in with its own model and effort, so several agents can work side by side on one Mac.
+
+### Improved
+
+- Agents now go by their own names in chat, comments, the activity trail and their replies, and the agents' channel is now called Crew.
+- Agents now show their own face and colour wherever they act, with their name and the person they work for, like "Kestrel · Mike".
+- The Board on Home now shows each agent at work with its face, whose agent it is, what it's doing and whether it's available.
+- With several Moduo tabs or windows open, only one checks the server in the background and shares what it finds; tabs you aren't looking at wait until you come back.
+- Coming back to Tasks catches up faster: everything that changed while you were away now arrives together instead of piece by piece.
+
+## 2026.1213.4 · 2026-12-13
+
+### Improved
+
+- Reliability improvements.
+
+## 2026.1213.3 · 2026-12-13
+
+### Improved
+
+- Coming back to Moduo or reconnecting no longer sends a burst of requests, so the app stays responsive and stops retrying reads it can't fix.
+
+## 2026.1213.2 · 2026-12-13
+
+### Improved
+
+- Reliability improvements.
+
+## 2026.1213.1 · 2026-12-13
+
+### Improved
+
+- Reliability improvements.
+
+## 2026.1213.0 · 2026-12-13
+
+### Improved
+
+- Reliability improvements.
+
+## 2026.1212.0 · 2026-12-12
+
+### Improved
+
+- Release dates now read the same way everywhere, for example 9 Dec 2026.
+- Without a profile photo, your initials now show instead of a placeholder image.
+- Snooze in Mail is now H, the same key that puts things off in Chat.
+- Settings now show the app's version and build as numbers made from the release date, and the changelog dates read shorter.
+
+### Fixed
+
+- The home page shows its opening screen once again, and the logo grows out of it as you scroll.
+
+## 1.10.0 · 2026-12-08
+
+### New
+
+- When you connect an agent like Claude, you choose which workspaces it can use and whether it can view or edit, and you can change that later in Settings.
+- Workspace owners can allow agents, limit them to viewing, or turn them off, and see who connected each one.
+- Signing in and getting started are redesigned: a cleaner code screen, then your name and photo, what you'll use Moduo for, and who to invite.
+
+### Improved
+
+- Meeting invitations in Mail now answer Yes, No or Maybe, the same words Calendar uses.
+
 ## 1.9.3 · 2026-12-02
 
 ### Improved

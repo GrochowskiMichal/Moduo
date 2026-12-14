@@ -94,6 +94,8 @@ describe("DateField: a typed time survives a click outside (DS-6, live TimeInput
     const time = screen.getByLabelText("Time");
     for (const v of ["4", "4p", "4pm"]) fireEvent.change(time, { target: { value: v } });
     clickOutside();
+    // Radix 1.8 dismisses on the click that ends the press, a microtask later for a synthetic one.
+    await act(async () => {});
     expect(calls).toHaveLength(1);
     expect(calls[0]?.getHours()).toBe(16);
   });

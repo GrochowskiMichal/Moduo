@@ -1,6 +1,6 @@
 /**
  * Edge Function: moduo-mcp — the one Moduo MCP connector
- * (improvement-plan Session 9; docs/moduo-mcp-connector.md).
+ * (docs/archive/improvement-plan.md Session 9; docs/moduo-mcp-connector.md).
  *
  * Stateless MCP over Streamable HTTP on the official SDK (server.ts, MCPO-2):
  * every POST is authenticated by a workspace API key, or by an app's OAuth

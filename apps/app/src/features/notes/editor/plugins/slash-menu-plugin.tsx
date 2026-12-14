@@ -20,9 +20,9 @@ import {
   $getNodeByKey,
   $getSelection,
   $insertNodes,
+  $isElementNode,
   $isRangeSelection,
   $isTextNode,
-  type ElementNode,
   type LexicalEditor,
   type NodeKey,
 } from "lexical";
@@ -190,8 +190,9 @@ function runBasicCommand(id: SlashCommandId): void {
       const table = $createTableNodeWithDimensions(3, 3, { rows: true, columns: false });
       $insertNodes([table, $createParagraphNode()]);
       // Start typing in the first cell, not on the line under the table.
-      const firstCell = table.getFirstChild<ElementNode>()?.getFirstChild<ElementNode>();
-      firstCell?.selectStart();
+      const firstRow = table.getFirstChild();
+      const firstCell = $isElementNode(firstRow) ? firstRow.getFirstChild() : null;
+      if ($isElementNode(firstCell)) firstCell.selectStart();
       break;
     }
     case "text":

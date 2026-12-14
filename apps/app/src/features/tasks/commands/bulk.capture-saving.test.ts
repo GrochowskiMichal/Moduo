@@ -3,7 +3,7 @@
 // have the task yet) refuses it and the capture then lands without it. The
 // bulk paths use the one "Still saving" check (`stillSaving`, shared.ts) the
 // single-task commands use; a selection's check-off still waits behind the
-// capture (sibling of benchmarks/escapes/509-2-outbox-overtaken, HV-15).
+// capture (sibling of 509-2-outbox-overtaken, HV-15).
 
 import { describe, expect, it, rs } from "@rstest/core";
 import { act, waitFor } from "@testing-library/react";

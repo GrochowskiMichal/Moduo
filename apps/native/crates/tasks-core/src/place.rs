@@ -11,6 +11,8 @@
 //!   - **Passing places** (Won't do, Archived, Recently deleted, Templates, an unsaved view, an
 //!     archived project) open when picked but are never remembered or reopened.
 
+use std::sync::Arc;
+
 use std::collections::{BTreeMap, HashMap};
 
 use jiff::civil::DateTime;
@@ -232,7 +234,7 @@ pub fn resolve_entry_place(input: &EntryPlaceInput<'_>) -> String {
 // ── My tasks (TV-D4) ────────────────────────────────────────────────────────
 
 /// Tasks assigned to me across projects: Won't do and Backlog sit out, done ones stay.
-pub fn my_tasks_scope(tasks: &[Task], user_id: Option<&str>) -> Vec<Task> {
+pub fn my_tasks_scope(tasks: &[Arc<Task>], user_id: Option<&str>) -> Vec<Arc<Task>> {
     let Some(me) = user_id else {
         return Vec::new();
     };
@@ -248,7 +250,7 @@ pub fn my_tasks_scope(tasks: &[Task], user_id: Option<&str>) -> Vec<Task> {
 }
 
 /// All: every project's tasks but the Inbox's (`allView`, `my-tasks.ts`).
-pub fn all_scope(tasks: &[Task], inbox_id: Option<&str>) -> Vec<Task> {
+pub fn all_scope(tasks: &[Arc<Task>], inbox_id: Option<&str>) -> Vec<Arc<Task>> {
     tasks
         .iter()
         .filter(|t| Some(t.bucket_id.as_str()) != inbox_id)
@@ -310,7 +312,7 @@ pub fn all_group_sub(
 }
 
 /// Open (To do / In progress) tasks: a rail row's count.
-pub fn open_count(tasks: &[Task]) -> usize {
+pub fn open_count(tasks: &[Arc<Task>]) -> usize {
     tasks.iter().filter(|t| t.category().is_open()).count()
 }
 

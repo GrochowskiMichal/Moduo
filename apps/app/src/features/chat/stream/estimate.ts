@@ -85,3 +85,9 @@ export function freshKeyOf(rows: readonly StreamRow[]): string | undefined {
   const at = rows.findIndex((r) => r.type === "new");
   return at >= 0 ? rows[at + 1]?.key : undefined;
 }
+
+/** The density the rows are sized for (a size cache is kept per density). */
+export function currentDensity(): string {
+  if (typeof document === "undefined") return "comfortable";
+  return document.documentElement.dataset.density ?? "comfortable";
+}

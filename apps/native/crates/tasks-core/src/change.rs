@@ -52,7 +52,7 @@ fn set<T: Clone>(target: &mut T, value: &Option<T>) {
 impl TaskChange {
     /// The task as it shows with this change (`{ ...task, ...change }`).
     pub fn apply_to(&self, task: &Task) -> Task {
-        let mut t = task.clone();
+        let mut t = task.to_owned_row();
         set(&mut t.title, &self.title);
         set(&mut t.description, &self.description);
         set(&mut t.bucket_id, &self.bucket_id);

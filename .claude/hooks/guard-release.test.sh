@@ -91,4 +91,27 @@ expect 2 'gh workflow run deploy-prod.yml -f tag=v1.2.0 -f target=web' 'deploy-p
 approve 1.2.0
 CLAUDE_PROJECT_DIR=/nonexistent expect 0 'git push origin v1.2.0' 'marker found through cwd'
 
+# VER-2 AC4 (specs/calver.md) · calver tag marker: /release writes the marker under the app version
+# (2026.1209.0), so a vYYYY.M.D.N tag push or -f tag= run needs that marker, not the tag's digits.
+rm -rf "$markers"
+expect 2 'git push origin v2026.12.9.0' 'calver tag push without a marker'
+approve 2026.12.9.0
+expect 2 'git push origin v2026.12.9.0' 'calver tag push with a tag-shaped marker'
+approve 2026.1209.1
+expect 2 'git push origin v2026.12.9.0' 'calver tag push with another revision'"'"'s marker'
+approve 2026.1209.0
+expect 0 'git push origin v2026.12.9.0' 'calver tag push with its version'"'"'s marker'
+if [ -e "$markers/2026.1209.0" ]; then echo "FAIL calver marker consumed"; fails=$((fails + 1)); else echo "ok   calver marker consumed"; fi
+expect 2 'git push origin refs/tags/v2026.12.9.0' 'calver tag push after consumption'
+approve 2027.105.2
+expect 0 'git push origin v2027.1.5.2' 'January calver tag with its marker'
+expect 2 'gh workflow run deploy-prod.yml -f tag=v2026.12.9.0 -f target=web' 'calver deploy-prod without a marker'
+approve 2026.1209.0
+expect 0 'gh workflow run deploy-prod.yml -f tag=v2026.12.9.0 -f target=web' 'calver deploy-prod with its marker'
+approve 2026.1209.0
+expect 0 'gh workflow run "Desktop Release (production)" -f tag=v2026.12.9.0' 'calver desktop-release-prod with its marker'
+approve 2026.13.9.0
+expect 2 'git push origin v2026.13.9.0' 'a four-part tag that is not a date'
+rm -rf "$markers"
+
 [ "$fails" = 0 ] && echo "guard-release: all passed" || { echo "guard-release: $fails failed"; exit 1; }

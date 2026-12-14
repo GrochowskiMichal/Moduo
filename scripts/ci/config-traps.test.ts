@@ -12,7 +12,10 @@ const workflowDir = ".github/workflows";
 const workflows = fs
   .readdirSync(path.join(root, workflowDir))
   .filter((f) => /\.ya?ml$/.test(f))
-  .map((f) => ({ file: `${workflowDir}/${f}`, text: read(`${workflowDir}/${f}`) }));
+  .map((f) => ({
+    file: `${workflowDir}/${f}`,
+    text: read(`${workflowDir}/${f}`),
+  }));
 // Comments may say anything; the checks are about what runs.
 const code = (text: string) =>
   text
@@ -25,7 +28,9 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "target", "storybook-static"]
 function filesUnder(dir: string, match: RegExp): string[] {
   const out: string[] = [];
   const walk = (rel: string) => {
-    for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+    for (const entry of fs.readdirSync(path.join(root, rel), {
+      withFileTypes: true,
+    })) {
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
       const child = `${rel}/${entry.name}`;
       if (entry.isDirectory()) walk(child);
@@ -49,7 +54,10 @@ describe("workflows", () => {
     const pins = workflows.flatMap(({ file, text }) =>
       steps(text)
         .filter((step) => /uses:\s*supabase\/setup-cli@/.test(step))
-        .map((step) => ({ file, version: step.match(/^\s+version:\s*(\S+)/m)?.[1] })),
+        .map((step) => ({
+          file,
+          version: step.match(/^\s+version:\s*(\S+)/m)?.[1],
+        })),
     );
     expect(pins.length).toBeGreaterThan(0);
     expect([...new Set(pins.map((pin) => pin.version))]).toHaveLength(1);
@@ -108,6 +116,52 @@ describe("workflows", () => {
       /workflow_call:[\s\S]*?\n {4}secrets:/.test(code(text).split("\njobs:")[0] ?? ""),
     );
     expect(declared.map((w) => w.file)).toEqual([]);
+  });
+
+  it("grants actions: write to every call of the Mac-runner picker", () => {
+    // GitHub validates every nested job of a called workflow, even one its inputs skip:
+    // _pick-mac-runner.yml's mac-watchdog asks for actions: write, so a call that doesn't grant
+    // it fails the whole run at startup (startup_failure, no jobs).
+    const calls = workflows.flatMap(({ file, text }) =>
+      code(text)
+        .split(/\n(?=  [\w-]+:\n)/)
+        .filter((job) => /uses:\s*\.\/\.github\/workflows\/_pick-mac-runner\.yml/.test(job))
+        .map((job) => ({
+          file,
+          job: job.split("\n")[0],
+          grants: /\n {6}actions:\s*write/.test(job),
+        })),
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.filter((c) => !c.grants)).toEqual([]);
+  });
+
+  it("pins third-party actions to commit SHAs", () => {
+    // They run next to the signing keys and deploy tokens: a moved tag would run new code there
+    // (ci-release.md). actions/* and local workflows are exempt.
+    const loose = workflows.flatMap(({ file, text }) =>
+      code(text)
+        .split("\n")
+        .map((l) => /^\s*(?:-\s+)?uses:\s*([^\s#]+)/.exec(l)?.[1])
+        .filter((u): u is string => !!u && !u.startsWith("./") && !u.startsWith("actions/"))
+        .filter((u) => !/@[0-9a-f]{40}$/.test(u))
+        .map((u) => `${file}: ${u}`),
+    );
+    expect(loose).toEqual([]);
+  });
+
+  it("keeps the Rust cache when a Mac build fails", () => {
+    // Without cache-on-failure every failed signing run compiled cold the next time.
+    for (const file of ["_desktop-release.yml", "_native-release.yml"]) {
+      const caches = steps(code(read(`${workflowDir}/${file}`))).filter((s) =>
+        s.includes("Swatinem/rust-cache@"),
+      );
+      expect({ file, caches: caches.length > 0 }).toEqual({
+        file,
+        caches: true,
+      });
+      for (const step of caches) expect(step).toMatch(/cache-on-failure: true/);
+    }
   });
 
   it("keeps the Rust cache when a desktop build fails", () => {
@@ -182,7 +236,9 @@ describe("Workers", () => {
   it("export only handlers from their entry module", () => {
     // wrangler refuses a main module that exports a constant ("not of type 'function or
     // ExportedHandler'") though tsc and the tests pass. Logic and constants go in another module.
-    const entries = Bun.spawnSync(["git", ...["ls-files", "*wrangler.jsonc"]], { cwd: root })
+    const entries = Bun.spawnSync(["git", ...["ls-files", "*wrangler.jsonc"]], {
+      cwd: root,
+    })
       .stdout.toString()
       .split("\n")
       .filter(Boolean)
@@ -215,7 +271,10 @@ describe("workspaces", () => {
       const dir = path.dirname(config);
       const tests = filesUnder(dir, /\.test\.tsx?$/).length;
       if (tests >= 3) continue;
-      expect({ config, passWithNoTests: /passWithNoTests:\s*true/.test(read(config)) }).toEqual({
+      expect({
+        config,
+        passWithNoTests: /passWithNoTests:\s*true/.test(read(config)),
+      }).toEqual({
         config,
         passWithNoTests: true,
       });
@@ -226,7 +285,9 @@ describe("workspaces", () => {
     // Workspaces switch Bun to its isolated linker (bundle changes, phantom deps break), and
     // turbo writes its own guidance block into AGENTS.md when it detects an agent.
     expect(read("bunfig.toml")).toMatch(/^linker = "hoisted"$/m);
-    expect(JSON.parse(read("turbo.json"))).toMatchObject({ agentGuidance: false });
+    expect(JSON.parse(read("turbo.json"))).toMatchObject({
+      agentGuidance: false,
+    });
   });
 
   it("rebuilds the app when only the release notes change", () => {
@@ -238,6 +299,14 @@ describe("workspaces", () => {
     for (const task of ["build", "typecheck", "test"]) {
       expect(tasks[task]?.inputs ?? []).toContain("$TURBO_ROOT$/release-notes/**");
     }
+  });
+
+  // .bun-version pins Bun for CI (setup-bun's bun-version-file) and the Mac runner; package.json's
+  // packageManager pins it locally. Bumping one alone would run two Bun versions.
+  it("pins the same Bun in .bun-version and package.json", () => {
+    const pinned = read(".bun-version").trim();
+    const pm = (JSON.parse(read("package.json")) as { packageManager?: string }).packageManager;
+    expect(pm).toBe(`bun@${pinned}`);
   });
 
   it("keeps typescript installed", () => {
@@ -278,7 +347,9 @@ describe("project skills", () => {
     // `npx skills add` symlinks into .claude/skills/ from a local .agents/ folder; committed,
     // every other clone gets dead links. A link to a committed plugin skill is fine.
     const tracked = new Set(
-      Bun.spawnSync(["git", ...["ls-files", "tools/claude-plugins"]], { cwd: root })
+      Bun.spawnSync(["git", ...["ls-files", "tools/claude-plugins"]], {
+        cwd: root,
+      })
         .stdout.toString()
         .split("\n")
         .map((f) => path.dirname(f)),
@@ -343,10 +414,7 @@ describe("Bun process APIs", () => {
   it("keeps node:child_process out of Bun-run tooling", () => {
     // Bun scripts use Bun.spawnSync, Bun.spawn or Bun.$. Only Node-run files may import it:
     // Playwright specs (e2e/) and plain Node .mjs scripts.
-    const nodeRun = new Set([
-      "scripts/harness-ab/srt-offline.mjs",
-      "apps/landing_awwwards/scripts/typeface-data.mjs",
-    ]);
+    const nodeRun = new Set(["apps/site/scripts/typeface-data.mjs"]);
     const res = Bun.spawnSync(
       ["git", "grep", "-l", "-E", "child_process", "--", "scripts", "tools", "apps/*/scripts"],
       { cwd: root },

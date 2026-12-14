@@ -57,7 +57,7 @@ describe("mail keys (AC42)", () => {
 
   it("formats chords the way the legend shows them", () => {
     expect(formatMailKey("Shift+3")).toBe("#");
-    expect(formatMailKey("Shift+/")).toBe("?");
+    expect(formatMailKey("?")).toBe("?");
     expect(formatMailKey("Mod+A")).toBe("⌘A");
     expect(formatMailKey("Shift+J")).toBe("⇧J");
     expect(formatMailKey("E")).toBe("e");

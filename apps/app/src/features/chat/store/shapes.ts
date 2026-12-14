@@ -109,13 +109,16 @@ export type ChatStoreTiming = {
   markReadMs: number;
   /** The access check runs at least this often. */
   accessCheckMs: number;
-  /** While visible, gaps are filled this often (events can be lost with the socket up). */
+  /** The safety catch-up (events can be lost with the socket up): this often, from
+   *  one tab per person while it shows (DP-2). */
   gapFillMs: number;
   /** Coming back to the window reads at most this often. */
   focusThrottleMs: number;
   /** While offline, the server is tried again this often. */
   retryMs: number;
-  /** Joins that arrive together (four sources at once) fill one gap. */
+  /** Catch-ups start at least this far apart, and a rejoin waits this long plus
+   *  up to 1.5× more (jitter: every client rejoins at once after a server
+   *  restart); joins that arrive meanwhile (four sources at once) fill one gap. */
   joinDebounceMs: number;
   /** The sending limit said "not now": the outbox goes on this much later. */
   sendLimitMs: number;
@@ -126,10 +129,10 @@ export const DEFAULT_CHAT_TIMING: ChatStoreTiming = {
   persistMs: 800,
   markReadMs: 600,
   accessCheckMs: 10 * 60_000,
-  gapFillMs: 90_000,
+  gapFillMs: 5 * 60_000,
   focusThrottleMs: 5_000,
   retryMs: 20_000,
-  joinDebounceMs: 250,
+  joinDebounceMs: 2_000,
   sendLimitMs: 10_000,
 };
 

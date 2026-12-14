@@ -112,3 +112,14 @@ export async function readPeopleNow(workspaceId: string): Promise<Map<string, Pe
   fail(error);
   return peopleNowFromRows(data);
 }
+
+/** The workspace's member ids, for the people-now feed's filter (DP-0). A
+ *  member may read their workspace's members (RLS). */
+export async function readWorkspaceMemberIds(workspaceId: string): Promise<string[]> {
+  const { data, error } = await supabaseClient
+    .from("workspace_members")
+    .select("user_id")
+    .eq("workspace_id", workspaceId);
+  fail(error);
+  return (data ?? []).map((row) => row.user_id);
+}

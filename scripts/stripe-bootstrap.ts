@@ -8,10 +8,12 @@
  * Usage:
  *   STRIPE_SECRET_KEY=sk_test_... bun run scripts/stripe-bootstrap.ts
  *
- * After running, copy the printed price IDs into:
- *   - .env.local  (PUBLIC_STRIPE_PRICE_* vars)
- *   - moduo_landing/.env.local  (NEXT_PUBLIC_STRIPE_PRICE_* vars)
- *   - Supabase Edge Function Secrets (STRIPE_PRICE_PRO_MONTHLY etc.)
+ * After running, copy the printed price IDs into .env.local (PUBLIC_STRIPE_PRICE_*, read by
+ * apps/app/rsbuild.config.ts; .env.example lists them). The billing Edge Functions don't take
+ * price IDs: they find each price by its lookup_key (pro|duo|team × monthly|yearly,
+ * supabase/functions/_shared/billing.ts), which this script does not set. The founders coupon
+ * goes into the STRIPE_PRICE_FOUNDERS Edge Function secret (issue-founder-coupon).
+ * Decisions: docs/decisions/billing.md.
  */
 
 import Stripe from "stripe";
@@ -22,7 +24,8 @@ if (!SECRET_KEY.startsWith("sk_")) {
   process.exit(1);
 }
 
-const stripe = new Stripe(SECRET_KEY, { apiVersion: "2023-10-16" });
+// Pinned to the account's API version, older than the one this SDK's types name.
+const stripe = new Stripe(SECRET_KEY, { apiVersion: "2023-10-16" as Stripe.LatestApiVersion });
 
 type PriceRow = {
   envKey: string;
@@ -182,12 +185,6 @@ async function main() {
   }
   console.log(`supabase secrets set STRIPE_PRICE_FOUNDERS=${foundersCouponId}`);
   console.log(`supabase secrets set RESEND_API_KEY=re_...`);
-
-  console.log("\n=== moduo_landing .env.local vars ===\n");
-  for (const [key, value] of Object.entries(results)) {
-    const landingKey = key.replace("PUBLIC_", "NEXT_PUBLIC_");
-    console.log(`${landingKey}=${value}`);
-  }
 }
 
 main().catch((err) => {

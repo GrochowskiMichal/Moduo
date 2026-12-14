@@ -92,10 +92,11 @@ export function peopleFor(
 export type MentionableDi = { id: string; name: string; principalId: string };
 
 /**
- * The D.I.s an `@` query offers ("D.I. Nora" matches "", "d", "di", "d.i. n"
- * and "nora"), by name, at most `limit`.
+ * The agents an `@` query offers by their stored names ("D.I. Nora" matches
+ * "", "d", "di", "d.i. n" and "nora"; "kes" finds Kestrel), by name, at most
+ * `limit` (8, CREW-5 AC10).
  */
-export function disFor<T extends MentionableDi>(dis: readonly T[], query: string, limit = 4): T[] {
+export function disFor<T extends MentionableDi>(dis: readonly T[], query: string, limit = 8): T[] {
   const flat = (s: string) => s.toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
   const q = flat(query);
   return dis

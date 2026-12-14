@@ -62,6 +62,7 @@ describe("DEFAULT_PREFERENCES", () => {
       },
       tasksFolds: {},
       hiddenModules: [],
+      moduleOrder: [],
       firstVisit: {},
       lastSeenVersion: null,
       keyPreset: "moduo",
@@ -129,12 +130,21 @@ describe("sanitizePreferences", () => {
       },
       tasksFolds: {},
       hiddenModules: [],
+      moduleOrder: [],
       firstVisit: {},
       lastSeenVersion: null,
       keyPreset: "moduo",
       keymap: { version: 1, bindings: {} },
       keyHints: true,
     });
+  });
+
+  it("keeps the module order's known modules once each, in order (SN-13)", () => {
+    expect(
+      sanitizePreferences({ moduleOrder: ["chat", "home", "tasks", "chat", 3, "mindmap"] })
+        .moduleOrder,
+    ).toEqual(["chat", "tasks"]);
+    expect(sanitizePreferences({ moduleOrder: "tasks" }).moduleOrder).toEqual([]);
   });
 
   it("keeps the keyboard preset as a short string and drops anything else (MV4-12b)", () => {

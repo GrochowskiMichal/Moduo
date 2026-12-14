@@ -13,7 +13,7 @@ use moduo_tasks_store::reads::SyncTable;
 use moduo_tasks_store::store::{Overlay, ServerError, TasksServer};
 use serde_json::{json, Value};
 
-use crate::{ClientServer, CommandServer, TaskCommands};
+use crate::{CommandServer, TaskCommands};
 
 /// A move of one of your views.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,13 +68,6 @@ impl ViewOp {
 /// The view ops (a trait of their own, so `CommandServer` stays as it is).
 pub trait ViewServer {
     fn view_op(&self, ws: &str, op: ViewOp) -> impl Future<Output = Result<Value, ServerError>>;
-}
-
-impl ViewServer for ClientServer {
-    async fn view_op(&self, ws: &str, op: ViewOp) -> Result<Value, ServerError> {
-        let (f, args) = op.rpc(ws);
-        Ok(self.client.rpc::<Value>(f, args).await?)
-    }
 }
 
 fn rows_of(v: Value) -> Vec<Value> {

@@ -33,6 +33,7 @@ import type { TasksViewsApi } from "./runtime.web.views";
 import type {
   SyncAccessResult,
   SyncIdsResult,
+  SyncPullLane,
   SyncReadInput,
   SyncReadResult,
   SyncRows,
@@ -84,6 +85,16 @@ export type TasksRuntime = {
    * it (test doubles) is read whole through `list` + `listQueue`.
    */
   syncRead?<T extends SyncTableName>(input: SyncReadInput<T>): Promise<SyncReadResult<SyncRows[T]>>;
+  /**
+   * One `sync_pull` (DP-3): every lane's read at once, each answered as its
+   * own `syncRead` would be, in the order asked. A lane cut at its page reads
+   * on by key in later calls of its own. Optional: a runtime without it is
+   * read table by table through `syncRead`.
+   */
+  syncPull?(input: {
+    workspaceId: string;
+    lanes: readonly SyncPullLane[];
+  }): Promise<SyncReadResult<unknown>[]>;
   /** Every live id of a table you can see (tasks, buckets, statuses): what
    *  the store keeps after access was taken away. */
   syncIds?(input: { workspaceId: string; table: SyncTableName }): Promise<SyncIdsResult>;

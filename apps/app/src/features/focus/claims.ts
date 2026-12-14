@@ -10,6 +10,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
+import { registerPoll } from "../../lib/sync/conductor/leader";
 import type { FocusClaim } from "./run-model";
 
 /** Refresh claims this often while the window is visible. */
@@ -118,34 +119,17 @@ export function useRunClaimsPoll(
       setRunClaims(null, EMPTY);
       return;
     }
-    let alive = true;
-    let inFlight = false;
-    const refresh = () => {
-      if (inFlight) return;
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      inFlight = true;
-      load(workspaceId)
-        .then((claims) => {
-          if (alive) setRunClaims(workspaceId, runClaimsByTask(claims, selfId));
-        })
-        .catch(() => {
-          /* keep the last answer */
-        })
-        .finally(() => {
-          inFlight = false;
-        });
-    };
     // A switch shows nothing from the last workspace while the new one loads.
     if (current.workspaceId !== workspaceId) setRunClaims(workspaceId, EMPTY);
-    refresh();
-    const id = setInterval(refresh, CLAIMS_POLL_MS);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      alive = false;
-      clearInterval(id);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
+    // One tab per person reads (while shown, and on a return) and shares the
+    // claims (DP-2); a failed read keeps the last answer.
+    return registerPoll(
+      {
+        key: `focus-claims:${workspaceId}`,
+        everyMs: CLAIMS_POLL_MS,
+        read: () => load(workspaceId),
+      },
+      (claims) => setRunClaims(workspaceId, runClaimsByTask(claims, selfId)),
+    );
   }, [load, workspaceId, selfId]);
 }

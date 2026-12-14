@@ -27,6 +27,14 @@ pub const DEBUG: Identity = Identity {
     keychain_service: "com.moduo.native.dev.auth",
 };
 
+/// ND-10's end-to-end builds (the `e2e` feature, never a shipped build): their own bundle id,
+/// Keychain items and data folder, so a test run on a Mac never touches an installed app.
+pub const E2E: Identity = Identity {
+    product_name: "Moduo Native E2E",
+    bundle_id: "com.moduo.native.e2e",
+    keychain_service: "com.moduo.native.e2e.auth",
+};
+
 /// The Tauri app's identity, so tests can prove the native app never shares it.
 pub const TAURI_BUNDLE_ID: &str = "com.moduo.desktop";
 pub const TAURI_KEYCHAIN_SERVICES: [&str; 2] =
@@ -34,7 +42,9 @@ pub const TAURI_KEYCHAIN_SERVICES: [&str; 2] =
 
 /// This build's identity.
 pub fn current() -> &'static Identity {
-    if cfg!(debug_assertions) {
+    if cfg!(feature = "e2e") {
+        &E2E
+    } else if cfg!(debug_assertions) {
         &DEBUG
     } else {
         &RELEASE

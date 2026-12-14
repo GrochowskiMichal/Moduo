@@ -659,12 +659,9 @@ It is a net, not a proof: a call that fails on its arguments proves nothing, so 
 
 What the probe calls but can't get past argument checks, even as the owner (ids of rows the world lacks: areas, sections, events, email threads, imports; closed vocabularies it fills with a placeholder; JSON patches with other fields). These have only nominal probe coverage. Shrink the list by giving the world the row, or `test.mx_arg` the value, then drop the name here.
 
-`anw_op_di_create` is the one listed for the opposite reason: the world turns ANW on in W and gives the owner a D.I. (so the other `anw_*` RPCs are reached), and a second D.I. per person is refused. Its refusals for an outsider and for a key are tested in `anw_di.test.sql`.
-
 The AO-S4 connection functions take a sign-in or a connection the world lacks, and AO-S5's policy setter and connection remove take a policy word or a connection: their refusals for others are tested in `oauth_connection_workspaces.test.sql` and `agent_policy.test.sql`.
 
 ```text unreached
-anw_op_di_create
 anw_op_di_set_settings
 anw_op_propose
 anw_op_run_finish
@@ -711,6 +708,8 @@ chat_op_open_dm
 chat_op_react
 chat_op_remind
 chat_op_restore_channel
+chat_op_schedule
+chat_op_schedule_edit
 chat_op_set_prefs
 chat_op_typing
 chat_op_wrap_up

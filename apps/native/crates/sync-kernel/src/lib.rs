@@ -5,6 +5,7 @@
 
 pub mod collection;
 pub mod delta;
+pub mod journal;
 pub mod landing;
 pub mod network;
 pub mod outbox;
@@ -14,6 +15,7 @@ pub mod stamps;
 
 pub use collection::*;
 pub use delta::*;
+pub use journal::*;
 pub use landing::*;
 pub use network::*;
 pub use outbox::*;

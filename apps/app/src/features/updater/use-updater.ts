@@ -18,6 +18,8 @@ import { setBundleHold } from "./bundle-holds";
 
 // Tauri updater types — only imported on desktop; guarded by IS_DESKTOP below.
 type TauriUpdate = {
+  /** The installed app's (shell's) version, which this update replaces. */
+  currentVersion?: string;
   version: string;
   body: string | null;
   date: string | null;

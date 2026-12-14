@@ -2,11 +2,22 @@
 // since its high-water mark, merges per row by last writer, drops tombstones,
 // survives a reload from its cache, and refreshes on change and on focus.
 
-import { describe, expect, it } from "@rstest/core";
+import { describe, expect, it, rs } from "@rstest/core";
 
 import type { EmailSettingsItem } from "@/lib/runtime.types.email";
 
-import { createEmailSettingsMirror, type EmailSettingsPort, pushClassifyItems } from "./mirror";
+import {
+  createEmailSettingsMirror,
+  type EmailSettingsPort,
+  pushClassifyItems,
+  startEmailSettingsMirror,
+} from "./mirror";
+
+// DP-0 (specs/data-plane.md AC1): the screens that hold the mirror share one,
+// so a window focus reads once however many hold it.
+const shared = rs.hoisted(() => ({ reads: 0, runtime: null as unknown }));
+rs.mock("@/lib/runtime", () => ({ getRuntime: () => shared.runtime }));
+rs.mock("../engine/behavior", () => ({ pushReaderPrefs: () => {} }));
 
 function item(
   id: string,
@@ -170,5 +181,72 @@ describe("email settings mirror", () => {
     stop();
     await mirror.upsert({ id: "p", kind: "priority_person", value: { address: "p@y.io" } });
     expect(pushed).toEqual([[], ["r"], ["r", "b"]]);
+  });
+});
+
+describe("startEmailSettingsMirror (DP-0)", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const focus = async () => {
+    window.dispatchEvent(new Event("focus"));
+    await settle();
+  };
+  function useRuntime() {
+    shared.reads = 0;
+    shared.runtime = {
+      email: {
+        engine: {},
+        async listSettings() {
+          shared.reads += 1;
+          return [];
+        },
+        async upsertSetting() {
+          throw new Error("not in this test");
+        },
+        async deleteSetting() {
+          return false;
+        },
+      },
+    };
+  }
+
+  it("four holders, one read per focus", async () => {
+    useRuntime();
+    const holders = [1, 2, 3, 4].map(() => startEmailSettingsMirror("u-four")!);
+    await settle();
+    expect(new Set(holders.map((h) => h.mirror)).size).toBe(1);
+    expect(shared.reads).toBe(1);
+    await focus();
+    expect(shared.reads).toBe(2);
+    holders[0]!.stop();
+    holders[1]!.stop();
+    holders[2]!.stop();
+    await focus();
+    expect(shared.reads).toBe(3);
+    holders[3]!.stop();
+    await focus();
+    expect(shared.reads).toBe(3);
+  });
+
+  it("a stop called twice releases its hold once", async () => {
+    useRuntime();
+    const a = startEmailSettingsMirror("u-twice")!;
+    const b = startEmailSettingsMirror("u-twice")!;
+    await settle();
+    a.stop();
+    a.stop();
+    await focus();
+    expect(shared.reads).toBe(2);
+    b.stop();
+    await focus();
+    expect(shared.reads).toBe(2);
+  });
+
+  it("each person has their own mirror", async () => {
+    useRuntime();
+    const a = startEmailSettingsMirror("u-ana")!;
+    const b = startEmailSettingsMirror("u-ben")!;
+    expect(a.mirror).not.toBe(b.mirror);
+    a.stop();
+    b.stop();
   });
 });

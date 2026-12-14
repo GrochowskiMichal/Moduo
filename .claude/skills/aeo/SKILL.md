@@ -16,8 +16,8 @@ without their weight ([PRODUCT_BRIEF.md](../../../docs/PRODUCT_BRIEF.md) §1–2
 
 - **Positioning, claims, comparison wording and anything published is the designer's call** (AGENTS.md, Working
   posture). You measure, diagnose and draft; the landing copy ships through a normal PR he can read. Never invent
-  features, prices or limits: check them against `apps/landing_awwwards/src/pages/pricing.astro`, the
-  [billing doc](../../../docs/billing_entitlements.md) and the code.
+  features, prices or limits: check them against `apps/site/src/pages/pricing.astro`, the
+  [billing decisions](../../../docs/decisions/billing.md) and the code.
 - **No new top-level routes** without his explicit ask (rule 7). New buyer-question content goes into existing
   surfaces first: `/compare`, `/for/[slug]`, `/[module]`, `/help`, `/ai`, `/mcp`, `/changelog`.
 - **Honest comparisons only.** Say where Notion or ClickUp is the better pick (databases, large teams). AI
@@ -29,7 +29,7 @@ without their weight ([PRODUCT_BRIEF.md](../../../docs/PRODUCT_BRIEF.md) §1–2
   question first.
 - **No paid APIs or tools.** Only what the Claude Team subscription gives: Claude Code, its subagents,
   `WebSearch`, `WebFetch` and `claude-in-chrome`. Don't sign up for anything on anyone's behalf.
-- Landing UI changes follow `apps/landing_awwwards/DESIGN.md` and the token rules (rule 3).
+- Landing UI changes follow `apps/site/DESIGN.md` and the token rules (rule 3).
 
 ## Inputs
 
@@ -86,9 +86,9 @@ Write `docs/local/aeo/runs/<date>/report.md` with the scores and a diff against 
 
 ## 4. Diagnose (site — `/aeo site`)
 
-Check what we own, on the built site (`bun run --cwd apps/landing_awwwards build` then inspect `dist/`) and live:
+Check what we own, on the built site (`bun run --cwd apps/site build` then inspect `dist/`) and live:
 
-- `apps/landing_awwwards/src/pages/robots.txt.ts`: production allows all; confirm GPTBot, ClaudeBot,
+- `apps/site/src/pages/robots.txt.ts`: production allows all; confirm GPTBot, ClaudeBot,
   PerplexityBot, Google-Extended and OAI-SearchBot aren't blocked, and that **Cloudflare** bot-fight / AI-crawler
   blocking (the site runs on Cloudflare Workers) isn't overriding it — ask Mike to check the dashboard.
 - `llms.txt.ts`: current, lists every buyer-relevant page, states what Moduo is in one line matching the site.

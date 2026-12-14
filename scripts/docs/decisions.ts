@@ -1,5 +1,5 @@
 /**
- * Decisions as data (HV-11, specs/harness-v3.md AC29). Every entry in
+ * Decisions as data (HV-11, docs/decisions/workflow.md). Every entry in
  * docs/decisions/<area>.md carries a status line right under its title:
  *
  *   status: current
