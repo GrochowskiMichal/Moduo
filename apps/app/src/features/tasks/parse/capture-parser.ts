@@ -289,6 +289,40 @@ function stripSpans(
 
 /** A character no date word contains: what a kept or ignored range reads as. */
 const MASK = "\uE000";
+/** What a quote mark reads as while dates are read: dropped from the title after. */
+const QUOTE_MASK = "\uE001";
+
+/**
+ * Quoted words ("“Friday” photos", „piątek”, "jutro"): never read as dates, and
+ * the quote marks leave the title (call 38 a). A pair with a quote inside an
+ * ignored range (pasted text, a thing's name) isn't one: those are words.
+ */
+const QUOTED = /"[^"\n]+"|“[^”\n]+”|„[^”"\n]+[”"]|«[^»\n]+»/g;
+
+/** Where each quoted run's marks are: `[open, close]` offsets of the two quote marks. */
+function quotedPairs(
+  text: string,
+  ignore: ReadonlyArray<readonly [number, number]>,
+): Array<[number, number]> {
+  const inIgnored = (i: number) => ignore.some(([a, b]) => i >= a && i < b);
+  const out: Array<[number, number]> = [];
+  for (const m of text.matchAll(QUOTED)) {
+    const open = m.index ?? 0;
+    const close = open + m[0].length - 1;
+    if (inIgnored(open) || inIgnored(close)) continue;
+    out.push([open, close]);
+  }
+  return out;
+}
+
+/** The title without the quote marks of quoted words (when no date is read at all). */
+export function dropQuotes(
+  text: string,
+  ignore: ReadonlyArray<readonly [number, number]> = [],
+): string {
+  const marks = new Set(quotedPairs(text, ignore).flat());
+  return [...text].map((ch, i) => (marks.has(i) ? "" : ch)).join("");
+}
 
 /** `[start, end)` ranges sorted and merged where they touch or overlap. */
 function mergeRanges(ranges: ReadonlyArray<readonly [number, number]>): Array<[number, number]> {
@@ -341,17 +375,23 @@ export function parseCapture(
   opts: CaptureParseOptions = {},
 ): ParsedCapture {
   const raw = input.trim();
-  const ranges = mergeRanges([
+  const ignored = mergeRanges([
     ...(opts.ignore ?? []).map(([a, b]): [number, number] => [
       Math.max(0, a),
       Math.min(raw.length, b),
     ]),
     ...keptRanges(raw, opts.keep ?? []),
   ]);
+  const quotes = quotedPairs(raw, ignored);
+  const ranges = mergeRanges([
+    ...ignored,
+    ...quotes.map(([open, close]): [number, number] => [open + 1, close]),
+  ]);
   if (ranges.length === 0) return parseRaw(raw, refDate);
   // Same length and offsets, so the spans still point into `raw`.
   let masked = raw;
   for (const [a, b] of ranges) masked = masked.slice(0, a) + MASK.repeat(b - a) + masked.slice(b);
+  for (const i of quotes.flat()) masked = masked.slice(0, i) + QUOTE_MASK + masked.slice(i + 1);
   const parsed = parseRaw(masked, refDate);
   // Each masked run is one merged range, in order: put the words back.
   let n = 0;
@@ -360,7 +400,8 @@ export function parseCapture(
       const range = ranges[n++];
       return range ? raw.slice(range[0], range[1]) : "";
     });
-  return { ...parsed, title: unmask(parsed.title) };
+  const title = unmask(parsed.title).replaceAll(QUOTE_MASK, "").replace(/\s+/g, " ").trim();
+  return { ...parsed, title };
 }
 
 function parseRaw(input: string, refDate: Date): ParsedCapture {

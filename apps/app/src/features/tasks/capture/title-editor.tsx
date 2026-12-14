@@ -5,7 +5,9 @@
 // destination row; a linked thing stays as a live chip. Date words are marked
 // with the CSS Custom Highlight API, so they stay plain words until saved.
 // ⏎ creates, ⌘⏎ creates more, ⇧⏎ goes to the description (keymap.md); a
-// pasted list is handed up ("Create n tasks?").
+// pasted list is handed up ("Create n tasks?"). Pasted text joins the line as
+// literal words, never read as a date; ⌫ right after a token or highlighted
+// date words turns them back into literal words (call 38 a, SN-7).
 
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
@@ -26,10 +28,13 @@ import {
   COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
   type EditorState,
+  KEY_BACKSPACE_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
+  type LexicalNode,
   type NodeKey,
   PASTE_COMMAND,
+  type TextNode,
 } from "lexical";
 import { type MutableRefObject, useEffect, useMemo, useRef } from "react";
 
@@ -38,6 +43,11 @@ import { cn } from "../../../lib/utils";
 import { MentionMenuPlugin, type MenuPickApi } from "../../spine/editor/mention-menu-plugin";
 import type { MentionCandidate } from "../../spine/mention";
 import { type CaptureToken, type TitleSegment, tokenText } from "../parse/capture-tokens";
+import {
+  $createCaptureLiteralNode,
+  $isCaptureLiteralNode,
+  CaptureLiteralNode,
+} from "./literal-node";
 import { $createCaptureTokenNode, $isCaptureTokenNode, CaptureTokenNode } from "./token-node";
 
 /** What the body can do to the title. */
@@ -104,10 +114,14 @@ function $readSegments(): { segments: TitleSegment[]; keys: Array<NodeKey | null
       if ($isCaptureTokenNode(child)) {
         segments.push({ token: child.getToken() });
         keys.push(null);
+      } else if ($isCaptureLiteralNode(child)) {
+        // Pasted or undone words: their own run, never merged with typed ones.
+        segments.push({ text: child.getTextContent(), literal: true });
+        keys.push(child.getKey());
       } else if ($isTextNode(child)) {
         const last = segments[segments.length - 1];
         // Adjacent text nodes (a format split) are one run of words.
-        if (last && "text" in last && keys[keys.length - 1] !== null) {
+        if (last && "text" in last && !last.literal && keys[keys.length - 1] !== null) {
           last.text += child.getTextContent();
         } else {
           segments.push({ text: child.getTextContent() });
@@ -129,7 +143,10 @@ function $writeSegments(segments: readonly TitleSegment[]): void {
   const p = $createParagraphNode();
   for (const segment of segments) {
     if ("text" in segment) {
-      if (segment.text) p.append($createTextNode(segment.text));
+      if (!segment.text) continue;
+      p.append(
+        segment.literal ? $createCaptureLiteralNode(segment.text) : $createTextNode(segment.text),
+      );
     } else {
       p.append($createCaptureTokenNode(segment.token));
     }
@@ -271,19 +288,72 @@ function Behaviour({
             event.preventDefault();
             return true;
           }
-          if (/\r?\n/.test(text)) {
-            event.preventDefault();
-            editor.update(() => {
-              const selection = $getSelection();
-              if ($isRangeSelection(selection)) {
-                selection.insertText(text.replace(/\s*\r?\n\s*/g, " ").trim());
-              }
-            });
-            return true;
-          }
-          return false;
+          // Text from elsewhere (an email, a message) is never read as a
+          // date (38 a): it goes in as literal words, on one line.
+          const words = /\r?\n/.test(text) ? text.replace(/\s*\r?\n\s*/g, " ").trim() : text;
+          if (!words) return false;
+          event.preventDefault();
+          editor.update(() => {
+            const selection = $getSelection();
+            if (!$isRangeSelection(selection)) return;
+            const literal = $createCaptureLiteralNode(words);
+            selection.insertNodes([literal]);
+            literal.selectEnd();
+          });
+          return true;
         },
         COMMAND_PRIORITY_HIGH,
+      ),
+    [editor],
+  );
+
+  // ⌫ right after a token or highlighted date words undoes the recognition
+  // (38 a): its words go back into the line as literal text; the next ⌫
+  // deletes as usual.
+  const marks = useRef({ highlights, segmentKeys });
+  useEffect(() => {
+    marks.current = { highlights, segmentKeys };
+  });
+  useEffect(
+    () =>
+      editor.registerCommand(
+        KEY_BACKSPACE_COMMAND,
+        (event) => {
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
+          const { anchor } = selection;
+          let before: LexicalNode | null = null;
+          if (anchor.type === "text") {
+            if (anchor.offset === 0) before = anchor.getNode().getPreviousSibling();
+          } else {
+            const element = anchor.getNode();
+            before = $isElementNode(element) ? element.getChildAtIndex(anchor.offset - 1) : null;
+          }
+          if ($isCaptureTokenNode(before)) {
+            event?.preventDefault();
+            const literal = $createCaptureLiteralNode(tokenText(before.getToken()));
+            before.replace(literal);
+            literal.selectEnd();
+            return true;
+          }
+          if (anchor.type !== "text") return false;
+          const { highlights: marked, segmentKeys: keys } = marks.current;
+          const hit = marked.find(
+            (h) => keys[h.index] === anchor.key && h.end === anchor.offset && h.end > h.start,
+          );
+          const node = anchor.getNode();
+          if (!hit || !$isTextNode(node) || $isCaptureLiteralNode(node)) return false;
+          if (hit.end > node.getTextContentSize()) return false;
+          event?.preventDefault();
+          const parts: TextNode[] = node.splitText(hit.start, hit.end);
+          const words = parts[hit.start === 0 ? 0 : 1];
+          if (!words) return false;
+          const literal = $createCaptureLiteralNode(words.getTextContent());
+          words.replace(literal);
+          literal.selectEnd();
+          return true;
+        },
+        COMMAND_PRIORITY_LOW,
       ),
     [editor],
   );
@@ -342,7 +412,7 @@ export function TitleEditor({
       onError: (error: Error) => {
         console.error("Capture title error:", error);
       },
-      nodes: [CaptureTokenNode],
+      nodes: [CaptureTokenNode, CaptureLiteralNode],
       editorState: () => {
         $writeSegments(seed.current);
       },

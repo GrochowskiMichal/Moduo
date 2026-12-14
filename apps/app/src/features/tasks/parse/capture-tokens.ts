@@ -19,7 +19,7 @@
 import type { EntityRef } from "../../../lib/entity-links";
 import { findSigilWords, isoDay } from "../../spine/grammar";
 import type { PriorityLevel, RecurrenceRule } from "../model";
-import { parseCapture, type ParsedCapture } from "./capture-parser";
+import { dropQuotes, parseCapture, type ParsedCapture } from "./capture-parser";
 
 /** A recognised token in a capture title. */
 export type CaptureToken =
@@ -41,8 +41,13 @@ export type CaptureToken =
 
 export type CaptureTokenKind = CaptureToken["kind"];
 
-/** One piece of a capture title: words, or a token. */
-export type TitleSegment = { text: string } | { token: CaptureToken };
+/**
+ * One piece of a capture title: words, or a token. Words marked `literal`
+ * are never read as a date: they were pasted, or a recognised part was undone
+ * there (call 38 a). Only that run stays words; the same words typed again
+ * elsewhere are read.
+ */
+export type TitleSegment = { text: string; literal?: true } | { token: CaptureToken };
 
 /** Fields that hold one value: a second token of the kind replaces the first. */
 export const SINGLE_VALUE_KINDS: ReadonlySet<CaptureTokenKind> = new Set([
@@ -147,6 +152,7 @@ export function resolveTitle(
   segments.forEach((segment, index) => {
     if ("text" in segment) {
       segmentStarts.set(index, text.length);
+      if (segment.literal) ignore.push([text.length, text.length + segment.text.length]);
       text += segment.text;
       return;
     }
@@ -187,11 +193,11 @@ export function resolveTitle(
   let words: ParsedCapture | null = null;
   let title: string;
   if (explicitDate) {
-    title = collapse(text);
+    title = collapse(dropQuotes(text.trim(), shifted));
   } else {
     const parsed = parseCapture(text, now, { keep: opts.keep, ignore: shifted });
     if (parsed.matched || parsed.unparsedRecurrence) words = parsed;
-    title = collapse(parsed.matched ? parsed.title : text);
+    title = collapse(parsed.title);
   }
   const highlights = (words?.spans ?? []).map(([a, b]): [number, number] => [a + lead, b + lead]);
   return {
@@ -211,6 +217,8 @@ export function resolveTitle(
 export type CaptureDates = {
   /** `YYYY-MM-DD` (a date alone sets due, 33a). */
   dueDay: string | null;
+  /** A deadline's time, "HH:MM", from words like "do piątku o 15" (SN-7). */
+  dueTime: string | null;
   /** ISO; a date with a time schedules it. */
   scheduledAt: string | null;
   recurrence: RecurrenceRule | null;
@@ -235,17 +243,75 @@ export function captureDates(resolved: ResolvedTitle, manual: ManualDates = {}):
     const recurrence = single.repeat?.rule ?? manual.recurrence ?? null;
     return {
       dueDay: single.due?.day ?? manual.dueDay ?? null,
+      dueTime: null,
       scheduledAt: single.schedule?.at ?? manual.scheduledAt ?? recurrence?.nextOccurrence ?? null,
       recurrence,
     };
   }
   const words = resolved.words;
-  if (!words) return { dueDay: null, scheduledAt: null, recurrence: null };
+  if (!words) return { dueDay: null, dueTime: null, scheduledAt: null, recurrence: null };
   return {
     dueDay: words.dueDate ? localDay(words.dueDate) : null,
+    dueTime: words.dueDate ? words.dueTime : null,
     scheduledAt: words.scheduledAt,
     recurrence: words.recurrence,
   };
+}
+
+// ── undoing a recognised part (call 38 a, AC21) ─────────────────────────────
+
+/** Adjacent text runs of the same kind joined (a literal run stays its own). */
+function joinText(segments: readonly TitleSegment[]): TitleSegment[] {
+  const out: TitleSegment[] = [];
+  for (const s of segments) {
+    if ("text" in s && s.text === "") continue;
+    const last = out[out.length - 1];
+    if (last && "text" in last && "text" in s && !last.literal && !s.literal) {
+      out[out.length - 1] = { text: last.text + s.text };
+    } else {
+      out.push(s);
+    }
+  }
+  return out;
+}
+
+/**
+ * Undo recognised words: `[start, end)` of the text segment at `index` (a
+ * highlighted date) turns into literal words there. Clicking its pill or ⌫
+ * right after it does this; the same words typed again elsewhere still read.
+ */
+export function undoWords(
+  segments: readonly TitleSegment[],
+  index: number,
+  start: number,
+  end: number,
+): TitleSegment[] {
+  const segment = segments[index];
+  if (!segment || !("text" in segment) || segment.literal || end <= start) return [...segments];
+  const before = segment.text.slice(0, start);
+  const words = segment.text.slice(start, end);
+  const after = segment.text.slice(end);
+  return joinText([
+    ...segments.slice(0, index),
+    { text: before },
+    { text: words, literal: true },
+    { text: after },
+    ...segments.slice(index + 1),
+  ]);
+}
+
+/**
+ * Undo a token: its words go back into the line as literal text ("@Anna Lee",
+ * "#billing", "Tomorrow"), so a date token's label isn't read again as a date.
+ */
+export function undoToken(segments: readonly TitleSegment[], index: number): TitleSegment[] {
+  const segment = segments[index];
+  if (!segment || !("token" in segment)) return [...segments];
+  return joinText([
+    ...segments.slice(0, index),
+    { text: tokenText(segment.token), literal: true },
+    ...segments.slice(index + 1),
+  ]);
 }
 
 // ── a date cleared by hand (MOD-133) ────────────────────────────────────────

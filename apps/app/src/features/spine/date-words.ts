@@ -384,7 +384,9 @@ function startsWord(context: chrono.ParsingContext, index: number): boolean {
 function dayParser(matcher: Matcher<Omit<DayWord, "start" | "end">>): chrono.Parser {
   return {
     pattern: () => matcher.re(),
-    extract: (context, match) => {
+    extract: (context, found) => {
+      // chrono sets the index on every match it hands a parser.
+      const match = found as RegExpExecArray;
       if (!startsWord(context, match.index)) return null;
       const read = matcher.read(match, context.text, context.refDate);
       if (!read) return null;
@@ -401,7 +403,9 @@ function dayParser(matcher: Matcher<Omit<DayWord, "start" | "end">>): chrono.Par
 function clockParser(matcher: Matcher<Omit<ClockWord, "start" | "end">>): chrono.Parser {
   return {
     pattern: () => matcher.re(),
-    extract: (context, match) => {
+    extract: (context, found) => {
+      // chrono sets the index on every match it hands a parser.
+      const match = found as RegExpExecArray;
       if (!startsWord(context, match.index)) return null;
       const read = matcher.read(match, context.text, context.refDate);
       if (!read) return null;
