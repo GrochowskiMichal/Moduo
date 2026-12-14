@@ -14,6 +14,7 @@ import {
   Hash,
   Hourglass,
   MoreHorizontal,
+  Plus,
   Repeat,
   Timer,
   User,
@@ -21,7 +22,7 @@ import {
 
 import { PersonAvatar, TeamMark } from "../../../components/ui/avatar";
 import { Button } from "../../../components/ui/button";
-import { Chip, ChipButton, PickerPill } from "../../../components/ui/chip";
+import { Chip, ChipButton, ChipHint, PickerPill } from "../../../components/ui/chip";
 import { DateField, DatePickerPanel, useDateDraft } from "../../../components/ui/date-field";
 import {
   DropdownMenuCheckboxItem,
@@ -37,6 +38,7 @@ import type { PriorityLevel, RecurrenceRule, Tag, Team } from "../model";
 import { RECURRENCE_PRESETS, recurrenceFromPreset, recurrenceLabel } from "../parse/recurrence";
 import { CATEGORY_LABELS } from "../statuses";
 import { PriorityIcon } from "../ui/level-icons";
+import type { TaskAdds } from "./bar-pills";
 import { estimateLabel } from "./capture-menus";
 
 export type PillPerson = {
@@ -105,6 +107,11 @@ type Props = {
   templateMode?: boolean;
   /** With a template: Due shows only when the template counts from its due date. */
   templateDue?: boolean;
+  /**
+   * The bar's "what else you can add" (SN-8, AC24): only the parts still unset,
+   * each offered with the typing that sets it; set ones show in the pills row.
+   */
+  adds?: TaskAdds;
 };
 
 const PRIORITIES: Array<{ level: PriorityLevel; label: string }> = [
@@ -141,6 +148,7 @@ export function CapturePills({
   onTemplate,
   templateMode = false,
   templateDue = false,
+  adds,
 }: Props) {
   const team = teams.find((t) => t.id === values.teamId) ?? null;
   const assigneeId = values.assigneeId === undefined ? me : values.assigneeId;
@@ -191,66 +199,76 @@ export function CapturePills({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <PickerPill
-        label="Assign"
-        icon={shown || team ? undefined : User}
-        value={assignValue}
-        open={open === "assign"}
-        onOpenChange={toggle("assign")}
-        contentClassName="min-w-56"
-        content={
-          <>
-            {people.map((p) => (
-              <DropdownMenuItem
-                key={p.userId}
-                disabled={!p.canTakeTasks}
-                onSelect={() =>
-                  onChange({ field: "assignee", value: p.isMe ? undefined : p.userId })
-                }
-              >
-                <PersonAvatar name={avatarName(p)} id={p.userId} src={p.avatarUrl} />
-                <span className="truncate">{assigneeListName(p)}</span>
-                {assigneeId === p.userId ? <Check className="ms-auto" aria-hidden /> : null}
+      {adds && !adds.assignee ? null : (
+        <PickerPill
+          label={adds ? "Assignee" : "Assign"}
+          hint={adds ? "@" : undefined}
+          offer={Boolean(adds)}
+          icon={adds ? Plus : shown || team ? undefined : User}
+          value={adds ? null : assignValue}
+          open={open === "assign"}
+          onOpenChange={toggle("assign")}
+          contentClassName="min-w-56"
+          content={
+            <>
+              {people.map((p) => (
+                <DropdownMenuItem
+                  key={p.userId}
+                  disabled={!p.canTakeTasks}
+                  onSelect={() =>
+                    onChange({ field: "assignee", value: p.isMe ? undefined : p.userId })
+                  }
+                >
+                  <PersonAvatar name={avatarName(p)} id={p.userId} src={p.avatarUrl} />
+                  <span className="truncate">{assigneeListName(p)}</span>
+                  {assigneeId === p.userId ? <Check className="ms-auto" aria-hidden /> : null}
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuItem onSelect={() => onChange({ field: "assignee", value: null })}>
+                <User className="text-muted-foreground" aria-hidden />
+                Unassigned
+                {values.assigneeId === null ? <Check className="ms-auto" aria-hidden /> : null}
               </DropdownMenuItem>
-            ))}
-            <DropdownMenuItem onSelect={() => onChange({ field: "assignee", value: null })}>
-              <User className="text-muted-foreground" aria-hidden />
-              Unassigned
-              {values.assigneeId === null ? <Check className="ms-auto" aria-hidden /> : null}
-            </DropdownMenuItem>
-            {teams.length > 0 ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Teams</DropdownMenuLabel>
-                {teams.map((t) => (
-                  <DropdownMenuItem
-                    key={t.id}
-                    onSelect={() =>
-                      onChange({ field: "team", value: values.teamId === t.id ? null : t.id })
-                    }
-                  >
-                    <TeamMark name={t.name} id={t.id} letters={t.mark || null} color={t.color} />
-                    <span className="truncate">{t.name}</span>
-                    {values.teamId === t.id ? <Check className="ms-auto" aria-hidden /> : null}
-                  </DropdownMenuItem>
-                ))}
-              </>
-            ) : null}
-          </>
-        }
-      />
-      {templateMode && !templateDue ? null : (
+              {teams.length > 0 ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>Teams</DropdownMenuLabel>
+                  {teams.map((t) => (
+                    <DropdownMenuItem
+                      key={t.id}
+                      onSelect={() =>
+                        onChange({ field: "team", value: values.teamId === t.id ? null : t.id })
+                      }
+                    >
+                      <TeamMark name={t.name} id={t.id} letters={t.mark || null} color={t.color} />
+                      <span className="truncate">{t.name}</span>
+                      {values.teamId === t.id ? <Check className="ms-auto" aria-hidden /> : null}
+                    </DropdownMenuItem>
+                  ))}
+                </>
+              ) : null}
+            </>
+          }
+        />
+      )}
+      {(templateMode && !templateDue) || (adds && !adds.due) ? null : (
         <Popover
           open={open === "due"}
           onOpenChange={(next) => (next ? onOpenChange("due") : dueDraft.close())}
         >
           <PopoverTrigger asChild>
             <ChipButton
-              icon={CalendarDays}
+              icon={adds ? Plus : CalendarDays}
+              offer={Boolean(adds)}
               active={Boolean(values.dueDay)}
               className={values.dueDay ? undefined : "text-muted-foreground"}
             >
-              {values.dueDay ? (
+              {adds ? (
+                <>
+                  Due
+                  <ChipHint>fri</ChipHint>
+                </>
+              ) : values.dueDay ? (
                 <>
                   <span className="sr-only">Due: </span>
                   {formatDay(dayDate(values.dueDay))}
@@ -267,85 +285,94 @@ export function CapturePills({
       )}
       {templateMode ? null : (
         <>
-          <PickerPill
-            label="Tags"
-            icon={Hash}
-            value={
-              tagNames.length
-                ? tagNames.slice(0, 2).join(", ") +
-                  (tagNames.length > 2 ? ` +${tagNames.length - 2}` : "")
-                : null
-            }
-            open={open === "tags"}
-            onOpenChange={toggle("tags")}
-            contentClassName="min-w-48"
-            content={
-              tags.length === 0 ? (
-                <p className="px-2 py-1.5 text-sm text-muted-foreground">
-                  Type # in the title to make a tag.
-                </p>
-              ) : (
-                tags.map((t) => {
-                  const on = values.tags.some((x) => x.id === t.id);
-                  return (
-                    <DropdownMenuCheckboxItem
-                      key={t.id}
-                      checked={on}
-                      onSelect={(e) => e.preventDefault()}
-                      onCheckedChange={(checked) =>
-                        onChange({
-                          field: "tag",
-                          tag: { id: t.id, name: t.name, color: t.color },
-                          on: checked === true,
-                        })
-                      }
+          {adds && !adds.tags ? null : (
+            <PickerPill
+              label="Tags"
+              hint={adds ? "#" : undefined}
+              offer={Boolean(adds)}
+              icon={adds ? Plus : Hash}
+              value={
+                tagNames.length
+                  ? tagNames.slice(0, 2).join(", ") +
+                    (tagNames.length > 2 ? ` +${tagNames.length - 2}` : "")
+                  : null
+              }
+              open={open === "tags"}
+              onOpenChange={toggle("tags")}
+              contentClassName="min-w-48"
+              content={
+                tags.length === 0 ? (
+                  <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                    Type # in the title to make a tag.
+                  </p>
+                ) : (
+                  tags.map((t) => {
+                    const on = values.tags.some((x) => x.id === t.id);
+                    return (
+                      <DropdownMenuCheckboxItem
+                        key={t.id}
+                        checked={on}
+                        onSelect={(e) => e.preventDefault()}
+                        onCheckedChange={(checked) =>
+                          onChange({
+                            field: "tag",
+                            tag: { id: t.id, name: t.name, color: t.color },
+                            on: checked === true,
+                          })
+                        }
+                      >
+                        <span
+                          data-label={t.color ?? "gray"}
+                          className="tag-dot size-2 shrink-0 rounded-full"
+                          aria-hidden
+                        />
+                        <span className="truncate">{t.name}</span>
+                      </DropdownMenuCheckboxItem>
+                    );
+                  })
+                )
+              }
+            />
+          )}
+          {adds && !adds.priority ? null : (
+            <PickerPill
+              label="Priority"
+              offer={Boolean(adds)}
+              // The app's three bars, as rows and the details show priority:
+              // the level's bars once set, all faint while unset (MOD-134).
+              icon={adds ? Plus : <PriorityIcon level={values.priority} />}
+              value={
+                values.priority ? PRIORITIES.find((p) => p.level === values.priority)?.label : null
+              }
+              open={open === "priority"}
+              onOpenChange={toggle("priority")}
+              content={
+                <>
+                  {PRIORITIES.map((p) => (
+                    <DropdownMenuItem
+                      key={p.level}
+                      onSelect={() => onChange({ field: "priority", value: p.level })}
                     >
-                      <span
-                        data-label={t.color ?? "gray"}
-                        className="tag-dot size-2 shrink-0 rounded-full"
-                        aria-hidden
-                      />
-                      <span className="truncate">{t.name}</span>
-                    </DropdownMenuCheckboxItem>
-                  );
-                })
-              )
-            }
-          />
-          <PickerPill
-            label="Priority"
-            // The app's three bars, as rows and the details show priority:
-            // the level's bars once set, all faint while unset (MOD-134).
-            icon={<PriorityIcon level={values.priority} />}
-            value={
-              values.priority ? PRIORITIES.find((p) => p.level === values.priority)?.label : null
-            }
-            open={open === "priority"}
-            onOpenChange={toggle("priority")}
-            content={
-              <>
-                {PRIORITIES.map((p) => (
-                  <DropdownMenuItem
-                    key={p.level}
-                    onSelect={() => onChange({ field: "priority", value: p.level })}
-                  >
+                      <span className="flex size-icon-sm items-center text-muted-foreground">
+                        <PriorityIcon level={p.level} />
+                      </span>
+                      {p.label}
+                      {values.priority === p.level ? (
+                        <Check className="ms-auto" aria-hidden />
+                      ) : null}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => onChange({ field: "priority", value: null })}>
                     <span className="flex size-icon-sm items-center text-muted-foreground">
-                      <PriorityIcon level={p.level} />
+                      <PriorityIcon level={null} />
                     </span>
-                    {p.label}
-                    {values.priority === p.level ? <Check className="ms-auto" aria-hidden /> : null}
+                    No priority
                   </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => onChange({ field: "priority", value: null })}>
-                  <span className="flex size-icon-sm items-center text-muted-foreground">
-                    <PriorityIcon level={null} />
-                  </span>
-                  No priority
-                </DropdownMenuItem>
-              </>
-            }
-          />
+                </>
+              }
+            />
+          )}
           <MorePill
             values={values}
             people={people}
@@ -355,7 +382,7 @@ export function CapturePills({
             onOpenChange={toggle("more")}
             onTemplate={onTemplate}
           />
-          <MoreChips values={values} people={people} onChange={onChange} />
+          {adds ? null : <MoreChips values={values} people={people} onChange={onChange} />}
         </>
       )}
     </div>

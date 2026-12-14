@@ -21,6 +21,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "./popover";
  *   with its own label and a 24 px hit area.
  * - People's words go in as typed (call 40); the chip never truncates a date,
  *   time or count, only a long name (call 41).
+ * - `offer`: something you can add or take but haven't (the bar's "+ Due fri",
+ *   "Link to: …", search-and-new 33 b and AC24): a dashed hairline, muted words.
  */
 
 type ChipSize = "sm" | "xs";
@@ -30,6 +32,8 @@ type ChipOwnProps = {
   shape?: "md" | "full";
   /** Set / on / filtering: the neutral active fill. */
   active?: boolean;
+  /** Offered, not taken: a dashed hairline and muted words. */
+  offer?: boolean;
   /** A leading icon (lucide component) or node. */
   icon?: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }> | React.ReactNode;
   /** Adds a trailing ×; the chip becomes a group of two controls. */
@@ -45,15 +49,20 @@ function chipClasses({
   shape = "md",
   active = false,
   interactive = false,
+  offer = false,
 }: {
   size?: ChipSize;
   shape?: "md" | "full";
   active?: boolean;
   interactive?: boolean;
+  offer?: boolean;
 }) {
   return cn(
     "inline-flex max-w-full min-w-0 shrink-0 items-center whitespace-nowrap font-display text-foreground",
-    "ring-1 ring-hairline ring-inset outline-none",
+    "outline-none",
+    offer
+      ? "border border-dashed border-hairline text-muted-foreground hover:text-foreground"
+      : "ring-1 ring-hairline ring-inset",
     "transition-colors duration-(--motion-fade) ease-(--ease-out)",
     size === "sm"
       ? "h-(--ctrl-h-sm) gap-1.5 px-2 text-base"
@@ -121,6 +130,7 @@ function Chip({
   size,
   shape,
   active,
+  offer,
   icon,
   onRemove,
   removeLabel = "Remove",
@@ -133,7 +143,11 @@ function Chip({
     <span
       data-slot="chip"
       data-active={active ? "" : undefined}
-      className={cn(chipClasses({ size, shape, active }), removeOnHover && "group/chip", className)}
+      className={cn(
+        chipClasses({ size, shape, active, offer }),
+        removeOnHover && "group/chip",
+        className,
+      )}
       {...props}
     >
       <ChipIcon icon={icon} />
@@ -157,6 +171,7 @@ function ChipButton({
   size,
   shape,
   active,
+  offer,
   icon,
   className,
   children,
@@ -168,13 +183,18 @@ function ChipButton({
       type={type}
       data-slot="chip"
       data-active={active ? "" : undefined}
-      className={cn(chipClasses({ size, shape, active, interactive: true }), className)}
+      className={cn(chipClasses({ size, shape, active, offer, interactive: true }), className)}
       {...props}
     >
       <ChipIcon icon={icon} />
       <span className="min-w-0 truncate">{children}</span>
     </button>
   );
+}
+
+/** The typing that sets an offered part ("fri", "@"), quiet beside its name. */
+function ChipHint({ children }: { children: React.ReactNode }) {
+  return <span className="font-mono text-xs text-subtle-foreground">{children}</span>;
 }
 
 type PickerPillProps = Omit<ChipButtonProps, "children" | "active" | "content" | "value"> & {
@@ -190,6 +210,8 @@ type PickerPillProps = Omit<ChipButtonProps, "children" | "active" | "content" |
   align?: "start" | "center" | "end";
   /** Class for the menu / popover content (its width). */
   contentClassName?: string;
+  /** While unset, the typing that sets it, after the name ("Assignee @"). */
+  hint?: string;
 };
 
 /**
@@ -207,6 +229,7 @@ function PickerPill({
   onOpenChange,
   align = "start",
   contentClassName,
+  hint,
   className,
   "aria-label": ariaLabel,
   ...props
@@ -227,7 +250,10 @@ function PickerPill({
           {value}
         </>
       ) : (
-        label
+        <>
+          {label}
+          {hint ? <ChipHint>{hint}</ChipHint> : null}
+        </>
       )}
     </ChipButton>
   );
@@ -252,4 +278,4 @@ function PickerPill({
 }
 
 export type { ChipButtonProps, ChipProps, PickerPillProps };
-export { Chip, ChipButton, chipClasses, PickerPill };
+export { Chip, ChipButton, chipClasses, ChipHint, PickerPill };

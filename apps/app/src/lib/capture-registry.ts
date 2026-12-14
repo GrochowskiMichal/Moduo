@@ -64,6 +64,12 @@ export type CaptureRequest = {
    */
   draft?: string;
   /**
+   * With `draft`: the words came from somewhere else (a chat message's "Make a
+   * task"), so they stay words. The dates in them are offered as one click,
+   * never applied by themselves (search-and-new call 47 a).
+   */
+  literalDraft?: boolean;
+  /**
    * Told when the item is made (or waits on this device to sync), so the
    * opener can put a chip where it asked (chat's `/task`).
    */
@@ -118,6 +124,24 @@ export type CaptureBodyProps = {
    * undo, research §5) registers a handler: it returns true when it used the key.
    */
   registerEscape?: (handler: (() => boolean) | null) => void;
+  /** Hosted by the bar's New (SN-8): lay out the shared top around the line. */
+  bar?: CaptureBarSlots;
+};
+
+/**
+ * What the bar hands a body it hosts in New (SN-8, AC20): the shared top's own
+ * parts, which the body lays out around its line. Without it the body draws as
+ * the capture dialog's.
+ */
+export type CaptureBarSlots = {
+  /** The type token at the line's left. */
+  token: ReactNode;
+  /** The tabs row (Inbox, Task, Note, …), drawn under the line. */
+  tabs: ReactNode;
+  /** The line's placeholder, the type's own ("Task name, then a date, @person or #tag"). */
+  placeholder: string;
+  /** Inbox: "Make it an event" switches to Calendar's type (AC25); null elsewhere. */
+  makeEvent?: { key: string; take: () => void } | null;
 };
 
 export type CaptureTypeDef = {

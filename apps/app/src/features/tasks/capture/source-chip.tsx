@@ -1,9 +1,18 @@
-// The capture's "From: …" chip for what was open when it opened (tasks-v3 call 93,
-// TV-U14): linked by default, × or Backspace takes it off. A source marked `offer`
-// (Mail v4's email, 2a:bar-capture, AC52) starts as a quiet "Link to: …" offer instead
-// and links only once clicked; the footer says so.
+// What was open or selected when the capture opened (tasks-v3 call 93, TV-U14):
+// offered as a quiet dashed "Link to: …" that links only once clicked
+// (search-and-new call 33 b, everywhere since SN-8; Mail v4's email first, AC52).
+// Taken, or made "from this" (`fromThis`, chat's "Make a task"), it's a
+// "From: …" chip that × or Backspace takes off.
 
-import { CalendarDays, FileText, Link2, Mail, MessageSquare, User } from "lucide-react";
+import {
+  CalendarDays,
+  CircleCheck,
+  FileText,
+  Link2,
+  Mail,
+  MessageSquare,
+  User,
+} from "lucide-react";
 import type { RefObject } from "react";
 
 import { Chip } from "../../../components/ui/chip";
@@ -15,13 +24,15 @@ const SOURCE_ICON: Record<CaptureSourceKind, typeof Mail> = {
   event: CalendarDays,
   contact: User,
   message: MessageSquare,
+  task: CircleCheck,
 };
 
 /** The footer's line while an offered source isn't taken. */
-export const OFFER_NOTE = "The email is offered, not linked, until you click it";
+export const OFFER_NOTE = "Offered, not linked, until you click it";
 
-/** Whether the capture starts linked to its source (an offer starts off). */
-export const sourceStartsOn = (source: CaptureSource | null | undefined): boolean => !source?.offer;
+/** Whether the capture starts linked to its source: only when made "from this" (33 b). */
+export const sourceStartsOn = (source: CaptureSource | null | undefined): boolean =>
+  Boolean(source?.fromThis);
 
 export function CaptureSourceChip({
   source,
@@ -35,7 +46,7 @@ export function CaptureSourceChip({
   titleApi: RefObject<{ focus(): void } | null>;
 }) {
   if (!source) return null;
-  if (!on && source.offer)
+  if (!on)
     return (
       <button
         type="button"
@@ -47,7 +58,6 @@ export function CaptureSourceChip({
         <span className="truncate">Link to: {source.label}</span>
       </button>
     );
-  if (!on) return null;
   const Icon = SOURCE_ICON[source.kind];
   return (
     <Chip
@@ -80,6 +90,6 @@ export function captureFooterHint(input: {
   offered: boolean;
 }): string | null {
   if (input.needsProject) return "A task for a team needs a project its members can see";
-  if (input.unfiledFor) return `Unfiled · ${input.unfiledFor} finds it in My tasks`;
+  if (input.unfiledFor) return `Unfiled. ${input.unfiledFor} finds it in My tasks`;
   return input.offered ? OFFER_NOTE : null;
 }

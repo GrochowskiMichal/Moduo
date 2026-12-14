@@ -66,8 +66,11 @@ import {
   SINGLE_VALUE_KINDS,
   type TitleSegment,
   tokenText,
+  undoToken,
+  undoWordSpans,
 } from "../parse/capture-tokens";
 import { isPastedList, keepAsOne, parsePastedList } from "../parse/paste-list";
+import { type BarPill, barPills, taskAdds } from "./bar-pills";
 import {
   type CapturePlan,
   type CaptureResult,
@@ -100,8 +103,16 @@ import {
   mentionEntries,
   tagEntries,
 } from "./capture-menus";
+import {
+  BarPillsRow,
+  CaptureFiles,
+  DateSuggestion,
+  DescriptionAdd,
+  DestinationMenu,
+  MakeEventRow,
+} from "./capture-parts";
 import { CapturePills, type OpenPill, type PillChange, type PillValues } from "./capture-pills";
-import { captureFooterHint, CaptureSourceChip, sourceStartsOn } from "./source-chip";
+import { captureFooterHint, CaptureSourceChip, OFFER_NOTE, sourceStartsOn } from "./source-chip";
 import { $tokensToText, type MenuPick, TitleEditor, type TitleEditorApi } from "./title-editor";
 import { $createCaptureTokenNode, type TokenPerson, TokenPersonContext } from "./token-node";
 
@@ -203,6 +214,7 @@ export function TaskCaptureBody({
   context,
   typeChip,
   registerEscape,
+  bar,
 }: CaptureBodyProps) {
   const { runtime, userId } = useAuth();
   const { selectedWorkspaceId: workspaceId } = useWorkspace();
@@ -270,7 +282,17 @@ export function TaskCaptureBody({
           ? (JSON.parse(from.json) as CaptureDraft)
           : context?.fromRefused
             ? EMPTY_DRAFT
-            : { ...EMPTY_DRAFT, segments: shellDraft ? [{ text: shellDraft }] : [] });
+            : {
+                ...EMPTY_DRAFT,
+                // A chat message's words stay words; its dates are offered (47 a).
+                segments: shellDraft
+                  ? [
+                      context?.literalDraft
+                        ? { text: shellDraft, literal: true }
+                        : { text: shellDraft },
+                    ]
+                  : [],
+              });
       // Typed under another type (⌘2, then back): those words come along.
       if (mine && shellDraft.trim() && shellDraft !== plainText(mine.segments)) {
         start = { ...start, segments: [{ text: shellDraft }] };
@@ -338,6 +360,17 @@ export function TaskCaptureBody({
   const [description, setTypedDescription] = useState(initial.draft.description);
   const descriptionNow = useRef(description);
   const descriptionApi = useRef<EntityTextEditorApi | null>(null);
+  // In the bar the description waits for ⇧↵ or its "+ Description" (AC23, AC24).
+  const [showDescription, setShowDescription] = useState(false);
+  const revealDescription = () => {
+    setShowDescription(true);
+    window.setTimeout(() => descriptionApi.current?.focus(), 0);
+  };
+  const eventRow = useRef<HTMLButtonElement | null>(null);
+  // A chat message's dates, offered and not applied (47 a).
+  const [dateOffer, setDateOffer] = useState<string[]>(() =>
+    context?.literalDraft && shellDraft.trim() ? resolveTitle([{ text: shellDraft }]).phrases : [],
+  );
   /**
    * People `@`-mentioned in the description: told once the task exists. The
    * draft keeps each one's label (the words the menu wrote into the
@@ -363,10 +396,15 @@ export function TaskCaptureBody({
   const [destination, setDestination] = useState<{
     projectId: string | null;
     sectionId: string | null;
-  }>(() => ({
-    projectId: context?.destination?.projectId ?? null,
-    sectionId: context?.destination?.sectionId ?? null,
-  }));
+  }>(
+    // A kept draft comes back where it was going (assumption 17); a fresh one
+    // lands "here".
+    () =>
+      initial.draft.fields.destination ?? {
+        projectId: context?.destination?.projectId ?? null,
+        sectionId: context?.destination?.sectionId ?? null,
+      },
+  );
   const [sourceOn, setSourceOn] = useState(() => sourceStartsOn(context?.source));
   const [restoredNotice, setRestoredNotice] = useState(initial.restored);
   const [pasted, setPasted] = useState<string | null>(initial.draft.pasted ?? null);
@@ -397,10 +435,18 @@ export function TaskCaptureBody({
 
   // Keep the draft on the device as it changes (a prefilled open: in its own).
   useEffect(() => {
-    const now = { segments, keep, description, subtasks, fields, pasted, mentions: mentioned };
+    const now = {
+      segments,
+      keep,
+      description,
+      subtasks,
+      fields: { ...fields, destination },
+      pasted,
+      mentions: mentioned,
+    };
     if (held) held.current = now;
     else saveDraft(owner.userId, owner.workspaceId, now);
-  }, [owner, held, segments, keep, description, subtasks, fields, pasted, mentioned]);
+  }, [owner, held, segments, keep, description, subtasks, fields, destination, pasted, mentioned]);
 
   // The title takes the caret once the dialog has settled.
   useEffect(() => {
@@ -1172,10 +1218,16 @@ export function TaskCaptureBody({
     if (result.extrasFailed > 0) {
       toast.error("The task is saved, but a link or reminder didn't save.");
     }
-    toast(first.title, {
-      description: summaryText,
-      action: { label: "Open", onClick: () => openReferenceFull({ type: "task", id: first.id }) },
-    });
+    const openIt = () => openReferenceFull({ type: "task", id: first.id });
+    // The bar's New: Open and Undo (AC23); the dialog keeps its Open.
+    if (bar) {
+      undoToast(first.title, {
+        description: summaryText,
+        onUndo: undoSaved,
+        link: { label: "Open", onClick: openIt },
+      });
+    } else
+      toast(first.title, { description: summaryText, action: { label: "Open", onClick: openIt } });
     return { created: result.created, queued: result.queued };
   };
 
@@ -1504,6 +1556,35 @@ export function TaskCaptureBody({
     if (pasted) createListRef.current?.focus();
   }, [pasted]);
 
+  // ── the bar's pills row (SN-8): each undoes itself on a click (38 a) ──────
+  const barPillList = bar
+    ? barPills({
+        segments: titleSegments,
+        highlights,
+        fields,
+        values,
+        personName,
+        teamName: (id) => teams.find((t) => t.id === id)?.name ?? "Team",
+      })
+    : [];
+  const undoPill = (pill: BarPill) => {
+    const api = titleApi.current;
+    if (pill.undo.kind === "pick") onPillChange(pill.undo.change);
+    else if (pill.undo.kind === "token")
+      api?.setSegments(undoToken(titleSegments, pill.undo.index));
+    else api?.setSegments(undoWordSpans(titleSegments, pill.undo.spans));
+    api?.focus();
+  };
+  /** The offered dates read after all: the words that hold them stop being literal. */
+  const takeDateOffer = () => {
+    const holds = (text: string) => dateOffer.some((p) => text.includes(p));
+    titleApi.current?.setSegments(
+      titleSegments.map((x) => ("text" in x && x.literal && holds(x.text) ? { text: x.text } : x)),
+    );
+    setDateOffer([]);
+    titleApi.current?.focus();
+  };
+
   const discardDraft = () => {
     forgetDraft();
     titleApi.current?.setSegments([]);
@@ -1519,170 +1600,142 @@ export function TaskCaptureBody({
     needsProject,
     unfiledFor: unfiledFor ? personName(unfiledFor) : null,
     // A restored draft's "Clear" comes first; the offer's line waits for it.
-    offered: Boolean(context?.source?.offer) && !sourceOn && !restoredNotice,
+    offered: Boolean(context?.source) && !sourceOn && !restoredNotice,
   });
+  const status = !writable ? (
+    "You have view-only access to tasks."
+  ) : hint ? (
+    hint
+  ) : footerHint && !(bar && footerHint === OFFER_NOTE) ? (
+    footerHint
+  ) : restoredNotice ? (
+    <>
+      Draft restored{" "}
+      <button
+        type="button"
+        className="underline-offset-2 hover:text-foreground hover:underline"
+        onClick={discardDraft}
+      >
+        Clear
+      </button>
+    </>
+  ) : null;
 
-  return (
-    // A drop zone for files (the AT-2/AT-3 seam); the keyboard path is paste.
-    <div
-      className="flex flex-col"
-      onDragOver={(e) => {
-        if (dragHasFiles(e.dataTransfer)) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        // The description's editor takes a drop on its text (to `onFiles`,
-        // marking it handled) and lets the event bubble on: one drop attaches
-        // once. A drop on the box around it is still this one's.
-        const inDescription =
-          e.target instanceof Element && e.target.closest("[data-capture-description]");
-        if (inDescription && e.nativeEvent.defaultPrevented) return;
-        // Folders are left out (AT-3); a drop of only folders does nothing.
-        const dropped = filesFromDataTransfer(e.dataTransfer);
-        if (dropped.length === 0) return;
-        e.preventDefault();
-        takeFiles(dropped);
-      }}
+  const destinationMenu = (
+    <DestinationMenu
+      bar={Boolean(bar)}
+      open={destinationOpen}
+      onOpenChange={setDestinationOpen}
+      label={destinationLabel}
+      attention={needsProject || Boolean(unfiledFor)}
+      muted={(Boolean(unfiledFor) || (!destination.projectId && !teamDefault)) && !needsProject}
+      inInbox={!projectId && !needsProject}
+      teamDefault={Boolean(teamDefault && !destination.projectId)}
+      inboxLabel={unfiledFor ? "No project" : "Inbox"}
+      inboxDisabled={Boolean(team)}
+      projects={projects}
+      sections={sections}
+      onPick={setDestination}
+    />
+  );
+  const templateChip = template ? (
+    <Chip
+      size="sm"
+      icon={LayoutTemplate}
+      onRemove={() => setTemplate(null)}
+      removeLabel="Don't use the template"
+      className="max-w-64"
     >
-      {/* The destination row (91): the type, where it goes, what it came from. */}
-      <div className="flex min-w-0 items-center gap-1 px-2 pt-2">
-        {typeChip}
-        <span className="text-muted-foreground" aria-hidden>
-          ·
-        </span>
-        <DropdownMenu open={destinationOpen} onOpenChange={setDestinationOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant={needsProject || unfiledFor ? "outline" : "ghost"}
-              size="sm"
-              aria-label={`Destination: ${destinationLabel}`}
-              className={cn(
-                "min-w-0 gap-1.5",
-                (unfiledFor || (!destination.projectId && !teamDefault)) && "text-muted-foreground",
-                needsProject && "text-foreground",
-              )}
-            >
-              {!projectId && !needsProject ? <Inbox aria-hidden /> : null}
-              <span className="truncate">{destinationLabel}</span>
-              {teamDefault && !destination.projectId ? (
-                <span className="text-muted-foreground">(team default)</span>
-              ) : null}
-              <ChevronDown className="text-muted-foreground" aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-80 min-w-56">
-            <DropdownMenuItem
-              disabled={Boolean(team)}
-              onSelect={() => setDestination({ projectId: null, sectionId: null })}
-            >
-              <Inbox className="text-muted-foreground" aria-hidden />
-              {unfiledFor ? "No project" : "Inbox"}
-            </DropdownMenuItem>
-            {projects.length > 0 ? <DropdownMenuSeparator /> : null}
-            {projects.map((p) => (
-              <ProjectItems
-                key={p.id}
-                project={p}
-                sections={sections.filter((s) => s.projectId === p.id)}
-                onPick={(section) => setDestination({ projectId: p.id, sectionId: section })}
-              />
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <span className="grow" />
-        {template ? (
-          <Chip
-            size="sm"
-            icon={LayoutTemplate}
-            onRemove={() => setTemplate(null)}
-            removeLabel="Don't use the template"
-            className="max-w-64"
-          >
-            Template: {template.name}
-          </Chip>
-        ) : null}
-        <CaptureSourceChip
-          source={context?.source}
-          on={sourceOn}
-          setOn={setSourceOn}
-          titleApi={titleApi}
+      Template: {template.name}
+    </Chip>
+  ) : null;
+  const sourceChip = (
+    <CaptureSourceChip
+      source={context?.source}
+      on={sourceOn}
+      setOn={setSourceOn}
+      titleApi={titleApi}
+    />
+  );
+  const titleEditor = (
+    <TokenPersonContext value={tokenPerson}>
+      <TitleEditor
+        apiRef={titleApi}
+        initial={initial.draft.segments}
+        runtime={runtime}
+        workspaceId={workspaceId}
+        placeholder={bar?.placeholder ?? "Task title"}
+        mentionCandidates={mentionCandidates}
+        tagCandidates={tagCandidates}
+        commandCandidates={commandCandidates}
+        onPick={onPick}
+        onChange={onTitleChange}
+        onSubmit={submit}
+        onShiftEnter={revealDescription}
+        onPaste={(text, pastedFiles) => {
+          if (pastedFiles.length > 0 && takeFiles(pastedFiles)) return true;
+          if (!isPastedList(text)) return false;
+          setPasted(text);
+          return true;
+        }}
+        highlights={highlights}
+        segmentKeys={segmentKeys}
+      />
+    </TokenPersonContext>
+  );
+  const pills = (
+    <CapturePills
+      values={values}
+      people={people}
+      teams={teams}
+      tags={tags}
+      me={userId}
+      onChange={onPillChange}
+      open={openPill}
+      onOpenChange={setOpenPill}
+      onTemplate={templateProvider && !template ? openTemplate : undefined}
+      templateMode={Boolean(template)}
+      templateDue={templateDue}
+      adds={bar ? taskAdds(values) : undefined}
+    />
+  );
+  // The description (call #15) shows in the dialog always, in the bar once asked
+  // for (⇧↵ or its "+ Description") or once it holds words.
+  const descriptionShown = !bar || showDescription || Boolean(description.trim());
+  const middle = (
+    <>
+      {pickingTemplate && templateProvider ? (
+        <TemplatePickPanel
+          provider={templateProvider}
+          onPick={pickTemplate}
+          onCancel={() => {
+            setPickingTemplate(false);
+            titleApi.current?.focus();
+          }}
         />
-      </div>
-
-      <div className="flex flex-col gap-1 px-4 pt-1">
-        <TokenPersonContext value={tokenPerson}>
-          <TitleEditor
-            apiRef={titleApi}
-            initial={initial.draft.segments}
-            runtime={runtime}
-            workspaceId={workspaceId}
-            placeholder="Task title"
-            mentionCandidates={mentionCandidates}
-            tagCandidates={tagCandidates}
-            commandCandidates={commandCandidates}
-            onPick={onPick}
-            onChange={onTitleChange}
-            onSubmit={submit}
-            onShiftEnter={() => descriptionApi.current?.focus()}
-            onPaste={(text, pastedFiles) => {
-              if (pastedFiles.length > 0 && takeFiles(pastedFiles)) return true;
-              if (!isPastedList(text)) return false;
-              setPasted(text);
-              return true;
-            }}
-            highlights={highlights}
-            segmentKeys={segmentKeys}
-          />
-        </TokenPersonContext>
-
-        {pickingTemplate && templateProvider ? (
-          <TemplatePickPanel
-            provider={templateProvider}
-            onPick={pickTemplate}
-            onCancel={() => {
-              setPickingTemplate(false);
-              titleApi.current?.focus();
-            }}
-          />
-        ) : null}
-
-        {template ? (
-          <p className="py-1 font-sans text-sm text-muted-foreground">
-            {template.subtasks > 0
-              ? `With its ${template.subtasks} ${template.subtasks === 1 ? "subtask" : "subtasks"}, description, tags and priority.`
-              : "With its description, tags and priority."}
-            {!template.dated
-              ? ""
-              : template.anchor === "due"
-                ? values.dueDay
-                  ? " Due is the date its dates count from."
-                  : " Pick Due, or it's made without dates."
-                : " Its dates count from today."}
-          </p>
-        ) : null}
-
-        {pastedList ? (
-          <PastePanel
-            list={pastedList}
-            describe={describeLine}
-            buttonRef={createListRef}
-            onCreate={() => createPasted(false)}
-            onKeep={keepPastedAsOne}
-            onCancel={() => {
-              setPasted(null);
-              titleApi.current?.focus();
-            }}
-          />
-        ) : null}
-
-        {template ? null : (
-          <>
-            {/* The one description editor (call #15): Markdown as you type,
-                `@ # /` like the panel's. ⏎ creates and ⇧⏎ starts a new line
-                (MOD-117); ⌘⏎ creates more. Grows with its words to about six
-                lines, then scrolls (56); a pasted screenshot becomes a file
-                chip (AT3-2). Nothing exists to link from yet: what it
-                references links once the task is made, and the people it
-                mentions are told then. */}
+      ) : null}
+      {template ? <TemplateNote template={template} dueSet={Boolean(values.dueDay)} /> : null}
+      {pastedList ? (
+        <PastePanel
+          list={pastedList}
+          describe={describeLine}
+          buttonRef={createListRef}
+          onCreate={() => createPasted(false)}
+          onKeep={keepPastedAsOne}
+          onCancel={() => {
+            setPasted(null);
+            titleApi.current?.focus();
+          }}
+        />
+      ) : null}
+      {template ? null : (
+        <>
+          {/* The one description editor (call #15): Markdown as you type,
+              `@ # /` like the panel's. ⏎ creates and ⇧⏎ starts a new line
+              (MOD-117); ⌘⏎ creates more. Grows to about six lines, then
+              scrolls (56); a pasted screenshot becomes a file chip (AT3-2).
+              What it references links once the task is made. */}
+          {descriptionShown ? (
             <div data-capture-description="" className="max-h-36 overflow-y-auto py-1">
               <EntityTextEditor
                 apiRef={descriptionApi}
@@ -1708,72 +1761,120 @@ export function TaskCaptureBody({
                 }}
               />
             </div>
+          ) : null}
+          <Subtasks
+            lines={subtasks}
+            refs={subtaskRefs}
+            onChange={setSubtasks}
+            onSubmit={submit}
+            onDone={() => titleApi.current?.focus()}
+          />
+        </>
+      )}
+      <CaptureFiles
+        files={files}
+        onRemove={(i) => setFiles((prev) => prev.filter((_, j) => j !== i))}
+      />
+    </>
+  );
 
-            <Subtasks
-              lines={subtasks}
-              refs={subtaskRefs}
-              onChange={setSubtasks}
-              onSubmit={submit}
-              onDone={() => titleApi.current?.focus()}
-            />
-          </>
-        )}
+  // A drop zone for files (the AT-2/AT-3 seam); the keyboard path is paste.
+  const dropZone = {
+    onDragOver: (e: React.DragEvent) => {
+      if (dragHasFiles(e.dataTransfer)) e.preventDefault();
+    },
+    onDrop: (e: React.DragEvent) => {
+      // The description's editor takes a drop on its text and lets it bubble on:
+      // one drop attaches once. Folders are left out (AT-3).
+      const inDescription =
+        e.target instanceof Element && e.target.closest("[data-capture-description]");
+      if (inDescription && e.nativeEvent.defaultPrevented) return;
+      const dropped = filesFromDataTransfer(e.dataTransfer);
+      if (dropped.length === 0) return;
+      e.preventDefault();
+      takeFiles(dropped);
+    },
+  };
 
-        {files.length > 0 ? (
-          // The file chips (AT3-2): each attaches once the task exists, and
-          // keeps trying on the task's strip if it can't yet.
-          <div className="flex flex-wrap gap-1.5 py-1" data-slot="capture-files">
-            {files.map((f, i) => (
-              <Chip
-                // eslint-disable-next-line react/no-array-index-key -- two files can share a name
-                key={`${f.name}-${i}`}
-                icon={Paperclip}
-                onRemove={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
-                removeLabel={`Remove ${f.name}`}
-              >
-                {f.name}
-              </Chip>
-            ))}
+  if (bar) {
+    const offerEvent = Boolean(bar.makeEvent && values.scheduledAt && resolved.single.person);
+    return (
+      <div className="flex flex-col" data-slot="bar-new-task" {...dropZone}>
+        <div data-slot="bar-new-line" className="flex min-w-0 items-start gap-2 px-3 pt-2.5 pb-1">
+          {bar.token}
+          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- ↓ from the line to the row under it */}
+          <div
+            className="min-w-0 flex-1 py-0.5 text-base"
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowDown" || e.defaultPrevented || !offerEvent) return;
+              e.preventDefault();
+              eventRow.current?.focus();
+            }}
+          >
+            {titleEditor}
+          </div>
+          {destinationMenu}
+        </div>
+        {bar.tabs}
+        <BarPillsRow pills={barPillList} onUndo={undoPill}>
+          {sourceChip}
+          {templateChip}
+          {dateOffer.length > 0 ? (
+            <DateSuggestion words={dateOffer.join(" ")} onTake={takeDateOffer} />
+          ) : null}
+        </BarPillsRow>
+        <div className="flex flex-col px-3">{middle}</div>
+        <div data-slot="bar-adds" className="flex flex-wrap items-center gap-1.5 px-3 pt-1.5 pb-2">
+          {pills}
+          {descriptionShown || template ? null : <DescriptionAdd onAdd={revealDescription} />}
+        </div>
+        {offerEvent && bar.makeEvent ? (
+          <MakeEventRow
+            shortcut={bar.makeEvent.key}
+            onTake={bar.makeEvent.take}
+            rowRef={(el) => {
+              eventRow.current = el;
+            }}
+            onBack={() => titleApi.current?.focus()}
+          />
+        ) : null}
+        {status ? (
+          <p className="truncate px-3 pb-2 text-xs text-muted-foreground" aria-live="polite">
+            {status}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col" {...dropZone}>
+      {/* The destination row (91): the type, where it goes, what it came from. */}
+      <div className="flex min-w-0 items-center gap-1 px-2 pt-2">
+        {typeChip}
+        <span className="text-muted-foreground" aria-hidden>
+          ·
+        </span>
+        {destinationMenu}
+        <span className="grow" />
+        {templateChip}
+        {sourceChip}
+      </div>
+
+      <div className="flex flex-col gap-1 px-4 pt-1">
+        {titleEditor}
+        {dateOffer.length > 0 ? (
+          <div className="py-1">
+            <DateSuggestion words={dateOffer.join(" ")} onTake={takeDateOffer} />
           </div>
         ) : null}
-
-        <div className="pt-1 pb-3">
-          <CapturePills
-            values={values}
-            people={people}
-            teams={teams}
-            tags={tags}
-            me={userId}
-            onChange={onPillChange}
-            open={openPill}
-            onOpenChange={setOpenPill}
-            onTemplate={templateProvider && !template ? openTemplate : undefined}
-            templateMode={Boolean(template)}
-            templateDue={templateDue}
-          />
-        </div>
+        {middle}
+        <div className="pt-1 pb-3">{pills}</div>
       </div>
 
       <div className="flex items-center gap-3 border-t border-border px-4 py-2 font-sans text-xs text-muted-foreground">
         <span className="min-w-0 flex-1 truncate" aria-live="polite">
-          {!writable ? (
-            "You have view-only access to tasks."
-          ) : hint ? (
-            hint
-          ) : footerHint ? (
-            footerHint
-          ) : restoredNotice ? (
-            <>
-              Draft restored ·{" "}
-              <button
-                type="button"
-                className="underline-offset-2 hover:text-foreground hover:underline"
-                onClick={discardDraft}
-              >
-                Clear
-              </button>
-            </>
-          ) : null}
+          {status}
         </span>
         <Button variant="ghost" size="sm" disabled={!canCreate} onClick={() => submit(true)}>
           Create more
@@ -1790,29 +1891,21 @@ export function TaskCaptureBody({
   );
 }
 
-const ProjectIcon = resolveEntityIcon("bucket", "project");
-
-function ProjectItems({
-  project,
-  sections,
-  onPick,
-}: {
-  project: Bucket;
-  sections: ReadonlyArray<{ id: string; name: string }>;
-  onPick: (sectionId: string | null) => void;
-}) {
+/** What a picked template brings (TV-D15), under the line. */
+function TemplateNote({ template, dueSet }: { template: CaptureTemplateChoice; dueSet: boolean }) {
   return (
-    <>
-      <DropdownMenuItem onSelect={() => onPick(null)}>
-        <ProjectIcon className="text-muted-foreground" aria-hidden />
-        <span className="truncate">{project.name}</span>
-      </DropdownMenuItem>
-      {sections.map((s) => (
-        <DropdownMenuItem key={s.id} className="ps-8" onSelect={() => onPick(s.id)}>
-          <span className="truncate">{s.name}</span>
-        </DropdownMenuItem>
-      ))}
-    </>
+    <p className="py-1 font-sans text-sm text-muted-foreground">
+      {template.subtasks > 0
+        ? `With its ${template.subtasks} ${template.subtasks === 1 ? "subtask" : "subtasks"}, description, tags and priority.`
+        : "With its description, tags and priority."}
+      {!template.dated
+        ? ""
+        : template.anchor === "due"
+          ? dueSet
+            ? " Due is the date its dates count from."
+            : " Pick Due, or it's made without dates."
+          : " Its dates count from today."}
+    </p>
   );
 }
 

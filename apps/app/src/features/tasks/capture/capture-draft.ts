@@ -40,6 +40,11 @@ export type DraftFields = {
   statusName?: string | null;
   tags: Array<{ id: string; name: string; color?: string | null }>;
   waitingOn: string[];
+  /**
+   * Where it lands, as picked or as opened "here" (search-and-new assumption 17):
+   * Esc keeps it with the words, so the draft comes back to the same project.
+   */
+  destination?: { projectId: string | null; sectionId: string | null } | null;
 };
 
 export type CaptureDraft = {
@@ -111,6 +116,15 @@ export function storableToken(token: CaptureToken): CaptureToken {
   }
 }
 
+/** A kept destination, or null when what's stored isn't one. */
+function storedDestination(value: unknown): DraftFields["destination"] {
+  const d = value as { projectId?: unknown; sectionId?: unknown } | null | undefined;
+  if (!d || typeof d !== "object") return null;
+  const projectId = typeof d.projectId === "string" ? d.projectId : null;
+  const sectionId = projectId && typeof d.sectionId === "string" ? d.sectionId : null;
+  return { projectId, sectionId };
+}
+
 /** The draft as the device keeps it (see `storableToken`). */
 export function storableDraft(draft: CaptureDraft): CaptureDraft {
   return {
@@ -170,6 +184,7 @@ export function loadDraft(
         ...parsed.fields,
         tags: Array.isArray(parsed.fields?.tags) ? parsed.fields.tags : [],
         waitingOn: Array.isArray(parsed.fields?.waitingOn) ? parsed.fields.waitingOn : [],
+        destination: storedDestination(parsed.fields?.destination),
       },
       pasted: typeof parsed.pasted === "string" ? parsed.pasted : null,
       mentions: Array.isArray(parsed.mentions)

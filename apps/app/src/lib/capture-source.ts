@@ -1,17 +1,18 @@
 // "The thing you're looking at rides along" (tasks-v3 call 93, AC5.4; TV-U14).
 //
 // A page with an email, note, event or contact open says so here; the capture
-// reads it when it opens and shows a removable "From: …" chip that becomes a
-// link when the task is created (linked by default, ⌘⇧K included: the agent's
-// choice, deferred to by Maciej). Same shape as `create-events.ts`: no React
-// state crosses modules, just one current value.
+// reads it when it opens and offers it as a dashed "Link to: …": one click links
+// it, and it links only when taken (search-and-new call 33 b, which replaced the
+// old "linked by default"). An action that says "from this" (chat's "Make a
+// task") passes `fromThis` and always links. Same shape as `create-events.ts`:
+// no React state crosses modules, just one current value.
 
 import { useEffect } from "react";
 
 import type { EntityRef } from "./entity-links";
 
 /** A chat message rides along when chat opens the capture for it (T, CV-10). */
-export type CaptureSourceKind = "email" | "note" | "event" | "contact" | "message";
+export type CaptureSourceKind = "email" | "note" | "event" | "contact" | "message" | "task";
 
 export type CaptureSource = {
   kind: CaptureSourceKind;
@@ -24,9 +25,11 @@ export type CaptureSource = {
    * registry on first link). Called once, on create, only if the chip is kept.
    */
   resolve?: () => Promise<EntityRef | null>;
-  /** Offered, not linked: the chip reads "Link to: …" and links only once clicked
-   *  (Mail v4's email, 2a:bar-capture). */
-  offer?: boolean;
+  /**
+   * Made "from this" (chat's "Make a task" on a message): it starts linked, with a
+   * "From: …" chip. Anything else is offered and links only once clicked (33 b).
+   */
+  fromThis?: boolean;
 };
 
 let current: { owner: symbol; source: CaptureSource } | null = null;

@@ -367,7 +367,7 @@ describe("where it goes (AC10.1, AC10.2; calls 20a, 94)", () => {
     await waitFor(() =>
       expect(destination().getAttribute("aria-label")).toBe("Destination: No project"),
     );
-    expect(screen.getByText("Unfiled · Sam Ortiz finds it in My tasks")).toBeTruthy();
+    expect(screen.getByText("Unfiled. Sam Ortiz finds it in My tasks")).toBeTruthy();
   });
 
   it("a team with a default project fills it in; one without asks before Create", async () => {
@@ -486,11 +486,11 @@ describe("a group's + (TV-U10)", () => {
 describe("a date cleared by hand (MOD-133)", () => {
   it("its × keeps the date words as words: the chip stays gone, the title keeps them", async () => {
     renderBody({}, referenceStore({}), "Ring the framer tomorrow 3pm");
-    const clear = await screen.findByRole("button", { name: /^Clear Tomorrow/ });
+    // Before 4 am "tomorrow" is the coming day, today (SN-7): either label.
+    const chip = /^Clear (Today|Tomorrow)/;
+    const clear = await screen.findByRole("button", { name: chip });
     fireEvent.click(clear);
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /^Clear Tomorrow/ })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: chip })).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: /^Create\s*⏎$/ }));
     await waitFor(() => expect(fake.saved.length).toBe(1));
     const [task] = fake.saved;
@@ -541,8 +541,8 @@ describe("Create (AC10.3, AC5.4)", () => {
     expect(child.title).toBe("Draft the answer");
   });
 
-  it("an open email rides along as From: and becomes a spawned-from link", async () => {
-    await createWith({ source });
+  it("made from this, the source rides along as From: and becomes a spawned-from link", async () => {
+    await createWith({ source: { ...source, fromThis: true } });
     await waitFor(() => expect(fake.links.length).toBe(1));
     expect(fake.links[0]).toMatchObject({
       source: { type: "task", id: fake.saved[0].id },
@@ -552,16 +552,15 @@ describe("Create (AC10.3, AC5.4)", () => {
   });
 
   it("removing the From: chip links nothing", async () => {
-    await createWith({ source }, true);
+    await createWith({ source: { ...source, fromThis: true } }, true);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(fake.links).toEqual([]);
   });
 
-  it("an offered email (Mail v4, AC52) links nothing until its Link to: is clicked", async () => {
-    const offered = { ...source, offer: true };
-    await createWith({ source: offered });
+  it("an open email is only offered (33 b) and links nothing until its Link to: is clicked", async () => {
+    await createWith({ source });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
@@ -569,7 +568,7 @@ describe("Create (AC10.3, AC5.4)", () => {
   });
 
   it("an offered email links once its Link to: is clicked", async () => {
-    await createWith({ source: { ...source, offer: true } }, false, true);
+    await createWith({ source }, false, true);
     await waitFor(() => expect(fake.links.length).toBe(1));
     expect(fake.links[0]).toMatchObject({ target: { type: "email_thread", id: "e-1" } });
   });
