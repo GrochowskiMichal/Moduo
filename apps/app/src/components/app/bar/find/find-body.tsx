@@ -281,16 +281,17 @@ function EverywhereGroups({
           {row(view.top, { isTop: true })}
         </CommandGroup>
       ) : null}
-      {view.groups.map((group) => (
+      {view.groups.map((group, i) => (
         <CommandGroup
-          key={group.module}
+          // A module can show twice when a late answer goes below the highlight.
+          key={`${group.module}:${i}`}
           className={GROUP}
           heading={groupTitle(group.heading, numberLabel(group.n))}
         >
           {group.rows.map((r) => row(r))}
           {group.more ? (
             <CommandItem
-              value={`show-all:${group.module}`}
+              value={`show-all:${group.module}:${i}`}
               onSelect={() => onScope(group.module)}
               className="text-muted-foreground"
             >

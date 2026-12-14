@@ -177,6 +177,25 @@ describe("numbers pick modules, again picks the second type", () => {
   });
 });
 
+describe("focus", () => {
+  it("Esc gives focus back to what opened the bar", async () => {
+    mount();
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+    openFind();
+    expect(document.activeElement).toBe(line());
+    fireEvent.keyDown(line(), { key: "Escape" });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    // Radix hands focus back on the next tick.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+});
+
 describe("hold shows numbers after 350 ms, name+Tab switches", () => {
   it("shows the numbers only after the hold key is held 350 ms, and hides them on release", () => {
     rs.useFakeTimers();

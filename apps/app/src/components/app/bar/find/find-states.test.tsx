@@ -99,7 +99,9 @@ beforeAll(() => {
 });
 
 let online = true;
+const realRecents = h.runtime.spine.recents;
 beforeEach(() => {
+  h.runtime.spine.recents = realRecents;
   h.path = "/";
   h.answer = () => Promise.resolve([]);
   h.calls = 0;
@@ -165,13 +167,11 @@ describe("slow, error, offline lines; no reorder under the cursor", () => {
   it("a failed search says it couldn't reach the server, keeps Recent, and Retry asks again", async () => {
     rs.useFakeTimers();
     h.answer = () => Promise.reject(new Error("502"));
-    const recents = h.runtime.spine.recents;
     h.runtime.spine.recents = async () => [
       { ...hit("note", "r1", "Budget review notes"), last_opened_at: new Date().toISOString() },
     ];
     await search("budget");
     await settle(200);
-    h.runtime.spine.recents = recents;
     expect(options().some((t) => t.includes("Budget review notes"))).toBe(true);
     expect(
       screen.getByText(
@@ -280,7 +280,10 @@ describe("slow, error, offline lines; no reorder under the cursor", () => {
     const order = options();
     expect(order[0]).toContain("Invoice notes");
     expect(order[1]).toContain("Invoice Ltd");
+    expect(order[2]).toContain("Invoice May");
     expect(selected()).toContain("Invoice Ltd");
+    fireEvent.keyDown(line(), { key: "ArrowDown" });
+    expect(selected()).toContain("Invoice May");
   });
 
   it("a number works with focus on a filter chip, never reaching the app behind", async () => {

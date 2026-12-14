@@ -4,7 +4,13 @@
 import type { SearchAllRow } from "@contracts/search";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { type FindView, keepAboveHighlight, rowKey, viewRows } from "./find/find-view";
+import {
+  type FindView,
+  keepAboveHighlight,
+  mergeEverywhereBelow,
+  rowKey,
+  viewRows,
+} from "./find/find-view";
 
 /** Holding the number key this long shows the numbers (#find-hold). */
 export const HOLD_MS = 350;
@@ -118,8 +124,9 @@ function keepsHighlight(prev: string[], next: string[], selected: string): boole
 
 /**
  * Everywhere's groups and Top result are rebuilt from each answer, so a late one (Mail on
- * this computer) could push rows in above the highlight. The same search keeps its drawn
- * view until an answer leaves the rows down to the highlight where they are (AC17).
+ * this computer) could push rows in above the highlight. For the same search, an answer that
+ * would move them is drawn below the highlighted row's group instead (AC17), until the
+ * highlight goes back to the first row.
  */
 export function useHeldEverywhere(next: FindView, searchKey: string, selected: string): FindView {
   const [held, setHeld] = useState<{ key: string; view: FindView }>({ key: "", view: next });
@@ -128,7 +135,9 @@ export function useHeldEverywhere(next: FindView, searchKey: string, selected: s
   const now = viewRows(next).map(rowKey);
   const sameSearch = held.key === searchKey && held.view.kind === "everywhere";
   if (sameSearch && was.length === now.length && was.every((k, i) => now[i] === k)) return next;
-  if (sameSearch && !keepsHighlight(was, now, selected)) return held.view;
+  if (sameSearch && held.view.kind === "everywhere" && !keepsHighlight(was, now, selected)) {
+    return mergeEverywhereBelow(held.view, next, selected);
+  }
   setHeld({ key: searchKey, view: next });
   return next;
 }

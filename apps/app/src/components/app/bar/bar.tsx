@@ -281,7 +281,7 @@ function BarContent({
   onLineFocus: () => void;
 }) {
   const { verb, scope, query, lens } = state;
-  const ctx = useMemo(barKeyContext, []);
+  const ctx = useMemo(() => barKeyContext(), []);
   const history = useMemo(() => readHistory(userId), [userId]);
   const lineRef = useRef<HTMLInputElement | null>(null);
 
@@ -312,7 +312,7 @@ function BarContent({
     selected,
     setSelected,
   );
-  const said = useSaidCount(rows.length, searching);
+  const said = useSaidCount(rows.length, searching && find.notice !== "error");
   const count = rows.length;
 
   const onLineKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -338,7 +338,7 @@ function BarContent({
 
   return (
     // `contents`: the wrapper only listens; the bar's flex column is unchanged.
-    // biome-ignore lint/a11y/noStaticElementInteractions: keys bubbling from the bar's controls
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only catches keys bubbling from the bar's controls
     <div className="contents" onKeyDown={onBarKeyDown}>
       <CommandInput
         ref={lineRef}

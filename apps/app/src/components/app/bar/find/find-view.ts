@@ -185,6 +185,30 @@ export function keepAboveHighlight<T>(
   return [...head, ...next.filter((r) => !seen.has(keyOf(r)))];
 }
 
+/**
+ * Everywhere's version of keepAboveHighlight: the drawn Top result and groups down to the
+ * highlighted row's group stay as they were; the new answer's rows not shown yet follow,
+ * grouped by module (a module that is already above gets a second group down here).
+ */
+export function mergeEverywhereBelow(
+  held: Extract<FindView, { kind: "everywhere" }>,
+  next: Extract<FindView, { kind: "everywhere" }>,
+  highlighted: string,
+): Extract<FindView, { kind: "everywhere" }> {
+  const at = held.groups.findIndex((g) => g.rows.some((r) => rowKey(r) === highlighted));
+  if (at < 0) return next;
+  const head = held.groups.slice(0, at + 1);
+  const seen = new Set(
+    [...(held.top ? [held.top] : []), ...head.flatMap((g) => g.rows)].map(rowKey),
+  );
+  const tail: FindGroup[] = [];
+  for (const group of next.groups) {
+    const rows = group.rows.filter((r) => !seen.has(rowKey(r)));
+    if (rows.length > 0) tail.push({ ...group, rows });
+  }
+  return { kind: "everywhere", top: held.top, groups: [...head, ...tail] };
+}
+
 /** "Show all 50+" past the server's most per type. */
 export function showAllText(total: number): string {
   return total >= 50 ? "Show all 50+" : `Show all ${total}`;
