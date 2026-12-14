@@ -80,6 +80,11 @@ export function openInRightPanel(
   return true;
 }
 
+/** Drop what was peeked when the page at `pathname` doesn't show that module's panel. */
+export function dropPanelPeekOffPage(pathname: string): void {
+  if (state && panelModuleAt(pathname) !== state.module) set(null);
+}
+
 export function popPanelPeek(): void {
   if (state && state.stack.length > 0) set({ ...state, stack: state.stack.slice(0, -1) });
 }

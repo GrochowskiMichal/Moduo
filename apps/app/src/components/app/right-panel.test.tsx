@@ -16,7 +16,12 @@ import {
 import { useState } from "react";
 
 import { TooltipProvider } from "../ui/tooltip";
-import { openInRightPanel, panelPeekNow, resetPanelPeekForTests } from "./panel-peek";
+import {
+  dropPanelPeekOffPage,
+  openInRightPanel,
+  panelPeekNow,
+  resetPanelPeekForTests,
+} from "./panel-peek";
 import { type PanelItem, RightPanel, usePanelStack } from "./right-panel";
 import { TitleActions } from "./title-actions";
 
@@ -471,5 +476,13 @@ describe("an item the bar opened here (SN-5, ⌘↵)", () => {
   it("has nowhere to go on Home or for a kind the panel can't show", () => {
     expect(openInRightPanel({ type: "note", id: "n1", title: "x" }, "/")).toBe(false);
     expect(openInRightPanel({ type: "widget", id: "w", title: "x" }, "/tasks")).toBe(false);
+  });
+
+  it("is dropped once you leave the page it was opened on", () => {
+    openInRightPanel({ type: "note", id: "n1", title: "Acme brief" }, "/tasks");
+    dropPanelPeekOffPage("/tasks");
+    expect(panelPeekNow()?.keys).toEqual(["peek:note:n1"]);
+    dropPanelPeekOffPage("/calendar");
+    expect(panelPeekNow()).toBeNull();
   });
 });

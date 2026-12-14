@@ -31,6 +31,7 @@ import { CommandDialog, CommandInput, CommandList } from "../../ui/command";
 import { Kbd } from "../../ui/kbd";
 import type { ModuleNavItem } from "../app-chrome-types";
 import { announceOverlayOpen, onOtherOverlayOpen } from "../global-overlay-events";
+import { dropPanelPeekOffPage } from "../panel-peek";
 import { BAR_OPEN_EVENT, type OpenBarOptions } from "./bar-events";
 import { useHeldEverywhere, useHoldNumbers, useSaidCount, useStableRows } from "./bar-hooks";
 import { FindActions } from "./find/find-actions";
@@ -97,6 +98,8 @@ const CLOSED: BarState = {
 export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { userId } = useAuth();
+  // What ⌘↵ put in a panel belongs to the page it was opened on.
+  useEffect(() => dropPanelPeekOffPage(pathname), [pathname]);
   const prefs = usePreferencesValue();
   const tabs = useMemo(
     () => barTabs(navItems, prefs.hiddenModules),
@@ -354,7 +357,10 @@ function BarContent({
   });
 
   const onLineKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    const step = lineKeyStep(e, state, { ctx, tabs, history });
+    // In a result's actions ↑ and ↓ move between them and Backspace does nothing: an empty
+    // line there isn't one to recall a search into or widen.
+    const listing = state.actions !== null && LIST_KEYS.has(e.key);
+    const step = listing ? null : lineKeyStep(e, state, { ctx, tabs, history });
     if (step === null) {
       if (result.onKey(e)) e.preventDefault();
       return;
@@ -467,6 +473,7 @@ function BarContent({
 }
 
 const ignoreHighlight = () => {};
+const LIST_KEYS = new Set(["ArrowUp", "ArrowDown", "Backspace"]);
 
 function hintMode(verb: BarVerb, listing: boolean) {
   if (verb !== "find") return "new" as const;

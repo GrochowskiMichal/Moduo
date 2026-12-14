@@ -69,6 +69,7 @@ import { shortcutEvent } from "../../../lib/shortcuts";
 import { baseModulesNavItems } from "../app-chrome-constants";
 import { panelPeekNow, resetPanelPeekForTests } from "../panel-peek";
 import { SearchNewBar } from "./bar";
+import { rememberBarSearch } from "./find/history";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -181,6 +182,26 @@ describe("a result's actions (Tab)", () => {
     expect(document.querySelector('[data-slot="bar-actions-head"]')).not.toBeNull();
     fireEvent.change(line(), { target: { value: "acme w" } });
     expect(document.querySelector('[data-slot="bar-actions-head"]')).toBeNull();
+  });
+
+  it("on an empty line ↑ and Backspace stay in the actions", async () => {
+    const recents = h.runtime.spine.recents;
+    h.runtime.spine.recents = async () => h.rows;
+    rememberBarSearch("me", "an earlier search");
+    try {
+      await search("");
+      expect(highlighted()).toContain("Send Acme the invoice");
+      press({ key: "Tab" });
+      expect(document.querySelector('[data-slot="bar-actions-head"]')).not.toBeNull();
+      press({ key: "ArrowDown" });
+      press({ key: "ArrowUp" });
+      press({ key: "Backspace" });
+      expect(line().value).toBe("");
+      expect(document.querySelector('[data-slot="bar-actions-head"]')).not.toBeNull();
+      expect(highlighted()).toContain("Open");
+    } finally {
+      h.runtime.spine.recents = recents;
+    }
   });
 
   it("offers Mark done only to someone who may edit Tasks, and runs it", async () => {
