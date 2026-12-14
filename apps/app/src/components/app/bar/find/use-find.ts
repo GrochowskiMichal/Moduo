@@ -29,6 +29,7 @@ import { useWorkspace } from "../../../../providers/workspace-provider";
 import { openInRightPanel } from "../../panel-peek";
 import { type BarModuleId, type BarTab, chipOfScope } from "../scope";
 import { buildFindView, type FindView } from "./find-view";
+import { learnPick } from "./learn";
 import { applyTaskLens, type TaskLens } from "./lens";
 import { type FindRecent, useFindRecent } from "./recent";
 import { type TaskChoices, useTaskCopy } from "./task-copy";
@@ -272,8 +273,19 @@ export function useFind(args: {
       return buildFindView({ hits: chatFilters.rows, scope: "chat", tabs });
     }
     const hits = scope === "tasks" ? applyTaskLens(merged, taskLens, facts, localDay()) : merged;
-    return buildFindView({ hits, scope, tabs, lead, fallback });
-  }, [chatFilters.active, chatFilters.rows, merged, scope, tabs, lead, fallback, taskLens, facts]);
+    return buildFindView({ hits, scope, tabs, lead, fallback, localMail: mail.rows !== null });
+  }, [
+    chatFilters.active,
+    chatFilters.rows,
+    merged,
+    scope,
+    tabs,
+    lead,
+    fallback,
+    taskLens,
+    facts,
+    mail.rows,
+  ]);
 
   const fileCounts = useMemo(() => {
     if (!open || !runtime || !selectedWorkspaceId) return null;
@@ -319,6 +331,9 @@ export function useFind(args: {
   const openRow = useCallback(
     (row: SearchHit, where: OpenWhere = "page") => {
       onLeave();
+      // What you open after typing ranks higher for those letters next time (SN-12).
+      // Chat's from:/in: filters aren't a search_all query, so nothing there to learn.
+      if (!chatFilters.active) learnPick(runtime?.spine, selectedWorkspaceId, trimmed, row);
       if (typeof window === "undefined") return;
       // ⌘↵: beside what you're on; a page with no right panel (Home) opens it in full.
       const item = { type: row.entity_type, id: row.entity_id, title: row.title };
@@ -335,7 +350,7 @@ export function useFind(args: {
         }),
       );
     },
-    [openMessage, onLeave, trimmed, pathname],
+    [openMessage, onLeave, trimmed, runtime, selectedWorkspaceId, chatFilters.active, pathname],
   );
 
   // Mail's search page is Mail v4's; without it Mail searches here, in the bar.

@@ -322,6 +322,27 @@ export const webSpine: SpineRuntime = {
     if (error) throw new DbError(error);
   },
 
+  // What Search learned (SN-12).
+  async recordPick({ workspaceId, query, type, id }) {
+    const q = query.trim();
+    // Only a uuid (EM-3, as recordOpen), and only a query with letters to learn from.
+    if (!UUID.test(id) || q.length < 2) return;
+    const { error } = await supabaseClient.rpc("search_op_record_pick", {
+      p_workspace_id: workspaceId,
+      p_query: q,
+      p_entity_type: type,
+      p_entity_id: id,
+    });
+    // Before the migration reaches this database there is nothing to learn.
+    if (error && !isMissingFunctionError(error, "search_op_record_pick")) throw new DbError(error);
+  },
+
+  async clearPicks() {
+    const { error } = await supabaseClient.rpc("search_op_clear_picks");
+    // Before the migration reaches this database nothing was learned.
+    if (error && !isMissingFunctionError(error, "search_op_clear_picks")) throw new DbError(error);
+  },
+
   async getEntities({ workspaceId, refs }) {
     if (!refs.length) return [];
     // entity_id is a uuid (effectively unique across types) — query by id then

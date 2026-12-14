@@ -70,8 +70,15 @@ function totalOf(rows: readonly SearchAllRow[]): number {
   );
 }
 
-/** Best first: the server's score, ties kept in the server's order. */
-function bestFirst(rows: readonly SearchAllRow[]): SearchAllRow[] {
+/**
+ * A module's rows best first. search_all already sends them in its order: a task's
+ * handle, exact titles, what you picked for these letters (SN-12), the other exact
+ * hits, typo-forgiven titles, each by score. The score alone doesn't carry those
+ * bands, so re-sorting by it would undo them. Mail is the exception when this computer's
+ * threads (GS-9) joined the server's: then its rows sort by score.
+ */
+function bestFirst(rows: readonly SearchAllRow[], byScore: boolean): SearchAllRow[] {
+  if (!byScore) return [...rows];
   return rows
     .map((row, i) => ({ row, i }))
     .sort((a, b) => b.row.score - a.row.score || a.i - b.i)
@@ -94,6 +101,8 @@ export type FindViewInput = {
   fallback?: readonly SearchAllRow[];
   /** Rows per module group everywhere (3). */
   perGroup?: number;
+  /** The desktop's Mail engine is on, so this computer's threads join the server's (GS-9). */
+  localMail?: boolean;
 };
 
 function inModule(module: BarModuleId) {
@@ -130,7 +139,8 @@ function scopedView(
 ): FindView {
   const { scope } = input;
   const lead = input.lead && moduleOfRow(input.lead) === scope ? input.lead : null;
-  const mine = withLead(bestFirst(known.filter(inModule(scope))), lead);
+  const byScore = scope === "email" && !!input.localMail;
+  const mine = withLead(bestFirst(known.filter(inModule(scope)), byScore), lead);
   if (mine.length === 0) {
     const everywhere = (input.fallback ?? [])
       .filter((h) => {

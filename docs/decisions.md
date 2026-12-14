@@ -441,6 +441,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Spine: links, activity, notifications, inbox → [decisions/spine.md](decisions/spine.md)
 
+- 2026-12-14 · SN-12, Search learns: picks are kept per person by the query's first three folded letters, ranked in a band of their own after exact titles, and reset for every workspace at once
 - 2026-12-14 · Search and New: ⌘K finds, ⌘N makes, a number picks the module, one bar for both; every key comes from one rebindable table
 - 2026-10-28 · GS-8, recents are written only through ops; `search_all`'s personal term is cut into the live body; opens are recorded at the entity-open listener
 - 2026-10-28 · GS-5, contacts, companies and events on the search contract: events are matched set-based with the calendar ceiling read once, people and companies per match with `can_access`, and an email's domain is a word

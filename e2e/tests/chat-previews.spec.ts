@@ -56,7 +56,7 @@ test.afterAll(async () => {
 });
 
 function previewFor(url: string) {
-  if (url.includes("loom.com")) {
+  if (/(^|\.)loom\.com$/.test(new URL(url).hostname)) {
     return {
       url,
       site: "Loom",

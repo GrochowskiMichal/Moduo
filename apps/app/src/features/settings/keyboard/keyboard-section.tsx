@@ -3,7 +3,8 @@
 // command a person can move, grouped as Settings groups them: click its keys, press new
 // ones. A clash shows before anything saves, with Replace; a reserved key is refused with
 // its reason; a changed key says "yours" with Reset; Reset all keys at the end. Fixed keys
-// are listed locked. Keys, the preset and the hints switch are per-person preferences
+// are listed locked. The Search and New group ends with "Reset what Search learned"
+// (SN-12). Keys, the preset and the hints switch are per-person preferences
 // (`user_preferences.preferences.keymap`, `keyPreset`, `keyHints`), synced to every
 // computer. "Keys from any app" belongs to Moduo for Mac (SN-N5) and isn't drawn here.
 
@@ -19,6 +20,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { V4_ONLY_KEYS } from "@/features/email/v4-keys";
 import { onMailV4, readMailV4 } from "@/features/email/v4/flag";
+import { useFlag } from "@/hooks/use-flag";
 import { KEY_PRESETS, keyPresetId } from "@/lib/hotkeys/preset-names";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import { type Bindings, setBindings } from "@/lib/keymap/bindings";
@@ -34,8 +36,10 @@ import { isZoomSupported } from "@/lib/zoom";
 
 import { SettingsSectionShell } from "../sections/section-shell";
 import { filterKeyList, keyboardList, type KeyRowModel } from "./keyboard-model";
+import { LearnedRow, matchesLearnedRow } from "./learned-row";
 
 const PRESET_ITEMS = KEY_PRESETS.map((p) => ({ value: p.id, label: p.name }));
+const SEARCH_AND_NEW = "Search and New";
 
 /** Mail v4's keys are bound only with Mail v4 on (features/email/v4-keys.ts). */
 const mailBoundOn = (v4: boolean) => (id: CommandId) =>
@@ -61,6 +65,7 @@ export function KeyboardSection() {
   const [recording, setRecording] = useState<CommandId | null>(null);
   const [pending, setPending] = useState<Pending>({ kind: "listening" });
   const mailV4 = useSyncExternalStore(onMailV4, readMailV4);
+  const bar = useFlag("search-and-new");
   // Where focus goes once a row stops listening or its Reset goes: back to its keys, so a
   // keyboard user keeps their place (the box and Reset leave the page).
   const listRef = useRef<HTMLDivElement>(null);
@@ -72,10 +77,17 @@ export function KeyboardSection() {
   }, [refocus]);
   const isMac = isMacPlatform();
   const web = !inDesktopShell();
-  const groups = filterKeyList(
+  const found = filterKeyList(
     keyboardList({ layers, isMac, web, desktop: isZoomSupported(), bound: mailBoundOn(mailV4) }),
     query,
   );
+  // "Reset what Search learned" ends the Search and New group (SN-12, only with the bar):
+  // Find keeps the group for its words even when none of the group's keys match.
+  const learned = bar && matchesLearnedRow(query);
+  const groups =
+    learned && !found.some((g) => g.title === SEARCH_AND_NEW)
+      ? [{ title: SEARCH_AND_NEW, rows: [] }, ...found]
+      : found;
 
   /** Stops listening; focus goes back to the row unless it already moved on (Tab). */
   const stop = (refocusRow = true) => {
@@ -185,6 +197,7 @@ export function KeyboardSection() {
                   />
                 ),
               )}
+              {group.title === SEARCH_AND_NEW && learned ? <LearnedRow /> : null}
             </section>
           ))}
         </div>
