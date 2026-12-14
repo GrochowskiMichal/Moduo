@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { onCreateNew } from "@/components/app/create-events";
 import { onSearchRequest } from "@/components/app/search-events";
+import { usePreferencesValue } from "@/lib/preferences";
 import { getRuntime } from "@/lib/runtime";
 import type { MailDraftRow } from "@/lib/runtime.types.mail-compose";
 import type { MailMailbox, MailThreadRow, MailView } from "@/lib/runtime.types.mail-engine";
@@ -625,6 +626,7 @@ export function MailPage({
     suggestProject: suggestProjectFor,
   });
 
+  const { keyHints } = usePreferencesValue();
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col" data-slot="mail-page">
       {/* v4: the shared shell sizes itself to this box (a block, not a flex row). */}
@@ -634,7 +636,8 @@ export function MailPage({
           now={now}
           density={behavior.density}
           previewLines={behavior.previewLines}
-          showHints={behavior.shortcutHints}
+          // "Show keyboard hints" (Settings → Keyboard, SN-2): one switch, synced per person.
+          showHints={keyHints}
           screenerOn={behavior.screener}
           initialThreadId={initialThreadId}
           apiRef={shell}

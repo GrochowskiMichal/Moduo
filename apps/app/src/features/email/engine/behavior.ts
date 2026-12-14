@@ -49,8 +49,6 @@ export type MailBehavior = {
   inbox: MailInboxLayout;
   /** Preview lines per row (X24). */
   previewLines: 1 | 2;
-  /** Show shortcut hints (X21, on). */
-  shortcutHints: boolean;
   /** Sender logos (X17, on). */
   senderLogos: boolean;
   /** The Screener (X1, off by default). */
@@ -74,7 +72,6 @@ export const DEFAULT_MAIL_BEHAVIOR: MailBehavior = {
   layout: "full",
   inbox: "tabs",
   previewLines: 1,
-  shortcutHints: true,
   senderLogos: true,
   screener: false,
   blockDestination: "trash",
@@ -107,7 +104,6 @@ export function sanitizeMailBehavior(raw: unknown): MailBehavior {
     layout: pick(MAIL_LAYOUTS, r.layout, d.layout),
     inbox: pick(MAIL_INBOX_LAYOUTS, r.inbox, d.inbox),
     previewLines: pick([1, 2] as const, r.previewLines, d.previewLines),
-    shortcutHints: bool(r.shortcutHints, d.shortcutHints),
     senderLogos: bool(r.senderLogos, d.senderLogos),
     screener: bool(r.screener, d.screener),
     blockDestination: pick(MAIL_BLOCK_DESTINATIONS, r.blockDestination, d.blockDestination),

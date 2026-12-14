@@ -1,12 +1,15 @@
 // The ? sheet's rows (SN-1, AC37, frame #keys-sheet): generated from the key table,
 // grouped as Settings → Keyboard groups them, with the keys that work now (the
-// preset's where it moved one, through `liveDef`). A key that isn't bound here
+// preset's where it moved one and the person's own, marked "yours" (SN-2), through
+// `liveDef`). A key that isn't bound here
 // isn't listed (CV22-7): zoom and full screen only in the desktop app (a browser keeps
 // its own full-screen keys),
 // each "Go to" only for a module you may use, and only the module you're in.
 
 import { liveDef } from "../hotkeys/live-def";
 import { type HotkeyId, keysFor } from "../hotkeys/registry";
+import { type Bindings, currentBindings } from "./bindings";
+import { isYours } from "./effective";
 import { formatKey } from "./format";
 import {
   type CommandEntry,
@@ -26,6 +29,8 @@ export type SheetRow = {
   range?: boolean;
   /** Where inside its group the key works, when that's narrower (Catch up in Chat). */
   where?: string;
+  /** The person changed this key (SN-2): the sheet marks it "yours". */
+  yours?: boolean;
 };
 
 export type SheetGroup = { title: CommandGroup; rows: SheetRow[] };
@@ -42,6 +47,8 @@ export type SheetContext = {
   desktop: boolean;
   /** A command that only some builds bind (Mail v4's keys): false leaves it off. */
   bound?: (id: CommandId) => boolean;
+  /** The person's own keys (defaults to the ones in use). */
+  bindings?: Bindings;
 };
 
 /** A route's module group; routes without keys of their own (Notes, Contacts) have none. */
@@ -73,8 +80,11 @@ const WHERE: Partial<Record<CommandEntry["scope"], string>> = {
 };
 
 function rowKeys(entry: CommandEntry, ctx: SheetContext): Pick<SheetRow, "keys" | "range"> {
+  // The web build's keys stand in only while the key is the table's (AC40, edge case
+  // "a rebound key and the web"): a person's own key holds on both builds.
+  const own = isYours(entry.id, ctx.bindings ?? currentBindings());
   const bindings =
-    ctx.web && entry.web ? entry.web : keysFor(liveDef(entry.id as HotkeyId), ctx.isMac);
+    ctx.web && entry.web && !own ? entry.web : keysFor(liveDef(entry.id as HotkeyId), ctx.isMac);
   const keys = [...new Set(bindings.map((k) => formatKey(k, ctx.isMac)))];
   // A run of numbered keys (the capture's ⌘1–⌘7, the panel's ⌥1–⌥9) reads as a range.
   return keys.length >= RANGE_FROM
@@ -119,7 +129,9 @@ function takenByPage(module: CommandGroup | null, ctx: SheetContext): Set<string
 
 /** The sheet's groups, in the frame's order: Search and New, Go to, the module, General. */
 export function keyboardSheet(ctx: SheetContext): SheetGroup[] {
-  const goTo = goToKeys(ctx.modules);
+  const bindings = ctx.bindings ?? currentBindings();
+  const goTo = goToKeys(ctx.modules, { bindings });
+  const mark = (id: CommandId) => (isYours(id, bindings) ? { yours: true } : {});
   const module = routeGroup(ctx.pathname);
   const taken = takenByPage(module, ctx);
   const order: CommandGroup[] = ["Search and New", "Go to", ...(module ? [module] : []), "General"];
@@ -128,7 +140,13 @@ export function keyboardSheet(ctx: SheetContext): SheetGroup[] {
       const rows = COMMANDS.filter((c) => c.group === title && shown(c, ctx)).flatMap(
         (c): SheetRow[] => {
           if (!c.defaultKeys.some(isPositionalKey)) {
-            const row: SheetRow = { id: c.id, label: c.label, ...rowKeys(c, ctx), ...where(c) };
+            const row: SheetRow = {
+              id: c.id,
+              label: c.label,
+              ...rowKeys(c, ctx),
+              ...where(c),
+              ...mark(c.id),
+            };
             // A key the page took isn't this row's here (CV22-7: list what works).
             if (c.scope === "global" && !row.range)
               row.keys = row.keys.filter((k) => !taken.has(k));
@@ -142,6 +160,7 @@ export function keyboardSheet(ctx: SheetContext): SheetGroup[] {
                   id: c.id,
                   label: c.label.replace(/^Go to /, ""),
                   keys: [formatKey(key, ctx.isMac)],
+                  ...mark(c.id),
                 },
               ]
             : [];

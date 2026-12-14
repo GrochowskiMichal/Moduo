@@ -46,7 +46,6 @@ const TOGGLES: Toggle[] = [
     title: "Done on send",
     description: "Replying from the inbox marks the thread Done.",
   },
-  { key: "shortcutHints", title: "Shortcut hints" },
   {
     key: "senderLogos",
     title: "Sender logos",

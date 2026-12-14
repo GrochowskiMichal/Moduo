@@ -601,8 +601,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-14 · Your own keys: Settings → Keyboard rebinds any movable command; the keys you set win over the preset and the defaults, and the Mail v4 gate on presets and Keyboard is gone (SN-2)
 - 2026-12-14 · The one bar's Search (SN-3): its keys are read on its own line, its content mounts per opening, and only engines that filter get chips
-- 2026-12-14 · Every key the app binds comes from one table, `lib/keymap/commands.json`; the registry, the key labels and the ? sheet are views of it (SN-1)
+- 2026-12-14 · Every key the app binds comes from one table, `lib/keymap/commands.json`; the registry, the key labels and the ? sheet are views of it (SN-1) *(partly superseded)*
 - 2026-12-08 · Mono selects at 16% on Light; every other accent keeps 18%
 - 2026-12-08 · A mode row too long for the bar's centre moves its last actions under More ▾; Live keeps its width
 - 2026-12-08 · A text field marks focus with its edge at full strength, and a frameless field shows only its caret

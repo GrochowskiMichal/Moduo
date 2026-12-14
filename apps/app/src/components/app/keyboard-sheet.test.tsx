@@ -8,6 +8,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MAIL_V4_KEY } from "../../features/email/v4/flag";
 import { SETTINGS_OPEN_EVENT } from "../../features/settings/settings-events";
 import { setKeyMap } from "../../lib/hotkeys/preset";
+import { resetKeymapForTest, setBindings, setKeymapModules } from "../../lib/keymap/layers";
+import { updatePreferences } from "../../lib/preferences";
 import { resetZoomForTest } from "../../lib/zoom";
 import { dispatchOpenShortcuts, GlobalShortcutsDialog } from "./global-shortcuts-dialog";
 
@@ -20,6 +22,8 @@ afterEach(() => {
   Reflect.deleteProperty(window.navigator, "platform");
   resetZoomForTest();
   setKeyMap(null);
+  resetKeymapForTest();
+  updatePreferences({ keyPreset: "moduo" });
   window.localStorage.removeItem(MAIL_V4_KEY);
   window.history.pushState({}, "", "/");
 });
@@ -35,7 +39,10 @@ function openOn(path: string, modules?: readonly string[]) {
 /** The keys a row shows, by its label inside a group. */
 function keysOf(group: string, label: string): string | null | undefined {
   const section = screen.getByRole("region", { name: group });
-  return within(section).getByText(label).nextElementSibling?.textContent;
+  // A "yours" mark sits inside the label's cell, so match the cell's own text.
+  return within(section).getByText(
+    (_, el) => el?.tagName === "DT" && el.firstChild?.textContent === label,
+  ).nextElementSibling?.textContent;
 }
 
 const groupTitles = () =>
@@ -104,12 +111,8 @@ describe("the ? sheet", () => {
     expect(groupTitles()).toEqual(["Search and New", "Go to", "Calendar", "General"]);
   });
 
-  it("opens Settings → Keyboard once the sheet has closed (Mail v4 only, until SN-2)", async () => {
-    openOn("/tasks");
-    expect(screen.queryByRole("button", { name: "Change in Settings → Keyboard" })).toBeNull();
-    cleanup();
-
-    window.localStorage.setItem(MAIL_V4_KEY, "1");
+  it("opens Settings → Keyboard once the sheet has closed, for everyone (SN-2)", async () => {
+    // Mail v4 off: Settings → Keyboard is no longer Mail's.
     const opened: unknown[] = [];
     const onOpen = (e: Event) => opened.push((e as CustomEvent).detail);
     window.addEventListener(SETTINGS_OPEN_EVENT, onOpen);
@@ -121,6 +124,28 @@ describe("the ? sheet", () => {
     } finally {
       window.removeEventListener(SETTINGS_OPEN_EVENT, onOpen);
     }
+  });
+
+  it("marks a changed key yours and names the preset with the count (frame #keys-sheet)", () => {
+    act(() => {
+      setKeymapModules(["home", "notes", "tasks", "calendar", "email", "contacts", "chat"]);
+      setBindings({ "go.tasks": ["Mod+T"] });
+    });
+    openOn("/tasks");
+    expect(screen.getByText("Preset: Moduo, 1 key changed")).toBeTruthy();
+    const goTo = screen.getByRole("region", { name: "Go to" });
+    const tasks = within(goTo).getByText("Tasks");
+    expect(tasks.textContent).toBe("Tasksyours");
+    expect(tasks.nextElementSibling?.textContent).toBe("⌘T");
+    // Calendar keeps its number: ⌘3 is simply free now.
+    expect(within(goTo).getByText("Calendar").nextElementSibling?.textContent).toBe("⌘4");
+    expect(within(goTo).getByText("Home").textContent).toBe("Home");
+  });
+
+  it("says the preset alone when no key changed", () => {
+    act(() => void updatePreferences({ keyPreset: "spark" }));
+    openOn("/tasks");
+    expect(screen.getByText("Preset: Spark")).toBeTruthy();
   });
 
   it("lists the zoom and full screen keys only in the desktop app (themes call 25)", () => {

@@ -1,8 +1,10 @@
 // The app-wide keyboard-shortcuts sheet (DF-16; SN-1, AC37, frame #keys-sheet). Opened by
 // `?` from anywhere and by Help → Keyboard shortcuts in your menu (call 96, LC-3). Every
 // row is generated from the one key table (lib/keymap/commands.json) through
-// `keyboardSheet`: the keys that work now (a preset's where it moved one), grouped as
-// Settings → Keyboard groups them: Search and New, Go to, the module you're in, General.
+// `keyboardSheet`: the keys that work now (a preset's where it moved one, the person's own
+// marked "yours", SN-2), grouped as Settings → Keyboard groups them: Search and New, Go
+// to, the module you're in, General. The header names the preset and how many keys the
+// person changed, beside "Change in Settings → Keyboard" (call 18 a).
 //
 // Two parts stay hand-made, each reading the table for its keys: Calendar's section
 // (its longer descriptions, features/calendar/keys-sheet.ts) and Chat's keys that its
@@ -18,8 +20,12 @@ import { V4_ONLY_KEYS } from "../../features/email/v4-keys";
 import { readMailV4 } from "../../features/email/v4/flag";
 import { dispatchOpenSettings } from "../../features/settings/settings-events";
 import { useReturnFocus } from "../../hooks/use-return-focus";
+import { keyPresetName } from "../../lib/hotkeys/preset-names";
+import { changedCount } from "../../lib/keymap/effective";
+import { useKeymapLayers } from "../../lib/keymap/layers";
 import { keyboardSheet, type SheetGroup, type SheetRow } from "../../lib/keymap/sheet";
 import { type CommandId, POSITIONAL_COMMANDS } from "../../lib/keymap/table";
+import { usePreferencesValue } from "../../lib/preferences";
 import {
   chatKeyRows,
   type ChatKeyScope,
@@ -31,6 +37,7 @@ import { isZoomSupported } from "../../lib/zoom";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Kbd } from "../ui/kbd";
+import { YoursMark } from "./yours-mark";
 
 const OPEN_EVENT = "moduo:shortcuts:open";
 
@@ -76,6 +83,13 @@ function runs(rows: SheetRow[]): Array<{ where?: string; rows: SheetRow[] }> {
   return out;
 }
 
+/** "Preset: Moduo, 1 key changed": the preset in use and the person's changes. */
+export function presetLine(preset: string, changed: number): string {
+  const name = `Preset: ${keyPresetName(preset)}`;
+  if (changed === 0) return name;
+  return `${name}, ${changed} ${changed === 1 ? "key" : "keys"} changed`;
+}
+
 /** `children` (Chat's element keys) follow the page's own rows, before narrower places. */
 function Group({ group, children }: { group: SheetGroup; children?: ReactNode }) {
   const parts = runs(group.rows);
@@ -86,7 +100,10 @@ function Group({ group, children }: { group: SheetGroup; children?: ReactNode })
       <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5">
         {part.rows.map((row) => (
           <Fragment key={row.id}>
-            <dt className="text-sm text-foreground">{row.label}</dt>
+            <dt className="flex items-center gap-2 text-sm text-foreground">
+              {row.label}
+              {row.yours ? <YoursMark /> : null}
+            </dt>
             <dd>
               <RowKeys row={row} />
             </dd>
@@ -156,8 +173,12 @@ export function GlobalShortcutsDialog({
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, []);
 
+  // Redraws when a key changes (another computer, Settings) while the sheet is open.
+  const layers = useKeymapLayers();
+  const preset = usePreferencesValue().keyPreset;
   const groups = open
     ? keyboardSheet({
+        bindings: layers.bindings,
         isMac: isMacPlatform(),
         web: !inDesktopShell(),
         pathname: window.location.pathname,
@@ -166,8 +187,6 @@ export function GlobalShortcutsDialog({
         bound: mailBound,
       })
     : [];
-  // Settings → Keyboard shows with Mail v4 until SN-2 opens it to everyone.
-  const canChange = open && readMailV4();
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -181,23 +200,21 @@ export function GlobalShortcutsDialog({
         }}
       >
         <DialogHeader className="flex-row items-center gap-3 pr-8">
-          <div className="flex min-w-0 flex-col gap-2">
-            <DialogTitle>Keyboard shortcuts</DialogTitle>
-            <DialogDescription>Move around Moduo without the mouse.</DialogDescription>
-          </div>
-          {canChange ? (
-            <Button
-              className="ml-auto"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                openSettingsNext.current = true;
-                setOpen(false);
-              }}
-            >
-              Change in Settings → Keyboard
-            </Button>
-          ) : null}
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          {/* The frame's context line, right-aligned before the button. */}
+          <DialogDescription className="ml-auto text-xs">
+            {presetLine(preset, changedCount(layers.bindings))}
+          </DialogDescription>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              openSettingsNext.current = true;
+              setOpen(false);
+            }}
+          >
+            Change in Settings → Keyboard
+          </Button>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-x-6 gap-y-4">
           {groups.map((group) =>
