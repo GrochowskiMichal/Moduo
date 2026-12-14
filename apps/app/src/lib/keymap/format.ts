@@ -36,8 +36,11 @@ const KEY_NAMES: Record<string, string> = {
   "-": "−",
 };
 
+/** Shifted keys that read as the character they type (US layout, as Mail's legend writes them). */
+const SHIFTED: Record<string, string> = { "Shift+/": "?", "Shift+3": "#", "Shift+2": "@" };
+
 function formatStroke(stroke: string, isMac: boolean): string {
-  if (stroke === "Shift+/") return "?";
+  if (SHIFTED[stroke]) return SHIFTED[stroke];
   const plusKey = stroke.endsWith("++");
   const parts = (plusKey ? stroke.slice(0, -2) : stroke).split("+").filter(Boolean);
   const key = plusKey ? "+" : (parts.pop() ?? "");

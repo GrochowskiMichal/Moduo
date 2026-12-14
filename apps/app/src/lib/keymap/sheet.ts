@@ -93,17 +93,46 @@ function byWhere(rows: SheetRow[]): SheetRow[] {
   return [...own, ...places.flatMap((place) => rows.filter((r) => r.where === place))];
 }
 
+/** Route scopes: always on while their page is open, so their `overrides` always win there. */
+const ROUTE_SCOPES = new Set<CommandEntry["scope"]>([
+  "tasks",
+  "chat",
+  "notes",
+  "calendar",
+  "contacts",
+  "home",
+  "email",
+]);
+
+/** The keys the open page takes from the app-wide ones (Mail's ? legend, its ⌘N). */
+function takenByPage(module: CommandGroup | null, ctx: SheetContext): Set<string> {
+  const taken = new Set<string>();
+  for (const c of COMMANDS) {
+    if (c.group !== module || !c.overrides || !ROUTE_SCOPES.has(c.scope) || !shown(c, ctx))
+      continue;
+    for (const k of keysFor(liveDef(c.id as HotkeyId), ctx.isMac))
+      taken.add(formatKey(k, ctx.isMac));
+  }
+  return taken;
+}
+
 /** The sheet's groups, in the frame's order: Search and New, Go to, the module, General. */
 export function keyboardSheet(ctx: SheetContext): SheetGroup[] {
   const goTo = goToKeys(ctx.modules);
   const module = routeGroup(ctx.pathname);
+  const taken = takenByPage(module, ctx);
   const order: CommandGroup[] = ["Search and New", "Go to", ...(module ? [module] : []), "General"];
   return order
     .map((title): SheetGroup => {
       const rows = COMMANDS.filter((c) => c.group === title && shown(c, ctx)).flatMap(
         (c): SheetRow[] => {
-          if (!c.defaultKeys.some(isPositionalKey))
-            return [{ id: c.id, label: c.label, ...rowKeys(c, ctx), ...where(c) }];
+          if (!c.defaultKeys.some(isPositionalKey)) {
+            const row: SheetRow = { id: c.id, label: c.label, ...rowKeys(c, ctx), ...where(c) };
+            // A key the page took isn't this row's here (CV22-7: list what works).
+            if (c.scope === "global" && !row.range)
+              row.keys = row.keys.filter((k) => !taken.has(k));
+            return row.keys.length > 0 ? [row] : [];
+          }
           const key = goTo.get(c.id as PositionalCommandId);
           // "Go to Tasks" reads "Tasks" under its "Go to" heading.
           return key

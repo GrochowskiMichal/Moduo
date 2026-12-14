@@ -11,7 +11,7 @@
 // A module can keep its own `?` legend (email's triage keys) by binding `?` in its scope
 // with `overrides`; the narrower scope wins and this sheet stays closed there.
 
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { CalendarKeysSection } from "../../features/calendar/ui/calendar-keys-section";
 import { V4_ONLY_KEYS } from "../../features/email/keys";
@@ -135,6 +135,9 @@ export function GlobalShortcutsDialog({
 }) {
   const [open, setOpen] = useState(false);
   const returnFocus = useReturnFocus(open);
+  // "Change in Settings" opens Settings once the sheet has closed and handed focus back,
+  // or the returning focus lands behind the Settings dialog (.claude/rules/ui-radix.md).
+  const openSettingsNext = useRef(false);
 
   useEffect(() => onShortcut("help", () => setOpen(true)), []);
 
@@ -162,7 +165,12 @@ export function GlobalShortcutsDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         className="max-h-[85vh] max-w-3xl overflow-y-auto"
-        onCloseAutoFocus={returnFocus}
+        onCloseAutoFocus={(event) => {
+          if (!openSettingsNext.current) return returnFocus(event);
+          openSettingsNext.current = false;
+          event.preventDefault();
+          dispatchOpenSettings({ section: "keyboard" });
+        }}
       >
         <DialogHeader className="flex-row items-center gap-3 pr-8">
           <div className="flex min-w-0 flex-col gap-2">
@@ -175,8 +183,8 @@ export function GlobalShortcutsDialog({
               variant="outline"
               size="sm"
               onClick={() => {
+                openSettingsNext.current = true;
                 setOpen(false);
-                dispatchOpenSettings({ section: "keyboard" });
               }}
             >
               Change in Settings → Keyboard

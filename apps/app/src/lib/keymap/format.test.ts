@@ -47,5 +47,8 @@ describe("key display", () => {
     expect(formatKey("Alt+Shift+ArrowDown", false)).toBe("Alt Shift ↓");
     expect(formatKey(["G", "I"], true)).toBe("G I");
     expect(formatKey("Escape", false)).toBe("Esc");
+    // As Mail's legend writes them: Delete is #, Assign is @.
+    expect(formatKey("Shift+3", true)).toBe("#");
+    expect(formatKey("Shift+2", false)).toBe("@");
   });
 });
