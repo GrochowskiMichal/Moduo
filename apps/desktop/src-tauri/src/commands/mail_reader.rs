@@ -150,15 +150,19 @@ pub async fn mail_attachment_file(
 /// Shows an attachment in Finder (Explorer on Windows), fetched first when not cached
 /// (Mike's list 5: opening an attachment did nothing). The cache names files by their
 /// hash, so a copy under the email's own name (cleaned: `named_copy_name`) goes in a
-/// folder of its own in the temp dir, as Apple Mail's own downloads do, and that copy is
-/// revealed. It reveals, never runs: the person opens it from there. The paths are
-/// resolved from the thread and attachment ids, never taken from the webview.
+/// folder of its own under the app's per-user cache, marked as downloaded (quarantine on
+/// macOS, Mark of the Web on Windows) so the system warns before running it, and that
+/// copy is revealed. An existing copy is kept (edits to it survive), and a link planted
+/// at its path is never followed. The paths come from the thread and attachment ids,
+/// never from the webview.
 #[tauri::command]
 pub async fn mail_reveal_attachment(
     thread_id: String,
     attachment_id: String,
+    app: tauri::AppHandle,
     host: State<'_, MailHost>,
 ) -> Result<(), String> {
+    use tauri::Manager;
     check_id(&thread_id)?;
     let id: i64 = attachment_id.parse().map_err(|_| "invalid_id")?;
     let store = host.store()?;
@@ -167,26 +171,90 @@ pub async fn mail_reveal_attachment(
         .map_err(s)?
         .ok_or("attachment_not_found")?;
     let cached = attachment_file(&host, &store, &account, id).await?;
-    let dir = std::env::temp_dir().join("Moduo Mail").join(id.to_string());
+    let root = app.path().app_cache_dir().map_err(s)?.join("Attachments");
+    let dir = root.join(id.to_string());
     std::fs::create_dir_all(&dir).map_err(s)?;
+    private_dir(&root)?;
     let copy = dir.join(named_copy_name(&filename));
-    std::fs::copy(&cached, &copy).map_err(s)?;
+    match std::fs::symlink_metadata(&copy) {
+        Ok(m) if m.file_type().is_file() => {}
+        Ok(_) => return Err("bad_path".into()),
+        Err(_) => {
+            let mut from = std::fs::File::open(&cached).map_err(s)?;
+            let mut to = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&copy)
+                .map_err(s)?;
+            std::io::copy(&mut from, &mut to).map_err(s)?;
+            mark_downloaded(&copy);
+        }
+    }
     reveal(&copy)
 }
 
-/// An attachment's file name as the email gives it, made safe to write: its last path
-/// part only, no control or reserved characters, no leading dots, at most 120 chars
-/// (keeping the extension), and "attachment" when nothing is left.
+/// Only this person can read the copies (0700 on Unix; the cache is per-user elsewhere).
+fn private_dir(dir: &std::path::Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(s)?;
+    }
+    let _ = dir;
+    Ok(())
+}
+
+/// Marks a file as downloaded from the internet, so Gatekeeper (macOS) or SmartScreen
+/// (Windows) asks before it runs. Best effort: a failure leaves the file unmarked.
+fn mark_downloaded(path: &std::path::Path) {
+    #[cfg(target_os = "macos")]
+    {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = std::process::Command::new("/usr/bin/xattr")
+            .arg("-w")
+            .arg("com.apple.quarantine")
+            .arg(format!("0081;{secs:x};Moduo;"))
+            .arg(path)
+            .status();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let mut stream = path.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        let _ = std::fs::write(stream, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    let _ = path;
+}
+
+/// An attachment's file name as the email gives it, made safe to write and to read: its
+/// last path part only; no control, reserved or invisible format characters (a
+/// right-to-left override would show "fdp.exe" as "exe.pdf"); no leading dots, no
+/// trailing dots or spaces; not a Windows device name; at most 120 chars (keeping the
+/// extension); "attachment" when nothing is left.
 pub fn named_copy_name(raw: &str) -> String {
     let last = raw.rsplit(['/', '\\']).next().unwrap_or("");
     let clean: String = last
         .chars()
-        .filter(|c| !c.is_control() && !"<>:\"|?*".contains(*c))
+        .filter(|c| !c.is_control() && !"<>:\"|?*".contains(*c) && !invisible(*c))
         .collect();
-    let clean = clean.trim().trim_start_matches('.').trim().to_string();
+    let clean = clean
+        .trim()
+        .trim_start_matches('.')
+        .trim_end_matches(['.', ' '])
+        .trim()
+        .to_string();
     if clean.is_empty() {
         return "attachment".into();
     }
+    let stem = clean.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit());
+    let clean = if device { format!("_{clean}") } else { clean };
     const MAX: usize = 120;
     if clean.chars().count() <= MAX {
         return clean;
@@ -197,6 +265,16 @@ pub fn named_copy_name(raw: &str) -> String {
     };
     let stem: String = clean.chars().take(MAX - ext.chars().count()).collect();
     format!("{}{ext}", stem.trim_end())
+}
+
+/// Format characters that change how a name reads without showing (bidi controls,
+/// zero-width marks, the soft hyphen, the byte-order mark).
+fn invisible(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}' | '\u{061C}' | '\u{180E}' | '\u{FEFF}'
+        | '\u{200B}'..='\u{200F}'
+        | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{2069}')
 }
 
 #[cfg(target_os = "macos")]
@@ -671,6 +749,12 @@ mod tests {
         assert_eq!(named_copy_name(".hidden"), "hidden");
         assert_eq!(named_copy_name("a\0b\n\"c\".txt"), "abc.txt");
         assert_eq!(named_copy_name(""), "attachment");
+        assert_eq!(named_copy_name("report\u{202E}fdp.exe"), "reportfdp.exe");
+        assert_eq!(named_copy_name("a\u{200B}b.pdf"), "ab.pdf");
+        assert_eq!(named_copy_name("notes.txt. . "), "notes.txt");
+        assert_eq!(named_copy_name("CON.txt"), "_CON.txt");
+        assert_eq!(named_copy_name("com1"), "_com1");
+        assert_eq!(named_copy_name("console.txt"), "console.txt");
         let long = format!("{}.pdf", "x".repeat(300));
         let got = named_copy_name(&long);
         assert_eq!(got.chars().count(), 120);

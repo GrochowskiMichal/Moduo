@@ -497,22 +497,45 @@ function useLoadNearCursor(a: MailV4CentreArgs, full: boolean) {
 const NEAR_END_ROWS = 20;
 
 /** Unread only (Mike's list 13) filters the loaded rows: while it leaves fewer than a
- *  screenful, the next page is read, once per length, until there's no more. */
-function useUnreadPaging(a: MailV4CentreArgs) {
+ *  screenful, the next page is read, once per length, up to UNREAD_MAX_PAGES more pages
+ *  (never the whole mailbox into memory). Returns whether it stopped there. */
+function useUnreadPaging(a: MailV4CentreArgs): boolean {
   const on = useUnreadOnly() && a.enabled && a.list.layout !== "place";
   const asked = useRef(-1);
+  const pages = useRef(0);
+  const [capped, setCapped] = useState(false);
   const shown = a.list.ids.length;
   const loaded = a.rows.length;
   const { loadMore, hasMore } = a.win;
   useEffect(() => {
-    if (!on) asked.current = -1;
-    if (!on || !hasMore || shown >= UNREAD_FILL_ROWS || asked.current === loaded) return;
+    if (!on) {
+      asked.current = -1;
+      pages.current = 0;
+      setCapped(false);
+      return;
+    }
+    if (!hasMore || shown >= UNREAD_FILL_ROWS || asked.current === loaded) return;
+    if (pages.current >= UNREAD_MAX_PAGES) {
+      setCapped(true);
+      return;
+    }
     asked.current = loaded;
+    pages.current += 1;
     loadMore();
   }, [on, hasMore, shown, loaded, loadMore]);
+  return on && capped;
+}
+
+/** Unread only stopped reading: "Nothing unread" then says how far it looked. */
+function unreadEnd(a: MailV4CentreArgs, capped: boolean) {
+  return {
+    listHasMore: a.win.hasMore && !capped,
+    unreadLooked: capped ? a.rows.length : null,
+  };
 }
 
 const UNREAD_FILL_ROWS = 30;
+const UNREAD_MAX_PAGES = 10;
 
 /** Sections' and Cards' unread numbers from the engine's counts (L3), null elsewhere. */
 function useSectionUnread(a: MailV4CentreArgs) {
@@ -567,7 +590,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     if (lead) a.setSel((s) => ({ ...s, cursor: lead }));
   };
   useLoadNearCursor(a, full);
-  useUnreadPaging(a);
+  const unreadCapped = useUnreadPaging(a);
   const unread = useSectionUnread(a);
 
   // Full: an emptied list or a cleared cursor closes the open email.
@@ -670,7 +693,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     onUnfold: a.list.unfold,
     onManageSubscriptions: a.onOpenSubscriptions,
     onNearEnd: a.win.loadMore,
-    listHasMore: a.win.hasMore,
+    ...unreadEnd(a, unreadCapped),
     group: openedGroup
       ? {
           row: openedGroup,

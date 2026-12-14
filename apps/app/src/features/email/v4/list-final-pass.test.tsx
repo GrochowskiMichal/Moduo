@@ -273,6 +273,19 @@ describe("a folded grouped sender (L6, L2, L9)", () => {
     expect(list().textContent).not.toContain("Nothing unread");
   });
 
+  it("Unread only stops reading on its own when nothing is unread", async () => {
+    await mount({
+      big: 3000,
+      inbox: "simple",
+      edit: (f) => {
+        for (const m of f.messages) m.flags |= MAIL_FLAG_BITS.seen;
+      },
+    });
+    act(() => setUnreadOnly(true));
+    for (let i = 0; i < 40 && !list().querySelector("[data-unread-empty]"); i++) await settle(20);
+    expect(list().querySelector("[data-unread-empty]")?.textContent).toMatch(/^Nothing unread/);
+  });
+
   it("Esc out of an opened group puts the cursor on the group's row", async () => {
     await mount({ scenario: ["v4", "grouped"] });
     await openNotifications();

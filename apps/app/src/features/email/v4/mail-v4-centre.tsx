@@ -39,6 +39,8 @@ export type MailV4CentreProps = {
   title: string;
   /** The engine has more of this list to read (Unread only keeps reading while it's short). */
   listHasMore?: boolean;
+  /** Unread only stopped reading after this many conversations, with more behind them. */
+  unreadLooked?: number | null;
   display: MailDisplay;
   onDisplay: (patch: Partial<MailDisplay>) => void;
   /** The Inbox's tabs (Tabs layout only). */
@@ -95,14 +97,18 @@ export type MailV4CentreProps = {
 };
 
 /** Unread only left nothing (Mike's list 13): say so, and offer the rest back. */
-function UnreadEmpty() {
+function UnreadEmpty({ looked }: { looked?: number | null }) {
   return (
     <div
       role="status"
       data-unread-empty
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center"
     >
-      <h3 className="font-display text-base font-semibold text-foreground">Nothing unread</h3>
+      <h3 className="font-display text-base font-semibold text-foreground">
+        {looked
+          ? `Nothing unread in the newest ${looked.toLocaleString("en-US")}`
+          : "Nothing unread"}
+      </h3>
       <Button variant="ghost" size="sm" onClick={() => setUnreadOnly(false)}>
         Show all
       </Button>
@@ -121,7 +127,11 @@ function ListBody(p: MailV4CentreProps) {
     p.items.length === 0;
   if (!leftNothing) return <PlaceBody {...p} />;
   // Still reading pages for unread mail: rows arriving, not "Nothing unread" yet.
-  return p.listHasMore ? <V4SkeletonRows n={4} density={p.ctx.density} /> : <UnreadEmpty />;
+  return p.listHasMore ? (
+    <V4SkeletonRows n={4} density={p.ctx.density} />
+  ) : (
+    <UnreadEmpty looked={p.unreadLooked} />
+  );
 }
 
 function PlaceBody(p: MailV4CentreProps) {
