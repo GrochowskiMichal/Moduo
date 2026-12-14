@@ -68,7 +68,6 @@ export type V4FlagId =
   | "sends"
   | "failed"
   | "late"
-  | "send-again"
   | V4PlaceFlagId;
 
 /** A flag under the snippet; `hot` ones (a new reply, an agent's draft) read stronger,
@@ -119,10 +118,10 @@ function dayMs(day: string): number | null {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
 }
 
-/** A place's own chips, after the work flags (MV4-9): Send again, then the place's. */
+/** A place's own chip, after the work flags (MV4-9). Sent's Send again is a hover action
+ *  on the row, not a chip on every row (Mike's list 15). */
 function placeFlags(extras: MailRowExtras | undefined): V4Flag[] {
   const out: V4Flag[] = [];
-  if (extras?.sendAgain) out.push({ id: "send-again", text: "Send again" });
   const place = extras?.place;
   if (place) out.push({ id: place.id, text: place.text, hot: place.hot });
   return out;

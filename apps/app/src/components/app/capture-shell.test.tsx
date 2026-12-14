@@ -25,7 +25,17 @@ rs.mock("../../providers/workspace-provider", () => ({
 }));
 
 import { shortcutEvent, useGlobalShortcuts } from "../../lib/shortcuts";
+import { chromeModuleNavItems } from "./app-chrome-constants";
+import type { ModuleNavItem } from "./app-chrome-types";
 import { CaptureShell, dispatchOpenCapture } from "./capture-shell";
+
+const PERMS_ALL = {
+  notes: "edit",
+  tasks: "edit",
+  calendar: "edit",
+  contacts: "edit",
+  chat: "edit",
+} as const;
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -84,7 +94,7 @@ function GlobalKeys() {
 }
 
 /** The app's global keys plus the shell, and a log of module-N navigations. */
-function renderShell(types: CaptureTypeDef[]) {
+function renderShell(types: CaptureTypeDef[], modules?: readonly ModuleNavItem[]) {
   const navigations: string[] = [];
   const listeners = [1, 2, 3, 4, 5, 6, 7].map((n) => {
     const name = shortcutEvent(`module-${n}` as never);
@@ -95,7 +105,7 @@ function renderShell(types: CaptureTypeDef[]) {
   const utils = render(
     <>
       <GlobalKeys />
-      <CaptureShell types={types} />
+      <CaptureShell types={types} modules={modules} />
     </>,
   );
   const unlisten = () => {
@@ -301,6 +311,20 @@ describe("⌘1–7 inside the capture", () => {
     );
     expect(navigations).toEqual([]);
     press({ metaKey: true, key: "3" });
+    expect(chip().getAttribute("aria-label")).toBe("Capture type: Task");
+    expect(navigations).toEqual([]);
+    unlisten();
+  });
+
+  it("the numbers follow the top bar's list: its order, and no Chat when its tab is gone (SN-13)", async () => {
+    // Someone moved Chat and Tasks up; this workspace shows no Chat tab.
+    const list = chromeModuleNavItems(PERMS_ALL, () => true, false, ["chat", "tasks"]);
+    const { navigations, unlisten } = renderShell([TASK, NOTE], list);
+    await openWithShortcut();
+    // Tasks is ⌘2 here, Notes ⌘3, as on the top bar.
+    press({ metaKey: true, key: "3" });
+    expect(chip().getAttribute("aria-label")).toBe("Capture type: Note");
+    press({ metaKey: true, key: "2" });
     expect(chip().getAttribute("aria-label")).toBe("Capture type: Task");
     expect(navigations).toEqual([]);
     unlisten();

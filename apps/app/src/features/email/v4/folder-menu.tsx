@@ -24,9 +24,25 @@ export type FolderOps = {
   onDeleteFolder?: (mailboxId: string) => void;
 };
 
-/** "Invoices / 2026": a folder you made by its whole path. */
+/** An account's own Trash, Junk, Sent… go by the names Mail's places use, so the row
+ *  and the page it opens agree (Mike's list 16: "Trash" opened a page titled "Deleted"). */
+const ROLE_LABELS: Partial<Record<MailMailbox["role"], string>> = {
+  inbox: "Inbox",
+  sent: "Sent",
+  drafts: "Drafts",
+  archive: "Archive",
+  all: "All mail",
+  trash: "Deleted",
+  spam: "Spam",
+};
+
+/** "Invoices / 2026": a folder you made by its whole path; a role's folder by its place's name. */
 export const folderLabel = (b: Pick<MailMailbox, "name" | "path" | "role">) =>
-  b.role === "custom" && b.path ? b.path.split("/").join(" / ") : b.name;
+  b.role === "custom"
+    ? b.path
+      ? b.path.split("/").join(" / ")
+      : b.name
+    : (ROLE_LABELS[b.role] ?? b.name);
 
 /** "Invoices / 2027" typed over the path names the folder "2027". */
 export const leafName = (typed: string) => typed.split("/").at(-1)?.trim() ?? typed.trim();

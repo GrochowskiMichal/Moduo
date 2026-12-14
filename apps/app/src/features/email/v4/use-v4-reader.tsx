@@ -29,6 +29,7 @@ import { type MailPanelDay, showMailPanel } from "../panels/side-panel";
 import { TodayDayGrid } from "../panels/today-panel";
 import type { ReaderSendNotes } from "../reader/mail-reader";
 import type { ReaderMoreActions } from "../reader/more-menu";
+import { toggleOriginalColours } from "../reader/original-colours";
 import type { ReaderLinks } from "../reader/thread-links";
 import { openMailRules, type WhyNames } from "../reader/why-here";
 import type { MailStore } from "../store/mail-store";
@@ -220,6 +221,8 @@ export function useV4Reader(a: UseV4ReaderArgs) {
         return print.start(thread);
       case "send-again":
         return a.sendAgain?.(id);
+      case "colours":
+        return toggleOriginalColours(id);
       case "group": {
         if (!sender) return;
         groupSenderFor(userId, sender.email);

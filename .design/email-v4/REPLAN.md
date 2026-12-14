@@ -193,7 +193,7 @@ Mail owns how these look and behave inside Mail; Calendar owns the event model a
 | Calendar's ask | Mail's answer |
 | --- | --- |
 | 1. The invite card answers the same invitation Calendar shows, through the event's provider, and shows a reply already given in Calendar (C7) | Yes: call 31's bar uses Calendar's RSVP state and writes through it |
-| 2. A button in Mail's reply opens Calendar's offer with the thread's people and takes back the inserted text and link (C28) | **No** (Maciej's 30 b, confirmed 2026-11-27): Mail has a booking link (`/book`) and Schedule; offering specific times stays in Calendar. Calendar's plan line "Email's call 30 hosts the same offer in Mail's right panel" no longer holds: Mail has no Schedule view |
+| 2. A button in Mail's reply opens Calendar's offer with the thread's people and takes back the inserted text and link (C28) | **No** (Maciej's 30 b, confirmed 2026-11-27): Mail has a booking link (`/book`) and Schedule; offering specific times stays in Calendar. **Reversed 2026-12-09 by Calendar C93 a (Maciej):** /book → Offer times… switches Mail's right panel to Calendar's offer view, ↵ inserts the times and link at the cursor, holds stay Calendar's (specs/mail-v4.md §4). Calendar's plan line "Email's call 30 hosts the same offer in Mail's right panel" no longer holds: Mail has no Schedule view |
 | 3. A follow-up draft from a past meeting, with the guests, the thread and the meeting note linked (C27) | Yes: Mail's composer accepts "new message from event" (to = guests, links = event, note, thread) |
 | 4. A booking or offer made from a thread becomes an event the thread shows as a reference | Yes: call 26/28's Links view and the link line under the subject |
 

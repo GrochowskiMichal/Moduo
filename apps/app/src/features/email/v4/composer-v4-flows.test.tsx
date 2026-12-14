@@ -125,6 +125,8 @@ type MountOpts = {
   uploadStall?: boolean;
   /** A new email instead of the reply to Ana. */
   fresh?: boolean;
+  /** The From addresses beside the account's own (default: the fixture's aliases). */
+  aliases?: typeof ALIASES;
   quote?: ReturnType<typeof replyQuote>;
   notice?: string;
 };
@@ -169,7 +171,7 @@ async function mountComposer(o: MountOpts = {}) {
         session={session}
         mode={o.mode ?? "inline"}
         port={port}
-        aliases={ALIASES}
+        aliases={o.aliases ?? ALIASES}
         accounts={[{ id: "acc-northwind", label: "Northwind Studio", hue: "blue" }]}
         snippets={o.snippets ?? []}
         templates={TEMPLATES}
@@ -194,6 +196,20 @@ async function mountComposer(o: MountOpts = {}) {
 }
 
 describe("the composer (AC27–AC35)", () => {
+  it("To, Cc, Bcc, Subject, then From, only when there's a choice of address (Mike's list 21)", async () => {
+    await mountComposer({ fresh: true, mode: "column", aliases: [] });
+    const email = screen.getByRole("region", { name: "New email" });
+    expect(within(email).queryByText("From")).toBeNull();
+    cleanup();
+    await mountComposer({ fresh: true, mode: "column" });
+    const again = screen.getByRole("region", { name: "New email" });
+    const [to, subject, from] = ["To", "Subject", "From"].map((t) => within(again).getByText(t));
+    const after = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(to!, subject!)).toBe(true);
+    expect(after(subject!, from!)).toBe(true);
+  });
+
   it("a new email gets the account's automatic Bcc; a reply doesn't (#new-email, #reply)", async () => {
     const fresh = await mountComposer({ fresh: true, mode: "column" });
     const email = screen.getByRole("region", { name: "New email" });
