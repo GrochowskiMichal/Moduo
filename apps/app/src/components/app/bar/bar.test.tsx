@@ -68,6 +68,8 @@ rs.mock("./new/new-body", () => ({
     <>
       <input
         role="combobox"
+        aria-expanded={false}
+        aria-controls="bar-new-mock"
         aria-label="New"
         placeholder={`New ${p.scope}${p.second ? " (second)" : ""}`}
         value={p.query}

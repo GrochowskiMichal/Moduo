@@ -128,6 +128,8 @@ import { $createCaptureTokenNode, type TokenPerson, TokenPersonContext } from ".
  * draft still matches, the stored draft (with its tokens) is the one to
  * restore; when it doesn't, the words were changed under another type (⌘2,
  * then back) and come along as words.
+ * It outlives a test's cleanup: a test that seeds `draft` with the words an
+ * earlier test typed gets an empty line. Give each test its own words.
  */
 let lastTitleWords = "";
 
