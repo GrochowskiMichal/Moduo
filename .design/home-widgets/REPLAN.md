@@ -1356,3 +1356,34 @@ Each: what, why, what I rejected.
 6. **An agent's proposal is a dashed row in the widget that shows that item**, with "Proposed by" and accept or dismiss on the row (H41 b). Drawn on Focus; Today and the others follow. Rejected: proposals collected only on Board (they'd be away from the work).
 7. **On the web, Waiting on and On my plate leave mail out** and say so in one quiet line at the bottom (K10). Rejected: hiding the widgets on the web (the rest of what they show is there).
 8. **Catch up's second line starts with the time** (rule 6), and its words are Chat's own. Rejected: the time on the right (the row would lose a third of its width to it at 2×1).
+
+## 16. Group 3: projects, clients, meetings (started 2026-12-14, late)
+
+He said "Start group 3" (H58 a). Drawn like groups 1 and 2: every widget behind a picker, at true size at every size in all seven windows, with its states and its expanded view. Questions come at the end of the group only, numbered from H71. No motion (H62 b). The settled rules hold:
+- rows copy the module's real row (H55 a), from the web app; the native GPUI app is judged against the web app by screenshot, so the web row is still the reference;
+- from 860 px inside, the next thing goes on the left, else the key number (H56 a);
+- big numbers use the five steps (H63 a);
+- empty states are centred and quiet, with no full stop (§14.5);
+- agents are drawn as people (H41 b);
+- on the web, mail is missing and one quiet line says so (K10).
+
+### 16.1 The matrix (agent's plan; sizes are the catalogue's unless marked)
+
+| Widget | Sizes | Row (copied from) | States drawn | Wide (860 px inside and up) |
+| --- | --- | --- | --- | --- |
+| Hub (W19) | 1×1, 2×1 (Pinned item, its smallest form, H16), 2×2, 4×2, 4×4 | the approved expanded-widgets drawing: client name as title with its people, then Next meeting, Open tasks, Latest | a pinned task (1×1, 2×1), nothing picked yet ("pick what it's about"), a quiet client, Moduo on the web | the next meeting large on the left with Join (H56 a) |
+| Portfolio (W20) | 2×2, 4×2, 4×4, 8×2 | one row per client: name, last touch, next meeting, open and overdue tasks, unread; state as words and shape, never colour alone | projects instead of clients (the setting), hover, no clients yet, Moduo on the web | none: a table; columns appear as width allows |
+| Decisions (W16) | 2×1, 2×2, 4×2 | the decision in the message's own words, then when, who and where (#channel) | hover (Open in Chat), scoped to one client, none yet | the newest decision large on the left (it is a thing to read, not to do) |
+| Meeting (W17) | 2×1, 2×2, 4×2 | before (from 30 minutes): who, the last mail and chat with them, open tasks with them, linked notes; during: Join, the note, Add task; after (up to 2 hours): Write the recap, Turn notes into tasks | before, during, after, nothing near (call H72), Moduo on the web | the meeting large on the left with Join, its prep on the right |
+| Pulse (W56) | 2×1; 4×2 is Portfolio's face (catalogue §5) | one client's touches as a day grid over 26 weeks; filled squares by count, never colour alone | quiet client, a new client (short history) | the face: one strip per client, the Portfolio rows' names |
+| Activity (W35) | 2×2, 4×4 | Activity's row: unread dot, the sentence, time ago (activity-feed-widget.tsx) | hover, nothing yet, one client page | none: a feed |
+| Recently linked (W36) | 2×1, 2×2 | from → to, each with its kind's icon, the kind on the right (recently-linked-widget.tsx) | nothing linked yet, a deleted end | none (and call H71) |
+| Recent notes (W33) | 2×1, 2×2 | the note's title (globe if published), its first line, when touched (notes-widget.tsx) | nothing yet, a published note | none |
+
+The shipped empty states for Activity, Recent notes and Recently linked end in full stops and hints ("Press ⌘⇧N to capture one."); they're redrawn quiet, as §14.5 says.
+
+### 16.2 Seams for other mini-projects (the ↔ line)
+
+- **Contacts v4:** Hub and Portfolio read clients from Contacts; K4 (where people live) is still open, so the client words may change.
+- **Calendar v2:** Meeting's before, during and after copy Calendar's event words.
+- **Notes v2:** Recent notes and the Hub's notes copy Notes' row; Decisions may move to Notes later (catalogue).
