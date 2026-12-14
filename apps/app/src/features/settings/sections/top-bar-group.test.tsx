@@ -115,7 +115,9 @@ describe("reorder modules, Home first", () => {
       </TooltipProvider>,
     );
     const tabs = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-slot="module-tab"] [data-slot="module-tab-label"]'),
+      document.querySelectorAll<HTMLElement>(
+        '[data-slot="module-tab"] [data-slot="module-tab-label"]',
+      ),
     ).map((el) => el.textContent);
     expect(tabs).toEqual(["Home", "Tasks", "Notes", "Calendar", "Email", "Contacts", "Chat"]);
 

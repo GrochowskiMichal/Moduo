@@ -86,10 +86,7 @@ describe("module order", () => {
   const MODULES = ["notes", "tasks", "calendar", "email", "contacts", "chat"];
 
   it("Home first, then the order, then the rest in the default order", () => {
-    expect(ids(orderModuleNavItems(baseModulesNavItems, []))).toEqual([
-      "home",
-      ...MODULES,
-    ]);
+    expect(ids(orderModuleNavItems(baseModulesNavItems, []))).toEqual(["home", ...MODULES]);
     expect(ids(orderModuleNavItems(baseModulesNavItems, ["chat", "tasks"]))).toEqual([
       "home",
       "chat",

@@ -55,7 +55,7 @@ export function visibleModuleNavItems(
  * comes back with them. Apply it after `visibleModuleNavItems`: the tabs, the ⌘ numbers,
  * the bar's tabs row and the keymap's Go to slots all read the result.
  */
-export function orderModuleNavItems<T extends Pick<ModuleNavItem, "module">>(
+export function orderModuleNavItems<T extends { module?: string }>(
   items: readonly T[],
   order: readonly string[],
 ): T[] {

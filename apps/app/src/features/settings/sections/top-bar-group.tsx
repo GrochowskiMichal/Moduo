@@ -70,7 +70,10 @@ export function TopBarGroup() {
   const { modulePermissions } = useWorkspace();
   const flags = useFlags();
   const { hiddenModules, moduleOrder } = usePreferencesValue();
-  const items = orderModuleNavItems(visibleModuleNavItems(modulePermissions, flags.on), moduleOrder);
+  const items = orderModuleNavItems(
+    visibleModuleNavItems(modulePermissions, flags.on),
+    moduleOrder,
+  );
   const listed = items.map(hideableModuleOf).filter((id): id is HideableModule => id !== null);
   const sensors = useSensors(useSensor(PointerSensor, POINTER));
 
