@@ -2,6 +2,14 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-14 · Search and New: ⌘K finds, ⌘N makes, a number picks the module, one bar for both; every key comes from one rebindable table** → [specs/search-and-new.md](../../specs/search-and-new.md) · `.design/command-bar/REPLAN.md` §5 (calls 1–43)
+  - status: current
+  - Who: Maciej decided calls 1–43 (9 and 14 Dec, all as recommended except 28 b, with notes on 6, 28 and 34); the agent chose the technical layer (spec Assumptions, marked A).
+  - Decision: one bar at the top centre for both verbs; ⌘K / ⌘N then ⌘number (your module order, hidden tabs keep their number, ⌘1 = everything or Inbox); the same number again picks the module's second type; the other verb switches and keeps the text. Search: before typing the selection's actions, linked items, Recent, places; a lens per module with "See all"; Tab = a result's actions; `/` commands; ↑ history; learning ranked after exact titles. New: a shared top (type, line, where it lands, pills that undo, a one-click "Link to" offer) and each module's own part under it; ⌘⇧K and ⌘⇧N retired. Link mode in the bar, existing ways of linking kept. Keys: one JSON table read by web and Moduo Native; presets plus single-key rebinding in Settings → Keyboard, stored in the synced Preferences domain; a hint line always on with one "Show keyboard hints" switch.
+  - Why: the most frequent things people do get one grammar to learn instead of four create doors and a separate palette; a person's keys must follow them and work the same in web and native.
+  - Rejected: two separate bars (call 3 b), Quick capture kept as its own surface (4 b), a Supabase keymap table and two hand-kept tables (spec Assumption 1), a new `keymap` column (Assumption 2).
+  - Note: when SN-14 ships it supersedes Tasks calls 90b and 93 (now an offer, 33 b), DF-20 (⌘⇧K capture bar), CV19-5 (modules claiming Search), Notes N11 (⌘N opens the editor directly) and the palette's Tab stepping chips. Those entries stay current until then.
+
 - **2026-10-28 · GS-8, recents are written only through ops; `search_all`'s personal term is cut into the live body; opens are recorded at the entity-open listener** → [specs/global-search.md](../../specs/global-search.md) Assumption 14 · `supabase/migrations/20261029150000_search_recents.sql`
   - status: current
   - Who: the agent (GS-8, Mike in engineer mode), 2026-10-28.

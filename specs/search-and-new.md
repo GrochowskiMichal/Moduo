@@ -51,7 +51,7 @@ It replaces four create doors (⌘N per module, ⌘⇧K Quick capture, ⌘⇧N n
 - On a Home page about a client: "About Acme" (that client's recent items), then places.
 
 #### 2.2 Typing (2, 9, 10, 22, 26) *(#find-results, #find-everywhere, #find-nothing, #find-mail, #find-filter, #find-date)*
-- **Scoped to a module:** that module's results, flat, best first; above them **the module's own filters** as chips (10 a): Tasks Status, Assignee, Project, Due; Notes Folder, Tags, Edited; Calendar Calendar, Date; Mail From, Has attachment, Date, Unread; Contacts Company, Tag, Status; Chat From, In, Date. Mail and Chat end with **"See all in Mail / Chat"**, which opens their full search page on the same query and the same engine.
+- **Scoped to a module:** that module's results, flat, best first; above them **the module's own filters** as chips (10 a): Tasks Status, Assignee, Project, Due; Notes Folder, Tags, Edited; Calendar Calendar, Date; Mail From, Has attachment, Date, Unread; Contacts Company, Tag, Status; Chat From, In, Date. Email and Chat end with **"See all in Email / Chat"**, which opens their full search page on the same query and the same engine.
 - **Everywhere:** a Top result, then groups **in tab order**, three rows each, each heading with its number and "Show all N" (switches to that module) (9 a).
 - **Nothing in this module:** "No matches in Notes for “invoice”", then the first three from everywhere under "Everywhere ⌘1" (2).
 - **Places and filters are results** (26 a): views (Tasks › Upcoming, a Mail tab), Home pages by name, Settings sections. `@ana` and `#billing` become a filter line ("Things with **ana**, tagged **#billing**"). In Calendar a typed date is a place: "Thu in the calendar" ↵ goes to that day.
@@ -136,7 +136,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **One table of commands as data**, read by the web app, the desktop app and Moduo Native (REPLAN §4). The ? sheet, tooltips, the hint line, command rows, Settings and native menus all read it.
 - **Settings → Keyboard** *(#keys-settings)*: the Preset (Moduo, Superhuman / Gmail, Spark, Apple Mail, as built), **"Show keyboard hints"** (on), **Find a command or a key**, then every command grouped (General, Search and New, Go to, each module), each with its keys; click a key, press new keys; **a clash shows before it saves** ("⌘⇧T already opens “New task in Tasks”. Replace it, or press other keys."); changed keys say "yours" with Reset; **Reset all keys**. **Fixed** keys are shown locked: Esc, ↵, the Mac's menu keys (⌘Q ⌘W ⌘H ⌘M ⌘,), zoom (⌘+ ⌘− ⌘0), text formatting inside editors. **Changing a module's key changes it inside the bar too**: Go to Tasks on ⌘T means ⌘K ⌘T searches Tasks and ⌘N ⌘T makes a task. Settings v2 (mini-project #1) may restyle the page; the behaviour is this spec's.
 - **The ? sheet** *(#keys-sheet)*: generated from the table, your keys as they are, grouped as Settings groups them; header "Preset: Moduo, 1 key changed" and "Change in Settings → Keyboard" (18 a).
-- **The web** *(#keys-web)*: New is ⌥N; the numbers inside the bar are ⌥1–7; ⌘K stays (14 a). No ⌥ + letter keys anywhere in the bar (they type Polish letters); keys are ignored while an input method is composing.
+- **The web** *(#keys-web)*: New is ⌥N; the numbers inside the bar are ⌥1–7; ⌘K stays (14 a). No other ⌥ + letter keys in the bar (they type Polish letters). On a layout where ⌥N types a letter (Polish: ń), ⌥N inside the bar's line types it, and New is reached with ⇧↵ or the New row instead; ⌥1–7 always pick a module (their symbols are rare) (A). Keys are ignored while an input method is composing.
 - **Keys from any app** (Moduo for Mac only, 32 b): Settings → Keyboard offers ⌃⌥N New, ⌃⌥S Search, ⌃⌥M the island with a clash check, **off until you turn them on**; Getting started offers the same.
 
 ### 8. Moduo Native and other apps (29, 32, 35) — Mike's lane
@@ -160,6 +160,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **Quotes**: words in quotes never parse; the quotes are dropped from the title.
 - **Duplicate guard** checks only contacts you can see; it never hints at a teammate's private contact (Contacts audit, PERM-3…8).
 - **Message with no recipient:** ↵ picks the highlighted person; with nothing picked and nothing highlighted ↵ does nothing and the To list stays.
+- **⌥N on the web with a Polish layout:** inside the bar's line ⌥N types ń (the key event carries a letter), so it never switches verbs mid-word; outside text fields it opens New as usual.
 - **Email in the web build** where Mail needs the desktop: the Email type shows "Mail needs the desktop app" greyed (Mail 59 b).
 - **Link mode on an item you can't edit:** rows you can't link are greyed with "View only"; linking writes through `links_op_create`, which re-checks.
 - **Rebinding to a reserved key** is refused with the reason ("⌘W closes the window on the Mac").
@@ -185,7 +186,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 
 **Search**
 - **AC8** — Before typing, with an item selected, Search lists its actions with keys, then its linked items, then Recent, then Places; with nothing selected, Recent then Places; it is never blank. *(#find-here)*
-- **AC9** — Scoped Search shows that module's filter chips; Mail and Chat end with "See all in Mail / Chat", which opens their search page on the same query. *(#find-results, #find-mail)*
+- **AC9** — Scoped Search shows that module's filter chips; Email and Chat end with "See all in Email / Chat", which opens their search page on the same query. *(#find-results, #find-mail)*
 - **AC10** — Search everywhere shows a Top result, then groups in tab order with their number and "Show all N"; nothing in a module shows "No matches in {module}" and the first results from everywhere. *(#find-everywhere, #find-nothing)*
 - **AC11** — Views, Home pages and Settings sections appear as Places; `@name` and `#tag` filter and read as a line; a date typed in Calendar's Search offers going to that day. *(#find-filter, #find-date)*
 - **AC12** — The last row is always "New {type} “…”"; ↵ on it or ⌘N moves the words into New; ⇧↵ makes it at once with a toast. *(#find-results, #new-from-search)*
@@ -222,7 +223,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **AC37** — Every key the app binds comes from one table; the ? sheet lists exactly the keys that work now (preset and changes, "yours" marked), grouped as Settings groups them, with "Change in Settings → Keyboard". *(#keys-sheet)*
 - **AC38** — In Settings → Keyboard any rebindable command takes new keys; a clash is shown before it saves, with Replace; reserved keys are refused with the reason; Reset and Reset all work; changes sync to the person's other computers. *(#keys-settings)*
 - **AC39** — Changing a module's Go to key changes its number inside the bar for both verbs.
-- **AC40** — On the web build New is ⌥N and the bar's numbers are ⌥1–7, shown that way in tooltips, the hint line and the ? sheet. *(#keys-web)*
+- **AC40** — On the web build New is ⌥N and the bar's numbers are ⌥1–7, shown that way in tooltips, the hint line and the ? sheet; inside the bar's line, ⌥N types a letter when the layout makes one (ń). *(#keys-web)*
 - **AC41** — In Settings → Preferences → Top bar, modules can be reordered (Home stays first); the top bar, ⌘ numbers and the bar's tabs follow the new order.
 
 **Native (Mike)**
@@ -339,7 +340,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 ### SN-2 · Your own keys
 
 - **Goal:** anyone can change any rebindable key in Settings → Keyboard, see clashes before saving, reset, and hide keyboard hints; changes sync per person.
-- **Acceptance criteria:** **AC6** — The hint line is shown by default and "Show keyboard hints" hides it (and keys in menus and tooltips) on every computer of that person. **AC38** — Any rebindable command takes new keys; a clash is shown before it saves, with Replace; reserved keys are refused with the reason; Reset and Reset all work; changes sync. **AC39** — Changing a module's Go to key changes its number inside the bar for both verbs. **AC40** — On the web build New is ⌥N and the bar's numbers are ⌥1–7, shown that way everywhere.
+- **Acceptance criteria:** **AC6** — The hint line is shown by default and "Show keyboard hints" hides it (and keys in menus and tooltips) on every computer of that person. **AC38** — Any rebindable command takes new keys; a clash is shown before it saves, with Replace; reserved keys are refused with the reason; Reset and Reset all work; changes sync. **AC39** — Changing a module's Go to key changes its number inside the bar for both verbs. **AC40** — On the web build New is ⌥N and the bar's numbers are ⌥1–7, shown that way in tooltips, the hint line and the ? sheet (display half here; binding in SN-3).
 - **Tests:** `lib/keymap/effective.test.ts` (both rows), `lib/keymap/conflicts.test.ts`, `features/settings/keyboard/keyboard-section.test.tsx`, `components/app/bar/web-keys.test.tsx` (display half).
 - **Start here:** `features/settings/keyboard/keyboard-section.tsx:19-44` (preset control, "Changing single keys comes later"); `features/settings/settings-modal.tsx:80-81,106,164-165` (section hidden without Mail v4: unhide); `lib/hotkeys/preset.ts:11-38`, `presets.ts:15-72`; `lib/preferences.ts:320,347,565` (`keyPreset` in the `preferences` domain), `:848-886` (store API); `features/email/engine/behavior.ts:52-53,77,110` (Mail's device-only `shortcutHints`), `features/settings/mail/behavior-group.tsx:49`; `lib/hotkeys/use-app-hotkeys.ts:60-65` (platform), `lib/shortcuts.ts:129-141` (web display).
 - **Design:** frame `#keys-settings`. Store `preferences.keymap = { version: 1, bindings }` and `preferences.keyHints` (Assumptions 2, 3, 5). Reserved keys: ⌘Q ⌘W ⌘H ⌘M ⌘, ⌘+ ⌘− ⌘0, Esc, ↵, editor formatting; web adds the browser's ⌘T ⌘W ⌘N. "Keys from any app" row is drawn but only shows in Moduo Native (SN-N3).
@@ -350,7 +351,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 ### SN-3 · The bar and Search
 
 - **Goal:** behind the `search-and-new` flag, ⌘K and ⌘N open one bar at the top centre; Search works there as the palette does today, reorganised by the grammar; New opens an empty Task body placeholder until SN-8.
-- **Acceptance criteria:** **AC1** (verbs open, switch keeping text, same verb closes), **AC3** (tabs row always visible, numbers after a 350 ms ⌘ hold, name + Tab), **AC4** (hidden tab keeps its number, dimmed; unusable modules absent), **AC5** (top centre 640, fixed top edge, no animation, early keys kept), **AC7** (Esc rules, focus returns), **AC9** (scoped filter chips; See all in Mail / Chat), **AC10** (everywhere: Top result, tab-order groups with numbers and Show all; nothing-here fallback), **AC15** (↑ history), **AC17** (slow, error, offline; no reorder under the cursor), **AC18** (Home page scope when H6 b exists), **AC40** (web ⌥ keys bound). Full text in the spec's Acceptance criteria.
+- **Acceptance criteria:** **AC1** (verbs open, switch keeping text, same verb closes), **AC3** (tabs row always visible, numbers after a 350 ms ⌘ hold, name + Tab), **AC4** (hidden tab keeps its number, dimmed; unusable modules absent), **AC5** (top centre 640, fixed top edge, no animation, early keys kept), **AC7** (Esc rules, focus returns), **AC9** (scoped Search shows that module's filter chips; Email and Chat end with "See all in Email / Chat", opening their search page on the same query), **AC10** (everywhere: Top result, tab-order groups with numbers and Show all; nothing-here fallback), **AC15** (↑ history), **AC17** (slow, error, offline; no reorder under the cursor), **AC18** (Home page scope when H6 b exists), **AC40** (web: ⌥N and ⌥1–7 bound and shown; inside the line ⌥N types ń where the layout makes it).
 - **Tests:** `components/app/bar/bar.test.tsx` (four rows), `find-view.test.ts` ("scoped lens…"), `history.test.ts`, `find-states.test.tsx`, `scope.test.ts`, `web-keys.test.tsx`; move today's `global-command-palette*.test.tsx` cases onto the bar.
 - **Start here:** `components/app/global-command-palette.tsx:90-157` (state, opening, reset), `:384` (`openRow`); `global-search-palette.tsx:292-516` (chips, view, keyboard; Tab stepping at `:426-430` goes); `lib/palette-search.ts:28-64,158-203`; `components/app/app-chrome.tsx:666-667` (mounts), `:338-376` (module keys); `components/app/top-bar-right.tsx:26-52`; `components/app/search-events.ts:13-48` (module claims: the bar's Search no longer defers to modules; `/` in Mail, Chat, Notes opens the bar scoped); `features/email/v4/recent-searches.ts:8-25`.
 - **Design:** frames `#find-here`, `#find-hold`, `#find-results`, `#find-everywhere`, `#find-nothing`, `#find-mail`, `#find-history`, `#find-loading`, `#find-error`, `#find-offline`, `#keys-web`. Assumptions 6–8, 18, 19.
@@ -437,7 +438,7 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 - **Goal:** right-click menus and bottom-bar mode rows in every module show the action list's names and keys.
 - **Acceptance criteria:** **AC36** — Every item kind's actions come from one list: the bar's actions, right-click menus and bottom-bar mode rows show the same name and key for the same action.
 - **Tests:** `lib/actions/item-actions.test.ts` (extended: each module's menu ids exist in the list).
-- **Start here:** the menus listed in SN-5's Start here; `features/email/v4/selection.tsx:41-60`.
+- **Start here:** `lib/actions/item-actions.ts` (from SN-5); Tasks `features/tasks/ui/task-context-menu.tsx`, `row-facts.ts:191-207`; Mail `features/email/keys.ts:110-127`, `features/email/v4/selection.tsx:41-60`; Calendar `features/calendar/ui/event-menu.tsx`; Chat `features/chat/stream/rows.tsx`; Notes `features/notes/shell/sidebar-tree.tsx`; Contacts' row menu; `components/app/bottom-bar-mode.ts:10-41`.
 - **Design:** names and order stay as each module drew them; only the source of name and key changes.
 - **Traps:** don't change a menu's order or grouping without a frame.
 - **Not in this block:** native menus (SN-N2).
@@ -484,15 +485,27 @@ Under the shared top, each type shows **what else you can add**: quiet dashed bu
 
 ### SN-N2 · Native menus (Mike)
 
-- **Goal:** native menus carry the grammar. **AC43** — Native's menus list New ▸ each type, Search and Go to with their keys from the table. **Start here:** `apps/native/crates/app/src/chrome.rs:703-750`. **Tests:** manual on a Mac build.
+- **Goal:** Moduo Native's menu bar carries the grammar, so the keys can be learned from the menus.
+- **Acceptance criteria:** **AC43** — Native's menus list New ▸ each type, Search and Go to with their keys from the table.
+- **Tests:** manual on a Mac build (each menu item shows the table's key and runs the command).
+- **Start here:** `apps/native/crates/app/src/chrome.rs:703-750` (menus today), `:43` (`MODULES`); the table from SN-N1; the action list `lib/actions/item-actions.ts` (SN-5) for each module's menu.
+- **Design:** File › New ▸ Task ⌘N ⌘3 … in tab order; Edit › Search ⌘K; Go › Home ⌘1 … Chat ⌘7; one menu per module with its item actions (29 a).
 
 ### SN-N3 · Keys from any app (Mike)
 
-- **Goal:** **AC44** — Keys from any app are offered in Settings → Keyboard and Getting started, off until turned on, with a clash check (Mac only). ⌃⌥N New, ⌃⌥S Search, ⌃⌥M the island. **Start here:** dock-island DI11, DI38; `specs/screen-edge.md:65`. **Tests:** manual.
+- **Goal:** New, Search and the island can be opened from any app on the Mac, when the person turns it on.
+- **Acceptance criteria:** **AC44** — Keys from any app are offered in Settings → Keyboard and Getting started, off until turned on, with a clash check (Mac only).
+- **Tests:** manual on a Mac build (off by default; turning on registers ⌃⌥N, ⌃⌥S, ⌃⌥M; a key another app holds shows the clash).
+- **Start here:** dock-island decisions DI11 b (system-wide capture, no autofill) and DI38 (keys live in Native's registry); `specs/screen-edge.md:65`; the Settings → Keyboard row drawn in frame `#keys-settings`.
+- **Design:** the keys open the same bar over the current app, on the same numbers (30 a).
 
 ### SN-N4 · Spotlight (Mike)
 
-- **Goal:** **AC45** — Spotlight shows Moduo's New and Open actions and finds Moduo items. **Start here:** native App Intents (new). **Tests:** manual. Raycast extension: after alpha.
+- **Goal:** ⌘Space can make Moduo things and find them (35 a).
+- **Acceptance criteria:** **AC45** — Spotlight shows Moduo's New and Open actions and finds Moduo items.
+- **Tests:** manual on a Mac build.
+- **Start here:** App Intents for New task, note, event and message and an Open action; a Core Spotlight index of items the person can see, removed on sign-out.
+- **Not in this block:** a Raycast extension on Moduo's MCP (after alpha).
 
 ## Out of scope
 

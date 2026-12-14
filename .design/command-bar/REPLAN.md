@@ -10,7 +10,7 @@
 - **Settled elsewhere:** 2 (Calendar C37, C55 a), 15 (DI11 b, DI38), 17 (DI3), 41 (Chat call 33: no `#` for
   channels), 43 (direction); Snooze = H (Chat call 27, built), ⌘N in Chat = New message (Chat calls 11, 27).
 - **Prototype:** https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t, now the **final frames** (`prototypes/final.html`,
-  37 frames with `#id`s the spec cites; `round-1b.html` stays as history).
+  35 frames with `#id`s the spec cites; `round-1b.html` stays as history).
 - **Research (8 Dec):** `research/competitors-launchers.md`, `competitors-in-app.md`, `community.md`,
   `design-patterns.md`.
 - **Branch:** `t/maciej/command-bar-replan`, origin/maciej merged in on 2026-12-14.

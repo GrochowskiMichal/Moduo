@@ -727,7 +727,7 @@ const ADDS = {
   event:   [{ t: "When", g: "thu 14", ins: " thu 14", hide: ["calendar", "clock"] }, { t: "Guests", g: "@", ins: " @", hide: ["at-sign", "user"] }, { t: "Repeat" }, { t: "Place or video" }, { t: "Notes", g: "⇧↵" }, { t: "Alert" }],
   booking: [{ t: "Questions" }, { t: "Buffer" }],
   email:   [{ t: "To", g: "@", ins: " @", hide: ["at-sign"] }, { t: "Cc" }],
-  person:  [{ t: "Email", hide: ["mail"] }, { t: "Phone", hide: ["phone"] }, { t: "Company", g: "@acme" }, { t: "Tags", g: "#", ins: " #", hide: ["hash"] }],
+  person:  [{ t: "Email", hide: ["mail"] }, { t: "Phone", hide: ["phone"] }, { t: "Company" }, { t: "Tags", g: "#", ins: " #", hide: ["hash"] }],
   company: [{ t: "Website" }, { t: "Tags", g: "#", ins: " #", hide: ["hash"] }],
   message: [{ t: "Schedule" }],
   channel: [],
@@ -806,7 +806,7 @@ function renderBar() {
   const T = st.type;
   const createKeys = T === "message" ? [["↵", (st.to || []).length || parsed.pills.some(p => p.icon === "at-sign") ? "Send" : "Pick"], ["⇧↵", "New line"], ["esc", "Keep as draft"]]
     : T === "email" ? [["↵", "Open the composer"], ["⌘K", "Search instead"], ["esc", "Keep as draft"]]
-    : T === "note" ? [["↵", "Open in Notes"], ["⌘↵", "Save to Inbox, next"], ["⇧↵", "Body"], ["esc", "Keep as draft"]]
+    : T === "note" ? [["↵", "Open in Notes"], ["⌘↵", "Save, next"], ["⇧↵", "Body"], ["esc", "Keep as draft"]]
     : [["↵", "Add"], ["⌘↵", "Add, next"], ["⇧↵", T === "task" ? "Description" : "New line"], ["⌘K", "Search instead"], ["esc", "Keep as draft"]];
   const findKeys = st.link ? [["↵", "Link"], ["⌘↵", "Link, keep going"], ["esc", "Back"]]
     : st.actionsFor ? [["↵", "Run"], ["esc", "Back to results"]]
@@ -887,7 +887,7 @@ function create(more) {
     if (!to || !q) return;
     st.draft = ""; st.text = ""; st.to = []; st.open = false; renderBar(); renderShell(); toast(`Sent to ${to}`, true); return;
   }
-  if (st.type === "note" && more && q) { st.draft = ""; st.text = ""; renderBar(); focusField(); toast(`Note “${q}” saved to Inbox`); return; }
+  if (st.type === "note" && more && q) { st.draft = ""; st.text = ""; renderBar(); focusField(); toast(`Note “${q}” saved to ${destination()}`); return; }
   if (t.editor) {
     st.draft = ""; st.text = ""; st.open = false;
     if (st.type === "note") { st.here = "notes"; st.notesEditor = true; }
@@ -1003,11 +1003,11 @@ const FRAMES = [
   { id: "find-actions", g: "Search", t: "Tab: a result's actions", c: "13", run: () => { SEL("tasks"); openBar("find", { text: "acme" }); st.actionsFor = "Send Acme the invoice"; st.hl = 0; renderBodyOnly(); }, note: "<b>Call 13 a.</b> Tab on a result lists its actions, each with its key; Esc goes back to the results, a second Esc closes." },
   { id: "find-everywhere", g: "Search", t: "⌘1: everywhere", c: "1, 2, 9", run: () => { SEL("tasks"); openBar("find", { text: "acme", scope: "home" }); }, note: "<b>Calls 1, 2, 9.</b> ⌘1 widens to everything; Backspace on an empty line does too. Groups follow the tab order and show their number; “Show all” switches to that module." },
   { id: "find-nothing", g: "Search", t: "Nothing here", c: "2", run: () => { SEL("notes"); openBar("find", { text: "invoice" }); }, note: "<b>Call 2.</b> Nothing in Notes matches; the first results from everywhere show under it, one ⌘1 away, then the New row." },
-  { id: "find-mail", g: "Search", t: "Mail's lens", c: "10", run: () => { SEL("email"); openBar("find", { text: "acme" }); }, note: "<b>Call 10 a.</b> Scoped to Mail, the bar shows Mail's filters and the last result row “See all in Mail” opens Mail's search page on the same query and engine." },
+  { id: "find-mail", g: "Search", t: "Mail's lens", c: "10", run: () => { SEL("email"); openBar("find", { text: "acme" }); }, note: "<b>Call 10 a.</b> Scoped to Mail, the bar shows Mail's filters and the last result row “See all in Email” opens Mail's search page on the same query and engine." },
   { id: "find-commands", g: "Search", t: "/ commands", c: "12, 4", run: () => { SEL("tasks"); openBar("find", { text: "/" }); }, note: "<b>Calls 12, 4.</b> “/” first lists commands only, each with its key; old names find them. “New in Inbox” is Quick capture's job as a command you can give a key." },
   { id: "find-filter", g: "Search", t: "@ana filters", c: "26", run: () => { SEL("home"); openBar("find", { text: "@ana" }); }, note: "<b>Call 26 a.</b> @person and #tag filter the search and read as a line above the results; places (views, Home pages, Settings) are results too." },
   { id: "find-date", g: "Search", t: "A date in Calendar", c: "26", run: () => { SEL("calendar"); openBar("find", { text: "thu" }); }, note: "<b>Call 26 a.</b> In Calendar a typed date is a place: ↵ goes to that day." },
-  { id: "find-history", g: "Search", t: "↑ earlier searches", c: "27", run: () => { SEL("tasks"); st.lastQuery = "acme invoice"; openBar("find"); }, note: "<b>Call 27 c.</b> Search opens fresh; ↑ in the empty line brings back earlier searches, newest first. Type, Esc, ⌃K, then ↑." },
+  { id: "find-history", g: "Search", t: "↑ earlier searches", c: "27", run: () => { SEL("tasks"); st.lastQuery = "acme invoice"; openBar("find"); }, note: "<b>Call 27 c.</b> Search opens fresh; ↑ in the empty line brings back earlier searches, newest first. Type, Esc, ⌘K again (⌃K in this browser), then ↑." },
   { id: "find-scoped-home", g: "Search", t: "A Home page about Acme", c: "21", run: () => { SEL("home"); st.homePage = "acme"; renderShell(); openBar("find"); }, note: "<b>Call 21 a.</b> On a Home page about a client, Search means that client and New files into it." },
   { id: "link", g: "Search", t: "Link mode", c: "34", run: () => { SEL("tasks"); openLink(SELECTED.t); }, note: "<b>Call 34 a.</b> Link to… opens the bar in Link mode: search anything, ↵ links and closes, ⌘↵ links and stays. Each module's own ways of linking stay as they are (his note): the right panel's + Link, drag and drop, [[ in Notes. Call 44 asks which one L opens." },
   { id: "find-loading", g: "Search", t: "Slow search", c: "A", run: () => { SEL("email"); st.busy = true; openBar("find", { text: "invoice" }); }, note: "<b>Agent's choice.</b> Rows from this device show at once; the busy line appears only after 800 ms; late results go below the highlighted row, never above it." },
@@ -1018,7 +1018,7 @@ const FRAMES = [
   { id: "new-task", g: "New", t: "Task, here", c: "6, 21, 24, 33", run: () => { SEL("tasks"); openBar("create", { text: "Send Acme the revised quote fri @celina #billing" }); }, note: "<b>Calls 6, 21, 24, 33.</b> The shared top: type, line, where it lands, pills. Under it, Tasks' own part: what else you can add, each showing the typing that sets it. The selected task is offered as a link (one click). ↵ adds, ⌘↵ adds and keeps the bar, ⇧↵ a description." },
   { id: "new-inbox", g: "New", t: "Home: a task in Inbox", c: "4, 5", run: () => { SEL("home"); openBar("create", { text: "Lunch with @anna thu 1pm" }); }, note: "<b>Calls 4, 5.</b> ⌘N on Home (or ⌘N ⌘1 anywhere) makes a task in your Inbox. Words with a time and a person offer “Make it an event ⌘4”; it never switches on its own." },
   { id: "new-project", g: "New", t: "Project (⌘3 again)", c: "23", run: () => { SEL("tasks"); st.selected = false; openBar("create", { type: "project" }); }, note: "<b>Call 23 a.</b> ⌘3 twice: Project. Its part: Start from (blank or a template), Lead, Due, Colour, Members." },
-  { id: "new-note", g: "New", t: "Note", c: "6, 7", run: () => { SEL("notes"); openBar("create"); }, note: "<b>Calls 6, 7.</b> ⌘N in Notes is the same bar: ↵ opens a blank note in the editor, or pick a template; typing a title first works too. ⌘↵ saves a quick note to Inbox and keeps the bar." },
+  { id: "new-note", g: "New", t: "Note", c: "6, 7", run: () => { SEL("notes"); openBar("create"); }, note: "<b>Calls 6, 7.</b> ⌘N in Notes is the same bar: ↵ opens a blank note in the editor, or pick a template; typing a title first works too. ⌘↵ saves it where it lands (the open folder; Inbox from Home) and keeps the bar." },
   { id: "new-event", g: "New", t: "Event", c: "6, C10", run: () => { SEL("calendar"); openBar("create", { text: "Acme design review thu 1430 @anna" }); }, note: "<b>Call 6, Calendar C10.</b> Calendar's part is its composer as one strip: the day your words name, your events on it, the new one placed, a clash in amber. Then Guests, Repeat, Place or video, Notes, Alert." },
   { id: "new-booking", g: "New", t: "Booking link (⌘4 again)", c: "23", run: () => { SEL("calendar"); openBar("create", { type: "booking", text: "Intro call" }); }, note: "<b>Call 23 a.</b> ⌘4 twice: Booking link. Length, hours and the link it makes." },
   { id: "new-email", g: "New", t: "Email", c: "6", run: () => { SEL("email"); openBar("create"); }, note: "<b>Call 6.</b> ⌘N in Mail: ↵ opens Mail's composer; @ adds a recipient, the words are the subject; or start from a template." },
@@ -1040,7 +1040,7 @@ function reset(here) { st.here = here; st.homePage = "main"; st.selected = here 
 function renderFrames(active) {
   const groups = [...new Set(FRAMES.map(f => f.g))];
   document.getElementById("frames").innerHTML = groups.map(g => `<div class="fgroup"><span>${g}</span>${FRAMES.filter(f => f.g === g).map(f => `<button class="scene" data-s="${f.id}" aria-pressed="${f.id === active}"><b>${f.t}</b><small><code>#${f.id}</code> ${f.c}</small></button>`).join("")}</div>`).join("");
-  document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { location.hash = b.dataset.s; });
+  document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { runFrame(b.dataset.s); try { history.replaceState(null, "", "#" + b.dataset.s); } catch (e) {} });
 }
 function runFrame(id) {
   const f = FRAMES.find(x => x.id === id) || FRAMES[0];
