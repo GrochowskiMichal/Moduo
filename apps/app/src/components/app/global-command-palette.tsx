@@ -35,7 +35,7 @@ import {
   paletteChips,
   searchableQuery,
 } from "../../lib/palette-search";
-import { formatShortcut, onShortcut, SHORTCUTS } from "../../lib/shortcuts";
+import { onShortcut, shortcutLabel } from "../../lib/shortcuts";
 import { findWorkspaceStore } from "../../lib/sync/store";
 import { taskHandle } from "../../lib/task-handle";
 import { useAuth } from "../../providers/auth-provider";
@@ -433,10 +433,8 @@ export function GlobalCommandPalette() {
         }
       : null;
 
-  const settingsShortcut = SHORTCUTS.find((s) => s.id === "settings");
-  const settingsLabel = settingsShortcut ? formatShortcut(settingsShortcut) : "";
-  const newNoteShortcut = SHORTCUTS.find((s) => s.id === "new-note");
-  const newNoteLabel = newNoteShortcut ? formatShortcut(newNoteShortcut) : "";
+  const settingsLabel = shortcutLabel("settings");
+  const newNoteLabel = shortcutLabel("new-note");
 
   // Only surface modules the user can actually reach — mirror app-chrome's
   // `modulesNavItems` permission filter exactly so the palette and the top-bar

@@ -310,6 +310,11 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);
+  // The ? sheet's Go to rows: the same list the ⌘ numbers walk (Home has no module key).
+  const navModules = useMemo(
+    () => modulesNavItems.map((tab) => tab.module ?? "home"),
+    [modulesNavItems],
+  );
   useUnknownRouteRedirect(navHrefs, flags.ready);
 
   // ⌘1..⌘6 navigate to the Nth visible module tab. Fixed useShortcut calls
@@ -665,7 +670,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
         </div>
         <GlobalCommandPalette />
         <CaptureShell />
-        <GlobalShortcutsDialog />
+        <GlobalShortcutsDialog modules={navModules} />
         <SettingsModal />
         <AnalyticsConsentPrompt />
       </div>

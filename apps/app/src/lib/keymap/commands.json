@@ -47,7 +47,7 @@
     },
     {
       "id": "workspace-switcher",
-      "label": "Workspace switcher",
+      "label": "Switch workspace",
       "group": "General",
       "scope": "global",
       "defaultKeys": ["Mod+Shift+W"],
@@ -296,7 +296,7 @@
     },
     {
       "id": "focus.enter",
-      "label": "Done · take the offer",
+      "label": "Done, or take the offer",
       "group": "Tasks",
       "scope": "focus",
       "defaultKeys": ["Enter"],

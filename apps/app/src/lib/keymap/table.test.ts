@@ -91,8 +91,8 @@ describe("the key table", () => {
     }
     expect(problems).toEqual([]);
     // The checker itself catches what it should.
-    expect(keyProblem("Mod+k")).toBe("lower-case k");
-    expect(keyProblem("Ctrl+K")).toBe("unknown modifier Ctrl");
+    expect(keyProblem("Mod+k" as KeySpec)).toBe("lower-case k");
+    expect(keyProblem("Ctrl+K" as KeySpec)).toBe("unknown modifier Ctrl");
     expect(keyProblem(["G"] as unknown as KeySpec)).toBe("a chord has two steps");
     expect(keyProblem({ positional: "Mod+1" })).toBe("positional without {n}");
     expect(keyProblem("Mod++")).toBeNull();

@@ -1,0 +1,104 @@
+// The ? sheet's rows (SN-1, AC37, frame #keys-sheet): generated from the key table,
+// grouped as Settings → Keyboard groups them, with the keys that work now (the
+// preset's where it moved one, through `liveDef`). A key that isn't bound here
+// isn't listed (CV22-7): zoom only in the desktop app, full screen only there,
+// each "Go to" only for a module you may use, and only the module you're in.
+
+import { liveDef } from "../hotkeys/live-def";
+import { type HotkeyId, keysFor } from "../hotkeys/registry";
+import { formatKey } from "./format";
+import {
+  type CommandEntry,
+  type CommandGroup,
+  type CommandId,
+  COMMANDS,
+  goToKeys,
+  isPositionalKey,
+  type PositionalCommandId,
+} from "./table";
+
+export type SheetRow = {
+  id: CommandId;
+  label: string;
+  /** Each key as it reads here; with `range`, the first and last of a run (⌘1–⌘7). */
+  keys: string[];
+  range?: boolean;
+};
+
+export type SheetGroup = { title: CommandGroup; rows: SheetRow[] };
+
+export type SheetContext = {
+  isMac: boolean;
+  /** A browser build: a command's web keys stand in for the ones the browser keeps. */
+  web: boolean;
+  /** The route the sheet opened on: its module's group follows the shared ones. */
+  pathname: string;
+  /** The modules you may use, in tab order (the ⌘ numbers' list). */
+  modules: readonly string[];
+  /** The desktop app, where zoom and full screen are bound (lib/zoom-keys.ts, app-chrome). */
+  desktop: boolean;
+  /** A command that only some builds bind (Mail v4's keys): false leaves it off. */
+  bound?: (id: CommandId) => boolean;
+};
+
+/** A route's module group; routes without keys of their own (Notes, Contacts) have none. */
+const ROUTE_GROUPS: ReadonlyArray<[string, CommandGroup]> = [
+  ["/tasks", "Tasks"],
+  ["/calendar", "Calendar"],
+  ["/chat", "Chat"],
+  ["/email", "Email"],
+];
+
+export function routeGroup(pathname: string): CommandGroup | null {
+  if (pathname === "/") return "Home";
+  for (const [path, group] of ROUTE_GROUPS)
+    if (pathname === path || pathname.startsWith(`${path}/`)) return group;
+  return null;
+}
+
+/** Zoom and full screen are bound in the desktop app only. */
+const DESKTOP_ONLY = new Set<CommandId>(["zoom-in", "zoom-out", "zoom-reset", "fullscreen"]);
+
+const RANGE_FROM = 4;
+
+function rowKeys(entry: CommandEntry, ctx: SheetContext): Pick<SheetRow, "keys" | "range"> {
+  const bindings =
+    ctx.web && entry.web ? entry.web : keysFor(liveDef(entry.id as HotkeyId), ctx.isMac);
+  const keys = [...new Set(bindings.map((k) => formatKey(k, ctx.isMac)))];
+  // A run of numbered keys (the capture's ⌘1–⌘7, the panel's ⌥1–⌥9) reads as a range.
+  return keys.length >= RANGE_FROM
+    ? { keys: [keys[0], keys[keys.length - 1]], range: true }
+    : { keys };
+}
+
+const shown = (entry: CommandEntry, ctx: SheetContext) =>
+  (!DESKTOP_ONLY.has(entry.id) || ctx.desktop) && (ctx.bound?.(entry.id) ?? true);
+
+/** The sheet's groups, in the frame's order: Search and New, Go to, the module, General. */
+export function keyboardSheet(ctx: SheetContext): SheetGroup[] {
+  const goTo = goToKeys(ctx.modules);
+  const module = routeGroup(ctx.pathname);
+  const order: CommandGroup[] = ["Search and New", "Go to", ...(module ? [module] : []), "General"];
+  return order
+    .map((title): SheetGroup => {
+      const rows = COMMANDS.filter((c) => c.group === title && shown(c, ctx)).flatMap(
+        (c): SheetRow[] => {
+          if (!c.defaultKeys.some(isPositionalKey))
+            return [{ id: c.id, label: c.label, ...rowKeys(c, ctx) }];
+          const key = goTo.get(c.id as PositionalCommandId);
+          // "Go to Tasks" reads "Tasks" under its "Go to" heading.
+          return key
+            ? [
+                {
+                  id: c.id,
+                  label: c.label.replace(/^Go to /, ""),
+                  keys: [formatKey(key, ctx.isMac)],
+                },
+              ]
+            : [];
+        },
+      );
+      return { title, rows };
+    })
+    .filter((g) => g.rows.length > 0);
+}
