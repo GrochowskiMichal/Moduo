@@ -7,7 +7,14 @@
 
 import { areHotkeysEqual, type HotkeyChord as Hotkey } from "@tanstack/hotkeys";
 
-import { commandKeys, type KeymapLayers, keysCollide, widerScopes } from "./effective";
+import {
+  baseKeys,
+  commandKeys,
+  type KeymapLayers,
+  keysCollide,
+  sameKey,
+  widerScopes,
+} from "./effective";
 import { formatKey } from "./format";
 import { command, type CommandEntry, type CommandId, COMMANDS } from "./table";
 
@@ -74,6 +81,49 @@ export type ConflictContext = {
   web?: boolean;
 };
 
+/** Keys that edit text: always, with any modifier. */
+const EDITING_BASES = new Set([
+  "Backspace",
+  "Delete",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Enter",
+  "Tab",
+  "Space",
+]);
+/** ⌘ keys every text field uses: cut, copy, paste, undo, redo, select all. */
+const EDITING_MOD_KEYS = new Set([
+  "Mod+X",
+  "Mod+C",
+  "Mod+V",
+  "Mod+Z",
+  "Mod+Shift+Z",
+  "Mod+Y",
+  "Mod+A",
+]);
+
+/**
+ * A key a text field needs: anything without ⌘ (Ctrl on Windows), an editing key, or
+ * ⌘X/C/V/Z/A. A command that also works while you type (`inInputs`) can't take one, or
+ * typing it in any field would run the command instead (use-app-hotkeys.ts).
+ */
+export function typesInFields(key: Hotkey): boolean {
+  const parts = key.split("+");
+  const base = parts[parts.length - 1];
+  const mods = parts.slice(0, -1);
+  if (EDITING_BASES.has(base) || EDITING_MOD_KEYS.has(key)) return true;
+  if (/^F\d{1,2}$/.test(base) || base === "Escape") return false;
+  // Without ⌘ (Ctrl on Windows) a key types: ⇧ and ⌥ give other characters on a Mac, and
+  // the Mac's ⌃ keys move the caret (⌃A, ⌃E, ⌃K).
+  return !mods.includes("Mod") && !mods.includes("Meta");
+}
+
 /** Whether two commands holding one key would both claim it (registry.ts's checks). */
 function wouldClash(a: CommandEntry, b: CommandEntry): boolean {
   if (a.scope === b.scope) return true;
@@ -81,6 +131,9 @@ function wouldClash(a: CommandEntry, b: CommandEntry): boolean {
   if (widerScopes(b.scope).includes(a.scope)) return !b.overrides;
   return false;
 }
+
+/** The other owners Replace also takes the key from. */
+const more = (n: number) => (n === 0 ? "" : n === 1 ? " and 1 more" : ` and ${n} more`);
 
 /** "opens" for the commands that open something, else "runs". */
 const verb = (entry: CommandEntry) =>
@@ -104,6 +157,13 @@ export function conflictsFor(id: CommandId, key: Hotkey, ctx: ConflictContext): 
   if (reserved) return { kind: "reserved", reason: reserved.reason };
   const me = command(id);
   const keyText = formatKey(key, ctx.isMac);
+  // Its own preset or default key stays allowed (Chat's ⌥↑ is one on purpose).
+  const ownBase = baseKeys(me, ctx.layers).some((k) => sameKey(k, key));
+  if (me.inInputs && !ownBase && typesInFields(key))
+    return {
+      kind: "reserved",
+      reason: `${keyText} is for typing, and “${me.label}” also works in text fields.`,
+    };
   const owners = COMMANDS.filter(
     (other) =>
       other.id !== id &&
@@ -122,6 +182,6 @@ export function conflictsFor(id: CommandId, key: Hotkey, ctx: ConflictContext): 
   return {
     kind: "clash",
     owners: owners.map((o) => o.id),
-    reason: `${keyText} already ${verb(first)} “${first.label}”${where(first)}.`,
+    reason: `${keyText} already ${verb(first)} “${first.label}”${where(first)}${more(owners.length - 1)}.`,
   };
 }

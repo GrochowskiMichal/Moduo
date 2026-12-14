@@ -1014,6 +1014,7 @@ body {
 /* "Show keyboard hints" off (SN-2, AC6; lib/keymap/hints.ts): the keys beside menu items
    and in tooltips go. The ? sheet and Settings → Keyboard keep theirs. */
 :root[data-key-hints="off"] [data-key-hint],
+:root[data-key-hints="off"] [data-slot="tooltip-content"] kbd,
 :root[data-key-hints="off"] [data-slot="dropdown-menu-shortcut"],
 :root[data-key-hints="off"] [data-slot="context-menu-shortcut"] {
   display: none;

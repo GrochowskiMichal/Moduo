@@ -77,6 +77,17 @@ export const positionalHotkey = (key: PositionalKey, n: number): Hotkey =>
  *  ⌘1–⌘9 for its tabs. */
 export const WEB_POSITIONAL: PositionalKey = { positional: "Alt+{n}" };
 
+/** The Go to keys that work now, once ./effective.ts has loaded (it registers itself, as it
+ *  imports this file): a person's key that took a module's number leaves it none. */
+type GoToResolver = (
+  modules: readonly string[],
+  bindings: Bindings,
+) => (id: PositionalCommandId) => readonly unknown[];
+let resolveGoTo: GoToResolver | null = null;
+export function setGoToResolver(f: GoToResolver): void {
+  resolveGoTo = f;
+}
+
 /**
  * The key each module's "Go to" command has, given the modules you may use in tab order:
  * the Nth gets `Mod+N` (on the web build, `Alt+N`), unless the person gave the command a
@@ -89,13 +100,20 @@ export function goToKeys(
   opts: { web?: boolean; bindings?: Bindings } = {},
 ): Map<PositionalCommandId, Hotkey> {
   const bindings = opts.bindings ?? currentBindings();
+  const keysNow = resolveGoTo?.(visibleModules, bindings);
   const out = new Map<PositionalCommandId, Hotkey>();
   visibleModules.forEach((module, i) => {
     const entry = POSITIONAL_COMMANDS.find((c) => c.params?.module === module);
     const key = entry?.defaultKeys.find(isPositionalKey);
     if (!entry || !key) return;
     const id = entry.id as PositionalCommandId;
-    if (entry.rebindable && hasBinding(bindings, id)) {
+    const yours = entry.rebindable && hasBinding(bindings, id);
+    if (keysNow) {
+      const now = keysNow(id).find((k): k is Hotkey => typeof k === "string");
+      if (now) out.set(id, opts.web && !yours ? positionalHotkey(WEB_POSITIONAL, i + 1) : now);
+      return;
+    }
+    if (yours) {
       const own = bindings[id].find((k): k is Hotkey => typeof k === "string");
       if (own) out.set(id, own);
       return;

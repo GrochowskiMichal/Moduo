@@ -301,24 +301,37 @@ function RecordingRow({
     boxRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
+      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      // Esc stops listening wherever focus is, before Settings would close.
+      if (event.key === "Escape" && plain) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return latest.current.onCancel();
+      }
       // Replace keeps its keys (↵, Space), and Tab moves between it and the box.
       const inRow = rowRef.current?.contains(event.target as Node) ?? false;
       if (inRow && (event.target !== boxRef.current || event.key === "Tab")) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-      if (event.key === "Escape" && plain) return latest.current.onCancel();
       const key = hotkeyFromEvent(event, isMac);
       if (key) latest.current.onKey(key);
     };
     const onPointerDown = (event: PointerEvent) => {
       if (!rowRef.current?.contains(event.target as Node)) latest.current.onCancel();
     };
+    // Tab out of the row (past Replace) stops listening too.
+    const onFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget as Node | null;
+      if (next && !rowRef.current?.contains(next)) latest.current.onCancel();
+    };
+    const row = rowRef.current;
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("pointerdown", onPointerDown, true);
+    row?.addEventListener("focusout", onFocusOut);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("pointerdown", onPointerDown, true);
+      row?.removeEventListener("focusout", onFocusOut);
     };
   }, [isMac]);
 

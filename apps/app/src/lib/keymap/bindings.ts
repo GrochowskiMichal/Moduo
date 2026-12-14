@@ -38,20 +38,36 @@ function storedKey(v: unknown): StoredKey | null {
  * never the whole keymap; unknown command ids are kept.
  */
 export function sanitizeKeymap(raw: unknown): KeymapPrefs {
-  if (!raw || typeof raw !== "object") return EMPTY_KEYMAP;
-  const source = (raw as { bindings?: unknown }).bindings;
-  if (!source || typeof source !== "object" || Array.isArray(source)) return EMPTY_KEYMAP;
+  const source = bindingsSource(raw);
+  if (!source) return EMPTY_KEYMAP;
   const bindings: Record<string, StoredKey[]> = {};
   let n = 0;
   for (const [id, value] of Object.entries(source)) {
     if (n >= MAX_COMMANDS) break;
-    if (!id || id.length > 64 || !Array.isArray(value) || value.length > MAX_KEYS) continue;
-    const keys = value.map(storedKey);
-    if (keys.some((k) => k === null)) continue;
-    bindings[id] = keys as StoredKey[];
+    const keys = keyList(id, value);
+    if (!keys) continue;
+    bindings[id] = keys;
     n += 1;
   }
   return n === 0 ? EMPTY_KEYMAP : { version: 1, bindings };
+}
+
+/** The stored bindings record, or null when there's none this build can read. */
+function bindingsSource(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object") return null;
+  // A newer format this build can't read: leave the keys at the preset's.
+  if ((raw as { version?: unknown }).version !== 1) return null;
+  const source = (raw as { bindings?: unknown }).bindings;
+  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
+  return source as Record<string, unknown>;
+}
+
+/** One command's stored keys, or null when the entry is malformed (dropped on its own). */
+function keyList(id: string, value: unknown): StoredKey[] | null {
+  if (!id || id.length > 64 || id === "__proto__") return null;
+  if (!Array.isArray(value) || value.length > MAX_KEYS) return null;
+  const keys = value.map(storedKey);
+  return keys.some((k) => k === null) ? null : (keys as StoredKey[]);
 }
 
 // The bindings in use on this computer: PreferencesSync (main.tsx) sets them from the

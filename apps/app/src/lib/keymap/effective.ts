@@ -28,6 +28,7 @@ import {
   type ModuleSlotId,
   POSITIONAL_COMMANDS,
   positionalHotkey,
+  setGoToResolver,
 } from "./table";
 
 /** Keys that differ from the registry's, by binding id (a command, or a module slot). */
@@ -254,3 +255,9 @@ export function widerScopes(scope: HotkeyScope): HotkeyScope[] {
   }
   return out;
 }
+
+// The bar's and the ? sheet's Go to numbers (table.ts `goToKeys`) follow the keys that work.
+setGoToResolver((modules, bindings) => {
+  const keys = effectiveKeymap({ preset: null, bindings, modules });
+  return (id) => keys.get(id) ?? [];
+});

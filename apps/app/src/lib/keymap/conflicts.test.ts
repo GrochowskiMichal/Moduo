@@ -99,6 +99,38 @@ describe("conflictsFor", () => {
   });
 });
 
+describe("keys a text field needs", () => {
+  it("a command that works while you type can't take one; its own key stays allowed", () => {
+    for (const key of [
+      "Q",
+      "Shift+Q",
+      "Alt+Q",
+      "Backspace",
+      "Mod+V",
+      "Mod+Z",
+      "Mod+Shift+Z",
+    ] as const)
+      expect(conflictsFor("palette", key, mac)?.kind).toBe("reserved");
+    expect(conflictsFor("palette", "Q", mac)).toEqual({
+      kind: "reserved",
+      reason: "Q is for typing, and “Command palette” also works in text fields.",
+    });
+    // ⌘J is free; Chat's ⌥↑ is its own default, so recording it again is no refusal.
+    expect(conflictsFor("palette", "Mod+J", mac)).toBeNull();
+    expect(conflictsFor("chat.prev", "Alt+ArrowUp", mac)).toBeNull();
+    // A command that never runs in a field may take a letter.
+    expect(conflictsFor("help", "Shift+Q", mac)).toBeNull();
+  });
+
+  it("a clash names how many others Replace takes the key from", () => {
+    const clash = conflictsFor("help", "/", mac);
+    expect(clash?.kind).toBe("clash");
+    if (clash?.kind !== "clash") return;
+    expect(clash.owners.length).toBeGreaterThan(1);
+    expect(clash.reason).toContain(` and ${clash.owners.length - 1} more.`);
+  });
+});
+
 describe("reservedKeys", () => {
   it("holds only keys no movable command has by default", () => {
     for (const platform of ["mac", "other"] as const) {

@@ -11,6 +11,7 @@ import { IconButton } from "../../../components/ui/icon-button";
 import { Input } from "../../../components/ui/input";
 import { Kbd } from "../../../components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip";
+import { shortcutLabel } from "../../../lib/shortcuts";
 
 export function TaskSearchField({
   value,
@@ -29,6 +30,8 @@ export function TaskSearchField({
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
   const expanded = open || value.length > 0;
+  // The key that opens it now: the preset's or the person's own (SN-2), "/" by default.
+  const searchKey = shortcutLabel("tasks.search");
 
   // Opening (the button or `/`) puts the caret in the field.
   useEffect(() => {
@@ -44,15 +47,13 @@ export function TaskSearchField({
             size="sm"
             className="aspect-square px-0 text-muted-foreground hover:text-foreground"
             aria-label="Search"
-            aria-keyshortcuts="/"
+            aria-keyshortcuts={searchKey === "/" ? "/" : undefined}
             onClick={() => onOpenChange(true)}
           >
             <Search aria-hidden />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>
-          Search <Kbd>/</Kbd>
-        </TooltipContent>
+        <TooltipContent>Search {searchKey ? <Kbd>{searchKey}</Kbd> : null}</TooltipContent>
       </Tooltip>
     );
   }

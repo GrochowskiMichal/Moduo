@@ -9,7 +9,12 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { pinPlatform } from "@/features/email/testing/platform";
 import { MAIL_V4_KEY } from "@/features/email/v4/flag";
 import { KEY_HINTS_ATTRIBUTE } from "@/lib/keymap/hints";
-import { activeKeyMap, resetKeymapForTest, setKeymapModules } from "@/lib/keymap/layers";
+import {
+  activeKeyMap,
+  applyKeyPreset,
+  resetKeymapForTest,
+  setKeymapModules,
+} from "@/lib/keymap/layers";
 import { currentPreferences, readLocalPreferences, updatePreferences } from "@/lib/preferences";
 
 import { dispatchOpenSettings } from "../settings-events";
@@ -175,6 +180,40 @@ describe("Settings → Keyboard (#keys-settings)", () => {
     }
     expect(ran).toBe(false);
     screen.getByText("⌘K already opens “Command palette”. Replace it, or press other keys.");
+  });
+
+  it("Esc on Replace stops listening without closing Settings; Tab out of the row stops it too", () => {
+    setup();
+    let reachedDocument = false;
+    const onKey = () => {
+      reachedDocument = true;
+    };
+    document.addEventListener("keydown", onKey, true);
+    try {
+      record("General", "Keyboard shortcuts", { key: "k", code: "KeyK", metaKey: true });
+      const replace = screen.getByRole("button", { name: "Replace" });
+      replace.focus();
+      fireEvent.keyDown(replace, { key: "Escape", code: "Escape" });
+    } finally {
+      document.removeEventListener("keydown", onKey, true);
+    }
+    expect(reachedDocument).toBe(false);
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+    // Tab from the box to the next row's keys: the row stops listening.
+    record("General", "Keyboard shortcuts", { key: "k", code: "KeyK", metaKey: true });
+    const box = screen.getByRole("button", { name: "Press new keys for Keyboard shortcuts" });
+    const next = within(row("General", "Switch the panel's view")).getByRole("button");
+    fireEvent.focusOut(box, { relatedTarget: next });
+    expect(screen.queryByRole("button", { name: /^Press new keys/ })).toBeNull();
+  });
+
+  it("lists the preset's keys", async () => {
+    setup();
+    await act(async () => {
+      applyKeyPreset("spark");
+      await import("@/lib/hotkeys/presets");
+    });
+    expect(caps(row("Email", "Reply"))).toEqual(["⇧R"]);
   });
 
   it("finds a command by name or by key", () => {

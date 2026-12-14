@@ -119,6 +119,10 @@ describe("effectiveKeymap", () => {
       },
     });
     expect(sanitizeKeymap("nonsense")).toEqual({ version: 1, bindings: {} });
+    // A newer format this build can't read leaves the keys alone; so does a prototype key.
+    expect(sanitizeKeymap({ version: 2, bindings: { palette: ["Mod+J"] } }).bindings).toEqual({});
+    const proto = sanitizeKeymap(JSON.parse('{"version":1,"bindings":{"__proto__":["Q"]}}'));
+    expect(Object.getPrototypeOf(proto.bindings)).toBe(Object.prototype);
   });
 });
 
@@ -151,6 +155,15 @@ describe("Go to keys", () => {
     // The others keep their numbers; ⌘3 is free.
     expect(map["module-4"]).toBeUndefined();
     expect(goToKeys(TABLE_MODULES, { bindings: mine.bindings }).get("go.calendar")).toBe("Mod+4");
+  });
+
+  it("a module whose number a person's key took shows no number in the sheet or the bar", () => {
+    // Command palette took ⌘3 (Replace), then Tasks was reset: ⌘3 opens the palette.
+    const bindings = { palette: ["Mod+3"] } as const;
+    const layers = { preset: null, bindings, modules: TABLE_MODULES };
+    expect(commandKeys("go.tasks", layers)).toEqual([]);
+    expect(goToKeys(TABLE_MODULES, { bindings }).has("go.tasks")).toBe(false);
+    expect(goToKeys(TABLE_MODULES, { bindings }).get("go.calendar")).toBe("Mod+4");
   });
 
   it("the slots follow the module list the top bar hands over", () => {
