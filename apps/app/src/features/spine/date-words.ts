@@ -320,11 +320,13 @@ const plClock: Matcher<Omit<ClockWord, "start" | "end">> = {
     const hour = Number(m[1] ?? m[3]);
     const minute = Number(m[2] ?? m[4] ?? 0);
     if (!validClock(hour, minute)) return null;
-    // A time for sure with minutes, at the start, or right after a day word
-    // ("Jutro o 15 dentysta"); otherwise what follows decides ("o 3 projekty").
-    const typedMinutes = m[2] !== undefined || m[4] !== undefined;
+    // A time for sure with colon minutes ("o 9:30"), or an hour from 7 at the
+    // start or right after a day word ("Jutro o 15 dentysta"). Otherwise what
+    // follows decides: "o 3 projekty", "Prośba o 2000 zł" are words.
+    const colonMinutes = m[2] !== undefined;
     const before = text.slice(0, m.index);
-    const sure = typedMinutes || /^\s*$/.test(before) || DAY_BEFORE_RE.test(before);
+    const placed = /^\s*$/.test(before) || DAY_BEFORE_RE.test(before);
+    const sure = colonMinutes || (placed && m[1] !== undefined && hour >= 7);
     if (!sure && !clockEndsWell(text, m.index + m[0].length)) return null;
     return { hour, minute };
   },
@@ -456,6 +458,13 @@ const tomorrowAfterMidnight: chrono.Refiner = {
   },
 };
 
+/** A Polish weekday word with no dotted date in the same phrase ("w środę o 8"). */
+function namesPolishWeekdayAlone(phrase: string): boolean {
+  const day = PL_DAY_RE().exec(phrase);
+  if (!day || day[2].toLowerCase() in PL_RELATIVE) return false;
+  return !/\d{1,2}\.\d{1,2}\./u.test(phrase);
+}
+
 /**
  * Today's weekday with a time already gone is next week's ("w środę o 8" at
  * 10:00 on a Wednesday), as chrono already reads "wednesday 8am".
@@ -466,6 +475,9 @@ const weekdayTimePassed: chrono.Refiner = {
     for (const result of results) {
       const start = result.start;
       if (!start.isCertain("weekday") || !start.isCertain("hour")) continue;
+      // Only a Polish weekday named alone: chrono already moves English ones,
+      // and a date typed in full ("16.12.2026", "Dec 16 2026") is as typed.
+      if (!namesPolishWeekdayAlone(result.text)) continue;
       const at = start.date();
       if (at >= ref || midnight(at).getTime() !== midnight(ref).getTime()) continue;
       const next = plusDays(at, 7);

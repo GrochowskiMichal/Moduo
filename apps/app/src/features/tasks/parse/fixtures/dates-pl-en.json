@@ -19,8 +19,9 @@
     "Before 04:00, 'tomorrow'/'jutro' (and 'pojutrze') count from the day that's coming.",
     "Two-letter day abbreviations (pt, wt, sr, śr) read only in lowercase: 'PT', 'Sr.' are words.",
     "Words match whole: a letter or digit on either side stops them; Polish words read with or without Polish letters.",
-    "'o' is a preposition when a noun follows the number ('o 3 projekty') and no day comes right before; 'o' + a day ('o środzie') means 'about'. 'o 15' at the start, after a day word, or with minutes is a time.",
-    "A weekday that is today, with a time already gone, is next week's."
+    "'o N' is a time when nothing or one of a few joining words follows ('o 15 z Anną'), or a day word ends right before it (a dotted date and a comma count). Otherwise a following noun makes 'o' the preposition: 'o 3 projekty', 'Prośba o 2000 zł'. 'o 9:30' (colon minutes) is always a time; 'o 1530' is not 'minutes' for this rule. At the start of the line or after a day word, 'o 7'..'o 23' is a time whatever follows ('Jutro o 15 dentysta'); 'o 1'..'o 6' still give way to a noun. 'o' + a day ('o środzie') means 'about' and reads no day.",
+    "A weekday named alone (no year, no dotted date) that is today, with a time already gone, is next week's. A date typed in full is taken as typed.",
+    "Quotes: \"…\", “…”, „…” and «…» keep their words from being read, and the quote marks leave the title. A straight \" right after a letter or digit is an inch mark or apostrophe, not an opening quote (27\")."
   ],
   "cases": [
     {
@@ -571,6 +572,42 @@
       }
     },
     {
+      "phrase": "a passed weekday as a deadline",
+      "input": "Raport do środy o 8",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": "2026-12-23",
+        "dueTime": "08:00",
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "a full date with a year is taken as typed, even when its time is gone",
+      "input": "Call mom Wed Dec 16 2026 8am",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Call mom",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T08:00"
+      }
+    },
+    {
+      "phrase": "a dotted date with a year is taken as typed, even when its time is gone",
+      "input": "Zadzwoń 16.12.2026 o 8",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Zadzwoń",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-16T08:00"
+      }
+    },
+    {
       "phrase": "jutro o 15",
       "input": "Call Anna jutro o 15",
       "now": "2026-12-16T10:00",
@@ -1074,6 +1111,44 @@
         "scheduled": null
       },
       "note": "'o' + a day in the locative means 'about'"
+    },
+    {
+      "phrase": "stays words: Prośba o 2000 zł",
+      "input": "Prośba o 2000 zł",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Prośba o 2000 zł",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "'o NNNN' + a noun is an amount; only colon minutes make 'o' certain"
+    },
+    {
+      "phrase": "stays words: O 3 projektach rozmowa",
+      "input": "O 3 projektach rozmowa",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "O 3 projektach rozmowa",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "at the start or after a day, 'o 1'..'o 6' + a noun is still a count"
+    },
+    {
+      "phrase": "a day, then 'o 3' + a noun",
+      "input": "Napisać w piątek o 3 projektach",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Napisać o 3 projektach",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
     },
     {
       "phrase": "stays words: Budget 2025",
