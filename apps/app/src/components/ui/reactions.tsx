@@ -27,9 +27,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 /** How a key is drawn; null or absent = as its text. */
 type GlyphOf = (key: string) => React.ReactNode | null;
 
-function Glyph({ k, glyph, className }: { k: string; glyph?: GlyphOf; className?: string }) {
+function Glyph({ k, glyph }: { k: string; glyph?: GlyphOf }) {
   return (
-    <span aria-hidden className={cn(emojiGlyph, "inline-flex items-center", className)}>
+    <span aria-hidden className={cn(emojiGlyph, "inline-flex items-center")}>
       {glyph?.(k) ?? k}
     </span>
   );
@@ -98,9 +98,10 @@ function Reactions({
                     ),
               )}
             >
-              {/* 13 px: a native emoji then fills a 16 px box, as a custom one (size-4)
-                  and Slack's and Discord's reactions do. */}
-              <Glyph k={r.key} glyph={glyph} className="text-sm" />
+              {/* The glyph's own 14 px, line height 1: the emoji's ink then sits on
+                  the chip's centre. A text-size class here would also reset the
+                  line height (tailwind-merge) and lift the emoji. */}
+              <Glyph k={r.key} glyph={glyph} />
               {/* Trimmed to the digits' height, so the count sits on the chip's
                   centre (Geist keeps descender room under digits that have none). */}
               <span className="leading-none [text-box:trim-both_cap_alphabetic]">{r.count}</span>
