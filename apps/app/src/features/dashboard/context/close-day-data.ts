@@ -10,7 +10,7 @@ import { useMemo } from "react";
 
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import { useToday } from "@/features/tasks/use-today";
-import { useChatCounts } from "@/lib/notices/chat-counts";
+import { useChatCountFor } from "@/lib/notices/chat-counts";
 import { getRuntime } from "@/lib/runtime";
 
 import type { CatchupChatData, MeetingNotesData } from "../close-day";
@@ -48,7 +48,7 @@ export function useCloseDayData({
   const chatOn = (enabled || catchUp) && chatVisible;
   // The open workspace's Catch up count, live from the chat store the app
   // chrome holds: when it moves, the list moved (a new mention, a Done in Chat).
-  const liveCount = useChatCounts().byWorkspace[workspaceId ?? ""] ?? -1;
+  const liveCount = useChatCountFor(workspaceId);
   const catchupChat = useSource<CatchupChatData>(
     "catchup-chat",
     chatOn,

@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 const fake = rs.hoisted(() => {
   const done: { id: string; seenMessageId: string | null }[][] = [];
   const reopened: string[][] = [];
+  const reminded: { itemIds: string[]; at: string }[] = [];
   const state = { refuse: false };
   const runtime = {
     email: { engine: null },
@@ -24,10 +25,17 @@ const fake = rs.hoisted(() => {
         reopened.push(ids);
         return Promise.resolve({ data: ids.length, error: null });
       },
-      remind: () => Promise.resolve({ data: 1, error: null }),
+      remind: (args: { itemIds: string[]; at: string }) => {
+        reminded.push(args);
+        return Promise.resolve(
+          state.refuse
+            ? { data: null, error: { code: "x", message: "Couldn't put it off." } }
+            : { data: 1, error: null },
+        );
+      },
     },
   };
-  return { done, reopened, state, runtime };
+  return { done, reopened, reminded, state, runtime };
 });
 
 rs.mock("@/lib/runtime", () => ({ getRuntime: () => fake.runtime }));
@@ -63,12 +71,13 @@ import { TileActionsProvider } from "../../kit/tile-actions";
 import { TileBoxProvider } from "../../kit/tile-box";
 import { TILE_BOXES, tileBoxFor } from "../../kit/tile-boxes";
 import { CATCH_EMPTY, CATCH_ERROR, CATCH_NO_ACCESS } from "./catch-up-parts";
-import { catchUpWhen, CatchUpWidget } from "./catch-up-widget";
+import { catchUpWhen, CatchUpWidget, stillHidden } from "./catch-up-widget";
 
 afterEach(cleanup);
 beforeEach(() => {
   fake.done.length = 0;
   fake.reopened.length = 0;
+  fake.reminded.length = 0;
   fake.state.refuse = false;
   toasts.shown.length = 0;
 });
@@ -240,8 +249,34 @@ describe("Catch up, live (HW-25)", () => {
     // Gone at once; the other stays.
     expect(screen.getAllByRole("button", { name: /^Done:/ })).toHaveLength(1);
     await waitFor(() => expect(toasts.shown.some((t) => t.said === "Done")).toBe(true));
+    // The list read before the write still names it: it stays gone.
+    expect(screen.getAllByRole("button", { name: /^Done:/ })).toHaveLength(1);
     toasts.shown.find((t) => t.said === "Done")!.undo!();
     await waitFor(() => expect(fake.reopened).toEqual([["a"]]));
+    // Undo shows it again at once.
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Done:/ })).toHaveLength(2));
+  });
+
+  it("Later puts the item off by item, says when it's back, and a refused one comes back", async () => {
+    renderLive({ catchupChat: loadedSource(chat([item("a")])) }, { widgetId: "later1" });
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Tomorrow/ }));
+    expect(fake.reminded).toHaveLength(1);
+    expect(fake.reminded[0]!.itemIds).toEqual(["a"]);
+    expect(screen.queryByRole("button", { name: /^Ana Nowak mentioned you/ })).toBeNull();
+    await waitFor(() =>
+      expect(toasts.shown.some((t) => String(t.said).startsWith("Back "))).toBe(true),
+    );
+
+    cleanup();
+    fake.state.refuse = true;
+    renderLive({ catchupChat: loadedSource(chat([item("b")])) }, { widgetId: "later2" });
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Tomorrow/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Ana Nowak mentioned you/ })).toBeTruthy(),
+    );
+    expect(toasts.shown.some((t) => t.said === "Couldn't put it off.")).toBe(true);
   });
 
   it("a refused Done puts the row back", async () => {
@@ -252,6 +287,25 @@ describe("Catch up, live (HW-25)", () => {
       expect(screen.getByRole("button", { name: /^Ana Nowak mentioned you/ })).toBeTruthy(),
     );
     expect(toasts.shown.some((t) => t.said === "Couldn't clear it.")).toBe(true);
+  });
+});
+
+describe("stillHidden", () => {
+  const listed = new Set(["a", "b", "c"]);
+  const mine = new Map([
+    ["a", 100], // landed at 100
+    ["b", Number.POSITIVE_INFINITY], // write still out
+    ["gone", 100], // the server no longer lists it
+  ]);
+  it("keeps everything listed until a read after the write applies", () => {
+    expect([...stillHidden(mine, listed, 50, false).keys()]).toEqual(["a", "b"]);
+    expect([...stillHidden(mine, listed, null, false).keys()]).toEqual(["a", "b"]);
+  });
+  it("a failed read never shows a row again", () => {
+    expect([...stillHidden(mine, listed, 200, true).keys()]).toEqual(["a", "b"]);
+  });
+  it("a read after the write shows what the server still lists", () => {
+    expect([...stillHidden(mine, listed, 200, false).keys()]).toEqual(["b"]);
   });
 });
 

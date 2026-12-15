@@ -27,10 +27,7 @@ import { useTimeRegion } from "@/lib/time-region";
 import { undoToast } from "@/lib/undo-toast";
 import { useAuth } from "@/providers/auth-provider";
 
-import {
-  requestDashboardDataRefresh,
-  useDashboardSource,
-} from "../../context/dashboard-data-context";
+import { useDashboardSource } from "../../context/dashboard-data-context";
 import { SourceGate } from "../../kit/source-gate";
 import { Tile } from "../../kit/tile";
 import { WidgetState } from "../../kit/widget-state";
@@ -52,26 +49,48 @@ export function catchUpWhen(at: string, now: Date): string {
   return localDayKey(new Date(at)) === localDayKey(now) ? formatTime(at) : formatPastDay(at, now);
 }
 
-// ── Rows taken away at once (Done, Later) until the next read settles ─────────
+// ── Rows taken away at once (Done, Later) until a read after the write ───────
+//
+// Each hidden item keeps when its write landed (Infinity while it's out). It
+// shows again only once a read that applied after that time still lists it
+// (the server kept it open, or a put-off item came due); a failed or dropped
+// read keeps it hidden, so it never flashes back over the old list.
 
-const hidden = new Map<string, ReadonlySet<string>>();
+type Hidden = ReadonlyMap<string, number>;
+const hidden = new Map<string, Hidden>();
 const listeners = new Set<() => void>();
-const NONE: ReadonlySet<string> = new Set();
+const NONE: Hidden = new Map();
 
-function setHidden(widgetId: string, next: ReadonlySet<string>): void {
+function setHidden(widgetId: string, next: Hidden): void {
   if (next.size === 0) hidden.delete(widgetId);
   else hidden.set(widgetId, next);
   for (const fn of listeners) fn();
 }
 
-function hide(widgetId: string, id: string): void {
-  setHidden(widgetId, new Set([...(hidden.get(widgetId) ?? NONE), id]));
+function stamp(widgetId: string, id: string, at: number): void {
+  setHidden(widgetId, new Map([...(hidden.get(widgetId) ?? NONE), [id, at]]));
 }
 
+/** Taken away while its write is out. */
+const hide = (widgetId: string, id: string) => stamp(widgetId, id, Number.POSITIVE_INFINITY);
+/** The write landed: the next read decides. */
+const landed = (widgetId: string, id: string) => stamp(widgetId, id, Date.now());
+
 function unhide(widgetId: string, id: string): void {
-  const now = new Set(hidden.get(widgetId) ?? NONE);
+  const now = new Map(hidden.get(widgetId) ?? NONE);
   now.delete(id);
   setHidden(widgetId, now);
+}
+
+/** What stays hidden after a read: listed, and not yet read past its write. */
+export function stillHidden(
+  mine: Hidden,
+  listed: ReadonlySet<string>,
+  readAt: number | null,
+  failed: boolean,
+): Hidden {
+  const fresh = readAt !== null && !failed;
+  return new Map([...mine].filter(([id, at]) => listed.has(id) && !(fresh && readAt > at)));
 }
 
 function subscribe(fn: () => void): () => void {
@@ -81,7 +100,7 @@ function subscribe(fn: () => void): () => void {
   };
 }
 
-function useHidden(widgetId: string): ReadonlySet<string> {
+function useHidden(widgetId: string): Hidden {
   return useSyncExternalStore(
     subscribe,
     () => hidden.get(widgetId) ?? NONE,
@@ -144,26 +163,23 @@ export function useCatchUp(widgetId: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, gone, today]);
 
-  // What the server no longer lists is no longer hidden either (so an item
-  // put off comes back when it's due).
+  // After each read: what the server no longer lists is forgotten; what it
+  // still lists after the write comes back (its chain moved on, or it's due).
   const listed = data.items;
+  const readAt = source.updatedAt ?? null;
+  const readFailed = source.error;
   useEffect(() => {
     const mine = hidden.get(widgetId);
     if (!mine) return;
-    const ids = new Set(listed.map((i) => i.id));
-    const kept = new Set([...mine].filter((id) => ids.has(id)));
+    const kept = stillHidden(mine, new Set(listed.map((i) => i.id)), readAt, readFailed);
     if (kept.size !== mine.size) setHidden(widgetId, kept);
-  }, [listed, widgetId]);
+  }, [listed, readAt, readFailed, widgetId]);
 
   const reload = source.reload;
   const actions = useMemo<CatchUpActions>(() => {
-    /**
-     * Shown again after a read that started after the write: what the server
-     * kept open (its chain moved on) comes back; what it closed isn't listed.
-     */
     const settle = (id: string) => {
-      requestDashboardDataRefresh();
-      void reload().finally(() => unhide(widgetId, id));
+      landed(widgetId, id);
+      void reload();
     };
     return {
       reply: (row) => openCatchUpRow(row),
@@ -183,7 +199,9 @@ export function useCatchUp(widgetId: string) {
             onUndo: () => {
               void rt.catchupReopen([row.id]).then((r) => {
                 if (r.error) failed(r.error, "Couldn't bring it back.");
-                settle(row.id);
+                // Open again: shown at once if it's still hidden, else on the read.
+                unhide(widgetId, row.id);
+                void reload();
               });
             },
           });
@@ -204,7 +222,8 @@ export function useCatchUp(widgetId: string) {
         failed(res.error, "Couldn't put it off.");
         return;
       }
-      requestDashboardDataRefresh();
+      landed(widgetId, row.id);
+      void source.reload();
       toast(`Back ${laterHint(new Date(at), new Date(), region.timeZone, region.hour12)}`);
     });
   };
