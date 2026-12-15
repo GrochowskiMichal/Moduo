@@ -11,7 +11,7 @@
 
 import type { ModulePermission } from "@/features/workspaces/types";
 
-import { replaceKind } from "../engine/grid-engine";
+import { isKnownKind, replaceKind } from "../engine/grid-engine";
 import { type DashboardLayout, WIDGET_TYPES, type WidgetType } from "../engine/types";
 import { viewModuleLink } from "../view-source";
 import type {
@@ -134,12 +134,15 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/contacts",
   },
   // ── Utility + new widgets — bodies land in DB-6/DB-7; sizes declared now. ──
+  // HW-40: four faces (features/dashboard/faces). A saved 4×2 fits to 2×2.
   clock: {
     type: "clock",
     label: "Clock",
-    sizes: ["2x2", "4x2"],
+    sizes: ["1x1", "2x1", "2x2"],
     defaultSize: "2x2",
     defaultConfig: {},
+    drawsOwnTitle: true,
+    face: true,
   },
   weather: {
     type: "weather",
@@ -180,6 +183,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultSize: "2x2",
     defaultConfig: {},
     linkFor: viewModuleLink,
+    drawsOwnTitle: true,
+  },
+  // HW-14 (W05): the next due dates across projects, as days left. A new
+  // kind: it replaces nothing.
+  deadlines: {
+    type: "deadlines",
+    label: "Deadlines",
+    moduleLabel: "Tasks",
+    sizes: ["1x1", "2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
     drawsOwnTitle: true,
   },
   countdown: {
@@ -246,8 +262,8 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
   },
   // ANW-12 (specs/anw-v1.md AC18): agents at work, leases, approvals and
-  // questions waiting for me. Offered only where ANW is on; an instance left
-  // on the layout renders nothing while it is off.
+  // questions waiting for me. Offered and shown only while agents are on; a
+  // placed tile keeps its cells while they're off (HW-5, AC12).
   board: {
     type: "board",
     label: "Board",
@@ -255,7 +271,7 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     sizes: ["4x2", "4x4"],
     defaultSize: "4x2",
     defaultConfig: {},
-    isAvailable: (caps) => caps.anw === true,
+    needsAgents: true,
   },
   // TV-H1: Upcoming's days (TV-U15), the ones with work in them.
   upcoming: {
@@ -332,7 +348,18 @@ export function defaultConfigFor(type: WidgetType): Record<string, unknown> {
 /** Platform gate — is this type usable on the current runtime? (email/time-tracking). */
 export function isTypeAvailable(type: WidgetType, caps: WidgetCaps): boolean {
   const meta = WIDGET_CATALOG[type];
+  if (meta.needsAgents && caps.anw !== true) return false;
   return meta.isAvailable ? meta.isAvailable(caps) : true;
+}
+
+/**
+ * Whether a placed tile of this kind shows on Home (AC12): one that needs
+ * agents shows only while they're on; the tile and its cells stay either
+ * way. A kind this client doesn't know is shown (as its quiet tile).
+ */
+export function shownOnHome(kind: string, agentsOn: boolean): boolean {
+  if (!isKnownKind(kind)) return true;
+  return agentsOn || WIDGET_CATALOG[kind].needsAgents !== true;
 }
 
 /** Resolve the effective write permission for a widget type given the lane map. */

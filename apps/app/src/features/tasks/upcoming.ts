@@ -83,6 +83,15 @@ export function inUpcoming(task: Task, coverage: UpcomingCoverage, now: Date): b
   // Finished earlier work isn't upcoming; finished work on a coming day stays
   // in its day, behind the list's one "N completed · Show" (MOD-148).
   if (category === "done" && dayOffset(at, now) < 0) return false;
+  return inCoverage(task, coverage);
+}
+
+/**
+ * Whose work Upcoming covers (default t): yours, and unassigned work you can
+ * plan unless it's routed to a team you're not in. Home's Deadlines (HW-14)
+ * covers the same.
+ */
+export function inCoverage(task: Task, coverage: UpcomingCoverage): boolean {
   const assignee = task.assigneeId;
   if (assignee === "" || (assignee !== null && assignee === coverage.me)) return true;
   if (assignee !== null) return false;

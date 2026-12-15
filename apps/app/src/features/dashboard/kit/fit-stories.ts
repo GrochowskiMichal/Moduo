@@ -27,6 +27,20 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-40: Clock's four faces, every face font and weight, and its states.
+    name: "Clock",
+    stories: [
+      "home-fit-clock--small",
+      "home-fit-clock--medium",
+      "home-fit-clock--large",
+      "home-fit-clock--fonts-numerals",
+      "home-fit-clock--fonts-dial",
+      "home-fit-clock--fonts-day",
+      "home-fit-clock--fonts-world",
+      "home-fit-clock--states",
+    ],
+  },
+  {
     // HW-12: Today (W01).
     name: "Today",
     stories: [
@@ -58,6 +72,18 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-view--big",
       "home-fit-view--by-urgency",
       "home-fit-view--states",
+    ],
+  },
+  {
+    // HW-14: Deadlines (W05).
+    name: "Deadlines",
+    stories: [
+      "home-fit-deadlines--small",
+      "home-fit-deadlines--medium",
+      "home-fit-deadlines--large",
+      "home-fit-deadlines--late",
+      "home-fit-deadlines--edges",
+      "home-fit-deadlines--states",
     ],
   },
 ];

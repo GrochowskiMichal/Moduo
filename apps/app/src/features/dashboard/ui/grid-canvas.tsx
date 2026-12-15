@@ -3,16 +3,20 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
+  useMemo,
   useRef,
   useState,
   ViewTransition,
 } from "react";
 
+import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { cn } from "@/lib/utils";
 
 import { spanOf } from "../engine/grid-engine";
 import { GRID_COLS, GRID_ROWS, type WidgetInstance, type WidgetSize } from "../engine/types";
 import type { DragRender } from "../hooks/use-grid-drag";
+import { shownOnHome } from "../registry/catalog";
 import { WidgetFrame } from "./widget-frame";
 
 /**
@@ -23,6 +27,14 @@ import { WidgetFrame } from "./widget-frame";
 const loadTileKeys = () => import("./tile-keys");
 const TileKeys = lazy(loadTileKeys);
 void loadTileKeys();
+
+/**
+ * The corner resize (HW-5): its own chunk, fetched once Home is up (like the
+ * keys) so the first press in edit mode finds it already there.
+ */
+const loadCornerResize = () => import("./corner-resize");
+const CornerResize = lazy(loadCornerResize);
+void loadCornerResize();
 
 // Motion tuning (transform factors, not design tokens — the DS has no scale scale).
 /** Every widget eases down a hair in edit mode so the grid reads as "liftable" (AC4). */
@@ -119,16 +131,30 @@ export function GridCanvas({
     },
     [gridRef],
   );
+  // A tile that needs agents shows only while they're on (AC12, HW-5); it
+  // keeps its cells either way, so the engine always sees every widget.
+  const agentsOn = useContext(WorkspaceContext)?.anwEnabled ?? false;
+  // Edit mode draws them, so what moves, resizes or fills the page is what
+  // the person sees, and they can remove one.
+  const hidden = useMemo(
+    () =>
+      new Set(
+        editing ? [] : widgets.filter((w) => !shownOnHome(w.type, agentsOn)).map((w) => w.id),
+      ),
+    [widgets, agentsOn, editing],
+  );
+  // A held corner redraws its tile at the new size (HW-5).
+  const [resizing, setResizing] = useState<WidgetInstance[] | null>(null);
   // While dragging, render the live preview layout; otherwise the stored one,
   // in the stored reading order either way (top to bottom, then left to right).
   const stored = new Map(widgets.map((w) => [w.id, w.y * GRID_COLS + w.x]));
-  const rendered = [...(drag?.preview ?? widgets)].sort(
-    (a, b) => (stored.get(a.id) ?? 0) - (stored.get(b.id) ?? 0),
-  );
+  const rendered = [...(resizing ?? drag?.preview ?? widgets)]
+    .filter((w) => !hidden.has(w.id))
+    .sort((a, b) => (stored.get(a.id) ?? 0) - (stored.get(b.id) ?? 0));
   // The page's one tab stop among its tiles (HW-4): the last one focused,
   // else the first in reading order.
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const tabStop = widgets.some((w) => w.id === focusedId) ? focusedId : (rendered[0]?.id ?? null);
+  const tabStop = rendered.some((w) => w.id === focusedId) ? focusedId : (rendered[0]?.id ?? null);
   // The dragged widget's pre-drag placement: its translate is measured from there.
   const home = drag ? widgets.find((w) => w.id === drag.activeId) : undefined;
 
@@ -147,11 +173,22 @@ export function GridCanvas({
           active={active}
           editing={editing}
           tabStop={tabStop}
+          hidden={hidden}
           onTileFocus={setFocusedId}
           onPage={onPage}
           onCommit={onCommit}
         />
       </Suspense>
+      {active && onCommit ? (
+        <Suspense fallback={null}>
+          <CornerResize
+            gridRef={own}
+            widgets={widgets}
+            onPreview={setResizing}
+            onCommit={onCommit}
+          />
+        </Suspense>
+      ) : null}
       <GridLines editing={editing} />
       {rendered.map((widget) => {
         const isActive = drag?.activeId === widget.id;

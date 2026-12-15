@@ -295,7 +295,8 @@ describe("a newer client's layout", () => {
           id: "home",
           wallpaper: "dusk",
           scope: { kind: "area", id: "a1", colour: "sea" },
-          widgets: [{ id: "c", type: "clock", size: "2x2", x: 0, y: 0, config: {}, face: "serif" }],
+          // A kind that offers 4×2 (Clock stopped at 2×2 in HW-40).
+          widgets: [{ id: "c", type: "tasks", size: "2x2", x: 0, y: 0, config: {}, face: "serif" }],
         },
       ],
     };
@@ -306,7 +307,7 @@ describe("a newer client's layout", () => {
     const repo = createLayoutRepo(runtime, { debounceMs: 0 });
     const loaded = await repo.load("ws");
     const page = loaded.layout.pages[0]!;
-    // An edit: resize the clock, then save.
+    // An edit: resize the widget, then save.
     const edited: DashboardLayout = {
       ...loaded.layout,
       pages: [{ ...page, widgets: page.widgets.map((x) => ({ ...x, size: "4x2" as const })) }],

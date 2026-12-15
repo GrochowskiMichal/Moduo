@@ -54,12 +54,23 @@ export interface WidgetMeta {
    */
   drawsOwnTitle?: boolean;
   /**
+   * A face (HW-40, features/dashboard/faces): the face is the widget, so it
+   * has no title row (H75 a) and settings offer no Title row switch.
+   */
+  face?: boolean;
+  /**
    * The kind that replaces this one (specs/home-widgets.md assumption 12):
    * every saved tile of this kind opens as it, at the nearest size it offers
    * that fits in place (`retireReplacedKinds`), and this kind leaves the
    * gallery. Set by the widget block that builds the successor.
    */
   replacedBy?: WidgetType;
+  /**
+   * Shown only while agents are on for the workspace (AC12, HW-5): in the
+   * gallery and on Home. A placed tile stays in the layout, its cells kept,
+   * and comes back when agents are on again (`shownOnHome`).
+   */
+  needsAgents?: true;
 }
 
 /** A tile's link into its module: the route, its place, and the module's name. */

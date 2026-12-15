@@ -17,6 +17,8 @@ import type { ComponentType } from "react";
 
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
+import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
+import { DeadlinesExpandedLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusExpandedLazy } from "../ui/widgets/focus-lazy";
 import {
   FocusTimerExpandedLazy,
@@ -52,6 +54,7 @@ export interface WidgetSlots {
 
 /** Each widget block adds its kind here: `{ Expanded, Settings }`. */
 const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
+  clock: { Expanded: ClockExpandedLazy, Settings: ClockSettingsLazy },
   // HW-10:
   focus: { Expanded: FocusExpandedLazy },
   // HW-12:
@@ -60,6 +63,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "focus-timer": { Expanded: FocusTimerExpandedLazy, Settings: FocusTimerSettingsLazy },
   // HW-15:
   view: { Expanded: ViewExpandedLazy, Settings: ViewSettingsLazy },
+  // HW-14:
+  deadlines: { Expanded: DeadlinesExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

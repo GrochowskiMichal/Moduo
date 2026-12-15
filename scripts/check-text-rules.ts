@@ -61,6 +61,9 @@ const SMALL_CAPS_PROPS: Record<string, string> = { Field: "label", CommandGroup:
 // sweep of the other modules was retired (tasks-v3, 2026-10-10): each one is
 // read again when its module is rebuilt.
 const SMALL_CAPS_CHROME: Record<string, string[]> = {
+  // Home's gallery (HW-5): the list's head, a category name from
+  // `registry/gallery.ts` or "N found".
+  "src/features/dashboard/ui/gallery-dialog.tsx": ["listLabel"],
   // Settings: section and nav-group names the app defines; platform names;
   // the "This device" tag.
   "src/features/settings/settings-modal.tsx": ["group.label"],
@@ -84,8 +87,7 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Contacts: the A–Z index letter; linked-section names ("Tasks", "Notes").
   "src/features/contacts/ui/contact-directory.tsx": ["letter"],
   "src/features/contacts/ui/linked-sections.tsx": ["label"],
-  // Dashboard: widget sizes, entity types, relation kinds, widget sections.
-  "src/features/dashboard/ui/gallery-dialog.tsx": ["SIZE_LABELS[meta.sizes[0]]"],
+  // Dashboard: entity types, relation kinds, widget sections.
   "src/features/dashboard/ui/widgets/recently-linked-widget.tsx": [
     "RELATION_KIND_LABELS[item.relationKind] ?? item.relationKind",
   ],
@@ -97,6 +99,9 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Focus timer (HW-11): the run's state word ("Ready", "Focus", "Paused",
   // "Break", "Long break"), the app's own words from `focusTimerView`.
   "src/features/dashboard/ui/widgets/focus-timer-widget.tsx": ["view.word"],
+  // Deadlines (HW-14): the word under the big number ("days", "day late",
+  // "due today"), the app's own words from `deadlineUnit`.
+  "src/features/dashboard/ui/widgets/deadlines-widget.tsx": ["deadlineUnit(deadline.daysLeft)"],
   // Notes: tree sections ("Pinned", "Inbox", "Workspace", "Archive"); the
   // slash menu's command groups.
   "src/features/notes/editor/plugins/slash-menu-plugin.tsx": ["command.group"],

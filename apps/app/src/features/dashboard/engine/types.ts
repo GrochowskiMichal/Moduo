@@ -94,6 +94,8 @@ export const WIDGET_TYPES = [
   "focus-timer",
   // HW-15: View (W37), any saved list drawn with its module's row.
   "view",
+  // HW-14: Deadlines (W05), the next due dates as days left; new, replaces nothing.
+  "deadlines",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

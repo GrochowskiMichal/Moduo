@@ -35,6 +35,7 @@ import {
   type Point,
   pointerToTargetCell,
 } from "../grid-geometry";
+import { isGestureHeld } from "./held-gesture";
 
 /** Travel past which a press becomes a drag (and, in normal mode, cancels the long-press). */
 const SLOP_PX = 6;
@@ -224,7 +225,8 @@ export function useGridDrag({
     if (g && g.pageId !== pageId) endGesture(false);
   }, [pageId, endGesture]);
 
-  const isGestureLive = useCallback(() => gestureRef.current !== null, []);
+  // The corner resize and a gallery hold count too (HW-5).
+  const isGestureLive = useCallback(() => gestureRef.current !== null || isGestureHeld(), []);
 
   const startWidgetDrag = useCallback(
     (widgetId: string, event: React.PointerEvent) => {

@@ -14,6 +14,7 @@ import {
   isTypeAvailable,
   type LanePermissions,
   permissionFor,
+  shownOnHome,
   WIDGET_CATALOG,
 } from "./catalog";
 
@@ -79,6 +80,15 @@ describe("widget catalog declarations (AC2)", () => {
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
     expect(gallery).toContain("focus-timer");
     expect(gallery).not.toContain("pomodoro");
+  });
+
+  it("Deadlines offers exactly the sizes the studio drew, in the Tasks lane (HW-14, AC1)", () => {
+    expect(WIDGET_CATALOG.deadlines.sizes).toEqual(["1x1", "2x1", "2x2"]);
+    expect(WIDGET_CATALOG.deadlines.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.deadlines.permissionModule).toBe("tasks");
+    expect(WIDGET_CATALOG.deadlines.openRoute).toBe("/tasks");
+    expect(WIDGET_CATALOG.deadlines.replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("deadlines");
   });
 
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
@@ -163,5 +173,26 @@ describe("ANW-12: the Board widget (AC18, AC1)", () => {
     expect(
       galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: true }).filter((t) => t !== "board"),
     ).toEqual(galleryTypes(ALL_EDIT, DESKTOP_CAPS));
+  });
+});
+
+describe("agents gate (AC12)", () => {
+  it("Board and Agent output pin are absent from the gallery and Home while agents are off", () => {
+    const agentKinds = WIDGET_TYPES.filter((t) => WIDGET_CATALOG[t].needsAgents === true);
+    // Board now; HW-26 sets the flag on the Agent output pin when it lands.
+    expect(agentKinds).toContain("board");
+    for (const kind of agentKinds) {
+      expect(galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: false })).not.toContain(kind);
+      expect(galleryTypes(ALL_EDIT, { ...WEB_CAPS, anw: false })).not.toContain(kind);
+      expect(galleryTypes(ALL_EDIT, { ...WEB_CAPS, anw: true })).toContain(kind);
+      expect(shownOnHome(kind, false)).toBe(false);
+      expect(shownOnHome(kind, true)).toBe(true);
+    }
+  });
+
+  it("gates nothing else on Home, and a kind this client doesn't know stays", () => {
+    const hidden = WIDGET_TYPES.filter((t) => !shownOnHome(t, false));
+    expect(hidden).toEqual(WIDGET_TYPES.filter((t) => WIDGET_CATALOG[t].needsAgents === true));
+    expect(shownOnHome("a-kind-from-a-newer-client", false)).toBe(true);
   });
 });
