@@ -12,6 +12,8 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
+  DAY_MS,
+  HOUR_MS,
   keepGotIt,
   waitingOnForHome,
   type WaitingOnInclude,
@@ -39,11 +41,16 @@ import {
   untick,
   useCheckedRows,
 } from "./focus-checked";
-import { WAITING_NAME, type WaitingOnActions, WaitingOnView } from "./waiting-on-parts";
+import {
+  WAITING_EMPTY,
+  WAITING_ERROR,
+  WAITING_NAME,
+  type WaitingOnActions,
+  WaitingOnView,
+} from "./waiting-on-parts";
 
 /** The ages read in minutes and hours: redraw once a minute. */
 const TICK_MS = 60_000;
-const HOUR_MS = 3_600_000;
 
 /** Waiting on's settings (its config): what it shows, and from what age. */
 export type WaitingOnConfig = { include: WaitingOnInclude; minDays: 0 | 1 | 3 };
@@ -59,10 +66,10 @@ export function waitingOnConfig(config: Record<string, unknown>): WaitingOnConfi
 }
 
 /**
- * The tile's state from its reads: the tasks (the store) decide loading and
- * the error state; the mail (null when it isn't shown) only holds the tile
- * in loading until its first read lands, and a failed mail read is the
- * "Updated" line over the tasks, never the error state.
+ * The tile's state from its reads: the tasks (the store) and the mail (null
+ * when it isn't shown, on the web or switched off). The tile loads until
+ * both have a value; a first failure of either is the error state with
+ * Retry (AC13); a later one keeps what's shown, "Updated" at the older read.
  */
 export function waitingOnSignals(
   tasks: SourceSignals,
@@ -70,15 +77,15 @@ export function waitingOnSignals(
   mail: SourceSignals | null,
 ): SourceSignals {
   const tasksAt = tasks.updatedAt ?? null;
-  const mailPending = mail !== null && (mail.updatedAt ?? null) === null && !mail.error;
-  const mailFailed = mail !== null && mail.error && tasksAt !== null;
-  const error = tasks.error || waiting.error || mailFailed;
-  // The "Updated" time is the oldest good read behind what's shown.
-  const at = mailFailed && !tasks.error && !waiting.error ? (mail?.updatedAt ?? tasksAt) : tasksAt;
+  const mailAt = mail?.updatedAt ?? null;
+  const mailNever = mail !== null && mailAt === null;
+  const mailError = mail?.error ?? false;
+  const error = tasks.error || waiting.error || mailError;
+  const at = mailError && mailAt !== null && tasksAt !== null ? Math.min(mailAt, tasksAt) : tasksAt;
   return {
-    loading: tasks.loading || waiting.loading || mailPending,
+    loading: tasks.loading || waiting.loading || (mailNever && !mailError),
     error,
-    updatedAt: mailPending ? null : at,
+    updatedAt: mailNever ? null : at,
   };
 }
 
@@ -238,7 +245,7 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
       await engine.setFollowUp(item.id, null);
       return async () => {
         // Back as it was: due when it was due, or a day from now if that's unknown.
-        await engine.setFollowUp?.(item.id, due ?? Date.now() + 86_400_000);
+        await engine.setFollowUp?.(item.id, due ?? Date.now() + DAY_MS);
       };
     };
 
@@ -321,8 +328,8 @@ export function WaitingOnWidget({ widget, size, canWrite }: WidgetComponentProps
       tile={{ name: WAITING_NAME }}
       source={source}
       isEmpty={false}
-      empty={{ title: "Nobody owes you anything" }}
-      errorTitle="Couldn't load what you're waiting on"
+      empty={{ title: WAITING_EMPTY }}
+      errorTitle={WAITING_ERROR}
     >
       {(stale) => (
         <WaitingOnView

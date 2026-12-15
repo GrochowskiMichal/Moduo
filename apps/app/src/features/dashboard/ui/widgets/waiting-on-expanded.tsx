@@ -14,10 +14,13 @@ import { Switch } from "@/components/ui/switch";
 import { SourceGate } from "../../kit/source-gate";
 import { TileBoxProvider } from "../../kit/tile-box";
 import type { ExpandedSlotProps, SettingsFormProps } from "../../registry/widget-slots";
-import { WaitingOnEmpty, WaitingOnExpandedView } from "./waiting-on-parts";
+import {
+  WAITING_EMPTY,
+  WAITING_ERROR,
+  WaitingOnEmpty,
+  WaitingOnExpandedView,
+} from "./waiting-on-parts";
 import { MIN_DAYS, useWaitingOn, waitingOnConfig } from "./waiting-on-widget";
-
-const EMPTY_TITLE = "Nobody owes you anything";
 
 export function WaitingOnExpanded({ widget, canWrite, item }: ExpandedSlotProps) {
   const { rows, actions, source, nowMs, web } = useWaitingOn(widget.id, widget.config, canWrite);
@@ -26,12 +29,12 @@ export function WaitingOnExpanded({ widget, canWrite, item }: ExpandedSlotProps)
       <SourceGate
         source={source}
         isEmpty={false}
-        empty={{ title: EMPTY_TITLE }}
-        errorTitle="Couldn't load what you're waiting on"
+        empty={{ title: WAITING_EMPTY }}
+        errorTitle={WAITING_ERROR}
       >
         {(stale) =>
           rows.length === 0 ? (
-            <WaitingOnEmpty title={EMPTY_TITLE} />
+            <WaitingOnEmpty web={web} stale={stale} />
           ) : (
             <WaitingOnExpandedView
               rows={rows}

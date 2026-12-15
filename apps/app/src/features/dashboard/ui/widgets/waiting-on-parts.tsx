@@ -32,7 +32,7 @@ import { ROW_FOCUS_RING } from "../../kit/focus-ring";
 import { ILL_DETAIL, ILL_LINE } from "../../kit/illustrations";
 import { Keep, MoreLine, Tile, TileList, TileRow, TileRowControl } from "../../kit/tile";
 import { useRowClick } from "../../kit/tile-actions";
-import { useRowHeights, useTileBox, useTileLayout } from "../../kit/tile-box";
+import { useRowHeights, useTileLayout } from "../../kit/tile-box";
 import { WidgetState } from "../../kit/widget-state";
 
 export const WAITING_NAME = "Waiting on";
@@ -70,8 +70,6 @@ const WIDE_ROWS = 560;
 const STALE_H = 20;
 /** The web line's room: the more line's. */
 const WEB_H = MORE_LINE_H;
-/** A tile this narrow says the shorter empty line. */
-const NARROW_TILE = 200;
 
 const DONE = "line-through decoration-subtle-foreground opacity-50";
 
@@ -100,14 +98,24 @@ export const WAIT_NONE_DRAWING = (
   </>
 );
 
-/** The empty line: shorter in a narrow tile. */
-export function waitingEmptyTitle(tileWidth: number): string {
-  return tileWidth > 0 && tileWidth < NARROW_TILE ? "Nothing waiting" : "Nobody owes you anything";
-}
+/** The tile's words for nothing waiting and for a first failed read. */
+export const WAITING_EMPTY = "Nobody owes you anything";
+export const WAITING_ERROR = "Couldn't load what you're waiting on";
 
-/** Nothing waiting: the hourglass, quiet words, no full stop. */
-export function WaitingOnEmpty({ title }: { title: string }) {
-  return <WidgetState kind="empty" title={title} illustration={WAIT_NONE_DRAWING} />;
+/**
+ * Nothing waiting: the hourglass, quiet words, no full stop. On the web the
+ * line that mail is on your Mac stays under it (mail may be waiting there).
+ */
+export function WaitingOnEmpty({ web, stale }: { web?: boolean; stale?: ReactNode }) {
+  return (
+    <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
+      <div className="min-h-0 flex-1">
+        <WidgetState kind="empty" title={WAITING_EMPTY} illustration={WAIT_NONE_DRAWING} />
+      </div>
+      <StaleLine stale={stale} />
+      {web ? <WebLine /> : null}
+    </div>
+  );
 }
 
 /** Who it waits on: their avatar, or an hourglass for a wait on a thing. */
@@ -360,8 +368,8 @@ function Rows({
 function Split(props: WaitingOnViewProps) {
   const { rows, nowMs } = props;
   const layout = useTileLayout();
-  const open = rows.filter((r) => !r.done);
-  const oldest = open[0]?.item ?? null;
+  // Every row drawn, got ones too, as the studio counts (they stay until you leave Home).
+  const oldest = rows[0]?.item ?? null;
   return (
     <Tile name={WAITING_NAME}>
       <div
@@ -370,7 +378,7 @@ function Split(props: WaitingOnViewProps) {
         style={{ width: layout.leftWidth }}
       >
         <BigNumber
-          value={String(open.length)}
+          value={String(rows.length)}
           maxWidth={layout.leftWidth}
           maxHeight={layout.inner.height * 0.3}
           className="font-light tracking-tight"
@@ -402,17 +410,11 @@ function Split(props: WaitingOnViewProps) {
 
 /** Waiting on's tile body at its size. */
 export function WaitingOnView(props: WaitingOnViewProps) {
-  const box = useTileBox();
   const layout = useTileLayout();
   if (props.rows.length === 0) {
     return (
       <Tile name={WAITING_NAME}>
-        <div className="flex h-full min-h-0 w-full min-w-0 flex-col">
-          <div className="min-h-0 flex-1">
-            <WaitingOnEmpty title={waitingEmptyTitle(box.width)} />
-          </div>
-          <StaleLine stale={props.stale} />
-        </div>
+        <WaitingOnEmpty web={props.web} stale={props.stale} />
       </Tile>
     );
   }

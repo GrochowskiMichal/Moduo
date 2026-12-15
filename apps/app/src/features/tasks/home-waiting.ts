@@ -49,8 +49,8 @@ export type WaitingOnItem = {
 /** What Waiting on shows (its settings). */
 export type WaitingOnInclude = { tasks?: boolean; mail?: boolean };
 
-const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
+export const DAY_MS = 86_400_000;
+export const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 
 const bytewise = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

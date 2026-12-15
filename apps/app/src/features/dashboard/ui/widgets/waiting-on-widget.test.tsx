@@ -34,11 +34,14 @@ describe("Waiting on's state from its reads (HW-20, AC5)", () => {
     expect(tileStatus(s, false).state).toBe("loading");
   });
 
-  it("a failed mail read keeps the tasks and says when they're from", () => {
+  it("a first failed mail read is the error state with Retry (AC13)", () => {
     const s = waitingOnSignals(READY, READY, FAILED_FIRST);
-    const status = tileStatus(s, false);
-    expect(status.state).toBe("ready");
-    expect(status.stale).toBe(true);
+    expect(tileStatus(s, false).state).toBe("error");
+  });
+
+  it("a later failed mail read keeps what's shown, from the older read", () => {
+    const s = waitingOnSignals(READY, READY, { loading: false, error: true, updatedAt: 400 });
+    expect(tileStatus(s, false)).toMatchObject({ state: "ready", stale: true, updatedAt: 400 });
   });
 
   it("a failed first tasks read is the error state", () => {

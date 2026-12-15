@@ -124,8 +124,6 @@ export interface DashboardData {
 
 /** What Waiting on reads of mail (HW-20): the engine's Follow-ups, desktop only (K10). */
 export interface WaitingMailData {
-  /** The mail engine runs here (the desktop app); false on the web, where mail is left out. */
-  onDevice: boolean;
   rows: WaitingMail[];
 }
 
@@ -166,7 +164,7 @@ const EMPTY_CALENDAR: CalendarModuleBundle = {
 const EMPTY_EMAIL: EmailModuleBundle = { accounts: [], refs: [], degraded: false, truncated: [] };
 const NO_VIEWS: TaskView[] = [];
 const EMPTY_VIEW_CHAT: ViewChatData = { people: [], messages: {}, failed: [] };
-const NO_WAITING_MAIL: WaitingMailData = { onDevice: false, rows: [] };
+const NO_WAITING_MAIL: WaitingMailData = { rows: [] };
 /** Waiting on reads at most this many mail threads (a 4×2 shows far fewer; the box shows them all). */
 const WAITING_MAIL_PAGE = 100;
 
@@ -656,7 +654,7 @@ export function DashboardDataProvider({
         view: { kind: "followups" },
         limit: WAITING_MAIL_PAGE,
       });
-      return { onDevice: true, rows: waitingMailOf(page.rows) };
+      return { rows: waitingMailOf(page.rows) };
     },
   );
 

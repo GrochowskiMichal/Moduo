@@ -4,7 +4,12 @@ import type { WaitingOnItem, WaitingOnRow } from "@/features/tasks/home-waiting"
 
 import type { WidgetSize } from "../../engine/types";
 import { FitMatrix, FitPage, SourceGate } from "../../kit";
-import { type WaitingOnActions, WaitingOnView } from "./waiting-on-parts";
+import {
+  WAITING_EMPTY,
+  WAITING_ERROR,
+  type WaitingOnActions,
+  WaitingOnView,
+} from "./waiting-on-parts";
 
 // HW-20 — Waiting on at the three sizes it offers, with the studio's waits
 // (studio-group2.js `WAITON`; its chat questions are drawn as tasks and mail
@@ -147,6 +152,9 @@ export const States: Story = {
       <FitMatrix sizes={ALL} densities={["comfortable"]}>
         {(s) => view(s, [])}
       </FitMatrix>
+      <FitMatrix sizes={ALL} densities={["comfortable"]}>
+        {(s) => view(s, [], { web: true })}
+      </FitMatrix>
       {(
         [
           { name: "error", loading: false, error: true, updatedAt: null, reload, rows: WAITON },
@@ -175,8 +183,8 @@ export const States: Story = {
               tile={{ name: "Waiting on" }}
               source={source}
               isEmpty={false}
-              empty={{ title: "Nobody owes you anything" }}
-              errorTitle="Couldn't load what you're waiting on"
+              empty={{ title: WAITING_EMPTY }}
+              errorTitle={WAITING_ERROR}
               now={new Date(NOW)}
             >
               {(stale) => (
