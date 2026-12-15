@@ -15,26 +15,36 @@ export type CapturedFields = Pick<
 export async function captureTaskToStore(
   store: WorkspaceStore,
   fields: CapturedFields,
-  /** `queue`: also line it up in my Focus (offline, once it's sent; online, the caller adds it). */
-  opts: { queue?: boolean } = {},
-): Promise<{ saved: Task | null; queued: boolean }> {
+  /**
+   * `queue`: also line it up in my Focus (offline, once it's sent; online, the caller adds it).
+   * `bucketId`: a project to capture into instead of my Inbox (Home's scoped page, HW-6);
+   * one the store doesn't hold falls back to the Inbox.
+   */
+  opts: { queue?: boolean; bucketId?: string } = {},
+): Promise<{ saved: Task | null; queued: boolean; taskId: string }> {
   await store.whenLoaded();
   if (store.isDisposed()) throw new Error("Signed out.");
   const { bundle } = store.getSnapshot();
+  const chosen = opts.bucketId
+    ? (bundle.buckets.find((b) => b.id === opts.bucketId && !b.deletedAt) ?? null)
+    : null;
   const systems = bundle.buckets.filter((b) => b.isSystem && !b.deletedAt);
-  let inbox = systems.find((b) => b.ownerId === store.userId) ?? systems[0] ?? null;
+  let bucket = chosen ?? systems.find((b) => b.ownerId === store.userId) ?? systems[0] ?? null;
   // A workspace whose Inbox doesn't exist yet: make it (needs the network).
-  inbox ??= await store.runtime.tasks.seedInbox(store.workspaceId);
-  const inInbox = bundle.tasks.filter((t) => t.bucketId === inbox.id && !t.deletedAt);
+  bucket ??= await store.runtime.tasks.seedInbox(store.workspaceId);
+  const inBucket = bundle.tasks.filter((t) => t.bucketId === bucket.id && !t.deletedAt);
   const task = makeTask({
     ...fields,
     workspaceId: store.workspaceId,
-    bucketId: inbox.id,
-    position: endPosition(inInbox),
+    bucketId: bucket.id,
+    position: endPosition(inBucket),
   });
   task.id = crypto.randomUUID();
   task.creatorId = store.userId;
   // An assignee left unchosen is the creator (as before TV-D1).
   if (task.assigneeId === "") task.assigneeId = store.userId;
-  return store.sendCreate(task, opts);
+  const { queue } = opts;
+  const sent = await store.sendCreate(task, { queue });
+  // The id it's sent under (an offline capture keeps it once it's sent).
+  return { ...sent, taskId: sent.saved?.id ?? task.id };
 }

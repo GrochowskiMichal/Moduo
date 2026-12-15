@@ -540,6 +540,39 @@ export function DashboardSources({
 }
 
 /**
+ * A source's last value this session, read without fetching (HW-6: the "when"
+ * that picks Home's opening page uses the calendar already in hand).
+ */
+export function peekDashboardSource<T>(
+  name: string,
+  userId: string | null,
+  workspaceId: string | null,
+): T | undefined {
+  if (!userId || !workspaceId) return undefined;
+  return sessionResources.peek<T>(`dashboard:${name}:${userId}:${workspaceId}`).data;
+}
+
+/**
+ * Some sources again, for a subtree (HW-6: a scoped page's widgets read its
+ * filtered sources). The keys given keep their order, so the tree's shape holds.
+ */
+export function DashboardSourceOverrides({
+  value,
+  children,
+}: {
+  value: Partial<DashboardData>;
+  children: ReactNode;
+}) {
+  let tree = children;
+  for (const key of SOURCE_KEYS) {
+    if (!(key in value)) continue;
+    const Source = sourceContexts[key] as Context<unknown>;
+    tree = <Source.Provider value={value[key]}>{tree}</Source.Provider>;
+  }
+  return <>{tree}</>;
+}
+
+/**
  * One source, re-rendering only when it changes (TS-3b). Idle-empty outside a
  * provider (stories without sample data).
  */

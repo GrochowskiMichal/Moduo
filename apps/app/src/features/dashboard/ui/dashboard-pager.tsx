@@ -2,8 +2,10 @@ import { useLayoutEffect, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 
+import { PageScopeProvider } from "../context/page-scope";
 import type { DashboardLayout, WidgetInstance, WidgetSize } from "../engine/types";
 import type { DragRender } from "../hooks/use-grid-drag";
+import type { PageScopeState } from "../hooks/use-page-scopes";
 import { GridCanvas } from "./grid-canvas";
 
 /** Accumulated horizontal wheel travel (px) that trips a page turn. */
@@ -21,6 +23,8 @@ const FOCUSABLE =
 export interface DashboardPagerProps {
   layout: DashboardLayout;
   activeIndex: number;
+  /** HW-6: what each page is about; its widgets follow it (H6 b). */
+  pageScopes?: ReadonlyMap<string, PageScopeState>;
   editing: boolean;
   drag: DragRender | null;
   gridRef: React.Ref<HTMLDivElement>;
@@ -76,6 +80,7 @@ function scrollsSideways(target: Node, boundary: Element): boolean {
 export function DashboardPager({
   layout,
   activeIndex,
+  pageScopes,
   editing,
   drag,
   gridRef,
@@ -154,18 +159,20 @@ export function DashboardPager({
             aria-hidden={!isActive}
             inert={!isActive}
           >
-            <GridCanvas
-              widgets={page.widgets}
-              editing={isActive && editing}
-              drag={isActive ? drag : null}
-              gridRef={isActive ? gridRef : undefined}
-              onWidgetPointerDown={isActive ? onWidgetPointerDown : undefined}
-              onRemove={isActive ? onRemove : undefined}
-              onResize={isActive ? onResize : undefined}
-              active={isActive}
-              onPage={isActive ? onPage : undefined}
-              onCommit={isActive ? onCommit : undefined}
-            />
+            <PageScopeProvider value={pageScopes?.get(page.id)?.value}>
+              <GridCanvas
+                widgets={page.widgets}
+                editing={isActive && editing}
+                drag={isActive ? drag : null}
+                gridRef={isActive ? gridRef : undefined}
+                onWidgetPointerDown={isActive ? onWidgetPointerDown : undefined}
+                onRemove={isActive ? onRemove : undefined}
+                onResize={isActive ? onResize : undefined}
+                active={isActive}
+                onPage={isActive ? onPage : undefined}
+                onCommit={isActive ? onCommit : undefined}
+              />
+            </PageScopeProvider>
           </div>
         );
       })}

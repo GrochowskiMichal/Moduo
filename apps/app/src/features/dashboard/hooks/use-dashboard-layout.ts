@@ -15,22 +15,29 @@ import {
   setPageWidgets,
   updateWidgetConfig as updateWidgetConfigOp,
 } from "../engine/grid-engine";
+import {
+  type OpeningPage,
+  openingPage,
+  type PagePatch,
+  updatePage as updatePageOp,
+  type WhenContext,
+} from "../engine/pages";
 import type { DashboardLayout, WidgetInstance, WidgetSize, WidgetType } from "../engine/types";
 import { newWidgetInstance } from "../registry/instance";
 
 /** Per-device active-page memory (decision 12 — never synced, avoids cross-device flips). */
 const ACTIVE_PAGE_PREFIX = "moduo:dashboard:active-page:";
 
-function readActivePage(workspaceId: string, layout: DashboardLayout): string {
-  const fallback = layout.pages[0]?.id ?? "home";
-  if (typeof window === "undefined") return fallback;
+/** The page you left on this device, if it's still in the layout. */
+function readActivePage(workspaceId: string, layout: DashboardLayout): string | null {
+  if (typeof window === "undefined") return null;
   try {
     const stored = window.localStorage.getItem(ACTIVE_PAGE_PREFIX + workspaceId);
     if (stored && layout.pages.some((p) => p.id === stored)) return stored;
   } catch {
     /* ignore */
   }
-  return fallback;
+  return null;
 }
 
 function writeActivePage(workspaceId: string, pageId: string): void {
@@ -63,8 +70,24 @@ export interface DashboardLayoutApi {
   tryAddWidget: (type: WidgetType, size: WidgetSize) => boolean;
   /** Add a widget to a fresh page and jump to it (AC9's "add to a new page"). */
   addWidgetToNewPage: (type: WidgetType, size: WidgetSize) => void;
-  addPage: () => void;
+  /** Add an empty page and go to it; returns its id. */
+  addPage: () => string;
   removePage: (pageId: string) => void;
+  /** Name a page, say what it's about, give it a "when" (HW-6). */
+  updatePage: (pageId: string, patch: PagePatch) => void;
+  /**
+   * The page Home opened on and why, when a "when" picked it (H36 b): the dots
+   * show the reason for a second. Null when it opened on the page you left.
+   */
+  arrival: OpeningPage | null;
+}
+
+export interface DashboardLayoutOptions {
+  /**
+   * What a page's "when" is checked against, read once as Home opens (HW-6).
+   * Without it, Home opens on the page you left.
+   */
+  openingContext?: () => WhenContext;
 }
 
 /** The layout last shown for a person and workspace, kept for the session. */
@@ -93,7 +116,7 @@ function sameLayout(a: DashboardLayout, b: DashboardLayout): boolean {
  * only when it is newer and nothing was edited meanwhile. The skeleton shows only
  * on a device with no copy at all.
  */
-export function useDashboardLayout(): DashboardLayoutApi {
+export function useDashboardLayout(options: DashboardLayoutOptions = {}): DashboardLayoutApi {
   const { selectedWorkspaceId } = useWorkspace();
   const { userId } = useAuth();
   const runtime = getRuntime();
@@ -103,18 +126,44 @@ export function useDashboardLayout(): DashboardLayoutApi {
   );
   const memKey = layoutKey(userId, selectedWorkspaceId);
 
+  // The page Home opens on is picked once per visit (and per workspace): a
+  // matching "when" first, else the page you left (H36 b). Later answers from
+  // the cloud never move it: a "when" never switches an open Home.
+  const openingContextRef = useRef(options.openingContext);
+  const openedRef = useRef<{ workspaceId: string; picked: OpeningPage } | null>(null);
+  const pickOpening = useCallback((ws: string, next: DashboardLayout): OpeningPage => {
+    const opened = openedRef.current;
+    if (
+      opened &&
+      opened.workspaceId === ws &&
+      next.pages.some((p) => p.id === opened.picked.pageId)
+    ) {
+      return opened.picked;
+    }
+    const remembered = readActivePage(ws, next);
+    const ctx = openingContextRef.current?.();
+    const picked: OpeningPage = ctx
+      ? openingPage(next, ctx, remembered)
+      : { pageId: remembered ?? next.pages[0]?.id ?? "home", reason: null };
+    openedRef.current = { workspaceId: ws, picked };
+    return picked;
+  }, []);
+
   const [initial] = useState(() => {
     const warm = memKey ? sessionResources.peek<DashboardLayout>(memKey).data : undefined;
     const shown = warm ?? sanitizeLayout(createDefaultLayout());
-    const page =
+    const picked: OpeningPage =
       warm && selectedWorkspaceId
-        ? readActivePage(selectedWorkspaceId, warm)
-        : (shown.pages[0]?.id ?? "home");
-    return { shown, warm: !!warm, page };
+        ? pickOpening(selectedWorkspaceId, warm)
+        : { pageId: shown.pages[0]?.id ?? "home", reason: null };
+    return { shown, warm: !!warm, picked };
   });
   const [layout, setLayout] = useState<DashboardLayout>(initial.shown);
   const [loading, setLoading] = useState(!initial.warm);
-  const [activePageId, setActivePageId] = useState<string>(initial.page);
+  const [activePageId, setActivePageId] = useState<string>(initial.picked.pageId);
+  const [arrival, setArrival] = useState<OpeningPage | null>(
+    initial.picked.reason ? initial.picked : null,
+  );
 
   const layoutRef = useRef(layout);
   const activePageIdRef = useRef(activePageId);
@@ -127,6 +176,7 @@ export function useDashboardLayout(): DashboardLayoutApi {
     activePageIdRef.current = activePageId;
     workspaceRef.current = selectedWorkspaceId;
     memKeyRef.current = memKey;
+    openingContextRef.current = options.openingContext;
   });
 
   // Load on workspace change — flush the previous workspace's pending save first.
@@ -143,9 +193,14 @@ export function useDashboardLayout(): DashboardLayoutApi {
         setLayout(next);
         layoutRef.current = next;
       }
-      // The remembered page on the first paint here; later answers keep the page
-      // you're on (the validity effect below catches one that vanished).
-      if (!shownHere) setActivePageId(readActivePage(ws, next));
+      // The opening page on the first paint here (a matching "when", else the
+      // remembered page); later answers keep the page you're on (the validity
+      // effect below catches one that vanished).
+      if (!shownHere) {
+        const picked = pickOpening(ws, next);
+        setActivePageId(picked.pageId);
+        setArrival(picked.reason ? picked : null);
+      }
       shownHere = true;
       setLoading(false);
     };
@@ -170,7 +225,7 @@ export function useDashboardLayout(): DashboardLayoutApi {
     return () => {
       cancelled = true;
     };
-  }, [repo, selectedWorkspaceId, memKey]);
+  }, [repo, selectedWorkspaceId, memKey, pickOpening]);
 
   // Flush pending saves when the tab hides / unloads / this surface unmounts.
   // Best-effort on pagehide (the browser won't await a dangling promise) — but the
@@ -265,6 +320,7 @@ export function useDashboardLayout(): DashboardLayoutApi {
     const id = newPageId();
     persist(addPageOp(layoutRef.current, id));
     setActivePage(id); // jump to the fresh page
+    return id;
   }, [persist, setActivePage]);
 
   const removePage = useCallback(
@@ -280,6 +336,15 @@ export function useDashboardLayout(): DashboardLayoutApi {
       }
     },
     [persist, setActivePage],
+  );
+
+  const updatePage = useCallback(
+    (pageId: string, patch: PagePatch) => {
+      const before = layoutRef.current;
+      const next = updatePageOp(before, pageId, patch);
+      if (next !== before) persist(next);
+    },
+    [persist],
   );
 
   // Keep the active page valid if adoption/sanitize dropped it under us.
@@ -307,5 +372,7 @@ export function useDashboardLayout(): DashboardLayoutApi {
     addWidgetToNewPage,
     addPage,
     removePage,
+    updatePage,
+    arrival,
   };
 }
