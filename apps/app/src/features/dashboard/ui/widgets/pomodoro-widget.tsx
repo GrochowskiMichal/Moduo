@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { useWorkspace } from "@/providers/workspace-provider";
 
+import { ONE_STEP } from "../../kit/keys";
 import type { WidgetComponentProps } from "../../registry/types";
 
 /** The first open task of my Up next, from the shared store the shell holds. */
@@ -101,7 +102,9 @@ export function PomodoroWidget({ canWrite }: WidgetComponentProps) {
       <div className="flex items-center gap-1">
         {timer.active ? (
           <>
+            {/* Space on the focused tile pauses and resumes (HW-4). */}
             <IconButton
+              {...ONE_STEP}
               icon={timer.running ? Pause : Play}
               label={timer.running ? "Pause" : "Resume"}
               onClick={() => toggleFocusPause()}
@@ -110,6 +113,7 @@ export function PomodoroWidget({ canWrite }: WidgetComponentProps) {
           </>
         ) : (
           <button
+            {...ONE_STEP}
             type="button"
             disabled={!head || !canWrite}
             onClick={() => {

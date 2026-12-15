@@ -3,6 +3,11 @@
 // expanded box. One box for the whole page, outside the pager and the grid's
 // context menu, so a press inside it never reaches a tile, a drag or a page
 // turn. The box follows the live layout: a widget that goes away closes it.
+//
+// HW-4: when the box closes, focus goes back to the tile it opened from,
+// never to the tile's ⋯ (or a row's button): its tooltip would stay open
+// after a mouse close. The tile has no tooltip, and its ring shows
+// only after keys (focus-visible), so a mouse close leaves nothing showing.
 
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
@@ -76,6 +81,14 @@ export function WidgetHost({
           updateConfig={(patch) => updateConfig(widget.id, patch)}
           canFit={(size) => resizeWidget(page.widgets, widget.id, size) !== null}
           onResize={(size) => resize(widget.id, size)}
+          onReturnFocus={() => {
+            // The grid tile (the settings' live copy has no id); not one on a page
+            // that went off screen (it's inert) or one that went away.
+            const tile = document.querySelector<HTMLElement>(
+              `[data-widget-id="${CSS.escape(widget.id)}"]:not([inert] *)`,
+            );
+            tile?.focus({ preventScroll: true });
+          }}
         />
       ) : null}
     </WidgetActionsProvider>

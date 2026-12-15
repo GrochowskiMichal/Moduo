@@ -1,4 +1,12 @@
-import { type CSSProperties, ViewTransition } from "react";
+import {
+  type CSSProperties,
+  lazy,
+  Suspense,
+  useCallback,
+  useRef,
+  useState,
+  ViewTransition,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -6,6 +14,15 @@ import { spanOf } from "../engine/grid-engine";
 import { GRID_COLS, GRID_ROWS, type WidgetInstance, type WidgetSize } from "../engine/types";
 import type { DragRender } from "../hooks/use-grid-drag";
 import { WidgetFrame } from "./widget-frame";
+
+/**
+ * Home's keys (HW-4). Out of the first load (it draws nothing), but fetched as
+ * soon as this module runs, so it's in before the tiles show and a first key
+ * is never lost.
+ */
+const loadTileKeys = () => import("./tile-keys");
+const TileKeys = lazy(loadTileKeys);
+void loadTileKeys();
 
 // Motion tuning (transform factors, not design tokens — the DS has no scale scale).
 /** Every widget eases down a hair in edit mode so the grid reads as "liftable" (AC4). */
@@ -52,6 +69,12 @@ export interface GridCanvasProps {
   onWidgetPointerDown?: (id: string, event: React.PointerEvent) => void;
   onRemove?: (id: string) => void;
   onResize?: (id: string, size: WidgetSize) => void;
+  /** The page on screen: only its keys are on (HW-4). */
+  active?: boolean;
+  /** An arrow at the page's left or right edge turns the page. */
+  onPage?: (dir: -1 | 1) => void;
+  /** Save the page after a keyboard move or resize (edit mode). */
+  onCommit?: (next: WidgetInstance[]) => void;
 }
 
 /**
@@ -69,6 +92,11 @@ export interface GridCanvasProps {
  * the glide while held (it would lag the cursor) and glides into place on the
  * drop. The cell element never changes type, so the active↔idle switch never
  * remounts the widget body.
+ *
+ * HW-4: the cells sit in the DOM in reading order (the stored positions, so a
+ * drag's preview never reorders them under the pointer), which is Tab's order,
+ * and the page on screen gets Home's keys (`tile-keys.tsx`) around its one tab
+ * stop among the tiles.
  */
 export function GridCanvas({
   widgets,
@@ -78,9 +106,29 @@ export function GridCanvas({
   onWidgetPointerDown,
   onRemove,
   onResize,
+  active = false,
+  onPage,
+  onCommit,
 }: GridCanvasProps) {
-  // While dragging, render the live preview layout; otherwise the stored one.
-  const rendered = drag?.preview ?? widgets;
+  const own = useRef<HTMLDivElement | null>(null);
+  const setGrid = useCallback(
+    (el: HTMLDivElement | null) => {
+      own.current = el;
+      if (typeof gridRef === "function") gridRef(el);
+      else if (gridRef) (gridRef as React.RefObject<HTMLDivElement | null>).current = el;
+    },
+    [gridRef],
+  );
+  // While dragging, render the live preview layout; otherwise the stored one,
+  // in the stored reading order either way (top to bottom, then left to right).
+  const stored = new Map(widgets.map((w) => [w.id, w.y * GRID_COLS + w.x]));
+  const rendered = [...(drag?.preview ?? widgets)].sort(
+    (a, b) => (stored.get(a.id) ?? 0) - (stored.get(b.id) ?? 0),
+  );
+  // The page's one tab stop among its tiles (HW-4): the last one focused,
+  // else the first in reading order.
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const tabStop = widgets.some((w) => w.id === focusedId) ? focusedId : (rendered[0]?.id ?? null);
   // The dragged widget's pre-drag placement: its translate is measured from there.
   const home = drag ? widgets.find((w) => w.id === drag.activeId) : undefined;
 
@@ -88,10 +136,22 @@ export function GridCanvas({
   // computed style at press, so the cell math follows it.
   return (
     <div
-      ref={gridRef}
+      ref={setGrid}
       data-home-grid=""
       className="grid h-full w-full grid-cols-8 grid-rows-4 gap-(--panel-gap)"
     >
+      <Suspense fallback={null}>
+        <TileKeys
+          gridRef={own}
+          widgets={widgets}
+          active={active}
+          editing={editing}
+          tabStop={tabStop}
+          onTileFocus={setFocusedId}
+          onPage={onPage}
+          onCommit={onCommit}
+        />
+      </Suspense>
       <GridLines editing={editing} />
       {rendered.map((widget) => {
         const isActive = drag?.activeId === widget.id;
@@ -125,6 +185,7 @@ export function GridCanvas({
             >
               <WidgetFrame
                 widget={widget}
+                tabStop={widget.id === tabStop}
                 editing={editing}
                 onRemove={onRemove}
                 onResize={onResize}
