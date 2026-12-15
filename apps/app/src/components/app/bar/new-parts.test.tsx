@@ -78,6 +78,18 @@ beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {};
   Element.prototype.hasPointerCapture ??= () => false;
   Element.prototype.releasePointerCapture ??= () => {};
+  // jsdom has no Range geometry; the title editor's caret asks for it after a test ends
+  // (an unhandled error that failed the file under load), as new-top.test.tsx stubs it.
+  const rangeProto = Range.prototype as unknown as Record<string, unknown>;
+  rangeProto.getBoundingClientRect ??= () => ({
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+  });
+  rangeProto.getClientRects ??= () => [];
 });
 
 const bucket = (id: string, name: string, over: Partial<Bucket> = {}): Bucket => ({
