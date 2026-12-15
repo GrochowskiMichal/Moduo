@@ -20,6 +20,7 @@ import { HabitsWidget } from "../ui/widgets/habits-widget";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
 import { NeedsAttentionWidget } from "../ui/widgets/needs-attention-widget";
 import { NotesWidget } from "../ui/widgets/notes-widget";
+import { OnMyPlateWidgetLazy } from "../ui/widgets/on-my-plate-widget-lazy";
 import { PinnedWidget } from "../ui/widgets/pinned-widget";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
 import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
@@ -77,6 +78,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   deadlines: DeadlinesWidgetLazy,
   // HW-18:
   inbox: InboxWidgetLazy,
+  // HW-21:
+  "on-my-plate": OnMyPlateWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

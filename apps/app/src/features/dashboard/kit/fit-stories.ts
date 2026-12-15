@@ -111,4 +111,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-inbox--states",
     ],
   },
+  {
+    // HW-21: On my plate (W15).
+    name: "On my plate",
+    stories: [
+      "home-fit-on-my-plate--medium",
+      "home-fit-on-my-plate--large",
+      "home-fit-on-my-plate--extra-large",
+      "home-fit-on-my-plate--quiet",
+      "home-fit-on-my-plate--long",
+      "home-fit-on-my-plate--states",
+    ],
+  },
 ];

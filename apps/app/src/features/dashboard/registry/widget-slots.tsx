@@ -25,6 +25,7 @@ import {
   FocusTimerSettingsLazy,
 } from "../ui/widgets/focus-timer-widget-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
+import { OnMyPlateExpandedLazy } from "../ui/widgets/on-my-plate-widget-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
 import { WeatherExpandedLazy, WeatherSettingsLazy } from "../ui/widgets/weather-lazy";
@@ -71,6 +72,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   inbox: { Expanded: InboxExpandedLazy, Settings: InboxSettingsLazy },
   // HW-41:
   weather: { Expanded: WeatherExpandedLazy, Settings: WeatherSettingsLazy },
+  // HW-21:
+  "on-my-plate": { Expanded: OnMyPlateExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

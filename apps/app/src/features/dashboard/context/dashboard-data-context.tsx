@@ -56,6 +56,7 @@ import { sessionResources, useResource } from "@/lib/resource-cache";
 import { getRuntime } from "@/lib/runtime";
 import type { EmailModuleBundle, HabitRow, ModuoRuntime } from "@/lib/runtime.types";
 import type { AnwBoard } from "@/lib/runtime.types.anw";
+import { listenCatchup } from "@/lib/runtime.web.catchup-live";
 import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import type { StoreSnapshot } from "@/lib/sync/store";
@@ -65,6 +66,7 @@ import { useAuth } from "@/providers/auth-provider";
 
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
+import { EMPTY_PLATE_CHAT, type PlateChatData, readPlateChat } from "../plate-source";
 import { viewNeeds } from "../view-source";
 import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
 
@@ -125,6 +127,8 @@ export interface DashboardData {
   viewChannels: WidgetSource<ChatChannel[]>;
   /** HW-15: the newest messages of each channel a View shows, and Chat's people. */
   viewChat: WidgetSource<ViewChatData>;
+  /** HW-21: your open Catch up items that ask something of you, for On my plate. */
+  plateChat: WidgetSource<PlateChatData>;
 }
 
 /** What the View widgets' Chat channels read (HW-15). */
@@ -261,6 +265,35 @@ function useSource<T>(
   );
 }
 
+/** How long a burst of Catch up row changes settles before a re-read (Catch up's own wait). */
+const CATCHUP_SETTLE_MS = 400;
+
+/**
+ * A count that goes up once a burst of your Catch up rows settles (HW-21: the
+ * plate's chat read). The app's one Catch up feed per person (DP-0); idle
+ * while `userId` is null.
+ */
+function useCatchupStamp(userId: string | null): number {
+  const [stamp, setStamp] = useState(0);
+  useEffect(() => {
+    if (!userId || typeof window === "undefined") return;
+    let timer: number | null = null;
+    const stop = listenCatchup(userId, (event) => {
+      if (event.type === "lost") return;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        setStamp((n) => n + 1);
+      }, CATCHUP_SETTLE_MS);
+    });
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      stop();
+    };
+  }, [userId]);
+  return stamp;
+}
+
 /** A count that goes up every `ms` while `on` (a source's refresh stamp). */
 function useTicker(ms: number, on: boolean): number {
   const [tick, setTick] = useState(0);
@@ -294,6 +327,7 @@ const DEFAULT_DATA: DashboardData = {
   taskViews: idleSource<TaskView[]>([]),
   viewChannels: idleSource<ChatChannel[]>([]),
   viewChat: idleSource(EMPTY_VIEW_CHAT),
+  plateChat: idleSource(EMPTY_PLATE_CHAT),
 };
 
 // One context per source (TS-3b): a widget reads only the sources it shows,
@@ -323,6 +357,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "timetracking",
   // HW-14:
   "deadlines",
+  // HW-21:
+  "on-my-plate",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -396,8 +432,14 @@ export function DashboardDataProvider({
   // everyone's (only on tasks I can see: the queue's read policy asks the task's).
   // HW-11: the Focus timer starts on my Up next's head and skips to the next.
   // HW-15: a View's Filter may ask "In my Focus" and "Waiting on".
+  // HW-21: On my plate drops an assigned task once it's in your Focus.
   const wantsQueue =
-    has("focus") || has("team") || has("focus-timer") || has("pomodoro") || views.tasks;
+    has("focus") ||
+    has("team") ||
+    has("focus-timer") ||
+    has("pomodoro") ||
+    has("on-my-plate") ||
+    views.tasks;
   const taskQueue = useMemo<WidgetSource<TaskQueueEntry[]>>(
     () => ({
       data: store && wantsQueue ? snap.queue : NO_QUEUE,
@@ -408,7 +450,8 @@ export function DashboardDataProvider({
     }),
     [store, wantsQueue, snap.queue, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  const wantsWaiting = has("team") || views.tasks;
+  // HW-21: a task handed to you is a wait that names you.
+  const wantsWaiting = has("team") || has("on-my-plate") || views.tasks;
   const taskWaiting = useMemo<WidgetSource<TaskWaitingEntry[]>>(
     () => ({
       data: store && wantsWaiting ? snap.waiting : NO_WAITING,
@@ -505,9 +548,10 @@ export function DashboardDataProvider({
     [],
     (rt, ws) => rt.spine.recentLinks({ workspaceId: ws, limit: 20 }),
   );
+  // HW-21: On my plate reads your bell's task notices (assigned, mentioned, comments).
   const notifications = useSource<NotificationItem[]>(
     "notifications",
-    has("activity"),
+    has("activity") || has("on-my-plate"),
     userId,
     workspaceId,
     [],
@@ -616,6 +660,20 @@ export function DashboardDataProvider({
     viewChatKey,
   );
 
+  // HW-21: On my plate's chat, read again when your Catch up rows move (an
+  // item answered in Chat leaves Home too).
+  const wantsPlateChat = has("on-my-plate") && chatVisible;
+  const plateChatStamp = useCatchupStamp(wantsPlateChat ? userId : null);
+  const plateChat = useSource<PlateChatData>(
+    "plate-chat",
+    wantsPlateChat,
+    userId,
+    workspaceId,
+    EMPTY_PLATE_CHAT,
+    readPlateChat,
+    plateChatStamp,
+  );
+
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
 
@@ -643,6 +701,7 @@ export function DashboardDataProvider({
       taskViews,
       viewChannels,
       viewChat,
+      plateChat,
     }),
     [
       workspaceId,
@@ -667,6 +726,7 @@ export function DashboardDataProvider({
       taskViews,
       viewChannels,
       viewChat,
+      plateChat,
     ],
   );
 

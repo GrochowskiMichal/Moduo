@@ -10,10 +10,10 @@ import type { Task, TaskQueueEntry, TaskWaitingEntry } from "@/features/tasks/mo
 
 import {
   onMyPlateForHome,
+  plateAge,
   type PlateChatData,
   type PlateItem,
   type PlateNotice,
-  plateAge,
 } from "./on-my-plate";
 
 const ME = "u-me";
@@ -40,7 +40,11 @@ function task(id: string, over: Partial<Task> = {}): Task {
   };
 }
 
-function handoff(id: string, taskId: string, over: Partial<TaskWaitingEntry> = {}): TaskWaitingEntry {
+function handoff(
+  id: string,
+  taskId: string,
+  over: Partial<TaskWaitingEntry> = {},
+): TaskWaitingEntry {
   return {
     id,
     workspaceId: "w1",
@@ -55,7 +59,12 @@ function handoff(id: string, taskId: string, over: Partial<TaskWaitingEntry> = {
   };
 }
 
-function notice(id: string, op: string, taskId: string, over: Partial<PlateNotice> = {}): PlateNotice {
+function notice(
+  id: string,
+  op: string,
+  taskId: string,
+  over: Partial<PlateNotice> = {},
+): PlateNotice {
   return {
     id,
     op,
@@ -170,7 +179,11 @@ const PEOPLE: ChatPerson[] = [
   { userId: JONAS, name: "Jonas Schmidt", avatarUrl: null, role: "member" },
 ];
 
-function chatOf(items: ChatCatchupItem[], messages: ChatMessage[], channels?: ChatChannel[]): PlateChatData {
+function chatOf(
+  items: ChatCatchupItem[],
+  messages: ChatMessage[],
+  channels?: ChatChannel[],
+): PlateChatData {
   return {
     items,
     messages: Object.fromEntries(messages.map((m) => [m.id, m])),
@@ -198,7 +211,10 @@ const shape = (over: Partial<Parameters<typeof onMyPlateForHome>[0]> = {}) =>
 
 describe("on my plate (HW-21, W15)", () => {
   it("lists a task handed to me: who handed it, what, where, since when, and Open", () => {
-    const rows = shape({ tasks: [task("Review the homepage copy")], waiting: [handoff("w1", "Review the homepage copy")] });
+    const rows = shape({
+      tasks: [task("Review the homepage copy")],
+      waiting: [handoff("w1", "Review the homepage copy")],
+    });
     expect(rows).toEqual<PlateItem[]>([
       {
         key: "task:Review the homepage copy",
@@ -239,7 +255,12 @@ describe("on my plate (HW-21, W15)", () => {
   it("lists a task someone assigned to me from their notice, until I take it in", () => {
     const rows = shape({
       tasks: [task("Approve the agenda")],
-      notices: [notice("n1", "tasks.assigned", "Approve the agenda", { actorId: JONAS, createdAt: ago(HOUR) })],
+      notices: [
+        notice("n1", "tasks.assigned", "Approve the agenda", {
+          actorId: JONAS,
+          createdAt: ago(HOUR),
+        }),
+      ],
     });
     expect(rows).toEqual<PlateItem[]>([
       {
@@ -328,12 +349,18 @@ describe("on my plate (HW-21, W15)", () => {
   });
 
   it("says only the reason when the project isn't one I can see", () => {
-    const rows = shape({ tasks: [task("t1", { bucketId: "hidden" })], waiting: [handoff("w1", "t1")] });
+    const rows = shape({
+      tasks: [task("t1", { bucketId: "hidden" })],
+      waiting: [handoff("w1", "t1")],
+    });
     expect(rows[0]?.why).toBe("Handed to you");
   });
 
   it("names someone who left as a former member", () => {
-    const rows = shape({ tasks: [task("t1")], waiting: [handoff("w1", "t1", { createdBy: "u-left" })] });
+    const rows = shape({
+      tasks: [task("t1")],
+      waiting: [handoff("w1", "t1", { createdBy: "u-left" })],
+    });
     expect(rows[0]?.who).toBe("A former member");
   });
 
@@ -354,9 +381,30 @@ describe("on my plate (HW-21, W15)", () => {
     );
     const rows = shape({ chat });
     expect(rows.map((r) => [r.key, r.who, r.what, r.why, r.action, r.kind])).toEqual([
-      ["chat:d", "Jonas Schmidt", "Done, see above", "Replied in your chain, #design", "Reply", "chat"],
-      ["chat:c", "Jonas Schmidt", "Team, a look please", "Mentioned your team, #design", "Reply", "chat"],
-      ["chat:a", "Ana Nowak", "Can you look at v3 of the logo?", "Mentioned you, #design", "Reply", "chat"],
+      [
+        "chat:d",
+        "Jonas Schmidt",
+        "Done, see above",
+        "Replied in your chain, #design",
+        "Reply",
+        "chat",
+      ],
+      [
+        "chat:c",
+        "Jonas Schmidt",
+        "Team, a look please",
+        "Mentioned your team, #design",
+        "Reply",
+        "chat",
+      ],
+      [
+        "chat:a",
+        "Ana Nowak",
+        "Can you look at v3 of the logo?",
+        "Mentioned you, #design",
+        "Reply",
+        "chat",
+      ],
       ["chat:b", "Ana Nowak", "Are we still on for Friday?", "Sent you a message", "Reply", "chat"],
     ]);
     expect(rows[3]?.target).toEqual({ type: "chat", channelId: "dm-ana", messageId: "m-b" });
