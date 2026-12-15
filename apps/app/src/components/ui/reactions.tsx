@@ -27,15 +27,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 /** How a key is drawn; null or absent = as its text. */
 type GlyphOf = (key: string) => React.ReactNode | null;
 
-function Glyph({ k, glyph }: { k: string; glyph?: GlyphOf }) {
+function Glyph({ k, glyph, className }: { k: string; glyph?: GlyphOf; className?: string }) {
   return (
-    <span aria-hidden className={cn(emojiGlyph, "inline-flex items-center")}>
+    <span aria-hidden className={cn(emojiGlyph, "inline-flex items-center", className)}>
       {glyph?.(k) ?? k}
     </span>
   );
 }
 
 const emojiGlyph = "text-base leading-none";
+
+/** A reaction chip on top of the xs chip: 12 px count, a little less room on
+ * the emoji's side (its glyph carries its own side bearing). */
+const reactionChip = "hit-min ps-1 pe-1.5 text-xs font-medium tabular-nums";
 
 type ReactionItem = {
   /** The emoji (the stored key). */
@@ -82,13 +86,22 @@ function Reactions({
                 if (!disabled) onToggle?.(r.key, !r.mine);
               }}
               className={cn(
-                chipClasses({ size: "xs", shape: "full", active: r.mine, interactive: !disabled }),
-                "hit-min tabular-nums",
-                r.mine ? "font-medium" : "text-muted-foreground",
+                chipClasses({ size: "xs", active: r.mine, interactive: !disabled }),
+                reactionChip,
+                // Yours: the chip's set look (active fill, hairline). Anyone
+                // else's: a quiet fill and no ring, so a row of them stays calm.
+                r.mine
+                  ? "text-foreground"
+                  : cn(
+                      "bg-state-hover text-muted-foreground ring-0",
+                      !disabled && "hover:bg-state-active",
+                    ),
               )}
             >
-              <Glyph k={r.key} glyph={glyph} />
-              {r.count}
+              <Glyph k={r.key} glyph={glyph} className="text-md" />
+              {/* Trimmed to the digits' height, so the count sits on the chip's
+                  centre (Geist keeps descender room under digits that have none). */}
+              <span className="leading-none [text-box:trim-both_cap_alphabetic]">{r.count}</span>
             </button>
           </TooltipTrigger>
           <TooltipContent>{r.who}</TooltipContent>
