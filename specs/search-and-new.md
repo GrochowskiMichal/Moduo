@@ -207,7 +207,7 @@ Moduo Native draws with **Rune** since 7 Dec (`docs/decisions/toolchain.md`, Mik
 - **AC20** — New's top part is the same for every type: type token, line, where it lands (the exact place you're in, changeable), tabs row, pills row. *(#new-task … #new-channel)*
 - **AC21** — Dates, times, @people and #tags become pills; clicking a pill or ⌫ right after it returns its words to the line; quoted words never parse; pasted text from an email, message or the clipboard isn't parsed, and "Make a task" from a chat message offers its dates instead of applying them (47 a). *(#new-task, #new-polish)*
 - **AC22** — With something open or selected, New offers "Link to: {it}" as one click; it links only when taken; "from this" actions link always. *(#new-task)*
-- **AC23** — ↵ adds and closes with Open and Undo; ⌘↵ adds and keeps the bar with project, tags and assignee carried over; ⇧↵ adds a description line. *(#new-task)*
+- **AC23** — ↵ adds and closes with Open and Undo (a project made from a template offers Open only, call 48 a); ⌘↵ adds and keeps the bar with project, tags and assignee carried over; ⇧↵ adds a description line. *(#new-task)*
 - **AC24** — Each type shows its own "what else you can add" buttons with their typing, and a button hides once its part is set. *(#new-task, #new-project, #new-note, #new-event, #new-booking, #new-email, #new-person, #new-company, #new-message, #new-channel)*
 - **AC25** — On Home (and ⌘N ⌘1) New makes a task in your Inbox; words with a time and a person offer "Make it an event ⌘4", which only switches when taken. *(#new-inbox)*
 - **AC26** — Note: ↵ opens the note in Notes' editor in the destination folder (blank, titled, or from a template); ⌘↵ saves it and keeps the bar. *(#new-note)*

@@ -1,0 +1,43 @@
+/* ---------- group 2 (H58 a): people and promises ---------- */
+.pr .av { margin-top: -1px; }
+.mr.pr[style*="align-items:center"] .av { margin-top: 0; }
+.pr .tp { max-width: 34%; overflow: hidden; }
+/* Got it: a quiet round check, as the approved Waiting on drawing */
+.gi { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center; color: var(--subtle); box-shadow: inset 0 0 0 1.25px color-mix(in oklab, var(--fg) 22%, transparent); }
+.gi svg { width: 11px; height: 11px; stroke-width: 2.5; }
+.gi.on { background: var(--fg); color: var(--tile); box-shadow: none; }
+.mr.pr .gi { margin-top: -1px; }
+.mr.pr[style*="align-items:center"] .gi { margin-top: 0; }
+/* People to reach: the reason's icon */
+.rs { display: inline-flex; gap: 5px; align-items: center; }
+.rs svg { width: 12px; height: 12px; color: var(--subtle); flex: none; }
+.tw.rs { justify-content: flex-end; }
+/* Team now: Chat's now line, plain words; busy and away only change the weight of the words */
+.nowt { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nowt.busy { color: var(--fg); }
+.nowt.away { color: var(--subtle); }
+.tp .nowt { font-size: 12px; }
+/* Board: two small group labels */
+.glab { height: 28px; flex: none; display: flex; align-items: center; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--subtle); }
+/* Catch up: who in bold, then why (Chat's frame 8) */
+.cw { color: var(--muted); }
+.cw b { color: var(--fg); font-weight: 500; }
+.cw.q, .cw.q b { color: var(--subtle); font-weight: 400; }
+/* Agent output pin */
+.pinh { display: flex; align-items: center; gap: 8px; height: 26px; flex: none; min-width: 0; font-size: 13px; white-space: nowrap; }
+.pinh .n { font-weight: 550; color: var(--fg); flex: none; }
+.pinh .sub { color: var(--subtle); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pl { display: flex; gap: 12px; align-items: baseline; height: 30px; border-top: 1px solid var(--line); font-size: 14px; line-height: 29px; }
+.pl .a { flex: 1; min-width: 0; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl .b { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* an agent's proposal, dashed where the work is (H41 b, as Calendar draws proposals) */
+.mr.prop { box-shadow: inset 0 0 0 1px transparent; outline: 1px dashed color-mix(in oklab, var(--fg) 40%, transparent); outline-offset: -2px; }
+.mr.prop .tk::before { border-style: dashed; }
+.mr.prop .tt1 { color: var(--muted); }
+.nx > [data-keep], .rs > [data-keep] { flex: none; }
+.tm > .rs, .tm > .tw0 { flex: none; }
+.nx svg { width: 12px; height: 12px; flex: none; }
+/* second lines: the time and the name keep their width, the rest gives way */
+.pr .tm > span:not(.sub) { flex: none; }
+.pr .tm > span:not(.sub):not(.tw0):not(.ni):not(.rs):not(.nowt) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pr .tm > .sub { flex: 1 1 0; min-width: 0; }
