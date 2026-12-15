@@ -54,5 +54,5 @@ export const AllTypes: Story = { args: { available: AVAILABLE } };
 
 /** A permission-locked / minimal workspace — only a few types offered. */
 export const Filtered: Story = {
-  args: { available: ["clock", "weather", "pomodoro", "countdown"] },
+  args: { available: ["clock", "weather", "focus-timer", "countdown"] },
 };

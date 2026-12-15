@@ -245,7 +245,7 @@ function Gallery({ density }: { density: WidgetDensity }) {
     // DB-6 / DB-7:
     ["habits", "4x4"],
     ["clock", "2x2"],
-    ["pomodoro", "2x2"],
+    ["focus-timer", "2x2"],
     ["countdown", "2x2"],
     ["weather", "2x2"],
     ["quick-capture", "2x2"],

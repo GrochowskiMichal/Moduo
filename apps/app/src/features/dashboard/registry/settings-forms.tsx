@@ -1,12 +1,11 @@
 // DB-8 → HW-3 — today's widgets' own options, drawn in the settings view of the
 // expanded view under Title row and Size (H24 a: the ⋯ popover and the inline
-// editors are gone). Clock (timezones), Pomodoro (durations), Tasks (project
-// filter), Team (one team or everyone, TV-H1), and the three that used to edit
-// on the tile: Weather (city), Countdown (target) and Pinned (item). Each
-// widget block replaces its form when it rebuilds the widget.
+// editors are gone). Clock (timezones), Tasks (project filter), Team (one
+// team or everyone, TV-H1), and the three that used to edit on the tile:
+// Weather (city), Countdown (target) and Pinned (item). Each widget block
+// replaces its form when it rebuilds the widget.
 
 import { Eyebrow } from "@/components/ui/eyebrow";
-import { useFocusPrefs } from "@/lib/focus-prefs";
 import { cn } from "@/lib/utils";
 
 import { useDashboardSource } from "../context/dashboard-data-context";
@@ -65,64 +64,7 @@ function ClockConfig({ widget, updateConfig }: ConfigFormProps) {
   );
 }
 
-// ── Pomodoro ─────────────────────────────────────────────────────────────────
-function DurationField({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (n: number) => void;
-}) {
-  return (
-    <label className="flex items-center justify-between gap-2 text-sm text-foreground">
-      <span>{label}</span>
-      <input
-        type="number"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(e) => {
-          const n = Math.round(Number(e.target.value));
-          if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
-        }}
-        className="h-[var(--ctrl-h-sm)] w-16 rounded-md border border-border bg-muted px-2 text-right text-sm tabular-nums text-foreground focus-visible:outline-none focus-visible:border-ring"
-      />
-    </label>
-  );
-}
-
-/** The widget runs Focus's one clock (TV-F6): its lengths are your Focus
- *  lengths, the same ones Settings → Focus edits. */
-function PomodoroConfig(_props: ConfigFormProps) {
-  const { prefs, setPrefs } = useFocusPrefs();
-  return (
-    <div className="flex flex-col gap-2">
-      <Eyebrow as="p">Durations (minutes)</Eyebrow>
-      <DurationField
-        label="Focus"
-        value={prefs.workMinutes}
-        min={5}
-        max={90}
-        onChange={(n) => setPrefs({ workMinutes: n })}
-      />
-      <DurationField
-        label="Break"
-        value={prefs.breakMinutes}
-        min={1}
-        max={30}
-        onChange={(n) => setPrefs({ breakMinutes: n })}
-      />
-    </div>
-  );
-}
-
-// ── Focus (project filter; the Tasks widget's, kept by HW-10) ─────────────────────
+// ── Focus (project filter; the Tasks widget's, kept by HW-10) ─────────────────
 function TasksConfig({ widget, updateConfig }: ConfigFormProps) {
   const tasks = useDashboardSource("tasks");
   const buckets = tasks.data.buckets;
@@ -223,7 +165,6 @@ function TeamConfig({ widget, updateConfig }: ConfigFormProps) {
 /** Today's widgets' own settings forms (registered in `widget-slots.tsx`). */
 export const LEGACY_SETTINGS_FORMS: Partial<Record<WidgetType, SettingsFormComponent>> = {
   clock: ClockConfig,
-  pomodoro: PomodoroConfig,
   focus: TasksConfig,
   team: TeamConfig,
   weather: WeatherSettings,

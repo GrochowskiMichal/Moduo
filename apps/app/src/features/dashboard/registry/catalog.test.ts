@@ -72,6 +72,15 @@ describe("widget catalog declarations (AC2)", () => {
     expect(WIDGET_CATALOG.today.drawsOwnTitle).toBe(true);
   });
 
+  it("Focus timer offers exactly the sizes the studio drew and replaces Pomodoro (HW-11, AC1)", () => {
+    expect(WIDGET_CATALOG["focus-timer"].sizes).toEqual(["1x1", "2x1", "2x2"]);
+    expect(WIDGET_CATALOG["focus-timer"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.pomodoro.replacedBy).toBe("focus-timer");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("focus-timer");
+    expect(gallery).not.toContain("pomodoro");
+  });
+
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
     expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);

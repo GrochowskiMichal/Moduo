@@ -281,9 +281,6 @@
     "apps/app/src/features/dashboard/engine/grid-engine.ts": {
       "compact": 20
     },
-    "apps/app/src/features/dashboard/ui/widgets/pomodoro-widget.tsx": {
-      "PomodoroWidget": 27
-    },
     "apps/app/src/features/email/threads.ts": {
       "shapeInboxThreads": 16
     },

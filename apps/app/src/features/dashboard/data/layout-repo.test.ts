@@ -155,6 +155,53 @@ describe("resolveLoad", () => {
     ]);
   });
 
+  it("a saved pomodoro tile opens as Focus timer in the same place, size and config (HW-11, AC2)", () => {
+    const saved = {
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            { id: "t", type: "tasks", size: "4x4", x: 0, y: 0, config: {} },
+            { id: "p", type: "pomodoro", size: "2x2", x: 6, y: 2, config: { titleHidden: true } },
+          ],
+        },
+      ],
+    } as unknown as DashboardLayout;
+    for (const r of [
+      resolveLoad(null, stored(saved, "2026-07-05T00:00:00.000Z"), NOW),
+      resolveLoad(stored(saved, "2026-07-05T00:00:00.000Z"), null, NOW),
+    ]) {
+      expect(r.layout.pages[0].widgets.find((w) => w.id === "p")).toEqual({
+        id: "p",
+        type: "focus-timer",
+        size: "2x2",
+        x: 6,
+        y: 2,
+        config: { titleHidden: true },
+      });
+    }
+  });
+
+  it("a v1 pomodoro tile opens as Focus timer too (HW-11, AC2)", () => {
+    const v1 = {
+      layout: {
+        version: 1,
+        pages: [
+          {
+            id: "home",
+            widgets: [{ id: "p", type: "pomodoro", size: "S", x: 2, y: 0, config: {} }],
+          },
+        ],
+      },
+      updatedAt: "2026-07-08T00:00:00.000Z",
+    } as unknown as StoredDashboardLayout;
+    const widgets = resolveLoad(v1, null, NOW).layout.pages[0].widgets;
+    expect(widgets.map((w) => [w.id, w.type, w.size, w.x, w.y])).toEqual([
+      ["p", "focus-timer", "2x2", 2, 0],
+    ]);
+  });
+
   it("takes cloud when it's the only source", () => {
     const cloud = stored(layout([widget("a", 0, 0)]), "2026-07-01T00:00:00.000Z");
     expect(resolveLoad(null, cloud, NOW).origin).toBe("cloud");
@@ -236,6 +283,54 @@ describe("createLayoutRepo", () => {
     expect(loaded.origin).toBe("seed");
     // The seed was written back to the cache under the workspace key.
     expect(ls.get("dashboard:w1")).toBeTruthy();
+  });
+
+  it("the device's cached copy opens a calendar tile as Today too (HW-12)", async () => {
+    const { runtime, ls } = fakeRuntime();
+    ls.set(
+      "dashboard:w1",
+      stored(
+        {
+          version: 2,
+          pages: [
+            {
+              id: "home",
+              widgets: [{ id: "cal", type: "calendar", size: "2x2", x: 2, y: 2, config: {} }],
+            },
+          ],
+        } as unknown as DashboardLayout,
+        "2026-07-01T00:00:00.000Z",
+      ),
+    );
+    const repo = createLayoutRepo(runtime, { now, debounceMs: 0 });
+    const local = await repo.readLocal("w1");
+    expect(local?.pages[0].widgets.map((w) => [w.type, w.size, w.x, w.y])).toEqual([
+      ["today", "2x2", 2, 2],
+    ]);
+  });
+
+  it("the device's cached copy opens a pomodoro tile as Focus timer too (HW-11)", async () => {
+    const { runtime, ls } = fakeRuntime();
+    ls.set(
+      "dashboard:w1",
+      stored(
+        {
+          version: 2,
+          pages: [
+            {
+              id: "home",
+              widgets: [{ id: "p", type: "pomodoro", size: "2x2", x: 0, y: 2, config: {} }],
+            },
+          ],
+        } as unknown as DashboardLayout,
+        "2026-07-01T00:00:00.000Z",
+      ),
+    );
+    const repo = createLayoutRepo(runtime, { now, debounceMs: 0 });
+    const local = await repo.readLocal("w1");
+    expect(local?.pages[0].widgets.map((w) => [w.type, w.size, w.x, w.y])).toEqual([
+      ["focus-timer", "2x2", 0, 2],
+    ]);
   });
 
   it("save writes the cache immediately and (debounce 0) pushes cloud", async () => {
