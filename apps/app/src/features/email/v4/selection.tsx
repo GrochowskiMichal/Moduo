@@ -6,14 +6,19 @@
 
 import { useMemo } from "react";
 
-import { type BottomBarMode, useBottomBarModeOwner } from "@/components/app/bottom-bar-mode";
+import {
+  type BottomBarMode,
+  itemActionRow,
+  useBottomBarModeOwner,
+} from "@/components/app/bottom-bar-mode";
 import { avatarHue } from "@/components/ui/avatar";
 import { Kbd } from "@/components/ui/kbd";
+import type { ItemActionId } from "@/lib/actions/item-actions";
 import { initialsOf } from "@/lib/initials";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
 import { rowSender } from "../views/newsletter-groups";
-import { keyText } from "./keys-platform";
+import { actionKeyText } from "./keys-platform";
 
 export type V4SelectionVerbs = {
   done(): void;
@@ -29,33 +34,50 @@ export type V4SelectionVerbs = {
   clear(): void;
 };
 
+/** The ids the row draws, actions then More ▾, from the one action list (SN-11). */
+export const MAIL_SELECTION_ACTIONS: readonly ItemActionId[] = [
+  "done",
+  "snooze",
+  "set-aside",
+  "make-task",
+  "move",
+  "unread",
+  "pin",
+  "delete",
+  "spam",
+];
+
 /** The bar's mode row while two or more are picked. */
 export function useV4SelectionMode(count: number, verbs: V4SelectionVerbs, mac: boolean): void {
   const mode = useMemo<BottomBarMode | null>(() => {
     if (count < 2) return null;
+    // Names and keys from the one action list, as a row on several writes them (SN-11).
+    const row = (
+      action: ItemActionId,
+      run: () => void,
+      opts: { id?: string; primary?: boolean } = {},
+    ) =>
+      itemActionRow("email", action, run, {
+        ...opts,
+        on: "row",
+        keyHint: (d) => actionKeyText(d, mac, "row"),
+      });
     return {
       id: "mail:selection",
       label: `${count} conversations selected`,
       lead: `${count} selected`,
       actions: [
-        { id: "done", label: "Done", keyHint: keyText("e", mac), run: verbs.done, primary: true },
-        { id: "snooze", label: "Snooze", keyHint: keyText("h", mac), run: verbs.snooze },
-        ...(verbs.setAside
-          ? [{ id: "aside", label: "Set aside", keyHint: keyText("⇧S", mac), run: verbs.setAside }]
-          : []),
-        { id: "tasks", label: "Make tasks", keyHint: keyText("t", mac), run: verbs.tasks },
-        { id: "move", label: "Move", keyHint: keyText("m", mac), run: verbs.move },
+        row("done", verbs.done, { primary: true }),
+        row("snooze", verbs.snooze),
+        ...(verbs.setAside ? [row("set-aside", verbs.setAside, { id: "aside" })] : []),
+        row("make-task", verbs.tasks, { id: "tasks" }),
+        row("move", verbs.move),
       ],
       more: [
-        {
-          id: "unread",
-          label: "Mark read or unread",
-          keyHint: keyText("u", mac),
-          run: verbs.unread,
-        },
-        { id: "pin", label: "Pin", keyHint: keyText("p", mac), run: verbs.pin },
-        { id: "delete", label: "Delete", keyHint: mac ? "⌫" : "Del", run: verbs.remove },
-        { id: "spam", label: "Spam", run: verbs.spam },
+        row("unread", verbs.unread),
+        row("pin", verbs.pin),
+        row("delete", verbs.remove),
+        row("spam", verbs.spam),
       ],
       end: [{ id: "clear", label: "Clear", keyHint: "Esc", run: verbs.clear }],
     };

@@ -7,6 +7,17 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
+import {
+  itemAction,
+  type ItemActionDef,
+  type ItemActionId,
+  itemActionKeyLabel,
+  itemActionName,
+  type ItemActionSurface,
+  type ItemKind,
+} from "../../lib/actions/item-actions";
+import { isMacPlatform } from "../../lib/hotkeys/use-app-hotkeys";
+
 export type BottomBarAction = {
   id: string;
   label: string;
@@ -36,6 +47,54 @@ export type BottomBarMode = {
   /** Actions after More ▾ ("Clear Esc"). */
   end?: readonly BottomBarAction[];
 };
+
+/** Where a mode row's action is named from and how it shows (see `itemActionRow`). */
+export type ItemActionRowOpts = {
+  /** The row's own id for it (defaults to the action's). */
+  id?: string;
+  /** "row": the row acts on several selected items. */
+  on?: ItemActionSurface;
+  /** The item's state, when the name follows it (`states`). */
+  state?: string | null;
+  disabled?: boolean;
+  primary?: boolean;
+  /** How the page writes the key (Mail's `keyText`); defaults to the app's. */
+  keyHint?: (def: ItemActionDef) => string | null;
+};
+
+/** A mode row action's id, name and key from the one action list, without what it does. */
+export function itemActionRowName(
+  kind: ItemKind,
+  action: ItemActionId,
+  opts: ItemActionRowOpts = {},
+): Omit<BottomBarAction, "run"> {
+  const def = itemAction(kind, action);
+  const keyHint = opts.keyHint
+    ? opts.keyHint(def)
+    : itemActionKeyLabel(def, isMacPlatform(), opts.on);
+  return {
+    id: opts.id ?? action,
+    label: itemActionName(def, { on: opts.on, state: opts.state }),
+    ...(keyHint ? { keyHint } : {}),
+    ...(opts.disabled !== undefined ? { disabled: opts.disabled } : {}),
+    ...(opts.primary ? { primary: true } : {}),
+  };
+}
+
+/**
+ * A mode row's action from the one action list (SN-11, AC36): its name and key are the
+ * list's; the page gives what it does. A row acting on several selected items passes
+ * `on: "row"` for the names and keys the list keeps for it (`variants.row`); a row about
+ * one item (Tasks' triage, Mail's Set aside) uses the list's own.
+ */
+export function itemActionRow(
+  kind: ItemKind,
+  action: ItemActionId,
+  run: () => void,
+  opts: ItemActionRowOpts = {},
+): BottomBarAction {
+  return { ...itemActionRowName(kind, action, opts), run };
+}
 
 /** How many actions show before More ▾ (82b's cap). */
 export const BOTTOM_BAR_MODE_CAP = 6;

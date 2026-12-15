@@ -5,6 +5,12 @@
 // disagree. "Move to another calendar" lists only moves Moduo can make whole:
 // one event, never two (the spec's "New events go to" assumption).
 
+import {
+  itemAction,
+  itemActionCommand,
+  type ItemActionId,
+  itemActionName,
+} from "../../lib/actions/item-actions";
 import { liveDef } from "../../lib/hotkeys/live-def";
 import { type HotkeyId, keysFor } from "../../lib/hotkeys/registry";
 import { canAddMeet, canMakePrivate } from "./event-view";
@@ -28,6 +34,33 @@ export type EventMenuItem = {
   destructive?: boolean;
 };
 
+/** Each item's entry in the one action list, which names it and gives its key (SN-11). */
+export const EVENT_MENU_ACTIONS: Readonly<Record<EventMenuItemId, ItemActionId>> = {
+  open: "open",
+  copy: "copy",
+  duplicate: "duplicate",
+  meet: "add-meet",
+  private: "private",
+  move: "move-calendar",
+  link: "link",
+  release: "release-holds",
+  delete: "delete",
+};
+
+/** An item, its name and key from the list. Open is the week's ↵ (`calendar.open`). */
+function entry(
+  id: EventMenuItemId,
+  opts: { state?: string | null; destructive?: boolean } = {},
+): EventMenuItem {
+  const def = itemAction("event", EVENT_MENU_ACTIONS[id]);
+  return {
+    id,
+    label: itemActionName(def, { state: opts.state }),
+    hotkey: id === "open" ? "calendar.open" : itemActionCommand(def),
+    ...(opts.destructive ? { destructive: true } : {}),
+  };
+}
+
 const isBusy = (event: Pick<CalendarEventModel, "id">) => event.id.startsWith("busy");
 
 export function eventMenuItems(input: {
@@ -42,44 +75,37 @@ export function eventMenuItems(input: {
   const { event, writer, canEdit, currentUserId, targets, surface } = input;
   const items: EventMenuItem[] = [];
   // You are already in the Event panel: Open is the grid's.
-  if (surface === "grid") items.push({ id: "open", label: "Open", hotkey: "calendar.open" });
+  if (surface === "grid") items.push(entry("open"));
   // A teammate's private event reaches you as "Busy": nothing to copy or change.
   if (isBusy(event)) return items;
   const writes = canEdit && writer !== null;
   // An offer's hold (CALR-19) goes with its offer: one hold moved or deleted
   // alone would leave its offered time bookable but unheld.
   if (event.kind === "hold") return [...items, ...holdMenuItems(event, writes)];
-  items.push({ id: "copy", label: "Copy", hotkey: "calendar.copy" });
+  items.push(entry("copy"));
   // A copy of an event you can't write to lands on Your calendar (as ⌘D).
-  if (canEdit) items.push({ id: "duplicate", label: "Duplicate", hotkey: "calendar.duplicate" });
+  if (canEdit) items.push(entry("duplicate"));
   if (canEdit && canAddMeet(writer, event)) {
-    items.push({ id: "meet", label: "Add a Meet link", hotkey: "calendar.add-meet" });
+    items.push(entry("meet"));
   }
   if (canMakePrivate(event, currentUserId, writes)) {
-    items.push({
-      id: "private",
-      label: event.isPrivate ? "Make public" : "Make private",
-      hotkey: "calendar.private",
-    });
+    items.push(entry("private", { state: event.isPrivate ? "on" : null }));
   }
   if (writes && targets.length > 0) {
-    items.push({ id: "move", label: "Move to another calendar", hotkey: null });
+    items.push(entry("move"));
   }
   // Linking changes the links, not the event: as in the Event panel, any event.
-  if (canEdit)
-    items.push({ id: "link", label: "Link a person, note or task", hotkey: "calendar.link" });
+  if (canEdit) items.push(entry("link"));
   if (writes) {
-    items.push({ id: "delete", label: "Delete", hotkey: "calendar.delete", destructive: true });
+    items.push(entry("delete", { destructive: true }));
   }
   return items;
 }
 
 /** An offer's hold: Copy, and Release holds when you can write it. */
 function holdMenuItems(event: CalendarEventModel, writes: boolean): EventMenuItem[] {
-  const copy: EventMenuItem = { id: "copy", label: "Copy", hotkey: "calendar.copy" };
-  return writes && event.offerId
-    ? [copy, { id: "release", label: "Release holds", hotkey: null }]
-    : [copy];
+  const copy = entry("copy");
+  return writes && event.offerId ? [copy, entry("release")] : [copy];
 }
 
 /** The key as the keys sheet says it: ⌫ over Delete, ⌃↵, ⌘C (Ctrl C elsewhere). */
