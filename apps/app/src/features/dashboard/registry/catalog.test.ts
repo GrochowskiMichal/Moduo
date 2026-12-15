@@ -91,6 +91,15 @@ describe("widget catalog declarations (AC2)", () => {
     expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("deadlines");
   });
 
+  it("Waiting on offers exactly the sizes the studio drew, in the Tasks lane (HW-20, AC1)", () => {
+    expect(WIDGET_CATALOG["waiting-on"].sizes).toEqual(["2x1", "2x2", "4x2"]);
+    expect(WIDGET_CATALOG["waiting-on"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["waiting-on"].permissionModule).toBe("tasks");
+    expect(WIDGET_CATALOG["waiting-on"].openRoute).toBe("/tasks");
+    expect(WIDGET_CATALOG["waiting-on"].replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("waiting-on");
+  });
+
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
     expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
