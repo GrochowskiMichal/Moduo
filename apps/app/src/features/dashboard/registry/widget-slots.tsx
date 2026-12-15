@@ -27,6 +27,7 @@ import {
 } from "../ui/widgets/focus-timer-widget-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
+import { WeatherExpandedLazy, WeatherSettingsLazy } from "../ui/widgets/weather-lazy";
 import { LEGACY_SETTINGS_FORMS } from "./settings-forms";
 
 export interface ExpandedSlotProps {
@@ -66,6 +67,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   view: { Expanded: ViewExpandedLazy, Settings: ViewSettingsLazy },
   // HW-14:
   deadlines: { Expanded: DeadlinesExpandedLazy },
+  // HW-41:
+  weather: { Expanded: WeatherExpandedLazy, Settings: WeatherSettingsLazy },
   // HW-42:
   countdown: { Expanded: CountdownExpandedLazy, Settings: CountdownSettingsLazy },
 };

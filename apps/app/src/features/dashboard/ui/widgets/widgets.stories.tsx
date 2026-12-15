@@ -247,7 +247,7 @@ function Gallery({ density }: { density: WidgetDensity }) {
     ["clock", "2x2"],
     ["focus-timer", "2x2"],
     ["countdown", "2x1"],
-    ["weather", "2x2"],
+    ["weather", "2x1"],
     ["quick-capture", "2x2"],
     ["pinned", "2x2"],
   ];

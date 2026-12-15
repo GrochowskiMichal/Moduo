@@ -144,12 +144,15 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     drawsOwnTitle: true,
     face: true,
   },
+  // HW-41: three faces (Number, Sky, Chart). A saved 2×2 or 4×2 fits to 2×1.
   weather: {
     type: "weather",
     label: "Weather",
-    sizes: ["2x2", "4x2"],
-    defaultSize: "2x2",
+    sizes: ["1x1", "2x1"],
+    defaultSize: "2x1",
     defaultConfig: {},
+    drawsOwnTitle: true,
+    face: true,
   },
   pomodoro: {
     type: "pomodoro",

@@ -607,6 +607,10 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
                 editing={dashboardEditing}
                 onAddPage={() => dispatchDashboardPageAction({ type: "add" })}
                 onRemovePage={() => dispatchDashboardPageAction({ type: "remove" })}
+                pages={dashboardPager.pages}
+                flash={dashboardPager.flash}
+                pageBoxOpen={dashboardPager.pageBoxOpen}
+                onEditPage={() => dispatchDashboardPageAction({ type: "page-box" })}
               />
             ) : (
               <Tooltip>

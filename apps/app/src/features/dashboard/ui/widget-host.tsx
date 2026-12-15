@@ -11,9 +11,11 @@
 
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
+import { PageScopeProvider, ScopedSources } from "../context/page-scope";
 import { type WidgetActions, WidgetActionsProvider } from "../context/widget-actions-context";
 import { resizeInPlace } from "../engine/resize";
 import type { DashboardLayout, WidgetSize } from "../engine/types";
+import type { PageScopeState } from "../hooks/use-page-scopes";
 import { ExpandedView, type ExpandedViewKind } from "./expanded-view";
 
 interface ExpandRequest {
@@ -31,6 +33,8 @@ export interface WidgetHostProps {
   remove?: (widgetId: string) => void;
   /** The box opened or closed (Home pauses its page keys meanwhile). */
   onExpandedChange?: (open: boolean) => void;
+  /** HW-6: what each page is about; the box follows its widget's page (H6 b). */
+  pageScopes?: ReadonlyMap<string, PageScopeState>;
   children: ReactNode;
 }
 
@@ -40,6 +44,7 @@ export function WidgetHost({
   resize,
   remove,
   onExpandedChange,
+  pageScopes,
   children,
 }: WidgetHostProps) {
   const [request, setRequest] = useState<ExpandRequest | null>(null);
@@ -74,26 +79,31 @@ export function WidgetHost({
     <WidgetActionsProvider actions={actions}>
       {children}
       {request && widget && page ? (
-        <ExpandedView
-          key={widget.id}
-          widget={widget}
-          view={request.view}
-          item={request.item}
-          // Back from settings keeps the row the tile was clicked on (H26 a).
-          onView={(view) => setRequest((r) => r && { ...r, view })}
-          onClose={() => setRequest(null)}
-          updateConfig={(patch) => updateConfig(widget.id, patch)}
-          canFit={(size) => resizeInPlace(page.widgets, widget.id, size) !== null}
-          onResize={(size) => resize(widget.id, size)}
-          onReturnFocus={() => {
-            // The grid tile (the settings' live copy has no id); not one on a page
-            // that went off screen (it's inert) or one that went away.
-            const tile = document.querySelector<HTMLElement>(
-              `[data-widget-id="${CSS.escape(widget.id)}"]:not([inert] *)`,
-            );
-            tile?.focus({ preventScroll: true });
-          }}
-        />
+        // The box follows its widget's page: the same scope as on the tile (HW-6).
+        <PageScopeProvider value={pageScopes?.get(page.id)?.value}>
+          <ScopedSources kind={widget.type}>
+            <ExpandedView
+              key={widget.id}
+              widget={widget}
+              view={request.view}
+              item={request.item}
+              // Back from settings keeps the row the tile was clicked on (H26 a).
+              onView={(view) => setRequest((r) => r && { ...r, view })}
+              onClose={() => setRequest(null)}
+              updateConfig={(patch) => updateConfig(widget.id, patch)}
+              canFit={(size) => resizeInPlace(page.widgets, widget.id, size) !== null}
+              onResize={(size) => resize(widget.id, size)}
+              onReturnFocus={() => {
+                // The grid tile (the settings' live copy has no id); not one on a page
+                // that went off screen (it's inert) or one that went away.
+                const tile = document.querySelector<HTMLElement>(
+                  `[data-widget-id="${CSS.escape(widget.id)}"]:not([inert] *)`,
+                );
+                tile?.focus({ preventScroll: true });
+              }}
+            />
+          </ScopedSources>
+        </PageScopeProvider>
       ) : null}
     </WidgetActionsProvider>
   );

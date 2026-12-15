@@ -1,9 +1,9 @@
 // DB-8 → HW-3 — today's widgets' own options, drawn in the settings view of the
 // expanded view under Title row and Size (H24 a: the ⋯ popover and the inline
 // editors are gone). Tasks (project filter), Team (one
-// team or everyone, TV-H1), and those that used to edit on the tile:
-// Weather (city) and Pinned (item); Countdown moved to its own (HW-42). Each widget block
-// replaces its form when it rebuilds the widget.
+// team or everyone, TV-H1), and the ones that used to edit on the tile:
+// Pinned (item). Each widget block replaces its form when it rebuilds the
+// widget (Weather's and Countdown's moved to their own slots, HW-41, HW-42).
 
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { useDashboardSource } from "../context/dashboard-data-context";
 import type { WidgetType } from "../engine/types";
 import { PinnedSettings } from "../ui/widgets/pinned-widget";
-import { WeatherSettings } from "../ui/widgets/weather-widget";
 import type { SettingsFormComponent, SettingsFormProps } from "./widget-slots";
 
 type ConfigFormProps = SettingsFormProps;
@@ -118,6 +117,5 @@ function TeamConfig({ widget, updateConfig }: ConfigFormProps) {
 export const LEGACY_SETTINGS_FORMS: Partial<Record<WidgetType, SettingsFormComponent>> = {
   focus: TasksConfig,
   team: TeamConfig,
-  weather: WeatherSettings,
   pinned: PinnedSettings,
 };

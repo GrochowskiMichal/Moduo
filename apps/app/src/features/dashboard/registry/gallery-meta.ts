@@ -41,7 +41,7 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   "needs-attention": { icon: Users, description: "Contacts that need a nudge." },
   reconnect: { icon: UserRoundPlus, description: "People you haven't touched lately." },
   clock: { icon: Clock, description: "Local time + extra timezones." },
-  weather: { icon: CloudSun, description: "Current conditions for a city." },
+  weather: { icon: CloudSun, description: "The sky at a place: now, its day, the next hours." },
   pomodoro: { icon: Timer, description: "A focus / break timer." },
   "focus-timer": {
     icon: Timer,
