@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react";
 
 import type { WidgetSize } from "../../engine/types";
-import { FitMatrix, FitPage, SourceGate } from "../../kit";
+import { FitMatrix, FitPage, SourceGate, Tile } from "../../kit";
 import type { PlateItem, PlateKind } from "../../on-my-plate";
-import { OnMyPlateBody, PLATE_EMPTY } from "./on-my-plate-widget";
+import { OnMyPlateBody, PLATE_EMPTY, PlateNoAccess } from "./on-my-plate-widget";
 
 // HW-21 — On my plate at the three sizes it offers, with the studio's items
 // (studio-group2.js `PLATE`, without the mail row: mail that needs your reply
@@ -167,12 +167,19 @@ export const Long: Story = {
 const reload = () => Promise.resolve();
 const NINE_MINUTES_AGO = NOW_MS - 9 * MIN;
 
-/** Nothing waiting, first failure, stale, stale and nothing waiting, loading. */
+/** Nothing waiting, no access, first failure, stale, stale and nothing waiting, loading. */
 export const States: Story = {
   render: () => (
     <FitPage>
       <FitMatrix sizes={ALL}>
         {(size) => <OnMyPlateBody size={size} items={[]} nowMs={NOW_MS} />}
+      </FitMatrix>
+      <FitMatrix sizes={ALL} densities={["comfortable"]}>
+        {() => (
+          <Tile name="On my plate">
+            <PlateNoAccess />
+          </Tile>
+        )}
       </FitMatrix>
       {(
         [

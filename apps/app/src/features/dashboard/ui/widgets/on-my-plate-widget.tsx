@@ -20,9 +20,10 @@ import { type ReactNode, useCallback, useContext, useMemo } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Eyebrow } from "@/components/ui/eyebrow";
 import { useMinuteTick } from "@/features/calendar/ui/use-minute-tick";
+import { useToday } from "@/features/tasks/use-today";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
+import { useTimeRegion } from "@/lib/time-region";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -45,7 +46,13 @@ import {
   useTileLayout,
   WidgetState,
 } from "../../kit";
-import { onMyPlateForHome, plateAge, type PlateItem, type PlateKind } from "../../on-my-plate";
+import {
+  mergePlateSignals,
+  onMyPlateForHome,
+  plateAge,
+  type PlateItem,
+  type PlateKind,
+} from "../../on-my-plate";
 import type { WidgetComponentProps } from "../../registry/types";
 import { openEntity, openModuleRoute } from "../../widget-nav";
 
@@ -160,7 +167,7 @@ export function PlateRow({ item, variant, nowMs, onOpen, wide, highlight, showAc
     >
       {two ? (
         <span className="flex h-10 min-w-0 flex-1 items-start gap-3.5">
-          <PersonAvatar name={item.who} id={item.whoId ?? undefined} size="default" />
+          <PersonAvatar name={item.who} id={item.whoId ?? undefined} size="sm" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-md leading-5 text-foreground">{item.what}</span>
             <span className="flex h-5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -172,12 +179,11 @@ export function PlateRow({ item, variant, nowMs, onOpen, wide, highlight, showAc
         </span>
       ) : (
         <>
-          <PersonAvatar name={item.who} id={item.whoId ?? undefined} size="default" />
+          <PersonAvatar name={item.who} id={item.whoId ?? undefined} size="sm" />
           <span className="min-w-0 flex-1 truncate text-md text-foreground">{item.what}</span>
           {wide ? (
-            <span className="flex max-w-1/3 min-w-0 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <KindIcon kind={item.kind} />
-              <span className="truncate">{item.who}</span>
+            <span className="max-w-1/3 min-w-0 shrink-0 truncate text-xs text-muted-foreground">
+              {item.who}
             </span>
           ) : null}
         </>
@@ -275,13 +281,13 @@ function FirstColumn({
       // The column's width is geometry from the tile's layout.
       style={{ width: layout.leftWidth }}
     >
-      <Eyebrow className="flex items-center gap-1.5">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <KindIcon kind={item.kind} className="text-muted-foreground" />
         <Keep>{plateAge(item.sinceMs, nowMs)}</Keep>
-      </Eyebrow>
+      </p>
       <p className="mt-2 line-clamp-3 text-2xl text-foreground">{item.what}</p>
       <p className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <PersonAvatar name={item.who} id={item.whoId ?? undefined} size="default" />
+        <PersonAvatar name={item.who} id={item.whoId ?? undefined} size="sm" />
         <span className="shrink-0">{item.who}</span>
         <span className="min-w-0 truncate text-subtle-foreground">{item.why}</span>
       </p>
@@ -332,6 +338,11 @@ function SplitView({ items, nowMs, stale, onOpen, showActionFor }: ViewProps) {
       </div>
     </Tile>
   );
+}
+
+/** Neither Tasks nor Chat is open to this reader. */
+export function PlateNoAccess() {
+  return <WidgetState kind="noAccess" title="No access to Tasks or Chat" />;
 }
 
 /** Nothing waits on you: the tray, quiet words, no full stop. */
@@ -386,24 +397,12 @@ export function OnMyPlateBody({
 
 type Part = SourceSignals & { reload: () => Promise<void> };
 
-/**
- * The parts' states as one (AC13): loading until each has answered; a first
- * failure only when every part failed with nothing kept (else a part that
- * never loaded stays quiet rather than walling the others); "Updated" from
- * the oldest kept value of a part whose read failed.
- */
-export function plateSignals(parts: readonly Part[]): Part {
+/** The parts' states as one, with Retry reading every part (`mergePlateSignals`). */
+export function plateSignals(parts: readonly Part[], shown: number, nowMs: number): Part {
   const reload = async () => {
     await Promise.all(parts.map((p) => p.reload()));
   };
-  const loading = parts.some((p) => p.loading);
-  const failed = parts.filter((p) => p.error);
-  const stamps = failed.map((p) => p.updatedAt).filter((n): n is number => typeof n === "number");
-  if (failed.length > 0 && failed.length === parts.length && stamps.length === 0) {
-    return { loading, error: true, updatedAt: null, reload };
-  }
-  if (stamps.length > 0) return { loading, error: true, updatedAt: Math.min(...stamps), reload };
-  return { loading, error: false, updatedAt: null, reload };
+  return { ...mergePlateSignals(parts, shown, nowMs), reload };
 }
 
 /** What waits on the signed-in person, re-shaped when a source moves. */
@@ -420,14 +419,17 @@ export function useOnMyPlate() {
   const chatVisible = (ws?.modulePermissions.chat ?? "none") !== "none";
   const anwOn = ws?.anwEnabled ?? false;
   const members = ws?.members;
+  const today = useToday(useTimeRegion().timeZone);
 
   const names = useMemo(() => {
     const map = new Map<string, string>();
+    for (const p of plateChat.data.people) map.set(p.userId, p.name);
+    // A member is named from their profile (Settings' "Unnamed member" before
+    // they set one); only someone who left reads "A former member".
     for (const m of members ?? []) {
-      const name = m.displayName?.trim();
-      if (name) map.set(m.userId, name);
+      if (m.removedAt) continue;
+      map.set(m.userId, m.displayName?.trim() || map.get(m.userId) || "Unnamed member");
     }
-    for (const p of plateChat.data.people) if (!map.has(p.userId)) map.set(p.userId, p.name);
     return map;
   }, [members, plateChat.data.people]);
   const personName = useCallback((id: string) => names.get(id) ?? null, [names]);
@@ -438,6 +440,7 @@ export function useOnMyPlate() {
     () =>
       onMyPlateForHome({
         me: userId,
+        today,
         tasks: tasksVisible ? tasks.data.tasks : [],
         queue: tasksVisible ? queue.data : [],
         waiting: tasksVisible ? waiting.data : [],
@@ -449,6 +452,7 @@ export function useOnMyPlate() {
       }),
     [
       userId,
+      today,
       tasksVisible,
       chatVisible,
       tasks.data.tasks,
@@ -464,11 +468,12 @@ export function useOnMyPlate() {
 
   const source = useMemo(
     () =>
-      plateSignals([
-        ...(tasksVisible ? [tasks, notifications] : []),
-        ...(chatVisible ? [plateChat] : []),
-      ]),
-    [tasksVisible, chatVisible, tasks, notifications, plateChat],
+      plateSignals(
+        [...(tasksVisible ? [tasks, notifications] : []), ...(chatVisible ? [plateChat] : [])],
+        items.length,
+        nowMs,
+      ),
+    [tasksVisible, chatVisible, tasks, notifications, plateChat, items.length, nowMs],
   );
   return { items, nowMs, source, access: tasksVisible || chatVisible };
 }
@@ -479,7 +484,7 @@ export function OnMyPlateWidget({ size }: WidgetComponentProps) {
   if (!access) {
     return (
       <Tile name={NAME}>
-        <WidgetState kind="noAccess" title="No access to Tasks or Chat" />
+        <PlateNoAccess />
       </Tile>
     );
   }

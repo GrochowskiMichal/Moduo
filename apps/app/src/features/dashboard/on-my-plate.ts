@@ -8,10 +8,12 @@
 // - Handed to you: a task's "waiting on" entry naming you, put there by
 //   someone else (`tasks_handoff`). It clears itself when you comment, so it
 //   leaves when you answer; it also leaves when the task closes.
-// - Assigned to you: someone's `tasks.assigned` notice for one task that's
-//   open and still yours. It leaves once you take the task in (your Focus,
-//   scheduled, planned for a day, started), or clear the notice from the
-//   bell. Reading the bell isn't answering: a read notice stays.
+// - Assigned to you: someone's `tasks.assigned` notice, for each task it names
+//   (a grouped notice names several in `task_ids`) that's open and still
+//   yours. It leaves once you take the task in (your Focus, planned for today
+//   or later, started), or clear the notice from the bell. Reading the bell
+//   isn't answering: a read notice stays. A calendar time doesn't count: the
+//   assigner may have set it.
 // - Mentioned you in a task, a comment on a task you're on: their notices,
 //   until you clear them from the bell or the task closes. A comment asks for
 //   a reply; "your task" when you made it or it's yours.
@@ -23,7 +25,7 @@
 // One row per task (its oldest reason). Ages come from when the item started
 // waiting on you.
 
-import { isOpenTask } from "@contracts/vocabularies";
+import { isOpenTask, taskCategoryOf } from "@contracts/vocabularies";
 
 import { channelLabel } from "@/features/chat/home/view";
 import { messageTree } from "@/features/chat/markup-v2/cache";
@@ -106,14 +108,23 @@ const withProject = (reason: string, project: string | null | undefined) =>
 const liveOpen = (t: Task | undefined): t is Task =>
   !!t && !t.deletedAt && !isUnsavedTaskId(t.id) && isOpenTask(t);
 
-/** You've taken it in: it's in your Focus, scheduled, planned for a day, or started. */
-function takenIn(t: Task, mineQueued: ReadonlySet<string>): boolean {
+/** You've taken it in: it's in your Focus, planned for today or later, or started. */
+function takenIn(t: Task, mineQueued: ReadonlySet<string>, today: string): boolean {
   return (
     mineQueued.has(t.id) ||
-    !!t.scheduledAt ||
-    !!t.committedFor ||
-    (t.statusCategory ?? null) === "in_progress"
+    (!!t.committedFor && t.committedFor >= today) ||
+    taskCategoryOf(t) === "in_progress"
   );
+}
+
+/** The tasks an assignment notice names: its `task_ids`, else its target. */
+function assignedIds(n: PlateNotice): string[] {
+  const ids = n.payload.task_ids;
+  if (Array.isArray(ids)) {
+    const named = ids.filter((id): id is string => typeof id === "string" && id.length > 0);
+    if (named.length > 0) return named;
+  }
+  return n.targetId ? [n.targetId] : [];
 }
 
 function noticeWho(
@@ -128,82 +139,110 @@ function noticeWho(
   return { who: n.actorId ? FORMER : "Someone", whoId: n.actorId ?? null };
 }
 
-/** The task rows: handed, assigned, mentioned, commented. */
-function taskRows(input: PlateInput, me: string): PlateItem[] {
-  const tasks = new Map(input.tasks.map((t) => [t.id, t]));
-  const mineQueued = new Set(input.queue.filter((q) => q.userId === me).map((q) => q.taskId));
-  // The task's best row: its oldest reason (a tie keeps the first found).
-  const best = new Map<string, PlateItem>();
-  const offer = (row: PlateItem) => {
-    const held = best.get(row.key);
-    if (!held || row.sinceMs < held.sinceMs) best.set(row.key, row);
-  };
-  const row = (
-    t: Task,
-    over: Pick<PlateItem, "who" | "whoId" | "why" | "sinceMs" | "action" | "kind">,
-  ): PlateItem => ({
-    key: `task:${t.id}`,
-    what: t.title,
-    target: { type: "task", id: t.id },
-    ...over,
-  });
-  const project = (t: Task) => input.projectNames.get(t.bucketId) ?? null;
+type RowBits = Pick<PlateItem, "who" | "whoId" | "why" | "sinceMs" | "action" | "kind">;
 
-  for (const w of input.waiting) {
-    if (w.kind !== "person" || w.ref !== me || !w.createdBy || w.createdBy === me) continue;
-    const t = tasks.get(w.taskId);
+/** What the task rows read, gathered once. */
+type TaskContext = {
+  me: string;
+  today: string;
+  tasks: ReadonlyMap<string, Task>;
+  mineQueued: ReadonlySet<string>;
+  personName: (id: string) => string | null;
+  project: (t: Task) => string | null;
+  /** Keep a row if it's the task's oldest reason so far. */
+  offer: (t: Task, bits: RowBits) => void;
+};
+
+/** Handed to you: a person wait naming you, put there by someone else. */
+function handedRows(waiting: readonly TaskWaitingEntry[], cx: TaskContext): void {
+  for (const w of waiting) {
+    if (w.kind !== "person" || w.ref !== cx.me || !w.createdBy || w.createdBy === cx.me) continue;
+    const t = cx.tasks.get(w.taskId);
     if (!liveOpen(t)) continue;
-    offer(
-      row(t, {
-        kind: "task",
-        who: input.personName(w.createdBy) ?? FORMER,
-        whoId: w.createdBy,
-        why: withProject("Handed to you", project(t)),
-        sinceMs: at(w.since),
-        action: "Open",
-      }),
-    );
+    cx.offer(t, {
+      kind: "task",
+      who: cx.personName(w.createdBy) ?? FORMER,
+      whoId: w.createdBy,
+      why: withProject("Handed to you", cx.project(t)),
+      sinceMs: at(w.since),
+      action: "Open",
+    });
   }
+}
 
+/** Assigned to you: each task the notice names that's still yours and not taken in. */
+function assignedRows(n: PlateNotice, cx: TaskContext): void {
+  const from = noticeWho(n, cx.personName);
+  for (const id of assignedIds(n)) {
+    const t = cx.tasks.get(id);
+    if (!liveOpen(t) || t.assigneeId !== cx.me || takenIn(t, cx.mineQueued, cx.today)) continue;
+    cx.offer(t, {
+      kind: "task",
+      ...from,
+      why: withProject("Assigned to you", cx.project(t)),
+      sinceMs: at(n.createdAt),
+      action: "Open",
+    });
+  }
+}
+
+/** How a comment or a mention on a task says why it's yours. */
+function noticeWhy(
+  n: PlateNotice,
+  t: Task,
+  cx: TaskContext,
+): Omit<RowBits, "who" | "whoId" | "sinceMs"> | null {
+  if (n.op === "tasks.mentioned") {
+    return { kind: "task", why: withProject("Mentioned you", cx.project(t)), action: "Open" };
+  }
+  if (n.op === "comments.team_mention") {
+    return {
+      kind: "comment",
+      why: withProject("Mentioned your team", cx.project(t)),
+      action: "Reply",
+    };
+  }
+  if (n.op !== "comments.add") return null;
+  const yours = t.assigneeId === cx.me || t.creatorId === cx.me;
+  const why = yours ? "Commented on your task" : withProject("Commented", cx.project(t));
+  return { kind: "comment", why, action: "Reply" };
+}
+
+/** A mention or a comment on a task you can still act on. */
+function talkRows(n: PlateNotice, cx: TaskContext): void {
+  const t = n.targetId ? cx.tasks.get(n.targetId) : undefined;
+  if (!liveOpen(t)) return;
+  const bits = noticeWhy(n, t, cx);
+  if (bits) cx.offer(t, { ...bits, ...noticeWho(n, cx.personName), sinceMs: at(n.createdAt) });
+}
+
+/** The task rows: handed, assigned, mentioned, commented; one per task, its oldest reason. */
+function taskRows(input: PlateInput, me: string): PlateItem[] {
+  const best = new Map<string, PlateItem>();
+  const cx: TaskContext = {
+    me,
+    today: input.today,
+    tasks: new Map(input.tasks.map((t) => [t.id, t])),
+    mineQueued: new Set(input.queue.filter((q) => q.userId === me).map((q) => q.taskId)),
+    personName: input.personName,
+    project: (t) => input.projectNames.get(t.bucketId) ?? null,
+    offer: (t, bits) => {
+      const row: PlateItem = {
+        key: `task:${t.id}`,
+        what: t.title,
+        target: { type: "task", id: t.id },
+        ...bits,
+      };
+      const held = best.get(row.key);
+      // A tie keeps the first found.
+      if (!held || row.sinceMs < held.sinceMs) best.set(row.key, row);
+    },
+  };
+  handedRows(input.waiting, cx);
   for (const n of input.notices) {
-    if (n.dismissedAt || n.targetType !== "task" || !n.targetId) continue;
-    if (n.actorId && n.actorId === me) continue;
-    const t = tasks.get(n.targetId);
-    if (!liveOpen(t)) continue;
-    const from = noticeWho(n, input.personName);
-    const since = at(n.createdAt);
-    if (n.op === "tasks.assigned") {
-      const count = typeof n.payload.count === "number" ? n.payload.count : 1;
-      if (count > 1 || t.assigneeId !== me || takenIn(t, mineQueued)) continue;
-      offer(
-        row(t, {
-          kind: "task",
-          ...from,
-          why: withProject("Assigned to you", project(t)),
-          sinceMs: since,
-          action: "Open",
-        }),
-      );
-    } else if (n.op === "tasks.mentioned") {
-      offer(
-        row(t, {
-          kind: "task",
-          ...from,
-          why: withProject("Mentioned you", project(t)),
-          sinceMs: since,
-          action: "Open",
-        }),
-      );
-    } else if (n.op === "comments.add" || n.op === "comments.team_mention") {
-      const yours = t.assigneeId === me || t.creatorId === me;
-      const why =
-        n.op === "comments.team_mention"
-          ? withProject("Mentioned your team", project(t))
-          : yours
-            ? "Commented on your task"
-            : withProject("Commented", project(t));
-      offer(row(t, { kind: "comment", ...from, why, sinceMs: since, action: "Reply" }));
-    }
+    if (n.dismissedAt || n.targetType !== "task" || (n.actorId && n.actorId === me)) continue;
+    if (n.op === "tasks.assigned") assignedRows(n, cx);
+    else talkRows(n, cx);
   }
   return [...best.values()];
 }
@@ -220,18 +259,17 @@ function chatRows(chat: PlateChatData, anwOn: boolean): PlateItem[] {
         : type === DI_TYPE
           ? "@D.I."
           : "a linked item";
-  const rows: PlateItem[] = [];
-  for (const item of chat.items) {
+  const rowOf = (item: ChatCatchupItem): PlateItem | null => {
     const reason = CHAT_WHY[item.reason];
-    if (!reason || !PLATE_CHAT_REASONS.has(item.reason) || !item.messageId) continue;
+    if (!reason || !PLATE_CHAT_REASONS.has(item.reason) || !item.messageId) return null;
     const channel = channels.get(item.channelId);
-    if (channel?.anwRoom && !anwOn) continue;
+    if (channel?.anwRoom && !anwOn) return null;
     const m = chat.messages[item.messageId];
-    if (!m || m.deletedAt) continue;
+    if (!m || m.deletedAt) return null;
     const person = m.authorId ? people.get(m.authorId) : undefined;
     const where =
-      item.reason === "dm" || channel?.kind !== "channel" ? null : channelLabel(channel);
-    rows.push({
+      item.reason !== "dm" && channel?.kind === "channel" ? channelLabel(channel) : null;
+    return {
       key: `chat:${item.id}`,
       kind: "chat",
       what: toExcerptText(messageTree(m.id, m.updatedAt, m.body), nameOf) || "Message",
@@ -241,14 +279,16 @@ function chatRows(chat: PlateChatData, anwOn: boolean): PlateItem[] {
       sinceMs: at(item.createdAt),
       action: "Reply",
       target: { type: "chat", channelId: item.channelId, messageId: item.messageId },
-    });
-  }
-  return rows;
+    };
+  };
+  return chat.items.map(rowOf).filter((r): r is PlateItem => r !== null);
 }
 
 export type PlateInput = {
   /** The signed-in person (null: nobody, nothing to show). */
   me: string | null;
+  /** Today in the reader's zone (YYYY-MM-DD): a task planned for today or later is taken in. */
+  today: string;
   tasks: readonly Task[];
   /** Focus line-ups (yours says what you've taken in). */
   queue: readonly TaskQueueEntry[];
@@ -271,6 +311,35 @@ export function onMyPlateForHome(input: PlateInput): PlateItem[] {
   if (!me) return [];
   const rows = [...taskRows(input, me), ...(input.chat ? chatRows(input.chat, input.anwOn) : [])];
   return rows.sort((a, b) => a.sinceMs - b.sinceMs || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** A source's state, as the kit's gate reads it. */
+export type PlateSignal = { loading: boolean; error: boolean; updatedAt?: number | null };
+
+/**
+ * The parts' states as one (AC5): loading while any part is. The tile is a
+ * first failure when every part failed with nothing kept, or when a part
+ * failed with nothing kept and the rest show no rows: the tray must never
+ * stand in for a failure. Otherwise rows show with "Updated" at the oldest
+ * kept value of a failed part (now, when one never loaded).
+ */
+export function mergePlateSignals(
+  parts: readonly PlateSignal[],
+  shown: number,
+  nowMs: number,
+): PlateSignal {
+  const loading = parts.some((p) => p.loading);
+  const failed = parts.filter((p) => p.error);
+  if (failed.length === 0) return { loading, error: false, updatedAt: null };
+  const stamps = failed.map((p) => p.updatedAt).filter((n): n is number => typeof n === "number");
+  const blind = stamps.length < failed.length;
+  const nothingKept = stamps.length === 0 && failed.length === parts.length;
+  if (nothingKept || (blind && shown === 0)) return { loading, error: true, updatedAt: null };
+  return {
+    loading,
+    error: true,
+    updatedAt: blind ? Math.min(nowMs, ...stamps) : Math.min(...stamps),
+  };
 }
 
 const MINUTE = 60_000;

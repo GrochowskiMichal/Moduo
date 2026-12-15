@@ -56,7 +56,6 @@ import { sessionResources, useResource } from "@/lib/resource-cache";
 import { getRuntime } from "@/lib/runtime";
 import type { EmailModuleBundle, HabitRow, ModuoRuntime } from "@/lib/runtime.types";
 import type { AnwBoard } from "@/lib/runtime.types.anw";
-import { listenCatchup } from "@/lib/runtime.web.catchup-live";
 import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import type { StoreSnapshot } from "@/lib/sync/store";
@@ -265,33 +264,25 @@ function useSource<T>(
   );
 }
 
-/** How long a burst of Catch up row changes settles before a re-read (Catch up's own wait). */
-const CATCHUP_SETTLE_MS = 400;
-
 /**
- * A count that goes up once a burst of your Catch up rows settles (HW-21: the
- * plate's chat read). The app's one Catch up feed per person (DP-0); idle
- * while `userId` is null.
+ * HW-21: On my plate's chat (your open Catch up items that ask something of
+ * you), read like every other Home source: on mount and when Home is back in
+ * front. Only with an On my plate tile and Chat to read.
  */
-function useCatchupStamp(userId: string | null): number {
-  const [stamp, setStamp] = useState(0);
-  useEffect(() => {
-    if (!userId || typeof window === "undefined") return;
-    let timer: number | null = null;
-    const stop = listenCatchup(userId, (event) => {
-      if (event.type === "lost") return;
-      if (timer !== null) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        timer = null;
-        setStamp((n) => n + 1);
-      }, CATCHUP_SETTLE_MS);
-    });
-    return () => {
-      if (timer !== null) window.clearTimeout(timer);
-      stop();
-    };
-  }, [userId]);
-  return stamp;
+function usePlateChatSource(
+  wanted: boolean,
+  chatVisible: boolean,
+  userId: string | null,
+  workspaceId: string | null,
+): WidgetSource<PlateChatData> {
+  return useSource<PlateChatData>(
+    "plate-chat",
+    wanted && chatVisible,
+    userId,
+    workspaceId,
+    EMPTY_PLATE_CHAT,
+    readPlateChat,
+  );
 }
 
 /** A count that goes up every `ms` while `on` (a source's refresh stamp). */
@@ -660,19 +651,7 @@ export function DashboardDataProvider({
     viewChatKey,
   );
 
-  // HW-21: On my plate's chat, read again when your Catch up rows move (an
-  // item answered in Chat leaves Home too).
-  const wantsPlateChat = has("on-my-plate") && chatVisible;
-  const plateChatStamp = useCatchupStamp(wantsPlateChat ? userId : null);
-  const plateChat = useSource<PlateChatData>(
-    "plate-chat",
-    wantsPlateChat,
-    userId,
-    workspaceId,
-    EMPTY_PLATE_CHAT,
-    readPlateChat,
-    plateChatStamp,
-  );
+  const plateChat = usePlateChatSource(has("on-my-plate"), chatVisible, userId, workspaceId);
 
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;

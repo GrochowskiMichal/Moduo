@@ -13,6 +13,7 @@ import {
   openPlateItem,
   PLATE_EMPTY,
   PlateEmpty,
+  PlateNoAccess,
   PlateRow,
   useOnMyPlate,
 } from "./on-my-plate-widget";
@@ -47,7 +48,8 @@ function All({
 }
 
 export function OnMyPlateExpanded({ item }: ExpandedSlotProps) {
-  const { items, nowMs, source } = useOnMyPlate();
+  const { items, nowMs, source, access } = useOnMyPlate();
+  if (!access) return <PlateNoAccess />;
   return (
     <TileBoxProvider titleHidden>
       <SourceGate

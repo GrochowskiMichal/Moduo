@@ -9,6 +9,7 @@ import { makeTask } from "@/features/tasks/helpers";
 import type { Task, TaskQueueEntry, TaskWaitingEntry } from "@/features/tasks/model";
 
 import {
+  mergePlateSignals,
   onMyPlateForHome,
   plateAge,
   type PlateChatData,
@@ -20,6 +21,7 @@ const ME = "u-me";
 const ANA = "u-ana";
 const JONAS = "u-jonas";
 const NOW_MS = Date.parse("2026-10-14T10:00:00Z");
+const TODAY = "2026-10-14";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const ago = (ms: number) => new Date(NOW_MS - ms).toISOString();
@@ -198,6 +200,7 @@ function chatOf(
 const shape = (over: Partial<Parameters<typeof onMyPlateForHome>[0]> = {}) =>
   onMyPlateForHome({
     me: ME,
+    today: TODAY,
     tasks: [],
     queue: [],
     waiting: [],
@@ -277,21 +280,34 @@ describe("on my plate (HW-21, W15)", () => {
     ]);
   });
 
-  it("an assigned task leaves once it's in my Focus, scheduled, planned for a day, started, or not mine", () => {
-    const ids = ["queued", "scheduled", "committed", "started", "theirs", "open"];
+  it("an assigned task leaves once it's in my Focus, planned for today or later, started, or not mine", () => {
+    const ids = [
+      "queued",
+      "committed",
+      "later",
+      "started",
+      "theirs",
+      "open",
+      "timed",
+      "stale-plan",
+    ];
     const rows = shape({
       tasks: [
         task("queued"),
-        task("scheduled", { scheduledAt: ago(-DAY) }),
-        task("committed", { committedFor: "2026-10-15" }),
+        task("committed", { committedFor: TODAY }),
+        task("later", { committedFor: "2026-10-15" }),
         task("started", { statusCategory: "in_progress" }),
         task("theirs", { assigneeId: ANA }),
         task("open"),
+        // A calendar time may be the assigner's: it isn't taken in.
+        task("timed", { scheduledAt: ago(-DAY) }),
+        // Nor is a plan for a day gone by.
+        task("stale-plan", { committedFor: "2026-10-01" }),
       ],
       queue: [queued("queued"), queued("open", ANA)],
       notices: ids.map((id, i) => notice(`n${i}`, "tasks.assigned", id)),
     });
-    expect(rows.map((r) => r.key)).toEqual(["task:open"]);
+    expect(rows.map((r) => r.key).sort()).toEqual(["task:open", "task:stale-plan", "task:timed"]);
   });
 
   it("an item stays until it's answered: a read notice still counts, a dismissed one doesn't", () => {
@@ -305,15 +321,16 @@ describe("on my plate (HW-21, W15)", () => {
     expect(rows.map((r) => r.key)).toEqual(["task:read"]);
   });
 
-  it("leaves out my own assignments and a batch notice that names no one task", () => {
+  it("leaves out my own assignments; a grouped notice offers each task it names", () => {
     const rows = shape({
-      tasks: [task("mine"), task("batch")],
+      tasks: [task("mine"), task("a"), task("b"), task("c", { assigneeId: ANA })],
       notices: [
         notice("n1", "tasks.assigned", "mine", { actorId: ME }),
-        notice("n2", "tasks.assigned", "batch", { payload: { count: 3 } }),
+        notice("n2", "tasks.assigned", "a", { payload: { count: 3, task_ids: ["a", "b", "c"] } }),
       ],
     });
-    expect(rows).toEqual([]);
+    expect(rows.map((r) => r.key).sort()).toEqual(["task:a", "task:b"]);
+    expect(rows.every((r) => r.why === "Assigned to you, Website relaunch")).toBe(true);
   });
 
   it("a comment on my task asks for a reply; a mention in a task says so", () => {
@@ -453,5 +470,36 @@ describe("on my plate (HW-21, W15)", () => {
     expect(plateAge(NOW_MS - DAY, NOW_MS)).toBe("1 day");
     expect(plateAge(NOW_MS - 2 * DAY - 5 * HOUR, NOW_MS)).toBe("2 days");
     expect(plateAge(NOW_MS + 60_000, NOW_MS)).toBe("Just now");
+  });
+});
+
+describe("on my plate's sources as one state (AC5)", () => {
+  const fine = { loading: false, error: false, updatedAt: null };
+  const blind = { loading: false, error: true, updatedAt: null };
+  const kept = (ms: number) => ({ loading: false, error: true, updatedAt: ms });
+
+  it("is fine when every part is, and loading while any part loads", () => {
+    expect(mergePlateSignals([fine, fine], 0, NOW_MS)).toEqual(fine);
+    expect(mergePlateSignals([fine, { ...fine, loading: true }], 0, NOW_MS).loading).toBe(true);
+  });
+
+  it("is a first failure when every part failed with nothing kept", () => {
+    expect(mergePlateSignals([blind, blind], 3, NOW_MS)).toEqual(blind);
+  });
+
+  it("never shows the empty tray for a part that failed with nothing kept", () => {
+    expect(mergePlateSignals([blind, fine], 0, NOW_MS)).toEqual(blind);
+  });
+
+  it("shows the other parts' rows as updated now when a part never loaded", () => {
+    expect(mergePlateSignals([blind, fine], 2, NOW_MS)).toEqual(kept(NOW_MS));
+  });
+
+  it("says updated at the oldest kept value of a failed part", () => {
+    const older = NOW_MS - 9 * 60_000;
+    expect(mergePlateSignals([kept(older), kept(NOW_MS - 60_000), fine], 0, NOW_MS)).toEqual(
+      kept(older),
+    );
+    expect(mergePlateSignals([kept(older), blind], 1, NOW_MS)).toEqual(kept(older));
   });
 });
