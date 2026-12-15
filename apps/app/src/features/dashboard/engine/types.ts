@@ -106,6 +106,8 @@ export const WIDGET_TYPES = [
   "up-next",
   // HW-22: People to reach (W21); "needs-attention" and "reconnect" merge into it.
   "people-to-reach",
+  // HW-25: Catch up (W50), chat waiting for you; replaces "chat".
+  "catch-up",
   // HW-30: Hub (W19), the heart of a scoped page; "pinned" is its smallest size.
   "hub",
 ] as const;

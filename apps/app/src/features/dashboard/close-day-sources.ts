@@ -42,16 +42,22 @@ export async function readMeetingNotes(
   };
 }
 
-/** Catch up's open items, the messages they point at, the people and the channels. */
+/**
+ * Catch up's open items, the messages they point at, the people, the channels
+ * and each conversation's new count. Close the day (HW-16) and Catch up
+ * (HW-25) share this one read.
+ */
 export async function readCatchupChat(
   runtime: ModuoRuntime,
   workspaceId: string,
 ): Promise<CatchupChatData> {
   const chat = runtime.chat;
-  const [open, people, channels] = await Promise.all([
+  const [open, people, channels, counts] = await Promise.all([
     chat.catchupOpen(workspaceId),
     chat.people(workspaceId),
     chat.listChannels(workspaceId),
+    // HW-25: Catch up's "acme, 3 new"; a failed count only drops the number.
+    chat.counts(workspaceId).catch(() => null),
   ]);
   if (open.error) throw new Error(open.error.message);
   if (people.error) throw new Error(people.error.message);
@@ -63,5 +69,6 @@ export async function readCatchupChat(
     if (read.error) throw new Error(read.error.message);
     for (const m of read.data) messages[m.id] = m;
   }
-  return { items, messages, people: people.data, channels };
+  const unread = counts && !counts.error ? counts.data : undefined;
+  return { items, messages, people: people.data, channels, ...(unread ? { unread } : {}) };
 }

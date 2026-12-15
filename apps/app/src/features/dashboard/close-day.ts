@@ -27,6 +27,7 @@ import type {
   ChatChannel,
   ChatMessage,
   ChatPerson,
+  ChatUnread,
 } from "@/features/chat/model";
 import { authorName } from "@/features/chat/stream/author";
 import { waitingAge, type WaitingMail } from "@/features/tasks/home-waiting";
@@ -69,6 +70,11 @@ export interface CatchupChatData {
   messages: Readonly<Record<string, ChatMessage>>;
   people: ChatPerson[];
   channels: ChatChannel[];
+  /**
+   * HW-25: per conversation, how many are new (an Every-message line in
+   * Catch up says "acme, 3 new"). Absent when that read failed.
+   */
+  unread?: ChatUnread[];
 }
 
 /** Which of today's meetings were asked for linked notes, and which have one. */

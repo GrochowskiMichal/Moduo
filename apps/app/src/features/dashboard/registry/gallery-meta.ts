@@ -38,7 +38,10 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   timetracking: { icon: Timer, description: "Your tracked task time this week." },
   email: { icon: Mail, description: "Unread + snoozed + follow-ups (desktop)." },
   "recently-linked": { icon: Link2, description: "The spine's most recent links." },
-  activity: { icon: Activity, description: "Cross-module activity + notifications." },
+  activity: {
+    icon: Activity,
+    description: "What happened across your work, newest first, links included.",
+  },
   "needs-attention": { icon: Users, description: "Contacts that need a nudge." },
   reconnect: { icon: UserRoundPlus, description: "People you haven't touched lately." },
   clock: { icon: Clock, description: "Local time + extra timezones." },
@@ -89,6 +92,10 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   "people-to-reach": {
     icon: UserRoundPlus,
     description: "A follow-up that's due, a lead gone quiet, someone you haven't talked to.",
+  },
+  "catch-up": {
+    icon: Inbox,
+    description: "What's waiting for you in Chat: mentions, replies, messages.",
   },
   hub: {
     icon: Pin,

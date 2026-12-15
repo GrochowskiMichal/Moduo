@@ -88,14 +88,14 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   "src/features/contacts/ui/contact-directory.tsx": ["letter"],
   "src/features/contacts/ui/linked-sections.tsx": ["label"],
   // Dashboard: entity types, relation kinds, widget sections.
-  "src/features/dashboard/ui/widgets/recently-linked-widget.tsx": [
-    "RELATION_KIND_LABELS[item.relationKind] ?? item.relationKind",
-  ],
   // Hub (HW-30): a block's name ("Open tasks, 1 late", "Latest"), the meeting
   // line ("Next meeting, in 50 min", "No meeting booked") and an item's kind
   // ("Note", "File"), all the app's own words from `hub.ts`.
   "src/features/dashboard/ui/widgets/hub-widget.tsx": ["label", "cap", "cap", "kind"],
   "src/features/dashboard/ui/widgets/hub-expanded.tsx": ["label", "cap", "kind"],
+  // Activity (HW-35): the day labels ("Today", "Yesterday", "Earlier"), the
+  // app's own words from `activityDay`.
+  "src/features/dashboard/ui/widgets/activity-parts.tsx": ["day"],
   "src/features/dashboard/ui/widgets/widget-primitives.tsx": ["children"],
   // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
   // ("Meetings", "Personal", "Your work"), all the app's own words.

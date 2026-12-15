@@ -175,6 +175,17 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-25: Catch up (W50).
+    name: "Catch up",
+    stories: [
+      "home-fit-catch-up--medium",
+      "home-fit-catch-up--large",
+      "home-fit-catch-up--hover",
+      "home-fit-catch-up--edges",
+      "home-fit-catch-up--states",
+    ],
+  },
+  {
     // HW-24: Board (W52).
     name: "Board",
     stories: [
@@ -198,6 +209,18 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-hub--item",
       "home-fit-hub--edges",
       "home-fit-hub--states",
+    ],
+  },
+  {
+    // HW-35: Activity (W35).
+    name: "Activity",
+    stories: [
+      "home-fit-activity--large",
+      "home-fit-activity--big",
+      "home-fit-activity--hover",
+      "home-fit-activity--scoped",
+      "home-fit-activity--edges",
+      "home-fit-activity--states",
     ],
   },
 ];

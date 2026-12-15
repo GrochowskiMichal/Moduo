@@ -301,6 +301,21 @@ export function notificationSummary(
   /** Names references in a comment's excerpt for this reader (RF-1); see spineActivityLine. */
   referenceName?: (ref: ReferenceRef) => string,
 ): string {
+  const { who, verb } = notificationParts(group, currentUserId, subject, referenceName);
+  return `${who} ${verb}`;
+}
+
+/**
+ * The card's sentence in its two parts, so a surface can set who apart (Home's
+ * Activity draws the name strong, HW-35): `who` is "<Actor>[ and N others]",
+ * `verb` the rest. {@link notificationSummary} is `${who} ${verb}`.
+ */
+export function notificationParts(
+  group: NotificationGroup,
+  currentUserId: string | null,
+  subject?: string | null,
+  referenceName?: (ref: ReferenceRef) => string,
+): { who: string; verb: string } {
   const latest = newestItem(group);
   const actor = spineActorName(latest, currentUserId);
   const verbRaw = spineActivityLine(latest, { referenceName });
@@ -308,7 +323,7 @@ export function notificationSummary(
   const verb = subject ? nameTheItem(verbLine, subject) : verbLine;
   const others = Math.max(0, group.actorIds.length - 1);
   const who = others > 0 ? `${actor} and ${others} ${others === 1 ? "other" : "others"}` : actor;
-  return `${who} ${verb}`;
+  return { who, verb };
 }
 
 /**
