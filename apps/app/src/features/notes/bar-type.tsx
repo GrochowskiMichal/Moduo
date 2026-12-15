@@ -114,7 +114,7 @@ export function NoteNewBody({
     made.saved.catch((e: unknown) => {
       toast.dismiss(toastId);
       // Not saved: the words come back while the bar is still empty, so nothing typed is lost.
-      if (lineRef.current && lineRef.current.value === "") {
+      if (lineRef.current?.value === "" && !bodyRef.current?.value) {
         type(words.line);
         setBody(words.body);
       }

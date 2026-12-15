@@ -56,8 +56,9 @@ beforeAll(() => {
   h.auth.runtime = {
     calendar: {
       listModule: async () => {
-        if (h.listFails) throw new Error("offline");
-        return { events: [ev("Standup", at(10), at(11))], accounts: [] };
+        // The web port never rejects: a failed read resolves `degraded`.
+        if (h.listFails) return { events: [], accounts: [], degraded: true, truncated: [] };
+        return { events: [ev("Standup", at(10), at(11))], accounts: [], degraded: false };
       },
       bookingVideo: async () => ({ google_meet: h.video.google, zoom: h.video.zoom }),
       bookingHost: async () => ({
@@ -260,6 +261,13 @@ describe("the Booking link body", () => {
       fireEvent.keyDown(line, { key: "Enter" });
       expect(onDone).not.toHaveBeenCalled();
       expect(h.created).toEqual([]);
+      // That ↵ read again; once the read answers, ↵ makes the link.
+      h.listFails = false;
+      fireEvent.keyDown(line, { key: "Enter" });
+      await waitFor(() => expect(screen.queryByText(/Couldn't read your calendars/)).toBeNull());
+      fireEvent.keyDown(line, { key: "Enter" });
+      expect(onDone).toHaveBeenCalled();
+      await waitFor(() => expect(h.created).toHaveLength(1));
     } finally {
       h.listFails = false;
     }

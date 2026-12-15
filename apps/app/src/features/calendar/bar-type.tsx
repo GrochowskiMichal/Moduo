@@ -56,7 +56,8 @@ function startOfDay(ms: number): number {
 }
 
 type Loaded = {
-  window: CalendarWindow;
+  /** Null after a failed read: nothing is covered, so the next attempt reads again. */
+  window: CalendarWindow | null;
   events: CalendarEventModel[];
   accounts: CalendarAccountModel[];
   /** The read failed: nothing here is known (a booking link mustn't guess your calendars). */
@@ -72,6 +73,8 @@ function useCalendarAround(
   runtime: ModuoRuntime | null,
   workspaceId: string | null,
   dayStartMs: number,
+  /** Bumped to read again after a failure. */
+  attempt = 0,
 ): Loaded | null {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const covered = windowCovers(
@@ -83,19 +86,25 @@ function useCalendarAround(
     if (!runtime || !workspaceId || covered) return;
     let live = true;
     const window = busyWindowFor(new Date(dayStartMs), new Date(dayStartMs + DAY));
+    // Unread (the web port resolves `degraded` rather than failing): the strip shows the day
+    // with nothing on it and an event can still be added; a booking link waits. No window is
+    // kept, so a later attempt reads again.
+    const unread = (was: Loaded | null): Loaded =>
+      was ?? { window: null, events: [], accounts: [], failed: true };
     runtime.calendar.listModule(workspaceId, window).then(
       (bundle) => {
-        if (live) setLoaded({ window, events: bundle.events, accounts: bundle.accounts });
+        if (!live) return;
+        if (bundle.degraded) setLoaded(unread);
+        else setLoaded({ window, events: bundle.events, accounts: bundle.accounts });
       },
       () => {
-        // Unread: the strip shows the day with nothing on it, and the add still works.
-        if (live) setLoaded((was) => was ?? { window, events: [], accounts: [], failed: true });
+        if (live) setLoaded(unread);
       },
     );
     return () => {
       live = false;
     };
-  }, [runtime, workspaceId, dayStartMs, covered]);
+  }, [runtime, workspaceId, dayStartMs, covered, attempt]);
   return loaded;
 }
 
@@ -471,7 +480,7 @@ function DayStripView({ strip }: { strip: ReturnType<typeof dayStrip> }) {
         ))}
         {strip.events.map((e, i) => (
           <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: two events can share a start and a title.
+            // eslint-disable-next-line react/no-array-index-key -- two events can share a start and a title
             key={`${e.left}:${e.title}:${i}`}
             className="absolute inset-y-1 flex items-center truncate rounded-sm bg-state-active px-1 text-2xs text-muted-foreground"
             style={{ insetInlineStart: `${e.left}%`, width: `${e.width}%` }}
@@ -622,18 +631,28 @@ export function BookingNewBody({
   const [video, setVideo] = useState<{ google_meet: boolean; zoom: boolean } | null>(null);
   const lineRef = useRef<HTMLInputElement | null>(null);
   const [today] = useState(() => startOfDay(Date.now()));
-  const loaded = useCalendarAround(runtime, workspaceId, today);
+  // ↵ after a failed read reads again.
+  const [attempt, setAttempt] = useState(0);
+  const loaded = useCalendarAround(runtime, workspaceId, today, attempt);
+  const [videoFailed, setVideoFailed] = useState(false);
 
   useEffect(() => {
     if (!runtime) return;
     let live = true;
-    void runtime.calendar.bookingVideo().then((v) => {
-      if (live) setVideo(v);
-    });
+    runtime.calendar.bookingVideo().then(
+      (v) => {
+        if (!live) return;
+        setVideo(v);
+        setVideoFailed(false);
+      },
+      () => {
+        if (live) setVideoFailed(true);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [runtime]);
+  }, [runtime, attempt]);
 
   const name = line.trim();
   const slug = slugFor(name || "intro call", suffix);
@@ -643,13 +662,8 @@ export function BookingNewBody({
   // ↵ before the video and calendar reads answer: say so rather than doing nothing.
   const [early, setEarly] = useState(false);
   const ready = video !== null && loaded !== null;
-  const blocker = bookingBlocker({
-    video,
-    provider,
-    failed: loaded?.failed === true,
-    early,
-    ready,
-  });
+  const failed = loaded?.failed ? "calendars" : videoFailed ? "video" : null;
+  const blocker = bookingBlocker({ video, provider, failed, early, ready });
 
   const type = (next: string) => {
     setLine(next);
@@ -659,7 +673,8 @@ export function BookingNewBody({
   const make = (more: boolean) => {
     if (!runtime || !workspaceId || !userId) return;
     if (!name || blocker || !provider || !ready) {
-      if (name && !ready) setEarly(true);
+      if (failed) setAttempt((n) => n + 1);
+      else if (name && !ready) setEarly(true);
       lineRef.current?.focus();
       return;
     }
@@ -839,14 +854,16 @@ function videoProviderOf(
 function bookingBlocker(q: {
   video: { google_meet: boolean; zoom: boolean } | null;
   provider: VideoProvider | null;
-  failed: boolean;
+  /** Which read failed (calendars first: they decide when you're busy). */
+  failed: "calendars" | "video" | null;
   early: boolean;
   ready: boolean;
 }): string | null {
   if (q.video && !q.provider) return "Connect Google or Zoom in Calendar's booking links first.";
-  if (q.failed) {
-    return "Couldn't read your calendars, so the link can't tell when you're busy. Try again in a moment.";
+  if (q.failed === "calendars") {
+    return "Couldn't read your calendars, so the link can't tell when you're busy. Press ↵ to try again.";
   }
+  if (q.failed === "video") return "Couldn't check your video connection. Press ↵ to try again.";
   if (q.early && !q.ready) return "Reading your calendars. Press ↵ again in a moment.";
   return null;
 }

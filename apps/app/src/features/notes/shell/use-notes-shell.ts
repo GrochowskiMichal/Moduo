@@ -16,6 +16,7 @@ import { dispatchLayoutPanelsSet, useFeaturePanelState } from "../../layout/pane
 import {
   draftFor,
   folderBeside,
+  hasPendingNewNote,
   provideNotesSaver,
   requestNewNote,
   startNoteDraft,
@@ -170,6 +171,18 @@ export function useNotesShell() {
       if (!opened && asked) requestNewNote(asked);
     }
   }, [search.action, canEdit, loading]);
+  // A bar request kept because the engine wasn't up: open it once the engine is.
+  useEffect(() => {
+    if (search.action !== "new" || !canEdit || loading || !engine || degraded) return;
+    if (!hasPendingNewNote()) return;
+    const asked = takePendingNewNote();
+    if (!asked) return;
+    openDraftRef.current(asked.folder.parentId, {
+      replace: true,
+      toPages: asked.folder.toPages,
+      words: { title: asked.title, body: asked.body },
+    });
+  }, [search.action, canEdit, loading, engine, degraded]);
   useEffect(() => onCreateNew(() => openDraftRef.current(null)), []);
 
   // Stale deep link: loaded and the id is neither a note nor the draft.
