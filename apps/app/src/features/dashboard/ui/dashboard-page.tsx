@@ -116,6 +116,14 @@ export function DashboardPage() {
     },
     [layout, commitWidgets],
   );
+  // A body's own Remove (HW-42: a passed Countdown) takes it off whichever page holds it.
+  const removeOnItsPage = useCallback(
+    (id: string) => {
+      const page = layout.pages.find((p) => p.widgets.some((w) => w.id === id));
+      if (page) commitWidgets(page.id, removeWidget(page.widgets, id));
+    },
+    [layout, commitWidgets],
+  );
   // While a widget's expanded view is open, Home's own keys wait: Escape
   // closes the box, and ←/→ belong to it, not the pages behind it.
   const [expandedOpen, setExpandedOpen] = useState(false);
@@ -195,6 +203,7 @@ export function DashboardPage() {
         layout={dash.layout}
         updateConfig={dash.updateWidgetConfig}
         resize={resizeOnItsPage}
+        remove={removeOnItsPage}
         onExpandedChange={setExpandedOpen}
       >
         <div className="relative flex h-full min-h-0 w-full flex-col bg-background">

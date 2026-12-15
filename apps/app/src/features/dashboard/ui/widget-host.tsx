@@ -27,6 +27,8 @@ export interface WidgetHostProps {
   updateConfig: (widgetId: string, patch: Record<string, unknown>) => void;
   /** Resize on the widget's page; a size with no room keeps the old one. */
   resize: (widgetId: string, size: WidgetSize) => void;
+  /** Take a widget off its page (a body's own Remove, HW-42). */
+  remove?: (widgetId: string) => void;
   /** The box opened or closed (Home pauses its page keys meanwhile). */
   onExpandedChange?: (open: boolean) => void;
   children: ReactNode;
@@ -36,6 +38,7 @@ export function WidgetHost({
   layout,
   updateConfig,
   resize,
+  remove,
   onExpandedChange,
   children,
 }: WidgetHostProps) {
@@ -47,8 +50,9 @@ export function WidgetHost({
       resize,
       expand: (widgetId, opts) => setRequest({ widgetId, view: "content", item: opts?.item }),
       openSettings: (widgetId) => setRequest({ widgetId, view: "settings" }),
+      remove,
     }),
-    [updateConfig, resize],
+    [updateConfig, resize, remove],
   );
 
   const page = request

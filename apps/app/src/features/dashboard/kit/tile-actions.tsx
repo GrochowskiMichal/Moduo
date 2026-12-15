@@ -21,6 +21,8 @@ export interface TileActions {
   openModule: (() => void) | null;
   /** True inside the expanded view: rows there act, they don't expand again. */
   expanded: boolean;
+  /** Take the widget off Home (a body's own Remove, HW-42); absent outside a live tile. */
+  remove?: () => void;
 }
 
 const NOOP: TileActions = {

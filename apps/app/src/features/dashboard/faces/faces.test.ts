@@ -111,8 +111,10 @@ describe("faces", () => {
 
   it("faces have no title row: the catalog marks them and their bodies draw the tile", () => {
     for (const kind of FACE_KINDS) expect(isFaceKind(kind)).toBe(true);
-    // Weather and Countdown join when their blocks (HW-41, HW-42) move their bodies to faces.
+    // Weather joins when its block (HW-41) moves its body to faces.
     expect(WIDGET_CATALOG.clock.face).toBe(true);
+    expect(WIDGET_CATALOG.countdown.face).toBe(true);
+    expect(WIDGET_CATALOG.countdown.drawsOwnTitle).toBe(true);
     expect(isFaceKind("focus")).toBe(false);
     expect(WIDGET_CATALOG.focus.face).toBeUndefined();
     expect(WIDGET_CATALOG.clock.drawsOwnTitle).toBe(true);
@@ -120,5 +122,10 @@ describe("faces", () => {
 
   it("Clock offers exactly the sizes the studio drew: 1×1, 2×1 and 2×2", () => {
     expect(WIDGET_CATALOG.clock.sizes).toEqual(["1x1", "2x1", "2x2"]);
+  });
+
+  it("Countdown offers the sizes the studio drew: 1×1 and 2×1 (the default)", () => {
+    expect(WIDGET_CATALOG.countdown.sizes).toEqual(["1x1", "2x1"]);
+    expect(WIDGET_CATALOG.countdown.defaultSize).toBe("2x1");
   });
 });

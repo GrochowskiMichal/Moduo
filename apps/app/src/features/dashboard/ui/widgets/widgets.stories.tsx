@@ -246,7 +246,7 @@ function Gallery({ density }: { density: WidgetDensity }) {
     ["habits", "4x4"],
     ["clock", "2x2"],
     ["focus-timer", "2x2"],
-    ["countdown", "2x2"],
+    ["countdown", "2x1"],
     ["weather", "2x2"],
     ["quick-capture", "2x2"],
     ["pinned", "2x2"],

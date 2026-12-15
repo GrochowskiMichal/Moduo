@@ -198,12 +198,16 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/tasks",
     drawsOwnTitle: true,
   },
+  // HW-42 (W46): four faces (features/dashboard/faces). The kind stays; a saved
+  // 2×2 fits to 2×1 in place.
   countdown: {
     type: "countdown",
     label: "Countdown",
-    sizes: ["2x2"],
-    defaultSize: "2x2",
+    sizes: ["1x1", "2x1"],
+    defaultSize: "2x1",
     defaultConfig: {},
+    drawsOwnTitle: true,
+    face: true,
   },
   "quick-capture": {
     type: "quick-capture",
