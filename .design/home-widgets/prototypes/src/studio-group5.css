@@ -132,3 +132,9 @@
 .g5xn { width: 680px; display: grid; gap: 0; }
 .g5xn .g5nt { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 4px; }
 .g5lc .nm > span { overflow: hidden; text-overflow: ellipsis; }
+.g5toast { display: inline-flex; gap: 14px; align-items: center; height: 36px; padding: 0 14px; border-radius: 10px; background: var(--card2); box-shadow: 0 0 0 1px var(--line), 0 10px 28px oklch(0 0 0 / 0.4); font-size: 13px; white-space: nowrap; }
+.g5toast b { font-weight: 500; }
+.g5ws span { overflow: hidden; text-overflow: ellipsis; }
+/* the shell's segmented control sits on --bg, which isn't Light-aware: give it the Light page colour inside group 5's windows */
+:root[data-surf="light"] .scroller .g5win .xseg, :root[data-surf="light"] .scroller .w .xseg { background: oklch(0.965 0 0); }
+:root[data-surf="light"] .scroller .g5win .xseg span.on { background: var(--tile); box-shadow: 0 0 0 1px var(--line); }

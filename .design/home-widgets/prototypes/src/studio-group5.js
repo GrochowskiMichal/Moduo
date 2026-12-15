@@ -431,4 +431,231 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-g5all]"); if (a) { G5.all = a.dataset.g5all === "1"; for (const x of document.querySelectorAll("[data-g5all]")) x.setAttribute("aria-pressed", String(x === a)); drawG5(); checkG5(); }
 });
 
-/* STUB */ function drawG5P() {} function drawG5Q() {}
+
+/* ===================== the page-level frames: whole windows at true size ===================== */
+const g5find = (id) => [...G1W, ...G2W, ...G3W, ...G4W, ...G5W].find((w) => w.id === id);
+/* pages: Home (the group 5 widgets), Northwind (scoped, H6 b), Plan (with a "when", H36 b) */
+const L_G5 = [["agenda", 0, 0, 2, 2], ["month", 2, 0, 2, 2], ["upcoming", 4, 0, 2, 2], ["pinned", 0, 2, 2, 2], ["waiting", 2, 2, 2, 2], ["capture", 4, 2, 2, 1], ["clock", 4, 3, 1, 1], ["time", 5, 3, 1, 1], ["deadlines", 6, 2, 2, 2]];
+const L_NW = [["hub", 0, 0, 4, 2], ["upcoming", 4, 0, 2, 2, { scope: "Northwind" }], ["agenda", 6, 0, 2, 2, { scope: "Northwind" }], ["pinned", 0, 2, 2, 2], ["waiting", 2, 2, 2, 2], ["decisions", 4, 2, 2, 2], ["capture", 6, 2, 2, 1, { st: "scope" }], ["deadlines", 6, 3, 2, 1]];
+const L_PLAN = [["today", 0, 0, 4, 2], ["upcoming", 4, 0, 2, 2], ["deadlines", 6, 0, 2, 2], ["agenda", 0, 2, 2, 2], ["inbox", 2, 2, 4, 2], ["clock", 6, 2, 2, 2]];
+const G5PAGES = [{ name: "Home" }, { name: "Northwind" }, { name: "Plan", when: "weekday mornings" }];
+const g5at = (W, H, x, y, w, h) => {
+  const c = cell(W, H);
+  return { left: Math.round(16 + x * (c.CW + 8)), top: Math.round(64 + y * (c.CH + 8)), tw: Math.round(w * c.CW + (w - 1) * 8), th: Math.round(h * c.CH + (h - 1) * 8) };
+};
+function g5render(id, tw, th, s, o = {}) {
+  if (id === "inbox") return inbox(tw, th, { content: "busy", ...o }).html;
+  return g5find(id).render(tw, th, { size: s, ...o }).html;
+}
+function g5tiles(W, H, L, o = {}) {
+  return L.map(([id, x, y, w, h, wo = {}]) => {
+    const ov = (o.over && o.over[id]) || {};
+    if (ov.skip) return "";
+    const [X, Y, ww, hh] = ov.at || [x, y, w, h];
+    const g = g5at(W, H, X, Y, ww, hh);
+    const opts = { ...(o.plain ? {} : wo), ...(ov.o || {}) };
+    const ed = o.edit ? `${o.hover === id ? `<span class="g5ec"><span>${svg("g4grip")}</span><span>${svg("gear")}</span><span>${svg("x")}</span></span>` : ""}<span class="g5hd${o.hover === id ? " on" : ""}"></span>` : "";
+    return `<div class="g5t${o.edit ? " ed" : ""}" style="left:${g.left}px;top:${g.top}px;width:${g.tw}px;height:${g.th}px">${g5render(id, g.tw, g.th, ww + "x" + hh, opts)}${ed}</div>`;
+  }).join("");
+}
+const G5TABS = ["Home", "Tasks", "Calendar", "Mail", "Chat", "Notes", "Contacts"];
+const g5top = () => `<div class="g5top"><span class="g5ws"><i>M</i><span>Moduo</span></span><span class="g5tabs">${G5TABS.map((t) => `<span class="${t === "Home" ? "on" : ""}">${t}</span>`).join("")}</span><span class="g5tr"><span class="g5srch">${svg("g5search")}<span>Search</span></span><span class="g5ibt">${svg("clock")}</span><span class="g5ibt">${svg("g5help")}</span><span class="g5me">M</span></span></div>`;
+/* the bottom bar: page dots on the left (H7 b names on demand, H36 b the "when" ring), Edit on the right */
+function g5bot(o = {}) {
+  const n = o.pages || G5PAGES.length, on = o.on ?? 0;
+  const dots = Array.from({ length: n }, (_, i) => {
+    const wh = !o.noRing && i < G5PAGES.length && G5PAGES[i].when;
+    const cls = [i === on ? "on" : "", wh ? "wh" : "", o.hover === i ? "hv" : ""].filter(Boolean).join(" ");
+    return `<i class="${cls}">${o.hover === i ? `<span class="g5tip">${esc(o.tip)}</span>` : ""}</i>`;
+  }).join("");
+  let left = `<span class="g5dots">${dots}</span>`;
+  if (o.edit) left += `<span class="g5pname${o.nameFocus ? " f" : ""}">${esc(o.name)}${o.nameFocus ? '<span class="g5caret"></span>' : ""}</span><span class="g5ibt">${svg("plus")}</span><span class="g5ibt">${svg("g5trash")}</span>`;
+  else if (o.label) left += `<span class="g5arr">${esc(o.label)}</span>`;
+  const right = o.edit ? `<span class="g5ibt">${svg("plus")}</span><span class="g5sbtn">Done</span>` : `<span class="g5ibt">${svg("g5pen")}</span>`;
+  return `<div class="g5bot"><span class="g5bl">${left}</span><span class="g5br">${right}</span></div>`;
+}
+function g5win(W, H, inner) { return `<div class="win g5win" style="width:${W}px;height:${H}px">${g5top()}${inner}</div>`; }
+function g5page(W, H, L, o = {}) {
+  return g5win(W, H, (o.cells ? g5cells(W, H) : "") + g5tiles(W, H, L, o) + (o.extra || "") + g5bot(o.bot || {}) + (o.overlay || ""));
+}
+function g5cells(W, H) {
+  let t = "";
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 8; x++) { const g = g5at(W, H, x, y, 1, 1); t += `<div class="g5cell" style="left:${g.left}px;top:${g.top}px;width:${g.tw}px;height:${g.th}px"></div>`; }
+  return t;
+}
+/* a box over the dimmed page (H22 a, H59 a) */
+function g5box(W, H, head, body) {
+  const bw = Math.min(1040, W - 64), bh = Math.min(660, H - 60);
+  const x = Math.round((W - bw) / 2), y = Math.round((H - bh) / 2);
+  return { bw, bh, html: `<div class="g5scrim"></div><div class="xbox" style="left:${x}px;top:${y}px;width:${bw}px;height:${bh}px">${head}<div class="xb">${body}</div></div>` };
+}
+
+/* ---------- the gallery (H59 a; the list with one live preview is H84 a) ---------- */
+const G5CATS = ["Tasks", "Calendar", "Mail", "Chat", "Notes", "Contacts", "Across modules", "Extras"];
+function g5cat(w) { return w.mod === "Home" ? "Extras" : G5CATS.includes(w.mod) ? w.mod : "Across modules"; }
+function g5all() { return [...G1W, ...G2W, ...G3W, ...G4W, ...G5W, { id: "inbox", name: "Inbox", mod: "Mail", sizes: ["2x1", "2x2", "4x2"] }]; }
+function g5gallery(W, H, o = {}) {
+  const all = g5all(), cat = o.cat || "Calendar";
+  const head = `<div class="xh"><span class="xt">Add a widget</span><span class="sp"></span><span class="xi">${svg("x")}</span></div>`;
+  const bw = Math.min(1040, W - 64), bh = Math.min(660, H - 60), inW = bw - 32;
+  const search = `<div class="g5in${o.q ? " f" : ""}" style="margin-bottom:10px">${svg("g5search")}${o.q ? `<span>${esc(o.q)}</span><span class="g5caret"></span>` : '<span class="ph">Search widgets</span>'}</div>`;
+  const cats = G5CATS.map((c) => `<div class="g5gi${!o.q && c === cat ? " on" : ""}"><span>${c}</span><small>${all.filter((w) => g5cat(w) === c).length}</small></div>`).join("");
+  const sel = all.find((w) => w.id === (o.sel || "agenda"));
+  const s = o.size || sel.sizes[0];
+  const t = g5sizeAt(W, H, s);
+  const list = o.q ? all.filter((w) => new RegExp(o.q, "i").test(w.name)) : all.filter((w) => g5cat(w) === cat);
+  const items = list.map((w) => `<div class="g5gi${w.id === sel.id ? " on" : ""}"><span>${esc(w.name)}</span><small>${o.q ? esc(g5cat(w)) : w.sizes.map((x) => x.replace("x", "×")).join(", ")}</small></div>`).join("");
+  const sizes = `<span class="xseg">${sel.sizes.map((x) => `<span class="${x === s ? "on" : ""}">${x.replace("x", "×")}</span>`).join("")}</span>`;
+  const act = o.full ? `<div class="g5gact"><span class="cap2">This page is full.</span>${btn("Add to a new page")}</div>` : `<div class="g5gact">${btn("Add to this page")}<span class="cap2">or drag it onto the page</span></div>`;
+  if (o.grid) {
+    /* H84 b: a grid of live previews at true size; what doesn't fit waits below */
+    const gw = inW - 168 - 24, fit = Math.max(1, Math.floor((gw + 16) / (t.w + 16)));
+    const shown = list.slice(0, fit);
+    const grid = `<div class="g5grid">${shown.map((w) => `<figure>${g5render(w.id, t.w, t.h, s)}<figcaption>${esc(w.name)}</figcaption></figure>`).join("")}</div>${list.length > fit ? `<div class="cap2" style="margin-top:12px">${list.length - fit} more below</div>` : ""}`;
+    return g5box(W, H, head, `<div class="g5gal" style="grid-template-columns:168px minmax(0,1fr);gap:24px"><div>${search}${cats}</div><div style="min-width:0">${grid}</div></div>`);
+  }
+  const preview = `<div style="min-width:0;display:flex;flex-direction:column">${g5render(sel.id, t.w, t.h, s)}<div style="margin-top:14px;display:flex;align-items:center;gap:12px"><span class="g5gn">${esc(sel.name)}</span>${sizes}</div>${act}</div>`;
+  const colA = W < 1280 ? 156 : 184, colB = W < 1280 ? 184 : 220;
+  return g5box(W, H, head, `<div class="g5gal" style="grid-template-columns:${colA}px ${colB}px auto;gap:24px"><div>${search}${o.q ? "" : cats}</div><div>${o.q ? glab(list.length + " found") : glab(cat)}${items}</div>${preview}</div>`);
+}
+function g5sizeAt(W, H, s) { const [cw, ch] = sz(s); return tileSize(W, H, cw, ch); }
+
+/* ---------- the Page box above the dots (H86 a): name, what it's about, when ---------- */
+function g5pagebox(W, H, o = {}) {
+  const left = 16, bottom = 56;
+  const field = (label, inner, f) => `<div><div class="g5fl">${label}</div><div class="g5in${f ? " f" : ""}">${inner}</div></div>`;
+  const name = field("Name", o.nameV ? `<span>${esc(o.nameV)}</span>` : `<span class="ph">Named after what it's about</span>`, false);
+  let about;
+  if (o.pick) {
+    const opts = [["g5grid", "Northwind", "Client"], ["check", "Website relaunch", "Project"], ["g5user", "Nora Berg", "Person"], ["g5tag", "north-star", "Tag"]];
+    about = `<div><div class="g5fl">About</div><div class="g5in f">${svg("g5search")}<span>${esc(o.pick)}</span><span class="g5caret"></span></div><div style="margin-top:6px">${opts.map(([ic, t, k], i) => `<div class="g5opt${i === 0 ? " on" : ""}">${svg(ic)}<span>${esc(t)}</span><small>${k}</small></div>`).join("")}<div class="g5opt" style="color:var(--muted)"><span>Nothing: a plain page</span></div></div></div>`;
+  } else about = field("About", o.about ? `${svg("g5grid")}<span>${esc(o.about)}</span><span class="sp"></span><small>Client</small>` : `<span class="ph">Anything: a client, project, person or tag</span>`);
+  const segs = ["Any time", "Set times", "When I'm…"];
+  let when = `<div><div class="g5fl">When</div><span class="xseg">${segs.map((x, i) => `<span class="${i === (o.when ? 1 : 0) ? "on" : ""}">${x}</span>`).join("")}</span>`;
+  if (o.when) when += `<div style="margin-top:10px" class="g5days">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d, i) => `<b class="${i < 5 ? "on" : ""}">${d}</b>`).join("")}</div><div style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)"><span class="g5in" style="width:76px">07:00</span><span>to</span><span class="g5in" style="width:76px">12:00</span></div><div class="cap2" style="margin-top:10px;white-space:normal">Home opens on this page at these times. It never switches while you're looking.</div>`;
+  when += `</div>`;
+  return `<div class="g5pop" style="left:${left}px;bottom:${bottom}px"><h4>This page</h4>${name}${about}${when}</div>`;
+}
+
+/* ---------- a widget's settings (gear in edit mode or the expanded view): the Name field is H89 a ---------- */
+function g5settings(W, H) {
+  const t = g5sizeAt(W, H, "2x2");
+  const tileH = agendaW(t.w, t.h, { size: "2x2", name: "Client calls" }).html;
+  const sg = (opts, on) => `<span class="xseg">${opts.map((x) => `<span class="${x === on ? "on" : ""}">${x}</span>`).join("")}</span>`;
+  const cb = (on, l) => `<span><span class="cbx${on ? " on" : ""}">${on ? svg("check") : ""}</span>${l}</span>`;
+  const head = `<div class="xh"><span class="xi">${svg("back")}</span><span class="xt">Agenda settings</span><span class="sp"></span><span class="xi">${svg("x")}</span></div>`;
+  const form = `<div class="xform" style="grid-template-columns:1fr;margin-top:0;align-content:start;gap:18px">
+    <div><div class="fl">Name</div><div class="g5in f" style="width:280px"><span>Client calls</span><span class="g5caret"></span></div><div class="cap2" style="margin-top:6px">Shown in the title row. Clear it to use Agenda.</div></div>
+    <div><div class="fl">Title row</div><div class="row">${sg(["Show", "Hide"], "Show")}</div></div>
+    <div><div class="fl">Size</div><div class="row">${sg(["2×2", "4×4"], "2×2")}</div></div>
+    <div><div class="fl">Calendars</div><div class="row">${cb(1, "Work")}${cb(0, "Personal")}</div></div>
+    <div><div class="fl">Shows</div><div class="row">${sg(["Next 7 days", "Next 14 days"], "Next 7 days")}</div></div></div>`;
+  return g5box(W, H, head, `<div style="display:flex;gap:40px;min-height:0"><div style="display:grid;gap:8px;align-content:start"><div class="cap2">At rest on Home. It changes as you edit.</div>${tileH}</div>${form}</div>`);
+}
+
+/* ---------- every page frame ---------- */
+function g5toast(text, act) { return `<div style="position:absolute;left:50%;bottom:60px;transform:translateX(-50%)" class="g5toast"><span>${esc(text)}</span>${act ? `<b>${esc(act)}</b>` : ""}</div>`; }
+function g5resizeGhost(W, H, x, y, w, h, no, label) {
+  const g = g5at(W, H, x, y, w, h);
+  return `<div class="g5ghost${no ? " no" : ""}" style="left:${g.left}px;top:${g.top}px;width:${g.tw}px;height:${g.th}px"></div><span class="g5szl${no ? " no" : ""}" style="left:${g.left + g.tw - 8}px;top:${g.top + g.th - 8}px;transform:translate(-100%,-100%)">${esc(label)}</span>`;
+}
+const G5PF = [
+  ["home", "Home with the four new widgets", 1440, 900, (W, H) => g5page(W, H, L_G5, { bot: { on: 0 } }), "Agenda, Month, Upcoming and Pinned note at 2×2 among the others; one 2×2 space free"],
+  ["edit", "Edit mode: every tile shows its corner; the hovered one its grip, settings and remove", 1440, 900, (W, H) => g5page(W, H, L_G5, { edit: true, hover: "upcoming", bot: { on: 0, edit: true, name: "Home" } }), "The page's name is editable by the dots, with add and delete page; Add widget and Done on the right"],
+  ["gallery", "The gallery: Calendar, Agenda chosen, its true size beside the list (H59 a, H84 a)", 1440, 900, (W, H) => g5page(W, H, L_G5, { edit: true, bot: { on: 0, edit: true, name: "Home" }, overlay: g5gallery(W, H, { cat: "Calendar", sel: "agenda" }).html }), "Categories by module, then Across modules, then Extras (H18, H29); click Add or drag it onto the page"],
+  ["gallery-search", "Searching the gallery: \"note\"", 1440, 900, (W, H) => g5page(W, H, L_G5, { edit: true, bot: { on: 0, edit: true, name: "Home" }, overlay: g5gallery(W, H, { q: "note", sel: "pinned" }).html }), "Results across categories, each with its category"],
+  ["gallery-full", "The gallery on a full page, in the smallest window", 1024, 700, (W, H) => g5page(W, H, L_PLAN, { edit: true, bot: { on: 2, edit: true, name: "Plan" }, overlay: g5gallery(W, H, { cat: "Tasks", sel: "upcoming", size: "4x2", full: true }).html }), "This page is full, so the button adds the widget to a new page, as shipped"],
+  ["resize", "Resizing by the corner: Upcoming snaps to 4×2 (H60 a)", 1440, 900, (W, H) => g5page(W, H, L_G5, { edit: true, hover: "upcoming", over: { upcoming: { at: [4, 0, 4, 2] } }, extra: g5resizeGhost(W, H, 4, 0, 4, 2, false, "4×2"), bot: { on: 0, edit: true, name: "Home" } }), "The widget redraws live at each of its sizes as the corner passes it; the size shows in the corner"],
+  ["noroom", "Resizing where there's no room: Upcoming to 4×4 (H85 a)", 1440, 900, (W, H) => g5page(W, H, L_G5, { edit: true, hover: "upcoming", extra: g5resizeGhost(W, H, 4, 0, 4, 4, true, "No room for 4×4"), bot: { on: 0, edit: true, name: "Home" } }), "The outline turns to the warning colour; let go and it stays 2×2. Nothing else moves"],
+  ["settings", "A widget's settings: renaming Agenda to Client calls (H17 b, H89 a)", 1440, 900, (W, H) => g5page(W, H, L_G5, { edit: true, bot: { on: 0, edit: true, name: "Home" }, overlay: g5settings(W, H).html }), "The tile beside the form changes as you type"],
+  ["renamed", "Renamed and a title row hidden (H17 b)", 1440, 900, (W, H) => g5page(W, H, L_G5, { over: { agenda: { o: { name: "Client calls" } }, upcoming: { o: { noTitle: true } } }, bot: { on: 0 } }), "Agenda is Client calls; Upcoming has its title row hidden, so it starts with Earlier"],
+  ["dot-hover", "Hovering a page dot shows its name (H7 b)", 1440, 900, (W, H) => g5page(W, H, L_G5, { bot: { on: 0, hover: 1, tip: "Northwind" } }), "Plan's dot is a ring: that page has a when (H87 a)"],
+  ["switched", "Just switched to Northwind: the name shows for a second (H7 b)", 1440, 900, (W, H) => g5page(W, H, L_NW, { bot: { on: 1, label: "Northwind" } }), "Every widget follows the page's scope (H6 b): Upcoming and Agenda show only Northwind, capture adds to Northwind"],
+  ["pagebox", "The Page box above the dots in edit mode (H86 a)", 1440, 900, (W, H) => g5page(W, H, L_NW, { edit: true, bot: { on: 1, edit: true, name: "Northwind" }, overlay: g5pagebox(W, H, { nameV: "Northwind", about: "Northwind" }) }), "Click the page's name by the dots to open it. Name, what the page is about, and when it comes first"],
+  ["scope-pick", "A new page: choosing what it's about (H6 b)", 1440, 900, (W, H) => g5page(W, H, [], { cells: true, edit: true, bot: { pages: 4, on: 3, edit: true, name: "Page 4" }, overlay: g5pagebox(W, H, { pick: "nor" }) }), "A client, project, person or tag; the page takes its name and offers a Hub-led start"],
+  ["when", "Setting a page's when: weekday mornings (H36 b)", 1440, 900, (W, H) => g5page(W, H, L_PLAN, { edit: true, bot: { on: 2, edit: true, name: "Plan" }, overlay: g5pagebox(W, H, { nameV: "Plan", when: true }) }), "A time window or a status; the dot becomes a ring once a page has a when"],
+  ["arrive", "Opening Home on a weekday morning lands on Plan (H36 b, H87 a)", 1440, 900, (W, H) => g5page(W, H, L_PLAN, { bot: { on: 2, label: "Plan, weekday mornings" } }), "The name and the reason show for a second, then only the ring stays"],
+  ["scope-gone", "Northwind was deleted: the page goes plain and says so once (H88 a)", 1440, 900, (W, H) => g5page(W, H, L_NW, { plain: true, over: { hub: { o: { st: "pick" } } }, bot: { on: 1, label: "Northwind was deleted, so this page shows everything now" } }), "The widgets stay where they are and show everything; Hub asks for a client"],
+];
+function drawG5P() {
+  const host = $("#g5p"); if (!host) return;
+  host.innerHTML = G5PF.map(([id, head, W, H, fn, lay]) => `<div class="frame" data-frame="g5p-${id}"><div class="fhead"><h3>${esc(head)}</h3><span class="k">${W}×${H} window, 100%</span></div><div class="subtle">${esc(lay)}</div><div class="scroller">${fn(W, H)}</div><div class="checks" data-checks></div>${noteHTML("g5p-" + id)}</div>`).join("");
+}
+
+
+/* ===================== the questions (H80 to H89): decided as recommended, revisitable ===================== */
+const G5Q = [
+  { id: "H80", t: "Upcoming on wide tiles", why: "From 860 px inside, a widget's next thing goes on the left. Upcoming has no single next thing: it's the week.",
+    opts: [["a", "A column per day", "Earlier and Today first, then a column for each day; what doesn't get a column stacks in the last. Reads like a week.", "cols"], ["b", "One list, the next timed task on the left", "Like Focus and Today: the next timed task large on the left with Start, the rest as one list.", "list"]] },
+  { id: "H81", t: "Where Upcoming starts", why: "As shipped it starts with Earlier and Today. Today has its own widgets (Focus, Today), so Upcoming could start tomorrow.",
+    opts: [["a", "With Earlier and Today, as shipped", "One widget answers what's due, late tasks included. With Focus on the same page, today's tasks show twice.", "today"], ["b", "From tomorrow", "No overlap with Focus and Today; late tasks live in Tasks and Deadlines.", "tomorrow"]] },
+  { id: "H82", t: "How Month marks busy days", why: "Month at 2×2 has no room for event titles below 3440 px windows, so a day needs a mark for how full it is.",
+    opts: [["a", "Up to three dots", "One dot per event, three at most. Quiet, and today's fill stays the only strong mark.", "dots"], ["b", "Shading", "Busier days are darker. Reads like a heat map at a glance, but it competes with today and the hover.", "shade"]] },
+  { id: "H83", t: "Editing a pinned note on Home", why: "A pinned note is content you'll want to change. One-step controls never expand (H26 a); typing is more than one step.",
+    opts: [["a", "Tick on Home, type in the expanded view", "Checklists tick from the tile in one step; a click anywhere else expands the note (H21 b), where you type.", "tick"], ["b", "Type in the tile", "The tile is a small editor. Quick for a word, but a tile that never scrolls (H4 b) can't follow the caret past its bottom.", "type"]] },
+  { id: "H84", t: "What the gallery shows", why: "H59 a put the gallery in the expanded view's box. About 45 widgets, most with two or three sizes, and every size looks different.",
+    opts: [["a", "A list, with one live preview at true size", "Categories, the widgets in one, and the chosen one drawn exactly as it will sit on this page, with its sizes.", "list"], ["b", "A grid of live previews", "Several at once, but at true size only two fit across the box, so most of a category waits below.", "grid"]] },
+  { id: "H85", t: "Resizing where there's no room", why: "H60 a resizes by the corner, snapping to the widget's sizes. A bigger size can run into its neighbours.",
+    opts: [["a", "Warn and snap back", "The outline turns to the warning colour with No room; let go and nothing changes. Nothing you didn't touch moves.", "warn"], ["b", "Neighbours make room", "Widgets in the way move to free cells, or to a new page when there are none, with Undo. It breaks where you remember things are.", "move"]] },
+  { id: "H86", t: "Where a page is set up", why: "Pages now have a name (H7 b), what they're about (H6 b) and a when (H36 b). They need one place to set them.",
+    opts: [["a", "The Page box above the dots, in edit mode", "Click the page's name by the dots: name, what it's about, when. You set it up where you see it.", "box"], ["b", "Settings, Home", "A table of every page in Settings. Good for many pages at once, but away from the page itself.", "settings"]] },
+  { id: "H87", t: "How a page's when shows on the dots", why: "H36 b: Home lands on the page whose when matches, and the rule that fired should be visible.",
+    opts: [["a", "A ring dot, and the reason on arrival", "A page with a when has a ring for a dot. When Home lands on it, Plan, weekday mornings shows for a second.", "ring"], ["b", "Only the reason on arrival", "The dots stay alike; the reason still shows for a second when Home lands there.", "label"]] },
+  { id: "H88", t: "When a scoped page's client or project is deleted", why: "A page about Northwind (H6 b) loses its subject when Northwind is deleted.",
+    opts: [["a", "The page goes plain and says so once", "The widgets stay and show everything; a line by the dots says why, once. Hub asks for a client.", "plain"], ["b", "The page goes too", "The page goes with the client, with Undo for a while. Tidy, but a page you arranged disappears without being asked.", "gone"]] },
+  { id: "H89", t: "Where a widget is renamed", why: "H17 b: a widget can be renamed and its title row hidden.",
+    opts: [["a", "A Name field in its settings", "With its other settings, behind the gear; the tile changes as you type. One place for all of a widget's choices.", "field"], ["b", "The title itself, in edit mode", "Click the title in edit mode and type. Direct, but in edit mode pressing on a tile picks it up to move.", "inline"]] },
+];
+const G5QDONE = {};
+const G5AHEAD = [
+  "Agenda starts from now: today's past meetings drop off; the expanded view is where you look back.",
+  "Agenda's events use Today's row, so the two widgets read the same. All-day events say All day and lead their day.",
+  "Month's title row is the month itself, with back and forward, rather than the word Month.",
+  "A click on a day in Month expands Month with that day beside it (H21 b). The catalogue's \"opens Calendar there\" moves to the title and ⌘-click.",
+  "Month wider than 1.7 times its height puts today's events beside the month; days show event titles once they're at least 96 px wide and 64 px tall.",
+  "Pinned note never scrolls (H4 b): whole blocks, a heading never ends a column, the last paragraph cut at a whole line, then Continues in the note.",
+  "Pinned note's title row shows the note's title and its folder; a rename (H17 b) replaces the title. Wide tiles set the note in columns no wider than 720 px.",
+  "Upcoming drops a row's project on a page scoped to that project, and on one-line rows narrower than 460 px, where the title needs the room.",
+  "A full page offers Add to a new page in the gallery, as shipped.",
+  "A page's name shows by the dots in edit mode, with add and delete page beside it, as the slot holds today. A new page shows faint cells until it has widgets.",
+];
+function g5Fig(w, s, W, o, cap) {
+  const H = (WINS.find((x) => x[0] === W) || [W, 900])[1];
+  const { b } = renderAt(G5W.find((x) => x.id === w), s, W, H, o);
+  return `<figure data-qfig="g5q-${w}-${s}-${W}" style="display:grid;gap:6px;margin:0">${b.html}<figcaption class="cap2">${esc(cap || `${s.replace("x", "×")} in a ${W}×${H} window`)}</figcaption></figure>`;
+}
+function g5WinFig(id, html, cap) { return `<figure data-qfig="g5q-${id}" style="display:grid;gap:6px;margin:0">${html}<figcaption class="cap2">${esc(cap)}</figcaption></figure>`; }
+const g5pf = (id) => { const f = G5PF.find((x) => x[0] === id); return f[4](f[2], f[3]); };
+function g5settingsPage(W, H) {
+  const head = `<div class="xh"><span class="xt">Settings</span><span class="sp"></span><span class="xi">${svg("x")}</span></div>`;
+  const nav = ["Account", "Appearance", "Home", "Notifications", "Shortcuts", "Workspace"].map((x) => `<div class="g5gi${x === "Home" ? " on" : ""}"><span>${x}</span></div>`).join("");
+  const rows = [["Home", "Nothing", "Any time"], ["Northwind", "Northwind, client", "Any time"], ["Plan", "Nothing", "Weekdays 07:00 to 12:00"]];
+  const table = `<div class="g5prow hd"><span></span><span>Page</span><span>About</span><span>When</span></div>${rows.map(([a, b, c], i) => `<div class="g5prow"><span class="q">${i + 1}</span><span>${a}</span><span class="q">${b}</span><span class="q">${c}</span></div>`).join("")}<div class="xadd" style="margin:4px -8px 0">${svg("plus")}<span>Add a page</span></div>`;
+  return g5box(W, H, head, `<div class="g5set"><div>${nav}</div><div style="min-width:0">${glab("Pages")}${table}</div></div>`).html;
+}
+function g5QVis(q, key) {
+  const row = (x) => `<div class="vis" style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">${x}</div>`;
+  const W = 1440, H = 900;
+  if (q.id === "H80") return row(g5Fig("upcoming", "4x2", 1920, key === "list" ? { wide: "list" } : {}, "4×2 in a 1920×1080 window"));
+  if (q.id === "H81") return row(g5Fig("upcoming", "2x2", 1440, key === "tomorrow" ? { from: "tomorrow" } : {}));
+  if (q.id === "H82") return row(g5Fig("month", "2x2", 1440, key === "shade" ? { shade: true } : {}) + g5Fig("month", "2x2", 1024, key === "shade" ? { shade: true } : {}));
+  if (q.id === "H83") return row(key === "type" ? g5Fig("pinned", "2x2", 1440, { st: "typing" }, "Typing in the tile: the caret after the first paragraph") : g5Fig("pinned", "2x2", 1440, { st: "ticked" }, "Just ticked from the tile; anything else expands"));
+  if (q.id === "H84") return row(key === "grid" ? g5WinFig("H84-grid", g5page(W, H, L_G5, { edit: true, bot: { on: 0, edit: true, name: "Home" }, overlay: g5gallery(W, H, { cat: "Calendar", sel: "agenda", grid: true }).html }), "Calendar as a grid of live previews at true size") : g5WinFig("H84-list", g5pf("gallery"), "The list, Agenda's live preview beside it"));
+  if (q.id === "H85") return row(key === "move" ? g5WinFig("H85-move", g5page(W, H, L_G5, { over: { upcoming: { at: [4, 0, 4, 4] }, capture: { skip: true }, clock: { skip: true }, time: { skip: true }, deadlines: { skip: true } }, bot: { pages: 4, on: 0 }, extra: g5toast("4 widgets moved to a new page", "Undo") }), "Upcoming at 4×4; the four in the way go to a new page") : g5WinFig("H85-warn", g5pf("noroom"), "No room: let go and Upcoming stays 2×2"));
+  if (q.id === "H86") return row(key === "settings" ? g5WinFig("H86-settings", g5win(W, H, g5tiles(W, H, L_G5) + g5bot({ on: 0 }) + g5settingsPage(W, H)), "Settings, Home: every page in one table") : g5WinFig("H86-box", g5pf("pagebox"), "The Page box above the dots in edit mode"));
+  if (q.id === "H87") return row(key === "label" ? g5WinFig("H87-label", g5page(W, H, L_PLAN, { bot: { on: 2, noRing: true, label: "Plan, weekday mornings" } }), "Only the reason, for a second; the dots stay alike") : g5WinFig("H87-ring", g5pf("arrive"), "The ring stays; the reason shows for a second"));
+  if (q.id === "H88") return row(key === "gone" ? g5WinFig("H88-gone", g5page(W, H, L_G5, { bot: { pages: 2, on: 0 }, extra: g5toast("Northwind's page was deleted with it", "Undo") }), "The page is gone; Home shows the first page") : g5WinFig("H88-plain", g5pf("scope-gone"), "The page stays, plain"));
+  if (q.id === "H89") return row(key === "inline" ? g5WinFig("H89-inline", g5page(W, H, L_G5, { edit: true, hover: "agenda", over: { agenda: { o: { renaming: "Client calls" } } }, bot: { on: 0, edit: true, name: "Home" } }), "Renaming in place: the title becomes a field") : g5WinFig("H89-field", g5pf("settings"), "The Name field in Agenda's settings"));
+  return "";
+}
+function drawG5Q() {
+  const host = $("#g5q"); if (!host) return;
+  host.innerHTML = G5Q.map((q) => {
+    const saved = NOTES["call-" + q.id] && NOTES["call-" + q.id].pick;
+    const rec = q.opts[0][0], pick = saved || rec;
+    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3><span class="k">${saved && saved !== rec ? `You picked ${saved}` : `Going ahead with ${rec}: agent's choice, deferred, revisitable`}</span><p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g5QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
+  }).join("");
+  const a = $("#g5ahead");
+  if (a) a.innerHTML = `<h3>Going ahead (my choices)</h3><p class="subtle">Recorded in the plan (§18) with why and what I rejected. Leave a note if one is wrong.</p><ul>${G5AHEAD.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${noteHTML("call-ahead5", "Anything here you'd change?")}`;
+}
+window.__g5 = { G5, G5W, G5Q, G5PF };
