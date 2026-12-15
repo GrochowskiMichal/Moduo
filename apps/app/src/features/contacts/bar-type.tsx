@@ -88,6 +88,15 @@ export function readPersonLine(line: string, literal: Literal = {}): PersonLine 
 
 export type CompanyLine = { name: string; website: string | null; tags: string[] };
 
+/** "https://www.Acme.com/about" → "Acme.com": a site as a name, its case kept. */
+function siteName(website: string | null): string {
+  if (!website) return "";
+  return website
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+    .replace(/^www\./i, "")
+    .replace(/[/?#].*$/, "");
+}
+
 /** "Acme Studio acme.com #client" → its parts. */
 export function readCompanyLine(line: string, literal: Literal = {}): CompanyLine {
   let rest = line;
@@ -103,8 +112,9 @@ export function readCompanyLine(line: string, literal: Literal = {}): CompanyLin
     }
   }
   if (!literal.tags) ({ tags, rest } = cutTags(rest));
-  // "Booking.com": the website is also the name, when nothing else is.
-  const name = squash(rest) || (website ?? "");
+  // "Booking.com": the website is also the name, when nothing else is (as typed, without
+  // its scheme, www. or path).
+  const name = squash(rest) || siteName(website);
   return { name, website, tags };
 }
 

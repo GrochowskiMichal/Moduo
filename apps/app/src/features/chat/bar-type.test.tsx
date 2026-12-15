@@ -193,6 +193,13 @@ describe("Message: the To picker", () => {
     expect(screen.queryByText("No conversation or person matches.")).toBeNull();
   });
 
+  it("people that fail to load (a result, not a throw) say so too", async () => {
+    chat.people = rs.fn(async () => ({ data: null, error: new Error("offline") }));
+    render(<MessageNewBody {...props()} />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "zzz" } });
+    await screen.findByText("Couldn't load your conversations. Close and try again.");
+  });
+
   it("@ana and a space picks Ana and keeps the words after it", async () => {
     render(<MessageNewBody {...props()} />);
     await waitFor(() => expect(rows().length).toBe(3));

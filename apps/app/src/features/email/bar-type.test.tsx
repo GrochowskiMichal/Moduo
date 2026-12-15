@@ -184,6 +184,17 @@ describe("↵ opens Mail's composer (AC29)", () => {
     expect(takeBarTemplate()).toBeNull();
   });
 
+  it("a click takes a template row, and the pointer passing over one doesn't highlight it", async () => {
+    render(<EmailNewBody {...props()} />);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    const row = screen.getAllByRole("option")[0]!;
+    fireEvent.pointerMove(row);
+    expect(line().getAttribute("aria-activedescendant")).toBeNull();
+    fireEvent.mouseDown(row);
+    expect(opened).toHaveLength(1);
+    expect(takeBarTemplate()?.id).toBe("t-intro");
+  });
+
   it("a request Mail couldn't take within 15 s never opens later", () => {
     stopMail();
     const now = Date.now();

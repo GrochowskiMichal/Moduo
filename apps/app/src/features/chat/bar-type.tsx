@@ -115,6 +115,8 @@ function useChatDirectory() {
         if (!live) return;
         setChannels(list);
         setPeople(ppl.data ?? []);
+        // People come back as a result, not a throw: a failed read is said too.
+        if (ppl.error) return setFailed(true);
         setMemberOf(new Set(mine.map((m) => m.channelId)));
         setFailed(false);
       })
@@ -284,10 +286,11 @@ export function MessageNewBody({
         setActive(moved);
         return;
       }
-      if (e.key === "Enter" && !e.shiftKey) {
-        // Nothing to pick: ↵ does nothing and the To rows stay (edge case).
+      if (e.key === "Enter") {
+        // Nothing to pick: ↵ does nothing and the To rows stay (edge case); ⇧↵ breaks no
+        // line in the search for who it's to.
         e.preventDefault();
-        if (shown >= 0) pick(shown);
+        if (shown >= 0 && !e.shiftKey) pick(shown);
         return;
       }
     }

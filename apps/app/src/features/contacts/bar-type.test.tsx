@@ -167,6 +167,7 @@ describe("reading the line", () => {
       website: "Booking.com",
       tags: [],
     });
+    expect(readCompanyLine("https://www.Acme.com/about").name).toBe("Acme.com");
     expect(siteDomain("https://www.acme.com/about")).toBe("acme.com");
     expect(siteDomain("not a site")).toBeNull();
   });
