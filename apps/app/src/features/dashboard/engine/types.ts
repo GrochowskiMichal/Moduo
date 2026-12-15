@@ -92,6 +92,8 @@ export const WIDGET_TYPES = [
   "today",
   // HW-11: Focus timer (W10), the shared Focus run; replaces "pomodoro".
   "focus-timer",
+  // HW-15: View (W37), any saved list drawn with its module's row.
+  "view",
   // HW-14: Deadlines (W05), the next due dates as days left; new, replaces nothing.
   "deadlines",
   // HW-18: Inbox (W49), Mail's own rows; replaces "email".
@@ -139,14 +141,26 @@ declare const unknownScopeKind: unique symbol;
 /** A scope kind this client doesn't know (a newer client saved it): kept, never followed. */
 export type UnknownScopeKind = string & { readonly [unknownScopeKind]: true };
 
+/**
+ * What a page is about (HW-6). `client` is a contact or a company (`entity`
+ * says which); `person` is a workspace member; `project` is a Tasks project
+ * (a bucket); `tag` is a workspace tag.
+ */
 export interface PageScope {
   kind: PageScopeKind | UnknownScopeKind;
   id: string;
+  /** The scope's name when it was picked: the page's name until it's renamed (H7 b). */
+  label?: string;
+  /** For a client: a contact or a company. */
+  entity?: "contact" | "company";
 }
 
 /**
- * A page's "when" rule (H36 b: weekday mornings, evenings, focusing, in a
- * meeting). Its shape is HW-6's to define; until then the layout only carries it.
+ * A page's "when" rule (H36 b), stored as an open object so a newer client's
+ * rule survives this one (kept, never matched). The shapes this client reads
+ * (`engine/pages.ts`, `readWhen`):
+ * - `{ kind: "times", days: [1…7] (Monday is 1), from: "HH:MM", to: "HH:MM" }`;
+ * - `{ kind: "status", status: "focusing" | "meeting" }`.
  */
 export type PageWhen = Record<string, unknown>;
 

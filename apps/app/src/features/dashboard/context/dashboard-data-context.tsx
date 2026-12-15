@@ -26,7 +26,9 @@ import {
   useState,
 } from "react";
 
+import { useOnline } from "@/components/app/bar/new/use-online";
 import type { CalendarModuleBundle } from "@/features/calendar/events";
+import type { ChatChannel, ChatMessage, ChatPerson } from "@/features/chat/model";
 import type { NeedsAttentionItem } from "@/features/contacts/needs-attention";
 import type { ReconnectItem } from "@/features/contacts/reconnect";
 import {
@@ -48,6 +50,7 @@ import type {
 } from "@/features/tasks/model";
 import { reportRange } from "@/features/tasks/time-report";
 import { useToday } from "@/features/tasks/use-today";
+import type { TaskView } from "@/features/tasks/views";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { sessionResources, useResource } from "@/lib/resource-cache";
 import { getRuntime } from "@/lib/runtime";
@@ -62,6 +65,8 @@ import { useAuth } from "@/providers/auth-provider";
 
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
+import { viewNeeds } from "../view-source";
+import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
 
 /** Any module mutation can dispatch this to refresh every live widget. */
 export const DASHBOARD_DATA_REFRESH_EVENT = "moduo:data-refresh";
@@ -112,6 +117,23 @@ export interface DashboardData {
   habits: WidgetSource<HabitRow[]>;
   /** ANW-12: the Board widget's groups, read only while ANW is on. */
   anwBoard: WidgetSource<AnwBoard>;
+  /** HW-41: each Weather tile's place, its last good reading kept (weather-source.ts). */
+  weather: WidgetSource<WeatherReadings>;
+  /** HW-15: your saved Tasks views and the ones shared with you (a View's source). */
+  taskViews: WidgetSource<TaskView[]>;
+  /** HW-15: the workspace's Chat conversations, for a View's picker and title. */
+  viewChannels: WidgetSource<ChatChannel[]>;
+  /** HW-15: the newest messages of each channel a View shows, and Chat's people. */
+  viewChat: WidgetSource<ViewChatData>;
+}
+
+/** What the View widgets' Chat channels read (HW-15). */
+export interface ViewChatData {
+  people: ChatPerson[];
+  /** Channel id → its newest messages, oldest first (as `page()` answers). */
+  messages: Readonly<Record<string, ChatMessage[]>>;
+  /** Channels whose read failed this time (a network blip: RLS answers an empty page). */
+  failed: readonly string[];
 }
 
 const EMPTY_TASKS: TasksModuleBundle = {
@@ -140,6 +162,10 @@ const EMPTY_CALENDAR: CalendarModuleBundle = {
   truncated: [],
 };
 const EMPTY_EMAIL: EmailModuleBundle = { accounts: [], refs: [], degraded: false, truncated: [] };
+const NO_VIEWS: TaskView[] = [];
+const EMPTY_VIEW_CHAT: ViewChatData = { people: [], messages: {}, failed: [] };
+/** A View shows at most this many messages (4×4, two columns, with room for "N more"). */
+const VIEW_CHAT_PAGE = 40;
 
 /**
  * A store-backed source's state for the kit (HW-10, AC13), from the shared
@@ -235,6 +261,17 @@ function useSource<T>(
   );
 }
 
+/** A count that goes up every `ms` while `on` (a source's refresh stamp). */
+function useTicker(ms: number, on: boolean): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = window.setInterval(() => setTick((n) => n + 1), ms);
+    return () => window.clearInterval(timer);
+  }, [ms, on]);
+  return tick;
+}
+
 const DEFAULT_DATA: DashboardData = {
   workspaceId: null,
   tasks: idleSource(EMPTY_TASKS),
@@ -253,6 +290,10 @@ const DEFAULT_DATA: DashboardData = {
   reconnect: idleSource<ReconnectItem[]>([]),
   habits: idleSource<HabitRow[]>([]),
   anwBoard: idleSource(EMPTY_BOARD),
+  weather: idleSource<WeatherReadings>({}),
+  taskViews: idleSource<TaskView[]>([]),
+  viewChannels: idleSource<ChatChannel[]>([]),
+  viewChat: idleSource(EMPTY_VIEW_CHAT),
 };
 
 // One context per source (TS-3b): a widget reads only the sources it shows,
@@ -307,6 +348,10 @@ export function DashboardDataProvider({
 }) {
   const present = useMemo(() => presentTypes(layout), [layout]);
   const has = (type: WidgetType) => present.has(type);
+  // HW-15: what the placed View widgets' sources read (by each one's config).
+  const views = useMemo(() => viewNeeds(layout), [layout]);
+  const viewChatKey = views.chatChannelIds.join(",");
+  const chatVisible = useContext(WorkspaceContext)?.modulePermissions.chat !== "none";
 
   // Tasks and my queue come from the workspace's shared store (TV-D11a): the
   // copy the app shell keeps live, so Home reads nothing of its own for them
@@ -320,7 +365,7 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    TASK_STORE_KINDS.some(has) && tasksVisible,
+    (TASK_STORE_KINDS.some(has) || views.any) && tasksVisible,
   );
   const snap = useStoreSnapshot(store);
   const reloadStore = useCallback(async () => {
@@ -350,7 +395,9 @@ export function DashboardDataProvider({
   // The Focus widget shows my Focus line-up (TV-D4, HW-10); the Team widget counts
   // everyone's (only on tasks I can see: the queue's read policy asks the task's).
   // HW-11: the Focus timer starts on my Up next's head and skips to the next.
-  const wantsQueue = has("focus") || has("team") || has("focus-timer") || has("pomodoro");
+  // HW-15: a View's Filter may ask "In my Focus" and "Waiting on".
+  const wantsQueue =
+    has("focus") || has("team") || has("focus-timer") || has("pomodoro") || views.tasks;
   const taskQueue = useMemo<WidgetSource<TaskQueueEntry[]>>(
     () => ({
       data: store && wantsQueue ? snap.queue : NO_QUEUE,
@@ -361,7 +408,7 @@ export function DashboardDataProvider({
     }),
     [store, wantsQueue, snap.queue, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  const wantsWaiting = has("team");
+  const wantsWaiting = has("team") || views.tasks;
   const taskWaiting = useMemo<WidgetSource<TaskWaitingEntry[]>>(
     () => ({
       data: store && wantsWaiting ? snap.waiting : NO_WAITING,
@@ -496,6 +543,79 @@ export function DashboardDataProvider({
     (rt, ws) => rt.anw.board(ws),
   );
 
+  // HW-41: Weather, one read per place on Home, again every 15 minutes while a
+  // tile shows it. The read's code loads on demand (off first load); a place
+  // read recently is kept, so Home's refresh on every write costs nothing.
+  const places = useMemo(() => weatherPlaces(layout), [layout]);
+  const wantsWeather = has("weather") && places.length > 0;
+  const weatherTick = useTicker(WEATHER_REFRESH_MS, wantsWeather);
+  // Back online, read again at once: "Offline, from 08:40" shouldn't sit as "Updated 08:40".
+  const online = useOnline();
+  const weatherLast = useRef<WeatherReadings>({});
+  const weather = useSource<WeatherReadings>(
+    "weather",
+    wantsWeather,
+    userId,
+    workspaceId,
+    {},
+    async () => {
+      const { readWeather } = await import("../weather-source");
+      return readWeather(places, weatherLast.current, Date.now());
+    },
+    `${places.map((p) => p.key).join("|")}:${weatherTick}:${online}`,
+  );
+  useEffect(() => {
+    weatherLast.current = weather.data;
+  }, [weather.data]);
+  // HW-15: a View's saved Tasks views come with the store; its Chat channels
+  // are read per channel (only the ones placed Views show) and on refresh.
+  const taskViews = useMemo<WidgetSource<TaskView[]>>(
+    () => ({
+      data: store && views.any ? snap.views : NO_VIEWS,
+      loading: storeLoading,
+      error: storeError,
+      updatedAt: storeUpdatedAt,
+      reload: reloadStore,
+    }),
+    [store, views.any, snap.views, storeLoading, storeError, storeUpdatedAt, reloadStore],
+  );
+  const viewChannels = useSource<ChatChannel[]>(
+    "view-channels",
+    views.any && chatVisible,
+    userId,
+    workspaceId,
+    [],
+    (rt, ws) => rt.chat.listChannels(ws),
+  );
+  const viewChat = useSource<ViewChatData>(
+    "view-chat",
+    views.chatChannelIds.length > 0 && chatVisible,
+    userId,
+    workspaceId,
+    EMPTY_VIEW_CHAT,
+    async (rt, ws) => {
+      const ids = viewChatKey.split(",").filter(Boolean);
+      const [people, pages] = await Promise.all([
+        rt.chat.people(ws),
+        Promise.all(ids.map((channelId) => rt.chat.page({ channelId, limit: VIEW_CHAT_PAGE }))),
+      ]);
+      if (people.error) throw new Error(people.error.message);
+      const messages: Record<string, ChatMessage[]> = {};
+      const failed: string[] = [];
+      ids.forEach((id, i) => {
+        const page = pages[i];
+        if (page?.data) messages[id] = page.data;
+        else failed.push(id);
+      });
+      // Every channel failing is the read failing, not every channel gone.
+      if (ids.length > 0 && failed.length === ids.length) {
+        throw new Error("Chat could not be read");
+      }
+      return { people: people.data, messages, failed };
+    },
+    viewChatKey,
+  );
+
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
 
@@ -519,6 +639,10 @@ export function DashboardDataProvider({
       reconnect,
       habits,
       anwBoard,
+      weather,
+      taskViews,
+      viewChannels,
+      viewChat,
     }),
     [
       workspaceId,
@@ -539,6 +663,10 @@ export function DashboardDataProvider({
       reconnect,
       habits,
       anwBoard,
+      weather,
+      taskViews,
+      viewChannels,
+      viewChat,
     ],
   );
 
@@ -586,6 +714,39 @@ export function DashboardSources({
 }) {
   let tree = children;
   for (const key of SOURCE_KEYS) {
+    const Source = sourceContexts[key] as Context<unknown>;
+    tree = <Source.Provider value={value[key]}>{tree}</Source.Provider>;
+  }
+  return <>{tree}</>;
+}
+
+/**
+ * A source's last value this session, read without fetching (HW-6: the "when"
+ * that picks Home's opening page uses the calendar already in hand).
+ */
+export function peekDashboardSource<T>(
+  name: string,
+  userId: string | null,
+  workspaceId: string | null,
+): T | undefined {
+  if (!userId || !workspaceId) return undefined;
+  return sessionResources.peek<T>(`dashboard:${name}:${userId}:${workspaceId}`).data;
+}
+
+/**
+ * Some sources again, for a subtree (HW-6: a scoped page's widgets read its
+ * filtered sources). The keys given keep their order, so the tree's shape holds.
+ */
+export function DashboardSourceOverrides({
+  value,
+  children,
+}: {
+  value: Partial<DashboardData>;
+  children: ReactNode;
+}) {
+  let tree = children;
+  for (const key of SOURCE_KEYS) {
+    if (!(key in value)) continue;
     const Source = sourceContexts[key] as Context<unknown>;
     tree = <Source.Provider value={value[key]}>{tree}</Source.Provider>;
   }

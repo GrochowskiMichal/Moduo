@@ -4,6 +4,7 @@
 @import "./styles/tokens.css";
 @import "./styles/notes-prose.css";
 @import "./styles/description-prose.css";
+@import "./styles/faces.css";
 
 /* Body + display fonts.
    Token strings reference "Geist" and "Fraunces" (see tokens.css §9), but the

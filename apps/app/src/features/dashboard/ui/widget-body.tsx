@@ -10,6 +10,7 @@ import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { getRuntime } from "@/lib/runtime";
 import type { RuntimeCapabilities } from "@/lib/runtime.types";
 
+import { ScopedSources } from "../context/page-scope";
 import { useWidgetActions } from "../context/widget-actions-context";
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetType } from "../engine/types";
@@ -90,12 +91,15 @@ export function WidgetBody({ widget }: { widget: WidgetInstance }) {
   const Component = getWidgetComponent(gate.type);
   return (
     <WidgetErrorBoundary resetKey={`${widget.id}:${widget.size}`}>
-      <Component
-        widget={widget}
-        size={widget.size}
-        canWrite={gate.canWrite}
-        updateConfig={(patch) => updateConfig(widget.id, patch)}
-      />
+      {/* A kind that follows a page's scope reads its sources filtered to it (HW-6). */}
+      <ScopedSources kind={widget.type}>
+        <Component
+          widget={widget}
+          size={widget.size}
+          canWrite={gate.canWrite}
+          updateConfig={(patch) => updateConfig(widget.id, patch)}
+        />
+      </ScopedSources>
     </WidgetErrorBoundary>
   );
 }

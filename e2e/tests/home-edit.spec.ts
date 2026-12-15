@@ -81,8 +81,8 @@ test.afterAll(async () => {
 });
 
 /**
- *   notes notes .     .     clock clock timer timer
- *   notes notes .     .     clock clock timer timer
+ *   notes notes .     .     pin   pin   timer timer
+ *   notes notes .     .     pin   pin   timer timer
  *   .     .     .     .     .     .     .    .
  *   .     .     .     .     .     .     .    .
  */
@@ -102,7 +102,7 @@ async function seedHome(extra: Saved[] = []): Promise<void> {
             id: "p1",
             widgets: [
               { id: "w-notes", type: "notes", size: "2x2", x: 0, y: 0, config: {} },
-              { id: "w-clock", type: "clock", size: "2x2", x: 4, y: 0, config: {} },
+              { id: "w-pin", type: "pinned", size: "2x2", x: 4, y: 0, config: {} },
               { id: "w-pomo", type: "focus-timer", size: "2x2", x: 6, y: 0, config: {} },
               ...extra.map((w) => ({ ...w, config: {} })),
             ],
@@ -190,19 +190,19 @@ test("resize and gallery: the corner snaps to offered sizes, with no room it sta
     .poll(async () => (await savedWidgets()).find((w) => w.id === "w-notes")?.size)
     .toBe("4x4");
 
-  // The Clock (2×2, 4×2) can't grow into the Focus timer: No room, and nothing moves.
-  const clockCorner = tile(page, "w-clock").locator("[data-resize-corner]");
-  const from = await centreOf(clockCorner);
+  // Pinned (2×2, 4×2) can't grow into the Focus timer: No room, and nothing moves.
+  const pinCorner = tile(page, "w-pin").locator("[data-resize-corner]");
+  const from = await centreOf(pinCorner);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + g.stepX * 1.5, from.y + 4, { steps: 6 });
   await expect(page.locator("[data-resize-label]")).toHaveText("No room for 4×2");
-  await expect(tile(page, "w-clock")).toHaveAttribute("data-size", "2x2");
+  await expect(tile(page, "w-pin")).toHaveAttribute("data-size", "2x2");
   await page.mouse.up();
-  await expect(tile(page, "w-clock")).toHaveAttribute("data-size", "2x2");
+  await expect(tile(page, "w-pin")).toHaveAttribute("data-size", "2x2");
   await expect(tile(page, "w-pomo").locator("..")).toHaveCSS("grid-column-start", "7");
   const saved = await savedWidgets();
-  expect(saved.find((w) => w.id === "w-clock")).toMatchObject({ size: "2x2", x: 4, y: 0 });
+  expect(saved.find((w) => w.id === "w-pin")).toMatchObject({ size: "2x2", x: 4, y: 0 });
   expect(saved.find((w) => w.id === "w-pomo")).toMatchObject({ size: "2x2", x: 6, y: 0 });
 
   // Escape mid-resize puts it back.
@@ -231,7 +231,7 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
     await expect(box.getByRole("tab", { name: category, exact: true })).toBeVisible();
   }
 
-  // By click: Extras, Weather, Add to this page. It takes the first free 2×2.
+  // By click: Extras, Weather, Add to this page. It takes the first free 2×1 (HW-41).
   await box.getByRole("tab", { name: "Extras", exact: true }).click();
   await box.getByRole("option", { name: "Weather", exact: true }).click();
   // Its live preview, at the size it will have on this page.
@@ -241,8 +241,13 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   const size = (l: Locator) => l.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
   const [tw, th] = await size(tile(page, "w-notes"));
   const [pw, ph] = await size(preview);
+  const rowGap = await page
+    .locator("[data-home-grid]:not([inert] *)")
+    .first()
+    .evaluate((el) => Number.parseFloat(getComputedStyle(el).rowGap) || 0);
+  // As wide as the 2×2 Notes, one row of it high.
   expect(Math.abs((pw ?? 0) - (tw ?? 0))).toBeLessThan(2);
-  expect(Math.abs((ph ?? 0) - (th ?? 0))).toBeLessThan(2);
+  expect(Math.abs((ph ?? 0) - ((th ?? 0) - rowGap) / 2)).toBeLessThan(2);
   await box.getByRole("button", { name: "Add to this page" }).click();
   await expect(box).toBeHidden();
   await expect(kind(page, "weather")).toHaveCount(1);
@@ -271,7 +276,7 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   await expect(kind(page, "countdown").locator("..")).toHaveCSS("grid-row-start", "3");
   await expect
     .poll(async () => (await savedWidgets()).map((w) => w.type).sort())
-    .toEqual(["clock", "countdown", "focus-timer", "notes", "weather"]);
+    .toEqual(["countdown", "focus-timer", "notes", "pinned", "weather"]);
 });
 
 test("resize and gallery: a widget that needs agents waits while they're off", async ({ page }) => {
@@ -293,8 +298,8 @@ test("resize and gallery: a widget that needs agents waits while they're off", a
   // Its cells stay its own.
   expect((await savedWidgets()).map((w) => w.type).sort()).toEqual([
     "board",
-    "clock",
     "focus-timer",
     "notes",
+    "pinned",
   ]);
 });

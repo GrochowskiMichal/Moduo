@@ -392,7 +392,7 @@ const WIDGET_KEYS: ReadonlySet<string> = new Set([
   "stack",
 ]);
 const PAGE_KEYS: ReadonlySet<string> = new Set(["id", "name", "scope", "when", "widgets"]);
-const SCOPE_KEYS: ReadonlySet<string> = new Set(["kind", "id"]);
+const SCOPE_KEYS: ReadonlySet<string> = new Set(["kind", "id", "label", "entity"]);
 
 /**
  * The fields of `raw` this client doesn't read, copied as they are: a newer
@@ -520,11 +520,16 @@ function sanitizeScope(raw: unknown): PageScope | undefined {
   const { kind, id } = raw;
   if (typeof kind !== "string" || kind.length === 0) return undefined;
   if (typeof id !== "string" || id.length === 0) return undefined;
-  return {
+  const scope: PageScope = {
     ...unreadFields(raw, SCOPE_KEYS),
     kind: isKnownScopeKind(kind) ? kind : (kind as UnknownScopeKind),
     id,
   };
+  if (typeof raw.label === "string" && raw.label.length > 0) scope.label = raw.label;
+  if (raw.entity === "contact" || raw.entity === "company") scope.entity = raw.entity;
+  // A newer client's entity is kept as it is (this one follows the id alone).
+  else if (typeof raw.entity === "string") Object.assign(scope, { entity: raw.entity });
+  return scope;
 }
 
 function sanitizePage(raw: unknown, index: number): DashboardPage {
@@ -567,8 +572,9 @@ export function sanitizeLayout(raw: unknown): DashboardLayout {
  * Fit every widget to a size its type still offers (a type may drop a size:
  * chat's widget dropped L in CV-22). A saved size the type no longer has
  * becomes the largest allowed size that fits inside its old span, so the page
- * stays overlap-free, then each changed page compacts. `allowed` comes from the
- * catalog (the engine stays dependency-free).
+ * stays overlap-free. Nothing moves: the cells it frees stay empty (AC2, HW-40;
+ * it used to compact the page, which moved its neighbours). `allowed` comes
+ * from the catalog (the engine stays dependency-free).
  */
 export function fitAllowedSizes(
   layout: DashboardLayout,
@@ -594,7 +600,7 @@ export function fitAllowedSizes(
     });
     if (!pageChanged) return page;
     changed = true;
-    return { ...page, widgets: compact(widgets) };
+    return { ...page, widgets };
   });
   return changed ? { ...layout, pages } : layout;
 }

@@ -17,6 +17,7 @@ import type { ComponentType } from "react";
 
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
+import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
 import { DeadlinesExpandedLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusExpandedLazy } from "../ui/widgets/focus-lazy";
 import {
@@ -25,6 +26,8 @@ import {
 } from "../ui/widgets/focus-timer-widget-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
+import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
+import { WeatherExpandedLazy, WeatherSettingsLazy } from "../ui/widgets/weather-lazy";
 import { LEGACY_SETTINGS_FORMS } from "./settings-forms";
 
 export interface ExpandedSlotProps {
@@ -53,16 +56,21 @@ export interface WidgetSlots {
 
 /** Each widget block adds its kind here: `{ Expanded, Settings }`. */
 const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
+  clock: { Expanded: ClockExpandedLazy, Settings: ClockSettingsLazy },
   // HW-10:
   focus: { Expanded: FocusExpandedLazy },
   // HW-12:
   today: { Expanded: TodayExpandedLazy },
   // HW-11:
   "focus-timer": { Expanded: FocusTimerExpandedLazy, Settings: FocusTimerSettingsLazy },
+  // HW-15:
+  view: { Expanded: ViewExpandedLazy, Settings: ViewSettingsLazy },
   // HW-14:
   deadlines: { Expanded: DeadlinesExpandedLazy },
   // HW-18:
   inbox: { Expanded: InboxExpandedLazy, Settings: InboxSettingsLazy },
+  // HW-41:
+  weather: { Expanded: WeatherExpandedLazy, Settings: WeatherSettingsLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

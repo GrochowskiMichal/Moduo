@@ -27,6 +27,31 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-40: Clock's four faces, every face font and weight, and its states.
+    name: "Clock",
+    stories: [
+      "home-fit-clock--small",
+      "home-fit-clock--medium",
+      "home-fit-clock--large",
+      "home-fit-clock--fonts-numerals",
+      "home-fit-clock--fonts-dial",
+      "home-fit-clock--fonts-day",
+      "home-fit-clock--fonts-world",
+      "home-fit-clock--states",
+    ],
+  },
+  {
+    // HW-41: Weather's three faces, the widest numbers in every font and weight, and its states.
+    name: "Weather",
+    stories: [
+      "home-fit-weather--small",
+      "home-fit-weather--medium",
+      "home-fit-weather--fonts-cold",
+      "home-fit-weather--fonts-hot",
+      "home-fit-weather--states",
+    ],
+  },
+  {
     // HW-12: Today (W01).
     name: "Today",
     stories: [
@@ -46,6 +71,18 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-focus-timer--medium",
       "home-fit-focus-timer--large",
       "home-fit-focus-timer--states",
+    ],
+  },
+  {
+    // HW-15: View (W37), with its "by urgency" face.
+    name: "View",
+    stories: [
+      "home-fit-view--medium",
+      "home-fit-view--large",
+      "home-fit-view--extra-large",
+      "home-fit-view--big",
+      "home-fit-view--by-urgency",
+      "home-fit-view--states",
     ],
   },
   {

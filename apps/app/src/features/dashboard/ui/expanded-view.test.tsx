@@ -161,17 +161,18 @@ describe("settings", () => {
     expect(tile(container, "n1").dataset.size).toBe("4x2");
   });
 
-  it("an unset widget shows one Set up, which opens its settings", () => {
+  it("an unset widget shows one Set up, which opens its settings", async () => {
+    // HW-41: Weather's body loads in its own chunk, at 1×1 or 2×1.
     const weather: WidgetInstance = {
       id: "w1",
       type: "weather",
-      size: "2x2",
+      size: "2x1",
       x: 0,
       y: 0,
       config: {},
     };
     render(<Harness widgets={[weather]} />);
-    const setUp = screen.getAllByRole("button", { name: "Set up" });
+    const setUp = await screen.findAllByRole("button", { name: "Set up" });
     expect(setUp).toHaveLength(1);
     fireEvent.click(setUp[0]);
     expect(screen.getByRole("dialog", { name: "Weather settings" })).toBeTruthy();
