@@ -9,7 +9,7 @@ import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget
 
 import type { WidgetType } from "../engine/types";
 import { registerTeamNowLine } from "../team-now";
-import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
+import { ActivityWidgetLazy } from "../ui/widgets/activity-lazy";
 import { CatchUpWidgetLazy } from "../ui/widgets/catch-up-lazy";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CloseDayWidgetLazy } from "../ui/widgets/close-day-lazy";
@@ -23,7 +23,6 @@ import { NotesWidget } from "../ui/widgets/notes-widget";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
 import { PinnedWidget } from "../ui/widgets/pinned-widget";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
-import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
@@ -46,8 +45,11 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // HW-18: a saved email tile loads as Inbox; this only covers a blob read
   // before that (retireReplacedKinds).
   email: InboxWidgetLazy,
-  "recently-linked": RecentlyLinkedWidget,
-  activity: ActivityFeedWidget,
+  // HW-35: a saved Recently linked tile loads as Activity; this only covers a
+  // blob read before that (retireReplacedKinds).
+  "recently-linked": ActivityWidgetLazy,
+  // HW-35: W35 Activity (its own chunk).
+  activity: ActivityWidgetLazy,
   // HW-22: saved Needs attention and Reconnect tiles load as People to reach;
   // this only covers a blob read before that (retireReplacedKinds).
   "needs-attention": PeopleToReachWidgetLazy,

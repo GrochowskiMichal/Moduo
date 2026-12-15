@@ -17,10 +17,8 @@ const STORIES = [
   { name: "entity-hub-tombstone", id: "spine-entityhub--tombstone" },
   { name: "entity-hub-show-all", id: "spine-entityhub--show-all" },
   { name: "entity-hub-page-variant", id: "spine-entityhub--page-variant" },
-  // CT-7 — the "Recently linked" dashboard widget (AC12).
-  { name: "recently-linked-populated", id: "spine-recentlylinkedwidget--populated" },
-  { name: "recently-linked-tombstone", id: "spine-recentlylinkedwidget--with-tombstone" },
-  { name: "recently-linked-empty", id: "spine-recentlylinkedwidget--empty" },
+  // CT-7's "Recently linked" widget folded into Home's Activity (HW-35, H71 a);
+  // Activity's tiles are in home-fit.spec.ts.
 ];
 
 test.describe("spine entity-hub — visual snapshots", () => {

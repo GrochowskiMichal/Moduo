@@ -196,4 +196,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-board--states",
     ],
   },
+  {
+    // HW-35: Activity (W35).
+    name: "Activity",
+    stories: [
+      "home-fit-activity--large",
+      "home-fit-activity--big",
+      "home-fit-activity--hover",
+      "home-fit-activity--scoped",
+      "home-fit-activity--edges",
+      "home-fit-activity--states",
+    ],
+  },
 ];

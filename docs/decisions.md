@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · Activity (HW-35): what happened, as sentences under their day, notices and links as one list; Recently linked opens as Activity
 - 2026-12-15 · Catch up (HW-25): what's waiting for you in Chat, the message itself under who and why, with Reply, Later and Done; the old chat tile opens as Catch up
 - 2026-12-15 · Board (HW-24): agents drawn as people, what waits for you beside who's at work, what an agent holds in its row
 - 2026-12-15 · Close the day (HW-16): what's still open at day's end across modules, each with its one step; the button rolls your tasks to tomorrow

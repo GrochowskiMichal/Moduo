@@ -88,10 +88,10 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   "src/features/contacts/ui/contact-directory.tsx": ["letter"],
   "src/features/contacts/ui/linked-sections.tsx": ["label"],
   // Dashboard: entity types, relation kinds, widget sections.
-  "src/features/dashboard/ui/widgets/recently-linked-widget.tsx": [
-    "RELATION_KIND_LABELS[item.relationKind] ?? item.relationKind",
-  ],
   "src/features/dashboard/ui/widgets/pinned-widget.tsx": ["pinned.type"],
+  // Activity (HW-35): the day labels ("Today", "Yesterday", "Earlier"), the
+  // app's own words from `activityDay`.
+  "src/features/dashboard/ui/widgets/activity-parts.tsx": ["day"],
   "src/features/dashboard/ui/widgets/widget-primitives.tsx": ["children"],
   // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
   // ("Meetings", "Personal", "Your work"), all the app's own words.

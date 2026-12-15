@@ -19,6 +19,7 @@ import { LazyBoardExpanded } from "@/features/anw/lazy";
 
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
+import { ActivityExpandedLazy } from "../ui/widgets/activity-lazy";
 import { CatchUpExpandedLazy } from "../ui/widgets/catch-up-lazy";
 import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
 import { CloseDayExpandedLazy } from "../ui/widgets/close-day-lazy";
@@ -93,6 +94,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "catch-up": { Expanded: CatchUpExpandedLazy },
   // HW-24 (in the lazy ANW chunk):
   board: { Expanded: LazyBoardExpanded },
+  // HW-35:
+  activity: { Expanded: ActivityExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

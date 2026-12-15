@@ -29,6 +29,8 @@ export type RecentLinkItem = {
   relationKind: RelationKind;
   origin: LinkOrigin;
   createdAt: string;
+  /** Who made the link (a member's user id); null for a link no one is named on. */
+  createdBy?: string | null;
   source: RecentLinkEndpoint;
   target: RecentLinkEndpoint;
 };
@@ -69,6 +71,7 @@ export function shapeRecentLinks(
         relationKind: link.relationKind,
         origin: link.origin,
         createdAt: link.createdAt,
+        createdBy: link.createdBy,
         source: endpoint(link.sourceType, link.sourceId, byKey),
         target: endpoint(link.targetType, link.targetId, byKey),
       }))
