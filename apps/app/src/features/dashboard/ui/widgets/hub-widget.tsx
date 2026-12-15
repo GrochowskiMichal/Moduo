@@ -609,7 +609,7 @@ function SmallHub1({ view, nowMs }: { view: HubFull; nowMs: number }) {
             <Keep className="tabular-nums">
               {m
                 ? meetingWhen(m.startMs, now)
-                : `Last touch ${lastTouchWords(view.lastTouchMs ?? 0, now)}`}
+                : `Last touch ${lastTouchWords(view.lastTouchMs ?? 0, now, big)}`}
             </Keep>
           ) : null}
         </div>
@@ -723,10 +723,14 @@ function peopleWords(names: readonly string[]): string {
   return names.join(" and ");
 }
 
-/** "today", "yesterday", else "on" the short day ("on Mon", "on Dec 7"), as the frame says it. */
-function lastTouchWords(ms: number, now: Date): string {
+/**
+ * "today", "yesterday", else "on" the short day ("on Mon", "on Dec 7"), as the
+ * frame says it; the narrowest tiles drop the "on" ("Mon").
+ */
+function lastTouchWords(ms: number, now: Date, on = true): string {
   const day = formatPastDay(ms, now);
-  return day === "Today" || day === "Yesterday" ? day.toLowerCase() : `on ${day}`;
+  if (day === "Today" || day === "Yesterday") return day.toLowerCase();
+  return on ? `on ${day}` : day;
 }
 
 // ── The body and the live tile ──────────────────────────────────────────────
