@@ -18,6 +18,7 @@ import { createDefaultLayout } from "../engine/default-layout";
 import { fitAllowedSizes, sanitizeLayout } from "../engine/grid-engine";
 import type { DashboardLayout } from "../engine/types";
 import { allowedSizesFor } from "../registry/catalog";
+import { replaceRetiredKinds } from "../registry/successors";
 
 /** localStore namespace for the per-workspace layout cache (key = workspaceId). */
 const CACHE_NS = "dashboard";
@@ -85,7 +86,7 @@ export function resolveLoad(
       (storedVersion(cache) < 2 && storedVersion(cloud) >= 2));
   const winner = (cloudWins ? cloud : cache) as StoredDashboardLayout;
   return {
-    layout: fitAllowedSizes(sanitizeLayout(winner.layout), allowedSizesFor),
+    layout: fitAllowedSizes(replaceRetiredKinds(sanitizeLayout(winner.layout)), allowedSizesFor),
     updatedAt: winner.updatedAt,
     origin: cloudWins ? "cloud" : "cache",
   };
@@ -207,7 +208,9 @@ export function createLayoutRepo(
 
   async function readLocal(workspaceId: string): Promise<DashboardLayout | null> {
     const cache = await readCache(workspaceId);
-    return cache ? fitAllowedSizes(sanitizeLayout(cache.layout), allowedSizesFor) : null;
+    return cache
+      ? fitAllowedSizes(replaceRetiredKinds(sanitizeLayout(cache.layout)), allowedSizesFor)
+      : null;
   }
 
   return { readLocal, load, save, flush };

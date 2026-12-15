@@ -47,6 +47,8 @@ import type { EmailModuleBundle, HabitRow, ModuoRuntime } from "@/lib/runtime.ty
 import type { AnwBoard } from "@/lib/runtime.types.anw";
 import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
+import type { StoreSnapshot } from "@/lib/sync/store";
+import { syncedAtFor } from "@/lib/sync/synced-at";
 import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
@@ -123,6 +125,30 @@ const EMPTY_CALENDAR: CalendarModuleBundle = {
   truncated: [],
 };
 const EMPTY_EMAIL: EmailModuleBundle = { accounts: [], refs: [], degraded: false, truncated: [] };
+
+/**
+ * A store-backed source's state for the kit (HW-10, AC13), from the shared
+ * store's snapshot and when it was last in step with the server
+ * (`lib/sync/synced-at.ts`):
+ * - loading until its first answer (the device copy or the server);
+ * - a first load that failed with nothing on the device is an error with no
+ *   stamp, so the tile shows the error state with a retry;
+ * - a later read that failed, or being offline, with tasks on show is an
+ *   error with the stamp, so the tile keeps them and says "Updated 10:31".
+ *   With no stamp at all (none was ever kept) it stays quiet rather than
+ *   walling good tasks.
+ */
+export function storeSignals(
+  snap: Pick<StoreSnapshot, "loaded" | "error" | "syncError" | "offline">,
+  hasStore: boolean,
+  syncedAt: number | null,
+): Pick<WidgetSource<unknown>, "loading" | "error" | "updatedAt"> {
+  if (!hasStore) return { loading: false, error: false, updatedAt: null };
+  if (!snap.loaded) return { loading: true, error: false, updatedAt: null };
+  if (snap.error) return { loading: false, error: true, updatedAt: null };
+  const behind = snap.syncError !== null || snap.offline;
+  return { loading: false, error: behind && syncedAt !== null, updatedAt: syncedAt };
+}
 
 function idleSource<T>(data: T): WidgetSource<T> {
   return { data, loading: false, error: false, reload: () => Promise.resolve() };
@@ -259,35 +285,46 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (has("tasks") || has("calendar") || has("team") || has("upcoming") || has("timetracking")) &&
+    (has("focus") || has("calendar") || has("team") || has("upcoming") || has("timetracking")) &&
       tasksVisible,
   );
   const snap = useStoreSnapshot(store);
   const reloadStore = useCallback(async () => {
     await store?.reload();
   }, [store]);
-  const storeLoading = !!store && !snap.loaded;
-  const storeError = !!store && !!snap.error;
+  // The store's freshness (HW-10, AC13): a later read that failed keeps the
+  // tasks on show with "Updated <time>"; a first one shows the error state.
+  const syncedAt = useMemo(
+    () => (store && workspaceId ? syncedAtFor(workspaceId, snap, Date.now()) : null),
+    [store, workspaceId, snap],
+  );
+  const {
+    loading: storeLoading,
+    error: storeError,
+    updatedAt: storeUpdatedAt,
+  } = storeSignals(snap, !!store, syncedAt);
   const tasks = useMemo<WidgetSource<TasksModuleBundle>>(
     () => ({
       data: store ? snap.bundle : EMPTY_TASKS,
       loading: storeLoading,
       error: storeError,
+      updatedAt: storeUpdatedAt,
       reload: reloadStore,
     }),
-    [store, snap.bundle, storeLoading, storeError, reloadStore],
+    [store, snap.bundle, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  // The Tasks widget shows my Focus line-up (TV-D4); the Team widget counts
+  // The Focus widget shows my Focus line-up (TV-D4, HW-10); the Team widget counts
   // everyone's (only on tasks I can see: the queue's read policy asks the task's).
-  const wantsQueue = has("tasks") || has("team");
+  const wantsQueue = has("focus") || has("team");
   const taskQueue = useMemo<WidgetSource<TaskQueueEntry[]>>(
     () => ({
       data: store && wantsQueue ? snap.queue : NO_QUEUE,
       loading: storeLoading,
       error: storeError,
+      updatedAt: storeUpdatedAt,
       reload: reloadStore,
     }),
-    [store, wantsQueue, snap.queue, storeLoading, storeError, reloadStore],
+    [store, wantsQueue, snap.queue, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
   const wantsWaiting = has("team");
   const taskWaiting = useMemo<WidgetSource<TaskWaitingEntry[]>>(
@@ -295,9 +332,10 @@ export function DashboardDataProvider({
       data: store && wantsWaiting ? snap.waiting : NO_WAITING,
       loading: storeLoading,
       error: storeError,
+      updatedAt: storeUpdatedAt,
       reload: reloadStore,
     }),
-    [store, wantsWaiting, snap.waiting, storeLoading, storeError, reloadStore],
+    [store, wantsWaiting, snap.waiting, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
   // The time widget: this week (Time & region's week and zone), read again
   // when a tracked total in the store moves (a Focus save, Add time…, a

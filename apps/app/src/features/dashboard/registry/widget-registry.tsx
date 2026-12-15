@@ -15,6 +15,7 @@ import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidget } from "../ui/widgets/clock-widget";
 import { CountdownWidget } from "../ui/widgets/countdown-widget";
 import { EmailInboxWidget } from "../ui/widgets/email-inbox-widget";
+import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
 import { NeedsAttentionWidget } from "../ui/widgets/needs-attention-widget";
 import { NotesWidget } from "../ui/widgets/notes-widget";
@@ -23,7 +24,6 @@ import { PomodoroWidget } from "../ui/widgets/pomodoro-widget";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
 import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
 import { ReconnectWidget } from "../ui/widgets/reconnect-widget";
-import { TasksWidget } from "../ui/widgets/tasks-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
@@ -32,7 +32,8 @@ import { WIDGET_CATALOG } from "./catalog";
 import type { WidgetComponent, WidgetDefinition } from "./types";
 
 const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
-  tasks: TasksWidget,
+  // HW-10: W09 Focus (its own chunk).
+  focus: FocusWidgetLazy,
   notes: NotesWidget,
   calendar: CalendarTodayWidget,
   timetracking: TimetrackingWidget,

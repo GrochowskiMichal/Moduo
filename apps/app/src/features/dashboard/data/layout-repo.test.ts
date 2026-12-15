@@ -74,12 +74,60 @@ describe("resolveLoad", () => {
     const r = resolveLoad(null, null, NOW);
     expect(r.origin).toBe("seed");
     expect(r.updatedAt).toBe(NOW);
-    // The seed is the 4-widget curated page.
+    // The seed is the curated page.
     expect(r.layout.pages[0].widgets.map((w) => w.type).sort()).toEqual([
       "calendar",
       "clock",
+      "focus",
       "quick-capture",
-      "tasks",
+      "upcoming",
+    ]);
+  });
+
+  it("opens a saved Tasks tile as Focus, in place, keeping its settings (HW-10, AC2)", () => {
+    const saved = {
+      version: 1,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            { id: "t", type: "tasks", size: "L", x: 0, y: 0, config: { projectIds: ["p1"] } },
+            { id: "c", type: "clock", size: "S", x: 4, y: 0, config: {} },
+          ],
+        },
+      ],
+    } as unknown as DashboardLayout;
+    for (const r of [
+      resolveLoad(null, stored(saved, "2026-07-01T00:00:00.000Z"), NOW),
+      resolveLoad(stored(saved, "2026-07-01T00:00:00.000Z"), null, NOW),
+    ]) {
+      // v1 L is 4×4; Focus's nearest size is 4×2, at the same place; the
+      // cells it frees stay empty.
+      expect(r.layout.pages[0].widgets).toEqual([
+        { id: "t", type: "focus", size: "4x2", x: 0, y: 0, config: { projectIds: ["p1"] } },
+        { id: "c", type: "clock", size: "2x2", x: 4, y: 0, config: {} },
+      ]);
+    }
+  });
+
+  it("the device copy alone opens a saved Tasks tile as Focus too", async () => {
+    const { runtime, ls } = fakeRuntime();
+    const repo = createLayoutRepo(runtime, { debounceMs: 0 });
+    ls.set("dashboard:ws1", {
+      layout: {
+        version: 2,
+        pages: [
+          {
+            id: "home",
+            widgets: [{ id: "t", type: "tasks", size: "2x2", x: 2, y: 1, config: {} }],
+          },
+        ],
+      },
+      updatedAt: "2026-07-01T00:00:00.000Z",
+    });
+    const local = await repo.readLocal("ws1");
+    expect(local?.pages[0].widgets).toEqual([
+      { id: "t", type: "focus", size: "2x2", x: 2, y: 1, config: {} },
     ]);
   });
 

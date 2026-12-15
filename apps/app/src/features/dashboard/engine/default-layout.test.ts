@@ -11,11 +11,11 @@ describe("createDefaultLayout", () => {
   const layout = createDefaultLayout();
   const page = layout.pages[0];
 
-  it("is a single 'home' page of four widgets", () => {
+  it("is a single 'home' page of five widgets", () => {
     expect(layout.version).toBe(2);
     expect(layout.pages).toHaveLength(1);
     expect(page.id).toBe("home");
-    expect(page.widgets).toHaveLength(4);
+    expect(page.widgets).toHaveLength(5);
   });
 
   it("only uses known widget types", () => {

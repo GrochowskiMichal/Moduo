@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · Focus (HW-10) replaces the Tasks widget; store-backed sources now say how fresh they are
 - 2026-12-15 · Home's click model and settings (HW-3): a click on a tile opens one centred box, ⌘-click and the title open the module, and settings live in that box beside the live tile
 - 2026-12-15 · Home widget kit (HW-2): pixel-size layouts, rows that never leave "1 more", five display steps, states drawn once, and a fit check over Storybook
 - 2026-12-15 · HW-1 built: size ids are the spans themselves, layout v2 reads v1 and keeps unknown kinds, `replaceKind` is ready for the widget blocks

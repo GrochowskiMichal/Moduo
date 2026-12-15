@@ -122,7 +122,7 @@ function PomodoroConfig(_props: ConfigFormProps) {
   );
 }
 
-// ── Tasks (project filter) ───────────────────────────────────────────────────
+// ── Focus (project filter; the Tasks widget's, kept by HW-10) ─────────────────────
 function TasksConfig({ widget, updateConfig }: ConfigFormProps) {
   const tasks = useDashboardSource("tasks");
   const buckets = tasks.data.buckets;
@@ -224,7 +224,7 @@ function TeamConfig({ widget, updateConfig }: ConfigFormProps) {
 export const LEGACY_SETTINGS_FORMS: Partial<Record<WidgetType, SettingsFormComponent>> = {
   clock: ClockConfig,
   pomodoro: PomodoroConfig,
-  tasks: TasksConfig,
+  focus: TasksConfig,
   team: TeamConfig,
   weather: WeatherSettings,
   countdown: CountdownSettings,

@@ -111,7 +111,6 @@ const IGNORED_PATHS: string[] = [
   // on legacy. The gate fails on an entry whose file is gone or clean, so
   // remove it as soon as its feature brief lands.
   "src/features/dashboard/ui/widgets/pomodoro-widget.tsx",
-  "src/features/dashboard/ui/widgets/tasks-widget.tsx",
 ];
 
 const PROJECT_ROOT = process.cwd();

@@ -229,7 +229,7 @@ function Gallery({ density }: { density: WidgetDensity }) {
   }, [density]);
 
   const items: Array<[WidgetType, WidgetSize]> = [
-    ["tasks", "4x4"],
+    ["focus", "4x2"],
     ["calendar", "4x2"],
     ["needs-attention", "2x2"],
     ["reconnect", "2x2"],
