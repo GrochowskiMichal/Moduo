@@ -2,7 +2,8 @@
 
 ## Status (re-entry point)
 
-- **Now (2026-12-15, blocks in the queue):** he said "Yes, import them". All 54 blocks are Moduo tasks, MOD-872 (HW-0) to MOD-925 (HW-61), in Beta & later, tagged `block`, with 99 "blocks" links. HW-D1 to HW-D7 (MOD-880 to MOD-886) are assigned to Mike. HW-46 has no link to SN-5 because SN-5 has no task yet. Next: build, starting with HW-0 (group 5 drawings) or HW-1.
+- **Now (2026-12-15, HW-0 drawn):** group 5 is drawn whole in the widget studio (§18): Upcoming, Agenda, Month and Pinned note at every size in all seven windows, their states and expanded views, and 16 whole-window frames for the gallery, resizing, renaming a widget, page names, scoped pages and a page's "when". All 78 widget frames, 16 page frames and 22 question figures pass the studio's checks, and groups 1–4 still do. The ten calls H80–H89 (§18.3) went ahead on my recommendation, all a (agent's choice, deferred: confirmed for building, revisitable, §6), so the build isn't held. He can change any pick in the studio. Next: HW-1 onward.
+- **Earlier (2026-12-15, blocks in the queue):** he said "Yes, import them". All 54 blocks are Moduo tasks, MOD-872 (HW-0) to MOD-925 (HW-61), in Beta & later, tagged `block`, with 99 "blocks" links. HW-D1 to HW-D7 (MOD-880 to MOD-886) are assigned to Mike. HW-46 has no link to SN-5 because SN-5 has no task yet. Next: build, starting with HW-0 (group 5 drawings) or HW-1.
 - **Earlier (2026-12-14, spec written):** the build spec is `specs/home-widgets.md` (Draft): 15 ACs and 54 blocks. HW-0 draws group 5 in the studio: his four widgets (H78) plus, as the agent's addition, the gallery and resize at true size, naming, scoping and a "when" for a page, and renaming a widget. HW-1…HW-61 build in React with no flag (H79), one block per widget, and each widget block replaces its old kind. HW-D1…D7 are seven reads Mike specs (decisions across channels, Pulse day counts, an agent's result, unread per client, meeting history, left-off items, a Notes list). Next: his approval of the blocks, then `bun run queue:import specs/home-widgets.md`.
 - **Earlier (2026-12-14, late night, answered):** group 4 is settled, and with it every group. H75–H77 are all a (§6): faces have no title row, Time counts the last 7 days, a passed countdown says so and offers Count up or Remove. The going-ahead list (§17.4) stands unless he leaves a note. Every widget in the catalogue is drawn and decided. Nothing waits on him. Next: his call on what follows the studio (a build spec from the settled widgets is the natural step).
 - **Earlier (2026-12-14, late night):** group 4, the last group, is drawn whole in the widget studio (§17): Clock, Weather and Countdown with every face, font and weight; Time, Soundspace, Quick capture, Shortcuts, Habits and Getting started; and the five new faces. All 52 frames of each widget and face (715 in all) pass the studio's checks, and so does every face in every size, font and weight in the smallest, middle and widest windows (2,106 fits). Groups 1–3 still pass. Three calls wait on him at the end of the group, H75–H77 (§17.3); answers save in the studio's db `notes` as `call-H75`…`call-H77`. The going-ahead list is §17.4. Next: he answers H75–H77; then every widget is drawn and the catalogue is closed.
@@ -609,6 +610,19 @@ H78–H79, 2026-12-14 late night, while the build spec was written (asked in a q
 
 - H78 (Upcoming, Agenda, Month and Pinned note were approved but never drawn): "Draw a short group 5 (Recommended)" → the four are drawn in the studio as group 5; the spec carries them as its last blocks, gated on those answers.
 - H79 (how the new Home reaches people): "There are no other people using the app yet. You can replace right away." → no flag; each block replaces today's Home directly, so Home must work after every block.
+
+H80–H89, 2026-12-15, drawn in HW-0 (group 5). Not asked mid-run: each went ahead on the recommendation, recorded as agent's choice, deferred: confirmed for building, revisitable. Each shows who, what, why, and the rejected alternative. He can change any pick in the studio (`call-H80`…`call-H89`), and the build follows it.
+
+- H80 a (agent's choice, deferred): on tiles 860 px wide inside or more, Upcoming is a column per day (Earlier and Today, then each day, Later stacked in the last). Why: Upcoming has no single next thing, it's the week. Rejected: b, one list with the next timed task on the left, which repeats Focus and Today.
+- H81 a (agent's choice, deferred): Upcoming starts with Earlier and Today, as shipped. Why: one widget answers what's due, late tasks included. Rejected: b, from tomorrow, which hides late tasks unless Deadlines is on the page.
+- H82 a (agent's choice, deferred): Month marks busy days with up to three dots. Why: quiet, and today's fill stays the only strong mark. Rejected: b, shading, which competes with today and the hover.
+- H83 a (agent's choice, deferred): a pinned note's checklists tick from the tile; typing happens in the expanded view. Why: one-step controls stay on the tile (H26 a), and a tile that never scrolls (H4 b) can't follow a caret. Rejected: b, typing in the tile.
+- H84 a (agent's choice, deferred): the gallery is a list by category with one live preview at true size and its sizes. Why: at true size only two previews fit across the box. Rejected: b, a grid of live previews, where most of a category waits below.
+- H85 a (agent's choice, deferred): resizing into a taken spot shows No room in the warning colour and snaps back. Why: nothing you didn't touch moves, so the grid's spatial memory holds. Rejected: b, neighbours make room, moving widgets to free cells or a new page.
+- H86 a (agent's choice, deferred): a page is set up in the Page box above the dots in edit mode (name, what it's about, when). Why: set it up where you see it. Rejected: b, a table of pages in Settings, Home, which is away from the page.
+- H87 a (agent's choice, deferred): a page with a "when" has a ring for a dot, and the reason ("Plan, weekday mornings") shows for a second on arrival. Why: H36 b wants the rule that fired visible. Rejected: b, the reason only, with dots all alike.
+- H88 a (agent's choice, deferred): when a scoped page's client or project is deleted, the page goes plain, says so once by the dots, and Hub asks for a client. Why: a page you arranged doesn't disappear without being asked. Rejected: b, the page is deleted too, with Undo.
+- H89 a (agent's choice, deferred): a widget is renamed in a Name field in its settings, behind the gear; the tile changes as you type. Why: one place for all of a widget's choices, and in edit mode pressing a tile picks it up to move. Rejected: b, renaming the title in place in edit mode.
 
 ## 7. Round 2: open calls
 
@@ -1504,4 +1518,63 @@ Each: what, why, what I rejected.
 - **Habits:** the ring ticks today, the last six days as dots from 320 px, then the streak; a number when narrow.
 - **Getting started:** progress bar and "2 of 5", the steps left, the next with its button; at 2×2 all five, done ones struck through; × hides it for good.
 - **New faces:** Week ahead's band is your usual 2–4 h of meetings, dots are each day; Project progress compares time gone with work done; Day load's next gap names a task that fits; View by urgency is four boxes, Now filled.
+
+## 18. Group 5: Upcoming, Agenda, Month, Pinned note, and the page frames (HW-0, drawn 2026-12-15)
+
+H78 asked for a short group 5: the four widgets approved in the catalogue but never drawn. The spec (HW-0) adds the page-level frames the build needs at true size: the gallery and corner resize (H59 a, H60 a), page names (H7 b), scoped pages (H6 b), a page's "when" (H36 b) and renaming a widget (H17 b). It's all in the widget studio (https://claude.ai/artifact/JUxQvZorTjWVnKSYKohmCh), on top, drawn the way groups 1–4 are: every widget behind a picker, at true size at every size in all seven windows, with its states and expanded view, and Dark, Black and Light. Source: `prototypes/src/studio-group5.js` and `.css`, inlined by `src/inline-group1.py`. It keeps the settled rules: rows copy the module's row, the next thing on the left from 860 px inside, "N more" pinned and never "1 more", centred quiet empty states with no full stop, nothing under 11 px, no "·", no emoji, no motion (H62 b), and tiles never scroll (H4 b).
+
+Every frame passes the studio's checks: nothing cut off, numbers, times and labels whole, nothing under 11 px, no row taller than its text. The page frames run every tile through the same checks, plus the bars, boxes and labels, and check that each tile sits inside its window or box. That covers 78 widget frames, 16 page frames and 22 question figures. Groups 1–4 still pass.
+
+### 18.1 The matrix
+
+| Widget | Sizes | Row and layout | States drawn | Expanded |
+| --- | --- | --- | --- | --- |
+| Upcoming (W48) | 2×2, 4×2, 4×4 | Tasks' row, grouped by day: Earlier (late, in the warning colour), Today, Tomorrow, weekdays by name, Later; two lines when all fit, else one line with "N more"; a column per day from 860 px inside (H80 a) | hover, just checked off (H27 a), Northwind's page, nothing due, from tomorrow (H81 b), one list (H80 b) | every group, two-line rows, 7 or 14 days |
+| Agenda (W03) | 2×2, 4×4 | Today's row (time, calendar mark, title, Join), from now, next 7 days by day; the next meeting on the left with Join from 860 px inside (H56 a); days in two columns from 1,700 px | a meeting on now, Northwind's page, no calendar, nothing in 7 days, renamed Client calls | every day from now |
+| Month (W04) | 2×2 | Monday first, today filled, past days muted; up to three dots a day (H82 a); event titles in days at least 96×64 px; side by side with today's events when wider than 1.7× its height | hover, a six-week month, next month, shading (H82 b), no calendar | a click on a day: the month large, that day beside it (H21 b) |
+| Pinned note (W32) | 2×2, 4×4 | the note's own blocks measured in the real font; whole blocks, a heading never ends a column, the last paragraph cut at a whole line, then Continues in the note; columns no wider than 720 px | just ticked, a checklist note, view only, empty, not set up, deleted, typing (H83 b, in the question) | the whole note at reading width; you type here (H83 a) |
+
+The page frames (1440×900 unless marked): Home with the four; edit mode (corner on every tile; grip, settings and remove on the hovered one; the page name, add and delete page by the dots; Add widget and Done on the right); the gallery on Calendar with Agenda chosen; gallery search; the gallery on a full page at 1024×700 ("This page is full." and Add to a new page, as shipped); resize to 4×2; resize with no room; Agenda's settings renaming it Client calls; renamed and title row hidden; hovering a dot; just switched to Northwind (scoped); the Page box; a new page choosing what it's about; setting a "when"; landing on Plan; Northwind deleted.
+
+### 18.2 Seams for other mini-projects (the ↔ line)
+
+- **Calendar v2:** Agenda and Month read Calendar's events and calendars; Month's ⌘-click and title open Calendar on that day.
+- **Notes:** Pinned note renders the note's blocks (heading, paragraph, list, checklist) and ticks checklists through Notes; typing is Notes' editor in the expanded view.
+- **Command bar (#5):** "Go to page Northwind" (H7 b) and the gallery's search.
+
+### 18.3 Questions (H80–H89), drawn both ways in the studio (went ahead as recommended, all a, §6)
+
+**H80. Upcoming on wide tiles.** a. A column per day. *(recommended)* b. One list, the next timed task on the left.
+
+**H81. Where Upcoming starts.** a. With Earlier and Today, as shipped. *(recommended)* b. From tomorrow.
+
+**H82. How Month marks busy days.** a. Up to three dots. *(recommended)* b. Shading.
+
+**H83. Editing a pinned note on Home.** a. Tick on Home, type in the expanded view. *(recommended)* b. Type in the tile.
+
+**H84. What the gallery shows.** a. A list, with one live preview at true size. *(recommended)* b. A grid of live previews.
+
+**H85. Resizing where there's no room.** a. Warn and snap back. *(recommended)* b. Neighbours make room.
+
+**H86. Where a page is set up.** a. The Page box above the dots, in edit mode. *(recommended)* b. Settings, Home.
+
+**H87. How a page's when shows on the dots.** a. A ring dot, and the reason on arrival. *(recommended)* b. Only the reason on arrival.
+
+**H88. When a scoped page's client or project is deleted.** a. The page goes plain and says so once. *(recommended)* b. The page goes too.
+
+**H89. Where a widget is renamed.** a. A Name field in its settings. *(recommended)* b. The title itself, in edit mode.
+
+### 18.4 Going ahead (agent's choices, deferred: confirmed for building, revisitable)
+
+Each: what, why, what I rejected.
+- **Agenda starts from now.** Today's past meetings drop off; the expanded view is where you look back. Rejected: the whole day, which spends the top rows on what's over.
+- **Agenda uses Today's row**, so the two read the same; all-day events say All day and lead their day. Rejected: a separate agenda row.
+- **Month's title row is the month**, with back and forward. Rejected: the word Month, which says less.
+- **A day click in Month expands Month** with that day beside it (H21 b). The catalogue's "opens Calendar there" moves to the title and ⌘-click. Rejected: leaving Home on a click.
+- **Wide Month** (wider than 1.7× its height) puts today's events beside it; titles in days once they're 96×64 px. Rejected: a stretched grid.
+- **Pinned note never scrolls** (H4 b): whole blocks, the last paragraph cut at a whole line (two lines at least), then Continues in the note. Rejected: a fade-out, which hides where the cut is.
+- **Pinned note's title row** shows the note's title and folder; a rename (H17 b) replaces the title. Rejected: "Pinned note".
+- **Upcoming drops a row's project** on that project's page and on one-line rows under 460 px wide, where the title needs the room. Rejected: cutting titles to keep the project.
+- **A full page** offers Add to a new page in the gallery, as shipped. Rejected: a disabled Add.
+- **A page's name** sits by the dots in edit mode with add and delete page, as the slot holds today; a new page shows faint cells until it has widgets. Rejected: a page switcher always on show (H7 c).
 
