@@ -44,14 +44,24 @@ function hintsFor({
 }
 
 /** What New's foot lists: a task's keys, another type's, or none to act on (view only). */
-export type NewHints = { task: boolean; canAdd: boolean; searchKey: string };
+export type NewHints = {
+  task: boolean;
+  canAdd: boolean;
+  searchKey: string;
+  /** A type's own words for its keys (SN-9: a note's ↵ opens it in Notes). */
+  keys?: NewKeyLabels;
+};
+
+/** What ↵, ⌘↵ and ⇧↵ do for a type; ⇧↵ left out when it does nothing. */
+export type NewKeyLabels = { enter: string; next: string; shift?: string };
 
 function newHintsFor(h: NewHints | undefined, isMac: boolean): Hint[] {
   const out: Hint[] = [];
   if (h?.canAdd) {
-    out.push({ key: "↵", label: "Add" });
-    out.push({ key: formatKey("Mod+Enter", isMac), label: "Add, next" });
-    if (h.task) out.push({ key: "⇧↵", label: "Description" });
+    out.push({ key: "↵", label: h.keys?.enter ?? "Add" });
+    out.push({ key: formatKey("Mod+Enter", isMac), label: h.keys?.next ?? "Add, next" });
+    if (h.keys?.shift) out.push({ key: "⇧↵", label: h.keys.shift });
+    else if (h.task) out.push({ key: "⇧↵", label: "Description" });
   }
   if (h?.searchKey) out.push({ key: h.searchKey, label: "Search instead" });
   out.push({ key: "esc", label: h?.task && h.canAdd ? "Keep as draft" : "Close" });

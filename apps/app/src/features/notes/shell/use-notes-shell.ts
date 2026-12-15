@@ -12,6 +12,14 @@ import { onCreateNew } from "../../../components/app/create-events";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { dispatchLayoutPanelsSet, useFeaturePanelState } from "../../layout/panel-events";
+import { provideNewHere } from "../../../lib/new-here";
+import {
+  draftFor,
+  folderBeside,
+  provideNotesSaver,
+  startNoteDraft,
+  takePendingNewNote,
+} from "../bar-new";
 import { type Draft, type DraftEvent, draftReducer, hasDraftContent } from "../draft-note";
 import { tryDeriveNoteBody } from "../editor/doc-markdown";
 import { useNotesModule } from "../hooks/use-notes-module";
@@ -82,12 +90,30 @@ export function useNotesShell() {
   const openDraft = useCallback(
     (
       parentId: string | null = null,
-      opts: { toPages?: boolean; replace?: boolean } = {},
+      opts: {
+        toPages?: boolean;
+        replace?: boolean;
+        /** The bar's words (SN-9): its title line and the body under it. */
+        words?: { title: string; body: string };
+      } = {},
     ): string | null => {
       if (!engine || !canEdit || degraded) return null;
-      const id = crypto.randomUUID();
-      engine.openDraft(id);
-      dispatchDraft({ type: "open", draft: { id, parentId, toPages: opts.toPages } });
+      const words = opts.words;
+      const typed = Boolean(words && (words.title.trim() || words.body.trim()));
+      let id: string;
+      if (typed && words) {
+        id = startNoteDraft(engine, words);
+      } else {
+        id = crypto.randomUUID();
+        engine.openDraft(id);
+      }
+      const title = words?.title.trim();
+      dispatchDraft({
+        type: "open",
+        draft: { id, parentId, toPages: opts.toPages, ...(title ? { title } : {}) },
+      });
+      // Typed words are content already: it's made now, not on the first key.
+      if (typed) dispatchDraft({ type: "content", id });
       select(id, opts.replace ?? false);
       return id;
     },
@@ -132,7 +158,13 @@ export function useNotesShell() {
   });
   useEffect(() => {
     if (search.action === "new" && canEdit && !loading) {
-      openDraftRef.current(null, { replace: true });
+      // The bar's ↵ (SN-9) leaves where it goes and what was typed.
+      const asked = takePendingNewNote();
+      openDraftRef.current(asked?.folder.parentId ?? null, {
+        replace: true,
+        toPages: asked?.folder.toPages,
+        words: asked ? { title: asked.title, body: asked.body } : undefined,
+      });
     }
   }, [search.action, canEdit, loading]);
   useEffect(() => onCreateNew(() => openDraftRef.current(null)), []);
@@ -207,6 +239,30 @@ export function useNotesShell() {
     () => (selectedId ? (notes.find((n) => n.id === selectedId) ?? null) : null),
     [notes, selectedId],
   );
+
+  // ── the bar's New (SN-9): "here" is the folder you're in; ⌘↵ saves through this page ──
+  const hereRef = useRef({ selectedNote, notes });
+  useEffect(() => {
+    hereRef.current = { selectedNote, notes };
+  });
+  useEffect(
+    () =>
+      provideNewHere("notes", () => ({
+        noteFolder: folderBeside(hereRef.current.selectedNote, hereRef.current.notes),
+      })),
+    [],
+  );
+  const materializeRef = useRef(module.materializeDraft);
+  useEffect(() => {
+    materializeRef.current = module.materializeDraft;
+  });
+  useEffect(() => {
+    if (!engine || !canEdit || degraded) return;
+    return provideNotesSaver((asked) => {
+      const id = startNoteDraft(engine, asked);
+      return { id, created: materializeRef.current(draftFor(id, asked)) };
+    });
+  }, [engine, canEdit, degraded]);
 
   // ── right panel: closed by default, variant remembered (AC5) ──────────────
   const panels = useFeaturePanelState("notes");
