@@ -50,7 +50,7 @@ export function useCustomEmoji(): ChatCustomEmoji {
  * standard emoji itself (null).
  */
 export function customGlyph(view: Pick<WorkspaceEmoji, "byName" | "urlOf">): GlyphOf {
-  return (key) => {
+  return (key, at) => {
     const name = customEmojiNameOf(key);
     if (!name) return null;
     return (
@@ -58,7 +58,9 @@ export function customGlyph(view: Pick<WorkspaceEmoji, "byName" | "urlOf">): Gly
         name={name}
         emoji={view.byName.get(name)}
         urlOf={view.urlOf}
-        size="reaction"
+        size={at === "preview" ? "preview" : "reaction"}
+        // A chip's hover card names it; the browser's tooltip would repeat it.
+        titled={!at}
       />
     );
   };
