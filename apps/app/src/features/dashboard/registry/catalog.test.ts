@@ -92,6 +92,17 @@ describe("widget catalog declarations (AC2)", () => {
     expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("deadlines");
   });
 
+  it("On my plate offers exactly the sizes the studio drew, in the Tasks lane, open to Chat-only people (HW-21, AC1)", () => {
+    expect(WIDGET_CATALOG["on-my-plate"].sizes).toEqual(["2x1", "2x2", "4x2"]);
+    expect(WIDGET_CATALOG["on-my-plate"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["on-my-plate"].moduleLabel).toBe("Tasks");
+    // It reads Tasks and Chat: no one module's access gates the whole tile.
+    expect(WIDGET_CATALOG["on-my-plate"].permissionModule).toBeUndefined();
+    expect(WIDGET_CATALOG["on-my-plate"].openRoute).toBe("/tasks");
+    expect(WIDGET_CATALOG["on-my-plate"].replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("on-my-plate");
+  });
+
   it("Inbox offers exactly the sizes the studio drew and replaces the old email tile (HW-18, AC1, AC2)", () => {
     expect(WIDGET_CATALOG.inbox.sizes).toEqual(["4x2", "4x4"]);
     expect(WIDGET_CATALOG.inbox.defaultSize).toBe("4x2");

@@ -51,4 +51,8 @@ describe("which tiles hold the workspace's task store", () => {
       expect(TASK_STORE_KINDS).toContain(kind);
     }
   });
+
+  it("On my plate reads tasks, your Focus and their waits, so a page with only it loads them (HW-21)", () => {
+    expect(TASK_STORE_KINDS).toContain("on-my-plate");
+  });
 });
