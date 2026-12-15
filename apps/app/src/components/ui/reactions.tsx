@@ -13,8 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
  * one look for reactions on chat messages and on task and note comments.
  *
  * - `Reactions` — the chips under a message or comment: the emoji, its count,
- *   yours on the neutral active fill (R5), who reacted on hover. A click adds
- *   or takes back yours.
+ *   yours on the neutral active fill (R5); on hover a card with the emoji
+ *   large and who reacted. A click adds or takes back yours.
  * - `QuickReactionRow` — your quick row (up to six), then "Customize…" and,
  *   when the full picker is wired (CV-7b), "Any emoji".
  * - `ReactionButton` — the ☺ button that opens your quick row in a popover.
@@ -24,18 +24,42 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
  * them (`glyph`); without it a key is drawn as its text.
  */
 
-/** How a key is drawn; null or absent = as its text. */
-type GlyphOf = (key: string) => React.ReactNode | null;
+/**
+ * How a key is drawn; null or absent = as its text. `at`: in a chip, in a
+ * chip's hover card (large), or elsewhere (the quick row).
+ */
+type GlyphOf = (key: string, at?: "chip" | "preview") => React.ReactNode | null;
 
-function Glyph({ k, glyph }: { k: string; glyph?: GlyphOf }) {
+function Glyph({ k, glyph, at }: { k: string; glyph?: GlyphOf; at?: "chip" | "preview" }) {
   return (
-    <span aria-hidden className={cn(emojiGlyph, "inline-flex items-center")}>
-      {glyph?.(k) ?? k}
+    <span
+      aria-hidden
+      className={cn(at === "preview" ? previewGlyph : emojiGlyph, "inline-flex items-center")}
+    >
+      {glyph?.(k, at) ?? k}
     </span>
   );
 }
 
 const emojiGlyph = "text-base leading-none";
+const previewGlyph = "text-4xl leading-none";
+
+/**
+ * A chip's hover card (after Slack's): the emoji large, who reacted, and the
+ * emoji's name when it has one beyond itself (a custom `:name:`, "Thumbs up").
+ */
+function ReactionCard({ r, glyph }: { r: ReactionItem; glyph?: GlyphOf }) {
+  const named = r.label !== r.key || !!glyph?.(r.key);
+  return (
+    <TooltipContent className="flex max-w-56 flex-col items-center gap-1.5 px-3 py-2 text-center">
+      <Glyph k={r.key} glyph={glyph} at="preview" />
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium text-foreground">{r.who}</span>
+        {named ? <span className="text-muted-foreground">{r.label}</span> : null}
+      </span>
+    </TooltipContent>
+  );
+}
 
 /** A reaction chip on top of the xs chip: 12 px count, a little less room on
  * the emoji's side (its glyph carries its own side bearing). */
@@ -88,6 +112,9 @@ function Reactions({
               className={cn(
                 chipClasses({ size: "xs", active: r.mine, interactive: !disabled }),
                 reactionChip,
+                // The app keeps the arrow on its buttons; a reaction you can
+                // click takes the hand (Maciej, 2026-12-15).
+                !disabled && "cursor-pointer",
                 // Yours: the chip's set look (active fill, hairline). Anyone
                 // else's: a quiet fill and no ring, so a row of them stays calm.
                 r.mine
@@ -101,13 +128,13 @@ function Reactions({
               {/* The glyph's own 14 px, line height 1: the emoji's ink then sits on
                   the chip's centre. A text-size class here would also reset the
                   line height (tailwind-merge) and lift the emoji. */}
-              <Glyph k={r.key} glyph={glyph} />
+              <Glyph k={r.key} glyph={glyph} at="chip" />
               {/* Trimmed to the digits' height, so the count sits on the chip's
                   centre (Geist keeps descender room under digits that have none). */}
               <span className="leading-none [text-box:trim-both_cap_alphabetic]">{r.count}</span>
             </button>
           </TooltipTrigger>
-          <TooltipContent>{r.who}</TooltipContent>
+          <ReactionCard r={r} glyph={glyph} />
         </Tooltip>
       ))}
       {trailing}

@@ -266,7 +266,7 @@ function AddReaction({ onPick, state }: { onPick: (emoji: string) => void; state
           data-slot="add-reaction"
           className={cn(
             chipClasses({ size: "xs", interactive: true }),
-            "hit-min bg-state-hover text-muted-foreground ring-0 hover:bg-state-active opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+            "hit-min cursor-pointer bg-state-hover text-muted-foreground ring-0 hover:bg-state-active opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
           )}
         >
           <SmilePlus aria-hidden className="size-icon-xs" />
