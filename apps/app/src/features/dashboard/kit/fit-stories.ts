@@ -246,4 +246,13 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-recent-notes--states",
     ],
   },
+  {
+    // HW-45: Quick capture (W31).
+    name: "Quick capture",
+    stories: [
+      "home-fit-quick-capture--small",
+      "home-fit-quick-capture--medium",
+      "home-fit-quick-capture--states",
+    ],
+  },
 ];

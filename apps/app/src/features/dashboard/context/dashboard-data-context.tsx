@@ -290,6 +290,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "hub",
   // HW-43:
   "time",
+  // HW-45: the projects, so the line and the button know the page's project.
+  "quick-capture",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */

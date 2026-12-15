@@ -21,7 +21,7 @@ import { HabitsWidget } from "../ui/widgets/habits-widget";
 import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
-import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
+import { QuickCaptureWidgetLazy } from "../ui/widgets/quick-capture-lazy";
 import { RecentNotesWidgetLazy } from "../ui/widgets/recent-notes-lazy";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimeWidgetLazy } from "../ui/widgets/time-lazy";
@@ -67,7 +67,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   pomodoro: FocusTimerWidgetLazy,
   // HW-42: W46 Countdown (its own chunk).
   countdown: CountdownWidgetLazy,
-  "quick-capture": QuickCaptureWidget,
+  // HW-45: W31 Quick capture (its own chunk).
+  "quick-capture": QuickCaptureWidgetLazy,
   habits: HabitsWidget,
   // HW-30: a saved Pinned tile loads as a Hub; this only covers a blob read
   // before that (retireReplacedKinds).

@@ -316,14 +316,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     drawsOwnTitle: true,
     face: true,
   },
+  // HW-45 (W31): a button under 200 px wide, else the field; no title row. The
+  // kind stays; a saved 2×2 or 4×2 fits to 2×1 in place.
   "quick-capture": {
     type: "quick-capture",
     label: "Quick capture",
     moduleLabel: "Tasks",
-    sizes: ["2x2", "4x2"],
-    defaultSize: "2x2",
+    sizes: ["1x1", "2x1"],
+    defaultSize: "2x1",
     defaultConfig: {},
     permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
+    titleless: true,
   },
   habits: {
     type: "habits",
