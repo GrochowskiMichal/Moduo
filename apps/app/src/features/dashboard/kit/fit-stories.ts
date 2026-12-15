@@ -185,4 +185,19 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-board--states",
     ],
   },
+  {
+    // HW-30: Hub (W19), Pinned item its smallest size.
+    name: "Hub",
+    stories: [
+      "home-fit-hub--small",
+      "home-fit-hub--medium",
+      "home-fit-hub--large",
+      "home-fit-hub--extra-large",
+      "home-fit-hub--quiet",
+      "home-fit-hub--web",
+      "home-fit-hub--item",
+      "home-fit-hub--edges",
+      "home-fit-hub--states",
+    ],
+  },
 ];

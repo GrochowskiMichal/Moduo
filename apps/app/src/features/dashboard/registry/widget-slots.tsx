@@ -28,6 +28,7 @@ import {
   FocusTimerExpandedLazy,
   FocusTimerSettingsLazy,
 } from "../ui/widgets/focus-timer-widget-lazy";
+import { HubExpandedLazy, HubSettingsLazy } from "../ui/widgets/hub-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
@@ -90,6 +91,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "people-to-reach": { Expanded: PeopleToReachExpandedLazy },
   // HW-24 (in the lazy ANW chunk):
   board: { Expanded: LazyBoardExpanded },
+  // HW-30:
+  hub: { Expanded: HubExpandedLazy, Settings: HubSettingsLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

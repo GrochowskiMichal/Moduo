@@ -91,7 +91,11 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   "src/features/dashboard/ui/widgets/recently-linked-widget.tsx": [
     "RELATION_KIND_LABELS[item.relationKind] ?? item.relationKind",
   ],
-  "src/features/dashboard/ui/widgets/pinned-widget.tsx": ["pinned.type"],
+  // Hub (HW-30): a block's name ("Open tasks, 1 late", "Latest"), the meeting
+  // line ("Next meeting, in 50 min", "No meeting booked") and an item's kind
+  // ("Note", "File"), all the app's own words from `hub.ts`.
+  "src/features/dashboard/ui/widgets/hub-widget.tsx": ["label", "cap", "cap", "kind"],
+  "src/features/dashboard/ui/widgets/hub-expanded.tsx": ["label", "cap", "kind"],
   "src/features/dashboard/ui/widgets/widget-primitives.tsx": ["children"],
   // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
   // ("Meetings", "Personal", "Your work"), all the app's own words.

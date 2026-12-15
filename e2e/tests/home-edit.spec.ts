@@ -275,9 +275,10 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   await expect(kind(page, "countdown")).toHaveCount(1);
   await expect(kind(page, "countdown").locator("..")).toHaveCSS("grid-column-start", "7");
   await expect(kind(page, "countdown").locator("..")).toHaveCSS("grid-row-start", "3");
+  // The saved Pinned tile is written back as Hub, its replacement (HW-30).
   await expect
     .poll(async () => (await savedWidgets()).map((w) => w.type).sort())
-    .toEqual(["countdown", "focus-timer", "notes", "pinned", "weather"]);
+    .toEqual(["countdown", "focus-timer", "hub", "notes", "weather"]);
 });
 
 test("resize and gallery: a widget that needs agents waits while they're off", async ({ page }) => {

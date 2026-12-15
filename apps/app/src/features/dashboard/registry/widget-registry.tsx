@@ -18,10 +18,10 @@ import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
+import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
 import { NotesWidget } from "../ui/widgets/notes-widget";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
-import { PinnedWidget } from "../ui/widgets/pinned-widget";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
 import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
@@ -63,7 +63,9 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   countdown: CountdownWidgetLazy,
   "quick-capture": QuickCaptureWidget,
   habits: HabitsWidget,
-  pinned: PinnedWidget,
+  // HW-30: a saved Pinned tile loads as a Hub; this only covers a blob read
+  // before that (retireReplacedKinds).
+  pinned: HubWidgetLazy,
   // Chat v2 CV-22: Catch up keeps v1's type id, so saved dashboards keep it.
   chat: CatchupWidget,
   // TV-H1:
@@ -90,6 +92,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "up-next": UpNextWidgetLazy,
   // HW-22 (its own chunk):
   "people-to-reach": PeopleToReachWidgetLazy,
+  // HW-30 (its own chunk):
+  hub: HubWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

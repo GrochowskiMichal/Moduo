@@ -90,4 +90,8 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
     icon: UserRoundPlus,
     description: "A follow-up that's due, a lead gone quiet, someone you haven't talked to.",
   },
+  hub: {
+    icon: Pin,
+    description: "One client, project or item: its people, next meeting, open tasks and latest.",
+  },
 };
