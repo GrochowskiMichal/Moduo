@@ -245,8 +245,9 @@ export function EmailNewBody({
     if (e.key !== "Enter") return;
     e.preventDefault();
     if (shown >= 0) pickRow(shown);
-    // While "@ana" is being typed, ↵ takes the first match (as a space would).
-    else if (matches.length > 0) pickRow(0);
+    // While "@ana" is being typed, ↵ takes the first match (as a space would); with no
+    // match it does nothing, so the mention never lands in the subject.
+    else if (mention) pickRow(0);
     else open(null);
   };
 
@@ -347,7 +348,6 @@ export function EmailNewBody({
         id="bar-new-email-rows"
         heading={showTemplates ? "Start from a template" : "To"}
         active={shown}
-        onActive={setActive}
         onPick={pickRow}
         rows={rows}
       />

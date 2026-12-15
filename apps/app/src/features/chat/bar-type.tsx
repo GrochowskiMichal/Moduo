@@ -9,7 +9,7 @@
 // Channel is a name and Private; members, topic and the rest are set in Details later. Names
 // read without a "#" (Chat call 33).
 
-import { CalendarClock, Hash, Lock, MessageSquare, Plus, User } from "lucide-react";
+import { CalendarClock, Plus, User } from "lucide-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { useWorkspace } from "@/providers/workspace-provider";
 
+import { resolveEntityIcon } from "../spine/icon-map";
 import {
   destinationLabel,
   messageBody,
@@ -83,14 +84,14 @@ export function leadingMention(line: string): { word: string; rest: string } | n
   return m ? { word: m[1]!, rest: m[2]! } : null;
 }
 
+/** A row's icon, as Chat and Search draw the same conversation: a bubble, a lock for a
+ *  private channel (CH3: never "#", which means tags). */
 const iconOf = (d: MessageDestination) =>
   d.kind === "person"
     ? User
-    : d.channel.kind === "dm"
-      ? MessageSquare
-      : d.channel.isPrivate
-        ? Lock
-        : Hash;
+    : resolveEntityIcon(
+        d.channel.kind === "dm" ? "chat_dm" : d.channel.isPrivate ? "chat_private" : "chat_channel",
+      );
 
 /** Your conversations, the people and the channels you're in, for the To rows. */
 function useChatDirectory() {
@@ -365,7 +366,6 @@ export function MessageNewBody({
           id="bar-new-message-to"
           heading="To"
           active={shown}
-          onActive={setActive}
           onPick={pick}
           empty="No conversation or person matches."
           rows={options.map((d) => ({

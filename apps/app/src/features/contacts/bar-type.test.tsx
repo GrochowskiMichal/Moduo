@@ -161,6 +161,12 @@ describe("reading the line", () => {
       website: "https://www.acme.com/about",
       tags: ["vendor"],
     });
+    // A company named after its domain keeps it as the name too.
+    expect(readCompanyLine("Booking.com")).toEqual({
+      name: "Booking.com",
+      website: "Booking.com",
+      tags: [],
+    });
     expect(siteDomain("https://www.acme.com/about")).toBe("acme.com");
     expect(siteDomain("not a site")).toBeNull();
   });
@@ -200,7 +206,9 @@ describe("the duplicate guard (AC30)", () => {
     expect(rows()[0]).toContain("Ana Kowalska");
     expect(rows()[0]).toContain("Acme, ana@acme.com");
     expect(rows()[0]).toContain("Open instead");
-    // Nothing is highlighted until you go down.
+    // Nothing is highlighted until you go down; the pointer passing over a row doesn't.
+    expect(line().getAttribute("aria-activedescendant")).toBeNull();
+    fireEvent.pointerMove(document.querySelector('[role="option"]')!);
     expect(line().getAttribute("aria-activedescendant")).toBeNull();
     fireEvent.keyDown(line(), { key: "ArrowDown" });
     expect(line().getAttribute("aria-activedescendant")).toBe("bar-new-person-matches-0");

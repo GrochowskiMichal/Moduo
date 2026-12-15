@@ -6,7 +6,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, rs } from "@rst
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import type { Contact } from "../contacts/model";
-import { onBarCompose, takeBarTemplate } from "./compose/bar-compose";
+import {
+  barPrefill,
+  onBarCompose,
+  requestBarCompose,
+  takeBarTemplate,
+} from "./compose/bar-compose";
 import type { MailtoPrefill } from "./compose/mailto";
 
 const h = rs.hoisted(() => ({
@@ -177,6 +182,27 @@ describe("↵ opens Mail's composer (AC29)", () => {
     expect(takeBarTemplate()?.id).toBe("t-intro");
     // Once only.
     expect(takeBarTemplate()).toBeNull();
+  });
+
+  it("a request Mail couldn't take within 15 s never opens later", () => {
+    stopMail();
+    const now = Date.now();
+    const clock = rs.spyOn(Date, "now").mockReturnValue(now);
+    requestBarCompose(barPrefill({ to: ["bo@lind.se"], cc: [], subject: "Late" }), null);
+    clock.mockReturnValue(now + 16_000);
+    stopMail = onBarCompose((p) => opened.push(p));
+    clock.mockRestore();
+    expect(opened).toEqual([]);
+  });
+
+  it("↵ on a mention nobody matches does nothing", async () => {
+    const p = props();
+    render(<EmailNewBody {...p} />);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    fireEvent.change(line(), { target: { value: "Hi @zzz" } });
+    fireEvent.keyDown(line(), { key: "Enter" });
+    expect(opened).toEqual([]);
+    expect(p.onDone).not.toHaveBeenCalled();
   });
 
   it("templates go once you type", async () => {

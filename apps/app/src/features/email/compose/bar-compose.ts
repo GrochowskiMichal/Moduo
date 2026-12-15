@@ -9,11 +9,12 @@ import type { MailtoPrefill } from "./mailto";
 
 const BAR_COMPOSE_EVENT = "moduo:mail:bar-compose";
 
-/** How long a template waits for its composer; past it, it's dropped (the composer
- *  never opened, or opened without Mail v4's template path). */
-const TEMPLATE_WAIT_MS = 15_000;
+/** How long a request waits for Mail, and a template for its composer; past it, it's
+ *  dropped, so a new email never opens long after ↵ (Mail had no account to write from,
+ *  or the composer opened without Mail v4's template path). */
+const WAIT_MS = 15_000;
 
-let pending: { prefill: MailtoPrefill; template: V4Template | null } | null = null;
+let pending: { prefill: MailtoPrefill; template: V4Template | null; at: number } | null = null;
 let waitingTemplate: { template: V4Template; at: number } | null = null;
 
 /** A new email's prefill: recipients and subject, nothing hidden (no Bcc). */
@@ -27,7 +28,7 @@ export function barPrefill(a: {
 
 /** Ask Mail for a new email (it opens Mail's composer once Mail's page is there). */
 export function requestBarCompose(prefill: MailtoPrefill, template: V4Template | null): void {
-  pending = { prefill, template };
+  pending = { prefill, template, at: Date.now() };
   if (typeof window !== "undefined") window.dispatchEvent(new Event(BAR_COMPOSE_EVENT));
 }
 
@@ -35,8 +36,9 @@ export function requestBarCompose(prefill: MailtoPrefill, template: V4Template |
 export function onBarCompose(open: (prefill: MailtoPrefill) => void): () => void {
   const drain = () => {
     if (!pending) return;
-    const { prefill, template } = pending;
+    const { prefill, template, at } = pending;
     pending = null;
+    if (Date.now() - at > WAIT_MS) return;
     waitingTemplate = template ? { template, at: Date.now() } : null;
     open(prefill);
   };
@@ -50,5 +52,5 @@ export function onBarCompose(open: (prefill: MailtoPrefill) => void): () => void
 export function takeBarTemplate(now = Date.now()): V4Template | null {
   const t = waitingTemplate;
   waitingTemplate = null;
-  return t && now - t.at <= TEMPLATE_WAIT_MS ? t.template : null;
+  return t && now - t.at <= WAIT_MS ? t.template : null;
 }

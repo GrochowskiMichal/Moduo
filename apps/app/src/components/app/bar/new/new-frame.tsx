@@ -121,14 +121,13 @@ export type NewRow = {
 /**
  * A helper's rows under the line (frame #new-person's "Already in Contacts", #new-message's
  * "To", #new-email's templates): ↓ moves into them from the line, ↵ takes the highlighted
- * one. A listbox the line controls (`id`).
+ * one, a click takes any. A listbox the line controls (`id`).
  */
 export function NewRows({
   id,
   heading,
   rows,
   active,
-  onActive,
   onPick,
   empty,
 }: {
@@ -137,7 +136,6 @@ export function NewRows({
   rows: readonly NewRow[];
   /** The highlighted row, or -1 (none: ↵ is the line's). */
   active: number;
-  onActive: (index: number) => void;
   onPick: (index: number) => void;
   /** Said when there are no rows (null: the group hides). */
   empty?: string | null;
@@ -158,9 +156,6 @@ export function NewRows({
               role="option"
               tabIndex={-1}
               aria-selected={i === active}
-              onPointerMove={() => {
-                if (i !== active) onActive(i);
-              }}
               onMouseDown={(e) => {
                 // Keep the line's focus: the pick acts, the line stays where you type.
                 e.preventDefault();
@@ -168,7 +163,8 @@ export function NewRows({
               }}
               className={cn(
                 "flex h-(--row-h) cursor-default items-center gap-2 rounded-md px-1.5 text-sm text-foreground",
-                "aria-selected:bg-state-active",
+                // The pointer only hovers: the highlight (what ↵ takes) moves with ↓ and ↑.
+                "hover:bg-state-hover aria-selected:bg-state-active",
               )}
             >
               <Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />

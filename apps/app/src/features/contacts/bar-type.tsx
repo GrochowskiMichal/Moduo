@@ -103,7 +103,9 @@ export function readCompanyLine(line: string, literal: Literal = {}): CompanyLin
     }
   }
   if (!literal.tags) ({ tags, rest } = cutTags(rest));
-  return { name: squash(rest), website, tags };
+  // "Booking.com": the website is also the name, when nothing else is.
+  const name = squash(rest) || (website ?? "");
+  return { name, website, tags };
 }
 
 // ── The bodies ──────────────────────────────────────────────────────────────
@@ -368,7 +370,6 @@ export function PersonNewBody({
         id="bar-new-person-matches"
         heading="Already in Contacts"
         active={keys.active}
-        onActive={keys.setActive}
         onPick={open}
         rows={matches.map((c) => ({
           key: c.id,
@@ -527,7 +528,6 @@ export function CompanyNewBody({
         id="bar-new-company-matches"
         heading="Already in Contacts"
         active={keys.active}
-        onActive={keys.setActive}
         onPick={open}
         rows={matches.map((c) => {
           const n = people(c.id).length;
