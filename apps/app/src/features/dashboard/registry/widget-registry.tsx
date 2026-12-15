@@ -19,12 +19,11 @@ import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
-import { NeedsAttentionWidget } from "../ui/widgets/needs-attention-widget";
 import { NotesWidget } from "../ui/widgets/notes-widget";
+import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
 import { PinnedWidget } from "../ui/widgets/pinned-widget";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
 import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
-import { ReconnectWidget } from "../ui/widgets/reconnect-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
@@ -48,8 +47,10 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   email: InboxWidgetLazy,
   "recently-linked": RecentlyLinkedWidget,
   activity: ActivityFeedWidget,
-  "needs-attention": NeedsAttentionWidget,
-  reconnect: ReconnectWidget,
+  // HW-22: saved Needs attention and Reconnect tiles load as People to reach;
+  // this only covers a blob read before that (retireReplacedKinds).
+  "needs-attention": PeopleToReachWidgetLazy,
+  reconnect: PeopleToReachWidgetLazy,
   // DB-6 (utility + new) + DB-7 (habits):
   clock: ClockWidgetLazy,
   // HW-41: W45 Weather (its own chunk).
@@ -84,6 +85,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   inbox: InboxWidgetLazy,
   // HW-16: W53 Close the day (its own chunk).
   "close-day": CloseDayWidgetLazy,
+  // HW-22 (its own chunk):
+  "people-to-reach": PeopleToReachWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

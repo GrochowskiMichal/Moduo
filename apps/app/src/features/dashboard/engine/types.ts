@@ -102,6 +102,8 @@ export const WIDGET_TYPES = [
   "inbox",
   // HW-16: Close the day (W53), what's still open at day's end; new, replaces nothing.
   "close-day",
+  // HW-22: People to reach (W21); "needs-attention" and "reconnect" merge into it.
+  "people-to-reach",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

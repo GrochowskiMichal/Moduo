@@ -27,6 +27,7 @@ import {
   FocusTimerSettingsLazy,
 } from "../ui/widgets/focus-timer-widget-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
+import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
 import { WaitingOnExpandedLazy, WaitingOnSettingsLazy } from "../ui/widgets/waiting-on-lazy";
@@ -80,6 +81,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "close-day": { Expanded: CloseDayExpandedLazy },
   // HW-42:
   countdown: { Expanded: CountdownExpandedLazy, Settings: CountdownSettingsLazy },
+  // HW-22:
+  "people-to-reach": { Expanded: PeopleToReachExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */
