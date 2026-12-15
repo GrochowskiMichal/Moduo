@@ -102,6 +102,9 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Deadlines (HW-14): the word under the big number ("days", "day late",
   // "due today"), the app's own words from `deadlineUnit`.
   "src/features/dashboard/ui/widgets/deadlines-widget.tsx": ["deadlineUnit(deadline.daysLeft)"],
+  // On my plate (HW-21): the lifted item's age ("2 days", "20 min"), the
+  // app's own words from `plateAge` (the studio's `.nx`).
+  "src/features/dashboard/ui/widgets/on-my-plate-widget.tsx": ["plateAge(item.sinceMs, nowMs)"],
   // Notes: tree sections ("Pinned", "Inbox", "Workspace", "Archive"); the
   // slash menu's command groups.
   "src/features/notes/editor/plugins/slash-menu-plugin.tsx": ["command.group"],

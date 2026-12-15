@@ -49,7 +49,13 @@ function All({
 
 export function OnMyPlateExpanded({ item }: ExpandedSlotProps) {
   const { items, nowMs, source, access } = useOnMyPlate();
-  if (!access) return <PlateNoAccess />;
+  if (!access) {
+    return (
+      <TileBoxProvider titleHidden>
+        <PlateNoAccess />
+      </TileBoxProvider>
+    );
+  }
   return (
     <TileBoxProvider titleHidden>
       <SourceGate

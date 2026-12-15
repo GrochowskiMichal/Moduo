@@ -20,6 +20,7 @@ import { type ReactNode, useCallback, useContext, useMemo } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Eyebrow } from "@/components/ui/eyebrow";
 import { useMinuteTick } from "@/features/calendar/ui/use-minute-tick";
 import { useToday } from "@/features/tasks/use-today";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
@@ -281,10 +282,10 @@ function FirstColumn({
       // The column's width is geometry from the tile's layout.
       style={{ width: layout.leftWidth }}
     >
-      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+      <Eyebrow className="flex items-center gap-1.5">
         <KindIcon kind={item.kind} className="text-muted-foreground" />
         <Keep>{plateAge(item.sinceMs, nowMs)}</Keep>
-      </p>
+      </Eyebrow>
       <p className="mt-2 line-clamp-3 text-2xl text-foreground">{item.what}</p>
       <p className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <PersonAvatar name={item.who} id={item.whoId ?? undefined} size="sm" />
