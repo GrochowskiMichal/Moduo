@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · View (HW-15): one saved list from Tasks or Chat on Home, with a "by urgency" face for Tasks
 - 2026-12-15 · Faces and Clock (HW-40): one face system for Clock, Weather and Countdown, face fonts bundled and loaded lazily, Clock's four faces at 1×1, 2×1, 2×2
 - 2026-12-15 · Deadlines (HW-14): your next due dates as days left, late ones in words with an icon, a month ahead
 - 2026-12-15 · Gallery and resize (HW-5): the gallery in the expanded view's box with a live true-size preview, the corner resize snaps to offered sizes in place, and widgets that need agents show only while agents are on

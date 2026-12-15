@@ -36,7 +36,7 @@ import { SIZE_LABELS, type WidgetInstance, type WidgetSize } from "../engine/typ
 import type { TileBox } from "../kit/fit";
 import { type TileActions, TileActionsProvider } from "../kit/tile-actions";
 import { TileBoxProvider } from "../kit/tile-box";
-import { allowedSizesFor, widgetMeta } from "../registry/catalog";
+import { allowedSizesFor, widgetLink, widgetMeta } from "../registry/catalog";
 import { widgetSlots } from "../registry/widget-slots";
 import { openModuleRoute } from "../widget-nav";
 import { isTitleHidden, titleRowPatch } from "../widget-settings";
@@ -171,12 +171,12 @@ export function ExpandedView({
   const meta = isKnownKind(widget.type) ? widgetMeta(widget.type) : null;
   const known = meta !== null;
   const label = meta?.label ?? "Widget";
-  const route = meta?.openRoute;
-  const module = meta?.moduleLabel ?? meta?.label;
-  const openModule = route
+  const link = meta ? widgetLink(meta, widget.config) : null;
+  const module = link?.module ?? meta?.moduleLabel ?? meta?.label;
+  const openModule = link
     ? () => {
         onClose();
-        openModuleRoute(route, meta?.openSearch);
+        openModuleRoute(link.route, link.search);
       }
     : null;
 

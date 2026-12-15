@@ -43,6 +43,11 @@ export interface WidgetMeta {
   /** The place in that route (`{ place: "today" }` is Tasks' Focus, HW-11). */
   openSearch?: Readonly<Record<string, string>>;
   /**
+   * Where this tile's title and ⌘-click go when it depends on the tile's own
+   * config (HW-15 View: the source's module). Null falls back to `openRoute`.
+   */
+  linkFor?: (config: Record<string, unknown>) => WidgetLink | null;
+  /**
    * The body draws its own title row through the kit's `<Tile>` (HW-3). Set
    * it when a widget block moves its body to the kit; until then the frame
    * draws the old header above the body.
@@ -66,6 +71,14 @@ export interface WidgetMeta {
    * and comes back when agents are on again (`shownOnHome`).
    */
   needsAgents?: true;
+}
+
+/** A tile's link into its module: the route, its place, and the module's name. */
+export interface WidgetLink {
+  route: string;
+  search?: Readonly<Record<string, string>>;
+  /** "Open in <module>" in the expanded view. */
+  module?: string;
 }
 
 /** Props every widget body receives. Data comes from the shared data context. */

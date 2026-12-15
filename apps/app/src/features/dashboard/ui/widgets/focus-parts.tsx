@@ -149,6 +149,8 @@ interface RowProps {
   canWrite: boolean;
   actions: FocusActions;
   hover: boolean;
+  /** Off: no "Focus on this" or Remove on hover (a View's rows, HW-15). */
+  hoverActions?: boolean;
   /** The expanded view's highlighted row (H26 a). */
   highlight?: boolean;
 }
@@ -166,10 +168,11 @@ function OneLineRow({
   canWrite,
   actions,
   hover,
+  hoverActions = true,
   highlight,
 }: RowProps) {
   const open = useOpen(row, actions);
-  const acts = canWrite && !row.done;
+  const acts = canWrite && !row.done && hoverActions;
   return (
     <TileRow
       height={height}
@@ -208,7 +211,16 @@ function OneLineRow({
   );
 }
 
-function TwoLineRow({ row, index, height, canWrite, actions, hover, highlight }: RowProps) {
+function TwoLineRow({
+  row,
+  index,
+  height,
+  canWrite,
+  actions,
+  hover,
+  hoverActions = true,
+  highlight,
+}: RowProps) {
   const open = useOpen(row, actions);
   return (
     <TileRow
@@ -232,7 +244,9 @@ function TwoLineRow({ row, index, height, canWrite, actions, hover, highlight }:
           {row.estimate ? <Keep className="text-subtle-foreground">{row.estimate}</Keep> : null}
         </span>
       </span>
-      {canWrite && !row.done ? <HoverActions row={row} actions={actions} forced={hover} /> : null}
+      {canWrite && !row.done && hoverActions ? (
+        <HoverActions row={row} actions={actions} forced={hover} />
+      ) : null}
     </TileRow>
   );
 }
