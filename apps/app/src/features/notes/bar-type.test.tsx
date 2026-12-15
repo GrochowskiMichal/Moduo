@@ -25,7 +25,7 @@ import {
   provideNotesSaver,
   takePendingNewNote,
 } from "./bar-new";
-import { NoteNewBody, noteFolders } from "./bar-type";
+import { noteFolders, NoteNewBody } from "./bar-type";
 import type { Note } from "./model";
 
 beforeAll(() => {
@@ -41,7 +41,8 @@ afterEach(() => {
   takePendingNewNote();
 });
 
-const note = (over: Partial<Note>): Note => ({ id: "n", title: "", parentId: null, ...over }) as Note;
+const note = (over: Partial<Note>): Note =>
+  ({ id: "n", title: "", parentId: null, ...over }) as Note;
 
 describe("where a new note goes", () => {
   it("goes beside the open note: under its parent page", () => {

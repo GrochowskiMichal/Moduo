@@ -10,14 +10,13 @@ import { toast } from "sonner";
 import { Button } from "../../../components/ui/button";
 import { Eyebrow } from "../../../components/ui/eyebrow";
 import { IconButton } from "../../../components/ui/icon-button";
-import { isTauriRuntime } from "../../../lib/runtime";
+import { getRuntime, isTauriRuntime } from "../../../lib/runtime";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
 import { supabaseClient } from "../../../lib/runtime.web.client";
 import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { withBundleHold } from "../../updater/bundle-holds";
 import { useWorkspace } from "../../workspaces/workspace-context";
 import {
-  deleteLink as deleteSavedLink,
   emptyLinkDraft,
   insertLink,
   isMissingReminderColumn,
@@ -369,8 +368,10 @@ export function BookingLinks({ runtime, workspaceId, userId, accounts }: Props) 
     setError(null);
     let createdSlug: string | null = null;
     try {
+      const calendar = (runtime ?? getRuntime())?.calendar;
+      if (!calendar) throw new Error("Could not save the link.");
       if (draft.id) {
-        const { payload } = await linkPayload(draft, userId);
+        const { payload } = await linkPayload(calendar, draft, userId);
         // TX-6's column; a database without it yet saves the rest (the reminder
         // then stays at the default the migration gives every link).
         const withReminder = { ...payload, guest_reminder_minutes: draft.guestReminderMinutes };
@@ -387,7 +388,7 @@ export function BookingLinks({ runtime, workspaceId, userId, accounts }: Props) 
         if (updateError) throw updateError;
       } else {
         const slug = slugFor(name);
-        draft.id = await insertLink({ draft, workspaceId, userId, slug });
+        draft.id = await insertLink({ calendar, draft, workspaceId, userId, slug });
         createdSlug = slug;
       }
       // Send the co-host list whenever it changed — including to empty, which
@@ -421,10 +422,13 @@ export function BookingLinks({ runtime, workspaceId, userId, accounts }: Props) 
 
   // Soft delete: the slug stops working, cancel links for booked meetings keep working.
   const deleteLink = async (id: string) => {
-    await deleteSavedLink(id);
+    const { error: deleteError } = await supabaseClient
+      .from("exposed_slot_links")
+      .update({ deleted_at: new Date().toISOString(), paused: true })
+      .eq("id", id);
+    if (deleteError) throw deleteError;
     window.dispatchEvent(new Event(BOOKING_LINKS_CHANGED_EVENT));
   };
-
 
   const remove = async () => {
     if (!draft?.id) return;

@@ -9,10 +9,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { onCreateNew } from "../../../components/app/create-events";
+import { provideNewHere } from "../../../lib/new-here";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { dispatchLayoutPanelsSet, useFeaturePanelState } from "../../layout/panel-events";
-import { provideNewHere } from "../../../lib/new-here";
 import {
   draftFor,
   folderBeside,

@@ -109,7 +109,8 @@ export function eventPills(text: string, parsed: ComposerParse): EventPill[] {
     const words = text.slice(t.start, t.end);
     if (!words.trim()) continue;
     if (t.kind === "day" || t.kind === "time") when.push(words);
-    else if (t.kind !== "kind") rest.push({ key: `${t.kind}:${t.start}`, kind: t.kind, words: [words] });
+    else if (t.kind !== "kind")
+      rest.push({ key: `${t.kind}:${t.start}`, kind: t.kind, words: [words] });
   }
   const whenPill: EventPill[] = when.length ? [{ key: "when", kind: "when", words: when }] : [];
   return [...whenPill, ...rest];

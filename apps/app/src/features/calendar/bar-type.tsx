@@ -27,13 +27,18 @@ import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
 import { openReferenceFull } from "../spine/references/open";
 import { dayStrip, type EventPill, eventPills, readEventLine, REPEATS } from "./bar-event";
-import { bookingVideoConnected, emptyLinkDraft, insertLink } from "./booking/link-write";
+import { emptyLinkDraft, insertLink } from "./booking/link-write";
 import { newQuestionId, slugFor } from "./booking/model";
 import { bookingPublicUrl } from "./booking/public-origin";
 import type { VideoProvider } from "./booking/video";
 import { busyReader, loadContacts } from "./composer/busy";
 import { type ComposerAccount, planComposer } from "./composer/defaults";
-import type { ComposerCalendar, ComposerContext, ComposerPerson } from "./composer/parse";
+import type {
+  ComposerCalendar,
+  ComposerContext,
+  ComposerParse,
+  ComposerPerson,
+} from "./composer/parse";
 import type { CalendarAccountModel, CalendarEventModel } from "./events";
 import { getGoogleWebEvent, pushGoogleWebEvent } from "./google-web";
 import { createNewEvent, type NewEventDraft, type NewEventPorts } from "./new-event-create";
@@ -50,7 +55,11 @@ function startOfDay(ms: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-type Loaded = { window: CalendarWindow; events: CalendarEventModel[]; accounts: CalendarAccountModel[] };
+type Loaded = {
+  window: CalendarWindow;
+  events: CalendarEventModel[];
+  accounts: CalendarAccountModel[];
+};
 
 /**
  * Your events around a day and your calendar accounts, read for the bar (the Calendar page
@@ -117,6 +126,57 @@ const LINE =
 
 // ── Event ─────────────────────────────────────────────────────────────────────
 
+/** The accounts an event can go to (the default one marked) and the calendars the line can name. */
+function useEventTargets(
+  accountsRaw: CalendarAccountModel[] | undefined,
+  prefs: ReturnType<typeof readCalendarPrefs>,
+  workspaceId: string | null,
+): { accounts: ComposerAccount[]; calendars: ComposerCalendar[] } {
+  const newEventsTo = resolveNewEventsTo(
+    chosenNewEventsTo(prefs, workspaceId ?? ""),
+    accountsRaw ?? [],
+  ).accountId;
+  const accounts: ComposerAccount[] = useMemo(
+    () =>
+      (accountsRaw ?? [])
+        .filter((a) => !a.deletedAt && !a.readOnly && a.status !== "reauth")
+        .map((a) => ({
+          id: a.id,
+          provider: a.provider,
+          externalId: a.externalId,
+          label: a.displayLabel || "Google",
+          isDefaultTarget: a.id === newEventsTo,
+        })),
+    [accountsRaw, newEventsTo],
+  );
+  const calendars: ComposerCalendar[] = useMemo(
+    () => [
+      { id: "moduo", name: "Your calendar", google: false },
+      ...accounts
+        .filter((a) => a.provider === "google")
+        .map((a) => ({ id: a.id, name: a.label, google: true })),
+    ],
+    [accounts],
+  );
+  return { accounts, calendars };
+}
+
+/** What a pill says: When as the day and times, a person's full name, the place, the calendar. */
+function pillLabelFor(p: EventPill, parsed: ComposerParse, calendarLabel: string): string {
+  if (p.kind === "when") {
+    const start = new Date(parsed.startMs);
+    return `${formatWeekdayDate(start)}, ${formatTime(parsed.startMs)} to ${formatTime(parsed.endMs)}`;
+  }
+  const words = p.words.join(" ");
+  if (p.kind === "person") {
+    const want = words.replace(/^@/, "").toLowerCase();
+    return parsed.people.find((x) => x.name.toLowerCase().startsWith(want))?.name ?? words;
+  }
+  if (p.kind === "where") return parsed.online ? words : (parsed.place ?? words);
+  if (p.kind === "calendar") return calendarLabel;
+  return words;
+}
+
 export function EventNewBody({
   token,
   tabsRow,
@@ -154,32 +214,7 @@ export function EventNewBody({
   const events = loaded?.events;
   const accountsRaw = loaded?.accounts;
   const busyOn = useMemo(() => busyReader(events ?? [], userId), [events, userId]);
-  const newEventsTo = resolveNewEventsTo(
-    chosenNewEventsTo(prefs, workspaceId ?? ""),
-    accountsRaw ?? [],
-  ).accountId;
-  const accounts: ComposerAccount[] = useMemo(
-    () =>
-      (accountsRaw ?? [])
-        .filter((a) => !a.deletedAt && !a.readOnly && a.status !== "reauth")
-        .map((a) => ({
-          id: a.id,
-          provider: a.provider,
-          externalId: a.externalId,
-          label: a.displayLabel || "Google",
-          isDefaultTarget: a.id === newEventsTo,
-        })),
-    [accountsRaw, newEventsTo],
-  );
-  const calendars: ComposerCalendar[] = useMemo(
-    () => [
-      { id: "moduo", name: "Your calendar", google: false },
-      ...accounts
-        .filter((a) => a.provider === "google")
-        .map((a) => ({ id: a.id, name: a.label, google: true })),
-    ],
-    [accounts],
-  );
+  const { accounts, calendars } = useEventTargets(accountsRaw, prefs, workspaceId);
   const people: ComposerPerson[] = useMemo(
     () => [
       ...members
@@ -286,20 +321,7 @@ export function EventNewBody({
     add(e.metaKey || e.ctrlKey);
   };
 
-  const pillLabel = (p: EventPill): string => {
-    if (p.kind === "when") {
-      const start = new Date(parsed.startMs);
-      return `${formatWeekdayDate(start)}, ${formatTime(parsed.startMs)} to ${formatTime(parsed.endMs)}`;
-    }
-    const words = p.words.join(" ");
-    if (p.kind === "person") {
-      const want = words.replace(/^@/, "").toLowerCase();
-      return parsed.people.find((x) => x.name.toLowerCase().startsWith(want))?.name ?? words;
-    }
-    if (p.kind === "where") return parsed.online ? words : (parsed.place ?? words);
-    if (p.kind === "calendar") return calendarLabel;
-    return words;
-  };
+  const pillLabel = (p: EventPill) => pillLabelFor(p, parsed, calendarLabel);
 
   return (
     <div className="flex flex-col" data-slot="bar-new-event">
@@ -514,7 +536,10 @@ async function makeEvent(q: {
           onClick: () => {
             saveToYourCalendar().then(
               () => toast(event.title, { description: q.when }),
-              () => toast.error("Couldn't ask Google whether it saved the event, so nothing was saved."),
+              () =>
+                toast.error(
+                  "Couldn't ask Google whether it saved the event, so nothing was saved.",
+                ),
             );
           },
         },
@@ -529,9 +554,10 @@ async function makeEvent(q: {
       undoToast(event.title, {
         description: q.when,
         onUndo: () => {
-          if (account) void removeByGoogleId(runtime, workspaceId, account, out).catch(() => {
-            toast.error(`Couldn't undo ${event.title}.`);
-          });
+          if (account)
+            void removeByGoogleId(runtime, workspaceId, account, out).catch(() => {
+              toast.error(`Couldn't undo ${event.title}.`);
+            });
         },
       });
       return;
@@ -545,7 +571,9 @@ async function makeEvent(q: {
             toast.error(`Couldn't undo ${event.title}.`);
           });
       },
-      ...(id ? { link: { label: "Open", onClick: () => openReferenceFull({ type: "event", id }) } } : {}),
+      ...(id
+        ? { link: { label: "Open", onClick: () => openReferenceFull({ type: "event", id }) } }
+        : {}),
     });
   } catch (e) {
     toast.error(`Couldn't add ${event.title}.`, {
@@ -570,7 +598,9 @@ export function hoursLine(hours: ReturnType<typeof emptyLinkDraft>["weeklyHours"
   const first = weekdays[0]?.[0];
   const same =
     first &&
-    weekdays.every((w) => w.length === 1 && w[0]?.start === first.start && w[0]?.end === first.end) &&
+    weekdays.every(
+      (w) => w.length === 1 && w[0]?.start === first.start && w[0]?.end === first.end,
+    ) &&
     hours.sat.length === 0 &&
     hours.sun.length === 0;
   return same ? `Mon to Fri, ${first.start} to ${first.end}` : "Your weekly hours";
@@ -599,14 +629,15 @@ export function BookingNewBody({
   const loaded = useCalendarAround(runtime, workspaceId, today);
 
   useEffect(() => {
+    if (!runtime) return;
     let live = true;
-    void bookingVideoConnected().then((v) => {
+    void runtime.calendar.bookingVideo().then((v) => {
       if (live) setVideo(v);
     });
     return () => {
       live = false;
     };
-  }, []);
+  }, [runtime]);
 
   const name = line.trim();
   const slug = slugFor(name || "intro call", suffix);
@@ -640,7 +671,13 @@ export function BookingNewBody({
       questions: questions.map((label) => ({ id: newQuestionId(), label, required: false })),
       video: provider,
     };
-    const made = insertLink({ draft: linkDraft, workspaceId, userId, slug });
+    const made = insertLink({
+      calendar: runtime.calendar,
+      draft: linkDraft,
+      workspaceId,
+      userId,
+      slug,
+    });
     made.then(
       () => {
         window.dispatchEvent(new Event(BOOKING_LINKS_CHANGED_EVENT));

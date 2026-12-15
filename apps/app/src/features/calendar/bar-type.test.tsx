@@ -17,16 +17,11 @@ const h = rs.hoisted(() => ({
   auth: { runtime: null as unknown, userId: "u-me" },
   workspace: { selectedWorkspaceId: "w1", members: [] as unknown[] },
   video: { google: false, zoom: false },
+  created: [] as Record<string, unknown>[],
 }));
 
 rs.mock("../../providers/auth-provider", () => ({ useAuth: () => h.auth }));
 rs.mock("../../providers/workspace-provider", () => ({ useWorkspace: () => h.workspace }));
-rs.mock("../../lib/runtime.web.client", () => ({
-  supabaseClient: {
-    rpc: async () => ({ data: h.video.google, error: null }),
-    functions: { invoke: async () => ({ data: { connected: h.video.zoom }, error: null }) },
-  },
-}));
 
 import { dayStrip, eventPills, readEventLine } from "./bar-event";
 import { BookingNewBody, EventNewBody, hoursLine } from "./bar-type";
@@ -60,6 +55,16 @@ beforeAll(() => {
   h.auth.runtime = {
     calendar: {
       listModule: async () => ({ events: [ev("Standup", at(10), at(11))], accounts: [] }),
+      bookingVideo: async () => ({ google_meet: h.video.google, zoom: h.video.zoom }),
+      bookingHost: async () => ({
+        email: "alex@example.com",
+        displayName: "Alex",
+        avatarUrl: null,
+      }),
+      createBookingLink: async (row: Record<string, unknown>) => {
+        h.created.push(row);
+        return "link-1";
+      },
     },
     contacts: { list: async () => ({ contacts: [] }) },
   };
@@ -181,12 +186,43 @@ describe("the Booking link body", () => {
   it("starts at 30 minutes, in your working hours, with its address", async () => {
     h.video = { google: true, zoom: false };
     renderBooking();
-    const checked = screen.getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true");
+    const checked = screen
+      .getAllByRole("radio")
+      .filter((r) => r.getAttribute("aria-checked") === "true");
     expect(checked.map((r) => r.textContent)).toEqual(["30 min"]);
     expect(screen.getByText(/^Working hours, /)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Booking link name"), { target: { value: "Intro call" } });
+    fireEvent.change(screen.getByLabelText("Booking link name"), {
+      target: { value: "Intro call" },
+    });
     expect(screen.getByText(/\/book\/intro-call-/)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("↵ makes the link through Calendar: its length, the address shown, Meet", async () => {
+    h.video = { google: true, zoom: false };
+    h.created = [];
+    const onDone = rs.fn();
+    render(
+      <BookingNewBody
+        token={null}
+        tabsRow={null}
+        draft=""
+        onDraftChange={() => {}}
+        onDone={onDone}
+      />,
+    );
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    const line = screen.getByLabelText("Booking link name");
+    fireEvent.change(line, { target: { value: "Intro call" } });
+    const shown = screen.getByText(/\/book\/intro-call-/).textContent ?? "";
+    fireEvent.keyDown(line, { key: "Enter" });
+    expect(onDone).toHaveBeenCalled();
+    await waitFor(() => expect(h.created).toHaveLength(1));
+    const row = h.created[0] ?? {};
+    expect(row.duration_minutes).toBe(30);
+    expect(row.video_provider).toBe("google_meet");
+    expect(row.workspace_id).toBe("w1");
+    expect(shown.endsWith(`/book/${String(row.slug)}`)).toBe(true);
   });
 
   it("says to connect video first when neither Google nor Zoom is", async () => {

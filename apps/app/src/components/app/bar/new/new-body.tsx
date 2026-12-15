@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { BookingNewBody, EventNewBody } from "../../../../features/calendar/bar-type";
+import { NoteNewBody } from "../../../../features/notes/bar-type";
 import { useFlags } from "../../../../hooks/use-flag";
 import {
   CAPTURE_TYPES,
@@ -46,6 +48,7 @@ import {
   DropdownMenuTrigger,
 } from "../../../ui/dropdown-menu";
 import { moduleHiddenByFlag } from "../../app-chrome-constants";
+import type { NewKeyLabels } from "../hint-line";
 import {
   type BarModuleId,
   type BarTab,
@@ -54,9 +57,6 @@ import {
   type NewTypeInfo,
   newTypeOf,
 } from "../scope";
-import { BookingNewBody, EventNewBody } from "../../../../features/calendar/bar-type";
-import { NoteNewBody } from "../../../../features/notes/bar-type";
-import type { NewKeyLabels } from "../hint-line";
 import { ProjectNewBody } from "./project-body";
 import { useOnline } from "./use-online";
 
@@ -255,53 +255,18 @@ function useNewContent(props: NewBodyProps): {
   }
 
   // Note, Event and Booking link (SN-9): their own bodies on the shared top.
-  const own = (body: ReactNode) => ({
-    task,
-    canAdd: true,
-    keys: KEYS[info.id],
-    content: (
-      <div className="contents" onFocusCapture={onFocusCapture}>
-        {body}
-      </div>
-    ),
-  });
-  if (info.id === "note") {
-    return own(
-      <NoteNewBody
-        key={key}
-        token={token}
-        tabsRow={props.tabsRow}
-        draft={query}
-        onDraftChange={props.onQuery}
-        onDone={props.onClose}
-        here={frozen.context.noteFolder}
-      />,
-    );
-  }
-  if (info.id === "event") {
-    return own(
-      <EventNewBody
-        key={key}
-        token={token}
-        tabsRow={props.tabsRow}
-        draft={query}
-        onDraftChange={props.onQuery}
-        onDone={props.onClose}
-        day={frozen.context.calendarDay}
-      />,
-    );
-  }
-  if (info.id === "booking") {
-    return own(
-      <BookingNewBody
-        key={key}
-        token={token}
-        tabsRow={props.tabsRow}
-        draft={query}
-        onDraftChange={props.onQuery}
-        onDone={props.onClose}
-      />,
-    );
+  const own = ownBody({ info, key, token, props, context: frozen.context });
+  if (own) {
+    return {
+      task,
+      canAdd: true,
+      keys: KEYS[info.id],
+      content: (
+        <div className="contents" onFocusCapture={onFocusCapture}>
+          {own}
+        </div>
+      ),
+    };
   }
 
   if (!def || !info.captureType) {
@@ -375,6 +340,28 @@ function useNewContent(props: NewBodyProps): {
       </div>
     ),
   };
+}
+
+/** Note's, Event's and Booking link's own body (SN-9), or null for the other types. */
+function ownBody(a: {
+  info: NewTypeInfo;
+  key: string;
+  token: ReactNode;
+  props: NewBodyProps;
+  context: CaptureContext;
+}): ReactNode {
+  const { info, key, token, props, context } = a;
+  const shared = {
+    token,
+    tabsRow: props.tabsRow,
+    draft: props.query,
+    onDraftChange: props.onQuery,
+    onDone: props.onClose,
+  };
+  if (info.id === "note") return <NoteNewBody key={key} {...shared} here={context.noteFolder} />;
+  if (info.id === "event") return <EventNewBody key={key} {...shared} day={context.calendarDay} />;
+  if (info.id === "booking") return <BookingNewBody key={key} {...shared} />;
+  return null;
 }
 
 /** Why this type can't be made here now (view only, offline), or null (§4.5). */

@@ -10,7 +10,10 @@ import type { ComposerBusy, ComposerPerson } from "./parse";
 /** Contacts with an email, per workspace, read once. */
 const contactCache = new Map<string, Promise<ComposerPerson[]>>();
 
-export function loadContacts(runtime: ModuoRuntime, workspaceId: string): Promise<ComposerPerson[]> {
+export function loadContacts(
+  runtime: ModuoRuntime,
+  workspaceId: string,
+): Promise<ComposerPerson[]> {
   let hit = contactCache.get(workspaceId);
   if (!hit) {
     hit = runtime.contacts
