@@ -39,6 +39,8 @@ export const FOLLOWS_SCOPE: ReadonlySet<WidgetType> = new Set<WidgetType>([
   "timetracking",
   "calendar",
   "quick-capture",
+  "deadlines",
+  "view",
 ]);
 
 /** A scope this client follows: a known kind. */

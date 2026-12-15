@@ -112,7 +112,7 @@ export function usePageScopes(
 
   // Clients: one contacts read, kept for the session.
   const contactsKey =
-    kinds.has("client") && userId && workspaceId
+    kinds.has("client") && modulePermissions.contacts !== "none" && userId && workspaceId
       ? `dashboard:scope-contacts:${userId}:${workspaceId}`
       : null;
   const contacts = useResource<ContactsModuleBundle>(contactsKey);

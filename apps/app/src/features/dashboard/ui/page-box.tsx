@@ -74,7 +74,9 @@ function useScopeOptions(enabled: boolean): ScopeOption[] {
   const snap = useStoreSnapshot(store);
   // The same read the page's scopes use (hooks/use-page-scopes.ts).
   const contactsKey =
-    enabled && userId && workspaceId ? `dashboard:scope-contacts:${userId}:${workspaceId}` : null;
+    enabled && modulePermissions.contacts !== "none" && userId && workspaceId
+      ? `dashboard:scope-contacts:${userId}:${workspaceId}`
+      : null;
   const contacts = useResource<ContactsModuleBundle>(contactsKey);
   useEffect(() => {
     const runtime = getRuntime();

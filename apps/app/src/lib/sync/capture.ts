@@ -21,7 +21,7 @@ export async function captureTaskToStore(
    * one the store doesn't hold falls back to the Inbox.
    */
   opts: { queue?: boolean; bucketId?: string } = {},
-): Promise<{ saved: Task | null; queued: boolean; taskId: string }> {
+): Promise<{ saved: Task | null; queued: boolean; taskId: string; bucketId: string }> {
   await store.whenLoaded();
   if (store.isDisposed()) throw new Error("Signed out.");
   const { bundle } = store.getSnapshot();
@@ -46,5 +46,5 @@ export async function captureTaskToStore(
   const { queue } = opts;
   const sent = await store.sendCreate(task, { queue });
   // The id it's sent under (an offline capture keeps it once it's sent).
-  return { ...sent, taskId: sent.saved?.id ?? task.id };
+  return { ...sent, taskId: sent.saved?.id ?? task.id, bucketId: bucket.id };
 }

@@ -55,9 +55,10 @@ export function QuickCaptureWidget({ canWrite }: WidgetComponentProps) {
       // Through the shared store (TV-D11a): the end of the Inbox it holds, shown
       // on every widget at once, and kept on the device while offline.
       const store = findWorkspaceStore(runtime, workspaceId);
-      // The projects as the store holds them now: a scoped page holds the store
-      // (usePageScopes) even when no widget reads tasks, so the source may be empty.
-      const target = captureTarget(scope, store?.getSnapshot().bundle.buckets ?? buckets);
+      // The projects as the store holds them once loaded: a scoped page holds the
+      // store (usePageScopes) even when no widget reads tasks, so the source may be empty.
+      if (store) await store.whenLoaded();
+      let target = captureTarget(scope, store?.getSnapshot().bundle.buckets ?? buckets);
       let queued = false;
       let taskId: string | null = null;
       if (store) {
@@ -68,6 +69,8 @@ export function QuickCaptureWidget({ canWrite }: WidgetComponentProps) {
         );
         queued = res.queued;
         taskId = res.taskId;
+        // The project wasn't there after all: it went to the Inbox, and says so.
+        if (target?.bucketId && res.bucketId !== target.bucketId) target = null;
       } else {
         const bucketId = target?.bucketId ?? (await runtime.tasks.seedInbox(workspaceId)).id;
         const saved = await runtime.tasks.upsertTask(
