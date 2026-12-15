@@ -178,13 +178,13 @@ describe("layout v2", () => {
       ],
     });
     expect(out.pages[0]).toMatchObject({ wallpaper: "dusk" });
-    expect(out.pages[0]!.widgets[0]).toMatchObject({ face: "serif" });
     expect(out.pages[0]!.widgets[0]).toMatchObject({ face: "serif", size: "2x2" });
-    // A crafted `__proto__` key never reaches the prototype.
+    // A crafted `__proto__` key is neither carried nor made the prototype.
     const proto = sanitizeLayout(
       JSON.parse('{"version":2,"pages":[{"id":"p","__proto__":{"evil":1},"widgets":[]}]}'),
     );
-    expect((proto.pages[0] as unknown as { evil?: number }).evil).toBeUndefined();
+    expect(Object.getPrototypeOf(proto.pages[0])).toBe(Object.prototype);
+    expect(Object.prototype.hasOwnProperty.call(proto.pages[0], "__proto__")).toBe(false);
   });
 
   it("a newer client's object fields are copied, never aliased", () => {
@@ -276,6 +276,44 @@ describe("layout v2", () => {
     expect(reloaded.layout.pages[0]!.widgets.find((x) => x.id === "new")).toEqual(
       w("new", FUTURE, "4x2", 2, 0, { symbol: "X" }),
     );
+  });
+});
+
+describe("a newer client's layout", () => {
+  it("keeps its page and widget fields and its scope through load, save and reload", async () => {
+    const row = {
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          wallpaper: "dusk",
+          scope: { kind: "area", id: "a1", colour: "sea" },
+          widgets: [{ id: "c", type: "clock", size: "2x2", x: 0, y: 0, config: {}, face: "serif" }],
+        },
+      ],
+    };
+    const { runtime, cloud } = fakeRuntime({
+      layout: row as unknown as DashboardLayout,
+      updatedAt: "2026-12-14T10:00:00.000Z",
+    });
+    const repo = createLayoutRepo(runtime, { debounceMs: 0 });
+    const loaded = await repo.load("ws");
+    const page = loaded.layout.pages[0]!;
+    // An edit: resize the clock, then save.
+    const edited: DashboardLayout = {
+      ...loaded.layout,
+      pages: [{ ...page, widgets: page.widgets.map((x) => ({ ...x, size: "4x2" as const })) }],
+    };
+    await repo.save("ws", edited);
+    await repo.flush();
+    const reloaded = await createLayoutRepo(runtime).load("ws");
+    for (const out of [cloud.row!.layout, reloaded.layout]) {
+      expect(out.pages[0]).toMatchObject({
+        wallpaper: "dusk",
+        scope: { kind: "area", id: "a1", colour: "sea" },
+      });
+      expect(out.pages[0]!.widgets[0]).toMatchObject({ id: "c", size: "4x2", face: "serif" });
+    }
   });
 });
 

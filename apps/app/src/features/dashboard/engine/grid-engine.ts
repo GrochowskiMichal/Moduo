@@ -392,6 +392,7 @@ const WIDGET_KEYS: ReadonlySet<string> = new Set([
   "stack",
 ]);
 const PAGE_KEYS: ReadonlySet<string> = new Set(["id", "name", "scope", "when", "widgets"]);
+const SCOPE_KEYS: ReadonlySet<string> = new Set(["kind", "id"]);
 
 /**
  * The fields of `raw` this client doesn't read, copied as they are: a newer
@@ -465,7 +466,7 @@ export function sanitizeWidget(raw: unknown): WidgetInstance | null {
     config,
   };
   if (Array.isArray(raw.stack)) {
-    widget.stack = raw.stack.filter(isObject).map((entry) => ({ ...entry }));
+    widget.stack = raw.stack.filter(isObject).map((entry) => structuredClone(entry));
   }
   return widget;
 }
@@ -519,7 +520,11 @@ function sanitizeScope(raw: unknown): PageScope | undefined {
   const { kind, id } = raw;
   if (typeof kind !== "string" || kind.length === 0) return undefined;
   if (typeof id !== "string" || id.length === 0) return undefined;
-  return { kind: isKnownScopeKind(kind) ? kind : (kind as UnknownScopeKind), id };
+  return {
+    ...unreadFields(raw, SCOPE_KEYS),
+    kind: isKnownScopeKind(kind) ? kind : (kind as UnknownScopeKind),
+    id,
+  };
 }
 
 function sanitizePage(raw: unknown, index: number): DashboardPage {
@@ -533,7 +538,7 @@ function sanitizePage(raw: unknown, index: number): DashboardPage {
   if (typeof obj.name === "string" && obj.name.length > 0) page.name = obj.name;
   const scope = sanitizeScope(obj.scope);
   if (scope) page.scope = scope;
-  if (isObject(obj.when)) page.when = { ...obj.when };
+  if (isObject(obj.when)) page.when = structuredClone(obj.when);
   return page;
 }
 

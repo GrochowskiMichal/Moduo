@@ -109,6 +109,24 @@ describe("resolveLoad", () => {
     expect(r.layout.pages[0].widgets[0].id).toBe("a");
   });
 
+  it("a newer v1 cache never beats a v2 row (an old build's empty-Home save, HW-1)", () => {
+    const v1Cache = {
+      layout: {
+        version: 1,
+        pages: [
+          { id: "home", widgets: [{ id: "k", type: "clock", size: "S", x: 0, y: 0, config: {} }] },
+        ],
+      },
+      updatedAt: "2026-07-08T00:00:00.000Z",
+    } as unknown as StoredDashboardLayout;
+    const cloud = stored(layout([widget("b", 2, 0)]), "2026-07-05T00:00:00.000Z");
+    const r = resolveLoad(v1Cache, cloud, NOW);
+    expect(r.origin).toBe("cloud");
+    expect(r.layout.pages[0].widgets.map((w) => w.id)).toEqual(["b"]);
+    // Without a v2 row, a newer v1 cache still wins as before.
+    expect(resolveLoad(v1Cache, null, NOW).origin).toBe("cache");
+  });
+
   it("sanitizes a corrupt winning blob into a legal grid (AC11)", () => {
     // Two overlapping + one out-of-bounds + one unknown-type widget.
     const corrupt = {
