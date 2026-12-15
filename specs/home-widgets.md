@@ -368,7 +368,8 @@ Order follows H15 a: the kit first, then widgets group by group. Home works afte
   - `engine/default-layout.ts:14`;
   - `ui/widget-frame.tsx:89-111` (the size picker stays until HW-3).
 - **Mapping:** S (2×2)→Large, M (4×2)→Extra large, L (4×4)→Big, XL (8×2)→Wide. Kinds stay as they are.
-- **Build:** a `replaceKind(layout, from, to, offeredSizes)` helper in `engine/grid-engine.ts`: nearest offered size that fits in place, freed cells empty, else the first page with room. Two tiles merging into one kind keep the first.
+- **Release trap (found in the HW-1 build):** a build from before HW-1 reads a v2 layout as empty (its sanitizer knows only S/M/L/XL), and its next edit saves that empty Home over the person's layout. The release that ships HW-1 raises `app_settings.min_build` to that release's build, with a desktop release alongside, so older builds go read-only (`lib/min-build.ts`). Raise it before the web deploy; min_build locks only the desktop app, and a running app reads it only at boot, so ask dogfooders to restart the desktop app and reload open web tabs. The new client already refuses an old build's v1 device cache when the cloud row is v2 (`resolveLoad`).
+- **Build:** a `replaceKind(layout, from, to, offeredSizes)` helper in `engine/grid-engine.ts`: nearest offered size that fits in place, freed cells empty, else the first page with room. Kinds merging into one: each page keeps as many tiles as its most-placed merged kind had (one of each → one tile), the first in reading order.
 - **Decisions that apply:**
   - `docs/decisions/dashboard.md:31` (DB-4, the blob) and `:40` (DB-1, the pure engine). Mark the preset-size part superseded and add a new entry for v2.
   - Kinds, sizes, states and actions are const arrays in `engine/types.ts`, not `_shared/contracts` (opaque client prefs, `.claude/rules/contracts.md`).

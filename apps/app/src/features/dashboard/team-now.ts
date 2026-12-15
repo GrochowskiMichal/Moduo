@@ -12,11 +12,13 @@
 
 import type { ComponentType } from "react";
 
+import type { WidgetSize } from "./engine/types";
+
 export type TeamNowLineProps = {
   workspaceId: string;
   userId: string;
-  /** The widget's size: S is one tight line, M and L have room. */
-  size: "S" | "M" | "L" | "XL";
+  /** The widget's size: Large (2×2) is one tight line, the bigger sizes have room. */
+  size: WidgetSize;
 };
 
 let line: ComponentType<TeamNowLineProps> | null = null;

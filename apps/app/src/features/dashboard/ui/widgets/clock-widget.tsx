@@ -54,7 +54,7 @@ export function ClockWidget({ widget, size }: WidgetComponentProps) {
   );
 
   // S (or no extra zones): one big local clock centered.
-  if (size === "S" || extraZones.length === 0) {
+  if (size === "2x2" || extraZones.length === 0) {
     return (
       <div className="grid h-full place-items-center px-3 text-center">
         <div className="flex flex-col items-center gap-0.5">

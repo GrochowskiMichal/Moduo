@@ -6,7 +6,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import type { RuntimeCapabilities } from "@/lib/runtime.types";
 
-import { WIDGET_TYPES } from "../engine/types";
+import { WIDGET_SIZES, WIDGET_TYPES } from "../engine/types";
 import {
   allowedSizesFor,
   defaultSizeFor,
@@ -52,10 +52,10 @@ describe("widget catalog declarations (AC2)", () => {
     }
   });
 
-  it("only uses the four sanctioned sizes", () => {
+  it("only uses the six sizes", () => {
     for (const type of WIDGET_TYPES) {
       for (const size of WIDGET_CATALOG[type].sizes) {
-        expect(["S", "M", "L", "XL"]).toContain(size);
+        expect(WIDGET_SIZES).toContain(size);
       }
     }
   });

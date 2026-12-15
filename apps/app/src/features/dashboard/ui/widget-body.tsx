@@ -10,6 +10,7 @@ import { getRuntime } from "@/lib/runtime";
 import type { RuntimeCapabilities } from "@/lib/runtime.types";
 
 import { useWidgetActions } from "../context/widget-actions-context";
+import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance } from "../engine/types";
 import {
   isTypeAvailable,
@@ -46,6 +47,11 @@ export function WidgetBody({ widget }: { widget: WidgetInstance }) {
     notes: ws?.modulePermissions.notes ?? "edit",
   };
   const caps = getRuntime()?.capabilities ?? FALLBACK_CAPS;
+
+  // A kind a newer client saved: kept in the layout, drawn as a quiet tile.
+  if (!isKnownKind(widget.type)) {
+    return <WidgetPlaceholder>Update Moduo to see this widget</WidgetPlaceholder>;
+  }
   const meta = widgetMeta(widget.type);
 
   // Platform gate — email / time-tracking on a runtime without the capability

@@ -294,7 +294,7 @@ export function HabitsWidget({ size }: WidgetComponentProps) {
   const budget = widgetRowBudget(size, density);
   const shown = visible.slice(0, budget);
   const overflow = visible.length - shown.length;
-  const showWeek = size === "L";
+  const showWeek = size === "4x4";
 
   return (
     <WidgetBodyRoot>

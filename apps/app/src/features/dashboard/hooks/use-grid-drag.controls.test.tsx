@@ -11,7 +11,7 @@ import type { WidgetInstance } from "../engine/types";
 import { useGridDrag } from "./use-grid-drag";
 
 const widgets: WidgetInstance[] = [
-  { id: "a", type: "soundspace", size: "M", x: 0, y: 0, config: {} },
+  { id: "a", type: "soundspace", size: "4x2", x: 0, y: 0, config: {} },
 ];
 
 beforeEach(() => {

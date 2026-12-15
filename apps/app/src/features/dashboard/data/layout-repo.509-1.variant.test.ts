@@ -11,9 +11,9 @@ import { createLayoutRepo } from "./layout-repo";
 
 const REAL: StoredDashboardLayout = {
   layout: {
-    version: 1,
+    version: 2,
     pages: [
-      { id: "home", widgets: [{ id: "mine", type: "clock", size: "S", x: 0, y: 0, config: {} }] },
+      { id: "home", widgets: [{ id: "mine", type: "clock", size: "2x2", x: 0, y: 0, config: {} }] },
     ],
   },
   // Saved yesterday on another device.

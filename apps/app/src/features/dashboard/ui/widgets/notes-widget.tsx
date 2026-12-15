@@ -58,7 +58,7 @@ export function NotesWidget({ size }: WidgetComponentProps) {
                 note.title
               )
             }
-            secondary={size === "S" ? undefined : note.snippet}
+            secondary={size === "2x2" ? undefined : note.snippet}
             trailing={note.touchedLabel}
             onClick={() => openEntity("note", note.id)}
           />

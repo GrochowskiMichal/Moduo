@@ -10,7 +10,7 @@ import { WidgetFrame } from "./widget-frame";
 // is a deliberate human run (gotchas: Storybook render is blocked in worktrees).
 
 function widget(overrides: Partial<WidgetInstance> = {}): WidgetInstance {
-  return { id: "w1", type: "tasks", size: "M", x: 0, y: 0, config: {}, ...overrides };
+  return { id: "w1", type: "tasks", size: "4x2", x: 0, y: 0, config: {}, ...overrides };
 }
 
 const meta: Meta<typeof WidgetFrame> = {
@@ -48,7 +48,7 @@ export const Editing: Story = {
 
 /** Edit mode on the smallest (S 2×2) footprint — the controls must still fit. */
 export const EditingSmall: Story = {
-  args: { editing: true, widget: widget({ type: "clock", size: "S" }) },
+  args: { editing: true, widget: widget({ type: "clock", size: "2x2" }) },
   decorators: [
     (Story) => (
       <TooltipProvider>

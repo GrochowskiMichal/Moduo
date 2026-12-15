@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · HW-1 built: size ids are the spans themselves, layout v2 reads v1 and keeps unknown kinds, `replaceKind` is ready for the widget blocks
 - 2026-12-14 · Home widgets rebuild: six sizes, layout v2, a shared widget kit, widget vocabularies kept in the app
 - 2026-11-25 · Home draws at once on a return: its layout and widget data live for the session, not the page
 - 2026-10-16 · A sideways swipe over a widget turns Home's page, and Home's widgets sit 8 px apart, the panels' gap
@@ -402,11 +403,11 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-09 · Dashboard DB-6 (6 utility widgets + config-write mechanism) + DB-7 (habits) landed
 - 2026-07-09 · Dashboard DB-5 (registry + 9 module widgets) landed — NO migration
 - 2026-07-09 · Home chrome controls live in the app-chrome bottom bar (not floating over the grid) + a vertical-fill fix
-- 2026-07-09 · Dashboard DB-4 (persistence + multi-page pager) landed — NO migration
+- 2026-07-09 · Dashboard DB-4 (persistence + multi-page pager) landed — NO migration *(partly superseded)*
 - 2026-07-09 · Dashboard DB-3 (edit mode + hand-rolled pointer drag) landed *(partly superseded)*
 - 2026-07-08 · Dashboard DB-2 (shell swap + old-module deletion) landed
-- 2026-07-08 · Dashboard DB-1 (pure grid engine) landed
-- 2026-07-08 · Dashboard rebuild ("Home") specced — the bounded-grid model.
+- 2026-07-08 · Dashboard DB-1 (pure grid engine) landed *(partly superseded)*
+- 2026-07-08 · Dashboard rebuild ("Home") specced — the bounded-grid model. *(partly superseded)*
 
 ## Data layer, Supabase, contracts → [decisions/data.md](decisions/data.md)
 
