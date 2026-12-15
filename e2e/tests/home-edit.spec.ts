@@ -231,7 +231,7 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
     await expect(box.getByRole("tab", { name: category, exact: true })).toBeVisible();
   }
 
-  // By click: Extras, Weather, Add to this page. It takes the first free 2×2.
+  // By click: Extras, Weather, Add to this page. It takes the first free 2×1 (HW-41).
   await box.getByRole("tab", { name: "Extras", exact: true }).click();
   await box.getByRole("option", { name: "Weather", exact: true }).click();
   // Its live preview, at the size it will have on this page.
@@ -241,8 +241,13 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   const size = (l: Locator) => l.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
   const [tw, th] = await size(tile(page, "w-notes"));
   const [pw, ph] = await size(preview);
+  const rowGap = await page
+    .locator("[data-home-grid]:not([inert] *)")
+    .first()
+    .evaluate((el) => Number.parseFloat(getComputedStyle(el).rowGap) || 0);
+  // As wide as the 2×2 Notes, one row of it high.
   expect(Math.abs((pw ?? 0) - (tw ?? 0))).toBeLessThan(2);
-  expect(Math.abs((ph ?? 0) - (th ?? 0))).toBeLessThan(2);
+  expect(Math.abs((ph ?? 0) - ((th ?? 0) - rowGap) / 2)).toBeLessThan(2);
   await box.getByRole("button", { name: "Add to this page" }).click();
   await expect(box).toBeHidden();
   await expect(kind(page, "weather")).toHaveCount(1);
@@ -263,7 +268,8 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   await page.mouse.move(grab.x + 20, grab.y + 20, { steps: 4 });
   // The box gets out of the way while the widget is held.
   await expect(box).toBeHidden();
-  const drop = g.centre(6, 2, 2, 2);
+  // Countdown is held at its 2×1 (HW-42).
+  const drop = g.centre(6, 2, 2, 1);
   await page.mouse.move(drop.x, drop.y, { steps: 12 });
   await page.mouse.up();
   await expect(kind(page, "countdown")).toHaveCount(1);

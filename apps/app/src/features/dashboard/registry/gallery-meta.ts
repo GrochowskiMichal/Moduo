@@ -41,7 +41,7 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   "needs-attention": { icon: Users, description: "Contacts that need a nudge." },
   reconnect: { icon: UserRoundPlus, description: "People you haven't touched lately." },
   clock: { icon: Clock, description: "Local time + extra timezones." },
-  weather: { icon: CloudSun, description: "Current conditions for a city." },
+  weather: { icon: CloudSun, description: "The sky at a place: now, its day, the next hours." },
   pomodoro: { icon: Timer, description: "A focus / break timer." },
   "focus-timer": {
     icon: Timer,
@@ -49,7 +49,7 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   },
   view: { icon: List, description: "Any saved list: a Tasks view or a Chat channel." },
   deadlines: { icon: Flag, description: "Your next due dates across projects, as days left." },
-  countdown: { icon: Hourglass, description: "Counts down to a date." },
+  countdown: { icon: Hourglass, description: "Counts down to a date, an event or a due date." },
   "quick-capture": { icon: Type, description: "Drop a task into the Inbox." },
   habits: { icon: Repeat, description: "Daily checkboxes + streaks." },
   pinned: { icon: Pin, description: "Pin any note, task, contact…" },
@@ -67,5 +67,9 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   today: {
     icon: CalendarDays,
     description: "Your meetings and planned work today, with what's next.",
+  },
+  inbox: {
+    icon: Mail,
+    description: "Unread mail, what comes back today and what waits for a reply (Mac).",
   },
 };

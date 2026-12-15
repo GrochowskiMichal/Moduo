@@ -396,6 +396,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
 - 2026-12-15 · Rename a widget (HW-7): a Name field first in its settings; the name shows wherever the widget names itself
+- 2026-12-15 · Countdown (HW-42): four faces at 1×1 and 2×1 counting whole days to a date or an item; a passed day says so quietly, with Count up or Remove
+- 2026-12-15 · Inbox (HW-18): unread mail, what comes back today and who you wait on, in Mail's rows; the old email tile opens as Inbox
+- 2026-12-15 · Weather (HW-41): three faces at 1×1 and 2×1, read as a Home source that keeps each place's last value
 - 2026-12-15 · Pages: name, scope, when (HW-6): a page can be named, be about a project, client, person or tag, and have a "when"; scoped widgets show only that scope, Home opens on the matching page and never switches while open
 - 2026-12-15 · View (HW-15): one saved list from Tasks or Chat on Home, with a "by urgency" face for Tasks
 - 2026-12-15 · Faces and Clock (HW-40): one face system for Clock, Weather and Countdown, face fonts bundled and loaded lazily, Clock's four faces at 1×1, 2×1, 2×2

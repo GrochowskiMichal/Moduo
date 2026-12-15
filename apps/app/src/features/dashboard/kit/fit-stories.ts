@@ -41,6 +41,27 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-41: Weather's three faces, the widest numbers in every font and weight, and its states.
+    name: "Weather",
+    stories: [
+      "home-fit-weather--small",
+      "home-fit-weather--medium",
+      "home-fit-weather--fonts-cold",
+      "home-fit-weather--fonts-hot",
+      "home-fit-weather--states",
+    ],
+  },
+  {
+    // HW-42: Countdown's four faces, every face font and weight, and its states.
+    name: "Countdown",
+    stories: [
+      "home-fit-countdown--small",
+      "home-fit-countdown--medium",
+      "home-fit-countdown--fonts",
+      "home-fit-countdown--states",
+    ],
+  },
+  {
     // HW-12: Today (W01).
     name: "Today",
     stories: [
@@ -93,6 +114,20 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-renamed--long-name",
       "home-fit-renamed--long-name-with-date",
       "home-fit-renamed--short-name",
+    ],
+  },
+  {
+    // HW-18: Inbox (W49).
+    name: "Inbox",
+    stories: [
+      "home-fit-inbox--extra-large",
+      "home-fit-inbox--big",
+      "home-fit-inbox--quiet",
+      "home-fit-inbox--zero",
+      "home-fit-inbox--long",
+      "home-fit-inbox--no-snippet",
+      "home-fit-inbox--one",
+      "home-fit-inbox--states",
     ],
   },
 ];

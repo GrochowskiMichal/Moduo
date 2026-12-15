@@ -273,6 +273,7 @@ function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TilePr
       },
       openModule: route ? () => openModuleRoute(route, search) : null,
       expanded: false,
+      remove: interactive && actions.remove ? () => actions.remove?.(widget.id) : undefined,
     }),
     [actions, widget.id, interactive, known, live, route, search],
   );

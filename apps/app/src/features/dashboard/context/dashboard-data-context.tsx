@@ -26,10 +26,18 @@ import {
   useState,
 } from "react";
 
+import { useOnline } from "@/components/app/bar/new/use-online";
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import type { ChatChannel, ChatMessage, ChatPerson } from "@/features/chat/model";
 import type { NeedsAttentionItem } from "@/features/contacts/needs-attention";
 import type { ReconnectItem } from "@/features/contacts/reconnect";
+import {
+  EMPTY_MAIL_HOME,
+  type MailHomeSnapshot,
+  readMailHomeFrom,
+} from "@/features/email/home-source";
+import { mailStore } from "@/features/email/store/mail-store";
+import { useMailStore } from "@/features/email/store/use-mail-store";
 import type { RecentNoteRow } from "@/features/notes/recent";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
@@ -55,9 +63,11 @@ import { syncedAtFor } from "@/lib/sync/synced-at";
 import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
+import { countdownNeedsItems } from "../countdown-needs";
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
 import { viewNeeds } from "../view-source";
+import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
 
 /** Any module mutation can dispatch this to refresh every live widget. */
 export const DASHBOARD_DATA_REFRESH_EVENT = "moduo:data-refresh";
@@ -88,6 +98,12 @@ export interface DashboardData {
   taskQueue: WidgetSource<TaskQueueEntry[]>;
   /** Task id → its finished files (AT-3's 📎 counts, from the shared store). */
   taskFiles?: ReadonlyMap<string, number>;
+  /**
+   * Every task you can see is in (HW-42): the server answered this session,
+   * the rest (Done, Won't do, Backlog) is read, nothing was cut. Only then is a
+   * task missing from the bundle really gone.
+   */
+  tasksComplete?: boolean;
   /** Waiting on… entries on tasks I can see (TV-D10), for the Team widget. */
   taskWaiting: WidgetSource<TaskWaitingEntry[]>;
   /** Work sessions on tasks you can see (TV-D10): Today draws each of yours as a block (HW-12). */
@@ -98,6 +114,8 @@ export interface DashboardData {
   /** Teammates' calendars shown to you (HW-12: Today keeps your own day). */
   calendarShared: WidgetSource<readonly { calendarId: string }[]>;
   email: WidgetSource<EmailModuleBundle>;
+  /** The desktop mail engine's Inbox, Snoozed and Follow-ups for Home's Inbox (HW-18). */
+  mailHome: WidgetSource<MailHomeSnapshot>;
   recentNotes: WidgetSource<RecentNoteRow[]>;
   recentLinks: WidgetSource<RecentLinkItem[]>;
   notifications: WidgetSource<NotificationItem[]>;
@@ -106,6 +124,8 @@ export interface DashboardData {
   habits: WidgetSource<HabitRow[]>;
   /** ANW-12: the Board widget's groups, read only while ANW is on. */
   anwBoard: WidgetSource<AnwBoard>;
+  /** HW-41: each Weather tile's place, its last good reading kept (weather-source.ts). */
+  weather: WidgetSource<WeatherReadings>;
   /** HW-15: your saved Tasks views and the ones shared with you (a View's source). */
   taskViews: WidgetSource<TaskView[]>;
   /** HW-15: the workspace's Chat conversations, for a View's picker and title. */
@@ -248,6 +268,17 @@ function useSource<T>(
   );
 }
 
+/** A count that goes up every `ms` while `on` (a source's refresh stamp). */
+function useTicker(ms: number, on: boolean): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = window.setInterval(() => setTick((n) => n + 1), ms);
+    return () => window.clearInterval(timer);
+  }, [ms, on]);
+  return tick;
+}
+
 const DEFAULT_DATA: DashboardData = {
   workspaceId: null,
   tasks: idleSource(EMPTY_TASKS),
@@ -258,6 +289,7 @@ const DEFAULT_DATA: DashboardData = {
   calendar: idleSource(EMPTY_CALENDAR),
   calendarShared: idleSource<readonly { calendarId: string }[]>([]),
   email: idleSource(EMPTY_EMAIL),
+  mailHome: idleSource(EMPTY_MAIL_HOME),
   recentNotes: idleSource<RecentNoteRow[]>([]),
   recentLinks: idleSource<RecentLinkItem[]>([]),
   notifications: idleSource<NotificationItem[]>([]),
@@ -265,9 +297,12 @@ const DEFAULT_DATA: DashboardData = {
   reconnect: idleSource<ReconnectItem[]>([]),
   habits: idleSource<HabitRow[]>([]),
   anwBoard: idleSource(EMPTY_BOARD),
+  weather: idleSource<WeatherReadings>({}),
   taskViews: idleSource<TaskView[]>([]),
   viewChannels: idleSource<ChatChannel[]>([]),
   viewChat: idleSource(EMPTY_VIEW_CHAT),
+  // HW-42: every source key needs a default, or it gets no context.
+  tasksComplete: false,
 };
 
 // One context per source (TS-3b): a widget reads only the sources it shows,
@@ -324,6 +359,8 @@ export function DashboardDataProvider({
   const has = (type: WidgetType) => present.has(type);
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
+  // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.
+  const countdownItems = useMemo(() => countdownNeedsItems(layout), [layout]);
   const viewChatKey = views.chatChannelIds.join(",");
   const chatVisible = useContext(WorkspaceContext)?.modulePermissions.chat !== "none";
 
@@ -339,7 +376,7 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (TASK_STORE_KINDS.some(has) || views.any) && tasksVisible,
+    (TASK_STORE_KINDS.some(has) || views.any || countdownItems) && tasksVisible,
   );
   const snap = useStoreSnapshot(store);
   const reloadStore = useCallback(async () => {
@@ -444,16 +481,17 @@ export function DashboardDataProvider({
   );
   const calendar = useSource(
     "calendar",
-    has("calendar") || has("today"),
+    has("calendar") || has("today") || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
   );
   // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
+  // So does Countdown's item picker (HW-42).
   const calendarShared = useSource<readonly { calendarId: string }[]>(
     "calendar-shared",
-    has("today"),
+    has("today") || countdownItems,
     userId,
     workspaceId,
     [],
@@ -462,6 +500,7 @@ export function DashboardDataProvider({
   const email = useSource("email", has("email"), userId, workspaceId, EMPTY_EMAIL, (rt, ws) =>
     rt.email.listModule(ws),
   );
+  const mailHome = useMailHomeSource(has("inbox"), userId, workspaceId);
   const recentNotes = useSource<RecentNoteRow[]>(
     "notes",
     has("notes"),
@@ -516,6 +555,30 @@ export function DashboardDataProvider({
     (rt, ws) => rt.anw.board(ws),
   );
 
+  // HW-41: Weather, one read per place on Home, again every 15 minutes while a
+  // tile shows it. The read's code loads on demand (off first load); a place
+  // read recently is kept, so Home's refresh on every write costs nothing.
+  const places = useMemo(() => weatherPlaces(layout), [layout]);
+  const wantsWeather = has("weather") && places.length > 0;
+  const weatherTick = useTicker(WEATHER_REFRESH_MS, wantsWeather);
+  // Back online, read again at once: "Offline, from 08:40" shouldn't sit as "Updated 08:40".
+  const online = useOnline();
+  const weatherLast = useRef<WeatherReadings>({});
+  const weather = useSource<WeatherReadings>(
+    "weather",
+    wantsWeather,
+    userId,
+    workspaceId,
+    {},
+    async () => {
+      const { readWeather } = await import("../weather-source");
+      return readWeather(places, weatherLast.current, Date.now());
+    },
+    `${places.map((p) => p.key).join("|")}:${weatherTick}:${online}`,
+  );
+  useEffect(() => {
+    weatherLast.current = weather.data;
+  }, [weather.data]);
   // HW-15: a View's saved Tasks views come with the store; its Chat channels
   // are read per channel (only the ones placed Views show) and on refresh.
   const taskViews = useMemo<WidgetSource<TaskView[]>>(
@@ -567,6 +630,14 @@ export function DashboardDataProvider({
 
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
+  const tasksComplete =
+    !!store &&
+    snap.loaded &&
+    !snap.fromCache &&
+    snap.restLoaded &&
+    !snap.error &&
+    snap.syncError === null &&
+    snap.bundle.truncated.length === 0;
 
   const value = useMemo<DashboardData>(
     () => ({
@@ -574,12 +645,14 @@ export function DashboardDataProvider({
       tasks,
       taskQueue,
       taskFiles,
+      tasksComplete,
       taskWaiting,
       taskSessions,
       timeReport,
       calendar,
       calendarShared,
       email,
+      mailHome,
       recentNotes,
       recentLinks,
       notifications,
@@ -587,6 +660,7 @@ export function DashboardDataProvider({
       reconnect,
       habits,
       anwBoard,
+      weather,
       taskViews,
       viewChannels,
       viewChat,
@@ -596,12 +670,14 @@ export function DashboardDataProvider({
       tasks,
       taskQueue,
       taskFiles,
+      tasksComplete,
       taskWaiting,
       taskSessions,
       timeReport,
       calendar,
       calendarShared,
       email,
+      mailHome,
       recentNotes,
       recentLinks,
       notifications,
@@ -609,6 +685,7 @@ export function DashboardDataProvider({
       reconnect,
       habits,
       anwBoard,
+      weather,
       taskViews,
       viewChannels,
       viewChat,
@@ -616,6 +693,37 @@ export function DashboardDataProvider({
   );
 
   return <DashboardSources value={value}>{children}</DashboardSources>;
+}
+
+/**
+ * HW-18: Home's Inbox reads the desktop mail engine the app chrome already
+ * binds (Mail's provider); it never starts one. On the web there is no engine:
+ * the web state. On the desktop the first read waits for the engine (the tile
+ * shows loading meanwhile), and it reads again when its threads, counts or
+ * accounts change.
+ */
+function useMailHomeSource(
+  enabled: boolean,
+  userId: string | null,
+  workspaceId: string | null,
+): WidgetSource<MailHomeSnapshot> {
+  const engine = useMailStore((s) => s.engine);
+  const version = useMailStore((s) => s.threadsVersion);
+  const badge = useMailStore((s) => s.badge);
+  const accounts = useMailStore((s) => s.accounts);
+  // Mail's controller re-checks due reminders every 30 s: one coming due re-reads Home too.
+  const due = useMailStore((s) => s.followupsDue.map((r) => r.threadId).join(","));
+  const web = !(getRuntime()?.capabilities?.hasEmail ?? false);
+  const accountsStamp = accounts.map((a) => `${a.id}:${a.syncState}`).join(",");
+  return useSource(
+    "mail-home",
+    enabled,
+    userId,
+    workspaceId,
+    EMPTY_MAIL_HOME,
+    () => readMailHomeFrom(mailStore, web),
+    `${engine ? 1 : 0}:${version}:${badge}:${accountsStamp}:${due}`,
+  );
 }
 
 /** Each source into its own context (the provider's, or a story's sample data). */

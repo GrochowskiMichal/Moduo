@@ -94,6 +94,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     isAvailable: (caps) => caps.hasEmail,
     openRoute: "/email",
+    // HW-18: a saved email tile opens as Inbox, in place.
+    replacedBy: "inbox",
+  },
+  // HW-18 (W49): Mail's own rows, Unread, Back today and Waiting for a reply.
+  // No platform gate: on the web the tile says "Mail lives on your Mac".
+  inbox: {
+    type: "inbox",
+    label: "Inbox",
+    moduleLabel: "Mail",
+    sizes: ["4x2", "4x4"],
+    defaultSize: "4x2",
+    defaultConfig: {},
+    openRoute: "/email",
+    drawsOwnTitle: true,
   },
   "recently-linked": {
     type: "recently-linked",
@@ -144,12 +158,15 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     drawsOwnTitle: true,
     face: true,
   },
+  // HW-41: three faces (Number, Sky, Chart). A saved 2×2 or 4×2 fits to 2×1.
   weather: {
     type: "weather",
     label: "Weather",
-    sizes: ["2x2", "4x2"],
-    defaultSize: "2x2",
+    sizes: ["1x1", "2x1"],
+    defaultSize: "2x1",
     defaultConfig: {},
+    drawsOwnTitle: true,
+    face: true,
   },
   pomodoro: {
     type: "pomodoro",
@@ -198,12 +215,16 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/tasks",
     drawsOwnTitle: true,
   },
+  // HW-42 (W46): four faces (features/dashboard/faces). The kind stays; a saved
+  // 2×2 fits to 2×1 in place.
   countdown: {
     type: "countdown",
     label: "Countdown",
-    sizes: ["2x2"],
-    defaultSize: "2x2",
+    sizes: ["1x1", "2x1"],
+    defaultSize: "2x1",
     defaultConfig: {},
+    drawsOwnTitle: true,
+    face: true,
   },
   "quick-capture": {
     type: "quick-capture",
@@ -292,7 +313,7 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "notes",
   "today",
   "timetracking",
-  "email",
+  "inbox",
   "recently-linked",
   "activity",
   "needs-attention",

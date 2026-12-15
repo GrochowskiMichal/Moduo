@@ -3,7 +3,9 @@ import path from "node:path";
 
 import { describe, expect, it } from "@rstest/core";
 
-import { WIDGET_CATALOG } from "../registry/catalog";
+import { fitAllowedSizes } from "../engine/grid-engine";
+import type { WidgetSize } from "../engine/types";
+import { allowedSizesFor, WIDGET_CATALOG } from "../registry/catalog";
 import {
   DEFAULT_FACE_WEIGHT,
   FACE_FONTS,
@@ -111,8 +113,11 @@ describe("faces", () => {
 
   it("faces have no title row: the catalog marks them and their bodies draw the tile", () => {
     for (const kind of FACE_KINDS) expect(isFaceKind(kind)).toBe(true);
-    // Weather and Countdown join when their blocks (HW-41, HW-42) move their bodies to faces.
     expect(WIDGET_CATALOG.clock.face).toBe(true);
+    expect(WIDGET_CATALOG.weather.face).toBe(true);
+    expect(WIDGET_CATALOG.weather.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.countdown.face).toBe(true);
+    expect(WIDGET_CATALOG.countdown.drawsOwnTitle).toBe(true);
     expect(isFaceKind("focus")).toBe(false);
     expect(WIDGET_CATALOG.focus.face).toBeUndefined();
     expect(WIDGET_CATALOG.clock.drawsOwnTitle).toBe(true);
@@ -120,5 +125,39 @@ describe("faces", () => {
 
   it("Clock offers exactly the sizes the studio drew: 1×1, 2×1 and 2×2", () => {
     expect(WIDGET_CATALOG.clock.sizes).toEqual(["1x1", "2x1", "2x2"]);
+  });
+
+  it("Countdown offers the sizes the studio drew: 1×1 and 2×1 (the default)", () => {
+    expect(WIDGET_CATALOG.countdown.sizes).toEqual(["1x1", "2x1"]);
+    expect(WIDGET_CATALOG.countdown.defaultSize).toBe("2x1");
+  });
+
+  it("Weather offers exactly the sizes the studio drew: 1×1 and 2×1, Number by default (HW-41)", () => {
+    expect(WIDGET_CATALOG.weather.sizes).toEqual(["1x1", "2x1"]);
+    expect(WIDGET_CATALOG.weather.defaultSize).toBe("2x1");
+    expect(readFaceSettings("weather", {})).toEqual({
+      face: "number",
+      font: "app",
+      weight: "light",
+    });
+  });
+
+  it("a saved 2×2 or 4×2 Weather becomes 2×1 in place, its city kept (AC2)", () => {
+    const tile = (id: string, size: WidgetSize, x: number) => ({
+      id,
+      type: "weather" as const,
+      size,
+      x,
+      y: 0,
+      config: { weatherCity: "Warsaw, Poland", weatherLat: 52.23, weatherLon: 21.01 },
+    });
+    const out = fitAllowedSizes(
+      { version: 2, pages: [{ id: "p", widgets: [tile("a", "2x2", 0), tile("b", "4x2", 2)] }] },
+      allowedSizesFor,
+    );
+    expect(out.pages[0]?.widgets).toMatchObject([
+      { id: "a", size: "2x1", x: 0, y: 0, config: { weatherCity: "Warsaw, Poland" } },
+      { id: "b", size: "2x1", x: 2, y: 0 },
+    ]);
   });
 });
