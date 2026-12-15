@@ -34,6 +34,8 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-today--large",
       "home-fit-today--extra-large",
       "home-fit-today--wide",
+      "home-fit-today--live",
+      "home-fit-today--quiet",
       "home-fit-today--states",
     ],
   },

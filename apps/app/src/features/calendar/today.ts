@@ -17,6 +17,7 @@ import {
 import type { CalendarHue } from "./hue";
 import {
   addDays,
+  type LensSession,
   type LensTask,
   localDayKey,
   startOfLocalDay,
@@ -191,40 +192,38 @@ function atClock(dayStart: Date, clock: string): number | null {
   return d.getTime();
 }
 
-/**
- * Today's day line for `self`: your own events (a teammate's shown calendar
- * leaves it, one chip per meeting reached through two logins, no offered
- * holds), the task blocks and timed due dates of open tasks that are yours
- * (`taskAttentionUserId`), sorted by start.
- */
-export function shapeDayLine(input: {
+type DayFrame = {
+  todayStart: Date;
+  todayKey: string;
+  range: ReturnType<typeof visibleRange>;
+  dayStartMs: number;
+};
+
+type DayLineInput = {
   tasks: readonly DayLineTask[];
   events: readonly CalendarEventModel[];
   accounts: readonly CalendarAccountModel[];
   self: string | null;
   /** Teammates' calendars shown to you. */
   shared?: readonly { calendarId: string }[];
+  /** Work sessions (TV-D10): each of yours today is a block. */
+  sessions?: readonly LensSession[];
   /** Project (bucket) id → name, for "Task in Northwind". */
   projectNames?: ReadonlyMap<string, string>;
   now: Date;
-}): DayLine {
-  const todayStart = startOfLocalDay(input.now);
-  const dayStartMs = todayStart.getTime();
-  const dayEndMs = addDays(todayStart, 1).getTime();
-  const todayKey = localDayKey(todayStart);
-  const range = visibleRange("day", todayStart, { weekStartsOn: 1, showWeekends: true });
-  const clampStart = (ms: number) => Math.max(ms, dayStartMs);
-  const clampEnd = (ms: number) => Math.min(ms, dayEndMs);
+};
 
-  const liveAccounts = input.accounts.filter(
-    (a) => !a.deletedAt && (input.self === null || !a.ownerId || a.ownerId === input.self),
-  );
+/** Your own events today: a teammate's shown calendar leaves, offered holds stay out. */
+function eventItems(
+  input: DayLineInput,
+  liveAccounts: CalendarAccountModel[],
+  day: DayFrame,
+): DayItem[] {
   const hues = resolveAccountHues(liveAccounts);
   const { mine } = splitTeammateEvents(input.events, input.shared ?? [], input.self);
   const own = oneChipPerMeeting(mine, input.accounts, input.self);
   const byId = new Map(own.map((e) => [e.id, e]));
-  const chips = eventChipsInRange(own, range).timed.get(todayKey) ?? [];
-
+  const chips = eventChipsInRange(own, day.range).timed.get(day.todayKey) ?? [];
   const items: DayItem[] = [];
   for (const chip of chips) {
     const event = byId.get(chip.eventId);
@@ -237,44 +236,57 @@ export function shapeDayLine(input: {
       entityType: "event",
       entityId: chip.eventId,
       title: chip.title || "Untitled",
-      startMs: clampStart(chip.startMs),
-      endMs: clampEnd(chip.endMs),
+      // A piece from yesterday starts at midnight; the end stays real (the copy reads it).
+      startMs: Math.max(chip.startMs, day.dayStartMs),
+      endMs: chip.endMs,
       where: eventWhere(event, link),
       hue: chip.focus ? null : eventHue(chip, hues),
       joinUrl,
     });
   }
+  return items;
+}
 
-  const yours = input.tasks.filter(
-    (t) =>
-      !t.deletedAt &&
-      isOpenTask(t) &&
-      (input.self === null ||
-        taskAttentionUserId({ ...t, creatorUnknown: t.creatorUnknown ?? false }) === input.self),
-  );
-  const project = (t: DayLineTask) => input.projectNames?.get(t.bucketId) ?? null;
-  const scheduled = new Set<string>();
-  for (const block of taskBlocks([...yours], range)) {
-    if (block.dayKey !== todayKey) continue;
-    scheduled.add(block.taskId);
-    const t = yours.find((x) => x.id === block.taskId);
-    const name = t ? project(t) : null;
-    items.push({
-      key: `task:${block.blockId}`,
-      kind: "block",
-      entityType: "task",
-      entityId: block.taskId,
-      title: block.title,
-      startMs: clampStart(block.startMs),
-      endMs: clampEnd(block.endMs),
-      where: name ? `Task in ${name}` : "Task",
-      hue: null,
-      joinUrl: null,
+/** Your work sessions today (TV-D10), else a scheduled task's own block. */
+function blockItems(
+  yours: readonly DayLineTask[],
+  input: DayLineInput,
+  project: (t: DayLineTask) => string | null,
+  day: DayFrame,
+): DayItem[] {
+  const sessions = input.sessions ? { list: input.sessions, me: input.self } : undefined;
+  const byId = new Map(yours.map((t) => [t.id, t]));
+  return taskBlocks([...yours], day.range, sessions)
+    .filter((block) => block.dayKey === day.todayKey)
+    .map((block): DayItem => {
+      const t = byId.get(block.taskId);
+      const name = t ? project(t) : null;
+      return {
+        key: `task:${block.blockId}`,
+        kind: "block",
+        entityType: "task",
+        entityId: block.taskId,
+        title: block.title,
+        startMs: Math.max(block.startMs, day.dayStartMs),
+        endMs: block.endMs,
+        where: name ? `Task in ${name}` : "Task",
+        hue: null,
+        joinUrl: null,
+      };
     });
-  }
+}
+
+/** Tasks due today at a time, unless they're already on the line as a block. */
+function dueItems(
+  yours: readonly DayLineTask[],
+  onLine: ReadonlySet<string>,
+  project: (t: DayLineTask) => string | null,
+  day: DayFrame,
+): DayItem[] {
+  const items: DayItem[] = [];
   for (const t of yours) {
-    if (scheduled.has(t.id) || t.dueOn !== todayKey || !t.dueTime) continue;
-    const startMs = atClock(todayStart, t.dueTime);
+    if (onLine.has(t.id) || t.dueOn !== day.todayKey || !t.dueTime) continue;
+    const startMs = atClock(day.todayStart, t.dueTime);
     if (startMs === null) continue;
     const name = project(t);
     items.push({
@@ -290,7 +302,47 @@ export function shapeDayLine(input: {
       joinUrl: null,
     });
   }
+  return items;
+}
 
+/** Open tasks whose attention is yours (assignee, else creator). */
+function yourTasks(tasks: readonly DayLineTask[], self: string | null): DayLineTask[] {
+  return tasks.filter(
+    (t) =>
+      !t.deletedAt &&
+      isOpenTask(t) &&
+      (self === null ||
+        taskAttentionUserId({ ...t, creatorUnknown: t.creatorUnknown ?? false }) === self),
+  );
+}
+
+/**
+ * Today's day line for `self`: your own events (a teammate's shown calendar
+ * leaves it, one chip per meeting reached through two logins, no offered
+ * holds), your work sessions and the timed due dates of open tasks that are
+ * yours (`taskAttentionUserId`), sorted by start. An item keeps its real end
+ * (a meeting past midnight ends tomorrow); the line clamps it.
+ */
+export function shapeDayLine(input: DayLineInput): DayLine {
+  const todayStart = startOfLocalDay(input.now);
+  const day: DayFrame = {
+    todayStart,
+    todayKey: localDayKey(todayStart),
+    range: visibleRange("day", todayStart, { weekStartsOn: 1, showWeekends: true }),
+    dayStartMs: todayStart.getTime(),
+  };
+  const liveAccounts = input.accounts.filter(
+    (a) => !a.deletedAt && (input.self === null || !a.ownerId || a.ownerId === input.self),
+  );
+  const yours = yourTasks(input.tasks, input.self);
+  const project = (t: DayLineTask) => input.projectNames?.get(t.bucketId) ?? null;
+  const blocks = blockItems(yours, input, project, day);
+  const onLine = new Set(blocks.map((b) => b.entityId));
+  const items = [
+    ...eventItems(input, liveAccounts, day),
+    ...blocks,
+    ...dueItems(yours, onLine, project, day),
+  ];
   items.sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
   const connected = liveAccounts.some((a) => a.provider !== "moduo");
   return { items, connected };
@@ -339,9 +391,9 @@ export function dayLineHours(items: readonly Span[]): { from: number; to: number
     const endMs = item.endMs ?? item.startMs;
     const end = new Date(endMs);
     const endHour = end.getHours() + (end.getMinutes() > 0 || end.getSeconds() > 0 ? 1 : 0);
-    // An end at midnight is the day's end.
-    const last = endHour === 0 && endMs > item.startMs ? 24 : endHour;
-    to = Math.max(to, last);
+    // An end at midnight, or on a later day, is the day's end.
+    const later = localDayKey(end) !== localDayKey(start);
+    to = Math.max(to, later ? 24 : endHour);
   }
   return { from, to };
 }

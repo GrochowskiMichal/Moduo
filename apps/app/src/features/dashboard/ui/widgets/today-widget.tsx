@@ -20,6 +20,7 @@ import { Video } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Eyebrow } from "@/components/ui/eyebrow";
 import { hueAttrs } from "@/features/calendar/hue";
 import { startOfLocalDay } from "@/features/calendar/lens";
 import {
@@ -125,6 +126,9 @@ const CAL_CONNECT = (
   </>
 );
 
+const openItem = (item: DayItem) => openEntity(item.entityType, item.entityId);
+const openCalendar = () => openModuleRoute("/calendar");
+
 /** Open a meeting's link in a new tab. */
 export function joinMeeting(url: string): void {
   window.open(url, "_blank", "noopener,noreferrer");
@@ -163,6 +167,11 @@ function JoinButton({ item }: { item: DayItem }) {
   );
 }
 
+/** On now: the studio's dot in the ring colour. */
+function LiveDot() {
+  return <span aria-hidden="true" className="mr-1.5 size-1.5 shrink-0 rounded-full bg-ring" />;
+}
+
 /** A task due at a time: the ring Focus draws for a task. */
 function TaskRing() {
   return (
@@ -199,23 +208,52 @@ type RowProps = {
   highlight?: boolean;
 };
 
+/** The row's words: the title, and on two lines what's on or where it is. */
+function RowText({ item, lines, nowMs }: { item: DayItem; lines: 1 | 2; nowMs: number }) {
+  const live = dayItemLive(item, nowMs);
+  const task = item.kind === "task" ? <TaskRing /> : null;
+  if (lines === 1) {
+    return (
+      <>
+        {task}
+        <span className="flex min-w-0 flex-1 items-center text-base text-foreground">
+          {live ? <LiveDot /> : null}
+          <span className="truncate">{item.title}</span>
+        </span>
+      </>
+    );
+  }
+  const left = live && item.endMs !== null ? Math.ceil((item.endMs - nowMs) / MINUTE) : 0;
+  const sub = live ? `Now, ${left} min left` : item.where || timeRange(item);
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 items-center gap-2 text-base leading-5 text-foreground">
+        {task}
+        <span className="truncate">{item.title}</span>
+      </span>
+      <span
+        className={cn(
+          "flex min-w-0 items-center text-xs leading-5",
+          live ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        {live ? <LiveDot /> : null}
+        <span className="truncate">{sub}</span>
+      </span>
+    </span>
+  );
+}
+
 /** One item: its time, its calendar's bar, the title and, while it's on or soon, Join. */
 export function DayRow({ item, variant, nowMs, onOpen, dim, highlight }: RowProps) {
   const rowClick = useRowClick();
   const live = dayItemLive(item, nowMs);
-  const left = live && item.endMs !== null ? Math.ceil((item.endMs - nowMs) / MINUTE) : 0;
-  const sub = live ? `Now, ${left} min left` : item.where || timeRange(item);
-  const task = item.kind === "task" ? <TaskRing /> : null;
   return (
     <TileRow
       height={variant.height}
       label={item.title}
       onClick={rowClick(item.key, () => onOpen(item))}
-      className={cn(
-        live && "bg-state-hover",
-        highlight && "bg-state-active",
-        dim && "opacity-45",
-      )}
+      className={cn(live && "bg-state-hover", highlight && "bg-state-active", dim && "opacity-45")}
     >
       <span
         className={cn(
@@ -227,30 +265,7 @@ export function DayRow({ item, variant, nowMs, onOpen, dim, highlight }: RowProp
         <Keep>{formatShortTime(item.startMs)}</Keep>
       </span>
       <CalendarBar item={item} />
-      {variant.lines === 1 ? (
-        <>
-          {task}
-          <span className="min-w-0 flex-1 truncate text-base text-foreground">{item.title}</span>
-        </>
-      ) : (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-2 text-base leading-5 text-foreground">
-            {task}
-            <span className="truncate">{item.title}</span>
-          </span>
-          <span
-            className={cn(
-              "flex min-w-0 items-center text-xs leading-5",
-              live ? "text-foreground" : "text-muted-foreground",
-            )}
-          >
-            {live ? (
-              <span aria-hidden="true" className="mr-1.5 size-1.5 shrink-0 rounded-full bg-ring" />
-            ) : null}
-            <span className="truncate">{sub}</span>
-          </span>
-        </span>
-      )}
+      <RowText item={item} lines={variant.lines === 1 ? 1 : 2} nowMs={nowMs} />
       {canJoin(item, nowMs) ? (
         <TileRowControl>
           <JoinButton item={item} />
@@ -270,9 +285,9 @@ function NextColumn({ item, nowMs }: { item: DayItem; nowMs: number }) {
       // The column's width is geometry from the tile's layout.
       style={{ width: layout.leftWidth }}
     >
-      <span className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">
+      <Eyebrow>
         <Keep>{startsInLabel(item, nowMs)}</Keep>
-      </span>
+      </Eyebrow>
       <p className="mt-2 line-clamp-3 text-2xl text-foreground">{item.title}</p>
       <p className="mt-2 text-xs text-muted-foreground tabular-nums">
         <Keep>{timeRange(item)}</Keep>
@@ -340,11 +355,7 @@ function SplitView(props: ViewProps) {
     <Tile name={NAME} right={<TitleDate nowMs={props.nowMs} />}>
       <NextColumn item={next} nowMs={props.nowMs} />
       {rest.length > 0 ? (
-        <Rows
-          {...props}
-          items={rest}
-          room={layout.inner.height - (props.stale ? 20 : 0)}
-        />
+        <Rows {...props} items={rest} room={layout.inner.height - (props.stale ? 20 : 0)} />
       ) : (
         <TileList>
           <StaleLine stale={props.stale} />
@@ -398,10 +409,7 @@ function LineItem({
 }) {
   const rowClick = useRowClick();
   const past = dayItemOver(item, nowMs);
-  const live = dayItemLive(item, nowMs);
   const hue = item.hue ? hueAttrs(item.hue) : null;
-  const showTime = labelWidth >= LABEL_ROOMY || (tall && labelWidth >= 48);
-  const time = labelWidth >= LABEL_ROOMY ? timeRange(item) : formatTimeOfDay(item.startMs);
   return (
     <button
       type="button"
@@ -431,24 +439,43 @@ function LineItem({
         />
       )}
       {labelWidth >= LABEL_MIN ? (
-        <span className="grid gap-px overflow-hidden" style={{ width: labelWidth }}>
-          <span className="flex min-w-0 items-center text-xs leading-4 font-medium text-foreground">
-            {live ? (
-              <span aria-hidden="true" className="mr-1.5 size-1.5 shrink-0 rounded-full bg-ring" />
-            ) : null}
-            <span className="truncate">{item.title}</span>
-          </span>
-          {showTime ? (
-            <span className="text-2xs leading-4 text-muted-foreground tabular-nums">
-              <Keep>{time}</Keep>
-            </span>
-          ) : null}
-          {lane >= 96 && labelWidth >= LABEL_ROOMY && item.where ? (
-            <span className="truncate text-2xs leading-4 text-subtle-foreground">{item.where}</span>
-          ) : null}
-        </span>
+        <LineLabel item={item} nowMs={nowMs} width={labelWidth} lane={lane} tall={tall} />
       ) : null}
     </button>
+  );
+}
+
+/** An item's words under its bar: title, then time and place while there's room. */
+function LineLabel({
+  item,
+  nowMs,
+  width,
+  lane,
+  tall,
+}: {
+  item: DayItem;
+  nowMs: number;
+  width: number;
+  lane: number;
+  tall: boolean;
+}) {
+  const roomy = width >= LABEL_ROOMY;
+  const showTime = roomy || (tall && width >= 48);
+  return (
+    <span className="grid gap-px overflow-hidden" style={{ width }}>
+      <span className="flex min-w-0 items-center text-xs leading-4 font-medium text-foreground">
+        {dayItemLive(item, nowMs) ? <LiveDot /> : null}
+        <span className="truncate">{item.title}</span>
+      </span>
+      {showTime ? (
+        <span className="text-2xs leading-4 text-muted-foreground tabular-nums">
+          <Keep>{roomy ? timeRange(item) : formatTimeOfDay(item.startMs)}</Keep>
+        </span>
+      ) : null}
+      {lane >= 96 && roomy && item.where ? (
+        <span className="truncate text-2xs leading-4 text-subtle-foreground">{item.where}</span>
+      ) : null}
+    </span>
   );
 }
 
@@ -466,10 +493,11 @@ function DayLine({
   onOpen: (item: DayItem) => void;
 }) {
   const { from, to } = dayLineHours(items);
-  const dayStart = startOfLocalDay(new Date(nowMs)).getTime();
-  const startMs = dayStart + from * HOUR;
-  const spanMs = (to - from) * HOUR;
-  const x = (ms: number) => ((ms - startMs) / spanMs) * width;
+  // Local clock hours, so a day with a clock change still spans its hours.
+  const atHour = (h: number) => new Date(nowMs).setHours(h, 0, 0, 0);
+  const startMs = atHour(from);
+  const endMs = atHour(to);
+  const x = (ms: number) => ((Math.min(ms, endMs) - startMs) / (endMs - startMs)) * width;
   const lanes = LANES.map((l) => ({ name: l.name, items: items.filter(l.holds) })).filter(
     (l) => l.items.length > 0,
   );
@@ -496,7 +524,7 @@ function DayLine({
         <span
           key={h}
           className="absolute top-0 border-l border-hairline pl-1 text-2xs leading-4 text-subtle-foreground tabular-nums"
-          style={{ left: x(dayStart + h * HOUR), height: lineH }}
+          style={{ left: x(atHour(h)), height: lineH }}
         >
           <Keep>{formatHourLabel(h)}</Keep>
         </span>
@@ -532,12 +560,13 @@ function DayLine({
               );
             })}
             {tall ? (
-              <span
-                className="absolute left-0 bg-card pr-2 text-2xs leading-4 font-medium tracking-wide text-subtle-foreground uppercase"
+              <Eyebrow
+                tone="muted"
+                className="absolute left-0 bg-card pr-2 leading-4"
                 style={{ top }}
               >
                 {l.name}
-              </span>
+              </Eyebrow>
             ) : null}
           </div>
         );
@@ -594,6 +623,28 @@ function StateTile({
   );
 }
 
+/** No calendar of your own and nothing on today: connect one. */
+export function TodayNotConnected({ onConnect = openCalendar }: { onConnect?: () => void }) {
+  return (
+    <WidgetState
+      kind="notConnected"
+      title="Connect your calendar"
+      detail="Meetings join your tasks on one line"
+      illustration={CAL_CONNECT}
+      action={
+        <Button type="button" variant="secondary" size="sm" onClick={onConnect}>
+          <Keep>Connect a calendar</Keep>
+        </Button>
+      }
+    />
+  );
+}
+
+/** Nothing (else) on today, with the calendar drawing. */
+export function TodayEmpty({ title }: { title: string }) {
+  return <WidgetState kind="empty" title={title} illustration={CAL_EMPTY} />;
+}
+
 export type TodayBodyProps = {
   size: WidgetSize;
   /** Today's items, what's over included (`shapeDayLine`). */
@@ -609,9 +660,6 @@ export type TodayBodyProps = {
   onConnect?: () => void;
 };
 
-const openItem = (item: DayItem) => openEntity(item.entityType, item.entityId);
-const openCalendar = () => openModuleRoute("/calendar");
-
 /** Today's tile, drawn from shaped data: pure, for stories and tests. */
 export function TodayBody({
   size,
@@ -626,17 +674,7 @@ export function TodayBody({
   if (!connected && items.length === 0) {
     return (
       <StateTile stale={stale}>
-        <WidgetState
-          kind="notConnected"
-          title="Connect your calendar"
-          detail="Meetings join your tasks on one line"
-          illustration={CAL_CONNECT}
-          action={
-            <Button type="button" variant="secondary" size="sm" onClick={onConnect}>
-              <Keep>Connect a calendar</Keep>
-            </Button>
-          }
-        />
+        <TodayNotConnected onConnect={onConnect} />
       </StateTile>
     );
   }
@@ -644,7 +682,7 @@ export function TodayBody({
   if (upcoming.length === 0) {
     return (
       <StateTile nowMs={nowMs} stale={stale}>
-        <WidgetState kind="empty" title="Nothing else today" illustration={CAL_EMPTY} />
+        <TodayEmpty title="Nothing else today" />
       </StateTile>
     );
   }
@@ -662,6 +700,7 @@ export function useTodayLine() {
   const tasks = useDashboardSource("tasks");
   const calendar = useDashboardSource("calendar");
   const shared = useDashboardSource("calendarShared");
+  const sessions = useDashboardSource("taskSessions");
   const { userId } = useAuth();
   const nowMs = useMinuteTick();
   // The shape depends on the day, not the minute: "now" is asked of it per render.
@@ -676,6 +715,7 @@ export function useTodayLine() {
         accounts: calendar.data.accounts,
         self: userId,
         shared: shared.data,
+        sessions: sessions.data,
         projectNames,
         now: new Date(dayStart),
       }),
@@ -685,31 +725,32 @@ export function useTodayLine() {
       calendar.data.accounts,
       userId,
       shared.data,
+      sessions.data,
       projectNames,
       dayStart,
     ],
   );
-  return { line, nowMs, calendar };
+  // Until teammates' calendars are known, their events could pass for yours.
+  const source = useMemo(
+    () => ({ ...calendar, loading: calendar.loading || shared.loading }),
+    [calendar, shared.loading],
+  );
+  return { line, nowMs, source };
 }
 
 /** The Home tile: shaped data through the calendar source's states. */
 export function TodayWidget({ size }: WidgetComponentProps) {
-  const { line, nowMs, calendar } = useTodayLine();
-  const { expanded } = useTileActions();
+  const { line, nowMs, source } = useTodayLine();
   const joinUrl = line.items.find((i) => canJoin(i, nowMs))?.joinUrl ?? null;
-  useAppHotkeys(
-    {
-      "home.join": () => {
-        if (!joinUrl) return false;
-        joinMeeting(joinUrl);
-      },
+  useAppHotkeys({
+    "home.join": () => {
+      if (!joinUrl) return false;
+      joinMeeting(joinUrl);
     },
-    // The box draws its own list; one tile answers the key.
-    { enabled: !expanded },
-  );
+  });
   return (
     <SourceGate
-      source={calendar}
+      source={source}
       tile={{ name: NAME }}
       isEmpty={false}
       empty={{ title: "Nothing else today" }}

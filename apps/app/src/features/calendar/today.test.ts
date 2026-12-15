@@ -371,7 +371,11 @@ describe("day line", () => {
           endsAt: DAY(12).toISOString(),
           conferenceUrl: "https://meet.google.com/b",
         }),
-        dayEvent({ id: "walk", startsAt: DAY(11).toISOString(), endsAt: DAY(11, 20).toISOString() }),
+        dayEvent({
+          id: "walk",
+          startsAt: DAY(11).toISOString(),
+          endsAt: DAY(11, 20).toISOString(),
+        }),
       ],
     });
     expect(nextMeeting(items, at(10, 40))?.entityId).toBe("checkin");
@@ -394,5 +398,41 @@ describe("day line", () => {
       to: 23,
     });
     expect(dayLineHours([{ startMs: at(20, 45), endMs: null }])).toEqual({ from: 8, to: 21 });
+    // Past midnight runs the line to the day's end.
+    const tomorrow = new Date(2026, 11, 15, 1, 0).getTime();
+    expect(dayLineHours([{ startMs: at(23), endMs: tomorrow }])).toEqual({ from: 8, to: 24 });
+  });
+
+  it("draws each of your work sessions today as its own block, not a teammate's", () => {
+    const session = (id: string, userId: string, h: number) => ({
+      id,
+      taskId: "scope",
+      userId,
+      startsAt: DAY(h).toISOString(),
+      endsAt: DAY(h + 1).toISOString(),
+    });
+    const { items } = line({
+      tasks: [
+        lineTask({ id: "scope", title: "Revised scope", scheduledAt: DAY(15).toISOString() }),
+      ],
+      sessions: [session("s1", ME, 9), session("s2", ME, 15), session("s3", "ana", 12)],
+    });
+    expect(items.map((i) => [i.entityId, i.startMs])).toEqual([
+      ["scope", at(9)],
+      ["scope", at(15)],
+    ]);
+  });
+
+  it("keeps a meeting's real end past midnight, so its minutes left stay true", () => {
+    const late = dayEvent({
+      id: "late",
+      startsAt: DAY(23).toISOString(),
+      endsAt: new Date(2026, 11, 15, 1, 0).toISOString(),
+      conferenceUrl: "https://meet.google.com/late",
+      conferenceProvider: "google_meet",
+    });
+    const [item] = line({ events: [late], now: DAY(23, 30) }).items;
+    expect(item.endMs).toBe(new Date(2026, 11, 15, 1, 0).getTime());
+    expect(dayItemLive(item, at(23, 30))).toBe(true);
   });
 });

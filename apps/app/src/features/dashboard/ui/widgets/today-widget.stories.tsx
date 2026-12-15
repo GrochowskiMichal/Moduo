@@ -99,6 +99,30 @@ export const ExtraLarge = sizeStory("4x2");
 /** 8×2: one line through the day. */
 export const Wide = sizeStory("8x2");
 
+const ALL: WidgetSize[] = ["2x2", "4x2", "8x2"];
+
+/** In a meeting now (11:35): the row that's on, with Join and the minutes left. */
+export const Live: Story = {
+  render: () => (
+    <FitPage>
+      <FitMatrix sizes={ALL} densities={["comfortable"]}>
+        {(s) => <TodayBody size={s} items={DAY} connected nowMs={at(11, 35)} />}
+      </FitMatrix>
+    </FitPage>
+  ),
+};
+
+/** A quiet day: two things left. */
+export const Quiet: Story = {
+  render: () => (
+    <FitPage>
+      <FitMatrix sizes={ALL} densities={["comfortable"]}>
+        {(s) => <TodayBody size={s} items={[DAY[2], DAY[6]]} connected nowMs={at(10, 40)} />}
+      </FitMatrix>
+    </FitPage>
+  ),
+};
+
 const reload = () => Promise.resolve();
 const NINE_MINUTES_AGO = NOW - 9 * 60_000;
 const SIZES: WidgetSize[] = ["2x2", "4x2", "8x2"];
@@ -115,9 +139,23 @@ export const States: Story = {
       </FitMatrix>
       {(
         [
-          { name: "over-stale", loading: false, error: true, updatedAt: NINE_MINUTES_AGO, reload, nowMs: at(20, 30) },
+          {
+            name: "over-stale",
+            loading: false,
+            error: true,
+            updatedAt: NINE_MINUTES_AGO,
+            reload,
+            nowMs: at(20, 30),
+          },
           { name: "error", loading: false, error: true, updatedAt: null, reload, nowMs: NOW },
-          { name: "stale", loading: false, error: true, updatedAt: NINE_MINUTES_AGO, reload, nowMs: NOW },
+          {
+            name: "stale",
+            loading: false,
+            error: true,
+            updatedAt: NINE_MINUTES_AGO,
+            reload,
+            nowMs: NOW,
+          },
           { name: "loading", loading: true, error: false, updatedAt: null, reload, nowMs: NOW },
         ] as const
       ).map(({ name, nowMs, ...source }) => (
