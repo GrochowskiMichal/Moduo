@@ -34,6 +34,7 @@ import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Eyebrow } from "@/components/ui/eyebrow";
 import { IconButton } from "@/components/ui/icon-button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
@@ -179,6 +180,8 @@ export function GalleryDialog({
   const searching = query.trim().length > 0;
   const current = groups.find((g) => g.category === category) ?? groups[0];
   const list = searching ? searchGallery(available, query) : (current?.types ?? []);
+  // The list's head: the app's own words (a category, or how many matched).
+  const listLabel = searching ? `${list.length} found` : (current?.category ?? "");
   const selected = chosen && list.includes(chosen) ? chosen : (list[0] ?? null);
   const sizeOf = (type: WidgetType): WidgetSize => {
     const pick = sizes[type];
@@ -205,7 +208,7 @@ export function GalleryDialog({
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             const box = e.currentTarget as HTMLElement | null;
-            box?.querySelector<HTMLInputElement>("input[type='search']")?.focus();
+            box?.querySelector<HTMLInputElement>("input[role='searchbox']")?.focus();
           }}
           className="flex h-(--home-expanded-h) w-(--home-expanded-w) max-w-none flex-col gap-0 overflow-hidden p-0"
         >
@@ -235,9 +238,9 @@ export function GalleryDialog({
             </div>
 
             <div className="flex w-(--home-gallery-list-w) shrink-0 flex-col gap-1 overflow-y-auto scrollbar-thin xl:w-(--home-gallery-list-w-wide)">
-              <p className="flex h-8 shrink-0 items-center text-xs font-medium text-subtle-foreground">
-                {searching ? `${list.length} found` : (current?.category ?? "")}
-              </p>
+              <Eyebrow as="p" className="flex h-8 shrink-0 items-center">
+                {listLabel}
+              </Eyebrow>
               <WidgetList
                 types={list}
                 selected={selected}
@@ -449,7 +452,8 @@ function GallerySearch({ value, onChange }: { value: string; onChange: (next: st
     <label className="mb-2.5 flex h-8 items-center gap-2 rounded-md px-2.5 ring-1 ring-border ring-inset focus-within:ring-2 focus-within:ring-ring">
       <Search className="size-icon-sm shrink-0 text-subtle-foreground" aria-hidden />
       <input
-        type="search"
+        type="text"
+        role="searchbox"
         aria-label="Search widgets"
         placeholder="Search widgets"
         value={value}
@@ -652,7 +656,7 @@ function Chosen({
       </div>
       {fits ? (
         <div className="mt-3 flex items-center gap-3">
-          <Button size="sm" variant="secondary" onClick={onAdd}>
+          <Button size="sm" onClick={onAdd}>
             Add to this page
           </Button>
           <span className="text-xs whitespace-nowrap text-subtle-foreground">
@@ -664,7 +668,7 @@ function Chosen({
           <span className="text-xs whitespace-nowrap text-subtle-foreground">
             This page is full.
           </span>
-          <Button size="sm" variant="secondary" onClick={onAdd}>
+          <Button size="sm" onClick={onAdd}>
             Add to a new page
           </Button>
         </div>

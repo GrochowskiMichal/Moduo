@@ -61,6 +61,9 @@ const SMALL_CAPS_PROPS: Record<string, string> = { Field: "label", CommandGroup:
 // sweep of the other modules was retired (tasks-v3, 2026-10-10): each one is
 // read again when its module is rebuilt.
 const SMALL_CAPS_CHROME: Record<string, string[]> = {
+  // Home's gallery (HW-5): the list's head, a category name from
+  // `registry/gallery.ts` or "N found".
+  "src/features/dashboard/ui/gallery-dialog.tsx": ["listLabel"],
   // Settings: section and nav-group names the app defines; platform names;
   // the "This device" tag.
   "src/features/settings/settings-modal.tsx": ["group.label"],
