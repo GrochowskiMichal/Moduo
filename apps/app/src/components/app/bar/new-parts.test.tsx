@@ -325,6 +325,7 @@ describe("Project: making it, and Undo", () => {
         return w;
       },
       syncNow: rs.fn(async () => {}),
+      forget: rs.fn(),
     };
     return writes;
   }
@@ -361,12 +362,17 @@ describe("Project: making it, and Undo", () => {
         fields: expect.objectContaining({ name: "Spring launch", leadId: "u-ana" }),
       }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     tasksApi().purgeTrash = rs.fn(async () => {});
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     const removal = writes.find((w) => JSON.stringify(w.changes).includes('"remove"'));
     expect(removal).toBeTruthy();
     await waitFor(() => expect(tasksApi().deleteProject).toHaveBeenCalled());
     await waitFor(() => expect(removal?.settle).toHaveBeenCalled());
+    // Deleted: it leaves this device's copy at once, not at the next sync.
+    expect((h.store as { forget: ReturnType<typeof rs.fn> }).forget).toHaveBeenCalledWith(
+      "buckets",
+      expect.any(Array),
+    );
     // Taken back without a trace: not left in Recently deleted.
     expect(tasksApi().purgeTrash).toHaveBeenCalledWith(
       expect.objectContaining({ entityType: "bucket" }),
@@ -412,13 +418,15 @@ describe("Project: making it, and Undo", () => {
     tasksApi().createProject.mockImplementation(async () => {
       throw new Error("no");
     });
-    make("Spring launch");
+    make("Refused launch");
+    // It showed first, then went.
+    await screen.findByText("Refused launch");
     await waitFor(() => expect(screen.getByText("Couldn't make the project.")).toBeTruthy());
     expect(writes[0].fail).toHaveBeenCalled();
     // Sonner keeps a dismissed toast for its exit, marked removed.
     await waitFor(() => {
       const made = [...document.querySelectorAll("[data-sonner-toast]")].find((t) =>
-        t.textContent?.includes("Undo"),
+        t.textContent?.includes("Refused launch"),
       );
       expect(!made || made.getAttribute("data-removed") === "true").toBe(true);
     });

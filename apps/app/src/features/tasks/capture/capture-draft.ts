@@ -312,15 +312,23 @@ export function restoredWords(bar: boolean): string {
   return bar ? "Draft restored " : "Draft restored · ";
 }
 
-/** Per open (the bar's frozen context): whether its first mount restored a kept draft. */
+/** Per bar open (`openToken`, shared by its types): whether its first mount restored a draft. */
 const restoredByOpen = new WeakMap<object, boolean>();
 
-/** A later mount of the same open restores only what its first mount did. */
-export function sameOpenRestored(context: object | null | undefined, found: boolean): boolean {
-  if (!context) return found;
-  const first = restoredByOpen.get(context);
+/**
+ * In the bar, a later mount of the same open (its words before the line took focus, a
+ * type switch and back) restores only what its first mount did. The old dialog is unchanged.
+ */
+export function sameOpenRestored(
+  inBar: boolean,
+  context: { openToken?: object } | null | undefined,
+  found: boolean,
+): boolean {
+  const open = inBar ? context?.openToken : undefined;
+  if (!open) return found;
+  const first = restoredByOpen.get(open);
   if (first === undefined) {
-    restoredByOpen.set(context, found);
+    restoredByOpen.set(open, found);
     return found;
   }
   return first && found;

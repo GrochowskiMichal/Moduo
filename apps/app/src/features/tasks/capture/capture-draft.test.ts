@@ -171,17 +171,24 @@ describe("where a capture starts (SN-8)", () => {
 });
 
 describe("Draft restored, once per open (SN-8)", () => {
-  it("a later mount of the same open doesn't call its own save restored", () => {
-    const open = {};
-    expect(sameOpenRestored(open, false)).toBe(false);
-    expect(sameOpenRestored(open, true)).toBe(false);
+  it("in the bar, a later mount of the same open doesn't call its own save restored", () => {
+    const open = { openToken: {} };
+    expect(sameOpenRestored(true, open, false)).toBe(false);
+    // Another type of the same open shares its token.
+    expect(sameOpenRestored(true, { openToken: open.openToken }, true)).toBe(false);
   });
 
   it("a draft the first mount restored stays restored", () => {
-    const open = {};
-    expect(sameOpenRestored(open, true)).toBe(true);
-    expect(sameOpenRestored(open, true)).toBe(true);
-    expect(sameOpenRestored(null, true)).toBe(true);
+    const open = { openToken: {} };
+    expect(sameOpenRestored(true, open, true)).toBe(true);
+    expect(sameOpenRestored(true, open, true)).toBe(true);
+  });
+
+  it("the old dialog is unchanged: a type switch and back still says Draft restored", () => {
+    const open = { openToken: {} };
+    expect(sameOpenRestored(false, open, false)).toBe(false);
+    expect(sameOpenRestored(false, open, true)).toBe(true);
+    expect(sameOpenRestored(true, null, true)).toBe(true);
   });
 
   it("the bar's copy has no middle dot; the dialog keeps its own", () => {

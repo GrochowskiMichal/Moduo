@@ -310,7 +310,7 @@ export function TaskCaptureBody({
     const refusedNow = restored === refused;
     // The same open mounted again (the bar's words before its line took focus): what the
     // first mount found decides, or its own save would read as "Draft restored".
-    const restoredHere = sameOpenRestored(context, Boolean(restored));
+    const restoredHere = sameOpenRestored(Boolean(bar), context, Boolean(restored));
     if (refusedNow) clearDraft(owner.userId, owner.workspaceId, "refused");
     let start: CaptureDraft = restored ?? EMPTY_DRAFT;
     // Typed under another type (⌘2, then back): those words come along.
@@ -434,8 +434,9 @@ export function TaskCaptureBody({
       keep,
       description,
       subtasks,
-      // The Inbox never changes where the kept draft was going (it's kept per type).
-      fields: { ...fields, destination: context?.inbox ? keptDestination : destination },
+      // Only the bar's Task type changes where the kept draft was going: the Inbox keeps it
+      // (it's kept per type), and so does the old dialog (⌘⇧K is "here", never kept).
+      fields: { ...fields, destination: bar && !context?.inbox ? destination : keptDestination },
       pasted,
       mentions: mentioned,
     };

@@ -190,19 +190,20 @@ export function ProjectNewBody({
             const gone = store.begin([{ table: "buckets", remove: id }]);
             void saved.then(async (ok) => {
               if (!ok) return gone.settle();
-              await runtime.tasks
-                .deleteProject({ workspaceId, projectId: id })
-                .then(() =>
-                  runtime.tasks.purgeTrash({ workspaceId, entityType: "bucket", entityId: id }),
-                )
-                .then(() => store.syncNow().catch(() => undefined))
-                .then(
-                  () => gone.settle(),
-                  () => {
-                    gone.fail();
-                    toast.error(`Couldn't undo ${name}.`);
-                  },
-                );
+              await runtime.tasks.deleteProject({ workspaceId, projectId: id }).then(
+                async () => {
+                  // Deleted: it leaves this device's copy whatever the purge does.
+                  store.forget("buckets", [id]);
+                  gone.settle();
+                  await runtime.tasks
+                    .purgeTrash({ workspaceId, entityType: "bucket", entityId: id })
+                    .catch(() => toast(`${name} is in Recently deleted.`));
+                },
+                () => {
+                  gone.fail();
+                  toast.error(`Couldn't undo ${name}.`);
+                },
+              );
             });
           },
           link: open,

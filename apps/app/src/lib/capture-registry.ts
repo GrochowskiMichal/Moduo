@@ -98,6 +98,8 @@ export type CaptureContext = Omit<CaptureRequest, "source"> & {
    * kept draft was going to (it can still be picked from the destination menu).
    */
   inbox?: boolean;
+  /** The bar's open this context belongs to: one object for every type in that open (SN-8). */
+  openToken?: object;
   /**
    * A prefilled open's own draft (set only when the opener passed `draft`):
    * it lives for this open, type switches included, and is never stored, so

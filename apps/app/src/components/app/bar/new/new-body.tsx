@@ -101,6 +101,13 @@ function captureDefFor(info: NewTypeInfo): CaptureTypeDef | undefined {
 }
 
 /** What the Task body opens with: the opener's request, else "here", and what was open. */
+/** One object per open, shared by every type's context in it ("Draft restored" once per open). */
+let lastOpen: { id: number; token: object } = { id: Number.NaN, token: {} };
+function tokenForOpen(openId: number): object {
+  if (lastOpen.id !== openId) lastOpen = { id: openId, token: {} };
+  return lastOpen.token;
+}
+
 function contextFor(
   info: NewTypeInfo,
   request: CaptureRequest | null,
@@ -114,6 +121,7 @@ function contextFor(
     ...asked,
     source: asked.source !== undefined ? asked.source : getCaptureSource(),
     openId,
+    openToken: tokenForOpen(openId),
     ...(info.id === "inbox" ? { inbox: true } : {}),
     // An opener's words (chat's "Make a task") are this open's own draft, as in the old
     // capture; what the person types is their kept draft, which Esc keeps.
