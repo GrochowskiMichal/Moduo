@@ -28,7 +28,7 @@ import {
   requestDashboardDataRefresh,
   useDashboardSource,
 } from "../../context/dashboard-data-context";
-import { SourceGate } from "../../kit/source-gate";
+import { SourceGate, type SourceSignals } from "../../kit/source-gate";
 import type { WidgetComponentProps } from "../../registry/types";
 import { openEntity, openModuleRoute } from "../../widget-nav";
 import {
@@ -43,6 +43,7 @@ import { WAITING_NAME, type WaitingOnActions, WaitingOnView } from "./waiting-on
 
 /** The ages read in minutes and hours: redraw once a minute. */
 const TICK_MS = 60_000;
+const HOUR_MS = 3_600_000;
 
 /** Waiting on's settings (its config): what it shows, and from what age. */
 export type WaitingOnConfig = { include: WaitingOnInclude; minDays: 0 | 1 | 3 };
@@ -54,6 +55,30 @@ export function waitingOnConfig(config: Record<string, unknown>): WaitingOnConfi
   return {
     include: { tasks: config.tasks !== false, mail: config.mail !== false },
     minDays,
+  };
+}
+
+/**
+ * The tile's state from its reads: the tasks (the store) decide loading and
+ * the error state; the mail (null when it isn't shown) only holds the tile
+ * in loading until its first read lands, and a failed mail read is the
+ * "Updated" line over the tasks, never the error state.
+ */
+export function waitingOnSignals(
+  tasks: SourceSignals,
+  waiting: SourceSignals,
+  mail: SourceSignals | null,
+): SourceSignals {
+  const tasksAt = tasks.updatedAt ?? null;
+  const mailPending = mail !== null && (mail.updatedAt ?? null) === null && !mail.error;
+  const mailFailed = mail !== null && mail.error && tasksAt !== null;
+  const error = tasks.error || waiting.error || mailFailed;
+  // The "Updated" time is the oldest good read behind what's shown.
+  const at = mailFailed && !tasks.error && !waiting.error ? (mail?.updatedAt ?? tasksAt) : tasksAt;
+  return {
+    loading: tasks.loading || waiting.loading || mailPending,
+    error,
+    updatedAt: mailPending ? null : at,
   };
 }
 
@@ -104,7 +129,8 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
   const buckets = tasks.data.buckets;
   const projectNames = useMemo(() => new Map(buckets.map((b) => [b.id, b.name])), [buckets]);
 
-  // The day's ages don't need the minute tick to re-shape; only the rows' words do.
+  // "Waiting at least" re-checks each hour; the minute tick only redraws the ages.
+  const hourMs = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
   const items = useMemo(
     () =>
       waitingOnForHome({
@@ -116,9 +142,9 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
         mail: mail.data.rows,
         include: settings.include,
         minDays: settings.minDays,
-        nowMs: Date.now(),
+        nowMs: hourMs,
       }),
-    [tasks.data.tasks, waiting.data, userId, names, projectNames, mail.data.rows, settings],
+    [tasks.data.tasks, waiting.data, userId, names, projectNames, mail.data.rows, settings, hourMs],
   );
   const rows = useMemo(
     () => keepGotIt(items, got, got.size > 0 ? (held.get(widgetId) ?? NO_HELD) : NO_HELD),
@@ -143,21 +169,19 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
       return found ? { runtime, store: found, workspaceId } : null;
     };
 
-    /** Put a task's waits back (Got it's Undo): the same people and words, waiting from now. */
+    /**
+     * Put a task's waits back (Got it's Undo): the same people and words,
+     * waiting since they were, so the row keeps its age and its place.
+     */
     const restoreTask = (entries: readonly TaskWaitingEntry[]) => async () => {
       const found = store();
       if (!found) throw new Error("No store");
       const { runtime, store: s, workspaceId: ws } = found;
       const now = new Date().toISOString();
-      const shown = entries.map((e) => ({
-        ...e,
-        id: crypto.randomUUID(),
-        since: now,
-        updatedAt: now,
-      }));
+      const shown = entries.map((e) => ({ ...e, id: crypto.randomUUID(), updatedAt: now }));
       const write = s.begin(shown.map((insert) => ({ table: "waiting" as const, insert })));
+      let rows: TaskWaitingEntry[] | null = null;
       try {
-        let rows: TaskWaitingEntry[] = [];
         for (const e of shown) {
           rows = await runtime.tasks.addWaiting({
             workspaceId: ws,
@@ -166,11 +190,14 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
             kind: e.kind,
             ref: e.ref,
             label: e.label,
+            since: e.since,
           });
         }
-        write.settle({ waiting: rows });
+        write.settle({ waiting: rows ?? [] });
       } catch (e) {
-        write.fail();
+        // Some came back before one failed: the server's list is the truth.
+        if (rows) write.settle({ waiting: rows });
+        else write.fail();
         throw e;
       }
     };
@@ -183,15 +210,21 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
       const ids = new Set(item.entryIds);
       const entries = waiting.data.filter((w) => ids.has(w.id));
       const write = s.begin(item.entryIds.map((id) => ({ table: "waiting" as const, remove: id })));
+      const removed: string[] = [];
+      let rows: TaskWaitingEntry[] = [];
       try {
-        let rows: TaskWaitingEntry[] = [];
         for (const id of item.entryIds) {
           rows = await runtime.tasks.removeWaiting({ workspaceId: ws, entryId: id });
+          removed.push(id);
         }
-        s.forget("waiting", item.entryIds);
+        s.forget("waiting", removed);
         write.settle({ waiting: rows });
       } catch (e) {
-        write.fail();
+        // Some went before one failed: those stay gone, the rest come back.
+        if (removed.length > 0) {
+          s.forget("waiting", removed);
+          write.settle({ waiting: rows });
+        } else write.fail();
         throw e;
       }
       return restoreTask(entries);
@@ -223,18 +256,27 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
         const clear = item.kind === "task" ? clearTask(item) : clearMail(item);
         clear.then(
           (undo) => {
-            keepUndo(widgetId, item.key, () => {
+            // Runs once, from the row (pressed again) or the toast, whichever is first.
+            let undone = false;
+            const runUndo = () => {
+              if (undone) return;
+              undone = true;
               undo().then(requestDashboardDataRefresh, () => {
                 forgetChecked(widgetId, item.key);
                 toast.error("Couldn't put that back.");
               });
-            });
+            };
+            keepUndo(widgetId, item.key, runUndo);
             requestDashboardDataRefresh();
+            // Pressed again before the clear landed: already undone, no toast.
+            if (undone) return;
             toast("Got it", {
               action: {
                 label: "Undo",
                 onClick: () => {
-                  if (untick(widgetId, item.key)) requestDashboardDataRefresh();
+                  // After leaving Home the row's set is gone: the toast's Undo still works.
+                  if (!untick(widgetId, item.key)) runUndo();
+                  requestDashboardDataRefresh();
                 },
               },
             });
@@ -256,21 +298,19 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
     };
   }, [canWrite, mail.data.rows, waiting.data, widgetId, workspaceId]);
 
-  // Either read's state: the tasks' (the store) and the mail's.
+  // On the web there's no mail engine: mail is left out, and the tile says so.
+  const desktop = Boolean(getRuntime()?.email.engine);
+  const mailShown = settings.include.mail !== false && desktop;
   const source = useMemo(
     () => ({
-      loading: tasks.loading || mail.loading,
-      error: tasks.error || mail.error,
-      updatedAt: tasks.error ? (tasks.updatedAt ?? null) : (mail.updatedAt ?? null),
+      ...waitingOnSignals(tasks, waiting, mailShown ? mail : null),
       reload: async () => {
-        await Promise.all([tasks.reload(), mail.reload()]);
+        await Promise.all([tasks.reload(), waiting.reload(), mailShown ? mail.reload() : null]);
       },
     }),
-    [tasks, mail],
+    [tasks, waiting, mail, mailShown],
   );
-
-  // On the web there's no mail engine: mail is left out, and the tile says so.
-  const web = settings.include.mail !== false && !mail.loading && !mail.data.onDevice;
+  const web = settings.include.mail !== false && !desktop;
   return { rows, actions, source, nowMs, web };
 }
 

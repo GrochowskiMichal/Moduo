@@ -137,7 +137,7 @@ function GotIt({
   actions: WaitingOnActions;
 }) {
   return (
-    <TileRowControl>
+    <TileRowControl className="order-2">
       <button
         type="button"
         aria-label={row.done ? `Undo Got it on ${row.item.what}` : `Got it: ${row.item.what}`}
@@ -158,7 +158,7 @@ function GotIt({
               : "border-subtle-foreground text-subtle-foreground",
           )}
         >
-          <Check className="size-3" strokeWidth={2.5} />
+          <Check className="size-icon-xs" strokeWidth={2.5} />
         </span>
       </button>
     </TileRowControl>
@@ -177,7 +177,7 @@ function Nudge({
 }) {
   return (
     <TileRowControl
-      className={cn(forced ? "flex" : "hidden group-focus-within:flex group-hover:flex")}
+      className={cn("order-1", forced ? "flex" : "hidden group-focus-within:flex group-hover:flex")}
     >
       <Button size="sm" variant="ghost" onClick={() => actions.nudge(row)}>
         <Keep>Nudge</Keep>
@@ -241,7 +241,10 @@ export function WaitingOnRowView({
                 done && "opacity-50",
               )}
             >
-              <KindIcon aria-hidden="true" className="size-3.5 shrink-0 text-subtle-foreground" />
+              <KindIcon
+                aria-hidden="true"
+                className="size-icon-sm shrink-0 text-subtle-foreground"
+              />
               <span className="truncate">{item.who}</span>
             </span>
           ) : null}
@@ -272,8 +275,10 @@ export function WaitingOnRowView({
           </span>
         </span>
       )}
-      {acts ? <Nudge row={row} actions={actions} forced={hover} /> : null}
+      {/* Got it comes first in the DOM, so Space on the row presses it (H37 b);
+          Nudge is drawn before it (order). */}
       {canWrite ? <GotIt row={row} index={index} actions={actions} /> : null}
+      {acts ? <Nudge row={row} actions={actions} forced={hover} /> : null}
     </TileRow>
   );
 }
@@ -287,7 +292,7 @@ function WebLine() {
   return (
     <div className="mt-auto flex h-8 shrink-0 items-end text-xs text-subtle-foreground">
       <span className="flex min-w-0 items-center gap-1.5">
-        <Mail aria-hidden="true" className="size-3.5 shrink-0" />
+        <Mail aria-hidden="true" className="size-icon-sm shrink-0" />
         <span className="truncate">Mail you're waiting on shows in Moduo for Mac</span>
       </span>
     </div>
@@ -314,10 +319,16 @@ function Rows({
   const heights = useRowHeights();
   const one: RowVariant = { lines: 1, height: heights.one };
   const two: RowVariant = { lines: 2, height: heights.two };
-  const room = height - (stale ? STALE_H : 0) - (web ? WEB_H : 0);
-  let fit = fitRows(rows.length, room, oneLineOnly ? [one] : [two, one]);
-  // Not even one two-line row fits beside the more line: one-line rows instead.
-  if (fit.shown === 0) fit = fitRows(rows.length, room, [one]);
+  const variants = oneLineOnly ? [one] : [two, one];
+  const fitIn = (room: number) => {
+    const fit = fitRows(rows.length, room, variants);
+    // Not even one two-line row fits beside the more line: one-line rows instead.
+    return fit.shown === 0 ? fitRows(rows.length, room, [one]) : fit;
+  };
+  const room = height - (stale ? STALE_H : 0);
+  // The web line shows only when every row does, so its room is kept only then.
+  let fit = fitIn(room);
+  if (web && fit.more === 0) fit = fitIn(room - WEB_H);
   const shown = Math.max(1, fit.shown);
   const wide = width >= WIDE_ROWS;
   return (
