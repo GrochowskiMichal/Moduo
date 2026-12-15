@@ -18,10 +18,21 @@ export interface SetUpStateProps {
   detail?: string;
   /** One of the kit's drawings, or the widget's own paths in the 96 × 72 frame. */
   illustration?: IllustrationKey | ReactNode;
+  /**
+   * Draw the button (default). A face too narrow for it (Weather at 1×1 in the
+   * small windows, under 160 px inside) leaves it out: a click on the tile
+   * still opens the expanded view, settings and all.
+   */
+  showButton?: boolean;
 }
 
 /** The unset state: centred, a line drawing, the widget's words and one "Set up". */
-export function SetUpState({ title, detail, illustration = "empty" }: SetUpStateProps) {
+export function SetUpState({
+  title,
+  detail,
+  illustration = "empty",
+  showButton = true,
+}: SetUpStateProps) {
   const { openSettings } = useTileActions();
   return (
     <WidgetState
@@ -30,9 +41,11 @@ export function SetUpState({ title, detail, illustration = "empty" }: SetUpState
       detail={detail}
       illustration={illustration}
       action={
-        <Button type="button" variant="secondary" size="sm" onClick={openSettings}>
-          {SET_UP_LABEL}
-        </Button>
+        showButton ? (
+          <Button type="button" variant="secondary" size="sm" onClick={openSettings}>
+            {SET_UP_LABEL}
+          </Button>
+        ) : undefined
       }
     />
   );

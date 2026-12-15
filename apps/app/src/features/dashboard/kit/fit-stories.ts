@@ -41,6 +41,17 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-41: Weather's three faces, the widest numbers in every font and weight, and its states.
+    name: "Weather",
+    stories: [
+      "home-fit-weather--small",
+      "home-fit-weather--medium",
+      "home-fit-weather--fonts-cold",
+      "home-fit-weather--fonts-hot",
+      "home-fit-weather--states",
+    ],
+  },
+  {
     // HW-12: Today (W01).
     name: "Today",
     stories: [

@@ -26,6 +26,7 @@ import {
   useState,
 } from "react";
 
+import { useOnline } from "@/components/app/bar/new/use-online";
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import type { ChatChannel, ChatMessage, ChatPerson } from "@/features/chat/model";
 import type { NeedsAttentionItem } from "@/features/contacts/needs-attention";
@@ -58,6 +59,7 @@ import { useAuth } from "@/providers/auth-provider";
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
 import { viewNeeds } from "../view-source";
+import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
 
 /** Any module mutation can dispatch this to refresh every live widget. */
 export const DASHBOARD_DATA_REFRESH_EVENT = "moduo:data-refresh";
@@ -106,6 +108,8 @@ export interface DashboardData {
   habits: WidgetSource<HabitRow[]>;
   /** ANW-12: the Board widget's groups, read only while ANW is on. */
   anwBoard: WidgetSource<AnwBoard>;
+  /** HW-41: each Weather tile's place, its last good reading kept (weather-source.ts). */
+  weather: WidgetSource<WeatherReadings>;
   /** HW-15: your saved Tasks views and the ones shared with you (a View's source). */
   taskViews: WidgetSource<TaskView[]>;
   /** HW-15: the workspace's Chat conversations, for a View's picker and title. */
@@ -248,6 +252,17 @@ function useSource<T>(
   );
 }
 
+/** A count that goes up every `ms` while `on` (a source's refresh stamp). */
+function useTicker(ms: number, on: boolean): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = window.setInterval(() => setTick((n) => n + 1), ms);
+    return () => window.clearInterval(timer);
+  }, [ms, on]);
+  return tick;
+}
+
 const DEFAULT_DATA: DashboardData = {
   workspaceId: null,
   tasks: idleSource(EMPTY_TASKS),
@@ -265,6 +280,7 @@ const DEFAULT_DATA: DashboardData = {
   reconnect: idleSource<ReconnectItem[]>([]),
   habits: idleSource<HabitRow[]>([]),
   anwBoard: idleSource(EMPTY_BOARD),
+  weather: idleSource<WeatherReadings>({}),
   taskViews: idleSource<TaskView[]>([]),
   viewChannels: idleSource<ChatChannel[]>([]),
   viewChat: idleSource(EMPTY_VIEW_CHAT),
@@ -516,6 +532,30 @@ export function DashboardDataProvider({
     (rt, ws) => rt.anw.board(ws),
   );
 
+  // HW-41: Weather, one read per place on Home, again every 15 minutes while a
+  // tile shows it. The read's code loads on demand (off first load); a place
+  // read recently is kept, so Home's refresh on every write costs nothing.
+  const places = useMemo(() => weatherPlaces(layout), [layout]);
+  const wantsWeather = has("weather") && places.length > 0;
+  const weatherTick = useTicker(WEATHER_REFRESH_MS, wantsWeather);
+  // Back online, read again at once: "Offline, from 08:40" shouldn't sit as "Updated 08:40".
+  const online = useOnline();
+  const weatherLast = useRef<WeatherReadings>({});
+  const weather = useSource<WeatherReadings>(
+    "weather",
+    wantsWeather,
+    userId,
+    workspaceId,
+    {},
+    async () => {
+      const { readWeather } = await import("../weather-source");
+      return readWeather(places, weatherLast.current, Date.now());
+    },
+    `${places.map((p) => p.key).join("|")}:${weatherTick}:${online}`,
+  );
+  useEffect(() => {
+    weatherLast.current = weather.data;
+  }, [weather.data]);
   // HW-15: a View's saved Tasks views come with the store; its Chat channels
   // are read per channel (only the ones placed Views show) and on refresh.
   const taskViews = useMemo<WidgetSource<TaskView[]>>(
@@ -587,6 +627,7 @@ export function DashboardDataProvider({
       reconnect,
       habits,
       anwBoard,
+      weather,
       taskViews,
       viewChannels,
       viewChat,
@@ -609,6 +650,7 @@ export function DashboardDataProvider({
       reconnect,
       habits,
       anwBoard,
+      weather,
       taskViews,
       viewChannels,
       viewChat,
