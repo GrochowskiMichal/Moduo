@@ -15,6 +15,8 @@ export type CapturedFields = Pick<
 export async function captureTaskToStore(
   store: WorkspaceStore,
   fields: CapturedFields,
+  /** `queue`: also line it up in my Focus (offline, once it's sent; online, the caller adds it). */
+  opts: { queue?: boolean } = {},
 ): Promise<{ saved: Task | null; queued: boolean }> {
   await store.whenLoaded();
   if (store.isDisposed()) throw new Error("Signed out.");
@@ -34,5 +36,5 @@ export async function captureTaskToStore(
   task.creatorId = store.userId;
   // An assignee left unchosen is the creator (as before TV-D1).
   if (task.assigneeId === "") task.assigneeId = store.userId;
-  return store.sendCreate(task);
+  return store.sendCreate(task, opts);
 }

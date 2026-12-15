@@ -18,13 +18,18 @@ import { createDefaultLayout } from "../engine/default-layout";
 import { fitAllowedSizes, sanitizeLayout } from "../engine/grid-engine";
 import type { DashboardLayout } from "../engine/types";
 import { allowedSizesFor, retireReplacedKinds } from "../registry/catalog";
+import { replaceRetiredKinds } from "../registry/successors";
 
 /**
  * A stored blob as Home draws it: a legal grid, replaced kinds as their
- * successors (HW-12 onwards), each widget at a size its kind still offers.
+ * successors (HW-12's `replacedBy` kinds still in the catalog, and HW-10's
+ * retired ones in `successors.ts`), each widget at a size its kind still offers.
  */
 function readable(raw: unknown): DashboardLayout {
-  return fitAllowedSizes(retireReplacedKinds(sanitizeLayout(raw)), allowedSizesFor);
+  return fitAllowedSizes(
+    replaceRetiredKinds(retireReplacedKinds(sanitizeLayout(raw))),
+    allowedSizesFor,
+  );
 }
 
 /** localStore namespace for the per-workspace layout cache (key = workspaceId). */

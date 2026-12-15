@@ -64,7 +64,7 @@ function ClockConfig({ widget, updateConfig }: ConfigFormProps) {
   );
 }
 
-// ── Tasks (project filter) ───────────────────────────────────────────────────
+// ── Focus (project filter; the Tasks widget's, kept by HW-10) ─────────────────
 function TasksConfig({ widget, updateConfig }: ConfigFormProps) {
   const tasks = useDashboardSource("tasks");
   const buckets = tasks.data.buckets;
@@ -165,7 +165,7 @@ function TeamConfig({ widget, updateConfig }: ConfigFormProps) {
 /** Today's widgets' own settings forms (registered in `widget-slots.tsx`). */
 export const LEGACY_SETTINGS_FORMS: Partial<Record<WidgetType, SettingsFormComponent>> = {
   clock: ClockConfig,
-  tasks: TasksConfig,
+  focus: TasksConfig,
   team: TeamConfig,
   weather: WeatherSettings,
   countdown: CountdownSettings,

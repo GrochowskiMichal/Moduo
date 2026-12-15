@@ -19,15 +19,17 @@ import type { WidgetCaps, WidgetMeta, WidgetPermissionModule, WidgetSize } from 
 export type LanePermissions = Record<WidgetPermissionModule, ModulePermission>;
 
 export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
-  tasks: {
-    type: "tasks",
-    label: "Tasks",
+  // HW-10: W09 Focus, the queue's next tasks (it replaced the Tasks widget).
+  focus: {
+    type: "focus",
+    label: "Focus",
     moduleLabel: "Tasks",
-    sizes: ["2x2", "4x2", "4x4"],
-    defaultSize: "4x2",
+    sizes: ["1x1", "2x1", "2x2", "4x2"],
+    defaultSize: "2x2",
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    drawsOwnTitle: true,
   },
   notes: {
     type: "notes",
@@ -251,7 +253,7 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
 
 /** The widget types whose bodies exist in DB-5 (the rest are placeholders). */
 export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
-  "tasks",
+  "focus",
   "notes",
   "today",
   "timetracking",
