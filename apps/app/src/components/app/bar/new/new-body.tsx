@@ -48,7 +48,7 @@ import {
   DropdownMenuTrigger,
 } from "../../../ui/dropdown-menu";
 import { moduleHiddenByFlag } from "../../app-chrome-constants";
-import type { NewKeyLabels } from "../hint-line";
+import type { NewFootHints } from "../hint-line";
 import {
   type BarModuleId,
   type BarTab,
@@ -95,7 +95,7 @@ export type NewBodyProps = {
   /** The line took focus: keys typed before it stop being held for it. */
   onLineFocus: () => void;
   /** The foot (the bar's hint line), told which keys work. */
-  foot: (hints: { task: boolean; canAdd: boolean; keys?: NewKeyLabels }) => ReactNode;
+  foot: (hints: NewFootHints) => ReactNode;
 };
 
 /**
@@ -108,10 +108,11 @@ function captureDefFor(info: NewTypeInfo): CaptureTypeDef | undefined {
 }
 
 /** What ↵, ⌘↵ and ⇧↵ do for the types whose words differ from a task's (SN-9). */
-const KEYS: Partial<Record<NewTypeId, NewKeyLabels>> = {
+type KeyWords = Pick<NewFootHints, "enter" | "next" | "shift">;
+const KEYS: Partial<Record<NewTypeId, KeyWords>> = {
   note: { enter: "Open in Notes", next: "Save, next", shift: "Body" },
   event: { enter: "Add", next: "Add, next", shift: "Notes" },
-  booking: { enter: "Make link", next: "Make, next" },
+  booking: { enter: "Make link", next: "Make, next", shift: null },
 };
 
 /** "Here" in a module whose page says it (Notes' folder, Calendar's day; SN-9). */
@@ -150,7 +151,7 @@ export function NewBody(props: NewBodyProps) {
   return (
     <>
       {content}
-      {props.foot({ task, canAdd, ...(keys ? { keys } : {}) })}
+      {props.foot({ task, canAdd, ...keys })}
     </>
   );
 }
@@ -159,7 +160,7 @@ function useNewContent(props: NewBodyProps): {
   content: ReactNode;
   canAdd: boolean;
   task: boolean;
-  keys?: NewKeyLabels;
+  keys?: KeyWords;
 } {
   const { scope, second, query, tabs, numberLabel, openId } = props;
   const info = newTypeOf(scope, second);

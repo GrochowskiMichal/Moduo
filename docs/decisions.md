@@ -616,6 +616,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-15 · New → Note, Event and Booking link have their own bodies on the bar's shared top; a note's ↵ hands off to Notes, its ⌘↵ saves on the device-draft path, and a new booking link is written through Calendar's runtime port (SN-9)
 - 2026-12-15 · New in the bar hosts its bodies around one shared top: the type's token, the line, the destination, the tabs row, then the pills; Task and Inbox reuse the capture's Task body, Project gets its own (SN-8)
 - 2026-12-14 · One action list per item kind, read by the bar's Tab; ⌘↵ opens a result in the right panel of the page you're on (SN-5)
 - 2026-12-14 · Module order: people reorder the modules in Settings → Preferences → Top bar (Home first), and the top bar, the ⌘ numbers, the bar's tabs row and the capture's type keys follow one ordered list (SN-13)

@@ -24,7 +24,7 @@ rs.mock("../../../features/calendar/bar-type", () => ({
   BookingNewBody: () => <div data-testid="booking-body" />,
 }));
 
-import type { NewKeyLabels } from "./hint-line";
+import type { NewFootHints } from "./hint-line";
 import { NewBody } from "./new/new-body";
 import type { BarModuleId, BarTab } from "./scope";
 
@@ -50,7 +50,7 @@ const TABS: BarTab[] = [
 ];
 
 function renderNew(scope: BarModuleId, second = false) {
-  let keys: NewKeyLabels | undefined;
+  let keys: Pick<NewFootHints, "enter" | "next" | "shift"> | undefined;
   let canAdd = false;
   render(
     <NewBody
@@ -68,7 +68,7 @@ function renderNew(scope: BarModuleId, second = false) {
       registerEscape={() => {}}
       onLineFocus={() => {}}
       foot={(hints) => {
-        keys = hints.keys;
+        keys = { enter: hints.enter, next: hints.next, shift: hints.shift };
         canAdd = hints.canAdd;
         return null;
       }}
@@ -89,7 +89,7 @@ describe("New's own bodies", () => {
     cleanup();
     const booking = renderNew("calendar", true);
     screen.getByTestId("booking-body");
-    expect(booking.keys()).toEqual({ enter: "Make link", next: "Make, next" });
+    expect(booking.keys()).toEqual({ enter: "Make link", next: "Make, next", shift: null });
     expect(booking.canAdd()).toBe(true);
   });
 });
