@@ -16,6 +16,7 @@ import {
   type WorkspaceContextValue,
 } from "../../../workspaces/workspace-context";
 import { closePatch } from "../../close-day";
+import { pendingWhile } from "../../context/close-day-data";
 import {
   type DashboardData,
   DashboardSources,
@@ -28,7 +29,7 @@ import { TileActionsProvider } from "../../kit/tile-actions";
 import { TileBoxProvider } from "../../kit/tile-box";
 import { TILE_BOXES, tileBoxFor } from "../../kit/tile-boxes";
 import { CLOSE_DAY_CLEAR, closedWords, ROLL_LABEL } from "./close-day-parts";
-import { closeDaySignals, CloseDayWidget } from "./close-day-widget";
+import { closeDaySignals, CloseDayWidget, writesNotes } from "./close-day-widget";
 
 afterEach(cleanup);
 
@@ -168,10 +169,23 @@ describe("Close the day, live (HW-16, W53)", () => {
     expect(updateConfig.mock.calls[0]?.[0]).toMatchObject({ closedOn: expect.any(String) });
   });
 
-  it("never says nothing's left before the calendar has answered", () => {
+  it("an idle read (the gallery's preview, a source that's off) never holds the tile", () => {
     renderLive({ tasks: loadedSource(TASKS), calendar: makeMockDashboardData().calendar });
-    expect(screen.queryByText(CLOSE_DAY_CLEAR)).toBeNull();
-    expect(screen.getByTestId("widget-state").getAttribute("data-state")).toBe("loading");
+    expect(screen.getByText(CLOSE_DAY_CLEAR)).toBeTruthy();
+  });
+
+  it("with only chat open, the button says Close the day, not Roll", () => {
+    renderLive({
+      tasks: loadedSource(TASKS),
+      catchupChat: loadedSource({
+        items: [CATCHUP],
+        messages: { m1: MESSAGE },
+        people: [],
+        channels: [],
+      }),
+    });
+    expect(screen.queryByText(ROLL_LABEL)).toBeNull();
+    expect(screen.getByRole("button", { name: "Close the day" })).toBeTruthy();
   });
 
   it("closed today: the time and nothing else", () => {
@@ -187,6 +201,28 @@ describe("Close the day, live (HW-16, W53)", () => {
     renderLive({ tasks: loadedSource({ ...TASKS, tasks: [drifted] }) }, { canWrite: false });
     expect(screen.queryByRole("button", { name: /^Tomorrow/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Close the day" })).toBeTruthy();
+  });
+});
+
+describe("Add notes needs Notes you can write in", () => {
+  it("editors and admins (owners), not viewers", () => {
+    expect(["edit", "admin", "view", "none", undefined].map(writesNotes)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+});
+
+describe("a read that's on and hasn't answered holds the tile", () => {
+  const idle = { data: 0, loading: false, error: false, reload: () => Promise.resolve() };
+  it("loading while on and never answered; idle while off; answered or failed is not", () => {
+    expect(pendingWhile(idle, true).loading).toBe(true);
+    expect(pendingWhile(idle, false).loading).toBe(false);
+    expect(pendingWhile({ ...idle, updatedAt: 5 }, true).loading).toBe(false);
+    expect(pendingWhile({ ...idle, error: true }, true).loading).toBe(false);
   });
 });
 

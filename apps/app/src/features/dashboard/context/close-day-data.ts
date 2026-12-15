@@ -7,6 +7,7 @@ import { useMemo } from "react";
 
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import { useToday } from "@/features/tasks/use-today";
+import { getRuntime } from "@/lib/runtime";
 
 import type { CatchupChatData, MeetingNotesData } from "../close-day";
 import { useSource, type WidgetSource } from "./use-source";
@@ -26,6 +27,7 @@ export function useCloseDayData({
   workspaceId,
   calendar,
   calendarShared,
+  waitingMail,
 }: {
   enabled: boolean;
   chatVisible: boolean;
@@ -33,6 +35,8 @@ export function useCloseDayData({
   workspaceId: string | null;
   calendar: WidgetSource<CalendarModuleBundle>;
   calendarShared: WidgetSource<readonly { calendarId: string }[]>;
+  /** Waiting on's mail read (the desktop engine's Follow-ups); none on the web. */
+  waitingMail: WidgetSource<unknown>;
 }) {
   const catchupChat = useSource<CatchupChatData>(
     "catchup-chat",
@@ -46,10 +50,17 @@ export function useCloseDayData({
     },
   );
   const dayKey = useToday();
-  const stamp = `${calendar.updatedAt ?? 0}:${calendar.data.events.length}:${calendarShared.data.length}:${dayKey}`;
+  // Read again when the day turns or the events change, not on every calendar
+  // read (a refresh reads the calendar again with the same events).
+  const events = calendar.data.events;
+  const eventIds = useMemo(() => events.map((e) => e.id).join(","), [events]);
+  const stamp = `${eventIds}:${calendarShared.data.length}:${dayKey}`;
+  // Only once the calendar has answered: a read with no events yet would
+  // answer "no meetings" and look done.
+  const calendarAnswered = (calendar.updatedAt ?? null) !== null || calendar.error;
   const meetingNotes = useSource<MeetingNotesData>(
     "meeting-notes",
-    enabled && !calendar.loading,
+    enabled && calendarAnswered,
     userId,
     workspaceId,
     NO_MEETING_NOTES,
@@ -67,16 +78,29 @@ export function useCloseDayData({
   );
   // A read that's on but hasn't answered yet counts as loading from the first
   // render (its fetch starts in an effect), so the tile never says "Nothing
-  // left open" before it has heard back.
+  // left open" before it has heard back. The meetings' notes also wait on the
+  // calendar (they're read after it), and on the desktop on the mail read.
   const chatOn = enabled && chatVisible;
+  const mailOn = enabled && Boolean(getRuntime()?.email.engine);
+  const mailWaits = mailOn && neverAnswered(waitingMail);
   return {
     catchupChat: useMemo(() => pendingWhile(catchupChat, chatOn), [catchupChat, chatOn]),
-    meetingNotes: useMemo(() => pendingWhile(meetingNotes, enabled), [meetingNotes, enabled]),
+    meetingNotes: useMemo(
+      () =>
+        mailWaits && !meetingNotes.loading
+          ? { ...meetingNotes, loading: true }
+          : pendingWhile(meetingNotes, enabled),
+      [meetingNotes, enabled, mailWaits],
+    ),
   };
+}
+
+function neverAnswered(source: Pick<WidgetSource<unknown>, "updatedAt" | "error">): boolean {
+  return (source.updatedAt ?? null) === null && !source.error;
 }
 
 /** The source, loading while it's on and has never answered (nor failed). */
 export function pendingWhile<T>(source: WidgetSource<T>, on: boolean): WidgetSource<T> {
-  const never = on && (source.updatedAt ?? null) === null && !source.error;
+  const never = on && neverAnswered(source);
   return never && !source.loading ? { ...source, loading: true } : source;
 }

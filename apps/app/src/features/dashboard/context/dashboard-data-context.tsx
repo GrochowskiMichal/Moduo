@@ -623,6 +623,7 @@ export function DashboardDataProvider({
     workspaceId,
     calendar,
     calendarShared,
+    waitingMail,
   });
 
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.

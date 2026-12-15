@@ -26,6 +26,15 @@ const fake = rs.hoisted(() => {
 
 rs.mock("@/lib/runtime", () => ({ getRuntime: () => fake.runtime }));
 
+type Toast = { said: string; undo?: () => void };
+const toasts = rs.hoisted(() => ({ shown: [] as Toast[], errors: [] as Toast[] }));
+rs.mock("sonner", () => {
+  const record = (list: Toast[]) => (said: string, opts?: { action?: { onClick: () => void } }) => {
+    list.push({ said, undo: opts?.action?.onClick });
+  };
+  return { toast: Object.assign(record(toasts.shown), { error: record(toasts.errors) }) };
+});
+
 import * as actualStore from "@/lib/sync/store" with { rstest: "importActual" };
 rs.mock("@/lib/sync/store", () => ({
   ...actualStore,
@@ -57,6 +66,8 @@ afterEach(cleanup);
 beforeEach(() => {
   fake.calls.length = 0;
   fake.state.refuse.clear();
+  toasts.shown.length = 0;
+  toasts.errors.length = 0;
 });
 
 const ME = "u-me";
@@ -159,5 +170,38 @@ describe("Close the day's roll (HW-16, AC2)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close the day" }));
     expect(fake.calls).toHaveLength(0);
     expect(updateConfig).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Close the day's Undo (HW-16)", () => {
+  it("Tomorrow's Undo puts the task back, and says so when it can't", async () => {
+    renderLive();
+    fireEvent.click(screen.getByRole("button", { name: "Tomorrow: a" }));
+    await waitFor(() => expect(toasts.shown.map((t) => t.said)).toEqual(["Moved to tomorrow"]));
+    fake.state.refuse.add("a");
+    toasts.shown[0]?.undo?.();
+    await waitFor(() =>
+      expect(toasts.errors.map((t) => t.said)).toEqual(["Couldn't move that back."]),
+    );
+    expect(fake.calls.at(-1)).toEqual({ taskId: "a", scheduledAt: A.scheduledAt });
+  });
+
+  it("the roll's Undo opens the day and moves every task back", async () => {
+    const updateConfig = renderLive();
+    fireEvent.click(screen.getByRole("button", { name: ROLL_LABEL }));
+    await waitFor(() => expect(toasts.shown).toHaveLength(1));
+    expect(toasts.shown[0]?.said).toBe("Moved 2 tasks to tomorrow");
+    toasts.shown[0]?.undo?.();
+    await waitFor(() => expect(fake.calls).toHaveLength(4));
+    expect(updateConfig.mock.calls.at(-1)?.[0]).toEqual({ closedOn: null, closedAt: null });
+    const back = fake.calls
+      .slice(2)
+      .map((c) => [c.taskId, c.scheduledAt])
+      .sort();
+    expect(back).toEqual([
+      ["a", A.scheduledAt],
+      ["b", B.scheduledAt],
+    ]);
+    expect(toasts.errors).toHaveLength(0);
   });
 });

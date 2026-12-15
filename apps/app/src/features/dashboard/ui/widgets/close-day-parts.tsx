@@ -181,22 +181,27 @@ function StaleLine({ stale }: { stale?: ReactNode }) {
 /** The button: rolls the rest to tomorrow (where it says so), or only closes. */
 function RollButton({
   long,
-  canWrite,
+  rolls,
   busy,
   actions,
 }: {
   long: boolean;
-  canWrite: boolean;
+  /** It moves tasks (you can write and some are open): it says so where it fits. */
+  rolls: boolean;
   busy?: boolean;
   actions: CloseDayActions;
 }) {
   return (
     <Button size="sm" disabled={busy} onClick={() => actions.roll()} {...ONE_STEP}>
-      <Undo2 aria-hidden="true" />
-      <Keep>{long && canWrite ? ROLL_LABEL : CLOSE_DAY_NAME}</Keep>
+      {rolls ? <Undo2 aria-hidden="true" /> : <Moon aria-hidden="true" />}
+      <Keep>{long && rolls ? ROLL_LABEL : CLOSE_DAY_NAME}</Keep>
     </Button>
   );
 }
+
+/** Whether the button moves anything: a task row you can write. */
+const rollsTasks = (items: readonly CloseDayItem[], canWrite: boolean) =>
+  canWrite && items.some((i) => i.kind === "task");
 
 /** The rows that fit and the bottom line with "N more" and the button. */
 function OpenList({
@@ -238,7 +243,7 @@ function OpenList({
       ))}
       <StaleLine stale={stale} />
       <MoreLine count={more}>
-        <RollButton long={wide} canWrite={canWrite} busy={busy} actions={actions} />
+        <RollButton long={wide} rolls={rollsTasks(items, canWrite)} busy={busy} actions={actions} />
       </MoreLine>
     </TileList>
   );
@@ -322,7 +327,7 @@ export function CloseDayExpandedView({
       ))}
       <StaleLine stale={stale} />
       <div className="mt-4 flex shrink-0">
-        <RollButton long canWrite={canWrite} busy={busy} actions={actions} />
+        <RollButton long rolls={rollsTasks(items, canWrite)} busy={busy} actions={actions} />
       </div>
     </TileList>
   );

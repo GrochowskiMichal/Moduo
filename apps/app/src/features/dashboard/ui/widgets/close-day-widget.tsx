@@ -33,7 +33,6 @@ import {
   REOPEN_PATCH,
   tomorrowAt,
 } from "../../close-day";
-import { pendingWhile } from "../../context/close-day-data";
 import {
   requestDashboardDataRefresh,
   useDashboardSource,
@@ -59,6 +58,11 @@ function useNowMs(): number {
     return () => window.clearInterval(timer);
   }, []);
   return now;
+}
+
+/** Add notes writes Notes: editors and admins (owners are admins). */
+export function writesNotes(level: string | undefined): boolean {
+  return level === "edit" || level === "admin";
 }
 
 const tasksWord = (n: number) => (n === 1 ? "1 task" : `${n} tasks`);
@@ -97,7 +101,7 @@ export function useCloseDay(
   const workspaceId = useDashboardSource("workspaceId");
   const workspace = useContext(WorkspaceContext);
   const anwOn = workspace?.anwEnabled ?? false;
-  const canAddNotes = (workspace?.modulePermissions.notes ?? "none") === "edit";
+  const canAddNotes = writesNotes(workspace?.modulePermissions.notes);
   const { userId } = useAuth();
   const nowMs = useNowMs();
   const [busy, setBusy] = useState(false);
@@ -196,6 +200,13 @@ export function useCloseDay(
       });
     };
 
+    /** Put tasks back where they were; rejects if any stayed (the Undo says so). */
+    const moveBack = async (moves: readonly { id: string; to: string }[]) => {
+      const { failed } = await reschedule(moves);
+      requestDashboardDataRefresh();
+      if (failed.length > 0) throw new Error("Refused");
+    };
+
     const reopen = () => {
       latest.current.updateConfig({ ...REOPEN_PATCH });
     };
@@ -209,9 +220,7 @@ export function useCloseDay(
           onClick: () => {
             reopen();
             if (undoMoves) {
-              undoMoves().then(requestDashboardDataRefresh, () =>
-                toast.error("Couldn't move those back."),
-              );
+              undoMoves().catch(() => toast.error("Couldn't move those back."));
             }
           },
         },
@@ -234,7 +243,7 @@ export function useCloseDay(
           action: {
             label: "Undo",
             onClick: () => {
-              reschedule([{ id: item.id, to: from }]).then(requestDashboardDataRefresh, () =>
+              moveBack([{ id: item.id, to: from }]).catch(() =>
                 toast.error("Couldn't move that back."),
               );
             },
@@ -266,9 +275,10 @@ export function useCloseDay(
       if (item.kind === "task") openEntity("task", item.id);
       else if (item.kind === "meeting") openEntity("event", item.id);
       else if (item.kind === "mail") openModuleRoute("/email", { thread: item.id });
-      else if (item.chat?.messageId) {
-        openModuleRoute("/chat", { c: item.chat.channelId, m: item.chat.messageId });
-      } else if (item.chat) openModuleRoute("/chat", { c: item.chat.channelId });
+      else if (item.chat) {
+        const { channelId, messageId } = item.chat;
+        openModuleRoute("/chat", messageId ? { c: channelId, m: messageId } : { c: channelId });
+      }
     };
 
     return {
@@ -300,15 +310,23 @@ export function useCloseDay(
           }
           requestDashboardDataRefresh();
           const back = () =>
-            reschedule(
+            moveBack(
               moves
                 .filter((m) => !result.failed.includes(m.id))
                 .map((m) => ({ id: m.id, to: m.from })),
-            ).then(() => undefined);
+            );
           if (result.failed.length > 0) {
             // Some stayed: the day isn't closed over them.
             toast.error(`Couldn't move ${tasksWord(result.failed.length)} to tomorrow.`, {
-              action: result.moved > 0 ? { label: "Undo", onClick: () => void back() } : undefined,
+              action:
+                result.moved > 0
+                  ? {
+                      label: "Undo",
+                      onClick: () => {
+                        back().catch(() => toast.error("Couldn't move those back."));
+                      },
+                    }
+                  : undefined,
             });
             return;
           }
@@ -321,17 +339,18 @@ export function useCloseDay(
 
   const source = useMemo(
     () => ({
-      ...closeDaySignals(tasks, [
-        pendingWhile(calendar, true),
-        pendingWhile(mail, desktop),
-        chat,
-        notes,
-      ]),
+      ...closeDaySignals(tasks, [chat, notes]),
       reload: async () => {
-        await Promise.all([tasks.reload(), calendar.reload(), mail.reload(), chat.reload()]);
+        await Promise.all([
+          tasks.reload(),
+          calendar.reload(),
+          mail.reload(),
+          chat.reload(),
+          notes.reload(),
+        ]);
       },
     }),
-    [tasks, calendar, mail, chat, notes, desktop],
+    [tasks, calendar, mail, chat, notes],
   );
   return { items, actions, source, closedAt, canAddNotes, busy };
 }
