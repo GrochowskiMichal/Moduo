@@ -22,13 +22,13 @@ import {
   skyLayout,
   skyState,
   upcomingHours,
-  WEATHER_MIN_AGE_MS,
   wallHour,
   wallTime,
-  type WeatherReading,
+  WEATHER_MIN_AGE_MS,
   weatherIcon,
   weatherLabel,
   weatherPlaces,
+  type WeatherReading,
   weatherStatus,
 } from "./weather";
 import { parseForecast, readWeather } from "./weather-source";
@@ -173,7 +173,10 @@ describe("config and places", () => {
         { id: "p2", widgets: [w("e", { weatherLat: 52.23, weatherLon: 21.01 })] },
       ],
     } as DashboardLayout;
-    expect(weatherPlaces(layout).map((p) => p.key)).toEqual([placeKey(35.68, 139.69), "52.23,21.01"]);
+    expect(weatherPlaces(layout).map((p) => p.key)).toEqual([
+      placeKey(35.68, 139.69),
+      "52.23,21.01",
+    ]);
   });
 });
 
@@ -321,7 +324,9 @@ describe("time at the place", () => {
     expect(nextChange(r, NOW, true)).toBe("Rain from 7:00");
     const raining = Date.UTC(2026, 11, 14, 19, 30); // 20:30, rain until 23:00
     expect(nextChange({ ...r, code: 61 }, raining, false)).toBe("Dry from 23:00");
-    expect(nextChange({ ...r, hours: r.hours.map((h) => ({ ...h, code: 3 })) }, NOW, false)).toBeNull();
+    expect(
+      nextChange({ ...r, hours: r.hours.map((h) => ({ ...h, code: 3 })) }, NOW, false),
+    ).toBeNull();
   });
 });
 

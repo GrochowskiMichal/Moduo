@@ -773,12 +773,40 @@ export const openMeteoGeocodeSchema = z.object({
     .optional(),
 });
 
+/** A value in one of open-meteo's per-hour or per-day arrays: null where it has none. */
+const openMeteoSeries = z.array(z.union([z.number(), z.null()]));
+
 export const openMeteoForecastSchema = z.object({
   current_weather: z
     .object({
       temperature: z.number(),
       weathercode: z.number().optional(),
       is_day: z.number().optional(),
+    })
+    .optional(),
+  // HW-41: Weather's faces (`timezone=auto`: times are the place's wall clock).
+  utc_offset_seconds: z.number().optional(),
+  current: z
+    .object({
+      temperature_2m: z.number().optional(),
+      weather_code: z.number().optional(),
+      is_day: z.number().optional(),
+    })
+    .optional(),
+  hourly: z
+    .object({
+      time: z.array(z.string()).optional(),
+      temperature_2m: openMeteoSeries.optional(),
+      weather_code: openMeteoSeries.optional(),
+    })
+    .optional(),
+  daily: z
+    .object({
+      time: z.array(z.string()).optional(),
+      temperature_2m_max: openMeteoSeries.optional(),
+      temperature_2m_min: openMeteoSeries.optional(),
+      sunrise: z.array(z.union([z.string(), z.null()])).optional(),
+      sunset: z.array(z.union([z.string(), z.null()])).optional(),
     })
     .optional(),
 });

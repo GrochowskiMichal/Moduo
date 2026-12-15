@@ -55,6 +55,7 @@ import { useAuth } from "@/providers/auth-provider";
 
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
+import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
 
 /** Any module mutation can dispatch this to refresh every live widget. */
 export const DASHBOARD_DATA_REFRESH_EVENT = "moduo:data-refresh";
@@ -103,6 +104,8 @@ export interface DashboardData {
   habits: WidgetSource<HabitRow[]>;
   /** ANW-12: the Board widget's groups, read only while ANW is on. */
   anwBoard: WidgetSource<AnwBoard>;
+  /** HW-41: each Weather tile's place, its last good reading kept (weather-source.ts). */
+  weather: WidgetSource<WeatherReadings>;
 }
 
 const EMPTY_TASKS: TasksModuleBundle = {
@@ -226,6 +229,17 @@ function useSource<T>(
   );
 }
 
+/** A count that goes up every `ms` while `on` (a source's refresh stamp). */
+function useTicker(ms: number, on: boolean): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = window.setInterval(() => setTick((n) => n + 1), ms);
+    return () => window.clearInterval(timer);
+  }, [ms, on]);
+  return tick;
+}
+
 const DEFAULT_DATA: DashboardData = {
   workspaceId: null,
   tasks: idleSource(EMPTY_TASKS),
@@ -243,6 +257,7 @@ const DEFAULT_DATA: DashboardData = {
   reconnect: idleSource<ReconnectItem[]>([]),
   habits: idleSource<HabitRow[]>([]),
   anwBoard: idleSource(EMPTY_BOARD),
+  weather: idleSource<WeatherReadings>({}),
 };
 
 // One context per source (TS-3b): a widget reads only the sources it shows,
@@ -485,6 +500,29 @@ export function DashboardDataProvider({
     (rt, ws) => rt.anw.board(ws),
   );
 
+  // HW-41: Weather, one read per place on Home, again every 15 minutes while a
+  // tile shows it. The read's code loads on demand (off first load); a place
+  // read recently is kept, so Home's refresh on every write costs nothing.
+  const places = useMemo(() => weatherPlaces(layout), [layout]);
+  const wantsWeather = has("weather") && places.length > 0;
+  const weatherTick = useTicker(WEATHER_REFRESH_MS, wantsWeather);
+  const weatherLast = useRef<WeatherReadings>({});
+  const weather = useSource<WeatherReadings>(
+    "weather",
+    wantsWeather,
+    userId,
+    workspaceId,
+    {},
+    async () => {
+      const { readWeather } = await import("../weather-source");
+      return readWeather(places, weatherLast.current, Date.now());
+    },
+    `${places.map((p) => p.key).join("|")}:${weatherTick}`,
+  );
+  useEffect(() => {
+    weatherLast.current = weather.data;
+  }, [weather.data]);
+
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
 
@@ -507,6 +545,7 @@ export function DashboardDataProvider({
       reconnect,
       habits,
       anwBoard,
+      weather,
     }),
     [
       workspaceId,
@@ -526,6 +565,7 @@ export function DashboardDataProvider({
       reconnect,
       habits,
       anwBoard,
+      weather,
     ],
   );
 
