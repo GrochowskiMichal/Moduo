@@ -1,4 +1,4 @@
-// DB-6 — "Pinned item" widget (S/M). Pin any registry entity (task/note/contact/
+// DB-6 — "Pinned item" widget (Large / Extra large). Pin any registry entity (task/note/contact/
 // event…) via the CT-4 MentionPicker (trigger 'ref'); the row deep-links into its
 // module. The picked ref + label/icon are stored in config (updateConfig); a stale
 // label is acceptable at alpha (DB-8 can add a live refresh).

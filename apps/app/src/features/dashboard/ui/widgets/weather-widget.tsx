@@ -1,4 +1,4 @@
-// DB-6 — "Weather" widget (S/M). Current conditions from open-meteo (no API key).
+// DB-6 — "Weather" widget (Large / Extra large). Current conditions from open-meteo (no API key).
 // Configured inline via a city search (no popover until DB-8); persisted via
 // updateConfig; refetched every 10 minutes. Degrades to a quiet retry on failure.
 

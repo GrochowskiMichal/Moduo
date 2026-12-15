@@ -178,12 +178,36 @@ describe("layout v2", () => {
       ],
     });
     expect(out.pages[0]).toMatchObject({ wallpaper: "dusk" });
+    expect(out.pages[0]!.widgets[0]).toMatchObject({ face: "serif" });
     expect(out.pages[0]!.widgets[0]).toMatchObject({ face: "serif", size: "2x2" });
     // A crafted `__proto__` key never reaches the prototype.
     const proto = sanitizeLayout(
       JSON.parse('{"version":2,"pages":[{"id":"p","__proto__":{"evil":1},"widgets":[]}]}'),
     );
     expect((proto.pages[0] as unknown as { evil?: number }).evil).toBeUndefined();
+  });
+
+  it("a newer client's object fields are copied, never aliased", () => {
+    const raw = {
+      version: 2,
+      pages: [{ id: "p", extra: { a: [1] }, widgets: [] as unknown[] }],
+    };
+    const out = sanitizeLayout(raw);
+    const extra = (out.pages[0] as unknown as { extra: { a: number[] } }).extra;
+    expect(extra).toEqual({ a: [1] });
+    expect(extra).not.toBe(raw.pages[0]!.extra);
+    expect(extra.a).not.toBe(raw.pages[0]!.extra.a);
+  });
+
+  it("a size reads the same whatever the stored version says", () => {
+    const tile = (size: string) => ({ id: "a", type: "tasks", size, x: 0, y: 0, config: {} });
+    // No version but v2 ids, and version 2 but v1 letters: both keep their widget.
+    expect(
+      sanitizeLayout({ pages: [{ id: "p", widgets: [tile("2x2")] }] }).pages[0]!.widgets,
+    ).toEqual([w("a", "tasks", "2x2", 0, 0)]);
+    expect(
+      sanitizeLayout({ version: 2, pages: [{ id: "p", widgets: [tile("L")] }] }).pages[0]!.widgets,
+    ).toEqual([w("a", "tasks", "4x4", 0, 0)]);
   });
 
   it("a v2 size this client doesn't have becomes the largest of its six inside that span", () => {
@@ -355,6 +379,19 @@ describe("replace a kind", () => {
     expect(out.pages[0]!.widgets).toEqual([
       w("n1", "notes", "2x2", 0, 0),
       w("n2", "notes", "2x2", 2, 0),
+    ]);
+  });
+
+  it("merging one of one kind and two of the other keeps two tiles, the first in reading order", () => {
+    const before = onePage([
+      w("n", "needs-attention", "2x2", 0, 0),
+      w("r1", "reconnect", "2x2", 2, 0),
+      w("r2", "reconnect", "2x2", 4, 0),
+    ]);
+    const out = replaceKind(before, ["needs-attention", "reconnect"], "notes", ["2x2"]);
+    expect(out.pages[0]!.widgets).toEqual([
+      w("n", "notes", "2x2", 0, 0),
+      w("r1", "notes", "2x2", 2, 0),
     ]);
   });
 

@@ -449,7 +449,7 @@ function prng(seed: number): () => number {
   };
 }
 
-const SIZES: WidgetSize[] = ["2x2", "4x2", "4x4", "8x2"];
+const SIZES: WidgetSize[] = ["1x1", "2x1", "2x2", "4x2", "4x4", "8x2"];
 
 /** Build a valid random layout by repeatedly adding random-size widgets (add guarantees validity). */
 function randomLayout(rng: () => number, maxWidgets: number): WidgetInstance[] {

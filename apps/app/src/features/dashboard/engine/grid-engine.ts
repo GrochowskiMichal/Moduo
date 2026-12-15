@@ -369,15 +369,15 @@ export function updateWidgetConfig(
 // Hand-rolled (no schema lib) to keep the engine dependency-free and the repair
 // rules explicit.
 //
-// Layout v1 (version missing or 1, sizes S/M/L/XL) converts on read: each preset
-// becomes the v2 size with the same span, so every tile keeps its place. The
+// Layout v1's sizes (S/M/L/XL) convert on read: each preset becomes the v2 size
+// with the same span, so every tile keeps its place. The two size vocabularies
+// never overlap, so a size reads the same whatever the version says. The
 // result is always v2; it reaches the cloud only on the next real save (DF-12).
 // A kind this client doesn't know is kept as it is (a newer client saved it).
 
 const KNOWN_SIZES: ReadonlySet<string> = new Set(WIDGET_SIZES);
 const V1_SIZES: Readonly<Record<string, WidgetSize>> = V1_SIZE_MAP;
 const SCOPE_KINDS: ReadonlySet<string> = new Set(PAGE_SCOPE_KINDS);
-
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -404,14 +404,10 @@ function unreadFields(
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) {
     if (read.has(key) || key === "__proto__") continue;
-    out[key] = value;
+    // A deep copy: a sanitised layout never aliases the untrusted parsed JSONB.
+    out[key] = structuredClone(value);
   }
   return out;
-}
-
-/** The stored layout's version: 1 when missing or unrecognised, 2 for 2 and anything newer. */
-function versionOf(raw: Record<string, unknown>): 1 | 2 {
-  return typeof raw.version === "number" && raw.version >= 2 ? 2 : 1;
 }
 
 function areaOf(size: WidgetSize): number {
@@ -419,14 +415,15 @@ function areaOf(size: WidgetSize): number {
 }
 
 /**
- * Read a stored size id. v1 maps its presets; v2 keeps the six ids. A "WxH" id
+ * Read a stored size id. A v1 preset maps to its span; the six ids stay. A "WxH" id
  * this client doesn't have (a newer client's size) becomes the largest known
  * size inside that span, so the widget survives; anything else is unusable.
  */
-function readSize(raw: unknown, version: 1 | 2): WidgetSize | null {
+function readSize(raw: unknown): WidgetSize | null {
   if (typeof raw !== "string") return null;
-  if (version === 1)
-    return Object.prototype.hasOwnProperty.call(V1_SIZES, raw) ? V1_SIZES[raw] : null;
+  // The two vocabularies never overlap, so either reads in either version: a
+  // mislabelled blob keeps its widgets instead of losing all of them.
+  if (Object.prototype.hasOwnProperty.call(V1_SIZES, raw)) return V1_SIZES[raw]!;
   if (KNOWN_SIZES.has(raw)) return raw as WidgetSize;
   const span = /^(\d+)x(\d+)$/.exec(raw);
   if (!span) return null;
@@ -442,18 +439,14 @@ function readSize(raw: unknown, version: 1 | 2): WidgetSize | null {
  * id, no kind or no readable size). An unknown kind is NOT unusable: it's kept.
  * Position is NOT clamped here — that's the page repairer's job, which also
  * resolves overlaps (a widget's clamped-but-overlapping spot must be relocated,
- * which needs the whole-page context). `version` is the stored layout's; the
- * default is the shape this client writes.
+ * which needs the whole-page context).
  */
-export function sanitizeWidget(
-  raw: unknown,
-  version: 1 | 2 = LAYOUT_VERSION,
-): WidgetInstance | null {
+export function sanitizeWidget(raw: unknown): WidgetInstance | null {
   if (!isObject(raw)) return null;
   const { id, type } = raw;
   if (typeof id !== "string" || id.length === 0) return null;
   if (typeof type !== "string" || type.length === 0) return null;
-  const size = readSize(raw.size, version);
+  const size = readSize(raw.size);
   if (!size) return null;
 
   const x = Number.isFinite(raw.x) ? Math.trunc(raw.x as number) : 0;
@@ -484,14 +477,14 @@ export function sanitizeWidget(
  * dropped something: a legal page keeps its gaps (a replaced kind's freed cells
  * stay empty, HW-1), and every page a commit saved was already compacted.
  */
-function repairWidgets(rawWidgets: unknown, version: 1 | 2): WidgetInstance[] {
+function repairWidgets(rawWidgets: unknown): WidgetInstance[] {
   const list = Array.isArray(rawWidgets) ? rawWidgets : [];
   const accepted: WidgetInstance[] = [];
   const seenIds = new Set<string>();
   let repaired = false;
 
   for (const raw of list) {
-    const widget = sanitizeWidget(raw, version);
+    const widget = sanitizeWidget(raw);
     if (!widget || seenIds.has(widget.id)) {
       repaired = true; // unusable, or a duplicate id (first occurrence wins)
       continue;
@@ -529,13 +522,13 @@ function sanitizeScope(raw: unknown): PageScope | undefined {
   return { kind: isKnownScopeKind(kind) ? kind : (kind as UnknownScopeKind), id };
 }
 
-function sanitizePage(raw: unknown, index: number, version: 1 | 2): DashboardPage {
+function sanitizePage(raw: unknown, index: number): DashboardPage {
   const obj = isObject(raw) ? raw : {};
   const id = typeof obj.id === "string" && obj.id.length > 0 ? obj.id : `page-${index}`;
   const page: DashboardPage = {
     ...unreadFields(obj, PAGE_KEYS),
     id,
-    widgets: repairWidgets(obj.widgets, version),
+    widgets: repairWidgets(obj.widgets),
   };
   if (typeof obj.name === "string" && obj.name.length > 0) page.name = obj.name;
   const scope = sanitizeScope(obj.scope);
@@ -551,12 +544,11 @@ function sanitizePage(raw: unknown, index: number, version: 1 | 2): DashboardPag
  */
 export function sanitizeLayout(raw: unknown): DashboardLayout {
   const obj = isObject(raw) ? raw : {};
-  const version = versionOf(obj);
   const rawPages = Array.isArray(obj.pages) ? obj.pages : [];
 
   const usedIds = new Set<string>();
   const pages: DashboardPage[] = rawPages.map((p, i) => {
-    let page = sanitizePage(p, i, version);
+    let page = sanitizePage(p, i);
     if (usedIds.has(page.id)) page = { ...page, id: `page-${i}` };
     usedIds.add(page.id);
     return page;

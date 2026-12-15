@@ -407,7 +407,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-09 · Dashboard DB-3 (edit mode + hand-rolled pointer drag) landed *(partly superseded)*
 - 2026-07-08 · Dashboard DB-2 (shell swap + old-module deletion) landed
 - 2026-07-08 · Dashboard DB-1 (pure grid engine) landed *(partly superseded)*
-- 2026-07-08 · Dashboard rebuild ("Home") specced — the bounded-grid model.
+- 2026-07-08 · Dashboard rebuild ("Home") specced — the bounded-grid model. *(partly superseded)*
 
 ## Data layer, Supabase, contracts → [decisions/data.md](decisions/data.md)
 
