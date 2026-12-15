@@ -12,12 +12,12 @@ import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
-import { CountdownWidget } from "../ui/widgets/countdown-widget";
+import { CountdownWidgetLazy } from "../ui/widgets/countdown-lazy";
 import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
-import { EmailInboxWidget } from "../ui/widgets/email-inbox-widget";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
+import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
 import { NeedsAttentionWidget } from "../ui/widgets/needs-attention-widget";
 import { NotesWidget } from "../ui/widgets/notes-widget";
 import { PinnedWidget } from "../ui/widgets/pinned-widget";
@@ -42,7 +42,9 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // before that (retireReplacedKinds).
   calendar: TodayWidgetLazy,
   timetracking: TimetrackingWidget,
-  email: EmailInboxWidget,
+  // HW-18: a saved email tile loads as Inbox; this only covers a blob read
+  // before that (retireReplacedKinds).
+  email: InboxWidgetLazy,
   "recently-linked": RecentlyLinkedWidget,
   activity: ActivityFeedWidget,
   "needs-attention": NeedsAttentionWidget,
@@ -54,7 +56,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // HW-11: a saved pomodoro tile loads as Focus timer; this only covers a
   // blob read before that (retireReplacedKinds).
   pomodoro: FocusTimerWidgetLazy,
-  countdown: CountdownWidget,
+  // HW-42: W46 Countdown (its own chunk).
+  countdown: CountdownWidgetLazy,
   "quick-capture": QuickCaptureWidget,
   habits: HabitsWidget,
   pinned: PinnedWidget,
@@ -76,6 +79,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   deadlines: DeadlinesWidgetLazy,
   // HW-20: W14 Waiting on (its own chunk).
   "waiting-on": WaitingOnWidgetLazy,
+  // HW-18:
+  inbox: InboxWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

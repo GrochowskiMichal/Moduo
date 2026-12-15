@@ -31,6 +31,13 @@ import type { CalendarModuleBundle } from "@/features/calendar/events";
 import type { ChatChannel, ChatMessage, ChatPerson } from "@/features/chat/model";
 import type { NeedsAttentionItem } from "@/features/contacts/needs-attention";
 import type { ReconnectItem } from "@/features/contacts/reconnect";
+import {
+  EMPTY_MAIL_HOME,
+  type MailHomeSnapshot,
+  readMailHomeFrom,
+} from "@/features/email/home-source";
+import { mailStore } from "@/features/email/store/mail-store";
+import { useMailStore } from "@/features/email/store/use-mail-store";
 import type { RecentNoteRow } from "@/features/notes/recent";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
@@ -58,6 +65,7 @@ import { syncedAtFor } from "@/lib/sync/synced-at";
 import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
+import { countdownNeedsItems } from "../countdown-needs";
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
 import { viewNeeds } from "../view-source";
@@ -92,6 +100,12 @@ export interface DashboardData {
   taskQueue: WidgetSource<TaskQueueEntry[]>;
   /** Task id → its finished files (AT-3's 📎 counts, from the shared store). */
   taskFiles?: ReadonlyMap<string, number>;
+  /**
+   * Every task you can see is in (HW-42): the server answered this session,
+   * the rest (Done, Won't do, Backlog) is read, nothing was cut. Only then is a
+   * task missing from the bundle really gone.
+   */
+  tasksComplete?: boolean;
   /** Waiting on… entries on tasks I can see (TV-D10), for the Team widget. */
   taskWaiting: WidgetSource<TaskWaitingEntry[]>;
   /** Work sessions on tasks you can see (TV-D10): Today draws each of yours as a block (HW-12). */
@@ -102,6 +116,8 @@ export interface DashboardData {
   /** Teammates' calendars shown to you (HW-12: Today keeps your own day). */
   calendarShared: WidgetSource<readonly { calendarId: string }[]>;
   email: WidgetSource<EmailModuleBundle>;
+  /** The desktop mail engine's Inbox, Snoozed and Follow-ups for Home's Inbox (HW-18). */
+  mailHome: WidgetSource<MailHomeSnapshot>;
   recentNotes: WidgetSource<RecentNoteRow[]>;
   recentLinks: WidgetSource<RecentLinkItem[]>;
   notifications: WidgetSource<NotificationItem[]>;
@@ -169,15 +185,21 @@ const NO_WAITING_MAIL: WaitingMailData = { rows: [] };
 const WAITING_MAIL_PAGE = 100;
 
 /** The engine's Follow-ups rows as Waiting on's mail: whom you wrote to, and when. */
-export function waitingMailOf(rows: readonly MailThreadRow[]): WaitingMail[] {
+export function waitingMailOf(
+  rows: readonly MailThreadRow[],
+  /** Your own addresses (lowercase): never the one you're waiting on. */
+  mine: ReadonlySet<string> = new Set(),
+): WaitingMail[] {
   const out: WaitingMail[] = [];
+  const notMine = (a: { email: string }) => !mine.has(a.email.trim().toLowerCase());
   for (const r of rows) {
     if (r.followUpAtMs == null) continue;
-    const to = r.to?.[0] ?? r.senders[0] ?? null;
+    // The desktop engine's rows carry no recipients yet: then the other side's last sender.
+    const to = r.to?.find(notMine) ?? r.senders.find(notMine) ?? null;
     out.push({
       threadId: r.threadId,
       subject: r.subject.trim() || "(No subject)",
-      who: to?.name?.trim() || to?.email || "Someone",
+      who: to?.name?.trim() || to?.email || "No reply yet",
       whoEmail: to?.email ?? null,
       sinceMs: r.lastDateMs,
       dueMs: r.followUpAtMs,
@@ -303,6 +325,7 @@ const DEFAULT_DATA: DashboardData = {
   calendar: idleSource(EMPTY_CALENDAR),
   calendarShared: idleSource<readonly { calendarId: string }[]>([]),
   email: idleSource(EMPTY_EMAIL),
+  mailHome: idleSource(EMPTY_MAIL_HOME),
   recentNotes: idleSource<RecentNoteRow[]>([]),
   recentLinks: idleSource<RecentLinkItem[]>([]),
   notifications: idleSource<NotificationItem[]>([]),
@@ -315,6 +338,8 @@ const DEFAULT_DATA: DashboardData = {
   viewChannels: idleSource<ChatChannel[]>([]),
   viewChat: idleSource(EMPTY_VIEW_CHAT),
   waitingMail: idleSource(NO_WAITING_MAIL),
+  // HW-42: every source key needs a default, or it gets no context.
+  tasksComplete: false,
 };
 
 // One context per source (TS-3b): a widget reads only the sources it shows,
@@ -373,6 +398,8 @@ export function DashboardDataProvider({
   const has = (type: WidgetType) => present.has(type);
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
+  // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.
+  const countdownItems = useMemo(() => countdownNeedsItems(layout), [layout]);
   const viewChatKey = views.chatChannelIds.join(",");
   const chatVisible = useContext(WorkspaceContext)?.modulePermissions.chat !== "none";
 
@@ -388,7 +415,7 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (TASK_STORE_KINDS.some(has) || views.any) && tasksVisible,
+    (TASK_STORE_KINDS.some(has) || views.any || countdownItems) && tasksVisible,
   );
   const snap = useStoreSnapshot(store);
   const reloadStore = useCallback(async () => {
@@ -494,16 +521,17 @@ export function DashboardDataProvider({
   );
   const calendar = useSource(
     "calendar",
-    has("calendar") || has("today"),
+    has("calendar") || has("today") || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
   );
   // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
+  // So does Countdown's item picker (HW-42).
   const calendarShared = useSource<readonly { calendarId: string }[]>(
     "calendar-shared",
-    has("today"),
+    has("today") || countdownItems,
     userId,
     workspaceId,
     [],
@@ -512,6 +540,7 @@ export function DashboardDataProvider({
   const email = useSource("email", has("email"), userId, workspaceId, EMPTY_EMAIL, (rt, ws) =>
     rt.email.listModule(ws),
   );
+  const mailHome = useMailHomeSource(has("inbox"), userId, workspaceId);
   const recentNotes = useSource<RecentNoteRow[]>(
     "notes",
     has("notes"),
@@ -651,11 +680,12 @@ export function DashboardDataProvider({
       const engine = rt.email.engine;
       if (!engine) return NO_WAITING_MAIL;
       try {
-        const page = await engine.listThreads({
-          view: { kind: "followups" },
-          limit: WAITING_MAIL_PAGE,
-        });
-        return { rows: waitingMailOf(page.rows) };
+        const [page, accounts] = await Promise.all([
+          engine.listThreads({ view: { kind: "followups" }, limit: WAITING_MAIL_PAGE }),
+          engine.listAccounts(),
+        ]);
+        const mine = new Set(accounts.map((a) => a.address.trim().toLowerCase()));
+        return { rows: waitingMailOf(page.rows, mine) };
       } catch (e) {
         // The engine starts at sign-in; a read just before that is no mail yet, not a failure.
         if (String(e).includes("mail_not_started")) return NO_WAITING_MAIL;
@@ -666,6 +696,14 @@ export function DashboardDataProvider({
 
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
+  const tasksComplete =
+    !!store &&
+    snap.loaded &&
+    !snap.fromCache &&
+    snap.restLoaded &&
+    !snap.error &&
+    snap.syncError === null &&
+    snap.bundle.truncated.length === 0;
 
   const value = useMemo<DashboardData>(
     () => ({
@@ -673,12 +711,14 @@ export function DashboardDataProvider({
       tasks,
       taskQueue,
       taskFiles,
+      tasksComplete,
       taskWaiting,
       taskSessions,
       timeReport,
       calendar,
       calendarShared,
       email,
+      mailHome,
       recentNotes,
       recentLinks,
       notifications,
@@ -697,12 +737,14 @@ export function DashboardDataProvider({
       tasks,
       taskQueue,
       taskFiles,
+      tasksComplete,
       taskWaiting,
       taskSessions,
       timeReport,
       calendar,
       calendarShared,
       email,
+      mailHome,
       recentNotes,
       recentLinks,
       notifications,
@@ -719,6 +761,37 @@ export function DashboardDataProvider({
   );
 
   return <DashboardSources value={value}>{children}</DashboardSources>;
+}
+
+/**
+ * HW-18: Home's Inbox reads the desktop mail engine the app chrome already
+ * binds (Mail's provider); it never starts one. On the web there is no engine:
+ * the web state. On the desktop the first read waits for the engine (the tile
+ * shows loading meanwhile), and it reads again when its threads, counts or
+ * accounts change.
+ */
+function useMailHomeSource(
+  enabled: boolean,
+  userId: string | null,
+  workspaceId: string | null,
+): WidgetSource<MailHomeSnapshot> {
+  const engine = useMailStore((s) => s.engine);
+  const version = useMailStore((s) => s.threadsVersion);
+  const badge = useMailStore((s) => s.badge);
+  const accounts = useMailStore((s) => s.accounts);
+  // Mail's controller re-checks due reminders every 30 s: one coming due re-reads Home too.
+  const due = useMailStore((s) => s.followupsDue.map((r) => r.threadId).join(","));
+  const web = !(getRuntime()?.capabilities?.hasEmail ?? false);
+  const accountsStamp = accounts.map((a) => `${a.id}:${a.syncState}`).join(",");
+  return useSource(
+    "mail-home",
+    enabled,
+    userId,
+    workspaceId,
+    EMPTY_MAIL_HOME,
+    () => readMailHomeFrom(mailStore, web),
+    `${engine ? 1 : 0}:${version}:${badge}:${accountsStamp}:${due}`,
+  );
 }
 
 /** Each source into its own context (the provider's, or a story's sample data). */

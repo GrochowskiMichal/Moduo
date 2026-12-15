@@ -118,10 +118,10 @@ export function WaitingOnEmpty({ web, stale }: { web?: boolean; stale?: ReactNod
   );
 }
 
-/** Who it waits on: their avatar, or an hourglass for a wait on a thing. */
+/** Who it waits on: their avatar, or an hourglass for a wait on a thing or nobody known. */
 function Who({ row }: { row: WaitingOnRow }) {
   const { item } = row;
-  if (item.kind === "task" && item.whoId === null) {
+  if (item.whoId === null) {
     return (
       <span
         aria-hidden="true"

@@ -98,6 +98,8 @@ export const WIDGET_TYPES = [
   "deadlines",
   // HW-20: Waiting on (W14), where the ball is in someone else's court; new, replaces nothing.
   "waiting-on",
+  // HW-18: Inbox (W49), Mail's own rows; replaces "email".
+  "inbox",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

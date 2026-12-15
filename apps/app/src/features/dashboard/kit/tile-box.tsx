@@ -110,6 +110,22 @@ export function useTileLayout(): TileLayout {
   return useMemo(() => layoutFor(box, { titleHidden }), [box, titleHidden]);
 }
 
+/**
+ * The name the person gave the widget (HW-7), or null. Its own context, not
+ * the box's: an expanded view nests a fresh `TileBoxProvider`, and the name
+ * must reach through it. The frame and the expanded view provide it.
+ */
+const TileNameContext = createContext<string | null>(null);
+
+export function TileNameProvider({ name, children }: { name: string | null; children: ReactNode }) {
+  return <TileNameContext.Provider value={name}>{children}</TileNameContext.Provider>;
+}
+
+/** The widget's name as shown: the person's name for it, else the body's own (`fallback`). */
+export function useTileName(fallback: string): string {
+  return useContext(TileNameContext) ?? fallback;
+}
+
 /** The fixed row heights for the tile's density. */
 export function useRowHeights(): { one: number; two: number } {
   return rowHeights(useTileDensity());

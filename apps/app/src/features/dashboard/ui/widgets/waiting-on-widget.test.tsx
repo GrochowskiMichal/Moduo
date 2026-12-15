@@ -90,6 +90,25 @@ describe("Waiting on's mail (HW-20)", () => {
     expect(rows.map((r) => [r.threadId, r.subject])).toEqual([["t2", "(No subject)"]]);
   });
 
+  it("with no recipients (the desktop engine's rows) names the other side, never you", () => {
+    const row = thread({
+      to: undefined,
+      senders: [
+        { name: "Me", email: "Me@Studio.pl" },
+        { name: "Jonas Schmidt", email: "jonas@northwind.pl" },
+      ],
+    });
+    expect(waitingMailOf([row], new Set(["me@studio.pl"]))[0]).toMatchObject({
+      who: "Jonas Schmidt",
+      whoEmail: "jonas@northwind.pl",
+    });
+    const alone = thread({ to: undefined, senders: [{ name: "Me", email: "me@studio.pl" }] });
+    expect(waitingMailOf([alone], new Set(["me@studio.pl"]))[0]).toMatchObject({
+      who: "No reply yet",
+      whoEmail: null,
+    });
+  });
+
   it("at Any time shows a wait made this minute, even one a little ahead of our clock", () => {
     const mail = waitingMailOf([thread({ lastDateMs: 10_000 })]);
     const items = waitingOnForHome({

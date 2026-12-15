@@ -53,7 +53,7 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
     icon: Hourglass,
     description: "Tasks and mail waiting on someone else, oldest first.",
   },
-  countdown: { icon: Hourglass, description: "Counts down to a date." },
+  countdown: { icon: Hourglass, description: "Counts down to a date, an event or a due date." },
   "quick-capture": { icon: Type, description: "Drop a task into the Inbox." },
   habits: { icon: Repeat, description: "Daily checkboxes + streaks." },
   pinned: { icon: Pin, description: "Pin any note, task, contact…" },
@@ -71,5 +71,9 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   today: {
     icon: CalendarDays,
     description: "Your meetings and planned work today, with what's next.",
+  },
+  inbox: {
+    icon: Mail,
+    description: "Unread mail, what comes back today and what waits for a reply (Mac).",
   },
 };
