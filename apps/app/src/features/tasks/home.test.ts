@@ -8,6 +8,10 @@ import { describe, expect, it } from "@rstest/core";
 
 import { makeTask } from "./helpers";
 import {
+  DEADLINE_HORIZON_DAYS,
+  deadlinesForHome,
+  deadlineUnit,
+  deadlineWhen,
   fitUpcoming,
   focusOrOpen,
   loadLine,
@@ -359,5 +363,158 @@ describe("filling the Upcoming widget (fitUpcoming)", () => {
     const fitted = fitUpcoming(groups, 3);
     expect(fitted.shown.flatMap((g) => g.rows).map((t) => t.id)).toEqual(["a"]);
     expect(fitted.hidden).toBe(3);
+  });
+});
+
+// HW-14 · Deadlines (W05): the next due dates across projects, as days left.
+describe("deadlines", () => {
+  const TODAY = "2026-10-14";
+  const coverage = { me: ME, myTeams: new Set<string>() };
+  const names = new Map([
+    ["b1", "Acme"],
+    ["b2", "Northwind"],
+  ]);
+  const due = (id: string, dueOn: string, over: Partial<Task> = {}) =>
+    task(id, { assigneeId: ME, dueOn, dueDate: null, ...over });
+
+  it("lists open tasks by due day, late first, with the days left and the project's name", () => {
+    const rows = deadlinesForHome({
+      tasks: [
+        due("in3", "2026-10-17", { bucketId: "b2" }),
+        due("late2", "2026-10-12"),
+        due("today", "2026-10-14"),
+        due("tomorrow", "2026-10-15"),
+      ],
+      coverage,
+      today: TODAY,
+      projectNames: names,
+    });
+    expect(rows.map((r) => [r.taskId, r.daysLeft, r.project])).toEqual([
+      ["late2", -2, "Acme"],
+      ["today", 0, "Acme"],
+      ["tomorrow", 1, "Acme"],
+      ["in3", 3, "Northwind"],
+    ]);
+    expect(rows[0]).toMatchObject({ title: "late2", projectId: "b1", dueOn: "2026-10-12" });
+  });
+
+  it("reads the day from dueDate when a row has no dueOn", () => {
+    const rows = deadlinesForHome({
+      tasks: [task("old", { assigneeId: ME, dueOn: undefined, dueDate: at(20) })],
+      coverage,
+      today: TODAY,
+      projectNames: names,
+    });
+    expect(rows.map((r) => [r.taskId, r.daysLeft])).toEqual([["old", 6]]);
+  });
+
+  it("counts calendar days, not hours, across a clock change", () => {
+    // Europe's clocks go back on Oct 25 2026: still 31 days to Nov 14.
+    const rows = deadlinesForHome({
+      tasks: [due("nov", "2026-11-14")],
+      coverage,
+      today: TODAY,
+      projectNames: names,
+    });
+    expect(rows).toEqual([]);
+    const rows2 = deadlinesForHome({
+      tasks: [due("nov", "2026-10-30")],
+      coverage,
+      today: TODAY,
+      projectNames: names,
+    });
+    expect(rows2.map((r) => r.daysLeft)).toEqual([16]);
+  });
+
+  it("looks a month ahead: late work always, nothing past the horizon", () => {
+    expect(DEADLINE_HORIZON_DAYS).toBe(30);
+    const rows = deadlinesForHome({
+      tasks: [
+        due("edge", "2026-11-13"),
+        due("past", "2026-11-14"),
+        due("longLate", "2026-08-01"),
+      ],
+      coverage,
+      today: TODAY,
+      projectNames: names,
+    });
+    expect(rows.map((r) => r.taskId)).toEqual(["longLate", "edge"]);
+  });
+
+  it("leaves out finished, Backlog, deleted and undated tasks", () => {
+    const rows = deadlinesForHome({
+      tasks: [
+        due("done", "2026-10-16", { status: "done", statusCategory: "done" }),
+        due("wont", "2026-10-16", { status: "archived", statusCategory: "wont_do" }),
+        due("backlog", "2026-10-16", { statusCategory: "backlog" }),
+        due("gone", "2026-10-16", { deletedAt: "2026-10-13T00:00:00Z" }),
+        task("undated", { assigneeId: ME, dueOn: null, dueDate: null }),
+        due("open", "2026-10-16", { statusCategory: "in_progress", status: "in_progress" }),
+      ],
+      coverage,
+      today: TODAY,
+      projectNames: names,
+    });
+    expect(rows.map((r) => r.taskId)).toEqual(["open"]);
+  });
+
+  it("covers what Upcoming covers: mine and unassigned, not a teammate's or another team's", () => {
+    const rows = deadlinesForHome({
+      tasks: [
+        due("mine", "2026-10-16"),
+        due("unassigned", "2026-10-16", { assigneeId: null }),
+        due("mike", "2026-10-16", { assigneeId: MIKE }),
+        due("otherTeam", "2026-10-16", { assigneeId: null, teamId: "t-other" }),
+      ],
+      coverage,
+      today: TODAY,
+      projectNames: names,
+    });
+    expect(rows.map((r) => r.taskId)).toEqual(["mine", "unassigned"]);
+  });
+
+  it("orders one day by due time (untimed last), then title", () => {
+    const rows = deadlinesForHome({
+      tasks: [
+        due("b", "2026-10-16"),
+        due("a", "2026-10-16"),
+        due("timed", "2026-10-16", { dueTime: "09:00" }),
+      ],
+      coverage,
+      today: TODAY,
+      projectNames: names,
+    });
+    expect(rows.map((r) => r.taskId)).toEqual(["timed", "a", "b"]);
+  });
+
+  it("names a project you can't see as nothing", () => {
+    const rows = deadlinesForHome({
+      tasks: [due("x", "2026-10-16", { bucketId: "b-hidden" })],
+      coverage,
+      today: TODAY,
+      projectNames: names,
+    });
+    expect(rows[0].project).toBeNull();
+  });
+
+  it("says days left in words, a late one factually", () => {
+    expect([-2, -1, 0, 1, 3, 21].map(deadlineWhen)).toEqual([
+      "2 days late",
+      "1 day late",
+      "Today",
+      "Tomorrow",
+      "3 days",
+      "21 days",
+    ]);
+  });
+
+  it("gives the big number its word", () => {
+    expect([-2, -1, 0, 1, 3].map(deadlineUnit)).toEqual([
+      "days late",
+      "day late",
+      "due today",
+      "day",
+      "days",
+    ]);
   });
 });
