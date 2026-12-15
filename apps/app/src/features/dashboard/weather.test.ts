@@ -4,6 +4,7 @@
 import { describe, expect, it } from "@rstest/core";
 
 import type { DashboardLayout } from "./engine/types";
+import { copyProblems } from "./kit/copy";
 import {
   chartLayout,
   defaultTempUnit,
@@ -24,6 +25,7 @@ import {
   upcomingHours,
   wallHour,
   wallTime,
+  WEATHER_COPY,
   WEATHER_MIN_AGE_MS,
   weatherIcon,
   weatherLabel,
@@ -31,7 +33,32 @@ import {
   type WeatherReading,
   weatherStatus,
 } from "./weather";
-import { parseForecast, readWeather } from "./weather-source";
+import { parseForecast, readWeather, sunTimes } from "./weather-source";
+
+describe("the sun as open-meteo sends it (it never sends null)", () => {
+  it("a polar night (the same midnight twice, Tromsø) and a midnight sun (midnight to midnight, McMurdo) read as no sun", () => {
+    expect(sunTimes("2026-12-15T00:00", "2026-12-15T00:00")).toEqual({
+      sunrise: null,
+      sunset: null,
+    });
+    expect(sunTimes("2026-12-15T00:00", "2026-12-16T00:00")).toEqual({
+      sunrise: null,
+      sunset: null,
+    });
+    expect(sunTimes("2026-12-14T07:39", "2026-12-14T15:24")).toEqual({
+      sunrise: Date.UTC(2026, 11, 14, 7, 39),
+      sunset: Date.UTC(2026, 11, 14, 15, 24),
+    });
+  });
+});
+
+describe("Weather's words keep the copy rule (AC5)", () => {
+  it("no middle dot, no emoji, and its states end without a full stop", () => {
+    for (const text of Object.values(WEATHER_COPY)) {
+      expect(copyProblems(text, { emptyState: true })).toEqual([]);
+    }
+  });
+});
 
 /** Warsaw, Monday 14 December 2026 at 10:40 (09:40 UTC), as the studio's sample. */
 const NOW = Date.UTC(2026, 11, 14, 9, 40);

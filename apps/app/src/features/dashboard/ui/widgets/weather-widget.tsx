@@ -67,6 +67,7 @@ import {
   upcomingHours,
   wallHour,
   wallTime,
+  WEATHER_COPY,
   weatherIcon,
   type WeatherIconKey,
   weatherLabel,
@@ -108,16 +109,10 @@ const ICONS: Record<WeatherIconKey, LucideIcon> = {
   storm: CloudLightning,
 };
 
-/** The sky as a drawn icon (studio `.g4wic`: 22 px, a 1.6 stroke). */
+/** The sky as a drawn icon (studio `.g4wic`: 22 px, a 1.6 stroke); the words beside it name it. */
 function SkyIcon({ reading }: { reading: WeatherReading }) {
   const Icon = ICONS[weatherIcon(reading.code, reading.isDay)];
-  return (
-    <Icon
-      aria-label={weatherLabel(reading.code)}
-      strokeWidth={1.6}
-      className="size-5.5 shrink-0 text-muted-foreground"
-    />
-  );
+  return <Icon aria-hidden strokeWidth={1.6} className="size-5.5 shrink-0 text-muted-foreground" />;
 }
 
 export function WeatherFace(props: WeatherFaceProps) {
@@ -156,13 +151,13 @@ function WeatherState({
     // The box sizes the layout; the element stays inside the padding (max-w/max-h).
     <TileBoxProvider box={box} titleHidden className="max-h-full max-w-full">
       {state === "unset" ? (
-        <SetUpState title="Pick a place" illustration={UNSET_DRAWING} showButton={button} />
+        <SetUpState title={WEATHER_COPY.unset} illustration={UNSET_DRAWING} showButton={button} />
       ) : state === "error" ? (
         <WidgetState
           kind="error"
-          title="Couldn't load the weather"
+          title={WEATHER_COPY.error}
           illustration={ERROR_DRAWING}
-          retryLabel="Try again"
+          retryLabel={WEATHER_COPY.retry}
           onRetry={button ? onRetry : undefined}
         />
       ) : (
@@ -213,7 +208,7 @@ const ERROR_DRAWING = (
 function WeatherStale({ time, offline }: { time: string; offline: boolean }) {
   const room = useFaceRoom();
   const full = room.width === 0 || room.width >= STALE_FULL_MIN;
-  const lead = offline ? "Offline, from" : "Updated";
+  const lead = offline ? WEATHER_COPY.offlineFrom : WEATHER_COPY.updated;
   return (
     <span
       data-stale=""

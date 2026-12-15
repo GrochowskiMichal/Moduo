@@ -22,6 +22,24 @@ import {
   type WeatherReadings,
 } from "./weather";
 
+const DAY_MS = 86_400_000;
+
+/**
+ * The day's sunrise and sunset, or none: open-meteo never sends null. A polar
+ * night comes as the same midnight twice, a midnight sun as one midnight to
+ * the next; both read as no sun (the sky's phase then follows `is_day`).
+ */
+export function sunTimes(
+  rise: string | null | undefined,
+  set: string | null | undefined,
+): { sunrise: number | null; sunset: number | null } {
+  const sunrise = typeof rise === "string" ? parseWallTime(rise) : null;
+  const sunset = typeof set === "string" ? parseWallTime(set) : null;
+  if (sunrise === null || sunset === null) return { sunrise: null, sunset: null };
+  if (sunset <= sunrise || sunset - sunrise >= DAY_MS) return { sunrise: null, sunset: null };
+  return { sunrise, sunset };
+}
+
 /** open-meteo's answer → a reading; null when it lacks the current sky. */
 export function parseForecast(data: unknown, at: number): WeatherReading | null {
   const parsed = parseOrError(openMeteoForecastSchema, data);
@@ -42,8 +60,7 @@ export function parseForecast(data: unknown, at: number): WeatherReading | null 
 
   const high = daily?.temperature_2m_max?.[0];
   const low = daily?.temperature_2m_min?.[0];
-  const rise = daily?.sunrise?.[0];
-  const set = daily?.sunset?.[0];
+  const sun = sunTimes(daily?.sunrise?.[0], daily?.sunset?.[0]);
   return {
     at,
     offsetSec,
@@ -52,8 +69,8 @@ export function parseForecast(data: unknown, at: number): WeatherReading | null 
     isDay: current.is_day !== 0,
     highC: typeof high === "number" ? high : tempC,
     lowC: typeof low === "number" ? low : tempC,
-    sunrise: typeof rise === "string" ? parseWallTime(rise) : null,
-    sunset: typeof set === "string" ? parseWallTime(set) : null,
+    sunrise: sun.sunrise,
+    sunset: sun.sunset,
     hours,
   };
 }

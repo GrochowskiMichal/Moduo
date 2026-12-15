@@ -26,6 +26,7 @@ import {
   useState,
 } from "react";
 
+import { useOnline } from "@/components/app/bar/new/use-online";
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import type { NeedsAttentionItem } from "@/features/contacts/needs-attention";
 import type { ReconnectItem } from "@/features/contacts/reconnect";
@@ -506,6 +507,8 @@ export function DashboardDataProvider({
   const places = useMemo(() => weatherPlaces(layout), [layout]);
   const wantsWeather = has("weather") && places.length > 0;
   const weatherTick = useTicker(WEATHER_REFRESH_MS, wantsWeather);
+  // Back online, read again at once: "Offline, from 08:40" shouldn't sit as "Updated 08:40".
+  const online = useOnline();
   const weatherLast = useRef<WeatherReadings>({});
   const weather = useSource<WeatherReadings>(
     "weather",
@@ -517,7 +520,7 @@ export function DashboardDataProvider({
       const { readWeather } = await import("../weather-source");
       return readWeather(places, weatherLast.current, Date.now());
     },
-    `${places.map((p) => p.key).join("|")}:${weatherTick}`,
+    `${places.map((p) => p.key).join("|")}:${weatherTick}:${online}`,
   );
   useEffect(() => {
     weatherLast.current = weather.data;

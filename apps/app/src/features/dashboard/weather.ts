@@ -438,3 +438,12 @@ export function chartTicks(points: number): number[] {
 export const STALE_FULL_MIN = 170;
 /** Under this wide inside, Set up and Try again leave the tile (it still expands to its settings). */
 export const STATE_BUTTON_MIN = 160;
+
+/** The tile's own words (studio `weatherW`), checked by the copy rule. */
+export const WEATHER_COPY = {
+  unset: "Pick a place",
+  error: "Couldn't load the weather",
+  retry: "Try again",
+  offlineFrom: "Offline, from",
+  updated: "Updated",
+} as const;

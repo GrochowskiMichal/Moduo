@@ -48,14 +48,17 @@ function PlaceSearch({ onPick }: { onPick: (r: GeoResult) => void }) {
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) {
+      // A search still on its way must not refill the list under an empty field.
+      seq.current++;
       setResults([]);
+      setLoading(false);
       return;
     }
     const mine = ++seq.current;
     const t = window.setTimeout(() => {
       setLoading(true);
       void fetch(geocodeUrl(q))
-        .then((r) => r.json())
+        .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (mine !== seq.current) return;
           const parsed = parseOrError(openMeteoGeocodeSchema, data);
