@@ -21,7 +21,8 @@ import type { WidgetSize } from "../../engine/types";
 import { TileActionsProvider } from "../../kit/tile-actions";
 import { TileBoxProvider } from "../../kit/tile-box";
 import { TILE_BOXES, tileBoxFor } from "../../kit/tile-boxes";
-import { UpNextBody, UpNextWidget } from "./up-next-widget";
+import { UpNextExpanded } from "./up-next-expanded";
+import { combinedUpdatedAt, UpNextBody, UpNextWidget } from "./up-next-widget";
 
 afterEach(cleanup);
 
@@ -92,7 +93,7 @@ describe("the Up next tile", () => {
     expect(screen.queryByRole("button", { name: /Join/ })).toBeNull();
   });
 
-  it("Join opens the meeting and never expands the tile", () => {
+  it("Join opens the meeting (a button: the frame's tile click skips it)", () => {
     const onJoin = rs.fn();
     const expand = rs.fn();
     draw("1x1", meeting(false, true), { nowMs: at(11, 22), onJoin }, expand);
@@ -132,7 +133,12 @@ describe("the Up next tile", () => {
 describe("the live tile", () => {
   const ME = "u1";
   const task: Task = {
-    ...makeTask({ workspaceId: "w1", bucketId: "b1", title: "Book the offsite venue" }),
+    ...makeTask({
+      workspaceId: "w1",
+      bucketId: "b1",
+      title: "Book the offsite venue",
+      position: "0000000001",
+    }),
     id: "venue",
     creatorId: ME,
     statusCategory: "todo",
@@ -191,5 +197,64 @@ describe("the live tile", () => {
       }),
     );
     expect(screen.getByText("Book the offsite venue")).toBeTruthy();
+  });
+
+  it("waits for the calendar's first read before saying there's no meeting", () => {
+    live(
+      makeMockDashboardData({
+        tasks: loadedSource({ ...makeMockDashboardData().tasks.data, tasks: [task] }),
+        taskQueue: loadedSource([entry]),
+        calendar: { ...loadedSource(makeMockDashboardData().calendar.data), loading: true },
+        calendarShared: loadedSource([]),
+      }),
+    );
+    expect(screen.queryByText("Book the offsite venue")).toBeNull();
+    expect(screen.queryByText(/No more meetings/)).toBeNull();
+  });
+
+  it("the expanded view: the next task with Start when no meeting is left", () => {
+    render(
+      <AuthContext.Provider value={auth}>
+        <DashboardSources
+          value={makeMockDashboardData({
+            tasks: loadedSource({ ...makeMockDashboardData().tasks.data, tasks: [task] }),
+            taskQueue: loadedSource([entry]),
+            calendar: loadedSource(makeMockDashboardData().calendar.data),
+            calendarShared: loadedSource([]),
+          })}
+        >
+          <UpNextExpanded
+            widget={{ id: "w-next", type: "up-next", size: "2x1", x: 0, y: 0, config: {} }}
+            canWrite
+            updateConfig={rs.fn()}
+            close={rs.fn()}
+          />
+        </DashboardSources>
+      </AuthContext.Provider>,
+    );
+    expect(screen.getByText("Book the offsite venue")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Start/ })).toBeTruthy();
+  });
+});
+
+describe("the two sources read as one", () => {
+  const ok = (updatedAt: number | null) => ({ loading: false, error: false, updatedAt });
+  it("a source still on its first read: no stamp (loading)", () => {
+    expect(combinedUpdatedAt([ok(5), { loading: true, error: false, updatedAt: null }])).toBeNull();
+  });
+  it("a first failure: no stamp (the error state)", () => {
+    expect(combinedUpdatedAt([ok(5), { loading: false, error: true, updatedAt: null }])).toBeNull();
+  });
+  it("stale: the oldest stamp among the failed ones", () => {
+    expect(
+      combinedUpdatedAt([
+        ok(1),
+        { loading: false, error: true, updatedAt: 7 },
+        { loading: false, error: true, updatedAt: 4 },
+      ]),
+    ).toBe(4);
+  });
+  it("all fine: the oldest stamp", () => {
+    expect(combinedUpdatedAt([ok(9), ok(3), ok(null)])).toBe(3);
   });
 });

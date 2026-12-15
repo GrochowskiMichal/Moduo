@@ -96,6 +96,9 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
   // ("Meetings", "Personal", "Your work"), all the app's own words.
   "src/features/dashboard/ui/widgets/today-widget.tsx": ["startsInLabel(item, nowMs)", "l.name"],
+  // Up next (HW-13): the countdown ("In 50 min", "Now, 18 min left", "Next
+  // task"), the app's own words from `upNextLabel`.
+  "src/features/dashboard/ui/widgets/up-next-widget.tsx": ["label"],
   // Focus timer (HW-11): the run's state word ("Ready", "Focus", "Paused",
   // "Break", "Long break"), the app's own words from `focusTimerView`.
   "src/features/dashboard/ui/widgets/focus-timer-widget.tsx": ["view.word"],

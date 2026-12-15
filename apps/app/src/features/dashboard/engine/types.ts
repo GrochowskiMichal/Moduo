@@ -98,6 +98,8 @@ export const WIDGET_TYPES = [
   "deadlines",
   // HW-18: Inbox (W49), Mail's own rows; replaces "email".
   "inbox",
+  // HW-13: Up next (W02), the next meeting or task; new, replaces nothing.
+  "up-next",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

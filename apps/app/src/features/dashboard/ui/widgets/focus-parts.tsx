@@ -53,7 +53,7 @@ export interface FocusViewProps {
 const TITLE = "text-md text-foreground";
 const DONE = "line-through decoration-subtle-foreground opacity-50";
 
-function ProjectDot({ color }: { color: string | null }) {
+export function ProjectDot({ color }: { color: string | null }) {
   return color ? (
     <span
       aria-hidden="true"
@@ -66,7 +66,7 @@ function ProjectDot({ color }: { color: string | null }) {
 }
 
 /** The date that matters, with "late" in words when it has passed. */
-function When({ row, className }: { row: FocusRow; className?: string }) {
+export function When({ row, className }: { row: FocusRow; className?: string }) {
   if (!row.when) return null;
   return (
     <Keep className={cn("tabular-nums", className)}>

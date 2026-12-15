@@ -27,6 +27,7 @@ import { ReconnectWidget } from "../ui/widgets/reconnect-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
+import { UpNextWidgetLazy } from "../ui/widgets/up-next-widget-lazy";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
 import { ViewWidgetLazy } from "../ui/widgets/view-widget-lazy";
 import { WeatherWidgetLazy } from "../ui/widgets/weather-lazy";
@@ -78,6 +79,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   deadlines: DeadlinesWidgetLazy,
   // HW-18:
   inbox: InboxWidgetLazy,
+  // HW-13:
+  "up-next": UpNextWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

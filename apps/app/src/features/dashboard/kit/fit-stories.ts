@@ -108,6 +108,18 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-13: Up next (W02).
+    name: "Up next",
+    stories: [
+      "home-fit-up-next--small",
+      "home-fit-up-next--medium",
+      "home-fit-up-next--live",
+      "home-fit-up-next--task",
+      "home-fit-up-next--edges",
+      "home-fit-up-next--states",
+    ],
+  },
+  {
     // HW-7: a renamed widget, the longest name in the title row and the more line.
     name: "Renamed",
     stories: [
