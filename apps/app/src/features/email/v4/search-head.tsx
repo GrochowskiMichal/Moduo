@@ -297,7 +297,7 @@ export function V4SearchHead({
         className="shrink-0 gap-1.5 px-2 text-sm text-muted-foreground"
       >
         Close
-        <Kbd>Esc</Kbd>
+        <Kbd tone="inherit">Esc</Kbd>
       </Button>
     </V4HeaderRow>
   );

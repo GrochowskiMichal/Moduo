@@ -544,6 +544,7 @@ pub fn run() {
             commands::mail_engine::mail_apply_rule_existing,
             commands::mail_reader::mail_get_raw_message,
             commands::mail_reader::mail_attachment_file,
+            commands::mail_reader::mail_reveal_attachment,
             commands::mail_reader::mail_get_invite,
             commands::mail_reader::mail_rsvp,
             commands::mail_reader::mail_unsubscribe_plan,

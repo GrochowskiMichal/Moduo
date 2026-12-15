@@ -1,10 +1,10 @@
 // The tracker bar above an HTML message (specs/mail-v3.md §8, AC25): shown only
 // when remote images are blocked or trackers were stripped. "**{n} trackers
-// blocked** · images off", Load images (this message), Always (this sender, on
+// blocked**, images off", Load images (this message), Always (this sender, on
 // this Mac: the engine's `images_allow:<address>`), and at the end, in dark
 // mode, the Original colours toggle.
 
-import { Eye, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -31,7 +31,6 @@ function ColoursToggle({ colours }: { colours: NonNullable<TrackerBarProps["colo
       title="This message is drawn on Moduo's dark surface"
       onClick={colours.onToggle}
     >
-      <Eye aria-hidden />
       {colours.original ? "Back to dark" : "Original colours"}
     </Button>
   );
@@ -68,7 +67,7 @@ export function TrackerBar({
         {trackers > 0 ? (
           <b className="font-medium text-foreground">{trackerWords(trackers)}</b>
         ) : null}
-        {trackers > 0 && imagesBlocked > 0 ? " · " : null}
+        {trackers > 0 && imagesBlocked > 0 ? ", " : null}
         {imagesBlocked > 0 ? "images off" : null}
       </span>
       {imagesBlocked > 0 ? (

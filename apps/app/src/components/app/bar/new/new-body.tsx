@@ -1,0 +1,432 @@
+// New's body in the bar (specs/search-and-new.md §4, SN-8; frames #new-task, #new-inbox,
+// #new-viewonly, #new-offline). The shared top is the same for every type: the type's token,
+// the line, where it goes, the tabs row, then the pills row. Task and Inbox are the Task
+// body laid out for the bar; Project is its own; the other types keep their capture body
+// under the shared top until their own New lands (SN-9, SN-10).
+//
+// "Here": a module page says what its New files into (`provideNewHere`); an opener (a
+// module's "+ New", chat's "Make a task") passes its own request. What was open rides
+// along as an offer (33 b).
+
+import {
+  Building2,
+  CalendarClock,
+  CalendarDays,
+  ChevronDown,
+  CircleCheck,
+  FileText,
+  Hash,
+  Inbox,
+  Info,
+  LayoutGrid,
+  type LucideIcon,
+  Mail,
+  MessageSquare,
+  User,
+} from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+
+import { useFlags } from "../../../../hooks/use-flag";
+import {
+  CAPTURE_TYPES,
+  type CaptureContext,
+  type CaptureRequest,
+  type CaptureTypeDef,
+} from "../../../../lib/capture-registry";
+import { getCaptureSource } from "../../../../lib/capture-source";
+import { newHereFor } from "../../../../lib/new-here";
+import { cn } from "../../../../lib/utils";
+import { useWorkspace } from "../../../../providers/workspace-provider";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "../../../ui/dropdown-menu";
+import { moduleHiddenByFlag } from "../../app-chrome-constants";
+import {
+  type BarModuleId,
+  type BarTab,
+  NEW_TYPE_INFO,
+  type NewTypeId,
+  type NewTypeInfo,
+  newTypeOf,
+} from "../scope";
+import { ProjectNewBody } from "./project-body";
+import { useOnline } from "./use-online";
+
+const TYPE_ICON: Record<NewTypeId, LucideIcon> = {
+  inbox: Inbox,
+  task: CircleCheck,
+  project: LayoutGrid,
+  note: FileText,
+  event: CalendarDays,
+  booking: CalendarClock,
+  email: Mail,
+  person: User,
+  company: Building2,
+  message: MessageSquare,
+  channel: Hash,
+};
+
+export type NewBodyProps = {
+  scope: BarModuleId;
+  /** The tab's second type (its number pressed again, 23 a). */
+  second: boolean;
+  /** The line, shared with Search so ⌘K and ⌘N keep the words. */
+  query: string;
+  onQuery: (query: string) => void;
+  tabs: readonly BarTab[];
+  /** The tabs row, drawn under the line. */
+  tabsRow: ReactNode;
+  numberLabel: (n: number) => string;
+  /** What the opener asked for (null: "here"). */
+  request: CaptureRequest | null;
+  /** Bumped on every opening of the bar. */
+  openId: number;
+  onPick: (scope: BarModuleId, second: boolean) => void;
+  onClose: () => void;
+  registerEscape: (handler: (() => boolean) | null) => void;
+  /** The line took focus: keys typed before it stop being held for it. */
+  onLineFocus: () => void;
+  /** The foot (the bar's hint line), told which keys work. */
+  foot: (hints: { task: boolean; canAdd: boolean }) => ReactNode;
+};
+
+/** The registered capture type that makes `info` (a project is made with Tasks' rights). */
+function captureDefFor(info: NewTypeInfo): CaptureTypeDef | undefined {
+  return CAPTURE_TYPES.find((t) => t.type === (info.captureType ?? "task"));
+}
+
+/** What the Task body opens with: the opener's request, else "here", and what was open. */
+function contextFor(
+  info: NewTypeInfo,
+  request: CaptureRequest | null,
+  openId: number,
+  openToken: object,
+): CaptureContext {
+  const here = request ?? (info.id === "task" ? newHereFor("tasks") : null);
+  // Inbox is your Inbox: never a project's "here".
+  const asked: CaptureRequest =
+    info.id === "inbox" ? { ...here, destination: undefined } : { ...here };
+  return {
+    ...asked,
+    source: asked.source !== undefined ? asked.source : getCaptureSource(),
+    openId,
+    openToken,
+    ...(info.id === "inbox" ? { inbox: true } : {}),
+    // An opener's words (chat's "Make a task") are this open's own draft, as in the old
+    // capture; what the person types is their kept draft, which Esc keeps.
+    ...(asked.draft !== undefined ? { held: { current: null } } : {}),
+  };
+}
+
+export function NewBody(props: NewBodyProps) {
+  const { content, canAdd, task } = useNewContent(props);
+  return (
+    <>
+      {content}
+      {props.foot({ task, canAdd })}
+    </>
+  );
+}
+
+function useNewContent(props: NewBodyProps): {
+  content: ReactNode;
+  canAdd: boolean;
+  task: boolean;
+} {
+  const { scope, second, query, tabs, numberLabel, openId } = props;
+  const info = newTypeOf(scope, second);
+  const { modulePermissions } = useWorkspace();
+  const flags = useFlags();
+  const online = useOnline();
+  const def = captureDefFor(info);
+  const canMake = (d: CaptureTypeDef | undefined) =>
+    Boolean(d?.canWrite(modulePermissions) && !moduleHiddenByFlag(d.module, flags.on));
+  const writable = canMake(def);
+  // Until the line has focus, keys typed after the verb land in `query`: the body is drawn
+  // again with them (it reads its words once, when it mounts).
+  const [focused, setFocused] = useState(false);
+  useEffect(() => setFocused(false), [openId]);
+  // One context per open and type (the old shell's was state too): the body's draft
+  // effects key on it, and "here" and the source are read when it opens, not per key.
+  const ctxKey = `${info.id}:${openId}`;
+  const [kept, setKept] = useState<{
+    key: string;
+    openId: number;
+    // One object per open, shared by its types' contexts ("Draft restored" once per open);
+    // a remounted bar starts fresh even when its open numbers restart.
+    token: object;
+    context: CaptureContext;
+  } | null>(null);
+  let frozen = kept;
+  if (frozen?.key !== ctxKey) {
+    const token = kept?.openId === openId ? kept.token : {};
+    frozen = {
+      key: ctxKey,
+      openId,
+      token,
+      context: contextFor(info, props.request, openId, token),
+    };
+    setKept(frozen);
+  }
+
+  const token = (
+    <NewToken
+      info={info}
+      off={!writable}
+      tabs={tabs}
+      numberLabel={numberLabel}
+      onPick={props.onPick}
+    />
+  );
+  const tabLabel = tabs.find((t) => t.id === info.scope)?.label ?? info.label;
+  const blocked = blockedNote({ info, writable, online, tabLabel, tabs, numberLabel });
+
+  const task = info.captureType === "task";
+  if (blocked) {
+    return {
+      task,
+      canAdd: false,
+      content: (
+        <QuietNew
+          token={token}
+          tabsRow={props.tabsRow}
+          placeholder={info.placeholder}
+          words={query}
+        >
+          {blocked}
+        </QuietNew>
+      ),
+    };
+  }
+
+  const key = `${info.id}:${openId}:${focused ? "" : query}`;
+  const onFocusCapture = () => {
+    if (focused) return;
+    setFocused(true);
+    props.onLineFocus();
+  };
+
+  if (info.id === "project") {
+    return {
+      task,
+      canAdd: true,
+      content: (
+        <div className="contents" onFocusCapture={onFocusCapture}>
+          <ProjectNewBody
+            key={key}
+            token={token}
+            tabsRow={props.tabsRow}
+            draft={query}
+            onDraftChange={props.onQuery}
+            onDone={props.onClose}
+            registerEscape={props.registerEscape}
+          />
+        </div>
+      ),
+    };
+  }
+
+  if (!def || !info.captureType) {
+    return {
+      task,
+      canAdd: false,
+      content: (
+        <QuietNew
+          token={token}
+          tabsRow={props.tabsRow}
+          placeholder={info.placeholder}
+          words={query}
+        >
+          {`A new ${info.label.toLowerCase()} is made from ${tabLabel} for now.`}
+        </QuietNew>
+      ),
+    };
+  }
+
+  const Body = def.Body;
+  const context = frozen.context;
+  if (task) {
+    const calendar = tabs.find((t) => t.id === "calendar");
+    const eventWritable = canMake(CAPTURE_TYPES.find((t) => t.type === "event"));
+    return {
+      task,
+      canAdd: true,
+      content: (
+        <div className="contents" onFocusCapture={onFocusCapture}>
+          <Body
+            key={key}
+            draft={query}
+            onDraftChange={props.onQuery}
+            writable
+            onDone={props.onClose}
+            context={context}
+            registerEscape={props.registerEscape}
+            bar={{
+              token,
+              tabs: props.tabsRow,
+              placeholder: info.placeholder,
+              // The Inbox offers the event it might be (AC25); it never switches by itself.
+              makeEvent:
+                info.id === "inbox" && calendar && eventWritable
+                  ? { key: numberLabel(calendar.n), take: () => props.onPick("calendar", false) }
+                  : null,
+            }}
+          />
+        </div>
+      ),
+    };
+  }
+
+  // Note, Event, Person, Message: their capture body under the shared top until SN-9/10.
+  return {
+    task,
+    canAdd: true,
+    content: (
+      <div className="flex flex-col" onFocusCapture={onFocusCapture}>
+        <div className="flex min-w-0 items-center gap-2 px-3 pt-2.5 pb-1">{token}</div>
+        {props.tabsRow}
+        <Body
+          key={key}
+          draft={query}
+          onDraftChange={props.onQuery}
+          writable
+          onDone={props.onClose}
+          context={context}
+          registerEscape={props.registerEscape}
+        />
+      </div>
+    ),
+  };
+}
+
+/** Why this type can't be made here now (view only, offline), or null (§4.5). */
+function blockedNote(a: {
+  info: NewTypeInfo;
+  writable: boolean;
+  online: boolean;
+  tabLabel: string;
+  tabs: readonly BarTab[];
+  numberLabel: (n: number) => string;
+}): string | null {
+  if (a.writable) {
+    return a.info.online && !a.online
+      ? "Needs a connection. Tasks and notes still work offline; they go out when you're back."
+      : null;
+  }
+  const taskTab = a.tabs.find((t) => t.id === "tasks");
+  const orTask =
+    a.info.captureType === "task" || !taskTab
+      ? ""
+      : `, or press ${a.numberLabel(taskTab.n)} for a task`;
+  return `View only in ${a.tabLabel}. Ask an owner for edit access${orTask}.`;
+}
+
+/** The type's token at the line's left: its icon and word; a menu of the tab's types. */
+function NewToken({
+  info,
+  off,
+  tabs,
+  numberLabel,
+  onPick,
+}: {
+  info: NewTypeInfo;
+  off: boolean;
+  tabs: readonly BarTab[];
+  numberLabel: (n: number) => string;
+  onPick: (scope: BarModuleId, second: boolean) => void;
+}) {
+  // The Inbox's token is a task, as in frame #new-inbox (its menu row says where it lands).
+  const Icon = TYPE_ICON[info.id === "inbox" ? "task" : info.id];
+  const types = Object.values(NEW_TYPE_INFO).filter((t) => tabs.some((tab) => tab.id === t.scope));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          data-slot="bar-new-token"
+          aria-label={`Make: ${info.label}`}
+          className={cn(
+            "flex h-(--ctrl-h-sm) shrink-0 items-center gap-1.5 rounded-md bg-state-active pr-2 pl-1.5 text-sm font-medium text-foreground",
+            "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active-hover",
+            "outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            off && "opacity-50",
+          )}
+        >
+          <Icon className="size-icon-sm text-muted-foreground" aria-hidden />
+          {info.label}
+          <ChevronDown className="size-icon-xs text-muted-foreground" aria-hidden />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-48">
+        <DropdownMenuRadioGroup
+          value={info.id}
+          onValueChange={(id) => {
+            const next = NEW_TYPE_INFO[id as NewTypeId];
+            if (next) onPick(next.scope, next.second);
+          }}
+        >
+          {types.map((t) => {
+            const TIcon = TYPE_ICON[t.id];
+            const tab = tabs.find((x) => x.id === t.scope);
+            return (
+              <DropdownMenuRadioItem key={t.id} value={t.id}>
+                <TIcon aria-hidden />
+                {t.id === "inbox" ? "Task in Inbox" : t.label}
+                {tab ? (
+                  <DropdownMenuShortcut>
+                    {t.second ? `${numberLabel(tab.n)} twice` : numberLabel(tab.n)}
+                  </DropdownMenuShortcut>
+                ) : null}
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A type you can't make here right now: the top as usual, the line quiet, and why. */
+function QuietNew({
+  token,
+  tabsRow,
+  placeholder,
+  words,
+  children,
+}: {
+  token: ReactNode;
+  tabsRow: ReactNode;
+  placeholder: string;
+  /** What was typed: kept on the line, for when you switch to a type you can make. */
+  words: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col" data-slot="bar-new-quiet">
+      <div className="flex min-w-0 items-start gap-2 px-3 pt-2.5 pb-1">
+        {token}
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate py-0.5 text-base",
+            words ? "text-foreground" : "text-subtle-foreground",
+          )}
+        >
+          {words || placeholder}
+        </span>
+      </div>
+      {tabsRow}
+      <p
+        className="flex items-center gap-1.5 border-t border-hairline px-3 pt-2 pb-2.5 text-sm text-muted-foreground"
+        aria-live="polite"
+      >
+        <Info aria-hidden className="size-icon-sm shrink-0" />
+        {children}
+      </p>
+    </div>
+  );
+}

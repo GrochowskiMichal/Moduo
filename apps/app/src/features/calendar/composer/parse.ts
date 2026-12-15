@@ -137,7 +137,7 @@ function reader(text: string): Reader {
 function readDay(
   r: Reader,
   nowMs: number,
-): { dayStartMs: number; window: [number, number] | null } | null {
+): { dayStartMs: number; window: [number, number] | null; weekday?: boolean } | null {
   const today = dayOf(nowMs);
   const word = findDayWords(r.text, new Date(nowMs), { english: true })[0];
   const tonight = /\btonight\b/.exec(r.lower);
@@ -147,7 +147,7 @@ function readDay(
   }
   if (word) {
     r.takeSpan(word.start, word.end, "day");
-    return { dayStartMs: word.day.getTime(), window: null };
+    return { dayStartMs: word.day.getTime(), window: null, weekday: word.weekday !== null };
   }
   const m = DATE_RE.exec(r.lower);
   if (!m) return null;
@@ -374,7 +374,17 @@ export function parseComposer(text: string, ctx: ComposerContext): ComposerParse
 
   const drawn = time.start === null ? (ctx.base.lengthMinutes ?? null) : null;
   const length = duration ?? drawn ?? lengthOf(time, kind, r.lower);
-  const dayStartMs = named?.dayStartMs ?? ctx.base.dayStartMs;
+  let dayStartMs = named?.dayStartMs ?? ctx.base.dayStartMs;
+  // Today's weekday named alone, with its time already gone, is next week's ("w środę o 8"
+  // at 10:00 on a Wednesday), as task capture reads it (SN-8).
+  if (
+    named?.weekday &&
+    time.start !== null &&
+    dayStartMs === dayOf(ctx.nowMs) &&
+    atMinute(dayStartMs, time.start) < ctx.nowMs
+  ) {
+    dayStartMs = dayOf(atMinute(dayStartMs, 7 * 24 * 60 + 12 * 60));
+  }
   const { startMs, firstFree } = resolveStart(ctx, dayStartMs, time.start, window, length);
   const whenKey = r.tokens
     .filter((t) => t.kind === "day" || t.kind === "time")

@@ -40,6 +40,9 @@ function showReadyToast(
     description: opts.description,
     action: { label: opts.action.label, onClick: () => opts.action.onClick() },
     cancel: { label: "See what's new", onClick: () => opts.whatsNew() },
+    // The buttons go on their own row under the text: beside it, the highlights were
+    // squeezed into a one-word column.
+    classNames: { toast: "flex-wrap", content: "basis-full", cancelButton: "ml-auto" },
   });
 }
 

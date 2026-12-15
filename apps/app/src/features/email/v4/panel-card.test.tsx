@@ -398,7 +398,7 @@ describe("Contact (AC42, AC43, #contact)", () => {
     const company = within(p).getByRole("region", { name: "Same company" });
     expect(company.textContent).toContain("Fjordline Ferries, 4 people");
     expect(company.textContent).toContain("Client");
-    expect(within(p).getByRole("region", { name: "Mail with Jonas" }).textContent).toContain(
+    expect(within(p).getByRole("region", { name: "Emails with Jonas" }).textContent).toContain(
       "Terminal screens: exact pixel sizes",
     );
   });
@@ -411,7 +411,7 @@ describe("Contact (AC42, AC43, #contact)", () => {
     expect(within(p).getByRole("region", { name: "From GitHub" }).textContent).toContain(
       "this week",
     );
-    expect(within(p).getByRole("button", { name: "Group mail from GitHub" })).toBeTruthy();
+    expect(within(p).getByRole("button", { name: "Group emails from GitHub" })).toBeTruthy();
     expect(within(p).getByRole("button", { name: /Unsubscribe or block/ })).toBeTruthy();
     expect(within(p).queryByRole("button", { name: /Add as contact/ })).toBeNull();
   });

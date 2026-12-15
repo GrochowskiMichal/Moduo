@@ -918,11 +918,15 @@ export function ChatScreen({
       dispatchOpenCapture({
         type: "task",
         draft: text,
+        // Its words stay words; the dates in them are offered, not applied (47 a).
+        literalDraft: true,
         destination: captureDestination(from, filesHere && from?.id === channel?.id),
         source:
           chat && !m.sendState
             ? {
                 kind: "message",
+                // "Make a task" is made from this message: it always links (33 b).
+                fromThis: true,
                 label: messageSourceLabel(m, snap.channels[m.channelId], selfId, personOf),
                 resolve: () => chat.registerMessage(m.id).catch(() => null),
               }

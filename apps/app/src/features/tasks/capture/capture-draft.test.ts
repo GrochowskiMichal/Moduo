@@ -7,8 +7,12 @@ import {
   type CaptureDraft,
   EMPTY_FIELDS,
   forgetCaptureDrafts,
+  goneDestination,
   loadDraft,
+  restoredWords,
+  sameOpenRestored,
   saveDraft,
+  startDestination,
 } from "./capture-draft";
 
 const SECRET = "Acquire Northwind quietly";
@@ -138,5 +142,57 @@ describe("the capture draft", () => {
       fields: EMPTY_FIELDS,
     });
     expect(loadDraft("u1", "w1")).toBeNull();
+  });
+});
+
+describe("where a capture starts (SN-8)", () => {
+  const kept = { projectId: "p-acme", sectionId: null };
+  const here = { destination: { projectId: "p-here", sectionId: null } };
+
+  it("the bar's New brings a kept draft back where it was going", () => {
+    expect(startDestination(true, here, kept)).toEqual(kept);
+  });
+
+  it("the old dialog and the Inbox start here, as before (⌘⇧K → your Inbox)", () => {
+    expect(startDestination(false, here, kept)).toEqual({ projectId: "p-here", sectionId: null });
+    expect(startDestination(false, null, kept)).toEqual({ projectId: null, sectionId: null });
+    expect(startDestination(true, { ...here, inbox: true }, kept).projectId).toBe("p-here");
+  });
+
+  it("a project gone from view lands here; one still there, or the old dialog, stays", () => {
+    const projects = [{ id: "p-here" }];
+    expect(goneDestination(true, projects, kept, here)).toEqual({
+      projectId: "p-here",
+      sectionId: null,
+    });
+    expect(goneDestination(true, [{ id: "p-acme" }], kept, here)).toBeNull();
+    expect(goneDestination(false, projects, kept, here)).toBeNull();
+  });
+});
+
+describe("Draft restored, once per open (SN-8)", () => {
+  it("in the bar, a later mount of the same open doesn't call its own save restored", () => {
+    const open = { openToken: {} };
+    expect(sameOpenRestored(true, open, false)).toBe(false);
+    // Another type of the same open shares its token.
+    expect(sameOpenRestored(true, { openToken: open.openToken }, true)).toBe(false);
+  });
+
+  it("a draft the first mount restored stays restored", () => {
+    const open = { openToken: {} };
+    expect(sameOpenRestored(true, open, true)).toBe(true);
+    expect(sameOpenRestored(true, open, true)).toBe(true);
+  });
+
+  it("the old dialog is unchanged: a type switch and back still says Draft restored", () => {
+    const open = { openToken: {} };
+    expect(sameOpenRestored(false, open, false)).toBe(false);
+    expect(sameOpenRestored(false, open, true)).toBe(true);
+    expect(sameOpenRestored(true, null, true)).toBe(true);
+  });
+
+  it("the bar's copy has no middle dot; the dialog keeps its own", () => {
+    expect(restoredWords(true)).not.toContain("·");
+    expect(restoredWords(false)).toContain("·");
   });
 });

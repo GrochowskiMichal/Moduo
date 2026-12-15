@@ -289,12 +289,16 @@ export function MailShell({
   };
   /** ⌘A (AC20): the loaded rows at once, then every id in the tab from the engine. v4's
    *  own lists (an opened group, the Outbox, Recently seen, a search tab) pick only the
-   *  rows shown: the engine's walk would pick conversations behind them. */
+   *  rows shown: the engine's walk would pick conversations behind them. So does the
+   *  Inbox under Unread only (Mike's list 13): read mail it hides is never picked. */
   const selectAll = () => {
     if (found.selectAll()) return;
     setSel((s) => pickAll(v4List.expand(ids), s));
     const own =
-      !!v4List.group || SHOWN_ONLY.has(view.kind) || !!(listTab && v4Tabs.rowsFor(listTab));
+      !!v4List.group ||
+      SHOWN_ONLY.has(view.kind) ||
+      !!(listTab && v4Tabs.rowsFor(listTab)) ||
+      v4List.unreadOnly;
     if (!engine || (v4 && own)) return;
     const my = ++selectAllSeq.current;
     void allThreadIds(engine, { view, tab: listTab, accountId: scoped }).then(

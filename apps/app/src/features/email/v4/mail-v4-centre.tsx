@@ -22,6 +22,7 @@ import { V4CardsList, type V4RowContext, V4RowsList, V4SectionsList } from "./ma
 import { V4DisplayMenu, V4GroupHeader, V4HeaderRow, V4Tabs } from "./mail-list-header";
 import { type V4ClearFacts, V4ClearState, V4SkeletonRows } from "./mail-list-states";
 import type { V4SearchSlot } from "./search-states";
+import { setUnreadOnly, useUnreadOnly } from "./unread-filter";
 import type { V4ListLayout } from "./use-v4-list";
 import type { V4TabDef } from "./use-v4-tabs";
 
@@ -36,6 +37,10 @@ export type V4CentreBody =
 
 export type MailV4CentreProps = {
   title: string;
+  /** The engine has more of this list to read (Unread only keeps reading while it's short). */
+  listHasMore?: boolean;
+  /** Unread only stopped reading after this many conversations, with more behind them. */
+  unreadLooked?: number | null;
   display: MailDisplay;
   onDisplay: (patch: Partial<MailDisplay>) => void;
   /** The Inbox's tabs (Tabs layout only). */
@@ -91,7 +96,45 @@ export type MailV4CentreProps = {
   inboxMenu?: ReactNode;
 };
 
+/** Unread only left nothing (Mike's list 13): say so, and offer the rest back. */
+function UnreadEmpty({ looked }: { looked?: number | null }) {
+  return (
+    <div
+      role="status"
+      data-unread-empty
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center"
+    >
+      <h3 className="font-display text-base font-semibold text-foreground">
+        {looked
+          ? `Nothing unread in the newest ${looked.toLocaleString("en-US")}`
+          : "Nothing unread"}
+      </h3>
+      <Button variant="ghost" size="sm" onClick={() => setUnreadOnly(false)}>
+        Show all
+      </Button>
+    </div>
+  );
+}
+
 function ListBody(p: MailV4CentreProps) {
+  const unreadOnly = useUnreadOnly();
+  const leftNothing =
+    unreadOnly &&
+    p.layout !== "place" &&
+    !p.search?.items &&
+    p.body.kind === "rows" &&
+    !p.body.arriving &&
+    p.items.length === 0;
+  if (!leftNothing) return <PlaceBody {...p} />;
+  // Still reading pages for unread mail: rows arriving, not "Nothing unread" yet.
+  return p.listHasMore ? (
+    <V4SkeletonRows n={4} density={p.ctx.density} />
+  ) : (
+    <UnreadEmpty looked={p.unreadLooked} />
+  );
+}
+
+function PlaceBody(p: MailV4CentreProps) {
   // Only while a query is on: an empty field leaves the place's list as it was.
   if (p.search?.items) return <SearchBody {...p} search={p.search} />;
   if (p.body.kind === "loading") return <V4SkeletonRows density={p.ctx.density} />;
@@ -196,7 +239,7 @@ function Header(p: MailV4CentreProps) {
       ) : (
         <span className="flex-1" />
       )}
-      <V4DisplayMenu value={p.display} onChange={p.onDisplay} />
+      <V4DisplayMenu value={p.display} onChange={p.onDisplay} filterable={p.layout !== "place"} />
       {p.inboxMenu}
     </V4HeaderRow>
   );
@@ -255,7 +298,7 @@ export function MailV4Centre(p: MailV4CentreProps) {
               >
                 <ChevronLeft aria-hidden />
                 {p.backLabel}
-                <Kbd>Esc</Kbd>
+                <Kbd tone="inherit">Esc</Kbd>
               </Button>
             </div>
           )}

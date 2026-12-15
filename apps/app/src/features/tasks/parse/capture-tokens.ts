@@ -301,6 +301,37 @@ export function undoWords(
 }
 
 /**
+ * Undo several recognised runs at once (one date pill can stand on "pt" and
+ * "o 15"): each `[start, end)` of its text segment turns literal, as
+ * `undoWords` does for one. Spans are in the segments as given.
+ */
+export function undoWordSpans(
+  segments: readonly TitleSegment[],
+  spans: ReadonlyArray<{ index: number; start: number; end: number }>,
+): TitleSegment[] {
+  const out: TitleSegment[] = [];
+  segments.forEach((segment, index) => {
+    const mine = spans
+      .filter((sp) => sp.index === index && sp.end > sp.start)
+      .sort((a, b) => a.start - b.start);
+    if (!("text" in segment) || segment.literal || mine.length === 0) {
+      out.push(segment);
+      return;
+    }
+    let at = 0;
+    for (const sp of mine) {
+      const start = Math.max(sp.start, at);
+      if (sp.end <= start) continue;
+      out.push({ text: segment.text.slice(at, start) });
+      out.push({ text: segment.text.slice(start, sp.end), literal: true });
+      at = sp.end;
+    }
+    out.push({ text: segment.text.slice(at) });
+  });
+  return joinText(out);
+}
+
+/**
  * Undo a token: its words go back into the line as literal text ("@Anna Lee",
  * "#billing", "Tomorrow"), so a date token's label isn't read again as a date.
  */
