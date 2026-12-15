@@ -100,6 +100,8 @@ export const WIDGET_TYPES = [
   "waiting-on",
   // HW-18: Inbox (W49), Mail's own rows; replaces "email".
   "inbox",
+  // HW-22: People to reach (W21); "needs-attention" and "reconnect" merge into it.
+  "people-to-reach",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];
