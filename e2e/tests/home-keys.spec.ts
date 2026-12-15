@@ -258,11 +258,11 @@ test("keyboard: E edits, arrows move the tile and ⇧arrows resize it", async ({
   await expect(tile(page, "w-clock").locator("..")).toHaveCSS("grid-column-start", "1");
   await expect(tile(page, "w-pomo").locator("..")).toHaveCSS("grid-column-start", "3");
   await expect.poll(() => onTile(page, "w-clock")).toBe(true);
-  // ⇧→ makes it the next size it has: 2×2 to 4×2.
-  await page.keyboard.press("Shift+ArrowRight");
-  await expect(tile(page, "w-clock")).toHaveAttribute("data-size", "4x2");
-  await expect.poll(() => onTile(page, "w-clock")).toBe(true);
+  // ⇧← makes it the size before (Clock offers 1×1, 2×1 and 2×2: 2×2 to 2×1), ⇧→ the next.
   await page.keyboard.press("Shift+ArrowLeft");
+  await expect(tile(page, "w-clock")).toHaveAttribute("data-size", "2x1");
+  await expect.poll(() => onTile(page, "w-clock")).toBe(true);
+  await page.keyboard.press("Shift+ArrowRight");
   await expect(tile(page, "w-clock")).toHaveAttribute("data-size", "2x2");
 
   // E again finishes editing; the arrows move focus again.

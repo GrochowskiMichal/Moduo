@@ -21,6 +21,8 @@ import { ClockFace, type ClockFaceProps } from "./clock-widget";
 
 const NOW = new Date("2026-12-14T09:40:00Z");
 const EVENING = new Date("2026-12-14T17:30:00Z");
+/** Reykjavik at 1 pm on midsummer day: the sun sets after midnight. */
+const MIDSUMMER = new Date("2026-06-21T13:00:00Z");
 const HERE = "Europe/Warsaw";
 const PLACES = ["America/New_York", "Asia/Tokyo", "Asia/Kolkata"];
 const SIZES: readonly WidgetSize[] = ["1x1", "2x1", "2x2"];
@@ -104,13 +106,17 @@ export const FontsDial = fontStory("dial");
 export const FontsDay = fontStory("day");
 export const FontsWorld = fontStory("world");
 
-/** Evening, the polar night, a zone without a sun, monochrome, a 12-hour clock, the second hand. */
+/** Evening, the polar night, a zone without a sun, a sunset after midnight, monochrome, a 12-hour clock, the second hand. */
 export const States: Story = {
   render: () => {
     const states: Array<[string, Partial<ClockFaceProps> & { settings: FaceSettings }]> = [
       ["Day, evening", { settings: { ...defaults, face: "day" }, now: EVENING }],
       ["Day, polar night", { settings: { ...defaults, face: "day" }, here: "Arctic/Longyearbyen" }],
       ["Day, no sun for the zone", { settings: { ...defaults, face: "day" }, here: "Etc/UTC" }],
+      [
+        "Day, sunset after midnight",
+        { settings: { ...defaults, face: "day" }, here: "Atlantic/Reykjavik", now: MIDSUMMER },
+      ],
       ["Day, monochrome", { settings: { ...defaults, face: "day" }, mono: true }],
       ["World, monochrome", { settings: { ...defaults, face: "world" }, mono: true }],
       ["World, here only", { settings: { ...defaults, face: "world" }, zones: [] }],

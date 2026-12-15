@@ -133,7 +133,9 @@ export function useFaceWidths(
     if (!el) return;
     // Layout px, not screen px: a face drawn scaled (the picker's thumbnails at
     // three quarters) would otherwise measure its text too narrow and pick a step too big.
-    const scale = el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
+    // offsetHeight rounds, so an unscaled probe reads a hair off 1: treat that as 1.
+    const ratio = el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
+    const scale = Math.abs(ratio - 1) < 0.02 ? 1 : ratio;
     const next = new Map<string, number>();
     for (const span of Array.from(el.children) as HTMLElement[]) {
       const k = span.dataset.measure;
