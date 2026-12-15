@@ -21,6 +21,7 @@ import {
   dayLayout,
   dialLayout,
   fitStep,
+  minuteLabel,
   numeralsLayout,
   readClockConfig,
   sunLine,
@@ -137,6 +138,7 @@ function Dial({ settings, here, now, hour12, dateOrder, seconds }: ClockFaceProp
     <DialSvg
       size={layout.size}
       minute={minute}
+      label={minuteLabel(minute, hour12)}
       second={seconds ? now.getSeconds() : null}
       ticks={layout.minuteTicks}
       numerals={layout.numerals}
@@ -285,11 +287,14 @@ function DialSvg({
   minute,
   second,
   ticks,
+  label,
   numerals,
   font,
   weight,
 }: FaceFontProps & {
   size: number;
+  /** The time, read aloud, in the person's hour cycle. */
+  label: string;
   /** Minutes into the day. */
   minute: number;
   second: number | null;
@@ -297,12 +302,10 @@ function DialSvg({
   numerals: boolean;
 }) {
   const r = size / 2;
-  const hh = String(Math.floor(minute / 60)).padStart(2, "0");
-  const mm = String(minute % 60).padStart(2, "0");
   return (
     <svg
       role="img"
-      aria-label={`${hh}:${mm}`}
+      aria-label={label}
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}

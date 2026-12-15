@@ -1,6 +1,16 @@
 import { describe, expect, it } from "@rstest/core";
 
-import { dayLight, sunTimes, zoneCoords, zoneMinutes, zoneOffsetMinutes } from "./solar";
+import { sunIsUp, sunLine, zoneCity } from "./clock";
+import { dayRuns } from "./day-band";
+import {
+  currentZone,
+  dayLight,
+  isOldZone,
+  sunTimes,
+  zoneCoords,
+  zoneMinutes,
+  zoneOffsetMinutes,
+} from "./solar";
 
 const hm = (m: number | null) =>
   m === null
@@ -71,5 +81,48 @@ describe("day bands", () => {
     // day around a 12:25 noon.
     near(light?.rise ?? null, "06:24", 5);
     near(light?.set ?? null, "18:25", 5);
+  });
+});
+
+describe("a sunset after local midnight", () => {
+  // Reykjavik in June: the sun sets just after midnight, so on the wall clock
+  // sunset comes before sunrise. 13:00 local is broad daylight.
+  const JUNE = new Date("2026-06-21T13:00:00Z");
+
+  it("is still day at 1 pm, and the band draws the day in two runs", () => {
+    const light = dayLight("Atlantic/Reykjavik", JUNE);
+    expect(light).not.toBeNull();
+    const { rise, set, now } = light as { rise: number; set: number; now: number };
+    expect(set).toBeLessThan(rise);
+    expect(sunIsUp(now, rise, set)).toBe(true);
+    expect(sunLine(now, rise, set, false)).toMatch(/^Sunset /);
+    expect(dayRuns(rise, set)).toEqual([
+      [0, set],
+      [rise, 1440],
+    ]);
+  });
+
+  it("keeps one run on an ordinary day", () => {
+    expect(dayRuns(459, 924)).toEqual([[459, 924]]);
+    expect(sunIsUp(640, 459, 924)).toBe(true);
+    expect(sunIsUp(1000, 459, 924)).toBe(false);
+  });
+});
+
+describe("old zone ids", () => {
+  it("read as today's place and keep their band", () => {
+    expect(currentZone("Asia/Calcutta")).toBe("Asia/Kolkata");
+    expect(zoneCity("Europe/Kiev")).toBe("Kyiv");
+    expect(zoneCity("Asia/Saigon")).toBe("Ho Chi Minh");
+    expect(zoneCoords("Asia/Calcutta")).toEqual(zoneCoords("Asia/Kolkata"));
+    expect(dayLight("Europe/Kiev", NOW)).not.toBeNull();
+    expect(isOldZone("Asia/Calcutta")).toBe(true);
+    expect(isOldZone("Asia/Kolkata")).toBe(false);
+  });
+
+  it("never borrows a far city's sky for a rules-only link", () => {
+    expect(zoneCoords("Africa/Timbuktu")).toBeNull();
+    expect(zoneCoords("Pacific/Truk")).toBeNull();
+    expect(zoneCity("Iceland")).toBe("Reykjavik");
   });
 });

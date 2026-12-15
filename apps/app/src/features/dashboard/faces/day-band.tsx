@@ -22,6 +22,16 @@ export interface DayBandProps {
   className?: string;
 }
 
+/** The day as runs of minutes: one, or two when sunset falls after local midnight. */
+export function dayRuns(rise: number, set: number): Array<[number, number]> {
+  return rise <= set
+    ? [[rise, set]]
+    : [
+        [0, set],
+        [rise, 1440],
+      ];
+}
+
 export function DayBand({ light, width, height, labels = false, className }: DayBandProps) {
   const clip = useId();
   const x = (m: number) => (m / 1440) * width;
@@ -50,12 +60,15 @@ export function DayBand({ light, width, height, labels = false, className }: Day
         {rise !== null && set !== null ? (
           <>
             <rect x={x(rise - DUSK)} width={x(DUSK)} height={height} className="fill-sky-dusk" />
-            <rect
-              x={x(rise)}
-              width={x(Math.max(0, set - rise))}
-              height={height}
-              className="fill-sky-day"
-            />
+            {dayRuns(rise, set).map(([from, to]) => (
+              <rect
+                key={from}
+                x={x(from)}
+                width={x(to - from)}
+                height={height}
+                className="fill-sky-day"
+              />
+            ))}
             <rect x={x(set)} width={x(DUSK)} height={height} className="fill-sky-dusk" />
           </>
         ) : null}

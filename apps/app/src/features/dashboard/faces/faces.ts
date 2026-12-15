@@ -14,11 +14,11 @@
 //   faceSettingsPatch({ face?, font?, weight? })  the config patch for
 //                               `updateConfig` (keys face, faceFont, faceWeight).
 //   faceTextProps(font, weight) data attributes for an element drawn in the
-//                               face's font: tokens.css maps them to the family,
+//                               face's font: styles/faces.css gives the family,
 //                               weight, tracking and italic (no inline styles).
 //   isFaceKind(kind)            the catalog marks these `face: true`.
 //
-// The React half (faces/index.ts re-exports it all):
+// The React half (face-tile.tsx, face-fonts.ts, face-picker.tsx, day-band.tsx):
 //   <FaceTile mono?>            a face's tile: padding, never a title row.
 //   useFaceRoom()               the room inside it, px.
 //   useFaceFont(font)           loads the font lazily; a stamp that changes when

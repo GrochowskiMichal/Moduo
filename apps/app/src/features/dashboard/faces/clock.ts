@@ -3,7 +3,7 @@
 // (ui/widgets/clock-widget.tsx) measures text and draws; this decides.
 
 import { DISPLAY_STEPS, type DisplayStep } from "../kit/fit";
-import { zoneOffsetMinutes } from "./solar";
+import { currentZone, zoneOffsetMinutes } from "./solar";
 
 /** Up to four places in World, here included (H34 a). */
 export const MAX_CLOCK_PLACES = 4;
@@ -24,12 +24,13 @@ export function readClockConfig(config: Record<string, unknown>): ClockConfig {
   return { zones, seconds: config.seconds === true };
 }
 
-/** "Europe/New_York" → "New York". */
+/** "America/New_York" → "New York"; an old id reads as today's city ("Europe/Kiev" → "Kyiv"). */
 export function zoneCity(zone: string): string {
-  return (zone.split("/").at(-1) ?? zone).replace(/_/g, " ");
+  const current = currentZone(zone);
+  return (current.split("/").at(-1) ?? current).replace(/_/g, " ");
 }
 
-/** "Here", "1 h behind", "8 h ahead", "5 h 30 min ahead". */
+/** "Same time", "1 h behind", "8 h ahead", "5 h 30 min ahead". */
 export function relativeLabel(diffMinutes: number): string {
   if (diffMinutes === 0) return "Same time";
   const abs = Math.abs(diffMinutes);
@@ -118,6 +119,11 @@ export function minuteLabel(m: number, hour12: boolean): string {
   return hour12 ? `${h % 12 || 12}:${mm}` : `${String(h).padStart(2, "0")}:${mm}`;
 }
 
+/** Whether the sun is up at `now`; a sunset after local midnight (Reykjavik in June) wraps. */
+export function sunIsUp(now: number, rise: number, set: number): boolean {
+  return rise <= set ? now >= rise && now < set : now >= rise || now < set;
+}
+
 /** Day's line: "Sunset 15:24" while the sun is up, else "Sunrise 07:39". Null without a sun. */
 export function sunLine(
   now: number,
@@ -126,7 +132,7 @@ export function sunLine(
   hour12: boolean,
 ): string | null {
   if (rise === null || set === null) return null;
-  return now >= rise && now < set
+  return sunIsUp(now, rise, set)
     ? `Sunset ${minuteLabel(set, hour12)}`
     : `Sunrise ${minuteLabel(rise, hour12)}`;
 }

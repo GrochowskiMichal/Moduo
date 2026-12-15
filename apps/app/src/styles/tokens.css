@@ -1198,18 +1198,18 @@
 [data-font="serif"] { --font-face-app: var(--font-ui); }
 [data-font="mono"]  { --font-face-app: "Geist Mono Variable", var(--font-body-mono); }
 
-/* Each face font's letter spacing and its Light, Regular and Bold (the real
+/* Each face font's Light, Regular and Bold (the real
    weights its file has). styles/faces.css applies them by data-face-font. */
 :root {
-  --face-app-tracking: -0.04em; --face-app-light: 250; --face-app-regular: 400; --face-app-bold: 700;
-  --face-geist-tracking: -0.04em; --face-geist-light: 250; --face-geist-regular: 400; --face-geist-bold: 700;
-  --face-fraunces-tracking: -0.02em; --face-fraunces-light: 300; --face-fraunces-regular: 400; --face-fraunces-bold: 700;
-  --face-shoulders-tracking: 0em; --face-shoulders-light: 300; --face-shoulders-regular: 400; --face-shoulders-bold: 700;
-  --face-nunito-tracking: -0.02em; --face-nunito-light: 300; --face-nunito-regular: 400; --face-nunito-bold: 700;
-  --face-mono-tracking: -0.04em; --face-mono-light: 300; --face-mono-regular: 400; --face-mono-bold: 700;
-  --face-bodoni-tracking: -0.02em; --face-bodoni-light: 400; --face-bodoni-regular: 500; --face-bodoni-bold: 700;
-  --face-space-tracking: -0.03em; --face-space-light: 300; --face-space-regular: 400; --face-space-bold: 700;
-  --face-unbounded-tracking: -0.03em; --face-unbounded-light: 250; --face-unbounded-regular: 400; --face-unbounded-bold: 700;
+  --face-app-light: 250; --face-app-regular: 400; --face-app-bold: 700;
+  --face-geist-light: 250; --face-geist-regular: 400; --face-geist-bold: 700;
+  --face-fraunces-light: 300; --face-fraunces-regular: 400; --face-fraunces-bold: 700;
+  --face-shoulders-light: 300; --face-shoulders-regular: 400; --face-shoulders-bold: 700;
+  --face-nunito-light: 300; --face-nunito-regular: 400; --face-nunito-bold: 700;
+  --face-mono-light: 300; --face-mono-regular: 400; --face-mono-bold: 700;
+  --face-bodoni-light: 400; --face-bodoni-regular: 500; --face-bodoni-bold: 700;
+  --face-space-light: 300; --face-space-regular: 400; --face-space-bold: 700;
+  --face-unbounded-light: 250; --face-unbounded-regular: 400; --face-unbounded-bold: 700;
 }
 
 /* The sky (H32 b): a quiet day, dusk and night on Clock's Day and World faces,

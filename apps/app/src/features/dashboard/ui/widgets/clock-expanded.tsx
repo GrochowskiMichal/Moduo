@@ -22,6 +22,7 @@ import { useTimeRegion } from "@/lib/time-region";
 import { clockPlaces, MAX_CLOCK_PLACES, readClockConfig, zoneCity } from "../../faces/clock";
 import { FacePicker } from "../../faces/face-picker";
 import type { FaceSettings } from "../../faces/faces";
+import { isOldZone } from "../../faces/solar";
 import { TileBoxProvider } from "../../kit/tile-box";
 import { TILE_BOXES, tileBoxFor } from "../../kit/tile-boxes";
 import type { ExpandedSlotProps, SettingsFormProps } from "../../registry/widget-slots";
@@ -30,11 +31,12 @@ import { ClockFace, ClockWidget } from "./clock-widget";
 /** The 1440×900 window: where the expanded view draws the tile (studio `expanded4`). */
 const HOME_WINDOW = TILE_BOXES[2];
 
-/** Every zone this browser knows. */
+/** Every place this browser knows: no old ids (WebKit lists Asia/Calcutta) and no Etc/GMT±N. */
 function knownZones(): string[] {
   try {
     const supported = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
-    return supported ? supported("timeZone") : [];
+    const all = supported ? supported("timeZone") : [];
+    return all.filter((zone) => !zone.startsWith("Etc/") && !isOldZone(zone));
   } catch {
     return [];
   }
@@ -54,6 +56,9 @@ export function ClockSettings({ widget, updateConfig }: SettingsFormProps) {
   const { zones, seconds } = readClockConfig(widget.config);
   // The thumbnails draw one fixed moment: now, when the form opened.
   const [now] = useState(() => new Date());
+  // readClockConfig gives a new array each render: key the thumbnails on its contents,
+  // or every render makes a new component type and remounts all four.
+  const zonesKey = zones.join("\n");
 
   const Thumb = useMemo(
     () =>
@@ -61,7 +66,7 @@ export function ClockSettings({ widget, updateConfig }: SettingsFormProps) {
         return (
           <ClockFace
             settings={settings}
-            zones={zones}
+            zones={zonesKey ? zonesKey.split("\n") : []}
             here={here}
             now={now}
             hour12={region.hour12}
@@ -70,7 +75,7 @@ export function ClockSettings({ widget, updateConfig }: SettingsFormProps) {
           />
         );
       },
-    [zones, here, now, region.hour12, region.dateOrder],
+    [zonesKey, here, now, region.hour12, region.dateOrder],
   );
 
   return (

@@ -4,9 +4,10 @@
 // own options beside the font and weight (`children`: Clock's places, Weather's
 // place and units). Writes go through `updateConfig` only.
 
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useId } from "react";
 
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { RadioGroup, RadioGroupChoice } from "@/components/ui/radio-group";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
 
@@ -28,8 +29,11 @@ import {
   readFaceSettings,
 } from "./faces";
 
-/** A thumbnail: the face at 1×1 in the 1024×700 window, drawn at three quarters. */
+/** A thumbnail: the face at 1×1 in the 1024×700 window, drawn at three quarters (`scale-75`). */
 const THUMB_BOX = tileBoxFor(TILE_BOXES[0], "1x1");
+const THUMB_SCALE = 0.75;
+const THUMB_WIDTH = Math.round(THUMB_BOX.width * THUMB_SCALE);
+const THUMB_HEIGHT = Math.round(THUMB_BOX.height * THUMB_SCALE);
 
 export interface FacePickerProps {
   kind: FaceKind;
@@ -43,58 +47,64 @@ export interface FacePickerProps {
 
 export function FacePicker({ kind, config, updateConfig, Thumb, children }: FacePickerProps) {
   const settings = readFaceSettings(kind, config);
+  const faceHeading = useId();
+  const fontHeading = useId();
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Eyebrow as="p">Face</Eyebrow>
-        <div className="flex flex-wrap gap-3">
-          {FACES[kind].map((face) => {
-            const on = face.key === settings.face;
-            return (
-              <button
-                key={face.key}
-                type="button"
-                aria-pressed={on}
-                onClick={() => updateConfig(faceSettingsPatch({ face: face.key }))}
+        <Eyebrow as="p" id={faceHeading}>
+          Face
+        </Eyebrow>
+        <RadioGroup
+          aria-labelledby={faceHeading}
+          value={settings.face}
+          onValueChange={(face) => updateConfig(faceSettingsPatch({ face }))}
+          className="flex flex-wrap gap-3"
+        >
+          {FACES[kind].map((face) => (
+            <RadioGroupChoice
+              key={face.key}
+              value={face.key}
+              className={cn(
+                "group flex flex-col items-center gap-1.5 rounded-lg text-xs",
+                "text-muted-foreground hover:text-foreground data-[state=checked]:text-foreground",
+                ROW_FOCUS_RING,
+              )}
+            >
+              <span
+                style={{ width: THUMB_WIDTH, height: THUMB_HEIGHT }}
                 className={cn(
-                  "group flex flex-col items-center gap-1.5 rounded-lg text-xs",
-                  on ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-                  ROW_FOCUS_RING,
+                  "block overflow-hidden rounded-lg bg-card ring-1 ring-border",
+                  "group-data-[state=checked]:ring-2 group-data-[state=checked]:ring-ring",
                 )}
               >
-                <span
-                  className={cn(
-                    "block h-[103px] w-22 overflow-hidden rounded-lg bg-card",
-                    on ? "ring-2 ring-ring" : "ring-1 ring-border",
-                  )}
-                >
-                  <span inert className="block origin-top-left scale-75">
-                    <TileBoxProvider box={THUMB_BOX}>
-                      <Thumb settings={{ ...settings, face: face.key }} />
-                    </TileBoxProvider>
-                  </span>
+                <span inert className="block origin-top-left scale-75">
+                  <TileBoxProvider box={THUMB_BOX}>
+                    <Thumb settings={{ ...settings, face: face.key }} />
+                  </TileBoxProvider>
                 </span>
-                {face.label}
-              </button>
-            );
-          })}
-        </div>
+              </span>
+              {face.label}
+            </RadioGroupChoice>
+          ))}
+        </RadioGroup>
       </div>
 
       <div className="flex flex-wrap items-start gap-8">
         <div className="flex min-w-48 flex-1 flex-col gap-2">
-          <Eyebrow as="p">Font</Eyebrow>
-          <div className="flex flex-col gap-0.5" role="radiogroup" aria-label="Font">
+          <Eyebrow as="p" id={fontHeading}>
+            Font
+          </Eyebrow>
+          <RadioGroup
+            aria-labelledby={fontHeading}
+            value={settings.font}
+            onValueChange={(font) => updateConfig(faceSettingsPatch({ font: font as FaceFontKey }))}
+            className="flex flex-col gap-0.5"
+          >
             {FACE_FONTS.map((f) => (
-              <FontOption
-                key={f.key}
-                font={f.key}
-                name={f.name}
-                on={f.key === settings.font}
-                onPick={() => updateConfig(faceSettingsPatch({ font: f.key }))}
-              />
+              <FontOption key={f.key} font={f.key} name={f.name} />
             ))}
-          </div>
+          </RadioGroup>
           <div className="mt-3 flex flex-col gap-2">
             <Eyebrow as="p">Weight</Eyebrow>
             <SegmentedControl
@@ -116,34 +126,19 @@ export function FacePicker({ kind, config, updateConfig, Thumb, children }: Face
 }
 
 /** One font, named in itself (it loads when the list shows it). */
-function FontOption({
-  font,
-  name,
-  on,
-  onPick,
-}: {
-  font: FaceFontKey;
-  name: string;
-  on: boolean;
-  onPick: () => void;
-}) {
+function FontOption({ font, name }: { font: FaceFontKey; name: string }) {
   useFaceFont(font);
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a list of fonts drawn in themselves, not native radios
-    <button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      onClick={onPick}
+    <RadioGroupChoice
+      value={font}
       className={cn(
         "flex h-7.5 items-center rounded-md px-2.5 text-left text-lg whitespace-nowrap",
-        on
-          ? "bg-state-active text-foreground"
-          : "text-muted-foreground hover:bg-state-hover hover:text-foreground",
+        "text-muted-foreground hover:bg-state-hover hover:text-foreground",
+        "data-[state=checked]:bg-state-active data-[state=checked]:text-foreground",
         ROW_FOCUS_RING,
       )}
     >
       <span {...faceTextProps(font, "regular")}>{name}</span>
-    </button>
+    </RadioGroupChoice>
   );
 }

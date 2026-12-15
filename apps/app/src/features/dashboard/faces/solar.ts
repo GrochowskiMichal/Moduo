@@ -9,13 +9,32 @@
 // band. To refresh it, parse both files again (coordinates are ±DDMM[SS]
 // ±DDDMM[SS]) and keep zone1970's row when a zone is in both.
 //
+// zone-aliases.json: tzdata 2026c's links (the `backward` names, as tzdata.zi
+// lists them) for the old ids some engines still return (WebKit gives
+// Asia/Calcutta, Europe/Kiev, Asia/Saigon), each pointing at the zone of the
+// same place. Links tzdata merged only by shared rules (Africa/Timbuktu →
+// Abidjan, Pacific/Truk → Port Moresby) are left out: no band beats a far
+// city's band. Iceland and Africa/Asmera point at their own city.
+//
 // The sun: the sunrise equation (Wikipedia, "Sunrise equation"), good to a
 // minute or two away from the poles, with the standard −0.833° for refraction
 // and the sun's radius.
 
+import ALIASES from "./zone-aliases.json";
 import ZONES from "./zones.json";
 
 const COORDS = ZONES as unknown as Record<string, readonly [number, number]>;
+const CURRENT = ALIASES as Record<string, string>;
+
+/** The current id for an old one ("Asia/Calcutta" → "Asia/Kolkata"); else the id itself. */
+export function currentZone(zone: string): string {
+  return CURRENT[zone] ?? zone;
+}
+
+/** Whether the zone is an old id that names another zone. */
+export function isOldZone(zone: string): boolean {
+  return zone in CURRENT;
+}
 
 const DAY_MS = 86_400_000;
 const J1970 = 2440587.5;
@@ -24,7 +43,7 @@ const RAD = Math.PI / 180;
 
 /** A zone's [latitude, longitude], or null when the database has none. */
 export function zoneCoords(zone: string): readonly [number, number] | null {
-  return COORDS[zone] ?? null;
+  return COORDS[zone] ?? COORDS[currentZone(zone)] ?? null;
 }
 
 /** Minutes the zone's wall clock is ahead of UTC at `at` (negative behind). */

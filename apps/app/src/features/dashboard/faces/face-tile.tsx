@@ -131,10 +131,13 @@ export function useFaceWidths(
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // Layout px, not screen px: a face drawn scaled (the picker's thumbnails at
+    // three quarters) would otherwise measure its text too narrow and pick a step too big.
+    const scale = el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
     const next = new Map<string, number>();
     for (const span of Array.from(el.children) as HTMLElement[]) {
       const k = span.dataset.measure;
-      if (k !== undefined) next.set(k, span.getBoundingClientRect().width + 2);
+      if (k !== undefined) next.set(k, span.getBoundingClientRect().width / (scale || 1) + 2);
     }
     setWidths((prev) => {
       if (prev && prev.size === next.size) {
