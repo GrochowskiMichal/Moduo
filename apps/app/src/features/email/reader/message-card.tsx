@@ -23,6 +23,7 @@ import {
 import { AttachmentStrip } from "./attachments";
 import { bodyIsPending, BodyPending } from "./body-pending";
 import { openEmailLink, useFrameLinks } from "./frame-links";
+import { useOriginalColours } from "./original-colours";
 import { recipientsOf, shortDay, toLine } from "./reader-format";
 import { buildReaderDoc, type ReaderImagesInput } from "./sanitize";
 import { TrackerBar } from "./tracker-bar";
@@ -160,6 +161,7 @@ export function HtmlBody({
   chrome = "bar",
   onSelection,
   onMailto,
+  colourKey,
 }: Required<Pick<MessageCardProps, "message" | "images" | "trackerBlocking">> &
   Pick<MessageCardProps, "darkSurface" | "onAlwaysImages"> & {
     /** "bar": today's tracker bar above the mail. "colours" (Mail v4): the reader says
@@ -169,11 +171,16 @@ export function HtmlBody({
     onSelection?: (text: string, left?: boolean) => void;
     /** A mailto: link in the mail opens a new email here; absent, the system's mail app. */
     onMailto?: (prefill: MailtoPrefill) => void;
+    /** Mail v4: the conversation whose colours the reader's ⋯ menu sets; the body then
+     *  draws no colours toggle of its own. */
+    colourKey?: string;
   }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const height = useIframeHeight(ref, message.id);
   const [loadOnce, setLoadOnce] = useState(false);
-  const [original, setOriginal] = useState(false);
+  const [ownOriginal, setOriginal] = useState(false);
+  const sharedOriginal = useOriginalColours(colourKey);
+  const original = colourKey ? sharedOriginal : ownOriginal;
   const dark = !!darkSurface && !original;
   // Built once per message, images state and surface (W24): the caller's `images` is a
   // fresh object every render, and sanitizing is the reader's heaviest work.
@@ -196,7 +203,7 @@ export function HtmlBody({
   return (
     <div className="flex flex-col gap-2">
       {chrome === "colours" ? (
-        darkSurface ? (
+        darkSurface && !colourKey ? (
           <div className="flex justify-end">
             <Button
               size="sm"
@@ -215,7 +222,9 @@ export function HtmlBody({
           senderName={senderName(message)}
           onLoadImages={() => setLoadOnce(true)}
           onAlways={onAlwaysImages ? () => onAlwaysImages(message.from.email) : undefined}
-          colours={darkSurface ? { original, onToggle: () => setOriginal((o) => !o) } : null}
+          colours={
+            darkSurface && !colourKey ? { original, onToggle: () => setOriginal((o) => !o) } : null
+          }
         />
       )}
       {/* The one sanctioned non-token surface: foreign HTML, sandboxed with
@@ -226,7 +235,7 @@ export function HtmlBody({
         title={`Message from ${senderName(message)}`}
         sandbox="allow-scripts"
         srcDoc={doc.srcDoc}
-        className="block w-full rounded-md border border-hairline"
+        className="block w-full rounded-md"
         style={{ height: height ?? IFRAME_FALLBACK_PX }}
       />
     </div>

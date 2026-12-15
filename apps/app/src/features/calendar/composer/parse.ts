@@ -2,7 +2,10 @@
 // where and who. Deterministic and local (AI stays MCP-only). Every word it
 // reads comes back as a token so the box can highlight it as you type; the
 // words it reads as when, where and the calendar leave the title, people stay.
+// Days and 24-hour times come from the same reader as task capture
+// (spine/date-words, SN-7), so Polish and English read the same in both.
 
+import { findClockWords, findDayWords } from "../../spine/date-words";
 import { firstFreeStart } from "./hops";
 
 export type ComposerPerson = {
@@ -57,15 +60,6 @@ export type ComposerParse = {
 
 const MEAL = /\b(lunch|dinner|brunch|coffee|drinks|breakfast)\b/i;
 const LONG_MEAL = /\b(lunch|dinner|brunch|breakfast|drinks)\b/i;
-const WEEKDAYS: Record<string, number> = {
-  sun: 0,
-  mon: 1,
-  tue: 2,
-  wed: 3,
-  thu: 4,
-  fri: 5,
-  sat: 6,
-};
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const WINDOWS: Record<string, [number, number]> = {
   morning: [9 * 60, 12 * 60],
@@ -88,11 +82,6 @@ const OFFICE_RE = /\b(?:at\s+)?the\s+office\b|\b(?:at|in)\s+office\b|\b(in perso
 const PLACE_RE = /\bat\s+([A-Z][\w'’&.-]*(?:\s+[A-Z][\w'’&.-]*){0,3})/;
 const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const PEOPLE_RE = /\b(with|and)\s+([a-z][a-z'’-]*)|@([a-z][a-z'’-]*)/g;
-
-function addDays(dayStartMs: number, n: number): number {
-  const d = new Date(dayStartMs);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
-}
 
 function dayOf(ms: number): number {
   const d = new Date(ms);
@@ -122,42 +111,45 @@ type Reader = {
   lower: string;
   tokens: ComposerToken[];
   take: (m: RegExpExecArray, kind: ComposerTokenKind) => void;
+  takeSpan: (start: number, end: number, kind: ComposerTokenKind) => void;
 };
 
 function reader(text: string): Reader {
   const tokens: ComposerToken[] = [];
   const free = (start: number, end: number) =>
     tokens.every((t) => end <= t.start || start >= t.end);
+  const takeSpan = (start: number, end: number, kind: ComposerTokenKind) => {
+    if (free(start, end)) tokens.push({ start, end, kind });
+  };
   return {
     text,
     lower: text.toLowerCase(),
     tokens,
-    take: (m, kind) => {
-      if (free(m.index, m.index + m[0].length)) {
-        tokens.push({ start: m.index, end: m.index + m[0].length, kind });
-      }
-    },
+    take: (m, kind) => takeSpan(m.index, m.index + m[0].length, kind),
+    takeSpan,
   };
 }
 
-/** The named day, if any: today, tomorrow, a weekday (the next one, today included) or a date. */
+/**
+ * The named day, if any: today, tomorrow, a weekday (the next one, today
+ * included), a date; in Polish too (jutro, w piątek, 25.12., za 3 dni).
+ */
 function readDay(
   r: Reader,
   nowMs: number,
 ): { dayStartMs: number; window: [number, number] | null } | null {
   const today = dayOf(nowMs);
-  let m = DAY_RE.exec(r.lower);
-  if (m) {
-    r.take(m, "day");
-    const w = m[1];
-    if (w === "today") return { dayStartMs: today, window: null };
-    if (w === "tonight") return { dayStartMs: today, window: WINDOWS.tonight };
-    if (w === "tomorrow" || w === "tmrw") return { dayStartMs: addDays(today, 1), window: null };
-    const want = WEEKDAYS[w.slice(0, 3)];
-    const ahead = (want - new Date(today).getDay() + 7) % 7;
-    return { dayStartMs: addDays(today, ahead), window: null };
+  const word = findDayWords(r.text, new Date(nowMs), { english: true })[0];
+  const tonight = /\btonight\b/.exec(r.lower);
+  if (tonight && (!word || tonight.index < word.start)) {
+    r.take(tonight, "day");
+    return { dayStartMs: today, window: WINDOWS.tonight };
   }
-  m = DATE_RE.exec(r.lower);
+  if (word) {
+    r.takeSpan(word.start, word.end, "day");
+    return { dayStartMs: word.day.getTime(), window: null };
+  }
+  const m = DATE_RE.exec(r.lower);
   if (!m) return null;
   r.take(m, "day");
   const month = MONTHS.indexOf(m[1] ?? m[4]);
@@ -180,6 +172,12 @@ function readTime(r: Reader): { start: number | null; end: number | null } {
     if (end <= start) end += 12 * 60;
     r.take(m, "time");
     return { start, end };
+  }
+  // 24-hour forms first ("o 15", "jutro 1530"): as typed, never moved to the afternoon.
+  const clock = findClockWords(r.text)[0];
+  if (clock) {
+    r.takeSpan(clock.start, clock.end, "time");
+    return { start: clock.hour * 60 + clock.minute, end: null };
   }
   m = TIME_RE.exec(r.lower);
   if (!m) return { start: null, end: null };

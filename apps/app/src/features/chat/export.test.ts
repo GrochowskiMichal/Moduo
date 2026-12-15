@@ -228,7 +228,8 @@ describe("export and erasure: Chat in the lossless export (AC12.8)", () => {
     expect(messages.map((m) => m.id)).toEqual(["r1", "r1a", "r1b"]);
     expect(messages[0]!.reactions).toEqual({ "👍": [ME, ANA] });
     const md = out.files[Object.keys(out.files).find((k) => k.endsWith(".md"))!] as string;
-    expect(md).toContain("# #general");
+    expect(md).toContain("# general\n");
+    expect(md).not.toContain("#general");
     expect(md).toContain("Reactions: 👍 Maciej, Ana");
     expect(md).toContain("**Maciej** · 2026-10-10T00:00:02.000Z · reply to Ana (r1)");
   });

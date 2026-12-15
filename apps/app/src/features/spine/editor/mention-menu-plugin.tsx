@@ -63,7 +63,11 @@ type MentionMenuState = {
   nodeKey: NodeKey;
   startOffset: number;
   endOffset: number;
-  top: number;
+  /** Where the menu sits: below the caret (`top`) or above it (`bottom`). */
+  place: MenuPlace;
+  /** The caret's line, where `/date`'s calendar anchors. */
+  caretTop: number;
+  caretBottom: number;
   /** At the caret (the window keeps a minimum-width menu inside it). */
   left: number;
   /** The menu stays between these: its host dialog's edges, else the window's. */
@@ -143,6 +147,29 @@ const MENU_MIN_WIDTH = 240;
 /** How far inside a host dialog's edge the menu stays. */
 const DIALOG_INSET = 8;
 const MENU_MAX_HEIGHT = 320;
+/** The menu's gap from the caret, and from the window's edges. */
+const MENU_GAP = 8;
+const MENU_MARGIN = 12;
+
+/**
+ * Where the menu goes (fixed): `top` below the caret when a full-height menu
+ * fits there; else above it, by its `bottom` edge, so a short menu sits right
+ * on the caret instead of a full menu's height away; else on the roomier side.
+ * `maxHeight` only when that side is shorter than the menu's own cap.
+ */
+export type MenuPlace =
+  { top: number; maxHeight?: number } | { bottom: number; maxHeight?: number };
+
+export function placeMenu(caret: { top: number; bottom: number }, windowHeight: number): MenuPlace {
+  const below = windowHeight - MENU_MARGIN - (caret.bottom + MENU_GAP);
+  const above = caret.top - MENU_GAP - MENU_MARGIN;
+  const cap = (room: number) =>
+    room < MENU_MAX_HEIGHT ? { maxHeight: Math.max(0, Math.floor(room)) } : {};
+  if (below >= MENU_MAX_HEIGHT || below >= above) {
+    return { top: caret.bottom + MENU_GAP, ...cap(below) };
+  }
+  return { bottom: windowHeight - caret.top + MENU_GAP, ...cap(above) };
+}
 
 function resolveMentionMenuState(
   editor: LexicalEditor,
@@ -169,13 +196,8 @@ function resolveMentionMenuState(
     const range = domSelection.getRangeAt(0).cloneRange();
     range.collapse(true);
     const rect = range.getBoundingClientRect();
-    const margin = 12;
-
-    let top = rect.bottom + 8;
-    if (top + MENU_MAX_HEIGHT > window.innerHeight - margin) {
-      top = Math.max(margin, rect.top - 8 - MENU_MAX_HEIGHT);
-    }
-    top = Math.min(top, Math.max(margin, window.innerHeight - margin - MENU_MAX_HEIGHT));
+    const margin = MENU_MARGIN;
+    const place = placeMenu(rect, window.innerHeight);
     const maxLeft = Math.max(margin, window.innerWidth - MENU_MIN_WIDTH - margin);
     const left = Math.max(margin, Math.min(rect.left, maxLeft));
     // Inside a dialog (the capture), the menu keeps within the dialog's edges.
@@ -190,7 +212,9 @@ function resolveMentionMenuState(
       nodeKey: node.getKey(),
       startOffset: found.start,
       endOffset: anchor.offset,
-      top,
+      place,
+      caretTop: rect.top,
+      caretBottom: rect.bottom,
       left,
       floor,
       right,
@@ -309,7 +333,11 @@ export function MentionMenuPlugin({
   const [menu, setMenu] = useState<MentionMenuState | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
   // `/date` opens a calendar where the menu was; the pick goes where the caret was.
-  const [datePicker, setDatePicker] = useState<{ top: number; left: number } | null>(null);
+  const [datePicker, setDatePicker] = useState<{
+    top: number;
+    bottom: number;
+    left: number;
+  } | null>(null);
   const pickerSelection = useRef<RangeSelection | null>(null);
   // The drawn menu's width, so it can keep inside its dialog (it grows with
   // its longest entry).
@@ -424,7 +452,11 @@ export function MentionMenuPlugin({
         const selection = $getSelection();
         pickerSelection.current = $isRangeSelection(selection) ? selection.clone() : null;
       });
-      setDatePicker({ top: activeMenu.top, left: activeMenu.left });
+      setDatePicker({
+        top: activeMenu.caretTop,
+        bottom: activeMenu.caretBottom,
+        left: activeMenu.left,
+      });
       setMenu(null);
       return;
     }
@@ -594,13 +626,25 @@ export function MentionMenuPlugin({
         }}
       >
         <PopoverAnchor asChild>
+          {/* The caret's line: the calendar opens under it, or over it
+              when there's no room below (a composer at the window's foot). */}
           <span
             aria-hidden
-            className="pointer-events-none fixed size-0"
-            style={{ top: datePicker.top, left: datePicker.left }}
+            className="pointer-events-none fixed w-0"
+            style={{
+              top: datePicker.top,
+              left: datePicker.left,
+              height: Math.max(0, datePicker.bottom - datePicker.top),
+            }}
           />
         </PopoverAnchor>
-        <PopoverContent align="start" side="bottom" className="w-auto p-0" aria-label="Pick a date">
+        <PopoverContent
+          align="start"
+          side="bottom"
+          sideOffset={MENU_GAP}
+          className="w-auto p-0"
+          aria-label="Pick a date"
+        >
           <Calendar
             mode="single"
             autoFocus
@@ -630,7 +674,10 @@ export function MentionMenuPlugin({
       // turned pointer events off on <body> (TV-U14).
       className="pointer-events-auto fixed z-[var(--z-popover)] max-h-80 min-w-60 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
       ref={menuBoxRef}
-      style={{ top: menu.top, left: menuLeftWithin(menu.left, menuWidth, menu.floor, menu.right) }}
+      style={{
+        ...menu.place,
+        left: menuLeftWithin(menu.left, menuWidth, menu.floor, menu.right),
+      }}
       role="listbox"
       aria-label={trigger === "tag" ? "Link a tag" : trigger === "ref" ? "Insert" : "Mention"}
     >

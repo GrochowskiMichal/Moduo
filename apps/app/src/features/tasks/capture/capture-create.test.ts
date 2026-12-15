@@ -11,6 +11,7 @@ import {
   type CapturePlan,
   type CaptureTaskPlan,
   mentionsStillIn,
+  planToTask,
   runCapture,
   undoCapture,
 } from "./capture-create";
@@ -150,6 +151,15 @@ const plan = (tasks: CaptureTaskPlan[], over: Partial<CapturePlan> = {}): Captur
   source: null,
   queueTop: false,
   ...over,
+});
+
+describe("planToTask: a deadline's time (SN-7)", () => {
+  it('"do piątku o 15" sends the due day with its time; no day, no time', () => {
+    const task = planToTask(WS, item({ dueDay: "2026-12-18", dueTime: "15:00" }));
+    expect([task.dueOn, task.dueTime]).toEqual(["2026-12-18", "15:00"]);
+    expect(planToTask(WS, item({ dueTime: "15:00" })).dueTime ?? null).toBeNull();
+    expect(planToTask(WS, item({ dueDay: "2026-12-18" })).dueTime ?? null).toBeNull();
+  });
 });
 
 describe("mentionsStillIn (the description's @-mentions, call #15)", () => {

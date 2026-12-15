@@ -4,8 +4,10 @@
 // computer's words. §16's other keys (u, #, ⌫, ⇧J, ⇧K, ⌘A, y, ⇧Y, ⇧N, c, ⌘N, o, F6 and
 // the g chords) join the frame's groups, so every key Mail binds is listed.
 
-import { presetDef } from "@/lib/hotkeys/presets";
+import { presetDef, presetMap } from "@/lib/hotkeys/presets";
 import { isSequenceKey, keysFor } from "@/lib/hotkeys/registry";
+import { currentBindings } from "@/lib/keymap/bindings";
+import { commandKeys } from "@/lib/keymap/effective";
 
 import { formatMailKey, type MailKeyId } from "../keys";
 import { keyWords } from "./keys-platform";
@@ -136,12 +138,15 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
   },
 ];
 
-/** Every key of a binding under a preset, as Mail writes keys (a chord reads "g h"). */
+/** Every key a binding has under a preset with the person's own keys over it (SN-2: theirs,
+ *  and none where theirs took it), as Mail writes keys (a chord reads "g h"). */
 function keysOf(id: MailKeyId, preset: string, mac: boolean): string[] {
-  // Deduped: `?` is bound twice (`?` and Shift+/, registry.ts), and reads once.
+  const def = presetDef(id, preset);
+  const layers = { preset: presetMap(preset), bindings: currentBindings(), modules: null };
+  // Deduped: `?` is bound twice (`?` and Shift+/, commands.json), and reads once.
   return [
     ...new Set(
-      keysFor(presetDef(id, preset), mac).map((k) =>
+      keysFor({ ...def, keys: commandKeys(id, layers) }, mac).map((k) =>
         isSequenceKey(k)
           ? k.map((step) => formatMailKey(step, mac)).join(" ")
           : formatMailKey(k, mac),

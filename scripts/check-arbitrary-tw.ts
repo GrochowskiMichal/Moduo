@@ -112,19 +112,6 @@ const IGNORED_PATHS: string[] = [
   // remove it as soon as its feature brief lands.
   "src/features/dashboard/ui/widgets/pomodoro-widget.tsx",
   "src/features/dashboard/ui/widgets/tasks-widget.tsx",
-  "src/features/mindmap/ui/edge-style-menu.tsx",
-  "src/features/mindmap/ui/mindmap-empty-state.tsx",
-  "src/features/mindmap/ui/components/mindmap-relations.tsx",
-  "src/features/mindmap/ui/components/mindmap-toolbar.tsx",
-  "src/features/mindmap/ui/custom-node.tsx",
-  "src/features/mindmap/ui/mindmap-workspace.tsx",
-
-  // Hardcoded color CONSTANTS / defaults (not Tailwind classes) surfaced when
-  // the gate's color coverage was widened. Deferred to the curated label-color
-  // palette work (an open question in docs/DESIGN_SYSTEM.md) + the mindmap
-  // brief (legacy).
-  "src/features/mindmap/ui/components/mindmap-mini-map.tsx",
-  "src/features/mindmap/ui/types.ts",
 ];
 
 const PROJECT_ROOT = process.cwd();

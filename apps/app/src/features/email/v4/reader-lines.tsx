@@ -292,7 +292,7 @@ export function FinishedLine({
           {onDone ? (
             <Button size="sm" variant="secondary" onClick={onDone}>
               Also mark the email as Done
-              <Kbd>e</Kbd>
+              <Kbd tone="inherit">e</Kbd>
             </Button>
           ) : null}
           {onOpenTask ? (

@@ -60,7 +60,8 @@ export function parseChatWaitingPayload(payload: Record<string, unknown>): ChatW
 export function chatWaitingEmail(data: ChatWaitingData): EmailDoc {
   const workspace = singleLine(data.workspaceName, 80);
   const sender = singleLine(data.senderName, 80);
-  const channel = data.conversationName ? `#${singleLine(data.conversationName, 80)}` : null;
+  // A channel as typed, never "#name" (chat-final call 33).
+  const channel = data.conversationName ? singleLine(data.conversationName, 80) : null;
   const many = data.count > 1;
   const subject = many ? `${data.count} messages are waiting in ${workspace}` : `${sender} messaged you in ${workspace}`;
   const where =

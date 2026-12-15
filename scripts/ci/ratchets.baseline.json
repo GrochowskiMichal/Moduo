@@ -307,22 +307,6 @@
       "receive": 43,
       "reconcile": 23
     },
-    "apps/app/src/features/mindmap/ui/components/mindmap-relations.tsx": {
-      "MindmapRelations": 33,
-      "MindmapRelations>useMemo(cb)#2": 36
-    },
-    "apps/app/src/features/mindmap/ui/custom-node.tsx": {
-      "MindmapCustomNode": 73
-    },
-    "apps/app/src/features/mindmap/ui/edge-style.ts": {
-      "normalizeEdgeData": 16
-    },
-    "apps/app/src/features/mindmap/ui/mermaid-import.ts": {
-      "parseMermaidToMindmap": 186
-    },
-    "apps/app/src/features/mindmap/ui/use-mindmap-keyboard.ts": {
-      "useMindmapKeyboard>useEffect(cb)>onKeyDown": 36
-    },
     "apps/app/src/features/notes/editor/markdown.ts": {
       "replace#5": 22
     },

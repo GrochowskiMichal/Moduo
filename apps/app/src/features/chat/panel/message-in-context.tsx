@@ -56,6 +56,8 @@ export function MessageInContext({
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   // The message sits in the middle of the list; only the list scrolls (never the stream).
   const listRef = useRef<HTMLOListElement>(null);
+  // Before the early returns below: a hook must run on every render.
+  const crew = useCrew();
   useLayoutEffect(() => {
     const list = listRef.current;
     const here = list?.querySelector<HTMLElement>("[data-current]");
@@ -83,7 +85,6 @@ export function MessageInContext({
     return <p className="px-2 text-sm text-subtle-foreground">That message isn't available.</p>;
   }
   const ctx: BodyContext = { selfId, personOf, onPersonClick };
-  const crew = useCrew();
   return (
     <ol
       ref={listRef}

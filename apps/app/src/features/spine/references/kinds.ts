@@ -58,9 +58,9 @@ export function deletedLabel(kind: ReferenceKind): string {
   return `Deleted ${referenceNoun(kind)}`;
 }
 
-/** An archived item's tombstone: "Website · archived" (its noun when it has no name). */
+/** An archived item in words: "Website, archived" (its noun when it has no name; chat-final call 34). */
 export function archivedLabel(kind: ReferenceKind, title: string): string {
-  return `${title.trim() || `Archived ${NOUN[kind]}`}${title.trim() ? " · archived" : ""}`;
+  return `${title.trim() || `Archived ${NOUN[kind]}`}${title.trim() ? ", archived" : ""}`;
 }
 
 /** What an item you can't open reads as, everywhere (no title, no type). */

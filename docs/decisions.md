@@ -441,6 +441,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Spine: links, activity, notifications, inbox → [decisions/spine.md](decisions/spine.md)
 
+- 2026-12-14 · SN-12, Search learns: picks are kept per person by the query's first three folded letters, ranked in a band of their own after exact titles, and reset for every workspace at once
+- 2026-12-14 · Search and New: ⌘K finds, ⌘N makes, a number picks the module, one bar for both; every key comes from one rebindable table
 - 2026-10-28 · GS-8, recents are written only through ops; `search_all`'s personal term is cut into the live body; opens are recorded at the entity-open listener
 - 2026-10-28 · GS-5, contacts, companies and events on the search contract: events are matched set-based with the calendar ceiling read once, people and companies per match with `can_access`, and an email's domain is a word
 - 2026-10-28 · GS-4, tasks are indexed by expression (not a stored column), so writers may run `search__unaccent`; `tasks_search` moves to the contract's word matching; projects are registered by a trigger
@@ -466,6 +468,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Tasks and Timeline → [decisions/tasks.md](decisions/tasks.md)
 
+- 2026-12-14 · Polish and English dates read in one sentence; undone, quoted and pasted words stay literal (SN-7, agent's choices under calls 37 a and 38 a)
 - 2026-11-30 · Agent-native workspace: Delegated Identities act under their own name, and in ANW workspaces they may ask and propose (ANW, Mike's engineer-mode call)
 - 2026-11-26 · A polish pass on Tasks: late in words everywhere, nothing at 0, a failed load claims nothing
 - 2026-10-20 · The plan view is a controller and a layout (PV-B3)
@@ -567,6 +570,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Chat → [decisions/chat.md](decisions/chat.md)
 
+- 2026-12-08 · Leaving a private channel asks first; Unmute restores your earlier level (call 12 follow-ups)
+- 2026-12-08 · Scheduled send (CF-8, call 14): one author-only table, sent by a minute job through chat_op_send as the author
+- 2026-12-08 · Chat final pass, calls 15, 26, 33 and 34 as built (CF-9 and the small calls)
 - 2026-11-30 · The "D.I." channel carries ANW's agent threads, questions and approvals (ANW-7, ANW-8, ANW-11, Mike's engineer-mode call)
 - 2026-10-20 · A sign-out keeps Chat's waiting sends (Track C3, as Tasks since #509)
 - 2026-10-16 · CV-21 (agents and MCP tools) — the agent's choices; five are open calls for Maciej
@@ -610,11 +616,16 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-14 · One action list per item kind, read by the bar's Tab; ⌘↵ opens a result in the right panel of the page you're on (SN-5)
+- 2026-12-14 · Module order: people reorder the modules in Settings → Preferences → Top bar (Home first), and the top bar, the ⌘ numbers, the bar's tabs row and the capture's type keys follow one ordered list (SN-13)
+- 2026-12-14 · Your own keys: Settings → Keyboard rebinds any movable command; the keys you set win over the preset and the defaults, and the Mail v4 gate on presets and Keyboard is gone (SN-2)
+- 2026-12-14 · The one bar's Search (SN-3): its keys are read on its own line, its content mounts per opening, and only engines that filter get chips
+- 2026-12-14 · Every key the app binds comes from one table, `lib/keymap/commands.json`; the registry, the key labels and the ? sheet are views of it (SN-1) *(partly superseded)*
 - 2026-12-08 · Mono selects at 16% on Light; every other accent keeps 18%
 - 2026-12-08 · A mode row too long for the bar's centre moves its last actions under More ▾; Live keeps its width
 - 2026-12-08 · A text field marks focus with its edge at full strength, and a frameless field shows only its caret
 - 2026-12-08 · The themes alpha pass: an off Switch's track holds 3:1, quiet small caps sit on the tertiary text level, status words have text tokens of their own, and accent swatches take the filled controls' inner focus gap
-- 2026-12-08 · The shortcut sheet lists the desktop zoom keys; the window colour follows surface changes latest-wins; a cloud value can't snap a slider back mid-drag
+- 2026-12-08 · The shortcut sheet lists the desktop zoom keys; the window colour follows surface changes latest-wins; a cloud value can't snap a slider back mid-drag *(partly superseded)*
 - 2026-12-07 · Live and toasts alpha polish: a quiet Offline capsule, one linked task opens itself, two toasts that step under the bar's menus, no middle dot in the bar
 - 2026-12-01 · The themes visual pass shoots every anchor page on Black, Dark and Light at both contrasts from its own seeded workspace, and fails on invisible text or a hard-coded surface; it never compares pixels
 - 2026-12-01 · Settings → Appearance shows Surface with Match system, Tint, Contrast, Accent and a desktop Zoom row; every swatch is a scoped preview, and one store holds the appearance
@@ -676,8 +687,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Product scope, alpha, settings, cross-cutting fixes → [decisions/product.md](decisions/product.md)
 
+- 2026-12-08 · Mindmap code, the `/mindmap` route and mindmap embeds in notes are deleted
 - 2026-12-08 · Auth and onboarding before alpha: the open calls on invites (AO-6) and the invite path (AO-7) are settled as recommended, with a warning on I1 when the address changes (8b).
-- 2026-10-21 · Mindmap removed from the product
+- 2026-10-21 · Mindmap removed from the product *(partly superseded)*
 - 2026-10-15 · TX-9a: the welcome is remembered on the profile, a waiting welcome follows the trial, and "no-card" means no card anywhere in the Stripe mirror
 - 2026-10-15 · TX-7: workspace emails are queued by the database, the inviter is whoever is signed in, and the daily cap counts queued emails
 - 2026-10-14 · TX-6: reminders and the host's cancel are queued by Postgres triggers from an email context saved on the booking

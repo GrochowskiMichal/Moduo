@@ -36,6 +36,9 @@ export type FlagMeta = {
 export const FLAG_KEYS = {
   // Mail v4 (specs/mail-v4.md): goes when MV4-14 switches it on for everyone.
   "mail-v4": { owner: "maciej", removeBy: "2027-03-31" },
+  // Search and New, one bar for ⌘K and ⌘N (specs/search-and-new.md): goes when SN-14
+  // switches it on and removes the palette and Quick capture.
+  "search-and-new": { owner: "maciej", removeBy: "2027-03-31" },
 } as const satisfies Record<string, FlagMeta>;
 
 export type FlagKey = keyof typeof FLAG_KEYS;

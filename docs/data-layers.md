@@ -72,7 +72,7 @@ Everything below is in Supabase unless the row says otherwise. "Device copy" mea
 | **Search** | the `entities` registry and its label indexes, `search_recents` | — | — |
 | **Transactional email** (Moduo's own emails) | `email_outbox`, `email_suppressions`, `email_subscriptions` | — | — |
 
-Not in the product, still in the repository: **Mindmap** (removed from the product on 2026-10-21) keeps its data on the device only and its route is still registered. **Finance** was never built.
+Not in the product: **Mindmap** was removed from the product on 2026-10-21 and its code and route on 2026-12-08; maps saved before then stay in device storage, unread. **Finance** was never built.
 
 The generated type file `apps/app/src/types/supabase.ts` is cut from production and can lag behind the newest migrations.
 
@@ -94,7 +94,7 @@ All of these are keyed by person. Code that removes a person's copies finds them
 
 - The mail store (§6) and its files.
 - The **OS keychain**: mail credentials, calendar tokens, CalDAV and ICS credentials, integration tokens.
-- **redb** (`moduo_desktop.redb`), a leftover from before the cloud move. It still backs the device key-value store (`localStore`), which holds the mindmaps, a cache of the Home layout and the avatar preview, and it holds the old notes that the one-time import reads. The legacy time-tracking commands (`tt_*`) are still registered and have no caller in the app. The redb-to-Supabase sync worker compiles only under the `lite` feature and is off in every build we ship. Do not extend any of it.
+- **redb** (`moduo_desktop.redb`), a leftover from before the cloud move. It still backs the device key-value store (`localStore`), which holds a cache of the Home layout, the avatar preview and the unread maps of the removed Mindmap, and it holds the old notes that the one-time import reads. The legacy time-tracking commands (`tt_*`) are still registered and have no caller in the app. The redb-to-Supabase sync worker compiles only under the `lite` feature and is off in every build we ship. Do not extend any of it.
 
 ---
 
@@ -225,5 +225,5 @@ TanStack DB mirrors the kernel's tables into in-memory collections, but nothing 
 - Attachments accept only tasks and chat messages.
 - The connector's tool list duplicates the app's module manifests.
 - Direct client writes and non-`_op_` functions listed in §4.
-- Mindmap code and its device-only data; the legacy redb tables and `tt_*` commands; cloud snooze and follow-up columns on `email_refs` that only the connector writes; an `email_accounts` table nothing writes; a `workspace_notifications` table that is read and never written.
+- Old Mindmap data left in device storage; the legacy redb tables and `tt_*` commands; cloud snooze and follow-up columns on `email_refs` that only the connector writes; an `email_accounts` table nothing writes; a `workspace_notifications` table that is read and never written.
 - Offline for Calendar and Contacts.

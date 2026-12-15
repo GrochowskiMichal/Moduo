@@ -21,7 +21,6 @@ import {
   CALENDAR_ITEM_KINDS,
   CHAT_CATCHUP_DONE_HOW,
   CHAT_CHANNEL_KINDS,
-  CHAT_CATCHUP_REASONS,
   CHAT_EVENT_TYPES,
   CHAT_LINK_TARGETS,
   CHAT_MENTION_REASONS,
@@ -185,8 +184,8 @@ describe("cross-runtime drift guards", () => {
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
     expect(sql).toContain(`CHECK (kind IN (${inList(CHAT_MESSAGE_KINDS)}))`);
     expect(sql).toContain(`(event ->> 'type') IN (${inList(CHAT_EVENT_TYPES)})`);
-    expect(sql).toContain(`CHECK (reason IN (${inList(CHAT_CATCHUP_REASONS)}))`);
     expect(sql).toContain(`done_how IN (${inList(CHAT_CATCHUP_DONE_HOW)})`);
+    // The reason CHECK: catchup-reasons-drift.test.ts (re-stated by CF-8).
   });
 
   it("CHAT_CHANNEL_KINDS and CHAT_NOTIFY_LEVELS match v1's chat_channels and chat_members CHECKs (unchanged by v2)", () => {

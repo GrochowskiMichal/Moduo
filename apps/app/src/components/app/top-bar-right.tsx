@@ -7,8 +7,10 @@
 import { Plus, Search } from "lucide-react";
 
 import type { ChatTab } from "../../features/chat/shell/chat-tab";
-import { formatShortcut, SHORTCUTS } from "../../lib/shortcuts";
+import { useFlag } from "../../hooks/use-flag";
+import { shortcutLabel } from "../../lib/shortcuts";
 import { NotificationCenter } from "../notification-center";
+import { dispatchOpenBar } from "./bar/bar-events";
 import { useHiddenBottomBarTools } from "./bottom-bar-mode";
 import { dispatchCreateNew } from "./create-events";
 import { dispatchOpenPalette } from "./global-command-palette";
@@ -19,19 +21,18 @@ import { StatusMenu, type StatusMenuProps } from "./status-menu";
 import { TimeRegionPrompt } from "./time-region-prompt";
 import { TopBarButton } from "./top-bar-button";
 
-const newItemShortcut = SHORTCUTS.find((s) => s.id === "new-item");
-const paletteShortcut = SHORTCUTS.find((s) => s.id === "palette");
-
 /** New (+): a new item in the module you're in. Mail on the web hides it. */
 export function NewButton() {
   const hidden = useHiddenBottomBarTools();
+  // The one bar (SN-3): New opens it on New.
+  const bar = useFlag("search-and-new");
   if (hidden.has("create")) return null;
   return (
     <TopBarButton
       icon={Plus}
       label="Create new"
-      hint={newItemShortcut ? formatShortcut(newItemShortcut) : undefined}
-      onClick={() => dispatchCreateNew()}
+      hint={shortcutLabel("new-item")}
+      onClick={() => (bar ? dispatchOpenBar({ verb: "new" }) : dispatchCreateNew())}
     />
   );
 }
@@ -41,15 +42,18 @@ export function SearchButton() {
   const hidden = useHiddenBottomBarTools();
   // Pressed while the module's own search is open (Mail v4 §11, call 147 a).
   const on = useModuleSearchOn();
+  // The one bar (SN-3): Search always opens it, scoped to here.
+  const bar = useFlag("search-and-new");
   if (hidden.has("search")) return null;
   return (
     <TopBarButton
       icon={Search}
       label="Search"
       on={on}
-      hint={paletteShortcut ? formatShortcut(paletteShortcut) : undefined}
+      hint={shortcutLabel("palette")}
       onClick={() => {
-        if (!requestModuleSearch()) dispatchOpenPalette();
+        if (bar) dispatchOpenBar({ verb: "find" });
+        else if (!requestModuleSearch()) dispatchOpenPalette();
       }}
     />
   );

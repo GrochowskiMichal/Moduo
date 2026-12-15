@@ -117,10 +117,10 @@ describe("custom emoji names", () => {
     const fmt = () => "Oct 9";
     const names = (id: string) => (id === "u2" ? "Mike Chen" : null);
     expect(addedByLine({ createdBy: "u2", createdAt: "x" }, "u1", names, fmt)).toBe(
-      "Added by Mike Chen · Oct 9",
+      "Added by Mike Chen, Oct 9",
     );
     expect(addedByLine({ createdBy: "u1", createdAt: "x" }, "u1", names, fmt)).toBe(
-      "Added by you · Oct 9",
+      "Added by you, Oct 9",
     );
     expect(addedByLine({ createdBy: null, createdAt: "x" }, "u1", names, fmt)).toBe("Added Oct 9");
   });

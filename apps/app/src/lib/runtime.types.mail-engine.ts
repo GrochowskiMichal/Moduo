@@ -427,6 +427,8 @@ export type MailEngine = {
   getRawMessage?(messageId: string, threadId?: string): Promise<string>;
   /** Downloads (or reuses) an attachment's local file (AC17). */
   attachmentFile?(threadId: string, attachmentId: string): Promise<MailAttachmentFile>;
+  /** Shows the attachment's file in Finder (Explorer on Windows); never opens it. */
+  revealAttachment?(threadId: string, attachmentId: string): Promise<void>;
   /** The message's calendar invite, or null (AC18). */
   getInvite?(threadId: string, messageId: string): Promise<MailInviteInfo | null>;
   /** Queues the iTIP REPLY to the organizer. */

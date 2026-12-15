@@ -4,7 +4,7 @@
  * Both the top bar's + button (LC-3) and the Cmd-N shortcut dispatch
  * `moduo:create:new`. Each feature listens for this event from inside its
  * page / workspace component and decides what creating a new item means in
- * that context — a new note, a new mindmap, a new scene, a list when more
+ * that context — a new note, a new task, a new event, a list when more
  * than one thing can be added, etc.
  */
 

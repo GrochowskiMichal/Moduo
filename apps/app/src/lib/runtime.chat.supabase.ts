@@ -20,17 +20,7 @@
  * (`CHAT_MESSAGE_COLUMNS`): `search_tsv` and `body_text` stay off the wire.
  */
 
-import { CUSTOM_EMOJI_PER_WORKSPACE } from "@contracts/vocabularies";
-
 import { CHAT_MESSAGE_COLUMNS } from "../features/chat/columns";
-import { mapCustomEmoji } from "../features/chat/emoji/model";
-import { type Db, DbError, type Json } from "./runtime.db";
-
-/** The private bucket custom emoji images live in (CV-20). */
-const CHAT_EMOJI_BUCKET = "chat-emoji";
-const CUSTOM_EMOJI_COLUMNS =
-  "id, workspace_id, name, storage_path, poster_path, mime, width, height, bytes, animated, created_by, created_at, deleted_at";
-
 import {
   mapCatchupItem,
   mapChannel,
@@ -43,6 +33,7 @@ import {
   mapMessage,
   mapPerson,
   mapRows,
+  mapScheduled,
   mapSearchHit,
   mapSyncRow,
   mapUnread,
@@ -58,7 +49,11 @@ import {
   type ChatMessageRef,
   type ChatResult,
   type ChatRuntime,
+  type ChatScheduledMessage,
 } from "../features/chat/model";
+import { chatEmojiOn } from "./runtime.chat.supabase.emoji";
+import { type Db, DbError, type Json } from "./runtime.db";
+import { SUPABASE_URL } from "./runtime.web.client";
 
 // Also chained on every op: `rpc(...).select(columns)` narrows a composite op
 // answer on PostgREST (probe-checked); without it each answer carries `search_tsv`.
@@ -102,6 +97,23 @@ function rowResult(data: unknown, error: SupabaseError, what: string): ChatResul
     : bad({ code: null, message: `The ${what} operation returned nothing.` });
 }
 
+/** A scheduled message's columns (CF-8). */
+const SCHEDULED_COLUMNS =
+  "id, workspace_id, channel_id, author_id, reply_to_id, body, send_at, failed_at, failed_reason, created_at, updated_at";
+
+/** A scheduling op's row, mapped; a missing row is an error, not a throw. */
+function scheduledResult(
+  data: unknown,
+  error: SupabaseError,
+  what: string,
+): ChatResult<ChatScheduledMessage> {
+  if (error) return bad(chatError(error));
+  const mapped = mapScheduled(Array.isArray(data) ? data[0] : data);
+  return mapped
+    ? ok(mapped)
+    : bad({ code: null, message: `The ${what} operation returned nothing.` });
+}
+
 /** Runs one request; a thrown fetch (some engines, some proxies) reads as the network. */
 async function attempt<T>(run: () => Promise<ChatResult<T>>): Promise<ChatResult<T>> {
   try {
@@ -117,6 +129,8 @@ export const q = (value: string) => `"${value.replace(/\\/g, "\\\\").replace(/"/
 
 export function chatRuntimeOn(db: () => Db): ChatRuntime {
   return {
+    // Custom emoji (CV-20): ./runtime.chat.supabase.emoji.ts.
+    ...chatEmojiOn(db),
     // ── the store's transport ──────────────────────────────────────────────────
 
     page: ({ channelId, before, after, limit }) =>
@@ -207,7 +221,7 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
         return ok(mapRows(data, mapPerson));
       }),
 
-    search: ({ workspaceId, query, channelId, fromId, after, hasFile, before, limit }) =>
+    search: ({ workspaceId, query, channelId, fromId, after, until, hasFile, before, limit }) =>
       attempt(async () => {
         // The index's `simple` parser splits "MOD-142" into `mod` and `-142`, so "142"
         // alone doesn't find it. Known and low impact (a typed task key becomes a reference).
@@ -215,7 +229,9 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
           p_workspace_id: workspaceId,
           p_query: query,
           p_channel_id: channelId ?? null,
-          p_before: before?.createdAt ?? null,
+          // A page's key is always older than the end of days you picked; with
+          // no key the end rides on p_before alone ("strictly older", CF-9).
+          p_before: before?.createdAt ?? until ?? null,
           p_before_id: before?.messageId ?? null,
           p_limit: limit ?? 50,
           p_from: fromId ?? null,
@@ -341,6 +357,18 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
         return answer ? ok(answer) : bad({ code: null, message: "Couldn't move the messages." });
       }),
 
+    forwardAudience: ({ messageId, targetId }) =>
+      attempt(async () => {
+        const { data, error } = await db().rpc("chat_forward_audience", {
+          p_message_id: messageId,
+          p_target_channel_id: targetId,
+        });
+        if (error) return bad(chatError(error));
+        return typeof data === "number"
+          ? ok(data)
+          : bad({ code: null, message: "Couldn't forward it." });
+      }),
+
     messages: (ids) =>
       attempt(async () => {
         // PostgREST puts the ids in the URL: 100 at a time, side by side.
@@ -401,6 +429,57 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
       attempt(async () => {
         const { error } = await db().rpc("chat_op_chain_read", { p_root_id: rootId });
         return error ? bad(chatError(error)) : ok(null);
+      }),
+
+    // CF-8: your scheduled messages (RLS: the author's rows only).
+    scheduled: (channelId) =>
+      attempt(async () => {
+        const { data, error } = await db()
+          .from("chat_scheduled_messages")
+          .select(SCHEDULED_COLUMNS)
+          .eq("channel_id", channelId)
+          .order("send_at", { ascending: true })
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .limit(200);
+        if (error) return bad(chatError(error));
+        return ok(mapRows(data, mapScheduled));
+      }),
+
+    schedule: ({ id, channelId, body, sendAt, replyToId }) =>
+      attempt(async () => {
+        const { data, error } = await db().rpc("chat_op_schedule", {
+          p_id: id,
+          p_channel_id: channelId,
+          p_body: body,
+          p_send_at: sendAt,
+          // Sent only when there is one (an older database answers the exact arg set).
+          ...(replyToId ? { p_reply_to_id: replyToId } : {}),
+        });
+        return scheduledResult(data, error, "schedule");
+      }),
+
+    scheduleEdit: (id, body) =>
+      attempt(async () => {
+        const { data, error } = await db().rpc("chat_op_schedule_edit", {
+          p_id: id,
+          p_body: body,
+        });
+        return scheduledResult(data, error, "edit");
+      }),
+
+    scheduleCancel: (id) =>
+      attempt(async () => {
+        const { data, error } = await db().rpc("chat_op_schedule_cancel", { p_id: id });
+        return error ? bad(chatError(error)) : ok(data === true);
+      }),
+
+    scheduleSendNow: (id) =>
+      attempt(async () => {
+        const { data, error } = await db()
+          .rpc("chat_op_schedule_send_now", { p_id: id })
+          .select(MESSAGE_COLUMNS);
+        return rowResult(data, error, "send");
       }),
 
     chains: (channelId) =>
@@ -565,6 +644,21 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
       });
       fail(error);
       return mapRows(data, mapUnread);
+    },
+
+    async catchupCounts(workspaceIds) {
+      const { data, error } = await db().rpc("chat_catchup_counts", {
+        p_workspace_ids: [...workspaceIds],
+      });
+      fail(error);
+      if (!Array.isArray(data)) throw new Error("chat_catchup_counts answered no rows");
+      const got: Record<string, number> = {};
+      for (const row of data as Array<{ workspace_id?: unknown; catchup?: unknown }>) {
+        if (typeof row.workspace_id === "string" && typeof row.catchup === "number") {
+          got[row.workspace_id] = Math.max(0, row.catchup);
+        }
+      }
+      return Object.fromEntries(workspaceIds.map((ws) => [ws, got[ws] ?? 0]));
     },
 
     async listPinned(channelId) {
@@ -819,69 +913,6 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
       return mapUserChatPrefs(data);
     },
 
-    async customEmoji(workspaceId) {
-      const { data, error } = await db()
-        .from("chat_custom_emoji")
-        .select(CUSTOM_EMOJI_COLUMNS)
-        .eq("workspace_id", workspaceId)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false })
-        .limit(CUSTOM_EMOJI_PER_WORKSPACE);
-      fail(error);
-      return (Array.isArray(data) ? data : [])
-        .map(mapCustomEmoji)
-        .filter((e): e is NonNullable<typeof e> => e !== null);
-    },
-
-    async uploadEmojiImage(path, image, mime) {
-      const { error } = await db()
-        .storage.from(CHAT_EMOJI_BUCKET)
-        .upload(path, image, { contentType: mime, upsert: false, cacheControl: "31536000" });
-      if (error) throw new Error(error.message);
-    },
-
-    async beginCustomEmoji(workspaceId) {
-      const { data, error } = await db().rpc("chat_op_custom_emoji_begin", {
-        p_workspace_id: workspaceId,
-      });
-      fail(error);
-      if (typeof data !== "string") throw new Error("Couldn't start the upload.");
-      return data;
-    },
-
-    async addCustomEmoji(input) {
-      const { data, error } = await db().rpc("chat_op_custom_emoji_add", {
-        p_upload_id: input.uploadId,
-        p_name: input.name,
-        p_mime: input.mime,
-        p_width: input.width,
-        p_height: input.height,
-        p_bytes: input.bytes,
-        p_animated: input.animated,
-      });
-      fail(error);
-      return single(data, mapCustomEmoji, "add emoji");
-    },
-
-    async removeCustomEmoji(id) {
-      const { data, error } = await db().rpc("chat_op_custom_emoji_remove", { p_id: id });
-      fail(error);
-      return single(data, mapCustomEmoji, "remove emoji");
-    },
-
-    async emojiUrls(paths, ttlSeconds) {
-      const out = new Map<string, string>();
-      if (paths.length === 0) return out;
-      const { data, error } = await db()
-        .storage.from(CHAT_EMOJI_BUCKET)
-        .createSignedUrls([...paths], ttlSeconds);
-      fail(error);
-      for (const item of data ?? []) {
-        if (item.path && item.signedUrl && !item.error) out.set(item.path, item.signedUrl);
-      }
-      return out;
-    },
-
     async registerMessage(messageId) {
       const { error } = await db().rpc("chat_op_register_message", { p_message_id: messageId });
       fail(error);
@@ -924,6 +955,29 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
       return mapRows(data, mapItemDecision);
     },
 
+    // ── link previews (CF-7) ───────────────────────────────────────────────────
+
+    async linkPreviews(items) {
+      const { data, error } = await db().functions.invoke("chat-link-preview", {
+        body: { items: items.map((i) => ({ message_id: i.messageId, url: i.url })) },
+      });
+      if (error) throw new Error(error.message);
+      const answer = (data ?? {}) as { previews?: Record<string, unknown>; limited?: unknown };
+      return {
+        previews: answer.previews ?? {},
+        // The messages a cap skipped (the function names them).
+        limited: Array.isArray(answer.limited)
+          ? answer.limited.filter((id): id is string => typeof id === "string")
+          : [],
+        base: SUPABASE_URL,
+      };
+    },
+
+    async removeLinkPreview(messageId) {
+      const { error } = await db().rpc("chat_op_remove_link_preview", { p_message_id: messageId });
+      fail(error);
+    },
+
     async madeFrom(messageIds) {
       if (messageIds.length === 0) return [];
       // entity_links' policy shows a link to a message only to its readers.
@@ -943,6 +997,24 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
         id: String(r.source_id),
         createdAt: String(r.created_at),
       }));
+    },
+
+    async makeNote(input) {
+      const { data, error } = await db().rpc("notes_op_capture_from_chat", {
+        p_note_id: input.noteId,
+        p_message_ids: [...input.messageIds],
+        p_title: input.title,
+        p_doc_state_b64: input.docStateB64,
+        p_body_text: input.bodyText,
+        p_body_md: input.bodyMd,
+      });
+      fail(error);
+      const r = (data ?? {}) as Row;
+      return {
+        id: String(r.id),
+        workspaceId: String(r.workspace_id),
+        created: r.created === true,
+      };
     },
   };
 }

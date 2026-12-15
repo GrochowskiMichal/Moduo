@@ -2,8 +2,7 @@
 //
 // The single place that resolves a polymorphic entity type (or the registry's
 // stored `icon` hint) to a lucide icon, so hub rows, ref chips, and search
-// results show a consistent type glyph. Mirrors the icon-map pattern in
-// src/features/mindmap/ui/node-icons.tsx.
+// results show a consistent type glyph.
 
 import type { LucideIcon } from "lucide-react";
 import {
@@ -13,7 +12,6 @@ import {
   CreditCard,
   FileText,
   FolderKanban,
-  Hash,
   Link2,
   Lock,
   Mail,
@@ -40,7 +38,8 @@ const ENTITY_TYPE_ICONS: Record<string, LucideIcon> = {
   event: Calendar,
   file: Paperclip,
   // Chat (CV-10): a channel, a private one, a direct message, a message.
-  chat_channel: Hash,
+  // One bubble for every channel, as Chat draws it: "#" is tags (call 33).
+  chat_channel: MessageCircle,
   chat_private: Lock,
   chat_dm: MessageCircle,
   chat_message: MessageSquare,

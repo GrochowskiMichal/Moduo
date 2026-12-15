@@ -6,5 +6,6 @@ export { forgetMessageTree, messageTree } from "./cache";
 export { canonicalBlocks, isAllowedHref } from "./canonical";
 export { parseInline, parseStored } from "./parse";
 export { serializeBlocks } from "./serialize";
+export { urlHref } from "./tokens";
 export { type Mentions, mentionsOf, toBodyText, toExcerptText } from "./text";
 export * from "./types";

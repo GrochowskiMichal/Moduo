@@ -3,13 +3,16 @@
 // taskbar badge (the tab title and a favicon dot on the web) shows the sum.
 //
 // The open workspace's number comes live from its chat store (no query per
-// message); every other workspace's from `chat_unread_counts(ws)`, the same
-// rule as the Chat tab (Later, muted chains, team mutes and Nothing counted
-// out), re-read a moment after your own Catch up rows change.
+// message); every other workspace's from one `chat_catchup_counts(workspaces)`
+// call, the same rule as the Chat tab (Later, muted chains, team mutes and
+// Nothing counted out), re-read a moment after your own Catch up rows change.
+// Until that RPC is on the server (it ships with migration
+// 20261208200000_chat_final_fixes), a failed call falls back to one
+// `chat_unread_counts(ws)` per workspace.
 
 import { useSyncExternalStore } from "react";
 
-import { supabaseClient } from "../runtime.web.client";
+import { getRuntime } from "../runtime";
 
 export type ChatCounts = {
   byWorkspace: Readonly<Record<string, number>>;
@@ -51,17 +54,43 @@ export function setLiveChatCount(workspaceId: string | null, count: number): voi
   rebuild();
 }
 
+/** Each named workspace's open Catch up count (null: that read failed). */
+export type ReadChatCounts = (
+  workspaceIds: readonly string[],
+) => Promise<Readonly<Record<string, number | null>>>;
+
+/** A per-workspace reader as a `ReadChatCounts` (one call per workspace). */
+export function perWorkspace(
+  read: (workspaceId: string) => Promise<number | null>,
+): ReadChatCounts {
+  return async (workspaceIds) => {
+    const results = await Promise.all(
+      workspaceIds.map(async (ws) => [ws, await read(ws)] as const),
+    );
+    return Object.fromEntries(results);
+  };
+}
+
+/** Every named workspace's open Catch up count in one call; per workspace if that fails. */
+export const readChatCounts: ReadChatCounts = async (workspaceIds) => {
+  if (workspaceIds.length === 0) return {};
+  const chat = getRuntime()?.chat;
+  if (!chat) return Object.fromEntries(workspaceIds.map((ws) => [ws, null]));
+  try {
+    return await chat.catchupCounts(workspaceIds);
+  } catch {
+    // fall through to the per-workspace reads
+  }
+  return perWorkspace(readWorkspaceChatCount)(workspaceIds);
+};
+
 /** A workspace's open Catch up items, summed over its conversations. */
 export async function readWorkspaceChatCount(workspaceId: string): Promise<number | null> {
+  const chat = getRuntime()?.chat;
+  if (!chat) return null;
   try {
-    const { data, error } = await supabaseClient.rpc("chat_unread_counts", {
-      p_workspace_id: workspaceId,
-    });
-    if (error || !Array.isArray(data)) return null;
     let n = 0;
-    for (const row of data as Array<{ catchup?: unknown }>) {
-      if (typeof row.catchup === "number" && row.catchup > 0) n += row.catchup;
-    }
+    for (const row of await chat.unreadCounts(workspaceId)) if (row.catchup > 0) n += row.catchup;
     return n;
   } catch {
     return null;
@@ -73,7 +102,7 @@ export async function refreshChatCounts(
   userId: string,
   workspaceIds: readonly string[],
   openWorkspaceId: string | null,
-  read: (workspaceId: string) => Promise<number | null> = readWorkspaceChatCount,
+  read: ReadChatCounts = readChatCounts,
 ): Promise<void> {
   if (owner !== userId) {
     owner = userId;
@@ -84,12 +113,12 @@ export async function refreshChatCounts(
   const others = workspaceIds
     .filter((ws) => ws !== openWorkspaceId)
     .slice(0, COUNTS_MAX_WORKSPACES);
-  const results = await Promise.all(others.map(async (ws) => [ws, await read(ws)] as const));
+  const results = await read(others);
   if (turn !== generation || owner !== userId) return;
   const next: Record<string, number> = {};
-  for (const [ws, n] of results) {
+  for (const ws of others) {
     // A failed read keeps the last number rather than dropping to zero.
-    const value = n ?? fetched[ws];
+    const value = results[ws] ?? fetched[ws];
     if (typeof value === "number") next[ws] = value;
   }
   fetched = next;

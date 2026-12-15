@@ -62,9 +62,12 @@ describe("DEFAULT_PREFERENCES", () => {
       },
       tasksFolds: {},
       hiddenModules: [],
+      moduleOrder: [],
       firstVisit: {},
       lastSeenVersion: null,
       keyPreset: "moduo",
+      keymap: { version: 1, bindings: {} },
+      keyHints: true,
     });
   });
 });
@@ -127,10 +130,21 @@ describe("sanitizePreferences", () => {
       },
       tasksFolds: {},
       hiddenModules: [],
+      moduleOrder: [],
       firstVisit: {},
       lastSeenVersion: null,
       keyPreset: "moduo",
+      keymap: { version: 1, bindings: {} },
+      keyHints: true,
     });
+  });
+
+  it("keeps the module order's known modules once each, in order (SN-13)", () => {
+    expect(
+      sanitizePreferences({ moduleOrder: ["chat", "home", "tasks", "chat", 3, "mindmap"] })
+        .moduleOrder,
+    ).toEqual(["chat", "tasks"]);
+    expect(sanitizePreferences({ moduleOrder: "tasks" }).moduleOrder).toEqual([]);
   });
 
   it("keeps the keyboard preset as a short string and drops anything else (MV4-12b)", () => {
@@ -141,7 +155,7 @@ describe("sanitizePreferences", () => {
 
   it("rejects out-of-set enum values and wrong types", () => {
     const out = sanitizePreferences({
-      landingView: "mindmap", // not a landable option
+      landingView: "settings", // not a landable option
       reopenLastWorkspace: "yes", // not a boolean
       soundEnabled: 1, // not a boolean
       motion: "spinny", // not a motion pref
@@ -564,7 +578,7 @@ describe("writeLastRoute / readLastRoute", () => {
 
   it("reads null when nothing valid is stored", () => {
     expect(readLastRoute()).toBeNull();
-    localStorage.setItem("moduo.lastRoute", "/mindmap"); // not in the landable set
+    localStorage.setItem("moduo.lastRoute", "/settings"); // not in the landable set
     expect(readLastRoute()).toBeNull();
   });
 });
@@ -640,5 +654,23 @@ describe("chatKeyReplies (CV-21): a reply switch per key", () => {
       }).chatKeyReplies,
     ).toEqual({ [id]: false });
     expect(sanitizePreferences({ chatKeyReplies: "nope" }).chatKeyReplies).toEqual({});
+  });
+});
+
+describe("keymap and keyHints (SN-2)", () => {
+  it("read a saved record from before SN-2 as no keys changed, hints on", () => {
+    const old = sanitizePreferences({ landingView: "tasks" });
+    expect(old.keymap).toEqual({ version: 1, bindings: {} });
+    expect(old.keyHints).toBe(true);
+  });
+
+  it("keep good bindings and unknown ids, drop a bad entry alone", () => {
+    const prefs = sanitizePreferences({
+      keymap: { version: 1, bindings: { "go.tasks": ["Mod+J"], "later.cmd": ["X"], palette: 7 } },
+      keyHints: false,
+    });
+    expect(prefs.keymap.bindings).toEqual({ "go.tasks": ["Mod+J"], "later.cmd": ["X"] });
+    expect(prefs.keyHints).toBe(false);
+    expect(sanitizePreferences({ keymap: "nope", keyHints: "no" }).keyHints).toBe(true);
   });
 });

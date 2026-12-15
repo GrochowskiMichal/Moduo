@@ -27,6 +27,7 @@ import {
 } from "./list-model";
 import { noteOpened } from "./recently-seen";
 import { markSeen, readSeenToday } from "./seen-today";
+import { unreadRows, useUnreadOnly } from "./unread-filter";
 import { isStillRowId } from "./use-v4-search";
 
 export type V4ListLayout = MailInboxLayout | "place";
@@ -38,6 +39,8 @@ export type V4List = {
   ids: string[];
   /** The opened grouped sender, or null. */
   group: GroupedRow | null;
+  /** Display → Unread only is filtering this list (the Inbox only). */
+  unreadOnly: boolean;
   /** The grouped sender whose newest conversation is `threadId`. */
   groupAt(threadId: string | null): GroupedRow | null;
   openGroup(key: string | null): void;
@@ -61,7 +64,13 @@ export function useV4List(args: {
   openId: string | null;
   nowMs: number;
 }): V4List {
-  const { enabled, rows, layout, openId, nowMs } = args;
+  const { enabled, layout, openId, nowMs } = args;
+  // Display → Unread only (Mike's list 13), in the Inbox; Drafts, Sent and the rest list all.
+  const unreadOnly = useUnreadOnly() && layout !== "place";
+  const rows = useMemo(
+    () => unreadRows(args.rows, openId, unreadOnly),
+    [args.rows, openId, unreadOnly],
+  );
   // Grouped senders fold in the Inbox only; other places list every conversation.
   const { userId } = useAuth();
   const allGrouped = useGroupedSenders(userId);
@@ -105,6 +114,7 @@ export function useV4List(args: {
 
   return {
     layout,
+    unreadOnly,
     items,
     cards,
     ids,

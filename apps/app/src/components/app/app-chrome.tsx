@@ -64,6 +64,7 @@ import {
 } from "../../lib/entity-open";
 import { drawsWindowButtons, useAppHotkeys } from "../../lib/hotkeys";
 import { initialsOf } from "../../lib/initials";
+import { useModuleOrder } from "../../lib/preferences";
 import { useGlobalShortcuts, useShortcut } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -73,11 +74,10 @@ import { IconButton } from "../ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { WorkspaceSwitcher } from "../workspace-switcher";
 import { AnalyticsConsentPrompt } from "./analytics-consent-prompt";
-import { visibleModuleNavItems } from "./app-chrome-constants";
+import { chromeModuleNavItems } from "./app-chrome-constants";
+import { SearchSurface, useNewItemKey } from "./bar/search-surface";
 import { CaptureShell } from "./capture-shell";
-import { dispatchCreateNew } from "./create-events";
 import { GlobalBottomBar } from "./global-bottom-bar";
-import { GlobalCommandPalette } from "./global-command-palette";
 import { GlobalShortcutsDialog } from "./global-shortcuts-dialog";
 import { LiveCapsules } from "./live-capsules";
 import { MinBuildBanner } from "./min-build-banner";
@@ -106,7 +106,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   // The Cmd-, shortcut is handled inside SettingsModal so it can toggle the
   // modal open / closed without bouncing through the /settings route. Keep
   // useShortcut wiring here for the rest.
-  useShortcut("new-item", () => dispatchCreateNew());
+  useNewItemKey();
   const { runtime, userEmail, userId } = useAuth();
   // AT-2: pending uploads resume for whoever is signed in.
   useUploadQueueBoot(userId ?? null, runtime);
@@ -301,23 +301,28 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
 
   const chatTabShows = chatBadge.shows;
   const flags = useFlags();
+  // The person's module order (SN-13): the tabs, ⌘ numbers, the bar's tabs row, the
+  // keymap's Go to slots and the capture's type keys all read this one list.
+  const moduleOrder = useModuleOrder();
   const modulesNavItems = useMemo(
-    () =>
-      visibleModuleNavItems(modulePermissions, flags.on).filter(
-        (tab) => tab.module !== "chat" || chatTabShows,
-      ),
-    [modulePermissions, flags.on, chatTabShows],
+    () => chromeModuleNavItems(modulePermissions, flags.on, chatTabShows, moduleOrder),
+    [modulePermissions, flags.on, chatTabShows, moduleOrder],
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);
+  // The ? sheet's Go to rows: the same list the ⌘ numbers walk (Home has no module key).
+  const navModules = useMemo(
+    () => modulesNavItems.map((tab) => tab.module ?? "home"),
+    [modulesNavItems],
+  );
   useUnknownRouteRedirect(navHrefs, flags.ready);
 
-  // ⌘1..⌘6 navigate to the Nth visible module tab. Fixed useShortcut calls
+  // ⌘1..⌘7 navigate to the Nth visible module tab. Fixed useShortcut calls
   // keep hook order stable across renders; handlers no-op when the index
   // exceeds the current visible list. The count matches the max number of
-  // visible tabs (6 after Mindmap was hidden in DF-4) — keep it in sync with
-  // baseModulesNavItems + SHORTCUTS so no tab loses its ⌘N and no shortcut
-  // points past the list.
+  // visible tabs — keep it in sync with baseModulesNavItems and the key
+  // table's `go.*` entries (lib/keymap/commands.json) so no tab loses its ⌘N
+  // and no shortcut points past the list.
   // A ⌘ number is an on-purpose open, like a tab (module-tabs.tsx): the
   // module may show its first-visit modal (AO-10, call 31a). Links, search
   // and capture navigate without noting it.
@@ -663,9 +668,9 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             ) : null}
           </div>
         </div>
-        <GlobalCommandPalette />
-        <CaptureShell />
-        <GlobalShortcutsDialog />
+        <SearchSurface navItems={modulesNavItems} />
+        <CaptureShell modules={modulesNavItems} />
+        <GlobalShortcutsDialog modules={navModules} />
         <SettingsModal />
         <AnalyticsConsentPrompt />
       </div>

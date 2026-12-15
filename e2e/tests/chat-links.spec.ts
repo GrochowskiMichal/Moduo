@@ -174,17 +174,16 @@ test("from the project's ⋯ and the company's hub: Start a conversation, then t
   const decisionId = await sendAs(room.owner, launchChannel, `we go with Stripe ${tag}`);
   await rpc(room.owner, "chat_op_mark_decision", { p_message_id: decisionId, p_on: true });
 
-  // Back on the project: its overview shows "Conversation: Launch …".
+  // Back on the project: its details (the right panel `?id=` opens, where the
+  // ⋯ lives since MOD-150) show "Conversation: Launch …".
   await page.goto(`/tasks?id=${launchId}`);
-  await page.getByRole("button", { name: "Project actions" }).first().click();
-  await page.getByRole("menuitem", { name: "Project details" }).click();
   await expect(page.locator("[data-slot='item-conversation']").first()).toContainText(
     `Conversation: ${launch}`,
     { timeout: 20_000 },
   );
-  // …and the decision: "Decided in Launch … · Oct 16: we go with Stripe …".
+  // …and the decision: "Decided in Launch …, Oct 16: we go with Stripe …".
   await expect(page.locator("[data-slot='item-decisions']").first()).toContainText(
-    new RegExp(`Decided in .+ · .+: we go with Stripe ${tag}`),
+    new RegExp(`Decided in .+, .+: we go with Stripe ${tag}`),
     { timeout: 20_000 },
   );
 
@@ -205,7 +204,7 @@ test("from the project's ⋯ and the company's hub: Start a conversation, then t
     { timeout: 20_000 },
   );
   await expect(page.locator("[data-slot='item-decisions']").first()).toContainText(
-    new RegExp(`Decided in .+ · .+: renew in March ${tag}`),
+    new RegExp(`Decided in .+, .+: renew in March ${tag}`),
     { timeout: 20_000 },
   );
 });

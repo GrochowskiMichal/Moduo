@@ -36,6 +36,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { IconButton } from "../ui/icon-button";
+import { clearPanelPeek, popPanelPeek, usePanelPeekItems } from "./panel-peek";
 import { TitleActionsScope } from "./title-actions";
 
 /** Something opened in the panel on top of the current view ("← item"). */
@@ -102,6 +103,8 @@ export function usePanelStack<T extends { key: string }>() {
   return { stack, push, back, clear };
 }
 
+const NO_ITEMS: readonly PanelItem[] = [];
+
 /** Drops every item: the page's `onClearItems`, or one `onBack` per item. */
 function clearItems(
   items: readonly PanelItem[],
@@ -110,6 +113,28 @@ function clearItems(
 ) {
   if (onClearItems) onClearItems();
   else for (let i = 0; i < items.length; i++) onBack?.();
+}
+
+/**
+ * What the bar opened here with ⌘↵ (SN-5) sits on top of the page's own items: back pops it
+ * first, and a view switch drops it along with them.
+ */
+function useItemsWithPeek(
+  module: PanelModule,
+  pageItems: readonly PanelItem[],
+  pageBack: (() => void) | undefined,
+  pageClear: (() => void) | undefined,
+) {
+  const peek = usePanelPeekItems(module);
+  if (peek.length === 0) return { items: pageItems, onBack: pageBack, onClearItems: pageClear };
+  return {
+    items: [...pageItems, ...peek],
+    onBack: popPanelPeek,
+    onClearItems: () => {
+      clearPanelPeek();
+      if (pageItems.length > 0) clearItems(pageItems, pageBack, pageClear);
+    },
+  };
 }
 
 /** An open dialog (capture, Settings, palette…) that doesn't contain `root`. */
@@ -126,15 +151,16 @@ export function RightPanel({
   activeId,
   onChange,
   title,
-  items = [],
-  onBack,
-  onClearItems,
+  items: pageItems = NO_ITEMS,
+  onBack: pageBack,
+  onClearItems: pageClear,
   viewKeysInFields = false,
   onHide,
   hideItem,
   titleLeading,
   viewDefs,
 }: Props) {
+  const { items, onBack, onClearItems } = useItemsWithPeek(module, pageItems, pageBack, pageClear);
   const listed = viewDefs
     ? viewDefs.filter((v) => Boolean(views[v.id]))
     : panelViewsFor(module, (id) => Boolean(views[id]));

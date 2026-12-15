@@ -117,11 +117,11 @@ describe("a channel row's link", () => {
 });
 
 describe("an item's conversation lines", () => {
-  it('reads "Conversation: Acme · 3 new"', () => {
-    expect(conversationLine(row({ unread: 3 }))).toBe("Conversation: acme · 3 new");
+  it('reads "Conversation: Acme, 3 new"', () => {
+    expect(conversationLine(row({ unread: 3 }))).toBe("Conversation: acme, 3 new");
     expect(conversationLine(row({ unread: 0 }))).toBe("Conversation: acme");
     expect(conversationLine(row({ unread: 2, archived: true }))).toBe(
-      "Conversation: acme · archived",
+      "Conversation: acme, archived",
     );
   });
 

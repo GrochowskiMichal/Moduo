@@ -26,7 +26,7 @@ import {
   usePreferencesValue,
 } from "../../../lib/preferences";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
-import { formatShortcut, SHORTCUTS } from "../../../lib/shortcuts";
+import { shortcutLabel } from "../../../lib/shortcuts";
 import { type FirstVisitState, useFirstVisit } from "../../first-visit/use-first-visit";
 import {
   firstViewFor,
@@ -170,8 +170,7 @@ export function useTasksWelcome({
     // Stamped first: a second device or a reload never seeds again.
     const seeded = currentPreferences().tasksOnboarding.seeded;
     patchOnboarding({ seeded: { ...seeded, [workspaceId]: new Date().toISOString() } });
-    const capture = SHORTCUTS.find((s) => s.id === "capture");
-    const titles = teachingTaskTitles(capture ? formatShortcut(capture) : "⌘⇧K");
+    const titles = teachingTaskTitles(shortcutLabel("capture"));
     // The workspace they're for, taken once: a switch mid-way stops here
     // rather than sending the rest to the workspace switched to.
     const seededFor = workspaceId;

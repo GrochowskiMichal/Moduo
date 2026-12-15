@@ -34,7 +34,7 @@ Compiled from the UI gotchas (HV-14b). Most of these are invisible to jsdom: che
 - `CommandGroup heading` is styled only inside `CommandDialog`.
 
 ## Keys and events
-- App shortcuts are entries in `apps/app/src/lib/hotkeys/registry.ts` bound with `useAppHotkeys`. Only the narrowest scope fires, so a handler returning `false` doesn't fall through: gate with `enabled`.
+- App shortcuts live in `lib/keymap/commands.json`, bound with `useAppHotkeys`. Only the narrowest scope fires, so a handler returning `false` doesn't fall through: gate with `enabled`.
 - A `?` matcher accepts `key === "?"` and `shiftKey && key === "/"`.
 - React bubbles keydown and pointer events out of portals along the React tree: a list or canvas handler checks `event.currentTarget.contains(event.target)` (or `scroller.contains`) and bails on modified keys it doesn't bind (`apps/app/src/features/tasks/ui/list-keys.ts` `listKeyActionFor`).
 - An element's native `keydown` listener runs before React's; to run after, use `window` and check `root.contains(event.target)`.

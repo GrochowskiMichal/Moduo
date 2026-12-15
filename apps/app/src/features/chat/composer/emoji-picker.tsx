@@ -8,16 +8,60 @@
 import { EmojiPicker } from "frimousse";
 import { useContext, useState } from "react";
 
+import { useAuth } from "../../../providers/auth-provider";
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import { WorkspaceContext } from "../../workspaces/workspace-context";
-import { useCustomEmoji } from "../emoji/context";
+import { ReactionKeyGlyph, useCustomEmoji } from "../emoji/context";
 import { CustomEmojiGlyph } from "../emoji/custom-emoji";
-import { emojiKey, matchCustomEmoji } from "../emoji/model";
+import { FREQUENT_ROW, frequentEmoji } from "../emoji/frequent";
+import { emojiKey, matchCustomEmoji, quickRowUsable } from "../emoji/model";
 import { resolveChatEmoji } from "./emoji-data";
+
+/**
+ * "Frequently used" (CF-3): your most used emoji, from your own reactions and
+ * sends on this device, one row on top while nothing is searched. A
+ * workspace emoji shows only while it's live here.
+ */
+export function FrequentRow({
+  userId,
+  onPick,
+}: {
+  userId: string | null;
+  onPick: (emoji: string) => void;
+}) {
+  const custom = useCustomEmoji();
+  // Read once per opening of the picker: the row doesn't reshuffle under the pointer.
+  const [keys] = useState(() => frequentEmoji(userId, FREQUENT_ROW * 2));
+  const usable = quickRowUsable(custom.byName);
+  const shown = keys.filter(usable).slice(0, FREQUENT_ROW);
+  if (shown.length === 0) return null;
+  return (
+    <section aria-label="Frequently used" className="border-b border-border pb-1.5">
+      <div className="flex h-6 items-center px-3 text-xs font-medium text-muted-foreground">
+        Frequently used
+      </div>
+      <div className="grid grid-cols-9 px-1.5">
+        {shown.map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-label={key}
+            title={key}
+            onClick={() => onPick(key)}
+            className="grid size-8 place-items-center rounded-md text-lg outline-none hover:bg-state-active focus-visible:bg-state-active"
+          >
+            <ReactionKeyGlyph reactionKey={key} />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function ChatEmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   const [query, setQuery] = useState("");
   const custom = useCustomEmoji();
+  const { userId } = useAuth();
   // "Add emoji…" opens Settings → Chat's Custom emoji (the add lives there).
   const onAddEmoji = custom.canAdd ? () => dispatchOpenSettings({ section: "chat" }) : undefined;
   const workspaceName = useContext(WorkspaceContext)?.selectedWorkspace?.name ?? "This workspace";
@@ -37,6 +81,7 @@ export function ChatEmojiPicker({ onPick }: { onPick: (emoji: string) => void })
         onChange={(e) => setQuery(e.target.value)}
         className="m-1.5 h-(--ctrl-h-sm) appearance-none rounded-md bg-state-hover px-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
       />
+      {query.trim() ? null : <FrequentRow userId={userId} onPick={onPick} />}
       {section && (shown.length > 0 || !query.trim()) ? (
         <section aria-label={`${workspaceName} emoji`} className="border-b border-border pb-1.5">
           <div className="flex h-6 items-center justify-between px-3 text-xs text-muted-foreground">

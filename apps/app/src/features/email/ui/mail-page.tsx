@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { onCreateNew } from "@/components/app/create-events";
 import { onSearchRequest } from "@/components/app/search-events";
+import { usePreferencesValue } from "@/lib/preferences";
 import { getRuntime } from "@/lib/runtime";
 import type { MailDraftRow } from "@/lib/runtime.types.mail-compose";
 import type { MailMailbox, MailThreadRow, MailView } from "@/lib/runtime.types.mail-engine";
@@ -31,7 +32,7 @@ import {
 } from "../panels/side-panel";
 import { MailReader } from "../reader/mail-reader";
 import { useThreadLinks } from "../reader/thread-links";
-import { openMailSearch } from "../search/open";
+import { onMailSearchPage, openMailSearch } from "../search/open";
 import { type MailPanelView, mailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import type { V4AsideHandle } from "../v4/mail-composer-v4";
@@ -381,9 +382,16 @@ export function MailPage({
       else openMailSearch();
       return true;
     });
+    // The bar's "See all in Email" (SN-3): Mail's search on the same query.
+    let pageTimer: ReturnType<typeof setTimeout> | undefined;
+    const offPage = onMailSearchPage((q) => {
+      pageTimer = setTimeout(() => shell.current?.search(q), 0);
+    });
     return () => {
       offNew();
       offSearch();
+      offPage();
+      clearTimeout(pageTimer);
     };
   }, [v4]);
   useMailPanelFrame(store, v4);
@@ -618,6 +626,7 @@ export function MailPage({
     suggestProject: suggestProjectFor,
   });
 
+  const { keyHints } = usePreferencesValue();
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col" data-slot="mail-page">
       {/* v4: the shared shell sizes itself to this box (a block, not a flex row). */}
@@ -627,7 +636,8 @@ export function MailPage({
           now={now}
           density={behavior.density}
           previewLines={behavior.previewLines}
-          showHints={behavior.shortcutHints}
+          // "Show keyboard hints" (Settings → Keyboard, SN-2): one switch, synced per person.
+          showHints={keyHints}
           screenerOn={behavior.screener}
           initialThreadId={initialThreadId}
           apiRef={shell}

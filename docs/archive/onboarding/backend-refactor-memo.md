@@ -108,4 +108,4 @@ If the answers point at a real §4 trigger, I'm in. If they point at §5, the hi
 
 ---
 
-*Companion to [HANDOFF.md](./HANDOFF.md). Generated with [Claude Code](https://claude.com/claude-code).*
+*Generated with [Claude Code](https://claude.com/claude-code).*

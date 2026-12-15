@@ -16,6 +16,12 @@ import {
 import { useState } from "react";
 
 import { TooltipProvider } from "../ui/tooltip";
+import {
+  dropPanelPeekOffPage,
+  openInRightPanel,
+  panelPeekNow,
+  resetPanelPeekForTests,
+} from "./panel-peek";
 import { type PanelItem, RightPanel, usePanelStack } from "./right-panel";
 import { TitleActions } from "./title-actions";
 
@@ -430,5 +436,53 @@ describe("the title row's frame (MOD-121)", () => {
     renderPanel();
     const body = screen.getByText("Tasks body").parentElement;
     expect(body?.className).toMatch(/(^|\s)px-1(\s|$)/);
+  });
+});
+
+describe("an item the bar opened here (SN-5, ⌘↵)", () => {
+  it("shows on top of the view, back pops it, and another page's panel doesn't show it", () => {
+    resetPanelPeekForTests();
+    act(() => {
+      expect(openInRightPanel({ type: "note", id: "n1", title: "Launch plan" }, "/calendar")).toBe(
+        true,
+      );
+    });
+    renderPanel();
+    expect(screen.getByText("Launch plan")).toBeTruthy();
+    expect(screen.queryByText("Tasks body")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Back to / }));
+    expect(screen.getByText("Tasks body")).toBeTruthy();
+    expect(panelPeekNow()?.keys).toEqual([]);
+    cleanup();
+
+    act(() => {
+      openInRightPanel({ type: "note", id: "n1", title: "Launch plan" }, "/calendar");
+    });
+    render(
+      <TooltipProvider>
+        <RightPanel
+          module="chat"
+          views={{ details: () => <p>Chat details</p> }}
+          activeId="details"
+          onChange={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText("Chat details")).toBeTruthy();
+    expect(screen.queryByText("Launch plan")).toBeNull();
+    resetPanelPeekForTests();
+  });
+
+  it("has nowhere to go on Home or for a kind the panel can't show", () => {
+    expect(openInRightPanel({ type: "note", id: "n1", title: "x" }, "/")).toBe(false);
+    expect(openInRightPanel({ type: "widget", id: "w", title: "x" }, "/tasks")).toBe(false);
+  });
+
+  it("is dropped once you leave the page it was opened on", () => {
+    openInRightPanel({ type: "note", id: "n1", title: "Acme brief" }, "/tasks");
+    dropPanelPeekOffPage("/tasks");
+    expect(panelPeekNow()?.keys).toEqual(["peek:note:n1"]);
+    dropPanelPeekOffPage("/calendar");
+    expect(panelPeekNow()).toBeNull();
   });
 });

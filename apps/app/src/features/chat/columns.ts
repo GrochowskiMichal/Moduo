@@ -47,6 +47,8 @@ export const CHAT_MESSAGE_COLUMN_LIST = [
   "pinned_by",
   "decision_at",
   "decision_by",
+  // CF-7: the sender removed the link preview.
+  "link_preview_hidden_at",
   "edited_at",
   "deleted_at",
   "created_at",
