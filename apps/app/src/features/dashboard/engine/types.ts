@@ -88,6 +88,8 @@ export const WIDGET_TYPES = [
   "soundspace",
   // ANW-12: the D.I. Board, offered only in ANW workspaces.
   "board",
+  // HW-12: Today (W01), the day line; replaces "calendar".
+  "today",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

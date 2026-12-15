@@ -17,8 +17,20 @@ import type { ModuoRuntime, StoredDashboardLayout } from "@/lib/runtime.types";
 import { createDefaultLayout } from "../engine/default-layout";
 import { fitAllowedSizes, sanitizeLayout } from "../engine/grid-engine";
 import type { DashboardLayout } from "../engine/types";
-import { allowedSizesFor } from "../registry/catalog";
+import { allowedSizesFor, retireReplacedKinds } from "../registry/catalog";
 import { replaceRetiredKinds } from "../registry/successors";
+
+/**
+ * A stored blob as Home draws it: a legal grid, replaced kinds as their
+ * successors (HW-12's `replacedBy` kinds still in the catalog, and HW-10's
+ * retired ones in `successors.ts`), each widget at a size its kind still offers.
+ */
+function readable(raw: unknown): DashboardLayout {
+  return fitAllowedSizes(
+    replaceRetiredKinds(retireReplacedKinds(sanitizeLayout(raw))),
+    allowedSizesFor,
+  );
+}
 
 /** localStore namespace for the per-workspace layout cache (key = workspaceId). */
 const CACHE_NS = "dashboard";
@@ -86,7 +98,7 @@ export function resolveLoad(
       (storedVersion(cache) < 2 && storedVersion(cloud) >= 2));
   const winner = (cloudWins ? cloud : cache) as StoredDashboardLayout;
   return {
-    layout: fitAllowedSizes(replaceRetiredKinds(sanitizeLayout(winner.layout)), allowedSizesFor),
+    layout: readable(winner.layout),
     updatedAt: winner.updatedAt,
     origin: cloudWins ? "cloud" : "cache",
   };
@@ -208,9 +220,7 @@ export function createLayoutRepo(
 
   async function readLocal(workspaceId: string): Promise<DashboardLayout | null> {
     const cache = await readCache(workspaceId);
-    return cache
-      ? fitAllowedSizes(replaceRetiredKinds(sanitizeLayout(cache.layout)), allowedSizesFor)
-      : null;
+    return cache ? readable(cache.layout) : null;
   }
 
   return { readLocal, load, save, flush };

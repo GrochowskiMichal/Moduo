@@ -510,7 +510,8 @@ function AddLine({ onAdd }: { onAdd: (title: string) => Promise<boolean> }) {
       <Plus className="size-icon-sm shrink-0" aria-hidden />
       <input
         value={title}
-        disabled={busy}
+        readOnly={busy}
+        aria-busy={busy}
         onChange={(e) => setTitle(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {

@@ -76,12 +76,36 @@ describe("resolveLoad", () => {
     expect(r.updatedAt).toBe(NOW);
     // The seed is the curated page.
     expect(r.layout.pages[0].widgets.map((w) => w.type).sort()).toEqual([
-      "calendar",
       "clock",
       "focus",
       "quick-capture",
+      "today",
       "upcoming",
     ]);
+  });
+
+  it("a saved calendar tile opens as Today in the same place and size (HW-12, AC2)", () => {
+    const saved = {
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            { id: "t", type: "tasks", size: "4x4", x: 0, y: 0, config: {} },
+            { id: "cal", type: "calendar", size: "4x2", x: 4, y: 0, config: { titleHidden: true } },
+          ],
+        },
+      ],
+    } as unknown as DashboardLayout;
+    for (const r of [
+      resolveLoad(null, stored(saved, "2026-07-05T00:00:00.000Z"), NOW),
+      resolveLoad(stored(saved, "2026-07-05T00:00:00.000Z"), null, NOW),
+    ]) {
+      expect(r.layout.pages[0].widgets).toEqual([
+        { id: "t", type: "focus", size: "4x2", x: 0, y: 0, config: {} },
+        { id: "cal", type: "today", size: "4x2", x: 4, y: 0, config: { titleHidden: true } },
+      ]);
+    }
   });
 
   it("opens a saved Tasks tile as Focus, in place, keeping its settings (HW-10, AC2)", () => {

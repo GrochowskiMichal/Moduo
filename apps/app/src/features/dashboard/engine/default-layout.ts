@@ -11,7 +11,7 @@
 
 import { type DashboardLayout, LAYOUT_VERSION } from "./types";
 
-/** A fresh default layout: Focus and Upcoming · Calendar Extra large · Quick capture Large · Clock Large. */
+/** A fresh default layout: Focus and Upcoming, Today Extra large, Quick capture Large, Clock Large. */
 export function createDefaultLayout(): DashboardLayout {
   return {
     version: LAYOUT_VERSION,
@@ -23,7 +23,7 @@ export function createDefaultLayout(): DashboardLayout {
           { id: "w-focus", type: "focus", size: "4x2", x: 0, y: 0, config: {} },
           { id: "w-upcoming", type: "upcoming", size: "4x2", x: 0, y: 2, config: {} },
           // Top-right — what's on today.
-          { id: "w-calendar", type: "calendar", size: "4x2", x: 4, y: 0, config: {} },
+          { id: "w-calendar", type: "today", size: "4x2", x: 4, y: 0, config: {} },
           // Bottom-right-left — jot something into the spine.
           { id: "w-quick-capture", type: "quick-capture", size: "2x2", x: 4, y: 2, config: {} },
           // Bottom-right-right — the time.

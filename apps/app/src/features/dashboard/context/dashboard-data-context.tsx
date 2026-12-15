@@ -34,6 +34,7 @@ import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
 import type {
   TaskQueueEntry,
+  TaskSession,
   TasksModuleBundle,
   TaskWaitingEntry,
   TimeReportRow,
@@ -86,9 +87,13 @@ export interface DashboardData {
   taskFiles?: ReadonlyMap<string, number>;
   /** Waiting on… entries on tasks I can see (TV-D10), for the Team widget. */
   taskWaiting: WidgetSource<TaskWaitingEntry[]>;
+  /** Work sessions on tasks you can see (TV-D10): Today draws each of yours as a block (HW-12). */
+  taskSessions: WidgetSource<TaskSession[]>;
   /** This week's time report rows (TV-D14): the time widget keeps your own. */
   timeReport: WidgetSource<TimeReportRow[]>;
   calendar: WidgetSource<CalendarModuleBundle>;
+  /** Teammates' calendars shown to you (HW-12: Today keeps your own day). */
+  calendarShared: WidgetSource<readonly { calendarId: string }[]>;
   email: WidgetSource<EmailModuleBundle>;
   recentNotes: WidgetSource<RecentNoteRow[]>;
   recentLinks: WidgetSource<RecentLinkItem[]>;
@@ -118,6 +123,7 @@ const EMPTY_BOARD: AnwBoard = {
 const NO_QUEUE: TaskQueueEntry[] = [];
 const NO_FILES: ReadonlyMap<string, number> = new Map<string, number>();
 const NO_WAITING: TaskWaitingEntry[] = [];
+const NO_SESSIONS: TaskSession[] = [];
 const EMPTY_CALENDAR: CalendarModuleBundle = {
   events: [],
   accounts: [],
@@ -225,8 +231,10 @@ const DEFAULT_DATA: DashboardData = {
   tasks: idleSource(EMPTY_TASKS),
   taskQueue: idleSource<TaskQueueEntry[]>([]),
   taskWaiting: idleSource<TaskWaitingEntry[]>([]),
+  taskSessions: idleSource<TaskSession[]>([]),
   timeReport: idleSource<TimeReportRow[]>([]),
   calendar: idleSource(EMPTY_CALENDAR),
+  calendarShared: idleSource<readonly { calendarId: string }[]>([]),
   email: idleSource(EMPTY_EMAIL),
   recentNotes: idleSource<RecentNoteRow[]>([]),
   recentLinks: idleSource<RecentLinkItem[]>([]),
@@ -285,7 +293,12 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (has("focus") || has("calendar") || has("team") || has("upcoming") || has("timetracking")) &&
+    (has("focus") ||
+      has("calendar") ||
+      has("today") ||
+      has("team") ||
+      has("upcoming") ||
+      has("timetracking")) &&
       tasksVisible,
   );
   const snap = useStoreSnapshot(store);
@@ -337,6 +350,17 @@ export function DashboardDataProvider({
     }),
     [store, wantsWaiting, snap.waiting, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
+  const wantsSessions = has("today");
+  const taskSessions = useMemo<WidgetSource<TaskSession[]>>(
+    () => ({
+      data: store && wantsSessions ? snap.sessions : NO_SESSIONS,
+      loading: storeLoading,
+      error: storeError,
+      updatedAt: storeUpdatedAt,
+      reload: reloadStore,
+    }),
+    [store, wantsSessions, snap.sessions, storeLoading, storeError, storeUpdatedAt, reloadStore],
+  );
   // The time widget: this week (Time & region's week and zone), read again
   // when a tracked total in the store moves (a Focus save, Add time…, a
   // teammate's save on a shared task) or Time & region changes.
@@ -377,11 +401,20 @@ export function DashboardDataProvider({
   );
   const calendar = useSource(
     "calendar",
-    has("calendar"),
+    has("calendar") || has("today"),
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
+  );
+  // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
+  const calendarShared = useSource<readonly { calendarId: string }[]>(
+    "calendar-shared",
+    has("today"),
+    userId,
+    workspaceId,
+    [],
+    async (rt, ws) => (await rt.calendar.sharedWithMe?.(ws)) ?? [],
   );
   const email = useSource("email", has("email"), userId, workspaceId, EMPTY_EMAIL, (rt, ws) =>
     rt.email.listModule(ws),
@@ -450,8 +483,10 @@ export function DashboardDataProvider({
       taskQueue,
       taskFiles,
       taskWaiting,
+      taskSessions,
       timeReport,
       calendar,
+      calendarShared,
       email,
       recentNotes,
       recentLinks,
@@ -467,8 +502,10 @@ export function DashboardDataProvider({
       taskQueue,
       taskFiles,
       taskWaiting,
+      taskSessions,
       timeReport,
       calendar,
+      calendarShared,
       email,
       recentNotes,
       recentLinks,

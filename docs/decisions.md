@@ -291,7 +291,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-30 · A click or drag on the grid opens the composer; Preview as is the glasses toggle alone; the web's new-item key is ⌥N.
 - 2026-10-30 · A booking link's video needs its login before it saves; Their choice needs both; the rail edits links in place, never in the right panel.
 - 2026-10-30 · One Calendars section in the rail; the swatch shows and hides; a calendar's color can be a custom hex; saved views save what's shown.
-- 2026-10-28 · The connector reads one item per occurrence through the masked read; who sees what is one definer read; Home's Today widget shares the toolbar's now and next (CALR-21).
+- 2026-10-28 · The connector reads one item per occurrence through the masked read; who sees what is one definer read; Home's Today widget shares the toolbar's now and next (CALR-21). *(partly superseded)*
 - 2026-10-28 · An offer is its own token, its holds are ordinary busy rows, and one trigger releases them (CALR-19).
 - 2026-10-28 · New events go to is a synced per-workspace pref; Google-first is the only Google create; the mirror revives a tombstone before it inserts; the iCalUID only merges your own copies (CALR-20b).
 - 2026-10-28 · A booking link opens as a right-panel item; its open times are the app's own reckoning cut to the guest page's answer (CALR-17).
@@ -396,6 +396,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
 - 2026-12-15 · Focus (HW-10) replaces the Tasks widget; store-backed sources now say how fresh they are
+- 2026-12-15 · Today (HW-12): one day line of your meetings, personal things, focus time and planned work, and the old calendar tile opens as Today
 - 2026-12-15 · Home's click model and settings (HW-3): a click on a tile opens one centred box, ⌘-click and the title open the module, and settings live in that box beside the live tile
 - 2026-12-15 · Home widget kit (HW-2): pixel-size layouts, rows that never leave "1 more", five display steps, states drawn once, and a fit check over Storybook
 - 2026-12-15 · HW-1 built: size ids are the spans themselves, layout v2 reads v1 and keeps unknown kinds, `replaceKind` is ready for the widget blocks

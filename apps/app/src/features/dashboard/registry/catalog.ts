@@ -11,7 +11,8 @@
 
 import type { ModulePermission } from "@/features/workspaces/types";
 
-import { WIDGET_TYPES, type WidgetType } from "../engine/types";
+import { replaceKind } from "../engine/grid-engine";
+import { type DashboardLayout, WIDGET_TYPES, type WidgetType } from "../engine/types";
 import type { WidgetCaps, WidgetMeta, WidgetPermissionModule, WidgetSize } from "./types";
 
 /** Permission for each lane the workspace exposes (Contacts/Calendar ride tasks). */
@@ -49,6 +50,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/calendar",
+    // HW-12: every saved tile opens as Today.
+    replacedBy: "today",
+  },
+  // HW-12 (W01): one day line of meetings, scheduled work and what's next.
+  today: {
+    type: "today",
+    label: "Today",
+    moduleLabel: "Calendar",
+    sizes: ["2x2", "4x2", "8x2"],
+    defaultSize: "4x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/calendar",
+    drawsOwnTitle: true,
   },
   // TV-H1: your tracked task time this week (TV-D14's entries), on web and
   // desktop. The type keeps its old id so placed widgets carry over; the
@@ -225,7 +240,7 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
 export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "focus",
   "notes",
-  "calendar",
+  "today",
   "timetracking",
   "email",
   "recently-linked",
@@ -236,6 +251,21 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "team",
   "upcoming",
 ];
+
+/**
+ * Every saved tile of a replaced kind (`replacedBy`) becomes its successor, at
+ * the nearest size the successor offers that fits in place (`replaceKind`).
+ * Run on every load, after `sanitizeLayout`; the first save keeps it. The same
+ * layout object comes back when no tile needed it.
+ */
+export function retireReplacedKinds(layout: DashboardLayout): DashboardLayout {
+  let out = layout;
+  for (const type of WIDGET_TYPES) {
+    const next = WIDGET_CATALOG[type].replacedBy;
+    if (next) out = replaceKind(out, type, next, WIDGET_CATALOG[next].sizes);
+  }
+  return out;
+}
 
 export function widgetMeta(type: WidgetType): WidgetMeta {
   return WIDGET_CATALOG[type];
@@ -277,6 +307,7 @@ export function permissionFor(type: WidgetType, lanes: LanePermissions): ModuleP
  */
 export function galleryTypes(lanes: LanePermissions, caps: WidgetCaps): WidgetType[] {
   return WIDGET_TYPES.filter((type) => {
+    if (WIDGET_CATALOG[type].replacedBy) return false;
     if (!isTypeAvailable(type, caps)) return false;
     if (permissionFor(type, lanes) === "none") return false;
     return true;
