@@ -9,6 +9,7 @@ import type { SearchAllRow, SearchFilterChoice, SearchHit } from "@contracts/sea
 import type { TaskStatusCategory } from "@contracts/vocabularies";
 import { Search } from "lucide-react";
 
+import { contactStatusMeta } from "../../../../features/contacts/status";
 import { cn } from "../../../../lib/utils";
 import { Button } from "../../../ui/button";
 import { ChipButton } from "../../../ui/chip";
@@ -169,9 +170,11 @@ function serverOptions(
     : null;
   if (chip.id === "folder") return [...FOLDER_SECTIONS, ...(listed ?? [])];
   if (chip.id === "contactStatus" && listed) {
-    // "" is a person with no status: "No status", last.
+    // Named as Contacts names them; "" is a person with no status: "No status", last.
     const none = listed.some((o) => o.value === "");
-    const named = listed.filter((o) => o.value !== "");
+    const named = listed
+      .filter((o) => o.value !== "")
+      .map((o) => ({ ...o, label: contactStatusMeta(o.value).label }));
     return none ? [...named, { value: NO_STATUS, label: "No status" }] : named;
   }
   return listed;

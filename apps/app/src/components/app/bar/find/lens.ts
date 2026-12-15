@@ -10,7 +10,12 @@
 // - Notes', Calendar's and Contacts' chips go to the server as `search_all`'s filters
 //   (SN-15): each module's search narrows its own rows before it ranks and cuts them.
 
-import type { SearchAllRow, SearchFilters, SearchSpan } from "@contracts/search";
+import {
+  SEARCH_NOTE_SECTIONS,
+  type SearchAllRow,
+  type SearchFilters,
+  type SearchSpan,
+} from "@contracts/search";
 import type { TaskStatusCategory } from "@contracts/vocabularies";
 
 import type { BarModuleId } from "../scope";
@@ -201,14 +206,20 @@ export const DATE_LABEL: Record<DateChoice, string> = {
   past: "Past",
 };
 
-/** Notes' folder words besides a page: the frame's Inbox and Pages. */
-export const FOLDER_SECTIONS = [
-  { value: "inbox", label: "Inbox" },
-  { value: "pages", label: "Pages" },
-] as const;
+const SECTION_LABEL: Record<(typeof SEARCH_NOTE_SECTIONS)[number], string> = {
+  inbox: "Inbox",
+  pages: "Pages",
+};
 
-/** Contacts' "No status" pick (the server reads it as ""). */
-export const NO_STATUS = "none";
+/** Notes' folder words besides a page: the frame's Inbox and Pages. */
+export const FOLDER_SECTIONS = SEARCH_NOTE_SECTIONS.map((value) => ({
+  value,
+  label: SECTION_LABEL[value],
+}));
+
+/** Contacts' "No status" pick (the server reads it as ""). Every write lower-cases a
+ *  status, so no stored one can be "NONE". */
+export const NO_STATUS = "NONE";
 
 /** Local midnight `days` from today's, as an instant. */
 function dayStart(now: Date, days: number): string {

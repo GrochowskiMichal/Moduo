@@ -260,7 +260,7 @@ describe("slow, error, offline lines; no reorder under the cursor", () => {
     });
     await settle(0);
     expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual([
-      "lead",
+      "Lead",
       "No status",
     ]);
     cleanup();

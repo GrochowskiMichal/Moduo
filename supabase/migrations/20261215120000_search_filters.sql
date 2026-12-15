@@ -259,7 +259,13 @@ $n$  IF cardinality(v_vis) = 0 THEN
         FROM unnest(v_vis) AS u(id)
         JOIN public.notes n ON n.id = u.id
        WHERE (v_folder IS NULL OR n.id IN (SELECT tree.id FROM tree))
-         AND (v_tag IS NULL OR public.search__tagged(p_workspace_id, 'note', n.id, v_tag))
+         AND (v_tag IS NULL OR n.id IN (
+               SELECT tl.entity_id
+                 FROM public.tag_links tl
+                 JOIN public.tags t ON t.id = tl.tag_id AND t.deleted_at IS NULL
+                WHERE tl.workspace_id = p_workspace_id
+                  AND tl.entity_type = 'note'
+                  AND tl.tag_id = v_tag))
          AND (v_edited IS NULL OR n.updated_at OPERATOR(pg_catalog.<@) v_edited));
     IF cardinality(v_pick) = 0 THEN
       RETURN;
@@ -293,10 +299,13 @@ AS $$
                  -- A series: it has started by the span's end and hasn't ended before it.
                  NOT pg_catalog.isempty(p_date)
                  AND (pg_catalog.upper_inf(p_date) OR p_start < pg_catalog.upper(p_date))
+                 -- UNTIL's digits compared as text: a rule with an impossible date
+                 -- (no CHECK guards it) never makes the whole search fail.
                  AND (pg_catalog.lower_inf(p_date)
                       OR pg_catalog.substring(p_rule, 'UNTIL=([0-9]{8})') IS NULL
-                      OR pg_catalog.to_date(pg_catalog.substring(p_rule, 'UNTIL=([0-9]{8})'), 'YYYYMMDD')
-                           >= (pg_catalog.lower(p_date) AT TIME ZONE 'UTC')::date - 1)
+                      OR pg_catalog.substring(p_rule, 'UNTIL=([0-9]{8})')
+                           >= pg_catalog.to_char((pg_catalog.lower(p_date) AT TIME ZONE 'UTC')::date - 1,
+                                                 'YYYYMMDD'))
                ELSE
                  -- [start, end): an event ending at midnight isn't on the next day.
                  -- A zero-length event is the one instant [start, start].
