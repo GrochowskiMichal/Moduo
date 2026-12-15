@@ -92,6 +92,8 @@ export const WIDGET_TYPES = [
   "today",
   // HW-11: Focus timer (W10), the shared Focus run; replaces "pomodoro".
   "focus-timer",
+  // HW-15: View (W37), any saved list drawn with its module's row.
+  "view",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

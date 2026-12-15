@@ -154,21 +154,31 @@ export function focusRows(input: {
   }
 
   const bucketOf = new Map(input.buckets.map((b) => [b.id, b]));
-  return tasks.map((task) => {
-    const bucket = bucketOf.get(task.bucketId);
-    const date = rowDate(task, input.now);
-    const late = date?.kind === "due" && date.label.endsWith(LATE_SUFFIX);
-    const minutes = estimateOf(task);
-    return {
-      task,
-      done: checked.has(task.id) && !isOpenTask(task),
-      project: bucket ? bucket.name : PRIVATE_PROJECT_LABEL,
-      projectColor: bucket?.color ?? null,
-      when: date ? (late ? date.label.slice(0, -LATE_SUFFIX.length) : date.label) : null,
-      late,
-      estimate: minutes && minutes > 0 ? spokenDuration(minutes) : null,
-    };
-  });
+  return tasks.map((task) =>
+    homeTaskRow(task, bucketOf, input.now, checked.has(task.id) && !isOpenTask(task)),
+  );
+}
+
+/** One task as Home's task rows draw it (Focus, View): project, date, estimate. */
+export function homeTaskRow(
+  task: Task,
+  bucketOf: ReadonlyMap<string, Bucket>,
+  now: Date,
+  done: boolean,
+): FocusRow {
+  const bucket = bucketOf.get(task.bucketId);
+  const date = rowDate(task, now);
+  const late = date?.kind === "due" && date.label.endsWith(LATE_SUFFIX);
+  const minutes = estimateOf(task);
+  return {
+    task,
+    done,
+    project: bucket ? bucket.name : PRIVATE_PROJECT_LABEL,
+    projectColor: bucket?.color ?? null,
+    when: date ? (late ? date.label.slice(0, -LATE_SUFFIX.length) : date.label) : null,
+    late,
+    estimate: minutes && minutes > 0 ? spokenDuration(minutes) : null,
+  };
 }
 
 /**

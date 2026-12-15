@@ -323,12 +323,12 @@ describe("tasks and chat sources: a Tasks view or place", () => {
 describe("tasks and chat sources: by urgency", () => {
   it("sorts the list into Now, Schedule, Hand off and Later, in the list's order", () => {
     const tasks = [
-      task("urgent-important", { priority: "high", dueDate: day(14) }),
-      task("important", { priority: "medium", dueDate: day(20) }),
-      task("urgent", { priority: "low", dueDate: day(15) }),
-      task("late", { dueDate: day(10) }),
-      task("neither"),
-      task("high-undated", { priority: "high" }),
+      task("urgent-important", { position: "1", priority: "high", dueDate: day(14) }),
+      task("important", { position: "2", priority: "medium", dueDate: day(20) }),
+      task("urgent", { position: "3", priority: "low", dueDate: day(15) }),
+      task("late", { position: "4", dueDate: day(10) }),
+      task("neither", { position: "5" }),
+      task("high-undated", { position: "6", priority: "high" }),
     ];
     const out = viewTaskRows({
       queue: [],
