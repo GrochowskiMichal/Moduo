@@ -14,12 +14,12 @@ import {
   moreLabel,
   pickDisplayStep,
   rowHeights,
-  SPLIT_MIN,
   snapDisplay,
+  SPLIT_MIN,
+  tilePadding,
   TITLE_MIN,
   TITLE_ROW_H,
   TWO_COLUMNS_MIN,
-  tilePadding,
 } from "./fit";
 
 const ONE = { lines: 1, height: 34 };
@@ -55,6 +55,8 @@ describe("fit rules", () => {
 
     it("never 1 more, even when not one row fits: then nothing, and the widget picks another layout", () => {
       expect(fitRows(1, 20, [ONE])).toEqual({ variant: ONE, shown: 0, more: 0 });
+      // 5 rows in 40 px: no row fits beside the more line → not a lone "5 more"
+      expect(fitRows(5, 40, [ONE])).toEqual({ variant: ONE, shown: 0, more: 0 });
     });
 
     it("never returns 1 more for any count or height", () => {
@@ -64,6 +66,8 @@ describe("fit rules", () => {
           expect(fit.more).not.toBe(1);
           // Every item is a row or counted in "more", unless not even one row fits.
           if (fit.shown + fit.more !== n) expect(fit).toMatchObject({ shown: 0, more: 0 });
+          // A lone "N more" with no rows is never drawn.
+          if (fit.shown === 0) expect(fit.more).toBe(0);
           expect(fit.shown).toBeGreaterThanOrEqual(0);
           const used = fit.shown * fit.variant.height + (fit.more ? MORE_LINE_H : 0);
           if (fit.shown > 0) expect(used).toBeLessThanOrEqual(h);

@@ -1,7 +1,15 @@
 import { expect, test } from "@playwright/test";
 
 import { TILE_BOXES } from "../../apps/app/src/features/dashboard/kit/tile-boxes";
-import { rest, runTag, type Session, setLocalPassword, signIn, signInPage, stackKeys } from "./support/local-stack";
+import {
+  rest,
+  runTag,
+  type Session,
+  setLocalPassword,
+  signIn,
+  signInPage,
+  stackKeys,
+} from "./support/local-stack";
 
 /**
  * Home widgets HW-2: the seven tile boxes the fit check uses
@@ -97,14 +105,26 @@ test("the seven windows' tile boxes are the real grid's", async ({ page }) => {
   const table = Object.fromEntries(
     Object.entries(measured).map(([k, v]) => [
       k,
-      { cell: { width: Math.round(v.cell.width * 100) / 100, height: Math.round(v.cell.height * 100) / 100 }, gap: v.gap },
+      {
+        cell: {
+          width: Math.round(v.cell.width * 100) / 100,
+          height: Math.round(v.cell.height * 100) / 100,
+        },
+        gap: v.gap,
+      },
     ]),
   );
   console.log(`Home grid cells per window:\n${JSON.stringify(table, null, 2)}`);
   for (const win of TILE_BOXES) {
     const got = measured[`${win.window.width}x${win.window.height}`];
-    expect(Math.abs(got.cell.width - win.cell.width), `${win.window.width}: cell width`).toBeLessThan(1);
-    expect(Math.abs(got.cell.height - win.cell.height), `${win.window.width}: cell height`).toBeLessThan(1);
+    expect(
+      Math.abs(got.cell.width - win.cell.width),
+      `${win.window.width}: cell width`,
+    ).toBeLessThan(1);
+    expect(
+      Math.abs(got.cell.height - win.cell.height),
+      `${win.window.width}: cell height`,
+    ).toBeLessThan(1);
     expect(got.gap, `${win.window.width}: gap`).toBe(win.gap);
   }
 });

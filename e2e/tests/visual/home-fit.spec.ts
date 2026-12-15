@@ -1,7 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { fitCheck } from "../../../apps/app/src/features/dashboard/kit/fit-check";
-import { FIT_STORIES, FIT_STORY_PREFIX } from "../../../apps/app/src/features/dashboard/kit/fit-stories";
+import {
+  FIT_STORIES,
+  FIT_STORY_PREFIX,
+} from "../../../apps/app/src/features/dashboard/kit/fit-stories";
 
 /**
  * Home widgets · "<widget> fits everywhere" (specs/home-widgets.md AC3, HW-2).
@@ -56,9 +59,7 @@ test.describe("Home widgets fit everywhere", () => {
           })),
         );
         expect(results.length, `${id} draws tiles`).toBeGreaterThan(0);
-        const bad = results.filter(
-          (r) => r.cut || r.small || r.loose || r.oneMore || r.keepCut,
-        );
+        const bad = results.filter((r) => r.cut || r.small || r.loose || r.oneMore || r.keepCut);
         expect(bad, `${id}: tiles that don't fit`).toEqual([]);
         expect(errors, `${id}: page errors`).toEqual([]);
       }

@@ -83,7 +83,12 @@ describe("states", () => {
 
   it("error: the retry's label can use the module's own words", () => {
     inTile(
-      <WidgetState kind="error" title="Work couldn't sync" retryLabel="Retry now" onRetry={() => {}} />,
+      <WidgetState
+        kind="error"
+        title="Work couldn't sync"
+        retryLabel="Retry now"
+        onRetry={() => {}}
+      />,
     );
     expect(screen.getByRole("button", { name: "Retry now" })).toBeTruthy();
   });

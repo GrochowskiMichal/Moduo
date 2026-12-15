@@ -1135,6 +1135,15 @@
   --text-4xl:  2.25rem;   /* 36 — hero display       */
   --text-5xl:  3rem;      /* 48 — auth hero          */
 
+  /* Home's big numbers (HW-2, specs/home-widgets.md H63 a): the only text that
+     scales with the window, snapped to these five steps by the widget kit
+     (features/dashboard/kit, useFitBig). Classes text-display-32 … -120. */
+  --text-display-32:  2rem;    /* 32  */
+  --text-display-48:  3rem;    /* 48  */
+  --text-display-64:  4rem;    /* 64  */
+  --text-display-88:  5.5rem;  /* 88  */
+  --text-display-120: 7.5rem;  /* 120 */
+
   --leading-tight:  1.2;
   --leading-snug:   1.35;
   --leading-normal: 1.5;
@@ -1507,6 +1516,16 @@
   --text-3xl:  var(--text-3xl);
   --text-4xl:  var(--text-4xl);
   --text-5xl:  var(--text-5xl);
+  --text-display-32:  var(--text-display-32);
+  --text-display-32--line-height: 1;
+  --text-display-48:  var(--text-display-48);
+  --text-display-48--line-height: 1;
+  --text-display-64:  var(--text-display-64);
+  --text-display-64--line-height: 1;
+  --text-display-88:  var(--text-display-88);
+  --text-display-88--line-height: 1;
+  --text-display-120: var(--text-display-120);
+  --text-display-120--line-height: 1;
 
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);
