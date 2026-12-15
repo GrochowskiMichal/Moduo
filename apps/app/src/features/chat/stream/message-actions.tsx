@@ -40,6 +40,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { FLOATING_SURFACE } from "@/components/ui/surface";
+import {
+  itemAction,
+  type ItemActionId,
+  itemActionKeyLabel,
+  itemActionName,
+} from "@/lib/actions/item-actions";
+import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import { cn } from "@/lib/utils";
 
 import { LazyChatEmojiPicker } from "../composer/emoji-picker-lazy";
@@ -161,6 +168,38 @@ export function walkReactionRow(e: React.KeyboardEvent<HTMLElement>): void {
   next?.focus();
 }
 
+/** The ids the ⋯ menu draws, from the one action list (SN-11; item-actions.test.ts). */
+export const MESSAGE_MENU_ACTIONS: readonly ItemActionId[] = [
+  "customize-reactions",
+  "reply",
+  "reply-privately",
+  "reply-to",
+  "wrap-up",
+  "make-task",
+  "make-note",
+  "decision",
+  "remind",
+  "pin",
+  "copy-link",
+  "copy-text",
+  "unread",
+  "move-to",
+  "forward",
+  "remove-preview",
+  "edit",
+  "delete",
+];
+
+/** A message action's name from the list, in the message's state. */
+const name = (id: ItemActionId, state?: string | null) =>
+  itemActionName(itemAction("message", id), { state });
+
+/** A message action's key from the list, as this computer writes it. */
+function Key({ id }: { id: ItemActionId }) {
+  const key = itemActionKeyLabel(itemAction("message", id), isMacPlatform());
+  return key ? <DropdownMenuShortcut>{key}</DropdownMenuShortcut> : null;
+}
+
 /** A menu item that shows only when its verb is there. */
 function OptionalItem({
   run,
@@ -257,92 +296,102 @@ function ActionsMenu({
               ) : null}
             </DropdownMenuGroup>
             {verbs.onCustomize ? (
-              <DropdownMenuItem onSelect={away(verbs.onCustomize)}>Customize…</DropdownMenuItem>
+              <DropdownMenuItem onSelect={away(verbs.onCustomize)}>
+                {name("customize-reactions")}
+              </DropdownMenuItem>
             ) : null}
             <DropdownMenuSeparator />
           </>
         ) : null}
         <DropdownMenuItem onSelect={away(verbs.onReply)}>
           <Reply aria-hidden />
-          Reply
-          <DropdownMenuShortcut>R</DropdownMenuShortcut>
+          {name("reply")}
+          <Key id="reply" />
         </DropdownMenuItem>
         <OptionalItem
           run={away(verbs.onReplyPrivately)}
           icon={<MessageSquareLock aria-hidden />}
-          label="Reply privately"
+          label={name("reply-privately")}
         />
         <OptionalItem
           run={away(verbs.onReplyTo)}
           icon={<CornerUpLeft aria-hidden />}
-          label="Reply to…"
+          label={name("reply-to")}
         />
-        <OptionalItem run={away(verbs.onWrapUp)} icon={<Check aria-hidden />} label="Wrap up" />
+        <OptionalItem
+          run={away(verbs.onWrapUp)}
+          icon={<Check aria-hidden />}
+          label={name("wrap-up")}
+        />
         <DropdownMenuItem onSelect={away(verbs.onTask)}>
           <CheckSquare aria-hidden />
-          Make a task
-          <DropdownMenuShortcut>T</DropdownMenuShortcut>
+          {name("make-task")}
+          <Key id="make-task" />
         </DropdownMenuItem>
         {verbs.onNote ? (
           <DropdownMenuItem onSelect={verbs.onNote}>
             <FileText aria-hidden />
-            Make a note
+            {name("make-note")}
           </DropdownMenuItem>
         ) : null}
         {verbs.onDecision ? (
           <DropdownMenuItem onSelect={verbs.onDecision}>
             <Flag aria-hidden />
-            {decided ? "Unmark decision" : "Mark as decision"}
-            <DropdownMenuShortcut>⇧D</DropdownMenuShortcut>
+            {name("decision", decided ? "on" : null)}
+            <Key id="decision" />
           </DropdownMenuItem>
         ) : null}
         {verbs.onRemind ? (
           <DropdownMenuItem onSelect={away(verbs.onRemind)}>
             <AlarmClock aria-hidden />
-            Remind me…
-            <DropdownMenuShortcut>H</DropdownMenuShortcut>
+            {name("remind")}
+            <Key id="remind" />
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
         {verbs.onPin ? (
           <DropdownMenuItem onSelect={verbs.onPin}>
             <Pin aria-hidden />
-            {pinned ? "Unpin" : "Pin to conversation"}
-            <DropdownMenuShortcut>P</DropdownMenuShortcut>
+            {name("pin", pinned ? "on" : null)}
+            <Key id="pin" />
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem onSelect={verbs.onCopyLink}>
           <Link2 aria-hidden />
-          Copy link
+          {name("copy-link")}
         </DropdownMenuItem>
-        <OptionalItem run={verbs.onCopyText} icon={<Copy aria-hidden />} label="Copy text" />
-        <DropdownMenuItem onSelect={verbs.onMarkUnread}>Mark unread</DropdownMenuItem>
+        <OptionalItem
+          run={verbs.onCopyText}
+          icon={<Copy aria-hidden />}
+          label={name("copy-text")}
+        />
+        <DropdownMenuItem onSelect={verbs.onMarkUnread}>{name("unread")}</DropdownMenuItem>
         {/* Frame 5: Move to… closes the second group, after Mark unread. */}
         {verbs.onMoveTo ? (
           <DropdownMenuItem onSelect={away(verbs.onMoveTo)}>
-            Move to…
-            <DropdownMenuShortcut>M</DropdownMenuShortcut>
+            {name("move-to")}
+            <Key id="move-to" />
           </DropdownMenuItem>
         ) : null}
         <OptionalItem
           run={away(verbs.onForward)}
           icon={<Forward aria-hidden />}
-          label="Forward to…"
+          label={name("forward")}
         />
         {verbs.onEdit || verbs.onDelete || verbs.onRemovePreview ? <DropdownMenuSeparator /> : null}
-        <OptionalItem run={verbs.onRemovePreview} label="Remove preview" />
+        <OptionalItem run={verbs.onRemovePreview} label={name("remove-preview")} />
         {verbs.onEdit ? (
           <DropdownMenuItem onSelect={away(verbs.onEdit)}>
             <Pencil aria-hidden />
-            Edit
-            <DropdownMenuShortcut>E</DropdownMenuShortcut>
+            {name("edit")}
+            <Key id="edit" />
           </DropdownMenuItem>
         ) : null}
         {verbs.onDelete ? (
           <DropdownMenuItem onSelect={verbs.onDelete}>
             <Trash2 aria-hidden />
-            Delete
-            <DropdownMenuShortcut>⌘⌫</DropdownMenuShortcut>
+            {name("delete")}
+            <Key id="delete" />
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>

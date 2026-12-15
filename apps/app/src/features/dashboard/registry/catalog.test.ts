@@ -66,6 +66,23 @@ describe("widget catalog declarations (AC2)", () => {
       expect(WIDGET_CATALOG[type].defaultConfig).not.toBeNull();
     }
   });
+
+  it("Today offers exactly the sizes the studio drew (HW-12, AC1)", () => {
+    expect(WIDGET_CATALOG.today.sizes).toEqual(["2x2", "4x2", "8x2"]);
+    expect(WIDGET_CATALOG.today.drawsOwnTitle).toBe(true);
+  });
+
+  it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
+    expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("today");
+    expect(gallery).not.toContain("calendar");
+    // A successor is never itself replaced, so a load converts in one step.
+    for (const type of WIDGET_TYPES) {
+      const next = WIDGET_CATALOG[type].replacedBy;
+      if (next) expect(WIDGET_CATALOG[next].replacedBy).toBeUndefined();
+    }
+  });
 });
 
 describe("permission + capability gating (AC8)", () => {
@@ -107,7 +124,7 @@ describe("permission + capability gating (AC8)", () => {
     const gallery = galleryTypes(noTasks, DESKTOP_CAPS);
     expect(gallery).not.toContain("tasks");
     expect(gallery).not.toContain("needs-attention");
-    expect(gallery).not.toContain("calendar");
+    expect(gallery).not.toContain("today");
     expect(gallery).toContain("notes");
     expect(gallery).toContain("clock");
   });
@@ -119,9 +136,9 @@ describe("permission + capability gating (AC8)", () => {
     expect(gallery).toContain("tasks");
   });
 
-  it("gallery includes every type when all lanes edit + all capabilities present", () => {
+  it("gallery includes every type but the replaced ones when all lanes edit + all capabilities present", () => {
     expect(galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: true }).sort()).toEqual(
-      [...WIDGET_TYPES].sort(),
+      WIDGET_TYPES.filter((t) => !WIDGET_CATALOG[t].replacedBy).sort(),
     );
   });
 });

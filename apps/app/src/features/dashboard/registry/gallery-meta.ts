@@ -56,4 +56,8 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
     icon: AudioLines,
     description: "Rain, fire, noise or binaural beats, placed around your head.",
   },
+  today: {
+    icon: CalendarDays,
+    description: "Your meetings and planned work today, with what's next.",
+  },
 };
