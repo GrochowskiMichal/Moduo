@@ -15,7 +15,10 @@
 //
 // Drawing
 //   <Tile name icon? right? onTitleClick?>  padding, title row, body column
-//     (a row when split). The card around it is the frame's.
+//     (a row when split). The card around it is the frame's. A widget the
+//     person renamed (HW-7) shows their name instead of `name`, in the title
+//     and in <MoreLine name>: the frame provides it (TileNameProvider,
+//     useTileName), so a body always passes its own name.
 //   <TileList>  rows from the top; <TileRow height onClick? label?>  one
 //     fixed-height row; with onClick the whole row opens it (a stretched button,
 //     focus ring), and one-step controls in it go in <TileRowControl>, above
@@ -148,10 +151,12 @@ export {
 export {
   TileBoxProvider,
   type TileBoxProviderProps,
+  TileNameProvider,
   useRowHeights,
   useTileBox,
   useTileDensity,
   useTileLayout,
+  useTileName,
 } from "./tile-box";
 export { TILE_BOXES, tileBoxFor, type WindowCells, windowLabel } from "./tile-boxes";
 export {

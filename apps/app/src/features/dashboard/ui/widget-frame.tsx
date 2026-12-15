@@ -11,10 +11,10 @@ import type { TileBox } from "../kit/fit";
 import { TILE_FOCUS_RING } from "../kit/focus-ring";
 import { KEY_CLICKS } from "../kit/keys";
 import { type TileActions, TileActionsProvider, wantsModule } from "../kit/tile-actions";
-import { TileBoxProvider } from "../kit/tile-box";
+import { TileBoxProvider, TileNameProvider } from "../kit/tile-box";
 import { widgetLink, widgetMeta } from "../registry/catalog";
 import { openModuleRoute } from "../widget-nav";
-import { isTitleHidden } from "../widget-settings";
+import { isTitleHidden, widgetName } from "../widget-settings";
 import { WidgetBody } from "./widget-body";
 
 /** A grid tile's size outside its border (the frame) and inside it (the body). */
@@ -181,12 +181,18 @@ export function WidgetFrame({
     preview,
   );
   const titleHidden = isTitleHidden(widget.config);
+  // The person's name for it (HW-7), else its kind's: the frame's title row,
+  // a kit body's title and "more" line (TileNameProvider), and its label.
+  const custom = widgetName(widget.config);
+  const label = custom ?? meta?.label ?? "Widget";
   const click = useTileClick(interactive, tileActions);
   const ownsTitle = meta?.drawsOwnTitle === true;
 
   const body = (
     <TileBoxProvider box={ownsTitle ? preview?.inner : undefined} titleHidden={titleHidden}>
-      <WidgetBody widget={widget} />
+      <TileNameProvider name={custom}>
+        <WidgetBody widget={widget} />
+      </TileNameProvider>
     </TileBoxProvider>
   );
 
@@ -198,7 +204,7 @@ export function WidgetFrame({
       data-widget-id={live ? widget.id : undefined}
       data-kind={widget.type}
       data-size={widget.size}
-      {...focusProps(live, meta?.label ?? "Widget", tabStop)}
+      {...focusProps(live, label, tabStop)}
       onClick={click.onClick}
       onPointerDown={click.onPointerDown}
       inert={preview ? true : undefined}
@@ -213,10 +219,7 @@ export function WidgetFrame({
         {ownsTitle ? (
           body
         ) : (
-          <TitledBody
-            title={titleHidden ? null : (meta?.label ?? "Widget")}
-            onOpen={tileActions.openModule}
-          >
+          <TitledBody title={titleHidden ? null : label} onOpen={tileActions.openModule}>
             {body}
           </TitledBody>
         )}

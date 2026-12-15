@@ -2,13 +2,13 @@
 // centred box of 960 × 640 over a dimmed Home, for every widget. No motion
 // (H62 b). Two views in the one box, as the studio draws them (`expanded1`,
 // Inbox's settings frame, `g5settings`):
-//   content   header: the title, the widget's header extras, the gear,
-//             "Open in <module>" and close; body: the widget's expanded slot
-//             (registry/widget-slots.tsx), or its tile drawn large until its
-//             block lands.
-//   settings  header: back, "<Name> settings", close; body: the live tile at
-//             its true size beside the form: Title row, Size, then the
-//             widget's own options (Name comes first, HW-7).
+//   content   header: the title (the person's name for it, HW-7), the
+//             widget's header extras, the gear, "Open in <module>" and close;
+//             body: the widget's expanded slot (registry/widget-slots.tsx), or
+//             its tile drawn large until its block lands.
+//   settings  header: back, "<Kind> settings", close; body: the live tile at
+//             its true size beside the form: Name (HW-7), Title row, Size,
+//             then the widget's own options.
 // Both the live tile and the large fallback are second, live copies of the
 // body: `inert` stops input, not effects, so a body's timers, fetches and
 // listeners run twice while the box is open. Bodies keep shared state in
@@ -17,9 +17,12 @@
 import { ArrowLeft, ExternalLink, Settings2, X } from "lucide-react";
 import {
   createContext,
+  lazy,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  Suspense,
   useContext,
+  useEffect,
   useLayoutEffect,
   useState,
 } from "react";
@@ -35,11 +38,11 @@ import { isKnownKind } from "../engine/grid-engine";
 import { SIZE_LABELS, type WidgetInstance, type WidgetSize } from "../engine/types";
 import type { TileBox } from "../kit/fit";
 import { type TileActions, TileActionsProvider } from "../kit/tile-actions";
-import { TileBoxProvider } from "../kit/tile-box";
+import { TileBoxProvider, TileNameProvider } from "../kit/tile-box";
 import { allowedSizesFor, widgetLink, widgetMeta } from "../registry/catalog";
 import { widgetSlots } from "../registry/widget-slots";
 import { openModuleRoute } from "../widget-nav";
-import { isTitleHidden, titleRowPatch } from "../widget-settings";
+import { isTitleHidden, namePatch, titleRowPatch, widgetName } from "../widget-settings";
 import { useWidgetGate, WidgetBody, WidgetPlaceholder } from "./widget-body";
 import { type TilePreview, WidgetFrame } from "./widget-frame";
 
@@ -49,6 +52,10 @@ export type ExpandedViewKind = "content" | "settings";
 const FORM_MIN_W = 280;
 /** The gap between the live tile and the form (px), as drawn: the body's gap-10. */
 const SETTINGS_GAP = 40;
+
+/** The Name field's own chunk (HW-7): not needed at first paint. Fetched as the box opens. */
+const loadNameField = () => import("./widget-name-field");
+const WidgetNameField = lazy(() => loadNameField().then((m) => ({ default: m.WidgetNameField })));
 
 const HeaderExtraContext = createContext<HTMLElement | null>(null);
 
@@ -168,9 +175,16 @@ export function ExpandedView({
 }: ExpandedViewProps) {
   const [headerExtra, setHeaderExtra] = useState<HTMLElement | null>(null);
   const [openedAt] = useState(() => performance.now());
+  // Settings are a click away: have the Name field ready before then.
+  useEffect(() => {
+    void loadNameField();
+  }, []);
   const meta = isKnownKind(widget.type) ? widgetMeta(widget.type) : null;
   const known = meta !== null;
   const label = meta?.label ?? "Widget";
+  // The content view is titled by the person's name for the widget (HW-7);
+  // its settings stay "<Kind> settings", as the studio draws them (g5settings).
+  const name = widgetName(widget.config);
   const link = meta ? widgetLink(meta, widget.config) : null;
   const module = link?.module ?? meta?.moduleLabel ?? meta?.label;
   const openModule = link
@@ -219,7 +233,7 @@ export function ExpandedView({
           ) : (
             <>
               <DialogTitle className="truncate font-sans text-base font-semibold">
-                {label}
+                {name ?? label}
               </DialogTitle>
               <span ref={setHeaderExtra} className="flex min-w-0 items-center gap-2.5" />
               <span className="flex-1" />
@@ -315,7 +329,9 @@ function ContentBody({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2.5 pb-4 scrollbar-thin">
-      <TileActionsProvider actions={actions}>{body}</TileActionsProvider>
+      <TileActionsProvider actions={actions}>
+        <TileNameProvider name={widgetName(widget.config)}>{body}</TileNameProvider>
+      </TileActionsProvider>
     </div>
   );
 }
@@ -357,8 +373,16 @@ function SettingsBody({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-5">
-        {/* HW-7: the Name field goes here, above Title row. */}
-        {/* A face has no title row (H75 a): no switch for one. */}
+        {/* A face has no title row (H75 a): no name to show and no switch for one. */}
+        {meta && !meta.face ? (
+          <Suspense fallback={null}>
+            <WidgetNameField
+              value={widgetName(widget.config) ?? ""}
+              kindLabel={meta.label}
+              onChange={(name) => updateConfig(namePatch(name))}
+            />
+          </Suspense>
+        ) : null}
         {meta?.face ? null : (
           <div className="flex flex-col gap-2">
             <Eyebrow as="p">Title row</Eyebrow>
