@@ -127,12 +127,15 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/contacts",
   },
   // ── Utility + new widgets — bodies land in DB-6/DB-7; sizes declared now. ──
+  // HW-40: four faces (features/dashboard/faces). A saved 4×2 fits to 2×2.
   clock: {
     type: "clock",
     label: "Clock",
-    sizes: ["2x2", "4x2"],
+    sizes: ["1x1", "2x1", "2x2"],
     defaultSize: "2x2",
     defaultConfig: {},
+    drawsOwnTitle: true,
+    face: true,
   },
   weather: {
     type: "weather",

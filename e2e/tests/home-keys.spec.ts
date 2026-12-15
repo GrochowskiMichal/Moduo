@@ -253,19 +253,19 @@ test("keyboard: E edits, arrows move the tile and ⇧arrows resize it", async ({
 
   await page.keyboard.press("e");
   await expect(tile(page, "w-clock").getByRole("button", { name: "Remove widget" })).toBeVisible();
-  // ⇧→ makes it the next size it has: 2×2 to 4×2, into the free cells beside it.
-  await page.keyboard.press("Shift+ArrowRight");
-  await expect(tile(page, "w-clock")).toHaveAttribute("data-size", "4x2");
-  await expect.poll(() => onTile(page, "w-clock")).toBe(true);
+  // ⇧← makes it the size before (Clock offers 1×1, 2×1 and 2×2, HW-40): 2×2 to 2×1, in place.
   await page.keyboard.press("Shift+ArrowLeft");
+  await expect(tile(page, "w-clock")).toHaveAttribute("data-size", "2x1");
+  await expect.poll(() => onTile(page, "w-clock")).toBe(true);
+  await page.keyboard.press("Shift+ArrowRight");
   await expect(tile(page, "w-clock")).toHaveAttribute("data-size", "2x2");
   // ← swaps the Clock with the Pomodoro, and focus stays on the Clock.
   await page.keyboard.press("ArrowLeft");
   await expect(tile(page, "w-clock").locator("..")).toHaveCSS("grid-column-start", "1");
   await expect(tile(page, "w-pomo").locator("..")).toHaveCSS("grid-column-start", "3");
   await expect.poll(() => onTile(page, "w-clock")).toBe(true);
-  // Now the Pomodoro is in the way: no room for 4×2, and nothing moves (HW-5,
-  // H85 a: the keys resize in place, like the corner).
+  // At its largest size, ⇧→ changes nothing and nothing moves (HW-5, H85 a:
+  // the keys resize in place, like the corner).
   await page.keyboard.press("Shift+ArrowRight");
   await expect(tile(page, "w-clock")).toHaveAttribute("data-size", "2x2");
   await expect(tile(page, "w-pomo").locator("..")).toHaveCSS("grid-column-start", "3");

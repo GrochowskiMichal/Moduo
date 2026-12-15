@@ -1,6 +1,6 @@
 // DB-8 → HW-3 — today's widgets' own options, drawn in the settings view of the
 // expanded view under Title row and Size (H24 a: the ⋯ popover and the inline
-// editors are gone). Clock (timezones), Tasks (project filter), Team (one
+// editors are gone). Tasks (project filter), Team (one
 // team or everyone, TV-H1), and the three that used to edit on the tile:
 // Weather (city), Countdown (target) and Pinned (item). Each widget block
 // replaces its form when it rebuilds the widget.
@@ -16,53 +16,6 @@ import { WeatherSettings } from "../ui/widgets/weather-widget";
 import type { SettingsFormComponent, SettingsFormProps } from "./widget-slots";
 
 type ConfigFormProps = SettingsFormProps;
-
-// ── Clock ────────────────────────────────────────────────────────────────────
-const CLOCK_PRESETS: Array<{ zone: string; label: string }> = [
-  { zone: "America/Los_Angeles", label: "Los Angeles" },
-  { zone: "America/New_York", label: "New York" },
-  { zone: "Europe/London", label: "London" },
-  { zone: "Europe/Berlin", label: "Berlin" },
-  { zone: "Asia/Kolkata", label: "Kolkata" },
-  { zone: "Asia/Tokyo", label: "Tokyo" },
-  { zone: "Australia/Sydney", label: "Sydney" },
-];
-
-function ClockConfig({ widget, updateConfig }: ConfigFormProps) {
-  const selected = Array.isArray(widget.config.timezones)
-    ? (widget.config.timezones as unknown[]).filter((z): z is string => typeof z === "string")
-    : [];
-  const toggle = (zone: string) => {
-    const next = selected.includes(zone) ? selected.filter((z) => z !== zone) : [...selected, zone];
-    updateConfig({ timezones: next });
-  };
-  return (
-    <div className="flex flex-col gap-2">
-      <Eyebrow as="p">Extra timezones</Eyebrow>
-      <div className="flex flex-wrap gap-1">
-        {CLOCK_PRESETS.map((p) => {
-          const on = selected.includes(p.zone);
-          return (
-            <button
-              key={p.zone}
-              type="button"
-              aria-pressed={on}
-              onClick={() => toggle(p.zone)}
-              className={cn(
-                "rounded-md border px-2 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                on
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : "border-border text-muted-foreground hover:bg-state-hover hover:text-foreground",
-              )}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 // ── Focus (project filter; the Tasks widget's, kept by HW-10) ─────────────────
 function TasksConfig({ widget, updateConfig }: ConfigFormProps) {
@@ -164,7 +117,6 @@ function TeamConfig({ widget, updateConfig }: ConfigFormProps) {
 
 /** Today's widgets' own settings forms (registered in `widget-slots.tsx`). */
 export const LEGACY_SETTINGS_FORMS: Partial<Record<WidgetType, SettingsFormComponent>> = {
-  clock: ClockConfig,
   focus: TasksConfig,
   team: TeamConfig,
   weather: WeatherSettings,

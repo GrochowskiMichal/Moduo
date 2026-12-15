@@ -49,6 +49,11 @@ export interface WidgetMeta {
    */
   drawsOwnTitle?: boolean;
   /**
+   * A face (HW-40, features/dashboard/faces): the face is the widget, so it
+   * has no title row (H75 a) and settings offer no Title row switch.
+   */
+  face?: boolean;
+  /**
    * The kind that replaces this one (specs/home-widgets.md assumption 12):
    * every saved tile of this kind opens as it, at the nearest size it offers
    * that fits in place (`retireReplacedKinds`), and this kind leaves the

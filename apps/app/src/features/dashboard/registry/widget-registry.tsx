@@ -11,7 +11,7 @@ import type { WidgetType } from "../engine/types";
 import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
-import { ClockWidget } from "../ui/widgets/clock-widget";
+import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CountdownWidget } from "../ui/widgets/countdown-widget";
 import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { EmailInboxWidget } from "../ui/widgets/email-inbox-widget";
@@ -46,7 +46,7 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "needs-attention": NeedsAttentionWidget,
   reconnect: ReconnectWidget,
   // DB-6 (utility + new) + DB-7 (habits):
-  clock: ClockWidget,
+  clock: ClockWidgetLazy,
   weather: WeatherWidget,
   // HW-11: a saved pomodoro tile loads as Focus timer; this only covers a
   // blob read before that (retireReplacedKinds).
