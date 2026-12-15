@@ -59,6 +59,11 @@ export interface WidgetMeta {
    */
   face?: boolean;
   /**
+   * The body never draws a title row (HW-45 Quick capture, the studio's
+   * `noTitle`), so settings offer no Title row switch.
+   */
+  titleless?: true;
+  /**
    * The kind that replaces this one (specs/home-widgets.md assumption 12):
    * every saved tile of this kind opens as it, at the nearest size it offers
    * that fits in place (`retireReplacedKinds`), and this kind leaves the

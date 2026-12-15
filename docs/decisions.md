@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-16 · Quick capture (HW-45): a button that opens the capture bar under 200 px wide, else a field; it captures into the page's scope and gives up ⌘N to the bar
 - 2026-12-15 · Time (HW-43): your tracked time over the last 7 days, by project; saved Time tracking tiles become Time
 - 2026-12-15 · Recent notes (HW-36): Notes' recently touched notes with their first line, fitted by height; the old Notes tile opens as Recent notes
 - 2026-12-15 · Hub (HW-30): one client, project or person with its people, next meeting, open tasks and latest; Pinned item is its smallest size and saved Pinned tiles become Hubs
