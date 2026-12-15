@@ -1,17 +1,30 @@
-// DB-6 — the widget actions context: carries a widget's config-write path down to
-// its body without prop-drilling through pager → canvas → frame. DashboardPage
-// provides it (wired to the layout hook's `updateWidgetConfig`); WidgetBody binds
-// it to the widget id and passes it as `updateConfig`. Self-configuring widgets
-// (Weather city, Countdown target, Pinned entity) persist through it now; DB-8's
-// config popover reuses the same path. Defaults to a no-op (story-safe).
+// DB-6 → HW-3 — the widget actions context: carries the layout's write paths
+// and the expanded view down to every frame without prop-drilling through
+// pager → canvas → frame. `WidgetHost` (ui/widget-host.tsx) provides it;
+// WidgetFrame binds it to its widget id. Defaults to no-ops (story-safe).
 
 import { createContext, type ReactNode, useContext } from "react";
 
+import type { WidgetSize } from "../engine/types";
+import type { ExpandOptions } from "../kit/tile-actions";
+
 export interface WidgetActions {
+  /** Merge a patch into the widget's config (position-preserving; never `commitWidgets`). */
   updateConfig: (widgetId: string, patch: Record<string, unknown>) => void;
+  /** Change the widget's size on its page; a size that can't fit keeps the old one. */
+  resize: (widgetId: string, size: WidgetSize) => void;
+  /** Open the widget's expanded view (HW-3), optionally on one row. */
+  expand: (widgetId: string, opts?: ExpandOptions) => void;
+  /** Open the widget's expanded view on its settings. */
+  openSettings: (widgetId: string) => void;
 }
 
-const NOOP_ACTIONS: WidgetActions = { updateConfig: () => {} };
+const NOOP_ACTIONS: WidgetActions = {
+  updateConfig: () => {},
+  resize: () => {},
+  expand: () => {},
+  openSettings: () => {},
+};
 
 const WidgetActionsContext = createContext<WidgetActions>(NOOP_ACTIONS);
 

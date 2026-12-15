@@ -1,0 +1,54 @@
+// HW-3 — what a widget adds to its expanded view (specs/home-widgets.md,
+// "Every widget block": an expanded slot and its settings).
+//
+//   Expanded   the box's body: the full list, one-step actions, quick edits
+//              and create by title (H23 a). No item detail: an item opens in
+//              its module. `item` is the row the tile was clicked on (H26 a):
+//              highlight it. Header extras (Inbox's list switch) go in
+//              <ExpandedHeaderExtra> from ui/expanded-view.tsx. Without a
+//              slot the box draws the tile large, until the widget's block.
+//   Settings   the widget's own options, under Title row and Size (and Name,
+//              HW-7). Write through `updateConfig`; the live tile beside the
+//              form redraws as you edit (H24 a).
+//
+// Register both here by kind; the frame and the box read nothing else.
+
+import type { ComponentType } from "react";
+
+import { isKnownKind } from "../engine/grid-engine";
+import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
+import { LEGACY_SETTINGS_FORMS } from "./settings-forms";
+
+export interface ExpandedSlotProps {
+  widget: WidgetInstance;
+  /** false on a "view" member: hide one-step controls, rows still open. */
+  canWrite: boolean;
+  updateConfig: (patch: Record<string, unknown>) => void;
+  /** The row the tile was clicked on, to highlight (H26 a). */
+  item?: string;
+  /** Close the box (after an action that leaves Home). */
+  close: () => void;
+}
+
+export interface SettingsFormProps {
+  widget: WidgetInstance;
+  updateConfig: (patch: Record<string, unknown>) => void;
+}
+
+export type ExpandedSlotComponent = ComponentType<ExpandedSlotProps>;
+export type SettingsFormComponent = ComponentType<SettingsFormProps>;
+
+export interface WidgetSlots {
+  Expanded?: ExpandedSlotComponent;
+  Settings?: SettingsFormComponent;
+}
+
+/** Each widget block adds its kind here: `{ Expanded, Settings }`. */
+const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {};
+
+/** A kind's slots; a kind this client doesn't know has none. */
+export function widgetSlots(type: WidgetKind): WidgetSlots {
+  if (!isKnownKind(type)) return {};
+  const own = WIDGET_SLOTS[type];
+  return { Expanded: own?.Expanded, Settings: own?.Settings ?? LEGACY_SETTINGS_FORMS[type] };
+}

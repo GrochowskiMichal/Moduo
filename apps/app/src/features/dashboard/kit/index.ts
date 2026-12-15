@@ -28,6 +28,23 @@
 //     (null: doesn't fit, pick another layout) for your own markup or to check.
 //   TILE_FOCUS_RING, ROW_FOCUS_RING  the ring's classes.
 //
+// Click model (HW-3; the frame provides it, no-ops outside one)
+//   A click anywhere on a tile expands it (the centred box); a control of the
+//   body's own (a button, a link, a field) does its own thing and never
+//   expands; ⌘-click (Ctrl elsewhere) anywhere on the tile, or the title,
+//   opens the module. In normal mode only: edit mode moves tiles.
+//   useTileActions()   { expand({ item? }), openSettings(), openModule | null,
+//     expanded }. <Tile>'s title opens the module and <MoreLine> expands
+//     unless you pass your own onClick.
+//   useRowClick()      rowClick(item, openItem) for <TileRow onClick>: a plain
+//     click expands on that row (H26 a), ⌘-click opens the item; inside the
+//     expanded view a click opens the item. One-step controls (check, Join,
+//     Got it, Start) go in <TileRowControl> and never expand.
+//   <SetUpState title detail? illustration?>  an unset widget's one "Set up";
+//     it opens the widget's settings.
+//   The widget's own expanded view and settings form register in
+//   registry/widget-slots.tsx (see its header).
+//
 // States
 //   <SourceGate source tile={{ name }} isEmpty empty={{ title }} errorTitle?
 //     retryLabel?>{(stale) => body}  a source's data states: loading, first
@@ -92,6 +109,7 @@ export {
   type TileStatus,
   tileStatus,
 } from "./source-gate";
+export { SET_UP_LABEL, SetUpState, type SetUpStateProps } from "./set-up";
 export { Stale, updatedLabel, updatedWhen } from "./stale";
 export {
   Keep,
@@ -104,6 +122,14 @@ export {
   TileRowControl,
   type TileRowProps,
 } from "./tile";
+export {
+  type ExpandOptions,
+  type TileActions,
+  TileActionsProvider,
+  useRowClick,
+  useTileActions,
+  wantsModule,
+} from "./tile-actions";
 export {
   TileBoxProvider,
   type TileBoxProviderProps,

@@ -1,15 +1,19 @@
 // DB-6 — "Weather" widget (Large / Extra large). Current conditions from open-meteo (no API key).
-// Configured inline via a city search (no popover until DB-8); persisted via
-// updateConfig; refetched every 10 minutes. Degrades to a quiet retry on failure.
+// The city is picked in its settings (HW-3: `WeatherSettings`, in the expanded
+// view); unset, the tile shows one "Set up". Persisted via updateConfig;
+// refetched every 10 minutes. Degrades to a quiet retry on failure.
 
 import { parseOrError } from "@contracts/errors";
 import { openMeteoForecastSchema, openMeteoGeocodeSchema } from "@contracts/rows";
-import { MapPin, Pencil } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Eyebrow } from "@/components/ui/eyebrow";
 import { cn } from "@/lib/utils";
 
+import { SetUpState } from "../../kit/set-up";
 import type { WidgetComponentProps } from "../../registry/types";
+import type { SettingsFormProps } from "../../registry/widget-slots";
 import { forecastUrl, geocodeUrl, weatherEmoji, weatherLabel } from "../../weather";
 import { WidgetLoading } from "./widget-primitives";
 
@@ -70,15 +74,15 @@ function CitySearch({ onPick }: { onPick: (r: GeoResult) => void }) {
   }, [query]);
 
   return (
-    <div className="flex h-full flex-col gap-1.5 p-2">
+    <div className="flex flex-col gap-1.5">
       <input
         value={query}
-        autoFocus
+        aria-label="Search a city"
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search a city…"
         className="h-[var(--ctrl-h-sm)] w-full shrink-0 rounded-md border border-border bg-muted px-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-ring"
       />
-      <ul className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
+      <ul className="max-h-48 overflow-y-auto scrollbar-thin">
         {loading && results.length === 0 ? (
           <li className="px-2 py-1 text-xs text-muted-foreground">Searching…</li>
         ) : null}
@@ -102,11 +106,30 @@ function CitySearch({ onPick }: { onPick: (r: GeoResult) => void }) {
   );
 }
 
-export function WeatherWidget({ widget, size, updateConfig }: WidgetComponentProps) {
+/** The city, in the widget's settings (HW-3; was the tile's inline search). */
+export function WeatherSettings({ widget, updateConfig }: SettingsFormProps) {
+  const city = str(widget.config, "weatherCity");
+  return (
+    <div className="flex flex-col gap-2">
+      <Eyebrow as="p">City</Eyebrow>
+      {city ? <p className="text-sm text-foreground">{city}</p> : null}
+      <CitySearch
+        onPick={(r) =>
+          updateConfig({
+            weatherCity: r.country ? `${r.name}, ${r.country}` : r.name,
+            weatherLat: r.latitude,
+            weatherLon: r.longitude,
+          })
+        }
+      />
+    </div>
+  );
+}
+
+export function WeatherWidget({ widget, size }: WidgetComponentProps) {
   const lat = num(widget.config, "weatherLat");
   const lon = num(widget.config, "weatherLon");
   const city = str(widget.config, "weatherCity");
-  const [editing, setEditing] = useState(lat == null || lon == null);
   const [current, setCurrent] = useState<Current | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const seq = useRef(0);
@@ -131,51 +154,19 @@ export function WeatherWidget({ widget, size, updateConfig }: WidgetComponentPro
   }, [lat, lon]);
 
   useEffect(() => {
-    if (editing) return;
+    if (lat == null || lon == null) return;
     load();
     const interval = window.setInterval(load, 10 * 60 * 1000);
     return () => window.clearInterval(interval);
-  }, [editing, load]);
+  }, [lat, lon, load]);
 
-  if (editing || lat == null || lon == null) {
-    return (
-      <CitySearch
-        onPick={(r) => {
-          updateConfig({
-            weatherCity: r.country ? `${r.name}, ${r.country}` : r.name,
-            weatherLat: r.latitude,
-            weatherLon: r.longitude,
-          });
-          setEditing(false);
-        }}
-      />
-    );
-  }
+  if (lat == null || lon == null) return <SetUpState title="Pick a city" />;
 
-  const editButton = (
-    <button
-      type="button"
-      onClick={() => setEditing(true)}
-      aria-label="Change city"
-      className="absolute right-1.5 top-1.5 rounded-sm text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/70 hover:!text-foreground focus-visible:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <Pencil className="size-icon-xs" aria-hidden />
-    </button>
-  );
-
-  if (state === "loading" && !current) {
-    return (
-      <div className="group relative h-full">
-        {editButton}
-        <WidgetLoading />
-      </div>
-    );
-  }
+  if (state === "loading" && !current) return <WidgetLoading />;
 
   if (state === "error" && !current) {
     return (
-      <div className="group relative grid h-full place-items-center gap-1.5 px-3 text-center">
-        {editButton}
+      <div className="grid h-full place-items-center gap-1.5 px-3 text-center">
         <p className="text-sm text-muted-foreground">Weather unavailable.</p>
         <button
           type="button"
@@ -190,8 +181,7 @@ export function WeatherWidget({ widget, size, updateConfig }: WidgetComponentPro
 
   const cur = current!;
   return (
-    <div className={cn("group relative grid h-full place-items-center px-3 text-center")}>
-      {editButton}
+    <div className={cn("grid h-full place-items-center px-3 text-center")}>
       <div className={cn("flex items-center", size === "2x2" ? "flex-col gap-0.5" : "gap-3")}>
         <span className={size === "2x2" ? "text-4xl" : "text-5xl"} aria-hidden>
           {weatherEmoji(cur.code, cur.isDay)}

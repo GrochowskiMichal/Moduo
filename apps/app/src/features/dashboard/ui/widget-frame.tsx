@@ -1,122 +1,255 @@
-import { Maximize2, X } from "lucide-react";
-import { useState } from "react";
+import { MoreHorizontal, Settings2, X } from "lucide-react";
+import { type MouseEvent, type PointerEvent, type ReactNode, useMemo, useRef } from "react";
 
 import { IconButton } from "@/components/ui/icon-button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 
 import { useWidgetActions } from "../context/widget-actions-context";
 import { isKnownKind } from "../engine/grid-engine";
-import { SIZE_LABELS, type WidgetInstance, type WidgetSize } from "../engine/types";
-import { allowedSizesFor, widgetMeta } from "../registry/catalog";
-import { getConfigForm } from "../registry/config-forms";
+import type { WidgetInstance, WidgetSize } from "../engine/types";
+import type { TileBox } from "../kit/fit";
+import { type TileActions, TileActionsProvider, wantsModule } from "../kit/tile-actions";
+import { TileBoxProvider } from "../kit/tile-box";
+import { widgetMeta } from "../registry/catalog";
 import { openModuleRoute } from "../widget-nav";
+import { isTitleHidden } from "../widget-settings";
 import { WidgetBody } from "./widget-body";
-import { WidgetConfigButton } from "./widget-config-button";
 
 export interface WidgetFrameProps {
   widget: WidgetInstance;
-  /** Edit mode reveals the remove + resize controls (AC4). */
+  /** Edit mode reveals settings and remove; a press there moves the tile (AC4). */
   editing?: boolean;
-  /** The sizes this widget may take (defaults to the type's declared set). */
+  /**
+   * The sizes this widget may take. Unread since HW-3 moved sizing into
+   * settings; kept for the edit-mode corner resize (HW-5).
+   */
   allowedSizes?: readonly WidgetSize[];
   onRemove?: (id: string) => void;
+  /**
+   * The edit-mode corner resize. Unread since HW-3 (settings resize through
+   * `WidgetActions.resize`); kept for HW-5 so the grid's wiring stays.
+   */
   onResize?: (id: string, size: WidgetSize) => void;
+  /**
+   * Draw the tile at exactly this size, inert: the live tile beside the
+   * settings (H24 a). No clicks, no controls, no grid id.
+   */
+  preview?: TileBox;
 }
 
 /**
- * The card chrome that wraps every widget on the grid. The header shows the
- * registry label (a deep-link into the module when the type declares one) and
- * the body is the registry-driven widget (DB-5); DB-3's edit-mode affordances
- * (remove ✕ + a size popover) sit in an absolutely-positioned cluster so
- * revealing them never reflows the card, and carry `data-no-drag` so pressing
- * one can't start a widget drag.
+ * What in a tile is a control of its own (its click is its own, never the
+ * tile's). A click inside one of these, or from a portal (a body's popover),
+ * doesn't expand. A body can mark anything else with `data-no-expand`.
  */
-export function WidgetFrame({
-  widget,
-  editing = false,
-  allowedSizes,
-  onRemove,
-  onResize,
-}: WidgetFrameProps) {
-  const [sizeOpen, setSizeOpen] = useState(false);
-  // A kind a newer client saved has no catalog entry: no link, no other size.
-  const meta = isKnownKind(widget.type) ? widgetMeta(widget.type) : null;
-  const label = meta?.label ?? "Widget";
-  const sizes = allowedSizes ?? (isKnownKind(widget.type) ? allowedSizesFor(widget.type) : []);
-  const { updateConfig } = useWidgetActions();
-  const boundUpdateConfig = (patch: Record<string, unknown>) => updateConfig(widget.id, patch);
-  const hasConfig = Boolean(getConfigForm(widget.type));
+const OWN_CONTROL =
+  "button, a[href], input, textarea, select, label, summary, [contenteditable='true'], [role='button'], [role='link'], [role='checkbox'], [role='radio'], [role='switch'], [role='slider'], [role='tab'], [role='menuitem'], [role='option'], [data-no-expand]";
+
+/** A press that travelled further than this (px) was a drag or a swipe, not a click. */
+const CLICK_SLOP = 5;
+
+function isOwnControl(target: EventTarget, tile: Element): boolean {
+  if (!(target instanceof Element) || !tile.contains(target)) return true;
+  const control = target.closest(OWN_CONTROL);
+  return control !== null && tile.contains(control);
+}
+
+/** Text the person just selected in the tile (a drag-select ends in a click). */
+function selectedInside(tile: Element): boolean {
+  const selection = typeof window === "undefined" ? null : window.getSelection();
+  return Boolean(
+    selection &&
+    selection.type === "Range" &&
+    selection.anchorNode &&
+    tile.contains(selection.anchorNode),
+  );
+}
+
+/**
+ * The tile's own click (H21 b): expand, or the module on ⌘-click. Never for a
+ * control of the body's own, a drag, a swipe or a text selection.
+ */
+function useTileClick(interactive: boolean, actions: TileActions) {
+  const pressAt = useRef<{ x: number; y: number } | null>(null);
+  const onPointerDown = (e: PointerEvent) => {
+    pressAt.current = { x: e.clientX, y: e.clientY };
+  };
+  const onClick = (e: MouseEvent<HTMLDivElement>) => {
+    const from = pressAt.current;
+    pressAt.current = null;
+    if (!interactive || e.defaultPrevented) return;
+    if (isOwnControl(e.target, e.currentTarget) || selectedInside(e.currentTarget)) return;
+    if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP) return;
+    if (wantsModule(e)) actions.openModule?.();
+    else actions.expand();
+  };
+  return { onPointerDown, onClick };
+}
+
+/** Today's bodies' title row, drawn by the frame (kit bodies draw their own). */
+function FrameTitle({ label, onOpen }: { label: string; onOpen: (() => void) | null }) {
+  return (
+    <div data-frame-title="" className="shrink-0 px-3 py-2">
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="max-w-full truncate rounded-sm font-display text-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {label}
+        </button>
+      ) : (
+        <span className="block truncate font-display text-sm font-medium text-foreground">
+          {label}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A body under the frame's title row; a null title is the row hidden. */
+function TitledBody({
+  title,
+  onOpen,
+  children,
+}: {
+  title: string | null;
+  onOpen: (() => void) | null;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {title === null ? null : <FrameTitle label={title} onOpen={onOpen} />}
+      <div className="min-h-0 flex-1">{children}</div>
+    </>
+  );
+}
+
+/** A corner cluster that owns its presses, so they resolve as clicks, never a drag. */
+function Corner({ children, className }: { children: ReactNode; className: string }) {
+  return (
+    <div data-no-drag className={className} onPointerDown={(e) => e.stopPropagation()}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The card that wraps every widget on the grid (DB-3, HW-3).
+ *
+ * The click model (H21 b, H26 a; the kit's `useTileActions` documents it for
+ * bodies): in normal mode a click anywhere on the tile opens its expanded view;
+ * a control of the body's own does its own thing; ⌘-click (Ctrl elsewhere) or
+ * the title opens the module. Edit mode never expands. The ⋯ (normal mode)
+ * and the gear (edit mode) open the widget's settings in the expanded view.
+ *
+ * Each body sits in a `TileBoxProvider` (its pixel size and the Title row
+ * setting) and a `TileActionsProvider` (the click model). Today's bodies get
+ * the frame's own title row; a body built on the kit's `<Tile>` draws its own
+ * (`drawsOwnTitle` in the catalog). The corner clusters carry `data-no-drag`
+ * so pressing them can't start a widget drag.
+ */
+export function WidgetFrame({ widget, editing = false, onRemove, preview }: WidgetFrameProps) {
+  const { meta, known, live, interactive, tileActions } = useFrameModel(widget, editing, preview);
+  const titleHidden = isTitleHidden(widget.config);
+  const click = useTileClick(interactive, tileActions);
+  const ownsTitle = meta?.drawsOwnTitle === true;
+
+  const body = (
+    <TileBoxProvider box={ownsTitle ? preview : undefined} titleHidden={titleHidden}>
+      <WidgetBody widget={widget} />
+    </TileBoxProvider>
+  );
 
   return (
-    <div className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card">
-      <div className="shrink-0 px-3 py-2">
-        {meta?.openRoute && !editing ? (
-          <button
-            type="button"
-            onClick={() => openModuleRoute(meta.openRoute!)}
-            className="max-w-full truncate rounded-sm font-display text-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {label}
-          </button>
+    // The tile is a big click target over its own controls; its keys (Enter
+    // on a focused tile) come with Home's key table (HW-4).
+    <div
+      data-widget-id={live ? widget.id : undefined}
+      data-size={widget.size}
+      onClick={click.onClick}
+      onPointerDown={click.onPointerDown}
+      inert={preview ? true : undefined}
+      className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card"
+      // The live tile beside the settings is drawn at the grid tile's size (geometry).
+      style={preview ? { width: preview.width, height: preview.height } : undefined}
+    >
+      <TileActionsProvider actions={tileActions}>
+        {ownsTitle ? (
+          body
         ) : (
-          <span className="block truncate font-display text-sm font-medium text-foreground">
-            {label}
-          </span>
+          <TitledBody
+            title={titleHidden ? null : (meta?.label ?? "Widget")}
+            onOpen={tileActions.openModule}
+          >
+            {body}
+          </TitledBody>
         )}
-      </div>
+      </TileActionsProvider>
 
-      <div className="min-h-0 flex-1">
-        <WidgetBody widget={widget} />
-      </div>
-
-      {/* Config (AC10): a `⋯` popover — hover-revealed in normal mode. */}
-      {!editing && hasConfig ? (
-        <div
-          data-no-drag
-          className="absolute right-1.5 top-1.5 opacity-0 transition-opacity duration-[var(--motion-fade)] focus-within:opacity-100 group-hover:opacity-100"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <WidgetConfigButton widget={widget} updateConfig={boundUpdateConfig} />
-        </div>
-      ) : null}
-
-      {editing ? (
-        <div
-          data-no-drag
-          className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-card p-0.5 shadow-sm"
-          // The cluster owns its presses so they resolve as clicks, never a drag.
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <WidgetConfigButton widget={widget} updateConfig={boundUpdateConfig} />
-          {onResize && sizes.length > 1 ? (
-            <Popover open={sizeOpen} onOpenChange={setSizeOpen}>
-              <PopoverTrigger asChild>
-                <IconButton icon={Maximize2} label="Resize widget" />
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                className="w-auto p-1.5"
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <SegmentedControl
-                  aria-label="Widget size"
-                  size="sm"
-                  value={widget.size}
-                  items={sizes.map((s) => ({ value: s, label: SIZE_LABELS[s] }))}
-                  onValueChange={(next) => {
-                    onResize(widget.id, next as WidgetSize);
-                    setSizeOpen(false);
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
-          ) : null}
-          {onRemove ? (
-            <IconButton icon={X} label="Remove widget" onClick={() => onRemove(widget.id)} />
-          ) : null}
-        </div>
-      ) : null}
+      <FrameCorners
+        mode={interactive ? "rest" : editing && live ? "edit" : "none"}
+        known={known}
+        onSettings={tileActions.openSettings}
+        onRemove={onRemove ? () => onRemove(widget.id) : undefined}
+      />
     </div>
+  );
+}
+
+/** What the frame knows about its widget, and the click model it hands the body. */
+function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TileBox | undefined) {
+  // A kind a newer client saved has no catalog entry: no link, no settings.
+  const meta = isKnownKind(widget.type) ? widgetMeta(widget.type) : null;
+  const known = meta !== null;
+  const actions = useWidgetActions();
+  const live = !preview;
+  const interactive = known && live && !editing;
+  // The title (the frame's or the kit's) opens the module only at rest.
+  const route = live && !editing ? meta?.openRoute : undefined;
+
+  const tileActions = useMemo<TileActions>(
+    () => ({
+      expand: (opts) => {
+        if (interactive) actions.expand(widget.id, opts);
+      },
+      openSettings: () => {
+        if (known && live) actions.openSettings(widget.id);
+      },
+      openModule: route ? () => openModuleRoute(route) : null,
+      expanded: false,
+    }),
+    [actions, widget.id, interactive, known, live, route],
+  );
+  return { meta, known, live, interactive, tileActions };
+}
+
+/**
+ * The tile's corner: at rest the hover ⋯ (settings, H24 a); in edit mode the
+ * gear and remove. A preview, or a resting unknown kind, has none.
+ */
+function FrameCorners({
+  mode,
+  known,
+  onSettings,
+  onRemove,
+}: {
+  mode: "rest" | "edit" | "none";
+  known: boolean;
+  onSettings: () => void;
+  onRemove?: () => void;
+}) {
+  if (mode === "rest") {
+    return (
+      <Corner className="absolute right-1.5 top-1.5 opacity-0 transition-opacity duration-(--motion-fade) focus-within:opacity-100 group-hover:opacity-100">
+        <IconButton icon={MoreHorizontal} label="Widget settings" onClick={onSettings} />
+      </Corner>
+    );
+  }
+  if (mode === "none") return null;
+  return (
+    <Corner className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-card p-0.5 shadow-sm">
+      {known ? <IconButton icon={Settings2} label="Widget settings" onClick={onSettings} /> : null}
+      {onRemove ? <IconButton icon={X} label="Remove widget" onClick={onRemove} /> : null}
+    </Corner>
   );
 }
