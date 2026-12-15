@@ -8,8 +8,8 @@ import { LABEL_COLORS } from "@/components/tag-colors";
 import type { MailAccount, MailCounts, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { mailViewKey } from "@/lib/runtime.types.mail-engine";
 
-import { backText, followUpText } from "./v4/places-model";
 import { v4When } from "./v4/list-model";
+import { backText } from "./v4/places-model";
 import { type MailHomeSnapshot, shapeEmailInbox } from "./widget";
 
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
@@ -107,7 +107,9 @@ describe("inbox rows", () => {
     expect(first.hasInvite).toBe(true);
     expect(first.accountId).toBe("work");
     expect(first.automated).toBe(false);
-    expect(first.slot).toBe(v4When(row({ threadId: "x", lastDateMs: at(15, 9, 58) }), NOW.getTime()));
+    expect(first.slot).toBe(
+      v4When(row({ threadId: "x", lastDateMs: at(15, 9, 58) }), NOW.getTime()),
+    );
     expect(first.flags.map((f) => f.id)).toEqual(["attachment", "invite"]);
     // One account: no ring.
     expect(first.ring).toBeNull();
@@ -193,7 +195,8 @@ describe("inbox rows", () => {
     expect(due.followUpDue).toBe(true);
     expect(due.flags[0]).toEqual({
       id: "followup",
-      text: followUpText(at(15, 9), NOW.getTime()).text,
+      // The studio's words; Mail's own line is "No reply, due today".
+      text: "Due today",
       warn: true,
     });
     const later = view.wait.rows[1]!;

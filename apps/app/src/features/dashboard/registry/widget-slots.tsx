@@ -23,6 +23,7 @@ import {
   FocusTimerExpandedLazy,
   FocusTimerSettingsLazy,
 } from "../ui/widgets/focus-timer-widget-lazy";
+import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { LEGACY_SETTINGS_FORMS } from "./settings-forms";
 
@@ -60,6 +61,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "focus-timer": { Expanded: FocusTimerExpandedLazy, Settings: FocusTimerSettingsLazy },
   // HW-14:
   deadlines: { Expanded: DeadlinesExpandedLazy },
+  // HW-18:
+  inbox: { Expanded: InboxExpandedLazy, Settings: InboxSettingsLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

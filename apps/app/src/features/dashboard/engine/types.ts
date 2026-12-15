@@ -94,6 +94,8 @@ export const WIDGET_TYPES = [
   "focus-timer",
   // HW-14: Deadlines (W05), the next due dates as days left; new, replaces nothing.
   "deadlines",
+  // HW-18: Inbox (W49), Mail's own rows; replaces "email".
+  "inbox",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

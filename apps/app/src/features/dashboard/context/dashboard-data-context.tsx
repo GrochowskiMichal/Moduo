@@ -29,6 +29,13 @@ import {
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import type { NeedsAttentionItem } from "@/features/contacts/needs-attention";
 import type { ReconnectItem } from "@/features/contacts/reconnect";
+import {
+  EMPTY_MAIL_HOME,
+  type MailHomeSnapshot,
+  readMailHomeFrom,
+} from "@/features/email/home-source";
+import { mailStore } from "@/features/email/store/mail-store";
+import { useMailStore } from "@/features/email/store/use-mail-store";
 import type { RecentNoteRow } from "@/features/notes/recent";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
@@ -95,6 +102,8 @@ export interface DashboardData {
   /** Teammates' calendars shown to you (HW-12: Today keeps your own day). */
   calendarShared: WidgetSource<readonly { calendarId: string }[]>;
   email: WidgetSource<EmailModuleBundle>;
+  /** The desktop mail engine's Inbox, Snoozed and Follow-ups for Home's Inbox (HW-18). */
+  mailHome: WidgetSource<MailHomeSnapshot>;
   recentNotes: WidgetSource<RecentNoteRow[]>;
   recentLinks: WidgetSource<RecentLinkItem[]>;
   notifications: WidgetSource<NotificationItem[]>;
@@ -236,6 +245,7 @@ const DEFAULT_DATA: DashboardData = {
   calendar: idleSource(EMPTY_CALENDAR),
   calendarShared: idleSource<readonly { calendarId: string }[]>([]),
   email: idleSource(EMPTY_EMAIL),
+  mailHome: idleSource(EMPTY_MAIL_HOME),
   recentNotes: idleSource<RecentNoteRow[]>([]),
   recentLinks: idleSource<RecentLinkItem[]>([]),
   notifications: idleSource<NotificationItem[]>([]),
@@ -431,6 +441,7 @@ export function DashboardDataProvider({
   const email = useSource("email", has("email"), userId, workspaceId, EMPTY_EMAIL, (rt, ws) =>
     rt.email.listModule(ws),
   );
+  const mailHome = useMailHomeSource(has("inbox"), userId, workspaceId);
   const recentNotes = useSource<RecentNoteRow[]>(
     "notes",
     has("notes"),
@@ -500,6 +511,7 @@ export function DashboardDataProvider({
       calendar,
       calendarShared,
       email,
+      mailHome,
       recentNotes,
       recentLinks,
       notifications,
@@ -519,6 +531,7 @@ export function DashboardDataProvider({
       calendar,
       calendarShared,
       email,
+      mailHome,
       recentNotes,
       recentLinks,
       notifications,
@@ -530,6 +543,35 @@ export function DashboardDataProvider({
   );
 
   return <DashboardSources value={value}>{children}</DashboardSources>;
+}
+
+/**
+ * HW-18: Home's Inbox reads the desktop mail engine the app chrome already
+ * binds (Mail's provider); it never starts one. On the web there is no engine:
+ * the web state. On the desktop the first read waits for the engine (the tile
+ * shows loading meanwhile), and it reads again when its threads, counts or
+ * accounts change.
+ */
+function useMailHomeSource(
+  enabled: boolean,
+  userId: string | null,
+  workspaceId: string | null,
+): WidgetSource<MailHomeSnapshot> {
+  const engine = useMailStore((s) => s.engine);
+  const version = useMailStore((s) => s.threadsVersion);
+  const badge = useMailStore((s) => s.badge);
+  const accounts = useMailStore((s) => s.accounts);
+  const web = !(getRuntime()?.capabilities?.hasEmail ?? false);
+  const accountsStamp = accounts.map((a) => `${a.id}:${a.syncState}`).join(",");
+  return useSource(
+    "mail-home",
+    enabled,
+    userId,
+    workspaceId,
+    EMPTY_MAIL_HOME,
+    () => readMailHomeFrom(mailStore, web),
+    `${engine ? 1 : 0}:${version}:${badge}:${accountsStamp}`,
+  );
 }
 
 /** Each source into its own context (the provider's, or a story's sample data). */

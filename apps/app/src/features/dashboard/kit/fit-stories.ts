@@ -60,4 +60,18 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-deadlines--states",
     ],
   },
+  {
+    // HW-18: Inbox (W49).
+    name: "Inbox",
+    stories: [
+      "home-fit-inbox--extra-large",
+      "home-fit-inbox--big",
+      "home-fit-inbox--quiet",
+      "home-fit-inbox--zero",
+      "home-fit-inbox--long",
+      "home-fit-inbox--no-snippet",
+      "home-fit-inbox--one",
+      "home-fit-inbox--states",
+    ],
+  },
 ];

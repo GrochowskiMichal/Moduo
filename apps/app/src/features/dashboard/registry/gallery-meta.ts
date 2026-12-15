@@ -66,4 +66,8 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
     icon: CalendarDays,
     description: "Your meetings and planned work today, with what's next.",
   },
+  inbox: {
+    icon: Mail,
+    description: "Unread mail, what comes back today and what waits for a reply (Mac).",
+  },
 };

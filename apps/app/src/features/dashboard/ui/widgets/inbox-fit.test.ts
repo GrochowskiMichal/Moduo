@@ -38,7 +38,12 @@ describe("Inbox's row heights", () => {
 
 describe("fitInbox", () => {
   it("shows everything at the richest rows that fit, with the parts named", () => {
-    const fit = fitInbox([part("unread", 3), part("back", 1), part("wait", 1)], 400, "stack", heights);
+    const fit = fitInbox(
+      [part("unread", 3), part("back", 1), part("wait", 1)],
+      400,
+      "stack",
+      heights,
+    );
     expect(fit.lines).toBe(2);
     expect(fit.height).toBe(50);
     expect(fit.labels).toBe(true);
@@ -64,7 +69,12 @@ describe("fitInbox", () => {
   });
 
   it("never says 1 more next to the buttons: one row fewer instead", () => {
-    const fit = fitInbox([part("unread", 4), part("back", 2), part("wait", 2)], 190, "stack", heights);
+    const fit = fitInbox(
+      [part("unread", 4), part("back", 2), part("wait", 2)],
+      190,
+      "stack",
+      heights,
+    );
     expect(fit.links).toEqual(["back", "wait"]);
     expect(fit.parts[0]).toMatchObject({ key: "unread", shown: 2, more: 2 });
   });
@@ -125,7 +135,12 @@ describe("fitInbox", () => {
   });
 
   it("with nothing to show it shows nothing", () => {
-    const fit = fitInbox([part("unread", 0), part("back", 0), part("wait", 0)], 300, "line", heights);
+    const fit = fitInbox(
+      [part("unread", 0), part("back", 0), part("wait", 0)],
+      300,
+      "line",
+      heights,
+    );
     expect(fit.parts).toEqual([]);
     expect(fit.links).toEqual([]);
   });
