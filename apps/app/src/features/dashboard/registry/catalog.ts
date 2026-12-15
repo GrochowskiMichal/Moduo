@@ -257,6 +257,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/tasks",
     drawsOwnTitle: true,
   },
+  // HW-16 (W53): what's still open at the end of the day across modules, each
+  // with its one step; the button rolls your tasks to tomorrow. A new kind:
+  // it replaces nothing.
+  "close-day": {
+    type: "close-day",
+    label: "Close the day",
+    moduleLabel: "Tasks",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
+  },
   // HW-42 (W46): four faces (features/dashboard/faces). The kind stays; a saved
   // 2×2 fits to 2×1 in place.
   countdown: {

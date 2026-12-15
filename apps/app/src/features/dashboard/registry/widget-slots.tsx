@@ -20,6 +20,7 @@ import { LazyBoardExpanded } from "@/features/anw/lazy";
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
 import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
+import { CloseDayExpandedLazy } from "../ui/widgets/close-day-lazy";
 import { CountdownExpandedLazy, CountdownSettingsLazy } from "../ui/widgets/countdown-lazy";
 import { DeadlinesExpandedLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusExpandedLazy } from "../ui/widgets/focus-lazy";
@@ -79,6 +80,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   weather: { Expanded: WeatherExpandedLazy, Settings: WeatherSettingsLazy },
   // HW-20:
   "waiting-on": { Expanded: WaitingOnExpandedLazy, Settings: WaitingOnSettingsLazy },
+  // HW-16:
+  "close-day": { Expanded: CloseDayExpandedLazy },
   // HW-42:
   countdown: { Expanded: CountdownExpandedLazy, Settings: CountdownSettingsLazy },
   // HW-13:
