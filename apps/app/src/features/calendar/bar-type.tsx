@@ -94,8 +94,16 @@ function useCalendarAround(
     runtime.calendar.listModule(workspaceId, window).then(
       (bundle) => {
         if (!live) return;
-        if (bundle.degraded) setLoaded(unread);
-        else setLoaded({ window, events: bundle.events, accounts: bundle.accounts });
+        // Degraded (often the accounts read alone): Event keeps the events it got; with no
+        // window kept, a booking link's next ↵ reads again.
+        if (bundle.degraded) {
+          setLoaded({
+            window: null,
+            events: bundle.events,
+            accounts: bundle.accounts,
+            failed: true,
+          });
+        } else setLoaded({ window, events: bundle.events, accounts: bundle.accounts });
       },
       () => {
         if (live) setLoaded(unread);

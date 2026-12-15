@@ -136,9 +136,9 @@ export function quickSaveNote(input: {
     };
   }
   // An engine of its own (another page's engine, such as Mail's side-panel editor, can be
-  // torn down mid-save). It stays up until the note is on the server, body and all: offline,
-  // its own reconnect pass sends the queued create and then the open doc, which carries the
-  // body (a headless replay would send the doc without one).
+  // torn down mid-save). It stays up until its sync dot clears: offline, its own reconnect
+  // pass sends the queued create and then the open doc, which carries the body (a headless
+  // replay would send the doc without one).
   const engine = new NotesSyncEngineV2(input.runtime, input.workspaceId, undefined, input.userId);
   const id = startNoteDraft(engine, input.note);
   const saved = materializeAlone(engine, input.workspaceId, id, input.note.title.trim());
@@ -149,7 +149,15 @@ export function quickSaveNote(input: {
   return { id, saved };
 }
 
-/** Push the note now; once nothing waits (at once, or after a reconnect), close it and stop. */
+/** How long an engine stuck on "pending" (another note's update waiting on this device) waits. */
+export const PENDING_STOP_MS = 60_000;
+
+/**
+ * Push the note now; once the engine's sync dot clears (at once, or after a reconnect), close
+ * the note and stop. Offline it waits for the connection; stuck on "pending" (some other note's
+ * queue) it gives up after `PENDING_STOP_MS`, leaving what waits on the device for the next
+ * engine.
+ */
 export async function stopWhenSynced(
   engine: Pick<NotesSyncEngineV2, "flushNote" | "onStatus" | "closeNote" | "destroy">,
   id: string,
@@ -158,11 +166,18 @@ export async function stopWhenSynced(
   await new Promise<void>((resolve) => {
     let stop: (() => void) | null = null;
     let done = false;
-    stop = engine.onStatus((status) => {
-      if (done || status !== "synced") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = () => {
+      if (done) return;
       done = true;
+      if (timer) clearTimeout(timer);
       stop?.();
       resolve();
+    };
+    stop = engine.onStatus((status) => {
+      if (status === "synced") return finish();
+      if (timer) clearTimeout(timer);
+      timer = status === "pending" ? setTimeout(finish, PENDING_STOP_MS) : null;
     });
     if (done) stop();
   });

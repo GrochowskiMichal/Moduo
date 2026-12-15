@@ -19,6 +19,7 @@ const h = rs.hoisted(() => ({
   video: { google: false, zoom: false },
   created: [] as Record<string, unknown>[],
   listFails: false,
+  videoFails: false,
 }));
 
 rs.mock("../../providers/auth-provider", () => ({ useAuth: () => h.auth }));
@@ -60,7 +61,10 @@ beforeAll(() => {
         if (h.listFails) return { events: [], accounts: [], degraded: true, truncated: [] };
         return { events: [ev("Standup", at(10), at(11))], accounts: [], degraded: false };
       },
-      bookingVideo: async () => ({ google_meet: h.video.google, zoom: h.video.zoom }),
+      bookingVideo: async () => {
+        if (h.videoFails) throw new Error("offline");
+        return { google_meet: h.video.google, zoom: h.video.zoom };
+      },
       bookingHost: async () => ({
         email: "alex@example.com",
         displayName: "Alex",
@@ -270,6 +274,36 @@ describe("the Booking link body", () => {
       await waitFor(() => expect(h.created).toHaveLength(1));
     } finally {
       h.listFails = false;
+    }
+  });
+
+  it("says when the video check failed, and ↵ checks again", async () => {
+    h.video = { google: true, zoom: false };
+    h.created = [];
+    h.videoFails = true;
+    try {
+      const onDone = rs.fn();
+      render(
+        <BookingNewBody
+          token={null}
+          tabsRow={null}
+          draft=""
+          onDraftChange={() => {}}
+          onDone={onDone}
+        />,
+      );
+      await screen.findByText("Couldn't check your video connection. Press ↵ to try again.");
+      const line = screen.getByLabelText("Booking link name");
+      fireEvent.change(line, { target: { value: "Intro call" } });
+      h.videoFails = false;
+      fireEvent.keyDown(line, { key: "Enter" });
+      expect(onDone).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByText(/video connection/)).toBeNull());
+      fireEvent.keyDown(line, { key: "Enter" });
+      expect(onDone).toHaveBeenCalled();
+      await waitFor(() => expect(h.created).toHaveLength(1));
+    } finally {
+      h.videoFails = false;
     }
   });
 

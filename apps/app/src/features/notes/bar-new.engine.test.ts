@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, rs } from "@rstest/core";
 
 import type { ModuoRuntime } from "../../lib/runtime.types";
-import { INBOX_FOLDER, quickSaveNote } from "./bar-new";
+import { INBOX_FOLDER, PENDING_STOP_MS, quickSaveNote, stopWhenSynced } from "./bar-new";
 import { openNotesDb, setNotesSignedIn } from "./sync/idb";
 import { attachNotesUser, notesEngines } from "./sync/people";
 import { fakeIdb } from "./sync/testing-idb";
@@ -100,5 +100,67 @@ describe("⌘↵ off Notes while offline", () => {
     expect(ours.some((p) => p.bodyText?.includes("agenda item"))).toBe(true);
     // Synced: the engine closed the note and stopped.
     expect(notesEngines.all()).toHaveLength(0);
+  });
+});
+
+describe("when a quick save's engine stops", () => {
+  function engineAt(first: "synced" | "pending" | "offline") {
+    let listener: ((s: "synced" | "pending" | "offline") => void) | null = null;
+    const calls: string[] = [];
+    const engine = {
+      flushNote: async () => {
+        calls.push("flush");
+      },
+      onStatus: (l: (s: "synced" | "pending" | "offline") => void) => {
+        listener = l;
+        l(first);
+        return () => {
+          listener = null;
+        };
+      },
+      closeNote: async () => {
+        calls.push("close");
+      },
+      destroy: async () => {
+        calls.push("destroy");
+      },
+    };
+    return { engine, calls, set: (s: "synced" | "pending" | "offline") => listener?.(s) };
+  }
+
+  it("online: pushes, then closes the note and stops at once", async () => {
+    const e = engineAt("synced");
+    await stopWhenSynced(e.engine as never, "n1");
+    expect(e.calls).toEqual(["flush", "close", "destroy"]);
+  });
+
+  it("offline: waits as long as it takes, then stops once synced", async () => {
+    rs.useFakeTimers();
+    try {
+      const e = engineAt("offline");
+      const done = stopWhenSynced(e.engine as never, "n1");
+      await rs.advanceTimersByTimeAsync(PENDING_STOP_MS * 3);
+      expect(e.calls).toEqual(["flush"]);
+      e.set("synced");
+      await done;
+      expect(e.calls).toEqual(["flush", "close", "destroy"]);
+    } finally {
+      rs.useRealTimers();
+    }
+  });
+
+  it("stuck on pending (another note's queue): gives up after a minute", async () => {
+    rs.useFakeTimers();
+    try {
+      const e = engineAt("pending");
+      const done = stopWhenSynced(e.engine as never, "n1");
+      await rs.advanceTimersByTimeAsync(PENDING_STOP_MS - 1);
+      expect(e.calls).toEqual(["flush"]);
+      await rs.advanceTimersByTimeAsync(2);
+      await done;
+      expect(e.calls).toEqual(["flush", "close", "destroy"]);
+    } finally {
+      rs.useRealTimers();
+    }
   });
 });
