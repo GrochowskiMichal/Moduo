@@ -223,4 +223,15 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-activity--states",
     ],
   },
+  {
+    // HW-36: Recent notes (W33).
+    name: "Recent notes",
+    stories: [
+      "home-fit-recent-notes--medium",
+      "home-fit-recent-notes--large",
+      "home-fit-recent-notes--hover",
+      "home-fit-recent-notes--edges",
+      "home-fit-recent-notes--states",
+    ],
+  },
 ];
