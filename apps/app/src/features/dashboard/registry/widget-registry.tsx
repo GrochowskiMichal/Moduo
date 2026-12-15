@@ -29,6 +29,7 @@ import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
 import { ViewWidgetLazy } from "../ui/widgets/view-widget-lazy";
+import { WaitingOnWidgetLazy } from "../ui/widgets/waiting-on-lazy";
 import { WeatherWidgetLazy } from "../ui/widgets/weather-lazy";
 import { WIDGET_CATALOG } from "./catalog";
 import type { WidgetComponent, WidgetDefinition } from "./types";
@@ -76,6 +77,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   view: ViewWidgetLazy,
   // HW-14:
   deadlines: DeadlinesWidgetLazy,
+  // HW-20: W14 Waiting on (its own chunk).
+  "waiting-on": WaitingOnWidgetLazy,
   // HW-18:
   inbox: InboxWidgetLazy,
 };

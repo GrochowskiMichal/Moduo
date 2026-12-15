@@ -17,6 +17,7 @@ import {
   scopeTaskIds,
   scopeTaskRows,
   scopeTasks,
+  scopeWaitingMail,
 } from "../engine/page-scope";
 import type { WidgetKind, WidgetType } from "../engine/types";
 import {
@@ -82,6 +83,7 @@ function FilteredSources({
   const taskSessions = useDashboardSource("taskSessions");
   const timeReport = useDashboardSource("timeReport");
   const calendar = useDashboardSource("calendar");
+  const waitingMail = useDashboardSource("waitingMail");
 
   const ids = useMemo(() => scopeTaskIds(tasks.data, scope), [tasks.data, scope]);
   const value = useMemo<Partial<DashboardData>>(
@@ -95,8 +97,23 @@ function FilteredSources({
         calendar,
         scopeCalendar(calendar.data, ids, scope.kind === "client" ? people : null),
       ),
+      waitingMail: withData(waitingMail, {
+        ...waitingMail.data,
+        rows: scopeWaitingMail(waitingMail.data.rows, scope.kind === "client" ? people : null),
+      }),
     }),
-    [tasks, taskQueue, taskWaiting, taskSessions, timeReport, calendar, ids, scope.kind, people],
+    [
+      tasks,
+      taskQueue,
+      taskWaiting,
+      taskSessions,
+      timeReport,
+      calendar,
+      waitingMail,
+      ids,
+      scope.kind,
+      people,
+    ],
   );
   return <DashboardSourceOverrides value={value}>{children}</DashboardSourceOverrides>;
 }

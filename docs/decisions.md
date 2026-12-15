@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · Waiting on (HW-20): tasks waiting on someone and mail waiting for a reply, oldest first, with Got it in place
 - 2026-12-15 · Rename a widget (HW-7): a Name field first in its settings; the name shows wherever the widget names itself
 - 2026-12-15 · Countdown (HW-42): four faces at 1×1 and 2×1 counting whole days to a date or an item; a passed day says so quietly, with Count up or Remove
 - 2026-12-15 · Inbox (HW-18): unread mail, what comes back today and who you wait on, in Mail's rows; the old email tile opens as Inbox

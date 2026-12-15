@@ -51,4 +51,8 @@ describe("which tiles hold the workspace's task store", () => {
       expect(TASK_STORE_KINDS).toContain(kind);
     }
   });
+
+  it("Waiting on reads tasks and their waits, so a page with only Waiting on loads them (HW-20)", () => {
+    expect(TASK_STORE_KINDS).toContain("waiting-on");
+  });
 });
