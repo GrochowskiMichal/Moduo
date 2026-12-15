@@ -28,6 +28,7 @@ import {
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
+import { UpNextExpandedLazy } from "../ui/widgets/up-next-widget-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
 import { WaitingOnExpandedLazy, WaitingOnSettingsLazy } from "../ui/widgets/waiting-on-lazy";
 import { WeatherExpandedLazy, WeatherSettingsLazy } from "../ui/widgets/weather-lazy";
@@ -78,6 +79,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "waiting-on": { Expanded: WaitingOnExpandedLazy, Settings: WaitingOnSettingsLazy },
   // HW-42:
   countdown: { Expanded: CountdownExpandedLazy, Settings: CountdownSettingsLazy },
+  // HW-13:
+  "up-next": { Expanded: UpNextExpandedLazy },
   // HW-22:
   "people-to-reach": { Expanded: PeopleToReachExpandedLazy },
 };

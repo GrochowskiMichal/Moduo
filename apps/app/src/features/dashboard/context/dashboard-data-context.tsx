@@ -353,6 +353,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "timetracking",
   // HW-14:
   "deadlines",
+  // HW-13:
+  "up-next",
   // HW-20:
   "waiting-on",
 ];
@@ -380,6 +382,10 @@ export function DashboardDataProvider({
 }) {
   const present = useMemo(() => presentTypes(layout), [layout]);
   const has = (type: WidgetType) => present.has(type);
+  const hasAny = (...types: WidgetType[]) => types.some(has);
+  // Today (HW-12) and Up next (HW-13) read your own day: the calendar, the
+  // shared calendars that leave it, and Focus sessions.
+  const wantsDay = hasAny("today", "up-next");
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
   // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.
@@ -430,8 +436,8 @@ export function DashboardDataProvider({
   // everyone's (only on tasks I can see: the queue's read policy asks the task's).
   // HW-11: the Focus timer starts on my Up next's head and skips to the next.
   // HW-15: a View's Filter may ask "In my Focus" and "Waiting on".
-  const wantsQueue =
-    has("focus") || has("team") || has("focus-timer") || has("pomodoro") || views.tasks;
+  // HW-13: Up next falls back to my Up next's head when no meeting is left.
+  const wantsQueue = hasAny("focus", "team", "focus-timer", "pomodoro", "up-next") || views.tasks;
   const taskQueue = useMemo<WidgetSource<TaskQueueEntry[]>>(
     () => ({
       data: store && wantsQueue ? snap.queue : NO_QUEUE,
@@ -454,7 +460,7 @@ export function DashboardDataProvider({
     }),
     [store, wantsWaiting, snap.waiting, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  const wantsSessions = has("today");
+  const wantsSessions = wantsDay;
   const taskSessions = useMemo<WidgetSource<TaskSession[]>>(
     () => ({
       data: store && wantsSessions ? snap.sessions : NO_SESSIONS,
@@ -505,17 +511,17 @@ export function DashboardDataProvider({
   );
   const calendar = useSource(
     "calendar",
-    has("calendar") || has("today") || countdownItems,
+    has("calendar") || wantsDay || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
   );
   // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
-  // So does Countdown's item picker (HW-42).
+  // So do Countdown's item picker (HW-42) and Up next (HW-13).
   const calendarShared = useSource<readonly { calendarId: string }[]>(
     "calendar-shared",
-    has("today") || countdownItems,
+    wantsDay || countdownItems,
     userId,
     workspaceId,
     [],

@@ -4,6 +4,7 @@
 
 import {
   Activity,
+  AlarmClock,
   AudioLines,
   Bot,
   CalendarClock,
@@ -49,6 +50,10 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   },
   view: { icon: List, description: "Any saved list: a Tasks view or a Chat channel." },
   deadlines: { icon: Flag, description: "Your next due dates across projects, as days left." },
+  "up-next": {
+    icon: AlarmClock,
+    description: "Your next meeting with a countdown and Join, else your next task.",
+  },
   "waiting-on": {
     icon: Hourglass,
     description: "Tasks and mail waiting on someone else, oldest first.",

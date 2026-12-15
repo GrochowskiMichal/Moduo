@@ -134,6 +134,15 @@ describe("widget catalog declarations (AC2)", () => {
     ]);
   });
 
+  it("Up next offers exactly the sizes the studio drew, under Calendar (HW-13, AC1)", () => {
+    expect(WIDGET_CATALOG["up-next"].sizes).toEqual(["1x1", "2x1"]);
+    expect(WIDGET_CATALOG["up-next"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["up-next"].moduleLabel).toBe("Calendar");
+    expect(WIDGET_CATALOG["up-next"].openRoute).toBe("/calendar");
+    expect(WIDGET_CATALOG["up-next"].replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("up-next");
+  });
+
   it("Needs attention and Reconnect merge into one People to reach (HW-22, AC2)", () => {
     expect(WIDGET_CATALOG["needs-attention"].replacedBy).toBe("people-to-reach");
     expect(WIDGET_CATALOG.reconnect.replacedBy).toBe("people-to-reach");
