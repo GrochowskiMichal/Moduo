@@ -46,6 +46,13 @@ export interface WidgetMeta {
    * draws the old header above the body.
    */
   drawsOwnTitle?: boolean;
+  /**
+   * The kind that replaces this one (specs/home-widgets.md assumption 12):
+   * every saved tile of this kind opens as it, at the nearest size it offers
+   * that fits in place (`retireReplacedKinds`), and this kind leaves the
+   * gallery. Set by the widget block that builds the successor.
+   */
+  replacedBy?: WidgetType;
 }
 
 /** Props every widget body receives. Data comes from the shared data context. */

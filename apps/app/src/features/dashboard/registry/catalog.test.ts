@@ -124,7 +124,7 @@ describe("permission + capability gating (AC8)", () => {
     const gallery = galleryTypes(noTasks, DESKTOP_CAPS);
     expect(gallery).not.toContain("tasks");
     expect(gallery).not.toContain("needs-attention");
-    expect(gallery).not.toContain("calendar");
+    expect(gallery).not.toContain("today");
     expect(gallery).toContain("notes");
     expect(gallery).toContain("clock");
   });
@@ -136,9 +136,9 @@ describe("permission + capability gating (AC8)", () => {
     expect(gallery).toContain("tasks");
   });
 
-  it("gallery includes every type when all lanes edit + all capabilities present", () => {
+  it("gallery includes every type but the replaced ones when all lanes edit + all capabilities present", () => {
     expect(galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: true }).sort()).toEqual(
-      [...WIDGET_TYPES].sort(),
+      WIDGET_TYPES.filter((t) => !WIDGET_CATALOG[t].replacedBy).sort(),
     );
   });
 });

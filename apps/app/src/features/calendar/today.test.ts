@@ -303,7 +303,7 @@ describe("day line", () => {
       shared: [{ calendarId: "ana-cal" }],
       events: [
         dayEvent({ id: "mine" }),
-        dayEvent({ id: "anas", calendarId: "ana-cal", ownerId: "ana" }),
+        dayEvent({ id: "anas", calendarRef: "ana-cal", ownerId: "ana" }),
         dayEvent({ id: "held", kind: "hold" }),
       ],
       tasks: [

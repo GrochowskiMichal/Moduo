@@ -87,6 +87,8 @@ export interface DashboardData {
   /** This week's time report rows (TV-D14): the time widget keeps your own. */
   timeReport: WidgetSource<TimeReportRow[]>;
   calendar: WidgetSource<CalendarModuleBundle>;
+  /** Teammates' calendars shown to you (HW-12: Today keeps your own day). */
+  calendarShared: WidgetSource<readonly { calendarId: string }[]>;
   email: WidgetSource<EmailModuleBundle>;
   recentNotes: WidgetSource<RecentNoteRow[]>;
   recentLinks: WidgetSource<RecentLinkItem[]>;
@@ -201,6 +203,7 @@ const DEFAULT_DATA: DashboardData = {
   taskWaiting: idleSource<TaskWaitingEntry[]>([]),
   timeReport: idleSource<TimeReportRow[]>([]),
   calendar: idleSource(EMPTY_CALENDAR),
+  calendarShared: idleSource<readonly { calendarId: string }[]>([]),
   email: idleSource(EMPTY_EMAIL),
   recentNotes: idleSource<RecentNoteRow[]>([]),
   recentLinks: idleSource<RecentLinkItem[]>([]),
@@ -259,7 +262,12 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (has("tasks") || has("calendar") || has("team") || has("upcoming") || has("timetracking")) &&
+    (has("tasks") ||
+      has("calendar") ||
+      has("today") ||
+      has("team") ||
+      has("upcoming") ||
+      has("timetracking")) &&
       tasksVisible,
   );
   const snap = useStoreSnapshot(store);
@@ -339,11 +347,20 @@ export function DashboardDataProvider({
   );
   const calendar = useSource(
     "calendar",
-    has("calendar"),
+    has("calendar") || has("today"),
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
+  );
+  // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
+  const calendarShared = useSource<readonly { calendarId: string }[]>(
+    "calendar-shared",
+    has("today"),
+    userId,
+    workspaceId,
+    [],
+    async (rt, ws) => (await rt.calendar.sharedWithMe?.(ws)) ?? [],
   );
   const email = useSource("email", has("email"), userId, workspaceId, EMPTY_EMAIL, (rt, ws) =>
     rt.email.listModule(ws),
@@ -414,6 +431,7 @@ export function DashboardDataProvider({
       taskWaiting,
       timeReport,
       calendar,
+      calendarShared,
       email,
       recentNotes,
       recentLinks,
@@ -431,6 +449,7 @@ export function DashboardDataProvider({
       taskWaiting,
       timeReport,
       calendar,
+      calendarShared,
       email,
       recentNotes,
       recentLinks,

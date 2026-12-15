@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, rs } from "@rstest/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import type { DayItem } from "@/features/calendar/today";
+import { formatHourLabel } from "@/features/calendar/ui/time-format";
 import { HOTKEYS } from "@/lib/hotkeys/registry";
 
 import type { WidgetSize } from "../../engine/types";
@@ -171,7 +172,7 @@ describe("the Today widget", () => {
   it("8×2 is a line through the day: hours across, what's over kept and dimmed", () => {
     draw("8x2", BOX.wide);
     expect(screen.getByTestId("today-line")).toBeTruthy();
-    expect(screen.getByText("08")).toBeTruthy();
+    expect(screen.getByText(formatHourLabel(8))).toBeTruthy();
     const standup = screen.getByText("Standup").closest("[data-line-item]");
     expect(standup?.getAttribute("data-past")).toBe("true");
     const ana = screen.getByText("1:1 with Ana").closest("[data-line-item]");
