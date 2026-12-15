@@ -25,6 +25,7 @@ import { openReferenceFull } from "../spine/references/open";
 import {
   INBOX_FOLDER,
   type NoteFolder,
+  NoteSaveRefused,
   PAGES_FOLDER,
   quickSaveNote,
   requestNewNote,
@@ -68,7 +69,6 @@ export function NoteNewBody({
   const [body, setBody] = useState<string | null>(null);
   const lineRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
-  const busy = useRef(false);
 
   const type = (next: string) => {
     setLine(next);
@@ -85,27 +85,40 @@ export function NoteNewBody({
 
   /** ⌘↵: save it where it lands and keep the bar for the next one. */
   const save = () => {
-    if (busy.current || !runtime || !workspaceId || !userId) return;
-    busy.current = true;
-    const made = quickSaveNote({
-      runtime,
-      workspaceId,
-      userId,
-      note: { folder, title: line, body: body ?? "" },
-    });
-    busy.current = false;
+    if (!runtime || !workspaceId || !userId) return;
+    let made: ReturnType<typeof quickSaveNote>;
+    try {
+      made = quickSaveNote({
+        runtime,
+        workspaceId,
+        userId,
+        note: { folder, title: line, body: body ?? "" },
+      });
+    } catch (e) {
+      toast.error(`Couldn't save ${line.trim()}.`, {
+        description: e instanceof Error ? e.message : undefined,
+      });
+      return;
+    }
     if (!made) {
       lineRef.current?.focus();
       return;
     }
     const title = line.trim();
+    const words = { line, body };
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     const toastId = toast(title, {
-      description: offline ? `Waiting to sync · ${folder.label}` : `Note in ${folder.label}`,
+      description: offline ? `Waiting to sync, in ${folder.label}` : `Note in ${folder.label}`,
       action: { label: "Open", onClick: () => openReferenceFull({ type: "note", id: made.id }) },
     });
     made.saved.catch((e: unknown) => {
       toast.dismiss(toastId);
+      // Not saved: the words come back while the bar is still empty, so nothing typed is lost.
+      if (lineRef.current && lineRef.current.value === "") {
+        type(words.line);
+        setBody(words.body);
+      }
+      if (e instanceof NoteSaveRefused) return;
       toast.error(`Couldn't save ${title}.`, {
         description: e instanceof Error ? e.message : undefined,
       });

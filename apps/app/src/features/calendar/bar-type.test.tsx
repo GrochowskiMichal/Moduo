@@ -5,7 +5,7 @@
 // its address, and says when no video is connected.
 
 import { afterEach, beforeAll, describe, expect, it, rs } from "@rstest/core";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import type { ComposerContext } from "./composer/parse";
 import type { CalendarEventModel } from "./events";
@@ -18,6 +18,7 @@ const h = rs.hoisted(() => ({
   workspace: { selectedWorkspaceId: "w1", members: [] as unknown[] },
   video: { google: false, zoom: false },
   created: [] as Record<string, unknown>[],
+  listFails: false,
 }));
 
 rs.mock("../../providers/auth-provider", () => ({ useAuth: () => h.auth }));
@@ -54,7 +55,10 @@ beforeAll(() => {
   } as never;
   h.auth.runtime = {
     calendar: {
-      listModule: async () => ({ events: [ev("Standup", at(10), at(11))], accounts: [] }),
+      listModule: async () => {
+        if (h.listFails) throw new Error("offline");
+        return { events: [ev("Standup", at(10), at(11))], accounts: [] };
+      },
       bookingVideo: async () => ({ google_meet: h.video.google, zoom: h.video.zoom }),
       bookingHost: async () => ({
         email: "alex@example.com",
@@ -211,7 +215,11 @@ describe("the Booking link body", () => {
         onDone={onDone}
       />,
     );
-    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    // The video and calendar reads answer first.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.queryByRole("status")).toBeNull();
     const line = screen.getByLabelText("Booking link name");
     fireEvent.change(line, { target: { value: "Intro call" } });
     const shown = screen.getByText(/\/book\/intro-call-/).textContent ?? "";
@@ -229,6 +237,52 @@ describe("the Booking link body", () => {
     h.video = { google: false, zoom: false };
     renderBooking();
     await screen.findByText("Connect Google or Zoom in Calendar's booking links first.");
+  });
+
+  it("makes no link while your calendars are unread: it can't tell when you're busy", async () => {
+    h.video = { google: true, zoom: false };
+    h.created = [];
+    h.listFails = true;
+    try {
+      const onDone = rs.fn();
+      render(
+        <BookingNewBody
+          token={null}
+          tabsRow={null}
+          draft=""
+          onDraftChange={() => {}}
+          onDone={onDone}
+        />,
+      );
+      await screen.findByText(/Couldn't read your calendars/);
+      const line = screen.getByLabelText("Booking link name");
+      fireEvent.change(line, { target: { value: "Intro call" } });
+      fireEvent.keyDown(line, { key: "Enter" });
+      expect(onDone).not.toHaveBeenCalled();
+      expect(h.created).toEqual([]);
+    } finally {
+      h.listFails = false;
+    }
+  });
+
+  it("says to wait when ↵ comes before the reads answer, and makes nothing", () => {
+    h.video = { google: true, zoom: false };
+    h.created = [];
+    const onDone = rs.fn();
+    render(
+      <BookingNewBody
+        token={null}
+        tabsRow={null}
+        draft=""
+        onDraftChange={() => {}}
+        onDone={onDone}
+      />,
+    );
+    const line = screen.getByLabelText("Booking link name");
+    fireEvent.change(line, { target: { value: "Intro call" } });
+    fireEvent.keyDown(line, { key: "Enter" });
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByText("Reading your calendars. Press ↵ again in a moment.")).toBeTruthy();
   });
 
   it("reads working hours as one line", () => {

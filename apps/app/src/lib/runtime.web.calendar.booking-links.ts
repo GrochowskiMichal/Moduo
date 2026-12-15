@@ -23,9 +23,9 @@ export const webCalendarBookingLinks: Pick<
         .eq("id", userId)
         .maybeSingle(),
     ]);
-    if (profile.error) throw failed;
+    if (!user || profile.error) throw failed;
     return {
-      email: user?.email ?? null,
+      email: user.email ?? null,
       displayName: profile.data?.display_name ?? null,
       avatarUrl: profile.data?.avatar_url ?? null,
     };

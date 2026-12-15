@@ -59,6 +59,8 @@ type Loaded = {
   window: CalendarWindow;
   events: CalendarEventModel[];
   accounts: CalendarAccountModel[];
+  /** The read failed: nothing here is known (a booking link mustn't guess your calendars). */
+  failed?: boolean;
 };
 
 /**
@@ -87,7 +89,7 @@ function useCalendarAround(
       },
       () => {
         // Unread: the strip shows the day with nothing on it, and the add still works.
-        if (live) setLoaded((was) => was ?? { window, events: [], accounts: [] });
+        if (live) setLoaded((was) => was ?? { window, events: [], accounts: [], failed: true });
       },
     );
     return () => {
@@ -199,7 +201,6 @@ export function EventNewBody({
   const [contacts, setContacts] = useState<ComposerPerson[]>([]);
   const lineRef = useRef<HTMLInputElement | null>(null);
   const notesRef = useRef<HTMLTextAreaElement | null>(null);
-  const busy = useRef(false);
   // "Now" once per open: the reading doesn't drift while you type.
   const [nowMs] = useState(() => Date.now());
   const baseDay = day ?? startOfDay(nowMs);
@@ -243,15 +244,12 @@ export function EventNewBody({
     workEndMinute: prefs.workEndMinute,
     busyOn,
   });
-  useEffect(() => setShownDay(strip.dayStartMs), [strip.dayStartMs]);
+  // The strip reads the day the line names (adjusted in render, no extra draw).
+  if (shownDay !== strip.dayStartMs) setShownDay(strip.dayStartMs);
   const pills = eventPills(line, parsed);
   const has = (kind: EventPill["kind"]) => pills.some((p) => p.kind === kind);
 
-  const calendarLabel =
-    plan.target.kind === "google"
-      ? (accounts.find((a) => a.id === (plan.target as { accountId: string }).accountId)?.label ??
-        "Google")
-      : "Your calendar";
+  const calendarLabel = calendarLabelFor(plan.target, accounts);
 
   const type = (next: string) => {
     setLine(next);
@@ -269,13 +267,12 @@ export function EventNewBody({
   };
 
   const add = (more: boolean) => {
-    if (busy.current || !runtime || !workspaceId) return;
+    if (!runtime || !workspaceId) return;
     const title = parsed.title.trim();
     if (!title) {
       lineRef.current?.focus();
       return;
     }
-    busy.current = true;
     const google = plan.target.kind === "google" ? plan.target.accountId : null;
     const native = plan.target.kind === "moduo" ? plan.target.calendarId : null;
     const event: NewEventDraft = {
@@ -294,7 +291,6 @@ export function EventNewBody({
     };
     const when = `${formatWeekdayDate(new Date(parsed.startMs))}, ${formatTime(parsed.startMs)}`;
     void makeEvent({ runtime, workspaceId, accounts: accountsRaw ?? [], event, when });
-    busy.current = false;
     if (!more) {
       onDone();
       return;
@@ -473,9 +469,10 @@ function DayStripView({ strip }: { strip: ReturnType<typeof dayStrip> }) {
             {m.hour}
           </span>
         ))}
-        {strip.events.map((e) => (
+        {strip.events.map((e, i) => (
           <span
-            key={`${e.left}:${e.title}`}
+            // biome-ignore lint/suspicious/noArrayIndexKey: two events can share a start and a title.
+            key={`${e.left}:${e.title}:${i}`}
             className="absolute inset-y-1 flex items-center truncate rounded-sm bg-state-active px-1 text-2xs text-muted-foreground"
             style={{ insetInlineStart: `${e.left}%`, width: `${e.width}%` }}
           >
@@ -624,7 +621,6 @@ export function BookingNewBody({
   const [suffix, setSuffix] = useState(() => Math.random().toString(36).slice(2, 6));
   const [video, setVideo] = useState<{ google_meet: boolean; zoom: boolean } | null>(null);
   const lineRef = useRef<HTMLInputElement | null>(null);
-  const busy = useRef(false);
   const [today] = useState(() => startOfDay(Date.now()));
   const loaded = useCalendarAround(runtime, workspaceId, today);
 
@@ -643,13 +639,17 @@ export function BookingNewBody({
   const slug = slugFor(name || "intro call", suffix);
   const url = bookingPublicUrl(slug, window.location);
   const base = emptyLinkDraft(loaded?.accounts ?? []);
-  const provider: VideoProvider | null = video?.google_meet
-    ? "google_meet"
-    : video?.zoom
-      ? "zoom"
-      : null;
-  const blocker =
-    video && !provider ? "Connect Google or Zoom in Calendar's booking links first." : null;
+  const provider = videoProviderOf(video);
+  // ↵ before the video and calendar reads answer: say so rather than doing nothing.
+  const [early, setEarly] = useState(false);
+  const ready = video !== null && loaded !== null;
+  const blocker = bookingBlocker({
+    video,
+    provider,
+    failed: loaded?.failed === true,
+    early,
+    ready,
+  });
 
   const type = (next: string) => {
     setLine(next);
@@ -657,12 +657,12 @@ export function BookingNewBody({
   };
 
   const make = (more: boolean) => {
-    if (busy.current || !runtime || !workspaceId || !userId) return;
-    if (!name || blocker || !provider) {
+    if (!runtime || !workspaceId || !userId) return;
+    if (!name || blocker || !provider || !ready) {
+      if (name && !ready) setEarly(true);
       lineRef.current?.focus();
       return;
     }
-    busy.current = true;
     const linkDraft = {
       ...base,
       name,
@@ -695,7 +695,6 @@ export function BookingNewBody({
         });
       },
     );
-    busy.current = false;
     if (!more) {
       onDone();
       return;
@@ -816,4 +815,38 @@ export function BookingNewBody({
       </div>
     </div>
   );
+}
+
+/** The calendar an event lands in, as the line's destination names it. */
+function calendarLabelFor(
+  target: ReturnType<typeof planComposer>["target"],
+  accounts: { id: string; label: string }[],
+): string {
+  if (target.kind !== "google") return "Your calendar";
+  return accounts.find((a) => a.id === target.accountId)?.label ?? "Google";
+}
+
+/** Google Meet when it's connected, else Zoom, else none. */
+function videoProviderOf(
+  video: { google_meet: boolean; zoom: boolean } | null,
+): VideoProvider | null {
+  if (video?.google_meet) return "google_meet";
+  if (video?.zoom) return "zoom";
+  return null;
+}
+
+/** Why ↵ can't make the link yet, or null. */
+function bookingBlocker(q: {
+  video: { google_meet: boolean; zoom: boolean } | null;
+  provider: VideoProvider | null;
+  failed: boolean;
+  early: boolean;
+  ready: boolean;
+}): string | null {
+  if (q.video && !q.provider) return "Connect Google or Zoom in Calendar's booking links first.";
+  if (q.failed) {
+    return "Couldn't read your calendars, so the link can't tell when you're busy. Try again in a moment.";
+  }
+  if (q.early && !q.ready) return "Reading your calendars. Press ↵ again in a moment.";
+  return null;
 }

@@ -13,7 +13,6 @@ import { buildDocStateFromMarkdown } from "./editor/materialize";
 import { titleAsMarkdown } from "./editor/note-link";
 import type { Note } from "./model";
 import { NotesSyncEngineV2 } from "./sync/engine-v2";
-import { notesEngines } from "./sync/people";
 import { decodeBase64ToUint8 } from "./utils/base64";
 
 /** Where a new note lands: your Inbox, Pages, or under a page (a folder). */
@@ -67,22 +66,28 @@ export function startNoteDraft(
 
 export type PendingNewNote = { folder: NoteFolder; title: string; body: string };
 
-let pending: PendingNewNote | null = null;
+/** A request older than this was never taken (Notes couldn't open it): it's dropped. */
+const PENDING_FOR_MS = 60_000;
+
+let pending: { note: PendingNewNote; at: number } | null = null;
 
 /**
  * Ask Notes to open a new note (the bar's ↵). Notes takes it when it handles
  * `?action=new`; one request at a time, the newest wins.
  */
 export function requestNewNote(next: PendingNewNote): void {
-  pending = next;
+  pending = { note: next, at: Date.now() };
 }
 
 /** The request the bar left for Notes, once (null: a plain new note in the Inbox). */
 export function takePendingNewNote(): PendingNewNote | null {
   const hit = pending;
   pending = null;
-  return hit;
+  return hit && Date.now() - hit.at < PENDING_FOR_MS ? hit.note : null;
 }
+
+/** A save whose failure Notes has already told the person about (its own toast). */
+export class NoteSaveRefused extends Error {}
 
 // ── ⌘↵: save it and keep the bar ─────────────────────────────────────────────
 
@@ -119,22 +124,23 @@ export function quickSaveNote(input: {
     return {
       id: made.id,
       saved: made.created.then((ok) => {
-        if (!ok) throw new Error("Couldn't save this new note.");
+        // Notes' `materializeDraft` has said so already.
+        if (!ok) throw new NoteSaveRefused("Couldn't save this new note.");
         return navigator.onLine === false ? "queued" : "applied";
       }),
     };
   }
-  const engine = engineFor(input.runtime, input.workspaceId, input.userId);
+  // An engine of its own, stopped once the note is sent or queued: another page's engine
+  // (Mail's side-panel editor) can be torn down mid-save. A queued create waits in the
+  // device's meta-outbox, which the next engine to start replays.
+  const engine = new NotesSyncEngineV2(input.runtime, input.workspaceId, undefined, input.userId);
   const id = startNoteDraft(engine, input.note);
-  return { id, saved: materializeAlone(engine, input.workspaceId, id, input.note.title.trim()) };
-}
-
-/** This person's running engine for the workspace, else a new one (tracked, so a sign-out stops it). */
-function engineFor(runtime: ModuoRuntime, workspaceId: string, userId: string): NotesSyncEngineV2 {
-  const running = notesEngines
-    .all()
-    .find((e) => e.workspaceId === workspaceId && e.userId === userId);
-  return running ?? new NotesSyncEngineV2(runtime, workspaceId, undefined, userId);
+  const saved = materializeAlone(engine, input.workspaceId, id, input.note.title.trim());
+  void saved.then(
+    () => engine.closeNote(id).finally(() => engine.destroy()),
+    () => engine.destroy(),
+  );
+  return { id, saved };
 }
 
 /**
@@ -143,10 +149,7 @@ function engineFor(runtime: ModuoRuntime, workspaceId: string, userId: string): 
  * A refused create makes it a draft again and throws.
  */
 export async function materializeAlone(
-  engine: Pick<
-    NotesSyncEngineV2,
-    "promoteDraft" | "runMetaOp" | "releasePush" | "revertToDraft" | "closeNote"
-  >,
+  engine: Pick<NotesSyncEngineV2, "promoteDraft" | "runMetaOp" | "releasePush" | "revertToDraft">,
   workspaceId: string,
   id: string,
   title: string,
@@ -167,8 +170,6 @@ export async function materializeAlone(
     throw e;
   }
   engine.releasePush(id);
-  // Nobody has it open here: send what it holds now (or leave it queued) and let it go.
-  void engine.closeNote(id);
   return outcome;
 }
 

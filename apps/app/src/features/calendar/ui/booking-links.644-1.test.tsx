@@ -38,6 +38,9 @@ rs.mock("../../../lib/runtime.web.client", () => {
     return { data: [], error: null };
   };
   return {
+    AUTH_USER_KEY: "auth-user",
+    // The host read caches the signed-in person; the test reads it fresh.
+    bootReads: { read: (_key: string, load: () => Promise<unknown>) => load() },
     supabaseClient: {
       from: (table: string) => chain(answerFor(table)),
       rpc: async (name: string) => ({
@@ -45,7 +48,12 @@ rs.mock("../../../lib/runtime.web.client", () => {
         error: null,
       }),
       functions: { invoke: async () => ({ data: {}, error: null }) },
-      auth: { getUser: async () => ({ data: { user: { id: "u1", email: "ada@example.com" } } }) },
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: "u1", email: "ada@example.com" } },
+          error: null,
+        }),
+      },
     },
   };
 });
@@ -61,6 +69,7 @@ rs.mock("../connect-return", () => ({
 }));
 
 import { TooltipProvider } from "../../../components/ui/tooltip";
+import { webCalendarBookingLinks } from "../../../lib/runtime.web.calendar.booking-links";
 import { BookingLinks } from "./booking-links";
 
 afterEach(cleanup);
@@ -97,7 +106,13 @@ describe("HV-15 variant 644-1: a failed profile read rewrites the booking link's
 
     render(
       <TooltipProvider>
-        <BookingLinks runtime={null} workspaceId="w1" userId="u1" accounts={[]} />
+        <BookingLinks
+          // The host read lives in Calendar's runtime port (SN-9): the real one, over the mock.
+          runtime={{ calendar: webCalendarBookingLinks } as never}
+          workspaceId="w1"
+          userId="u1"
+          accounts={[]}
+        />
       </TooltipProvider>,
     );
     fireEvent.click(await screen.findByText("Intro call"));
@@ -107,6 +122,8 @@ describe("HV-15 variant 644-1: a failed profile read rewrites the booking link's
     // Give the save time to run to its end, whichever way it goes.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull());
     await new Promise((r) => setTimeout(r, 50));
+    // The save reached the host read and stopped there.
+    await screen.findByText(/Couldn't read your profile/);
 
     // The damage: an update that names the host by their email and drops their photo.
     const clobbering = h.updates.filter(

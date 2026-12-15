@@ -3,17 +3,33 @@
 // path (promote → meta-outbox create → release), which queues when offline.
 
 import { afterEach, beforeAll, describe, expect, it, rs } from "@rstest/core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const h = rs.hoisted(() => ({
   navigate: null as unknown as (to: unknown) => void,
   auth: { runtime: {} as unknown, userId: "u-me" },
   workspace: { selectedWorkspaceId: "w1" },
+  toasts: [] as string[],
 }));
 
 rs.mock("@tanstack/react-router", () => ({ useNavigate: () => h.navigate }));
 rs.mock("../../providers/auth-provider", () => ({ useAuth: () => h.auth }));
 rs.mock("../../providers/workspace-provider", () => ({ useWorkspace: () => h.workspace }));
+rs.mock("sonner", () => {
+  const toast = Object.assign(
+    (title: unknown) => {
+      h.toasts.push(`toast:${String(title)}`);
+      return "t1";
+    },
+    {
+      error: (title: unknown) => {
+        h.toasts.push(`error:${String(title)}`);
+      },
+      dismiss: () => {},
+    },
+  );
+  return { toast };
+});
 
 import {
   draftFor,
@@ -131,6 +147,20 @@ describe("the Note body", () => {
     expect(screen.queryByRole("button", { name: /Body/ })).toBeNull();
   });
 
+  it("a refused save says so once (Notes already did) and puts the words back", async () => {
+    h.toasts.length = 0;
+    const stop = provideNotesSaver(() => ({ id: "new-2", created: Promise.resolve(false) }));
+    try {
+      const { input } = renderBody();
+      fireEvent.change(input, { target: { value: "Call notes" } });
+      fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+      await waitFor(() => expect((input as HTMLInputElement).value).toBe("Call notes"));
+      expect(h.toasts.filter((t) => t.startsWith("error:"))).toEqual([]);
+    } finally {
+      stop();
+    }
+  });
+
   it("⌘↵ saves it through Notes and keeps the bar for the next one", () => {
     const saved: unknown[] = [];
     const stop = provideNotesSaver((n) => {
@@ -169,16 +199,13 @@ describe("the quick save off Notes (device draft, NR-2)", () => {
       revertToDraft: rs.fn(async () => {
         calls.push("revert");
       }),
-      closeNote: rs.fn(async () => {
-        calls.push("close");
-      }),
     };
   };
 
   it("queues the doc, then creates it in the Inbox through the outbox, then releases it", async () => {
     const e = engine("applied");
     await expect(materializeAlone(e as never, "w1", "n1", "Call notes")).resolves.toBe("applied");
-    expect(e.calls).toEqual(["promote", "create:null", "release", "close"]);
+    expect(e.calls).toEqual(["promote", "create:null", "release"]);
   });
 
   it("waits on this device when offline", async () => {

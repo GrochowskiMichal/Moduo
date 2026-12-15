@@ -17,6 +17,7 @@ import {
   draftFor,
   folderBeside,
   provideNotesSaver,
+  requestNewNote,
   startNoteDraft,
   takePendingNewNote,
 } from "../bar-new";
@@ -160,11 +161,13 @@ export function useNotesShell() {
     if (search.action === "new" && canEdit && !loading) {
       // The bar's ↵ (SN-9) leaves where it goes and what was typed.
       const asked = takePendingNewNote();
-      openDraftRef.current(asked?.folder.parentId ?? null, {
+      const opened = openDraftRef.current(asked?.folder.parentId ?? null, {
         replace: true,
         toPages: asked?.folder.toPages,
         words: asked ? { title: asked.title, body: asked.body } : undefined,
       });
+      // Not opened (the engine isn't up yet): keep the words for the next try.
+      if (!opened && asked) requestNewNote(asked);
     }
   }, [search.action, canEdit, loading]);
   useEffect(() => onCreateNew(() => openDraftRef.current(null)), []);
