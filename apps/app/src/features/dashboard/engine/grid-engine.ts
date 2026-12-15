@@ -26,7 +26,9 @@ import type {
   DashboardLayout,
   DashboardPage,
   PageScope,
+  PageScopeKind,
   Rect,
+  UnknownScopeKind,
   UnknownWidgetKind,
   WidgetInstance,
   WidgetKind,
@@ -380,6 +382,33 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+const WIDGET_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "type",
+  "size",
+  "x",
+  "y",
+  "config",
+  "stack",
+]);
+const PAGE_KEYS: ReadonlySet<string> = new Set(["id", "name", "scope", "when", "widgets"]);
+
+/**
+ * The fields of `raw` this client doesn't read, copied as they are: a newer
+ * client's additions survive this client's next save (last writer wins).
+ */
+function unreadFields(
+  raw: Record<string, unknown>,
+  read: ReadonlySet<string>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (read.has(key) || key === "__proto__") continue;
+    out[key] = value;
+  }
+  return out;
+}
+
 /** The stored layout's version: 1 when missing or unrecognised, 2 for 2 and anything newer. */
 function versionOf(raw: Record<string, unknown>): 1 | 2 {
   return typeof raw.version === "number" && raw.version >= 2 ? 2 : 1;
@@ -433,7 +462,15 @@ export function sanitizeWidget(
   const config = isObject(raw.config) ? { ...(raw.config as Record<string, unknown>) } : {};
   const kind: WidgetKind = isKnownKind(type) ? type : (type as UnknownWidgetKind);
 
-  const widget: WidgetInstance = { id, type: kind, size, x, y, config };
+  const widget: WidgetInstance = {
+    ...unreadFields(raw, WIDGET_KEYS),
+    id,
+    type: kind,
+    size,
+    x,
+    y,
+    config,
+  };
   if (Array.isArray(raw.stack)) {
     widget.stack = raw.stack.filter(isObject).map((entry) => ({ ...entry }));
   }
@@ -479,18 +516,27 @@ function repairWidgets(rawWidgets: unknown, version: 1 | 2): WidgetInstance[] {
   return repaired ? compact(accepted) : accepted;
 }
 
+/** True for a scope kind this client can follow; false for one a newer client saved (kept). */
+export function isKnownScopeKind(kind: string): kind is PageScopeKind {
+  return SCOPE_KINDS.has(kind);
+}
+
 function sanitizeScope(raw: unknown): PageScope | undefined {
   if (!isObject(raw)) return undefined;
   const { kind, id } = raw;
-  if (typeof kind !== "string" || !SCOPE_KINDS.has(kind)) return undefined;
+  if (typeof kind !== "string" || kind.length === 0) return undefined;
   if (typeof id !== "string" || id.length === 0) return undefined;
-  return { kind: kind as PageScope["kind"], id };
+  return { kind: isKnownScopeKind(kind) ? kind : (kind as UnknownScopeKind), id };
 }
 
 function sanitizePage(raw: unknown, index: number, version: 1 | 2): DashboardPage {
   const obj = isObject(raw) ? raw : {};
   const id = typeof obj.id === "string" && obj.id.length > 0 ? obj.id : `page-${index}`;
-  const page: DashboardPage = { id, widgets: repairWidgets(obj.widgets, version) };
+  const page: DashboardPage = {
+    ...unreadFields(obj, PAGE_KEYS),
+    id,
+    widgets: repairWidgets(obj.widgets, version),
+  };
   if (typeof obj.name === "string" && obj.name.length > 0) page.name = obj.name;
   const scope = sanitizeScope(obj.scope);
   if (scope) page.scope = scope;
@@ -600,8 +646,10 @@ function unusedPageId(pages: readonly DashboardPage[]): string {
  * first page with room (its own page included), else to a new page at the end.
  *
  * Several kinds merging into one (`from` as a list, e.g. Needs attention and
- * Reconnect → People to reach): on each page the first such tile in reading
- * order becomes `to` and the others are removed, their cells freed.
+ * Reconnect → People to reach): each page keeps as many tiles as its
+ * most-placed listed kind had, the first ones in reading order; the others
+ * are removed, their cells freed. One tile of each kind → one tile; two of
+ * one kind and none of the other → both stay.
  *
  * Returns the same layout object when no tile has kind `from`.
  */
@@ -626,11 +674,19 @@ export function replaceKind(
     const sizes = nearestSizes(was, offeredSizes);
     if (placeOnFirstPageWithRoom(pages, tile, sizes)) continue;
     // Any size fits an empty 8×4 page.
-    const id = opts.newPageId?.() ?? unusedPageId(pages);
+    const wanted = opts.newPageId?.();
+    const id = wanted && !pages.some((p) => p.id === wanted) ? wanted : unusedPageId(pages);
     pages.push({ id, widgets: [{ ...tile, size: sizes[0]!, x: 0, y: 0 }] });
   }
 
   return { version: LAYOUT_VERSION, pages };
+}
+
+/** The largest number of `tiles` that share one kind. */
+function mostOfOneKind(tiles: readonly WidgetInstance[]): number {
+  const counts = new Map<string, number>();
+  for (const t of tiles) counts.set(t.type, (counts.get(t.type) ?? 0) + 1);
+  return Math.max(0, ...counts.values());
 }
 
 /** A converted tile that didn't fit where it stood, with the size it had. */
@@ -648,8 +704,9 @@ function replaceOnPage(
 ): { page: DashboardPage; homeless: Homeless[] } {
   const hits = page.widgets.filter((w) => fromKinds.has(w.type)).sort(byReadingOrder);
   if (hits.length === 0) return { page, homeless: [] };
-  // Merging several kinds keeps the first tile in reading order and frees the rest.
-  const converting = fromKinds.size > 1 ? hits.slice(0, 1) : hits;
+  // Merging kinds: the page keeps as many tiles as its most-placed merged kind
+  // had (the first ones in reading order) and frees the rest.
+  const converting = hits.slice(0, mostOfOneKind(hits));
   const keep = new Set(converting.map((w) => w.id));
   let widgets = page.widgets
     .filter((w) => !fromKinds.has(w.type) || keep.has(w.id))

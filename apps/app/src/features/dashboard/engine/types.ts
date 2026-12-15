@@ -124,8 +124,13 @@ export interface WidgetInstance {
 export const PAGE_SCOPE_KINDS = ["project", "client", "person", "tag"] as const;
 export type PageScopeKind = (typeof PAGE_SCOPE_KINDS)[number];
 
+declare const unknownScopeKind: unique symbol;
+
+/** A scope kind this client doesn't know (a newer client saved it): kept, never followed. */
+export type UnknownScopeKind = string & { readonly [unknownScopeKind]: true };
+
 export interface PageScope {
-  kind: PageScopeKind;
+  kind: PageScopeKind | UnknownScopeKind;
   id: string;
 }
 

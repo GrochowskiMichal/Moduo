@@ -8,7 +8,13 @@ import { describe, expect, it } from "@rstest/core";
 import type { ModuoRuntime, StoredDashboardLayout } from "@/lib/runtime.types";
 
 import { createLayoutRepo } from "../data/layout-repo";
-import { isKnownKind, isValidPlacement, replaceKind, sanitizeLayout } from "./grid-engine";
+import {
+  isKnownKind,
+  isKnownScopeKind,
+  isValidPlacement,
+  replaceKind,
+  sanitizeLayout,
+} from "./grid-engine";
 import type { DashboardLayout, WidgetInstance, WidgetKind, WidgetSize } from "./types";
 
 function w(
@@ -144,8 +150,9 @@ describe("layout v2", () => {
             },
           ],
         },
-        // A scope of an unknown kind is dropped; the page stays.
-        { id: "bad", scope: { kind: "planet", id: "x" }, widgets: [] },
+        // A scope kind a newer client saved is kept; one without an id is dropped.
+        { id: "later", scope: { kind: "area", id: "x" }, widgets: [] },
+        { id: "bad", scope: { kind: "client" }, widgets: [] },
       ],
     });
     expect(out.pages[0]).toMatchObject({
@@ -154,7 +161,29 @@ describe("layout v2", () => {
       when: { days: "weekdays", from: "08:00" },
     });
     expect(out.pages[0]!.widgets[0]!.stack).toEqual([{ id: "b", type: "notes" }]);
-    expect(out.pages[1]!.scope).toBeUndefined();
+    expect(out.pages[1]!.scope).toEqual({ kind: "area", id: "x" });
+    expect(isKnownScopeKind(out.pages[1]!.scope!.kind)).toBe(false);
+    expect(out.pages[2]!.scope).toBeUndefined();
+  });
+
+  it("fields a newer client added to a page or a widget survive", () => {
+    const out = sanitizeLayout({
+      version: 2,
+      pages: [
+        {
+          id: "p",
+          wallpaper: "dusk",
+          widgets: [{ id: "a", type: "clock", size: "2x2", x: 0, y: 0, config: {}, face: "serif" }],
+        },
+      ],
+    });
+    expect(out.pages[0]).toMatchObject({ wallpaper: "dusk" });
+    expect(out.pages[0]!.widgets[0]).toMatchObject({ face: "serif", size: "2x2" });
+    // A crafted `__proto__` key never reaches the prototype.
+    const proto = sanitizeLayout(
+      JSON.parse('{"version":2,"pages":[{"id":"p","__proto__":{"evil":1},"widgets":[]}]}'),
+    );
+    expect((proto.pages[0] as unknown as { evil?: number }).evil).toBeUndefined();
   });
 
   it("a v2 size this client doesn't have becomes the largest of its six inside that span", () => {
@@ -315,6 +344,29 @@ describe("replace a kind", () => {
       w("n", "notes", "2x2", 0, 0),
       w("t", "tasks", "4x2", 4, 0),
     ]);
+  });
+
+  it("merging keeps two tiles of one listed kind when the other kind isn't placed", () => {
+    const before = onePage([
+      w("n1", "needs-attention", "2x2", 0, 0),
+      w("n2", "needs-attention", "2x2", 2, 0),
+    ]);
+    const out = replaceKind(before, ["needs-attention", "reconnect"], "notes", ["2x2"]);
+    expect(out.pages[0]!.widgets).toEqual([
+      w("n1", "notes", "2x2", 0, 0),
+      w("n2", "notes", "2x2", 2, 0),
+    ]);
+  });
+
+  it("a new page id already in use falls back to an unused one", () => {
+    const before: DashboardLayout = {
+      version: 2,
+      pages: [
+        { id: "home", widgets: [w("big", "tasks", "4x4", 0, 0), w("x", "pomodoro", "4x4", 4, 0)] },
+      ],
+    };
+    const out = replaceKind(before, "pomodoro", "calendar", ["8x2"], { newPageId: () => "home" });
+    expect(out.pages.map((p) => p.id)).toEqual(["home", "page-1"]);
   });
 
   it("a layout without the kind comes back unchanged", () => {
