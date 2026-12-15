@@ -40,6 +40,8 @@ export interface WidgetMeta {
   isAvailable?: (caps: WidgetCaps) => boolean;
   /** Route the header "open" affordance deep-links to (e.g. "/tasks"). Omit = no header link. */
   openRoute?: string;
+  /** The place in that route (`{ place: "today" }` is Tasks' Focus, HW-11). */
+  openSearch?: Readonly<Record<string, string>>;
   /**
    * The body draws its own title row through the kit's `<Tile>` (HW-3). Set
    * it when a widget block moves its body to the kit; until then the frame
@@ -51,6 +53,13 @@ export interface WidgetMeta {
    * has no title row (H75 a) and settings offer no Title row switch.
    */
   face?: boolean;
+  /**
+   * The kind that replaces this one (specs/home-widgets.md assumption 12):
+   * every saved tile of this kind opens as it, at the nearest size it offers
+   * that fits in place (`retireReplacedKinds`), and this kind leaves the
+   * gallery. Set by the widget block that builds the successor.
+   */
+  replacedBy?: WidgetType;
 }
 
 /** Props every widget body receives. Data comes from the shared data context. */

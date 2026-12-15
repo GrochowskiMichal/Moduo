@@ -2,11 +2,14 @@ import { MoreHorizontal, Settings2, X } from "lucide-react";
 import { type MouseEvent, type PointerEvent, type ReactNode, useMemo, useRef } from "react";
 
 import { IconButton } from "@/components/ui/icon-button";
+import { cn } from "@/lib/utils";
 
 import { useWidgetActions } from "../context/widget-actions-context";
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetSize } from "../engine/types";
 import type { TileBox } from "../kit/fit";
+import { TILE_FOCUS_RING } from "../kit/focus-ring";
+import { KEY_CLICKS } from "../kit/keys";
 import { type TileActions, TileActionsProvider, wantsModule } from "../kit/tile-actions";
 import { TileBoxProvider } from "../kit/tile-box";
 import { widgetMeta } from "../registry/catalog";
@@ -40,6 +43,11 @@ export interface WidgetFrameProps {
    * settings (H24 a). No clicks, no controls, no grid id.
    */
   preview?: TilePreview;
+  /**
+   * The page's one tab stop among its tiles (HW-4's roving focus): Tab lands
+   * here, the arrows reach the others. A grid tile is focusable either way.
+   */
+  tabStop?: boolean;
 }
 
 /**
@@ -84,7 +92,9 @@ function useTileClick(interactive: boolean, actions: TileActions) {
     pressAt.current = null;
     if (!interactive || e.defaultPrevented) return;
     if (isOwnControl(e.target, e.currentTarget) || selectedInside(e.currentTarget)) return;
-    if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP) return;
+    // A click made by keys (Enter, HW-4) has no press to measure from.
+    const byKeys = KEY_CLICKS.has(e.nativeEvent);
+    if (from && !byKeys && Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP) return;
     if (wantsModule(e)) actions.openModule?.();
     else actions.expand();
   };
@@ -154,7 +164,22 @@ function Corner({ children, className }: { children: ReactNode; className: strin
  * (`drawsOwnTitle` in the catalog). The corner clusters carry `data-no-drag`
  * so pressing them can't start a widget drag.
  */
-export function WidgetFrame({ widget, editing = false, onRemove, preview }: WidgetFrameProps) {
+/**
+ * A grid tile takes focus (HW-4): one tab stop per page, the others reached by
+ * the arrows. A preview (the settings' live copy) takes none.
+ */
+function focusProps(live: boolean, label: string, tabStop: boolean) {
+  if (!live) return {};
+  return { role: "group", "aria-label": label, tabIndex: tabStop ? 0 : -1 } as const;
+}
+
+export function WidgetFrame({
+  widget,
+  editing = false,
+  onRemove,
+  preview,
+  tabStop = false,
+}: WidgetFrameProps) {
   const { meta, known, live, interactive, tileActions } = useFrameModel(widget, editing, preview);
   const titleHidden = isTitleHidden(widget.config);
   const click = useTileClick(interactive, tileActions);
@@ -167,15 +192,20 @@ export function WidgetFrame({ widget, editing = false, onRemove, preview }: Widg
   );
 
   return (
-    // The tile is a big click target over its own controls; its keys (Enter
-    // on a focused tile) come with Home's key table (HW-4).
+    // The tile is a big click target over its own controls. On the grid it
+    // takes focus too: its keys (Enter expands, ⌘↵ opens the module) are
+    // Home's, from the key table (ui/tile-keys.tsx, HW-4).
     <div
       data-widget-id={live ? widget.id : undefined}
       data-size={widget.size}
+      {...focusProps(live, meta?.label ?? "Widget", tabStop)}
       onClick={click.onClick}
       onPointerDown={click.onPointerDown}
       inert={preview ? true : undefined}
-      className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card"
+      className={cn(
+        "group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card",
+        TILE_FOCUS_RING,
+      )}
       // The live tile beside the settings is drawn at the grid tile's size (geometry).
       style={preview ? { width: preview.outer.width, height: preview.outer.height } : undefined}
     >
@@ -212,6 +242,7 @@ function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TilePr
   const interactive = known && live && !editing;
   // The title (the frame's or the kit's) opens the module only at rest.
   const route = live && !editing ? meta?.openRoute : undefined;
+  const search = meta?.openSearch;
 
   const tileActions = useMemo<TileActions>(
     () => ({
@@ -221,10 +252,10 @@ function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TilePr
       openSettings: () => {
         if (known && live) actions.openSettings(widget.id);
       },
-      openModule: route ? () => openModuleRoute(route) : null,
+      openModule: route ? () => openModuleRoute(route, search) : null,
       expanded: false,
     }),
-    [actions, widget.id, interactive, known, live, route],
+    [actions, widget.id, interactive, known, live, route, search],
   );
   return { meta, known, live, interactive, tileActions };
 }

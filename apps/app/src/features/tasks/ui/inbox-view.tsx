@@ -19,7 +19,11 @@ import {
 } from "react";
 import { toast } from "sonner";
 
-import { type BottomBarMode, useBottomBarModeOwner } from "../../../components/app/bottom-bar-mode";
+import {
+  type BottomBarMode,
+  itemActionRow,
+  useBottomBarModeOwner,
+} from "../../../components/app/bottom-bar-mode";
 import { dispatchOpenCapture } from "../../../components/app/capture-shell";
 import { Button } from "../../../components/ui/button";
 import {
@@ -331,16 +335,18 @@ export function useInboxView({
         ? {
             id: "tasks:triage",
             label: "Triage",
-            actions: TRIAGE_ACTIONS.map(({ action, label, key }) => ({
-              id: action,
-              label,
-              keyHint: key,
-              run: () => {
-                const id = latest.current.selectedTaskId;
-                const task = id ? taskOf(id) : null;
-                if (task) run(action, task);
-              },
-            })),
+            actions: TRIAGE_ACTIONS.map(({ action, item }) =>
+              itemActionRow(
+                "task",
+                item,
+                () => {
+                  const id = latest.current.selectedTaskId;
+                  const task = id ? taskOf(id) : null;
+                  if (task) run(action, task);
+                },
+                { id: action },
+              ),
+            ),
           }
         : null,
     [selectedInInbox, run, taskOf],

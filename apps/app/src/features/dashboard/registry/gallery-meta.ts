@@ -41,6 +41,10 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   clock: { icon: Clock, description: "Local time + extra timezones." },
   weather: { icon: CloudSun, description: "Current conditions for a city." },
   pomodoro: { icon: Timer, description: "A focus / break timer." },
+  "focus-timer": {
+    icon: Timer,
+    description: "Your Focus run's clock: start, pause and see the task you're timing.",
+  },
   countdown: { icon: Hourglass, description: "Counts down to a date." },
   "quick-capture": { icon: Type, description: "Drop a task into the Inbox." },
   habits: { icon: Repeat, description: "Daily checkboxes + streaks." },
@@ -55,5 +59,9 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   soundspace: {
     icon: AudioLines,
     description: "Rain, fire, noise or binaural beats, placed around your head.",
+  },
+  today: {
+    icon: CalendarDays,
+    description: "Your meetings and planned work today, with what's next.",
   },
 };

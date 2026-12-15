@@ -10,22 +10,22 @@ import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget
 import type { WidgetType } from "../engine/types";
 import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
-import { CalendarTodayWidget } from "../ui/widgets/calendar-today-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CountdownWidget } from "../ui/widgets/countdown-widget";
 import { EmailInboxWidget } from "../ui/widgets/email-inbox-widget";
+import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
 import { NeedsAttentionWidget } from "../ui/widgets/needs-attention-widget";
 import { NotesWidget } from "../ui/widgets/notes-widget";
 import { PinnedWidget } from "../ui/widgets/pinned-widget";
-import { PomodoroWidget } from "../ui/widgets/pomodoro-widget";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
 import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
 import { ReconnectWidget } from "../ui/widgets/reconnect-widget";
 import { TasksWidget } from "../ui/widgets/tasks-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
+import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
 import { WeatherWidget } from "../ui/widgets/weather-widget";
 import { WIDGET_CATALOG } from "./catalog";
@@ -34,7 +34,9 @@ import type { WidgetComponent, WidgetDefinition } from "./types";
 const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   tasks: TasksWidget,
   notes: NotesWidget,
-  calendar: CalendarTodayWidget,
+  // HW-12: a saved calendar tile loads as Today; this only covers a blob read
+  // before that (retireReplacedKinds).
+  calendar: TodayWidgetLazy,
   timetracking: TimetrackingWidget,
   email: EmailInboxWidget,
   "recently-linked": RecentlyLinkedWidget,
@@ -44,7 +46,9 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // DB-6 (utility + new) + DB-7 (habits):
   clock: ClockWidgetLazy,
   weather: WeatherWidget,
-  pomodoro: PomodoroWidget,
+  // HW-11: a saved pomodoro tile loads as Focus timer; this only covers a
+  // blob read before that (retireReplacedKinds).
+  pomodoro: FocusTimerWidgetLazy,
   countdown: CountdownWidget,
   "quick-capture": QuickCaptureWidget,
   habits: HabitsWidget,
@@ -57,6 +61,10 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   soundspace: SoundspaceWidgetLazy,
   // ANW-12:
   board: LazyBoardWidget,
+  // HW-12:
+  today: TodayWidgetLazy,
+  // HW-11:
+  "focus-timer": FocusTimerWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

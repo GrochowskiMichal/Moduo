@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { itemAction, itemActionName } from "@/lib/actions/item-actions";
 import type { EntityLink, EntityRef, RelationKind } from "@/lib/entity-links";
 import type { ContactDetailsPatch, ModuoRuntime } from "@/lib/runtime.types";
 import { cn } from "@/lib/utils";
@@ -267,13 +268,15 @@ export function ContactHub(props: ContactHubProps) {
                       {canEdit && startConversation ? (
                         // Chat's "Start a conversation for X" (CV-13).
                         <DropdownMenuItem onSelect={() => startConversation("contact", contact.id)}>
-                          Start a conversation
+                          {itemActionName(itemAction("person", "start-conversation"))}
                         </DropdownMenuItem>
                       ) : null}
-                      <DropdownMenuItem onSelect={onShare}>Share as vCard…</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={onShare}>
+                        {itemActionName(itemAction("person", "share-vcard"))}
+                      </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-                        Delete contact
+                        {itemActionName(itemAction("person", "delete"))}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

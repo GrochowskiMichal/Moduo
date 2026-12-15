@@ -67,6 +67,8 @@ export interface FocusTimerView {
   phaseSeconds: number;
   /** Focused time this session (the bottom line's "1h 12m"). */
   sessionSeconds: number;
+  /** Pomodoro work blocks finished this session (Home's Focus timer dots, HW-11). */
+  completedWork: number;
   /** Seconds on the Now task not in its saved total yet (here only). */
   accrued: number;
   taskId: string | null;
@@ -97,6 +99,7 @@ export function useFocusTimer(): FocusTimerView {
       taskSeconds: session.taskSeconds,
       phaseSeconds: session.timer === "pomodoro" ? session.phaseSeconds : 0,
       sessionSeconds: session.sitElapsed,
+      completedWork: session.completedWork,
       accrued: session.accrued,
       taskId: session.taskId,
       taskTitle: session.taskTitle,
@@ -119,6 +122,7 @@ export function useFocusTimer(): FocusTimerView {
     taskSeconds: reading.timer === "per_task" ? reading.phaseElapsed : 0,
     phaseSeconds: reading.timer === "pomodoro" ? (run.phaseSeconds ?? 0) : 0,
     sessionSeconds: reading.focusedSeconds,
+    completedWork: run.blocksCompleted,
     accrued: 0,
     taskId: run.nowTaskId,
     taskTitle: run.nowTitle ?? "",

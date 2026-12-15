@@ -10,6 +10,7 @@
 //   back on top on its day, or as soon as someone comments on it. The
 //   snoozes follow the person (synced preferences, no new table).
 
+import type { ItemActionId } from "../../lib/actions/item-actions";
 import type { TasksInboxSnooze } from "../../lib/preferences";
 import { formatDate, formatDay } from "../../lib/time-format";
 import { daysLeftInWeek } from "./day-buckets";
@@ -18,12 +19,15 @@ import type { Task } from "./model";
 
 export type TriageAction = "accept" | "decline" | "duplicate" | "snooze";
 
-/** The triage actions in the bottom bar's order, with their keys (82b). */
-export const TRIAGE_ACTIONS: ReadonlyArray<{ action: TriageAction; label: string; key: string }> = [
-  { action: "accept", label: "Accept", key: "1" },
-  { action: "decline", label: "Decline", key: "2" },
-  { action: "duplicate", label: "Duplicate", key: "3" },
-  { action: "snooze", label: "Snooze", key: "H" },
+/**
+ * The triage actions in the bottom bar's order (82b), each with its entry in the one action
+ * list, which names it and gives its key (SN-11).
+ */
+export const TRIAGE_ACTIONS: ReadonlyArray<{ action: TriageAction; item: ItemActionId }> = [
+  { action: "accept", item: "accept" },
+  { action: "decline", item: "decline" },
+  { action: "duplicate", item: "mark-duplicate" },
+  { action: "snooze", item: "snooze" },
 ];
 
 /** The triage action a keydown asks for (no modifiers), or null. */

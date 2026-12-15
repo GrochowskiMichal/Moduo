@@ -18,9 +18,14 @@ import {
 } from "react";
 import { toast } from "sonner";
 
-import { type BottomBarMode, useBottomBarModeOwner } from "../../../components/app/bottom-bar-mode";
+import {
+  type BottomBarMode,
+  itemActionRowName,
+  useBottomBarModeOwner,
+} from "../../../components/app/bottom-bar-mode";
 import { TeamMark } from "../../../components/ui/avatar";
 import { NavRowDot } from "../../../components/ui/nav-row";
+import type { ItemActionId } from "../../../lib/actions/item-actions";
 import { assigneeListName, SELF_KEYWORDS } from "../assignee-options";
 import { useAssignees } from "../assignees";
 import {
@@ -68,6 +73,29 @@ export type BulkActions = {
   /** The pickers and the repeat question, for the page to mount. */
   dialogs: ReactNode;
 };
+
+/** The ids the selection's row draws, from the one action list (SN-11; item-actions.test.ts). */
+export const BULK_ROW_ACTIONS: readonly ItemActionId[] = [
+  "mark-done",
+  "add-to-focus",
+  "assign",
+  "tag",
+  "set-due",
+  "delete",
+  "move-to-project",
+  "status",
+  "section",
+  "priority",
+  "waiting",
+  "team",
+];
+
+/** One of the row's actions, its name and key from the action list (the page adds `run`). */
+const rowAction = (
+  id: string,
+  action: ItemActionId,
+  opts: { state?: string | null; disabled?: boolean } = {},
+) => itemActionRowName("task", action, { id, on: "row", ...opts });
 
 const NEXT_WEEK_LABEL = "Next week";
 
@@ -284,27 +312,23 @@ export function useBulkActions({
       label: `${count} tasks selected`,
       actions: [
         {
-          id: "complete",
-          label: allClosed ? "Reopen" : "Complete",
-          keyHint: "Space",
+          ...rowAction("complete", "mark-done", { state: allClosed ? "closed" : null }),
           run: complete,
         },
-        { id: "focus", label: "Focus", keyHint: "Q", run: focus },
-        { id: "assign", label: "Assign", keyHint: "@", run: () => setPicker("assign") },
-        { id: "tag", label: "Tag", keyHint: "#", run: () => setPicker("tag") },
-        { id: "date", label: "Date", keyHint: "D", run: () => setPicker("date") },
-        { id: "delete", label: "Delete", keyHint: "⌫", run: remove },
-        { id: "move", label: "Move", keyHint: "B", run: () => setPicker("move") },
-        { id: "status", label: "Status", keyHint: "⇧S", run: () => setPicker("status") },
+        { ...rowAction("focus", "add-to-focus"), run: focus },
+        { ...rowAction("assign", "assign"), run: () => setPicker("assign") },
+        { ...rowAction("tag", "tag"), run: () => setPicker("tag") },
+        { ...rowAction("date", "set-due"), run: () => setPicker("date") },
+        { ...rowAction("delete", "delete"), run: remove },
+        { ...rowAction("move", "move-to-project"), run: () => setPicker("move") },
+        { ...rowAction("status", "status"), run: () => setPicker("status") },
         {
-          id: "section",
-          label: "Section",
+          ...rowAction("section", "section", { disabled: !hasSections }),
           run: () => setPicker("section"),
-          disabled: !hasSections,
         },
-        { id: "priority", label: "Priority", keyHint: "P", run: () => setPicker("priority") },
-        { id: "waiting", label: "Waiting", run: () => setPicker("waiting") },
-        { id: "team", label: "Team", run: () => setPicker("team"), disabled: !hasTeams },
+        { ...rowAction("priority", "priority"), run: () => setPicker("priority") },
+        { ...rowAction("waiting", "waiting"), run: () => setPicker("waiting") },
+        { ...rowAction("team", "team", { disabled: !hasTeams }), run: () => setPicker("team") },
       ],
       note,
     };

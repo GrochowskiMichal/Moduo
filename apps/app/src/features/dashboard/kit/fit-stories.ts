@@ -41,4 +41,26 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-clock--states",
     ],
   },
+  {
+    // HW-12: Today (W01).
+    name: "Today",
+    stories: [
+      "home-fit-today--large",
+      "home-fit-today--extra-large",
+      "home-fit-today--wide",
+      "home-fit-today--live",
+      "home-fit-today--quiet",
+      "home-fit-today--states",
+    ],
+  },
+  {
+    // HW-11: Focus timer (W10).
+    name: "Focus timer",
+    stories: [
+      "home-fit-focus-timer--small",
+      "home-fit-focus-timer--medium",
+      "home-fit-focus-timer--large",
+      "home-fit-focus-timer--states",
+    ],
+  },
 ];

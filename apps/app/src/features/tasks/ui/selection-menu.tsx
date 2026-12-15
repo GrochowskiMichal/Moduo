@@ -11,6 +11,13 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut,
 } from "../../../components/ui/context-menu";
+import {
+  itemAction,
+  type ItemActionId,
+  itemActionKeyLabel,
+  itemActionName,
+} from "../../../lib/actions/item-actions";
+import { isMacPlatform } from "../../../lib/hotkeys/use-app-hotkeys";
 import { tasksWord } from "../bulk";
 import type { BulkPickerKind } from "./use-bulk-actions";
 
@@ -52,6 +59,32 @@ export function useSelectionMenuFor(taskId: string): SelectionMenu | null {
   return menu && menu.ids.size >= 2 && menu.ids.has(taskId) ? menu : null;
 }
 
+/** The ids this menu draws, from the one action list (SN-11; item-actions.test.ts). */
+export const SELECTION_MENU_ACTIONS: readonly ItemActionId[] = [
+  "mark-done",
+  "add-to-focus",
+  "assign",
+  "tag",
+  "set-due",
+  "move-to-project",
+  "status",
+  "section",
+  "priority",
+  "waiting",
+  "team",
+  "delete",
+];
+
+/** A task action's name as the selection's menu writes it (SN-11 `variants`). */
+const name = (id: ItemActionId, state?: string | null) =>
+  itemActionName(itemAction("task", id), { on: "selection", state });
+
+/** A task action's key as the selection's menu writes it. */
+function Key({ id }: { id: ItemActionId }) {
+  const key = itemActionKeyLabel(itemAction("task", id), isMacPlatform(), "selection");
+  return key ? <ContextMenuShortcut>{key}</ContextMenuShortcut> : null;
+}
+
 /**
  * The selection's items: the bar's row and its More, with their keys. A
  * picker opens once the menu has closed (`afterClose`), or the menu's focus
@@ -68,49 +101,49 @@ export function SelectionMenuItems({
   return (
     <>
       <ContextMenuItem onSelect={menu.complete}>
-        {menu.allClosed ? "Reopen" : "Complete"} {tasksWord(menu.ids.size)}
-        <ContextMenuShortcut>Space</ContextMenuShortcut>
+        {name("mark-done", menu.allClosed ? "closed" : null)} {tasksWord(menu.ids.size)}
+        <Key id="mark-done" />
       </ContextMenuItem>
       <ContextMenuItem onSelect={menu.focus}>
-        Focus
-        <ContextMenuShortcut>Q</ContextMenuShortcut>
+        {name("add-to-focus")}
+        <Key id="add-to-focus" />
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={pick("assign")}>
-        Assign…
-        <ContextMenuShortcut>@</ContextMenuShortcut>
+        {name("assign")}
+        <Key id="assign" />
       </ContextMenuItem>
       <ContextMenuItem onSelect={pick("tag")}>
-        Tag…
-        <ContextMenuShortcut>#</ContextMenuShortcut>
+        {name("tag")}
+        <Key id="tag" />
       </ContextMenuItem>
       <ContextMenuItem onSelect={pick("date")}>
-        Date…
-        <ContextMenuShortcut>D</ContextMenuShortcut>
+        {name("set-due")}
+        <Key id="set-due" />
       </ContextMenuItem>
       <ContextMenuItem onSelect={pick("move")}>
-        Move…
-        <ContextMenuShortcut>B</ContextMenuShortcut>
+        {name("move-to-project")}
+        <Key id="move-to-project" />
       </ContextMenuItem>
       <ContextMenuItem onSelect={pick("status")}>
-        Status…
-        <ContextMenuShortcut>⇧S</ContextMenuShortcut>
+        {name("status")}
+        <Key id="status" />
       </ContextMenuItem>
       <ContextMenuItem disabled={!menu.sections} onSelect={pick("section")}>
-        Section…
+        {name("section")}
       </ContextMenuItem>
       <ContextMenuItem onSelect={pick("priority")}>
-        Priority…
-        <ContextMenuShortcut>P</ContextMenuShortcut>
+        {name("priority")}
+        <Key id="priority" />
       </ContextMenuItem>
-      <ContextMenuItem onSelect={pick("waiting")}>Waiting on…</ContextMenuItem>
+      <ContextMenuItem onSelect={pick("waiting")}>{name("waiting")}</ContextMenuItem>
       <ContextMenuItem disabled={!menu.teams} onSelect={pick("team")}>
-        Team…
+        {name("team")}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem variant="destructive" onSelect={menu.remove}>
-        Delete {tasksWord(menu.ids.size)}
-        <ContextMenuShortcut>⌫</ContextMenuShortcut>
+        {name("delete")} {tasksWord(menu.ids.size)}
+        <Key id="delete" />
       </ContextMenuItem>
     </>
   );

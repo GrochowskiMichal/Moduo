@@ -18,6 +18,11 @@ import type { ComponentType } from "react";
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
 import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
+import {
+  FocusTimerExpandedLazy,
+  FocusTimerSettingsLazy,
+} from "../ui/widgets/focus-timer-widget-lazy";
+import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { LEGACY_SETTINGS_FORMS } from "./settings-forms";
 
 export interface ExpandedSlotProps {
@@ -47,6 +52,10 @@ export interface WidgetSlots {
 /** Each widget block adds its kind here: `{ Expanded, Settings }`. */
 const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   clock: { Expanded: ClockExpandedLazy, Settings: ClockSettingsLazy },
+  // HW-12:
+  today: { Expanded: TodayExpandedLazy },
+  // HW-11:
+  "focus-timer": { Expanded: FocusTimerExpandedLazy, Settings: FocusTimerSettingsLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

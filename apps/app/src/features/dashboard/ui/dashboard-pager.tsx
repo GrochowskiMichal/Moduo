@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 
-import type { DashboardLayout, WidgetSize } from "../engine/types";
+import type { DashboardLayout, WidgetInstance, WidgetSize } from "../engine/types";
 import type { DragRender } from "../hooks/use-grid-drag";
 import { GridCanvas } from "./grid-canvas";
 
@@ -12,6 +12,8 @@ const WHEEL_THRESHOLD = 60;
 const WHEEL_LOCKOUT_MS = 350;
 /** Computed `overflow-x` values that let a box scroll sideways under a wheel (`overlay` computes to `auto`). */
 const SCROLLS_X = new Set(["auto", "scroll"]);
+/** The page's tab stop among its tiles (HW-4): where focus lands on a page turn. */
+const TAB_STOP = '[data-widget-id][tabindex="0"]';
 /** What can take focus inside a page (its widgets' controls). */
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -27,6 +29,8 @@ export interface DashboardPagerProps {
   onResize: (id: string, size: WidgetSize) => void;
   /** A sideways swipe over the grid (anything but a sideways scroller) asked to turn the page. */
   onPage: (dir: -1 | 1) => void;
+  /** Save the active page after a keyboard move or resize (HW-4, edit mode). */
+  onCommit?: (next: WidgetInstance[]) => void;
 }
 
 /**
@@ -58,8 +62,11 @@ function scrollsSideways(target: Node, boundary: Element): boolean {
  * page off screen (MOD-161: focusing one scrolled the viewport sideways and
  * left two half pages under the first page's dot). The viewport clips rather
  * than hides, so it is no scroll container and nothing can shift it. Paging
- * with ←/→ while a widget has focus hands focus to the new page's first control
- * (else it would fall out of the now inert page to the body). A sideways swipe
+ * while a widget has focus hands focus to the new page's tab stop (its first
+ * tile, or the one last focused there; else it would fall out of the now inert
+ * page to the body). The pages carry Home's padding inside the viewport, so a
+ * tile's focus ring at the grid's edge isn't clipped, and the viewport takes
+ * focus (not Tab) when Esc leaves the widgets (HW-4). A sideways swipe
  * pages over the gaps and over any widget (MOD-163) — deltaX-dominant, threshold
  * + lockout — except over a box that scrolls sideways itself: that box keeps the
  * whole swipe, and what runs past its end is swallowed, never turned into a page
@@ -76,6 +83,7 @@ export function DashboardPager({
   onRemove,
   onResize,
   onPage,
+  onCommit,
 }: DashboardPagerProps) {
   const accum = useRef(0);
   const lockedUntil = useRef(0);
@@ -93,7 +101,10 @@ export function DashboardPager({
     const incoming = layers?.[activeIndex];
     const focused = document.activeElement;
     if (!outgoing || !incoming || !focused || !outgoing.contains(focused)) return;
-    incoming.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+    const next =
+      incoming.querySelector<HTMLElement>(TAB_STOP) ??
+      incoming.querySelector<HTMLElement>(FOCUSABLE);
+    next?.focus({ preventScroll: true });
   }, [activeIndex]);
 
   const handleWheel = (e: React.WheelEvent) => {
@@ -125,7 +136,9 @@ export function DashboardPager({
   return (
     <div
       ref={viewportRef}
-      className="relative min-h-0 w-full flex-1 overflow-clip"
+      data-home-pager=""
+      tabIndex={-1}
+      className="relative min-h-0 w-full flex-1 overflow-clip outline-none"
       onWheel={handleWheel}
     >
       {layout.pages.map((page, i) => {
@@ -134,7 +147,7 @@ export function DashboardPager({
           <div
             key={page.id}
             className={cn(
-              "absolute inset-0 transition-transform duration-(--motion-base) ease-(--ease-out)",
+              "absolute inset-0 p-4 transition-transform duration-(--motion-base) ease-(--ease-out)",
               !isActive && "pointer-events-none",
             )}
             style={{ transform: `translateX(${(i - activeIndex) * 100}%)` }}
@@ -149,6 +162,9 @@ export function DashboardPager({
               onWidgetPointerDown={isActive ? onWidgetPointerDown : undefined}
               onRemove={isActive ? onRemove : undefined}
               onResize={isActive ? onResize : undefined}
+              active={isActive}
+              onPage={isActive ? onPage : undefined}
+              onCommit={isActive ? onCommit : undefined}
             />
           </div>
         );

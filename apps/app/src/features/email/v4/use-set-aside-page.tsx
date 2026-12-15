@@ -16,7 +16,12 @@ import {
   useState,
 } from "react";
 
-import { type BottomBarMode, useBottomBarModeOwner } from "@/components/app/bottom-bar-mode";
+import {
+  type BottomBarMode,
+  itemActionRow,
+  useBottomBarModeOwner,
+} from "@/components/app/bottom-bar-mode";
+import type { ItemActionId } from "@/lib/actions/item-actions";
 import { isTypingTarget } from "@/lib/hotkeys/use-app-hotkeys";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
@@ -24,7 +29,7 @@ import type { MailDensity } from "../engine/behavior";
 import type { MailKeyId } from "../keys";
 import { overlayOpen } from "../shell/overlay";
 import { EMPTY_SELECTION, type MailSelection } from "../shell/selection";
-import { keyText } from "./keys-platform";
+import { actionKeyText, keyText } from "./keys-platform";
 import { V4SetAsidePage } from "./set-aside-page";
 import type { V4AsideSlot } from "./use-v4-aside";
 
@@ -43,6 +48,16 @@ export function nextCard(ids: readonly string[], cursor: string | null, delta: 1
 const cardAt = (ids: readonly string[], cursor: string | null) =>
   cursor && ids.includes(cursor) ? cursor : null;
 
+/** The ids the row draws from the one action list (SN-11), beside Send & next, Skip, Leave. */
+export const SET_ASIDE_ROW_ACTIONS: readonly ItemActionId[] = [
+  "done",
+  "snooze",
+  "set-aside",
+  "make-task",
+  "move",
+  "delete",
+];
+
 /** The bar's mode row for the selected card (#set-aside-row); no "·" between (64 a). */
 function asideMode(o: {
   cursor: string;
@@ -56,6 +71,9 @@ function asideMode(o: {
 }): BottomBarMode {
   const one = [o.cursor];
   const intent = (id: MailKeyId) => () => o.onIntent?.(id, one);
+  // One card's actions: names and keys from the one action list (SN-11).
+  const row = (action: ItemActionId, run: () => void, opts: { id?: string; state?: string } = {}) =>
+    itemActionRow("email", action, run, { ...opts, keyHint: (d) => actionKeyText(d, o.mac) });
   return {
     id: "mail:set-aside",
     label: "Set aside",
@@ -68,34 +86,14 @@ function asideMode(o: {
         primary: true,
       },
       { id: "skip", label: "Skip", keyHint: keyText("j", o.mac), run: o.skip },
-      {
-        id: "done",
-        label: "Done",
-        keyHint: keyText("e", o.mac),
-        run: () => void o.act("done", one),
-      },
-      { id: "snooze", label: "Snooze", keyHint: keyText("h", o.mac), run: intent("email.snooze") },
+      row("done", () => void o.act("done", one)),
+      row("snooze", intent("email.snooze")),
     ],
     more: [
-      {
-        id: "inbox",
-        label: "Back to Inbox",
-        keyHint: keyText("⇧S", o.mac),
-        run: () => void o.act("unset_aside", one),
-      },
-      {
-        id: "task",
-        label: "Make a task",
-        keyHint: keyText("t", o.mac),
-        run: intent("email.convert"),
-      },
-      { id: "move", label: "Move", keyHint: keyText("m", o.mac), run: intent("email.move") },
-      {
-        id: "delete",
-        label: "Delete",
-        keyHint: o.mac ? "⌫" : "Del",
-        run: () => void o.act("delete", one),
-      },
+      row("set-aside", () => void o.act("unset_aside", one), { id: "inbox", state: "on" }),
+      row("make-task", intent("email.convert"), { id: "task" }),
+      row("move", intent("email.move")),
+      row("delete", () => void o.act("delete", one)),
     ],
     status: o.status,
     end: [{ id: "leave", label: "Leave", keyHint: "Esc", run: o.leave }],
