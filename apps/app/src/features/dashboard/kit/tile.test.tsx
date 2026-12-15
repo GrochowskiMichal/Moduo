@@ -4,7 +4,8 @@
 import { afterEach, describe, expect, it, rstest } from "@rstest/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-import { MoreLine, TileRow, TileRowControl } from "./tile";
+import { MoreLine, Tile, TileRow, TileRowControl } from "./tile";
+import { TileBoxProvider, TileNameProvider } from "./tile-box";
 
 afterEach(cleanup);
 
@@ -47,5 +48,53 @@ describe("MoreLine", () => {
   it("never says 1 more", () => {
     const { container } = render(<MoreLine count={1} />);
     expect(container.textContent).not.toContain("1 more");
+  });
+});
+
+// HW-7: a widget the person renamed shows their name, wherever a body names it.
+describe("a renamed widget", () => {
+  const BOX = { width: 340, height: 320 };
+
+  it("shows the person's name in the title row instead of the body's", () => {
+    render(
+      <TileBoxProvider box={BOX}>
+        <TileNameProvider name="Client calls">
+          <Tile name="Agenda">
+            <span>Rows</span>
+          </Tile>
+        </TileNameProvider>
+      </TileBoxProvider>,
+    );
+    expect(document.querySelector("[data-tile-title]")?.textContent).toBe("Client calls");
+  });
+
+  it("keeps the body's own name when it has none", () => {
+    render(
+      <TileBoxProvider box={BOX}>
+        <TileNameProvider name={null}>
+          <Tile name="Agenda">
+            <span>Rows</span>
+          </Tile>
+        </TileNameProvider>
+      </TileBoxProvider>,
+    );
+    expect(document.querySelector("[data-tile-title]")?.textContent).toBe("Agenda");
+  });
+
+  it("names the more line only where the body names it, and never cuts the count", () => {
+    const named = render(
+      <TileNameProvider name="Client calls">
+        <MoreLine count={7} name="Agenda" />
+      </TileNameProvider>,
+    );
+    expect(named.container.textContent).toBe("Client calls, 7 more");
+    expect(named.container.querySelector("[data-keep]")?.textContent).toBe(", 7 more");
+    cleanup();
+    const plain = render(
+      <TileNameProvider name="Client calls">
+        <MoreLine count={7} />
+      </TileNameProvider>,
+    );
+    expect(plain.container.textContent).toBe("7 more");
   });
 });

@@ -50,7 +50,7 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   },
   view: { icon: List, description: "Any saved list: a Tasks view or a Chat channel." },
   deadlines: { icon: Flag, description: "Your next due dates across projects, as days left." },
-  countdown: { icon: Hourglass, description: "Counts down to a date." },
+  countdown: { icon: Hourglass, description: "Counts down to a date, an event or a due date." },
   "quick-capture": { icon: Type, description: "Drop a task into the Inbox." },
   habits: { icon: Repeat, description: "Daily checkboxes + streaks." },
   pinned: { icon: Pin, description: "Pin any note, task, contact…" },

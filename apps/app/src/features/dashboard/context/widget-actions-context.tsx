@@ -17,6 +17,8 @@ export interface WidgetActions {
   expand: (widgetId: string, opts?: ExpandOptions) => void;
   /** Open the widget's expanded view on its settings. */
   openSettings: (widgetId: string) => void;
+  /** Take the widget off Home, from whichever page holds it (HW-42: a passed Countdown's Remove). */
+  remove?: (widgetId: string) => void;
 }
 
 const NOOP_ACTIONS: WidgetActions = {
