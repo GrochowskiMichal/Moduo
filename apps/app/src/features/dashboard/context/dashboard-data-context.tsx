@@ -58,7 +58,6 @@ import { sessionResources, useResource } from "@/lib/resource-cache";
 import { getRuntime } from "@/lib/runtime";
 import type { EmailModuleBundle, HabitRow, ModuoRuntime } from "@/lib/runtime.types";
 import type { AnwBoard } from "@/lib/runtime.types.anw";
-import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import type { StoreSnapshot } from "@/lib/sync/store";
@@ -71,6 +70,7 @@ import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
 import { viewNeeds } from "../view-source";
 import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
+import { waitingMailOf } from "./waiting-mail";
 
 /** Any module mutation can dispatch this to refresh every live widget. */
 export const DASHBOARD_DATA_REFRESH_EVENT = "moduo:data-refresh";
@@ -189,29 +189,7 @@ const NO_WAITING_MAIL: WaitingMailData = { rows: [] };
 /** Waiting on reads at most this many mail threads (a 4×2 shows far fewer; the box shows them all). */
 const WAITING_MAIL_PAGE = 100;
 
-/** The engine's Follow-ups rows as Waiting on's mail: whom you wrote to, and when. */
-export function waitingMailOf(
-  rows: readonly MailThreadRow[],
-  /** Your own addresses (lowercase): never the one you're waiting on. */
-  mine: ReadonlySet<string> = new Set(),
-): WaitingMail[] {
-  const out: WaitingMail[] = [];
-  const notMine = (a: { email: string }) => !mine.has(a.email.trim().toLowerCase());
-  for (const r of rows) {
-    if (r.followUpAtMs == null) continue;
-    // The desktop engine's rows carry no recipients yet: then the other side's last sender.
-    const to = r.to?.find(notMine) ?? r.senders.find(notMine) ?? null;
-    out.push({
-      threadId: r.threadId,
-      subject: r.subject.trim() || "(No subject)",
-      who: to?.name?.trim() || to?.email || "No reply yet",
-      whoEmail: to?.email ?? null,
-      sinceMs: r.lastDateMs,
-      dueMs: r.followUpAtMs,
-    });
-  }
-  return out;
-}
+export { waitingMailOf };
 /** A View shows at most this many messages (4×4, two columns, with room for "N more"). */
 const VIEW_CHAT_PAGE = 40;
 
