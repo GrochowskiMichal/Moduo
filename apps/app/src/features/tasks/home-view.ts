@@ -221,10 +221,13 @@ export function viewTaskRows(input: ViewTaskInput): ViewTaskList | null {
   if (!resolved) return null;
 
   const conditions = resolved.filters;
+  // "Status is <a project's own status>" names its category through the status (MOD-240).
+  const statusById = new Map((bundle.statuses ?? []).map((s) => [s.id, s]));
+  const categoryOf = (id: string) => statusById.get(id)?.category;
   const shows = {
-    done: showsDone(conditions),
-    wont_do: showsArchived(conditions),
-    backlog: showsBacklog(conditions),
+    done: showsDone(conditions, categoryOf),
+    wont_do: showsArchived(conditions, categoryOf),
+    backlog: showsBacklog(conditions, categoryOf),
   };
   const tasks = bundle.tasks.filter((t) => !t.deletedAt);
   const inboxId = inboxOf(bundle.buckets, userId)?.id ?? null;

@@ -8,6 +8,7 @@ import { toExcerptText } from "../markup-v2/text";
 import { DI_TYPE } from "../markup-v2/types";
 import type { ChatChannel, ChatMessage, ChatPerson } from "../model";
 import { authorName, viaDi } from "../stream/author";
+import { wrappedReplyIds } from "../timeline";
 
 export type ChatViewRow = {
   id: string;
@@ -38,7 +39,7 @@ export function chatViewRows(input: {
   dayOf?: (day: string) => string;
 }): ChatViewRow[] {
   const people = new Map(input.people.map((p) => [p.userId, p]));
-  const wrapped = new Set(input.messages.filter((m) => m.wrappedAt).map((m) => m.id));
+  const wrapped = wrappedReplyIds(input.messages, () => undefined);
   const nameOf = (type: string, id: string) =>
     type === "person"
       ? `@${people.get(id)?.name ?? "former member"}`
@@ -49,7 +50,7 @@ export function chatViewRows(input: {
           : "a linked item";
   return input.messages
     .filter((m) => m.kind === "message" && !m.deletedAt)
-    .filter((m) => !(m.parentId && wrapped.has(m.parentId)))
+    .filter((m) => !wrapped.has(m.id))
     .map((m) => ({
       id: m.id,
       channelId: m.channelId,
@@ -60,7 +61,7 @@ export function chatViewRows(input: {
       text: toExcerptText(messageTree(m.id, m.updatedAt, m.body), nameOf, input.dayOf),
       at: m.createdAt,
     }))
-    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id < a.id ? -1 : 1));
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (b.id < a.id ? -1 : 1));
 }
 
 /** The channels a View can show: live channels (no DMs), the D.I. room only while agents are on. */

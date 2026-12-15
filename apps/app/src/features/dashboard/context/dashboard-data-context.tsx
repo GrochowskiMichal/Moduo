@@ -119,8 +119,8 @@ export interface ViewChatData {
   people: ChatPerson[];
   /** Channel id → its newest messages, oldest first (as `page()` answers). */
   messages: Readonly<Record<string, ChatMessage[]>>;
-  /** Channels that answered with an error: left, private, or gone. */
-  unreadable: readonly string[];
+  /** Channels whose read failed this time (a network blip: RLS answers an empty page). */
+  failed: readonly string[];
 }
 
 const EMPTY_TASKS: TasksModuleBundle = {
@@ -150,7 +150,7 @@ const EMPTY_CALENDAR: CalendarModuleBundle = {
 };
 const EMPTY_EMAIL: EmailModuleBundle = { accounts: [], refs: [], degraded: false, truncated: [] };
 const NO_VIEWS: TaskView[] = [];
-const EMPTY_VIEW_CHAT: ViewChatData = { people: [], messages: {}, unreadable: [] };
+const EMPTY_VIEW_CHAT: ViewChatData = { people: [], messages: {}, failed: [] };
 /** A View shows at most this many messages (4×4, two columns, with room for "N more"). */
 const VIEW_CHAT_PAGE = 40;
 
@@ -308,6 +308,7 @@ export function DashboardDataProvider({
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
   const viewChatKey = views.chatChannelIds.join(",");
+  const chatVisible = useContext(WorkspaceContext)?.modulePermissions.chat !== "none";
 
   // Tasks and my queue come from the workspace's shared store (TV-D11a): the
   // copy the app shell keeps live, so Home reads nothing of its own for them
@@ -521,7 +522,7 @@ export function DashboardDataProvider({
   );
   const viewChannels = useSource<ChatChannel[]>(
     "view-channels",
-    views.any,
+    views.any && chatVisible,
     userId,
     workspaceId,
     [],
@@ -529,7 +530,7 @@ export function DashboardDataProvider({
   );
   const viewChat = useSource<ViewChatData>(
     "view-chat",
-    views.chatChannelIds.length > 0,
+    views.chatChannelIds.length > 0 && chatVisible,
     userId,
     workspaceId,
     EMPTY_VIEW_CHAT,
@@ -541,17 +542,17 @@ export function DashboardDataProvider({
       ]);
       if (people.error) throw new Error(people.error.message);
       const messages: Record<string, ChatMessage[]> = {};
-      const unreadable: string[] = [];
+      const failed: string[] = [];
       ids.forEach((id, i) => {
         const page = pages[i];
         if (page?.data) messages[id] = page.data;
-        else unreadable.push(id);
+        else failed.push(id);
       });
       // Every channel failing is the read failing, not every channel gone.
-      if (ids.length > 0 && unreadable.length === ids.length) {
+      if (ids.length > 0 && failed.length === ids.length) {
         throw new Error("Chat could not be read");
       }
-      return { people: people.data, messages, unreadable };
+      return { people: people.data, messages, failed };
     },
     viewChatKey,
   );

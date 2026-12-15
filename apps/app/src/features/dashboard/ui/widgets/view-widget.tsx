@@ -15,7 +15,7 @@ import { urgencyBoxes, type UrgencyKey } from "@/features/tasks/home-view";
 import { formatPastDay, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
-import { fitRows, type RowFit, type RowVariant } from "../../kit/fit";
+import { fitRows, MORE_LINE_H, type RowFit, type RowVariant } from "../../kit/fit";
 import { ROW_FOCUS_RING } from "../../kit/focus-ring";
 import { ILL_DETAIL, ILL_LINE } from "../../kit/illustrations";
 import { SetUpState } from "../../kit/set-up";
@@ -163,13 +163,7 @@ export function ViewTile({ model, now }: { model: ViewModel; now?: Date }) {
             </ListFace>
           )
         ) : (
-          <ListFace
-            name={model.name}
-            icon={icon}
-            count={model.rows.length}
-            stale={stale}
-            oneLineFrom={420}
-          >
+          <ListFace name={model.name} icon={icon} count={model.rows.length} stale={stale}>
             {(i, variant) => {
               const row = model.rows[i] as ChatViewRow;
               return <ChatRow key={row.id} row={row} variant={variant} now={now} />;
@@ -191,16 +185,16 @@ function StaleLine({ stale }: { stale: ReactNode }) {
 
 /**
  * The list (the studio's `fitRows`): two lines per item when every item fits
- * that way, else one; two lines only under `oneLineFrom` px inside (300 for tasks, 420 for messages); from 1700 px, two
- * columns of two-line rows.
+ * that way, else one; under 300 px inside, two lines only; from 1700 px, two
+ * columns of two-line rows, the left one filled first.
  */
-function useListFit(count: number, stale: boolean, oneLineFrom: number): RowFit {
+function useListFit(count: number, stale: boolean): RowFit & { perColumn: number } {
   const layout = useTileLayout();
   const heights = useRowHeights();
   const one: RowVariant = { lines: 1, height: heights.one };
   const two: RowVariant = { lines: 2, height: heights.two };
   const room = layout.inner.height - (stale ? 20 : 0);
-  const variants = layout.columns === 2 || layout.inner.width < oneLineFrom ? [two] : [two, one];
+  const variants = layout.columns === 2 || layout.inner.width < 300 ? [two] : [two, one];
   let fit = fitRows(count, room, variants, { columns: layout.columns });
   if (fit.shown === 0) fit = fitRows(count, room, [one], { columns: layout.columns });
   // Not even one row beside the more line: the rows that fit, and no count.
@@ -208,7 +202,8 @@ function useListFit(count: number, stale: boolean, oneLineFrom: number): RowFit 
     fit = { variant: one, shown: Math.max(1, Math.floor(room / one.height)), more: 0 };
     fit.shown = Math.min(count, fit.shown);
   }
-  return fit;
+  const column = room - (fit.more > 0 ? MORE_LINE_H : 0);
+  return { ...fit, perColumn: Math.max(1, Math.floor(column / fit.variant.height)) };
 }
 
 function ListFace({
@@ -216,18 +211,16 @@ function ListFace({
   icon,
   count,
   stale,
-  oneLineFrom = 300,
   children,
 }: {
   name: string;
   icon: ReactNode;
   count: number;
   stale: ReactNode;
-  oneLineFrom?: number;
   children: (index: number, variant: RowVariant) => ReactNode;
 }) {
   const layout = useTileLayout();
-  const fit = useListFit(count, stale !== null, oneLineFrom);
+  const fit = useListFit(count, stale !== null);
   const rows = Array.from({ length: fit.shown }, (_, i) => children(i, fit.variant));
   return (
     <Tile name={name} icon={icon}>
@@ -235,8 +228,8 @@ function ListFace({
         {layout.columns === 2 ? (
           <div className="grid grid-cols-2 content-start gap-x-10">
             {/* Down the left column first, as Inbox (the studio's two columns). */}
-            <div className="flex min-w-0 flex-col">{rows.slice(0, Math.ceil(rows.length / 2))}</div>
-            <div className="flex min-w-0 flex-col">{rows.slice(Math.ceil(rows.length / 2))}</div>
+            <div className="flex min-w-0 flex-col">{rows.slice(0, fit.perColumn)}</div>
+            <div className="flex min-w-0 flex-col">{rows.slice(fit.perColumn)}</div>
           </div>
         ) : (
           rows

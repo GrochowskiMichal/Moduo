@@ -13,6 +13,7 @@ import { finishOutsideTasks } from "@/features/tasks/check-off";
 import type { FocusRow } from "@/features/tasks/home";
 import { type ViewTaskList, viewTaskRows, type ViewTasksSource } from "@/features/tasks/home-view";
 import { queueEntriesOf } from "@/features/tasks/queue";
+import { useToday } from "@/features/tasks/use-today";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { getRuntime } from "@/lib/runtime";
 import { findWorkspaceStore } from "@/lib/sync/store";
@@ -90,6 +91,16 @@ export function useViewModel(widget: WidgetInstance, canWrite: boolean): ViewMod
     if (tasksAccess === "none") return { kind: "noAccess", module: "Tasks" };
     return tasksModel(tasks, viewFaceOf(widget.config, tasksSource, widget.size), canCheck);
   }
+  return chatModel(chat, channelId, ws?.modulePermissions.chat ?? "edit");
+}
+
+function chatModel(
+  chat: ReturnType<typeof useViewChat>,
+  channelId: string | null,
+  access: string,
+): ViewModel {
+  // No Chat access hides every channel (RLS), so say so rather than "gone".
+  if (access === "none") return { kind: "noAccess", module: "Chat" };
   if (chat.gone || !channelId) return { kind: "gone", module: "Chat" };
   return { kind: "chat", name: chat.name, channelId, rows: chat.rows, signals: chat.signals };
 }
@@ -132,6 +143,7 @@ function useViewTasks(widgetId: string, source: ViewTasksSource | null, canCheck
   const workspaceId = useDashboardSource("workspaceId");
   const { userId } = useAuth();
   const checked = useCheckedRows(widgetId);
+  const today = useToday();
 
   const bundle = taskSource.data;
   const queue = queueSource.data;
@@ -150,7 +162,8 @@ function useViewTasks(widgetId: string, source: ViewTasksSource | null, canCheck
             checked,
           })
         : null,
-    [source, bundle, viewsSource.data, queue, waitingSource.data, files, userId, checked],
+    // `today` re-reads the dates (Upcoming, due filters, late labels) past midnight.
+    [source, bundle, viewsSource.data, queue, waitingSource.data, files, userId, checked, today],
   );
   const loaded = !taskSource.loading && !taskSource.error;
   const gone = source !== null && loaded && list === null;
@@ -231,10 +244,12 @@ function useViewChat(channelId: string | null, anwOn: boolean) {
   const channelsIn = channelsSource.updatedAt != null && !channelsSource.loading;
   const gone =
     channelId !== null &&
-    ((channelsIn &&
-      (!channel || channel.archivedAt !== null || (channel.anwRoom === true && !anwOn))) ||
-      chatSource.data.unreadable.includes(channelId));
-  const { messages, people } = chatSource.data;
+    channelsIn &&
+    (!channel || channel.archivedAt !== null || (channel.anwRoom === true && !anwOn));
+  const { messages, people, failed } = chatSource.data;
+  // Its read failed this time: an error, never "gone". Not read yet (just picked): loading.
+  const failedHere = channelId !== null && failed.includes(channelId);
+  const pending = channelId !== null && !failedHere && !(channelId in messages);
   const rows = useMemo(
     () =>
       channelId
@@ -246,9 +261,10 @@ function useViewChat(channelId: string | null, anwOn: boolean) {
   const reloadChat = chatSource.reload;
   const signals = useMemo<ViewSignals>(
     () => ({
-      loading: channelsSource.loading || chatSource.loading,
-      error: channelsSource.error || chatSource.error,
-      updatedAt: chatSource.updatedAt ?? null,
+      loading: channelsSource.loading || chatSource.loading || pending,
+      error: channelsSource.error || chatSource.error || failedHere,
+      // This channel has no good read yet: the first-load states, not "empty".
+      updatedAt: pending || failedHere ? null : (chatSource.updatedAt ?? null),
       reload: async () => {
         await Promise.all([reloadChannels(), reloadChat()]);
       },
@@ -258,6 +274,8 @@ function useViewChat(channelId: string | null, anwOn: boolean) {
       channelsSource.error,
       chatSource.loading,
       chatSource.error,
+      pending,
+      failedHere,
       chatSource.updatedAt,
       reloadChannels,
       reloadChat,

@@ -225,6 +225,36 @@ describe("tasks and chat sources: a Tasks view or place", () => {
     expect(out?.rows.map((r) => r.task.id)).toEqual(["open", "admin"]);
   });
 
+  it("lets a project's own Done status through when the view filters on it (MOD-240)", () => {
+    const shipped = {
+      id: "st-shipped",
+      workspaceId: "w1",
+      projectId: "b1",
+      category: "done" as const,
+      name: "Shipped",
+      position: 1,
+      hidden: false,
+      createdAt: "2026-10-01T00:00:00Z",
+      updatedAt: "2026-10-01T00:00:00Z",
+    };
+    const tasks = [
+      task("open"),
+      task("shipped", { status: "done", statusCategory: "done", statusId: "st-shipped" }),
+    ];
+    const v = view("v1", {
+      scope: "project",
+      projectId: "b1",
+      filters: [{ dimension: "status", operator: "any_of", values: ["st-shipped"] }],
+    });
+    const out = viewTaskRows({
+      ...base,
+      source: { kind: "tasks-view", viewId: "v1" },
+      bundle: { ...bundle(tasks), statuses: [shipped] },
+      views: [v],
+    });
+    expect(out?.rows.map((r) => r.task.id)).toEqual(["shipped"]);
+  });
+
   it("names a project place by its project and lists only its tasks", () => {
     const tasks = [task("a"), task("b", { bucketId: "b2" })];
     const out = viewTaskRows({
@@ -417,6 +447,15 @@ describe("tasks and chat sources: a Chat channel", () => {
       message("last", { createdAt: "2026-10-14T09:00:00Z" }),
     ];
     expect(chatViewRows({ messages, people }).map((r) => r.id)).toEqual(["last", "root"]);
+  });
+
+  it("keeps a reply posted after the wrap-up, as Chat does (CH54)", () => {
+    const messages = [
+      message("root", { createdAt: "2026-10-14T08:00:00Z", wrappedAt: "2026-10-14T09:00:00Z" }),
+      message("before", { createdAt: "2026-10-14T08:30:00Z", parentId: "root" }),
+      message("after", { createdAt: "2026-10-14T09:30:00Z", parentId: "root" }),
+    ];
+    expect(chatViewRows({ messages, people }).map((r) => r.id)).toEqual(["after", "root"]);
   });
 
   it("names someone no longer in the workspace as a former member", () => {
