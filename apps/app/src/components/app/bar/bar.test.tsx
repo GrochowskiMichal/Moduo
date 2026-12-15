@@ -55,6 +55,31 @@ rs.mock("../../../lib/sync/store", () => ({
   }),
 }));
 
+// New's body is the Task body (its own tests, new-top.test.tsx): here a line that shows the
+// type's placeholder and the shared words, with the tabs row under it.
+rs.mock("./new/new-body", () => ({
+  NewBody: (p: {
+    scope: string;
+    second: boolean;
+    query: string;
+    onQuery: (q: string) => void;
+    tabsRow: React.ReactNode;
+  }) => (
+    <>
+      <input
+        role="combobox"
+        aria-expanded={false}
+        aria-controls="bar-new-mock"
+        aria-label="New"
+        placeholder={`New ${p.scope}${p.second ? " (second)" : ""}`}
+        value={p.query}
+        onChange={(e) => p.onQuery(e.target.value)}
+      />
+      {p.tabsRow}
+    </>
+  ),
+}));
+
 import { shortcutEvent } from "../../../lib/shortcuts";
 import { baseModulesNavItems } from "../app-chrome-constants";
 import { SearchNewBar } from "./bar";
@@ -115,7 +140,7 @@ describe("verbs open, switch, close", () => {
     fireEvent.change(line(), { target: { value: "plan" } });
 
     press({ key: "n", code: "KeyN", altKey: true });
-    expect(line().placeholder).toBe("New in Inbox");
+    expect(line().placeholder).toBe("New home");
     expect(line().value).toBe("plan");
     expect(tab("Inbox").getAttribute("aria-checked")).toBe("true");
 
@@ -131,8 +156,22 @@ describe("verbs open, switch, close", () => {
     h.path = "/tasks";
     mount();
     act(() => dispatchOpenBar({ verb: "new" }));
-    expect(line().placeholder).toBe("New task");
     expect(tab("Task").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("the same number again picks the tab's second type, and again its first (AC2, 23 a)", () => {
+    h.path = "/tasks";
+    mount();
+    act(() => dispatchOpenBar({ verb: "new" }));
+    const n = String(baseModulesNavItems.findIndex((m) => m.module === "tasks") + 1);
+    press({ key: n, code: `Digit${n}`, altKey: true });
+    expect(line().placeholder).toBe("New tasks (second)");
+    expect(tab("Project").getAttribute("aria-checked")).toBe("true");
+    press({ key: n, code: `Digit${n}`, altKey: true });
+    expect(tab("Task").getAttribute("aria-checked")).toBe("true");
+    // Another tab, then back: its first type again.
+    press({ key: "1", code: "Digit1", altKey: true });
+    expect(tab("Inbox").getAttribute("aria-checked")).toBe("true");
   });
 
   it("⌥N that types a letter (ń on a Polish layout) stays in the line", () => {

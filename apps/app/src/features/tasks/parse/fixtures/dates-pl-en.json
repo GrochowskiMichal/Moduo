@@ -21,7 +21,9 @@
     "Words match whole: a letter or digit on either side stops them; Polish words read with or without Polish letters.",
     "'o N' is a time when nothing or one of a few joining words follows ('o 15 z Anną'), or a day word ends right before it (a dotted date and a comma count). Otherwise a following noun makes 'o' the preposition: 'o 3 projekty', 'Prośba o 2000 zł'. 'o 9:30' (colon minutes) is always a time; 'o 1530' is not 'minutes' for this rule. At the start of the line or after a day word, 'o 7'..'o 23' is a time whatever follows ('Jutro o 15 dentysta'); 'o 1'..'o 6' still give way to a noun. 'o' + a day ('o środzie') means 'about' and reads no day.",
     "A weekday named alone (no year, no dotted date) that is today, with a time already gone, is next week's. A date typed in full is taken as typed.",
-    "Quotes: \"…\", “…”, „…” and «…» keep their words from being read, and the quote marks leave the title. A straight \" right after a letter or digit is an inch mark or apostrophe, not an opening quote (27\")."
+    "Quotes: \"…\", “…”, „…” and «…» keep their words from being read, and the quote marks leave the title. A straight \" right after a letter or digit is an inch mark or apostrophe, not an opening quote (27\").",
+    "The ambiguous abbreviations 'pt', 'sr' and 'sob' read as days only at the end, before punctuation, a number or a time, after 'w'/'we'/'na'/'do', or before a Polish joining word ('z', 'i', 'do' …): 'Book a pt session' and 'a sob story' are English words.",
+    "A bare four-digit number after a day word is a year, not a time, when it is last year, this year or next year ('jutro 2025' keeps 2025 in the title)."
   ],
   "cases": [
     {
@@ -1289,6 +1291,94 @@
         "due": "2026-12-17",
         "dueTime": null,
         "scheduled": null
+      }
+    },
+    {
+      "phrase": "pt in an English title",
+      "input": "Book a pt session",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Book a pt session",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "an English word follows: 'pt' is a word, not Friday"
+    },
+    {
+      "phrase": "sr in an English title",
+      "input": "Interview the sr designer",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Interview the sr designer",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "an English word follows: 'sr' is a word, not Wednesday"
+    },
+    {
+      "phrase": "sob in an English title",
+      "input": "Write a sob story",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Write a sob story",
+        "due": null,
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "an English word follows: 'sob' is a word, not Saturday"
+    },
+    {
+      "phrase": "pt before a Polish joining word",
+      "input": "Spotkanie pt z Anną",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Spotkanie z Anną",
+        "due": "2026-12-18",
+        "dueTime": null,
+        "scheduled": null
+      }
+    },
+    {
+      "phrase": "pt before a time",
+      "input": "Raport pt o 15",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Raport",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-18T15:00"
+      }
+    },
+    {
+      "phrase": "jutro then a year",
+      "input": "Podsumowanie jutro 2025",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Podsumowanie 2025",
+        "due": "2026-12-17",
+        "dueTime": null,
+        "scheduled": null
+      },
+      "note": "a four-digit number that is last, this or next year is a year, not 20:25"
+    },
+    {
+      "phrase": "jutro then a time that is no year",
+      "input": "Kolacja jutro 2030",
+      "now": "2026-12-16T10:00",
+      "timezone": "Europe/Warsaw",
+      "expect": {
+        "title": "Kolacja",
+        "due": null,
+        "dueTime": null,
+        "scheduled": "2026-12-17T20:30"
       }
     }
   ]

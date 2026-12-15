@@ -40,6 +40,11 @@ export type DraftFields = {
   statusName?: string | null;
   tags: Array<{ id: string; name: string; color?: string | null }>;
   waitingOn: string[];
+  /**
+   * Where it lands, as picked or as opened "here" (search-and-new assumption 17):
+   * Esc keeps it with the words, so the draft comes back to the same project.
+   */
+  destination?: { projectId: string | null; sectionId: string | null } | null;
 };
 
 export type CaptureDraft = {
@@ -111,6 +116,15 @@ export function storableToken(token: CaptureToken): CaptureToken {
   }
 }
 
+/** A kept destination, or null when what's stored isn't one. */
+function storedDestination(value: unknown): DraftFields["destination"] {
+  const d = value as { projectId?: unknown; sectionId?: unknown } | null | undefined;
+  if (!d || typeof d !== "object") return null;
+  const projectId = typeof d.projectId === "string" ? d.projectId : null;
+  const sectionId = projectId && typeof d.sectionId === "string" ? d.sectionId : null;
+  return { projectId, sectionId };
+}
+
 /** The draft as the device keeps it (see `storableToken`). */
 export function storableDraft(draft: CaptureDraft): CaptureDraft {
   return {
@@ -170,6 +184,7 @@ export function loadDraft(
         ...parsed.fields,
         tags: Array.isArray(parsed.fields?.tags) ? parsed.fields.tags : [],
         waitingOn: Array.isArray(parsed.fields?.waitingOn) ? parsed.fields.waitingOn : [],
+        destination: storedDestination(parsed.fields?.destination),
       },
       pasted: typeof parsed.pasted === "string" ? parsed.pasted : null,
       mentions: Array.isArray(parsed.mentions)
@@ -252,4 +267,69 @@ export function forgetCaptureDrafts(userId?: string | null): void {
   } catch {
     // Nothing kept.
   }
+}
+
+export type Destination = { projectId: string | null; sectionId: string | null };
+
+/** What the opener said about where it files (the capture context's part of it). */
+type DestinationContext =
+  | { inbox?: boolean; destination?: { projectId: string | null; sectionId?: string | null } }
+  | null
+  | undefined;
+
+/**
+ * Where a capture starts. In the bar's New a kept draft comes back where it was going
+ * (assumption 17); the Inbox and the old dialog (⌘⇧K → your Inbox, TV-U14) start "here".
+ */
+export function startDestination(
+  inBar: boolean,
+  context: DestinationContext,
+  kept: Destination | null | undefined,
+): Destination {
+  if (inBar && !context?.inbox && kept) return kept;
+  return {
+    projectId: context?.destination?.projectId ?? null,
+    sectionId: context?.destination?.sectionId ?? null,
+  };
+}
+
+/** "Here" again when the destination's project is gone from what you can see, else null. */
+export function goneDestination(
+  check: boolean,
+  projects: ReadonlyArray<{ id: string }>,
+  destination: Destination,
+  context: DestinationContext,
+): Destination | null {
+  if (!check || !destination.projectId) return null;
+  if (projects.some((p) => p.id === destination.projectId)) return null;
+  const back = context?.destination?.projectId ?? null;
+  if (back === destination.projectId) return null;
+  return { projectId: back, sectionId: context?.destination?.sectionId ?? null };
+}
+
+/** The restored draft's notice: the bar's copy has no middle dot; the old dialog keeps its own. */
+export function restoredWords(bar: boolean): string {
+  return bar ? "Draft restored " : "Draft restored · ";
+}
+
+/** Per bar open (`openToken`, shared by its types): whether its first mount restored a draft. */
+const restoredByOpen = new WeakMap<object, boolean>();
+
+/**
+ * In the bar, a later mount of the same open (its words before the line took focus, a
+ * type switch and back) restores only what its first mount did. The old dialog is unchanged.
+ */
+export function sameOpenRestored(
+  inBar: boolean,
+  context: { openToken?: object } | null | undefined,
+  found: boolean,
+): boolean {
+  const open = inBar ? context?.openToken : undefined;
+  if (!open) return found;
+  const first = restoredByOpen.get(open);
+  if (first === undefined) {
+    restoredByOpen.set(open, found);
+    return found;
+  }
+  return first && found;
 }

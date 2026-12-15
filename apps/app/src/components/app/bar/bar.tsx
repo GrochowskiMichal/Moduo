@@ -1,6 +1,6 @@
 // The one bar for ⌘K and ⌘N (specs/search-and-new.md, SN-3), behind the search-and-new flag.
 // A line, the scope tabs under it, the body, the hint line. Search is today's ⌘K search laid
-// out by the grammar (find/); New opens on an empty body until SN-8.
+// out by the grammar (find/); New draws the type's body under the shared top (new/, SN-8).
 //
 // Keys (frames #find-here, #find-hold, #keys-web):
 // - ⌘K and ⌘N (⌥N in the browser) are verbs: the open one closes the bar, the other switches
@@ -10,6 +10,10 @@
 // - ↑ on an empty line recalls earlier searches, ↓ goes back.
 // - ↵ opens the highlighted result, ⌘↵ opens it in the right panel, Tab lists its actions
 //   (SN-5, frame #find-actions); in the actions ↵ runs one and Esc goes back to the results.
+// - In New the same number again picks the tab's second type (23 a); the line is the type's
+//   own (the Task body's title), so cmdk never sees its arrows, Home, End or ↵. Esc goes to
+//   the body first (a menu, a pill), then closes; a task's words stay as its draft.
+// - With the flag on, a task capture from anywhere ("+ New", chat's "Make a task") opens here.
 // The keys are read on the line itself (element-local, before the app's global bindings on
 // `document`, which skip a handled event), so the key table's global ⌘1–7 never fire here.
 //
@@ -21,6 +25,8 @@ import type { SearchAllRow } from "@contracts/search";
 import { useRouterState } from "@tanstack/react-router";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { redirectCapture } from "../../../lib/capture-open";
+import type { CaptureRequest } from "../../../lib/capture-registry";
 import { isMacPlatform } from "../../../lib/hotkeys/use-app-hotkeys";
 import type { PaletteChipKey } from "../../../lib/palette-search";
 import { usePreferencesValue } from "../../../lib/preferences";
@@ -43,8 +49,15 @@ import type { TaskLens } from "./find/lens";
 import { useFind } from "./find/use-find";
 import { type ResultActionsOpen, useResultActions } from "./find/use-result-actions";
 import { HintLine } from "./hint-line";
-import { type BarKeyContext, holdKey, holdLabel, numberLabel as formatNumber } from "./keys";
+import {
+  type BarKeyContext,
+  holdKey,
+  holdLabel,
+  numberLabel as formatNumber,
+  verbLabel,
+} from "./keys";
 import { barKeyStep, lineKeyStep } from "./line-keys";
+import { NewBody } from "./new/new-body";
 import {
   barHere,
   type BarModuleId,
@@ -52,7 +65,6 @@ import {
   barTabs,
   type BarVerb,
   findTabLabel,
-  NEW_TYPES,
   newTabLabel,
   scopeOfChip,
   tabNamed,
@@ -62,10 +74,8 @@ const PALETTE_OPEN_EVENT = "moduo:palette:open";
 const NO_ROWS: SearchAllRow[] = [];
 const OVERLAY_ID = "palette";
 
-function placeholderFor(verb: BarVerb, scope: BarModuleId, tabs: readonly BarTab[]): string {
-  if (verb === "new") {
-    return scope === "home" ? "New in Inbox" : `New ${NEW_TYPES[scope].main.toLowerCase()}`;
-  }
+/** Search's line (New's is the type's own, new/new-body.tsx). */
+function placeholderFor(scope: BarModuleId, tabs: readonly BarTab[]): string {
   if (scope === "home") return "Search everything";
   const label = tabs.find((t) => t.id === scope)?.label ?? "";
   return `Search ${label.toLowerCase()}`;
@@ -85,6 +95,12 @@ type BarState = {
   lens: TaskLens;
   /** Tab on a result: its actions, and the row to highlight again on Esc (SN-5). */
   actions: ResultActionsOpen | null;
+  /** New is on the tab's second type (its number pressed again, 23 a). */
+  second: boolean;
+  /** New from an opener: where it files and what it's from (SN-8). */
+  request: CaptureRequest | null;
+  /** Bumped on every opening, and on every opener's request: New's body starts fresh. */
+  openId: number;
 };
 
 const CLOSED: BarState = {
@@ -95,6 +111,9 @@ const CLOSED: BarState = {
   histAt: -1,
   lens: {},
   actions: null,
+  second: false,
+  request: null,
+  openId: 0,
 };
 
 export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] }) {
@@ -153,8 +172,9 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
           ...p,
           actions: null,
           verb: opts.verb,
-          ...(opts.scope ? { scope: opts.scope, lens: {} } : {}),
+          ...(opts.scope ? { scope: opts.scope, lens: {}, second: false } : {}),
           ...(opts.query !== undefined ? { query: opts.query, histAt: -1 } : {}),
+          ...(opts.request ? { request: opts.request, openId: p.openId + 1 } : {}),
         }));
         return;
       }
@@ -173,6 +193,9 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
         histAt: -1,
         lens: {},
         actions: null,
+        second: false,
+        request: opts.request ?? null,
+        openId: prev.openId + 1,
       };
       current.current = next;
       setState(next);
@@ -200,6 +223,29 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
       window.removeEventListener(BAR_OPEN_EVENT, onBar);
     };
   }, [openBar]);
+
+  // A task capture from anywhere opens in New (other types keep the capture until SN-9/10).
+  useEffect(
+    () =>
+      redirectCapture((request) => {
+        if (request?.type && request.type !== "task") return false;
+        openBar({
+          verb: "new",
+          // A refused capture's Restore (with another draft kept) opens Task, not your Inbox.
+          scope: request?.destination || request?.fromRefused ? "tasks" : "home",
+          query: request?.draft ?? "",
+          request: request ?? {},
+        });
+        return true;
+      }),
+    [openBar],
+  );
+
+  // What New's body claims Esc for first (a menu, a pill), research §5.
+  const newEscape = useRef<(() => boolean) | null>(null);
+  const registerEscape = useCallback((handler: (() => boolean) | null) => {
+    newEscape.current = handler;
+  }, []);
 
   // One global overlay at a time (DF-20): Quick capture closes the bar and the other way.
   useEffect(() => {
@@ -236,6 +282,10 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
         if (!next) close();
       }}
       onEscapeKeyDown={(e) => {
+        if (current.current.verb === "new" && newEscape.current?.()) {
+          e.preventDefault();
+          return;
+        }
         // Esc in a result's actions goes back to the results; a second Esc closes.
         const back = current.current.actions;
         if (!back) return;
@@ -249,6 +299,8 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
       className="flex max-h-(--bar-max-h) max-w-(--bar-w) flex-col gap-0"
       commandProps={{
         shouldFilter: false,
+        // Ctrl N/J/P/K move cmdk's highlight; in New they're the line's.
+        vimBindings: state.verb !== "new",
         className: "min-h-0 flex-1",
         value: selected,
         onValueChange: setSelected,
@@ -279,6 +331,7 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
           onLineFocus={() => {
             buffering.current = false;
           }}
+          registerEscape={registerEscape}
         />
       ) : null}
     </CommandDialog>
@@ -296,6 +349,7 @@ function BarContent({
   onClose,
   holding,
   onLineFocus,
+  registerEscape,
 }: {
   state: BarState;
   setState: React.Dispatch<React.SetStateAction<BarState>>;
@@ -307,6 +361,7 @@ function BarContent({
   onClose: () => void;
   holding: boolean;
   onLineFocus: () => void;
+  registerEscape: (handler: (() => boolean) | null) => void;
 }) {
   const { verb, scope, query, lens } = state;
   const ctx = useMemo(() => barKeyContext(), []);
@@ -317,7 +372,7 @@ function BarContent({
     setState((prev) => ({ ...prev, query: q, histAt: -1, actions: null }));
   const setScope = (next: BarModuleId) =>
     setState((prev) =>
-      prev.scope === next ? prev : { ...prev, scope: next, lens: {}, actions: null },
+      prev.scope === next ? prev : { ...prev, scope: next, lens: {}, actions: null, second: false },
     );
   const refocus = () => lineRef.current?.focus();
   // The line takes focus on every opening. Radix's own open focus runs only when its
@@ -377,6 +432,8 @@ function BarContent({
   // Verbs and numbers work wherever focus is in the bar (a chip, Retry), not only on the
   // line, so ⌘1–7 never reach the app's Go to keys behind it. The line handles its own.
   const onBarKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // New's line is the body's own: cmdk's root would take its ↑ ↓ Home End and ↵.
+    if (verb === "new" && CMDK_KEYS.has(e.key)) e.stopPropagation();
     if (e.defaultPrevented || e.target === lineRef.current) return;
     const step = barKeyStep(e, state, { ctx, tabs });
     if (step === null) return;
@@ -387,6 +444,78 @@ function BarContent({
 
   const numberLabel = (n: number) => formatNumber(n, ctx);
   const view = searching ? withRows(found, rows) : found;
+  const tabsRow = (
+    <div
+      role="radiogroup"
+      aria-label={verb === "find" ? "Search in" : "Make in"}
+      data-slot="bar-tabs"
+      className="flex flex-wrap items-center gap-0.5 border-b border-border px-2 py-1"
+    >
+      {tabs.map((tab) => {
+        const on = tab.id === scope;
+        const key = numberLabel(tab.n);
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-keyshortcuts={key}
+            tabIndex={-1}
+            title={tab.hidden ? `Hidden tab, keeps ${key}` : undefined}
+            data-hidden={tab.hidden || undefined}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setScope(tab.id)}
+            className={cn(
+              "flex h-(--bar-tab-h) items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground",
+              "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground",
+              "aria-checked:bg-state-active aria-checked:text-foreground",
+              tab.hidden && "opacity-50",
+            )}
+          >
+            <span>
+              {verb === "find" ? findTabLabel(tab) : newTabLabel(tab, on && state.second)}
+            </span>
+            {holding ? <Kbd>{key}</Kbd> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  if (verb === "new") {
+    return (
+      // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only catches keys bubbling from the bar's controls
+      <div className="contents" onKeyDown={onBarKeyDown}>
+        <NewBody
+          scope={scope}
+          second={state.second}
+          query={query}
+          onQuery={(q) => setState((prev) => ({ ...prev, query: q, histAt: -1 }))}
+          tabs={tabs}
+          tabsRow={tabsRow}
+          numberLabel={numberLabel}
+          request={state.request}
+          openId={state.openId}
+          onPick={(next, second) =>
+            setState((prev) => ({ ...prev, scope: next, lens: {}, second, actions: null }))
+          }
+          onClose={onClose}
+          registerEscape={registerEscape}
+          onLineFocus={onLineFocus}
+          foot={(hints) => (
+            <HintLine
+              hold={holdLabel(ctx)}
+              mode="new"
+              canOpen={false}
+              isMac={ctx.isMac}
+              newHints={{ ...hints, searchKey: verbLabel("find", ctx) }}
+            />
+          )}
+        />
+      </div>
+    );
+  }
 
   return (
     // `contents`: the wrapper only listens; the bar's flex column is unchanged.
@@ -398,44 +527,11 @@ function BarContent({
         onValueChange={setQuery}
         onKeyDown={onLineKeyDown}
         onFocus={onLineFocus}
-        placeholder={placeholderFor(verb, scope, tabs)}
+        placeholder={placeholderFor(scope, tabs)}
         icon={false}
         className="h-(--bar-line-h) text-base"
       />
-      <div
-        role="radiogroup"
-        aria-label={verb === "find" ? "Search in" : "Make in"}
-        data-slot="bar-tabs"
-        className="flex flex-wrap items-center gap-0.5 border-b border-border px-2 py-1"
-      >
-        {tabs.map((tab) => {
-          const on = tab.id === scope;
-          const key = numberLabel(tab.n);
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-keyshortcuts={key}
-              tabIndex={-1}
-              title={tab.hidden ? `Hidden tab, keeps ${key}` : undefined}
-              data-hidden={tab.hidden || undefined}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setScope(tab.id)}
-              className={cn(
-                "flex h-(--bar-tab-h) items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground",
-                "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground",
-                "aria-checked:bg-state-active aria-checked:text-foreground",
-                tab.hidden && "opacity-50",
-              )}
-            >
-              <span>{verb === "find" ? findTabLabel(tab) : newTabLabel(tab)}</span>
-              {holding ? <Kbd>{key}</Kbd> : null}
-            </button>
-          );
-        })}
-      </div>
+      {tabsRow}
       <CommandList className="max-h-none min-h-0 flex-1 p-1.5">
         {result.list ? (
           <FindActions
@@ -444,7 +540,7 @@ function BarContent({
             isMac={ctx.isMac}
             onRun={result.run}
           />
-        ) : verb === "find" ? (
+        ) : (
           <FindBody
             data={{ ...find, view }}
             query={query}
@@ -457,9 +553,6 @@ function BarContent({
             onLens={(l) => setState((prev) => ({ ...prev, lens: l }))}
             refocus={refocus}
           />
-        ) : (
-          // New's body arrives with SN-8.
-          <div data-slot="bar-new-body" />
         )}
       </CommandList>
       <div role="status" aria-live="polite" className="sr-only">
@@ -478,6 +571,8 @@ function BarContent({
 }
 
 const ignoreHighlight = () => {};
+/** The keys cmdk's root takes for its list, which New's line keeps for itself. */
+const CMDK_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End", "Enter", "PageUp", "PageDown"]);
 const LIST_KEYS = new Set(["ArrowUp", "ArrowDown", "Backspace"]);
 
 function hintMode(verb: BarVerb, listing: boolean) {

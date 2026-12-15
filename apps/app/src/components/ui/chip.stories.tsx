@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { CalendarDays, CircleDot, FileText, Flag, Hash, User } from "lucide-react";
 import { useState } from "react";
 
-import { Chip, ChipButton, PickerPill } from "./chip";
+import { Chip, ChipButton, ChipHint, PickerPill } from "./chip";
 import { DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "./dropdown-menu";
 import { AtThreeDensities } from "./kit-densities";
 
@@ -51,6 +51,30 @@ export const Default: Story = {
       </div>
     );
   },
+};
+
+/**
+ * Offered, not taken (search-and-new AC24, 33 b): the bar's "what else you can
+ * add" and its "Link to: …" offer. A dashed hairline and muted words; set, the
+ * part shows as an ordinary chip instead.
+ */
+export const Offers: Story = {
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <ChipButton offer icon={CalendarDays}>
+        Due <ChipHint>fri</ChipHint>
+      </ChipButton>
+      <ChipButton offer icon={User}>
+        Assignee <ChipHint>@</ChipHint>
+      </ChipButton>
+      <ChipButton offer icon={FileText}>
+        Link to: Launch brief
+      </ChipButton>
+      <Chip icon={CalendarDays} active>
+        Fri
+      </Chip>
+    </div>
+  ),
 };
 
 export const Densities: Story = {

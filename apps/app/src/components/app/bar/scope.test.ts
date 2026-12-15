@@ -6,7 +6,9 @@ import {
   barTabs,
   chipOfScope,
   findTabLabel,
+  NEW_TYPE_INFO,
   newTabLabel,
+  newTypeOf,
   scopeOfChip,
   tabForNumber,
   tabNamed,
@@ -63,5 +65,44 @@ describe("here per module and scoped Home page", () => {
     expect(scopeOfChip("email")).toBe("email");
     expect(scopeOfChip("events")).toBe("calendar");
     expect(scopeOfChip("all")).toBe("home");
+  });
+});
+
+describe("New's types and where they land (SN-8)", () => {
+  it("each tab's number makes its main type; the same number again makes its second (AC2)", () => {
+    expect(newTypeOf("home", false).id).toBe("inbox");
+    expect(newTypeOf("tasks", false).id).toBe("task");
+    expect(newTypeOf("tasks", true).id).toBe("project");
+    expect(newTypeOf("calendar", true).id).toBe("booking");
+    expect(newTypeOf("contacts", true).id).toBe("company");
+    expect(newTypeOf("chat", true).id).toBe("channel");
+  });
+
+  it("a module with no second type keeps its main type on the second press", () => {
+    expect(newTypeOf("notes", true).id).toBe("note");
+    expect(newTypeOf("email", true).id).toBe("email");
+    expect(newTypeOf("home", true).id).toBe("inbox");
+  });
+
+  it("the Inbox and Task are the same task body; the Inbox lands in your Inbox, Task where you are", () => {
+    expect(NEW_TYPE_INFO.inbox.captureType).toBe("task");
+    expect(NEW_TYPE_INFO.task.captureType).toBe("task");
+    expect(NEW_TYPE_INFO.inbox.scope).toBe("home");
+    expect(NEW_TYPE_INFO.task.scope).toBe("tasks");
+  });
+
+  it("tasks and notes work offline; everything the server makes says it needs a connection", () => {
+    const offline = Object.values(NEW_TYPE_INFO)
+      .filter((t) => !t.online)
+      .map((t) => t.id)
+      .sort();
+    expect(offline).toEqual(["inbox", "note", "task"]);
+  });
+
+  it("the second tab label names the second type, falling back to the main one", () => {
+    const tasksTab = tabs.find((t) => t.id === "tasks")!;
+    const notesTab = tabs.find((t) => t.id === "notes")!;
+    expect(newTabLabel(tasksTab, true)).toBe("Project");
+    expect(newTabLabel(notesTab, true)).toBe("Note");
   });
 });
