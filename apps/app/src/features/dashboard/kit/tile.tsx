@@ -148,7 +148,10 @@ export function TileRow({ height, children, onClick, label, className }: TileRow
   );
 }
 
-/** A control inside a row (a check, Join, Got it): clickable above the row's own link. */
+/**
+ * A control inside a row (a check, Join, Got it): clickable above the row's
+ * own link. Space on the focused row presses it (HW-4).
+ */
 export function TileRowControl({
   children,
   className,
@@ -157,7 +160,9 @@ export function TileRowControl({
   className?: string;
 }) {
   return (
-    <span className={cn("relative z-10 flex shrink-0 items-center", className)}>{children}</span>
+    <span data-row-control="" className={cn("relative z-10 flex shrink-0 items-center", className)}>
+      {children}
+    </span>
   );
 }
 

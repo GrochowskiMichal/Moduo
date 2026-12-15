@@ -147,6 +147,12 @@ export interface ExpandedViewProps {
   /** Whether the widget's page has room for it at this size. */
   canFit: (size: WidgetSize) => boolean;
   onResize: (size: WidgetSize) => void;
+  /**
+   * Where focus goes when the box closes (HW-4: the tile it opened from). By
+   * default the dialog gives it back to what had it before, which may be the
+   * tile's ⋯ (its tooltip would open again after a mouse close).
+   */
+  onReturnFocus?: () => void;
 }
 
 export function ExpandedView({
@@ -158,6 +164,7 @@ export function ExpandedView({
   updateConfig,
   canFit,
   onResize,
+  onReturnFocus,
 }: ExpandedViewProps) {
   const [headerExtra, setHeaderExtra] = useState<HTMLElement | null>(null);
   const [openedAt] = useState(() => performance.now());
@@ -184,6 +191,11 @@ export function ExpandedView({
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           (e.currentTarget as HTMLElement | null)?.focus();
+        }}
+        onCloseAutoFocus={(e) => {
+          if (!onReturnFocus) return;
+          e.preventDefault();
+          onReturnFocus();
         }}
         // A double-click on a tile: its second press lands in the box the first
         // click just opened, or on the scrim. It neither presses a control nor

@@ -54,6 +54,7 @@ import {
   useTileLayout,
   WidgetState,
 } from "../../kit";
+import { ONE_STEP } from "../../kit/keys";
 import type { WidgetComponentProps } from "../../registry/types";
 
 const NAME = "Focus timer";
@@ -195,14 +196,18 @@ export function TimerButton({
   control,
   quiet,
   actions,
+  oneStep = false,
 }: {
   control: FocusTimerControl;
   quiet: boolean;
   actions: TimerActions;
+  /** The tile's one-step control: Space on the focused tile presses it (HW-4). */
+  oneStep?: boolean;
 }) {
   const Icon = ICONS[control.action];
   return (
     <Button
+      {...(oneStep ? ONE_STEP : {})}
       type="button"
       size="sm"
       variant={quiet ? "secondary" : "default"}
@@ -216,9 +221,18 @@ export function TimerButton({
 }
 
 /** A control as the round icon (the studio's `.ib`). */
-function TimerIcon({ control, actions }: { control: FocusTimerControl; actions: TimerActions }) {
+function TimerIcon({
+  control,
+  actions,
+  oneStep = false,
+}: {
+  control: FocusTimerControl;
+  actions: TimerActions;
+  oneStep?: boolean;
+}) {
   return (
     <IconButton
+      {...(oneStep ? ONE_STEP : {})}
       icon={ICONS[control.action]}
       label={control.label}
       variant="secondary"
@@ -357,7 +371,7 @@ function SmallView({ view, actions }: ViewProps) {
         />
         <TimerBar progress={view.progress} />
         <span className="flex shrink-0">
-          <TimerIcon control={view.primary} actions={actions} />
+          <TimerIcon control={view.primary} actions={actions} oneStep />
         </span>
       </div>
     </Tile>
@@ -390,12 +404,12 @@ function WideView({ view, actions }: ViewProps) {
         )}
         {labels ? (
           <div className="flex shrink-0 flex-nowrap gap-2">
-            <TimerButton control={view.primary} quiet={running} actions={actions} />
+            <TimerButton control={view.primary} quiet={running} actions={actions} oneStep />
             {view.secondary ? <TimerIcon control={view.secondary} actions={actions} /> : null}
           </div>
         ) : (
           <span className="flex shrink-0">
-            <TimerIcon control={view.primary} actions={actions} />
+            <TimerIcon control={view.primary} actions={actions} oneStep />
           </span>
         )}
       </div>
@@ -434,7 +448,7 @@ function TallView({ view, actions }: ViewProps) {
           </p>
         )}
         <div className="mt-auto flex h-8 shrink-0 items-end gap-2">
-          <TimerButton control={view.primary} quiet={running} actions={actions} />
+          <TimerButton control={view.primary} quiet={running} actions={actions} oneStep />
           {view.secondary ? <TimerButton control={view.secondary} quiet actions={actions} /> : null}
         </div>
       </div>

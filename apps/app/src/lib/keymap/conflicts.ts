@@ -124,11 +124,19 @@ export function typesInFields(key: Hotkey): boolean {
   return !mods.includes("Mod") && !mods.includes("Meta");
 }
 
+/**
+ * Whether `narrow` declares it shadows a wider scope's `key`: `overrides`
+ * covers its own default (or preset) keys only, so a key moved onto it (an arrow rebound
+ * to ⌘K) still reports the wider command it would hide.
+ */
+const overridesWith = (narrow: CommandEntry, key: Hotkey, layers: KeymapLayers) =>
+  narrow.overrides === true && baseKeys(narrow, layers).some((k) => sameKey(k, key));
+
 /** Whether two commands holding one key would both claim it (registry.ts's checks). */
-function wouldClash(a: CommandEntry, b: CommandEntry): boolean {
+function wouldClash(a: CommandEntry, b: CommandEntry, key: Hotkey, layers: KeymapLayers): boolean {
   if (a.scope === b.scope) return true;
-  if (widerScopes(a.scope).includes(b.scope)) return !a.overrides;
-  if (widerScopes(b.scope).includes(a.scope)) return !b.overrides;
+  if (widerScopes(a.scope).includes(b.scope)) return !overridesWith(a, key, layers);
+  if (widerScopes(b.scope).includes(a.scope)) return !overridesWith(b, key, layers);
   return false;
 }
 
@@ -167,7 +175,7 @@ export function conflictsFor(id: CommandId, key: Hotkey, ctx: ConflictContext): 
   const owners = COMMANDS.filter(
     (other) =>
       other.id !== id &&
-      wouldClash(me, other) &&
+      wouldClash(me, other, key, ctx.layers) &&
       commandKeys(other.id, ctx.layers).some((k) => keysCollide(k, key)),
   );
   const fixed = owners.find((o) => !o.rebindable);

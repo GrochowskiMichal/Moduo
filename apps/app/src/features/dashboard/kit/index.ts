@@ -45,6 +45,20 @@
 //   The widget's own expanded view and settings form register in
 //   registry/widget-slots.tsx (see its header).
 //
+// Keys (HW-4; the frame and the grid provide them, ui/tile-keys.tsx)
+//   Every grid tile takes focus (one tab stop per page) with TILE_FOCUS_RING.
+//   On a tile: arrows move between tiles, Enter expands, ⌘↵ opens the module,
+//   Space presses the tile's ONE_STEP control, Tab enters its rows and
+//   controls, Esc leaves. Inside: ↑/↓ step through rows and controls, Enter
+//   on a row is its click (expand on that row), ⌘↵ its ⌘-click (open the
+//   item), Space presses its TileRowControl, Esc goes back to the tile. Edit
+//   mode: arrows move the tile, ⇧arrows step through its sizes. The keys are
+//   the key table's (scopes home-tile, home-edit), so a body binds none.
+//   So a body only: draws rows with <TileRow onClick> (a real button), puts
+//   one-step row controls in <TileRowControl>, and spreads {...ONE_STEP} on
+//   the tile's own one-step control (Start, Join). Use ROW_FOCUS_RING on its
+//   own controls.
+//
 // States
 //   <SourceGate source tile={{ name }} isEmpty empty={{ title }} errorTitle?
 //     retryLabel?>{(stale) => body}  a source's data states: loading, first
@@ -96,6 +110,7 @@ export { type FitProblems, fitCheck } from "./fit-check";
 export { FitMatrix, FitPage, FitTile } from "./fit-matrix";
 export { FIT_STORIES, FIT_STORY_PREFIX, type FitStoryEntry } from "./fit-stories";
 export { ROW_FOCUS_RING, TILE_FOCUS_RING } from "./focus-ring";
+export { ONE_STEP, ONE_STEP_SELECTOR, ROW_CONTROL_SELECTOR } from "./keys";
 export {
   ILLUSTRATIONS,
   type IllustrationKey,

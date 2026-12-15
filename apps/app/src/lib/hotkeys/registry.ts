@@ -27,7 +27,7 @@ export const CHORD_TIMEOUT_MS = 1000;
 export type RouteScope = "tasks" | "chat" | "notes" | "calendar" | "contacts" | "home" | "email";
 
 /** A surface inside a route (a full-page view that replaces the list). */
-export type SurfaceScope = "task-page" | "focus" | "catchup";
+export type SurfaceScope = "task-page" | "focus" | "catchup" | "home-tile" | "home-edit";
 
 /**
  * Where a binding fires. `global` is always on; a route scope while its page is
@@ -50,6 +50,9 @@ export const SCOPE_PARENT: Record<Exclude<HotkeyScope, "global">, HotkeyScope> =
   "task-page": "tasks",
   focus: "tasks",
   catchup: "chat",
+  // Home's focused widget (HW-4): its keys at rest, and in edit mode. Never both at once.
+  "home-tile": "home",
+  "home-edit": "home",
   panel: "global",
   modal: "global",
 };
