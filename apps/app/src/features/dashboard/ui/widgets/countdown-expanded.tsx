@@ -5,7 +5,7 @@
 // is Countdown's settings under Size. Every change saves as you make it, and
 // the live tile redraws (H24 a). Loaded lazily with the body (countdown-lazy.tsx).
 
-import { useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 
 import { DateField } from "@/components/ui/date-field";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -47,61 +47,71 @@ const MODES: { value: CountdownMode; label: string }[] = [
   { value: "item", label: "An item" },
 ];
 
+type ThumbProps = {
+  target: CountdownTarget;
+  today: string;
+  setOn: string | null;
+  dateOrder: Parameters<typeof dayWords>[1];
+};
+
+const ThumbContext = createContext<ThumbProps | null>(null);
+
+/** One face in the picker, drawn from the settings' live target. */
+function CountdownThumb({ settings }: { settings: FaceSettings }) {
+  const props = useContext(ThumbContext);
+  if (!props) return null;
+  return <CountdownFace settings={settings} {...props} />;
+}
+
 /** Countdown's settings: the face picker, then what it counts to. */
 export function CountdownSettings({ widget, updateConfig }: SettingsFormProps) {
   const model = useCountdownModel(widget.config);
   const { cfg, target, today, dateOrder } = model;
 
-  // The target is a new object each render: key the thumbnails on its contents,
-  // or every render makes a new component type and remounts all four.
-  const targetKey = JSON.stringify(target);
-  const stableTarget = useMemo(() => JSON.parse(targetKey) as CountdownTarget, [targetKey]);
-  const Thumb = useMemo(
-    () =>
-      function CountdownThumb({ settings }: { settings: FaceSettings }) {
-        return (
-          <CountdownFace
-            settings={settings}
-            target={stableTarget}
-            today={today}
-            setOn={cfg.setOn}
-            dateOrder={dateOrder}
-          />
-        );
-      },
-    [stableTarget, today, cfg.setOn, dateOrder],
+  // The thumbnails read what they draw from context, so their component type
+  // stays the same while the name is typed: they redraw, never remount.
+  const thumb = useMemo(
+    () => ({ target, today, setOn: cfg.setOn, dateOrder }),
+    [target, today, cfg.setOn, dateOrder],
   );
 
   return (
-    <FacePicker kind="countdown" config={widget.config} updateConfig={updateConfig} Thumb={Thumb}>
-      <Eyebrow as="p">Counts down to</Eyebrow>
-      <SegmentedControl
-        aria-label="Counts down to"
-        size="sm"
-        className="self-start"
-        value={cfg.mode}
-        items={MODES}
-        onValueChange={(next) => {
-          if (next && next !== cfg.mode) updateConfig({ countdownMode: next });
-        }}
-      />
-      {cfg.mode === "date" ? (
-        <DateTarget
-          key={widget.id}
-          title={cfg.title}
-          on={cfg.on}
-          onTitle={(title) => updateConfig({ countdownTitle: title })}
-          onDay={(on) => updateConfig(dayPatch(on, today))}
+    <ThumbContext.Provider value={thumb}>
+      <FacePicker
+        kind="countdown"
+        config={widget.config}
+        updateConfig={updateConfig}
+        Thumb={CountdownThumb}
+      >
+        <Eyebrow as="p">Counts down to</Eyebrow>
+        <SegmentedControl
+          aria-label="Counts down to"
+          size="sm"
+          className="self-start"
+          value={cfg.mode}
+          items={MODES}
+          onValueChange={(next) => {
+            if (next && next !== cfg.mode) updateConfig({ countdownMode: next });
+          }}
         />
-      ) : (
-        <ItemTarget
-          model={model}
-          value={cfg.item ? `${cfg.item.kind}:${cfg.item.id}` : ""}
-          onPick={(choice) => updateConfig(itemPatch(choice, today))}
-          dateOrder={dateOrder}
-        />
-      )}
-    </FacePicker>
+        {cfg.mode === "date" ? (
+          <DateTarget
+            key={widget.id}
+            title={cfg.title}
+            on={cfg.on}
+            onTitle={(title) => updateConfig({ countdownTitle: title })}
+            onDay={(on) => updateConfig(dayPatch(on, today))}
+          />
+        ) : (
+          <ItemTarget
+            model={model}
+            value={cfg.item ? `${cfg.item.kind}:${cfg.item.id}` : ""}
+            onPick={(choice) => updateConfig(itemPatch(choice, today))}
+            dateOrder={dateOrder}
+          />
+        )}
+      </FacePicker>
+    </ThumbContext.Provider>
   );
 }
 

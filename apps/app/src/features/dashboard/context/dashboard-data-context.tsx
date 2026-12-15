@@ -301,6 +301,8 @@ const DEFAULT_DATA: DashboardData = {
   taskViews: idleSource<TaskView[]>([]),
   viewChannels: idleSource<ChatChannel[]>([]),
   viewChat: idleSource(EMPTY_VIEW_CHAT),
+  // HW-42: every source key needs a default, or it gets no context.
+  tasksComplete: false,
 };
 
 // One context per source (TS-3b): a widget reads only the sources it shows,
