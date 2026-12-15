@@ -1,0 +1,134 @@
+/* ---------- group 5 (H78): Upcoming, Agenda, Month, Pinned note, and the page-level frames ---------- */
+/* Upcoming: Earlier keeps its dates in the warning colour, never a red wall */
+.g5late .tw { color: var(--warn); }
+.g5cols { display: flex; gap: 24px; flex: 1; min-height: 0; }
+.g5cols > .col { flex: none; }
+.g5ti .ti { width: 48px; }
+/* Month */
+.g5mo { display: grid; flex: none; }
+.g5wd { font-size: 11px; color: var(--subtle); display: flex; align-items: center; justify-content: center; height: 20px; white-space: nowrap; }
+.g5mc { display: flex; flex-direction: column; align-items: center; padding-top: 3px; gap: 3px; border-radius: var(--r-md); min-width: 0; overflow: hidden; }
+.g5mc.hov { background: var(--hover); }
+.g5mn { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: var(--fg); flex: none; line-height: 1; }
+.g5mo.big .g5mn { font-size: 13px; }
+.g5mc.past .g5mn { color: var(--muted); }
+.g5mc.out .g5mn { color: var(--subtle); }
+.g5mc.today .g5mn { background: var(--fg); color: var(--tile); font-weight: 600; }
+.g5md { display: flex; gap: 3px; height: 4px; flex: none; }
+.g5md i { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+.g5mc.past .g5md i { background: var(--subtle); }
+.g5mc.s1 { background: color-mix(in oklab, var(--fg) 5%, transparent); }
+.g5mc.s2 { background: color-mix(in oklab, var(--fg) 10%, transparent); }
+.g5mc.s3 { background: color-mix(in oklab, var(--fg) 17%, transparent); }
+.g5mc.tl { align-items: stretch; padding: 4px 6px 0; gap: 2px; box-shadow: inset 0 1px 0 var(--line); border-radius: 0; }
+.g5mc.tl .g5mn { align-self: flex-start; margin-left: -4px; margin-bottom: 2px; }
+.g5mc.tl.hov { border-radius: var(--r-md); box-shadow: none; }
+.g5ch { font-size: 11px; line-height: 16px; height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); flex: none; display: block; }
+.g5ch i { display: inline-block; width: 3px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; background: oklch(0.7 0.12 var(--h)); }
+.g5ch.m { color: var(--subtle); }
+.g5arw { display: inline-flex; gap: 2px; margin-top: -4px; }
+.g5arw span { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--muted); }
+.g5arw svg { width: 14px; height: 14px; }
+/* Pinned note: blocks measured with the real font, cut at whole lines */
+.g5nb { font-size: 14px; line-height: 21px; color: var(--fg); text-wrap: pretty; }
+.g5nb.h { font-size: 15px; font-weight: 600; }
+.g5nb.gap { padding-top: 10px; }
+.g5nb.gap.s { padding-top: 4px; }
+.g5li { display: flex; gap: 10px; }
+.g5li i { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); margin-top: 9px; flex: none; }
+.g5todo { display: flex; gap: 10px; }
+.g5todo .tk { margin-top: 3px; }
+.g5todo.on > span:last-child { text-decoration: line-through; text-decoration-color: var(--subtle); color: var(--muted); }
+.g5todo.ro .tk::before { border-style: dashed; }
+.g5clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.g5cont { height: 28px; flex: none; display: flex; align-items: flex-end; font-size: 12px; color: var(--subtle); margin-top: auto; white-space: nowrap; }
+.g5ncol { display: flex; flex-direction: column; min-width: 0; flex: none; }
+.g5caret { display: inline-block; width: 1.5px; height: 17px; background: var(--fg); vertical-align: -3px; margin-left: 1px; }
+.g5meas { position: absolute; left: -99999px; top: 0; visibility: hidden; }
+
+/* ---------- a whole window: the real bars, the grid, nothing scaled ---------- */
+.g5win { position: relative; overflow: hidden; flex: none; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); font-family: var(--ui); color: var(--fg); }
+.g5top, .g5bot { position: absolute; left: 0; right: 0; height: 48px; display: flex; align-items: center; padding: 0 16px; gap: 12px; font-size: 13px; }
+.g5top { top: 0; }
+.g5bot { bottom: 0; }
+.g5ws { flex: 1; display: flex; align-items: center; gap: 8px; font-weight: 500; white-space: nowrap; }
+.g5ws i { width: 22px; height: 22px; border-radius: 6px; background: var(--chip); display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 600; }
+.g5tabs { display: flex; gap: 2px; }
+.g5tabs span { height: 28px; padding: 0 10px; border-radius: var(--r-md); display: inline-flex; align-items: center; color: var(--muted); white-space: nowrap; }
+.g5tabs span.on { background: var(--chip); color: var(--fg); }
+.g5tr { flex: 1; display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.g5srch { height: 28px; padding: 0 10px; border-radius: var(--r-md); background: var(--chip); color: var(--subtle); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 12px; }
+.g5srch svg { width: 13px; height: 13px; flex: none; }
+.g5srch.f { box-shadow: inset 0 0 0 2px var(--ring); background: none; color: var(--fg); font-size: 13px; }
+.g5ibt { width: 32px; height: 32px; border-radius: var(--r-md); display: grid; place-items: center; color: var(--muted); flex: none; }
+.g5ibt svg { width: 16px; height: 16px; }
+.g5me { width: 24px; height: 24px; border-radius: 50%; background: oklch(var(--avl) var(--avc) 250); color: var(--avfg); font-size: 11px; font-weight: 600; display: grid; place-items: center; margin-left: 6px; flex: none; }
+.g5bl { flex: 1; display: flex; align-items: center; gap: 10px; position: relative; min-width: 0; }
+.g5br { flex: 1; display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.g5dots { display: flex; align-items: center; gap: 6px; position: relative; }
+.g5dots i { width: 6px; height: 6px; border-radius: 999px; background: color-mix(in oklab, var(--muted) 40%, transparent); display: block; position: relative; flex: none; }
+.g5dots i.on { width: 16px; background: var(--fg); }
+.g5dots i.wh { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.g5dots i.on.wh { background: var(--fg); box-shadow: none; }
+.g5dots i.hv { background: var(--muted); }
+.g5tip { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--fg); background: var(--card2); box-shadow: 0 0 0 1px var(--line), 0 6px 18px oklch(0 0 0 / 0.35); border-radius: 6px; padding: 3px 8px; white-space: nowrap; }
+.g5arr { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.g5pname { height: 28px; padding: 0 10px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--hair); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.g5pname.f { box-shadow: inset 0 0 0 2px var(--ring); }
+.g5sbtn { height: 28px; padding: 0 12px; border-radius: var(--r-md); background: var(--chip); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; white-space: nowrap; }
+.g5t { position: absolute; }
+.g5t.ed > .w { box-shadow: 0 0 0 1px var(--hair); }
+.g5ec { position: absolute; top: 8px; right: 8px; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--card2); box-shadow: 0 0 0 1px var(--line); }
+.g5ec span { width: 24px; height: 24px; display: grid; place-items: center; color: var(--muted); border-radius: 6px; }
+.g5ec svg { width: 13px; height: 13px; }
+.g5hd { position: absolute; right: 5px; bottom: 5px; width: 12px; height: 12px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); border-radius: 0 0 4px 0; }
+.g5hd.on { border-color: var(--fg); }
+.g5ghost { position: absolute; border-radius: var(--r-xl); box-shadow: inset 0 0 0 2px var(--fg); background: color-mix(in oklab, var(--fg) 5%, transparent); }
+.g5ghost.no { box-shadow: inset 0 0 0 2px var(--warn); background: color-mix(in oklab, var(--warn) 9%, transparent); }
+.g5ghost.mv { box-shadow: inset 0 0 0 1px var(--hair); background: none; border: 1px dashed var(--hair); }
+.g5szl { position: absolute; font: 500 12px "Geist Mono", ui-monospace, monospace; background: var(--fg); color: var(--tile); border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
+.g5szl.no { background: var(--warn); color: oklch(0.18 0 0); font-family: var(--ui); }
+.g5cell { position: absolute; border-radius: var(--r-xl); border: 1px dashed color-mix(in oklab, var(--fg) 12%, transparent); }
+.g5scrim { position: absolute; inset: 0; background: oklch(0 0 0 / 0.55); }
+:root[data-surf="light"] .scroller .g5scrim, :root[data-surf="light"] .vis .g5scrim { background: oklch(0 0 0 / 0.32); }
+.g5pop { position: absolute; background: var(--tile); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px oklch(0 0 0 / 0.45); padding: 16px; display: grid; gap: 14px; width: 360px; }
+.g5pop h4 { margin: 0; font-size: 13px; font-weight: 600; }
+.g5fl { font-size: 12px; color: var(--subtle); margin-bottom: 6px; white-space: nowrap; }
+.g5in { height: 32px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--hair); padding: 0 10px; display: flex; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
+.g5in.f { box-shadow: inset 0 0 0 2px var(--ring); }
+.g5in .ph { color: var(--subtle); }
+.g5in .sp { flex: 1; }
+.g5in small { font-size: 12px; color: var(--subtle); }
+.g5in svg { width: 13px; height: 13px; color: var(--subtle); flex: none; }
+.g5opt { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 8px; margin: 0 -8px; border-radius: var(--r-md); font-size: 14px; white-space: nowrap; }
+.g5opt.on { background: var(--hover); }
+.g5opt small { margin-left: auto; font-size: 12px; color: var(--subtle); }
+.g5opt svg { width: 14px; height: 14px; color: var(--subtle); flex: none; }
+.g5days { display: flex; gap: 4px; }
+.g5days b { width: 32px; height: 28px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; font-weight: 500; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.g5days b.on { background: color-mix(in oklab, var(--fg) 10%, transparent); color: var(--fg); box-shadow: none; }
+.g5rm { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.g5rm svg { width: 13px; height: 13px; }
+/* the gallery (H59 a: the expanded view's box) */
+.g5gal { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; flex: 1; min-height: 0; margin-top: 14px; }
+.g5gi { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin: 0 -8px; border-radius: var(--r-md); font-size: 14px; color: var(--muted); white-space: nowrap; }
+.g5gi.on { background: var(--hover); color: var(--fg); }
+.g5gi small { margin-left: auto; font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; }
+.g5gn { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.g5ga { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g5gact { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.g5gact .cap2 { white-space: nowrap; }
+.g5grid { display: flex; flex-wrap: wrap; gap: 20px 16px; align-content: flex-start; }
+.g5grid figure { margin: 0; display: grid; gap: 6px; }
+.g5grid figcaption { font-size: 13px; color: var(--muted); white-space: nowrap; }
+/* settings (a page of Settings, for H86 b) */
+.g5set { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; flex: 1; min-height: 0; }
+.g5prow { display: grid; grid-template-columns: 24px 160px 1fr 1fr; gap: 12px; align-items: center; height: 44px; font-size: 14px; box-shadow: 0 -1px 0 var(--line); white-space: nowrap; }
+.g5prow span { overflow: hidden; text-overflow: ellipsis; }
+.g5prow .q { color: var(--muted); font-size: 13px; }
+.g5prow.hd { height: 30px; font-size: 12px; color: var(--subtle); box-shadow: none; }
+.win.g5win { background: transparent; }
+.g5x .xb { overflow: hidden; }
+.g5xn { width: 680px; display: grid; gap: 0; }
+.g5xn .g5nt { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 4px; }
+.g5lc .nm > span { overflow: hidden; text-overflow: ellipsis; }
