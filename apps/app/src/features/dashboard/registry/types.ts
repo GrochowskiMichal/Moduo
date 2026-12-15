@@ -46,6 +46,11 @@ export interface WidgetMeta {
    * draws the old header above the body.
    */
   drawsOwnTitle?: boolean;
+  /**
+   * A face (HW-40, features/dashboard/faces): the face is the widget, so it
+   * has no title row (H75 a) and settings offer no Title row switch.
+   */
+  face?: boolean;
 }
 
 /** Props every widget body receives. Data comes from the shared data context. */

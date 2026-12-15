@@ -17,6 +17,7 @@ import type { ComponentType } from "react";
 
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
+import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
 import { LEGACY_SETTINGS_FORMS } from "./settings-forms";
 
 export interface ExpandedSlotProps {
@@ -44,7 +45,9 @@ export interface WidgetSlots {
 }
 
 /** Each widget block adds its kind here: `{ Expanded, Settings }`. */
-const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {};
+const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
+  clock: { Expanded: ClockExpandedLazy, Settings: ClockSettingsLazy },
+};
 
 /** A kind's slots; a kind this client doesn't know has none. */
 export function widgetSlots(type: WidgetKind): WidgetSlots {

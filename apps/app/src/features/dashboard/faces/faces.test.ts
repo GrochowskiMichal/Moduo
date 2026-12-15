@@ -68,9 +68,11 @@ describe("faces", () => {
     expect(
       readFaceSettings("clock", { face: "dial", faceFont: "bodoni", faceWeight: "bold" }),
     ).toEqual({ face: "dial", font: "bodoni", weight: "bold" });
-    expect(
-      readFaceSettings("clock", { face: "sky", faceFont: "comic", faceWeight: 900 }),
-    ).toEqual({ face: "numerals", font: "app", weight: "light" });
+    expect(readFaceSettings("clock", { face: "sky", faceFont: "comic", faceWeight: 900 })).toEqual({
+      face: "numerals",
+      font: "app",
+      weight: "light",
+    });
   });
 
   it("writes a face, font and weight through one patch", () => {
@@ -89,24 +91,28 @@ describe("faces", () => {
     });
   });
 
-  it("tokens.css carries each font's family and the same three weights", () => {
-    const css = readFileSync(path.resolve(__dirname, "../../../styles/tokens.css"), "utf8");
+  it("tokens.css carries each font's family and the same three weights; faces.css applies them", () => {
+    const styles = path.resolve(__dirname, "../../../styles");
+    const tokens = readFileSync(path.join(styles, "tokens.css"), "utf8");
+    const faces = readFileSync(path.join(styles, "faces.css"), "utf8");
     for (const f of FACE_FONTS) {
-      const block = new RegExp(`\\[data-face-font="${f.key}"\\]\\s*\\{([^}]*)\\}`).exec(css)?.[1];
+      expect(tokens, f.key).toContain(`--font-face-${f.key}:`);
+      expect(tokens).toContain(`--face-${f.key}-light: ${f.weights.light};`);
+      expect(tokens).toContain(`--face-${f.key}-regular: ${f.weights.regular};`);
+      expect(tokens).toContain(`--face-${f.key}-bold: ${f.weights.bold};`);
+      const block = new RegExp(`\\[data-face-font="${f.key}"\\]\\s*\\{([^}]*)\\}`).exec(faces)?.[1];
       expect(block, f.key).toBeDefined();
-      expect(block).toContain(`--face-w-light: ${f.weights.light};`);
-      expect(block).toContain(`--face-w-regular: ${f.weights.regular};`);
-      expect(block).toContain(`--face-w-bold: ${f.weights.bold};`);
+      for (const w of FACE_WEIGHTS)
+        expect(block).toContain(`--face-w-${w}: var(--face-${f.key}-${w});`);
       expect(block).toContain(`font-family: var(--font-face-${f.key});`);
       if (f.italic) expect(block).toContain("font-style: italic;");
     }
   });
 
   it("faces have no title row: the catalog marks them and their bodies draw the tile", () => {
-    for (const kind of FACE_KINDS) {
-      expect(isFaceKind(kind)).toBe(true);
-      expect(WIDGET_CATALOG[kind].face, kind).toBe(true);
-    }
+    for (const kind of FACE_KINDS) expect(isFaceKind(kind)).toBe(true);
+    // Weather and Countdown join when their blocks (HW-41, HW-42) move their bodies to faces.
+    expect(WIDGET_CATALOG.clock.face).toBe(true);
     expect(isFaceKind("tasks")).toBe(false);
     expect(WIDGET_CATALOG.tasks.face).toBeUndefined();
     expect(WIDGET_CATALOG.clock.drawsOwnTitle).toBe(true);

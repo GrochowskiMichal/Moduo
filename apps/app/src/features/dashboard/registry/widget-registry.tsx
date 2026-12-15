@@ -12,7 +12,7 @@ import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
 import { CalendarTodayWidget } from "../ui/widgets/calendar-today-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
-import { ClockWidget } from "../ui/widgets/clock-widget";
+import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CountdownWidget } from "../ui/widgets/countdown-widget";
 import { EmailInboxWidget } from "../ui/widgets/email-inbox-widget";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
@@ -42,7 +42,7 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "needs-attention": NeedsAttentionWidget,
   reconnect: ReconnectWidget,
   // DB-6 (utility + new) + DB-7 (habits):
-  clock: ClockWidget,
+  clock: ClockWidgetLazy,
   weather: WeatherWidget,
   pomodoro: PomodoroWidget,
   countdown: CountdownWidget,

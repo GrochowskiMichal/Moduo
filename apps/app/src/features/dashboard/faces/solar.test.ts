@@ -3,7 +3,9 @@ import { describe, expect, it } from "@rstest/core";
 import { dayLight, sunTimes, zoneCoords, zoneMinutes, zoneOffsetMinutes } from "./solar";
 
 const hm = (m: number | null) =>
-  m === null ? null : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  m === null
+    ? null
+    : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 /** Within `tol` minutes of "HH:MM". */
 function near(m: number | null, at: string, tol = 3) {

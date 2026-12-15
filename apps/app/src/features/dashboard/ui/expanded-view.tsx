@@ -323,6 +323,7 @@ function SettingsBody({
   const [measure, room] = useContentWidth();
   const { Settings } = widgetSlots(widget.type);
   const sizes = isKnownKind(widget.type) ? allowedSizesFor(widget.type) : [];
+  const meta = isKnownKind(widget.type) ? widgetMeta(widget.type) : null;
   // Side by side while the tile leaves the form its room; else the tile goes above.
   const beside = room === 0 || preview.outer.width + SETTINGS_GAP + FORM_MIN_W <= room;
 
@@ -345,20 +346,23 @@ function SettingsBody({
 
       <div className="flex min-w-0 flex-1 flex-col gap-5">
         {/* HW-7: the Name field goes here, above Title row. */}
-        <div className="flex flex-col gap-2">
-          <Eyebrow as="p">Title row</Eyebrow>
-          <SegmentedControl
-            aria-label="Title row"
-            size="sm"
-            className="self-start"
-            value={isTitleHidden(widget.config) ? "hide" : "show"}
-            items={[
-              { value: "show", label: "Show" },
-              { value: "hide", label: "Hide" },
-            ]}
-            onValueChange={(next) => updateConfig(titleRowPatch(next === "hide"))}
-          />
-        </div>
+        {/* A face has no title row (H75 a): no switch for one. */}
+        {meta?.face ? null : (
+          <div className="flex flex-col gap-2">
+            <Eyebrow as="p">Title row</Eyebrow>
+            <SegmentedControl
+              aria-label="Title row"
+              size="sm"
+              className="self-start"
+              value={isTitleHidden(widget.config) ? "hide" : "show"}
+              items={[
+                { value: "show", label: "Show" },
+                { value: "hide", label: "Hide" },
+              ]}
+              onValueChange={(next) => updateConfig(titleRowPatch(next === "hide"))}
+            />
+          </div>
+        )}
 
         {sizes.length > 0 ? (
           <div className="flex flex-col gap-2">

@@ -516,7 +516,7 @@ describe("invariants (property)", () => {
 });
 
 describe("fitAllowedSizes (a type that dropped a size)", () => {
-  it("fits a saved size the type no longer offers to the largest allowed size inside it, and compacts", () => {
+  it("fits a saved size the type no longer offers to the largest allowed size inside it", () => {
     const layout = {
       version: 2 as const,
       pages: [{ id: "p", widgets: [w("a", "chat", "4x4", 0, 0), w("b", "chat", "2x2", 4, 0)] }],
@@ -528,5 +528,24 @@ describe("fitAllowedSizes (a type that dropped a size)", () => {
     expect(isValidPlacement(out.pages[0]!.widgets)).toBe(true);
     // Nothing to fit: the same layout back.
     expect(fitAllowedSizes(out, sizes)).toBe(out);
+  });
+
+  it("moves nothing: a saved 4×2 Clock becomes 2×2 in place and its freed cells stay empty (AC2)", () => {
+    const layout = {
+      version: 2 as const,
+      pages: [
+        {
+          id: "p",
+          widgets: [w("c", "clock", "4x2", 0, 0), w("t", "tasks", "2x2", 2, 2)],
+        },
+      ],
+    };
+    const sizes = (type: string): readonly WidgetSize[] =>
+      type === "clock" ? ["1x1", "2x1", "2x2"] : ["2x2", "4x2"];
+    const out = fitAllowedSizes(layout, sizes);
+    expect(out.pages[0]!.widgets).toMatchObject([
+      { id: "c", size: "2x2", x: 0, y: 0 },
+      { id: "t", size: "2x2", x: 2, y: 2 },
+    ]);
   });
 });

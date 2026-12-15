@@ -23,6 +23,8 @@ export interface FitMatrixProps {
   densities?: readonly WidgetDensity[];
   /** Title row settings to draw: on (false = not hidden) and off. */
   titleHidden?: readonly boolean[];
+  /** Goes before each tile's label, when a story draws one widget several ways. */
+  name?: string;
 }
 
 /** One tile, drawn in the frame's card at exactly its box. */
@@ -62,6 +64,7 @@ export function FitMatrix({
   windows = TILE_BOXES,
   densities = DENSITIES,
   titleHidden = [false, true],
+  name,
 }: FitMatrixProps) {
   return (
     <div className="flex flex-col gap-8 bg-background p-6">
@@ -71,7 +74,7 @@ export function FitMatrix({
             <div key={String(hidden)} className="flex flex-wrap items-start gap-6">
               {sizes.flatMap((size) =>
                 windows.map((win) => {
-                  const label = `${size} in ${windowLabel(win)}, ${density}, title row ${hidden ? "off" : "on"}`;
+                  const label = `${name ? `${name}, ` : ""}${size} in ${windowLabel(win)}, ${density}, title row ${hidden ? "off" : "on"}`;
                   return (
                     <FitTile
                       key={label}
