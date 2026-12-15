@@ -298,9 +298,7 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultSize: "4x2",
     defaultConfig: {},
   },
-  // Chat's Catch up (chat v2 CV-22, CH35): what's waiting for you. It keeps
-  // v1's "Conversations" type id so saved dashboards keep their widget; a saved
-  // Big (4×4) instance is fitted to Extra large (4×2) when the layout loads (fitAllowedSizes). Reading works on a paused plan, so always offered.
+  // Chat's Catch up as CV-22 kept it under v1's "Conversations" type id.
   chat: {
     type: "chat",
     label: "Catch up",
@@ -309,6 +307,22 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultSize: "4x2",
     defaultConfig: {},
     openRoute: "/chat",
+    // HW-25: every saved tile opens as Catch up (W50), in place.
+    replacedBy: "catch-up",
+  },
+  // HW-25 (W50): chat waiting for you, in Catch up's words, newest first.
+  // Reading works on a paused plan, so it's always offered; with no access to
+  // Chat the tile says so. The title and ⌘-click open Catch up.
+  "catch-up": {
+    type: "catch-up",
+    label: "Catch up",
+    moduleLabel: "Chat",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    openRoute: "/chat",
+    openSearch: { view: "catchup" },
+    drawsOwnTitle: true,
   },
   pinned: {
     type: "pinned",
@@ -377,7 +391,7 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "recently-linked",
   "activity",
   "people-to-reach",
-  "chat",
+  "catch-up",
   "team",
   "upcoming",
 ];

@@ -623,6 +623,8 @@ export function DashboardDataProvider({
   // HW-16: Close the day's replies owed in chat and today's meetings with no notes.
   const { catchupChat, meetingNotes } = useCloseDayData({
     enabled: has("close-day"),
+    // HW-25: Catch up reads the same chat (a saved "chat" tile opens as it).
+    catchUp: hasAny("catch-up", "chat"),
     chatVisible,
     userId,
     workspaceId,

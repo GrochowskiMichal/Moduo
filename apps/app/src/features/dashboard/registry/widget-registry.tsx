@@ -10,7 +10,7 @@ import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget
 import type { WidgetType } from "../engine/types";
 import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
-import { CatchupWidget } from "../ui/widgets/catchup-widget";
+import { CatchUpWidgetLazy } from "../ui/widgets/catch-up-lazy";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CloseDayWidgetLazy } from "../ui/widgets/close-day-lazy";
 import { CountdownWidgetLazy } from "../ui/widgets/countdown-lazy";
@@ -64,8 +64,9 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "quick-capture": QuickCaptureWidget,
   habits: HabitsWidget,
   pinned: PinnedWidget,
-  // Chat v2 CV-22: Catch up keeps v1's type id, so saved dashboards keep it.
-  chat: CatchupWidget,
+  // HW-25: a saved chat tile loads as Catch up; this only covers a blob read
+  // before that (retireReplacedKinds).
+  chat: CatchUpWidgetLazy,
   // TV-H1:
   team: TeamWidget,
   upcoming: UpcomingWidget,
@@ -90,6 +91,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "up-next": UpNextWidgetLazy,
   // HW-22 (its own chunk):
   "people-to-reach": PeopleToReachWidgetLazy,
+  // HW-25: W50 Catch up (its own chunk).
+  "catch-up": CatchUpWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

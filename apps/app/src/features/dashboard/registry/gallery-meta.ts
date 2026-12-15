@@ -90,4 +90,8 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
     icon: UserRoundPlus,
     description: "A follow-up that's due, a lead gone quiet, someone you haven't talked to.",
   },
+  "catch-up": {
+    icon: Inbox,
+    description: "What's waiting for you in Chat: mentions, replies, messages.",
+  },
 };

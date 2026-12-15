@@ -179,6 +179,34 @@ describe("widget catalog declarations (AC2)", () => {
     ]);
   });
 
+  it("Catch up offers the sizes the studio drew and replaces chat, in place (HW-25, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG["catch-up"].sizes).toEqual(["2x1", "2x2"]);
+    expect(WIDGET_CATALOG["catch-up"].drawsOwnTitle).toBe(true);
+    // The title and ⌘-click open Catch up, not plain Chat.
+    expect(WIDGET_CATALOG["catch-up"].openSearch).toEqual({ view: "catchup" });
+    expect(WIDGET_CATALOG.chat.replacedBy).toBe("catch-up");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("catch-up");
+    expect(gallery).not.toContain("chat");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            // A saved 4×2 takes the nearest offered size in place (2×2), its other cells freed.
+            { id: "w-chat", type: "chat", size: "4x2", x: 0, y: 0, config: {} },
+            { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-chat", type: "catch-up", size: "2x2", x: 0, y: 0, config: {} },
+      { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+    ]);
+  });
+
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
     expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);

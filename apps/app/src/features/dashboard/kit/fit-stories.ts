@@ -175,6 +175,17 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-25: Catch up (W50).
+    name: "Catch up",
+    stories: [
+      "home-fit-catch-up--medium",
+      "home-fit-catch-up--large",
+      "home-fit-catch-up--hover",
+      "home-fit-catch-up--edges",
+      "home-fit-catch-up--states",
+    ],
+  },
+  {
     // HW-24: Board (W52).
     name: "Board",
     stories: [
