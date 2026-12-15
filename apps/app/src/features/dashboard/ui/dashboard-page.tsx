@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -28,9 +28,13 @@ import { useEditMode } from "../hooks/use-edit-mode";
 import { useGridDrag } from "../hooks/use-grid-drag";
 import { galleryTypes } from "../registry/catalog";
 import { DashboardPager } from "./dashboard-pager";
-import { GalleryDialog } from "./gallery-dialog";
 import { GridSkeleton } from "./grid-skeleton";
 import { WidgetHost } from "./widget-host";
+
+/** The add-widget gallery: fetched right after the first screen, which never shows it. */
+const GalleryDialog = lazy(() =>
+  import("./gallery-dialog").then((m) => ({ default: m.GalleryDialog })),
+);
 
 const WEB_FALLBACK_CAPS: RuntimeCapabilities = {
   isDesktop: false,
@@ -116,6 +120,16 @@ export function DashboardPage() {
   // consumes Escape first (capture phase in the drag hook) and stops it, so
   // this only fires when idle-editing.
   useAppHotkeys({ "home.exit-edit": () => exit() }, { enabled: editing && !expandedOpen });
+  // E edits Home and finishes editing (HW-4; registry: `home.toggle-edit`).
+  useAppHotkeys(
+    {
+      "home.toggle-edit": () => {
+        if (isGestureLive()) return false;
+        toggle();
+      },
+    },
+    { enabled: !expandedOpen && !galleryOpen },
+  );
 
   // The Edit/Done control lives in the app-chrome bottom bar (the panel-toggle
   // slot, empty on Home). Broadcast our state so it renders the right icon, and
@@ -159,6 +173,11 @@ export function DashboardPage() {
   // (registry: `home.prev-page` / `home.next-page`).
   const turn = (by: 1 | -1) => () => {
     if (isGestureLive()) return; // not under a held widget (MOD-163)
+    // The page keys are on, so focus isn't on a tile by keys (HW-4): keep it
+    // on the pages, not handed to the next page's tile (whose keys would then
+    // take the next ←/→).
+    const pager = document.querySelector<HTMLElement>("[data-home-pager]");
+    if (pager?.contains(document.activeElement)) pager.focus({ preventScroll: true });
     goToIndex(activeIndex + by);
   };
   useAppHotkeys(
@@ -180,9 +199,13 @@ export function DashboardPage() {
               to-edit (450ms); mobile is out of scope, so this stays a known latent. */}
           <ContextMenu>
             <ContextMenuTrigger asChild>
-              <div className="flex min-h-0 flex-1 flex-col p-4">
+              {/* The pages carry the padding themselves (the pager), so a focus ring
+                  at the grid's edge sits inside the clipped viewport (HW-4). */}
+              <div className="flex min-h-0 flex-1 flex-col">
                 {dash.loading ? (
-                  <GridSkeleton />
+                  <div className="flex min-h-0 flex-1 flex-col p-4">
+                    <GridSkeleton />
+                  </div>
                 ) : (
                   <DashboardPager
                     layout={dash.layout}
@@ -193,6 +216,10 @@ export function DashboardPage() {
                     onWidgetPointerDown={startWidgetDrag}
                     onRemove={onRemove}
                     onResize={onResize}
+                    onCommit={(next) => {
+                      // Not under a held widget: its drop would overwrite the move.
+                      if (!isGestureLive()) dash.commitWidgets(activePage.id, next);
+                    }}
                     onPage={(dir) => {
                       // A swipe never turns the page under a held widget (MOD-163).
                       if (!isGestureLive()) dash.goToIndex(dash.activeIndex + dir);
@@ -208,13 +235,15 @@ export function DashboardPage() {
             </ContextMenuContent>
           </ContextMenu>
 
-          <GalleryDialog
-            open={galleryOpen}
-            onOpenChange={setGalleryOpen}
-            available={galleryAvailable}
-            onAdd={onAddWidget}
-            onAddToNewPage={onAddWidgetToNewPage}
-          />
+          <Suspense fallback={null}>
+            <GalleryDialog
+              open={galleryOpen}
+              onOpenChange={setGalleryOpen}
+              available={galleryAvailable}
+              onAdd={onAddWidget}
+              onAddToNewPage={onAddWidgetToNewPage}
+            />
+          </Suspense>
         </div>
       </WidgetHost>
     </DashboardDataProvider>

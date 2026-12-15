@@ -76,6 +76,8 @@ const WHERE: Partial<Record<CommandEntry["scope"], string>> = {
   "task-page": "A task's page",
   focus: "Focus",
   catchup: "Catch up",
+  "home-tile": "A widget",
+  "home-edit": "Editing Home",
   panel: "The right panel",
 };
 

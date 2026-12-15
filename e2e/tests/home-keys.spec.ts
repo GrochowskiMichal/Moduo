@@ -73,7 +73,7 @@ async function setPreferences(patch: Record<string, unknown>): Promise<void> {
     prefer: "resolution=merge-duplicates,return=minimal",
     body: {
       user_id: me.user.id,
-      preferences: { ...(row?.preferences ?? {}), ...patch },
+      preferences: { ...row?.preferences, ...patch },
       preferences_updated_at: new Date().toISOString(),
     },
   });
