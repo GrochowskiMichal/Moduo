@@ -11,8 +11,9 @@ import type { WidgetType } from "../engine/types";
 import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
-import { ClockWidget } from "../ui/widgets/clock-widget";
+import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CountdownWidget } from "../ui/widgets/countdown-widget";
+import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { EmailInboxWidget } from "../ui/widgets/email-inbox-widget";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
@@ -27,6 +28,7 @@ import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
+import { ViewWidgetLazy } from "../ui/widgets/view-widget-lazy";
 import { WeatherWidget } from "../ui/widgets/weather-widget";
 import { WIDGET_CATALOG } from "./catalog";
 import type { WidgetComponent, WidgetDefinition } from "./types";
@@ -45,7 +47,7 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "needs-attention": NeedsAttentionWidget,
   reconnect: ReconnectWidget,
   // DB-6 (utility + new) + DB-7 (habits):
-  clock: ClockWidget,
+  clock: ClockWidgetLazy,
   weather: WeatherWidget,
   // HW-11: a saved pomodoro tile loads as Focus timer; this only covers a
   // blob read before that (retireReplacedKinds).
@@ -66,6 +68,10 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   today: TodayWidgetLazy,
   // HW-11:
   "focus-timer": FocusTimerWidgetLazy,
+  // HW-15:
+  view: ViewWidgetLazy,
+  // HW-14:
+  deadlines: DeadlinesWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

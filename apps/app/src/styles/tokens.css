@@ -1171,6 +1171,74 @@
 [data-font="serif"]    { --font-ui: var(--font-body-serif); }
 [data-font="mono"]     { --font-ui: var(--font-body-mono); }
 
+/* Home faces (HW-40, specs/home-widgets.md AC15, H49 b, H50 b): Clock, Weather
+   and Countdown draw their numbers in the app font or one of eight face fonts,
+   Light, Regular or Bold. An element drawn in a face's font carries
+   data-face-font and data-face-weight (features/dashboard/faces/faces.ts
+   `faceTextProps`, whose FACE_FONTS carries the same weights; faces.test.ts
+   checks they match). The face fonts load lazily (styles/face-fonts/, assumption
+   7); until one arrives its fallback draws. The app font's Light is a true
+   Light only in Geist and Geist Mono, whose variable files the face loads. */
+:root {
+  /* The default app font is Geist: its variable file draws the true Light. */
+  --font-face-app:       "Geist Variable", var(--font-body-geist);
+  --font-face-geist:     "Geist Variable", "Geist", system-ui, sans-serif;
+  --font-face-fraunces:  "Fraunces Variable", "Fraunces", Georgia, serif;
+  --font-face-shoulders: "Big Shoulders Display Variable", "Geist", sans-serif;
+  --font-face-nunito:    "Nunito Variable", system-ui, sans-serif;
+  --font-face-mono:      "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  --font-face-bodoni:    "Bodoni Moda Variable", Georgia, serif;
+  --font-face-space:     "Space Grotesk Variable", system-ui, sans-serif;
+  --font-face-unbounded: "Unbounded Variable", system-ui, sans-serif;
+}
+[data-font="inter"],
+[data-font="pilat"],
+[data-font="cal"],
+[data-font="fraunces"],
+[data-font="serif"] { --font-face-app: var(--font-ui); }
+[data-font="mono"]  { --font-face-app: "Geist Mono Variable", var(--font-body-mono); }
+
+/* Each face font's Light, Regular and Bold (the real
+   weights its file has). styles/faces.css applies them by data-face-font. */
+:root {
+  --face-app-light: 250; --face-app-regular: 400; --face-app-bold: 700;
+  --face-geist-light: 250; --face-geist-regular: 400; --face-geist-bold: 700;
+  --face-fraunces-light: 300; --face-fraunces-regular: 400; --face-fraunces-bold: 700;
+  --face-shoulders-light: 300; --face-shoulders-regular: 400; --face-shoulders-bold: 700;
+  --face-nunito-light: 300; --face-nunito-regular: 400; --face-nunito-bold: 700;
+  --face-mono-light: 300; --face-mono-regular: 400; --face-mono-bold: 700;
+  --face-bodoni-light: 400; --face-bodoni-regular: 500; --face-bodoni-bold: 700;
+  --face-space-light: 300; --face-space-regular: 400; --face-space-bold: 700;
+  --face-unbounded-light: 250; --face-unbounded-regular: 400; --face-unbounded-bold: 700;
+}
+
+/* The sky (H32 b): a quiet day, dusk and night on Clock's Day and World faces,
+   per surface; never pink. Classes fill-sky-day / -dusk / -night. In
+   monochrome (the native dimmed and tinted widgets, REPLAN §3) the hues drop
+   to greys (--sky-mono-*): a face tile carries data-face-mono, and
+   styles/faces.css swaps them in. */
+:root,
+[data-surface="dark"] {
+  --sky-night: oklch(0.27 0.035 265);
+  --sky-day:   oklch(0.43 0.05 235);
+  --sky-dusk:  oklch(0.42 0.045 70);
+}
+[data-surface="black"] {
+  --sky-night: oklch(0.22 0.03 265);
+  --sky-day:   oklch(0.4 0.05 235);
+  --sky-dusk:  oklch(0.38 0.045 70);
+}
+[data-surface="light"] {
+  --sky-night: oklch(0.8 0.03 265);
+  --sky-day:   oklch(0.93 0.035 230);
+  --sky-dusk:  oklch(0.9 0.04 75);
+}
+:root {
+  --sky-mono-night: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --sky-mono-day:   color-mix(in oklab, var(--foreground) 26%, transparent);
+  --sky-mono-dusk:  color-mix(in oklab, var(--foreground) 17%, transparent);
+}
+
 /* ============================================================================
  * 10. Layout — content widths, sidebar widths, breakpoints
  * ==========================================================================*/
@@ -1453,6 +1521,9 @@
   --color-border:               var(--border);
   --color-input:                var(--input);
   --color-ring:                 var(--ring);
+  --color-sky-day:              var(--sky-day);
+  --color-sky-dusk:             var(--sky-dusk);
+  --color-sky-night:            var(--sky-night);
 
   --color-success:              var(--success);
   --color-success-foreground:   var(--success-foreground);

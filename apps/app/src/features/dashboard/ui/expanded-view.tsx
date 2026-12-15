@@ -36,7 +36,7 @@ import { SIZE_LABELS, type WidgetInstance, type WidgetSize } from "../engine/typ
 import type { TileBox } from "../kit/fit";
 import { type TileActions, TileActionsProvider } from "../kit/tile-actions";
 import { TileBoxProvider } from "../kit/tile-box";
-import { allowedSizesFor, widgetMeta } from "../registry/catalog";
+import { allowedSizesFor, widgetLink, widgetMeta } from "../registry/catalog";
 import { widgetSlots } from "../registry/widget-slots";
 import { openModuleRoute } from "../widget-nav";
 import { isTitleHidden, titleRowPatch } from "../widget-settings";
@@ -171,12 +171,12 @@ export function ExpandedView({
   const meta = isKnownKind(widget.type) ? widgetMeta(widget.type) : null;
   const known = meta !== null;
   const label = meta?.label ?? "Widget";
-  const route = meta?.openRoute;
-  const module = meta?.moduleLabel ?? meta?.label;
-  const openModule = route
+  const link = meta ? widgetLink(meta, widget.config) : null;
+  const module = link?.module ?? meta?.moduleLabel ?? meta?.label;
+  const openModule = link
     ? () => {
         onClose();
-        openModuleRoute(route, meta?.openSearch);
+        openModuleRoute(link.route, link.search);
       }
     : null;
 
@@ -335,6 +335,7 @@ function SettingsBody({
   const [measure, room] = useContentWidth();
   const { Settings } = widgetSlots(widget.type);
   const sizes = isKnownKind(widget.type) ? allowedSizesFor(widget.type) : [];
+  const meta = isKnownKind(widget.type) ? widgetMeta(widget.type) : null;
   // Side by side while the tile leaves the form its room; else the tile goes above.
   const beside = room === 0 || preview.outer.width + SETTINGS_GAP + FORM_MIN_W <= room;
 
@@ -357,20 +358,23 @@ function SettingsBody({
 
       <div className="flex min-w-0 flex-1 flex-col gap-5">
         {/* HW-7: the Name field goes here, above Title row. */}
-        <div className="flex flex-col gap-2">
-          <Eyebrow as="p">Title row</Eyebrow>
-          <SegmentedControl
-            aria-label="Title row"
-            size="sm"
-            className="self-start"
-            value={isTitleHidden(widget.config) ? "hide" : "show"}
-            items={[
-              { value: "show", label: "Show" },
-              { value: "hide", label: "Hide" },
-            ]}
-            onValueChange={(next) => updateConfig(titleRowPatch(next === "hide"))}
-          />
-        </div>
+        {/* A face has no title row (H75 a): no switch for one. */}
+        {meta?.face ? null : (
+          <div className="flex flex-col gap-2">
+            <Eyebrow as="p">Title row</Eyebrow>
+            <SegmentedControl
+              aria-label="Title row"
+              size="sm"
+              className="self-start"
+              value={isTitleHidden(widget.config) ? "hide" : "show"}
+              items={[
+                { value: "show", label: "Show" },
+                { value: "hide", label: "Hide" },
+              ]}
+              onValueChange={(next) => updateConfig(titleRowPatch(next === "hide"))}
+            />
+          </div>
+        )}
 
         {sizes.length > 0 ? (
           <div className="flex flex-col gap-2">

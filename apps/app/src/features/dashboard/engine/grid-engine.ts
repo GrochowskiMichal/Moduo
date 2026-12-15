@@ -572,8 +572,9 @@ export function sanitizeLayout(raw: unknown): DashboardLayout {
  * Fit every widget to a size its type still offers (a type may drop a size:
  * chat's widget dropped L in CV-22). A saved size the type no longer has
  * becomes the largest allowed size that fits inside its old span, so the page
- * stays overlap-free, then each changed page compacts. `allowed` comes from the
- * catalog (the engine stays dependency-free).
+ * stays overlap-free. Nothing moves: the cells it frees stay empty (AC2, HW-40;
+ * it used to compact the page, which moved its neighbours). `allowed` comes
+ * from the catalog (the engine stays dependency-free).
  */
 export function fitAllowedSizes(
   layout: DashboardLayout,
@@ -599,7 +600,7 @@ export function fitAllowedSizes(
     });
     if (!pageChanged) return page;
     changed = true;
-    return { ...page, widgets: compact(widgets) };
+    return { ...page, widgets };
   });
   return changed ? { ...layout, pages } : layout;
 }

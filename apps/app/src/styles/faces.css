@@ -1,0 +1,120 @@
+/* ═══ Home faces: the font, weight and sky a face draws with (HW-40) ═══
+ *
+ * Clock, Weather and Countdown draw their numbers in the app font or one of
+ * eight face fonts (features/dashboard/faces/faces.ts documents the API). An
+ * element in a face's font carries data-face-font and data-face-weight; these
+ * rules give it the font's family and real weights from
+ * tokens.css (--font-face-*, --face-<font>-*), and its letter spacing (a
+ * property of the font, so it stays here). A face tile in monochrome
+ * carries data-face-mono: its sky turns grey. Tokens only.
+ */
+
+[data-face-font] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* global.css gives every element the app font (`*`): inside a face's text the
+   face's font carries on. */
+[data-face-font] * {
+  font-family: inherit;
+}
+
+[data-face-font="app"] {
+  --face-w-light: var(--face-app-light);
+  --face-w-regular: var(--face-app-regular);
+  --face-w-bold: var(--face-app-bold);
+
+  font-family: var(--font-face-app);
+  letter-spacing: -0.04em;
+}
+
+[data-face-font="geist"] {
+  --face-w-light: var(--face-geist-light);
+  --face-w-regular: var(--face-geist-regular);
+  --face-w-bold: var(--face-geist-bold);
+
+  font-family: var(--font-face-geist);
+  letter-spacing: -0.04em;
+}
+
+[data-face-font="fraunces"] {
+  --face-w-light: var(--face-fraunces-light);
+  --face-w-regular: var(--face-fraunces-regular);
+  --face-w-bold: var(--face-fraunces-bold);
+
+  font-family: var(--font-face-fraunces);
+  font-style: italic;
+  letter-spacing: -0.02em;
+}
+
+[data-face-font="shoulders"] {
+  --face-w-light: var(--face-shoulders-light);
+  --face-w-regular: var(--face-shoulders-regular);
+  --face-w-bold: var(--face-shoulders-bold);
+
+  font-family: var(--font-face-shoulders);
+  letter-spacing: 0;
+}
+
+[data-face-font="nunito"] {
+  --face-w-light: var(--face-nunito-light);
+  --face-w-regular: var(--face-nunito-regular);
+  --face-w-bold: var(--face-nunito-bold);
+
+  font-family: var(--font-face-nunito);
+  letter-spacing: -0.02em;
+}
+
+[data-face-font="mono"] {
+  --face-w-light: var(--face-mono-light);
+  --face-w-regular: var(--face-mono-regular);
+  --face-w-bold: var(--face-mono-bold);
+
+  font-family: var(--font-face-mono);
+  letter-spacing: -0.04em;
+}
+
+[data-face-font="bodoni"] {
+  --face-w-light: var(--face-bodoni-light);
+  --face-w-regular: var(--face-bodoni-regular);
+  --face-w-bold: var(--face-bodoni-bold);
+
+  font-family: var(--font-face-bodoni);
+  letter-spacing: -0.02em;
+}
+
+[data-face-font="space"] {
+  --face-w-light: var(--face-space-light);
+  --face-w-regular: var(--face-space-regular);
+  --face-w-bold: var(--face-space-bold);
+
+  font-family: var(--font-face-space);
+  letter-spacing: -0.03em;
+}
+
+[data-face-font="unbounded"] {
+  --face-w-light: var(--face-unbounded-light);
+  --face-w-regular: var(--face-unbounded-regular);
+  --face-w-bold: var(--face-unbounded-bold);
+
+  font-family: var(--font-face-unbounded);
+  letter-spacing: -0.03em;
+}
+
+[data-face-weight="light"] {
+  font-weight: var(--face-w-light);
+}
+
+[data-face-weight="regular"] {
+  font-weight: var(--face-w-regular);
+}
+
+[data-face-weight="bold"] {
+  font-weight: var(--face-w-bold);
+}
+
+[data-face-mono] {
+  --sky-night: var(--sky-mono-night);
+  --sky-day: var(--sky-mono-day);
+  --sky-dusk: var(--sky-mono-dusk);
+}

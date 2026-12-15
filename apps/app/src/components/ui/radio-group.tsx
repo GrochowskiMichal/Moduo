@@ -103,4 +103,22 @@ function RadioGroupTile({
   );
 }
 
-export { RadioGroup, RadioGroupItem, RadioGroupTile };
+/**
+ * A choice that draws its own content (a face thumbnail, a font named in
+ * itself): the radio's semantics, arrow keys and roving focus, no dot. The
+ * caller styles the checked state (`data-[state=checked]:`) and the focus ring.
+ */
+function RadioGroupChoice({
+  className,
+  ...props
+}: React.ComponentProps<typeof RadioGroupPrimitive.Item>) {
+  return (
+    <RadioGroupPrimitive.Item
+      data-slot="radio-group-choice"
+      className={cn("outline-none disabled:cursor-not-allowed disabled:opacity-50", className)}
+      {...props}
+    />
+  );
+}
+
+export { RadioGroup, RadioGroupChoice, RadioGroupItem, RadioGroupTile };

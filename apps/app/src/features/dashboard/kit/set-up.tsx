@@ -1,6 +1,8 @@
 // HW-3 — an unset widget shows one "Set up" (AC7, H19), which opens its
 // settings in the expanded view. Nothing else on the tile asks for setup.
 
+import type { ReactNode } from "react";
+
 import { Button } from "@/components/ui/button";
 
 import type { IllustrationKey } from "./illustrations";
@@ -14,7 +16,8 @@ export interface SetUpStateProps {
   title: string;
   /** A quiet second line, when the tile has room. */
   detail?: string;
-  illustration?: IllustrationKey;
+  /** One of the kit's drawings, or the widget's own paths in the 96 × 72 frame. */
+  illustration?: IllustrationKey | ReactNode;
 }
 
 /** The unset state: centred, a line drawing, the widget's words and one "Set up". */
