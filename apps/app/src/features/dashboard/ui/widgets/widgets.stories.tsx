@@ -3,7 +3,7 @@ import { useEffect } from "react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ReachSignals } from "@/features/contacts/reach";
-import type { RecentNoteRow } from "@/features/notes/recent";
+import type { RecentNoteRow } from "@/features/notes/home";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
 import type { TasksModuleBundle, TimeReportRow } from "@/features/tasks/model";
@@ -219,7 +219,7 @@ function Gallery({ density }: { density: WidgetDensity }) {
     ["today", "4x2"],
     ["people-to-reach", "2x2"],
     ["activity", "4x4"],
-    ["notes", "4x2"],
+    ["recent-notes", "2x2"],
     ["inbox", "4x2"],
     ["timetracking", "2x2"],
     // TV-H1:

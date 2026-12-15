@@ -47,6 +47,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "notes",
     openRoute: "/notes",
+    // HW-36: every saved tile opens as Recent notes (a 4×2 or 4×4 fits to 2×2 in place).
+    replacedBy: "recent-notes",
+  },
+  // HW-36 (W33): Notes' recently touched notes with their first line, fitted by height.
+  "recent-notes": {
+    type: "recent-notes",
+    label: "Recent notes",
+    moduleLabel: "Notes",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "notes",
+    openRoute: "/notes",
+    drawsOwnTitle: true,
   },
   calendar: {
     type: "calendar",
@@ -391,7 +405,7 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
 /** The widget types whose bodies exist in DB-5 (the rest are placeholders). */
 export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "focus",
-  "notes",
+  "recent-notes",
   "today",
   "timetracking",
   "inbox",

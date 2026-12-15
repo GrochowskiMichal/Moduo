@@ -32,6 +32,7 @@ import {
 } from "../ui/widgets/focus-timer-widget-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
+import { RecentNotesExpandedLazy } from "../ui/widgets/recent-notes-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextExpandedLazy } from "../ui/widgets/up-next-widget-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
@@ -96,6 +97,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   board: { Expanded: LazyBoardExpanded },
   // HW-35:
   activity: { Expanded: ActivityExpandedLazy },
+  // HW-36:
+  "recent-notes": { Expanded: RecentNotesExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

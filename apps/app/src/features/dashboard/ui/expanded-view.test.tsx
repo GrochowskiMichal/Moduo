@@ -88,10 +88,28 @@ describe("click model", () => {
   });
 
   it("a control inside the tile does its own thing and never expands", () => {
+    // Quick capture's field is the tile's own control.
+    const capture: WidgetInstance = {
+      id: "q1",
+      type: "quick-capture",
+      size: "2x2",
+      x: 0,
+      y: 0,
+      config: {},
+    };
+    render(<Harness widgets={[capture]} />);
+    fireEvent.click(screen.getByPlaceholderText("Capture a task…"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a row expands on that row, and ⌘-click on it opens the item (H26 a, HW-36)", async () => {
     render(<Harness widgets={[NOTES]} />);
-    fireEvent.click(screen.getByRole("button", { name: /Kickoff notes/ }));
+    const row = await screen.findByRole("button", { name: /Kickoff notes/ });
+    fireEvent.click(row, { metaKey: true });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(opened).toEqual([{ type: "note", id: "note-1" }]);
+    fireEvent.click(row);
+    expect(screen.getByRole("dialog", { name: "Notes" })).toBeTruthy();
   });
 
   it("⌘-click and the title open the module, not the box", () => {
