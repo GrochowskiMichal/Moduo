@@ -105,7 +105,7 @@ describe("six sizes", () => {
   });
 
   it("resizes a Small up to Big and back down", () => {
-    const big = resizeWidget([w("a", "tasks", "1x1", 0, 0)], "a", "4x4")!;
+    const big = resizeWidget([w("a", "focus", "1x1", 0, 0)], "a", "4x4")!;
     expect(rectOf(big[0]!)).toEqual({ x: 0, y: 0, w: 4, h: 4 });
     const small = resizeWidget(big, "a", "1x1")!;
     expect(rectOf(small[0]!)).toEqual({ x: 0, y: 0, w: 1, h: 1 });
@@ -115,7 +115,7 @@ describe("six sizes", () => {
 describe("geometry (AC2)", () => {
   it("spanOf / rectOf read the preset", () => {
     expect(spanOf("4x4")).toEqual({ w: 4, h: 4 });
-    expect(rectOf(w("a", "tasks", "4x2", 1, 2))).toEqual({ x: 1, y: 2, w: 4, h: 2 });
+    expect(rectOf(w("a", "focus", "4x2", 1, 2))).toEqual({ x: 1, y: 2, w: 4, h: 2 });
   });
 
   it("inBounds respects the 8×4 walls", () => {
@@ -182,7 +182,7 @@ describe("compact", () => {
 
   it("is idempotent", () => {
     for (const fixture of [
-      [w("a", "clock", "2x2", 2, 0), w("b", "tasks", "4x2", 4, 2)],
+      [w("a", "clock", "2x2", 2, 0), w("b", "focus", "4x2", 4, 2)],
       [w("a", "notes", "4x4", 4, 0), w("b", "clock", "2x2", 0, 2), w("c", "clock", "2x2", 2, 2)],
       fullOfS(),
     ]) {
@@ -261,7 +261,7 @@ describe("resolveDrag", () => {
 
 describe("resizeWidget", () => {
   it("grows a widget when there is room", () => {
-    const result = resizeWidget([w("a", "tasks", "2x2", 0, 0)], "a", "4x4");
+    const result = resizeWidget([w("a", "focus", "2x2", 0, 0)], "a", "4x4");
     expect(result).not.toBeNull();
     expect(result![0]).toMatchObject({ size: "4x4" });
     expect(isValidPlacement(result!)).toBe(true);
@@ -269,20 +269,20 @@ describe("resizeWidget", () => {
 
   it("returns null when the new size cannot fit even after pushing", () => {
     // A→L needs the full height of cols 0–3; the XL then has no 8-wide slot left.
-    const board = [w("a", "tasks", "2x2", 0, 0), w("b", "calendar", "8x2", 0, 2)];
+    const board = [w("a", "focus", "2x2", 0, 0), w("b", "calendar", "8x2", 0, 2)];
     const result = resizeWidget(board, "a", "4x4");
     expect(result).toBeNull();
   });
 
   it("clones (no-op) when the size is unchanged", () => {
-    const board = [w("a", "tasks", "2x2", 0, 0)];
+    const board = [w("a", "focus", "2x2", 0, 0)];
     const result = resizeWidget(board, "a", "2x2");
     expect(result).toEqual(board);
     expect(result).not.toBe(board);
   });
 
   it("returns null for an unknown id", () => {
-    expect(resizeWidget([w("a", "tasks", "2x2", 0, 0)], "nope", "4x4")).toBeNull();
+    expect(resizeWidget([w("a", "focus", "2x2", 0, 0)], "nope", "4x4")).toBeNull();
   });
 });
 
@@ -315,15 +315,15 @@ describe("removeWidget", () => {
 
 describe("sanitizeWidget", () => {
   it("accepts a well-formed widget and copies its config (no aliasing untrusted input)", () => {
-    const raw = { id: "a", type: "tasks", size: "4x2", x: 2, y: 1, config: { projectIds: [] } };
+    const raw = { id: "a", type: "focus", size: "4x2", x: 2, y: 1, config: { projectIds: [] } };
     const out = sanitizeWidget(raw)!;
     expect(out).toEqual(raw);
     expect(out.config).not.toBe(raw.config); // fresh object — mutating it can't corrupt the JSONB
   });
 
   it("rejects missing id / unknown type / unknown size / non-object", () => {
-    expect(sanitizeWidget({ type: "tasks", size: "2x2" })).toBeNull();
-    expect(sanitizeWidget({ id: "a", type: "tasks", size: "XXL" })).toBeNull();
+    expect(sanitizeWidget({ type: "focus", size: "2x2" })).toBeNull();
+    expect(sanitizeWidget({ id: "a", type: "focus", size: "XXL" })).toBeNull();
     expect(sanitizeWidget(null)).toBeNull();
     expect(sanitizeWidget("nope")).toBeNull();
   });
@@ -351,7 +351,7 @@ describe("sanitizeLayout", () => {
         {
           id: "p",
           widgets: [
-            { id: "ok", type: "tasks", size: "2x2", x: 0, y: 0, config: {} },
+            { id: "ok", type: "focus", size: "2x2", x: 0, y: 0, config: {} },
             { id: "bad", type: "stocks", size: "2x2", x: 2, y: 0, config: {} },
           ],
         },
@@ -367,7 +367,7 @@ describe("sanitizeLayout", () => {
         {
           id: "p",
           widgets: [
-            { id: "a", type: "tasks", size: "2x2", x: 99, y: 99, config: {} }, // out of bounds
+            { id: "a", type: "focus", size: "2x2", x: 99, y: 99, config: {} }, // out of bounds
             { id: "b", type: "notes", size: "2x2", x: 0, y: 0, config: {} },
             { id: "c", type: "clock", size: "2x2", x: 0, y: 0, config: {} }, // overlaps b
           ],
@@ -385,7 +385,7 @@ describe("sanitizeLayout", () => {
         {
           id: "dup",
           widgets: [
-            { id: "a", type: "tasks", size: "2x2", x: 0, y: 0, config: {} },
+            { id: "a", type: "focus", size: "2x2", x: 0, y: 0, config: {} },
             { id: "a", type: "notes", size: "2x2", x: 2, y: 0, config: {} },
           ],
         },
@@ -393,7 +393,7 @@ describe("sanitizeLayout", () => {
       ],
     });
     expect(out.pages[0].widgets).toHaveLength(1);
-    expect(out.pages[0].widgets[0].type).toBe("tasks");
+    expect(out.pages[0].widgets[0].type).toBe("focus");
     expect(new Set(out.pages.map((p) => p.id)).size).toBe(out.pages.length);
   });
 
@@ -404,7 +404,7 @@ describe("sanitizeLayout", () => {
         {
           id: "home",
           widgets: [
-            { id: "a", type: "tasks" as const, size: "4x4" as const, x: 0, y: 0, config: {} },
+            { id: "a", type: "focus" as const, size: "4x4" as const, x: 0, y: 0, config: {} },
             { id: "b", type: "calendar" as const, size: "4x2" as const, x: 4, y: 0, config: {} },
           ],
         },
@@ -497,7 +497,7 @@ describe("invariants (property)", () => {
 
   it("sanitizeLayout never throws and always yields valid, non-empty pages on garbage", () => {
     const rng = prng(0x5eed);
-    const badTypes = ["tasks", "stocks", "", "clock", 42, null];
+    const badTypes = ["focus", "stocks", "", "clock", 42, null];
     const badSizes = ["2x2", "XXL", "4x2", null, 7, "4x4"];
     for (let iter = 0; iter < 300; iter++) {
       const widgets = Array.from({ length: Math.floor(rng() * 12) }, (_, k) => ({

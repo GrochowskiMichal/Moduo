@@ -1,5 +1,6 @@
 // Home's Tasks widgets (TV-H1, tasks-v3 §18, REPLAN ❓12, Chat's CH70): the
-// pure rules behind the Tasks widget (Focus, else Open), the time widget (your
+// pure rules behind the Focus widget (HW-10) and the older Tasks widget's
+// Focus, else Open, the time widget (your
 // tracked task time this week), the Team widget (each person's load) and the
 // Upcoming widget. Everything reads the workspace's shared store, which holds
 // only what the reader can see, so no count ever includes a hidden task. Pure:
@@ -9,8 +10,16 @@ import { isOpenTask, taskCategoryOf } from "@contracts/vocabularies";
 
 import { focusLineup } from "./focus-screen";
 import { type TaskGroup, todayStr } from "./helpers";
-import { estimateOf, type Task, type TaskQueueEntry, type TimeReportRow } from "./model";
+import {
+  type Bucket,
+  estimateOf,
+  PRIVATE_PROJECT_LABEL,
+  type Task,
+  type TaskQueueEntry,
+  type TimeReportRow,
+} from "./model";
 import { queueEntriesOf } from "./queue";
+import { rowDate } from "./row-layout";
 import { isOtherTeamsWork, isUnclaimed } from "./teams";
 import {
   inCoverage,
@@ -71,6 +80,101 @@ export function focusOrOpen(input: {
     heading: "Open",
     nowId: null,
   };
+}
+
+// ── the Focus widget (HW-10, W09) ───────────────────────────────────────────
+
+/** One row of Home's Focus widget, ready to draw. */
+export type FocusRow = {
+  task: Task;
+  /** Checked off on Home this visit: struck through, in its place (H27 a). */
+  done: boolean;
+  /** The project's name ("Private project" when you can't see it). */
+  project: string;
+  /** The project's hue for its dot (a label colour name), or null. */
+  projectColor: string | null;
+  /** The date that matters next: "14:00" today, "Today", "Fri"; null with none. */
+  when: string | null;
+  /** A due date that has passed on an open task (said in words, never a colour). */
+  late: boolean;
+  /** Its estimate as the studio writes it, "45 min", "1 h 30 min"; null without one. */
+  estimate: string | null;
+};
+
+/** What Tasks' rows add to a passed due date; Home says "late" without the dot. */
+const LATE_SUFFIX = " · late";
+
+/** A length in minutes as Home's studio writes it: "45 min", "1 h", "1 h 30 min". */
+export function spokenDuration(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/**
+ * W09 Focus (HW-10): my Focus line-up in Focus's own order (the task a
+ * session is on first, then Up next), open tasks only, narrowed to the
+ * widget's projects (none = all). Nothing lined up is an empty queue: the
+ * widget says so and never falls back to other tasks (the studio's frames).
+ * A task checked off on Home stays where it was, struck through, until the
+ * person leaves (H27 a): `checked` holds each one's row index, and it keeps
+ * that place after finishing took it out of the line-up; once it's back in
+ * the line-up (an Undo), the line-up's place wins.
+ */
+export function focusRows(input: {
+  tasks: readonly Task[];
+  buckets: readonly Bucket[];
+  queue: readonly TaskQueueEntry[];
+  userId: string | null;
+  projectIds?: readonly string[];
+  /** The task a Focus session in this workspace is on, if any. */
+  sessionTaskId?: string | null;
+  /** Tasks checked off on Home this visit, by the row they were on. */
+  checked?: ReadonlyMap<string, number>;
+  now: Date;
+}): FocusRow[] {
+  const projects = input.projectIds ?? [];
+  const inScope = (t: Task) => projects.length === 0 || projects.includes(t.bucketId);
+  const byId = new Map<string, Task>();
+  for (const t of input.tasks) if (live(t)) byId.set(t.id, t);
+  const queued = queueEntriesOf([...input.queue], input.userId)
+    .map((e) => byId.get(e.taskId))
+    .filter((t): t is Task => t !== undefined && isOpenTask(t) && inScope(t));
+  const session = input.sessionTaskId ? (byId.get(input.sessionTaskId) ?? null) : null;
+  const lineup = focusLineup(queued, session && inScope(session) ? session : null);
+  const tasks = lineup.now ? [lineup.now, ...lineup.upNext] : [...lineup.upNext];
+
+  const checked = input.checked ?? new Map<string, number>();
+  const shown = new Set(tasks.map((t) => t.id));
+  const kept = [...checked]
+    .filter(([id]) => {
+      const t = byId.get(id);
+      return !shown.has(id) && t !== undefined && inScope(t);
+    })
+    .sort((a, b) => a[1] - b[1]);
+  for (const [id, index] of kept) {
+    const t = byId.get(id);
+    if (t) tasks.splice(Math.min(Math.max(0, index), tasks.length), 0, t);
+  }
+
+  const bucketOf = new Map(input.buckets.map((b) => [b.id, b]));
+  return tasks.map((task) => {
+    const bucket = bucketOf.get(task.bucketId);
+    const date = rowDate(task, input.now);
+    const late = date?.kind === "due" && date.label.endsWith(LATE_SUFFIX);
+    const minutes = estimateOf(task);
+    return {
+      task,
+      done: checked.has(task.id) && !isOpenTask(task),
+      project: bucket ? bucket.name : PRIVATE_PROJECT_LABEL,
+      projectColor: bucket?.color ?? null,
+      when: date ? (late ? date.label.slice(0, -LATE_SUFFIX.length) : date.label) : null,
+      late,
+      estimate: minutes && minutes > 0 ? spokenDuration(minutes) : null,
+    };
+  });
 }
 
 /**

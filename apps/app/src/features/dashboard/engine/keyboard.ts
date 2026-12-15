@@ -3,7 +3,8 @@
 // the engine's own drag resolver, so a key does what a drag of the same tile
 // would.
 
-import { commitLayout, isValidPlacement, rectOf, resizeWidget, resolveDrag } from "./grid-engine";
+import { commitLayout, isValidPlacement, rectOf, resolveDrag } from "./grid-engine";
+import { resizeInPlace } from "./resize";
 import { GRID_COLS, GRID_ROWS, WIDGET_SIZES, type WidgetInstance, type WidgetSize } from "./types";
 
 export type Direction = "left" | "right" | "up" | "down";
@@ -162,7 +163,8 @@ export function moveTile(
 /**
  * Edit mode's ⇧arrow: the page with `id` at its next size up (`by` 1) or down
  * (-1) among `allowed`, in the picker's order, skipping a size with no room.
- * Null when there's no bigger (or smaller) size that fits.
+ * Null when there's no bigger (or smaller) size that fits. It resizes in place
+ * from the top-left, like the corner (HW-5, H85 a): nothing else moves.
  */
 export function stepSize(
   widgets: readonly WidgetInstance[],
@@ -176,7 +178,7 @@ export function stepSize(
   const order = [...allowed].sort((a, b) => (rank(a) - rank(b)) * by);
   for (const size of order) {
     if ((rank(size) - rank(from.size)) * by <= 0) continue;
-    const next = resizeWidget(widgets, id, size);
+    const next = resizeInPlace(widgets, id, size);
     if (next) return next;
   }
   return null;

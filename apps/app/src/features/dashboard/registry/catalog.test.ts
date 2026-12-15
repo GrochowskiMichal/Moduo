@@ -14,6 +14,7 @@ import {
   isTypeAvailable,
   type LanePermissions,
   permissionFor,
+  shownOnHome,
   WIDGET_CATALOG,
 } from "./catalog";
 
@@ -111,7 +112,7 @@ describe("permission + capability gating (AC8)", () => {
   });
 
   it("tasks-lane widgets follow the tasks permission", () => {
-    expect(permissionFor("tasks", { tasks: "view", notes: "edit" })).toBe("view");
+    expect(permissionFor("focus", { tasks: "view", notes: "edit" })).toBe("view");
     expect(permissionFor("needs-attention", { tasks: "none", notes: "edit" })).toBe("none");
     expect(permissionFor("calendar", { tasks: "edit", notes: "none" })).toBe("edit");
   });
@@ -123,7 +124,7 @@ describe("permission + capability gating (AC8)", () => {
   it("email is unavailable on web, available on desktop", () => {
     expect(isTypeAvailable("email", WEB_CAPS)).toBe(false);
     expect(isTypeAvailable("email", DESKTOP_CAPS)).toBe(true);
-    expect(isTypeAvailable("tasks", WEB_CAPS)).toBe(true);
+    expect(isTypeAvailable("focus", WEB_CAPS)).toBe(true);
   });
 
   it("the time widget reads task time, so it's on web too (TV-H1)", () => {
@@ -140,7 +141,7 @@ describe("permission + capability gating (AC8)", () => {
   it("gallery hides a locked module's widgets (permission none)", () => {
     const noTasks: LanePermissions = { tasks: "none", notes: "edit" };
     const gallery = galleryTypes(noTasks, DESKTOP_CAPS);
-    expect(gallery).not.toContain("tasks");
+    expect(gallery).not.toContain("focus");
     expect(gallery).not.toContain("needs-attention");
     expect(gallery).not.toContain("today");
     expect(gallery).toContain("notes");
@@ -151,7 +152,7 @@ describe("permission + capability gating (AC8)", () => {
     const gallery = galleryTypes(ALL_EDIT, WEB_CAPS);
     expect(gallery).not.toContain("email");
     expect(gallery).toContain("timetracking");
-    expect(gallery).toContain("tasks");
+    expect(gallery).toContain("focus");
   });
 
   it("gallery includes every type but the replaced ones when all lanes edit + all capabilities present", () => {
@@ -172,5 +173,26 @@ describe("ANW-12: the Board widget (AC18, AC1)", () => {
     expect(
       galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: true }).filter((t) => t !== "board"),
     ).toEqual(galleryTypes(ALL_EDIT, DESKTOP_CAPS));
+  });
+});
+
+describe("agents gate (AC12)", () => {
+  it("Board and Agent output pin are absent from the gallery and Home while agents are off", () => {
+    const agentKinds = WIDGET_TYPES.filter((t) => WIDGET_CATALOG[t].needsAgents === true);
+    // Board now; HW-26 sets the flag on the Agent output pin when it lands.
+    expect(agentKinds).toContain("board");
+    for (const kind of agentKinds) {
+      expect(galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: false })).not.toContain(kind);
+      expect(galleryTypes(ALL_EDIT, { ...WEB_CAPS, anw: false })).not.toContain(kind);
+      expect(galleryTypes(ALL_EDIT, { ...WEB_CAPS, anw: true })).toContain(kind);
+      expect(shownOnHome(kind, false)).toBe(false);
+      expect(shownOnHome(kind, true)).toBe(true);
+    }
+  });
+
+  it("gates nothing else on Home, and a kind this client doesn't know stays", () => {
+    const hidden = WIDGET_TYPES.filter((t) => !shownOnHome(t, false));
+    expect(hidden).toEqual(WIDGET_TYPES.filter((t) => WIDGET_CATALOG[t].needsAgents === true));
+    expect(shownOnHome("a-kind-from-a-newer-client", false)).toBe(true);
   });
 });

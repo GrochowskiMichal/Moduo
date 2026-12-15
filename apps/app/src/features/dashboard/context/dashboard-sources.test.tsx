@@ -47,7 +47,7 @@ describe("Home's data per source (TS-3b)", () => {
 describe("which tiles hold the workspace's task store", () => {
   it("Deadlines reads tasks, so a page with only Deadlines on it loads them (HW-14)", () => {
     expect(TASK_STORE_KINDS).toContain("deadlines");
-    for (const kind of ["tasks", "today", "focus-timer", "upcoming", "team"] as const) {
+    for (const kind of ["focus", "today", "focus-timer", "upcoming", "team"] as const) {
       expect(TASK_STORE_KINDS).toContain(kind);
     }
   });

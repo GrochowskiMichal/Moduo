@@ -21,12 +21,14 @@ import {
   dispatchDashboardEditChanged,
   dispatchDashboardPager,
 } from "../edit-mode-events";
-import { removeWidget, resizeWidget } from "../engine/grid-engine";
+import { findFirstFit, removeWidget, spanOf } from "../engine/grid-engine";
+import { placeNewAt, resizeInPlace } from "../engine/resize";
 import type { WidgetSize, WidgetType } from "../engine/types";
 import { useDashboardLayout } from "../hooks/use-dashboard-layout";
 import { useEditMode } from "../hooks/use-edit-mode";
 import { useGridDrag } from "../hooks/use-grid-drag";
 import { galleryTypes } from "../registry/catalog";
+import { newWidgetInstance } from "../registry/instance";
 import { DashboardPager } from "./dashboard-pager";
 import { GridSkeleton } from "./grid-skeleton";
 import { WidgetHost } from "./widget-host";
@@ -80,6 +82,9 @@ export function DashboardPage() {
     dash.addWidgetToNewPage(type, size);
     toast("Added to a new page");
   };
+  // The gallery's drag (HW-5): a new widget dropped at a cell of this page.
+  const placeNew = (type: WidgetType, size: WidgetSize, cell: { x: number; y: number }) =>
+    placeNewAt(activePage.widgets, newWidgetInstance(type, size), cell);
 
   const activePage = dash.layout.pages[dash.activeIndex] ?? dash.layout.pages[0];
   const { goToIndex, activeIndex, addPage, removePage } = dash;
@@ -95,19 +100,18 @@ export function DashboardPage() {
 
   const onRemove = (id: string) =>
     dash.commitWidgets(activePage.id, removeWidget(activePage.widgets, id));
-  // A resize that can't fit anywhere keeps the current size (spec edge case).
-  const onResize = (id: string, size: WidgetSize) =>
-    dash.commitWidgets(
-      activePage.id,
-      resizeWidget(activePage.widgets, id, size) ?? activePage.widgets,
-    );
+  // A resize with no room keeps the current size, and nothing else moves (H85 a).
+  const onResize = (id: string, size: WidgetSize) => {
+    const next = resizeInPlace(activePage.widgets, id, size);
+    if (next) dash.commitWidgets(activePage.id, next);
+  };
 
   // Settings change a widget's size on whichever page holds it (HW-3).
   const { layout, commitWidgets } = dash;
   const resizeOnItsPage = useCallback(
     (id: string, size: WidgetSize) => {
       const page = layout.pages.find((p) => p.widgets.some((w) => w.id === id));
-      const next = page ? resizeWidget(page.widgets, id, size) : null;
+      const next = page ? resizeInPlace(page.widgets, id, size) : null;
       if (page && next) commitWidgets(page.id, next);
     },
     [layout, commitWidgets],
@@ -240,8 +244,15 @@ export function DashboardPage() {
               open={galleryOpen}
               onOpenChange={setGalleryOpen}
               available={galleryAvailable}
+              gridRef={gridRef}
+              fits={(size) => findFirstFit(activePage.widgets, spanOf(size)) !== null}
               onAdd={onAddWidget}
               onAddToNewPage={onAddWidgetToNewPage}
+              canPlaceAt={(type, size, cell) => placeNew(type, size, cell) !== null}
+              onPlaceAt={(type, size, cell) => {
+                const next = placeNew(type, size, cell);
+                if (next) dash.commitWidgets(activePage.id, next);
+              }}
             />
           </Suspense>
         </div>
