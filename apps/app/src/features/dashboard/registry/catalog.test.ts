@@ -14,6 +14,7 @@ import {
   isTypeAvailable,
   type LanePermissions,
   permissionFor,
+  retireReplacedKinds,
   shownOnHome,
   WIDGET_CATALOG,
 } from "./catalog";
@@ -89,6 +90,39 @@ describe("widget catalog declarations (AC2)", () => {
     expect(WIDGET_CATALOG.deadlines.openRoute).toBe("/tasks");
     expect(WIDGET_CATALOG.deadlines.replacedBy).toBeUndefined();
     expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("deadlines");
+  });
+
+  it("Inbox offers exactly the sizes the studio drew and replaces the old email tile (HW-18, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG.inbox.sizes).toEqual(["4x2", "4x4"]);
+    expect(WIDGET_CATALOG.inbox.defaultSize).toBe("4x2");
+    expect(WIDGET_CATALOG.inbox.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.inbox.openRoute).toBe("/email");
+    expect(WIDGET_CATALOG.email.replacedBy).toBe("inbox");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("inbox");
+    expect(gallery).not.toContain("email");
+    // On the web the tile draws Mail's web state ("Mail lives on your Mac"), so
+    // the platform gate never replaces it with a placeholder.
+    expect(isTypeAvailable("inbox", WEB_CAPS)).toBe(true);
+  });
+
+  it("a saved email tile opens as Inbox in the same place and size (HW-18, AC2)", () => {
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            { id: "w-mail", type: "email", size: "4x4", x: 4, y: 0, config: {} },
+            { id: "w-clock", type: "clock", size: "2x2", x: 0, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-mail", type: "inbox", size: "4x4", x: 4, y: 0, config: {} },
+      { id: "w-clock", type: "clock", size: "2x2", x: 0, y: 0, config: {} },
+    ]);
   });
 
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
