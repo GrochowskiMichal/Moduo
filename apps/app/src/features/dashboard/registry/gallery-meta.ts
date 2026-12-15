@@ -97,4 +97,8 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
     icon: Inbox,
     description: "What's waiting for you in Chat: mentions, replies, messages.",
   },
+  hub: {
+    icon: Pin,
+    description: "One client, project or item: its people, next meeting, open tasks and latest.",
+  },
 };

@@ -291,6 +291,32 @@ describe("widget catalog declarations (AC2)", () => {
     expect(retireReplacedKinds(before)).toBe(before);
   });
 
+  it("Hub offers every size from 1×1 to 4×4 and a saved Pinned tile becomes one, its pick kept (HW-30, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG.hub.sizes).toEqual(["1x1", "2x1", "2x2", "4x2", "4x4"]);
+    expect(WIDGET_CATALOG.hub.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.pinned.replacedBy).toBe("hub");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("hub");
+    expect(gallery).not.toContain("pinned");
+    const pick = { pinned: { type: "company", id: "co1", label: "Northwind", icon: null } };
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            { id: "w-pin", type: "pinned", size: "4x2", x: 0, y: 0, config: pick },
+            { id: "w-pin2", type: "pinned", size: "2x2", x: 4, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-pin", type: "hub", size: "4x2", x: 0, y: 0, config: pick },
+      { id: "w-pin2", type: "hub", size: "2x2", x: 4, y: 0, config: {} },
+    ]);
+  });
+
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
     expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
