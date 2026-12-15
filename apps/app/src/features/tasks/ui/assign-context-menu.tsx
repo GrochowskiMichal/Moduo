@@ -11,6 +11,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "../../../components/ui/context-menu";
+import { itemAction, itemActionName } from "../../../lib/actions/item-actions";
 import { assigneeOptions, fromAssigneeValue, toAssigneeValue } from "../assignee-options";
 import { previewAssign, useAssignees } from "../assignees";
 import type { TaskCommands } from "../commands";
@@ -29,7 +30,7 @@ export function AssignContextMenu({
   if (assignees.length < 2) return null;
   return (
     <ContextMenuSub>
-      <ContextMenuSubTrigger>Assign to</ContextMenuSubTrigger>
+      <ContextMenuSubTrigger>{itemActionName(itemAction("task", "assign"))}</ContextMenuSubTrigger>
       <ContextMenuSubContent>
         <ContextMenuRadioGroup
           value={toAssigneeValue(task.assigneeId)}
