@@ -1,6 +1,6 @@
 // HW-5 — the sample data behind the gallery's live previews (spec trap: live
-// previews use fixture data, not live sources). Loaded with the gallery, never
-// on Home's first screen. Dates are relative to now, so a preview always shows
+// previews use fixture data, not live sources). In the gallery's chunk, out of
+// Home's first load. Dates are relative to now, so a preview always shows
 // a coming day.
 //
 // It fills the sources most widgets read; a widget whose source isn't here

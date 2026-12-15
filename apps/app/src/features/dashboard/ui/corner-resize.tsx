@@ -19,6 +19,7 @@ import { isKnownKind, spanOf } from "../engine/grid-engine";
 import { resizeInPlace, snapSize } from "../engine/resize";
 import { GRID_COLS, GRID_ROWS, type WidgetInstance, type WidgetSize } from "../engine/types";
 import { cellMetrics } from "../grid-geometry";
+import { holdGesture } from "../hooks/held-gesture";
 import { allowedSizesFor } from "../registry/catalog";
 import { ResizeGhost } from "./resize-ghost";
 
@@ -111,12 +112,14 @@ export default function CornerResize({ gridRef, widgets, onPreview, onCommit }: 
         window.removeEventListener("keydown", key, true);
         document.body.style.userSelect = "";
         stop = null;
+        release();
         const done = last;
         setReach(null);
         latest.current.onPreview(null);
         if (commit && done?.next && done.size !== start?.size) latest.current.onCommit(done.next);
       }
       stop = () => end(false);
+      const release = holdGesture();
       document.body.style.userSelect = "none";
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);

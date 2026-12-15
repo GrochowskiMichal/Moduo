@@ -86,7 +86,7 @@ test.afterAll(async () => {
  *   .     .     .     .     .     .     .    .
  *   .     .     .     .     .     .     .    .
  */
-async function seedHome(): Promise<void> {
+async function seedHome(extra: Saved[] = []): Promise<void> {
   await rest("service", "dashboard_layouts?on_conflict=user_id,workspace_id,layout_key", {
     method: "POST",
     prefer: "resolution=merge-duplicates,return=minimal",
@@ -104,6 +104,7 @@ async function seedHome(): Promise<void> {
               { id: "w-notes", type: "notes", size: "2x2", x: 0, y: 0, config: {} },
               { id: "w-clock", type: "clock", size: "2x2", x: 4, y: 0, config: {} },
               { id: "w-pomo", type: "pomodoro", size: "2x2", x: 6, y: 0, config: {} },
+              ...extra.map((w) => ({ ...w, config: {} })),
             ],
           },
         ],
@@ -153,8 +154,8 @@ async function centreOf(locator: Locator) {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
-async function openEditing(page: Page): Promise<void> {
-  await seedHome();
+async function openEditing(page: Page, extra: Saved[] = []): Promise<void> {
+  await seedHome(extra);
   await signInPage(page, me, ws);
   await page.goto("/");
   await expect(tile(page, "w-notes")).toBeVisible({ timeout: 30_000 });
@@ -271,4 +272,29 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   await expect
     .poll(async () => (await savedWidgets()).map((w) => w.type).sort())
     .toEqual(["clock", "countdown", "notes", "pomodoro", "weather"]);
+});
+
+test("resize and gallery: a widget that needs agents waits while they're off", async ({ page }) => {
+  // This workspace has agents off: the Board is kept but not shown at rest,
+  // drawn in edit mode (so its cells read as taken), and not offered.
+  await openEditing(page, [{ id: "w-board", type: "board", size: "4x2", x: 0, y: 2 }]);
+  await expect(tile(page, "w-board")).toBeVisible();
+  await page.getByRole("button", { name: "Add widget" }).click();
+  const gallery = page.getByRole("dialog", { name: "Add a widget" });
+  await gallery.getByRole("searchbox", { name: "Search widgets" }).fill("board");
+  await expect(gallery.getByRole("option")).toHaveCount(0);
+  await expect(gallery.getByText("No widget by that name")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(gallery).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(tile(page, "w-board")).toHaveCount(0);
+  await expect(tile(page, "w-notes")).toBeVisible();
+  // Its cells stay its own.
+  expect((await savedWidgets()).map((w) => w.type).sort()).toEqual([
+    "board",
+    "clock",
+    "notes",
+    "pomodoro",
+  ]);
 });

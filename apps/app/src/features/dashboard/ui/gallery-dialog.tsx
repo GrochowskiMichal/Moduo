@@ -41,12 +41,15 @@ import { cn } from "@/lib/utils";
 import { DashboardSources } from "../context/dashboard-data-context";
 import { spanOf } from "../engine/grid-engine";
 import {
+  GRID_COLS,
+  GRID_ROWS,
   SIZE_LABELS,
   type WidgetInstance,
   type WidgetSize,
   type WidgetType,
 } from "../engine/types";
 import { type Cell, cellMetrics, pointerToTargetCell } from "../grid-geometry";
+import { holdGesture } from "../hooks/held-gesture";
 import { allowedSizesFor, widgetMeta } from "../registry/catalog";
 import {
   type GalleryCategory,
@@ -78,6 +81,9 @@ export interface GalleryDialogProps {
 
 /** "4x2" → "4×2". */
 const span = (size: WidgetSize) => size.replace("x", "×");
+
+/** The widget list, which the category tabs control. */
+const GALLERY_LIST_ID = "home-gallery-widgets";
 
 /** Travel past which a press on the preview is a drag. */
 const SLOP_PX = 6;
@@ -162,6 +168,13 @@ export function GalleryDialog({
   const [held, setHeld] = useState<Held | null>(null);
   const grid = useGridBox(gridRef, open || held !== null);
   const sample = useMemo(() => galleryPreviewData(), []);
+  // A hold reads the page's latest callbacks, and stops if Home goes away.
+  const latest = useRef({ canPlaceAt, onPlaceAt, onOpenChange });
+  useEffect(() => {
+    latest.current = { canPlaceAt, onPlaceAt, onOpenChange };
+  });
+  const abortHold = useRef<(() => void) | null>(null);
+  useEffect(() => () => abortHold.current?.(), []);
 
   const searching = query.trim().length > 0;
   const current = groups.find((g) => g.category === category) ?? groups[0];
@@ -232,6 +245,9 @@ export function GalleryDialog({
                 onPick={setChosen}
                 onAdd={add}
               />
+              {searching && list.length === 0 ? (
+                <p className="py-1.5 text-sm text-subtle-foreground">No widget by that name</p>
+              ) : null}
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col overflow-auto scrollbar-thin">
@@ -248,20 +264,21 @@ export function GalleryDialog({
                     const from = { x: e.clientX, y: e.clientY };
                     const rect = e.currentTarget.getBoundingClientRect();
                     const grab = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-                    startHold({
+                    abortHold.current = startHold({
                       from,
                       pointerId: e.pointerId,
                       start: () => {
                         const box = measureGrid(gridRef.current);
                         if (!box) return null;
-                        onOpenChange(false);
+                        latest.current.onOpenChange(false);
                         return { type: selected, size: sizeOf(selected), preview, grab, grid: box };
                       },
                       onMove: setHeld,
-                      canPlaceAt,
+                      canPlaceAt: (type, size, cell) => latest.current.canPlaceAt(type, size, cell),
                       onDrop: (h) => {
-                        if (h?.cell && h.fits) onPlaceAt(h.type, h.size, h.cell);
-                        else if (h) onOpenChange(true);
+                        abortHold.current = null;
+                        if (h?.cell && h.fits) latest.current.onPlaceAt(h.type, h.size, h.cell);
+                        else if (h) latest.current.onOpenChange(true);
                       },
                     });
                   }}
@@ -279,7 +296,9 @@ export function GalleryDialog({
 /**
  * The hold: past the slop it starts (the box closes), follows the pointer and
  * resolves the cell under the preview's top-left each move; it ends on
- * pointerup, pointercancel, a move with no button down, or Escape.
+ * pointerup, pointercancel, a move with no button down, or Escape. While held
+ * it counts as Home's gesture, so the page keys wait. Returns an abort that
+ * drops it quietly (Home unmounting).
  */
 function startHold(args: {
   from: { x: number; y: number };
@@ -288,16 +307,17 @@ function startHold(args: {
   onMove: (held: Held | null) => void;
   canPlaceAt: (type: WidgetType, size: WidgetSize, cell: Cell) => boolean;
   onDrop: (held: Held | null) => void;
-}) {
+}): () => void {
   let base: Omit<Held, "pointer" | "cell" | "fits"> | null = null;
   let last: Held | null = null;
+  let release: (() => void) | null = null;
 
   const resolve = (x: number, y: number): Held | null => {
     if (!base) return null;
     const { grid, size, grab } = base;
     const tl = { x: x - grab.x, y: y - grab.y };
-    const right = grid.left + 8 * grid.stepX;
-    const bottom = grid.top + 4 * grid.stepY;
+    const right = grid.left + GRID_COLS * grid.stepX;
+    const bottom = grid.top + GRID_ROWS * grid.stepY;
     const over = x >= grid.left && x <= right && y >= grid.top && y <= bottom;
     const cell = over
       ? pointerToTargetCell({
@@ -315,12 +335,16 @@ function startHold(args: {
     };
   };
 
-  const end = (drop: boolean) => {
+  const stop = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", cancel);
     window.removeEventListener("keydown", key, true);
     document.body.style.userSelect = "";
+    release?.();
+  };
+  const end = (drop: boolean) => {
+    stop();
     const held = last;
     args.onMove(null);
     if (base) args.onDrop(drop ? held : held && { ...held, cell: null });
@@ -338,6 +362,7 @@ function startHold(args: {
         end(false);
         return;
       }
+      release = holdGesture();
       document.body.style.userSelect = "none";
     }
     e.preventDefault();
@@ -350,7 +375,12 @@ function startHold(args: {
   };
   const cancel = () => end(false);
   const key = (e: globalThis.KeyboardEvent) => {
-    if (e.key !== "Escape" || !base) return;
+    if (e.key !== "Escape") return;
+    // Before the slop the box is still up: Escape closes it, and the press is over.
+    if (!base) {
+      end(false);
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     end(false);
@@ -359,6 +389,7 @@ function startHold(args: {
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", cancel);
   window.addEventListener("keydown", key, true);
+  return stop;
 }
 
 /** The held widget under the pointer, and where it would land on the page. */
@@ -491,6 +522,7 @@ function Categories({
             type="button"
             role="tab"
             aria-selected={on}
+            aria-controls={GALLERY_LIST_ID}
             aria-label={category}
             tabIndex={on ? 0 : -1}
             data-gallery-item=""
@@ -521,6 +553,7 @@ function WidgetList({
 }) {
   return (
     <div
+      id={GALLERY_LIST_ID}
       role="listbox"
       aria-label="Widgets"
       className="flex flex-col"

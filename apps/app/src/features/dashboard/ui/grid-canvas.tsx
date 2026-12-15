@@ -134,9 +134,14 @@ export function GridCanvas({
   // A tile that needs agents shows only while they're on (AC12, HW-5); it
   // keeps its cells either way, so the engine always sees every widget.
   const agentsOn = useContext(WorkspaceContext)?.anwEnabled ?? false;
+  // Edit mode draws them, so what moves, resizes or fills the page is what
+  // the person sees, and they can remove one.
   const hidden = useMemo(
-    () => new Set(widgets.filter((w) => !shownOnHome(w.type, agentsOn)).map((w) => w.id)),
-    [widgets, agentsOn],
+    () =>
+      new Set(
+        editing ? [] : widgets.filter((w) => !shownOnHome(w.type, agentsOn)).map((w) => w.id),
+      ),
+    [widgets, agentsOn, editing],
   );
   // A held corner redraws its tile at the new size (HW-5).
   const [resizing, setResizing] = useState<WidgetInstance[] | null>(null);
