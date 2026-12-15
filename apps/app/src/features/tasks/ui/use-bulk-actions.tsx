@@ -19,9 +19,8 @@ import {
 import { toast } from "sonner";
 
 import {
-  type BottomBarAction,
   type BottomBarMode,
-  itemActionRow,
+  itemActionRowName,
   useBottomBarModeOwner,
 } from "../../../components/app/bottom-bar-mode";
 import { TeamMark } from "../../../components/ui/avatar";
@@ -91,13 +90,12 @@ export const BULK_ROW_ACTIONS: readonly ItemActionId[] = [
   "team",
 ];
 
-/** One of the row's actions, its name and key from the action list. */
+/** One of the row's actions, its name and key from the action list (the page adds `run`). */
 const rowAction = (
   id: string,
   action: ItemActionId,
-  run: () => void,
   opts: { state?: string | null; disabled?: boolean } = {},
-): BottomBarAction => itemActionRow("task", action, run, { id, on: "row", ...opts });
+) => itemActionRowName("task", action, { id, on: "row", ...opts });
 
 const NEXT_WEEK_LABEL = "Next week";
 
@@ -313,18 +311,24 @@ export function useBulkActions({
       id: "tasks:selection",
       label: `${count} tasks selected`,
       actions: [
-        rowAction("complete", "mark-done", complete, { state: allClosed ? "closed" : null }),
-        rowAction("focus", "add-to-focus", focus),
-        rowAction("assign", "assign", () => setPicker("assign")),
-        rowAction("tag", "tag", () => setPicker("tag")),
-        rowAction("date", "set-due", () => setPicker("date")),
-        rowAction("delete", "delete", remove),
-        rowAction("move", "move-to-project", () => setPicker("move")),
-        rowAction("status", "status", () => setPicker("status")),
-        rowAction("section", "section", () => setPicker("section"), { disabled: !hasSections }),
-        rowAction("priority", "priority", () => setPicker("priority")),
-        rowAction("waiting", "waiting", () => setPicker("waiting")),
-        rowAction("team", "team", () => setPicker("team"), { disabled: !hasTeams }),
+        {
+          ...rowAction("complete", "mark-done", { state: allClosed ? "closed" : null }),
+          run: complete,
+        },
+        { ...rowAction("focus", "add-to-focus"), run: focus },
+        { ...rowAction("assign", "assign"), run: () => setPicker("assign") },
+        { ...rowAction("tag", "tag"), run: () => setPicker("tag") },
+        { ...rowAction("date", "set-due"), run: () => setPicker("date") },
+        { ...rowAction("delete", "delete"), run: remove },
+        { ...rowAction("move", "move-to-project"), run: () => setPicker("move") },
+        { ...rowAction("status", "status"), run: () => setPicker("status") },
+        {
+          ...rowAction("section", "section", { disabled: !hasSections }),
+          run: () => setPicker("section"),
+        },
+        { ...rowAction("priority", "priority"), run: () => setPicker("priority") },
+        { ...rowAction("waiting", "waiting"), run: () => setPicker("waiting") },
+        { ...rowAction("team", "team", { disabled: !hasTeams }), run: () => setPicker("team") },
       ],
       note,
     };

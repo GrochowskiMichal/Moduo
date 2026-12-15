@@ -1,5 +1,5 @@
 // The one action list (specs/search-and-new.md §6, Assumption 13; SN-5, SN-11). Every action
-// on a kind of item is defined here once, with one name, one icon and one key, and every
+// on a kind of item is defined here once, with one name and one key, and every
 // surface that offers it reads it from here: the bar's actions on a result (Tab, frame
 // #find-actions), the modules' right-click and ⋯ menus and the bottom bar's mode rows (SN-11).
 // The ? sheet reads the key table itself; Moduo Native's menus follow in SN-N4.
@@ -314,7 +314,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "status",
       label: "Status…",
-
       key: { fixed: "Shift+S" },
       variants: { row: { label: "Status" } },
     },
@@ -332,7 +331,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "set-due",
       label: "Set due date…",
-
       key: { fixed: "D" },
       variants: { selection: { label: "Date…" }, row: { label: "Date" } },
     },
@@ -347,27 +345,23 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "assign",
       label: "Assign to",
-
       key: { fixed: "Shift+2" },
       variants: { selection: { label: "Assign…" }, row: { label: "Assign" } },
     },
     {
       id: "tag",
       label: "Tag",
-
       key: { fixed: "Shift+3" },
       variants: { selection: { label: "Tag…" } },
     },
     {
       id: "section",
       label: "Section",
-
       variants: { selection: { label: "Section…" } },
     },
     {
       id: "priority",
       label: "Priority",
-
       key: { fixed: "P" },
       variants: { selection: { label: "Priority…" } },
     },
@@ -375,7 +369,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "waiting",
       label: "Waiting",
-
       variants: { selection: { label: "Waiting on…" } },
     },
     { id: "team", label: "Team", variants: { selection: { label: "Team…" } } },
@@ -400,7 +393,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "favorite",
       label: "Add to favorites",
-
       states: { on: "Remove from favorites" },
     },
     { id: "subpage", label: "New subpage" },
@@ -414,7 +406,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "full-width",
       label: "Full width",
-
       states: { on: "Reading width" },
     },
     { id: "archive", label: "Archive", icon: Archive },
@@ -432,7 +423,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "private",
       label: "Make private",
-
       key: { command: "calendar.private" },
       states: { on: "Make public" },
     },
@@ -440,7 +430,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "link",
       label: "Link a person, note or task",
-
       key: { command: "calendar.link" },
     },
     { ...DELETE, key: { command: "calendar.delete", show: "Backspace" } },
@@ -452,7 +441,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "set-aside",
       label: "Set aside",
-
       key: { command: "email.set-aside" },
       // On the Set aside page the same key takes it back.
       states: { on: "Back to Inbox" },
@@ -495,7 +483,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "make-task",
       label: "Make a task",
-
       key: { fixed: "T" },
       variants: { row: { label: "Task" } },
     },
@@ -503,7 +490,6 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "decision",
       label: "Mark as decision",
-
       key: { fixed: "Shift+D" },
       states: { on: "Unmark decision" },
     },
@@ -553,14 +539,22 @@ export function runnableActions(item: ItemRef, ctx: ItemActionContext): ItemActi
 
 /**
  * One action of a kind, common ones included, by id: what a module's menu asks for each of
- * its items. Throws on an id the kind doesn't have (item-actions.test.ts checks every
- * module's menu ids against the list).
+ * its items. An id the kind doesn't have logs an error and reads as the id
+ * (item-actions.test.ts checks every module's menu ids against the list).
  */
 export function itemAction(kind: ItemKind, id: ItemActionId): ItemActionDef {
-  const found =
-    ITEM_ACTIONS[kind].find((a) => a.id === id) ?? COMMON_ACTIONS.find((a) => a.id === id);
-  if (!found) throw new Error(`The action list has no "${id}" for ${kind}.`);
-  return found;
+  const found = findItemAction(kind, id);
+  if (found) return found;
+  // A menu never breaks over a missing name: it shows the id, and the test fails.
+  console.error(`The action list has no "${id}" for ${kind}.`);
+  return { id, label: id };
+}
+
+/** The action of a kind by id, or null when the kind doesn't have it. */
+export function findItemAction(kind: ItemKind, id: ItemActionId): ItemActionDef | null {
+  return (
+    ITEM_ACTIONS[kind].find((a) => a.id === id) ?? COMMON_ACTIONS.find((a) => a.id === id) ?? null
+  );
 }
 
 /** Where and how a surface shows an action. */

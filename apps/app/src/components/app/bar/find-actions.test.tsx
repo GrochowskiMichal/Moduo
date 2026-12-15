@@ -210,7 +210,9 @@ describe("a result's actions (Tab)", () => {
     h.perms = { ...h.perms, tasks: "view" };
     await search("acme");
     press({ key: "Tab" });
-    expect(options().map((o) => o.getAttribute("aria-label"))).not.toContain("Mark done, Space");
+    expect(
+      options().some((o) => (o.getAttribute("aria-label") ?? "").startsWith("Mark done")),
+    ).toBe(false);
     cleanup();
 
     h.perms = { ...h.perms, tasks: "edit" };

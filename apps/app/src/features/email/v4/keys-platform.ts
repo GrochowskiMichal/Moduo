@@ -87,7 +87,8 @@ export function actionKeyText(
 ): string | null {
   const binding = itemActionBinding(action, true, { on, live: false });
   if (!binding) return null;
-  if (binding === "Backspace" && !mac) return "Del";
+  // ⌫ as Mail's rows have always written it, whichever of Delete's keys comes first.
+  if (binding === "Backspace") return mac ? "⌫" : "Del";
   return keyText(formatMailKey(binding, true), mac);
 }
 

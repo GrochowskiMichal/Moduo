@@ -19,6 +19,7 @@ import { command } from "../keymap/table";
 import {
   actionsForType,
   COMMON_ACTIONS,
+  findItemAction,
   ITEM_ACTIONS,
   ITEM_KINDS,
   itemAction,
@@ -138,9 +139,9 @@ describe("the modules' menus read the list (SN-11)", () => {
   it("each module's menu ids exist in the list", () => {
     for (const [, kind, ids] of MENUS) {
       expect(ids.length).toBeGreaterThan(0);
-      for (const id of ids) expect(() => itemAction(kind, id)).not.toThrow();
+      for (const id of ids) expect(findItemAction(kind, id)?.id).toBe(id);
     }
-    expect(() => itemAction("project", "mark-done")).toThrow();
+    expect(findItemAction("project", "mark-done")).toBeNull();
   });
 
   const drawn = (kind: ItemKind, ids: readonly ItemActionId[], on?: "row" | "selection") =>
@@ -214,6 +215,14 @@ describe("the modules' menus read the list (SN-11)", () => {
     // Delete's ⌫ over the table's first key (#), as Mail's rows and Calendar's menu write it.
     expect(itemActionKeyLabel(itemAction("email", "delete"), true)).toBe("⌫");
     expect(itemActionKeyLabel(itemAction("event", "delete"), true)).toBe("⌫");
+    expect(drawn("event", ["copy", "duplicate", "add-meet", "private", "link", "delete"])).toEqual([
+      ["Copy", "⌘C"],
+      ["Duplicate", "⌘D"],
+      ["Add a Meet link", "V"],
+      ["Make private", "P"],
+      ["Link a person, note or task", "L"],
+      ["Delete", "⌫"],
+    ]);
   });
 
   it("names an action by the item's state", () => {
