@@ -1,9 +1,8 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect } from "react";
 
-import { mailEngineMode } from "../../features/email/engine/behavior";
+import { useMailOnEngine } from "../../features/email/engine/on-engine";
 import { useMailPageWiring } from "../../features/email/hooks/use-mail-page-wiring";
-import { useMailStore } from "../../features/email/store/use-mail-store";
 import { EmailWebPage } from "../../features/email/ui/email-web-view";
 import { MailPage } from "../../features/email/ui/mail-page";
 import type { EmailSearch } from "../../features/email/url-search";
@@ -13,16 +12,6 @@ import { MailWelcome } from "../../features/email/v4/welcome";
 import { TasksProvider } from "../../features/tasks/tasks-context";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
-
-const IS_DESKTOP = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-
-/** Mail runs on the rebuilt engine (MR-16) on desktop, or on the fixture
- *  engine anywhere it's switched on; the web shows its tissue view. */
-export function useMailOnEngine(): boolean {
-  const hasEngine = useMailStore((s) => s.engine !== null);
-  const mode = mailEngineMode();
-  return hasEngine || mode === "fixture" || (IS_DESKTOP && mode === "on");
-}
 
 export function EmailPage() {
   // `?thread=` deep link (DF-2). Consume-once command: the page selects +
