@@ -101,17 +101,11 @@ function captureDefFor(info: NewTypeInfo): CaptureTypeDef | undefined {
 }
 
 /** What the Task body opens with: the opener's request, else "here", and what was open. */
-/** One object per open, shared by every type's context in it ("Draft restored" once per open). */
-let lastOpen: { id: number; token: object } = { id: Number.NaN, token: {} };
-function tokenForOpen(openId: number): object {
-  if (lastOpen.id !== openId) lastOpen = { id: openId, token: {} };
-  return lastOpen.token;
-}
-
 function contextFor(
   info: NewTypeInfo,
   request: CaptureRequest | null,
   openId: number,
+  openToken: object,
 ): CaptureContext {
   const here = request ?? (info.id === "task" ? newHereFor("tasks") : null);
   // Inbox is your Inbox: never a project's "here".
@@ -121,7 +115,7 @@ function contextFor(
     ...asked,
     source: asked.source !== undefined ? asked.source : getCaptureSource(),
     openId,
-    openToken: tokenForOpen(openId),
+    openToken,
     ...(info.id === "inbox" ? { inbox: true } : {}),
     // An opener's words (chat's "Make a task") are this open's own draft, as in the old
     // capture; what the person types is their kept draft, which Esc keeps.
@@ -160,10 +154,23 @@ function useNewContent(props: NewBodyProps): {
   // One context per open and type (the old shell's was state too): the body's draft
   // effects key on it, and "here" and the source are read when it opens, not per key.
   const ctxKey = `${info.id}:${openId}`;
-  const [kept, setKept] = useState<{ key: string; context: CaptureContext } | null>(null);
+  const [kept, setKept] = useState<{
+    key: string;
+    openId: number;
+    // One object per open, shared by its types' contexts ("Draft restored" once per open);
+    // a remounted bar starts fresh even when its open numbers restart.
+    token: object;
+    context: CaptureContext;
+  } | null>(null);
   let frozen = kept;
   if (frozen?.key !== ctxKey) {
-    frozen = { key: ctxKey, context: contextFor(info, props.request, openId) };
+    const token = kept?.openId === openId ? kept.token : {};
+    frozen = {
+      key: ctxKey,
+      openId,
+      token,
+      context: contextFor(info, props.request, openId, token),
+    };
     setKept(frozen);
   }
 
