@@ -1,16 +1,32 @@
 // SN-5, AC36: every kind's actions are defined once, with one name and one key, and the keys
 // come from the key table, so the bar shows what the table (and a person's own keys) say.
 
+// SN-11, AC36: the modules' menus and mode rows read the same list, so every id they draw
+// must be in it (a test may import features: lint:boundaries exempts tests).
+
 import { describe, expect, it } from "@rstest/core";
 
+import { EVENT_MENU_ACTIONS } from "../../features/calendar/event-menu";
+import { MESSAGE_MENU_ACTIONS } from "../../features/chat/stream/message-actions";
+import { MAIL_SELECTION_ACTIONS } from "../../features/email/v4/selection";
+import { SET_ASIDE_ROW_ACTIONS } from "../../features/email/v4/use-set-aside-page";
+import { ROW_MENU_ACTIONS } from "../../features/notes/shell/row-menu";
+import { TRIAGE_ACTIONS } from "../../features/tasks/inbox-triage";
+import { SELECTION_MENU_ACTIONS } from "../../features/tasks/ui/selection-menu";
+import { TASK_MENU_ACTIONS } from "../../features/tasks/ui/task-context-menu";
+import { BULK_ROW_ACTIONS } from "../../features/tasks/ui/use-bulk-actions";
 import { command } from "../keymap/table";
 import {
   actionsForType,
   COMMON_ACTIONS,
   ITEM_ACTIONS,
   ITEM_KINDS,
+  itemAction,
   type ItemActionContext,
+  type ItemActionId,
   itemActionKeyLabel,
+  itemActionName,
+  type ItemKind,
   itemKindOf,
   itemLink,
   runnableActions,
@@ -99,5 +115,115 @@ describe("item actions", () => {
     expect(itemLink({ type: "chat_message", id: "m1", title: "hi" })).toBeNull();
     // Mail lives on this computer: a thread's link would open for nobody else.
     expect(itemLink({ type: "email_thread", id: "e1", title: "Re: brief" })).toBeNull();
+  });
+});
+
+describe("the modules' menus read the list (SN-11)", () => {
+  // Every menu and mode row that names an item's actions, by the kind it acts on.
+  const MENUS: ReadonlyArray<[string, ItemKind, readonly ItemActionId[]]> = [
+    ["Tasks' context menu", "task", TASK_MENU_ACTIONS],
+    ["Tasks' selection menu", "task", SELECTION_MENU_ACTIONS],
+    ["Tasks' selection row", "task", BULK_ROW_ACTIONS],
+    ["Tasks' triage row", "task", TRIAGE_ACTIONS.map((t) => t.item)],
+    ["Notes' row menu", "note", Object.values(ROW_MENU_ACTIONS)],
+    ["Calendar's event menu", "event", Object.values(EVENT_MENU_ACTIONS)],
+    ["Mail's selection row", "email", MAIL_SELECTION_ACTIONS],
+    ["Mail's Set aside row", "email", SET_ASIDE_ROW_ACTIONS],
+    ["Contacts' person menu", "person", ["start-conversation", "share-vcard", "delete"]],
+    ["Contacts' company menu", "company", ["start-conversation", "delete"]],
+    ["Chat's message menu", "message", MESSAGE_MENU_ACTIONS],
+    ["Chat's selection row", "message", ["move-to", "make-task", "make-note", "delete"]],
+  ];
+
+  it("each module's menu ids exist in the list", () => {
+    for (const [, kind, ids] of MENUS) {
+      expect(ids.length).toBeGreaterThan(0);
+      for (const id of ids) expect(() => itemAction(kind, id)).not.toThrow();
+    }
+    expect(() => itemAction("project", "mark-done")).toThrow();
+  });
+
+  const drawn = (kind: ItemKind, ids: readonly ItemActionId[], on?: "row" | "selection") =>
+    ids.map((id) => {
+      const def = itemAction(kind, id);
+      return [itemActionName(def, { on }), itemActionKeyLabel(def, true, on)];
+    });
+
+  it("keeps the names and keys each surface drew before (Mac)", () => {
+    expect(drawn("task", BULK_ROW_ACTIONS, "row")).toEqual([
+      ["Complete", "Space"],
+      ["Focus", "Q"],
+      ["Assign", "@"],
+      ["Tag", "#"],
+      ["Date", "D"],
+      ["Delete", "⌫"],
+      ["Move", "B"],
+      ["Status", "⇧S"],
+      ["Section", null],
+      ["Priority", "P"],
+      ["Waiting", null],
+      ["Team", null],
+    ]);
+    expect(drawn("task", SELECTION_MENU_ACTIONS, "selection").map(([n]) => n)).toEqual([
+      "Complete",
+      "Focus",
+      "Assign…",
+      "Tag…",
+      "Date…",
+      "Move…",
+      "Status…",
+      "Section…",
+      "Priority…",
+      "Waiting on…",
+      "Team…",
+      "Delete",
+    ]);
+    expect(
+      drawn(
+        "task",
+        TRIAGE_ACTIONS.map((t) => t.item),
+      ),
+    ).toEqual([
+      ["Accept", "1"],
+      ["Decline", "2"],
+      ["Duplicate", "3"],
+      ["Snooze", "H"],
+    ]);
+    expect(drawn("task", ["focus-on", "add-to-focus"])).toEqual([
+      ["Focus on this", "⇧F"],
+      ["Add to Focus", "Q"],
+    ]);
+    expect(drawn("message", ["move-to", "make-task", "make-note", "delete"], "row")).toEqual([
+      ["Move", "M"],
+      ["Task", "T"],
+      ["Note", null],
+      ["Delete", "⌫"],
+    ]);
+    expect(itemActionKeyLabel(itemAction("message", "delete"), true)).toBe("⌘⌫");
+    expect(drawn("email", MAIL_SELECTION_ACTIONS, "row").map(([n]) => n)).toEqual([
+      "Done",
+      "Snooze",
+      "Set aside",
+      "Make tasks",
+      "Move",
+      "Mark read or unread",
+      "Pin",
+      "Delete",
+      "Spam",
+    ]);
+    // Delete's ⌫ over the table's first key (#), as Mail's rows and Calendar's menu write it.
+    expect(itemActionKeyLabel(itemAction("email", "delete"), true)).toBe("⌫");
+    expect(itemActionKeyLabel(itemAction("event", "delete"), true)).toBe("⌫");
+  });
+
+  it("names an action by the item's state", () => {
+    const done = itemAction("task", "mark-done");
+    expect(itemActionName(done)).toBe("Mark done");
+    expect(itemActionName(done, { state: "done" })).toBe("Mark not done");
+    expect(itemActionName(done, { state: "closed" })).toBe("Reopen");
+    expect(itemActionName(done, { on: "row", state: "closed" })).toBe("Reopen");
+    expect(itemActionName(itemAction("message", "pin"), { state: "on" })).toBe("Unpin");
+    expect(itemActionName(itemAction("event", "private"), { state: "on" })).toBe("Make public");
+    expect(itemActionName(itemAction("email", "set-aside"), { state: "on" })).toBe("Back to Inbox");
   });
 });

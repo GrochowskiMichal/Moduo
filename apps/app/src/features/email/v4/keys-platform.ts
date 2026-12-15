@@ -8,6 +8,11 @@
 // Keyboard presets (MV4-12b): Mail's screens name Moduo's keys ("h" beside Snooze); with
 // another preset on, `keyText` shows that preset's key for the same binding instead.
 
+import {
+  itemActionBinding,
+  type ItemActionDef,
+  type ItemActionSurface,
+} from "@/lib/actions/item-actions";
 import { liveDef } from "@/lib/hotkeys/live-def";
 import { activeKeyMap } from "@/lib/hotkeys/preset";
 import { type HotkeyId, HOTKEYS, keysFor } from "@/lib/hotkeys/registry";
@@ -68,6 +73,22 @@ function presetLabel(label: string, mac: boolean): string {
  *  preset, a key the preset moved reads as the preset's. */
 export function keyText(label: string, mac = isMacPlatform()): string {
   return keyWords(presetLabel(label, mac), mac);
+}
+
+/**
+ * An action's key from the one action list (SN-11) as Mail's screens write it: Moduo's key
+ * through `keyText`, so a preset's key shows as it always has. ⌫ reads "Del" off a Mac, as
+ * Mail's rows have always written Delete.
+ */
+export function actionKeyText(
+  action: ItemActionDef,
+  mac = isMacPlatform(),
+  on?: ItemActionSurface,
+): string | null {
+  const binding = itemActionBinding(action, true, { on, live: false });
+  if (!binding) return null;
+  if (binding === "Backspace" && !mac) return "Del";
+  return keyText(formatMailKey(binding, true), mac);
 }
 
 const ARIA: Record<string, string> = {

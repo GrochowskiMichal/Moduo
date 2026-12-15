@@ -153,7 +153,8 @@ describe("a result's actions (Tab)", () => {
       "Open, ↵",
       `Open in the right panel, ${formatKey("Mod+Enter", false)}`,
       "Copy link",
-      "Mark done",
+      // The Tasks List's Space (SN-11 gave the list its key).
+      "Mark done, Space",
     ]);
     // The names and keys are the action list's (AC36).
     const list = actionsForType("task");
@@ -209,13 +210,13 @@ describe("a result's actions (Tab)", () => {
     h.perms = { ...h.perms, tasks: "view" };
     await search("acme");
     press({ key: "Tab" });
-    expect(options().map((o) => o.getAttribute("aria-label"))).not.toContain("Mark done");
+    expect(options().map((o) => o.getAttribute("aria-label"))).not.toContain("Mark done, Space");
     cleanup();
 
     h.perms = { ...h.perms, tasks: "edit" };
     await search("acme");
     press({ key: "Tab" });
-    const done = options().find((o) => o.getAttribute("aria-label") === "Mark done");
+    const done = options().find((o) => o.getAttribute("aria-label") === "Mark done, Space");
     expect(done).toBeTruthy();
     await act(async () => {
       fireEvent.click(done as HTMLElement);

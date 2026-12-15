@@ -21,6 +21,13 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "../../../components/ui/context-menu";
+import {
+  itemAction,
+  type ItemActionId,
+  itemActionKeyLabel,
+  itemActionName,
+} from "../../../lib/actions/item-actions";
+import { isMacPlatform } from "../../../lib/hotkeys/use-app-hotkeys";
 import { taskLinkId } from "../../../lib/task-handle";
 import { taskUrl } from "../../../lib/web-origin";
 import { LEVEL_OPTIONS } from "../helpers";
@@ -29,6 +36,37 @@ import { handleLabel } from "../row-layout";
 import { AssignContextMenu } from "./assign-context-menu";
 import type { TaskFacts, TaskRowActions } from "./row-facts";
 import { SelectionAware } from "./selection-menu";
+
+/**
+ * The ids this menu draws, read from the one action list (SN-11): the full menu's, then the
+ * read-only lane's. item-actions.test.ts checks every one is in the list.
+ */
+export const TASK_MENU_ACTIONS: readonly ItemActionId[] = [
+  "rename",
+  "mark-done",
+  "status",
+  "focus-on",
+  "add-to-focus",
+  "skip-occurrence",
+  "schedule",
+  "set-due",
+  "move-to-project",
+  "detach",
+  "assign",
+  "priority",
+  "energy",
+  "copy-link",
+  "delete",
+  "open",
+  "copy-text",
+];
+
+/** A task action's name from the list, in the state the task is in. */
+const name = (id: ItemActionId, state?: string | null) =>
+  itemActionName(itemAction("task", id), { state });
+
+/** A task action's key from the list, as this computer writes it. */
+const keyOf = (id: ItemActionId) => itemActionKeyLabel(itemAction("task", id), isMacPlatform());
 
 /** Which inline menu or popover the keyboard (or this menu) asks to open. */
 export type TaskCommand = "bucket" | "schedule" | "due" | "status";
@@ -102,9 +140,9 @@ export function TaskContextMenu({
       <ContextMenu>
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
         <ContextMenuContent className="w-48">
-          <ContextMenuItem onSelect={() => onOpen(task.id)}>Open</ContextMenuItem>
-          <ContextMenuItem onSelect={copyLink}>Copy link</ContextMenuItem>
-          <ContextMenuItem onSelect={copyText}>Copy as text</ContextMenuItem>
+          <ContextMenuItem onSelect={() => onOpen(task.id)}>{name("open")}</ContextMenuItem>
+          <ContextMenuItem onSelect={copyLink}>{name("copy-link")}</ContextMenuItem>
+          <ContextMenuItem onSelect={copyText}>{name("copy-text")}</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
     );
@@ -126,56 +164,56 @@ export function TaskContextMenu({
         {/* A task of a selection: the menu acts on the selection (TV-U12). */}
         <SelectionAware taskId={task.id} afterClose={afterMenuClose}>
           <ContextMenuItem onSelect={() => afterMenuClose(() => onRename(task.id))}>
-            Rename
+            {name("rename")}
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => activateTask(task, actions)}>
-            {done ? "Mark not done" : closed ? "Reopen" : "Mark done"}
+            {name("mark-done", done ? "done" : closed ? "closed" : null)}
           </ContextMenuItem>
           <ContextMenuItem
             onSelect={() => afterMenuClose(() => onRequestCommand(task.id, "status"))}
           >
-            Status…
+            {name("status")}
           </ContextMenuItem>
           {!closed && task.status !== "archived" ? (
             <>
               <ContextMenuItem onSelect={() => actions.focusOnTask(task.id)}>
-                Focus on this
-                <ContextMenuShortcut>⇧F</ContextMenuShortcut>
+                {name("focus-on")}
+                <ContextMenuShortcut>{keyOf("focus-on")}</ContextMenuShortcut>
               </ContextMenuItem>
               <ContextMenuItem onSelect={() => actions.toggleQueue(task.id)}>
-                {facts.queued ? "Remove from Focus" : "Add to Focus"}
-                <ContextMenuShortcut>Q</ContextMenuShortcut>
+                {name("add-to-focus", facts.queued ? "on" : null)}
+                <ContextMenuShortcut>{keyOf("add-to-focus")}</ContextMenuShortcut>
               </ContextMenuItem>
             </>
           ) : null}
           {task.recurrence && !closed ? (
             <ContextMenuItem onSelect={() => actions.skipOccurrence(task.id)}>
-              Skip occurrence
+              {name("skip-occurrence")}
             </ContextMenuItem>
           ) : null}
           <ContextMenuSeparator />
           <ContextMenuItem
             onSelect={() => afterMenuClose(() => onRequestCommand(task.id, "schedule"))}
           >
-            Schedule…
+            {name("schedule")}
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => afterMenuClose(() => onRequestCommand(task.id, "due"))}>
-            Set due date…
+            {name("set-due")}
           </ContextMenuItem>
           <ContextMenuItem
             onSelect={() => afterMenuClose(() => onRequestCommand(task.id, "bucket"))}
           >
-            Move to project…
+            {name("move-to-project")}
           </ContextMenuItem>
           {task.parentId ? (
             <ContextMenuItem onSelect={() => actions.setTaskParent(task.id, null)}>
-              Detach from parent
+              {name("detach")}
             </ContextMenuItem>
           ) : null}
           <ContextMenuSeparator />
           <AssignContextMenu task={task} patchTask={actions.patchTask} />
           <ContextMenuSub>
-            <ContextMenuSubTrigger>Priority</ContextMenuSubTrigger>
+            <ContextMenuSubTrigger>{name("priority")}</ContextMenuSubTrigger>
             <ContextMenuSubContent>
               <ContextMenuRadioGroup
                 value={task.priority ?? "none"}
@@ -195,7 +233,7 @@ export function TaskContextMenu({
             </ContextMenuSubContent>
           </ContextMenuSub>
           <ContextMenuSub>
-            <ContextMenuSubTrigger>Energy</ContextMenuSubTrigger>
+            <ContextMenuSubTrigger>{name("energy")}</ContextMenuSubTrigger>
             <ContextMenuSubContent>
               <ContextMenuRadioGroup
                 value={task.energyLevel ?? "none"}
@@ -215,9 +253,9 @@ export function TaskContextMenu({
             </ContextMenuSubContent>
           </ContextMenuSub>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={copyLink}>Copy link</ContextMenuItem>
+          <ContextMenuItem onSelect={copyLink}>{name("copy-link")}</ContextMenuItem>
           <ContextMenuItem variant="destructive" onSelect={() => actions.deleteTask(task.id)}>
-            Delete
+            {name("delete")}
           </ContextMenuItem>
         </SelectionAware>
       </ContextMenuContent>
