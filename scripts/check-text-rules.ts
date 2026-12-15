@@ -84,8 +84,7 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Contacts: the A–Z index letter; linked-section names ("Tasks", "Notes").
   "src/features/contacts/ui/contact-directory.tsx": ["letter"],
   "src/features/contacts/ui/linked-sections.tsx": ["label"],
-  // Dashboard: widget sizes, entity types, relation kinds, widget sections.
-  "src/features/dashboard/ui/gallery-dialog.tsx": ["SIZE_LABELS[meta.sizes[0]]"],
+  // Dashboard: entity types, relation kinds, widget sections.
   "src/features/dashboard/ui/widgets/recently-linked-widget.tsx": [
     "RELATION_KIND_LABELS[item.relationKind] ?? item.relationKind",
   ],

@@ -236,10 +236,12 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   // Its live preview, at the size it will have on this page.
   const preview = box.locator("[data-gallery-preview]");
   await expect(preview).toBeVisible();
-  const placed = await tile(page, "w-notes").boundingBox();
-  const shown = await preview.boundingBox();
-  expect(Math.abs((shown?.width ?? 0) - (placed?.width ?? 0))).toBeLessThan(2);
-  expect(Math.abs((shown?.height ?? 0) - (placed?.height ?? 0))).toBeLessThan(2);
+  // Layout sizes: edit mode eases the grid's tiles down a hair (a transform).
+  const size = (l: Locator) => l.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
+  const [tw, th] = await size(tile(page, "w-notes"));
+  const [pw, ph] = await size(preview);
+  expect(Math.abs((pw ?? 0) - (tw ?? 0))).toBeLessThan(2);
+  expect(Math.abs((ph ?? 0) - (th ?? 0))).toBeLessThan(2);
   await box.getByRole("button", { name: "Add to this page" }).click();
   await expect(box).toBeHidden();
   await expect(kind(page, "weather")).toHaveCount(1);

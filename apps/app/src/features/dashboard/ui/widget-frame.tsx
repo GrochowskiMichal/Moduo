@@ -27,15 +27,10 @@ export interface WidgetFrameProps {
   widget: WidgetInstance;
   /** Edit mode reveals settings and remove; a press there moves the tile (AC4). */
   editing?: boolean;
-  /**
-   * The sizes this widget may take. Unread since HW-3 moved sizing into
-   * settings; kept for the edit-mode corner resize (HW-5).
-   */
-  allowedSizes?: readonly WidgetSize[];
   onRemove?: (id: string) => void;
   /**
-   * The edit-mode corner resize. Unread since HW-3 (settings resize through
-   * `WidgetActions.resize`); kept for HW-5 so the grid's wiring stays.
+   * Unread: settings resize through `WidgetActions.resize` (HW-3) and the
+   * corner through the grid's corner resize (HW-5, `corner-resize.tsx`).
    */
   onResize?: (id: string, size: WidgetSize) => void;
   /**
@@ -180,7 +175,11 @@ export function WidgetFrame({
   preview,
   tabStop = false,
 }: WidgetFrameProps) {
-  const { meta, known, live, interactive, tileActions } = useFrameModel(widget, editing, preview);
+  const { meta, known, live, interactive, resizable, tileActions } = useFrameModel(
+    widget,
+    editing,
+    preview,
+  );
   const titleHidden = isTitleHidden(widget.config);
   const click = useTileClick(interactive, tileActions);
   const ownsTitle = meta?.drawsOwnTitle === true;
@@ -197,6 +196,7 @@ export function WidgetFrame({
     // Home's, from the key table (ui/tile-keys.tsx, HW-4).
     <div
       data-widget-id={live ? widget.id : undefined}
+      data-kind={widget.type}
       data-size={widget.size}
       {...focusProps(live, meta?.label ?? "Widget", tabStop)}
       onClick={click.onClick}
@@ -228,6 +228,7 @@ export function WidgetFrame({
         onSettings={tileActions.openSettings}
         onRemove={onRemove ? () => onRemove(widget.id) : undefined}
       />
+      {resizable ? <ResizeCorner /> : null}
     </div>
   );
 }
@@ -240,6 +241,8 @@ function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TilePr
   const actions = useWidgetActions();
   const live = !preview;
   const interactive = known && live && !editing;
+  // The edit-mode corner, on tiles that have another size to go to (HW-5).
+  const resizable = editing && live && (meta?.sizes.length ?? 0) > 1;
   // The title (the frame's or the kit's) opens the module only at rest.
   const route = live && !editing ? meta?.openRoute : undefined;
 
@@ -256,7 +259,26 @@ function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TilePr
     }),
     [actions, widget.id, interactive, known, live, route],
   );
-  return { meta, known, live, interactive, tileActions };
+  return { meta, known, live, interactive, resizable, tileActions };
+}
+
+/**
+ * The edit-mode resize corner (HW-5, H60 a; the studio's g5hd): every tile
+ * with more than one size shows it, stronger on hover. The grid's corner
+ * resize (`corner-resize.tsx`) runs the gesture; ⇧arrows and the Size picker
+ * are the keyboard's way, so the corner takes no focus.
+ */
+function ResizeCorner() {
+  return (
+    <div
+      data-resize-corner=""
+      data-no-drag=""
+      aria-hidden
+      className="absolute right-0 bottom-0 grid size-6 cursor-nwse-resize place-items-center"
+    >
+      <span className="size-3 translate-x-0.5 translate-y-0.5 rounded-br-sm border-r-2 border-b-2 border-muted-foreground group-hover:border-foreground" />
+    </div>
+  );
 }
 
 /**
