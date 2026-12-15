@@ -10,7 +10,7 @@
 // No React, no I/O. Model types are type-only imports so this stays tree-shakeable
 // and trivially unit-testable (vitest, no path-alias resolution needed).
 
-import type { Contact } from "./model";
+import type { Company, Contact } from "./model";
 
 /**
  * A cluster of contacts judged likely to be the same person.
@@ -162,4 +162,86 @@ export function probeDuplicate(input: ContactProbe, contacts: Contact[]): Contac
     if (hit) return hit;
   }
   return null;
+}
+
+// ── The bar's duplicate guard (search-and-new SN-10, AC30) ────────────────────
+// New → Person / Company lists what's already in Contacts as you type, so ↓ ↵ opens it
+// instead. It reads only the directory this person loaded (RLS: contacts they can see),
+// so it never hints at a teammate's private contact.
+
+/** Lower case, no accents, single spaces: "Łukasz  Żak" and "lukasz zak" compare equal
+ *  word by word (ł has no decomposition, so it stays ł on both sides). */
+function foldName(value: string | null | undefined): string {
+  return normalizeName(value).normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+/** Every typed word starts a word of the name ("ann kow" → "Anna Kowalska"). */
+function wordsStart(typed: string, name: string): boolean {
+  const want = typed.split(" ").filter(Boolean);
+  const have = name.split(" ").filter(Boolean);
+  return want.length > 0 && want.every((w) => have.some((h) => h.startsWith(w)));
+}
+
+/** A typed name must have this many letters before names are compared. */
+const MIN_NAME = 2;
+
+/**
+ * Rows a new one may duplicate, best first: those its key hits (the same email, the same
+ * web domain), then the same name, then names whose words the typed words start.
+ */
+function rankDuplicates<T extends { name: string; deletedAt: string | null }>(
+  rows: readonly T[],
+  keyHit: ((row: T) => boolean) | null,
+  typedName: string | null | undefined,
+  limit: number,
+): T[] {
+  const name = foldName(typedName);
+  const live = rows.filter((r) => !r.deletedAt);
+  const out = new Set<T>();
+  if (keyHit) for (const r of live.filter(keyHit)) out.add(r);
+  if (name.length >= MIN_NAME) {
+    for (const r of live) if (foldName(r.name) === name) out.add(r);
+    for (const r of live) if (wordsStart(name, foldName(r.name))) out.add(r);
+  }
+  return [...out].slice(0, limit);
+}
+
+/** The people a new contact may duplicate, best first (email, then name). At most `limit`. */
+export function findDuplicates(input: ContactProbe, contacts: Contact[], limit = 5): Contact[] {
+  const email = normalizeEmail(input.email);
+  const hit = email ? (c: Contact) => contactEmails(c).includes(email) : null;
+  return rankDuplicates(contacts, hit, input.name, limit);
+}
+
+/** What the bar probes a new company with. */
+export type CompanyProbe = { name?: string | null; website?: string | null };
+
+/** "https://www.Acme.com/about" → "acme.com"; null when it isn't a web address. */
+export function siteDomain(value: string | null | undefined): string | null {
+  const raw = (value ?? "").trim().toLowerCase();
+  if (!raw || raw.includes("@")) return null;
+  const host = raw
+    .replace(/^[a-z]+:\/\//, "")
+    .replace(/^www\./, "")
+    .split(/[/?#:]/)[0];
+  return host && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(host) ? host : null;
+}
+
+/** A company's web domains: its website's and its email domains. */
+function companyDomains(company: Company): string[] {
+  const out = company.domains.map((d) => siteDomain(d) ?? d.trim().toLowerCase());
+  const own = siteDomain(company.website);
+  if (own) out.push(own);
+  return out.filter(Boolean);
+}
+
+/** The companies a new one may duplicate, best first (web domain, then name). At most `limit`. */
+export function findCompanyDuplicates(
+  input: CompanyProbe,
+  companies: Company[],
+  limit = 5,
+): Company[] {
+  const domain = siteDomain(input.website);
+  const hit = domain ? (c: Company) => companyDomains(c).includes(domain) : null;
+  return rankDuplicates(companies, hit, input.name, limit);
 }
