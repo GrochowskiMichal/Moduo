@@ -25,7 +25,6 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 
 import { useOnline } from "@/components/app/bar/new/use-online";
-import { formatTime } from "@/lib/time-format";
 import { useTimeRegion } from "@/lib/time-region";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +54,7 @@ import {
   nextChange,
   numberCaptions,
   numberLayout,
+  placeNow,
   readWeatherConfig,
   shortCity,
   skyCaption,
@@ -153,7 +153,8 @@ function WeatherState({
   // Set up and Try again leave the tile under 160 px inside (a click still expands it).
   const button = room.width === 0 || room.width >= STATE_BUTTON_MIN;
   return (
-    <TileBoxProvider box={box} titleHidden>
+    // The box sizes the layout; the element stays inside the padding (max-w/max-h).
+    <TileBoxProvider box={box} titleHidden className="max-h-full max-w-full">
       {state === "unset" ? (
         <SetUpState title="Pick a place" illustration={UNSET_DRAWING} showButton={button} />
       ) : state === "error" ? (
@@ -205,13 +206,12 @@ const ERROR_DRAWING = (
 );
 
 /**
- * Kept from earlier (studio): "Offline, from 08:40" with the cloud struck
+ * Kept from earlier (studio): "Offline, from 08:40" (the place's time) with the cloud struck
  * through, or the time alone when narrow. Online, a read that failed says
  * "Updated 08:40" (the kit's words): it isn't offline.
  */
-function WeatherStale({ from, offline }: { from: number; offline: boolean }) {
+function WeatherStale({ time, offline }: { time: string; offline: boolean }) {
   const room = useFaceRoom();
-  const time = formatTime(from);
   const full = room.width === 0 || room.width >= STALE_FULL_MIN;
   const lead = offline ? "Offline, from" : "Updated";
   return (
@@ -237,8 +237,11 @@ interface ReadingProps extends WeatherFaceProps {
   staleFrom: number | null;
 }
 
-function staleLine({ staleFrom, offline }: ReadingProps): ReactNode {
-  return staleFrom === null ? null : <WeatherStale from={staleFrom} offline={offline ?? false} />;
+/** The read's time at the place, like every other time on the tile, in the app's clock. */
+function staleLine({ staleFrom, offline, reading, hour12 }: ReadingProps): ReactNode {
+  if (staleFrom === null) return null;
+  const time = wallTime(placeNow(reading, staleFrom), hour12);
+  return <WeatherStale time={time} offline={offline ?? false} />;
 }
 
 /** "High 6°, low 1°". */
