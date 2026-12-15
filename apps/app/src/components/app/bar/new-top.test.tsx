@@ -42,6 +42,14 @@ rs.mock("../../../features/tasks/assignees", () => ({
         isMe: true,
         canTakeTasks: true,
       },
+      {
+        userId: "u-ana",
+        name: "Ana Kowalska",
+        fullName: "Ana Kowalska",
+        avatarUrl: null,
+        isMe: false,
+        canTakeTasks: true,
+      },
     ],
     currentUserId: "u-me",
     byId: () => null,
@@ -91,7 +99,18 @@ function fakeRuntime() {
   const bundle = {
     buckets: [bucket("inbox-me", "Inbox", { isSystem: true }), bucket("p-acme", "Acme website")],
     tasks: [],
-    tags: [],
+    tags: [
+      {
+        id: "t-print",
+        workspaceId: WS,
+        ownerId: ME,
+        name: "print",
+        color: null,
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+        deletedAt: null,
+      },
+    ],
     tagLinks: [],
     taskRelations: [],
     sections: [],
@@ -244,6 +263,33 @@ describe("the keys (AC23)", () => {
     expect(destination().getAttribute("aria-label")).toBe("Destination: Acme website");
     // The trap: "Create more" keeps people and tags, never the due date.
     expect(screen.queryByRole("button", { name: /Fri/ })).toBeNull();
+  });
+
+  it("⌘↵ keeps the assignee, tags and priority for the next one", async () => {
+    saveDraft(ME, WS, {
+      segments: [{ text: "Brief the printer" }],
+      keep: [],
+      description: "",
+      subtasks: [],
+      fields: {
+        ...EMPTY_FIELDS,
+        assigneeId: "u-ana",
+        priority: "high",
+        tags: [{ id: "t-print", name: "print" }],
+        destination: { projectId: "p-acme", sectionId: null },
+      },
+    });
+    renderBar({}, "Brief the printer");
+    const box = await ready("Brief the printer");
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    await waitFor(() => expect(fake.saved.length).toBe(1));
+    expect(fake.saved[0].assigneeId).toBe("u-ana");
+    expect(fake.saved[0].priority).toBe("high");
+    await waitFor(() => expect(title().textContent).toBe(""));
+    // Still set for the next line: the pills show them.
+    expect(screen.getByRole("button", { name: /Ana Kowalska/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /High/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /print/ })).toBeTruthy();
   });
 
   it("⇧↵ opens the description instead of adding", async () => {
