@@ -53,9 +53,18 @@ const FORM_MIN_W = 280;
 /** The gap between the live tile and the form (px), as drawn: the body's gap-10. */
 const SETTINGS_GAP = 40;
 
-/** The Name field's own chunk (HW-7): not needed at first paint. Fetched as the box opens. */
+/**
+ * The Name field's own chunk (HW-7): not needed at first paint, so it is
+ * fetched once the page is idle. Settings that open before then draw it a
+ * moment late; the box's own open fetches it too.
+ */
 const loadNameField = () => import("./widget-name-field");
 const WidgetNameField = lazy(() => loadNameField().then((m) => ({ default: m.WidgetNameField })));
+if (typeof window !== "undefined") {
+  const whenIdle =
+    window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1500));
+  whenIdle(() => void loadNameField());
+}
 
 const HeaderExtraContext = createContext<HTMLElement | null>(null);
 

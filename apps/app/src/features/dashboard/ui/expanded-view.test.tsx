@@ -169,12 +169,15 @@ describe("settings", () => {
     // The field is its own chunk (first-load budget).
     const field = await within(box).findByRole("textbox", { name: "Name" });
     expect(field.getAttribute("placeholder")).toBe("Notes");
+    // Name comes first, before Title row (g5settings).
+    const titleRow = within(box).getByRole("radiogroup", { name: "Title row" });
+    expect(field.compareDocumentPosition(titleRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(box).getByText("Shown in the title row. Clear it to use Notes.")).toBeTruthy();
 
     fireEvent.change(field, { target: { value: "Kickoff board" } });
     const onGrid = tile(container, "n1");
     expect(onGrid.querySelector("[data-frame-title]")?.textContent).toBe("Kickoff board");
-    expect(onGrid.getAttribute("aria-label")).toBe("Kickoff board");
+    expect(onGrid.getAttribute("aria-label")).toBe("Kickoff board, Notes");
     // The live tile beside the form changes as you type.
     expect(box.querySelector("[data-live-tile] [data-frame-title]")?.textContent).toBe(
       "Kickoff board",
@@ -192,6 +195,15 @@ describe("settings", () => {
     fireEvent.change(again, { target: { value: "" } });
     expect(onGrid.querySelector("[data-frame-title]")?.textContent).toBe("Notes");
     expect(onGrid.getAttribute("aria-label")).toBe("Notes");
+  });
+
+  it("rename: a face has no title row, so no Name field (H75 a)", async () => {
+    const clock: WidgetInstance = { id: "c1", type: "clock", size: "2x2", x: 0, y: 0, config: {} };
+    render(<Harness widgets={[clock]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }));
+    const box = screen.getByRole("dialog", { name: "Clock settings" });
+    await waitFor(() => expect(within(box).getByRole("radiogroup", { name: "Size" })).toBeTruthy());
+    expect(within(box).queryByRole("textbox", { name: "Name" })).toBeNull();
   });
 
   it("rename: a widget that draws its own title shows the name too", async () => {

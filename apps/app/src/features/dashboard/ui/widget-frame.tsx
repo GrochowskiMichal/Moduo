@@ -168,6 +168,18 @@ function focusProps(live: boolean, label: string, tabStop: boolean) {
   return { role: "group", "aria-label": label, tabIndex: tabStop ? 0 : -1 } as const;
 }
 
+/**
+ * The person's name for the widget (HW-7), else its kind's: the frame's title
+ * row and a kit body's title and "more" line (`custom`, through
+ * TileNameProvider). A renamed tile still says what it is: "Client calls, Agenda".
+ */
+function tileNames(widget: WidgetInstance, meta: { label: string } | null) {
+  const custom = widgetName(widget.config);
+  const label = custom ?? meta?.label ?? "Widget";
+  const spoken = custom && meta ? `${custom}, ${meta.label}` : label;
+  return { custom, label, spoken };
+}
+
 export function WidgetFrame({
   widget,
   editing = false,
@@ -181,10 +193,7 @@ export function WidgetFrame({
     preview,
   );
   const titleHidden = isTitleHidden(widget.config);
-  // The person's name for it (HW-7), else its kind's: the frame's title row,
-  // a kit body's title and "more" line (TileNameProvider), and its label.
-  const custom = widgetName(widget.config);
-  const label = custom ?? meta?.label ?? "Widget";
+  const { custom, label, spoken } = tileNames(widget, meta);
   const click = useTileClick(interactive, tileActions);
   const ownsTitle = meta?.drawsOwnTitle === true;
 
@@ -204,7 +213,7 @@ export function WidgetFrame({
       data-widget-id={live ? widget.id : undefined}
       data-kind={widget.type}
       data-size={widget.size}
-      {...focusProps(live, label, tabStop)}
+      {...focusProps(live, spoken, tabStop)}
       onClick={click.onClick}
       onPointerDown={click.onPointerDown}
       inert={preview ? true : undefined}
