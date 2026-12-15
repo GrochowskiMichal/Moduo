@@ -66,6 +66,23 @@ describe("widget catalog declarations (AC2)", () => {
       expect(WIDGET_CATALOG[type].defaultConfig).not.toBeNull();
     }
   });
+
+  it("Today offers exactly the sizes the studio drew (HW-12, AC1)", () => {
+    expect(WIDGET_CATALOG.today.sizes).toEqual(["2x2", "4x2", "8x2"]);
+    expect(WIDGET_CATALOG.today.drawsOwnTitle).toBe(true);
+  });
+
+  it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
+    expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("today");
+    expect(gallery).not.toContain("calendar");
+    // A successor is never itself replaced, so a load converts in one step.
+    for (const type of WIDGET_TYPES) {
+      const next = WIDGET_CATALOG[type].replacedBy;
+      if (next) expect(WIDGET_CATALOG[next].replacedBy).toBeUndefined();
+    }
+  });
 });
 
 describe("permission + capability gating (AC8)", () => {
