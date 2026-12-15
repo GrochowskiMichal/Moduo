@@ -87,7 +87,11 @@ export function GridCanvas({
   // The gap is the panels' 8 (MOD-163). The drag reads it back off the
   // computed style at press, so the cell math follows it.
   return (
-    <div ref={gridRef} className="grid h-full w-full grid-cols-8 grid-rows-4 gap-(--panel-gap)">
+    <div
+      ref={gridRef}
+      data-home-grid=""
+      className="grid h-full w-full grid-cols-8 grid-rows-4 gap-(--panel-gap)"
+    >
       <GridLines editing={editing} />
       {rendered.map((widget) => {
         const isActive = drag?.activeId === widget.id;
