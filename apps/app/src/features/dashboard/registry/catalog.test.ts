@@ -207,6 +207,90 @@ describe("widget catalog declarations (AC2)", () => {
     ]);
   });
 
+  it("Activity offers the sizes the studio drew and Recently linked folds into it (HW-35, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG.activity.sizes).toEqual(["2x2", "4x4"]);
+    expect(WIDGET_CATALOG.activity.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.activity.replacedBy).toBeUndefined();
+    expect(WIDGET_CATALOG["recently-linked"].replacedBy).toBe("activity");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("activity");
+    expect(gallery).not.toContain("recently-linked");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          // Both on one page: the Activity tile stays, the other's cells are freed.
+          id: "home",
+          widgets: [
+            { id: "w-linked", type: "recently-linked", size: "2x2", x: 0, y: 0, config: {} },
+            { id: "w-act", type: "activity", size: "4x4", x: 4, y: 0, config: {} },
+          ],
+        },
+        {
+          // Alone, a saved 4×2 takes the nearest offered size in place (2×2).
+          id: "two",
+          widgets: [{ id: "w-l2", type: "recently-linked", size: "4x2", x: 0, y: 0, config: {} }],
+        },
+        {
+          // Two Activity tiles and no Recently linked: untouched.
+          id: "three",
+          widgets: [
+            { id: "w-a1", type: "activity", size: "2x2", x: 0, y: 0, config: {} },
+            { id: "w-a2", type: "activity", size: "2x2", x: 2, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-act", type: "activity", size: "4x4", x: 4, y: 0, config: {} },
+    ]);
+    expect(layout.pages[1]!.widgets).toEqual([
+      { id: "w-l2", type: "activity", size: "2x2", x: 0, y: 0, config: {} },
+    ]);
+    expect(layout.pages[2]!.widgets.map((w) => w.id)).toEqual(["w-a1", "w-a2"]);
+  });
+
+  it("only Activity merges with an old kind: a page with chat and Catch up keeps both (HW-35)", () => {
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            { id: "w-chat", type: "chat", size: "2x2", x: 0, y: 0, config: {} },
+            { id: "w-cu", type: "catch-up", size: "2x2", x: 2, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets.map((w) => [w.id, w.type])).toEqual([
+      ["w-chat", "catch-up"],
+      ["w-cu", "catch-up"],
+    ]);
+  });
+
+  it("a load with nothing to replace keeps the same layout object (HW-35)", () => {
+    const before = {
+      version: 2 as const,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            {
+              id: "w-act",
+              type: "activity" as const,
+              size: "2x2" as const,
+              x: 0,
+              y: 0,
+              config: {},
+            },
+          ],
+        },
+      ],
+    };
+    expect(retireReplacedKinds(before)).toBe(before);
+  });
+
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
     expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);

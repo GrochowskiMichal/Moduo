@@ -71,6 +71,7 @@ import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
 import { viewNeeds } from "../view-source";
 import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
+import { activityOnScopedPage } from "./activity-data";
 import { EMPTY_CATCHUP_CHAT, NO_MEETING_NOTES, useCloseDayData } from "./close-day-data";
 import { idleSource, useSource, type WidgetSource } from "./use-source";
 import { waitingMailOf } from "./waiting-mail";
@@ -315,6 +316,8 @@ export function DashboardDataProvider({
   const views = useMemo(() => viewNeeds(layout), [layout]);
   // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.
   const countdownItems = useMemo(() => countdownNeedsItems(layout), [layout]);
+  // HW-35: Activity on a scoped page follows the scope's tasks.
+  const activityScoped = useMemo(() => activityOnScopedPage(layout), [layout]);
   const viewChatKey = views.chatChannelIds.join(",");
   const chatVisible = useContext(WorkspaceContext)?.modulePermissions.chat !== "none";
 
@@ -330,7 +333,7 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (TASK_STORE_KINDS.some(has) || views.any || countdownItems) && tasksVisible,
+    (TASK_STORE_KINDS.some(has) || views.any || countdownItems || activityScoped) && tasksVisible,
   );
   const snap = useStoreSnapshot(store);
   const reloadStore = useCallback(async () => {
@@ -467,7 +470,7 @@ export function DashboardDataProvider({
   );
   const recentLinks = useSource<RecentLinkItem[]>(
     "recent-links",
-    has("recently-linked"),
+    hasAny("activity", "recently-linked"),
     userId,
     workspaceId,
     [],
@@ -475,7 +478,7 @@ export function DashboardDataProvider({
   );
   const notifications = useSource<NotificationItem[]>(
     "notifications",
-    has("activity"),
+    hasAny("activity", "recently-linked"),
     userId,
     workspaceId,
     [],

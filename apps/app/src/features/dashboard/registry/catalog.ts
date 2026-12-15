@@ -117,15 +117,22 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultSize: "2x2",
     defaultConfig: {},
     permissionModule: "tasks",
+    // HW-35 (H71 a): links are Activity's sentences now; a saved tile opens as
+    // Activity in place, and a page that has both keeps one.
+    replacedBy: "activity",
   },
+  // HW-35 (W35): what happened, in Activity's own sentences, under its day,
+  // newest first; recent links fold in. A saved 4×2 fits to 2×2 in place
+  // (`fitAllowedSizes`). It has no module page: "N more" opens the bell.
   activity: {
     type: "activity",
     label: "Activity",
     moduleLabel: "Tasks",
-    sizes: ["2x2", "4x2", "4x4"],
-    defaultSize: "4x2",
+    sizes: ["2x2", "4x4"],
+    defaultSize: "2x2",
     defaultConfig: {},
     permissionModule: "tasks",
+    drawsOwnTitle: true,
   },
   "needs-attention": {
     type: "needs-attention",
@@ -388,13 +395,19 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "today",
   "timetracking",
   "inbox",
-  "recently-linked",
   "activity",
   "people-to-reach",
   "catch-up",
   "team",
   "upcoming",
 ];
+
+/**
+ * Successors whose own tiles merge with a replaced kind's on the same page
+ * (HW-35, H71 a: a second Activity beside the first would repeat it). Every
+ * other successor keeps both, the old tile becoming a second successor tile.
+ */
+const MERGES_EXISTING: ReadonlySet<WidgetType> = new Set<WidgetType>(["activity"]);
 
 /**
  * Every saved tile of a replaced kind (`replacedBy`) becomes its successor, at
@@ -404,7 +417,9 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
  *
  * Kinds with the same successor merge in one pass (HW-22: Needs attention and
  * Reconnect → People to reach), so a page with one of each keeps one tile, the
- * first in reading order, and frees the other's cells.
+ * first in reading order, and frees the other's cells. For a successor in
+ * `MERGES_EXISTING` its own tiles on that page merge too, kept first: a page
+ * with Activity and Recently linked keeps its Activity tile.
  */
 export function retireReplacedKinds(layout: DashboardLayout): DashboardLayout {
   const bySuccessor = new Map<WidgetType, WidgetType[]>();
@@ -414,7 +429,9 @@ export function retireReplacedKinds(layout: DashboardLayout): DashboardLayout {
   }
   let out = layout;
   for (const [next, from] of bySuccessor) {
-    out = replaceKind(out, from, next, WIDGET_CATALOG[next].sizes);
+    out = replaceKind(out, from, next, WIDGET_CATALOG[next].sizes, {
+      mergeExisting: MERGES_EXISTING.has(next),
+    });
   }
   return out;
 }
