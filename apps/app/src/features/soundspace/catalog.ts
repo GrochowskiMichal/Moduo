@@ -241,10 +241,10 @@ export const POINT_SOUNDS: readonly PointSound[] = [
 ];
 
 export const BINAURAL_BEATS: readonly BinauralBeat[] = [
-  { id: "theta", name: "Theta · 6 Hz", short: "θ 6", hint: "Drowsy, drifting", beatHz: 6 },
-  { id: "alpha", name: "Alpha · 10 Hz", short: "α 10", hint: "Relaxed, calm focus", beatHz: 10 },
-  { id: "beta", name: "Beta · 18 Hz", short: "β 18", hint: "Alert, active work", beatHz: 18 },
-  { id: "gamma", name: "Gamma · 40 Hz", short: "γ 40", hint: "High attention", beatHz: 40 },
+  { id: "theta", name: "Theta 6 Hz", short: "θ 6", hint: "Drowsy, drifting", beatHz: 6 },
+  { id: "alpha", name: "Alpha 10 Hz", short: "α 10", hint: "Relaxed, calm focus", beatHz: 10 },
+  { id: "beta", name: "Beta 18 Hz", short: "β 18", hint: "Alert, active work", beatHz: 18 },
+  { id: "gamma", name: "Gamma 40 Hz", short: "γ 40", hint: "High attention", beatHz: 40 },
 ];
 
 export const CATEGORIES: readonly { id: SoundCategory | "all" | "binaural"; label: string }[] = [

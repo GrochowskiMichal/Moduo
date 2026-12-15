@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · Soundspace and Habits (HW-44): both redrawn at 2×1 and 2×2 on the kit; the whole mixer and every habit's four weeks move into the expanded view
 - 2026-12-15 · Recent notes (HW-36): Notes' recently touched notes with their first line, fitted by height; the old Notes tile opens as Recent notes
 - 2026-12-15 · Hub (HW-30): one client, project or person with its people, next meeting, open tasks and latest; Pinned item is its smallest size and saved Pinned tiles become Hubs
 - 2026-12-15 · Activity (HW-35): what happened, as sentences under their day, notices and links as one list; Recently linked opens as Activity

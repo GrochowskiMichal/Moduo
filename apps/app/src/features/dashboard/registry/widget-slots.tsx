@@ -16,6 +16,7 @@
 import type { ComponentType } from "react";
 
 import { LazyBoardExpanded } from "@/features/anw/lazy";
+import { SoundspaceExpandedLazy } from "@/features/soundspace/ui/soundspace-widget-lazy";
 
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
@@ -30,6 +31,7 @@ import {
   FocusTimerExpandedLazy,
   FocusTimerSettingsLazy,
 } from "../ui/widgets/focus-timer-widget-lazy";
+import { HabitsExpandedLazy } from "../ui/widgets/habits-lazy";
 import { HubExpandedLazy, HubSettingsLazy } from "../ui/widgets/hub-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
@@ -102,6 +104,9 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   activity: { Expanded: ActivityExpandedLazy },
   // HW-36:
   "recent-notes": { Expanded: RecentNotesExpandedLazy },
+  // HW-44:
+  habits: { Expanded: HabitsExpandedLazy },
+  soundspace: { Expanded: SoundspaceExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

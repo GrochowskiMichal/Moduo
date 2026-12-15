@@ -455,6 +455,49 @@ describe("HW-24: Board at its drawn sizes (AC1, AC2)", () => {
   });
 });
 
+describe("HW-44: Soundspace and Habits at their drawn sizes (AC1, AC2)", () => {
+  it("offer 2×1 and 2×2, default 2×2, and draw their own title", () => {
+    for (const kind of ["soundspace", "habits"] as const) {
+      expect(allowedSizesFor(kind)).toEqual(["2x1", "2x2"]);
+      expect(WIDGET_CATALOG[kind].defaultSize).toBe("2x2");
+      expect(WIDGET_CATALOG[kind].drawsOwnTitle).toBe(true);
+    }
+  });
+
+  it("a saved 4×2 or 4×4 tile opens as 2×2 in place, its config kept", () => {
+    const scene = { voices: [], master: 0.7 };
+    const layout = {
+      version: 2 as const,
+      pages: [
+        {
+          id: "p",
+          widgets: [
+            {
+              id: "s",
+              type: "soundspace" as const,
+              size: "4x2" as const,
+              x: 0,
+              y: 0,
+              config: scene,
+            },
+            { id: "h", type: "habits" as const, size: "4x4" as const, x: 4, y: 0, config: {} },
+          ],
+        },
+      ],
+    };
+    const out = fitAllowedSizes(layout, allowedSizesFor);
+    expect(out.pages[0]!.widgets[0]).toMatchObject({
+      id: "s",
+      type: "soundspace",
+      size: "2x2",
+      x: 0,
+      y: 0,
+      config: scene,
+    });
+    expect(out.pages[0]!.widgets[1]).toMatchObject({ id: "h", type: "habits", size: "2x2", x: 4 });
+  });
+});
+
 describe("agents gate (AC12)", () => {
   it("Board and Agent output pin are absent from the gallery and Home while agents are off", () => {
     const agentKinds = WIDGET_TYPES.filter((t) => WIDGET_CATALOG[t].needsAgents === true);

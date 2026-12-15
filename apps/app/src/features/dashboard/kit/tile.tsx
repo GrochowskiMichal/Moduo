@@ -175,17 +175,19 @@ export interface MoreLineProps {
   name?: string;
   /** Its click; by default it opens the expanded view (HW-3). */
   onClick?: () => void;
+  /** What the count counts, when the studio names it ("7 more sounds", HW-44). */
+  noun?: string;
   /** The widget's buttons, on the right of the same line. */
   children?: ReactNode;
 }
 
 /** The bottom line: "N more" and the widget's buttons, pinned to the tile's bottom edge. */
-export function MoreLine({ count, name: own, onClick, children }: MoreLineProps) {
+export function MoreLine({ count, name: own, onClick, noun, children }: MoreLineProps) {
   const { expand, expanded } = useTileActions();
   // The person's name for the widget (HW-7), where the body names it at all.
   const shown = useTileName(own ?? "");
   const name = own === undefined ? undefined : shown;
-  const label = moreLabel(count, name);
+  const label = moreLabel(count, name, noun);
   if (!label && !children) return null;
   // In the box the whole list is already there: "N more" is only a count.
   const quiet = expanded && !onClick;
@@ -193,7 +195,9 @@ export function MoreLine({ count, name: own, onClick, children }: MoreLineProps)
   const text = name ? (
     <>
       <span className="min-w-0 truncate">{name}</span>
-      <Keep>, {count} more</Keep>
+      <Keep>
+        , {count} more{noun ? ` ${noun}` : ""}
+      </Keep>
     </>
   ) : (
     <Keep>{label}</Keep>

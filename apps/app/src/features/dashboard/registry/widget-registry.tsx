@@ -17,7 +17,7 @@ import { CountdownWidgetLazy } from "../ui/widgets/countdown-lazy";
 import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
-import { HabitsWidget } from "../ui/widgets/habits-widget";
+import { HabitsWidgetLazy } from "../ui/widgets/habits-lazy";
 import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
@@ -66,7 +66,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // HW-42: W46 Countdown (its own chunk).
   countdown: CountdownWidgetLazy,
   "quick-capture": QuickCaptureWidget,
-  habits: HabitsWidget,
+  // HW-44: W47 Habits (its own chunk).
+  habits: HabitsWidgetLazy,
   // HW-30: a saved Pinned tile loads as a Hub; this only covers a blob read
   // before that (retireReplacedKinds).
   pinned: HubWidgetLazy,
@@ -76,6 +77,7 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // TV-H1:
   team: TeamWidget,
   upcoming: UpcomingWidget,
+  // HW-44: W12 Soundspace (its own chunk).
   soundspace: SoundspaceWidgetLazy,
   // ANW-12:
   board: LazyBoardWidget,

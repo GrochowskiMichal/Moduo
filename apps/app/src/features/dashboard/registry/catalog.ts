@@ -312,12 +312,15 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
   },
+  // HW-44 (W47): redraw only, at 2×1 and 2×2; a saved 4×2 or 4×4 fits to 2×2
+  // in place. Personal and parked as a module, so no lane and no module to open.
   habits: {
     type: "habits",
     label: "Habits",
-    sizes: ["2x2", "4x2", "4x4"],
-    defaultSize: "4x2",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
     defaultConfig: {},
+    drawsOwnTitle: true,
   },
   // Chat's Catch up as CV-22 kept it under v1's "Conversations" type id.
   chat: {
@@ -383,13 +386,15 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/tasks",
   },
   // Soundspace: an ambient mix around your head. Its scene lives in the
-  // widget's config; it's personal, so no permission lane.
+  // widget's config; it's personal, so no permission lane. HW-44 (W12): 2×1
+  // and 2×2, as drawn; a saved 4×2 or 4×4 fits to 2×2 in place.
   soundspace: {
     type: "soundspace",
     label: "Soundspace",
-    sizes: ["2x2", "4x2", "4x4"],
-    defaultSize: "4x2",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
     defaultConfig: {},
+    drawsOwnTitle: true,
   },
   // ANW-12 (specs/anw-v1.md AC18): agents at work, leases, approvals and
   // questions waiting for me. Offered and shown only while agents are on; a

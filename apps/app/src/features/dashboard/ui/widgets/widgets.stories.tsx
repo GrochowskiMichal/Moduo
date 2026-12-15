@@ -227,7 +227,7 @@ function Gallery({ density }: { density: WidgetDensity }) {
     ["team", "4x2"],
     ["upcoming", "4x2"],
     // DB-6 / DB-7:
-    ["habits", "4x4"],
+    ["habits", "2x2"],
     ["clock", "2x2"],
     ["focus-timer", "2x2"],
     ["countdown", "2x1"],

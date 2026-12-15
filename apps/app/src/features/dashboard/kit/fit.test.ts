@@ -149,6 +149,12 @@ describe("fit rules", () => {
       expect(moreLabel(7, "Focus")).toBe("Focus, 7 more");
     });
 
+    it("names what it counts when given a noun (HW-44)", () => {
+      expect(moreLabel(3, undefined, "sounds")).toBe("3 more sounds");
+      expect(moreLabel(3, "Soundspace", "sounds")).toBe("Soundspace, 3 more sounds");
+      expect(moreLabel(1, undefined, "sounds")).toBeNull();
+    });
+
     it("never says 1 more (nor 0)", () => {
       expect(moreLabel(1)).toBeNull();
       expect(moreLabel(0, "Focus")).toBeNull();

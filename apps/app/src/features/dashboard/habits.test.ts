@@ -2,13 +2,19 @@
 
 import { describe, expect, it } from "@rstest/core";
 
+import type { HabitRow } from "@/lib/runtime.types";
+
 import {
   addDays,
   computeStreak,
+  dayLetter,
   isChecked,
   nextPosition,
+  recentDayLetters,
   recentDays,
+  shapeHabits,
   sortHabits,
+  streakLabel,
   toggleCheck,
 } from "./habits";
 
@@ -94,5 +100,68 @@ describe("sortHabits + nextPosition", () => {
   it("nextPosition starts at a0000 for an empty/legacy set", () => {
     expect(nextPosition([])).toBe("a0000");
     expect(nextPosition([h("a", "")])).toBe("a0000");
+  });
+});
+
+// HW-44 — W47 Habits' rows (studio-group4.js `habitsW`, `expanded4`).
+describe("shapeHabits", () => {
+  const today = "2026-12-14"; // a Monday
+  const row = (id: string, position: string, checks: string[], emoji = ""): HabitRow => ({
+    id,
+    workspaceId: "w",
+    name: `Habit ${id}`,
+    emoji,
+    position,
+    checks,
+    createdAt: "2026-01-01",
+    updatedAt: "2026-01-01",
+  });
+
+  it("shapes each habit in order: ticked today, the streak, six days before today, four weeks", () => {
+    const habits = [
+      row("b", "a0001", ["2026-12-12", "2026-12-13"]),
+      row("a", "a0000", ["2026-12-08", "2026-12-13", "2026-12-14"], "🎯"),
+    ];
+    const out = shapeHabits(habits, today);
+    expect(out.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(out[0]).toMatchObject({ id: "a", name: "Habit a", done: true, streak: 2 });
+    // Tue 8 … Sun 13, oldest first; today has the ring, not a dot.
+    expect(out[0]!.recent).toEqual([true, false, false, false, false, true]);
+    expect(out[0]!.weeks).toHaveLength(28);
+    expect(out[0]!.weeks.at(-1)).toBe(true);
+    expect(out[0]!.weeks.at(-7)).toBe(true);
+    // Not ticked today: the streak still counts from yesterday.
+    expect(out[1]).toMatchObject({ done: false, streak: 2 });
+    // The emoji never reaches the row.
+    expect(Object.keys(out[0]!)).not.toContain("emoji");
+  });
+
+  it("an unsaved tick wins over the server's checks, and a removed habit is left out", () => {
+    const habits = [row("a", "a0000", []), row("b", "a0001", [])];
+    const out = shapeHabits(habits, today, {
+      checksOf: (habit) => (habit.id === "a" ? [today] : habit.checks),
+      hidden: new Set(["b"]),
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ id: "a", done: true, streak: 1 });
+  });
+});
+
+describe("streakLabel", () => {
+  it("says days wide, a number narrow, nothing (or None in the box) without a streak", () => {
+    expect(streakLabel(9, "wide")).toBe("9 days");
+    expect(streakLabel(1, "wide")).toBe("1 day");
+    expect(streakLabel(12, "narrow")).toBe("12");
+    expect(streakLabel(0, "wide")).toBe("");
+    expect(streakLabel(0, "narrow")).toBe("");
+    expect(streakLabel(0, "expanded")).toBe("None");
+    expect(streakLabel(4, "expanded")).toBe("4 days");
+  });
+});
+
+describe("day letters", () => {
+  it("names the six days before today from the real dates", () => {
+    expect(dayLetter("2026-12-14")).toBe("M");
+    expect(recentDayLetters("2026-12-14")).toEqual(["T", "W", "T", "F", "S", "S"]);
   });
 });
