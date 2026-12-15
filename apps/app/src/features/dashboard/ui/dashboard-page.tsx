@@ -93,7 +93,13 @@ export function DashboardPage() {
   const openingContext = useOpeningContext();
   const dash = useDashboardLayout({ openingContext });
   // What each page is about, and whether it's still there (HW-6, H6 b, H88 a).
-  const scopes = usePageScopes(dash.layout);
+  const scopes = usePageScopes(dash.layout, dash.layoutWorkspaceId);
+  // A page's name on demand (H7 b): its own, else its scope's name as it is now.
+  const labelOf = useCallback(
+    (page: (typeof dash.layout.pages)[number], index: number) =>
+      page.name?.trim() || scopes.get(page.id)?.label || pageLabel(page, index),
+    [scopes],
+  );
   const { selectedWorkspaceId, modulePermissions, anwEnabled } = useWorkspace();
   const editMode = useEditMode();
   const { editing, exit, enter, toggle } = editMode;
@@ -222,7 +228,7 @@ export function DashboardPage() {
     [],
   );
   const activePageId = activePage.id;
-  const activeLabel = pageLabel(activePage, activeIndex);
+  const activeLabel = labelOf(activePage, activeIndex);
   const shownPageRef = useRef<string | null>(null);
   const arrivalShownRef = useRef<OpeningPage | null>(null);
   useEffect(() => {
@@ -255,10 +261,10 @@ export function DashboardPage() {
   const dotPages = useMemo(
     () =>
       dash.layout.pages.map((page, i) => ({
-        label: pageLabel(page, i),
+        label: labelOf(page, i),
         when: readWhen(page.when) !== null,
       })),
-    [dash.layout.pages],
+    [dash.layout.pages, labelOf],
   );
   useEffect(() => {
     dispatchDashboardPager({ count: pageCount, activeIndex, pages: dotPages, flash, pageBoxOpen });

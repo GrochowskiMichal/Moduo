@@ -80,6 +80,8 @@ export interface DashboardLayoutApi {
    * show the reason for a second. Null when it opened on the page you left.
    */
   arrival: OpeningPage | null;
+  /** The workspace the shown layout belongs to (null until one is read): it lags a switch by a read. */
+  layoutWorkspaceId: string | null;
 }
 
 export interface DashboardLayoutOptions {
@@ -164,6 +166,9 @@ export function useDashboardLayout(options: DashboardLayoutOptions = {}): Dashbo
   const [arrival, setArrival] = useState<OpeningPage | null>(
     initial.picked.reason ? initial.picked : null,
   );
+  const [layoutWorkspaceId, setLayoutWorkspaceId] = useState<string | null>(
+    initial.warm ? selectedWorkspaceId : null,
+  );
 
   const layoutRef = useRef(layout);
   const activePageIdRef = useRef(activePageId);
@@ -202,6 +207,7 @@ export function useDashboardLayout(options: DashboardLayoutOptions = {}): Dashbo
         setArrival(picked.reason ? picked : null);
       }
       shownHere = true;
+      setLayoutWorkspaceId(ws);
       setLoading(false);
     };
 
@@ -374,5 +380,6 @@ export function useDashboardLayout(options: DashboardLayoutOptions = {}): Dashbo
     removePage,
     updatePage,
     arrival,
+    layoutWorkspaceId,
   };
 }

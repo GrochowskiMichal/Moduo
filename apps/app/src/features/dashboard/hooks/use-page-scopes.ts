@@ -16,11 +16,17 @@ import { useWorkspace } from "@/features/workspaces/workspace-context";
 import { sessionResources, useResource } from "@/lib/resource-cache";
 import { getRuntime } from "@/lib/runtime";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
+import type { StoreSnapshot } from "@/lib/sync/store";
 import { useAuth } from "@/providers/auth-provider";
 
 import type { PageScopeValue } from "../context/page-scope";
 import { isKnownScopeKind } from "../engine/grid-engine";
-import { type KnownScope, resolveScope, type ScopeReads } from "../engine/page-scope";
+import {
+  type KnownScope,
+  resolveScope,
+  type ScopeLookup,
+  type ScopeReads,
+} from "../engine/page-scope";
 import type { DashboardLayout, PageScope } from "../engine/types";
 
 export interface PageScopeState {
@@ -28,16 +34,60 @@ export interface PageScopeState {
   value: PageScopeValue;
   /** Set when the scope is gone: its last name, and whether it was deleted. */
   gone: { label: string; deleted: boolean } | null;
+  /** The scope's name as it is now (a renamed project), for the dots; null when unknown. */
+  label: string | null;
 }
 
-const PLAIN: PageScopeState = { value: { scope: null, people: null }, gone: null };
+const PLAIN: PageScopeState = { value: { scope: null, people: null }, gone: null, label: null };
 
 function knownScope(scope: PageScope | undefined): KnownScope | null {
   return scope && isKnownScopeKind(scope.kind) ? (scope as KnownScope) : null;
 }
 
 /** Each page's scope state, by page id. */
-export function usePageScopes(layout: DashboardLayout): ReadonlyMap<string, PageScopeState> {
+/** The task store read whole: loaded, in step, online, and nothing cut. */
+function storeSettled(snap: StoreSnapshot): boolean {
+  const cut = (scope: string) => snap.bundle.truncated.some((t) => t.scope === scope);
+  return (
+    snap.loaded &&
+    !snap.error &&
+    !snap.syncError &&
+    !snap.offline &&
+    !snap.fromCache &&
+    !cut("buckets") &&
+    !cut("tags")
+  );
+}
+
+function contactsSettled(read: {
+  data?: ContactsModuleBundle | null;
+  error?: unknown;
+  loading: boolean;
+  refreshing?: boolean;
+}): boolean {
+  return (
+    !read.error && !read.loading && !read.refreshing && (read.data?.truncated.length ?? 1) === 0
+  );
+}
+
+/** A page's state from its scope's lookup; gone only in the layout's own workspace. */
+function stateOf(scope: KnownScope, lookup: ScopeLookup, sameWorkspace: boolean): PageScopeState {
+  if (lookup.state === "gone" && sameWorkspace) {
+    return {
+      value: { scope: null, people: null },
+      gone: { label: scope.label ?? "", deleted: lookup.deleted },
+      label: null,
+    };
+  }
+  const ok = lookup.state === "ok" ? lookup : null;
+  return { value: { scope, people: ok?.people ?? null }, gone: null, label: ok?.label || null };
+}
+
+export function usePageScopes(
+  layout: DashboardLayout,
+  /** The workspace `layout` belongs to: while it isn't the selected one, nothing is called gone. */
+  layoutWorkspaceId: string | null,
+): ReadonlyMap<string, PageScopeState> {
   const { selectedWorkspaceId: workspaceId, members, modulePermissions } = useWorkspace();
   const { userId } = useAuth();
 
@@ -80,35 +130,22 @@ export function usePageScopes(layout: DashboardLayout): ReadonlyMap<string, Page
       const prev = last.current.get(pageId);
       return prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
     };
-    const cut = (scope: string) => snap.bundle.truncated.some((t) => t.scope === scope);
     const reads: ScopeReads = {
-      tasks: store
-        ? {
-            data: snap.bundle,
-            settled:
-              snap.loaded &&
-              !snap.error &&
-              !snap.syncError &&
-              !snap.offline &&
-              !snap.fromCache &&
-              !cut("buckets") &&
-              !cut("tags"),
-          }
-        : null,
+      tasks: store ? { data: snap.bundle, settled: storeSettled(snap) } : null,
       contacts:
         contactsKey && contacts.data
-          ? {
-              data: contacts.data,
-              settled:
-                !contacts.error &&
-                !contacts.loading &&
-                !contacts.refreshing &&
-                contacts.data.truncated.length === 0,
-            }
+          ? { data: contacts.data, settled: contactsSettled(contacts) }
           : null,
-      // The members list holds you once it has loaded.
-      members: { data: members, settled: members.some((m) => m.userId === userId) },
+      // The members list holds you once it has loaded, and only this workspace's members.
+      members: {
+        data: members,
+        settled:
+          members.some((m) => m.userId === userId) &&
+          members.every((m) => m.workspaceId === workspaceId),
+      },
     };
+    // Just after a switch the layout is still the last workspace's: read nothing as gone.
+    const sameWorkspace = !!workspaceId && layoutWorkspaceId === workspaceId;
     const out = new Map<string, PageScopeState>();
     for (const page of layout.pages) {
       const scope = knownScope(page.scope);
@@ -116,26 +153,9 @@ export function usePageScopes(layout: DashboardLayout): ReadonlyMap<string, Page
         out.set(page.id, PLAIN);
         continue;
       }
-      const lookup = resolveScope(scope, reads);
-      if (lookup.state === "gone") {
-        out.set(
-          page.id,
-          keep(page.id, {
-            value: { scope: null, people: null },
-            gone: { label: scope.label ?? "", deleted: lookup.deleted },
-          }),
-        );
-      } else {
-        out.set(
-          page.id,
-          keep(page.id, {
-            value: { scope, people: lookup.state === "ok" ? lookup.people : null },
-            gone: null,
-          }),
-        );
-      }
+      out.set(page.id, keep(page.id, stateOf(scope, resolveScope(scope, reads), sameWorkspace)));
     }
     last.current = out;
     return out;
-  }, [layout, store, snap, contactsKey, contacts, members, userId]);
+  }, [layout, layoutWorkspaceId, workspaceId, store, snap, contactsKey, contacts, members, userId]);
 }

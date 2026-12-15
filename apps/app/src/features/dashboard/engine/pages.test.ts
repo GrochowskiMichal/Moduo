@@ -3,6 +3,7 @@ import { describe, expect, it } from "@rstest/core";
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import type { Bucket, Task, TaskQueueEntry, TasksModuleBundle } from "@/features/tasks/model";
 
+import { meetingOn } from "../hooks/use-opening-context";
 import { addPage, removePage, sanitizeLayout, setPageWidgets } from "./grid-engine";
 import {
   captureTarget,
@@ -438,5 +439,66 @@ describe("scope and when", () => {
     const at = new Date("2026-12-14T23:30:00Z");
     expect(zonedClock(at, "UTC")).toEqual({ weekday: 1, minutes: 23 * 60 + 30 });
     expect(zonedClock(at, "Europe/Warsaw")).toEqual({ weekday: 2, minutes: 30 });
+  });
+});
+
+describe("scope and when: edges", () => {
+  const read = (buckets: object[], archived: object[] = []) =>
+    ({
+      tasks: {
+        data: { buckets, archivedBuckets: archived, tags: [] },
+        settled: true,
+      },
+      contacts: null,
+      members: null,
+    }) as unknown as ScopeReads;
+
+  it("an archived project is still followed", () => {
+    const r = read([], [{ id: "b1", name: "Relaunch", deletedAt: null }]);
+    expect(resolveScope({ kind: "project", id: "b1" }, r)).toEqual({
+      state: "ok",
+      label: "Relaunch",
+      people: null,
+    });
+  });
+
+  it("a project missing from a whole read reads as deleted (H88 a)", () => {
+    expect(resolveScope({ kind: "project", id: "zz", label: "Northwind" }, read([]))).toEqual({
+      state: "gone",
+      deleted: true,
+    });
+  });
+
+  describe("in a meeting", () => {
+    const at = Date.parse("2026-12-15T10:30:00Z");
+    const ev = (extra: object) =>
+      ({
+        id: "e",
+        startsAt: "2026-12-15T10:00:00Z",
+        endsAt: "2026-12-15T11:00:00Z",
+        rrule: null,
+        allDay: false,
+        status: "confirmed",
+        deletedAt: null,
+        kind: "event",
+        calendarId: "primary",
+        ownerId: "me",
+        ...extra,
+      }) as never;
+
+    it("a meeting of yours on now counts", () => {
+      expect(meetingOn([ev({})], at, [], "me")).toBe(true);
+    });
+
+    it("a declined one, a Focus block, a teammate's or one on a shown calendar doesn't", () => {
+      const declined = ev({
+        attendees: [{ email: "me@x.io", name: "", status: "declined", self: true }],
+      });
+      expect(meetingOn([declined], at, [], "me")).toBe(false);
+      expect(meetingOn([ev({ kind: "focus" })], at, [], "me")).toBe(false);
+      expect(meetingOn([ev({ ownerId: "ana" })], at, [], "me")).toBe(false);
+      const shown = ev({ calendarRef: "cal-ana", ownerId: null });
+      expect(meetingOn([shown], at, [{ calendarId: "cal-ana" }], "me")).toBe(false);
+    });
   });
 });

@@ -122,7 +122,7 @@ export function matchOptions(all: readonly ScopeOption[], query: string): ScopeO
 
 const FIELD_LABEL = "mb-1.5 text-xs whitespace-nowrap text-subtle-foreground";
 const OPTION =
-  "-mx-2 flex h-8 items-center gap-2.5 rounded-md px-2 text-left text-sm whitespace-nowrap";
+  "flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm whitespace-nowrap";
 
 export interface PageBoxProps {
   page: DashboardPage;
@@ -135,7 +135,14 @@ export interface PageBoxProps {
 export function PageBox({ page, pickFirst = false, onPatch, onClose }: PageBoxProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const aboutRef = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState(pickFirst);
+  // Leaving the search (a pick, or Esc) puts focus on what it's about, so keys keep working.
+  const wasPicking = useRef(pickFirst);
+  useEffect(() => {
+    if (wasPicking.current && !picking) aboutRef.current?.focus();
+    wasPicking.current = picking;
+  }, [picking]);
   const scope = page.scope && isKnownScopeKind(page.scope.kind) ? page.scope : null;
   const rule = readWhen(page.when);
   const whenMode = !rule ? "any" : rule.kind;
@@ -158,6 +165,26 @@ export function PageBox({ page, pickFirst = false, onPatch, onClose }: PageBoxPr
     return () => document.removeEventListener("pointerdown", onDown, true);
   }, [onClose]);
 
+  // Esc leaves the search first, then closes the box and goes back to the page's
+  // name by the dots; never edit mode. On the document, so it works wherever focus is.
+  const pickingRef = useRef(picking);
+  pickingRef.current = picking;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (pickingRef.current) {
+        setPicking(false);
+        return;
+      }
+      onClose();
+      document.querySelector<HTMLElement>("[data-page-name]")?.focus();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
   const setWhen = (next: WhenRule | null) => onPatch({ when: next ? writeWhen(next) : null });
 
   return (
@@ -167,14 +194,6 @@ export function PageBox({ page, pickFirst = false, onPatch, onClose }: PageBoxPr
       aria-label="This page"
       data-page-box=""
       className="absolute bottom-2 left-4 z-(--z-popover) grid w-(--home-page-box-w) gap-3.5 rounded-xl border border-hairline bg-popover p-4 text-popover-foreground shadow-lg"
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        // Esc leaves the search first, then closes the box; never edit mode.
-        e.stopPropagation();
-        e.preventDefault();
-        if (picking) setPicking(false);
-        else onClose();
-      }}
     >
       <h4 className="text-sm font-semibold">This page</h4>
 
@@ -205,6 +224,7 @@ export function PageBox({ page, pickFirst = false, onPatch, onClose }: PageBoxPr
           />
         ) : (
           <button
+            ref={aboutRef}
             type="button"
             aria-labelledby={`${ids}-about`}
             onClick={() => setPicking(true)}
@@ -303,9 +323,6 @@ function NameField({
         setDraft(e.target.value);
         onCommit(e.target.value);
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-      }}
     />
   );
 }
@@ -358,7 +375,7 @@ function ScopePicker({
           className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-subtle-foreground"
         />
       </label>
-      <div id={listId} role="listbox" aria-labelledby={labelledBy} className="mt-1.5">
+      <div id={listId} role="listbox" aria-labelledby={labelledBy} className="-mx-2 mt-1.5">
         {options.map((o, i) => (
           <button
             key={`${o.scope.kind}:${o.scope.id}`}
@@ -377,7 +394,7 @@ function ScopePicker({
           </button>
         ))}
         {query.trim() && options.length === 0 ? (
-          <p className="py-1.5 text-sm text-subtle-foreground">Nothing by that name</p>
+          <p className="px-2 py-1.5 text-sm text-subtle-foreground">Nothing by that name</p>
         ) : null}
         <button
           id={`${listId}-${options.length}`}
@@ -435,9 +452,10 @@ function TimesFields({
       <div className="mt-2.5 flex items-center gap-2 text-sm text-muted-foreground">
         <TimeInput
           aria-label="From"
-          className="w-20"
+          className="w-24"
           value={rule.from}
           step={30}
+          live
           onValueChange={(from) => {
             if (from && from !== rule.to) onChange({ ...rule, from });
           }}
@@ -445,9 +463,10 @@ function TimesFields({
         <span>to</span>
         <TimeInput
           aria-label="To"
-          className="w-20"
+          className="w-24"
           value={rule.to}
           step={30}
+          live
           onValueChange={(to) => {
             if (to && to !== rule.from) onChange({ ...rule, to });
           }}

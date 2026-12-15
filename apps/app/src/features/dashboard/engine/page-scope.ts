@@ -180,7 +180,7 @@ export interface Settled<T> {
 }
 
 export interface ScopeReads {
-  tasks: Settled<Pick<TasksModuleBundle, "buckets" | "tags">> | null;
+  tasks: Settled<Pick<TasksModuleBundle, "buckets" | "tags" | "archivedBuckets">> | null;
   contacts: Settled<Pick<ContactsModuleBundle, "contacts" | "companies">> | null;
   members: Settled<
     readonly Pick<WorkspaceMember, "userId" | "displayName" | "isActive" | "removedAt">[]
@@ -196,7 +196,11 @@ function contactEmails(contact: Pick<Contact, "email" | "emails">): string[] {
 
 const UNKNOWN: ScopeLookup = { state: "unknown" };
 
-/** Not found (or deleted): gone only once the read is whole. */
+/**
+ * Not found: gone only once the read is whole. The reads drop deleted rows, so
+ * a project, tag or client missing from a whole read reads as deleted (H88 a's
+ * line); a member who left the workspace isn't (`deleted` false).
+ */
 function missing(settled: boolean, deleted: boolean): ScopeLookup {
   return settled ? { state: "gone", deleted } : UNKNOWN;
 }
@@ -205,11 +209,14 @@ function resolveProjectOrTag(scope: KnownScope, read: ScopeReads["tasks"]): Scop
   if (!read) return UNKNOWN;
   if (scope.kind === "tag") {
     const tag = read.data.tags.find((t) => t.id === scope.id);
-    return tag ? { state: "ok", label: tag.name, people: null } : missing(read.settled, false);
+    return tag ? { state: "ok", label: tag.name, people: null } : missing(read.settled, true);
   }
-  const project = read.data.buckets.find((b) => b.id === scope.id);
+  // An archived project is still there: its page keeps following it.
+  const project =
+    read.data.buckets.find((b) => b.id === scope.id) ??
+    read.data.archivedBuckets?.find((b) => b.id === scope.id);
   if (project && !project.deletedAt) return { state: "ok", label: project.name, people: null };
-  return missing(read.settled, !!project);
+  return missing(read.settled, true);
 }
 
 function resolvePerson(scope: KnownScope, read: ScopeReads["members"]): ScopeLookup {
@@ -237,7 +244,7 @@ function resolveCompany(
     };
   }
   // A saved client with no entity may be a contact: look there next.
-  if (company || scope.entity === "company") return missing(read.settled, !!company);
+  if (company || scope.entity === "company") return missing(read.settled, true);
   return null;
 }
 
@@ -255,7 +262,7 @@ function resolveClient(scope: KnownScope, read: ScopeReads["contacts"]): ScopeLo
       people: { emails: contactEmails(contact), domains: [] },
     };
   }
-  return missing(read.settled, !!contact);
+  return missing(read.settled, true);
 }
 
 /** Whether a page's scope is still there, its current name, and a client's people. */

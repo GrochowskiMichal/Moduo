@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import { expandEventOccurrences } from "@/features/calendar/recurrence-expand";
+import { splitTeammateEvents } from "@/features/calendar/teammates";
 import { useWorkspace } from "@/features/workspaces/workspace-context";
 import { usePeopleNow } from "@/lib/statuses/store";
 import { getResolvedTimeRegion } from "@/lib/time-region";
@@ -19,19 +20,33 @@ import { useAuth } from "@/providers/auth-provider";
 import { peekDashboardSource } from "../context/dashboard-data-context";
 import { type WhenContext, zonedClock } from "../engine/pages";
 
-type MeetingEvent = Pick<
-  CalendarModuleBundle["events"][number],
-  "id" | "startsAt" | "endsAt" | "rrule" | "exdates" | "allDay" | "status" | "deletedAt" | "kind"
->;
+type CalendarEvent = CalendarModuleBundle["events"][number];
 
-/** Whether a timed meeting (not a Focus block, a hold or an all-day event) is on at `nowMs`. */
-export function meetingOn(events: readonly MeetingEvent[], nowMs: number): boolean {
-  return events.some(
+/** You said no to it (Google's response status on your own attendee row). */
+function declined(e: Pick<CalendarEvent, "attendees">): boolean {
+  return (e.attendees ?? []).some((a) => a.self && a.status === "declined");
+}
+
+/**
+ * Whether one of your own timed meetings (not a Focus block, a hold, an
+ * all-day event, one you declined or one on a teammate's shown calendar) is
+ * on at `nowMs`.
+ */
+export function meetingOn(
+  events: readonly CalendarEvent[],
+  nowMs: number,
+  shared: readonly { calendarId: string }[] = [],
+  self: string | null = null,
+): boolean {
+  const { mine } = splitTeammateEvents(events, shared, self);
+  return mine.some(
     (e) =>
       !e.deletedAt &&
+      (self === null || !e.ownerId || e.ownerId === self) &&
       !e.allDay &&
       e.status !== "cancelled" &&
       (e.kind ?? "event") === "event" &&
+      !declined(e) &&
       expandEventOccurrences(e, nowMs, nowMs + 1).length > 0,
   );
 }
@@ -51,12 +66,15 @@ export function useOpeningContext(): () => WhenContext {
     const at = new Date();
     const mine = me ? people.people.get(me) : undefined;
     const calendar = peekDashboardSource<CalendarModuleBundle>("calendar", me, ws ?? null);
+    const shared =
+      peekDashboardSource<readonly { calendarId: string }[]>("calendar-shared", me, ws ?? null) ??
+      [];
     return {
       ...zonedClock(at, getResolvedTimeRegion().timeZone),
       focusing: !!mine?.focusing,
       inMeeting:
         mine?.status?.preset === "meeting" ||
-        (calendar ? meetingOn(calendar.events, at.getTime()) : false),
+        (calendar ? meetingOn(calendar.events, at.getTime(), shared, me) : false),
     };
   }, []);
 }
