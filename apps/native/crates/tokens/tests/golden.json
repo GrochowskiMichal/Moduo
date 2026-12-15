@@ -536,6 +536,22 @@
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -1778,6 +1794,22 @@
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -3016,6 +3048,22 @@
       },
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
+      },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -4257,6 +4305,22 @@
       },
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
+      },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -5501,6 +5565,22 @@
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -6741,6 +6821,22 @@
       },
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
+      },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -7986,6 +8082,22 @@
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -9226,6 +9338,22 @@
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -10465,6 +10593,22 @@
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -11701,6 +11845,22 @@
       },
       "home-expanded-w": {
         "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
+      },
+      "home-gallery-cats-w": {
+        "text": "9.75rem",
+        "px": 156
+      },
+      "home-gallery-cats-w-wide": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w": {
+        "text": "11.5rem",
+        "px": 184
+      },
+      "home-gallery-list-w-wide": {
+        "text": "13.75rem",
+        "px": 220
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -12994,6 +13154,22 @@
         "home-expanded-w": {
           "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
         },
+        "home-gallery-cats-w": {
+          "text": "9.75rem",
+          "px": 156
+        },
+        "home-gallery-cats-w-wide": {
+          "text": "11.5rem",
+          "px": 184
+        },
+        "home-gallery-list-w": {
+          "text": "11.5rem",
+          "px": 184
+        },
+        "home-gallery-list-w-wide": {
+          "text": "13.75rem",
+          "px": 220
+        },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
         },
@@ -14238,6 +14414,22 @@
         "home-expanded-w": {
           "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
         },
+        "home-gallery-cats-w": {
+          "text": "9.75rem",
+          "px": 156
+        },
+        "home-gallery-cats-w-wide": {
+          "text": "11.5rem",
+          "px": 184
+        },
+        "home-gallery-list-w": {
+          "text": "11.5rem",
+          "px": 184
+        },
+        "home-gallery-list-w-wide": {
+          "text": "13.75rem",
+          "px": 220
+        },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
         },
@@ -15478,6 +15670,22 @@
         },
         "home-expanded-w": {
           "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
+        },
+        "home-gallery-cats-w": {
+          "text": "9.75rem",
+          "px": 156
+        },
+        "home-gallery-cats-w-wide": {
+          "text": "11.5rem",
+          "px": 184
+        },
+        "home-gallery-list-w": {
+          "text": "11.5rem",
+          "px": 184
+        },
+        "home-gallery-list-w-wide": {
+          "text": "13.75rem",
+          "px": 220
         },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"

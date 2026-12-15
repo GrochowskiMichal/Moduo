@@ -55,6 +55,12 @@ export interface WidgetMeta {
    * gallery. Set by the widget block that builds the successor.
    */
   replacedBy?: WidgetType;
+  /**
+   * Shown only while agents are on for the workspace (AC12, HW-5): in the
+   * gallery and on Home. A placed tile stays in the layout, its cells kept,
+   * and comes back when agents are on again (`shownOnHome`).
+   */
+  needsAgents?: true;
 }
 
 /** Props every widget body receives. Data comes from the shared data context. */

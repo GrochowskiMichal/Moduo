@@ -112,6 +112,8 @@ export interface TileKeysProps {
   editing: boolean;
   /** The page's tab stop (the grid keeps it): Tab from outside lands there. */
   tabStop: string | null;
+  /** Tiles kept in the layout but not shown (AC12): the arrows pass them by. */
+  hidden?: ReadonlySet<string>;
   /** A tile (or something in it) took focus: it becomes the tab stop. */
   onTileFocus: (id: string) => void;
   /** Turn the page (an arrow at the page's left or right edge). */
@@ -126,6 +128,7 @@ export default function TileKeys({
   active,
   editing,
   tabStop,
+  hidden,
   onTileFocus,
   onPage,
   onCommit,
@@ -149,6 +152,9 @@ export default function TileKeys({
     if (el && document.activeElement !== el) focusEl(el);
   }, [widgets, gridRef]);
 
+  // The arrows pass by tiles kept but not shown (AC12).
+  const shown = hidden?.size ? widgets.filter((w) => !hidden.has(w.id)) : widgets;
+
   /** An arrow between tiles: the neighbour, or at the left or right edge the next page. */
   const arrow = (dir: Direction) => () => {
     const at = focusedTile(gridRef.current);
@@ -158,7 +164,7 @@ export default function TileKeys({
       const i = inside.indexOf(at.el);
       return focusEl(dir === "up" ? (i <= 0 ? at.tile : inside[i - 1]) : inside[i + 1]);
     }
-    const next = neighbourTile(widgets, at.id, dir);
+    const next = neighbourTile(shown, at.id, dir);
     if (next) return focusEl(tileEl(at.grid, next));
     if ((dir === "left" || dir === "right") && onPage) {
       onPage(dir === "left" ? -1 : 1);
