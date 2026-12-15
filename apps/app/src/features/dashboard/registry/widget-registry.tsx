@@ -28,6 +28,7 @@ import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
+import { ViewWidgetLazy } from "../ui/widgets/view-widget-lazy";
 import { WeatherWidgetLazy } from "../ui/widgets/weather-lazy";
 import { WIDGET_CATALOG } from "./catalog";
 import type { WidgetComponent, WidgetDefinition } from "./types";
@@ -68,6 +69,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   today: TodayWidgetLazy,
   // HW-11:
   "focus-timer": FocusTimerWidgetLazy,
+  // HW-15:
+  view: ViewWidgetLazy,
   // HW-14:
   deadlines: DeadlinesWidgetLazy,
 };

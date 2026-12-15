@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -22,11 +22,15 @@ import {
   dispatchDashboardPager,
 } from "../edit-mode-events";
 import { findFirstFit, removeWidget, spanOf } from "../engine/grid-engine";
+import { goneLine } from "../engine/page-scope";
+import { type OpeningPage, pageLabel, readWhen } from "../engine/pages";
 import { placeNewAt, resizeInPlace } from "../engine/resize";
 import type { WidgetSize, WidgetType } from "../engine/types";
 import { useDashboardLayout } from "../hooks/use-dashboard-layout";
 import { useEditMode } from "../hooks/use-edit-mode";
 import { useGridDrag } from "../hooks/use-grid-drag";
+import { useOpeningContext } from "../hooks/use-opening-context";
+import { usePageScopes } from "../hooks/use-page-scopes";
 import { galleryTypes } from "../registry/catalog";
 import { newWidgetInstance } from "../registry/instance";
 import { DashboardPager } from "./dashboard-pager";
@@ -37,6 +41,32 @@ import { WidgetHost } from "./widget-host";
 const GalleryDialog = lazy(() =>
   import("./gallery-dialog").then((m) => ({ default: m.GalleryDialog })),
 );
+
+/** The Page box (HW-6): fetched when it first opens, from the page's name by the dots. */
+const PageBox = lazy(() => import("./page-box").then((m) => ({ default: m.PageBox })));
+
+/** How long the dots show a page's name after a switch, the reason on arrival, a gone scope (H7 b, H87 a, H88 a). */
+const FLASH_NAME_MS = 1200;
+const FLASH_REASON_MS = 2000;
+const FLASH_GONE_MS = 6000;
+/** A gone scope's line shows once per device (H88 a). */
+const GONE_SEEN_PREFIX = "moduo:dashboard:scope-gone-seen:";
+
+function seenGone(key: string): boolean {
+  try {
+    return window.localStorage.getItem(GONE_SEEN_PREFIX + key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markGoneSeen(key: string): void {
+  try {
+    window.localStorage.setItem(GONE_SEEN_PREFIX + key, "1");
+  } catch {
+    /* ignore */
+  }
+}
 
 const WEB_FALLBACK_CAPS: RuntimeCapabilities = {
   isDesktop: false,
@@ -59,7 +89,17 @@ const WEB_FALLBACK_CAPS: RuntimeCapabilities = {
  * active page; DB-5 puts real data behind each frame.
  */
 export function DashboardPage() {
-  const dash = useDashboardLayout();
+  // A page's "when" picks the page Home opens on (HW-6, H36 b).
+  const openingContext = useOpeningContext();
+  const dash = useDashboardLayout({ openingContext });
+  // What each page is about, and whether it's still there (HW-6, H6 b, H88 a).
+  const scopes = usePageScopes(dash.layout, dash.layoutWorkspaceId);
+  // A page's name on demand (H7 b): its own, else its scope's name as it is now.
+  const labelOf = useCallback(
+    (page: (typeof dash.layout.pages)[number], index: number) =>
+      page.name?.trim() || scopes.get(page.id)?.label || pageLabel(page, index),
+    [scopes],
+  );
   const { selectedWorkspaceId, modulePermissions, anwEnabled } = useWorkspace();
   const editMode = useEditMode();
   const { editing, exit, enter, toggle } = editMode;
@@ -120,10 +160,24 @@ export function DashboardPage() {
   // closes the box, and ←/→ belong to it, not the pages behind it.
   const [expandedOpen, setExpandedOpen] = useState(false);
 
+  // The Page box (HW-6, H86 a): one page's name, scope and "when", in edit
+  // mode. `pick` opens it on the scope search (a page just added).
+  const [pageBox, setPageBox] = useState<{ pageId: string; pick: boolean } | null>(null);
+  const boxPage = pageBox ? dash.layout.pages.find((p) => p.id === pageBox.pageId) : undefined;
+  const pageBoxOpen = !!(pageBox && boxPage && editing);
+  const closePageBox = useCallback(() => setPageBox(null), []);
+  // It's about the page on show: a page turn, Done or a deleted page closes it.
+  useEffect(() => {
+    if (pageBox && (!editing || !boxPage || pageBox.pageId !== activePage.id)) setPageBox(null);
+  }, [pageBox, editing, boxPage, activePage.id]);
+
   // Escape exits edit mode (registry: `home.exit-edit`). An in-flight drag
   // consumes Escape first (capture phase in the drag hook) and stops it, so
   // this only fires when idle-editing.
-  useAppHotkeys({ "home.exit-edit": () => exit() }, { enabled: editing && !expandedOpen });
+  useAppHotkeys(
+    { "home.exit-edit": () => exit() },
+    { enabled: editing && !expandedOpen && !pageBoxOpen },
+  );
   // E edits Home and finishes editing (HW-4; registry: `home.toggle-edit`).
   useAppHotkeys(
     {
@@ -132,7 +186,7 @@ export function DashboardPage() {
         toggle();
       },
     },
-    { enabled: !expandedOpen && !galleryOpen },
+    { enabled: !expandedOpen && !galleryOpen && !pageBoxOpen },
   );
 
   // The Edit/Done control lives in the app-chrome bottom bar (the panel-toggle
@@ -154,20 +208,79 @@ export function DashboardPage() {
     return () => window.removeEventListener(DASHBOARD_OPEN_GALLERY_EVENT, onOpen);
   }, []);
 
+  // The line by the dots for a moment (HW-6): a page's name after a switch
+  // (H7 b), the name and the reason when a "when" picked the page (H87 a), and
+  // once, a scope that's gone (H88 a). No fade (H62 b): it shows, then goes.
+  const [flash, setFlash] = useState<string | null>(null);
+  const flashTimer = useRef<number | null>(null);
+  const showFlash = useCallback((text: string, ms: number) => {
+    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    setFlash(text);
+    flashTimer.current = window.setTimeout(() => {
+      flashTimer.current = null;
+      setFlash(null);
+    }, ms);
+  }, []);
+  useEffect(
+    () => () => {
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    },
+    [],
+  );
+  const activePageId = activePage.id;
+  const activeLabel = labelOf(activePage, activeIndex);
+  const shownPageRef = useRef<string | null>(null);
+  const arrivalShownRef = useRef<OpeningPage | null>(null);
+  useEffect(() => {
+    if (dash.loading) return;
+    const before = shownPageRef.current;
+    shownPageRef.current = activePageId;
+    const arrival = dash.arrival;
+    if (arrival && arrival !== arrivalShownRef.current && arrival.pageId === activePageId) {
+      arrivalShownRef.current = arrival;
+      showFlash(`${activeLabel}, ${arrival.reason}`, FLASH_REASON_MS);
+      return;
+    }
+    if (before !== null && before !== activePageId && !editing)
+      showFlash(activeLabel, FLASH_NAME_MS);
+  }, [dash.loading, dash.arrival, activePageId, activeLabel, editing, showFlash]);
+  // A scope that's gone says so once, on its page (H88 a).
+  const activeGone = scopes.get(activePageId)?.gone ?? null;
+  const goneKey =
+    activeGone && activePage.scope
+      ? `${selectedWorkspaceId ?? ""}:${activePageId}:${activePage.scope.kind}:${activePage.scope.id}`
+      : null;
+  useEffect(() => {
+    if (!activeGone || !goneKey || dash.loading || editing || seenGone(goneKey)) return;
+    markGoneSeen(goneKey);
+    showFlash(goneLine(activeGone.label, activeGone.deleted), FLASH_GONE_MS);
+  }, [activeGone, goneKey, dash.loading, editing, showFlash]);
+
   // The page dots live in the app-chrome bottom-bar LEFT slot. Broadcast the
   // pager shape so they render, and handle the actions they dispatch back.
-  const activePageId = activePage.id;
+  const dotPages = useMemo(
+    () =>
+      dash.layout.pages.map((page, i) => ({
+        label: labelOf(page, i),
+        when: readWhen(page.when) !== null,
+      })),
+    [dash.layout.pages, labelOf],
+  );
   useEffect(() => {
-    dispatchDashboardPager({ count: pageCount, activeIndex });
-  }, [pageCount, activeIndex]);
+    dispatchDashboardPager({ count: pageCount, activeIndex, pages: dotPages, flash, pageBoxOpen });
+  }, [pageCount, activeIndex, dotPages, flash, pageBoxOpen]);
   useEffect(() => {
     const onAction = (e: Event) => {
       const action = (e as CustomEvent<DashboardPageAction>).detail;
       // The page never changes under a held widget (MOD-163).
       if (!action || isGestureLive()) return;
       if (action.type === "goto") goToIndex(action.index);
-      else if (action.type === "add") addPage();
+      // A new page opens on choosing what it's about (the `scope-pick` frame).
+      else if (action.type === "add") setPageBox({ pageId: addPage(), pick: true });
       else if (action.type === "remove") removePage(activePageId);
+      else if (action.type === "page-box") {
+        setPageBox((open) => (open ? null : { pageId: activePageId, pick: false }));
+      }
     };
     window.addEventListener(DASHBOARD_PAGE_ACTION_EVENT, onAction);
     return () => window.removeEventListener(DASHBOARD_PAGE_ACTION_EVENT, onAction);
@@ -186,7 +299,7 @@ export function DashboardPage() {
   };
   useAppHotkeys(
     { "home.prev-page": turn(-1), "home.next-page": turn(1) },
-    { enabled: !expandedOpen },
+    { enabled: !expandedOpen && !pageBoxOpen },
   );
 
   return (
@@ -196,6 +309,7 @@ export function DashboardPage() {
         updateConfig={dash.updateWidgetConfig}
         resize={resizeOnItsPage}
         onExpandedChange={setExpandedOpen}
+        pageScopes={scopes}
       >
         <div className="relative flex h-full min-h-0 w-full flex-col bg-background">
           {/* Right-click → Edit/Done. Desktop-only surface: on a touchscreen Radix's
@@ -214,6 +328,7 @@ export function DashboardPage() {
                   <DashboardPager
                     layout={dash.layout}
                     activeIndex={dash.activeIndex}
+                    pageScopes={scopes}
                     editing={editing}
                     drag={drag}
                     gridRef={gridRef}
@@ -238,6 +353,18 @@ export function DashboardPage() {
               </ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>
+
+          {pageBoxOpen && pageBox && boxPage ? (
+            <Suspense fallback={null}>
+              <PageBox
+                key={boxPage.id}
+                page={boxPage}
+                pickFirst={pageBox.pick}
+                onPatch={(patch) => dash.updatePage(boxPage.id, patch)}
+                onClose={closePageBox}
+              />
+            </Suspense>
+          ) : null}
 
           <Suspense fallback={null}>
             <GalleryDialog

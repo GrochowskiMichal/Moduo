@@ -13,7 +13,14 @@ import type { ModulePermission } from "@/features/workspaces/types";
 
 import { isKnownKind, replaceKind } from "../engine/grid-engine";
 import { type DashboardLayout, WIDGET_TYPES, type WidgetType } from "../engine/types";
-import type { WidgetCaps, WidgetMeta, WidgetPermissionModule, WidgetSize } from "./types";
+import { viewModuleLink } from "../view-source";
+import type {
+  WidgetCaps,
+  WidgetLink,
+  WidgetMeta,
+  WidgetPermissionModule,
+  WidgetSize,
+} from "./types";
 
 /** Permission for each lane the workspace exposes (Contacts/Calendar ride tasks). */
 export type LanePermissions = Record<WidgetPermissionModule, ModulePermission>;
@@ -169,6 +176,18 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openSearch: { place: "today" },
     drawsOwnTitle: true,
   },
+  // HW-15 (W37): any saved list, drawn with its module's row. No permission
+  // lane: the body reads its source's own (a Tasks list on a view-only Tasks
+  // is read-only). The title goes to the source's module (`linkFor`).
+  view: {
+    type: "view",
+    label: "View",
+    sizes: ["2x1", "2x2", "4x2", "4x4"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    linkFor: viewModuleLink,
+    drawsOwnTitle: true,
+  },
   // HW-14 (W05): the next due dates across projects, as days left. A new
   // kind: it replaces nothing.
   deadlines: {
@@ -303,6 +322,14 @@ export function retireReplacedKinds(layout: DashboardLayout): DashboardLayout {
 
 export function widgetMeta(type: WidgetType): WidgetMeta {
   return WIDGET_CATALOG[type];
+}
+
+/** Where a tile's title, ⌘-click and "Open in …" go: its own link, else the kind's route. */
+export function widgetLink(meta: WidgetMeta, config: Record<string, unknown>): WidgetLink | null {
+  const own = meta.linkFor?.(config);
+  if (own) return own;
+  if (!meta.openRoute) return null;
+  return { route: meta.openRoute, search: meta.openSearch, module: meta.moduleLabel ?? meta.label };
 }
 
 export function widgetLabel(type: WidgetType): string {

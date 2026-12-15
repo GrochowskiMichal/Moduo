@@ -132,3 +132,72 @@ describe("Home's layout on return", () => {
     expect(cached.layout.pages).toHaveLength(2);
   });
 });
+
+// HW-6 (AC9): a page's "when" picks the page Home opens on, once; it never
+// switches an open Home, and the next visit picks again.
+describe("Home opens on the page whose when matches", () => {
+  const WHENS: DashboardLayout = {
+    version: 2,
+    pages: [
+      { id: "home", widgets: [] },
+      {
+        id: "plan",
+        name: "Plan",
+        when: { kind: "times", days: [1, 2, 3, 4, 5], from: "07:00", to: "12:00" },
+        widgets: [],
+      },
+    ],
+  };
+  const clock = { now: { weekday: 1, minutes: 8 * 60, focusing: false, inMeeting: false } };
+  const openingContext = () => clock.now;
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    clock.now = { weekday: 1, minutes: 8 * 60, focusing: false, inMeeting: false };
+  });
+
+  it("opens on the matching page with the reason, and never switches while open", async () => {
+    fake.state.ls.set("dashboard:ws1", { layout: WHENS, updatedAt: "2026-11-01T00:00:00.000Z" });
+    const { result, rerender } = renderHook(() => useDashboardLayout({ openingContext }));
+    await settle();
+    expect(result.current.activePageId).toBe("plan");
+    expect(result.current.arrival).toEqual({ pageId: "plan", reason: "weekday mornings" });
+
+    // Noon passes and the cloud answers: the open Home stays where it is.
+    clock.now = { ...clock.now, minutes: 13 * 60 };
+    await act(async () => {
+      fake.state.cloud[0]({ layout: WHENS, updatedAt: "2026-11-02T00:00:00.000Z" });
+    });
+    rerender();
+    expect(result.current.activePageId).toBe("plan");
+  });
+
+  it("a rule landing doesn't become the page you left; the next visit picks again", async () => {
+    fake.state.ls.set("dashboard:ws1", { layout: WHENS, updatedAt: "2026-11-01T00:00:00.000Z" });
+    const first = renderHook(() => useDashboardLayout({ openingContext }));
+    await settle();
+    expect(first.result.current.activePageId).toBe("plan");
+    first.unmount();
+
+    clock.now = { ...clock.now, minutes: 13 * 60 };
+    const second = renderHook(() => useDashboardLayout({ openingContext }));
+    await settle();
+    expect(second.result.current.activePageId).toBe("home");
+    expect(second.result.current.arrival).toBeNull();
+  });
+
+  it("names a page and keeps its other fields", async () => {
+    fake.state.ls.set("dashboard:ws1", { layout: WHENS, updatedAt: "2026-11-01T00:00:00.000Z" });
+    const { result } = renderHook(() => useDashboardLayout({ openingContext }));
+    await settle();
+    act(() => {
+      result.current.updatePage("home", { name: "Northwind", scope: { kind: "client", id: "c1" } });
+    });
+    expect(result.current.layout.pages[0]).toMatchObject({
+      id: "home",
+      name: "Northwind",
+      scope: { kind: "client", id: "c1" },
+    });
+    expect(result.current.layout.pages[1].when).toEqual(WHENS.pages[1].when);
+  });
+});

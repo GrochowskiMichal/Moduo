@@ -687,6 +687,10 @@
         "text": "13.75rem",
         "px": 220
       },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -2104,6 +2108,10 @@
         "text": "13.75rem",
         "px": 220
       },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -3517,6 +3525,10 @@
       "home-gallery-list-w-wide": {
         "text": "13.75rem",
         "px": 220
+      },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -4933,6 +4945,10 @@
       "home-gallery-list-w-wide": {
         "text": "13.75rem",
         "px": 220
+      },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -6352,6 +6368,10 @@
         "text": "13.75rem",
         "px": 220
       },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -7767,6 +7787,10 @@
       "home-gallery-list-w-wide": {
         "text": "13.75rem",
         "px": 220
+      },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -9187,6 +9211,10 @@
         "text": "13.75rem",
         "px": 220
       },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -10602,6 +10630,10 @@
         "text": "13.75rem",
         "px": 220
       },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -12016,6 +12048,10 @@
         "text": "13.75rem",
         "px": 220
       },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -13427,6 +13463,10 @@
       "home-gallery-list-w-wide": {
         "text": "13.75rem",
         "px": 220
+      },
+      "home-page-box-w": {
+        "text": "22.5rem",
+        "px": 360
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -14895,6 +14935,10 @@
           "text": "13.75rem",
           "px": 220
         },
+        "home-page-box-w": {
+          "text": "22.5rem",
+          "px": 360
+        },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
         },
@@ -16314,6 +16358,10 @@
           "text": "13.75rem",
           "px": 220
         },
+        "home-page-box-w": {
+          "text": "22.5rem",
+          "px": 360
+        },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
         },
@@ -17729,6 +17777,10 @@
         "home-gallery-list-w-wide": {
           "text": "13.75rem",
           "px": 220
+        },
+        "home-page-box-w": {
+          "text": "22.5rem",
+          "px": 360
         },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
