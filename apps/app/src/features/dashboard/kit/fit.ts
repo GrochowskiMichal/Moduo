@@ -106,10 +106,14 @@ export function fitRows<V extends RowVariant>(
   return { variant, shown, more: n - shown };
 }
 
-/** The "more" line's words: "7 more", or "Focus, 7 more" when the title row is hidden. Null for 0 or 1. */
-export function moreLabel(count: number, name?: string): string | null {
+/**
+ * The "more" line's words: "7 more", or "Focus, 7 more" when the title row is
+ * hidden; with a `unit`, "3 more steps" (HW-47). Null for 0 or 1.
+ */
+export function moreLabel(count: number, name?: string, unit?: string): string | null {
   if (count < 2) return null;
-  return name ? `${name}, ${count} more` : `${count} more`;
+  const more = unit ? `${count} more ${unit}` : `${count} more`;
+  return name ? `${name}, ${more}` : more;
 }
 
 export function tilePadding(box: TileBox): 12 | 16 {

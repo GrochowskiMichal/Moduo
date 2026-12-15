@@ -255,4 +255,13 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-quick-capture--states",
     ],
   },
+  {
+    // HW-47: Getting started (W51).
+    name: "Getting started",
+    stories: [
+      "home-fit-getting-started--medium",
+      "home-fit-getting-started--large",
+      "home-fit-getting-started--states",
+    ],
+  },
 ];

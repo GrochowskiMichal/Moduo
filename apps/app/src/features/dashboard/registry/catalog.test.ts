@@ -331,6 +331,13 @@ describe("widget catalog declarations (AC2)", () => {
     expect(retireReplacedKinds(before)).toBe(before);
   });
 
+  it("Getting started offers 2×1 and 2×2, draws its own title and is in the gallery (HW-47)", () => {
+    expect(WIDGET_CATALOG["getting-started"].sizes).toEqual(["2x1", "2x2"]);
+    expect(WIDGET_CATALOG["getting-started"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["getting-started"].replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("getting-started");
+  });
+
   it("Recent notes offers the sizes the studio drew and replaces notes, in place (HW-36, AC1, AC2)", () => {
     expect(WIDGET_CATALOG["recent-notes"].sizes).toEqual(["2x1", "2x2"]);
     expect(WIDGET_CATALOG["recent-notes"].drawsOwnTitle).toBe(true);
