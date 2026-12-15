@@ -18,6 +18,7 @@ import type { ComponentType } from "react";
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
 import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
+import { CountdownExpandedLazy, CountdownSettingsLazy } from "../ui/widgets/countdown-lazy";
 import { DeadlinesExpandedLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusExpandedLazy } from "../ui/widgets/focus-lazy";
 import {
@@ -71,6 +72,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   inbox: { Expanded: InboxExpandedLazy, Settings: InboxSettingsLazy },
   // HW-41:
   weather: { Expanded: WeatherExpandedLazy, Settings: WeatherSettingsLazy },
+  // HW-42:
+  countdown: { Expanded: CountdownExpandedLazy, Settings: CountdownSettingsLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

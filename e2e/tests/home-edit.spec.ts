@@ -268,7 +268,8 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   await page.mouse.move(grab.x + 20, grab.y + 20, { steps: 4 });
   // The box gets out of the way while the widget is held.
   await expect(box).toBeHidden();
-  const drop = g.centre(6, 2, 2, 2);
+  // Countdown is held at its 2×1 (HW-42).
+  const drop = g.centre(6, 2, 2, 1);
   await page.mouse.move(drop.x, drop.y, { steps: 12 });
   await page.mouse.up();
   await expect(kind(page, "countdown")).toHaveCount(1);

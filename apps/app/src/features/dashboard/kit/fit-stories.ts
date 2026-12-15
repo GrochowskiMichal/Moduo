@@ -52,6 +52,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-42: Countdown's four faces, every face font and weight, and its states.
+    name: "Countdown",
+    stories: [
+      "home-fit-countdown--small",
+      "home-fit-countdown--medium",
+      "home-fit-countdown--fonts",
+      "home-fit-countdown--states",
+    ],
+  },
+  {
     // HW-12: Today (W01).
     name: "Today",
     stories: [

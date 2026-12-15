@@ -63,6 +63,7 @@ import { syncedAtFor } from "@/lib/sync/synced-at";
 import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
+import { countdownNeedsItems } from "../countdown-needs";
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
 import { viewNeeds } from "../view-source";
@@ -97,6 +98,12 @@ export interface DashboardData {
   taskQueue: WidgetSource<TaskQueueEntry[]>;
   /** Task id → its finished files (AT-3's 📎 counts, from the shared store). */
   taskFiles?: ReadonlyMap<string, number>;
+  /**
+   * Every task you can see is in (HW-42): the server answered this session,
+   * the rest (Done, Won't do, Backlog) is read, nothing was cut. Only then is a
+   * task missing from the bundle really gone.
+   */
+  tasksComplete?: boolean;
   /** Waiting on… entries on tasks I can see (TV-D10), for the Team widget. */
   taskWaiting: WidgetSource<TaskWaitingEntry[]>;
   /** Work sessions on tasks you can see (TV-D10): Today draws each of yours as a block (HW-12). */
@@ -350,6 +357,8 @@ export function DashboardDataProvider({
   const has = (type: WidgetType) => present.has(type);
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
+  // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.
+  const countdownItems = useMemo(() => countdownNeedsItems(layout), [layout]);
   const viewChatKey = views.chatChannelIds.join(",");
   const chatVisible = useContext(WorkspaceContext)?.modulePermissions.chat !== "none";
 
@@ -365,7 +374,7 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (TASK_STORE_KINDS.some(has) || views.any) && tasksVisible,
+    (TASK_STORE_KINDS.some(has) || views.any || countdownItems) && tasksVisible,
   );
   const snap = useStoreSnapshot(store);
   const reloadStore = useCallback(async () => {
@@ -470,16 +479,17 @@ export function DashboardDataProvider({
   );
   const calendar = useSource(
     "calendar",
-    has("calendar") || has("today"),
+    has("calendar") || has("today") || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
   );
   // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
+  // So does Countdown's item picker (HW-42).
   const calendarShared = useSource<readonly { calendarId: string }[]>(
     "calendar-shared",
-    has("today"),
+    has("today") || countdownItems,
     userId,
     workspaceId,
     [],
@@ -618,6 +628,14 @@ export function DashboardDataProvider({
 
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
+  const tasksComplete =
+    !!store &&
+    snap.loaded &&
+    !snap.fromCache &&
+    snap.restLoaded &&
+    !snap.error &&
+    snap.syncError === null &&
+    snap.bundle.truncated.length === 0;
 
   const value = useMemo<DashboardData>(
     () => ({
@@ -625,6 +643,7 @@ export function DashboardDataProvider({
       tasks,
       taskQueue,
       taskFiles,
+      tasksComplete,
       taskWaiting,
       taskSessions,
       timeReport,
@@ -649,6 +668,7 @@ export function DashboardDataProvider({
       tasks,
       taskQueue,
       taskFiles,
+      tasksComplete,
       taskWaiting,
       taskSessions,
       timeReport,
