@@ -2,6 +2,7 @@
 // error boundary → the type's component. Injected by WidgetFrame in place of the
 // DB-2 placeholder. Reads workspace permission + runtime capability defensively
 // (defaults when there's no provider, so a bare WidgetFrame story still renders).
+// HW-3: the gates are `useWidgetGate`, so the expanded view runs the same ones.
 
 import { type ReactNode, useContext } from "react";
 
@@ -11,7 +12,7 @@ import type { RuntimeCapabilities } from "@/lib/runtime.types";
 
 import { useWidgetActions } from "../context/widget-actions-context";
 import { isKnownKind } from "../engine/grid-engine";
-import type { WidgetInstance } from "../engine/types";
+import type { WidgetInstance, WidgetType } from "../engine/types";
 import {
   isTypeAvailable,
   type LanePermissions,
@@ -31,7 +32,7 @@ const FALLBACK_CAPS: RuntimeCapabilities = {
   hasOfflineMode: false,
 };
 
-function WidgetPlaceholder({ children }: { children: ReactNode }) {
+export function WidgetPlaceholder({ children }: { children: ReactNode }) {
   return (
     <div className="grid h-full place-items-center px-3 text-center">
       <p className="text-sm text-muted-foreground">{children}</p>
@@ -39,9 +40,15 @@ function WidgetPlaceholder({ children }: { children: ReactNode }) {
   );
 }
 
-export function WidgetBody({ widget }: { widget: WidgetInstance }) {
+export type WidgetGate =
+  { kind: "ok"; type: WidgetType; canWrite: boolean } | { kind: "placeholder"; text: string };
+
+/**
+ * Whether a placed widget may draw, and whether it may write: a kind this
+ * client doesn't know, then the platform gate, then the permission gate.
+ */
+export function useWidgetGate(widget: WidgetInstance): WidgetGate {
   const ws = useContext(WorkspaceContext);
-  const { updateConfig } = useWidgetActions();
   const lanes: LanePermissions = {
     tasks: ws?.modulePermissions.tasks ?? "edit",
     notes: ws?.modulePermissions.notes ?? "edit",
@@ -50,7 +57,7 @@ export function WidgetBody({ widget }: { widget: WidgetInstance }) {
 
   // A kind a newer client saved: kept in the layout, drawn as a quiet tile.
   if (!isKnownKind(widget.type)) {
-    return <WidgetPlaceholder>Update Moduo to see this widget</WidgetPlaceholder>;
+    return { kind: "placeholder", text: "Update Moduo to see this widget" };
   }
   const meta = widgetMeta(widget.type);
 
@@ -59,24 +66,34 @@ export function WidgetBody({ widget }: { widget: WidgetInstance }) {
   // ANW is a workspace gate, not a platform one: the gallery applies it, and a
   // placed Board renders nothing itself while ANW is off (ANW-12).
   if (!isTypeAvailable(widget.type, { ...caps, anw: true })) {
-    return <WidgetPlaceholder>Available on the desktop app.</WidgetPlaceholder>;
+    return { kind: "placeholder", text: "Available on the desktop app." };
   }
 
   // Permission gate — "none" placeholders (hidden from gallery elsewhere), "view"
   // renders read-only (canWrite=false), "edit"/"admin" is writable. AC8.
   const permission = permissionFor(widget.type, lanes);
   if (permission === "none") {
-    return <WidgetPlaceholder>No access to {meta.moduleLabel ?? meta.label}.</WidgetPlaceholder>;
+    return { kind: "placeholder", text: `No access to ${meta.moduleLabel ?? meta.label}.` };
   }
-  const canWrite = permission === "edit" || permission === "admin";
+  return {
+    kind: "ok",
+    type: widget.type,
+    canWrite: permission === "edit" || permission === "admin",
+  };
+}
 
-  const Component = getWidgetComponent(widget.type);
+export function WidgetBody({ widget }: { widget: WidgetInstance }) {
+  const { updateConfig } = useWidgetActions();
+  const gate = useWidgetGate(widget);
+  if (gate.kind === "placeholder") return <WidgetPlaceholder>{gate.text}</WidgetPlaceholder>;
+
+  const Component = getWidgetComponent(gate.type);
   return (
     <WidgetErrorBoundary resetKey={`${widget.id}:${widget.size}`}>
       <Component
         widget={widget}
         size={widget.size}
-        canWrite={canWrite}
+        canWrite={gate.canWrite}
         updateConfig={(patch) => updateConfig(widget.id, patch)}
       />
     </WidgetErrorBoundary>

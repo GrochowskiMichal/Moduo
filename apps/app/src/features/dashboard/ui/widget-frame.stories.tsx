@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { WidgetInstance } from "../engine/types";
 import { WidgetFrame } from "./widget-frame";
 
-// DB-3 edit-mode frame (AC4): the remove ✕ + size popover revealed in edit mode.
+// DB-3 edit-mode frame (AC4), HW-3: the gear (settings) and remove ✕ revealed in edit mode; at rest a hover ⋯ opens settings.
 // The body is a placeholder until DB-5 mounts the registry widget. Visual capture
 // is a deliberate human run (gotchas: Storybook render is blocked in worktrees).
 
@@ -41,7 +41,7 @@ export const Default: Story = {
   args: { editing: false },
 };
 
-/** Edit mode — remove ✕ + resize popover appear top-right. */
+/** Edit mode: the settings gear and remove ✕ appear top-right. */
 export const Editing: Story = {
   args: { editing: true },
 };

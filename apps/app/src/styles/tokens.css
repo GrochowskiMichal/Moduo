@@ -1198,6 +1198,14 @@
      grabs over 16 px (resizable.tsx). */
   --panel-gap:            0.5rem;  /* 8   — panel ↔ panel */
   --tree-indent:          0.875rem; /* 14  — one level of a nested tree (notes sidebar) */
+  /* Home's expanded view (HW-3, H22 a): one centred box for every widget,
+     960 × 640, never closer than 32 px to the window's sides or 30 px to its
+     top and bottom (exactly 960 × 640 at the 1024 × 700 minimum). clamp()
+     with a 0 floor is min() here (the native token export reads clamp()), and
+     100% is the window: the box is position: fixed. */
+  --home-expanded-w:      clamp(0rem, calc(100% - 4rem), 60rem);     /* 960 */
+  --home-expanded-h:      clamp(0rem, calc(100% - 3.75rem), 40rem);  /* 640 */
+  --home-expanded-head-h: 3.25rem;  /* 52 — its header row */
 
   --bp-sm: 640px;
   --bp-md: 768px;

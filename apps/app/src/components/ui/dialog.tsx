@@ -23,15 +23,19 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
 function DialogOverlay({
   className,
   style,
+  still = false,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: React.ComponentProps<typeof DialogPrimitive.Overlay> & {
+  /** No fade: the scrim is there at once and gone at once. */
+  still?: boolean;
+}) {
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
         "fixed inset-0 bg-(--scrim)",
-        "data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
-        "data-[state=open]:animate-in data-[state=open]:fade-in-0",
+        !still && "data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
+        !still && "data-[state=open]:animate-in data-[state=open]:fade-in-0",
         className,
       )}
       style={{ zIndex: "var(--z-overlay)", ...style }}
@@ -48,6 +52,7 @@ function DialogContent({
   style,
   onInteractOutside,
   placement = "center",
+  still = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -56,16 +61,19 @@ function DialogContent({
   /** "top": pinned --bar-top down, appearing at once and fading out (the one
    *  bar, SN-3); "center" grows in from the middle. */
   placement?: "center" | "top";
+  /** No motion at all, in or out (Home's expanded view, H62 b). */
+  still?: boolean;
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay className={overlayClassName} />
+      <DialogOverlay className={overlayClassName} still={still} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
           placement === "top"
             ? "motion-exit fixed top-(--bar-top) left-1/2 grid w-full max-w-lg -translate-x-1/2 gap-4 p-6 outline-none"
-            : "motion-pop fixed top-1/2 left-1/2 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 p-6 outline-none",
+            : "fixed top-1/2 left-1/2 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 p-6 outline-none",
+          placement === "center" && !still && "motion-pop",
           "rounded-xl border border-border bg-card text-card-foreground",
           className,
         )}

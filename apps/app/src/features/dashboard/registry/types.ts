@@ -40,6 +40,12 @@ export interface WidgetMeta {
   isAvailable?: (caps: WidgetCaps) => boolean;
   /** Route the header "open" affordance deep-links to (e.g. "/tasks"). Omit = no header link. */
   openRoute?: string;
+  /**
+   * The body draws its own title row through the kit's `<Tile>` (HW-3). Set
+   * it when a widget block moves its body to the kit; until then the frame
+   * draws the old header above the body.
+   */
+  drawsOwnTitle?: boolean;
 }
 
 /** Props every widget body receives. Data comes from the shared data context. */

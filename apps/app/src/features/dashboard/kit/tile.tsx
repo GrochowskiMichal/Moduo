@@ -3,12 +3,13 @@
 // stack from the top; "N more" and a widget's buttons are pinned to the
 // bottom edge; never "1 more".
 
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { moreLabel } from "./fit";
 import { ROW_FOCUS_RING } from "./focus-ring";
+import { useTileActions } from "./tile-actions";
 import { useTileLayout } from "./tile-box";
 
 /**
@@ -30,7 +31,7 @@ export interface TileProps {
   icon?: ReactNode;
   /** Things on the title row's right (a count, a pill). */
   right?: ReactNode;
-  /** The title opens the module (HW-3 wires it). */
+  /** The title's click; by default it opens the widget's module (HW-3). */
   onTitleClick?: () => void;
   children: ReactNode;
   /** Classes for the body (a widget's own direction or gap). */
@@ -44,6 +45,8 @@ export interface TileProps {
  */
 export function Tile({ name, icon, right, onTitleClick, children, bodyClassName }: TileProps) {
   const layout = useTileLayout();
+  const { openModule } = useTileActions();
+  const titleClick = onTitleClick ?? openModule ?? undefined;
   return (
     <div
       data-tile=""
@@ -57,10 +60,10 @@ export function Tile({ name, icon, right, onTitleClick, children, bodyClassName 
           data-tile-title=""
           className="flex h-7.5 shrink-0 items-start justify-between gap-2 text-sm font-semibold text-foreground"
         >
-          {onTitleClick ? (
+          {titleClick ? (
             <button
               type="button"
-              onClick={onTitleClick}
+              onClick={titleClick}
               className={cn(
                 "inline-flex min-w-0 items-center gap-1.5 rounded-sm hover:underline",
                 ROW_FOCUS_RING,
@@ -103,8 +106,11 @@ export type TileRowProps = TileRowBase &
   (
     | { onClick?: undefined; label?: undefined }
     | {
-        /** Every row is a link (P3): a click anywhere on it opens it. */
-        onClick: () => void;
+        /**
+         * Every row is a link (P3): a click anywhere on it opens it. On Home
+         * that's `useRowClick()`: expand on this row, ⌘-click opens the item.
+         */
+        onClick: (e: MouseEvent) => void;
         /** What the row opens, for assistive tech (the task's title). */
         label: string;
       }
@@ -160,7 +166,7 @@ export interface MoreLineProps {
   count: number;
   /** The widget's name, when its title row is hidden ("Focus, 7 more"). */
   name?: string;
-  /** Opens the full list (the expanded view, HW-3). */
+  /** Its click; by default it opens the expanded view (HW-3). */
   onClick?: () => void;
   /** The widget's buttons, on the right of the same line. */
   children?: ReactNode;
@@ -168,27 +174,28 @@ export interface MoreLineProps {
 
 /** The bottom line: "N more" and the widget's buttons, pinned to the tile's bottom edge. */
 export function MoreLine({ count, name, onClick, children }: MoreLineProps) {
+  const { expand, expanded } = useTileActions();
   const label = moreLabel(count, name);
   if (!label && !children) return null;
+  // In the box the whole list is already there: "N more" is only a count.
+  const quiet = expanded && !onClick;
   return (
     <div className="mt-auto flex h-8 shrink-0 items-end gap-2 text-xs">
-      {label ? (
-        onClick ? (
-          <button
-            type="button"
-            onClick={onClick}
-            className={cn(
-              "min-w-0 rounded-sm text-left text-subtle-foreground tabular-nums hover:text-foreground",
-              ROW_FOCUS_RING,
-            )}
-          >
-            <Keep>{label}</Keep>
-          </button>
-        ) : (
-          <span className="min-w-0 text-subtle-foreground tabular-nums">
-            <Keep>{label}</Keep>
-          </span>
-        )
+      {label && quiet ? (
+        <span className="min-w-0 text-subtle-foreground tabular-nums">
+          <Keep>{label}</Keep>
+        </span>
+      ) : label ? (
+        <button
+          type="button"
+          onClick={onClick ?? (() => expand())}
+          className={cn(
+            "min-w-0 rounded-sm text-left text-subtle-foreground tabular-nums hover:text-foreground",
+            ROW_FOCUS_RING,
+          )}
+        >
+          <Keep>{label}</Keep>
+        </button>
       ) : null}
       {children ? (
         <span className="ml-auto flex shrink-0 items-center gap-2">{children}</span>

@@ -526,6 +526,16 @@
         "text": "1.5rem",
         "px": 24
       },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
+      },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
@@ -1161,6 +1171,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -1737,6 +1767,16 @@
       "hit-min": {
         "text": "1.5rem",
         "px": 24
+      },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -2372,6 +2412,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -2946,6 +3006,16 @@
       "hit-min": {
         "text": "1.5rem",
         "px": 24
+      },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -3582,6 +3652,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -4157,6 +4247,16 @@
       "hit-min": {
         "text": "1.5rem",
         "px": 24
+      },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -4796,6 +4896,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -5370,6 +5490,16 @@
       "hit-min": {
         "text": "1.5rem",
         "px": 24
+      },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -6005,6 +6135,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -6581,6 +6731,16 @@
       "hit-min": {
         "text": "1.5rem",
         "px": 24
+      },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -7219,6 +7379,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -7795,6 +7975,16 @@
       "hit-min": {
         "text": "1.5rem",
         "px": 24
+      },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -8429,6 +8619,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -9005,6 +9215,16 @@
       "hit-min": {
         "text": "1.5rem",
         "px": 24
+      },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -9641,6 +9861,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -10214,6 +10454,16 @@
       "hit-min": {
         "text": "1.5rem",
         "px": 24
+      },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -10848,6 +11098,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -11421,6 +11691,16 @@
       "hit-min": {
         "text": "1.5rem",
         "px": 24
+      },
+      "home-expanded-h": {
+        "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+      },
+      "home-expanded-head-h": {
+        "text": "3.25rem",
+        "px": 52
+      },
+      "home-expanded-w": {
+        "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -12056,6 +12336,26 @@
         "text": "0.875rem",
         "px": 14
       },
+      "text-display-120": {
+        "text": "7.5rem",
+        "px": 120
+      },
+      "text-display-32": {
+        "text": "2rem",
+        "px": 32
+      },
+      "text-display-48": {
+        "text": "3rem",
+        "px": 48
+      },
+      "text-display-64": {
+        "text": "4rem",
+        "px": 64
+      },
+      "text-display-88": {
+        "text": "5.5rem",
+        "px": 88
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -12683,6 +12983,16 @@
         "hit-min": {
           "text": "1.5rem",
           "px": 24
+        },
+        "home-expanded-h": {
+          "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+        },
+        "home-expanded-head-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
+        "home-expanded-w": {
+          "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
         },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -13321,6 +13631,26 @@
           "text": "0.875rem",
           "px": 14
         },
+        "text-display-120": {
+          "text": "7.5rem",
+          "px": 120
+        },
+        "text-display-32": {
+          "text": "2rem",
+          "px": 32
+        },
+        "text-display-48": {
+          "text": "3rem",
+          "px": 48
+        },
+        "text-display-64": {
+          "text": "4rem",
+          "px": 64
+        },
+        "text-display-88": {
+          "text": "5.5rem",
+          "px": 88
+        },
         "text-lg": {
           "text": "1.125rem",
           "px": 18
@@ -13897,6 +14227,16 @@
         "hit-min": {
           "text": "1.5rem",
           "px": 24
+        },
+        "home-expanded-h": {
+          "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+        },
+        "home-expanded-head-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
+        "home-expanded-w": {
+          "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
         },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -14532,6 +14872,26 @@
           "text": "0.875rem",
           "px": 14
         },
+        "text-display-120": {
+          "text": "7.5rem",
+          "px": 120
+        },
+        "text-display-32": {
+          "text": "2rem",
+          "px": 32
+        },
+        "text-display-48": {
+          "text": "3rem",
+          "px": 48
+        },
+        "text-display-64": {
+          "text": "4rem",
+          "px": 64
+        },
+        "text-display-88": {
+          "text": "5.5rem",
+          "px": 88
+        },
         "text-lg": {
           "text": "1.125rem",
           "px": 18
@@ -15108,6 +15468,16 @@
         "hit-min": {
           "text": "1.5rem",
           "px": 24
+        },
+        "home-expanded-h": {
+          "text": "clamp(0rem, calc(100% - 3.75rem), 40rem)"
+        },
+        "home-expanded-head-h": {
+          "text": "3.25rem",
+          "px": 52
+        },
+        "home-expanded-w": {
+          "text": "clamp(0rem, calc(100% - 4rem), 60rem)"
         },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
@@ -15743,6 +16113,26 @@
         "text-base": {
           "text": "0.875rem",
           "px": 14
+        },
+        "text-display-120": {
+          "text": "7.5rem",
+          "px": 120
+        },
+        "text-display-32": {
+          "text": "2rem",
+          "px": 32
+        },
+        "text-display-48": {
+          "text": "3rem",
+          "px": 48
+        },
+        "text-display-64": {
+          "text": "4rem",
+          "px": 64
+        },
+        "text-display-88": {
+          "text": "5.5rem",
+          "px": 88
         },
         "text-lg": {
           "text": "1.125rem",

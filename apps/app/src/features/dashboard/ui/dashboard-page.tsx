@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -13,7 +13,6 @@ import type { RuntimeCapabilities } from "@/lib/runtime.types";
 
 import { useAppHotkeys } from "../../../lib/hotkeys";
 import { DashboardDataProvider } from "../context/dashboard-data-context";
-import { WidgetActionsProvider } from "../context/widget-actions-context";
 import {
   DASHBOARD_OPEN_GALLERY_EVENT,
   DASHBOARD_PAGE_ACTION_EVENT,
@@ -31,6 +30,7 @@ import { galleryTypes } from "../registry/catalog";
 import { DashboardPager } from "./dashboard-pager";
 import { GalleryDialog } from "./gallery-dialog";
 import { GridSkeleton } from "./grid-skeleton";
+import { WidgetHost } from "./widget-host";
 
 const WEB_FALLBACK_CAPS: RuntimeCapabilities = {
   isDesktop: false,
@@ -98,10 +98,24 @@ export function DashboardPage() {
       resizeWidget(activePage.widgets, id, size) ?? activePage.widgets,
     );
 
+  // Settings change a widget's size on whichever page holds it (HW-3).
+  const { layout, commitWidgets } = dash;
+  const resizeOnItsPage = useCallback(
+    (id: string, size: WidgetSize) => {
+      const page = layout.pages.find((p) => p.widgets.some((w) => w.id === id));
+      const next = page ? resizeWidget(page.widgets, id, size) : null;
+      if (page && next) commitWidgets(page.id, next);
+    },
+    [layout, commitWidgets],
+  );
+  // While a widget's expanded view is open, Home's own keys wait: Escape
+  // closes the box, and ←/→ belong to it, not the pages behind it.
+  const [expandedOpen, setExpandedOpen] = useState(false);
+
   // Escape exits edit mode (registry: `home.exit-edit`). An in-flight drag
   // consumes Escape first (capture phase in the drag hook) and stops it, so
   // this only fires when idle-editing.
-  useAppHotkeys({ "home.exit-edit": () => exit() }, { enabled: editing });
+  useAppHotkeys({ "home.exit-edit": () => exit() }, { enabled: editing && !expandedOpen });
 
   // The Edit/Done control lives in the app-chrome bottom bar (the panel-toggle
   // slot, empty on Home). Broadcast our state so it renders the right icon, and
@@ -147,11 +161,19 @@ export function DashboardPage() {
     if (isGestureLive()) return; // not under a held widget (MOD-163)
     goToIndex(activeIndex + by);
   };
-  useAppHotkeys({ "home.prev-page": turn(-1), "home.next-page": turn(1) });
+  useAppHotkeys(
+    { "home.prev-page": turn(-1), "home.next-page": turn(1) },
+    { enabled: !expandedOpen },
+  );
 
   return (
     <DashboardDataProvider layout={dash.layout} workspaceId={selectedWorkspaceId}>
-      <WidgetActionsProvider actions={{ updateConfig: dash.updateWidgetConfig }}>
+      <WidgetHost
+        layout={dash.layout}
+        updateConfig={dash.updateWidgetConfig}
+        resize={resizeOnItsPage}
+        onExpandedChange={setExpandedOpen}
+      >
         <div className="relative flex h-full min-h-0 w-full flex-col bg-background">
           {/* Right-click → Edit/Done. Desktop-only surface: on a touchscreen Radix's
               own long-press-to-open (~700ms) would race the drag hook's long-press-
@@ -194,7 +216,7 @@ export function DashboardPage() {
             onAddToNewPage={onAddWidgetToNewPage}
           />
         </div>
-      </WidgetActionsProvider>
+      </WidgetHost>
     </DashboardDataProvider>
   );
 }

@@ -27,13 +27,14 @@ describe("a kind this client doesn't know", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("can still be removed in edit mode, but offers no other size", () => {
+  it("can still be removed in edit mode, but has no settings (no other size)", () => {
     render(
       <TooltipProvider>
         <WidgetFrame widget={FUTURE} editing onRemove={() => {}} onResize={() => {}} />
       </TooltipProvider>,
     );
     expect(screen.getByRole("button", { name: "Remove widget" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Resize widget" })).toBeNull();
+    // HW-3: sizes live in settings, and an unknown kind has none.
+    expect(screen.queryByRole("button", { name: "Widget settings" })).toBeNull();
   });
 });

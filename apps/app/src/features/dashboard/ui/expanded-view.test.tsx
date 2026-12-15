@@ -1,0 +1,179 @@
+// HW-3 (AC6, AC7) — the click model, the expanded view and settings.
+// A click anywhere on a tile except a control of its own opens one centred
+// box; ⌘-click and the title open the module; settings live in the box, next
+// to the live tile, and hide the title row and change the size.
+
+import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ENTITY_OPEN_EVENT } from "@/lib/entity-open";
+
+import {
+  DashboardSources,
+  loadedSource,
+  makeMockDashboardData,
+} from "../context/dashboard-data-context";
+import { resizeWidget, updateWidgetConfig } from "../engine/grid-engine";
+import type { DashboardLayout, WidgetInstance, WidgetKind } from "../engine/types";
+import { WidgetFrame } from "./widget-frame";
+import { WidgetHost } from "./widget-host";
+
+afterEach(cleanup);
+
+const NOTE = {
+  id: "note-1",
+  title: "Kickoff notes",
+  bodyText: "Agenda and owners",
+  updatedAt: new Date().toISOString(),
+  isArchived: false,
+  publishedAt: null,
+};
+
+const NOTES: WidgetInstance = { id: "n1", type: "notes", size: "2x2", x: 0, y: 0, config: {} };
+
+let opened: unknown[] = [];
+const onOpen = (e: Event) => opened.push((e as CustomEvent).detail);
+beforeEach(() => {
+  opened = [];
+  window.addEventListener(ENTITY_OPEN_EVENT, onOpen);
+});
+afterEach(() => window.removeEventListener(ENTITY_OPEN_EVENT, onOpen));
+
+function Harness({ widgets, editing = false }: { widgets: WidgetInstance[]; editing?: boolean }) {
+  const [layout, setLayout] = useState<DashboardLayout>({
+    version: 2,
+    pages: [{ id: "p1", widgets }],
+  });
+  return (
+    <TooltipProvider>
+      <DashboardSources value={makeMockDashboardData({ recentNotes: loadedSource([NOTE]) })}>
+        <WidgetHost
+          layout={layout}
+          updateConfig={(id, patch) => setLayout((l) => updateWidgetConfig(l, id, patch))}
+          resize={(id, size) =>
+            setLayout((l) => ({
+              ...l,
+              pages: l.pages.map((p) => ({
+                ...p,
+                widgets: resizeWidget(p.widgets, id, size) ?? p.widgets,
+              })),
+            }))
+          }
+        >
+          {layout.pages[0].widgets.map((w) => (
+            <WidgetFrame key={w.id} widget={w} editing={editing} />
+          ))}
+        </WidgetHost>
+      </DashboardSources>
+    </TooltipProvider>
+  );
+}
+
+function tile(container: HTMLElement, id: string): HTMLElement {
+  const el = container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`);
+  if (!el) throw new Error(`no tile ${id}`);
+  return el;
+}
+
+describe("click model", () => {
+  it("a click on the tile opens one expanded box with Open in <module> and close", () => {
+    const { container } = render(<Harness widgets={[NOTES]} />);
+    fireEvent.click(tile(container, "n1"));
+    const box = screen.getByRole("dialog", { name: "Notes" });
+    expect(within(box).getByRole("button", { name: /Open in Notes/ })).toBeTruthy();
+    expect(within(box).getByRole("button", { name: "Close" })).toBeTruthy();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("a control inside the tile does its own thing and never expands", () => {
+    render(<Harness widgets={[NOTES]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Kickoff notes/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(opened).toEqual([{ type: "note", id: "note-1" }]);
+  });
+
+  it("⌘-click and the title open the module, not the box", () => {
+    const { container } = render(<Harness widgets={[NOTES]} />);
+    fireEvent.click(tile(container, "n1"), { metaKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(opened).toEqual([{ to: "/notes" }, { to: "/notes" }]);
+  });
+
+  it("Open in <module> leaves Home and closes the box", () => {
+    const { container } = render(<Harness widgets={[NOTES]} />);
+    fireEvent.click(tile(container, "n1"));
+    fireEvent.click(screen.getByRole("button", { name: /Open in Notes/ }));
+    expect(opened).toEqual([{ to: "/notes" }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("edit mode never expands (a press there moves the tile)", () => {
+    const { container } = render(<Harness widgets={[NOTES]} editing />);
+    fireEvent.click(tile(container, "n1"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a kind this client doesn't know never expands", () => {
+    const future = { ...NOTES, id: "f1", type: "stocks-ticker" as WidgetKind };
+    const { container } = render(<Harness widgets={[future]} />);
+    fireEvent.click(tile(container, "f1"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("settings", () => {
+  it("live in the box: the gear swaps to settings with the live tile, back returns", () => {
+    const { container } = render(<Harness widgets={[NOTES]} />);
+    fireEvent.click(tile(container, "n1"));
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }));
+    const box = screen.getByRole("dialog", { name: "Notes settings" });
+    expect(box.querySelector("[data-live-tile]")).toBeTruthy();
+    fireEvent.click(within(box).getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("dialog", { name: "Notes" })).toBeTruthy();
+  });
+
+  it("the tile's ⋯ opens them straight away", () => {
+    render(<Harness widgets={[NOTES]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }));
+    expect(screen.getByRole("dialog", { name: "Notes settings" })).toBeTruthy();
+  });
+
+  it("hide the title row on the tile", () => {
+    const { container } = render(<Harness widgets={[NOTES]} />);
+    expect(tile(container, "n1").querySelector("[data-frame-title]")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Hide" }));
+    expect(tile(container, "n1").querySelector("[data-frame-title]")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Show" }));
+    expect(tile(container, "n1").querySelector("[data-frame-title]")).toBeTruthy();
+  });
+
+  it("pick the size from the widget's own sizes", () => {
+    const { container } = render(<Harness widgets={[NOTES]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }));
+    const sizes = screen.getByRole("radiogroup", { name: "Size" });
+    expect(within(sizes).getAllByRole("radio")).toHaveLength(3);
+    fireEvent.click(within(sizes).getByRole("radio", { name: /4×2/ }));
+    expect(tile(container, "n1").dataset.size).toBe("4x2");
+  });
+
+  it("an unset widget shows one Set up, which opens its settings", () => {
+    const weather: WidgetInstance = {
+      id: "w1",
+      type: "weather",
+      size: "2x2",
+      x: 0,
+      y: 0,
+      config: {},
+    };
+    render(<Harness widgets={[weather]} />);
+    const setUp = screen.getAllByRole("button", { name: "Set up" });
+    expect(setUp).toHaveLength(1);
+    fireEvent.click(setUp[0]);
+    expect(screen.getByRole("dialog", { name: "Weather settings" })).toBeTruthy();
+  });
+});
