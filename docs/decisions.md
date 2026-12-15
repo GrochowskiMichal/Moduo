@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · Home widget kit (HW-2): pixel-size layouts, rows that never leave "1 more", five display steps, states drawn once, and a fit check over Storybook
 - 2026-12-15 · HW-1 built: size ids are the spans themselves, layout v2 reads v1 and keeps unknown kinds, `replaceKind` is ready for the widget blocks
 - 2026-12-14 · Home widgets rebuild: six sizes, layout v2, a shared widget kit, widget vocabularies kept in the app
 - 2026-11-25 · Home draws at once on a return: its layout and widget data live for the session, not the page

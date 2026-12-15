@@ -1,0 +1,121 @@
+// The Home widget kit (HW-2, specs/home-widgets.md §Fitting and §States).
+// Every widget body draws through it; add to it rather than hand-build.
+//
+// Size and layout
+//   <TileBoxProvider box? density? titleHidden?>  measures the tile (or takes a
+//     fixed box) for everything below. The frame wraps each widget in one (HW-3).
+//   useTileBox()       the tile's size in px. Pick a layout from px, never cells.
+//   useTileLayout()    layoutFor(box): { pad, title, inner, split, leftWidth,
+//     gutter, rightWidth, columns, sideBySide }. Title row from 160 px tall, a
+//     split from 860 px inside, two columns from 1700 px, side by side past 1.7:1.
+//   useRowHeights()    fixed row heights { one, two } for the tile's density.
+//   fitRows(n, height, variants, { moreHeight?, columns? })  the richest row
+//     that fits every item, else whole rows and "N more"; never 1 more. Shown 0
+//     and more 0 means not even one row fits: draw another layout.
+//
+// Drawing
+//   <Tile name icon? right? onTitleClick?>  padding, title row, body column
+//     (a row when split). The card around it is the frame's.
+//   <TileList>  rows from the top; <TileRow height onClick? label?>  one
+//     fixed-height row; with onClick the whole row opens it (a stretched button,
+//     focus ring), and one-step controls in it go in <TileRowControl>, above
+//     that button. <MoreLine count name? onClick?>{buttons}  pinned to the
+//     bottom, says "Focus, 7 more" when the title row is hidden.
+//   <Keep>  numbers, times and button labels: never cut (the fit check fails it).
+//   <BigNumber value maxWidth maxHeight className?>  the largest of the five
+//     display steps (32 48 64 88 120, tokens --text-display-*) that fits,
+//     measured in the DOM; draws nothing when even 32 doesn't fit. useFitBig
+//     (null: doesn't fit, pick another layout) for your own markup or to check.
+//   TILE_FOCUS_RING, ROW_FOCUS_RING  the ring's classes.
+//
+// States
+//   <SourceGate source tile={{ name }} isEmpty empty={{ title }} errorTitle?
+//     retryLabel?>{(stale) => body}  a source's data states: loading, first
+//     failure (error with a retry), empty, or the body with `stale`
+//     ("Updated 10:31", null when fresh) to place on its own line. Access
+//     states (noAccess, notConnected, web) are yours: a WidgetState first.
+//   <WidgetState kind title? detail? illustration? action? onRetry?>  loading,
+//     empty, error, noAccess, notConnected, web; centred, a line drawing, the
+//     module's words, no full stop (a full stop throws in development).
+//   tileStatus(source, isEmpty), <Stale at>, updatedLabel(at)
+//   ILLUSTRATIONS (empty, error, notConnected), <LineIllustration drawing width>
+//
+// Copy:  copyProblems(text, { emptyState? }) for middle dots, emoji and full stops.
+//
+// Fit check (AC3): every widget adds "Home fit/<Widget>" stories, one per size,
+// each a <FitMatrix sizes={[size]}>{(size) => body}</FitMatrix> (seven windows
+// from TILE_BOXES × densities × title row on and off), and lists them in
+// FIT_STORIES. e2e/tests/visual/home-fit.spec.ts runs fitCheck over each tile.
+
+export { BigNumber, type BigNumberProps, useFitBig } from "./big-number";
+export { type CopyProblem, copyProblems, KIT_COPY } from "./copy";
+export {
+  DISPLAY_CLASS,
+  DISPLAY_STEPS,
+  type DisplayStep,
+  fitRows,
+  layoutFor,
+  MORE_LINE_H,
+  SPLIT_GUTTER,
+  SPLIT_LEFT_MAX,
+  SPLIT_LEFT_MIN,
+  SPLIT_LEFT_SHARE,
+  moreLabel,
+  pickDisplayStep,
+  type RowFit,
+  type RowVariant,
+  rowHeights,
+  SIDE_BY_SIDE_RATIO,
+  SPLIT_MIN,
+  snapDisplay,
+  TITLE_MIN,
+  TITLE_ROW_H,
+  type TileBox,
+  type TileLayout,
+  TWO_COLUMNS_MIN,
+  tilePadding,
+} from "./fit";
+export { type FitProblems, fitCheck } from "./fit-check";
+export { FitMatrix, FitPage, FitTile } from "./fit-matrix";
+export { FIT_STORIES, FIT_STORY_PREFIX, type FitStoryEntry } from "./fit-stories";
+export { ROW_FOCUS_RING, TILE_FOCUS_RING } from "./focus-ring";
+export {
+  ILLUSTRATIONS,
+  type IllustrationKey,
+  illustrationWidth,
+  LineIllustration,
+} from "./illustrations";
+export {
+  SourceGate,
+  type SourceGateProps,
+  type SourceSignals,
+  type TileStatus,
+  tileStatus,
+} from "./source-gate";
+export { Stale, updatedLabel, updatedWhen } from "./stale";
+export {
+  Keep,
+  MoreLine,
+  type MoreLineProps,
+  Tile,
+  TileList,
+  type TileProps,
+  TileRow,
+  TileRowControl,
+  type TileRowProps,
+} from "./tile";
+export {
+  TileBoxProvider,
+  type TileBoxProviderProps,
+  useRowHeights,
+  useTileBox,
+  useTileDensity,
+  useTileLayout,
+} from "./tile-box";
+export { TILE_BOXES, tileBoxFor, type WindowCells, windowLabel } from "./tile-boxes";
+export {
+  WIDGET_STATE_KINDS,
+  WidgetState,
+  type WidgetStateKind,
+  type WidgetStateProps,
+} from "./widget-state";

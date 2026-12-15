@@ -30,6 +30,9 @@ export interface ResourceSnapshot<T> {
   error: boolean;
   /** A read is under way, with or without a value. */
   refreshing: boolean;
+  /** When the last good value came (ms); undefined before the first. A failed
+   *  read keeps it, so a page can say "Updated 10:31" (Home's kit, HW-2). */
+  updatedAt?: number;
 }
 
 interface Entry {
@@ -79,7 +82,8 @@ export function createResourceCache(): ResourceCache {
       prev.data === next.data &&
       prev.loading === next.loading &&
       prev.error === next.error &&
-      prev.refreshing === next.refreshing
+      prev.refreshing === next.refreshing &&
+      prev.updatedAt === next.updatedAt
     ) {
       return;
     }
@@ -104,7 +108,7 @@ export function createResourceCache(): ResourceCache {
         const value = await fetcher();
         if (!current()) return;
         e.hasValue = true;
-        update(e, { data: value, error: false, refreshing: false });
+        update(e, { data: value, error: false, refreshing: false, updatedAt: Date.now() });
       } catch {
         if (!current()) return;
         update(e, { error: true, refreshing: false });
@@ -121,7 +125,7 @@ export function createResourceCache(): ResourceCache {
   function set<T>(key: string, value: T): void {
     const e = entry(key);
     e.hasValue = true;
-    update(e, { data: value, error: false });
+    update(e, { data: value, error: false, updatedAt: Date.now() });
   }
 
   function clear(): void {
