@@ -91,6 +91,9 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   ],
   "src/features/dashboard/ui/widgets/pinned-widget.tsx": ["pinned.type"],
   "src/features/dashboard/ui/widgets/widget-primitives.tsx": ["children"],
+  // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
+  // ("Meetings", "Personal", "Your work"), all the app's own words.
+  "src/features/dashboard/ui/widgets/today-widget.tsx": ["startsInLabel(item, nowMs)", "l.name"],
   // Notes: tree sections ("Pinned", "Inbox", "Workspace", "Archive"); the
   // slash menu's command groups.
   "src/features/notes/editor/plugins/slash-menu-plugin.tsx": ["command.group"],

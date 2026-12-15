@@ -27,4 +27,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-focus-kit-proof--states",
     ],
   },
+  {
+    // HW-12: Today (W01).
+    name: "Today",
+    stories: [
+      "home-fit-today--large",
+      "home-fit-today--extra-large",
+      "home-fit-today--wide",
+      "home-fit-today--live",
+      "home-fit-today--quiet",
+      "home-fit-today--states",
+    ],
+  },
 ];

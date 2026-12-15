@@ -76,10 +76,57 @@ describe("resolveLoad", () => {
     expect(r.updatedAt).toBe(NOW);
     // The seed is the 4-widget curated page.
     expect(r.layout.pages[0].widgets.map((w) => w.type).sort()).toEqual([
-      "calendar",
       "clock",
       "quick-capture",
       "tasks",
+      "today",
+    ]);
+  });
+
+  it("a saved calendar tile opens as Today in the same place and size (HW-12, AC2)", () => {
+    const saved = {
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            { id: "t", type: "tasks", size: "4x4", x: 0, y: 0, config: {} },
+            { id: "cal", type: "calendar", size: "4x2", x: 4, y: 0, config: { titleHidden: true } },
+          ],
+        },
+      ],
+    } as unknown as DashboardLayout;
+    for (const r of [
+      resolveLoad(null, stored(saved, "2026-07-05T00:00:00.000Z"), NOW),
+      resolveLoad(stored(saved, "2026-07-05T00:00:00.000Z"), null, NOW),
+    ]) {
+      expect(r.layout.pages[0].widgets.find((w) => w.id === "cal")).toEqual({
+        id: "cal",
+        type: "today",
+        size: "4x2",
+        x: 4,
+        y: 0,
+        config: { titleHidden: true },
+      });
+    }
+  });
+
+  it("a v1 calendar tile opens as Today too (HW-12, AC2)", () => {
+    const v1 = {
+      layout: {
+        version: 1,
+        pages: [
+          {
+            id: "home",
+            widgets: [{ id: "cal", type: "calendar", size: "XL", x: 0, y: 2, config: {} }],
+          },
+        ],
+      },
+      updatedAt: "2026-07-08T00:00:00.000Z",
+    } as unknown as StoredDashboardLayout;
+    const widgets = resolveLoad(v1, null, NOW).layout.pages[0].widgets;
+    expect(widgets.map((w) => [w.id, w.type, w.size, w.x, w.y])).toEqual([
+      ["cal", "today", "8x2", 0, 2],
     ]);
   });
 
@@ -164,6 +211,30 @@ describe("createLayoutRepo", () => {
     expect(loaded.origin).toBe("seed");
     // The seed was written back to the cache under the workspace key.
     expect(ls.get("dashboard:w1")).toBeTruthy();
+  });
+
+  it("the device's cached copy opens a calendar tile as Today too (HW-12)", async () => {
+    const { runtime, ls } = fakeRuntime();
+    ls.set(
+      "dashboard:w1",
+      stored(
+        {
+          version: 2,
+          pages: [
+            {
+              id: "home",
+              widgets: [{ id: "cal", type: "calendar", size: "2x2", x: 2, y: 2, config: {} }],
+            },
+          ],
+        } as unknown as DashboardLayout,
+        "2026-07-01T00:00:00.000Z",
+      ),
+    );
+    const repo = createLayoutRepo(runtime, { now, debounceMs: 0 });
+    const local = await repo.readLocal("w1");
+    expect(local?.pages[0].widgets.map((w) => [w.type, w.size, w.x, w.y])).toEqual([
+      ["today", "2x2", 2, 2],
+    ]);
   });
 
   it("save writes the cache immediately and (debounce 0) pushes cloud", async () => {

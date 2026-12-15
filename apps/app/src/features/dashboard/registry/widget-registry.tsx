@@ -10,7 +10,6 @@ import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget
 import type { WidgetType } from "../engine/types";
 import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
-import { CalendarTodayWidget } from "../ui/widgets/calendar-today-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidget } from "../ui/widgets/clock-widget";
 import { CountdownWidget } from "../ui/widgets/countdown-widget";
@@ -26,6 +25,7 @@ import { ReconnectWidget } from "../ui/widgets/reconnect-widget";
 import { TasksWidget } from "../ui/widgets/tasks-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
+import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
 import { WeatherWidget } from "../ui/widgets/weather-widget";
 import { WIDGET_CATALOG } from "./catalog";
@@ -34,7 +34,9 @@ import type { WidgetComponent, WidgetDefinition } from "./types";
 const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   tasks: TasksWidget,
   notes: NotesWidget,
-  calendar: CalendarTodayWidget,
+  // HW-12: a saved calendar tile loads as Today; this only covers a blob read
+  // before that (retireReplacedKinds).
+  calendar: TodayWidgetLazy,
   timetracking: TimetrackingWidget,
   email: EmailInboxWidget,
   "recently-linked": RecentlyLinkedWidget,
@@ -57,6 +59,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   soundspace: SoundspaceWidgetLazy,
   // ANW-12:
   board: LazyBoardWidget,
+  // HW-12:
+  today: TodayWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).
