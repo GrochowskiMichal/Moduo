@@ -65,6 +65,12 @@ export interface WidgetSource<T> {
   data: T;
   loading: boolean;
   error: boolean;
+  /**
+   * When the last good value came (ms), for the kit's "Updated <time>" (HW-2,
+   * AC13): with `error`, the value shown is stale. Null or absent when there is
+   * no good value yet, so an error then is a first failure.
+   */
+  updatedAt?: number | null;
   /** Refetch now; resolves once the fresh data has been applied (awaitable). */
   reload: () => Promise<void>;
 }
@@ -181,7 +187,11 @@ function useSource<T>(
   const data = key && snap.data !== undefined ? snap.data : emptyValue;
   const loading = !!key && snap.loading;
   const error = !!key && snap.error;
-  return useMemo(() => ({ data, loading, error, reload: read }), [data, loading, error, read]);
+  const updatedAt = key ? (snap.updatedAt ?? null) : null;
+  return useMemo(
+    () => ({ data, loading, error, updatedAt, reload: read }),
+    [data, loading, error, updatedAt, read],
+  );
 }
 
 const DEFAULT_DATA: DashboardData = {

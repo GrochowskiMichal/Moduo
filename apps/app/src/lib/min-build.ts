@@ -167,6 +167,8 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "notifications_list",
   // GS-3: ⌘K's one search (search_all merges every module's search).
   "search_all",
+  // SN-15: the values of scoped Search's Notes, Calendar and Contacts chips.
+  "search_filter_choices",
   // GS-8: ⌘K's Recent (what you opened last).
   "search_recents_list",
   "share_assign_preview",

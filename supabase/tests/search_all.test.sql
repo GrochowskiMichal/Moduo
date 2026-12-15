@@ -289,21 +289,21 @@ SELECT test.ok(test.value_as('A', format($q$SELECT bool_and(archived) FROM publi
 -- ── Shape and grants (Assumption 7) ──────────────────────────────────────────
 
 SELECT test.ok((SELECT NOT prosecdef AND proconfig @> ARRAY['search_path=""', 'statement_timeout=5s'] FROM pg_proc
-                 WHERE oid = 'public.search_all(uuid, text, text[], integer, text, uuid)'::regprocedure),
+                 WHERE oid = 'public.search_all(uuid, text, text[], integer, text, uuid, jsonb)'::regprocedure),
   'search_all is SECURITY INVOKER, with an empty search_path and a 5 s statement timeout');
 SELECT test.ok((SELECT prosecdef AND proconfig @> ARRAY['search_path=""'] FROM pg_proc
                  WHERE oid = 'public.registry__search(uuid, text, integer, text[])'::regprocedure),
   'registry__search is SECURITY DEFINER with an empty search_path (the actor comes from the request)');
 SELECT test.ok(NOT EXISTS (
-  SELECT 1 FROM unnest(ARRAY['public.search_all(uuid, text, text[], integer, text, uuid)',
+  SELECT 1 FROM unnest(ARRAY['public.search_all(uuid, text, text[], integer, text, uuid, jsonb)',
                              'public.registry__search(uuid, text, integer, text[])',
-                             'public.notes__search(uuid, text, integer)']) f
+                             'public.notes__search(uuid, text, integer, jsonb)']) f
    WHERE has_function_privilege('anon', f, 'EXECUTE')
       OR NOT has_function_privilege('authenticated', f, 'EXECUTE')
       OR NOT has_function_privilege('service_role', f, 'EXECUTE')),
   'search_all, registry__search and notes__search are callable by signed-in people and the server, never anon');
 SELECT test.ok(NOT EXISTS (
-  SELECT 1 FROM pg_proc p WHERE p.oid IN ('public.search_all(uuid, text, text[], integer, text, uuid)'::regprocedure,
+  SELECT 1 FROM pg_proc p WHERE p.oid IN ('public.search_all(uuid, text, text[], integer, text, uuid, jsonb)'::regprocedure,
                                           'public.registry__search(uuid, text, integer, text[])'::regprocedure)
      AND EXISTS (SELECT 1 FROM unnest(p.proargnames) a WHERE a IN ('p_actor', 'p_user', 'p_user_id'))),
   'the actor is never a parameter');

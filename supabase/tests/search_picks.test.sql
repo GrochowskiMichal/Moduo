@@ -103,12 +103,12 @@ SELECT test.ok(EXISTS (SELECT 1 FROM pg_constraint c
 
 DO $$
 DECLARE
-  v_def text := pg_get_functiondef('public.search_all(uuid, text, text[], integer, text, uuid)'::regprocedure);
+  v_def text := pg_get_functiondef('public.search_all(uuid, text, text[], integer, text, uuid, jsonb)'::regprocedure);
 BEGIN
   PERFORM test.ok(position('search__frecency' IN v_def) > 0 AND position('search__picked' IN v_def) > 0,
     'search_all keeps both personal terms (GS-8, SN-12)');
   PERFORM test.ok(NOT (SELECT prosecdef FROM pg_proc
-                        WHERE oid = 'public.search_all(uuid, text, text[], integer, text, uuid)'::regprocedure),
+                        WHERE oid = 'public.search_all(uuid, text, text[], integer, text, uuid, jsonb)'::regprocedure),
     'search_all stays SECURITY INVOKER (GS-3)');
 END;
 $$;

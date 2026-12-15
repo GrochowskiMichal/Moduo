@@ -1,13 +1,16 @@
-// DB-6 — "Countdown" widget (S). Counts down to a target date/time. Configured
-// inline (no popover until DB-8) and persisted via updateConfig; ticks at 250ms.
+// DB-6 — "Countdown" widget (S). Counts down to a target date/time, set in its
+// settings (HW-3: `CountdownSettings`, in the expanded view; unset, the tile
+// shows one "Set up") and persisted via updateConfig; ticks at 250ms.
 
-import { Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Eyebrow } from "@/components/ui/eyebrow";
 
 import { computeCountdown, parseLocalDateTime, toDateTimeLocalValue } from "../../countdown";
+import { SetUpState } from "../../kit/set-up";
 import type { WidgetComponentProps } from "../../registry/types";
+import type { SettingsFormProps } from "../../registry/widget-slots";
 
 function str(config: Record<string, unknown>, key: string): string {
   const v = config[key];
@@ -33,65 +36,65 @@ function SetupForm({
   };
 
   return (
-    <div className="flex h-full flex-col justify-center gap-2 p-3">
+    <div className="flex flex-col gap-2">
+      <Eyebrow as="p">Counts down to</Eyebrow>
       <input
         value={title}
+        aria-label="Title"
         onChange={(e) => setTitle(e.target.value)}
         placeholder="Title (optional)"
         className="h-[var(--ctrl-h-sm)] w-full rounded-md border border-border bg-muted px-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-ring"
       />
       <input
         type="datetime-local"
+        aria-label="Date and time"
         value={when}
         onChange={(e) => setWhen(e.target.value)}
         className="h-[var(--ctrl-h-sm)] w-full rounded-md border border-border bg-muted px-2 text-sm text-foreground focus-visible:outline-none focus-visible:border-ring"
       />
-      <Button size="sm" onClick={save} disabled={parseLocalDateTime(when) == null}>
+      <Button
+        size="sm"
+        className="self-start"
+        onClick={save}
+        disabled={parseLocalDateTime(when) == null}
+      >
         Set countdown
       </Button>
     </div>
   );
 }
 
-export function CountdownWidget({ widget, updateConfig }: WidgetComponentProps) {
+/** The target, in the widget's settings (HW-3; was the tile's inline form). */
+export function CountdownSettings({ widget, updateConfig }: SettingsFormProps) {
+  return (
+    <SetupForm
+      initialTitle={str(widget.config, "countdownTitle")}
+      initialIso={str(widget.config, "countdownTargetIso")}
+      onSave={(nextTitle, iso) =>
+        updateConfig({ countdownTitle: nextTitle, countdownTargetIso: iso })
+      }
+    />
+  );
+}
+
+export function CountdownWidget({ widget }: WidgetComponentProps) {
   const targetIso = str(widget.config, "countdownTargetIso");
   const title = str(widget.config, "countdownTitle");
-  const [editing, setEditing] = useState(!targetIso);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (editing || !targetIso) return;
+    if (!targetIso) return;
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
-  }, [editing, targetIso]);
+  }, [targetIso]);
 
-  if (editing || !targetIso) {
-    return (
-      <SetupForm
-        initialTitle={title}
-        initialIso={targetIso}
-        onSave={(nextTitle, iso) => {
-          updateConfig({ countdownTitle: nextTitle, countdownTargetIso: iso });
-          setEditing(false);
-        }}
-      />
-    );
-  }
+  if (!targetIso) return <SetUpState title="Pick a date to count down to" />;
 
   const targetMs = new Date(targetIso).getTime();
   const parts = computeCountdown(now, targetMs);
 
   return (
-    <div className="group relative grid h-full place-items-center px-3 text-center">
-      <button
-        type="button"
-        onClick={() => setEditing(true)}
-        aria-label="Edit countdown"
-        className="absolute right-1.5 top-1.5 rounded-sm text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/70 hover:!text-foreground focus-visible:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <Pencil className="size-icon-xs" aria-hidden />
-      </button>
-
+    <div className="grid h-full place-items-center px-3 text-center">
       <div className="flex flex-col items-center gap-1">
         {title ? (
           <p className="max-w-full truncate text-xs text-muted-foreground">{title}</p>

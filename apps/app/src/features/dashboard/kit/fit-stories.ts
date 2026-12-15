@@ -1,0 +1,30 @@
+// HW-2 — the "Home fit" stories the fit harness checks
+// (e2e/tests/visual/home-fit.spec.ts, "<widget> fits everywhere"). Each widget
+// block adds its own entry: one story per size it offers, titled
+// "Home fit/<Widget>", each drawn with `FitMatrix`. The harness also fails when
+// Storybook has a "Home fit" story that isn't listed here.
+
+/** Storybook ids of stories titled "Home fit/…" start with this. */
+export const FIT_STORY_PREFIX = "home-fit-";
+
+export interface FitStoryEntry {
+  /** The widget's name, as the test names it. */
+  name: string;
+  /** Its stories' Storybook ids. */
+  stories: readonly string[];
+}
+
+export const FIT_STORIES: readonly FitStoryEntry[] = [
+  {
+    // The kit's proof (HW-2): Focus's frame on the kit, with fixture data.
+    // HW-10 builds the real Focus widget and its own stories.
+    name: "Focus (kit proof)",
+    stories: [
+      "home-fit-focus-kit-proof--small",
+      "home-fit-focus-kit-proof--medium",
+      "home-fit-focus-kit-proof--large",
+      "home-fit-focus-kit-proof--extra-large",
+      "home-fit-focus-kit-proof--states",
+    ],
+  },
+];

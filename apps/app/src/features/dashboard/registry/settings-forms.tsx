@@ -1,26 +1,22 @@
-// DB-8 (AC10) — per-widget config forms, shown in the `⋯` popover anchored to the
-// widget. Only the types that lack an inline editor get one here: Clock
-// (timezones), Pomodoro (durations), Tasks (project filter), Team (one team or
-// everyone, TV-H1). Weather / Countdown /
-// Pinned edit their settings via their own widget-anchored affordances (DB-6).
-
-import type { ComponentType } from "react";
+// DB-8 → HW-3 — today's widgets' own options, drawn in the settings view of the
+// expanded view under Title row and Size (H24 a: the ⋯ popover and the inline
+// editors are gone). Clock (timezones), Pomodoro (durations), Tasks (project
+// filter), Team (one team or everyone, TV-H1), and the three that used to edit
+// on the tile: Weather (city), Countdown (target) and Pinned (item). Each
+// widget block replaces its form when it rebuilds the widget.
 
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { useFocusPrefs } from "@/lib/focus-prefs";
 import { cn } from "@/lib/utils";
 
 import { useDashboardSource } from "../context/dashboard-data-context";
-import { isKnownKind } from "../engine/grid-engine";
-import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
+import type { WidgetType } from "../engine/types";
+import { CountdownSettings } from "../ui/widgets/countdown-widget";
+import { PinnedSettings } from "../ui/widgets/pinned-widget";
+import { WeatherSettings } from "../ui/widgets/weather-widget";
+import type { SettingsFormComponent, SettingsFormProps } from "./widget-slots";
 
-export interface ConfigFormProps {
-  widget: WidgetInstance;
-  updateConfig: (patch: Record<string, unknown>) => void;
-  onClose: () => void;
-}
-
-export type ConfigFormComponent = ComponentType<ConfigFormProps>;
+type ConfigFormProps = SettingsFormProps;
 
 // ── Clock ────────────────────────────────────────────────────────────────────
 const CLOCK_PRESETS: Array<{ zone: string; label: string }> = [
@@ -224,13 +220,13 @@ function TeamConfig({ widget, updateConfig }: ConfigFormProps) {
   );
 }
 
-export const WIDGET_CONFIG_FORMS: Partial<Record<WidgetType, ConfigFormComponent>> = {
+/** Today's widgets' own settings forms (registered in `widget-slots.tsx`). */
+export const LEGACY_SETTINGS_FORMS: Partial<Record<WidgetType, SettingsFormComponent>> = {
   clock: ClockConfig,
   pomodoro: PomodoroConfig,
   tasks: TasksConfig,
   team: TeamConfig,
+  weather: WeatherSettings,
+  countdown: CountdownSettings,
+  pinned: PinnedSettings,
 };
-
-export function getConfigForm(type: WidgetKind): ConfigFormComponent | null {
-  return isKnownKind(type) ? (WIDGET_CONFIG_FORMS[type] ?? null) : null;
-}

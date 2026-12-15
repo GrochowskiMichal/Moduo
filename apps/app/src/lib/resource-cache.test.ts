@@ -86,6 +86,29 @@ describe("resource cache (session-lived reads)", () => {
     expect(cache.peek("k")).toMatchObject({ data: "good", error: true, loading: false });
   });
 
+  it("stamps when the last good value came, and keeps the stamp through a failed read (HW-2, AC13)", async () => {
+    const cache = createResourceCache();
+    expect(cache.peek("k").updatedAt).toBeUndefined();
+    const before = Date.now();
+    await cache.fetch("k", async () => "good");
+    const stamped = cache.peek("k").updatedAt;
+    expect(typeof stamped).toBe("number");
+    expect(stamped).toBeGreaterThanOrEqual(before);
+    await cache.fetch("k", async () => {
+      throw new Error("offline");
+    });
+    expect(cache.peek("k")).toMatchObject({ data: "good", error: true, updatedAt: stamped });
+  });
+
+  it("a first read that fails has no stamp (nothing good to show yet)", async () => {
+    const cache = createResourceCache();
+    await cache.fetch("k", async () => {
+      throw new Error("offline");
+    });
+    expect(cache.peek("k")).toMatchObject({ error: true });
+    expect(cache.peek("k").updatedAt).toBeUndefined();
+  });
+
   it("notifies subscribers of the key only", async () => {
     const cache = createResourceCache();
     let a = 0;

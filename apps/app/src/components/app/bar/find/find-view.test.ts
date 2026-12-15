@@ -1,10 +1,18 @@
-import type { SearchAllRow } from "@contracts/search";
+import { SEARCH_FILTER_KEYS, type SearchAllRow } from "@contracts/search";
 import { describe, expect, it } from "@rstest/core";
 
 import { baseModulesNavItems } from "../../app-chrome-constants";
 import { barTabs } from "../scope";
 import { buildFindView, keepAboveHighlight, moduleOfRow, rowKey, viewRows } from "./find-view";
-import { applyLensChip, applyTaskLens, LENS, lensChipOn, type TaskFacts } from "./lens";
+import {
+  applyLensChip,
+  applyTaskLens,
+  LENS,
+  lensChipOn,
+  NO_STATUS,
+  serverFilters,
+  type TaskFacts,
+} from "./lens";
 
 const tabs = barTabs(baseModulesNavItems, []);
 
@@ -42,6 +50,66 @@ describe("scoped lens, everywhere groups, nothing here", () => {
     expect(on).toBe("acme has:attachment");
     expect(lensChipOn(attachment, on)).toBe(true);
     expect(applyLensChip(attachment, "acme has:attachment invoice")).toBe("acme invoice");
+  });
+
+  it("Notes, Calendar and Contacts have their own chips, filtered on the server (SN-15)", () => {
+    expect(LENS.notes?.map((c) => c.label)).toEqual(["Folder", "Tags", "Edited"]);
+    expect(LENS.calendar?.map((c) => c.label)).toEqual(["Calendar", "Date"]);
+    expect(LENS.contacts?.map((c) => c.label)).toEqual(["Company", "Tag", "Status"]);
+    for (const module of ["notes", "calendar", "contacts"] as const) {
+      expect(LENS[module]?.every((c) => c.kind === "server")).toBe(true);
+    }
+
+    // Every chip reaches the key the server reads, and only the scoped module's.
+    const now = new Date(2026, 11, 15, 14, 30);
+    const midnight = (days: number) => new Date(2026, 11, 15 + days).toISOString();
+    const picks = {
+      folder: "f1",
+      tag: "t1",
+      edited: "week",
+      calendar: "c1",
+      date: "today",
+      company: "co1",
+      contactStatus: "lead",
+    };
+    expect(serverFilters("notes", picks, now)).toEqual({
+      notes: { folder: "f1", tag: "t1", edited: { from: midnight(-7) } },
+    });
+    expect(serverFilters("calendar", picks, now)).toEqual({
+      calendar: { calendar: "c1", date: { from: midnight(0), to: midnight(1) } },
+    });
+    expect(serverFilters("contacts", picks, now)).toEqual({
+      contacts: { company: "co1", tag: "t1", status: "lead" },
+    });
+    for (const module of ["notes", "calendar", "contacts"] as const) {
+      const sent = serverFilters(module, picks, now)?.[module] ?? {};
+      expect(Object.keys(sent).sort()).toEqual([...SEARCH_FILTER_KEYS[module]].sort());
+    }
+
+    // Nothing picked sends nothing; Tasks' picks never reach the server.
+    expect(serverFilters("notes", {}, now)).toBeNull();
+    expect(serverFilters("tasks", { status: "todo", ...picks }, now)).toBeNull();
+    expect(serverFilters("home", picks, now)).toBeNull();
+
+    // The other spans, and Contacts' "No status".
+    expect(serverFilters("notes", { edited: "older" }, now)).toEqual({
+      notes: { edited: { to: midnight(-30) } },
+    });
+    expect(serverFilters("notes", { folder: "inbox", edited: "today" }, now)).toEqual({
+      notes: { folder: "inbox", edited: { from: midnight(0) } },
+    });
+    expect(serverFilters("calendar", { date: "week" }, now)).toEqual({
+      calendar: { date: { from: midnight(0), to: midnight(8) } },
+    });
+    expect(serverFilters("calendar", { date: "upcoming" }, now)).toEqual({
+      calendar: { date: { from: now.toISOString() } },
+    });
+    expect(serverFilters("calendar", { date: "past" }, now)).toEqual({
+      calendar: { date: { to: now.toISOString() } },
+    });
+    expect(serverFilters("contacts", { contactStatus: NO_STATUS }, now)).toEqual({
+      contacts: { status: "" },
+    });
   });
 
   it("the Tasks lens filters through this computer's copy", () => {
