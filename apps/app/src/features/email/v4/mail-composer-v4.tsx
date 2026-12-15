@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { addressEmail, htmlToPlainText } from "../compose";
 import { splitEntries } from "../compose/address-list";
 import type { MailAlias } from "../compose/aliases";
+import { takeBarTemplate } from "../compose/bar-compose";
 import { fileSize } from "../compose/composer-parts";
 import type { FromAccount } from "../compose/from-line";
 import type { ComposeQuote } from "../compose/quote";
@@ -658,6 +659,15 @@ function ComposerV4Body(p: BodyProps) {
     remind: remind.on ? remind.ask : undefined,
   });
 
+  // The bar's New → Email from a template (SN-10): applied once, as ⌘; applies one.
+  const fresh = state.kind === "new";
+  useEffect(() => {
+    if (!fresh) return;
+    const t = takeBarTemplate();
+    if (t) applyTemplate(t);
+    // Once, when the new email opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // r: the reader scrolls to the reply (its top 10rem down, as the frame does).
   useEffect(() => {
     if (inline) section.current?.scrollIntoView({ block: "start" });

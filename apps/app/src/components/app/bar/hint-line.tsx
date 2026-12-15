@@ -44,14 +44,29 @@ function hintsFor({
 }
 
 /** What New's foot lists: a task's keys, another type's, or none to act on (view only). */
-export type NewHints = { task: boolean; canAdd: boolean; searchKey: string };
+export type NewHints = {
+  task: boolean;
+  canAdd: boolean;
+  searchKey: string;
+  /** What ↵ does ("Send", "Open the composer"); "Add" when unset (SN-10). */
+  enter?: string;
+  /** What ⌘↵ does, or null where it does nothing; "Add, next" when unset. */
+  next?: string | null;
+  /** What ⇧↵ does ("New line"); a task's "Description" when unset, else nothing. */
+  shift?: string | null;
+};
+
+/** The hints a New body gives its foot (the bar adds the Search key). */
+export type NewFootHints = Omit<NewHints, "searchKey">;
 
 function newHintsFor(h: NewHints | undefined, isMac: boolean): Hint[] {
   const out: Hint[] = [];
   if (h?.canAdd) {
-    out.push({ key: "↵", label: "Add" });
-    out.push({ key: formatKey("Mod+Enter", isMac), label: "Add, next" });
-    if (h.task) out.push({ key: "⇧↵", label: "Description" });
+    out.push({ key: "↵", label: h.enter ?? "Add" });
+    if (h.next !== null)
+      out.push({ key: formatKey("Mod+Enter", isMac), label: h.next ?? "Add, next" });
+    const shift = h.shift !== undefined ? h.shift : h.task ? "Description" : null;
+    if (shift) out.push({ key: "⇧↵", label: shift });
   }
   if (h?.searchKey) out.push({ key: h.searchKey, label: "Search instead" });
   out.push({ key: "esc", label: h?.task && h.canAdd ? "Keep as draft" : "Close" });

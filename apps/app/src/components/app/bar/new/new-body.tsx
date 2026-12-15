@@ -24,8 +24,12 @@ import {
   MessageSquare,
   User,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 
+import { ChannelNewBody, MessageNewBody } from "../../../../features/chat/bar-type";
+import { CompanyNewBody, PersonNewBody } from "../../../../features/contacts/bar-type";
+import { EmailNewBody } from "../../../../features/email/bar-type";
+import { useMailComposesHere } from "../../../../features/email/engine/on-engine";
 import { useFlags } from "../../../../hooks/use-flag";
 import {
   CAPTURE_TYPES,
@@ -46,6 +50,7 @@ import {
   DropdownMenuTrigger,
 } from "../../../ui/dropdown-menu";
 import { moduleHiddenByFlag } from "../../app-chrome-constants";
+import type { NewFootHints } from "../hint-line";
 import {
   type BarModuleId,
   type BarTab,
@@ -54,6 +59,7 @@ import {
   type NewTypeInfo,
   newTypeOf,
 } from "../scope";
+import type { NewTypeBodyProps } from "./new-frame";
 import { ProjectNewBody } from "./project-body";
 import { useOnline } from "./use-online";
 
@@ -92,13 +98,40 @@ export type NewBodyProps = {
   /** The line took focus: keys typed before it stop being held for it. */
   onLineFocus: () => void;
   /** The foot (the bar's hint line), told which keys work. */
-  foot: (hints: { task: boolean; canAdd: boolean }) => ReactNode;
+  foot: (hints: NewFootHints) => ReactNode;
 };
 
 /** The registered capture type that makes `info` (a project is made with Tasks' rights). */
 function captureDefFor(info: NewTypeInfo): CaptureTypeDef | undefined {
   return CAPTURE_TYPES.find((t) => t.type === (info.captureType ?? "task"));
 }
+
+/**
+ * Types with their own body on the shared top (SN-10): the module whose edit right makes
+ * them (the server's own check, which the old one-line Contacts capture leaves to the
+ * server), and what their foot says. Email has no module right: it's yours, made on this
+ * computer (`useMailComposesHere`, Mail 59 b).
+ */
+const OWN_BODIES: Partial<
+  Record<
+    NewTypeId,
+    {
+      Body: ComponentType<NewTypeBodyProps>;
+      module: "contacts" | "chat" | null;
+      hints: Partial<NewFootHints>;
+    }
+  >
+> = {
+  email: { Body: EmailNewBody, module: null, hints: { enter: "Open the composer", next: null } },
+  person: { Body: PersonNewBody, module: "contacts", hints: {} },
+  company: { Body: CompanyNewBody, module: "contacts", hints: {} },
+  message: {
+    Body: MessageNewBody,
+    module: "chat",
+    hints: { enter: "Pick", next: null, shift: "New line" },
+  },
+  channel: { Body: ChannelNewBody, module: "chat", hints: {} },
+};
 
 /** What the Task body opens with: the opener's request, else "here", and what was open. */
 function contextFor(
@@ -124,29 +157,47 @@ function contextFor(
 }
 
 export function NewBody(props: NewBodyProps) {
-  const { content, canAdd, task } = useNewContent(props);
+  const { content, canAdd, task, hints } = useNewContent(props);
   return (
     <>
       {content}
-      {props.foot({ task, canAdd })}
+      {props.foot({ ...hints, task, canAdd })}
     </>
   );
+}
+
+/**
+ * Whether this person can make `info` here: its capture type's rights, or for a type with
+ * its own body its module's edit right (Email: Mail on this computer instead).
+ */
+function useNewRights(info: NewTypeInfo, def: CaptureTypeDef | undefined) {
+  const { modulePermissions } = useWorkspace();
+  const flags = useFlags();
+  const mailHere = useMailComposesHere();
+  const canMake = (d: CaptureTypeDef | undefined) =>
+    Boolean(d?.canWrite(modulePermissions) && !moduleHiddenByFlag(d.module, flags.on));
+  const canModule = (m: "contacts" | "chat") =>
+    (modulePermissions[m] === "edit" || modulePermissions[m] === "admin") &&
+    !moduleHiddenByFlag(m, flags.on);
+  const own = OWN_BODIES[info.id];
+  const writable = !own ? canMake(def) : own.module ? canModule(own.module) : mailHere;
+  return { canMake, writable, mailMissing: info.id === "email" && !mailHere };
 }
 
 function useNewContent(props: NewBodyProps): {
   content: ReactNode;
   canAdd: boolean;
   task: boolean;
+  hints?: Partial<NewFootHints>;
 } {
   const { scope, second, query, tabs, numberLabel, openId } = props;
   const info = newTypeOf(scope, second);
-  const { modulePermissions } = useWorkspace();
-  const flags = useFlags();
   const online = useOnline();
   const def = captureDefFor(info);
-  const canMake = (d: CaptureTypeDef | undefined) =>
-    Boolean(d?.canWrite(modulePermissions) && !moduleHiddenByFlag(d.module, flags.on));
-  const writable = canMake(def);
+  const own = OWN_BODIES[info.id];
+  const { canMake, writable, mailMissing } = useNewRights(info, def);
+  // A body's own word for ↵ as you type (Message: Pick, then Send), for this open and type.
+  const [live, setLive] = useState<{ key: string; hints: Partial<NewFootHints> } | null>(null);
   // Until the line has focus, keys typed after the verb land in `query`: the body is drawn
   // again with them (it reads its words once, when it mounts).
   const [focused, setFocused] = useState(false);
@@ -184,7 +235,7 @@ function useNewContent(props: NewBodyProps): {
     />
   );
   const tabLabel = tabs.find((t) => t.id === info.scope)?.label ?? info.label;
-  const blocked = blockedNote({ info, writable, online, tabLabel, tabs, numberLabel });
+  const blocked = blockedNote({ info, writable, mailMissing, online, tabLabel, tabs, numberLabel });
 
   const task = info.captureType === "task";
   if (blocked) {
@@ -225,6 +276,29 @@ function useNewContent(props: NewBodyProps): {
             onDraftChange={props.onQuery}
             onDone={props.onClose}
             registerEscape={props.registerEscape}
+          />
+        </div>
+      ),
+    };
+  }
+
+  if (own) {
+    const Own = own.Body;
+    return {
+      task,
+      canAdd: true,
+      hints: liveHints(own.hints, live, ctxKey),
+      content: (
+        <div className="contents" onFocusCapture={onFocusCapture}>
+          <Own
+            key={key}
+            token={token}
+            tabsRow={props.tabsRow}
+            draft={query}
+            onDraftChange={props.onQuery}
+            onDone={props.onClose}
+            registerEscape={props.registerEscape}
+            onHints={(hints) => setLive({ key: ctxKey, hints })}
           />
         </div>
       ),
@@ -305,14 +379,26 @@ function useNewContent(props: NewBodyProps): {
 }
 
 /** Why this type can't be made here now (view only, offline), or null (§4.5). */
+/** A body's foot words, with what it said as you typed in this open and type. */
+function liveHints(
+  base: Partial<NewFootHints>,
+  live: { key: string; hints: Partial<NewFootHints> } | null,
+  ctxKey: string,
+): Partial<NewFootHints> {
+  return live?.key === ctxKey ? { ...base, ...live.hints } : base;
+}
+
 function blockedNote(a: {
   info: NewTypeInfo;
   writable: boolean;
+  /** Email, where Mail doesn't run (the web): it needs the desktop app (Mail 59 b). */
+  mailMissing: boolean;
   online: boolean;
   tabLabel: string;
   tabs: readonly BarTab[];
   numberLabel: (n: number) => string;
 }): string | null {
+  if (a.mailMissing) return "Mail needs the desktop app. Your mail lives on your computer.";
   if (a.writable) {
     return a.info.online && !a.online
       ? "Needs a connection. Tasks and notes still work offline; they go out when you're back."

@@ -17,6 +17,7 @@ import { openReferenceFull } from "../../spine/references/open";
 import type { MailDropTarget, SpineResult } from "../commands/spine";
 import { createMailCommands } from "../commands/triage";
 import { openWithAlias } from "../compose/aliases";
+import { onBarCompose } from "../compose/bar-compose";
 import { draftForThread } from "../compose/drafts";
 import { applyMailtoPrefill, drainMailto, type MailtoPrefill } from "../compose/mailto";
 import { type ComposeKind } from "../compose/session";
@@ -400,6 +401,12 @@ export function MailPage({
   // `mailto:` deep links from macOS (AC24): drain what is pending now (a cold
   // launch delivers it before this mounts), then on every nudge from Rust.
   const canCompose = !!session && accounts.length > 0;
+  // The bar's New → Email (SN-10): a new email with its recipients and subject, once Mail
+  // can write one (taken before then, the request would open nothing).
+  useEffect(() => {
+    if (!canCompose) return;
+    return onBarCompose((p) => void openComposeRef.current("new", null, undefined, p));
+  }, [canCompose]);
   useEffect(() => {
     const take = port?.takeMailto?.bind(port);
     if (!canCompose || !take) return;

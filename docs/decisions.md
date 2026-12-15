@@ -616,6 +616,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-15 · New's Email, Person, Company, Message and Channel are their own bodies on the shared top; Email hands Mail's composer its recipients and subject, Message's Undo deletes within 5 s (SN-10)
 - 2026-12-15 · New in the bar hosts its bodies around one shared top: the type's token, the line, the destination, the tabs row, then the pills; Task and Inbox reuse the capture's Task body, Project gets its own (SN-8)
 - 2026-12-14 · One action list per item kind, read by the bar's Tab; ⌘↵ opens a result in the right panel of the page you're on (SN-5)
 - 2026-12-14 · Module order: people reorder the modules in Settings → Preferences → Top bar (Home first), and the top bar, the ⌘ numbers, the bar's tabs row and the capture's type keys follow one ordered list (SN-13)
