@@ -5,15 +5,15 @@
 
 import { describe, expect, it } from "@rstest/core";
 
-import type { ChatMessage, ChatPerson } from "@/features/chat/model";
 import { chatViewRows } from "@/features/chat/home/view";
+import type { ChatMessage, ChatPerson } from "@/features/chat/model";
 import { makeTask } from "@/features/tasks/helpers";
 import { urgencyBoxes, viewTaskRows } from "@/features/tasks/home-view";
 import type {
   Bucket,
   Task,
-  TasksModuleBundle,
   TaskQueueEntry,
+  TasksModuleBundle,
   TaskWaitingEntry,
 } from "@/features/tasks/model";
 import type { TaskView } from "@/features/tasks/views";

@@ -12,7 +12,7 @@ import { TILE_FOCUS_RING } from "../kit/focus-ring";
 import { KEY_CLICKS } from "../kit/keys";
 import { type TileActions, TileActionsProvider, wantsModule } from "../kit/tile-actions";
 import { TileBoxProvider } from "../kit/tile-box";
-import { widgetMeta } from "../registry/catalog";
+import { widgetLink, widgetMeta } from "../registry/catalog";
 import { openModuleRoute } from "../widget-nav";
 import { isTitleHidden } from "../widget-settings";
 import { WidgetBody } from "./widget-body";
@@ -241,8 +241,12 @@ function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TilePr
   const live = !preview;
   const interactive = known && live && !editing;
   // The title (the frame's or the kit's) opens the module only at rest.
-  const route = live && !editing ? meta?.openRoute : undefined;
-  const search = meta?.openSearch;
+  const link = useMemo(
+    () => (meta && live && !editing ? widgetLink(meta, widget.config) : null),
+    [meta, live, editing, widget.config],
+  );
+  const route = link?.route;
+  const search = link?.search;
 
   const tileActions = useMemo<TileActions>(
     () => ({

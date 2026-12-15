@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · View (HW-15): one saved list from Tasks or Chat on Home, with a "by urgency" face for Tasks
 - 2026-12-15 · Focus (HW-10) replaces the Tasks widget; store-backed sources now say how fresh they are
 - 2026-12-15 · Focus timer (HW-11): Home's timer is the shared Focus run, with the task being timed, and the old Pomodoro tile opens as Focus timer
 - 2026-12-15 · Home from the keyboard (HW-4): one tab stop per page, arrows between tiles, Tab into a tile, keys in the key table under two new scopes, focus back on the tile when the box closes

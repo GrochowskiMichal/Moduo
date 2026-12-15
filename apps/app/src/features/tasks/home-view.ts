@@ -10,6 +10,7 @@
 
 import { isOpenTask, taskCategoryOf } from "@contracts/vocabularies";
 
+import type { FilterCondition } from "../../components/ui/filter-model";
 import { dayOffset } from "../../lib/time-format";
 import { inboxOf } from "./derived";
 import type { OrderDirection, TaskOrder } from "./display";
@@ -31,7 +32,8 @@ import { inUpcoming } from "./upcoming";
 import { type TaskView, viewPlace, viewPrefsOf } from "./views";
 
 /** A View's Tasks source (features/dashboard/view-source.ts). */
-export type ViewTasksSource = { kind: "tasks-view"; viewId: string } | { kind: "tasks-place"; place: string };
+export type ViewTasksSource =
+  { kind: "tasks-view"; viewId: string } | { kind: "tasks-place"; place: string };
 
 /** The places a View can show besides a project, with Tasks' own names. */
 export const VIEW_TASK_PLACES: readonly { place: "mine" | "upcoming" | "all"; name: string }[] = [
@@ -66,13 +68,7 @@ export function viewChoices(views: readonly TaskView[], me: string | null): Task
   return [...mine.sort(byName), ...shared.sort(byName)];
 }
 
-/**
- * The rows a View shows for a Tasks source, or null when its saved view or
- * project is gone (or was never one you can see). `checked` holds tasks
- * checked off on Home this visit by the row they were on (H27 a): they keep
- * that place, struck through, after the list drops them.
- */
-export function viewTaskRows(input: {
+type ViewTaskInput = {
   source: ViewTasksSource;
   bundle: TasksModuleBundle;
   views: readonly TaskView[];
@@ -83,113 +79,171 @@ export function viewTaskRows(input: {
   userId: string | null;
   now: Date;
   checked?: ReadonlyMap<string, number>;
-}): ViewTaskList | null {
-  const { bundle, now, userId } = input;
-  const buckets = bundle.buckets.filter((b) => !b.deletedAt);
-  const bucketOf = new Map(buckets.map((b) => [b.id, b]));
+};
 
-  // The place, its name, and the view's Filter and Order.
-  let place: string;
-  let name: string;
-  let filters: TaskView["filters"] = [];
-  let order: TaskOrder = "manual";
-  let orderDir: OrderDirection = "asc";
-  if (input.source.kind === "tasks-view") {
-    const { viewId } = input.source;
-    const view = input.views.find((v) => v.id === viewId && !v.deletedAt);
+/** Where the list lives, its name, and the view's Filter and Order. */
+type Resolved = {
+  place: string;
+  name: string;
+  filters: FilterCondition[];
+  order: TaskOrder;
+  orderDir: OrderDirection;
+};
+
+/** The source's place and name, or null when its view or project is gone. */
+function resolveSource(
+  source: ViewTasksSource,
+  views: readonly TaskView[],
+  bucketOf: ReadonlyMap<string, Bucket>,
+): Resolved | null {
+  let resolved: Resolved;
+  if (source.kind === "tasks-view") {
+    const view = views.find((v) => v.id === source.viewId && !v.deletedAt);
     if (!view) return null;
-    place = viewPlace(view);
-    name = view.name;
     const prefs = viewPrefsOf(view);
-    filters = prefs.filters;
-    order = prefs.order;
-    orderDir = prefs.orderDir;
+    resolved = {
+      place: viewPlace(view),
+      name: view.name,
+      filters: Array.isArray(prefs.filters) ? prefs.filters : [],
+      order: prefs.order,
+      orderDir: prefs.orderDir,
+    };
   } else {
-    place = input.source.place;
-    const own = placeName(place) ?? bucketOf.get(place)?.name;
-    if (!own) return null;
-    name = own;
+    const name = placeName(source.place) ?? bucketOf.get(source.place)?.name;
+    if (!name) return null;
+    resolved = { place: source.place, name, filters: [], order: "manual", orderDir: "asc" };
   }
-  const isProject = !placeName(place);
-  if (isProject && !bucketOf.get(place)) return null;
+  // A view of a project that's gone is gone too.
+  if (!placeName(resolved.place) && !bucketOf.get(resolved.place)) return null;
+  return resolved;
+}
 
-  const conditions = Array.isArray(filters) ? filters : [];
-  const withDone = showsDone(conditions);
-  const withArchived = showsArchived(conditions);
-  const withBacklog = showsBacklog(conditions);
-  const tasks = bundle.tasks.filter((t) => !t.deletedAt);
-  const live = (t: Task) => t.status !== "archived" || withArchived;
-
-  // The place's scope, as the Tasks page builds it.
-  const inbox = inboxOf(bundle.buckets, userId);
-  const myTeams = teamIdsOf(bundle.teamMembers ?? [], userId);
-  let scope: Task[];
-  if (place === "all") scope = allView(tasks, inbox?.id ?? null, live);
-  else if (place === "mine") scope = myTasksView(tasks, userId, () => withArchived);
-  else if (place === "upcoming") scope = tasks.filter((t) => inUpcoming(t, { me: userId, myTeams }, now));
-  else scope = tasks.filter((t) => t.bucketId === place && live(t));
-
-  // The view's Filter, with what the matcher needs beyond the row.
-  const tagsOf = new Map<string, string[]>();
-  for (const link of bundle.tagLinks) {
-    if (link.entityType !== "task") continue;
-    const list = tagsOf.get(link.entityId);
-    if (list) list.push(link.tagId);
-    else tagsOf.set(link.entityId, [link.tagId]);
+function groupBy<T>(items: readonly T[], key: (t: T) => string, value: (t: T) => string) {
+  const out = new Map<string, string[]>();
+  for (const item of items) {
+    const k = key(item);
+    const list = out.get(k);
+    if (list) list.push(value(item));
+    else out.set(k, [value(item)]);
   }
+  return out;
+}
+
+/** What the Filter's matcher needs beyond the row. */
+function filterContext(input: ViewTaskInput, tasks: readonly Task[], inboxId: string | null) {
+  const { bundle, userId } = input;
+  const links = bundle.tagLinks.filter((l) => l.entityType === "task");
+  const tagsOf = groupBy(
+    links,
+    (l) => l.entityId,
+    (l) => l.tagId,
+  );
   const queued = new Set(queueEntriesOf([...input.queue], userId).map((e) => e.taskId));
-  const blocked = blockedTaskIds(tasks, bundle.taskRelations);
-  const parents = new Set(tasks.filter((t) => t.parentId).map((t) => t.parentId as string));
-  const waitingOf = new Map<string, string[]>();
-  for (const w of input.waiting) {
-    const list = waitingOf.get(w.taskId);
-    if (list) list.push(w.kind);
-    else waitingOf.set(w.taskId, [w.kind]);
-  }
+  const blocked = blockedTaskIds([...tasks], bundle.taskRelations);
+  const parents = new Set(tasks.flatMap((t) => (t.parentId ? [t.parentId] : [])));
+  const waitingOf = groupBy(
+    input.waiting,
+    (w) => w.taskId,
+    (w) => w.kind,
+  );
   const ctx: TaskFilterContext = {
-    now,
+    now: input.now,
     tagIdsOf: (id) => tagsOf.get(id) ?? [],
     isQueued: (id) => queued.has(id),
     isBlocked: (id) => blocked.has(id),
     hasSubtasks: (id) => parents.has(id),
     attachmentCount: (id) => input.files?.get(id) ?? 0,
     waitingKindsOf: (id) => waitingOf.get(id) ?? [],
-    inboxId: inbox?.id ?? null,
+    inboxId,
   };
+  return { ctx, waiting: new Set(waitingOf.keys()) };
+}
+
+/** The place's own tasks, as the Tasks page scopes it. */
+function scopeOf(
+  place: string,
+  input: ViewTaskInput,
+  tasks: Task[],
+  inboxId: string | null,
+  withArchived: boolean,
+): Task[] {
+  const { userId, now } = input;
+  const live = (t: Task) => t.status !== "archived" || withArchived;
+  if (place === "all") return allView(tasks, inboxId, live);
+  if (place === "mine") return myTasksView(tasks, userId, () => withArchived);
+  if (place === "upcoming") {
+    const myTeams = teamIdsOf(input.bundle.teamMembers ?? [], userId);
+    return tasks.filter((t) => inUpcoming(t, { me: userId, myTeams }, now));
+  }
+  return tasks.filter((t) => t.bucketId === place && live(t));
+}
+
+/** The view's Order; Manual is the place's own order. */
+function orderOf(tops: Task[], r: Resolved, waiting: ReadonlySet<string>): Task[] {
+  if (r.order !== "manual") return orderTasks(tops, r.order, r.orderDir);
+  if (r.place === "mine") return orderMyTasks(tops, new Set(waiting));
+  if (r.place === "upcoming") {
+    const at = (t: Task) => rowDateOf(t)?.getTime() ?? Number.POSITIVE_INFINITY;
+    return [...tops].sort((a, b) => at(a) - at(b) || bytewise(a.position, b.position));
+  }
+  return [...tops].sort((a, b) => bytewise(a.position, b.position));
+}
+
+/** Checked here: kept in place, struck through, until you leave Home. */
+function keepChecked(
+  ordered: Task[],
+  tasks: readonly Task[],
+  checked: ReadonlyMap<string, number>,
+): Task[] {
+  const out = [...ordered];
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const shown = new Set(out.map((t) => t.id));
+  const kept = [...checked]
+    .filter(([id]) => !shown.has(id) && byId.has(id))
+    .sort((a, b) => a[1] - b[1]);
+  for (const [id, index] of kept) {
+    const t = byId.get(id);
+    if (t) out.splice(Math.min(Math.max(0, index), out.length), 0, t);
+  }
+  return out;
+}
+
+/**
+ * The rows a View shows for a Tasks source, or null when its saved view or
+ * project is gone (or was never one you can see). `checked` holds tasks
+ * checked off on Home this visit by the row they were on (H27 a): they keep
+ * that place, struck through, after the list drops them.
+ */
+export function viewTaskRows(input: ViewTaskInput): ViewTaskList | null {
+  const { bundle, now, userId } = input;
+  const bucketOf = new Map(bundle.buckets.filter((b) => !b.deletedAt).map((b) => [b.id, b]));
+  const resolved = resolveSource(input.source, input.views, bucketOf);
+  if (!resolved) return null;
+
+  const conditions = resolved.filters;
+  const shows = {
+    done: showsDone(conditions),
+    wont_do: showsArchived(conditions),
+    backlog: showsBacklog(conditions),
+  };
+  const tasks = bundle.tasks.filter((t) => !t.deletedAt);
+  const inboxId = inboxOf(bundle.buckets, userId)?.id ?? null;
+  const scope = scopeOf(resolved.place, input, tasks, inboxId, shows.wont_do);
+  const { ctx, waiting } = filterContext(input, tasks, inboxId);
   const filtered = filterTasks(scope, conditions, ctx).filter((t) => {
     const category = taskCategoryOf(t);
-    if (category === "done") return withDone;
-    if (category === "wont_do") return withArchived;
-    if (category === "backlog") return withBacklog;
-    return true;
+    return category === "done" || category === "wont_do" || category === "backlog"
+      ? shows[category]
+      : true;
   });
 
   // A subtask whose parent is listed stays with it (Tasks nests it there).
   const listed = new Set(filtered.map((t) => t.id));
   const tops = filtered.filter((t) => !t.parentId || !listed.has(t.parentId));
-
-  // The view's Order; Manual is the place's own order.
-  let ordered: Task[];
-  if (order !== "manual") ordered = orderTasks(tops, order, orderDir);
-  else if (place === "mine") {
-    ordered = orderMyTasks(tops, new Set(waitingOf.keys()));
-  } else if (place === "upcoming") {
-    const at = (t: Task) => rowDateOf(t)?.getTime() ?? Number.POSITIVE_INFINITY;
-    ordered = [...tops].sort((a, b) => at(a) - at(b) || bytewise(a.position, b.position));
-  } else ordered = [...tops].sort((a, b) => bytewise(a.position, b.position));
-
-  // Checked here: kept in place, struck through, until you leave Home.
   const checked = input.checked ?? new Map<string, number>();
-  const byId = new Map(tasks.map((t) => [t.id, t]));
-  const shown = new Set(ordered.map((t) => t.id));
-  const kept = [...checked].filter(([id]) => !shown.has(id) && byId.has(id)).sort((a, b) => a[1] - b[1]);
-  for (const [id, index] of kept) {
-    const t = byId.get(id);
-    if (t) ordered.splice(Math.min(Math.max(0, index), ordered.length), 0, t);
-  }
-
+  const ordered = keepChecked(orderOf(tops, resolved, waiting), tasks, checked);
   return {
-    name,
+    name: resolved.name,
     rows: ordered.map((t) => homeTaskRow(t, bucketOf, now, checked.has(t.id) && !isOpenTask(t))),
   };
 }

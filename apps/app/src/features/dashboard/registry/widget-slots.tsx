@@ -23,6 +23,7 @@ import {
   FocusTimerSettingsLazy,
 } from "../ui/widgets/focus-timer-widget-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
+import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
 import { LEGACY_SETTINGS_FORMS } from "./settings-forms";
 
 export interface ExpandedSlotProps {
@@ -57,6 +58,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   today: { Expanded: TodayExpandedLazy },
   // HW-11:
   "focus-timer": { Expanded: FocusTimerExpandedLazy, Settings: FocusTimerSettingsLazy },
+  // HW-15:
+  view: { Expanded: ViewExpandedLazy, Settings: ViewSettingsLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

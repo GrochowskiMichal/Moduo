@@ -48,4 +48,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-focus-timer--states",
     ],
   },
+  {
+    // HW-15: View (W37), with its "by urgency" face.
+    name: "View",
+    stories: [
+      "home-fit-view--medium",
+      "home-fit-view--large",
+      "home-fit-view--extra-large",
+      "home-fit-view--big",
+      "home-fit-view--by-urgency",
+      "home-fit-view--states",
+    ],
+  },
 ];

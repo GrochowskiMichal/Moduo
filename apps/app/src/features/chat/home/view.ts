@@ -4,8 +4,8 @@
 // the messages the dashboard read (`page()`, oldest first) and the people.
 
 import { messageTree } from "../markup-v2/cache";
-import { DI_TYPE } from "../markup-v2/types";
 import { toExcerptText } from "../markup-v2/text";
+import { DI_TYPE } from "../markup-v2/types";
 import type { ChatChannel, ChatMessage, ChatPerson } from "../model";
 import { authorName, viaDi } from "../stream/author";
 
@@ -16,6 +16,8 @@ export type ChatViewRow = {
   who: string;
   /** Their user id, for the avatar's colour (null: an app). */
   whoId: string | null;
+  /** Their photo, when they have one. */
+  avatarUrl: string | null;
   /** Posted by a D.I. (the round "D.I." avatar). */
   di: boolean;
   /** Their words on one line: references read as Chat's excerpts do. */
@@ -53,6 +55,7 @@ export function chatViewRows(input: {
       channelId: m.channelId,
       who: authorName(m, m.authorId ? people.get(m.authorId) : undefined),
       whoId: m.authorId,
+      avatarUrl: (m.authorId && people.get(m.authorId)?.avatarUrl) || null,
       di: viaDi(m),
       text: toExcerptText(messageTree(m.id, m.updatedAt, m.body), nameOf, input.dayOf),
       at: m.createdAt,
