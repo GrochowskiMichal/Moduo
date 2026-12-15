@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "@rstest/core";
 
 import {
+  SEARCH_FILTER_KEYS,
+  SEARCH_NOTE_SECTIONS,
   SEARCH_PREFIX_MIN_LETTERS,
   SEARCH_QUERY_MAX_CHARS,
   SEARCH_QUERY_MAX_WORDS,
@@ -12,11 +14,13 @@ import {
   SEARCH_SNIPPET_START,
   isSearchHit,
   normalizeSearchAllRow,
+  normalizeSearchFilterChoice,
   normalizeSearchHit,
   normalizeSearchRecent,
   parseSearchAllRow,
   parseSearchHit,
   parseSearchRecent,
+  searchFiltersActive,
 } from "./search.ts";
 import {
   SEARCH_MATCHES,
@@ -200,5 +204,47 @@ describe("search recent row", () => {
     expect(normalizeSearchRecent({ ...recent, last_opened_at: null })?.last_opened_at).toBe("");
     expect(normalizeSearchRecent({ ...recent, entity_id: null })).toBeNull();
     expect(normalizeSearchRecent("nope")).toBeNull();
+  });
+});
+
+describe("search filters (SN-15)", () => {
+  const file = readdirSync(MIGRATIONS_DIR).find((f) => f.endsWith("_search_filters.sql"));
+  const sql = readFileSync(resolve(MIGRATIONS_DIR, file ?? ""), "utf8");
+
+  it("the SQL reads exactly the keys the contract names, each module's under its name", () => {
+    for (const [module, keys] of Object.entries(SEARCH_FILTER_KEYS)) {
+      expect(sql).toContain(`v_filters -> '${module}'`);
+      for (const key of keys) expect(sql).toContain(`p_filters -> '${key}'`);
+    }
+    const read = [...sql.matchAll(/p_filters -> '([a-z_]+)'/g)].map((m) => m[1]);
+    const named = new Set<string>(Object.values(SEARCH_FILTER_KEYS).flat());
+    expect(read.filter((k) => !named.has(k))).toEqual([]);
+    for (const word of SEARCH_NOTE_SECTIONS) expect(sql).toContain(`'${word}'`);
+  });
+
+  it("an empty filter sends nothing", () => {
+    expect(searchFiltersActive(null)).toBe(false);
+    expect(searchFiltersActive({})).toBe(false);
+    expect(searchFiltersActive({ notes: {} })).toBe(false);
+    expect(searchFiltersActive({ notes: { folder: undefined } })).toBe(false);
+    expect(searchFiltersActive({ contacts: { status: "" } })).toBe(true);
+    expect(searchFiltersActive({ calendar: { date: { from: "2026-12-15T00:00:00Z" } } })).toBe(true);
+  });
+
+  it("a menu row needs a filter and a value", () => {
+    expect(normalizeSearchFilterChoice({ filter: "folder", value: "x", label: "Clients", detail: null })).toEqual({
+      filter: "folder",
+      value: "x",
+      label: "Clients",
+      detail: null,
+    });
+    expect(normalizeSearchFilterChoice({ filter: "status", value: "lead" })).toEqual({
+      filter: "status",
+      value: "lead",
+      label: "lead",
+      detail: null,
+    });
+    expect(normalizeSearchFilterChoice({ value: "x" })).toBeNull();
+    expect(normalizeSearchFilterChoice([])).toBeNull();
   });
 });

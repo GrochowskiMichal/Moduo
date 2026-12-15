@@ -427,7 +427,7 @@ $$;
 -- search_all keeps one chat branch, patched on its live body (other blocks' sources stay).
 DO $$
 DECLARE
-  v_def text := pg_get_functiondef('public.search_all(uuid, text, text[], integer, text, uuid)'::regprocedure);
+  v_def text := pg_get_functiondef('public.search_all(uuid, text, text[], integer, text, uuid, jsonb)'::regprocedure);
 BEGIN
   PERFORM test.ok((length(v_def) - length(replace(v_def, 'chat__search_hits(', ''))) / length('chat__search_hits(') = 1
       AND position('notes__search(' IN v_def) > 0 AND position('registry__search(' IN v_def) > 0,
@@ -447,9 +447,9 @@ BEGIN
   PERFORM test.ok(NOT has_function_privilege('anon', 'public.chat__search_query(text)', 'EXECUTE')
       AND NOT has_function_privilege('authenticated', 'public.chat__search_query(text)', 'EXECUTE'),
     'grants: chat__search_query stays server-only');
-  PERFORM test.ok(has_function_privilege('authenticated', 'public.search_all(uuid, text, text[], integer, text, uuid)', 'EXECUTE')
-      AND has_function_privilege('service_role', 'public.search_all(uuid, text, text[], integer, text, uuid)', 'EXECUTE')
-      AND NOT has_function_privilege('anon', 'public.search_all(uuid, text, text[], integer, text, uuid)', 'EXECUTE'),
+  PERFORM test.ok(has_function_privilege('authenticated', 'public.search_all(uuid, text, text[], integer, text, uuid, jsonb)', 'EXECUTE')
+      AND has_function_privilege('service_role', 'public.search_all(uuid, text, text[], integer, text, uuid, jsonb)', 'EXECUTE')
+      AND NOT has_function_privilege('anon', 'public.search_all(uuid, text, text[], integer, text, uuid, jsonb)', 'EXECUTE'),
     'grants: search_all is re-stated for authenticated and service_role, never anon');
 END;
 $$;

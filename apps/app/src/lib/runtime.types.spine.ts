@@ -1,6 +1,12 @@
 /** The runtime port's spine (implemented in runtime.web.spine.ts). */
 
-import type { SearchAllRow, SearchRecent } from "@contracts/search";
+import type {
+  SearchAllRow,
+  SearchFilterChoice,
+  SearchFilterModule,
+  SearchFilters,
+  SearchRecent,
+} from "@contracts/search";
 import type { ContentAuthorKind, ReactionKey } from "@contracts/vocabularies";
 
 import type { NotificationItem } from "../features/spine/notifications";
@@ -98,7 +104,9 @@ export type SpineRuntime = {
    * ⌘K's one search (GS-3): the server's `search_all`, every module's
    * `<module>__search` merged and ranked, up to `limitPerType` rows per type
    * (8 by default, 50 at most) with each type's total and one Top result.
-   * `context` is the item open now (a linked hit ranks up). Throws a `DbError`
+   * `context` is the item open now (a linked hit ranks up). `filters` (SN-15)
+   * narrows each module's rows by its own chips (a note's folder, an event's
+   * date, a contact's company); sent only when one is set. Throws a `DbError`
    * (code 57014 when the server gave up after 5 s) or a network error.
    */
   searchAll(input: {
@@ -107,7 +115,18 @@ export type SpineRuntime = {
     types?: readonly string[];
     limitPerType?: number;
     context?: EntityRef | null;
+    filters?: SearchFilters | null;
   }): Promise<SearchAllRow[]>;
+  /**
+   * The options of a module's filter chips in scoped Search (SN-15): note
+   * folders and tags, calendars, contact companies, tags and statuses, each one
+   * you can see. Answers null before the migration reaches this database (that
+   * database can't filter, so the chips stay hidden). Throws on a failed read.
+   */
+  searchFilterChoices(input: {
+    workspaceId: string;
+    module: SearchFilterModule;
+  }): Promise<SearchFilterChoice[] | null>;
   /**
    * Record your open of an item (GS-8): every `moduo:entity:open` of an item,
    * for ⌘K's Recent and the personal ranking. Sends only a uuid id (a desktop

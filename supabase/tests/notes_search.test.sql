@@ -283,10 +283,10 @@ SELECT test.ok(EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND 
 
 -- ── Grants and shape ─────────────────────────────────────────────────────────
 
-SELECT test.ok(has_function_privilege('authenticated', 'public.notes__search(uuid, text, integer)', 'EXECUTE')
-           AND has_function_privilege('service_role', 'public.notes__search(uuid, text, integer)', 'EXECUTE')
-           AND NOT has_function_privilege('anon', 'public.notes__search(uuid, text, integer)', 'EXECUTE'),
+SELECT test.ok(has_function_privilege('authenticated', 'public.notes__search(uuid, text, integer, jsonb)', 'EXECUTE')
+           AND has_function_privilege('service_role', 'public.notes__search(uuid, text, integer, jsonb)', 'EXECUTE')
+           AND NOT has_function_privilege('anon', 'public.notes__search(uuid, text, integer, jsonb)', 'EXECUTE'),
   'notes__search is callable by signed-in people and the server, never anon');
 SELECT test.ok((SELECT prosecdef AND proconfig @> ARRAY['search_path=""'] FROM pg_proc
-                 WHERE oid = 'public.notes__search(uuid, text, integer)'::regprocedure),
+                 WHERE oid = 'public.notes__search(uuid, text, integer, jsonb)'::regprocedure),
   'it is SECURITY DEFINER with an empty search_path (the actor comes from the request, never an argument)');

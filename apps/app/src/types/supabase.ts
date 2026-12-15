@@ -10207,7 +10207,12 @@ export type Database = {
         }
       }
       companies__search: {
-        Args: { p_limit: number | null; p_query: string | null; p_workspace_id: string | null }
+        Args: {
+          p_filters?: Json | null
+          p_limit: number | null
+          p_query: string | null
+          p_workspace_id: string | null
+        }
         Returns: {
           archived: boolean
           context: string
@@ -10349,7 +10354,12 @@ export type Database = {
       contact_merge_candidates: { Args: never; Returns: Json }
       contacts__primary_value: { Args: { p_list: Json | null }; Returns: string }
       contacts__search: {
-        Args: { p_limit: number | null; p_query: string | null; p_workspace_id: string | null }
+        Args: {
+          p_filters?: Json | null
+          p_limit: number | null
+          p_query: string | null
+          p_workspace_id: string | null
+        }
         Returns: {
           archived: boolean
           context: string
@@ -11264,7 +11274,12 @@ export type Database = {
         Returns: undefined
       }
       events__search: {
-        Args: { p_limit: number | null; p_query: string | null; p_workspace_id: string | null }
+        Args: {
+          p_filters?: Json | null
+          p_limit: number | null
+          p_query: string | null
+          p_workspace_id: string | null
+        }
         Returns: {
           archived: boolean
           context: string
@@ -11822,7 +11837,12 @@ export type Database = {
         Returns: undefined
       }
       notes__search: {
-        Args: { p_limit: number | null; p_query: string | null; p_workspace_id: string | null }
+        Args: {
+          p_filters?: Json | null
+          p_limit: number | null
+          p_query: string | null
+          p_workspace_id: string | null
+        }
         Returns: {
           archived: boolean
           context: string
@@ -12713,6 +12733,7 @@ export type Database = {
         Args: {
           p_context_id?: string | null
           p_context_type?: string | null
+          p_filters?: Json | null
           p_limit_per_type?: number | null
           p_query: string | null
           p_types?: string[] | null
@@ -12732,6 +12753,15 @@ export type Database = {
           top: boolean
           type_total: number
           updated_at: string
+        }[]
+      }
+      search_filter_choices: {
+        Args: { p_module: string | null; p_workspace_id: string | null }
+        Returns: {
+          detail: string
+          filter: string
+          label: string
+          value: string
         }[]
       }
       search_op_clear_picks: { Args: never; Returns: number }

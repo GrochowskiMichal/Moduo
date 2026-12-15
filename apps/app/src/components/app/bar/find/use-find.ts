@@ -30,8 +30,9 @@ import { openInRightPanel } from "../../panel-peek";
 import { type BarModuleId, type BarTab, chipOfScope } from "../scope";
 import { buildFindView, type FindView } from "./find-view";
 import { learnPick } from "./learn";
-import { applyTaskLens, type TaskLens } from "./lens";
+import { applyTaskLens, type FindLens, serverFiltersKey, serverFiltersOf } from "./lens";
 import { type FindRecent, useFindRecent } from "./recent";
+import { type ServerChoices, useServerChoices } from "./server-choices";
 import { type TaskChoices, useTaskCopy } from "./task-copy";
 
 const NO_LOCAL_MAIL = { rows: null, searching: false } as const;
@@ -90,6 +91,9 @@ export type FindData = {
   fileCounts: ReadonlyMap<string, number> | null;
   /** The Tasks lens's choices, from this computer's copy. */
   taskChoices: TaskChoices;
+  /** The scoped module's server chip values (SN-15): null while they load, "missing" when
+   *  this database can't filter yet. */
+  serverChoices: ServerChoices;
 };
 
 export type { TaskChoices };
@@ -99,11 +103,13 @@ export function useFind(args: {
   scope: BarModuleId;
   query: string;
   tabs: readonly BarTab[];
-  taskLens: TaskLens;
+  /** The scoped module's chips: Tasks' filter here, Notes', Calendar's and Contacts' on
+   *  the server (SN-15). */
+  lens: FindLens;
   /** Called before a row opens (the bar closes and keeps the search for ↑). */
   onLeave: () => void;
 }): FindData {
-  const { open, scope, query, tabs, taskLens, onLeave } = args;
+  const { open, scope, query, tabs, lens, onLeave } = args;
   const navigate = useNavigate();
   const { runtime, userId } = useAuth();
   const { selectedWorkspaceId, selectedWorkspace, modulePermissions, members } = useWorkspace();
@@ -153,6 +159,8 @@ export function useFind(args: {
   const typesKey = chipTypes(chip).join(",");
   const contextKey = context ? `${context.type}:${context.id}` : "";
   const chatFiltered = chatFilters.active;
+  // The server chips' picks; the spans become instants when the request leaves.
+  const filtersKey = serverFiltersKey(scope, lens);
   useEffect(() => {
     if (!open) return;
     const reqId = ++reqRef.current;
@@ -180,6 +188,7 @@ export function useFind(args: {
       }, BUSY_MS);
       const [ctxType, ctxId] = contextKey ? contextKey.split(":") : [];
       const ctx = ctxType && ctxId ? { type: ctxType, id: ctxId } : null;
+      const filters = serverFiltersOf(scope, filtersKey);
       void (async () => {
         try {
           const answer = await runtime.spine.searchAll({
@@ -188,11 +197,13 @@ export function useFind(args: {
             types: typesKey.split(","),
             limitPerType: chip === "all" ? LIMIT_ALL : LIMIT_SCOPED,
             context: ctx,
+            filters,
           });
           if (!live()) return;
-          // Nothing in this module: the first three from everywhere (call 2).
+          // Nothing in this module: the first three from everywhere (call 2). Not while a
+          // chip narrows it: everywhere's rows would ignore the chip.
           let wider: SearchAllRow[] = [];
-          if (chip !== "all" && answer.length === 0) {
+          if (chip !== "all" && answer.length === 0 && !filters) {
             wider = await runtime.spine
               .searchAll({
                 workspaceId: selectedWorkspaceId,
@@ -235,10 +246,19 @@ export function useFind(args: {
     chip,
     typesKey,
     contextKey,
+    filtersKey,
+    scope,
     runtime,
     selectedWorkspaceId,
     attempt,
   ]);
+
+  const serverChoices = useServerChoices({
+    open,
+    scope,
+    runtime,
+    workspaceId: selectedWorkspaceId,
+  });
 
   // This computer's copy of Tasks: a task's ID finds it at once (MOD-144), task rows show
   // their ID, and the Tasks lens reads status, assignee, project and due from it.
@@ -272,7 +292,7 @@ export function useFind(args: {
     if (chatFilters.active) {
       return buildFindView({ hits: chatFilters.rows, scope: "chat", tabs });
     }
-    const hits = scope === "tasks" ? applyTaskLens(merged, taskLens, facts, localDay()) : merged;
+    const hits = scope === "tasks" ? applyTaskLens(merged, lens, facts, localDay()) : merged;
     return buildFindView({ hits, scope, tabs, lead, fallback, localMail: mail.rows !== null });
   }, [
     chatFilters.active,
@@ -282,7 +302,7 @@ export function useFind(args: {
     tabs,
     lead,
     fallback,
-    taskLens,
+    lens,
     facts,
     mail.rows,
   ]);
@@ -389,5 +409,6 @@ export function useFind(args: {
     taskIds,
     fileCounts,
     taskChoices,
+    serverChoices,
   };
 }

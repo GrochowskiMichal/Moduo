@@ -152,3 +152,68 @@ export function normalizeSearchRecent(input: unknown): SearchRecent | null {
   if (!hit) return null;
   return { ...hit, last_opened_at: textOrNull((input as Record<string, unknown>).last_opened_at) ?? "" };
 }
+
+/**
+ * A scoped Search's server filters (SN-15, `search_all`'s `p_filters`): each
+ * module's own, under the module's name. Unknown keys are ignored; a value of
+ * the wrong shape matches nothing. A span is `{ from, to }` instants, either
+ * end open, read as [from, to). A module's filters narrow only its own rows.
+ *
+ * - notes: `folder` (a page's id, "inbox" or "pages": what is inside it, at
+ *   any depth), `tag` (a tag's id), `edited` (a span over when it was last edited)
+ * - calendar: `calendar` (a calendar's id), `date` (a span the event overlaps)
+ * - contacts: `company` (its people and its own row), `tag`, `status` (people
+ *   only; "" is no status)
+ */
+export type SearchSpan = { from?: string; to?: string };
+
+export type SearchFilters = {
+  notes?: { folder?: string; tag?: string; edited?: SearchSpan };
+  calendar?: { calendar?: string; date?: SearchSpan };
+  contacts?: { company?: string; tag?: string; status?: string };
+};
+
+/** The modules whose search filters on the server. */
+export const SEARCH_FILTER_MODULES = ["notes", "calendar", "contacts"] as const;
+export type SearchFilterModule = (typeof SEARCH_FILTER_MODULES)[number];
+
+/** Each module's filter keys, as `p_filters` names them. */
+export const SEARCH_FILTER_KEYS = {
+  notes: ["folder", "tag", "edited"],
+  calendar: ["calendar", "date"],
+  contacts: ["company", "tag", "status"],
+} as const satisfies Record<SearchFilterModule, readonly string[]>;
+
+/** The folder words besides a page's id. */
+export const SEARCH_NOTE_SECTIONS = ["inbox", "pages"] as const;
+
+/** Whether any module filter is set (an empty object sends nothing). */
+export function searchFiltersActive(filters: SearchFilters | null | undefined): boolean {
+  if (!filters) return false;
+  return Object.values(filters).some(
+    (part) => !!part && Object.values(part).some((v) => v !== undefined),
+  );
+}
+
+/**
+ * One value a filter chip's menu offers (`search_filter_choices`): which
+ * filter, the value to send, its name, and a second line (a folder's parent,
+ * a teammate's calendar's owner).
+ */
+export const searchFilterChoiceSchema = z.object({
+  filter: z.string().min(1),
+  value: z.string(),
+  label: z.string(),
+  detail: nullableText,
+});
+export type SearchFilterChoice = z.infer<typeof searchFilterChoiceSchema>;
+
+/** Lax read of a menu row: one without a filter or a value can't be picked (null). */
+export function normalizeSearchFilterChoice(input: unknown): SearchFilterChoice | null {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
+  const row = input as Record<string, unknown>;
+  const filter = textOrNull(row.filter);
+  const value = textOrNull(row.value);
+  if (!filter || value === null) return null;
+  return { filter, value, label: textOrNull(row.label) ?? value, detail: textOrNull(row.detail) };
+}

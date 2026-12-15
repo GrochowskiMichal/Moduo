@@ -3,7 +3,7 @@
 // a tab's name then Tab, Backspace on an empty line, ↑/↓ through earlier searches.
 
 import { stepHistory } from "./find/history";
-import type { TaskLens } from "./find/lens";
+import type { FindLens } from "./find/lens";
 import { barKeyAction, type BarKeyContext, type BarKeyEvent } from "./keys";
 import {
   type BarModuleId,
@@ -32,7 +32,7 @@ export type LineStep =
       scope?: BarModuleId;
       query?: string;
       histAt?: number;
-      lens?: TaskLens;
+      lens?: FindLens;
       second?: boolean;
     }
   | null;

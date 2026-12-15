@@ -137,9 +137,9 @@ DO $$
 DECLARE
   f text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['public.contacts__search(uuid, text, integer)',
-                           'public.companies__search(uuid, text, integer)',
-                           'public.events__search(uuid, text, integer)'] LOOP
+  FOREACH f IN ARRAY ARRAY['public.contacts__search(uuid, text, integer, jsonb)',
+                           'public.companies__search(uuid, text, integer, jsonb)',
+                           'public.events__search(uuid, text, integer, jsonb)'] LOOP
     PERFORM test.ok(to_regprocedure(f) IS NOT NULL, f || ' exists');
     CONTINUE WHEN to_regprocedure(f) IS NULL;
     PERFORM test.ok(NOT has_function_privilege('anon', f, 'EXECUTE')
@@ -279,7 +279,7 @@ $$;
 
 SELECT test.ok(
   coalesce((SELECT d NOT LIKE '%can_access(''event''%' AND d LIKE '%perm_ceiling_rank%'
-              FROM (SELECT pg_get_functiondef(to_regprocedure('public.events__search(uuid, text, integer)')) AS d) f),
+              FROM (SELECT pg_get_functiondef(to_regprocedure('public.events__search(uuid, text, integer, jsonb)')) AS d) f),
            false),
   'events__search reads the calendar ceiling once for the set, never a per-event can_access');
 

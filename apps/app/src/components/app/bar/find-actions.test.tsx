@@ -22,6 +22,7 @@ const h = rs.hoisted(() => ({
   runtime: {
     spine: {
       searchAll: async () => [] as Row[],
+      searchFilterChoices: async () => [],
       recents: async () => [] as Row[],
       recordPick: async () => {},
     },
