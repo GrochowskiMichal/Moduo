@@ -55,6 +55,7 @@ import type { KnownScope } from "../../engine/page-scope";
 import type { DashboardLayout, WidgetSize, WidgetType } from "../../engine/types";
 import { TileBoxProvider } from "../../kit/tile-box";
 import { TILE_BOXES, tileBoxFor } from "../../kit/tile-boxes";
+import { TimeExpanded } from "./time-expanded";
 import { TimeWidget, totalParts } from "./time-widget";
 
 afterEach(cleanup);
@@ -193,6 +194,40 @@ describe("Time, live (HW-43)", () => {
     expect(totalParts(31 * 3600 + 20 * 60)).toEqual({ number: "31", unit: "h 20m", short: "h" });
     expect(totalParts(7 * 3600)).toEqual({ number: "7", unit: "h", short: "h" });
     expect(totalParts(45 * 60)).toEqual({ number: "45", unit: "m", short: "m" });
+  });
+});
+
+describe("Time, expanded (HW-43)", () => {
+  it("lists each project with its time per day and in all, then every project, the picked row lit", () => {
+    const weekday = (day: string) =>
+      new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
+    render(
+      <DashboardSources
+        value={makeMockDashboardData({
+          timeReport: loadedSource(ROWS),
+          tasks: loadedSource(BUNDLE),
+        })}
+      >
+        <TimeExpanded
+          widget={{ id: "w-time", type: "time", size: "2x2", x: 0, y: 0, config: {} }}
+          canWrite
+          updateConfig={() => {}}
+          close={() => {}}
+          item="nw"
+        />
+      </DashboardSources>,
+    );
+    const acme = screen.getByRole("button", {
+      name: `Acme, 1h 30m, ${weekday(TODAY)} 1h 30m`,
+    });
+    const northwind = screen.getByRole("button", {
+      name: `Northwind, 30m, ${weekday(DAYS[0])} 30m`,
+    });
+    // The row (the button is its stretched link) carries the highlight.
+    expect(northwind.parentElement?.className).toContain("bg-state-active");
+    expect(acme.parentElement?.className).not.toContain("bg-state-active");
+    expect(screen.getByText("Every project")).toBeTruthy();
+    expect(screen.getAllByText("2h").length).toBeGreaterThan(0);
   });
 });
 
