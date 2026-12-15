@@ -131,6 +131,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-16: Close the day (W53).
+    name: "Close the day",
+    stories: [
+      "home-fit-close-the-day--medium",
+      "home-fit-close-the-day--large",
+      "home-fit-close-the-day--edges",
+      "home-fit-close-the-day--states",
+    ],
+  },
+  {
     // HW-7: a renamed widget, the longest name in the title row and the more line.
     name: "Renamed",
     stories: [
