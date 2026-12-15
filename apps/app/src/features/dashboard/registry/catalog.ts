@@ -166,6 +166,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openSearch: { place: "today" },
     drawsOwnTitle: true,
   },
+  // HW-14 (W05): the next due dates across projects, as days left. A new
+  // kind: it replaces nothing.
+  deadlines: {
+    type: "deadlines",
+    label: "Deadlines",
+    moduleLabel: "Tasks",
+    sizes: ["1x1", "2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
+  },
   countdown: {
     type: "countdown",
     label: "Countdown",

@@ -257,6 +257,23 @@ const sourceContexts = Object.fromEntries(
   SOURCE_KEYS.map((key) => [key, createContext<unknown>(DEFAULT_DATA[key])]),
 ) as { [K in SourceKey]: Context<DashboardData[K]> };
 
+/**
+ * The kinds that read the workspace's task store: any one of them placed on
+ * Home holds it (a widget block that reads tasks adds its kind here).
+ */
+export const TASK_STORE_KINDS: readonly WidgetType[] = [
+  "focus",
+  "calendar",
+  "today",
+  "focus-timer",
+  "pomodoro",
+  "team",
+  "upcoming",
+  "timetracking",
+  // HW-14:
+  "deadlines",
+];
+
 /** The set of widget types placed anywhere in the layout (across all pages). */
 function presentTypes(layout: DashboardLayout): Set<WidgetType> {
   const set = new Set<WidgetType>();
@@ -293,15 +310,7 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (has("focus") ||
-      has("calendar") ||
-      has("today") ||
-      has("focus-timer") ||
-      has("pomodoro") ||
-      has("team") ||
-      has("upcoming") ||
-      has("timetracking")) &&
-      tasksVisible,
+    TASK_STORE_KINDS.some(has) && tasksVisible,
   );
   const snap = useStoreSnapshot(store);
   const reloadStore = useCallback(async () => {

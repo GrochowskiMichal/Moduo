@@ -13,6 +13,7 @@ import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CountdownWidget } from "../ui/widgets/countdown-widget";
+import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { EmailInboxWidget } from "../ui/widgets/email-inbox-widget";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
@@ -66,6 +67,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   today: TodayWidgetLazy,
   // HW-11:
   "focus-timer": FocusTimerWidgetLazy,
+  // HW-14:
+  deadlines: DeadlinesWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).
