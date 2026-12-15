@@ -12,6 +12,7 @@ import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
+import { CloseDayWidgetLazy } from "../ui/widgets/close-day-lazy";
 import { CountdownWidgetLazy } from "../ui/widgets/countdown-lazy";
 import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
@@ -81,6 +82,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "waiting-on": WaitingOnWidgetLazy,
   // HW-18:
   inbox: InboxWidgetLazy,
+  // HW-16: W53 Close the day (its own chunk).
+  "close-day": CloseDayWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

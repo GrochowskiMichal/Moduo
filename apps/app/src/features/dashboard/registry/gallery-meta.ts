@@ -19,6 +19,7 @@ import {
   List,
   type LucideIcon,
   Mail,
+  Moon,
   Pin,
   Repeat,
   Timer,
@@ -52,6 +53,10 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   "waiting-on": {
     icon: Hourglass,
     description: "Tasks and mail waiting on someone else, oldest first.",
+  },
+  "close-day": {
+    icon: Moon,
+    description: "What's still open at the end of the day, each with its one step.",
   },
   countdown: { icon: Hourglass, description: "Counts down to a date, an event or a due date." },
   "quick-capture": { icon: Type, description: "Drop a task into the Inbox." },

@@ -100,6 +100,8 @@ export const WIDGET_TYPES = [
   "waiting-on",
   // HW-18: Inbox (W49), Mail's own rows; replaces "email".
   "inbox",
+  // HW-16: Close the day (W53), what's still open at day's end; new, replaces nothing.
+  "close-day",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];
