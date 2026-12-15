@@ -12,7 +12,13 @@ import { type TaskGroup, todayStr } from "./helpers";
 import { estimateOf, type Task, type TaskQueueEntry, type TimeReportRow } from "./model";
 import { queueEntriesOf } from "./queue";
 import { isOtherTeamsWork, isUnclaimed } from "./teams";
-import { inUpcoming, orderUpcoming, type UpcomingCoverage, upcomingGroups } from "./upcoming";
+import {
+  inCoverage,
+  inUpcoming,
+  orderUpcoming,
+  type UpcomingCoverage,
+  upcomingGroups,
+} from "./upcoming";
 
 const bytewise = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -340,4 +346,111 @@ export function fitUpcoming(groups: readonly TaskGroup[], rows: number): FittedU
     shown.push({ key: g.key, label: g.label, count: g.tasks.length, rows: taken });
   }
   return { shown, hidden };
+}
+
+// ── the Deadlines widget (HW-14, W05) ───────────────────────────────────────
+
+/** How far ahead Deadlines looks, in days ("Nothing due in the next month"). */
+export const DEADLINE_HORIZON_DAYS = 30;
+
+/** One due date on the Deadlines widget. */
+export type Deadline = {
+  taskId: string;
+  title: string;
+  projectId: string;
+  /** The project's name; null for one the reader can't see. */
+  project: string | null;
+  /** The due day, YYYY-MM-DD. */
+  dueOn: string;
+  /** Calendar days from today to the due day: negative when late, 0 when due today. */
+  daysLeft: number;
+};
+
+/** "2026-10-14" → days since the epoch, in calendar days (no clock or DST in it). */
+function epochDay(key: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(key);
+  if (!m) return null;
+  return Math.round(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000);
+}
+
+/** Untimed after timed, then by time. */
+function byDueTime(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return bytewise(a, b);
+}
+
+type DeadlineInput = {
+  tasks: readonly Task[];
+  coverage: UpcomingCoverage;
+  today: string;
+  projectNames: ReadonlyMap<string, string>;
+};
+
+type DatedDeadline = { row: Deadline; dueTime: string | null };
+
+/** The days from `today` (an epoch day) to an open task's due day, or null when it has none. */
+function daysLeftOf(task: Task, today: number): { dueOn: string; daysLeft: number } | null {
+  if (!live(task) || !isOpenTask(task)) return null;
+  const dueOn = dueDayOf(task);
+  const day = dueOn ? epochDay(dueOn) : null;
+  return dueOn === null || day === null ? null : { dueOn, daysLeft: day - today };
+}
+
+/** By due day, then due time (untimed last), then title. */
+function byDeadline(a: DatedDeadline, b: DatedDeadline): number {
+  return (
+    a.row.daysLeft - b.row.daysLeft ||
+    byDueTime(a.dueTime, b.dueTime) ||
+    bytewise(a.row.title, b.row.title) ||
+    bytewise(a.row.taskId, b.row.taskId)
+  );
+}
+
+/**
+ * The Deadlines widget's rows: open tasks with a due day, the late ones (all
+ * of them: late is a fact) and the next {@link DEADLINE_HORIZON_DAYS} days, in
+ * Upcoming's coverage (mine, and unassigned work I can plan; never a
+ * teammate's or another team's unclaimed work). Ordered by due day, then due
+ * time (untimed last), then title. `today` is the local day key (`useToday`),
+ * so the days left roll over at midnight.
+ */
+export function deadlinesForHome(input: DeadlineInput): Deadline[] {
+  const today = epochDay(input.today);
+  if (today === null) return [];
+  const rows: DatedDeadline[] = [];
+  for (const task of input.tasks) {
+    const due = daysLeftOf(task, today);
+    if (!due || due.daysLeft > DEADLINE_HORIZON_DAYS) continue;
+    if (!inCoverage(task, input.coverage)) continue;
+    rows.push({
+      row: {
+        taskId: task.id,
+        title: task.title,
+        projectId: task.bucketId,
+        project: input.projectNames.get(task.bucketId) ?? null,
+        ...due,
+      },
+      dueTime: task.dueTime ?? null,
+    });
+  }
+  return rows.sort(byDeadline).map((r) => r.row);
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** A row's "when": "2 days late", "Today", "Tomorrow", "3 days". */
+export function deadlineWhen(daysLeft: number): string {
+  if (daysLeft < 0) return `${-daysLeft} ${plural(-daysLeft, "day", "days")} late`;
+  if (daysLeft === 0) return "Today";
+  if (daysLeft === 1) return "Tomorrow";
+  return `${daysLeft} days`;
+}
+
+/** The word under the big number, whose value is the days left or late: "days late", "due today", "day". */
+export function deadlineUnit(daysLeft: number): string {
+  if (daysLeft < 0) return plural(-daysLeft, "day late", "days late");
+  if (daysLeft === 0) return "due today";
+  return plural(daysLeft, "day", "days");
 }

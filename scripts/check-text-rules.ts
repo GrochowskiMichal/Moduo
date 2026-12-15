@@ -97,6 +97,9 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Focus timer (HW-11): the run's state word ("Ready", "Focus", "Paused",
   // "Break", "Long break"), the app's own words from `focusTimerView`.
   "src/features/dashboard/ui/widgets/focus-timer-widget.tsx": ["view.word"],
+  // Deadlines (HW-14): the word under the big number ("days", "day late",
+  // "due today"), the app's own words from `deadlineUnit`.
+  "src/features/dashboard/ui/widgets/deadlines-widget.tsx": ["deadlineUnit(deadline.daysLeft)"],
   // Notes: tree sections ("Pinned", "Inbox", "Workspace", "Archive"); the
   // slash menu's command groups.
   "src/features/notes/editor/plugins/slash-menu-plugin.tsx": ["command.group"],

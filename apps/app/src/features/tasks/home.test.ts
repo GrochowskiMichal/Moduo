@@ -429,11 +429,7 @@ describe("deadlines", () => {
   it("looks a month ahead: late work always, nothing past the horizon", () => {
     expect(DEADLINE_HORIZON_DAYS).toBe(30);
     const rows = deadlinesForHome({
-      tasks: [
-        due("edge", "2026-11-13"),
-        due("past", "2026-11-14"),
-        due("longLate", "2026-08-01"),
-      ],
+      tasks: [due("edge", "2026-11-13"), due("past", "2026-11-14"), due("longLate", "2026-08-01")],
       coverage,
       today: TODAY,
       projectNames: names,
