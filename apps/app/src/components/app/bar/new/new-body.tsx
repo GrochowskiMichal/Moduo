@@ -1,8 +1,8 @@
 // New's body in the bar (specs/search-and-new.md §4, SN-8; frames #new-task, #new-inbox,
 // #new-viewonly, #new-offline). The shared top is the same for every type: the type's token,
 // the line, where it goes, the tabs row, then the pills row. Task and Inbox are the Task
-// body laid out for the bar; Project is its own; the other types keep their capture body
-// under the shared top until their own New lands (SN-9, SN-10).
+// body laid out for the bar; Project, Note, Event and Booking link are their own (SN-9);
+// Person and Message keep their capture body under the shared top until SN-10.
 //
 // "Here": a module page says what its New files into (`provideNewHere`); an opener (a
 // module's "+ New", chat's "Make a task") passes its own request. What was open rides
@@ -26,10 +26,12 @@ import {
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 
+import { BookingNewBody, EventNewBody } from "../../../../features/calendar/bar-type";
 import { ChannelNewBody, MessageNewBody } from "../../../../features/chat/bar-type";
 import { CompanyNewBody, PersonNewBody } from "../../../../features/contacts/bar-type";
 import { EmailNewBody } from "../../../../features/email/bar-type";
 import { useMailComposesHere } from "../../../../features/email/engine/on-engine";
+import { NoteNewBody } from "../../../../features/notes/bar-type";
 import { useFlags } from "../../../../hooks/use-flag";
 import {
   CAPTURE_TYPES,
@@ -101,9 +103,29 @@ export type NewBodyProps = {
   foot: (hints: NewFootHints) => ReactNode;
 };
 
-/** The registered capture type that makes `info` (a project is made with Tasks' rights). */
+/**
+ * The registered capture type whose rights make `info`: a project is made with Tasks'
+ * rights, a booking link with Calendar's (SN-9).
+ */
 function captureDefFor(info: NewTypeInfo): CaptureTypeDef | undefined {
-  return CAPTURE_TYPES.find((t) => t.type === (info.captureType ?? "task"));
+  const type = info.captureType ?? (info.id === "booking" ? "event" : "task");
+  return CAPTURE_TYPES.find((t) => t.type === type);
+}
+
+/** What ↵, ⌘↵ and ⇧↵ do for the types whose words differ from a task's (SN-9). */
+type KeyWords = Pick<NewFootHints, "enter" | "next" | "shift">;
+const KEYS: Partial<Record<NewTypeId, KeyWords>> = {
+  note: { enter: "Open in Notes", next: "Save, next", shift: "Body" },
+  event: { enter: "Add", next: "Add, next", shift: "Notes" },
+  booking: { enter: "Make link", next: "Make, next", shift: null },
+};
+
+/** "Here" in a module whose page says it (Notes' folder, Calendar's day; SN-9). */
+function hereFor(info: NewTypeInfo): CaptureRequest | null {
+  if (info.id === "task") return newHereFor("tasks");
+  if (info.id === "note") return newHereFor("notes");
+  if (info.id === "event") return newHereFor("calendar");
+  return null;
 }
 
 /**
@@ -140,7 +162,7 @@ function contextFor(
   openId: number,
   openToken: object,
 ): CaptureContext {
-  const here = request ?? (info.id === "task" ? newHereFor("tasks") : null);
+  const here = request ?? hereFor(info);
   // Inbox is your Inbox: never a project's "here".
   const asked: CaptureRequest =
     info.id === "inbox" ? { ...here, destination: undefined } : { ...here };
@@ -194,7 +216,7 @@ function useNewContent(props: NewBodyProps): {
   const info = newTypeOf(scope, second);
   const online = useOnline();
   const def = captureDefFor(info);
-  const own = OWN_BODIES[info.id];
+  const ownType = OWN_BODIES[info.id];
   const { canMake, writable, mailMissing } = useNewRights(info, def);
   // A body's own word for ↵ as you type (Message: Pick, then Send), for this open and type.
   const [live, setLive] = useState<{ key: string; hints: Partial<NewFootHints> } | null>(null);
@@ -282,12 +304,12 @@ function useNewContent(props: NewBodyProps): {
     };
   }
 
-  if (own) {
-    const Own = own.Body;
+  if (ownType) {
+    const Own = ownType.Body;
     return {
       task,
       canAdd: true,
-      hints: liveHints(own.hints, live, ctxKey),
+      hints: liveHints(ownType.hints, live, ctxKey),
       content: (
         <div className="contents" onFocusCapture={onFocusCapture}>
           <Own
@@ -300,6 +322,21 @@ function useNewContent(props: NewBodyProps): {
             registerEscape={props.registerEscape}
             onHints={(hints) => setLive({ key: ctxKey, hints })}
           />
+        </div>
+      ),
+    };
+  }
+
+  // Note, Event and Booking link (SN-9): their own bodies on the shared top.
+  const own = ownBody({ info, key, token, props, context: frozen.context });
+  if (own) {
+    return {
+      task,
+      canAdd: true,
+      hints: KEYS[info.id],
+      content: (
+        <div className="contents" onFocusCapture={onFocusCapture}>
+          {own}
         </div>
       ),
     };
@@ -356,7 +393,7 @@ function useNewContent(props: NewBodyProps): {
     };
   }
 
-  // Note, Event, Person, Message: their capture body under the shared top until SN-9/10.
+  // Any other registered type: its capture body under the shared top.
   return {
     task,
     canAdd: true,
@@ -385,6 +422,28 @@ function liveHints(
   ctxKey: string,
 ): Partial<NewFootHints> {
   return live?.key === ctxKey ? { ...base, ...live.hints } : base;
+}
+
+/** Note's, Event's and Booking link's own body (SN-9), or null for the other types. */
+function ownBody(a: {
+  info: NewTypeInfo;
+  key: string;
+  token: ReactNode;
+  props: NewBodyProps;
+  context: CaptureContext;
+}): ReactNode {
+  const { info, key, token, props, context } = a;
+  const shared = {
+    token,
+    tabsRow: props.tabsRow,
+    draft: props.query,
+    onDraftChange: props.onQuery,
+    onDone: props.onClose,
+  };
+  if (info.id === "note") return <NoteNewBody key={key} {...shared} here={context.noteFolder} />;
+  if (info.id === "event") return <EventNewBody key={key} {...shared} day={context.calendarDay} />;
+  if (info.id === "booking") return <BookingNewBody key={key} {...shared} />;
+  return null;
 }
 
 /** Why this type can't be made here now (view only, offline), or null (§4.5). */

@@ -34,13 +34,13 @@ export function newQuestionId(): string {
   return crypto.randomUUID();
 }
 
-export function slugFor(name: string): string {
+/** A link's address from its name, with a short random tail (`suffix` keeps one per open, SN-9). */
+export function slugFor(name: string, suffix = Math.random().toString(36).slice(2, 6)): string {
   const base = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 40);
-  const suffix = Math.random().toString(36).slice(2, 6);
   return `${base || "meet"}-${suffix}`;
 }
 

@@ -425,8 +425,9 @@ export class NotesSyncEngineV2 {
     } finally {
       markCacheReady();
     }
-    if (this.drafts.has(s.noteId)) {
-      // Nothing on the server yet: the local doc is the whole truth.
+    if (this.drafts.has(s.noteId) || this.held.has(s.noteId)) {
+      // Nothing on the server yet: the local doc is the whole truth. A held note is
+      // a draft promoted before its boot settled (the bar's ⌘↵, SN-9): the same.
       s.synced = true;
       this.reportSync(s);
       return;

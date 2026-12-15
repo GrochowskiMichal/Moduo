@@ -33,7 +33,7 @@ describe("pointerToTargetCell", () => {
 
   it("no movement keeps the original cell", () => {
     expect(
-      pointerToTargetCell({ originalCell, delta: { x: 0, y: 0 }, size: "S", metrics: METRICS }),
+      pointerToTargetCell({ originalCell, delta: { x: 0, y: 0 }, size: "2x2", metrics: METRICS }),
     ).toEqual({ x: 2, y: 1 });
   });
 
@@ -42,7 +42,7 @@ describe("pointerToTargetCell", () => {
       pointerToTargetCell({
         originalCell,
         delta: { x: METRICS.stepX, y: METRICS.stepY },
-        size: "S",
+        size: "2x2",
         metrics: METRICS,
       }),
     ).toEqual({ x: 3, y: 2 });
@@ -54,7 +54,7 @@ describe("pointerToTargetCell", () => {
       pointerToTargetCell({
         originalCell,
         delta: { x: METRICS.stepX * 0.49, y: 0 },
-        size: "S",
+        size: "2x2",
         metrics: METRICS,
       }).x,
     ).toBe(2);
@@ -62,7 +62,7 @@ describe("pointerToTargetCell", () => {
       pointerToTargetCell({
         originalCell,
         delta: { x: METRICS.stepX * 0.51, y: 0 },
-        size: "S",
+        size: "2x2",
         metrics: METRICS,
       }).x,
     ).toBe(3);
@@ -72,7 +72,7 @@ describe("pointerToTargetCell", () => {
     const target = pointerToTargetCell({
       originalCell: { x: 6, y: 2 },
       delta: { x: METRICS.stepX * 5, y: METRICS.stepY * 5 }, // yank far past the edge
-      size: "S",
+      size: "2x2",
       metrics: METRICS,
     });
     expect(target).toEqual({ x: 6, y: 2 }); // max top-left for a 2×2 is (6,2)
@@ -82,7 +82,7 @@ describe("pointerToTargetCell", () => {
     const target = pointerToTargetCell({
       originalCell: { x: 0, y: 0 },
       delta: { x: METRICS.stepX * 3, y: METRICS.stepY * 3 },
-      size: "XL",
+      size: "8x2",
       metrics: METRICS,
     });
     expect(target).toEqual({ x: 0, y: 2 }); // XL spans all 8 cols → x pinned to 0; y max is 2
@@ -92,7 +92,7 @@ describe("pointerToTargetCell", () => {
     const target = pointerToTargetCell({
       originalCell: { x: 1, y: 1 },
       delta: { x: -METRICS.stepX * 5, y: -METRICS.stepY * 5 },
-      size: "M",
+      size: "4x2",
       metrics: METRICS,
     });
     expect(target).toEqual({ x: 0, y: 0 });

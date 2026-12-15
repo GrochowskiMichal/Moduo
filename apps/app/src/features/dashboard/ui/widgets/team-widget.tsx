@@ -94,7 +94,7 @@ export function TeamWidget({ widget, size }: WidgetComponentProps) {
   if (load.rows.length === 0) return <WidgetEmpty>No one to show yet.</WidgetEmpty>;
 
   const team = teamId ? teams.find((t) => t.id === teamId) : undefined;
-  const compact = size === "S";
+  const compact = size === "2x2";
 
   return (
     <WidgetBodyRoot>

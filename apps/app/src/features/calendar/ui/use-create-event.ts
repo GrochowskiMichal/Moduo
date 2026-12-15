@@ -114,7 +114,7 @@ export function useCreateEvent(
 }
 
 /** Deletes a Google event this app created, by the id it made, when the week has no row for it. */
-async function removeByGoogleId(
+export async function removeByGoogleId(
   runtime: ModuoRuntime,
   workspaceId: string,
   account: CalendarAccountModel,

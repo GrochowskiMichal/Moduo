@@ -46,7 +46,7 @@ function renderBody(anwEnabled: boolean) {
   return render(
     <WorkspaceContext.Provider value={workspace}>
       <DashboardSources value={makeMockDashboardData({ anwBoard: loadedSource(BOARD) })}>
-        <WidgetBody widget={{ id: "b1", type: "board", size: "M", x: 0, y: 0, config: {} }} />
+        <WidgetBody widget={{ id: "b1", type: "board", size: "4x2", x: 0, y: 0, config: {} }} />
       </DashboardSources>
     </WorkspaceContext.Provider>,
   );

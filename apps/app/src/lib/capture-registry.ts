@@ -85,6 +85,13 @@ export type CaptureRequest = {
    * "Make a task": "From: Sofia's message in Acme", CV-10).
    */
   source?: CaptureSource | null;
+  /**
+   * Notes' "here" (SN-9): the folder a new note goes into, beside the note that's
+   * open. Absent: your Inbox.
+   */
+  noteFolder?: { parentId: string | null; toPages: boolean; label: string };
+  /** Calendar's "here" (SN-9): the day the grid's cursor is on (local midnight, ms). */
+  calendarDay?: number;
 };
 
 /** A request as the body gets it: plus what was open when it was opened (93). */

@@ -6,7 +6,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
 import { useWidgetActions } from "../context/widget-actions-context";
-import type { WidgetInstance, WidgetSize } from "../engine/types";
+import { isKnownKind } from "../engine/grid-engine";
+import { SIZE_LABELS, type WidgetInstance, type WidgetSize } from "../engine/types";
 import { allowedSizesFor, widgetMeta } from "../registry/catalog";
 import { getConfigForm } from "../registry/config-forms";
 import { openModuleRoute } from "../widget-nav";
@@ -39,8 +40,10 @@ export function WidgetFrame({
   onResize,
 }: WidgetFrameProps) {
   const [sizeOpen, setSizeOpen] = useState(false);
-  const meta = widgetMeta(widget.type);
-  const sizes = allowedSizes ?? allowedSizesFor(widget.type);
+  // A kind a newer client saved has no catalog entry: no link, no other size.
+  const meta = isKnownKind(widget.type) ? widgetMeta(widget.type) : null;
+  const label = meta?.label ?? "Widget";
+  const sizes = allowedSizes ?? (isKnownKind(widget.type) ? allowedSizesFor(widget.type) : []);
   const { updateConfig } = useWidgetActions();
   const boundUpdateConfig = (patch: Record<string, unknown>) => updateConfig(widget.id, patch);
   const hasConfig = Boolean(getConfigForm(widget.type));
@@ -48,17 +51,17 @@ export function WidgetFrame({
   return (
     <div className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card">
       <div className="shrink-0 px-3 py-2">
-        {meta.openRoute && !editing ? (
+        {meta?.openRoute && !editing ? (
           <button
             type="button"
             onClick={() => openModuleRoute(meta.openRoute!)}
             className="max-w-full truncate rounded-sm font-display text-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {meta.label}
+            {label}
           </button>
         ) : (
           <span className="block truncate font-display text-sm font-medium text-foreground">
-            {meta.label}
+            {label}
           </span>
         )}
       </div>
@@ -100,7 +103,7 @@ export function WidgetFrame({
                   aria-label="Widget size"
                   size="sm"
                   value={widget.size}
-                  items={sizes.map((s) => ({ value: s, label: s }))}
+                  items={sizes.map((s) => ({ value: s, label: SIZE_LABELS[s] }))}
                   onValueChange={(next) => {
                     onResize(widget.id, next as WidgetSize);
                     setSizeOpen(false);

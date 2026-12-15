@@ -53,11 +53,11 @@ import { useDashboardLayout } from "./use-dashboard-layout";
 const settle = () => act(async () => {});
 
 const MINE: DashboardLayout = {
-  version: 1,
+  version: 2,
   pages: [
     {
       id: "home",
-      widgets: [{ id: "w-clock", type: "clock", size: "S", x: 0, y: 0, config: {} }],
+      widgets: [{ id: "w-clock", type: "clock", size: "2x2", x: 0, y: 0, config: {} }],
     },
   ],
 };
@@ -101,11 +101,11 @@ describe("Home's layout on return", () => {
     const { result } = renderHook(() => useDashboardLayout());
     await settle();
     const newer: DashboardLayout = {
-      version: 1,
+      version: 2,
       pages: [
         {
           id: "home",
-          widgets: [{ id: "w-notes", type: "notes", size: "M", x: 0, y: 0, config: {} }],
+          widgets: [{ id: "w-notes", type: "notes", size: "4x2", x: 0, y: 0, config: {} }],
         },
       ],
     };

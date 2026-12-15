@@ -53,8 +53,8 @@ export function CatchupWidget({ size }: WidgetComponentProps) {
     () => snapshot.items.filter((i) => !rawChat.channels[i.channelId]?.anwRoom || anwOn),
     [snapshot.items, rawChat.channels, anwOn],
   );
-  // S is a short list; saved v1 instances at L read as M.
-  const budget = widgetRowBudget(size === "S" ? "S" : "M", density);
+  // Large (2×2) is a short list; saved instances at Big read as Extra large.
+  const budget = widgetRowBudget(size === "2x2" ? "2x2" : "4x2", density);
 
   const view = useMemo(
     () =>

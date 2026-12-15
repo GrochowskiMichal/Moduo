@@ -105,6 +105,21 @@ describe("engine drafts — lazy create (NR-2, AC3)", () => {
     expect(call.bodyText).toContain("second");
   });
 
+  it("a draft promoted before its session booted still sends its body (SN-9 quick save)", async () => {
+    const { runtime, pullDoc, pushUpdates } = fakeRuntime();
+    engine = new NotesSyncEngineV2(runtime, "ws1");
+    // The bar's ⌘↵: open, write the whole note, promote, all before the boot settles.
+    const session = engine.openDraft("d9");
+    type(session.doc, "call notes");
+    await engine.promoteDraft("d9");
+    engine.releasePush("d9");
+    await settle();
+    expect(pullDoc).not.toHaveBeenCalled();
+    expect(pushUpdates).toHaveBeenCalledTimes(1);
+    const call = pushUpdates.mock.calls[0][0] as unknown as { bodyText: string | null };
+    expect(call.bodyText).toContain("call notes");
+  });
+
   it("a promoted draft is never pulled before its create lands (the live join's catch-up pull)", async () => {
     const { runtime, pullDoc } = fakeRuntime();
     engine = new NotesSyncEngineV2(runtime, "ws1");

@@ -43,7 +43,7 @@ export function TimetrackingWidget({ size }: WidgetComponentProps) {
       ? `this week · ${formatDurationSeconds(week.todaySeconds)} today`
       : "this week";
 
-  if (size === "S") {
+  if (size === "2x2") {
     return (
       <div className="grid h-full place-items-center px-3 text-center">
         <div className="flex flex-col items-center gap-1">
@@ -75,7 +75,7 @@ export function TimetrackingWidget({ size }: WidgetComponentProps) {
             <WidgetRow
               key={line.taskId}
               title={line.title}
-              secondary={size === "L" ? (line.project ?? "Private project") : undefined}
+              secondary={size === "4x4" ? (line.project ?? "Private project") : undefined}
               trailing={formatDurationSeconds(line.seconds)}
               onClick={() => openEntity("task", line.taskId)}
             />

@@ -29,8 +29,10 @@ import type { DashboardLayout } from "../engine/types";
 import { DashboardDataProvider, useDashboardSource } from "./dashboard-data-context";
 
 const LAYOUT: DashboardLayout = {
-  version: 1,
-  pages: [{ id: "home", widgets: [{ id: "n", type: "notes", size: "M", x: 0, y: 0, config: {} }] }],
+  version: 2,
+  pages: [
+    { id: "home", widgets: [{ id: "n", type: "notes", size: "4x2", x: 0, y: 0, config: {} }] },
+  ],
 };
 
 const seen: Array<{ loading: boolean; count: number }> = [];

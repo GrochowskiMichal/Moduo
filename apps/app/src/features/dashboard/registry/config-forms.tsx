@@ -11,7 +11,8 @@ import { useFocusPrefs } from "@/lib/focus-prefs";
 import { cn } from "@/lib/utils";
 
 import { useDashboardSource } from "../context/dashboard-data-context";
-import type { WidgetInstance, WidgetType } from "../engine/types";
+import { isKnownKind } from "../engine/grid-engine";
+import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
 
 export interface ConfigFormProps {
   widget: WidgetInstance;
@@ -230,6 +231,6 @@ export const WIDGET_CONFIG_FORMS: Partial<Record<WidgetType, ConfigFormComponent
   team: TeamConfig,
 };
 
-export function getConfigForm(type: WidgetType): ConfigFormComponent | null {
-  return WIDGET_CONFIG_FORMS[type] ?? null;
+export function getConfigForm(type: WidgetKind): ConfigFormComponent | null {
+  return isKnownKind(type) ? (WIDGET_CONFIG_FORMS[type] ?? null) : null;
 }
