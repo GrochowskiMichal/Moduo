@@ -20,6 +20,7 @@ import { Eyebrow } from "@/components/ui/eyebrow";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { itemAction, itemActionName } from "@/lib/actions/item-actions";
 import type { EntityRef } from "@/lib/entity-links";
 import type { CompanyDetailsPatch, ModuoRuntime } from "@/lib/runtime.types";
 import { cn } from "@/lib/utils";
@@ -208,12 +209,12 @@ export function CompanyHub({
                       {canEdit && startConversation ? (
                         // Chat's "Start a conversation for X" (CV-13).
                         <DropdownMenuItem onSelect={() => startConversation("company", company.id)}>
-                          Start a conversation
+                          {itemActionName(itemAction("company", "start-conversation"))}
                         </DropdownMenuItem>
                       ) : null}
                       {onDelete ? (
                         <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-                          Delete company
+                          {itemActionName(itemAction("company", "delete"))}
                         </DropdownMenuItem>
                       ) : null}
                     </DropdownMenuContent>
