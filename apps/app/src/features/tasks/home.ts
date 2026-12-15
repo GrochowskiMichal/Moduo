@@ -1,7 +1,7 @@
 // Home's Tasks widgets (TV-H1, tasks-v3 §18, REPLAN ❓12, Chat's CH70): the
 // pure rules behind the Focus widget (HW-10) and the older Tasks widget's
-// Focus, else Open, the time widget (your
-// tracked task time this week), the Team widget (each person's load) and the
+// Focus, else Open, the Time widget (HW-43: your
+// tracked task time over the last 7 days), the Team widget (each person's load) and the
 // Upcoming widget. Everything reads the workspace's shared store, which holds
 // only what the reader can see, so no count ever includes a hidden task. Pure:
 // no React, no IO.
@@ -21,6 +21,7 @@ import {
 import { queueEntriesOf } from "./queue";
 import { rowDate } from "./row-layout";
 import { isOtherTeamsWork, isUnclaimed } from "./teams";
+import { dayToDate, isoDay } from "./time-entries";
 import {
   inCoverage,
   inUpcoming,
@@ -209,62 +210,136 @@ export function subtasksToFinish(
   });
 }
 
-// ── the time widget ─────────────────────────────────────────────────────────
+// ── the Time widget (HW-43, W11) ────────────────────────────────────────────
 
-export type WeekTimeLine = {
-  taskId: string;
-  title: string;
-  /** Null when the reader can't see the project ("Private project"). */
-  project: string | null;
+/** The days a Time tile counts (H76 a): the last 7, oldest first, ending `today` (YYYY-MM-DD). */
+export function lastSevenDays(today: string): string[] {
+  const end = dayToDate(today);
+  if (!end) return [today];
+  return Array.from({ length: 7 }, (_, i) =>
+    isoDay(new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6 + i)),
+  );
+}
+
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+/** One project's tracked time over the days. */
+export type TimeProject = {
+  /** The project's id; "private" folds every project you can't see into one row. */
+  key: string;
+  projectId: string | null;
+  /** "Inbox" for the Inbox; null when you can't see it ("Private project"). */
+  name: string | null;
   seconds: number;
+  /** Per day, in the order of `TimeDays.days`. */
+  days: number[];
 };
 
-export type WeekTime = {
-  /** Your tracked time this week (each task's line, never below zero). */
-  weekSeconds: number;
-  /** Of it, today's. */
-  todaySeconds: number;
-  /** Your tasks with time this week, the most first. */
-  lines: WeekTimeLine[];
+/** Your tracked time by project and day, ready to draw. */
+export type TimeDays = {
+  /** The days, oldest first, with their weekday ("Tue") and total. */
+  days: { day: string; label: string; seconds: number }[];
+  /** Projects with time, the most first. */
+  projects: TimeProject[];
+  totalSeconds: number;
 };
+
+/** The one row every project you can't see folds into. */
+export const PRIVATE_TIME_KEY = "private";
 
 /**
- * What the time widget shows, from the week's report rows (TV-D14's
- * `tasks_time_report`): only your own entries, even for the workspace owner
- * (whose report also carries teammates who share — decision 12 keeps
- * per-person time off Home). Each task sums its entries (a give-back nets
- * out) and never goes below zero, as the report sheet does (D14-7).
+ * What the Time widget draws (HW-43), from TV-D14's report rows: only your own
+ * entries, even for the workspace owner (decision 12 keeps per-person time off
+ * Home), on `days` only. A task's time on a day sums its entries, so a
+ * give-back nets out, and never goes below zero (the report sheet's rule,
+ * D14-7, per day). Days, projects and the total are sums of those, so the
+ * bars, the rows and the big number always agree.
  */
-export function weekTime(rows: readonly TimeReportRow[], today: string): WeekTime {
-  const byTask = new Map<string, WeekTimeLine>();
-  const todayByTask = new Map<string, number>();
+export function timeByProject(rows: readonly TimeReportRow[], days: readonly string[]): TimeDays {
+  const projects = new Map<string, TimeProject>();
+  for (const { row, day, seconds } of taskDays(rows, days)) {
+    const project = projectFor(projects, row, days.length);
+    project.seconds += seconds;
+    project.days[day] += seconds;
+  }
+  const sorted = [...projects.values()].sort(byTime);
+  return {
+    days: days.map((day, i) => ({
+      day,
+      label: WEEKDAY_SHORT[dayToDate(day)?.getDay() ?? 0],
+      seconds: sorted.reduce((sum, p) => sum + p.days[i], 0),
+    })),
+    projects: sorted,
+    totalSeconds: sorted.reduce((sum, p) => sum + p.seconds, 0),
+  };
+}
+
+type TaskDay = { row: TimeReportRow; day: number; seconds: number };
+
+/**
+ * Your time per task and day (an index into `days`), only what's above zero.
+ * A give-back nets out against its own task over the 7 days (the report's
+ * by-project rule), taken from that task's latest days first: a Focus run
+ * past midnight dates its time on one day and its give-back on the next.
+ */
+function taskDays(rows: readonly TimeReportRow[], days: readonly string[]): TaskDay[] {
+  const dayIndex = new Map(days.map((d, i) => [d, i]));
+  const tasks = new Map<string, TaskDay[]>();
   for (const row of rows) {
-    if (!row.isMine) continue;
-    const line = byTask.get(row.taskId);
-    if (line) line.seconds += row.seconds;
-    else
-      byTask.set(row.taskId, {
-        taskId: row.taskId,
-        title: row.taskTitle,
-        project: row.projectIsInbox ? "Inbox" : row.projectName,
-        seconds: row.seconds,
-      });
-    if (row.day === today)
-      todayByTask.set(row.taskId, (todayByTask.get(row.taskId) ?? 0) + row.seconds);
+    const day = row.isMine ? dayIndex.get(row.day) : undefined;
+    if (day === undefined) continue;
+    const cells = tasks.get(row.taskId) ?? [];
+    tasks.set(row.taskId, cells);
+    const cell = cells.find((c) => c.day === day);
+    if (cell) cell.seconds += row.seconds;
+    else cells.push({ row, day, seconds: row.seconds });
   }
-  const lines = [...byTask.values()]
-    .map((l) => ({ ...l, seconds: Math.max(0, l.seconds) }))
-    .filter((l) => l.seconds > 0)
-    .sort((a, b) => b.seconds - a.seconds || a.title.localeCompare(b.title));
-  const weekSeconds = lines.reduce((sum, l) => sum + l.seconds, 0);
-  let todaySeconds = 0;
-  // A task's day never counts more than its week (a give-back earlier in the
-  // week nets today's time down with it).
-  for (const [taskId, s] of todayByTask) {
-    const week = byTask.get(taskId)?.seconds ?? 0;
-    todaySeconds += Math.max(0, Math.min(s, week));
+  return [...tasks.values()].flatMap(netTask);
+}
+
+/** One task's days with its give-backs taken from its latest days first. */
+function netTask(cells: TaskDay[]): TaskDay[] {
+  let owed = cells.reduce((sum, c) => sum + Math.min(0, c.seconds), 0) * -1;
+  const kept = cells.filter((c) => c.seconds > 0).sort((a, b) => b.day - a.day);
+  for (const cell of kept) {
+    const taken = Math.min(owed, cell.seconds);
+    cell.seconds -= taken;
+    owed -= taken;
   }
-  return { weekSeconds, todaySeconds, lines };
+  return kept.filter((c) => c.seconds > 0);
+}
+
+/** The row's project, made on first sight; every project you can't see is one. */
+function projectFor(
+  projects: Map<string, TimeProject>,
+  row: TimeReportRow,
+  dayCount: number,
+): TimeProject {
+  const name = row.projectIsInbox ? "Inbox" : row.projectName;
+  const projectId = name === null ? null : row.projectId;
+  const key = projectId ?? PRIVATE_TIME_KEY;
+  let project = projects.get(key);
+  if (!project) {
+    project = {
+      key,
+      projectId,
+      name: projectId === null ? null : name,
+      seconds: 0,
+      days: Array.from({ length: dayCount }, () => 0),
+    };
+    projects.set(key, project);
+  }
+  return project;
+}
+
+/** The most first; a tie by name, a project you can't see last. */
+function byTime(a: TimeProject, b: TimeProject): number {
+  return (
+    b.seconds - a.seconds ||
+    Number(a.name === null) - Number(b.name === null) ||
+    (a.name ?? "").localeCompare(b.name ?? "") ||
+    bytewise(a.key, b.key)
+  );
 }
 
 // ── the Team widget ─────────────────────────────────────────────────────────

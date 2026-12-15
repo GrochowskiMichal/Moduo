@@ -1370,6 +1370,10 @@
         "text": "5.5rem",
         "px": 88
       },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -2790,6 +2794,10 @@
         "text": "5.5rem",
         "px": 88
       },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -4208,6 +4216,10 @@
       "text-display-88": {
         "text": "5.5rem",
         "px": 88
+      },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
       },
       "text-lg": {
         "text": "1.125rem",
@@ -5632,6 +5644,10 @@
         "text": "5.5rem",
         "px": 88
       },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -7049,6 +7065,10 @@
       "text-display-88": {
         "text": "5.5rem",
         "px": 88
+      },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
       },
       "text-lg": {
         "text": "1.125rem",
@@ -8473,6 +8493,10 @@
         "text": "5.5rem",
         "px": 88
       },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -9891,6 +9915,10 @@
       "text-display-88": {
         "text": "5.5rem",
         "px": 88
+      },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
       },
       "text-lg": {
         "text": "1.125rem",
@@ -11313,6 +11341,10 @@
         "text": "5.5rem",
         "px": 88
       },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
+      },
       "text-lg": {
         "text": "1.125rem",
         "px": 18
@@ -12728,6 +12760,10 @@
       "text-display-88": {
         "text": "5.5rem",
         "px": 88
+      },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
       },
       "text-lg": {
         "text": "1.125rem",
@@ -14145,6 +14181,10 @@
       "text-display-88": {
         "text": "5.5rem",
         "px": 88
+      },
+      "text-display-unit": {
+        "text": "calc(0.25rem + 0.27em)",
+        "px": 8.32
       },
       "text-lg": {
         "text": "1.125rem",
@@ -15620,6 +15660,10 @@
           "text": "5.5rem",
           "px": 88
         },
+        "text-display-unit": {
+          "text": "calc(0.25rem + 0.27em)",
+          "px": 8.32
+        },
         "text-lg": {
           "text": "1.125rem",
           "px": 18
@@ -17039,6 +17083,10 @@
         "text-display-88": {
           "text": "5.5rem",
           "px": 88
+        },
+        "text-display-unit": {
+          "text": "calc(0.25rem + 0.27em)",
+          "px": 8.32
         },
         "text-lg": {
           "text": "1.125rem",
@@ -18460,6 +18508,10 @@
         "text-display-88": {
           "text": "5.5rem",
           "px": 88
+        },
+        "text-display-unit": {
+          "text": "calc(0.25rem + 0.27em)",
+          "px": 8.32
         },
         "text-lg": {
           "text": "1.125rem",

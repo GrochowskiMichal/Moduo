@@ -41,6 +41,8 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   },
   calendar: { icon: CalendarDays, description: "What's left on today's schedule." },
   timetracking: { icon: Timer, description: "Your tracked task time this week." },
+  // HW-43:
+  time: { icon: Timer, description: "Your tracked time over the last 7 days, by project." },
   email: { icon: Mail, description: "Unread + snoozed + follow-ups (desktop)." },
   "recently-linked": { icon: Link2, description: "The spine's most recent links." },
   activity: {

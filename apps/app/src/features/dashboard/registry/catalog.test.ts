@@ -179,6 +179,46 @@ describe("widget catalog declarations (AC2)", () => {
     ]);
   });
 
+  it("Time offers the sizes the studio drew and replaces the old time tile, in place (HW-43, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG.time.sizes).toEqual(["1x1", "2x1", "2x2"]);
+    expect(WIDGET_CATALOG.time.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.time.permissionModule).toBe("tasks");
+    expect(WIDGET_CATALOG.time.openRoute).toBe("/tasks");
+    expect(WIDGET_CATALOG.timetracking.replacedBy).toBe("time");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("time");
+    expect(gallery).not.toContain("timetracking");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            // A saved 4×2 and 4×4 take the nearest offered size in place (2×2), their other cells freed.
+            { id: "w-time", type: "timetracking", size: "4x2", x: 0, y: 0, config: {} },
+            { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+          ],
+        },
+        {
+          id: "two",
+          widgets: [
+            { id: "w-time2", type: "timetracking", size: "4x4", x: 4, y: 0, config: {} },
+            { id: "w-time3", type: "timetracking", size: "2x2", x: 0, y: 2, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-time", type: "time", size: "2x2", x: 0, y: 0, config: {} },
+      { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+    ]);
+    // A second tile of the old kind becomes a second Time tile (no merge).
+    expect(layout.pages[1]!.widgets).toEqual([
+      { id: "w-time2", type: "time", size: "2x2", x: 4, y: 0, config: {} },
+      { id: "w-time3", type: "time", size: "2x2", x: 0, y: 2, config: {} },
+    ]);
+  });
+
   it("Catch up offers the sizes the studio drew and replaces chat, in place (HW-25, AC1, AC2)", () => {
     expect(WIDGET_CATALOG["catch-up"].sizes).toEqual(["2x1", "2x2"]);
     expect(WIDGET_CATALOG["catch-up"].drawsOwnTitle).toBe(true);
@@ -404,7 +444,7 @@ describe("permission + capability gating (AC8)", () => {
   it("gallery hides platform-unavailable widgets (email on web)", () => {
     const gallery = galleryTypes(ALL_EDIT, WEB_CAPS);
     expect(gallery).not.toContain("email");
-    expect(gallery).toContain("timetracking");
+    expect(gallery).toContain("time");
     expect(gallery).toContain("focus");
   });
 
