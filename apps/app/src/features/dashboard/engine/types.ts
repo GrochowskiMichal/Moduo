@@ -92,6 +92,8 @@ export const WIDGET_TYPES = [
   "today",
   // HW-11: Focus timer (W10), the shared Focus run; replaces "pomodoro".
   "focus-timer",
+  // HW-14: Deadlines (W05), the next due dates as days left; new, replaces nothing.
+  "deadlines",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

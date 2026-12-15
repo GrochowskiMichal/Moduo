@@ -82,6 +82,15 @@ describe("widget catalog declarations (AC2)", () => {
     expect(gallery).not.toContain("pomodoro");
   });
 
+  it("Deadlines offers exactly the sizes the studio drew, in the Tasks lane (HW-14, AC1)", () => {
+    expect(WIDGET_CATALOG.deadlines.sizes).toEqual(["1x1", "2x1", "2x2"]);
+    expect(WIDGET_CATALOG.deadlines.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.deadlines.permissionModule).toBe("tasks");
+    expect(WIDGET_CATALOG.deadlines.openRoute).toBe("/tasks");
+    expect(WIDGET_CATALOG.deadlines.replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("deadlines");
+  });
+
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
     expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);

@@ -48,4 +48,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-focus-timer--states",
     ],
   },
+  {
+    // HW-14: Deadlines (W05).
+    name: "Deadlines",
+    stories: [
+      "home-fit-deadlines--small",
+      "home-fit-deadlines--medium",
+      "home-fit-deadlines--large",
+      "home-fit-deadlines--late",
+      "home-fit-deadlines--edges",
+      "home-fit-deadlines--states",
+    ],
+  },
 ];
