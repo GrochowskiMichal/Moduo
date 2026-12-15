@@ -270,6 +270,8 @@ export function DashboardDataProvider({
     (has("tasks") ||
       has("calendar") ||
       has("today") ||
+      has("focus-timer") ||
+      has("pomodoro") ||
       has("team") ||
       has("upcoming") ||
       has("timetracking")) &&
@@ -292,7 +294,8 @@ export function DashboardDataProvider({
   );
   // The Tasks widget shows my Focus line-up (TV-D4); the Team widget counts
   // everyone's (only on tasks I can see: the queue's read policy asks the task's).
-  const wantsQueue = has("tasks") || has("team");
+  // HW-11: the Focus timer starts on my Up next's head and skips to the next.
+  const wantsQueue = has("tasks") || has("team") || has("focus-timer") || has("pomodoro");
   const taskQueue = useMemo<WidgetSource<TaskQueueEntry[]>>(
     () => ({
       data: store && wantsQueue ? snap.queue : NO_QUEUE,

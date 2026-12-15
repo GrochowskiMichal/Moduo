@@ -9,7 +9,7 @@ import { describe, expect, it } from "@rstest/core";
 import { makeTask } from "@/features/tasks/helpers";
 import type { Task, TaskQueueEntry } from "@/features/tasks/model";
 
-import { type FocusTimerInput, focusTimerView, type FocusTimerRun } from "./home";
+import { type FocusTimerInput, type FocusTimerRun, focusTimerView } from "./home";
 
 const ME = "u-me";
 const WS = "w1";
@@ -62,8 +62,20 @@ const PREFS = {
 const SCOPE = task("scope", { title: "Send Northwind the revised scope" });
 const HIRING = task("hiring", { title: "Review the Q1 hiring plan comments" });
 const STEPS = [
-  task("s1", { title: "Re-read Jonas's notes", parentId: "scope", position: "a", status: "done", statusCategory: "done" }),
-  task("s2", { title: "Change the March milestone to draft", parentId: "scope", position: "b", status: "done", statusCategory: "done" }),
+  task("s1", {
+    title: "Re-read Jonas's notes",
+    parentId: "scope",
+    position: "a",
+    status: "done",
+    statusCategory: "done",
+  }),
+  task("s2", {
+    title: "Change the March milestone to draft",
+    parentId: "scope",
+    position: "b",
+    status: "done",
+    statusCategory: "done",
+  }),
   task("s3", { title: "Move the review call to Thursday", parentId: "scope", position: "c" }),
   task("s4", { title: "Export the PDF", parentId: "scope", position: "d" }),
   task("s5", { title: "Send it", parentId: "scope", position: "e" }),
@@ -138,9 +150,10 @@ describe("widget view", () => {
   });
 
   it("a finished or deleted head is passed over", () => {
-    const done = { ...SCOPE, status: "done", statusCategory: "done" as const };
-    const v = focusTimerView(input({ tasks: [done, HIRING] }));
-    expect(v.startOn?.id).toBe("hiring");
+    const done: Task = { ...SCOPE, status: "done", statusCategory: "done" };
+    expect(focusTimerView(input({ tasks: [done, HIRING] })).startOn?.id).toBe("hiring");
+    const deleted: Task = { ...SCOPE, deletedAt: "2026-12-14T09:00:00Z" };
+    expect(focusTimerView(input({ tasks: [deleted, HIRING] })).startOn?.id).toBe("hiring");
   });
 
   it("running a Pomodoro: Focus, the countdown, progress, sessions, Pause and Skip to the next", () => {
@@ -155,6 +168,30 @@ describe("widget view", () => {
     expect(v.skipTo?.id).toBe("hiring");
     expect(v.task?.id).toBe("scope");
     expect(v.task?.stepsLabel).toBe("2 of 5 steps");
+  });
+
+  it("Skip walks the whole of Up next, wrapping to the head", () => {
+    const third: Task = { ...HIRING, id: "third", title: "Draft the invoice" };
+    const tasks = [SCOPE, HIRING, third];
+    const queue = [entry("scope", "a"), entry("hiring", "b"), entry("third", "c")];
+    const on = (taskId: string) =>
+      focusTimerView(input({ tasks, queue, run: running({ taskId }) })).skipTo?.id;
+    expect(on("scope")).toBe("hiring");
+    expect(on("hiring")).toBe("third");
+    expect(on("third")).toBe("scope");
+    // A timed task that isn't in Up next skips to its head.
+    expect(on("elsewhere")).toBe("scope");
+  });
+
+  it("a round longer than eight blocks keeps its own length", () => {
+    const v = focusTimerView(
+      input({
+        prefs: { ...PREFS, sessionsBeforeLongBreak: 12 },
+        run: running({ completedWork: 9 }),
+      }),
+    );
+    expect(v.sessions).toEqual({ total: 12, done: 9, current: 9 });
+    expect(v.lengths).toBe("25 min focus, 5 min break, a long break every 12");
   });
 
   it("running with nothing after it in Up next: no Skip", () => {
@@ -180,7 +217,8 @@ describe("widget view", () => {
     expect(v.word).toBe("Break");
     expect(v.clock).toBe("4:10");
     expect(v.progress).toBeCloseTo(16.7, 1);
-    expect(v.sessions).toEqual({ total: 4, done: 2, current: null });
+    // The studio marks the next block on a break.
+    expect(v.sessions).toEqual({ total: 4, done: 2, current: 2 });
     expect(v.task).toBeNull();
     expect(v.line).toBe("Break: 5 minutes");
     expect(v.detail).toBe("Break: 5 minutes. The next session starts on your click.");
@@ -228,7 +266,9 @@ describe("widget view", () => {
 
   it("a run in another workspace keeps its title and has no checklist", () => {
     const v = focusTimerView(
-      input({ run: running({ workspaceId: "w2", taskId: "elsewhere", taskTitle: "Write the brief" }) }),
+      input({
+        run: running({ workspaceId: "w2", taskId: "elsewhere", taskTitle: "Write the brief" }),
+      }),
     );
     expect(v.task).toEqual({
       id: "elsewhere",
@@ -242,15 +282,22 @@ describe("widget view", () => {
   });
 
   it("no full stop, no middle dot, no emoji in any line", () => {
+    const empty = focusTimerView(input({ queue: [] }));
+    expect(empty.detail).toBe("No task picked. Pick one in Focus to start it here");
     const views = [
       focusTimerView(input()),
-      focusTimerView(input({ queue: [] })),
+      empty,
       focusTimerView(input({ run: running() })),
+      focusTimerView(input({ run: running({ running: false }) })),
+      focusTimerView(input({ run: running({ phase: "break", phaseSeconds: 300, bigClock: 250 }) })),
     ];
     for (const v of views) {
-      for (const text of [v.word, v.clock, v.line ?? "", v.lengths, v.task?.stepsLabel ?? ""]) {
-        expect(text).not.toMatch(/·|\.$/u);
+      const lines = [v.word, v.clock, v.line ?? "", v.lengths, v.task?.stepsLabel ?? ""];
+      for (const text of [...lines, v.primary.label, v.secondary?.label ?? ""]) {
+        expect(text).not.toMatch(/·|\.$|\p{Extended_Pictographic}/u);
       }
+      // The empty state never ends in a full stop; a break's sentence is the studio's.
+      if (v.state !== "break") expect(v.detail ?? "").not.toMatch(/·|\.$/u);
     }
   });
 });

@@ -145,6 +145,21 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     sizes: ["2x2"],
     defaultSize: "2x2",
     defaultConfig: {},
+    // HW-11: every saved tile opens as Focus timer.
+    replacedBy: "focus-timer",
+  },
+  // HW-11 (W10): the shared Focus run's clock. No permission lane, as
+  // Pomodoro had none: the run is the person's own.
+  "focus-timer": {
+    type: "focus-timer",
+    label: "Focus timer",
+    moduleLabel: "Focus",
+    sizes: ["1x1", "2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    openRoute: "/tasks",
+    openSearch: { place: "today" },
+    drawsOwnTitle: true,
   },
   countdown: {
     type: "countdown",

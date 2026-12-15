@@ -212,6 +212,7 @@ function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TilePr
   const interactive = known && live && !editing;
   // The title (the frame's or the kit's) opens the module only at rest.
   const route = live && !editing ? meta?.openRoute : undefined;
+  const search = meta?.openSearch;
 
   const tileActions = useMemo<TileActions>(
     () => ({
@@ -221,10 +222,10 @@ function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TilePr
       openSettings: () => {
         if (known && live) actions.openSettings(widget.id);
       },
-      openModule: route ? () => openModuleRoute(route) : null,
+      openModule: route ? () => openModuleRoute(route, search) : null,
       expanded: false,
     }),
-    [actions, widget.id, interactive, known, live, route],
+    [actions, widget.id, interactive, known, live, route, search],
   );
   return { meta, known, live, interactive, tileActions };
 }

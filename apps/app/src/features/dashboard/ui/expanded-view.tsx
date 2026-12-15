@@ -169,7 +169,7 @@ export function ExpandedView({
   const openModule = route
     ? () => {
         onClose();
-        openModuleRoute(route);
+        openModuleRoute(route, meta?.openSearch);
       }
     : null;
 
