@@ -1,0 +1,56 @@
+/* ---------- group 3 (H58 a): projects, clients, meetings ---------- */
+.g3avs { display: inline-flex; align-items: center; }
+.g3avs .av + .av { margin-left: -5px; box-shadow: 0 0 0 2px var(--tile); }
+.ttr.g3avs { margin-left: auto; }
+/* a client's name with its avatar (Hub's smallest forms, Pulse) */
+.g3cl { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.g3cl .n { font-size: 14px; font-weight: 550; color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
+.g3cl .sub { font-size: 12px; color: var(--muted); flex: none; }
+.g3cl .g3avs { margin-left: auto; }
+/* a block in Hub and Meeting: a small label, rows, a quiet "N more" */
+.g3blk { min-height: 0; overflow: hidden; }
+.g3more { height: 24px; display: flex; align-items: center; font-size: 12px; color: var(--subtle); }
+/* Portfolio: a quiet table head, state as shape and word */
+.g3th { display: flex; align-items: center; gap: 12px; padding: 0 8px; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--subtle); flex: none; white-space: nowrap; }
+.g3th svg { width: 10px; height: 10px; vertical-align: -1px; }
+.g3c { flex: none; font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.g3c.dim { color: var(--subtle); }
+.g3th .g3c { font-size: 11px; color: var(--subtle); }
+.g3sw { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; flex: none; }
+.tm .g3sw { font-size: 12px; }
+.g3st { width: 10px; height: 10px; flex: none; color: var(--fg); }
+/* Pulse: filled by level, outlined when empty */
+.g3pg { flex: none; display: block; }
+.g3pg .p0 { fill: none; stroke: color-mix(in oklab, var(--fg) 14%, transparent); stroke-width: 1; }
+.g3pg .pv1 { fill: color-mix(in oklab, var(--fg) 30%, transparent); }
+.g3pg .pv2 { fill: color-mix(in oklab, var(--fg) 58%, transparent); }
+.g3pg .pv3 { fill: var(--fg); }
+.g3ax { display: flex; align-items: center; font-size: 11px; color: var(--subtle); flex: none; white-space: nowrap; }
+/* Activity: the unread dot, names strong */
+.g3dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: transparent; }
+.g3dot.on { background: var(--fg); }
+.mr.g3act:not(.un) .cw b { font-weight: 450; }
+.mr.g3act .cw { color: var(--muted); }
+.mr.g3act.un .cw { color: var(--fg); }
+.mr.g3act[style*="padding-top"] .g3dot { margin-top: 7px; }
+/* Recently linked: from, arrow, to */
+.g3le { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; font-size: 14px; color: var(--fg); }
+.g3le .ni { margin-top: 0; }
+.g3lt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.g3le.del { color: var(--subtle); font-style: italic; }
+.g3arr { flex: none; display: grid; place-items: center; color: var(--subtle); width: 16px; }
+.g3arr svg { width: 12px; height: 12px; }
+/* Recent notes: the published globe */
+.g3pub { color: var(--subtle); }
+.g3pub svg { width: 12px; height: 12px; }
+/* the expanded views */
+.g3tabs { display: inline-flex; gap: 4px; margin-left: 16px; }
+.g3tabs span { font-size: 13px; color: var(--muted); padding: 4px 10px; border-radius: 999px; }
+.g3tabs span.on { color: var(--fg); background: color-mix(in oklab, var(--fg) 8%, transparent); }
+.g3box { padding: 14px 16px; border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); }
+/* Decisions, narrow: the sentence on two lines, whole where it can be */
+.g3c2 { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* the quiet web line (K10) */
+.g3web { display: inline-flex; gap: 6px; align-items: center; }
+.g3web svg { width: 14px; height: 14px; flex: none; }
+.g3dim .tt1 { color: var(--muted); font-weight: 450; }
