@@ -9,7 +9,7 @@
 //   computer found, and Retry runs the query again (§2.7).
 // Pure layout lives in find-view.ts, the look in find-body.tsx.
 
-import type { SearchAllRow, SearchFilterChoice, SearchHit } from "@contracts/search";
+import type { SearchAllRow, SearchHit } from "@contracts/search";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -32,7 +32,7 @@ import { buildFindView, type FindView } from "./find-view";
 import { learnPick } from "./learn";
 import { applyTaskLens, type FindLens, serverFiltersKey, serverFiltersOf } from "./lens";
 import { type FindRecent, useFindRecent } from "./recent";
-import { useServerChoices } from "./server-choices";
+import { type ServerChoices, useServerChoices } from "./server-choices";
 import { type TaskChoices, useTaskCopy } from "./task-copy";
 
 const NO_LOCAL_MAIL = { rows: null, searching: false } as const;
@@ -91,8 +91,9 @@ export type FindData = {
   fileCounts: ReadonlyMap<string, number> | null;
   /** The Tasks lens's choices, from this computer's copy. */
   taskChoices: TaskChoices;
-  /** The scoped module's server chip values (SN-15): null until they load. */
-  serverChoices: readonly SearchFilterChoice[] | null;
+  /** The scoped module's server chip values (SN-15): null while they load, "missing" when
+   *  this database can't filter yet. */
+  serverChoices: ServerChoices;
 };
 
 export type { TaskChoices };

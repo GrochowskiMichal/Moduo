@@ -343,6 +343,11 @@ SELECT test.ok(test.found_as('A', ARRAY['event'],
   'Date keeps the events on those days, a series running then too, never one that ended',
   test.found_as('A', ARRAY['event'],
                  '{"calendar": {"date": {"from": "2026-11-03T00:00:00Z", "to": "2026-11-04T00:00:00Z"}}}'));
+SELECT test.ok(test.found_as('A', ARRAY['event'],
+                 '{"calendar": {"date": {"from": "2026-11-03T15:00:00Z", "to": "2026-11-04T00:00:00Z"}}}') = 'ER'
+           AND test.found_as('A', ARRAY['event'],
+                 '{"calendar": {"date": {"from": "2026-11-03T14:59:00Z", "to": "2026-11-04T00:00:00Z"}}}') = 'E1,ER',
+  'an event ending as the span starts is not in it (an end at midnight stays on its day)');
 SELECT test.ok(test.found_as('A', ARRAY['event'], '{"calendar": {"date": {"to": "2026-11-04T00:00:00Z"}}}') = 'E1,E4,ER,ERU'
            AND test.found_as('A', ARRAY['event'], '{"calendar": {"date": {"from": "2026-11-04T00:00:00Z"}}}') = 'E2,ER',
   'a span open at either end');
@@ -401,9 +406,9 @@ SELECT test.ok(test.choices_as('A', 'calendar') = 'calendar:CA,calendar:CAL,cale
 SELECT test.ok(test.value_as('A', format($q$SELECT c.detail FROM public.search_filter_choices(%L, 'calendar') c
                                             WHERE c.value = %L$q$, test.id('W'), test.id('CAL'))) = 'O',
   'a teammate''s calendar names its owner');
-SELECT test.ok(test.choices_as('A', 'contacts') = 'company:ACME,company:BETA,status:active,status:lead,tag:T2',
+SELECT test.ok(test.choices_as('A', 'contacts') = 'company:ACME,company:BETA,status:,status:active,status:lead,tag:T2',
   'Contacts: companies, tags and statuses of what A can see', test.choices_as('A', 'contacts'));
-SELECT test.ok(test.choices_as('O', 'contacts') = 'company:ACME,company:BETA,company:GAMMA,status:active,status:lead,status:vip,tag:T2,tag:T3',
+SELECT test.ok(test.choices_as('O', 'contacts') = 'company:ACME,company:BETA,company:GAMMA,status:,status:active,status:lead,status:vip,tag:T2,tag:T3',
   'the owner''s menu holds the private ones', test.choices_as('O', 'contacts'));
 SELECT test.ok(test.choices_as('X', 'notes') = '' AND test.choices_as('X', 'calendar') = ''
            AND test.choices_as('X', 'contacts') = '' AND test.choices_as('A', 'tasks') = '',

@@ -17,26 +17,32 @@ function filterModule(scope: BarModuleId): SearchFilterModule | null {
     : null;
 }
 
-/** Read once each time Search is scoped to a module that has them; null until they load. */
+/**
+ * Read once each time Search is scoped to a module that has them: the values, null while
+ * they load, or "missing" when this database can't filter yet (the chips stay hidden).
+ */
+export type ServerChoices = readonly SearchFilterChoice[] | null | "missing";
+
 export function useServerChoices(args: {
   open: boolean;
   scope: BarModuleId;
   runtime: ModuoRuntime | null;
   workspaceId: string | null;
-}): readonly SearchFilterChoice[] | null {
+}): ServerChoices {
   const { open, scope, runtime, workspaceId } = args;
   const module = filterModule(scope);
   const key = open && module && workspaceId ? `${workspaceId}|${module}` : "";
-  const [loaded, setLoaded] = useState<{ key: string; rows: readonly SearchFilterChoice[] } | null>(
-    null,
-  );
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    rows: readonly SearchFilterChoice[] | "missing";
+  } | null>(null);
   useEffect(() => {
     if (!key || !runtime || !workspaceId || !module) return;
     let live = true;
     runtime.spine
       .searchFilterChoices({ workspaceId, module })
       .then((rows) => {
-        if (live) setLoaded({ key, rows });
+        if (live) setLoaded({ key, rows: rows ?? "missing" });
       })
       .catch(() => {
         // A menu that can't load shows nothing to pick; the search itself still runs.

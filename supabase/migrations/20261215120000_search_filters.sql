@@ -45,13 +45,19 @@
 -- closing DO block checks it.
 
 -- Refuse first: this builds on SN-12's search_all body (20261214190000).
+-- (A re-run finds the new signature and goes on: plpgsql doesn't promise to
+-- skip the rest of an AND, so the checks are nested.)
 DO $do$
+DECLARE
+  v_old regprocedure := to_regprocedure('public.search_all(uuid, text, text[], integer, text, uuid)');
 BEGIN
-  IF to_regprocedure('public.search_all(uuid, text, text[], integer, text, uuid, jsonb)') IS NULL
-     AND (to_regprocedure('public.search_all(uuid, text, text[], integer, text, uuid)') IS NULL
-          OR position('search__picked' IN pg_get_functiondef(
-               'public.search_all(uuid, text, text[], integer, text, uuid)'::regprocedure)) = 0) THEN
-    RAISE EXCEPTION 'SN-15 needs SN-12''s search_all (20261214190000_search_picks.sql) first.';
+  IF to_regprocedure('public.search_all(uuid, text, text[], integer, text, uuid, jsonb)') IS NULL THEN
+    IF v_old IS NULL THEN
+      RAISE EXCEPTION 'SN-15 needs SN-12''s search_all (20261214190000_search_picks.sql) first.';
+    END IF;
+    IF position('search__picked' IN pg_get_functiondef(v_old)) = 0 THEN
+      RAISE EXCEPTION 'SN-15 needs SN-12''s search_all (20261214190000_search_picks.sql) first.';
+    END IF;
   END IF;
 END;
 $do$;
@@ -292,12 +298,16 @@ AS $$
                       OR pg_catalog.to_date(pg_catalog.substring(p_rule, 'UNTIL=([0-9]{8})'), 'YYYYMMDD')
                            >= (pg_catalog.lower(p_date) AT TIME ZONE 'UTC')::date - 1)
                ELSE
-                 pg_catalog.tstzrange(p_start, greatest(p_end, p_start), '[]') OPERATOR(pg_catalog.&&) p_date
+                 -- [start, end): an event ending at midnight isn't on the next day.
+                 -- A zero-length event is the one instant [start, start].
+                 pg_catalog.tstzrange(p_start, greatest(p_end, p_start),
+                                      CASE WHEN p_end > p_start THEN '[)' ELSE '[]' END)
+                   OPERATOR(pg_catalog.&&) p_date
              END)
 $$;
 
 COMMENT ON FUNCTION public.events__search_keep(uuid, timestamptz, timestamptz, text, uuid, tstzrange) IS
-  'Search (SN-15): an event row Calendar''s filters keep: on that calendar, and overlapping the span (a series: started by its end, its UNTIL not before its start; a COUNT-limited series reads as ongoing).';
+  'Search (SN-15): an event row Calendar''s filters keep: on that calendar, and overlapping the span with its [start, end) (a series: started by its end, its UNTIL not before its start; a COUNT-limited series reads as ongoing).';
 
 SELECT pg_temp.recut_to(
   to_regprocedure('public.events__search(uuid, text, integer)'),
@@ -579,10 +589,10 @@ BEGIN
         RETURN NEXT;
       END IF;
     END LOOP;
-    -- Statuses a person you can see has ("" is no status, offered by the app).
+    -- Statuses a person you can see has ("" when one has none: the app's "No status").
     FOR r IN
       SELECT DISTINCT c.status FROM public.contacts c
-       WHERE c.workspace_id = p_workspace_id AND c.deleted_at IS NULL AND c.status <> ''
+       WHERE c.workspace_id = p_workspace_id AND c.deleted_at IS NULL
        ORDER BY c.status
        LIMIT 50
     LOOP

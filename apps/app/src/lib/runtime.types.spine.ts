@@ -120,13 +120,13 @@ export type SpineRuntime = {
   /**
    * The options of a module's filter chips in scoped Search (SN-15): note
    * folders and tags, calendars, contact companies, tags and statuses, each one
-   * you can see. Answers [] before the migration reaches this database. Throws
-   * on a failed read.
+   * you can see. Answers null before the migration reaches this database (that
+   * database can't filter, so the chips stay hidden). Throws on a failed read.
    */
   searchFilterChoices(input: {
     workspaceId: string;
     module: SearchFilterModule;
-  }): Promise<SearchFilterChoice[]>;
+  }): Promise<SearchFilterChoice[] | null>;
   /**
    * Record your open of an item (GS-8): every `moduo:entity:open` of an item,
    * for ⌘K's Recent and the personal ranking. Sends only a uuid id (a desktop

@@ -39,6 +39,7 @@ import {
   STATUS_LABEL,
   type TaskLensKey,
 } from "./lens";
+import type { ServerChoices } from "./server-choices";
 import type { FindData, TaskChoices } from "./use-find";
 
 const NOTICE_TEXT = {
@@ -167,8 +168,12 @@ function serverOptions(
         .map((c) => ({ value: c.value, label: c.label, detail: c.detail }))
     : null;
   if (chip.id === "folder") return [...FOLDER_SECTIONS, ...(listed ?? [])];
-  if (chip.id === "contactStatus" && listed)
-    return [...listed, { value: NO_STATUS, label: "No status" }];
+  if (chip.id === "contactStatus" && listed) {
+    // "" is a person with no status: "No status", last.
+    const none = listed.some((o) => o.value === "");
+    const named = listed.filter((o) => o.value !== "");
+    return none ? [...named, { value: NO_STATUS, label: "No status" }] : named;
+  }
   return listed;
 }
 
@@ -252,11 +257,12 @@ function LensRow({
   lens: FindLens;
   onLens: (lens: FindLens) => void;
   choices: TaskChoices;
-  serverChoices: readonly SearchFilterChoice[] | null;
+  serverChoices: ServerChoices;
   onPage: () => void;
   refocus: () => void;
 }) {
-  const chips = LENS[module];
+  // A database that can't filter yet shows no server chips (one would only fail the search).
+  const chips = LENS[module]?.filter((c) => c.kind !== "server" || serverChoices !== "missing");
   if (!chips || chips.length === 0) return null;
   return (
     <div data-slot="bar-lens" className="flex flex-wrap items-center gap-1 px-2 pt-1 pb-1.5">
@@ -275,7 +281,7 @@ function LensRow({
             key={chip.id}
             chip={chip}
             lens={lens}
-            choices={serverChoices}
+            choices={serverChoices === "missing" ? null : serverChoices}
             onLens={onLens}
             refocus={refocus}
           />

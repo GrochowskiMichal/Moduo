@@ -14,7 +14,7 @@ const h = rs.hoisted(() => ({
   answer: (_q: string): Promise<Row[]> => Promise.resolve([]),
   calls: 0,
   sent: [] as Array<{ query: string; types?: string[]; filters?: unknown }>,
-  choices: [] as Array<Record<string, string | null>>,
+  choices: [] as Array<Record<string, string | null>> | null,
   picks: [] as Array<Record<string, string>>,
   engineMail: null as { rows: Row[] | null; searching: boolean } | null,
   engineWatchers: new Set<() => void>(),
@@ -32,7 +32,7 @@ const h = rs.hoisted(() => ({
     spine: {
       searchAll: async (_c: { query: string; types?: string[]; filters?: unknown }) => [] as Row[],
       searchFilterChoices: async (_c: { module: string }) =>
-        [] as Array<Record<string, string | null>>,
+        [] as Array<Record<string, string | null>> | null,
       recents: async () => [] as Row[],
       recordPick: async (_p: Record<string, string>) => {},
     },
@@ -243,6 +243,34 @@ describe("slow, error, offline lines; no reorder under the cursor", () => {
     expect(last).toHaveLength(1);
     expect(last[0]?.filters).toEqual({ notes: { folder: "f1" } });
     expect(last[0]?.types).toEqual(["note"]);
+  });
+
+  it("Contacts' Status offers No status only when someone has none; an older database shows no server chips", async () => {
+    rs.useFakeTimers();
+    h.path = "/contacts";
+    h.choices = [
+      { filter: "status", value: "", label: "", detail: null },
+      { filter: "status", value: "lead", label: "lead", detail: null },
+    ];
+    await search("quokka");
+    await settle(200);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Status" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await settle(0);
+    expect(screen.getAllByRole("menuitemradio").map((o) => o.textContent)).toEqual([
+      "lead",
+      "No status",
+    ]);
+    cleanup();
+
+    h.choices = null;
+    h.path = "/notes";
+    await search("budget");
+    await settle(200);
+    expect(screen.queryByRole("button", { name: "Folder" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edited" })).toBeNull();
   });
 
   it("Mail found on this computer later goes below the row you moved to", async () => {

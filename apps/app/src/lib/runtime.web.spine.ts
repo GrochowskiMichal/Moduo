@@ -294,7 +294,8 @@ export const webSpine: SpineRuntime = {
       p_module: module,
     });
     if (error) {
-      if (isMissingFunctionError(error, "search_filter_choices")) return [];
+      // Before the migration: this database can't filter either (search_all has no p_filters).
+      if (isMissingFunctionError(error, "search_filter_choices")) return null;
       throw new DbError(error);
     }
     return (Array.isArray(data) ? data : []).flatMap((raw: unknown) => {
