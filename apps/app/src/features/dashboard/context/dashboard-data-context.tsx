@@ -271,6 +271,9 @@ function useSource<T>(
   );
 }
 
+/** The kinds that read your bell's notices (Activity; On my plate's task rows, HW-21). */
+const NOTICE_KINDS: readonly WidgetType[] = ["activity", "on-my-plate"];
+
 /**
  * HW-21: On my plate's chat (your open Catch up items that ask something of
  * you), read like every other Home source: on mount and when Home is back in
@@ -554,7 +557,7 @@ export function DashboardDataProvider({
   // HW-21: On my plate reads your bell's task notices (assigned, mentioned, comments).
   const notifications = useSource<NotificationItem[]>(
     "notifications",
-    has("activity") || has("on-my-plate"),
+    NOTICE_KINDS.some((kind) => present.has(kind)),
     userId,
     workspaceId,
     [],
