@@ -97,11 +97,20 @@ describe("the click model's guards", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("Ctrl-click opens the module, like ⌘-click", () => {
+  it("Ctrl-click off a Mac opens the module, like ⌘-click", () => {
     const { container } = render(<Home widgets={[NOTES]} />);
     fireEvent.click(tile(container), { ctrlKey: true });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(opened).toEqual([{ to: "/notes" }]);
+  });
+});
+
+describe("a double-click on a tile", () => {
+  it("opens the box, and its second click presses nothing in it", () => {
+    const { container } = render(<Home widgets={[NOTES]} />);
+    fireEvent.click(tile(container), { detail: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }), { detail: 2 });
+    expect(screen.getByRole("dialog", { name: "Notes" })).toBeTruthy();
   });
 });
 

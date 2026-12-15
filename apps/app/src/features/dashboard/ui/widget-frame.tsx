@@ -14,6 +14,12 @@ import { openModuleRoute } from "../widget-nav";
 import { isTitleHidden } from "../widget-settings";
 import { WidgetBody } from "./widget-body";
 
+/** A grid tile's size outside its border (the frame) and inside it (the body). */
+export interface TilePreview {
+  outer: TileBox;
+  inner: TileBox;
+}
+
 export interface WidgetFrameProps {
   widget: WidgetInstance;
   /** Edit mode reveals settings and remove; a press there moves the tile (AC4). */
@@ -33,7 +39,7 @@ export interface WidgetFrameProps {
    * Draw the tile at exactly this size, inert: the live tile beside the
    * settings (H24 a). No clicks, no controls, no grid id.
    */
-  preview?: TileBox;
+  preview?: TilePreview;
 }
 
 /**
@@ -155,7 +161,7 @@ export function WidgetFrame({ widget, editing = false, onRemove, preview }: Widg
   const ownsTitle = meta?.drawsOwnTitle === true;
 
   const body = (
-    <TileBoxProvider box={ownsTitle ? preview : undefined} titleHidden={titleHidden}>
+    <TileBoxProvider box={ownsTitle ? preview?.inner : undefined} titleHidden={titleHidden}>
       <WidgetBody widget={widget} />
     </TileBoxProvider>
   );
@@ -171,7 +177,7 @@ export function WidgetFrame({ widget, editing = false, onRemove, preview }: Widg
       inert={preview ? true : undefined}
       className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card"
       // The live tile beside the settings is drawn at the grid tile's size (geometry).
-      style={preview ? { width: preview.width, height: preview.height } : undefined}
+      style={preview ? { width: preview.outer.width, height: preview.outer.height } : undefined}
     >
       <TileActionsProvider actions={tileActions}>
         {ownsTitle ? (
@@ -197,7 +203,7 @@ export function WidgetFrame({ widget, editing = false, onRemove, preview }: Widg
 }
 
 /** What the frame knows about its widget, and the click model it hands the body. */
-function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TileBox | undefined) {
+function useFrameModel(widget: WidgetInstance, editing: boolean, preview: TilePreview | undefined) {
   // A kind a newer client saved has no catalog entry: no link, no settings.
   const meta = isKnownKind(widget.type) ? widgetMeta(widget.type) : null;
   const known = meta !== null;

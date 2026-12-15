@@ -5,6 +5,8 @@
 
 import { createContext, type MouseEvent, type ReactNode, useContext, useMemo } from "react";
 
+import { isMacPlatform } from "@/lib/hotkeys";
+
 export interface ExpandOptions {
   /** The row the click came from: the expanded view opens with it highlighted (H26 a). */
   item?: string;
@@ -45,9 +47,12 @@ export function useTileActions(): TileActions {
   return useContext(TileActionsContext);
 }
 
-/** Whether a click asked for the module rather than the box (⌘ on Mac, Ctrl elsewhere). */
+/**
+ * Whether a click asked for the module rather than the box: ⌘ (Meta), or Ctrl
+ * off a Mac. On a Mac Ctrl-click is the secondary click (Home's context menu).
+ */
 export function wantsModule(e: Pick<MouseEvent, "metaKey" | "ctrlKey">): boolean {
-  return e.metaKey || e.ctrlKey;
+  return e.metaKey || (e.ctrlKey && !isMacPlatform());
 }
 
 /**

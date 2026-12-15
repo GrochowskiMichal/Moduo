@@ -9,9 +9,20 @@
 //   settings  header: back, "<Name> settings", close; body: the live tile at
 //             its true size beside the form: Title row, Size, then the
 //             widget's own options (Name comes first, HW-7).
+// Both the live tile and the large fallback are second, live copies of the
+// body: `inert` stops input, not effects, so a body's timers, fetches and
+// listeners run twice while the box is open. Bodies keep shared state in
+// stores (the focus timer, Soundspace) so the copies agree.
 
 import { ArrowLeft, ExternalLink, Settings2, X } from "lucide-react";
-import { createContext, type ReactNode, useContext, useLayoutEffect, useState } from "react";
+import {
+  createContext,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
@@ -30,13 +41,13 @@ import { widgetSlots } from "../registry/widget-slots";
 import { openModuleRoute } from "../widget-nav";
 import { isTitleHidden, titleRowPatch } from "../widget-settings";
 import { useWidgetGate, WidgetBody, WidgetPlaceholder } from "./widget-body";
-import { WidgetFrame } from "./widget-frame";
+import { type TilePreview, WidgetFrame } from "./widget-frame";
 
 export type ExpandedViewKind = "content" | "settings";
 
 /** The form column's narrowest width (px): a wider live tile goes above it. */
 const FORM_MIN_W = 280;
-/** The gap between the live tile and the form (px), as drawn. */
+/** The gap between the live tile and the form (px), as drawn: the body's gap-10. */
 const SETTINGS_GAP = 40;
 
 const HeaderExtraContext = createContext<HTMLElement | null>(null);
@@ -53,6 +64,14 @@ export function ExpandedHeaderExtra({ children }: { children: ReactNode }) {
 /** A press on the scrim this soon (ms) after opening is a double-click's second half. */
 const DOUBLE_CLICK_MS = 400;
 
+/** Stop the second half of the double-click that opened the box (detail counts the clicks). */
+function swallowDoubleClick(e: ReactMouseEvent, openedAt: number) {
+  if (e.detail > 1 && performance.now() - openedAt < DOUBLE_CLICK_MS) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}
+
 /** An element's width inside its padding (the room the tile and form share). */
 function contentWidth(el: HTMLElement): number {
   const style = getComputedStyle(el);
@@ -60,33 +79,60 @@ function contentWidth(el: HTMLElement): number {
   return el.clientWidth - (Number.isNaN(pad) ? 0 : pad);
 }
 
-/** "4x2" → "4×2", as the size picker draws it. */
-function spanLabel(size: WidgetSize): string {
-  return size.replace("x", "×");
-}
-
-/**
- * The grid tile's size in px (layout size, so edit mode's ease-down doesn't
- * shrink it), followed as it changes: the live tile beside the settings is
- * drawn at exactly this size, and redraws when the size changes.
- */
-function useGridTileBox(widgetId: string): TileBox {
-  const [box, setBox] = useState<TileBox>({ width: 0, height: 0 });
+/** An element's content width, followed as the window (and so the box) resizes. */
+function useContentWidth(): [(el: HTMLElement | null) => void, number] {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
-    const el = document.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(widgetId)}"]`);
     if (!el) return;
-    const read = () =>
-      setBox((prev: TileBox) =>
-        prev.width === el.offsetWidth && prev.height === el.offsetHeight
-          ? prev
-          : { width: el.offsetWidth, height: el.offsetHeight },
-      );
+    const read = () => setWidth(contentWidth(el));
     read();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(read);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [widgetId]);
+  }, [el]);
+  return [setEl, width];
+}
+
+/** "4x2" → "4×2", as the size picker draws it. */
+function spanLabel(size: WidgetSize): string {
+  return size.replace("x", "×");
+}
+
+const NO_BOX: TileBox = { width: 0, height: 0 };
+
+function sameBox(a: TileBox, b: TileBox): boolean {
+  return a.width === b.width && a.height === b.height;
+}
+
+/**
+ * The grid tile's size in px, outside and inside its border (layout sizes, so
+ * edit mode's ease-down doesn't shrink them), followed as it changes: the live
+ * tile beside the settings is drawn at exactly this size. It looks for the
+ * tile again whenever the widget changes (a resize, a layout refresh that
+ * redrew the grid).
+ */
+function useGridTileBox(widget: WidgetInstance): TilePreview {
+  const [box, setBox] = useState<TilePreview>({ outer: NO_BOX, inner: NO_BOX });
+  useLayoutEffect(() => {
+    const el = document.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(widget.id)}"]`);
+    if (!el) return;
+    const read = () => {
+      const next = {
+        outer: { width: el.offsetWidth, height: el.offsetHeight },
+        inner: { width: el.clientWidth, height: el.clientHeight },
+      };
+      setBox((prev) =>
+        sameBox(prev.outer, next.outer) && sameBox(prev.inner, next.inner) ? prev : next,
+      );
+    };
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [widget]);
   return box;
 }
 
@@ -139,11 +185,14 @@ export function ExpandedView({
           e.preventDefault();
           (e.currentTarget as HTMLElement | null)?.focus();
         }}
-        // A double-click on a tile: its second press lands on the scrim. Don't
-        // let it close the box the first click just opened.
+        // A double-click on a tile: its second press lands in the box the first
+        // click just opened, or on the scrim. It neither presses a control nor
+        // closes the box.
         onPointerDownOutside={(e) => {
           if (performance.now() - openedAt < DOUBLE_CLICK_MS) e.preventDefault();
         }}
+        onMouseDownCapture={(e) => swallowDoubleClick(e, openedAt)}
+        onClickCapture={(e) => swallowDoubleClick(e, openedAt)}
         className="flex h-(--home-expanded-h) w-(--home-expanded-w) max-w-none flex-col gap-0 overflow-hidden p-0"
       >
         <div className="flex h-(--home-expanded-head-h) shrink-0 items-center gap-2.5 border-b border-border pr-2.5 pl-4">
@@ -270,19 +319,17 @@ function SettingsBody({
   canFit: (size: WidgetSize) => boolean;
   onResize: (size: WidgetSize) => void;
 }) {
-  const box = useGridTileBox(widget.id);
-  const [room, setRoom] = useState(0);
+  const preview = useGridTileBox(widget);
+  const [measure, room] = useContentWidth();
   const { Settings } = widgetSlots(widget.type);
   const sizes = isKnownKind(widget.type) ? allowedSizesFor(widget.type) : [];
   // Side by side while the tile leaves the form its room; else the tile goes above.
-  const beside = room === 0 || box.width + SETTINGS_GAP + FORM_MIN_W <= room;
+  const beside = room === 0 || preview.outer.width + SETTINGS_GAP + FORM_MIN_W <= room;
 
   return (
     <div
-      ref={(el) => {
-        const width = el ? contentWidth(el) : room;
-        if (width !== room) setRoom(width);
-      }}
+      ref={measure}
+      // gap-10 is SETTINGS_GAP: change them together.
       className={
         beside
           ? "flex min-h-0 flex-1 items-start gap-10 overflow-auto p-4 scrollbar-thin"
@@ -292,7 +339,7 @@ function SettingsBody({
       <div className="flex shrink-0 flex-col gap-2">
         <p className="text-xs text-subtle-foreground">At rest on Home. It changes as you edit.</p>
         <div data-live-tile="">
-          <WidgetFrame widget={widget} preview={box} />
+          <WidgetFrame widget={widget} preview={preview} />
         </div>
       </div>
 
