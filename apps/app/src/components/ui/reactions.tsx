@@ -98,7 +98,9 @@ function Reactions({
                     ),
               )}
             >
-              <Glyph k={r.key} glyph={glyph} className="text-md" />
+              {/* 13 px: a native emoji then fills a 16 px box, as a custom one (size-4)
+                  and Slack's and Discord's reactions do. */}
+              <Glyph k={r.key} glyph={glyph} className="text-sm" />
               {/* Trimmed to the digits' height, so the count sits on the chip's
                   centre (Geist keeps descender room under digits that have none). */}
               <span className="leading-none [text-box:trim-both_cap_alphabetic]">{r.count}</span>
