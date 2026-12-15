@@ -20,9 +20,9 @@ import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
 import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
-import { NotesWidget } from "../ui/widgets/notes-widget";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
+import { RecentNotesWidgetLazy } from "../ui/widgets/recent-notes-lazy";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimeWidgetLazy } from "../ui/widgets/time-lazy";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
@@ -37,7 +37,9 @@ import type { WidgetComponent, WidgetDefinition } from "./types";
 const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // HW-10: W09 Focus (its own chunk).
   focus: FocusWidgetLazy,
-  notes: NotesWidget,
+  // HW-36: a saved Notes tile loads as Recent notes; this only covers a blob
+  // read before that (retireReplacedKinds).
+  notes: RecentNotesWidgetLazy,
   // HW-12: a saved calendar tile loads as Today; this only covers a blob read
   // before that (retireReplacedKinds).
   calendar: TodayWidgetLazy,
@@ -99,6 +101,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "people-to-reach": PeopleToReachWidgetLazy,
   // HW-25: W50 Catch up (its own chunk).
   "catch-up": CatchUpWidgetLazy,
+  // HW-36: W33 Recent notes (its own chunk).
+  "recent-notes": RecentNotesWidgetLazy,
   // HW-30 (its own chunk):
   hub: HubWidgetLazy,
   // HW-43: W11 Time (its own chunk).

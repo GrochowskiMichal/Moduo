@@ -39,7 +39,7 @@ import {
 } from "@/features/email/home-source";
 import { mailStore } from "@/features/email/store/mail-store";
 import { useMailStore } from "@/features/email/store/use-mail-store";
-import type { RecentNoteRow } from "@/features/notes/recent";
+import type { RecentNoteRow } from "@/features/notes/home";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
 import type { WaitingMail } from "@/features/tasks/home-waiting";
@@ -441,11 +441,12 @@ export function DashboardDataProvider({
   const mailHome = useMailHomeSource(has("inbox"), userId, workspaceId);
   const recentNotes = useSource<RecentNoteRow[]>(
     "notes",
-    has("notes"),
+    // HW-36: Recent notes (a saved Notes tile opens as it).
+    hasAny("notes", "recent-notes"),
     userId,
     workspaceId,
     [],
-    (rt, ws) => rt.notesV2.recent({ workspaceId: ws, limit: 12 }),
+    (rt, ws) => rt.notesV2.recent({ workspaceId: ws, limit: 20 }),
   );
   const recentLinks = useSource<RecentLinkItem[]>(
     "recent-links",

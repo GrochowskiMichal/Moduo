@@ -108,6 +108,8 @@ export const WIDGET_TYPES = [
   "people-to-reach",
   // HW-25: Catch up (W50), chat waiting for you; replaces "chat".
   "catch-up",
+  // HW-36: Recent notes (W33), Notes' recently touched notes; replaces "notes".
+  "recent-notes",
   // HW-30: Hub (W19), the heart of a scoped page; "pinned" is its smallest size.
   "hub",
   // HW-43: Time (W11), tracked time over the last 7 days; replaces "timetracking".

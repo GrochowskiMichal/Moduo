@@ -34,6 +34,11 @@ import type { WidgetType } from "../engine/types";
 export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; description: string }> = {
   focus: { icon: CheckSquare, description: "Your queue's next tasks, to check off or start." },
   notes: { icon: FileText, description: "Recently touched notes." },
+  "recent-notes": {
+    icon: FileText,
+    description:
+      "Your recently touched notes with their first line. A globe marks a published one.",
+  },
   calendar: { icon: CalendarDays, description: "What's left on today's schedule." },
   timetracking: { icon: Timer, description: "Your tracked task time this week." },
   // HW-43:

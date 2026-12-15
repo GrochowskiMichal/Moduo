@@ -42,7 +42,10 @@ import {
 const LAYOUT: DashboardLayout = {
   version: 2,
   pages: [
-    { id: "home", widgets: [{ id: "n", type: "notes", size: "4x2", x: 0, y: 0, config: {} }] },
+    {
+      id: "home",
+      widgets: [{ id: "n", type: "recent-notes", size: "2x2", x: 0, y: 0, config: {} }],
+    },
   ],
 };
 

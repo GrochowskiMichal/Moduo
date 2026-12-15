@@ -331,6 +331,33 @@ describe("widget catalog declarations (AC2)", () => {
     expect(retireReplacedKinds(before)).toBe(before);
   });
 
+  it("Recent notes offers the sizes the studio drew and replaces notes, in place (HW-36, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG["recent-notes"].sizes).toEqual(["2x1", "2x2"]);
+    expect(WIDGET_CATALOG["recent-notes"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["recent-notes"].openRoute).toBe("/notes");
+    expect(WIDGET_CATALOG.notes.replacedBy).toBe("recent-notes");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("recent-notes");
+    expect(gallery).not.toContain("notes");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            // Saved 4×2 and 4×4 tiles take the nearest offered size in place (2×2).
+            { id: "w-n1", type: "notes", size: "4x2", x: 0, y: 0, config: {} },
+            { id: "w-n2", type: "notes", size: "4x4", x: 4, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-n1", type: "recent-notes", size: "2x2", x: 0, y: 0, config: {} },
+      { id: "w-n2", type: "recent-notes", size: "2x2", x: 4, y: 0, config: {} },
+    ]);
+  });
+
   it("Hub offers every size from 1×1 to 4×4 and a saved Pinned tile becomes one, its pick kept (HW-30, AC1, AC2)", () => {
     expect(WIDGET_CATALOG.hub.sizes).toEqual(["1x1", "2x1", "2x2", "4x2", "4x4"]);
     expect(WIDGET_CATALOG.hub.drawsOwnTitle).toBe(true);
@@ -383,8 +410,8 @@ describe("permission + capability gating (AC8)", () => {
     expect(permissionFor("calendar", { tasks: "edit", notes: "none" })).toBe("edit");
   });
 
-  it("notes widget follows the notes permission", () => {
-    expect(permissionFor("notes", { tasks: "edit", notes: "view" })).toBe("view");
+  it("Recent notes follows the notes permission", () => {
+    expect(permissionFor("recent-notes", { tasks: "edit", notes: "view" })).toBe("view");
   });
 
   it("email is unavailable on web, available on desktop", () => {
@@ -410,7 +437,7 @@ describe("permission + capability gating (AC8)", () => {
     expect(gallery).not.toContain("focus");
     expect(gallery).not.toContain("needs-attention");
     expect(gallery).not.toContain("today");
-    expect(gallery).toContain("notes");
+    expect(gallery).toContain("recent-notes");
     expect(gallery).toContain("clock");
   });
 
