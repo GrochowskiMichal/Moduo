@@ -6,7 +6,6 @@ import {
   Activity,
   AlarmClock,
   AudioLines,
-  Bot,
   CalendarClock,
   CalendarDays,
   CheckSquare,
@@ -68,7 +67,8 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   },
   team: { icon: UsersRound, description: "What each person has on: Focus, in progress, due." },
   upcoming: { icon: CalendarClock, description: "Your coming days, from Tasks' Upcoming." },
-  board: { icon: Bot, description: "Agents at work, leases, and what's waiting for you." },
+  // HW-24: agents are drawn like people (H41 b), so no robot.
+  board: { icon: Users, description: "What your agents need from you, and who's at work." },
   soundspace: {
     icon: AudioLines,
     description: "Rain, fire, noise or binaural beats, placed around your head.",

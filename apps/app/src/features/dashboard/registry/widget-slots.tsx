@@ -15,6 +15,8 @@
 
 import type { ComponentType } from "react";
 
+import { LazyBoardExpanded } from "@/features/anw/lazy";
+
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
 import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
@@ -83,6 +85,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "up-next": { Expanded: UpNextExpandedLazy },
   // HW-22:
   "people-to-reach": { Expanded: PeopleToReachExpandedLazy },
+  // HW-24 (in the lazy ANW chunk):
+  board: { Expanded: LazyBoardExpanded },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

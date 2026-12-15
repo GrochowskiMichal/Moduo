@@ -326,15 +326,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
   },
   // ANW-12 (specs/anw-v1.md AC18): agents at work, leases, approvals and
   // questions waiting for me. Offered and shown only while agents are on; a
-  // placed tile keeps its cells while they're off (HW-5, AC12).
+  // placed tile keeps its cells while they're off (HW-5, AC12). HW-24 (W52):
+  // 2×2 and 4×2, as drawn; a saved 4×4 fits to 4×2 in place. Its title and
+  // "Open in Chat" go to Chat, where the agents' channel is.
   board: {
     type: "board",
     label: "Board",
-    moduleLabel: "D.I.",
-    sizes: ["4x2", "4x4"],
+    moduleLabel: "Chat",
+    sizes: ["2x2", "4x2"],
     defaultSize: "4x2",
     defaultConfig: {},
+    openRoute: "/chat",
     needsAgents: true,
+    drawsOwnTitle: true,
   },
   // TV-H1: Upcoming's days (TV-U15), the ones with work in them.
   upcoming: {

@@ -7,6 +7,7 @@
 // draws its quiet empty state in the preview. Each widget block may add rows
 // for its own source here.
 
+import { boardSample } from "@/features/anw/home/board-sample";
 import type { Bucket, Task, TaskQueueEntry } from "@/features/tasks/model";
 import type { HabitRow } from "@/lib/runtime.types";
 
@@ -144,5 +145,7 @@ export function galleryPreviewData(): DashboardData {
     ]),
     // HW-18: Inbox's preview, a few unread and one of each other part.
     mailHome: loadedSource(inboxSample({ nowMs: Date.now(), unread: 4, back: 1, wait: 1 })),
+    // HW-24: Board's preview, the studio's three agents (offered only while agents are on).
+    anwBoard: loadedSource(boardSample(Date.now())),
   });
 }
