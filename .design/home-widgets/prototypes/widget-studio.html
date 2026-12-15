@@ -4566,7 +4566,8 @@ function g5QVis(q, key) {
 function drawG5Q() {
   const host = $("#g5q"); if (!host) return;
   host.innerHTML = G5Q.map((q) => {
-    const saved = NOTES["call-" + q.id] && NOTES["call-" + q.id].pick;
+    const raw = NOTES["call-" + q.id] && NOTES["call-" + q.id].pick;
+    const saved = q.opts.some((o) => o[0] === raw) ? raw : null; /* only an option letter, never stored text */
     const rec = q.opts[0][0], pick = saved || rec;
     return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3><span class="k">${saved && saved !== rec ? `You picked ${saved}` : `Going ahead with ${rec}: agent's choice, deferred, revisitable`}</span><p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g5QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
   }).join("");
