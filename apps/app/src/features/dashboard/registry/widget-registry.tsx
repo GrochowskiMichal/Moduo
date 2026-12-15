@@ -14,6 +14,7 @@ import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CountdownWidget } from "../ui/widgets/countdown-widget";
 import { EmailInboxWidget } from "../ui/widgets/email-inbox-widget";
+import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
 import { NeedsAttentionWidget } from "../ui/widgets/needs-attention-widget";
@@ -22,7 +23,6 @@ import { PinnedWidget } from "../ui/widgets/pinned-widget";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
 import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
 import { ReconnectWidget } from "../ui/widgets/reconnect-widget";
-import { TasksWidget } from "../ui/widgets/tasks-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
@@ -32,7 +32,8 @@ import { WIDGET_CATALOG } from "./catalog";
 import type { WidgetComponent, WidgetDefinition } from "./types";
 
 const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
-  tasks: TasksWidget,
+  // HW-10: W09 Focus (its own chunk).
+  focus: FocusWidgetLazy,
   notes: NotesWidget,
   // HW-12: a saved calendar tile loads as Today; this only covers a blob read
   // before that (retireReplacedKinds).

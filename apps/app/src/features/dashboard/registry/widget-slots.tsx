@@ -18,6 +18,7 @@ import type { ComponentType } from "react";
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
 import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
+import { FocusExpandedLazy } from "../ui/widgets/focus-lazy";
 import {
   FocusTimerExpandedLazy,
   FocusTimerSettingsLazy,
@@ -52,6 +53,8 @@ export interface WidgetSlots {
 /** Each widget block adds its kind here: `{ Expanded, Settings }`. */
 const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   clock: { Expanded: ClockExpandedLazy, Settings: ClockSettingsLazy },
+  // HW-10:
+  focus: { Expanded: FocusExpandedLazy },
   // HW-12:
   today: { Expanded: TodayExpandedLazy },
   // HW-11:

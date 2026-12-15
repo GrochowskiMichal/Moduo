@@ -12,7 +12,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { type WidgetActions, WidgetActionsProvider } from "../context/widget-actions-context";
-import { resizeWidget } from "../engine/grid-engine";
+import { resizeInPlace } from "../engine/resize";
 import type { DashboardLayout, WidgetSize } from "../engine/types";
 import { ExpandedView, type ExpandedViewKind } from "./expanded-view";
 
@@ -79,7 +79,7 @@ export function WidgetHost({
           onView={(view) => setRequest((r) => r && { ...r, view })}
           onClose={() => setRequest(null)}
           updateConfig={(patch) => updateConfig(widget.id, patch)}
-          canFit={(size) => resizeWidget(page.widgets, widget.id, size) !== null}
+          canFit={(size) => resizeInPlace(page.widgets, widget.id, size) !== null}
           onResize={(size) => resize(widget.id, size)}
           onReturnFocus={() => {
             // The grid tile (the settings' live copy has no id); not one on a page

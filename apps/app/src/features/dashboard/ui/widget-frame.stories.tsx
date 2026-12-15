@@ -10,7 +10,7 @@ import { WidgetFrame } from "./widget-frame";
 // is a deliberate human run (gotchas: Storybook render is blocked in worktrees).
 
 function widget(overrides: Partial<WidgetInstance> = {}): WidgetInstance {
-  return { id: "w1", type: "tasks", size: "4x2", x: 0, y: 0, config: {}, ...overrides };
+  return { id: "w1", type: "focus", size: "4x2", x: 0, y: 0, config: {}, ...overrides };
 }
 
 const meta: Meta<typeof WidgetFrame> = {

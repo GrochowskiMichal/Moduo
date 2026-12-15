@@ -113,8 +113,8 @@ describe("faces", () => {
     for (const kind of FACE_KINDS) expect(isFaceKind(kind)).toBe(true);
     // Weather and Countdown join when their blocks (HW-41, HW-42) move their bodies to faces.
     expect(WIDGET_CATALOG.clock.face).toBe(true);
-    expect(isFaceKind("tasks")).toBe(false);
-    expect(WIDGET_CATALOG.tasks.face).toBeUndefined();
+    expect(isFaceKind("focus")).toBe(false);
+    expect(WIDGET_CATALOG.focus.face).toBeUndefined();
     expect(WIDGET_CATALOG.clock.drawsOwnTitle).toBe(true);
   });
 

@@ -17,7 +17,7 @@ import type { SettingsFormComponent, SettingsFormProps } from "./widget-slots";
 
 type ConfigFormProps = SettingsFormProps;
 
-// ── Tasks (project filter) ───────────────────────────────────────────────────
+// ── Focus (project filter; the Tasks widget's, kept by HW-10) ─────────────────
 function TasksConfig({ widget, updateConfig }: ConfigFormProps) {
   const tasks = useDashboardSource("tasks");
   const buckets = tasks.data.buckets;
@@ -117,7 +117,7 @@ function TeamConfig({ widget, updateConfig }: ConfigFormProps) {
 
 /** Today's widgets' own settings forms (registered in `widget-slots.tsx`). */
 export const LEGACY_SETTINGS_FORMS: Partial<Record<WidgetType, SettingsFormComponent>> = {
-  tasks: TasksConfig,
+  focus: TasksConfig,
   team: TeamConfig,
   weather: WeatherSettings,
   countdown: CountdownSettings,
