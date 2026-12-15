@@ -3,8 +3,8 @@
    frames (the gallery, corner resize, naming, scoping, a page's "when",
    renaming a widget). Inlined into widget-studio.html between the G5JS markers
    by src/inline-group1.py, after groups 1 to 4, whose helpers it uses (tile,
-   room, fitRows, foot, moreTxt, btn, keep, ill1, zq, tRow, dayRow, pdot, mins,
-   NOW, glab, avP, renderAt, frameHTML, homeBehind, check, keepCheck, noteHTML,
+   room, foot, moreTxt, btn, keep, ill1, zq, tRow, dayRow, pdot, mins,
+   NOW, glab, renderAt, frameHTML, homeBehind, check, keepCheck, noteHTML,
    inbox, G1W to G4W). Names here are all g5-prefixed or new.
    The sample day is group 1's: Monday 14 December 2026, 10:40, Warsaw.
    ========================================================================== */
@@ -18,7 +18,6 @@ const G5ICON = {
   g5help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 2-2.5 2-2.5 4M12 17h.01"/>',
   g5tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9Z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   g5user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  g5sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>',
   g5grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
 };
 const G5ILL = {
@@ -54,6 +53,7 @@ function g5pack(groups, H, h, footH = 32) {
     if (k < g.rows.length) break;
   }
   let more = n - shown;
+  if (more === 1 && !parts.length) return { parts: [], more: 0 };
   if (more === 1 && parts.length) { const last = parts[parts.length - 1]; last.n--; more = 2; if (!last.n) parts.pop(); }
   return { parts, more };
 }
@@ -103,8 +103,7 @@ function upcomingW(tw, th, o = {}) {
     const nc = Math.min(order.length, Math.max(2, Math.floor((r.W + 24) / 264)));
     const cols = order.slice(0, nc - 1).concat([order.slice(nc - 1).flat()]);
     const cw = Math.floor((r.W - 24 * (nc - 1)) / nc);
-    let more = 0;
-    const html = `<div class="g5cols">${cols.map((c) => { const L = g5list(c, r.H, cw, row, { w: cw }); more += L.f.more; return L.html; }).join("")}</div>`;
+    const html = `<div class="g5cols">${cols.map((c) => g5list(c, r.H, cw, row, { w: cw }).html).join("")}</div>`;
     return T(html, `${nc} columns, a day each${nc < order.length ? "; the later days stack in the last" : ""}`);
   }
   const L = g5list(groups, r.H, r.W, row);
@@ -135,9 +134,11 @@ function agendaW(tw, th, o = {}) {
   const row = (e, v, h, g) => dayRow(e, v, h, g.now ? now : -1);
   if (r.W >= LCMIN) {
     /* H56 a: the next meeting large on the left with Join */
-    const nx = groups[0].rows.find((e) => e[3] === "meet" && mins(e[0]) > now) || groups[0].rows[0];
+    const g0 = groups[0], timed = g0.rows.filter((e) => e[0] !== "All day");
+    const nx = (g0.now && timed.find((e) => e[3] === "meet" && mins(e[0]) > now)) || timed.find((e) => e[3] === "meet") || timed[0] || g0.rows[0];
     const inMin = mins(nx[0]) - now, cw = lcol(r.W), LW = r.W - cw - 40;
-    const left = `<div class="lc1 g5lc" style="width:${cw}px"><span class="nx">${keep(inMin > 0 ? `In ${inMin} min` : "Now")}</span><div class="nt">${esc(nx[2])}</div><div class="nm"><span>${keep(esc(nx[0] + " to " + nx[1]))}</span></div><div class="nm" style="margin-top:2px"><span>${esc(nx[4])}</span></div>${nx[6] ? `<div style="margin-top:16px">${btn("Join", "video", true)}</div>` : ""}</div>`;
+    const when = !g0.now ? g0.label : inMin > 0 ? `In ${inMin} min` : "Now";
+    const left = `<div class="lc1 g5lc" style="width:${cw}px"><span class="nx">${keep(when)}</span><div class="nt">${esc(nx[2])}</div><div class="nm"><span>${keep(esc(nx[1] ? nx[0] + " to " + nx[1] : nx[0]))}</span></div><div class="nm" style="margin-top:2px"><span>${esc(nx[4])}</span></div>${nx[6] ? `<div style="margin-top:16px">${btn("Join", "video", true)}</div>` : ""}</div>`;
     const rest = groups.map((g, i) => (i ? g : { ...g, rows: g.rows.filter((e) => e !== nx) })).filter((g) => g.rows.length);
     if (LW >= 1700) {
       /* two columns from 1,700 px: days split between them, whole */
@@ -276,6 +277,9 @@ function pnFlow(blocks, ncol, colW, H, o) {
         const pad = first ? 0 : 4, lines = Math.floor((rem - pad) / LH);
         if (lines >= 2) { cols[c].push(pnBlock(blocks[i], { ...o, first, lines })); cut = true; i++; }
       }
+      /* a heading never ends a column: carry it to the next one (or leave it for Continues) */
+      const col = cols[c], lastB = col.length && col[col.length - 1];
+      if (lastB && lastB.startsWith('<div class="g5nb h') && col.length > 1) { col.pop(); i--; }
       c++; rem = H;
       if (c < ncol && c === ncol - 1) rem = H - footH;
     }
@@ -336,7 +340,7 @@ function expanded5(w, W, H, o = {}) {
     title = "December 2026";
     extra = `<span class="g5arw" style="margin-top:0"><span>${svg("g5chl")}</span><span>${svg("g5chr")}</span></span>`;
   } else if (w.id === "pinned") {
-    const blocks = o.typing ? PN.blocks : PN.blocks;
+    const blocks = PN.blocks;
     body = `<div class="g5xn"><div class="g5nt">${esc(PN.title)}</div><div class="tm" style="margin-bottom:14px">${pdot("Northwind")}<span>Northwind</span><span class="sub">Edited 10:02</span></div>${blocks.map((b, i) => pnBlock(b, { first: i === 0, typing: o.typing ? PN.blocks[0][1] : null })).join("")}</div>`;
     title = PN.title;
   }
@@ -606,7 +610,6 @@ const G5Q = [
   { id: "H89", t: "Where a widget is renamed", why: "H17 b: a widget can be renamed and its title row hidden.",
     opts: [["a", "A Name field in its settings", "With its other settings, behind the gear; the tile changes as you type. One place for all of a widget's choices.", "field"], ["b", "The title itself, in edit mode", "Click the title in edit mode and type. Direct, but in edit mode pressing on a tile picks it up to move.", "inline"]] },
 ];
-const G5QDONE = {};
 const G5AHEAD = [
   "Agenda starts from now: today's past meetings drop off; the expanded view is where you look back.",
   "Agenda's events use Today's row, so the two widgets read the same. All-day events say All day and lead their day.",
@@ -648,15 +651,26 @@ function g5QVis(q, key) {
   if (q.id === "H89") return row(key === "inline" ? g5WinFig("H89-inline", g5page(W, H, L_G5, { edit: true, hover: "agenda", over: { agenda: { o: { renaming: "Client calls" } } }, bot: { on: 0, edit: true, name: "Home" } }), "Renaming in place: the title becomes a field") : g5WinFig("H89-field", g5pf("settings"), "The Name field in Agenda's settings"));
   return "";
 }
+function g5klabel(q, saved) {
+  const rec = q.opts[0][0];
+  return saved ? `You picked ${saved}${saved === rec ? ", as recommended" : ""}` : `Going ahead with ${rec}: agent's choice, deferred, revisitable`;
+}
+/* after the shared pick handler has stored the pick, say what goes ahead */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest('[data-pick^="call-H8"]'); if (!b) return;
+  const q = G5Q.find((x) => b.dataset.pick.startsWith("call-" + x.id + ":")); if (!q) return;
+  const on = document.querySelector(`[data-pick^="call-${q.id}:"][aria-pressed="true"]`);
+  const el = document.getElementById("g5k-" + q.id); if (el) el.textContent = g5klabel(q, on ? on.dataset.pick.split(":")[1] : null);
+});
 function drawG5Q() {
   const host = $("#g5q"); if (!host) return;
   host.innerHTML = G5Q.map((q) => {
     const raw = NOTES["call-" + q.id] && NOTES["call-" + q.id].pick;
     const saved = q.opts.some((o) => o[0] === raw) ? raw : null; /* only an option letter, never stored text */
-    const rec = q.opts[0][0], pick = saved || rec;
-    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3><span class="k">${saved && saved !== rec ? `You picked ${saved}` : `Going ahead with ${rec}: agent's choice, deferred, revisitable`}</span><p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g5QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${pick === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
+    const rec = q.opts[0][0];
+    return `<div class="dq" id="q-${q.id}"><span class="num">${q.id}</span><h3>${esc(q.t)}</h3><span class="k" id="g5k-${q.id}">${g5klabel(q, saved)}</span><p class="why">${esc(q.why)}</p><div class="opts">${q.opts.map((o) => `<div class="opt${o[0] === rec ? " rec" : ""}"><div class="ol"><b>${o[0]}. ${esc(o[1])}</b>${o[0] === rec ? '<span class="tag">Recommended</span>' : ""}</div><p>${esc(o[2])}</p>${g5QVis(q, o[3])}</div>`).join("")}</div><div class="pick">${q.opts.map((o) => `<button type="button" data-pick="call-${q.id}:${o[0]}" aria-pressed="${saved === o[0]}">${o[0]}</button>`).join("")}</div>${noteHTML("call-" + q.id, "Anything to add?")}</div>`;
   }).join("");
   const a = $("#g5ahead");
   if (a) a.innerHTML = `<h3>Going ahead (my choices)</h3><p class="subtle">Recorded in the plan (§18) with why and what I rejected. Leave a note if one is wrong.</p><ul>${G5AHEAD.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${noteHTML("call-ahead5", "Anything here you'd change?")}`;
 }
-window.__g5 = { G5, G5W, G5Q, G5PF };
+window.__g5 = { G5, G5W, G5Q, G5PF, PN, pnFlow, renderAt };

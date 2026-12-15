@@ -1576,5 +1576,5 @@ Each: what, why, what I rejected.
 - **Pinned note's title row** shows the note's title and folder; a rename (H17 b) replaces the title. Rejected: "Pinned note".
 - **Upcoming drops a row's project** on that project's page and on one-line rows under 460 px wide, where the title needs the room. Rejected: cutting titles to keep the project.
 - **A full page** offers Add to a new page in the gallery, as shipped. Rejected: a disabled Add.
-- **A page's name** sits by the dots in edit mode with add and delete page, as the slot holds today; a new page shows faint cells until it has widgets.
+- **A page's name** sits by the dots in edit mode with add and delete page, as the slot holds today; a new page shows faint cells until it has widgets. Rejected: a page switcher always on show (H7 c).
 
