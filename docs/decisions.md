@@ -396,6 +396,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
 - 2026-12-15 · Close the day (HW-16): what's still open at day's end across modules, each with its one step; the button rolls your tasks to tomorrow
+- 2026-12-15 · Up next (HW-13): the next meeting as its start time with a countdown and Join, else the next task with Start
 - 2026-12-15 · People to reach (HW-22): Needs attention and Reconnect merged into one list, the reason first, with Write and Later; both old tiles open as one People to reach
 - 2026-12-15 · Waiting on (HW-20): tasks waiting on someone and mail waiting for a reply, oldest first, with Got it in place
 - 2026-12-15 · Rename a widget (HW-7): a Name field first in its settings; the name shows wherever the widget names itself

@@ -102,6 +102,8 @@ export const WIDGET_TYPES = [
   "inbox",
   // HW-16: Close the day (W53), what's still open at day's end; new, replaces nothing.
   "close-day",
+  // HW-13: Up next (W02), the next meeting or task; new, replaces nothing.
+  "up-next",
   // HW-22: People to reach (W21); "needs-attention" and "reconnect" merge into it.
   "people-to-reach",
 ] as const;

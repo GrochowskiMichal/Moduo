@@ -27,6 +27,7 @@ import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
+import { UpNextWidgetLazy } from "../ui/widgets/up-next-widget-lazy";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
 import { ViewWidgetLazy } from "../ui/widgets/view-widget-lazy";
 import { WaitingOnWidgetLazy } from "../ui/widgets/waiting-on-lazy";
@@ -85,6 +86,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   inbox: InboxWidgetLazy,
   // HW-16: W53 Close the day (its own chunk).
   "close-day": CloseDayWidgetLazy,
+  // HW-13:
+  "up-next": UpNextWidgetLazy,
   // HW-22 (its own chunk):
   "people-to-reach": PeopleToReachWidgetLazy,
 };

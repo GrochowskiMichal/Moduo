@@ -231,6 +231,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/tasks",
     drawsOwnTitle: true,
   },
+  // HW-13 (W02): the next meeting with its countdown and Join, else the next
+  // task with Start. A new kind: it replaces nothing.
+  "up-next": {
+    type: "up-next",
+    label: "Up next",
+    moduleLabel: "Calendar",
+    sizes: ["1x1", "2x1"],
+    defaultSize: "2x1",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/calendar",
+    drawsOwnTitle: true,
+  },
   // HW-20 (W14): tasks and mail waiting on someone else, oldest first. A new
   // kind: it replaces nothing. Mail is desktop-only and left out on the web.
   "waiting-on": {
