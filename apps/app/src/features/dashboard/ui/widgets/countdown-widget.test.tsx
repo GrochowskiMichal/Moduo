@@ -7,7 +7,7 @@ import type { WidgetSize } from "../../engine/types";
 import { readFaceSettings } from "../../faces/faces";
 import { TileBoxProvider } from "../../kit/tile-box";
 import { TILE_BOXES, tileBoxFor } from "../../kit/tile-boxes";
-import { CountdownFace, type CountdownFaceProps } from "./countdown-widget";
+import { CountdownFace, type CountdownFaceProps, CountdownWidget } from "./countdown-widget";
 
 afterEach(cleanup);
 
@@ -55,5 +55,33 @@ describe("a passed countdown", () => {
     render(<Passed size="1x1" onCountUp={() => {}} onRemove={() => {}} />);
     expect(screen.getByText("Passed Sat")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("the live tile", () => {
+  // Every source it reads has a context (a key missing from the defaults crashed the tile).
+  it("draws from its config outside a data provider", () => {
+    render(
+      <TileBoxProvider box={tileBoxFor(TILE_BOXES[2], "2x1")}>
+        <CountdownWidget
+          widget={{
+            id: "w-count",
+            type: "countdown",
+            size: "2x1",
+            x: 0,
+            y: 0,
+            config: {
+              countdownMode: "date",
+              countdownTitle: "Lisbon trip",
+              countdownOn: "2099-01-01",
+            },
+          }}
+          size="2x1"
+          canWrite
+          updateConfig={rs.fn()}
+        />
+      </TileBoxProvider>,
+    );
+    expect(screen.getByText("Lisbon trip")).toBeTruthy();
   });
 });
