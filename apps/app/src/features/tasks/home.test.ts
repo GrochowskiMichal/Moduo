@@ -23,7 +23,14 @@ import {
   upcomingForHome,
   weekTime,
 } from "./home";
-import type { Bucket, Task, TaskQueueEntry, TimeReportRow } from "./model";
+import {
+  keepGotIt,
+  waitingAge,
+  type WaitingMail,
+  waitingOnForHome,
+  type WaitingOnItem,
+} from "./home-waiting";
+import type { Bucket, Task, TaskQueueEntry, TaskWaitingEntry, TimeReportRow } from "./model";
 
 const ME = "u-me";
 const MIKE = "u-mike";
@@ -629,5 +636,207 @@ describe("focus rows (HW-10, W09 Focus)", () => {
       "t3",
       "t5",
     ]);
+  });
+});
+
+describe("waiting on (HW-20, W14)", () => {
+  const NOW_MS = Date.parse("2026-10-14T10:00:00Z");
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  const ago = (ms: number) => new Date(NOW_MS - ms).toISOString();
+  const NAMES: Record<string, string> = { [MIKE]: "Mike Grochowski", [OLA]: "Ola Wrona" };
+  const personName = (id: string) => NAMES[id] ?? null;
+  const projectNames = new Map([["b1", "Website relaunch"]]);
+
+  function wait(
+    id: string,
+    taskId: string,
+    over: Partial<TaskWaitingEntry> = {},
+  ): TaskWaitingEntry {
+    return {
+      id,
+      workspaceId: "w1",
+      taskId,
+      kind: "person",
+      ref: MIKE,
+      label: null,
+      since: ago(2 * DAY),
+      createdBy: ME,
+      updatedAt: ago(2 * DAY),
+      ...over,
+    };
+  }
+  const mail = (threadId: string, sinceMs: number, who = "Jonas Schmidt"): WaitingMail => ({
+    threadId,
+    subject: `Re: ${threadId}`,
+    who,
+    whoEmail: "jonas@example.com",
+    sinceMs,
+  });
+  const shape = (over: Partial<Parameters<typeof waitingOnForHome>[0]> = {}) =>
+    waitingOnForHome({
+      tasks: [],
+      waiting: [],
+      me: ME,
+      personName,
+      projectNames,
+      nowMs: NOW_MS,
+      ...over,
+    });
+
+  it("lists my open tasks that wait on someone I put there, with who, what, where and since", () => {
+    const rows = shape({
+      tasks: [task("Homepage illustrations")],
+      waiting: [wait("w1", "Homepage illustrations")],
+    });
+    expect(rows).toEqual<WaitingOnItem[]>([
+      {
+        key: "task:Homepage illustrations",
+        kind: "task",
+        id: "Homepage illustrations",
+        what: "Homepage illustrations",
+        who: "Mike Grochowski",
+        whoId: MIKE,
+        where: "Waiting on, Website relaunch",
+        sinceMs: NOW_MS - 2 * DAY,
+        entryIds: ["w1"],
+      },
+    ]);
+  });
+
+  it("keeps a wait someone else put on a task assigned to me, and leaves out others' waits on others' tasks", () => {
+    const rows = shape({
+      tasks: [task("mine", { assigneeId: ME }), task("theirs", { assigneeId: OLA })],
+      waiting: [wait("w1", "mine", { createdBy: OLA }), wait("w2", "theirs", { createdBy: OLA })],
+    });
+    expect(rows.map((r) => r.id)).toEqual(["mine"]);
+  });
+
+  it("leaves out closed, deleted and unsaved tasks, and tasks with no wait", () => {
+    const rows = shape({
+      tasks: [
+        task("done", { statusCategory: "done" }),
+        task("gone", { deletedAt: ago(DAY) }),
+        task("tmp-1"),
+        task("plain"),
+      ],
+      waiting: [wait("w1", "done"), wait("w2", "gone"), wait("w3", "tmp-1")],
+    });
+    expect(rows).toEqual([]);
+  });
+
+  it("one row per task: every wait on it, oldest first, named in order, aged from the oldest", () => {
+    const rows = shape({
+      tasks: [task("t1")],
+      waiting: [
+        wait("w2", "t1", { ref: OLA, since: ago(1 * DAY) }),
+        wait("w1", "t1", {
+          kind: "text",
+          ref: null,
+          label: "  Legal sign-off ",
+          since: ago(3 * DAY),
+        }),
+      ],
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].who).toBe("Legal sign-off, Ola Wrona");
+    expect(rows[0].whoId).toBe(OLA);
+    expect(rows[0].sinceMs).toBe(NOW_MS - 3 * DAY);
+    expect(rows[0].entryIds).toEqual(["w1", "w2"]);
+  });
+
+  it("names waits it can't name in words: a former member, an email, an agent, empty text", () => {
+    const who = (over: Partial<TaskWaitingEntry>) =>
+      shape({ tasks: [task("t1")], waiting: [wait("w1", "t1", over)] })[0].who;
+    expect(who({ ref: "u-left" })).toBe("A former member");
+    expect(who({ kind: "email", ref: "thread-1" })).toBe("An email");
+    expect(who({ kind: "agent", ref: "key-1" })).toBe("An agent");
+    expect(who({ kind: "text", ref: null, label: "   " })).toBe("Something");
+  });
+
+  it("says only Waiting on when the project isn't one I can see", () => {
+    const rows = shape({
+      tasks: [task("t1", { bucketId: "hidden" })],
+      waiting: [wait("w1", "t1")],
+    });
+    expect(rows[0].where).toBe("Waiting on");
+  });
+
+  it("adds mail I asked to be reminded about, oldest first across tasks and mail", () => {
+    const rows = shape({
+      tasks: [task("t1")],
+      waiting: [wait("w1", "t1", { since: ago(2 * DAY) })],
+      mail: [
+        mail("scope", NOW_MS - 5 * DAY),
+        mail("invoice", NOW_MS - 8 * DAY, "Łukasz Wiśniewski"),
+      ],
+    });
+    expect(rows.map((r) => r.key)).toEqual(["mail:invoice", "mail:scope", "task:t1"]);
+    expect(rows[0]).toEqual<WaitingOnItem>({
+      key: "mail:invoice",
+      kind: "mail",
+      id: "invoice",
+      what: "Re: invoice",
+      who: "Łukasz Wiśniewski",
+      whoId: "jonas@example.com",
+      where: "Mail, sent by you",
+      sinceMs: NOW_MS - 8 * DAY,
+      entryIds: [],
+    });
+  });
+
+  it("the widget's settings: leave tasks or mail out, and show only what has waited long enough", () => {
+    const input = {
+      tasks: [task("t1")],
+      waiting: [wait("w1", "t1", { since: ago(2 * DAY) })],
+      mail: [mail("old", NOW_MS - 5 * DAY), mail("new", NOW_MS - 4 * HOUR)],
+    };
+    expect(shape({ ...input, include: { mail: false } }).map((r) => r.kind)).toEqual(["task"]);
+    expect(shape({ ...input, include: { tasks: false } }).map((r) => r.kind)).toEqual([
+      "mail",
+      "mail",
+    ]);
+    expect(shape({ ...input, minDays: 1 }).map((r) => r.key)).toEqual(["mail:old", "task:t1"]);
+    expect(shape({ ...input, minDays: 3 }).map((r) => r.key)).toEqual(["mail:old"]);
+  });
+
+  it("shows nothing for nobody signed in", () => {
+    expect(shape({ me: null, tasks: [task("t1")], waiting: [wait("w1", "t1")] })).toEqual([]);
+  });
+
+  it("says an age in words, hours under a day, days after", () => {
+    expect(waitingAge(NOW_MS - 20_000, NOW_MS)).toBe("Just now");
+    expect(waitingAge(NOW_MS - 20 * 60_000, NOW_MS)).toBe("20 min");
+    expect(waitingAge(NOW_MS - HOUR, NOW_MS)).toBe("1 hour");
+    expect(waitingAge(NOW_MS - 4 * HOUR, NOW_MS)).toBe("4 hours");
+    expect(waitingAge(NOW_MS - DAY, NOW_MS)).toBe("1 day");
+    expect(waitingAge(NOW_MS - 8 * DAY - 5 * HOUR, NOW_MS)).toBe("8 days");
+    // A clock a little ahead never says a negative age.
+    expect(waitingAge(NOW_MS + 60_000, NOW_MS)).toBe("Just now");
+  });
+
+  it("Got it keeps the row in its place, struck through, until you leave (H27 a)", () => {
+    const a = shape({ tasks: [task("a")], waiting: [wait("w1", "a", { since: ago(3 * DAY) })] })[0];
+    const b = shape({ tasks: [task("b")], waiting: [wait("w2", "b", { since: ago(2 * DAY) })] })[0];
+    const c = shape({ tasks: [task("c")], waiting: [wait("w3", "c", { since: ago(1 * DAY) })] })[0];
+    // b was got at row 1 and has left the list; its held copy comes back in place.
+    const rows = keepGotIt([a, c], new Map([[b.key, 1]]), new Map([[b.key, b]]));
+    expect(rows.map((r) => [r.item.key, r.done])).toEqual([
+      ["task:a", false],
+      ["task:b", true],
+      ["task:c", false],
+    ]);
+    // Still in the list (the write is on its way): marked done where it is, never twice.
+    const still = keepGotIt([a, b, c], new Map([[b.key, 1]]), new Map([[b.key, b]]));
+    expect(still.map((r) => [r.item.key, r.done])).toEqual([
+      ["task:a", false],
+      ["task:b", true],
+      ["task:c", false],
+    ]);
+    // A row got past the end of a shorter list goes last.
+    const end = keepGotIt([a], new Map([[c.key, 5]]), new Map([[c.key, c]]));
+    expect(end.map((r) => r.item.key)).toEqual(["task:a", "task:c"]);
+    // Nothing held for a key: nothing drawn for it.
+    expect(keepGotIt([a], new Map([["task:x", 0]]), new Map())).toEqual([{ item: a, done: false }]);
   });
 });

@@ -29,6 +29,7 @@ import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget
 import { OnMyPlateExpandedLazy } from "../ui/widgets/on-my-plate-widget-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
+import { WaitingOnExpandedLazy, WaitingOnSettingsLazy } from "../ui/widgets/waiting-on-lazy";
 import { WeatherExpandedLazy, WeatherSettingsLazy } from "../ui/widgets/weather-lazy";
 import { LEGACY_SETTINGS_FORMS } from "./settings-forms";
 
@@ -75,6 +76,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   weather: { Expanded: WeatherExpandedLazy, Settings: WeatherSettingsLazy },
   // HW-21:
   "on-my-plate": { Expanded: OnMyPlateExpandedLazy },
+  // HW-20:
+  "waiting-on": { Expanded: WaitingOnExpandedLazy, Settings: WaitingOnSettingsLazy },
   // HW-42:
   countdown: { Expanded: CountdownExpandedLazy, Settings: CountdownSettingsLazy },
 };

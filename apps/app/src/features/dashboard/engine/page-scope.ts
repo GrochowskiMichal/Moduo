@@ -41,6 +41,8 @@ export const FOLLOWS_SCOPE: ReadonlySet<WidgetType> = new Set<WidgetType>([
   "quick-capture",
   "deadlines",
   "view",
+  // HW-20: its tasks follow the scope; its mail follows a client's people.
+  "waiting-on",
 ]);
 
 /** A scope this client follows: a known kind. */
@@ -120,6 +122,19 @@ export function scopeCalendar(
       return (e.attendees ?? []).some((a) => !a.self && emailMatches(a.email, people));
     }),
   };
+}
+
+/**
+ * Waiting on's mail on a scoped page (HW-20): on a client's page, the threads
+ * written to the client's people; on any other scope, none (a mail thread
+ * belongs to no project or tag).
+ */
+export function scopeWaitingMail<T extends { whoEmail: string | null }>(
+  rows: readonly T[],
+  people: ScopePeople | null,
+): T[] {
+  if (!people) return [];
+  return rows.filter((r) => r.whoEmail !== null && emailMatches(r.whoEmail, people));
 }
 
 /** Where Quick capture puts a task on a scoped page (H6 b: it adds there). */
