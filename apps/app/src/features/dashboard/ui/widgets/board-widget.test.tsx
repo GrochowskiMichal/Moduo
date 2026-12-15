@@ -1,8 +1,8 @@
-// ANW-12 (specs/anw-v1.md AC18): the Board widget lists agents at work (marking
-// those available now), leases held, approvals and questions waiting for me;
-// each row opens its item or message; empty state; nothing while ANW is off.
-// CREW-7 (specs/anw-crew.md AC14, M3): "At work" shows each agent's face in its
-// colour, "<Name> · <Person>", what it's doing and "available now".
+// HW-24 — the live Board tile (W52), drawn through the data context: what
+// waits for you and who's at work, each row opening its message or item, the
+// quiet empty state, and the wide split. CREW-7 (specs/anw-crew.md AC14) as
+// HW-24 draws it: each agent's face on the colour its person chose, and its
+// name alone, since Home never shows a middle dot (home-widgets AC14).
 
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -19,6 +19,11 @@ import {
   loadedSource,
   makeMockDashboardData,
 } from "../../context/dashboard-data-context";
+import type { WidgetSize } from "../../engine/types";
+import { copyProblems } from "../../kit/copy";
+import { type ExpandOptions, TileActionsProvider } from "../../kit/tile-actions";
+import { TileBoxProvider } from "../../kit/tile-box";
+import { TILE_BOXES, tileBoxFor } from "../../kit/tile-boxes";
 import { BoardWidget } from "./board-widget";
 
 afterEach(cleanup);
@@ -28,6 +33,7 @@ const TASK = "00000000-0000-4000-8000-0000000000e1";
 const EVENT = "00000000-0000-4000-8000-0000000000e2";
 const MSG_A = "00000000-0000-4000-8000-000000000001";
 const MSG_Q = "00000000-0000-4000-8000-000000000002";
+const minAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
 const BOARD: AnwBoard = {
   channelId: ROOM,
@@ -50,7 +56,7 @@ const BOARD: AnwBoard = {
       face: "f5",
       color: null,
       person: "Maciej",
-      working: false,
+      working: true,
       activity: null,
       availableNow: false,
     },
@@ -61,52 +67,67 @@ const BOARD: AnwBoard = {
       entityId: EVENT,
       title: "Design review",
       diId: "d2",
-      diName: "D.I. Maciej",
-      expiresAt: "2026-12-01T10:05:00Z",
+      diName: "Atlas",
+      expiresAt: minAgo(-5),
     },
   ],
   approvals: [
     {
       id: "p1",
       diId: "d1",
-      diName: "D.I. Mike",
+      diName: "Kestrel",
       entityType: "task",
       entityId: TASK,
       title: "Launch plan",
       messageId: MSG_A,
       channelId: ROOM,
-      createdAt: "2026-12-01T09:00:00Z",
+      createdAt: minAgo(12),
     },
   ],
   questions: [
     {
       id: "q1",
       diId: "d2",
-      diName: "D.I. Maciej",
+      diName: "Atlas",
       question: "Which day works for the review?",
       entityType: null,
       entityId: null,
       messageId: MSG_Q,
       channelId: ROOM,
       dueAt: null,
-      createdAt: "2026-12-01T09:30:00Z",
+      createdAt: minAgo(35),
     },
   ],
 };
 
 const EMPTY: AnwBoard = { channelId: ROOM, dis: [], leases: [], approvals: [], questions: [] };
 
-function renderBoard(board: AnwBoard, anwEnabled = true) {
-  const workspace = { anwEnabled, selectedWorkspaceId: "w1" } as unknown as WorkspaceContextValue;
+function renderBoard(
+  board: AnwBoard,
+  { size = "4x2", win = 2, expand = () => {} } = {} as {
+    size?: WidgetSize;
+    win?: number;
+    expand?: (opts?: ExpandOptions) => void;
+  },
+) {
+  const workspace = {
+    anwEnabled: true,
+    selectedWorkspaceId: "w1",
+  } as unknown as WorkspaceContextValue;
+  const actions = { expand, openSettings: () => {}, openModule: null, expanded: false };
   return render(
     <WorkspaceContext.Provider value={workspace}>
       <DashboardSources value={makeMockDashboardData({ anwBoard: loadedSource(board) })}>
-        <BoardWidget
-          widget={{ id: "b1", type: "board", size: "4x4", x: 0, y: 0, config: {} }}
-          size="4x4"
-          canWrite
-          updateConfig={() => {}}
-        />
+        <TileActionsProvider actions={actions}>
+          <TileBoxProvider box={tileBoxFor(TILE_BOXES[win]!, size)}>
+            <BoardWidget
+              widget={{ id: "b1", type: "board", size, x: 0, y: 0, config: {} }}
+              size={size}
+              canWrite
+              updateConfig={() => {}}
+            />
+          </TileBoxProvider>
+        </TileActionsProvider>
       </DashboardSources>
     </WorkspaceContext.Provider>,
   );
@@ -120,130 +141,108 @@ function captureOpens(): { detail: unknown }[] {
   return opened;
 }
 
-describe("BoardWidget (AC18)", () => {
-  it("four groups, available now, rows open items", () => {
-    const opened = captureOpens();
+describe("BoardWidget (HW-24)", () => {
+  it("waiting for you, then at work, from the data context", () => {
     renderBoard(BOARD);
-
+    expect(screen.getByText("Board")).toBeTruthy();
+    expect(screen.getByText("Waiting for you")).toBeTruthy();
     expect(screen.getByText("At work")).toBeTruthy();
-    expect(screen.getByText("Leases held")).toBeTruthy();
-    expect(screen.getByText("Approvals waiting for me")).toBeTruthy();
-    expect(screen.getByText("Questions waiting for me")).toBeTruthy();
-
-    // Only the D.I. with a runner online is marked.
-    const mike = screen.getByRole("button", { name: /^Kestrel · Mike/ });
-    const maciej = screen.getByRole("button", { name: /^Atlas · Maciej/ });
-    expect(mike.textContent).toContain("available now");
-    expect(maciej.textContent).not.toContain("available now");
-    expect(screen.getAllByText("available now")).toHaveLength(1);
-
-    fireEvent.click(screen.getByRole("button", { name: /Design review/ }));
-    expect(opened.at(-1)?.detail).toEqual({ type: "event", id: EVENT });
-
-    fireEvent.click(screen.getByRole("button", { name: /Launch plan/ }));
-    expect(opened.at(-1)?.detail).toEqual({ type: "chat_channel", id: ROOM, messageId: MSG_A });
-
-    fireEvent.click(screen.getByRole("button", { name: /Which day works/ }));
-    expect(opened.at(-1)?.detail).toEqual({ type: "chat_channel", id: ROOM, messageId: MSG_Q });
-
-    fireEvent.click(maciej);
-    expect(opened.at(-1)?.detail).toEqual({ type: "chat_channel", id: ROOM });
-  });
-
-  it("agents at work: face, Name · Person, activity and available now (AC14)", () => {
-    const crew: AnwBoard = {
-      ...EMPTY,
-      dis: [
-        {
-          id: "k1",
-          principalId: "u1",
-          name: "Kestrel",
-          face: "f3",
-          color: "amber",
-          person: "Mike",
-          working: true,
-          activity: "Writing the second draft",
-          availableNow: false,
-        },
-        {
-          id: "a1",
-          principalId: "u2",
-          name: "Atlas",
-          face: "f5",
-          color: null,
-          person: "Maciej",
-          working: false,
-          activity: null,
-          availableNow: true,
-        },
-        {
-          id: "w1",
-          principalId: "u1",
-          name: "Wren",
-          face: "f8",
-          color: "teal",
-          person: "Mike",
-          working: true,
-          activity: null,
-          availableNow: true,
-        },
-        {
-          id: "r1",
-          principalId: "u3",
-          name: "Rook",
-          face: "f1",
-          color: "blue",
-          person: null,
-          working: false,
-          activity: null,
-          availableNow: false,
-        },
-      ],
-    };
-    renderBoard(crew);
-
-    expect(screen.getByText("At work")).toBeTruthy();
-    expect(screen.queryByText("D.I.s at work")).toBeNull();
-
-    // A running agent: its face in its colour, "Kestrel · Mike", what it's doing.
-    const kestrel = screen.getByRole("button", { name: /^Kestrel · Mike/ });
-    const face = kestrel.querySelector("[data-face]");
-    expect(face?.getAttribute("data-face")).toBe("f3");
-    expect(face?.getAttribute("data-label")).toBe("amber");
-    expect(kestrel.textContent).toContain("Writing the second draft");
-    expect(kestrel.textContent).not.toContain("available now");
-
-    // No stored colour takes a hue still (its person's); idle and available now.
-    const atlas = screen.getByRole("button", { name: /^Atlas · Maciej/ });
-    expect(atlas.querySelector("[data-face]")?.getAttribute("data-face")).toBe("f5");
-    expect(atlas.querySelector("[data-face]")?.getAttribute("data-label")).toBeTruthy();
-    expect(atlas.textContent).toContain("Idle");
-    expect(atlas.textContent).toContain("available now");
-
-    // Running with no line the caller may read: "Working".
-    const wren = screen.getByRole("button", { name: /^Wren · Mike/ });
-    expect(wren.textContent).toContain("Working");
-    expect(wren.textContent).toContain("available now");
-    expect(wren.querySelector("[data-face]")?.getAttribute("data-label")).toBe("teal");
-
-    // A person the app can't name: the agent's name alone, no dangling " · ".
-    const rook = screen.getByRole("button", { name: /^Rook/ });
-    expect(rook.textContent).not.toContain("·");
-    expect(rook.textContent).toContain("Idle");
-
-    // The face is decoration: the row reads as its words.
-    expect(face?.closest("[aria-hidden='true']")).toBeTruthy();
-    expect(screen.getAllByText("available now")).toHaveLength(2);
-  });
-
-  it("shows the empty state when nothing waits", () => {
-    renderBoard(EMPTY);
-    expect(screen.getByText("Nothing from the crew right now.")).toBeTruthy();
+    // Newest first, in the studio's words.
+    const waits = screen.getAllByRole("button", {
+      name: /, (A change to approve|A question for you), /,
+    });
+    expect(waits.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Launch plan, Kestrel, A change to approve, 12 min",
+      "Which day works for the review?, Atlas, A question for you, 35 min",
+    ]);
+    // What an agent holds sits in its row (H68 a); no separate list.
+    expect(screen.getByRole("button", { name: "Atlas, Working on Design review" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kestrel, Available now" })).toBeTruthy();
     expect(screen.queryByText("Leases held")).toBeNull();
   });
 
-  it("renders nothing while ANW is off (an instance left on the layout)", () => {
-    const { container } = renderBoard(BOARD, false);
-    expect(container.textContent).toBe("");
+  it("each row's one action opens its message; ⌘-click on a row opens it too", () => {
+    const opened = captureOpens();
+    renderBoard(BOARD);
+    fireEvent.click(screen.getByRole("button", { name: "Review: Launch plan" }));
+    expect(opened.at(-1)?.detail).toEqual({ type: "chat_channel", id: ROOM, messageId: MSG_A });
+    fireEvent.click(screen.getByRole("button", { name: "Reply: Which day works for the review?" }));
+    expect(opened.at(-1)?.detail).toEqual({ type: "chat_channel", id: ROOM, messageId: MSG_Q });
+    // ⌘-click an at-work row: the item it holds, else the agents' channel.
+    fireEvent.click(screen.getByRole("button", { name: "Atlas, Working on Design review" }), {
+      metaKey: true,
+    });
+    expect(opened.at(-1)?.detail).toEqual({ type: "event", id: EVENT });
+    fireEvent.click(screen.getByRole("button", { name: "Kestrel, Available now" }), {
+      metaKey: true,
+    });
+    expect(opened.at(-1)?.detail).toEqual({ type: "chat_channel", id: ROOM });
+  });
+
+  it("agents at work: face in its person's colour, name alone, what it's on (AC14)", () => {
+    renderBoard({ ...BOARD, approvals: [], questions: [] });
+    const kestrel = screen.getByRole("button", { name: "Kestrel, Available now" }).parentElement!;
+    const face = kestrel.querySelector("[data-face]");
+    expect(face?.getAttribute("data-face")).toBe("f3");
+    expect(face?.getAttribute("data-label")).toBe("amber");
+    // No stored colour takes its person's hue still.
+    const atlas = screen.getByRole("button", { name: /^Atlas, / }).parentElement!;
+    expect(atlas.querySelector("[data-face]")?.getAttribute("data-label")).toBeTruthy();
+    // The face is decoration; no AI badge, no middle dot anywhere on the tile.
+    expect(face?.closest("[aria-hidden='true']")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("·");
+    expect(document.body.textContent).not.toContain("Mike");
+    expect(screen.getByText("Nothing waiting for you")).toBeTruthy();
+  });
+
+  it("from 860 px inside, waiting on the left and at work on the right", () => {
+    // A 4×2 in a 2560 window is about 1240 px wide.
+    const { container } = renderBoard(BOARD, { size: "4x2", win: 4 });
+    const labels = [...container.querySelectorAll("[data-slot='eyebrow']")].map(
+      (e) => e.textContent,
+    );
+    expect(labels).toEqual(["Waiting for you", "At work"]);
+    const left = screen.getByText("Waiting for you").parentElement!;
+    expect(left.textContent).toContain("Launch plan");
+    expect(left.textContent).not.toContain("Working on Design review");
+  });
+
+  it("a plain click on a row expands the tile on that row", () => {
+    const expanded: (ExpandOptions | undefined)[] = [];
+    renderBoard(BOARD, { expand: (o) => expanded.push(o) });
+    fireEvent.click(screen.getByRole("button", { name: /^Launch plan, Kestrel/ }));
+    expect(expanded.at(-1)).toEqual({ item: "p:p1" });
+    fireEvent.click(screen.getByRole("button", { name: "Kestrel, Available now" }));
+    expect(expanded.at(-1)).toEqual({ item: "d1" });
+  });
+
+  it("narrow and short: waiting rows, then who's at work in one pinned line, its count whole", () => {
+    // A 2×2 in a 1024 window (242×282): five agents don't fit as rows under three waiting.
+    const many: AnwBoard = {
+      ...BOARD,
+      approvals: [
+        ...BOARD.approvals,
+        { ...BOARD.approvals[0]!, id: "p2", messageId: "m2", title: "Second" },
+        { ...BOARD.approvals[0]!, id: "p3", messageId: "m3", title: "Third" },
+      ],
+      dis: ["Kestrel", "Atlas", "Wren", "Rook", "Heron"].map((name, i) => ({
+        ...BOARD.dis[0]!,
+        id: i === 0 ? "d1" : `d${i + 5}`,
+        name,
+      })),
+    };
+    const { container } = renderBoard(many, { size: "2x2", win: 0 });
+    expect(screen.queryByText("At work")).toBeNull();
+    const line = screen.getByRole("button", { name: /at work$/ });
+    expect(line.textContent).toBe("Kestrel, Atlas, Wren and 2 more at work");
+    // The count and "at work" sit in a Keep, so the fit check fails them if cut.
+    expect(line.querySelector("[data-keep]")?.textContent).toBe(" and 2 more at work");
+    expect(container.textContent).not.toContain("1 more");
+  });
+
+  it("nothing from agents: the quiet empty state, no full stop", () => {
+    renderBoard(EMPTY);
+    expect(screen.getByText("Nothing from agents right now")).toBeTruthy();
+    expect(copyProblems("Nothing from agents right now", { emptyState: true })).toEqual([]);
   });
 });

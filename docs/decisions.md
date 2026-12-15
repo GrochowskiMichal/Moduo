@@ -396,6 +396,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
 - 2026-12-15 · Catch up (HW-25): what's waiting for you in Chat, the message itself under who and why, with Reply, Later and Done; the old chat tile opens as Catch up
+- 2026-12-15 · Board (HW-24): agents drawn as people, what waits for you beside who's at work, what an agent holds in its row
 - 2026-12-15 · Close the day (HW-16): what's still open at day's end across modules, each with its one step; the button rolls your tasks to tomorrow
 - 2026-12-15 · Up next (HW-13): the next meeting as its start time with a countdown and Join, else the next task with Start
 - 2026-12-15 · People to reach (HW-22): Needs attention and Reconnect merged into one list, the reason first, with Write and Later; both old tiles open as one People to reach

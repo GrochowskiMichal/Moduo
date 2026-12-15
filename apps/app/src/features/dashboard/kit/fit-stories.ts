@@ -185,4 +185,15 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-catch-up--states",
     ],
   },
+  {
+    // HW-24: Board (W52).
+    name: "Board",
+    stories: [
+      "home-fit-board--large",
+      "home-fit-board--extra-large",
+      "home-fit-board--hover",
+      "home-fit-board--edges",
+      "home-fit-board--states",
+    ],
+  },
 ];

@@ -6,6 +6,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import type { RuntimeCapabilities } from "@/lib/runtime.types";
 
+import { fitAllowedSizes } from "../engine/grid-engine";
 import { WIDGET_SIZES, WIDGET_TYPES } from "../engine/types";
 import {
   allowedSizesFor,
@@ -288,6 +289,32 @@ describe("ANW-12: the Board widget (AC18, AC1)", () => {
     expect(
       galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: true }).filter((t) => t !== "board"),
     ).toEqual(galleryTypes(ALL_EDIT, DESKTOP_CAPS));
+  });
+});
+
+describe("HW-24: Board at its drawn sizes (AC1, AC2)", () => {
+  it("offers 2×2 and 4×2; a saved 4×4 Board opens as 4×2 in place", () => {
+    expect(allowedSizesFor("board")).toEqual(["2x2", "4x2"]);
+    expect(WIDGET_CATALOG.board.drawsOwnTitle).toBe(true);
+    const layout = {
+      version: 2 as const,
+      pages: [
+        {
+          id: "p",
+          widgets: [
+            { id: "b", type: "board" as const, size: "4x4" as const, x: 4, y: 0, config: {} },
+          ],
+        },
+      ],
+    };
+    const out = fitAllowedSizes(layout, allowedSizesFor);
+    expect(out.pages[0]!.widgets[0]).toMatchObject({
+      id: "b",
+      type: "board",
+      size: "4x2",
+      x: 4,
+      y: 0,
+    });
   });
 });
 
