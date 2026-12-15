@@ -236,7 +236,7 @@ function Gallery({ density }: { density: WidgetDensity }) {
     ["recently-linked", "4x2"],
     ["activity", "4x2"],
     ["notes", "4x2"],
-    ["email", "4x2"],
+    ["inbox", "4x2"],
     ["timetracking", "2x2"],
     // TV-H1:
     ["timetracking", "4x2"],

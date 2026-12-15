@@ -94,6 +94,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     isAvailable: (caps) => caps.hasEmail,
     openRoute: "/email",
+    // HW-18: a saved email tile opens as Inbox, in place.
+    replacedBy: "inbox",
+  },
+  // HW-18 (W49): Mail's own rows, Unread, Back today and Waiting for a reply.
+  // No platform gate: on the web the tile says "Mail lives on your Mac".
+  inbox: {
+    type: "inbox",
+    label: "Inbox",
+    moduleLabel: "Mail",
+    sizes: ["4x2", "4x4"],
+    defaultSize: "4x2",
+    defaultConfig: {},
+    openRoute: "/email",
+    drawsOwnTitle: true,
   },
   "recently-linked": {
     type: "recently-linked",
@@ -295,7 +309,7 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "notes",
   "today",
   "timetracking",
-  "email",
+  "inbox",
   "recently-linked",
   "activity",
   "needs-attention",

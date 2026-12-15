@@ -15,6 +15,7 @@ import {
   loadedSource,
   makeMockDashboardData,
 } from "../context/dashboard-data-context";
+import { inboxSample } from "./widgets/inbox-sample";
 
 const WS = "ws-gallery";
 const PROJECT = "b-gallery";
@@ -141,5 +142,7 @@ export function galleryPreviewData(): DashboardData {
       habit("h2", "Walk", "b", [1, 2, 3]),
       habit("h3", "Write", "c", [0, 2]),
     ]),
+    // HW-18: Inbox's preview, a few unread and one of each other part.
+    mailHome: loadedSource(inboxSample({ nowMs: Date.now(), unread: 4, back: 1, wait: 1 })),
   });
 }

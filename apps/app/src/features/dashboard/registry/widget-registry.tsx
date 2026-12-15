@@ -14,10 +14,10 @@ import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CountdownWidget } from "../ui/widgets/countdown-widget";
 import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
-import { EmailInboxWidget } from "../ui/widgets/email-inbox-widget";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
+import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
 import { NeedsAttentionWidget } from "../ui/widgets/needs-attention-widget";
 import { NotesWidget } from "../ui/widgets/notes-widget";
 import { PinnedWidget } from "../ui/widgets/pinned-widget";
@@ -41,7 +41,9 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // before that (retireReplacedKinds).
   calendar: TodayWidgetLazy,
   timetracking: TimetrackingWidget,
-  email: EmailInboxWidget,
+  // HW-18: a saved email tile loads as Inbox; this only covers a blob read
+  // before that (retireReplacedKinds).
+  email: InboxWidgetLazy,
   "recently-linked": RecentlyLinkedWidget,
   activity: ActivityFeedWidget,
   "needs-attention": NeedsAttentionWidget,
@@ -73,6 +75,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   view: ViewWidgetLazy,
   // HW-14:
   deadlines: DeadlinesWidgetLazy,
+  // HW-18:
+  inbox: InboxWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

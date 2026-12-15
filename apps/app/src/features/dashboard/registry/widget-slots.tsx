@@ -24,6 +24,7 @@ import {
   FocusTimerExpandedLazy,
   FocusTimerSettingsLazy,
 } from "../ui/widgets/focus-timer-widget-lazy";
+import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
 import { WeatherExpandedLazy, WeatherSettingsLazy } from "../ui/widgets/weather-lazy";
@@ -66,6 +67,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   view: { Expanded: ViewExpandedLazy, Settings: ViewSettingsLazy },
   // HW-14:
   deadlines: { Expanded: DeadlinesExpandedLazy },
+  // HW-18:
+  inbox: { Expanded: InboxExpandedLazy, Settings: InboxSettingsLazy },
   // HW-41:
   weather: { Expanded: WeatherExpandedLazy, Settings: WeatherSettingsLazy },
 };
