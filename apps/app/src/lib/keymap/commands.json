@@ -780,6 +780,131 @@
       "rebindable": true
     },
     {
+      "id": "home.toggle-edit",
+      "label": "Edit Home or finish editing",
+      "group": "Home",
+      "scope": "home",
+      "defaultKeys": ["E"],
+      "rebindable": true
+    },
+    {
+      "id": "home.tile-left",
+      "label": "Widget to the left",
+      "group": "Home",
+      "scope": "home-tile",
+      "defaultKeys": ["ArrowLeft"],
+      "rebindable": true,
+      "overrides": true
+    },
+    {
+      "id": "home.tile-right",
+      "label": "Widget to the right",
+      "group": "Home",
+      "scope": "home-tile",
+      "defaultKeys": ["ArrowRight"],
+      "rebindable": true,
+      "overrides": true
+    },
+    {
+      "id": "home.tile-up",
+      "label": "Widget or row above",
+      "group": "Home",
+      "scope": "home-tile",
+      "defaultKeys": ["ArrowUp"],
+      "rebindable": true
+    },
+    {
+      "id": "home.tile-down",
+      "label": "Widget or row below",
+      "group": "Home",
+      "scope": "home-tile",
+      "defaultKeys": ["ArrowDown"],
+      "rebindable": true
+    },
+    {
+      "id": "home.expand",
+      "label": "Expand the widget",
+      "group": "Home",
+      "scope": "home-tile",
+      "defaultKeys": ["Enter"],
+      "rebindable": false
+    },
+    {
+      "id": "home.open",
+      "label": "Open in its module",
+      "group": "Home",
+      "scope": "home-tile",
+      "defaultKeys": ["Mod+Enter"],
+      "rebindable": true
+    },
+    {
+      "id": "home.one-step",
+      "label": "Check off, start or join",
+      "group": "Home",
+      "scope": "home-tile",
+      "defaultKeys": ["Space"],
+      "rebindable": true
+    },
+    {
+      "id": "home.leave",
+      "label": "Back to the widget, or leave the widgets",
+      "group": "Home",
+      "scope": "home-tile",
+      "defaultKeys": ["Escape"],
+      "rebindable": false,
+      "overrides": true
+    },
+    {
+      "id": "home.move-left",
+      "label": "Move the widget left",
+      "group": "Home",
+      "scope": "home-edit",
+      "defaultKeys": ["ArrowLeft"],
+      "rebindable": true,
+      "overrides": true
+    },
+    {
+      "id": "home.move-right",
+      "label": "Move the widget right",
+      "group": "Home",
+      "scope": "home-edit",
+      "defaultKeys": ["ArrowRight"],
+      "rebindable": true,
+      "overrides": true
+    },
+    {
+      "id": "home.move-up",
+      "label": "Move the widget up",
+      "group": "Home",
+      "scope": "home-edit",
+      "defaultKeys": ["ArrowUp"],
+      "rebindable": true
+    },
+    {
+      "id": "home.move-down",
+      "label": "Move the widget down",
+      "group": "Home",
+      "scope": "home-edit",
+      "defaultKeys": ["ArrowDown"],
+      "rebindable": true
+    },
+    {
+      "id": "home.grow",
+      "label": "Next size up",
+      "group": "Home",
+      "scope": "home-edit",
+      "defaultKeys": ["Shift+ArrowRight", "Shift+ArrowDown"],
+      "rebindable": true
+    },
+    {
+      "id": "home.shrink",
+      "label": "Next size down",
+      "group": "Home",
+      "scope": "home-edit",
+      "defaultKeys": ["Shift+ArrowLeft", "Shift+ArrowUp"],
+      "rebindable": true
+    },
+    {
       "id": "email.next",
       "label": "Next thread",
       "group": "Email",

@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · Home from the keyboard (HW-4): one tab stop per page, arrows between tiles, Tab into a tile, keys in the key table under two new scopes, focus back on the tile when the box closes
 - 2026-12-15 · Today (HW-12): one day line of your meetings, personal things, focus time and planned work, and the old calendar tile opens as Today
 - 2026-12-15 · Home's click model and settings (HW-3): a click on a tile opens one centred box, ⌘-click and the title open the module, and settings live in that box beside the live tile
 - 2026-12-15 · Home widget kit (HW-2): pixel-size layouts, rows that never leave "1 more", five display steps, states drawn once, and a fit check over Storybook
