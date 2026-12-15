@@ -19,20 +19,13 @@
 //   one Undo).
 
 import { $createTextNode, type NodeKey } from "lexical";
-import { ChevronDown, Circle, Inbox, LayoutTemplate, Paperclip, Plus } from "lucide-react";
+import { Circle, LayoutTemplate, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { descriptionPlainText } from "../../../../../../supabase/functions/_shared/description-markdown";
 import { Button } from "../../../components/ui/button";
 import { Chip } from "../../../components/ui/chip";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "../../../components/ui/dropdown-menu";
 import { Input } from "../../../components/ui/input";
 import { Kbd } from "../../../components/ui/kbd";
 import { dispatchOpenCapture } from "../../../lib/capture-open";
@@ -42,20 +35,18 @@ import { useStoreSnapshot, useWorkspaceStore } from "../../../lib/sync/react";
 import { localDayOf } from "../../../lib/task-rows";
 import { formatDay, formatDayTime } from "../../../lib/time-format";
 import { undoToast } from "../../../lib/undo-toast";
-import { cn } from "../../../lib/utils";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { dragHasFiles, filesFromDataTransfer } from "../../attachments/files";
 import { EntityTextEditor, type EntityTextEditorApi } from "../../spine/editor/entity-text-editor";
 import type { MenuPickApi } from "../../spine/editor/mention-menu-plugin";
 import { dateCommandDay } from "../../spine/grammar";
-import { resolveEntityIcon } from "../../spine/icon-map";
 import type { MentionCandidate } from "../../spine/mention";
 import { useReferences } from "../../spine/references/context";
 import { openReferenceFull } from "../../spine/references/open";
 import { useAssignees } from "../assignees";
 import { positionsAfter } from "../helpers";
-import type { Bucket, Task } from "../model";
+import type { Task } from "../model";
 import {
   captureDates,
   type CaptureToken,
@@ -87,8 +78,12 @@ import {
   draftHasContent,
   EMPTY_DRAFT,
   EMPTY_FIELDS,
+  goneDestination,
   loadDraft,
+  restoredWords,
+  sameOpenRestored,
   saveDraft,
+  startDestination,
 } from "./capture-draft";
 import {
   captureAttachments,
@@ -313,6 +308,9 @@ export function TaskCaptureBody({
           ? refused
           : null;
     const refusedNow = restored === refused;
+    // The same open mounted again (the bar's words before its line took focus): what the
+    // first mount found decides, or its own save would read as "Draft restored".
+    const restoredHere = sameOpenRestored(context, Boolean(restored));
     if (refusedNow) clearDraft(owner.userId, owner.workspaceId, "refused");
     let start: CaptureDraft = restored ?? EMPTY_DRAFT;
     // Typed under another type (⌘2, then back): those words come along.
@@ -342,12 +340,12 @@ export function TaskCaptureBody({
     }
     return {
       draft: start,
-      restored: Boolean(restored),
+      restored: restoredHere,
       // A refused capture opened again (or by its Restore) brings its files
       // back too (AT-3).
       files: refusedNow
         ? takeRefusedFiles(owner.userId, owner.workspaceId)
-        : restored
+        : restoredHere
           ? takeRefusedFiles(owner.userId, owner.workspaceId, true)
           : [],
     };
@@ -399,15 +397,8 @@ export function TaskCaptureBody({
   const [destination, setDestination] = useState<{
     projectId: string | null;
     sectionId: string | null;
-  }>(
-    // A kept draft comes back where it was going (assumption 17); a fresh one
-    // lands "here".
-    () =>
-      (context?.inbox ? null : initial.draft.fields.destination) ?? {
-        projectId: context?.destination?.projectId ?? null,
-        sectionId: context?.destination?.sectionId ?? null,
-      },
-  );
+  }>(() => startDestination(Boolean(bar), context, initial.draft.fields.destination));
+  const [keptDestination] = useState(() => initial.draft.fields.destination ?? null);
   const [sourceOn, setSourceOn] = useState(() => sourceStartsOn(context?.source, Boolean(bar)));
   const [restoredNotice, setRestoredNotice] = useState(initial.restored);
   const [pasted, setPasted] = useState<string | null>(initial.draft.pasted ?? null);
@@ -443,13 +434,27 @@ export function TaskCaptureBody({
       keep,
       description,
       subtasks,
-      fields: { ...fields, destination },
+      // The Inbox never changes where the kept draft was going (it's kept per type).
+      fields: { ...fields, destination: context?.inbox ? keptDestination : destination },
       pasted,
       mentions: mentioned,
     };
     if (held) held.current = now;
     else saveDraft(owner.userId, owner.workspaceId, now);
-  }, [owner, held, segments, keep, description, subtasks, fields, destination, pasted, mentioned]);
+  }, [
+    owner,
+    held,
+    segments,
+    keep,
+    description,
+    subtasks,
+    fields,
+    destination,
+    keptDestination,
+    context?.inbox,
+    pasted,
+    mentioned,
+  ]);
 
   // The title takes the caret once the dialog has settled.
   useEffect(() => {
@@ -600,16 +605,12 @@ export function TaskCaptureBody({
 
   // ── where it goes ─────────────────────────────────────────────────────────
   // A kept draft's project may be gone since (deleted, or no longer shared with you):
-  // it lands "here" instead of in a project nobody can open.
-  // The bar's New only: the old dialog runs unchanged with the flag off (spec §16).
+  // in the bar it lands "here" instead (the old dialog runs unchanged, spec §16).
   const inBar = Boolean(bar);
   useEffect(() => {
-    if (!inBar || !bundle || !destination.projectId) return;
-    if (projects.some((p) => p.id === destination.projectId)) return;
-    const back = context?.destination?.projectId ?? null;
-    if (back === destination.projectId) return;
-    setDestination({ projectId: back, sectionId: context?.destination?.sectionId ?? null });
-  }, [inBar, bundle, projects, destination.projectId, context]);
+    const back = goneDestination(inBar && Boolean(bundle), projects, destination, context);
+    if (back) setDestination(back);
+  }, [inBar, bundle, projects, destination, context]);
   const team = teams.find((t) => t.id === values.teamId) ?? null;
   const teamDefault = team?.defaultProjectId
     ? (projects.find((p) => p.id === team.defaultProjectId) ?? null)
@@ -1424,7 +1425,7 @@ export function TaskCaptureBody({
         onDone();
       }
       toast(madeTitle, {
-        description: `From “${choice.name}” · ${where}`,
+        description: `From “${choice.name}”${bar ? ", in " : " · "}${where}`,
         action: {
           label: "Open",
           onClick: () => openReferenceFull({ type: "task", id: created }),
@@ -1595,7 +1596,7 @@ export function TaskCaptureBody({
     needsProject,
     unfiledFor: unfiledFor ? personName(unfiledFor) : null,
     // A restored draft's "Clear" comes first; the offer's line waits for it.
-    offered: Boolean(context?.source) && !sourceOn && !restoredNotice,
+    offered: Boolean(context?.source?.offer) && !sourceOn && !restoredNotice,
   });
   const status = !writable ? (
     "You have view-only access to tasks."
@@ -1605,7 +1606,7 @@ export function TaskCaptureBody({
     footerHint
   ) : restoredNotice ? (
     <>
-      Draft restored{" "}
+      {restoredWords(Boolean(bar))}
       <button
         type="button"
         className="underline-offset-2 hover:text-foreground hover:underline"
@@ -1681,6 +1682,7 @@ export function TaskCaptureBody({
   );
   const pills = (
     <CapturePills
+      bar={Boolean(bar)}
       values={values}
       people={people}
       teams={teams}
@@ -1732,6 +1734,7 @@ export function TaskCaptureBody({
         <PastePanel
           list={pastedList}
           describe={describeLine}
+          bar={Boolean(bar)}
           buttonRef={createListRef}
           onCreate={() => createPasted(false)}
           onKeep={keepPastedAsOne}
@@ -2059,12 +2062,15 @@ function TemplatePickPanel({
 function PastePanel({
   list,
   describe,
+  bar,
   buttonRef,
   onCreate,
   onKeep,
   onCancel,
 }: {
   list: ReturnType<typeof parsePastedList>;
+  /** In the bar's New: its copy has no middle dot. */
+  bar: boolean;
   /** What a line becomes: its title, and what its words set ("Due Oct 12"). */
   describe: (line: string) => { title: string; facts: string[] };
   buttonRef: React.RefObject<HTMLButtonElement | null>;
@@ -2074,6 +2080,7 @@ function PastePanel({
 }) {
   const n = list.count;
   const preview = list.items.slice(0, 4);
+  const sep = bar ? ", " : " · ";
   return (
     <section
       aria-label={`Create ${n} tasks?`}
@@ -2093,7 +2100,7 @@ function PastePanel({
             <li key={`${i}-${item.title}`} className="truncate">
               <Circle className="me-1.5 inline size-icon-xs" aria-hidden />
               <span className="text-foreground">{line.title}</span>
-              {facts.length ? ` · ${facts.join(" · ")}` : ""}
+              {facts.length ? `${sep}${facts.join(sep)}` : ""}
             </li>
           );
         })}
@@ -2108,7 +2115,7 @@ function PastePanel({
             list.overCap ? `${list.overCap} past the 500 limit, left out` : null,
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join(sep)}
         </p>
       ) : null}
       <div className="flex items-center gap-2">

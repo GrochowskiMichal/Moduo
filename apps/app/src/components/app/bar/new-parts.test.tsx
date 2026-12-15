@@ -20,7 +20,8 @@ const h = rs.hoisted(() => ({
   store: null as unknown,
   workspace: { selectedWorkspaceId: "w1", modulePermissions: { tasks: "edit" } },
   auth: { runtime: null as unknown, userId: "u-me" },
-  templates: { templates: [], loaded: true, supported: true },
+  templates: { templates: [] as unknown[], loaded: true, supported: true },
+  applyTemplate: null as null | ((...args: unknown[]) => Promise<{ ok: boolean }>),
   assignees: {
     assignees: [
       {
@@ -54,6 +55,15 @@ rs.mock("../../../providers/workspace-provider", () => ({ useWorkspace: () => h.
 rs.mock("../../../features/tasks/assignees", () => ({ useAssignees: () => h.assignees }));
 rs.mock("../../../features/tasks/templates/templates-store", () => ({
   useTemplates: () => h.templates,
+}));
+
+import * as actualTemplateOps from "../../../features/tasks/templates/ops" with {
+  rstest: "importActual",
+};
+rs.mock("../../../features/tasks/templates/ops", () => ({
+  ...actualTemplateOps,
+  applyProjectTemplate: (...args: unknown[]) =>
+    h.applyTemplate ? h.applyTemplate(...args) : Promise.resolve({ ok: true }),
 }));
 
 import { TaskCaptureBody } from "../../../features/tasks/capture/task-capture";
@@ -108,6 +118,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   h.store = null;
+  h.templates = { templates: [], loaded: true, supported: true };
+  h.applyTemplate = null;
   cleanup();
   window.localStorage.clear();
 });
@@ -350,10 +362,49 @@ describe("Project: making it, and Undo", () => {
       }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    tasksApi().purgeTrash = rs.fn(async () => {});
     const removal = writes.find((w) => JSON.stringify(w.changes).includes('"remove"'));
     expect(removal).toBeTruthy();
     await waitFor(() => expect(tasksApi().deleteProject).toHaveBeenCalled());
     await waitFor(() => expect(removal?.settle).toHaveBeenCalled());
+    // Taken back without a trace: not left in Recently deleted.
+    expect(tasksApi().purgeTrash).toHaveBeenCalledWith(
+      expect.objectContaining({ entityType: "bucket" }),
+    );
+  });
+
+  it("one made from a template offers Open only: deleting it would send its tasks to people's Inboxes", async () => {
+    fakeStore();
+    h.templates = {
+      templates: [{ id: "tpl-1", kind: "project", name: "Client website", deletedAt: null }],
+      loaded: true,
+      supported: true,
+    };
+    h.applyTemplate = rs.fn(async () => ({ ok: true }));
+    const onDone = rs.fn();
+    render(
+      <>
+        <ProjectNewBody
+          token={<span>Project</span>}
+          tabsRow={<div>tabs</div>}
+          draft=""
+          onDraftChange={() => {}}
+          onDone={onDone}
+          registerEscape={() => {}}
+        />
+        <Toaster />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Client website/ }));
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Project name" }), { key: "Enter" });
+    expect(h.applyTemplate).toHaveBeenCalled();
+    // Its own toast (sonner keeps earlier tests' toasts around): Open, and no Undo.
+    const made = (await screen.findByText("Project from Client website")).closest(
+      "[data-sonner-toast]",
+    );
+    const buttons = [...(made?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+    expect(buttons).toContain("Open");
+    expect(buttons).not.toContain("Undo");
   });
 
   it("a create the server refuses takes its toast away and says why", async () => {

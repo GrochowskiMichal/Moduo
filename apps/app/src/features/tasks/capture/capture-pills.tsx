@@ -108,6 +108,8 @@ type Props = {
   templateMode?: boolean;
   /** With a template: Due shows only when the template counts from its due date. */
   templateDue?: boolean;
+  /** In the bar's New: its copy has no middle dot. */
+  bar?: boolean;
 };
 
 const PRIORITIES: Array<{ level: PriorityLevel; label: string }> = [
@@ -144,7 +146,9 @@ export function CapturePills({
   onTemplate,
   templateMode = false,
   templateDue = false,
+  bar = false,
 }: Props) {
+  const sep = bar ? ", " : " · ";
   const team = teams.find((t) => t.id === values.teamId) ?? null;
   const assigneeId = values.assigneeId === undefined ? me : values.assigneeId;
   const someoneElse = assigneeId && assigneeId !== me ? assigneeId : null;
@@ -173,9 +177,9 @@ export function CapturePills({
         <span className="truncate">
           {shown
             ? team
-              ? `${shown.name} · ${team.name}`
+              ? `${shown.name}${sep}${team.name}`
               : shown.name
-            : `${team?.name} · unclaimed`}
+            : `${team?.name}${sep}unclaimed`}
         </span>
       </span>
     ) : values.assigneeId === null ? (

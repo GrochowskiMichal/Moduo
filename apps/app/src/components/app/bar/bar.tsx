@@ -231,7 +231,8 @@ export function SearchNewBar({ navItems }: { navItems: readonly ModuleNavItem[] 
         if (request?.type && request.type !== "task") return false;
         openBar({
           verb: "new",
-          scope: request?.destination ? "tasks" : "home",
+          // A refused capture's Restore goes back where it was going, not to your Inbox.
+          scope: request?.destination || request?.fromRefused ? "tasks" : "home",
           query: request?.draft ?? "",
           request: request ?? {},
         });

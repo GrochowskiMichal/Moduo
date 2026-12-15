@@ -177,27 +177,36 @@ export function ProjectNewBody({
           return false;
         });
     }
-    const toastId = undoToast(name, {
-      description: "Project",
-      // It leaves the lists at once; the server delete follows once the create has landed.
-      onUndo: () => {
-        const gone = store.begin([{ table: "buckets", remove: id }]);
-        void saved.then(async (ok) => {
-          if (!ok) return gone.settle();
-          await runtime.tasks
-            .deleteProject({ workspaceId, projectId: id })
-            .then(() => store.syncNow().catch(() => undefined))
-            .then(
-              () => gone.settle(),
-              () => {
-                gone.fail();
-                toast.error(`Couldn't undo ${name}.`);
-              },
-            );
+    const open = { label: "Open", onClick: () => openReferenceFull({ type: "project", id }) };
+    // A template's project comes with its tasks: deleting it would send them to people's
+    // Inboxes, so it offers Open only. A blank one is taken back without a trace: deleted,
+    // then purged from Recently deleted.
+    const toastId = template
+      ? toast(name, { description: `Project from ${template.name}`, action: open })
+      : undoToast(name, {
+          description: "Project",
+          // It leaves the lists at once; the server follows once the create has landed.
+          onUndo: () => {
+            const gone = store.begin([{ table: "buckets", remove: id }]);
+            void saved.then(async (ok) => {
+              if (!ok) return gone.settle();
+              await runtime.tasks
+                .deleteProject({ workspaceId, projectId: id })
+                .then(() =>
+                  runtime.tasks.purgeTrash({ workspaceId, entityType: "bucket", entityId: id }),
+                )
+                .then(() => store.syncNow().catch(() => undefined))
+                .then(
+                  () => gone.settle(),
+                  () => {
+                    gone.fail();
+                    toast.error(`Couldn't undo ${name}.`);
+                  },
+                );
+            });
+          },
+          link: open,
         });
-      },
-      link: { label: "Open", onClick: () => openReferenceFull({ type: "project", id }) },
-    });
     // Not made after all: its toast goes, the error says why.
     void saved.then((ok) => {
       if (!ok) toast.dismiss(toastId);
