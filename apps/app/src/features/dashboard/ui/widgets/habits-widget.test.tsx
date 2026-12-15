@@ -168,7 +168,7 @@ describe("the add field", () => {
     return { added, ticked, field };
   }
 
-  it("Esc cancels: nothing is saved, even as the field loses focus", async () => {
+  it("Esc cancels: the field closes and nothing is saved", async () => {
     const { added, field } = setup();
     fireEvent.change(field, { target: { value: "Journal" } });
     fireEvent.keyDown(field, { key: "Escape" });

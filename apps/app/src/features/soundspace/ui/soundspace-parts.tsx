@@ -50,8 +50,10 @@ const ADD_H = 36;
 const MIXES_H = 76;
 /** …and this much width. */
 const MIXES_MIN_W = 240;
-/** The empty state's buttons from this width. */
+/** The empty state's "Add a sound" from this width… */
 const EMPTY_BUTTONS_MIN_W = 200;
+/** …and a ready-made mix beside it from this one (narrower, the two don't fit). */
+const EMPTY_MIX_MIN_W = 300;
 
 /** The studio's `g4soundNone`: three level lines and their knobs, and a sound's waves. */
 export const SOUND_NONE_DRAWING = (
@@ -144,8 +146,10 @@ export function SoundLevel({
   }
   if (!canWrite) return <LevelBar row={row} width={width} />;
   return (
+    // A press on the track sets the level; it never expands the tile.
     <TileRowControl>
       <Slider
+        data-no-expand=""
         size="sm"
         thumbLabel={`${row.name} level`}
         className="shrink-0"
@@ -184,7 +188,6 @@ export function PlayPause({
       }}
       disabled={disabled}
       aria-label={playing ? "Pause the space" : "Play the space"}
-      aria-pressed={playing}
       className={cn(
         "grid size-8 shrink-0 place-items-center rounded-full disabled:opacity-50",
         playing
@@ -326,6 +329,8 @@ function Mixes({
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(line);
+    // The hidden copies widen when the web font arrives.
+    observer.observe(probe);
     return () => observer.disconnect();
   }, []);
   return (
@@ -385,7 +390,7 @@ function EmptyView({
   const buttons =
     canWrite && inner.width >= EMPTY_BUTTONS_MIN_W ? (
       <span className="flex gap-2">
-        {firstMix ? (
+        {firstMix && inner.width >= EMPTY_MIX_MIN_W ? (
           <Button
             type="button"
             variant="secondary"

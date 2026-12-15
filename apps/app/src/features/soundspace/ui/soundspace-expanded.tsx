@@ -16,6 +16,7 @@ import { formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 import { ROW_FOCUS_RING } from "../../dashboard/kit/focus-ring";
+import { WidgetState } from "../../dashboard/kit/widget-state";
 import type { ExpandedSlotProps } from "../../dashboard/registry/widget-slots";
 import type { PointSoundId } from "../catalog";
 import { mixChoices, mixLabel, sleepLabel, soundRows, soundStatus } from "../home";
@@ -28,13 +29,22 @@ import {
 } from "../store";
 import { AddSound } from "./add-sound";
 import { BinauralCard, VoiceCard } from "./sound-card";
-import { ADD_SOUND, PlayPause, SoundIcon, SoundLevel } from "./soundspace-parts";
+import {
+  ADD_SOUND,
+  PlayPause,
+  SOUND_NONE_DRAWING,
+  SoundIcon,
+  SoundLevel,
+  SOUNDSPACE_EMPTY,
+} from "./soundspace-parts";
 import { viewActions } from "./soundspace-widget";
 import { type Selection, Stage } from "./stage";
 import { type SoundspaceActions, useSoundspaceScene } from "./use-soundspace-scene";
 
 /** The sliders' width in the box. */
 const BOX_SLIDER_W = 220;
+
+const NOTHING = () => {};
 
 function SelectionCard({
   scene,
@@ -132,10 +142,16 @@ export function SoundspaceExpanded({ widget, canWrite, updateConfig, item }: Exp
           solo={solo}
           selected={selected}
           onSelect={setSelected}
-          onMove={actions.move}
-          onVolumeStep={actions.stepVolume}
-          onRemove={actions.removePoint}
-          card={<SelectionCard scene={scene} selected={selected} solo={solo} actions={actions} />}
+          // A reader sees where each sound sits; moving, removing and the
+          // cards are a writer's.
+          onMove={canWrite ? actions.move : NOTHING}
+          onVolumeStep={canWrite ? actions.stepVolume : NOTHING}
+          onRemove={canWrite ? actions.removePoint : NOTHING}
+          card={
+            canWrite ? (
+              <SelectionCard scene={scene} selected={selected} solo={solo} actions={actions} />
+            ) : null
+          }
           coach={!moved}
           className="mt-4 aspect-square w-full shrink-0"
         />
@@ -165,7 +181,13 @@ export function SoundspaceExpanded({ widget, canWrite, updateConfig, item }: Exp
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {empty ? (
-            <p className="py-2 text-base text-muted-foreground">Nothing in the mix yet</p>
+            <div className="min-h-0 flex-1">
+              <WidgetState
+                kind="empty"
+                title={SOUNDSPACE_EMPTY}
+                illustration={SOUND_NONE_DRAWING}
+              />
+            </div>
           ) : null}
           {rows.map((row) => (
             <div

@@ -83,7 +83,9 @@ async function flush(id: string, reload: Reload): Promise<void> {
       await runtime.habits.setChecks({ id, checks: [...target] });
       if (state.checks[id] !== target) continue; // a newer tap: write again
       await reload();
-      if (state.checks[id] === target) setPending(id, undefined);
+      // A tap during the reload: it found this habit in flight, so write it here.
+      if (state.checks[id] !== target) continue;
+      setPending(id, undefined);
       break;
     }
   } catch {
@@ -160,6 +162,11 @@ export function removeHabit(workspaceId: string | null, habit: HabitRow, reload:
       setRemoved(habit.id, false);
       toast.error("Couldn't remove that habit");
     });
+}
+
+/** Tests only: the unsaved ticks and removals right now. */
+export function pendingForTests(): HabitsPending {
+  return state;
 }
 
 /** Tests only: forget every unsaved tick and removal. */

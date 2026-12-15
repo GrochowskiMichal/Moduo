@@ -72,7 +72,6 @@ describe("the live Soundspace tile", () => {
     render(<Live config={RAINY} />);
     const play = screen.getByRole("button", { name: "Play the space" });
     expect(play.hasAttribute("data-one-step")).toBe(true);
-    expect(play.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("an empty space offers a mix and Add a sound", () => {
