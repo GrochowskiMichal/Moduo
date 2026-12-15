@@ -73,6 +73,10 @@ describe("Recent notes' rows", () => {
     expect(noteTouched(at(13), NOW)).toBe("Yesterday");
     expect(noteTouched(at(11), NOW)).toBe(formatPastDay(at(11), NOW));
     expect(noteTouched(at(2), NOW)).toBe(formatPastDay(at(2), NOW));
+    // This week is a weekday (no digits); further back is the date, never relative ("2h ago").
+    expect(noteTouched(at(11), NOW)).not.toMatch(/\d/);
+    expect(noteTouched(at(2), NOW)).toMatch(/\b2\b/);
+    expect(noteTouched(at(2), NOW)).not.toMatch(/ago/);
     expect(noteTouched("not a date", NOW)).toBe("");
   });
 });
@@ -87,6 +91,12 @@ describe("a note's first line", () => {
   it("is the text's first line when it doesn't repeat the title", () => {
     expect(noteFirstLine("Phase 2 risks", "Timeline slips.\nJonas owns the copy.")).toBe(
       "Timeline slips.",
+    );
+  });
+
+  it("knows the title echoed back even when its spaces differ", () => {
+    expect(noteFirstLine("Phase  2 risks", "Phase 2 risks\nJonas owns the copy.")).toBe(
+      "Jonas owns the copy.",
     );
   });
 

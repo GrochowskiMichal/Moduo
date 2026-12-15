@@ -112,6 +112,17 @@ describe("click model", () => {
     expect(screen.getByRole("dialog", { name: "Notes" })).toBeTruthy();
   });
 
+  it("Recent notes expands on the clicked note, highlighted; a click in the box opens it (HW-36)", async () => {
+    const recent: WidgetInstance = { ...NOTES, id: "rn1", type: "recent-notes" };
+    render(<Harness widgets={[recent]} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Kickoff notes/ }));
+    const box = screen.getByRole("dialog", { name: "Recent notes" });
+    const inBox = await within(box).findByRole("button", { name: /Kickoff notes/ });
+    expect(inBox.closest("[data-row]")?.className).toContain("bg-state-active");
+    fireEvent.click(inBox);
+    expect(opened).toEqual([{ type: "note", id: "note-1" }]);
+  });
+
   it("⌘-click and the title open the module, not the box", () => {
     const { container } = render(<Harness widgets={[NOTES]} />);
     fireEvent.click(tile(container, "n1"), { metaKey: true });

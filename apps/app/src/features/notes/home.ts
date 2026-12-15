@@ -5,8 +5,9 @@
  * has none), a globe when it's published, its first line, and when it was
  * touched: the clock time today, else "Yesterday", the weekday, the date.
  *
- * Archived notes are left out, as Notes' sidebar leaves them out of the tree
- * (they live in its Archive). Input rows come from `runtime.notesV2.recent`
+ * Archived notes are left out (the read already leaves them out; this guards
+ * any other caller). A page inside an archived note isn't itself marked
+ * archived, so it still shows. Input rows come from `runtime.notesV2.recent`
  * (trashed already excluded, newest first).
  */
 
@@ -46,7 +47,7 @@ const FIRST_LINE_MAX = 200;
  * its spaces collapsed.
  */
 export function noteFirstLine(title: string, bodyText: string): string {
-  const own = (title ?? "").trim();
+  const own = (title ?? "").replace(/\s+/g, " ").trim();
   const lines = (bodyText ?? "")
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())

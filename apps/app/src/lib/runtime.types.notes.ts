@@ -123,8 +123,8 @@ export type NotesV2Runtime = {
   /** Public read URL for a published note's token (NO-9, the notes-public
    * edge function renders the subtree from body_md). Pure string builder. */
   publishedUrl(token: string): string;
-  /** Recently-touched notes for the dashboard widget (NO-10). Trashed
-   * excluded; degrades to [] pre-migration (a widget never walls). */
+  /** Recently-touched notes for the dashboard widget (NO-10). Trashed and
+   * archived notes excluded (HW-36); degrades to [] pre-migration (a widget never walls). */
   recent(input: { workspaceId: string; limit?: number }): Promise<
     {
       id: string;
