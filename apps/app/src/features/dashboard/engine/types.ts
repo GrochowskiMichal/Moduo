@@ -110,6 +110,8 @@ export const WIDGET_TYPES = [
   "catch-up",
   // HW-36: Recent notes (W33), Notes' recently touched notes; replaces "notes".
   "recent-notes",
+  // HW-30: Hub (W19), the heart of a scoped page; "pinned" is its smallest size.
+  "hub",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

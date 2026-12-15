@@ -351,6 +351,24 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     sizes: ["2x2", "4x2"],
     defaultSize: "2x2",
     defaultConfig: {},
+    // HW-30: Pinned item is the Hub's smallest form; a saved tile opens as a
+    // Hub in place, its pick (`config.pinned`) kept.
+    replacedBy: "hub",
+  },
+  // HW-30 (W19): a client (or project, person) with its people, next meeting,
+  // open tasks and latest; at 1×1 and 2×1 it's Pinned item. About the tile's
+  // pick, else its page's scope (HW-6). Title and ⌘-click open what it's about.
+  hub: {
+    type: "hub",
+    label: "Hub",
+    moduleLabel: "Contacts",
+    sizes: ["1x1", "2x1", "2x2", "4x2", "4x4"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    // It reads the task store, like the other Contacts tiles.
+    permissionModule: "tasks",
+    openRoute: "/contacts",
+    drawsOwnTitle: true,
   },
   // TV-H1 (decision 12, CH70): one row per person, Chat's "now" line above
   // Tasks' load. `teamId` narrows it to one team (none = everyone).

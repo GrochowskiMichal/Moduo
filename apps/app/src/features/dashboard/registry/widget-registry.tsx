@@ -18,9 +18,9 @@ import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
+import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
-import { PinnedWidget } from "../ui/widgets/pinned-widget";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
 import { RecentNotesWidgetLazy } from "../ui/widgets/recent-notes-lazy";
 import { TeamWidget } from "../ui/widgets/team-widget";
@@ -67,7 +67,9 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   countdown: CountdownWidgetLazy,
   "quick-capture": QuickCaptureWidget,
   habits: HabitsWidget,
-  pinned: PinnedWidget,
+  // HW-30: a saved Pinned tile loads as a Hub; this only covers a blob read
+  // before that (retireReplacedKinds).
+  pinned: HubWidgetLazy,
   // HW-25: a saved chat tile loads as Catch up; this only covers a blob read
   // before that (retireReplacedKinds).
   chat: CatchUpWidgetLazy,
@@ -99,6 +101,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "catch-up": CatchUpWidgetLazy,
   // HW-36: W33 Recent notes (its own chunk).
   "recent-notes": RecentNotesWidgetLazy,
+  // HW-30 (its own chunk):
+  hub: HubWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

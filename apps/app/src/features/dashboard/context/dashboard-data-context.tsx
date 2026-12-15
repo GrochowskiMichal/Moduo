@@ -69,10 +69,12 @@ import type { CatchupChatData, MeetingNotesData } from "../close-day";
 import { countdownNeedsItems } from "../countdown-needs";
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
+import { hubNeeds, type HubReads, NO_HUB_READS } from "../hub-subject";
 import { viewNeeds } from "../view-source";
 import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
 import { activityOnScopedPage } from "./activity-data";
 import { EMPTY_CATCHUP_CHAT, NO_MEETING_NOTES, useCloseDayData } from "./close-day-data";
+import { useHubSource } from "./hub-data";
 import { idleSource, useSource, type WidgetSource } from "./use-source";
 import { waitingMailOf } from "./waiting-mail";
 
@@ -131,6 +133,8 @@ export interface DashboardData {
   catchupChat: WidgetSource<CatchupChatData>;
   /** HW-16: which of today's meetings have a linked note. */
   meetingNotes: WidgetSource<MeetingNotesData>;
+  /** HW-30: what the Hubs are about (`context/hub-data.ts`). */
+  hub: WidgetSource<HubReads>;
 }
 
 /** What Waiting on reads of mail (HW-20): the engine's Follow-ups, desktop only (K10). */
@@ -246,6 +250,7 @@ const DEFAULT_DATA: DashboardData = {
   waitingMail: idleSource(NO_WAITING_MAIL),
   catchupChat: idleSource(EMPTY_CATCHUP_CHAT),
   meetingNotes: idleSource(NO_MEETING_NOTES),
+  hub: idleSource(NO_HUB_READS),
   // HW-42: every source key needs a default, or it gets no context.
   tasksComplete: false,
 };
@@ -283,6 +288,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "waiting-on",
   // HW-16:
   "close-day",
+  // HW-30:
+  "hub",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -311,7 +318,8 @@ export function DashboardDataProvider({
   const hasAny = (...types: WidgetType[]) => types.some(has);
   // Today (HW-12) and Up next (HW-13) read your own day: the calendar, the
   // shared calendars that leave it, and Focus sessions.
-  const wantsDay = hasAny("today", "up-next");
+  // HW-30: a Hub's next meeting reads your calendar the same way.
+  const wantsDay = hasAny("today", "up-next", "hub");
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
   // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.
@@ -637,6 +645,10 @@ export function DashboardDataProvider({
     waitingMail,
   });
 
+  const hubs = useMemo(() => hubNeeds(layout), [layout]);
+  const contactsVisible = useContext(WorkspaceContext)?.modulePermissions.contacts !== "none";
+  const hub = useHubSource(hubs, userId, workspaceId, contactsVisible);
+
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
   const tasksComplete =
@@ -677,6 +689,7 @@ export function DashboardDataProvider({
       waitingMail,
       catchupChat,
       meetingNotes,
+      hub,
     }),
     [
       workspaceId,
@@ -706,6 +719,7 @@ export function DashboardDataProvider({
       waitingMail,
       catchupChat,
       meetingNotes,
+      hub,
     ],
   );
 

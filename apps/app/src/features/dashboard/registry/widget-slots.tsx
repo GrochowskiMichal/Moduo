@@ -30,6 +30,7 @@ import {
   FocusTimerExpandedLazy,
   FocusTimerSettingsLazy,
 } from "../ui/widgets/focus-timer-widget-lazy";
+import { HubExpandedLazy, HubSettingsLazy } from "../ui/widgets/hub-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
 import { RecentNotesExpandedLazy } from "../ui/widgets/recent-notes-lazy";
@@ -95,6 +96,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "catch-up": { Expanded: CatchUpExpandedLazy },
   // HW-24 (in the lazy ANW chunk):
   board: { Expanded: LazyBoardExpanded },
+  // HW-30:
+  hub: { Expanded: HubExpandedLazy, Settings: HubSettingsLazy },
   // HW-35:
   activity: { Expanded: ActivityExpandedLazy },
   // HW-36:

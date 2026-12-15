@@ -9,6 +9,8 @@
 
 import { type ConferenceProvider, GRANT_LEVELS } from "@contracts/vocabularies";
 
+import { httpUrlOrNull } from "@/lib/external-url";
+
 import type { PanelVariantId } from "./prefs";
 import type { EventWriter } from "./writable";
 
@@ -86,7 +88,8 @@ export function linkLines(event: {
 }): { provider: string; url: string } | null {
   const stored = event.conferenceUrl?.trim();
   const location = event.location?.trim() ?? "";
-  const url = stored || (/^https?:\/\/\S+$/i.test(location) ? location : "");
+  // Only an http(s) link counts: anything else gets no Join.
+  const url = httpUrlOrNull(stored || (/^https?:\/\/\S+$/i.test(location) ? location : ""));
   if (!url) return null;
   const named =
     stored && event.conferenceProvider ? PROVIDER_NAMES[event.conferenceProvider] : null;
