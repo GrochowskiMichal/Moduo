@@ -97,4 +97,15 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-deadlines--states",
     ],
   },
+  {
+    // HW-20: Waiting on (W14).
+    name: "Waiting on",
+    stories: [
+      "home-fit-waiting-on--medium",
+      "home-fit-waiting-on--large",
+      "home-fit-waiting-on--extra-large",
+      "home-fit-waiting-on--edges",
+      "home-fit-waiting-on--states",
+    ],
+  },
 ];

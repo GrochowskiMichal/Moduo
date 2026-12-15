@@ -25,10 +25,10 @@ import {
 } from "./home";
 import {
   keepGotIt,
-  type WaitingMail,
-  type WaitingOnItem,
   waitingAge,
+  type WaitingMail,
   waitingOnForHome,
+  type WaitingOnItem,
 } from "./home-waiting";
 import type { Bucket, Task, TaskQueueEntry, TaskWaitingEntry, TimeReportRow } from "./model";
 
@@ -707,10 +707,7 @@ describe("waiting on (HW-20, W14)", () => {
   it("keeps a wait someone else put on a task assigned to me, and leaves out others' waits on others' tasks", () => {
     const rows = shape({
       tasks: [task("mine", { assigneeId: ME }), task("theirs", { assigneeId: OLA })],
-      waiting: [
-        wait("w1", "mine", { createdBy: OLA }),
-        wait("w2", "theirs", { createdBy: OLA }),
-      ],
+      waiting: [wait("w1", "mine", { createdBy: OLA }), wait("w2", "theirs", { createdBy: OLA })],
     });
     expect(rows.map((r) => r.id)).toEqual(["mine"]);
   });
@@ -733,7 +730,12 @@ describe("waiting on (HW-20, W14)", () => {
       tasks: [task("t1")],
       waiting: [
         wait("w2", "t1", { ref: OLA, since: ago(1 * DAY) }),
-        wait("w1", "t1", { kind: "text", ref: null, label: "  Legal sign-off ", since: ago(3 * DAY) }),
+        wait("w1", "t1", {
+          kind: "text",
+          ref: null,
+          label: "  Legal sign-off ",
+          since: ago(3 * DAY),
+        }),
       ],
     });
     expect(rows).toHaveLength(1);
@@ -753,7 +755,10 @@ describe("waiting on (HW-20, W14)", () => {
   });
 
   it("says only Waiting on when the project isn't one I can see", () => {
-    const rows = shape({ tasks: [task("t1", { bucketId: "hidden" })], waiting: [wait("w1", "t1")] });
+    const rows = shape({
+      tasks: [task("t1", { bucketId: "hidden" })],
+      waiting: [wait("w1", "t1")],
+    });
     expect(rows[0].where).toBe("Waiting on");
   });
 
@@ -761,7 +766,10 @@ describe("waiting on (HW-20, W14)", () => {
     const rows = shape({
       tasks: [task("t1")],
       waiting: [wait("w1", "t1", { since: ago(2 * DAY) })],
-      mail: [mail("scope", NOW_MS - 5 * DAY), mail("invoice", NOW_MS - 8 * DAY, "Łukasz Wiśniewski")],
+      mail: [
+        mail("scope", NOW_MS - 5 * DAY),
+        mail("invoice", NOW_MS - 8 * DAY, "Łukasz Wiśniewski"),
+      ],
     });
     expect(rows.map((r) => r.key)).toEqual(["mail:invoice", "mail:scope", "task:t1"]);
     expect(rows[0]).toEqual<WaitingOnItem>({

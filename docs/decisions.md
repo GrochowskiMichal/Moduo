@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · Waiting on (HW-20): tasks waiting on someone and mail waiting for a reply, oldest first, with Got it in place
 - 2026-12-15 · Weather (HW-41): three faces at 1×1 and 2×1, read as a Home source that keeps each place's last value
 - 2026-12-15 · Pages: name, scope, when (HW-6): a page can be named, be about a project, client, person or tag, and have a "when"; scoped widgets show only that scope, Home opens on the matching page and never switches while open
 - 2026-12-15 · View (HW-15): one saved list from Tasks or Chat on Home, with a "by urgency" face for Tasks

@@ -34,6 +34,7 @@ import type { ReconnectItem } from "@/features/contacts/reconnect";
 import type { RecentNoteRow } from "@/features/notes/recent";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
+import type { WaitingMail } from "@/features/tasks/home-waiting";
 import type {
   TaskQueueEntry,
   TaskSession,
@@ -49,6 +50,7 @@ import { sessionResources, useResource } from "@/lib/resource-cache";
 import { getRuntime } from "@/lib/runtime";
 import type { EmailModuleBundle, HabitRow, ModuoRuntime } from "@/lib/runtime.types";
 import type { AnwBoard } from "@/lib/runtime.types.anw";
+import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import type { StoreSnapshot } from "@/lib/sync/store";
@@ -116,6 +118,15 @@ export interface DashboardData {
   viewChannels: WidgetSource<ChatChannel[]>;
   /** HW-15: the newest messages of each channel a View shows, and Chat's people. */
   viewChat: WidgetSource<ViewChatData>;
+  /** HW-20: mail waiting for a reply ("Remind me if no reply"), from the desktop mail engine. */
+  waitingMail: WidgetSource<WaitingMailData>;
+}
+
+/** What Waiting on reads of mail (HW-20): the engine's Follow-ups, desktop only (K10). */
+export interface WaitingMailData {
+  /** The mail engine runs here (the desktop app); false on the web, where mail is left out. */
+  onDevice: boolean;
+  rows: WaitingMail[];
 }
 
 /** What the View widgets' Chat channels read (HW-15). */
@@ -155,6 +166,27 @@ const EMPTY_CALENDAR: CalendarModuleBundle = {
 const EMPTY_EMAIL: EmailModuleBundle = { accounts: [], refs: [], degraded: false, truncated: [] };
 const NO_VIEWS: TaskView[] = [];
 const EMPTY_VIEW_CHAT: ViewChatData = { people: [], messages: {}, failed: [] };
+const NO_WAITING_MAIL: WaitingMailData = { onDevice: false, rows: [] };
+/** Waiting on reads at most this many mail threads (a 4×2 shows far fewer; the box shows them all). */
+const WAITING_MAIL_PAGE = 100;
+
+/** The engine's Follow-ups rows as Waiting on's mail: whom you wrote to, and when. */
+export function waitingMailOf(rows: readonly MailThreadRow[]): WaitingMail[] {
+  const out: WaitingMail[] = [];
+  for (const r of rows) {
+    if (r.followUpAtMs == null) continue;
+    const to = r.to?.[0] ?? r.senders[0] ?? null;
+    out.push({
+      threadId: r.threadId,
+      subject: r.subject.trim() || "(No subject)",
+      who: to?.name?.trim() || to?.email || "Someone",
+      whoEmail: to?.email ?? null,
+      sinceMs: r.lastDateMs,
+      dueMs: r.followUpAtMs,
+    });
+  }
+  return out;
+}
 /** A View shows at most this many messages (4×4, two columns, with room for "N more"). */
 const VIEW_CHAT_PAGE = 40;
 
@@ -284,6 +316,7 @@ const DEFAULT_DATA: DashboardData = {
   taskViews: idleSource<TaskView[]>([]),
   viewChannels: idleSource<ChatChannel[]>([]),
   viewChat: idleSource(EMPTY_VIEW_CHAT),
+  waitingMail: idleSource(NO_WAITING_MAIL),
 };
 
 // One context per source (TS-3b): a widget reads only the sources it shows,
@@ -313,6 +346,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "timetracking",
   // HW-14:
   "deadlines",
+  // HW-20:
+  "waiting-on",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -398,7 +433,8 @@ export function DashboardDataProvider({
     }),
     [store, wantsQueue, snap.queue, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  const wantsWaiting = has("team") || views.tasks;
+  // HW-20: Waiting on lists the tasks that wait on someone.
+  const wantsWaiting = has("team") || has("waiting-on") || views.tasks;
   const taskWaiting = useMemo<WidgetSource<TaskWaitingEntry[]>>(
     () => ({
       data: store && wantsWaiting ? snap.waiting : NO_WAITING,
@@ -605,6 +641,25 @@ export function DashboardDataProvider({
     viewChatKey,
   );
 
+  // HW-20: the mail Waiting on lists, from the desktop engine's Follow-ups (a
+  // local read, no sync). On the web there's no engine: mail is left out (K10).
+  const waitingMail = useSource<WaitingMailData>(
+    "waiting-mail",
+    has("waiting-on"),
+    userId,
+    workspaceId,
+    NO_WAITING_MAIL,
+    async (rt) => {
+      const engine = rt.email.engine;
+      if (!engine) return NO_WAITING_MAIL;
+      const page = await engine.listThreads({
+        view: { kind: "followups" },
+        limit: WAITING_MAIL_PAGE,
+      });
+      return { onDevice: true, rows: waitingMailOf(page.rows) };
+    },
+  );
+
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
 
@@ -631,6 +686,7 @@ export function DashboardDataProvider({
       taskViews,
       viewChannels,
       viewChat,
+      waitingMail,
     }),
     [
       workspaceId,
@@ -654,6 +710,7 @@ export function DashboardDataProvider({
       taskViews,
       viewChannels,
       viewChat,
+      waitingMail,
     ],
   );
 
