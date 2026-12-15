@@ -8,18 +8,18 @@ import type { DashboardLayout } from "./types";
 
 function layout(): DashboardLayout {
   return {
-    version: 1,
+    version: 2,
     pages: [
       {
         id: "home",
         widgets: [
-          { id: "a", type: "clock", size: "S", x: 2, y: 2, config: { timezones: ["UTC"] } },
-          { id: "b", type: "weather", size: "S", x: 0, y: 0, config: {} },
+          { id: "a", type: "clock", size: "2x2", x: 2, y: 2, config: { timezones: ["UTC"] } },
+          { id: "b", type: "weather", size: "2x2", x: 0, y: 0, config: {} },
         ],
       },
       {
         id: "p2",
-        widgets: [{ id: "c", type: "pomodoro", size: "S", x: 4, y: 0, config: {} }],
+        widgets: [{ id: "c", type: "pomodoro", size: "2x2", x: 4, y: 0, config: {} }],
       },
     ],
   };
@@ -35,7 +35,7 @@ describe("updateWidgetConfig", () => {
   it("preserves position + size (never compacts/moves)", () => {
     const next = updateWidgetConfig(layout(), "a", { foo: 1 });
     const a = next.pages[0].widgets.find((w) => w.id === "a")!;
-    expect({ x: a.x, y: a.y, size: a.size }).toEqual({ x: 2, y: 2, size: "S" });
+    expect({ x: a.x, y: a.y, size: a.size }).toEqual({ x: 2, y: 2, size: "2x2" });
     // sibling untouched
     const b = next.pages[0].widgets.find((w) => w.id === "b")!;
     expect({ x: b.x, y: b.y }).toEqual({ x: 0, y: 0 });

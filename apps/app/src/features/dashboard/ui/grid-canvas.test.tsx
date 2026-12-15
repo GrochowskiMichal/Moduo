@@ -20,10 +20,10 @@ import { GridCanvas } from "./grid-canvas";
 afterEach(cleanup);
 
 const layout: DashboardLayout = {
-  version: 1,
+  version: 2,
   pages: [
-    { id: "p1", widgets: [{ id: "a", type: "clock", size: "S", x: 0, y: 0, config: {} }] },
-    { id: "p2", widgets: [{ id: "b", type: "clock", size: "S", x: 0, y: 0, config: {} }] },
+    { id: "p1", widgets: [{ id: "a", type: "clock", size: "2x2", x: 0, y: 0, config: {} }] },
+    { id: "p2", widgets: [{ id: "b", type: "clock", size: "2x2", x: 0, y: 0, config: {} }] },
   ],
 };
 

@@ -14,17 +14,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { dispatchCreateNew, onCreateNew } from "../../../components/app/create-events";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { busyReader, loadContacts } from "../composer/busy";
 import { type ComposerAccount, planComposer } from "../composer/defaults";
 import { setComposerDraft } from "../composer/draft-store";
 import { clashFor, hopFreeTime, openingSlot } from "../composer/hops";
 import {
-  type ComposerBusy,
   type ComposerCalendar,
   type ComposerContext,
   type ComposerPerson,
   parseComposer,
 } from "../composer/parse";
-import { type CalendarEventModel, eventChipsInRange } from "../events";
 import { freeForAll, verdictFor, verdictsEcho } from "../free-time";
 import type { GridCursor } from "../grid-keys";
 import type { CalendarModuleApi } from "../hooks/use-calendar-module";
@@ -70,55 +69,9 @@ export function openComposerAt(slot: {
 const BOX_WIDTH = 480;
 const EDGE = 8;
 
-/** Contacts with an email, per workspace, read once. */
-const contactCache = new Map<string, Promise<ComposerPerson[]>>();
-
-function loadContacts(runtime: ModuoRuntime, workspaceId: string): Promise<ComposerPerson[]> {
-  let hit = contactCache.get(workspaceId);
-  if (!hit) {
-    hit = runtime.contacts
-      .list(workspaceId)
-      .then((bundle) =>
-        bundle.contacts
-          .filter((c) => c.email && c.name)
-          .map((c) => ({ id: c.id, name: c.name, email: c.email, member: false })),
-      )
-      .catch(() => {
-        contactCache.delete(workspaceId);
-        return [];
-      });
-    contactCache.set(workspaceId, hit);
-  }
-  return hit;
-}
-
 function dayStartOfKey(dayKey: string): number {
   const [y, m, d] = dayKey.split("-").map(Number);
   return new Date(y, (m ?? 1) - 1, d ?? 1).getTime();
-}
-
-/** Your timed busy time per day (expanded repeats), cached for one set of events. */
-function busyReader(events: CalendarEventModel[], userId: string | null) {
-  // Yours (your Moduo events and your accounts' mirrors), never a teammate's shared week.
-  const mine = events.filter((e) => !e.allDay && e.ownerId === userId);
-  const cache = new Map<number, ComposerBusy[]>();
-  return (dayStartMs: number): ComposerBusy[] => {
-    const hit = cache.get(dayStartMs);
-    if (hit) return hit;
-    const day = new Date(dayStartMs);
-    const endMs = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
-    const chips = eventChipsInRange(mine, {
-      view: "day",
-      days: [day],
-      startMs: dayStartMs,
-      endMs,
-    }).timed;
-    const busy = [...chips.values()]
-      .flat()
-      .map((c) => ({ startMs: c.startMs, endMs: c.endMs, title: c.title }));
-    cache.set(dayStartMs, busy);
-    return busy;
-  };
 }
 
 function placeBox(box: HTMLElement | null): { left: number; top: number } {

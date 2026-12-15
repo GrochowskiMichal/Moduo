@@ -6,13 +6,14 @@
 // Tasks lane; calendar reads degrade to empty pre-migration (AC13).
 
 import { DndContext, DragOverlay, pointerWithin } from "@dnd-kit/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { dispatchOpenCapture } from "../../../components/app/capture-shell";
 import { FeaturePanelsShell } from "../../../components/app/feature-panels-shell";
 import { RightPanel } from "../../../components/app/right-panel";
 import { truncationNotice } from "../../../components/app/truncation-notice";
 import { type CaptureSource, useCaptureSource } from "../../../lib/capture-source";
+import { provideNewHere } from "../../../lib/new-here";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
 import { useAnyProposalWatch } from "../../anw/use-proposal-watch";
 import { stopFocusWithUndo } from "../../focus/stop-with-undo";
@@ -422,6 +423,13 @@ export function CalendarPageView({
     onEventClick: (c, r) => lens.previewing || onEventClick(c, r),
     openDetail,
   });
+  // The bar's New (SN-9): an event starts on the day the grid's cursor is on, else the day shown.
+  const hereDay = useRef(anchor.getTime());
+  useEffect(() => {
+    hereDay.current =
+      (keys.cursor ? parseDayKey(keys.cursor.dayKey)?.getTime() : null) ?? anchor.getTime();
+  });
+  useEffect(() => provideNewHere("calendar", () => ({ calendarDay: hereDay.current })), []);
 
   // CALR-4b: the right-click / ⌃↵ menu and the Event panel's ⋯.
   const moveEvent = useEventMove(calendar, runtime, workspaceId, userId);

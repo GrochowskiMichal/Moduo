@@ -5,7 +5,14 @@
 import { stepHistory } from "./find/history";
 import type { TaskLens } from "./find/lens";
 import { barKeyAction, type BarKeyContext, type BarKeyEvent } from "./keys";
-import { type BarModuleId, type BarTab, type BarVerb, tabForNumber, tabNamed } from "./scope";
+import {
+  type BarModuleId,
+  type BarTab,
+  type BarVerb,
+  NEW_TYPES,
+  tabForNumber,
+  tabNamed,
+} from "./scope";
 
 export type LineState = {
   verb: BarVerb;
@@ -13,12 +20,21 @@ export type LineState = {
   query: string;
   /** Where ↑ has got to in the history (-1: your own line). */
   histAt: number;
+  /** New is on the tab's second type (its number pressed again, 23 a). */
+  second?: boolean;
 };
 
 /** "close", a change to the bar's state, or null (the key isn't the bar's). */
 export type LineStep =
   | "close"
-  | { verb?: BarVerb; scope?: BarModuleId; query?: string; histAt?: number; lens?: TaskLens }
+  | {
+      verb?: BarVerb;
+      scope?: BarModuleId;
+      query?: string;
+      histAt?: number;
+      lens?: TaskLens;
+      second?: boolean;
+    }
   | null;
 
 type Env = { ctx: BarKeyContext; tabs: readonly BarTab[]; history: readonly string[] };
@@ -28,13 +44,17 @@ export function barKeyStep(e: BarKeyEvent, s: LineState, env: Pick<Env, "ctx" | 
   const action = barKeyAction(e, env.ctx);
   if (action?.type === "verb") return action.verb === s.verb ? "close" : { verb: action.verb };
   if (action?.type !== "number") return null;
-  // Pressing New's number again picks the module's second type: SN-8.
   const tab = tabForNumber(env.tabs, action.n);
-  return tab ? scopeTo(s, tab.id) : {};
+  if (!tab) return {};
+  // In New the same number again picks the module's second type, and again its main (23 a).
+  if (s.verb === "new" && tab.id === s.scope && NEW_TYPES[tab.id].second) {
+    return { second: !s.second };
+  }
+  return scopeTo(s, tab.id);
 }
 
 function scopeTo(s: LineState, scope: BarModuleId): LineStep {
-  return s.scope === scope ? {} : { scope, lens: {} };
+  return s.scope === scope ? {} : { scope, lens: {}, second: false };
 }
 
 function scopeKeys(e: BarKeyEvent, s: LineState, env: Env): LineStep {

@@ -17,7 +17,7 @@ import {
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
-import type { WidgetSize, WidgetType } from "../engine/types";
+import { SIZE_LABELS, type WidgetSize, type WidgetType } from "../engine/types";
 import { widgetMeta } from "../registry/catalog";
 import { WIDGET_GALLERY_META } from "../registry/gallery-meta";
 
@@ -91,13 +91,13 @@ export function GalleryDialog({
                       aria-label={`${meta.label} size`}
                       size="sm"
                       value={size}
-                      items={meta.sizes.map((s) => ({ value: s, label: s }))}
+                      items={meta.sizes.map((s) => ({ value: s, label: SIZE_LABELS[s] }))}
                       onValueChange={(next) =>
                         setSizes((prev) => ({ ...prev, [type]: next as WidgetSize }))
                       }
                     />
                   ) : (
-                    <Eyebrow tone="tag">{meta.sizes[0]}</Eyebrow>
+                    <Eyebrow tone="tag">{SIZE_LABELS[meta.sizes[0]]}</Eyebrow>
                   )}
                   <Button size="sm" variant="secondary" onClick={() => handleAdd(type)}>
                     <Plus className="size-icon-sm" aria-hidden />

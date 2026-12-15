@@ -12,7 +12,7 @@ describe("createDefaultLayout", () => {
   const page = layout.pages[0];
 
   it("is a single 'home' page of four widgets", () => {
-    expect(layout.version).toBe(1);
+    expect(layout.version).toBe(2);
     expect(layout.pages).toHaveLength(1);
     expect(page.id).toBe("home");
     expect(page.widgets).toHaveLength(4);

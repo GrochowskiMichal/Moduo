@@ -184,6 +184,43 @@ const AFTER_CLOCK_OK = new Set([
   "tmrw",
 ]);
 
+/** Polish day abbreviations that are also English words ("pt", "sr", "sob"). */
+const AMBIGUOUS_ABBREVIATIONS = new Set(["pt", "sr", "sob"]);
+
+/** Polish words that may follow "pt", "sr" or "sob" and keep it a day ("Spotkanie pt z Anną"). */
+const AFTER_ABBREVIATION_OK = new Set([
+  "z",
+  "ze",
+  "i",
+  "w",
+  "we",
+  "do",
+  "na",
+  "dla",
+  "u",
+  "przy",
+  "przed",
+  "po",
+  "od",
+  "oraz",
+  "lub",
+  "albo",
+  "rano",
+  "wieczorem",
+]);
+
+/** Does an unled "pt", "sr" or "sob" end where a day can (not before an English word)? */
+function abbreviationEndsWell(text: string, end: number): boolean {
+  const rest = text.slice(end);
+  // The end, or punctuation or a number next ("pt, potem", "pt 15:00").
+  if (/^\s*$/u.test(rest) || /^\s*[^\p{L}\s]/u.test(rest)) return true;
+  const next = /^\s*([\p{L}]+)/u.exec(rest);
+  const word = next ? next[1].toLowerCase() : "";
+  // "pt o 15": a Polish clock.
+  if (word === "o" && /^\s*o\s+\d/u.test(rest)) return true;
+  return AFTER_ABBREVIATION_OK.has(word);
+}
+
 function midnight(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
@@ -240,6 +277,11 @@ const plDay: Matcher<Omit<DayWord, "start" | "end">> = {
     }
     // "PT", "Sr." and "WT" are English words: the two-letter abbreviations read only in lowercase.
     if (word.length === 2 && m[2] !== word) return null;
+    // "a pt session", "the sr designer", "a sob story": English words, unless led ("w pt")
+    // or nothing but an ending, a number, a time or a Polish joining word follows (SN-8).
+    if (!m[1] && AMBIGUOUS_ABBREVIATIONS.has(word)) {
+      if (!abbreviationEndsWell(text, (m.index ?? 0) + m[0].length)) return null;
+    }
     const weekday = PL_WEEKDAYS[word];
     return { day: nextWeekday(weekday, now), due: isDue(m[1]), weekday };
   },
@@ -343,10 +385,12 @@ const atHhmm: Matcher<Omit<ClockWord, "start" | "end">> = {
 
 const bareHhmm: Matcher<Omit<ClockWord, "start" | "end">> = {
   re: BARE_HHMM_RE,
-  read: (m, text) => {
+  read: (m, text, now) => {
     const hour = Number(m[1]);
     const minute = Number(m[2]);
     if (!validClock(hour, minute)) return null;
+    // "jutro 2025": last year, this year or next year is a year, not 20:25 (SN-8).
+    if (Math.abs(hour * 100 + minute - now.getFullYear()) <= 1) return null;
     return DAY_BEFORE_RE.test(text.slice(0, m.index)) ? { hour, minute } : null;
   },
 };

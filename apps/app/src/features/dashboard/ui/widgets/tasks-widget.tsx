@@ -159,7 +159,9 @@ export function TasksWidget({ widget, size, canWrite }: WidgetComponentProps) {
 
   return (
     <WidgetBodyRoot>
-      {size !== "S" ? <WidgetSectionLabel count={rows.length}>{heading}</WidgetSectionLabel> : null}
+      {size !== "2x2" ? (
+        <WidgetSectionLabel count={rows.length}>{heading}</WidgetSectionLabel>
+      ) : null}
       <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto scrollbar-thin p-1.5 pt-0.5">
         {shown.map((task) => (
           <TaskRow

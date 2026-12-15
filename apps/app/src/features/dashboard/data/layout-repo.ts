@@ -52,9 +52,20 @@ function isStored(v: unknown): v is StoredDashboardLayout {
   return typeof v === "object" && v !== null && "layout" in v && "updatedAt" in v;
 }
 
+/** A stored layout's version field: 1 when missing (layout v1 had no other). */
+function storedVersion(row: StoredDashboardLayout): number {
+  const layout: unknown = row.layout;
+  const v =
+    typeof layout === "object" && layout !== null
+      ? (layout as { version?: unknown }).version
+      : undefined;
+  return typeof v === "number" ? v : 1;
+}
+
 /**
  * Pure load reconciliation: pick the fresher of the local cache and the cloud row
- * by client-set timestamp (cloud wins ties — same content after a save), sanitize
+ * by client-set timestamp (cloud wins ties — same content after a save; a v1
+ * cache never beats a v2 row, HW-1), sanitize
  * it into a legal grid, or seed the curated default when neither exists.
  */
 export function resolveLoad(
@@ -65,7 +76,13 @@ export function resolveLoad(
   if (!cache && !cloud) {
     return { layout: sanitizeLayout(createDefaultLayout()), updatedAt: nowIso, origin: "seed" };
   }
-  const cloudWins = !!cloud && (!cache || toMillis(cloud.updatedAt) >= toMillis(cache.updatedAt));
+  const cloudWins =
+    !!cloud &&
+    (!cache ||
+      toMillis(cloud.updatedAt) >= toMillis(cache.updatedAt) ||
+      // A v1 cache newer than a v2 row can only come from a build before HW-1
+      // that read the v2 row as empty: it never wins (the person's layout would go).
+      (storedVersion(cache) < 2 && storedVersion(cloud) >= 2));
   const winner = (cloudWins ? cloud : cache) as StoredDashboardLayout;
   return {
     layout: fitAllowedSizes(sanitizeLayout(winner.layout), allowedSizesFor),

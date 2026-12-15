@@ -74,8 +74,152 @@ export const NEW_TYPES: Record<BarModuleId, { main: string; second?: string }> =
 };
 
 /** What each tab reads as in New: Home is your Inbox, a module its main type. */
-export function newTabLabel(tab: BarTab): string {
-  return NEW_TYPES[tab.id].main;
+export function newTabLabel(tab: BarTab, second = false): string {
+  const types = NEW_TYPES[tab.id];
+  return second && types.second ? types.second : types.main;
+}
+
+// ── New's types (§4, SN-8) ──────────────────────────────────────────────────
+
+/** Every type New can make; "inbox" is a task in your Inbox (⌘N on Home, ⌘N ⌘1). */
+export type NewTypeId =
+  | "inbox"
+  | "task"
+  | "project"
+  | "note"
+  | "event"
+  | "booking"
+  | "email"
+  | "person"
+  | "company"
+  | "message"
+  | "channel";
+
+export type NewTypeInfo = {
+  id: NewTypeId;
+  /** The tab whose number picks it (twice for a second type). */
+  scope: BarModuleId;
+  second: boolean;
+  /** The token's word ("Task"). */
+  label: string;
+  /** The line's placeholder (frames #new-task … #new-channel). */
+  placeholder: string;
+  /** Needs the server: offline it says "Needs a connection" (§4.5). */
+  online: boolean;
+  /** The capture registry's type that draws it until its own body arrives (SN-9, SN-10). */
+  captureType: string | null;
+};
+
+const TASK_PLACEHOLDER = "Task name, then a date, @person or #tag";
+
+export const NEW_TYPE_INFO: Record<NewTypeId, NewTypeInfo> = {
+  inbox: {
+    id: "inbox",
+    scope: "home",
+    second: false,
+    label: "Task",
+    placeholder: TASK_PLACEHOLDER,
+    online: false,
+    captureType: "task",
+  },
+  task: {
+    id: "task",
+    scope: "tasks",
+    second: false,
+    label: "Task",
+    placeholder: TASK_PLACEHOLDER,
+    online: false,
+    captureType: "task",
+  },
+  project: {
+    id: "project",
+    scope: "tasks",
+    second: true,
+    label: "Project",
+    placeholder: "Project name",
+    online: true,
+    captureType: null,
+  },
+  note: {
+    id: "note",
+    scope: "notes",
+    second: false,
+    label: "Note",
+    placeholder: "Title, or ↵ for a blank note",
+    online: false,
+    captureType: "note",
+  },
+  event: {
+    id: "event",
+    scope: "calendar",
+    second: false,
+    label: "Event",
+    placeholder: "Lunch with Ana fri 1pm",
+    online: true,
+    captureType: "event",
+  },
+  booking: {
+    id: "booking",
+    scope: "calendar",
+    second: true,
+    label: "Booking link",
+    placeholder: "30-minute intro call",
+    online: true,
+    captureType: null,
+  },
+  email: {
+    id: "email",
+    scope: "email",
+    second: false,
+    label: "Email",
+    placeholder: "To, or ↵ for a blank email",
+    online: true,
+    captureType: null,
+  },
+  person: {
+    id: "person",
+    scope: "contacts",
+    second: false,
+    label: "Person",
+    placeholder: "Name, email, phone",
+    online: true,
+    captureType: "contact",
+  },
+  company: {
+    id: "company",
+    scope: "contacts",
+    second: true,
+    label: "Company",
+    placeholder: "Company name",
+    online: true,
+    captureType: null,
+  },
+  message: {
+    id: "message",
+    scope: "chat",
+    second: false,
+    label: "Message",
+    placeholder: "Who it's to, then the message",
+    online: true,
+    captureType: "message",
+  },
+  channel: {
+    id: "channel",
+    scope: "chat",
+    second: true,
+    label: "Channel",
+    placeholder: "Channel name",
+    online: true,
+    captureType: null,
+  },
+};
+
+/** The type New makes for a tab, and its second type on the same number again (23 a). */
+export function newTypeOf(scope: BarModuleId, second: boolean): NewTypeInfo {
+  const hit = Object.values(NEW_TYPE_INFO).find(
+    (t) => t.scope === scope && t.second === (second && Boolean(NEW_TYPES[scope].second)),
+  );
+  return hit ?? NEW_TYPE_INFO.inbox;
 }
 
 /** The module an address is in ("/tasks/…" is Tasks; "/" and anything else is Home). */
