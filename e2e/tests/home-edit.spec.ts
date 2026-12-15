@@ -81,8 +81,8 @@ test.afterAll(async () => {
 });
 
 /**
- *   notes notes .     .     clock clock pomo pomo
- *   notes notes .     .     clock clock pomo pomo
+ *   notes notes .     .     clock clock timer timer
+ *   notes notes .     .     clock clock timer timer
  *   .     .     .     .     .     .     .    .
  *   .     .     .     .     .     .     .    .
  */
@@ -103,7 +103,7 @@ async function seedHome(extra: Saved[] = []): Promise<void> {
             widgets: [
               { id: "w-notes", type: "notes", size: "2x2", x: 0, y: 0, config: {} },
               { id: "w-clock", type: "clock", size: "2x2", x: 4, y: 0, config: {} },
-              { id: "w-pomo", type: "pomodoro", size: "2x2", x: 6, y: 0, config: {} },
+              { id: "w-pomo", type: "focus-timer", size: "2x2", x: 6, y: 0, config: {} },
               ...extra.map((w) => ({ ...w, config: {} })),
             ],
           },
@@ -190,7 +190,7 @@ test("resize and gallery: the corner snaps to offered sizes, with no room it sta
     .poll(async () => (await savedWidgets()).find((w) => w.id === "w-notes")?.size)
     .toBe("4x4");
 
-  // The Clock (2×2, 4×2) can't grow into the Pomodoro: No room, and nothing moves.
+  // The Clock (2×2, 4×2) can't grow into the Focus timer: No room, and nothing moves.
   const clockCorner = tile(page, "w-clock").locator("[data-resize-corner]");
   const from = await centreOf(clockCorner);
   await page.mouse.move(from.x, from.y);
@@ -271,7 +271,7 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   await expect(kind(page, "countdown").locator("..")).toHaveCSS("grid-row-start", "3");
   await expect
     .poll(async () => (await savedWidgets()).map((w) => w.type).sort())
-    .toEqual(["clock", "countdown", "notes", "pomodoro", "weather"]);
+    .toEqual(["clock", "countdown", "focus-timer", "notes", "weather"]);
 });
 
 test("resize and gallery: a widget that needs agents waits while they're off", async ({ page }) => {
@@ -294,7 +294,7 @@ test("resize and gallery: a widget that needs agents waits while they're off", a
   expect((await savedWidgets()).map((w) => w.type).sort()).toEqual([
     "board",
     "clock",
+    "focus-timer",
     "notes",
-    "pomodoro",
   ]);
 });

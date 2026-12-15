@@ -40,6 +40,8 @@ export interface WidgetMeta {
   isAvailable?: (caps: WidgetCaps) => boolean;
   /** Route the header "open" affordance deep-links to (e.g. "/tasks"). Omit = no header link. */
   openRoute?: string;
+  /** The place in that route (`{ place: "today" }` is Tasks' Focus, HW-11). */
+  openSearch?: Readonly<Record<string, string>>;
   /**
    * The body draws its own title row through the kit's `<Tile>` (HW-3). Set
    * it when a widget block moves its body to the kit; until then the frame

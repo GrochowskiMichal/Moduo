@@ -35,13 +35,14 @@ describe("gallery categories (H18, H29)", () => {
     expect(galleryCategory("email")).toBe("Mail");
     expect(galleryCategory("today")).toBe("Calendar");
     expect(galleryCategory("upcoming")).toBe("Tasks");
+    expect(galleryCategory("focus-timer")).toBe("Tasks");
   });
 
   it("groups what's offered in category order and leaves out empty categories", () => {
-    const offered: WidgetType[] = ["weather", "upcoming", "today", "clock", "tasks"];
+    const offered: WidgetType[] = ["weather", "upcoming", "today", "clock", "focus"];
     const groups = galleryGroups(offered);
     expect(groups.map((g) => g.category)).toEqual(["Tasks", "Calendar", "Extras"]);
-    expect(groups[0]?.types).toEqual(["tasks", "upcoming"]);
+    expect(groups[0]?.types).toEqual(["focus", "upcoming"]);
     expect(groups[2]?.types).toEqual(["clock", "weather"]);
   });
 });
@@ -55,6 +56,6 @@ describe("gallery search", () => {
       expect(WIDGET_CATALOG[type].label.toLowerCase()).toContain("note");
     }
     expect(searchGallery(offered, "zzz")).toEqual([]);
-    expect(searchGallery(["clock", "tasks"], "")).toEqual(["tasks", "clock"]);
+    expect(searchGallery(["clock", "focus"], "")).toEqual(["focus", "clock"]);
   });
 });

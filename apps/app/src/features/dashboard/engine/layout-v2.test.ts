@@ -15,7 +15,13 @@ import {
   replaceKind,
   sanitizeLayout,
 } from "./grid-engine";
-import type { DashboardLayout, WidgetInstance, WidgetKind, WidgetSize } from "./types";
+import type {
+  DashboardLayout,
+  UnknownWidgetKind,
+  WidgetInstance,
+  WidgetKind,
+  WidgetSize,
+} from "./types";
 
 function w(
   id: string,
@@ -92,7 +98,7 @@ describe("layout v2", () => {
     expect(out.pages.map((p) => p.id)).toEqual(["home", "second"]);
     expect(out.pages[1]!.name).toBe("Clients");
     expect(out.pages[0]!.widgets).toEqual([
-      w("w-tasks", "tasks", "4x4", 0, 0, { projectIds: ["p1"] }),
+      w("w-tasks", "tasks" as UnknownWidgetKind, "4x4", 0, 0, { projectIds: ["p1"] }),
       w("w-cal", "calendar", "4x2", 4, 0),
       w("w-qc", "quick-capture", "2x2", 4, 2),
       w("w-clock", "clock", "2x2", 6, 2, { zones: ["UTC"] }),
@@ -112,11 +118,12 @@ describe("layout v2", () => {
     const loaded = await repo.load("ws");
     expect(loaded.origin).toBe("cloud");
     expect(loaded.layout.version).toBe(2);
-    expect(loaded.layout.pages[0]!.widgets.map((x) => [x.id, x.size, x.x, x.y])).toEqual([
-      ["w-tasks", "4x4", 0, 0],
-      ["w-cal", "4x2", 4, 0],
-      ["w-qc", "2x2", 4, 2],
-      ["w-clock", "2x2", 6, 2],
+    // The saved Tasks tile opens as Focus (HW-10) and Calendar as Today (HW-12), in place.
+    expect(loaded.layout.pages[0]!.widgets.map((x) => [x.id, x.type, x.size, x.x, x.y])).toEqual([
+      ["w-tasks", "focus", "4x2", 0, 0],
+      ["w-cal", "today", "4x2", 4, 0],
+      ["w-qc", "quick-capture", "2x2", 4, 2],
+      ["w-clock", "clock", "2x2", 6, 2],
     ]);
     await repo.flush();
     expect(cloud.saves).toBe(0);
@@ -141,7 +148,7 @@ describe("layout v2", () => {
           widgets: [
             {
               id: "a",
-              type: "tasks",
+              type: "focus",
               size: "2x2",
               x: 0,
               y: 0,
@@ -200,14 +207,14 @@ describe("layout v2", () => {
   });
 
   it("a size reads the same whatever the stored version says", () => {
-    const tile = (size: string) => ({ id: "a", type: "tasks", size, x: 0, y: 0, config: {} });
+    const tile = (size: string) => ({ id: "a", type: "focus", size, x: 0, y: 0, config: {} });
     // No version but v2 ids, and version 2 but v1 letters: both keep their widget.
     expect(
       sanitizeLayout({ pages: [{ id: "p", widgets: [tile("2x2")] }] }).pages[0]!.widgets,
-    ).toEqual([w("a", "tasks", "2x2", 0, 0)]);
+    ).toEqual([w("a", "focus", "2x2", 0, 0)]);
     expect(
       sanitizeLayout({ version: 2, pages: [{ id: "p", widgets: [tile("L")] }] }).pages[0]!.widgets,
-    ).toEqual([w("a", "tasks", "4x4", 0, 0)]);
+    ).toEqual([w("a", "focus", "4x4", 0, 0)]);
   });
 
   it("a v2 size this client doesn't have becomes the largest of its six inside that span", () => {
@@ -217,7 +224,7 @@ describe("layout v2", () => {
         {
           id: "p",
           widgets: [
-            { id: "a", type: "tasks", size: "3x3", x: 0, y: 0, config: {} },
+            { id: "a", type: "focus", size: "3x3", x: 0, y: 0, config: {} },
             { id: "b", type: "notes", size: "1x4", x: 7, y: 0, config: {} },
             { id: "c", type: "notes", size: "huge", x: 4, y: 0, config: {} },
           ],
@@ -321,13 +328,13 @@ describe("replace a kind", () => {
   it("keeps id, place and config, and takes the nearest offered size that fits in place", () => {
     const before = onePage([
       w("p", "pomodoro", "2x2", 0, 0, { minutes: 25 }),
-      w("t", "tasks", "4x2", 2, 0),
+      w("t", "focus", "4x2", 2, 0),
     ]);
     const out = replaceKind(before, "pomodoro", "clock", ["1x1", "2x1", "4x2"]);
     // 2×2 → Medium (2×1, one step away and smaller than Extra large); the freed row stays empty.
     expect(out.pages[0]!.widgets).toEqual([
       w("p", "clock", "2x1", 0, 0, { minutes: 25 }),
-      w("t", "tasks", "4x2", 2, 0),
+      w("t", "focus", "4x2", 2, 0),
     ]);
     // The gap survives the next load: nothing slides into the freed cells.
     expect(sanitizeLayout(out)).toEqual(out);
@@ -357,9 +364,9 @@ describe("replace a kind", () => {
           id: "one",
           widgets: [
             w("a", "pomodoro", "2x2", 0, 0),
-            w("b", "tasks", "2x2", 2, 0),
-            w("c", "tasks", "4x4", 4, 0),
-            w("d", "tasks", "4x2", 0, 2),
+            w("b", "focus", "2x2", 2, 0),
+            w("c", "focus", "4x4", 4, 0),
+            w("d", "focus", "4x2", 0, 2),
           ],
         },
         { id: "two", widgets: [w("e", "notes", "8x2", 0, 0)] },
@@ -382,7 +389,7 @@ describe("replace a kind", () => {
     const before: DashboardLayout = {
       version: 2,
       pages: [
-        { id: "home", widgets: [w("big", "tasks", "4x4", 0, 0), w("x", "pomodoro", "4x4", 4, 0)] },
+        { id: "home", widgets: [w("big", "focus", "4x4", 0, 0), w("x", "pomodoro", "4x4", 4, 0)] },
       ],
     };
     let n = 0;
@@ -399,12 +406,12 @@ describe("replace a kind", () => {
     const before = onePage([
       w("r", "reconnect", "2x2", 2, 0),
       w("n", "needs-attention", "2x2", 0, 0),
-      w("t", "tasks", "4x2", 4, 0),
+      w("t", "focus", "4x2", 4, 0),
     ]);
     const out = replaceKind(before, ["needs-attention", "reconnect"], "notes", ["2x2", "4x2"]);
     expect(out.pages[0]!.widgets).toEqual([
       w("n", "notes", "2x2", 0, 0),
-      w("t", "tasks", "4x2", 4, 0),
+      w("t", "focus", "4x2", 4, 0),
     ]);
   });
 
@@ -437,7 +444,7 @@ describe("replace a kind", () => {
     const before: DashboardLayout = {
       version: 2,
       pages: [
-        { id: "home", widgets: [w("big", "tasks", "4x4", 0, 0), w("x", "pomodoro", "4x4", 4, 0)] },
+        { id: "home", widgets: [w("big", "focus", "4x4", 0, 0), w("x", "pomodoro", "4x4", 4, 0)] },
       ],
     };
     const out = replaceKind(before, "pomodoro", "calendar", ["8x2"], { newPageId: () => "home" });
@@ -445,7 +452,7 @@ describe("replace a kind", () => {
   });
 
   it("a layout without the kind comes back unchanged", () => {
-    const before = onePage([w("t", "tasks", "4x2", 0, 0)]);
+    const before = onePage([w("t", "focus", "4x2", 0, 0)]);
     expect(replaceKind(before, "pomodoro", "clock", ["2x2"])).toBe(before);
   });
 

@@ -67,5 +67,5 @@ export const FullPage: Story = { args: { available: AVAILABLE, full: true } };
 
 /** A minimal workspace: only Extras offered. */
 export const Filtered: Story = {
-  args: { available: ["clock", "weather", "pomodoro", "countdown"] },
+  args: { available: ["clock", "weather", "focus-timer", "countdown"] },
 };

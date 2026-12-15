@@ -73,6 +73,15 @@ describe("widget catalog declarations (AC2)", () => {
     expect(WIDGET_CATALOG.today.drawsOwnTitle).toBe(true);
   });
 
+  it("Focus timer offers exactly the sizes the studio drew and replaces Pomodoro (HW-11, AC1)", () => {
+    expect(WIDGET_CATALOG["focus-timer"].sizes).toEqual(["1x1", "2x1", "2x2"]);
+    expect(WIDGET_CATALOG["focus-timer"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.pomodoro.replacedBy).toBe("focus-timer");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("focus-timer");
+    expect(gallery).not.toContain("pomodoro");
+  });
+
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
     expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
@@ -94,7 +103,7 @@ describe("permission + capability gating (AC8)", () => {
   });
 
   it("tasks-lane widgets follow the tasks permission", () => {
-    expect(permissionFor("tasks", { tasks: "view", notes: "edit" })).toBe("view");
+    expect(permissionFor("focus", { tasks: "view", notes: "edit" })).toBe("view");
     expect(permissionFor("needs-attention", { tasks: "none", notes: "edit" })).toBe("none");
     expect(permissionFor("calendar", { tasks: "edit", notes: "none" })).toBe("edit");
   });
@@ -106,7 +115,7 @@ describe("permission + capability gating (AC8)", () => {
   it("email is unavailable on web, available on desktop", () => {
     expect(isTypeAvailable("email", WEB_CAPS)).toBe(false);
     expect(isTypeAvailable("email", DESKTOP_CAPS)).toBe(true);
-    expect(isTypeAvailable("tasks", WEB_CAPS)).toBe(true);
+    expect(isTypeAvailable("focus", WEB_CAPS)).toBe(true);
   });
 
   it("the time widget reads task time, so it's on web too (TV-H1)", () => {
@@ -123,7 +132,7 @@ describe("permission + capability gating (AC8)", () => {
   it("gallery hides a locked module's widgets (permission none)", () => {
     const noTasks: LanePermissions = { tasks: "none", notes: "edit" };
     const gallery = galleryTypes(noTasks, DESKTOP_CAPS);
-    expect(gallery).not.toContain("tasks");
+    expect(gallery).not.toContain("focus");
     expect(gallery).not.toContain("needs-attention");
     expect(gallery).not.toContain("today");
     expect(gallery).toContain("notes");
@@ -134,7 +143,7 @@ describe("permission + capability gating (AC8)", () => {
     const gallery = galleryTypes(ALL_EDIT, WEB_CAPS);
     expect(gallery).not.toContain("email");
     expect(gallery).toContain("timetracking");
-    expect(gallery).toContain("tasks");
+    expect(gallery).toContain("focus");
   });
 
   it("gallery includes every type but the replaced ones when all lanes edit + all capabilities present", () => {

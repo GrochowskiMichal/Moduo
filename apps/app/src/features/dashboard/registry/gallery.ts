@@ -31,7 +31,12 @@ const PLACED: Partial<Record<WidgetType, GalleryCategory>> = {
 };
 
 /** The catalog's module names that aren't the category's own. */
-const MODULE_ALIAS: Record<string, GalleryCategory> = { Email: "Mail", Mail: "Mail" };
+// Focus is Tasks' own view, so its timer (HW-11) sits with Tasks.
+const MODULE_ALIAS: Record<string, GalleryCategory> = {
+  Email: "Mail",
+  Mail: "Mail",
+  Focus: "Tasks",
+};
 
 export function galleryCategory(type: WidgetType): GalleryCategory {
   const placed = PLACED[type];

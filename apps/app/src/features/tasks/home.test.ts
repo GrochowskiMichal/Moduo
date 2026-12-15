@@ -10,14 +10,16 @@ import { makeTask } from "./helpers";
 import {
   fitUpcoming,
   focusOrOpen,
+  focusRows,
   loadLine,
+  spokenDuration,
   subtasksToFinish,
   teamLoad,
   type TeamPerson,
   upcomingForHome,
   weekTime,
 } from "./home";
-import type { Task, TaskQueueEntry, TimeReportRow } from "./model";
+import type { Bucket, Task, TaskQueueEntry, TimeReportRow } from "./model";
 
 const ME = "u-me";
 const MIKE = "u-mike";
@@ -359,5 +361,120 @@ describe("filling the Upcoming widget (fitUpcoming)", () => {
     const fitted = fitUpcoming(groups, 3);
     expect(fitted.shown.flatMap((g) => g.rows).map((t) => t.id)).toEqual(["a"]);
     expect(fitted.hidden).toBe(3);
+  });
+});
+
+describe("focus rows (HW-10, W09 Focus)", () => {
+  it("writes estimates as the studio does", () => {
+    expect([5, 45, 60, 90, 120].map(spokenDuration)).toEqual([
+      "5 min",
+      "45 min",
+      "1 h",
+      "1 h 30 min",
+      "2 h",
+    ]);
+  });
+
+  const bucket = (id: string, name: string, color: string | null = null): Bucket => ({
+    id,
+    workspaceId: "w1",
+    ownerId: ME,
+    name,
+    isSystem: false,
+    group: null,
+    position: id,
+    color,
+    createdAt: "2026-10-01T00:00:00Z",
+    updatedAt: "2026-10-01T00:00:00Z",
+    deletedAt: null,
+  });
+  const buckets = [bucket("b1", "Northwind", "blue"), bucket("b2", "Operations")];
+  const tasks = [
+    task("t1", {
+      title: "Send the scope",
+      scheduledAt: new Date(2026, 9, 14, 14, 0).toISOString(),
+    }),
+    task("t2", { title: "Review the plan", dueDate: at(14), estimateMinutes: 30 }),
+    task("t3", { title: "Book the venue", bucketId: "b2", dueDate: at(12) }),
+    task("t4", { title: "Already done", status: "done", statusCategory: "done" }),
+    task("t5", { title: "Hidden project", bucketId: "gone" }),
+  ];
+  const queue = [
+    entry(ME, "t1", "1"),
+    entry(ME, "t2", "2"),
+    entry(ME, "t3", "3"),
+    entry(ME, "t4", "4"),
+    entry(ME, "t5", "5"),
+    entry(MIKE, "t2", "0"),
+  ];
+  const rows = (over: Partial<Parameters<typeof focusRows>[0]> = {}) =>
+    focusRows({ tasks, buckets, queue, userId: ME, now: NOW, ...over });
+
+  it("is my line-up's open tasks in Focus's order, with project, date and estimate", () => {
+    const out = rows();
+    expect(out.map((r) => r.task.id)).toEqual(["t1", "t2", "t3", "t5"]);
+    expect(out[0]).toMatchObject({ project: "Northwind", projectColor: "blue", done: false });
+    expect(out[1]).toMatchObject({ when: "Today", estimate: "30 min", late: false });
+    expect(out[3].project).toBe("Private project");
+  });
+
+  it("says a passed due date in words, without Tasks' dot", () => {
+    const late = rows()[2];
+    expect(late.late).toBe(true);
+    expect(late.when).not.toContain("·");
+    expect(late.when).not.toContain("late");
+  });
+
+  it("puts the task a session is on first", () => {
+    expect(rows({ sessionTaskId: "t3" }).map((r) => r.task.id)).toEqual(["t3", "t1", "t2", "t5"]);
+  });
+
+  it("is empty when nothing is lined up, never another list", () => {
+    expect(rows({ queue: [entry(MIKE, "t1", "1")] })).toEqual([]);
+  });
+
+  it("keeps to the widget's projects", () => {
+    expect(rows({ projectIds: ["b2"] }).map((r) => r.task.id)).toEqual(["t3"]);
+  });
+
+  it("keeps a task checked off on Home in its place, struck through (H27 a)", () => {
+    // Finishing t2 took it out of the line-up; it stays second, done.
+    const finished = tasks.map((t) =>
+      t.id === "t2" ? { ...t, status: "done" as const, statusCategory: "done" as const } : t,
+    );
+    const out = focusRows({
+      tasks: finished,
+      buckets,
+      queue: queue.filter((e) => e.taskId !== "t2"),
+      userId: ME,
+      checked: new Map([["t2", 1]]),
+      now: NOW,
+    });
+    expect(out.map((r) => [r.task.id, r.done])).toEqual([
+      ["t1", false],
+      ["t2", true],
+      ["t3", false],
+      ["t5", false],
+    ]);
+  });
+
+  it("shows an unticked one open in its place until the line-up has it again", () => {
+    const out = rows({
+      queue: queue.filter((e) => e.taskId !== "t2"),
+      checked: new Map([["t2", 1]]),
+    });
+    expect(out.map((r) => [r.task.id, r.done])).toEqual([
+      ["t1", false],
+      ["t2", false],
+      ["t3", false],
+      ["t5", false],
+    ]);
+    // Back in the line-up: its line-up place, once.
+    expect(rows({ checked: new Map([["t2", 3]]) }).map((r) => r.task.id)).toEqual([
+      "t1",
+      "t2",
+      "t3",
+      "t5",
+    ]);
   });
 });

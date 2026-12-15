@@ -62,7 +62,9 @@ export const LAYOUT_VERSION = 2;
  * concern layered on top in DB-5 — the engine only needs to know a type is real.
  */
 export const WIDGET_TYPES = [
-  "tasks",
+  // HW-10: W09 Focus, the queue's next tasks. It replaced "tasks" (a saved
+  // Tasks tile opens as Focus: registry/successors.ts).
+  "focus",
   "notes",
   "calendar",
   "timetracking",
@@ -88,6 +90,8 @@ export const WIDGET_TYPES = [
   "board",
   // HW-12: Today (W01), the day line; replaces "calendar".
   "today",
+  // HW-11: Focus timer (W10), the shared Focus run; replaces "pomodoro".
+  "focus-timer",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

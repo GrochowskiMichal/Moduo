@@ -19,7 +19,7 @@ describe("newWidgetInstance", () => {
   });
 
   it("uses the requested size", () => {
-    expect(newWidgetInstance("tasks", "4x4").size).toBe("4x4");
+    expect(newWidgetInstance("focus", "4x4").size).toBe("4x4");
   });
 
   it("gives each instance a distinct id + its own config object", () => {

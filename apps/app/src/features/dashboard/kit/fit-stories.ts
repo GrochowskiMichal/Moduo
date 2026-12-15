@@ -16,15 +16,14 @@ export interface FitStoryEntry {
 
 export const FIT_STORIES: readonly FitStoryEntry[] = [
   {
-    // The kit's proof (HW-2): Focus's frame on the kit, with fixture data.
-    // HW-10 builds the real Focus widget and its own stories.
-    name: "Focus (kit proof)",
+    // HW-10: W09 Focus (ui/widgets/focus-widget.stories.tsx).
+    name: "Focus",
     stories: [
-      "home-fit-focus-kit-proof--small",
-      "home-fit-focus-kit-proof--medium",
-      "home-fit-focus-kit-proof--large",
-      "home-fit-focus-kit-proof--extra-large",
-      "home-fit-focus-kit-proof--states",
+      "home-fit-focus--small",
+      "home-fit-focus--medium",
+      "home-fit-focus--large",
+      "home-fit-focus--extra-large",
+      "home-fit-focus--states",
     ],
   },
   {
@@ -37,6 +36,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-today--live",
       "home-fit-today--quiet",
       "home-fit-today--states",
+    ],
+  },
+  {
+    // HW-11: Focus timer (W10).
+    name: "Focus timer",
+    stories: [
+      "home-fit-focus-timer--small",
+      "home-fit-focus-timer--medium",
+      "home-fit-focus-timer--large",
+      "home-fit-focus-timer--states",
     ],
   },
 ];
