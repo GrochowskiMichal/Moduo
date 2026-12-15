@@ -378,7 +378,6 @@ function useNewContent(props: NewBodyProps): {
   };
 }
 
-/** Why this type can't be made here now (view only, offline), or null (§4.5). */
 /** A body's foot words, with what it said as you typed in this open and type. */
 function liveHints(
   base: Partial<NewFootHints>,
@@ -388,6 +387,7 @@ function liveHints(
   return live?.key === ctxKey ? { ...base, ...live.hints } : base;
 }
 
+/** Why this type can't be made here now (view only, offline), or null (§4.5). */
 function blockedNote(a: {
   info: NewTypeInfo;
   writable: boolean;

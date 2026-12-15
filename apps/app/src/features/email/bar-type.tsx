@@ -46,6 +46,8 @@ const ADDRESS = /(^|\s)([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})(?=\s|$)/
 const MENTION_END = /(^|\s)@(\S*)$/;
 /** "@ana " anywhere: a finished mention (a space after it). */
 const MENTION_DONE = /(^|\s)@(\S+)(?=\s)/;
+/** An "@word" still in the line: someone it found nobody for. */
+const MENTION_LEFT = /(^|\s)@\S/;
 
 /** "Ana Kowalska <ana@acme.com>", or the bare address. */
 export function addressLine(p: MailPerson): string {
@@ -245,10 +247,11 @@ export function EmailNewBody({
     if (e.key !== "Enter") return;
     e.preventDefault();
     if (shown >= 0) pickRow(shown);
-    // While "@ana" is being typed, ↵ takes the first match (as a space would); with no
-    // match it does nothing, so the mention never lands in the subject.
+    // While "@ana" is being typed, ↵ takes the first match (as a space would). An "@word"
+    // that found nobody, here or earlier in the line, keeps ↵ from opening: it never lands
+    // in the subject.
     else if (mention) pickRow(0);
-    else open(null);
+    else if (!MENTION_LEFT.test(line)) open(null);
   };
 
   const focus = () => inputRef.current?.focus();

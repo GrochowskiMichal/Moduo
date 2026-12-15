@@ -195,11 +195,14 @@ describe("↵ opens Mail's composer (AC29)", () => {
     expect(opened).toEqual([]);
   });
 
-  it("↵ on a mention nobody matches does nothing", async () => {
+  it("↵ with a mention that found nobody does nothing", async () => {
     const p = props();
     render(<EmailNewBody {...p} />);
     await waitFor(() => expect(rows()).toHaveLength(1));
     fireEvent.change(line(), { target: { value: "Hi @zzz" } });
+    fireEvent.keyDown(line(), { key: "Enter" });
+    // Nor one left earlier in the line, with words after it.
+    fireEvent.change(line(), { target: { value: "Hi @zzz there" } });
     fireEvent.keyDown(line(), { key: "Enter" });
     expect(opened).toEqual([]);
     expect(p.onDone).not.toHaveBeenCalled();

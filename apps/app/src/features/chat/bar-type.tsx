@@ -100,6 +100,7 @@ function useChatDirectory() {
   const [channels, setChannels] = useState<ChatChannel[]>([]);
   const [people, setPeople] = useState<ChatPerson[]>([]);
   const [memberOf, setMemberOf] = useState<ReadonlySet<string>>(new Set());
+  const [failed, setFailed] = useState(false);
   const selfId = userId ?? "";
   useEffect(() => {
     const chat = runtime?.chat;
@@ -115,13 +116,17 @@ function useChatDirectory() {
         setChannels(list);
         setPeople(ppl.data ?? []);
         setMemberOf(new Set(mine.map((m) => m.channelId)));
+        setFailed(false);
       })
-      .catch(() => {});
+      .catch(() => {
+        // Said in the rows, so a failed read never looks like "nobody matches".
+        if (live) setFailed(true);
+      });
     return () => {
       live = false;
     };
   }, [runtime, workspaceId, selfId]);
-  return { runtime, workspaceId, selfId, channels, people, memberOf };
+  return { runtime, workspaceId, selfId, channels, people, memberOf, failed };
 }
 
 export function MessageNewBody({
@@ -133,7 +138,7 @@ export function MessageNewBody({
   registerEscape,
   onHints,
 }: NewTypeBodyProps) {
-  const { runtime, workspaceId, selfId, channels, people, memberOf } = useChatDirectory();
+  const { runtime, workspaceId, selfId, channels, people, memberOf, failed } = useChatDirectory();
   const region = useTimeRegion();
   const [line, setLine] = useState(draft);
   const [to, setTo] = useState<MessageDestination[]>([]);
@@ -166,7 +171,11 @@ export function MessageNewBody({
     hintsRef.current = onHints;
   });
   useEffect(() => {
-    hintsRef.current?.({ enter: picking ? "Pick" : sendAt ? "Schedule" : "Send" });
+    hintsRef.current?.({
+      enter: picking ? "Pick" : sendAt ? "Schedule" : "Send",
+      // ⇧↵ breaks a line in the message, not in the search for who it's to.
+      shift: picking ? null : "New line",
+    });
   }, [picking, sendAt]);
 
   // Esc while adding someone drops the "@word" first.
@@ -367,7 +376,11 @@ export function MessageNewBody({
           heading="To"
           active={shown}
           onPick={pick}
-          empty="No conversation or person matches."
+          empty={
+            failed
+              ? "Couldn't load your conversations. Close and try again."
+              : "No conversation or person matches."
+          }
           rows={options.map((d) => ({
             key: keyOf(d),
             icon: iconOf(d),

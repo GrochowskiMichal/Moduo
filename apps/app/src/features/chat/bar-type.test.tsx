@@ -162,13 +162,13 @@ describe("Message: the To picker", () => {
     expect(rows().join("|")).toContain("Ana Kowalska");
     // Never # before a channel's name (Chat 33).
     expect(rows()[0]?.startsWith("#")).toBe(false);
-    expect(p.onHints).toHaveBeenLastCalledWith({ enter: "Pick" });
+    expect(p.onHints).toHaveBeenLastCalledWith({ enter: "Pick", shift: null });
     const line = screen.getByRole("combobox");
     fireEvent.change(line, { target: { value: "ana" } });
     await waitFor(() => expect(rows()).toHaveLength(1));
     fireEvent.keyDown(line, { key: "Enter" });
     await waitFor(() => expect(pills()).toContain("To Ana Kowalska"));
-    expect(p.onHints).toHaveBeenLastCalledWith({ enter: "Send" });
+    expect(p.onHints).toHaveBeenLastCalledWith({ enter: "Send", shift: "New line" });
   });
 
   it("↵ with nobody matching does nothing, and the rows stay", async () => {
@@ -182,6 +182,15 @@ describe("Message: the To picker", () => {
     expect(pills()).toBe("");
     expect(chat.send).not.toHaveBeenCalled();
     expect(p.onDone).not.toHaveBeenCalled();
+  });
+
+  it("a directory that fails to load says so, not that nobody matches", async () => {
+    chat.listChannels = rs.fn(async () => {
+      throw new Error("offline");
+    });
+    render(<MessageNewBody {...props()} />);
+    await screen.findByText("Couldn't load your conversations. Close and try again.");
+    expect(screen.queryByText("No conversation or person matches.")).toBeNull();
   });
 
   it("@ana and a space picks Ana and keeps the words after it", async () => {
