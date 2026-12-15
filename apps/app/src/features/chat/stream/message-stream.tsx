@@ -31,16 +31,10 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import {
-  type BottomBarAction,
-  type BottomBarMode,
-  itemActionRow,
-  useBottomBarModeOwner,
-} from "@/components/app/bottom-bar-mode";
+import { type BottomBarMode, useBottomBarModeOwner } from "@/components/app/bottom-bar-mode";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FLOATING_SURFACE } from "@/components/ui/surface";
-import type { ItemActionId } from "@/lib/actions/item-actions";
 import { formatPastDay } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -81,6 +75,7 @@ import { useStreamMoreBelow } from "./more-below";
 import { useStreamOverlays } from "./overlays";
 import { useQuoted } from "./quoted";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
+import { selectionRowActions } from "./selection-row";
 import { useStayAtEnd } from "./stay-at-end";
 import { messageVerbs, type VerbHandlers } from "./verbs";
 
@@ -676,48 +671,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         clearPicked();
         scrollRef.current?.focus({ preventScroll: true });
       };
-      // Each action reads the picked messages and the verbs when it runs, so
-      // an edit or a new callback since the pick isn't frozen in.
-      const actions: BottomBarAction[] = [];
-      // Names and keys from the one action list, as a row on several writes them (SN-11).
-      const row = (
-        action: ItemActionId,
-        run: () => void,
-        opts: { id?: string; disabled?: boolean } = {},
-      ) => itemActionRow("message", action, run, { ...opts, on: "row" });
-      if (v.move) actions.push(row("move-to", () => manyVerbs().move?.(), { id: "move" }));
-      if (v.task)
-        actions.push(
-          row(
-            "make-task",
-            () => {
-              manyVerbs().task?.();
-              after();
-            },
-            { id: "task" },
-          ),
-        );
-      if (v.note)
-        actions.push(
-          row(
-            "make-note",
-            () => {
-              manyVerbs().note?.();
-              after();
-            },
-            { id: "note" },
-          ),
-        );
-      actions.push(
-        row(
-          "delete",
-          () => {
-            manyVerbs().remove?.();
-            after();
-          },
-          { disabled: !v.remove },
-        ),
-      );
+      const actions = selectionRowActions(v, manyVerbs, after);
       return {
         id: `chat-select-${conversationId}`,
         label: "Selected messages",
