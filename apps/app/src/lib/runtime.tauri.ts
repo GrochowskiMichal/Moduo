@@ -224,6 +224,9 @@ export const tauriRuntime: ModuoRuntime = {
     eventContext: webRuntime.calendar.eventContext,
     bookingLink: webRuntime.calendar.bookingLink,
     updateBookingLink: webRuntime.calendar.updateBookingLink,
+    bookingHost: webRuntime.calendar.bookingHost,
+    createBookingLink: webRuntime.calendar.createBookingLink,
+    bookingVideo: webRuntime.calendar.bookingVideo,
     // CALR-19: offers are Supabase-direct too.
     createOffer: webRuntime.calendar.createOffer,
     releaseOffer: webRuntime.calendar.releaseOffer,

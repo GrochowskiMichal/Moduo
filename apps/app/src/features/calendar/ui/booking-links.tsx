@@ -10,16 +10,21 @@ import { toast } from "sonner";
 import { Button } from "../../../components/ui/button";
 import { Eyebrow } from "../../../components/ui/eyebrow";
 import { IconButton } from "../../../components/ui/icon-button";
-import { isTauriRuntime } from "../../../lib/runtime";
+import { getRuntime, isTauriRuntime } from "../../../lib/runtime";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
 import { supabaseClient } from "../../../lib/runtime.web.client";
 import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { withBundleHold } from "../../updater/bundle-holds";
 import { useWorkspace } from "../../workspaces/workspace-context";
-import { defaultBusyIds } from "../account-picks";
+import {
+  emptyLinkDraft,
+  insertLink,
+  isMissingReminderColumn,
+  linkPayload,
+} from "../booking/link-write";
 import { busyIdsFromJson, questionsFromJson, slugFor } from "../booking/model";
 import { bookingPublicUrl } from "../booking/public-origin";
-import { DEFAULT_WEEKLY_HOURS, normalizeWeeklyHours } from "../booking/slots";
+import { normalizeWeeklyHours } from "../booking/slots";
 import { VIDEO_LABEL, videoBlocker, videoSetting } from "../booking/video";
 import { connectErrorText } from "../connect-error";
 import {
@@ -31,7 +36,6 @@ import type { CalendarAccountModel } from "../events";
 import { startWebGoogleConnect } from "../google-web";
 import {
   BookingLinkDialog,
-  DEFAULT_GUEST_REMINDER_MINUTES,
   type GuestReminderMinutes,
   type LinkDraft,
 } from "./booking-link-dialog";
@@ -100,29 +104,7 @@ function connectedVideo(googleOn: boolean, zoomOn: boolean) {
 type Draft = LinkDraft;
 
 function emptyDraft(accounts: CalendarAccountModel[]): Draft {
-  return {
-    id: null,
-    slotId: null,
-    slug: null,
-    name: "",
-    description: "",
-    durationMinutes: 30,
-    bufferBefore: 0,
-    bufferAfter: 0,
-    horizonDays: 14,
-    minNoticeMinutes: 240,
-    hostTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-    weeklyHours: normalizeWeeklyHours(DEFAULT_WEEKLY_HOURS),
-    busyCalendarIds: defaultBusyIds(accounts),
-    noteEnabled: true,
-    guestsEnabled: true,
-    questions: [],
-    paused: false,
-    video: "google_meet",
-    guestReminderMinutes: DEFAULT_GUEST_REMINDER_MINUTES,
-    cohostIds: [],
-    savedCohostIds: [],
-  };
+  return emptyLinkDraft(accounts);
 }
 
 /** The saved reminder: off (null), 1 hour or 24 hours; anything else reads as the default. */
@@ -130,16 +112,7 @@ export function reminderFromRow(value: number | null | undefined): GuestReminder
   return normalizeGuestReminderMinutes(value);
 }
 
-/** PostgREST's answer when a written column doesn't exist (the migration isn't applied yet). */
-export function isMissingReminderColumn(
-  error: { code?: string; message?: string } | null,
-): boolean {
-  return (
-    !!error &&
-    (error.code === "PGRST204" || error.code === "42703") &&
-    (error.message ?? "").includes("guest_reminder_minutes")
-  );
-}
+export { isMissingReminderColumn };
 
 function draftFromRow(row: LinkRow): Draft {
   return {
@@ -395,49 +368,13 @@ export function BookingLinks({ runtime, workspaceId, userId, accounts }: Props) 
     setError(null);
     let createdSlug: string | null = null;
     try {
-      const user = await supabaseClient.auth.getUser();
-      const profile = await supabaseClient
-        .from("profiles")
-        .select("display_name, avatar_url")
-        .eq("id", userId)
-        .maybeSingle();
-      // A failed read is not "no name, no photo": saving the fallbacks would replace
-      // the host's public name and picture on the link (644-1). Fail the save instead.
-      if (user.error || profile.error) {
-        throw new Error(
-          "Couldn't read your profile, so the link wasn't saved. Check your connection and try again.",
-        );
-      }
-      const email = user.data.user?.email ?? null;
-      const payload = {
-        name,
-        link_name: name,
-        description: draft.description.trim(),
-        duration_minutes: draft.durationMinutes,
-        buffer_before_minutes: draft.bufferBefore,
-        buffer_after_minutes: draft.bufferAfter,
-        date_range_days: draft.horizonDays,
-        min_notice_minutes: draft.minNoticeMinutes,
-        host_timezone: draft.hostTimeZone,
-        weekly_hours: draft.weeklyHours,
-        busy_calendar_ids: draft.busyCalendarIds,
-        note_enabled: draft.noteEnabled,
-        guests_enabled: draft.guestsEnabled,
-        questions_json: draft.questions.filter((question) => question.label.trim()),
-        paused: draft.paused,
-        video_provider: draft.video,
-        location_type: "video",
-        schedule_type: "weekly",
-        conflict_calendars: JSON.stringify(draft.busyCalendarIds),
-        owner_email: email,
-        owner_display_name: profile.data?.display_name || email || "Host",
-        owner_avatar_url: profile.data?.avatar_url ?? null,
-        updated_at: new Date().toISOString(),
-      };
-      // TX-6's column; a database without it yet saves the rest (the reminder
-      // then stays at the default the migration gives every link).
-      const withReminder = { ...payload, guest_reminder_minutes: draft.guestReminderMinutes };
+      const calendar = (runtime ?? getRuntime())?.calendar;
+      if (!calendar) throw new Error("Could not save the link.");
       if (draft.id) {
+        const { payload } = await linkPayload(calendar, draft, userId);
+        // TX-6's column; a database without it yet saves the rest (the reminder
+        // then stays at the default the migration gives every link).
+        const withReminder = { ...payload, guest_reminder_minutes: draft.guestReminderMinutes };
         let { error: updateError } = await supabaseClient
           .from("exposed_slot_links")
           .update(withReminder)
@@ -450,28 +387,9 @@ export function BookingLinks({ runtime, workspaceId, userId, accounts }: Props) 
         }
         if (updateError) throw updateError;
       } else {
-        const fresh = {
-          slot_id: crypto.randomUUID(),
-          slug: slugFor(name),
-          owner_user_id: userId,
-          owner_handle: (email ?? "host").split("@")[0] || "host",
-          workspace_id: workspaceId,
-        };
-        let { data: inserted, error: insertError } = await supabaseClient
-          .from("exposed_slot_links")
-          .insert({ ...withReminder, ...fresh })
-          .select("id")
-          .single();
-        if (isMissingReminderColumn(insertError)) {
-          ({ data: inserted, error: insertError } = await supabaseClient
-            .from("exposed_slot_links")
-            .insert({ ...payload, ...fresh })
-            .select("id")
-            .single());
-        }
-        if (insertError || !inserted) throw insertError ?? new Error("Could not save the link.");
-        draft.id = inserted.id;
-        createdSlug = fresh.slug;
+        const slug = slugFor(name);
+        draft.id = await insertLink({ calendar, draft, workspaceId, userId, slug });
+        createdSlug = slug;
       }
       // Send the co-host list whenever it changed — including to empty, which
       // turns a collective link back into a solo one. Unchanged lists are not

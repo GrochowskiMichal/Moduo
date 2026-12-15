@@ -17,6 +17,8 @@ import type { SharedCalendar } from "./calendar-busy";
 
 /** A booking link as stored (`exposed_slot_links`); the calendar feature reads it into a BookingLink. */
 export type BookingLinkRow = Database["public"]["Tables"]["exposed_slot_links"]["Row"];
+/** A new booking link's row, as `createBookingLink` stores it. */
+export type BookingLinkInsert = Database["public"]["Tables"]["exposed_slot_links"]["Insert"];
 
 /** An offer as made (CALR-19). */
 export type SlotOffer = {
@@ -214,6 +216,22 @@ export type CalendarRuntime = {
     hosts: { userId: string; status: string }[];
     bookings: { id: string; name: string; email: string; startsAt: string; endsAt: string }[];
   } | null>;
+  /**
+   * The host's email, public name and picture, as a booking link stores them. A failed read
+   * throws: saving fallbacks would replace the host's public name and picture (644-1).
+   */
+  bookingHost(userId: string): Promise<{
+    email: string | null;
+    displayName: string | null;
+    avatarUrl: string | null;
+  }>;
+  /**
+   * Store a new booking link and answer its id (SN-9). A database without TX-6's
+   * `guest_reminder_minutes` yet saves the rest.
+   */
+  createBookingLink(row: BookingLinkInsert): Promise<string>;
+  /** Whether Google (for Meet) and Zoom are connected for booking links; false when it can't tell. */
+  bookingVideo(): Promise<{ google_meet: boolean; zoom: boolean }>;
   /** Write only the fields set on a booking link (CALR-17). */
   updateBookingLink(input: {
     linkId: string;
