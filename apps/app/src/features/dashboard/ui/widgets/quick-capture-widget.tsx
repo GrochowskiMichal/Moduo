@@ -130,7 +130,7 @@ function CaptureButton({ canWrite, target, onOpenBar }: QuickCaptureBodyProps) {
     <button
       type="button"
       {...ONE_STEP}
-      aria-label={`Capture a task, ${captureToLine(target).toLowerCase()}`}
+      aria-label={`Capture a task, ${captureToLine(target).replace(/^To /, "to ")}`}
       onClick={onOpenBar}
       className={cn(shape, "hover:bg-state-hover", ROW_FOCUS_RING)}
     >
@@ -161,13 +161,14 @@ function CaptureField({
         "flex min-h-0 flex-1 cursor-text flex-col justify-between gap-2 rounded-md border pt-2.5 pr-2.5 pb-2 pl-3",
         canWrite
           ? cn("border-border has-[textarea:focus]:border-ring", typed && "border-muted-foreground")
-          : "cursor-default border-border bg-state-hover",
+          : "cursor-default border-border bg-foreground/3",
       )}
     >
       <textarea
         ref={inputRef}
         value={text}
         readOnly={!canWrite}
+        tabIndex={canWrite ? undefined : -1}
         aria-label="Capture a task"
         aria-readonly={canWrite ? undefined : true}
         placeholder={canWrite ? "Capture a task" : "View only"}
@@ -321,6 +322,24 @@ async function writeCapture(
   return { to, queued, saved, store };
 }
 
+/**
+ * The button's press: the capture bar at the page's project (or with its tag),
+ * read from the store once it has loaded, so a press while it loads still
+ * files where the page says.
+ */
+async function openBar(
+  scope: KnownScope | null,
+  buckets: readonly Bucket[],
+  workspaceId: string | null,
+): Promise<void> {
+  const runtime = getRuntime();
+  const store = runtime && workspaceId ? findWorkspaceStore(runtime, workspaceId) : null;
+  if (scope && store) await store.whenLoaded();
+  dispatchOpenCapture(
+    captureRequest(captureTarget(scope, store?.getSnapshot().bundle.buckets ?? buckets)),
+  );
+}
+
 /** The Home tile: the page's scope, the write and its Undo. */
 export function QuickCaptureWidget({ canWrite }: WidgetComponentProps) {
   const workspaceId = useDashboardSource("workspaceId");
@@ -370,7 +389,8 @@ export function QuickCaptureWidget({ canWrite }: WidgetComponentProps) {
         buckets,
         title,
       );
-      setText("");
+      // Words typed while it saved stay: only the captured words go.
+      setText((now) => (now.trim() === title ? "" : now));
       requestDashboardDataRefresh();
       toast(capturedLine(to, queued));
       // Waiting on this device: the line says Offline, and there's nothing to take back yet.
@@ -381,6 +401,8 @@ export function QuickCaptureWidget({ canWrite }: WidgetComponentProps) {
         undo: made
           ? () => {
               setAdded(null);
+              // Undo's own button goes: the caret goes back to the field.
+              inputRef.current?.focus();
               void undoCapture({ runtime, userId, store }, workspaceId, [made]).then(
                 ({ error }) => {
                   if (error) toast.error("Couldn't undo that. Delete it from the list.");
@@ -407,7 +429,7 @@ export function QuickCaptureWidget({ canWrite }: WidgetComponentProps) {
       onText={onText}
       onSubmit={() => void submit()}
       added={added}
-      onOpenBar={() => dispatchOpenCapture(captureRequest(target))}
+      onOpenBar={() => void openBar(scope, buckets, workspaceId)}
       inputRef={inputRef}
     />
   );

@@ -249,6 +249,7 @@ describe("settings", () => {
     const box = screen.getByRole("dialog", { name: "Quick capture settings" });
     await waitFor(() => expect(within(box).getByRole("radiogroup", { name: "Size" })).toBeTruthy());
     expect(within(box).queryByRole("radiogroup", { name: "Title row" })).toBeNull();
+    expect(await within(box).findByRole("textbox", { name: "Name" })).toBeTruthy();
   });
 
   it("rename: a widget that draws its own title shows the name too", async () => {

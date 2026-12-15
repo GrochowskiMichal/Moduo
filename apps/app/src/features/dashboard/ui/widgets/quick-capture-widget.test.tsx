@@ -27,18 +27,57 @@ const fake = rs.hoisted(() => {
       },
     },
   };
+  // The shared store, when a test turns it on: its projects, and the capture's answer.
+  const storeCaptures: { title: string; bucketId: string | undefined }[] = [];
+  const tagged: { taskId: string; tagId: string }[] = [];
+  const state = {
+    store: null as unknown,
+    queued: false,
+    flag: true,
+  };
+  const store = {
+    whenLoaded: () => Promise.resolve(),
+    isDisposed: () => false,
+    getSnapshot: () => ({
+      bundle: {
+        buckets: [{ id: "nw", name: "Northwind", isSystem: false, deletedAt: null }],
+      },
+    }),
+    begin: () => ({ settle: () => {} }),
+  };
   return {
     upserts,
     deletes,
     runtime,
     release: () => release?.(),
+    storeCaptures,
+    tagged,
+    state,
+    store,
   };
 });
 
 rs.mock("@/lib/runtime", () => ({ getRuntime: () => fake.runtime }));
-// No shared store: the write goes straight to the server (the widget's second path).
-rs.mock("@/lib/sync/store", () => ({ findWorkspaceStore: () => null }));
+// No shared store unless a test turns it on: the write goes straight to the server.
+rs.mock("@/lib/sync/store", () => ({ findWorkspaceStore: () => fake.state.store }));
+rs.mock("@/lib/sync/capture", () => ({
+  captureTaskToStore: (_store: unknown, fields: { title: string }, opts: { bucketId?: string }) => {
+    fake.storeCaptures.push({ title: fields.title, bucketId: opts.bucketId });
+    return Promise.resolve({
+      saved: fake.state.queued ? null : { id: "t-store", title: fields.title },
+      queued: fake.state.queued,
+      taskId: "t-store",
+      bucketId: opts.bucketId ?? "inbox",
+    });
+  },
+}));
+rs.mock("@/features/tags/store", () => ({
+  attachTag: (_ctx: unknown, entity: { entityId: string }, tagId: string) =>
+    fake.tagged.push({ taskId: entity.entityId, tagId }),
+}));
+rs.mock("@/hooks/use-flag", () => ({ useFlag: () => fake.state.flag }));
 
+import { dispatchCreateNew } from "@/components/app/create-events";
 import type { TasksModuleBundle } from "@/features/tasks/model";
 import { CAPTURE_OPEN_EVENT } from "@/lib/capture-open";
 import { sessionResources } from "@/lib/resource-cache";
@@ -60,6 +99,9 @@ beforeEach(() => {
   sessionResources.clear();
   fake.upserts.length = 0;
   fake.deletes.length = 0;
+  fake.storeCaptures.length = 0;
+  fake.tagged.length = 0;
+  Object.assign(fake.state, { store: null, queued: false, flag: true });
 });
 
 const BUNDLE = {
@@ -135,18 +177,73 @@ describe("Quick capture, live (HW-45)", () => {
     expect(screen.queryByText("Added to Northwind")).toBeNull();
   });
 
-  it("the narrow button opens the capture bar at the page's project, and never expands the tile", () => {
+  it("the narrow button opens the capture bar at the page's project", async () => {
     const requests: unknown[] = [];
     const onOpen = (e: Event) => requests.push((e as CustomEvent).detail);
     window.addEventListener(CAPTURE_OPEN_EVENT, onOpen);
     try {
       render(live("1x1", { kind: "project", id: "nw", label: "Northwind" }));
       expect(screen.queryByRole("textbox")).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Capture a task, to northwind" }));
-      expect(requests).toEqual([{ destination: { projectId: "nw" } }]);
+      fireEvent.click(screen.getByRole("button", { name: "Capture a task, to Northwind" }));
+      await waitFor(() => expect(requests).toEqual([{ destination: { projectId: "nw" } }]));
     } finally {
       window.removeEventListener(CAPTURE_OPEN_EVENT, onOpen);
     }
+  });
+
+  it("the button reads the projects from the store once loaded, so a press before the source has them still files there", async () => {
+    fake.state.store = fake.store;
+    const requests: unknown[] = [];
+    const onOpen = (e: Event) => requests.push((e as CustomEvent).detail);
+    window.addEventListener(CAPTURE_OPEN_EVENT, onOpen);
+    try {
+      // The tasks source has no projects yet (its default): the line can't name it.
+      render(
+        <DashboardSources value={makeMockDashboardData()}>
+          <PageScopeProvider
+            value={{ scope: { kind: "project", id: "nw", label: "Northwind" }, people: null }}
+          >
+            {widget("1x1")}
+          </PageScopeProvider>
+        </DashboardSources>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Capture a task, to Inbox" }));
+      await waitFor(() => expect(requests).toEqual([{ destination: { projectId: "nw" } }]));
+    } finally {
+      window.removeEventListener(CAPTURE_OPEN_EVENT, onOpen);
+    }
+  });
+
+  it("through the store on a tag's page: into your Inbox, tagged; a capture waiting to sync offers no Undo", async () => {
+    fake.state.store = fake.store;
+    render(live("2x1", { kind: "tag", id: "tag-q1", label: "q1" }));
+    expect(screen.getByText("To Inbox, tagged q1")).toBeTruthy();
+    fireEvent.change(field(), { target: { value: "Brief" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(await screen.findByText("Added to Inbox")).toBeTruthy();
+    expect(fake.storeCaptures).toEqual([{ title: "Brief", bucketId: undefined }]);
+    expect(fake.tagged).toEqual([{ taskId: "t-store", tagId: "tag-q1" }]);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+
+    fake.state.queued = true;
+    fireEvent.change(field(), { target: { value: "Later" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(fake.storeCaptures).toHaveLength(2));
+    await waitFor(() => expect(field().value).toBe(""));
+    // Not tagged while it waits (the server doesn't have it yet), and nothing to take back.
+    expect(fake.tagged).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("⌘N belongs to the bar: with the bar on it never takes the caret; with it off it lands in the field", () => {
+    const view = render(live("2x1"));
+    act(() => dispatchCreateNew());
+    expect(document.activeElement).not.toBe(field());
+    view.unmount();
+    fake.state.flag = false;
+    render(live("2x1"));
+    act(() => dispatchCreateNew());
+    expect(document.activeElement).toBe(field());
   });
 
   it("view only: the field reads View only, adds nothing and has no send; the button is no button", () => {
