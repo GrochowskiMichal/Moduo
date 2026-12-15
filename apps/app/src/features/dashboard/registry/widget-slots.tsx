@@ -17,6 +17,7 @@ import type { ComponentType } from "react";
 
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
+import { CatchUpExpandedLazy } from "../ui/widgets/catch-up-lazy";
 import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
 import { CloseDayExpandedLazy } from "../ui/widgets/close-day-lazy";
 import { CountdownExpandedLazy, CountdownSettingsLazy } from "../ui/widgets/countdown-lazy";
@@ -86,6 +87,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "up-next": { Expanded: UpNextExpandedLazy },
   // HW-22:
   "people-to-reach": { Expanded: PeopleToReachExpandedLazy },
+  // HW-25:
+  "catch-up": { Expanded: CatchUpExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

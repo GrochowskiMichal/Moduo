@@ -1,12 +1,16 @@
 // HW-16 — Close the day's two Home reads: Catch up's open items with the
 // messages they name (chat asked of you), and which of today's meetings have
 // a linked note (one links read per meeting, read again when the calendar or
-// the day changes). Both load their code on demand.
+// the day changes). Both load their code on demand. HW-25's Catch up tile
+// reads the same chat read (`catchUp`); it reads again when the workspace's
+// live Catch up count moves (the Chat tab's number), so a new mention shows
+// while Home is open.
 
 import { useMemo } from "react";
 
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import { useToday } from "@/features/tasks/use-today";
+import { useChatCounts } from "@/lib/notices/chat-counts";
 import { getRuntime } from "@/lib/runtime";
 
 import type { CatchupChatData, MeetingNotesData } from "../close-day";
@@ -22,6 +26,7 @@ export const NO_MEETING_NOTES: MeetingNotesData = { read: [], withNotes: [] };
 
 export function useCloseDayData({
   enabled,
+  catchUp = false,
   chatVisible,
   userId,
   workspaceId,
@@ -30,6 +35,8 @@ export function useCloseDayData({
   waitingMail,
 }: {
   enabled: boolean;
+  /** HW-25: a Catch up tile is placed, so the chat read is on without Close the day. */
+  catchUp?: boolean;
   chatVisible: boolean;
   userId: string | null;
   workspaceId: string | null;
@@ -38,9 +45,13 @@ export function useCloseDayData({
   /** Waiting on's mail read (the desktop engine's Follow-ups); none on the web. */
   waitingMail: WidgetSource<unknown>;
 }) {
+  const chatOn = (enabled || catchUp) && chatVisible;
+  // The open workspace's Catch up count, live from the chat store the app
+  // chrome holds: when it moves, the list moved (a new mention, a Done in Chat).
+  const liveCount = useChatCounts().byWorkspace[workspaceId ?? ""] ?? -1;
   const catchupChat = useSource<CatchupChatData>(
     "catchup-chat",
-    enabled && chatVisible,
+    chatOn,
     userId,
     workspaceId,
     EMPTY_CATCHUP_CHAT,
@@ -48,6 +59,7 @@ export function useCloseDayData({
       const { readCatchupChat } = await import("../close-day-sources");
       return readCatchupChat(rt, ws);
     },
+    liveCount,
   );
   const dayKey = useToday();
   // Read again when the day turns or the events change, not on every calendar
@@ -80,7 +92,6 @@ export function useCloseDayData({
   // render (its fetch starts in an effect), so the tile never says "Nothing
   // left open" before it has heard back. The meetings' notes also wait on the
   // calendar (they're read after it), and on the desktop on the mail read.
-  const chatOn = enabled && chatVisible;
   const mailOn = enabled && Boolean(getRuntime()?.email.engine);
   const mailWaits = mailOn && neverAnswered(waitingMail);
   return {
