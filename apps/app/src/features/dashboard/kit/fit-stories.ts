@@ -108,6 +108,15 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-7: a renamed widget, the longest name in the title row and the more line.
+    name: "Renamed",
+    stories: [
+      "home-fit-renamed--long-name",
+      "home-fit-renamed--long-name-with-date",
+      "home-fit-renamed--short-name",
+    ],
+  },
+  {
     // HW-18: Inbox (W49).
     name: "Inbox",
     stories: [

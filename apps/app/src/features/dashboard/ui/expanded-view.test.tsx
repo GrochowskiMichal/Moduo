@@ -4,7 +4,7 @@
 // to the live tile, and hide the title row and change the size.
 
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -159,6 +159,79 @@ describe("settings", () => {
     expect(within(sizes).getAllByRole("radio")).toHaveLength(3);
     fireEvent.click(within(sizes).getByRole("radio", { name: /4×2/ }));
     expect(tile(container, "n1").dataset.size).toBe("4x2");
+  });
+
+  // HW-7 (H17 b, H89 a): the Name field, first in settings; the tile follows as you type.
+  it("rename: the title row, the tile's label and the box take the name; blank goes back", async () => {
+    const { container } = render(<Harness widgets={[NOTES]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }));
+    const box = screen.getByRole("dialog", { name: "Notes settings" });
+    // The field is its own chunk (first-load budget).
+    const field = await within(box).findByRole("textbox", { name: "Name" });
+    expect(field.getAttribute("placeholder")).toBe("Notes");
+    // Name comes first, before Title row (g5settings).
+    const titleRow = within(box).getByRole("radiogroup", { name: "Title row" });
+    expect(field.compareDocumentPosition(titleRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(box).getByText("Shown in the title row. Clear it to use Notes.")).toBeTruthy();
+
+    fireEvent.change(field, { target: { value: "Kickoff board" } });
+    const onGrid = tile(container, "n1");
+    expect(onGrid.querySelector("[data-frame-title]")?.textContent).toBe("Kickoff board");
+    expect(onGrid.getAttribute("aria-label")).toBe("Kickoff board, Notes");
+    // The live tile beside the form changes as you type.
+    expect(box.querySelector("[data-live-tile] [data-frame-title]")?.textContent).toBe(
+      "Kickoff board",
+    );
+    // Settings keep the kind's name (g5settings); the content view takes the new one.
+    expect(screen.getByRole("dialog", { name: "Notes settings" })).toBeTruthy();
+    fireEvent.click(within(box).getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("dialog", { name: "Kickoff board" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }));
+    const again = await screen.findByRole("textbox", { name: "Name" });
+    expect((again as HTMLInputElement).value).toBe("Kickoff board");
+    fireEvent.change(again, { target: { value: "   " } });
+    expect(onGrid.querySelector("[data-frame-title]")?.textContent).toBe("Notes");
+    fireEvent.change(again, { target: { value: "" } });
+    expect(onGrid.querySelector("[data-frame-title]")?.textContent).toBe("Notes");
+    expect(onGrid.getAttribute("aria-label")).toBe("Notes");
+  });
+
+  it("rename: a face has no title row, so no Name field (H75 a)", async () => {
+    const clock: WidgetInstance = { id: "c1", type: "clock", size: "2x2", x: 0, y: 0, config: {} };
+    render(<Harness widgets={[clock]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }));
+    const box = screen.getByRole("dialog", { name: "Clock settings" });
+    await waitFor(() => expect(within(box).getByRole("radiogroup", { name: "Size" })).toBeTruthy());
+    expect(within(box).queryByRole("textbox", { name: "Name" })).toBeNull();
+  });
+
+  it("rename: a widget that draws its own title shows the name too", async () => {
+    const today: WidgetInstance = {
+      id: "t1",
+      type: "today",
+      size: "2x2",
+      x: 0,
+      y: 0,
+      config: { name: "My day" },
+    };
+    render(
+      <TooltipProvider>
+        <DashboardSources value={makeMockDashboardData({})}>
+          <WidgetFrame
+            widget={today}
+            preview={{
+              outer: { width: 342, height: 322 },
+              inner: { width: 340, height: 320 },
+            }}
+          />
+        </DashboardSources>
+      </TooltipProvider>,
+    );
+    await waitFor(() =>
+      expect(document.querySelector("[data-tile-title]")?.textContent).toContain("My day"),
+    );
+    expect(document.querySelector("[data-tile-title]")?.textContent).not.toContain("Today");
   });
 
   it("an unset widget shows one Set up, which opens its settings", async () => {
