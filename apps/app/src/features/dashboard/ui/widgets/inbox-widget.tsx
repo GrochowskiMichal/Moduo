@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useMinuteTick } from "@/features/calendar/ui/use-minute-tick";
 import { mailCommands } from "@/features/email/commands/triage";
+import { mailStore } from "@/features/email/store/mail-store";
 import { EmailSnoozePicker, type PickerAnchor } from "@/features/email/ui/email-snooze-picker";
 import { macAppHref } from "@/features/email/ui/email-web-view";
 import {
@@ -123,10 +124,7 @@ export function useInboxActions(enabled: boolean): {
           toast(label, {
             action: {
               label: "Undo",
-              onClick: () =>
-                void mailCommands
-                  .undo(entry as Parameters<typeof mailCommands.undo>[0])
-                  .then(requestDashboardDataRefresh),
+              onClick: () => undo(entry as Parameters<typeof mailCommands.undo>[0]),
             },
           });
         })
@@ -140,12 +138,15 @@ export function useInboxActions(enabled: boolean): {
           "Couldn't mark that done",
         ),
       snooze: (row, anchor) => setSnoozing({ id: row.refId, anchor }),
-      setAside: (row) =>
-        undoable(
-          "Set aside",
-          () => mailCommands.setAside("set_aside", [row.refId]),
-          "Couldn't set that aside",
-        ),
+      // Mail shows Set aside only with an engine that has it; so does Home.
+      setAside: mailStore.getState().engine?.setAside
+        ? (row) =>
+            undoable(
+              "Set aside",
+              () => mailCommands.setAside("set_aside", [row.refId]),
+              "Couldn't set that aside",
+            )
+        : undefined,
       // Making a task asks its title in Mail's own sheet: it opens there.
       task: openThread,
     };
@@ -165,7 +166,7 @@ export function useInboxActions(enabled: boolean): {
             requestDashboardDataRefresh();
             if (entry)
               toast("Snoozed", {
-                action: { label: "Undo", onClick: () => void mailCommands.undo(entry) },
+                action: { label: "Undo", onClick: () => undo(entry) },
               });
           })
           .catch(() => toast.error("Couldn't snooze that"));
@@ -173,6 +174,14 @@ export function useInboxActions(enabled: boolean): {
     />
   ) : null;
   return { actions, picker };
+}
+
+/** Undo a Mail command from its toast, then re-read Home's mail. */
+function undo(entry: Parameters<typeof mailCommands.undo>[0]): void {
+  mailCommands
+    .undo(entry)
+    .then(requestDashboardDataRefresh)
+    .catch(() => toast.error("Couldn't undo that"));
 }
 
 // ── Drawings (H52 a: line drawings from the app's greys) ────────────────────
@@ -575,7 +584,8 @@ function WideView(p: InboxBodyProps) {
   if (part.total === 0) {
     list = <InboxZero wide />;
   } else if (layout.columns === 2) {
-    const h = heights.line[1]!;
+    const colLines = p.noSnippets ? 1 : 2;
+    const h = heights.line[colLines - 1]!;
     const cols = fitInboxColumns(part.total, part.rows.length, room, h);
     const shown = part.rows.slice(0, cols.shown);
     const column = (rows: EmailInboxThreadRow[]) => (
@@ -585,7 +595,7 @@ function WideView(p: InboxBodyProps) {
             key={row.refId}
             row={row}
             layout="line"
-            lines={2}
+            lines={colLines}
             height={h}
             unread
             highlight={ctx.highlight === row.refId}
@@ -671,8 +681,24 @@ const SKELETON_W: readonly (readonly [string, string])[] = [
 ];
 
 /** Inbox's tile, drawn from the shaped view: pure, for stories and tests. */
-export function InboxBody(p: InboxBodyProps) {
+/** No row in any part has a snippet: rows are one line shorter. */
+const snippetless = (v: EmailInboxView) =>
+  ![...v.unread.rows, ...v.back.rows, ...v.wait.rows].some((r) => r.snippet);
+
+/** Under 300 px inside, only the first account's line shows, without its body. */
+const SYS_ROOM_MIN = 300;
+
+export function InboxBody(props: InboxBodyProps) {
   const layout = useTileLayout();
+  const lines =
+    layout.inner.height < SYS_ROOM_MIN && props.view.lines.length > 0
+      ? [{ ...props.view.lines[0]!, body: null }]
+      : props.view.lines;
+  const p: InboxBodyProps = {
+    ...props,
+    view: { ...props.view, lines },
+    noSnippets: props.noSnippets || snippetless(props.view),
+  };
   const { view } = p;
   if (view.state === "web") {
     return (
@@ -742,9 +768,10 @@ export function useInboxView(config: Record<string, unknown>) {
   const source = useDashboardSource("mailHome");
   const nowMs = useMinuteTick();
   const { show, account } = inboxConfig(config);
+  const { back, wait } = show;
   const view = useMemo(
-    () => shapeEmailInbox(source.data, { now: new Date(nowMs), account, show }),
-    [source.data, nowMs, account, show.back, show.wait],
+    () => shapeEmailInbox(source.data, { now: new Date(nowMs), account, show: { back, wait } }),
+    [source.data, nowMs, account, back, wait],
   );
   return { view, source, nowMs };
 }

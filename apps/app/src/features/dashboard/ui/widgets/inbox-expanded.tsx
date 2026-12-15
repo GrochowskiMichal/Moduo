@@ -81,7 +81,11 @@ function FullList({
 
 export function InboxExpanded({ widget, item, canWrite }: ExpandedSlotProps) {
   const own = inboxConfig(widget.config);
-  const [account, setAccount] = useState<string>(own.account ?? ALL_ACCOUNTS);
+  // The header's pick holds until Settings (in the same box) change the account.
+  const saved = own.account ?? ALL_ACCOUNTS;
+  const [picked, setPicked] = useState<{ base: string; value: string } | null>(null);
+  const account = picked && picked.base === saved ? picked.value : saved;
+  const setAccount = (value: string) => setPicked({ base: saved, value });
   const { view, source, nowMs } = useInboxView({
     ...widget.config,
     account: account === ALL_ACCOUNTS ? null : account,

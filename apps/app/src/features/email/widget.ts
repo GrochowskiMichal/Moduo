@@ -8,7 +8,7 @@
 
 import { LABEL_COLORS, type LabelColor } from "@/components/tag-colors";
 import { mailViewKey } from "@/lib/runtime.types";
-import type { MailAccount, MailCounts, MailThreadRow } from "@/lib/runtime.types.mail-engine";
+import type { MailAccount, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { dayOffset } from "@/lib/time-format";
 
 import type { MailHomeSnapshot } from "./home-source";
@@ -222,7 +222,9 @@ export function shapeEmailInbox(snap: MailHomeSnapshot, opts: InboxShapeOptions)
   const now = opts.now;
   const nowMs = now.getTime();
   const show = opts.show ?? { back: true, wait: true };
-  const accountFilter = opts.account ?? null;
+  // An account that's gone (removed since the setting was saved) reads as all accounts.
+  const accountFilter =
+    opts.account && snap.accounts.some((a) => a.id === opts.account) ? opts.account : null;
   const rings = ringsOf(snap.accounts);
   const self = new Set(snap.accounts.map((a) => a.address.trim().toLowerCase()));
   const ctx: RowContext = { self, rings, nowMs };

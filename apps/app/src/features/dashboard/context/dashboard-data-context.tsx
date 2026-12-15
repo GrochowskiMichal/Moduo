@@ -561,6 +561,8 @@ function useMailHomeSource(
   const version = useMailStore((s) => s.threadsVersion);
   const badge = useMailStore((s) => s.badge);
   const accounts = useMailStore((s) => s.accounts);
+  // Mail's controller re-checks due reminders every 30 s: one coming due re-reads Home too.
+  const due = useMailStore((s) => s.followupsDue.map((r) => r.threadId).join(","));
   const web = !(getRuntime()?.capabilities?.hasEmail ?? false);
   const accountsStamp = accounts.map((a) => `${a.id}:${a.syncState}`).join(",");
   return useSource(
@@ -570,7 +572,7 @@ function useMailHomeSource(
     workspaceId,
     EMPTY_MAIL_HOME,
     () => readMailHomeFrom(mailStore, web),
-    `${engine ? 1 : 0}:${version}:${badge}:${accountsStamp}`,
+    `${engine ? 1 : 0}:${version}:${badge}:${accountsStamp}:${due}`,
   );
 }
 

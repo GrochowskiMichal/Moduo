@@ -257,6 +257,18 @@ describe("inbox rows", () => {
     expect(view.wait.total).toBe(0);
   });
 
+  it("a saved account that's gone reads as all accounts", () => {
+    const view = shapeEmailInbox(
+      snapshot({
+        counts: counts(30),
+        inbox: [row({ threadId: "w", accountId: "work" })],
+      }),
+      { now: NOW, account: "removed" },
+    );
+    expect(view.unread.rows.map((r) => r.refId)).toEqual(["w"]);
+    expect(view.unread.total).toBe(30);
+  });
+
   it("a part switched off in settings is empty", () => {
     const view = shapeEmailInbox(
       snapshot({

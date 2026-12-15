@@ -21,7 +21,8 @@ import type { InboxRowLayout } from "./inbox-fit";
 export type InboxRowActions = {
   done: (row: EmailInboxThreadRow) => void;
   snooze: (row: EmailInboxThreadRow, anchor: HTMLElement) => void;
-  setAside: (row: EmailInboxThreadRow) => void;
+  /** Only with an engine that has Set aside (Mail hides it otherwise). */
+  setAside?: (row: EmailInboxThreadRow) => void;
   task: (row: EmailInboxThreadRow) => void;
 };
 
@@ -207,9 +208,11 @@ function WhenSlot({
         <ActionButton label="Snooze" onClick={(e) => actions.snooze(row, e.currentTarget)}>
           <Clock3 aria-hidden className="size-3" />
         </ActionButton>
-        <ActionButton label="Set aside" onClick={() => actions.setAside(row)}>
-          <Bookmark aria-hidden className="size-3" />
-        </ActionButton>
+        {actions.setAside ? (
+          <ActionButton label="Set aside" onClick={() => actions.setAside?.(row)}>
+            <Bookmark aria-hidden className="size-3" />
+          </ActionButton>
+        ) : null}
         <ActionButton label="Make a task in Mail" onClick={() => actions.task(row)}>
           <ListPlus aria-hidden className="size-3" />
         </ActionButton>
