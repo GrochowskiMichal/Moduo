@@ -143,6 +143,41 @@ describe("widget catalog declarations (AC2)", () => {
     expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("up-next");
   });
 
+  it("Needs attention and Reconnect merge into one People to reach (HW-22, AC2)", () => {
+    expect(WIDGET_CATALOG["needs-attention"].replacedBy).toBe("people-to-reach");
+    expect(WIDGET_CATALOG.reconnect.replacedBy).toBe("people-to-reach");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("people-to-reach");
+    expect(gallery).not.toContain("needs-attention");
+    expect(gallery).not.toContain("reconnect");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            // A saved 4×2 takes the nearest offered size in place (2×2), its other cells freed.
+            { id: "w-needs", type: "needs-attention", size: "4x2", x: 0, y: 0, config: {} },
+            { id: "w-re", type: "reconnect", size: "2x2", x: 4, y: 0, config: {} },
+            { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+          ],
+        },
+        {
+          id: "two",
+          widgets: [{ id: "w-re2", type: "reconnect", size: "2x2", x: 0, y: 2, config: {} }],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-needs", type: "people-to-reach", size: "2x2", x: 0, y: 0, config: {} },
+      { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+    ]);
+    // Alone on its page, a Reconnect tile becomes People to reach too.
+    expect(layout.pages[1]!.widgets).toEqual([
+      { id: "w-re2", type: "people-to-reach", size: "2x2", x: 0, y: 2, config: {} },
+    ]);
+  });
+
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
     expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);

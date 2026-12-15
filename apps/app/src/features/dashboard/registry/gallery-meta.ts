@@ -81,4 +81,8 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
     icon: Mail,
     description: "Unread mail, what comes back today and what waits for a reply (Mac).",
   },
+  "people-to-reach": {
+    icon: UserRoundPlus,
+    description: "A follow-up that's due, a lead gone quiet, someone you haven't talked to.",
+  },
 };

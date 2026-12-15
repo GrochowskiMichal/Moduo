@@ -153,4 +153,15 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-inbox--states",
     ],
   },
+  {
+    // HW-22: People to reach (W21).
+    name: "People to reach",
+    stories: [
+      "home-fit-people-to-reach--medium",
+      "home-fit-people-to-reach--large",
+      "home-fit-people-to-reach--hover",
+      "home-fit-people-to-reach--edges",
+      "home-fit-people-to-reach--states",
+    ],
+  },
 ];

@@ -22,6 +22,7 @@ import { selectReconnect } from "../features/contacts/reconnect";
 import { collectTruncations, READ_CAPS } from "./paged-select";
 import { DbError, runQuery, runRpc } from "./runtime.db";
 import type { ContactsRuntime } from "./runtime.types";
+import type { ReachFollowUp } from "./runtime.types.contacts";
 import { supabaseClient } from "./runtime.web.client";
 import { entityLinkRowToModel, firstRow, selectCapped } from "./runtime.web.shared";
 
@@ -36,12 +37,51 @@ function localToday(): string {
   return localDateOf(new Date());
 }
 
+type LinkEnds = { source_type: string; source_id: string; target_type: string; target_id: string };
+
+/** Each follow-up link's task id → its contact id. */
+function followUpTasks(links: readonly LinkEnds[]): Map<string, string> {
+  const taskToContact = new Map<string, string>();
+  for (const l of links) {
+    const contactId =
+      l.source_type === "contact" ? l.source_id : l.target_type === "contact" ? l.target_id : null;
+    const taskId =
+      l.source_type === "task" ? l.source_id : l.target_type === "task" ? l.target_id : null;
+    if (contactId && taskId) taskToContact.set(taskId, contactId);
+  }
+  return taskToContact;
+}
+
 /**
- * Contacts with a follow-up task past its due date (AC11). One indexed read of
- * the workspace's follow-up links, then one batched read of their task endpoints
- * — no per-contact fan-out. Open tasks only (done/archived excluded).
+ * An open task's due day as a local YYYY-MM-DD, or null (done, archived or no
+ * due day). The due date is a date since TV-D9 (due_on, the same for
+ * everyone). A row from before it has only the timestamptz (stored from local
+ * midnight → UTC), normalized back to a local calendar date. Backlog is never
+ * late (REPLAN 53), so only open tasks count.
  */
-async function loadOverdueFollowups(workspaceId: string): Promise<OverdueFollowup[]> {
+function openTaskDueDay(t: {
+  status: string;
+  status_category?: string | null;
+  due_on?: unknown;
+  due_date?: unknown;
+}): string | null {
+  const open = isOpenTask({
+    status: t.status,
+    statusCategory: t.status_category ? normalizeTaskStatusCategory(t.status_category) : null,
+  });
+  if (!open) return null;
+  if (typeof t.due_on === "string") return t.due_on;
+  return typeof t.due_date === "string" ? localDateOf(new Date(t.due_date)) : null;
+}
+
+/**
+ * Open follow-up tasks with a due day, and their titles, whatever the day
+ * (HW-22's shaper keeps those due by its own today, so a tile left open past
+ * midnight counts the new day's too). One indexed read of the workspace's
+ * follow-up links, then one batched read of their task endpoints — no
+ * per-contact fan-out.
+ */
+async function loadOpenFollowUps(workspaceId: string): Promise<ReachFollowUp[]> {
   const links = await runQuery(
     supabaseClient
       .from("entity_links")
@@ -50,15 +90,7 @@ async function loadOverdueFollowups(workspaceId: string): Promise<OverdueFollowu
       .eq("relation_kind", "follow-up")
       .is("deleted_at", null),
   );
-
-  const taskToContact = new Map<string, string>();
-  for (const l of links ?? []) {
-    const contactId =
-      l.source_type === "contact" ? l.source_id : l.target_type === "contact" ? l.target_id : null;
-    const taskId =
-      l.source_type === "task" ? l.source_id : l.target_type === "task" ? l.target_id : null;
-    if (contactId && taskId) taskToContact.set(taskId, contactId);
-  }
+  const taskToContact = followUpTasks(links ?? []);
   const taskIds = [...taskToContact.keys()];
   if (taskIds.length === 0) return [];
 
@@ -73,30 +105,23 @@ async function loadOverdueFollowups(workspaceId: string): Promise<OverdueFollowu
       .is("deleted_at", null),
   );
 
-  // The due date is a date since TV-D9 (due_on, the same for everyone). A row
-  // from before it has only the timestamptz (stored from local midnight →
-  // UTC), normalized back to a local calendar date before comparing. Backlog
-  // is never late (REPLAN 53), so only open tasks count.
-  const today = localToday();
-  const overdue: OverdueFollowup[] = [];
+  const out: ReachFollowUp[] = [];
   for (const t of tasks ?? []) {
-    const open = isOpenTask({
-      status: t.status,
-      statusCategory: t.status_category ? normalizeTaskStatusCategory(t.status_category) : null,
-    });
-    const dueLocal =
-      typeof t.due_on === "string"
-        ? t.due_on
-        : t.due_date
-          ? localDateOf(new Date(t.due_date))
-          : null;
-    if (!dueLocal || !open) continue;
-    if (dueLocal < today) {
-      const contactId = taskToContact.get(t.id);
-      if (contactId) overdue.push({ contactId, dueDate: dueLocal });
+    const dueOn = openTaskDueDay(t);
+    const contactId = taskToContact.get(t.id);
+    if (dueOn && contactId) {
+      out.push({ contactId, dueOn, title: typeof t.title === "string" ? t.title : "" });
     }
   }
-  return overdue;
+  return out;
+}
+
+/** Contacts with a follow-up task past its due date (AC11): the days after it's due. */
+async function loadOverdueFollowups(workspaceId: string): Promise<OverdueFollowup[]> {
+  const today = localToday();
+  return (await loadOpenFollowUps(workspaceId))
+    .filter((f) => f.dueOn < today)
+    .map((f) => ({ contactId: f.contactId, dueDate: f.dueOn }));
 }
 
 // ── Contacts module row<->model mappers (block CO-1) ──────────────────────────
@@ -499,5 +524,43 @@ export const webContacts: ContactsRuntime = {
       limit: 6,
       minDays: 30,
     });
+  },
+
+  async reach({ workspaceId }) {
+    // Paged past PostgREST's 1000-row cut, so nobody drops off the list.
+    const [contactsRes, companiesRes, followUps] = await Promise.all([
+      selectCapped<any>({
+        scope: "people",
+        cap: READ_CAPS.contacts,
+        build: (opts) =>
+          supabaseClient
+            .from("contacts")
+            .select("*", opts)
+            .eq("workspace_id", workspaceId)
+            .is("deleted_at", null),
+        order: (q) => q.order("name").order("id"),
+      }),
+      selectCapped<{ id: unknown; name: unknown }>({
+        scope: "companies",
+        cap: READ_CAPS.companies,
+        build: (opts) =>
+          supabaseClient
+            .from("companies")
+            .select("id, name", opts)
+            .eq("workspace_id", workspaceId)
+            .is("deleted_at", null),
+        order: (q) => q.order("name").order("id"),
+      }),
+      loadOpenFollowUps(workspaceId),
+    ]);
+    if (contactsRes.error) throw new DbError(contactsRes.error);
+    if (companiesRes.error) throw new DbError(companiesRes.error);
+    const contactRows = contactsRes.rows;
+    const companies = companiesRes.rows.flatMap((r) =>
+      typeof r.id === "string"
+        ? [{ id: r.id, name: typeof r.name === "string" ? r.name : "" }]
+        : [],
+    );
+    return { contacts: mapKnownRows(contactRows, contactRowToModel), companies, followUps };
   },
 };

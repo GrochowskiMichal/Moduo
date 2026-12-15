@@ -26,6 +26,7 @@ import {
   FocusTimerSettingsLazy,
 } from "../ui/widgets/focus-timer-widget-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
+import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextExpandedLazy } from "../ui/widgets/up-next-widget-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
@@ -80,6 +81,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   countdown: { Expanded: CountdownExpandedLazy, Settings: CountdownSettingsLazy },
   // HW-13:
   "up-next": { Expanded: UpNextExpandedLazy },
+  // HW-22:
+  "people-to-reach": { Expanded: PeopleToReachExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

@@ -102,6 +102,8 @@ export const WIDGET_TYPES = [
   "inbox",
   // HW-13: Up next (W02), the next meeting or task; new, replaces nothing.
   "up-next",
+  // HW-22: People to reach (W21); "needs-attention" and "reconnect" merge into it.
+  "people-to-reach",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];
