@@ -5,7 +5,7 @@
 // #find-loading, #find-error and #find-offline (one quiet line, what's here stays).
 // Pure presentation over useFind's answer.
 
-import type { SearchAllRow, SearchHit } from "@contracts/search";
+import type { SearchAllRow, SearchFilterChoice, SearchHit } from "@contracts/search";
 import type { TaskStatusCategory } from "@contracts/vocabularies";
 import { Search } from "lucide-react";
 
@@ -16,6 +16,7 @@ import { CommandGroup, CommandItem } from "../../../ui/command";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -25,13 +26,17 @@ import type { BarModuleId, BarTab } from "../scope";
 import { type FindView, moduleOfRow, showAllText } from "./find-view";
 import {
   applyLensChip,
+  DATE_LABEL,
   DUE_LABEL,
   type DueChoice,
+  EDITED_LABEL,
+  type FindLens,
+  FOLDER_SECTIONS,
   LENS,
   type LensChip,
   lensChipOn,
+  NO_STATUS,
   STATUS_LABEL,
-  type TaskLens,
   type TaskLensKey,
 } from "./lens";
 import type { FindData, TaskChoices } from "./use-find";
@@ -89,9 +94,9 @@ function TaskLensMenu({
   refocus,
 }: {
   chip: Extract<LensChip, { kind: "menu" }>;
-  lens: TaskLens;
+  lens: FindLens;
   choices: TaskChoices;
-  onLens: (lens: TaskLens) => void;
+  onLens: (lens: FindLens) => void;
   refocus: () => void;
 }) {
   const key: TaskLensKey = chip.id;
@@ -145,6 +150,91 @@ function TaskLensMenu({
   );
 }
 
+type MenuOption = { value: string; label: string; detail?: string | null };
+
+/** A server chip's options: fixed spans, or the values the server listed (null: loading). */
+function serverOptions(
+  chip: Extract<LensChip, { kind: "server" }>,
+  choices: readonly SearchFilterChoice[] | null,
+): MenuOption[] | null {
+  if (chip.id === "edited")
+    return Object.entries(EDITED_LABEL).map(([value, label]) => ({ value, label }));
+  if (chip.id === "date")
+    return Object.entries(DATE_LABEL).map(([value, label]) => ({ value, label }));
+  const listed: MenuOption[] | null = choices
+    ? choices
+        .filter((c) => c.filter === chip.choices)
+        .map((c) => ({ value: c.value, label: c.label, detail: c.detail }))
+    : null;
+  if (chip.id === "folder") return [...FOLDER_SECTIONS, ...(listed ?? [])];
+  if (chip.id === "contactStatus" && listed)
+    return [...listed, { value: NO_STATUS, label: "No status" }];
+  return listed;
+}
+
+/** Notes', Calendar's and Contacts' filters: menus the server filters by (SN-15). */
+function ServerLensMenu({
+  chip,
+  lens,
+  choices,
+  onLens,
+  refocus,
+}: {
+  chip: Extract<LensChip, { kind: "server" }>;
+  lens: FindLens;
+  choices: readonly SearchFilterChoice[] | null;
+  onLens: (lens: FindLens) => void;
+  refocus: () => void;
+}) {
+  const key = chip.id;
+  const value = lens[key] ?? "";
+  const options = serverOptions(chip, choices);
+  const picked = options?.find((o) => o.value === value);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <ChipButton size="xs" active={!!value} onMouseDown={(e) => e.preventDefault()}>
+          {picked ? `${chip.label}: ${picked.label}` : chip.label}
+        </ChipButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          refocus();
+        }}
+      >
+        {options === null ? (
+          <DropdownMenuItem disabled>Loading</DropdownMenuItem>
+        ) : options.length === 0 ? (
+          <DropdownMenuItem disabled>None yet</DropdownMenuItem>
+        ) : (
+          <DropdownMenuRadioGroup
+            value={value}
+            onValueChange={(v) => {
+              const next = { ...lens };
+              if (v === value) delete next[key];
+              else next[key] = v;
+              onLens(next);
+            }}
+          >
+            {options.map((o) => (
+              <DropdownMenuRadioItem key={o.value} value={o.value}>
+                <span className="truncate">{o.label}</span>
+                {o.detail ? (
+                  <span className="ml-auto truncate pl-3 text-xs text-muted-foreground">
+                    {o.detail}
+                  </span>
+                ) : null}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function LensRow({
   module,
   query,
@@ -152,15 +242,17 @@ function LensRow({
   lens,
   onLens,
   choices,
+  serverChoices,
   onPage,
   refocus,
 }: {
   module: BarModuleId;
   query: string;
   onQuery: (q: string) => void;
-  lens: TaskLens;
-  onLens: (lens: TaskLens) => void;
+  lens: FindLens;
+  onLens: (lens: FindLens) => void;
   choices: TaskChoices;
+  serverChoices: readonly SearchFilterChoice[] | null;
   onPage: () => void;
   refocus: () => void;
 }) {
@@ -175,6 +267,15 @@ function LensRow({
             chip={chip}
             lens={lens}
             choices={choices}
+            onLens={onLens}
+            refocus={refocus}
+          />
+        ) : chip.kind === "server" ? (
+          <ServerLensMenu
+            key={chip.id}
+            chip={chip}
+            lens={lens}
+            choices={serverChoices}
             onLens={onLens}
             refocus={refocus}
           />
@@ -207,8 +308,8 @@ export type FindBodyProps = {
   /** "Show all N" and "Everywhere": scope the bar to that module. */
   onScope: (scope: BarModuleId) => void;
   numberLabel: (n: number) => string;
-  lens: TaskLens;
-  onLens: (lens: TaskLens) => void;
+  lens: FindLens;
+  onLens: (lens: FindLens) => void;
   refocus: () => void;
   now?: Date;
 };
@@ -398,6 +499,7 @@ export function FindBody(props: FindBodyProps) {
           lens={lens}
           onLens={onLens}
           choices={data.taskChoices}
+          serverChoices={data.serverChoices}
           onPage={() => data.seeAll("chat")}
           refocus={refocus}
         />

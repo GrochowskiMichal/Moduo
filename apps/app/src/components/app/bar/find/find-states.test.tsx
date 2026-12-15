@@ -13,6 +13,8 @@ const h = rs.hoisted(() => ({
   tasks: [] as Array<Record<string, unknown>>,
   answer: (_q: string): Promise<Row[]> => Promise.resolve([]),
   calls: 0,
+  sent: [] as Array<{ query: string; types?: string[]; filters?: unknown }>,
+  choices: [] as Array<Record<string, string | null>>,
   picks: [] as Array<Record<string, string>>,
   engineMail: null as { rows: Row[] | null; searching: boolean } | null,
   engineWatchers: new Set<() => void>(),
@@ -28,7 +30,9 @@ const h = rs.hoisted(() => ({
   } as Record<string, string>,
   runtime: {
     spine: {
-      searchAll: async (_c: { query: string }) => [] as Row[],
+      searchAll: async (_c: { query: string; types?: string[]; filters?: unknown }) => [] as Row[],
+      searchFilterChoices: async (_c: { module: string }) =>
+        [] as Array<Record<string, string | null>>,
       recents: async () => [] as Row[],
       recordPick: async (_p: Record<string, string>) => {},
     },
@@ -38,10 +42,12 @@ const h = rs.hoisted(() => ({
 h.runtime.spine.recordPick = async (p: Record<string, string>) => {
   h.picks.push(p);
 };
-h.runtime.spine.searchAll = (c: { query: string }) => {
+h.runtime.spine.searchAll = (c: { query: string; types?: string[]; filters?: unknown }) => {
   h.calls += 1;
+  h.sent.push(c);
   return h.answer(c.query);
 };
+h.runtime.spine.searchFilterChoices = async () => h.choices;
 
 rs.mock("@tanstack/react-router", () => ({
   useNavigate: () => (to: unknown) => {
@@ -110,6 +116,8 @@ beforeEach(() => {
   h.path = "/";
   h.answer = () => Promise.resolve([]);
   h.calls = 0;
+  h.sent = [];
+  h.choices = [];
   h.picks = [];
   h.engineMail = null;
   h.navigated = [];
@@ -214,6 +222,27 @@ describe("slow, error, offline lines; no reorder under the cursor", () => {
     await settle(200);
     expect(screen.getByText("No matches in Tasks for “budget”")).toBeTruthy();
     expect(options().some((t) => t.includes("Budget notes"))).toBe(true);
+  });
+
+  it("a Notes chip narrows on the server, and never widens to everywhere (SN-15)", async () => {
+    rs.useFakeTimers();
+    h.path = "/notes";
+    h.choices = [{ filter: "folder", value: "f1", label: "Clients", detail: null }];
+    h.answer = () => Promise.resolve([]);
+    await search("budget");
+    await settle(200);
+    // Unfiltered and empty: the first three from everywhere, as before.
+    expect(h.sent.map((c) => c.filters ?? null)).toEqual([null, null]);
+    const chip = screen.getByRole("button", { name: "Folder" });
+    fireEvent.pointerDown(chip, { button: 0, ctrlKey: false });
+    await settle(0);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Clients" }));
+    await settle(200);
+    expect(screen.getByRole("button", { name: "Folder: Clients" })).toBeTruthy();
+    const last = h.sent.slice(2);
+    expect(last).toHaveLength(1);
+    expect(last[0]?.filters).toEqual({ notes: { folder: "f1" } });
+    expect(last[0]?.types).toEqual(["note"]);
   });
 
   it("Mail found on this computer later goes below the row you moved to", async () => {

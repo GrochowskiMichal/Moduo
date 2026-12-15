@@ -13,6 +13,7 @@ const h = rs.hoisted(() => ({
   runtime: {
     spine: {
       searchAll: async () => [] as Array<Record<string, unknown>>,
+      searchFilterChoices: async () => [],
       recents: async () => [] as Array<Record<string, unknown>>,
     },
     chat: { message: async () => ({ data: null, error: null }) },

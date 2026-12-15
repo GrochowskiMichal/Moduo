@@ -9,14 +9,20 @@ import {
   parsedRelationKind,
   requireRow,
 } from "@contracts/rows";
-import { normalizeSearchAllRow, normalizeSearchRecent, type SearchAllRow } from "@contracts/search";
+import {
+  normalizeSearchAllRow,
+  normalizeSearchFilterChoice,
+  normalizeSearchRecent,
+  type SearchAllRow,
+  searchFiltersActive,
+} from "@contracts/search";
 import { normalizeContentAuthorKind, normalizeReactionKey } from "@contracts/vocabularies";
 
 import type { NotificationItem } from "../features/spine/notifications";
 import { shapeRecentLinks } from "../features/spine/recent";
 import type { RawLinkSuggestion } from "../features/spine/suggest";
 import type { EntityRecord } from "./entity-links";
-import { DbError, runQuery, runRpc } from "./runtime.db";
+import { DbError, type Json, runQuery, runRpc } from "./runtime.db";
 import type { CommentReactionMark, SpineComment, SpineRuntime } from "./runtime.types";
 import { supabaseClient } from "./runtime.web.client";
 import { createReferencePreviews } from "./runtime.web.previews";
@@ -246,9 +252,11 @@ export const webSpine: SpineRuntime = {
     return mapKnownRows(data, entityRecordRowToModel);
   },
 
-  async searchAll({ workspaceId, query, types, limitPerType, context }) {
+  async searchAll({ workspaceId, query, types, limitPerType, context, filters }) {
     const q = query.trim();
     if (!q) return [];
+    // Only when a chip is on: an older database knows no p_filters (PGRST202).
+    const filtered = searchFiltersActive(filters);
     const { data, error } = await supabaseClient.rpc("search_all", {
       p_workspace_id: workspaceId,
       p_query: q,
@@ -256,11 +264,13 @@ export const webSpine: SpineRuntime = {
       p_limit_per_type: limitPerType ?? 8,
       p_context_type: context?.type ?? null,
       p_context_id: context?.id ?? null,
+      ...(filtered ? { p_filters: filters as Json } : {}),
     });
     if (error) {
       // Before the migration reaches this database: the registry's titles, as
-      // ⌘K searched before GS-3, shaped as rows.
-      if (isMissingFunctionError(error, "search_all")) {
+      // ⌘K searched before GS-3, shaped as rows. Never with a filter on: those
+      // rows would ignore it, so the error stands.
+      if (!filtered && isMissingFunctionError(error, "search_all")) {
         return registryRowsAsHits(
           await webSpine.searchEntities({
             workspaceId,
@@ -274,6 +284,21 @@ export const webSpine: SpineRuntime = {
     }
     return (Array.isArray(data) ? data : []).flatMap((raw: unknown) => {
       const row = normalizeSearchAllRow(raw);
+      return row ? [row] : [];
+    });
+  },
+
+  async searchFilterChoices({ workspaceId, module }) {
+    const { data, error } = await supabaseClient.rpc("search_filter_choices", {
+      p_workspace_id: workspaceId,
+      p_module: module,
+    });
+    if (error) {
+      if (isMissingFunctionError(error, "search_filter_choices")) return [];
+      throw new DbError(error);
+    }
+    return (Array.isArray(data) ? data : []).flatMap((raw: unknown) => {
+      const row = normalizeSearchFilterChoice(raw);
       return row ? [row] : [];
     });
   },

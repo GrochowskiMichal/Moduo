@@ -45,7 +45,7 @@ import { FindActions } from "./find/find-actions";
 import { FindBody } from "./find/find-body";
 import { viewRows } from "./find/find-view";
 import { readHistory, rememberBarSearch } from "./find/history";
-import type { TaskLens } from "./find/lens";
+import type { FindLens } from "./find/lens";
 import { useFind } from "./find/use-find";
 import { type ResultActionsOpen, useResultActions } from "./find/use-result-actions";
 import { HintLine } from "./hint-line";
@@ -92,7 +92,7 @@ type BarState = {
   query: string;
   /** Where ↑ has got to in the history (-1: your own line). */
   histAt: number;
-  lens: TaskLens;
+  lens: FindLens;
   /** Tab on a result: its actions, and the row to highlight again on Esc (SN-5). */
   actions: ResultActionsOpen | null;
   /** New is on the tab's second type (its number pressed again, 23 a). */
@@ -386,7 +386,7 @@ function BarContent({
     scope,
     query,
     tabs,
-    taskLens: lens,
+    lens,
     onLeave: onClose,
   });
   const searching = verb === "find" && find.searching;

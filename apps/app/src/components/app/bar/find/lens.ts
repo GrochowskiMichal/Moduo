@@ -7,10 +7,10 @@
 //   search (CF-9); a day has no typed form, so Date opens Chat's search page on the query.
 // - Tasks' chips filter the rows through this computer's copy of Tasks (status, assignee,
 //   project, due), as the Tasks list does.
-// Notes, Calendar and Contacts have no filter the search can read yet (search_all takes
-// none), so they show none: see the SN-3 report.
+// - Notes', Calendar's and Contacts' chips go to the server as `search_all`'s filters
+//   (SN-15): each module's search narrows its own rows before it ranks and cuts them.
 
-import type { SearchAllRow } from "@contracts/search";
+import type { SearchAllRow, SearchFilters, SearchSpan } from "@contracts/search";
 import type { TaskStatusCategory } from "@contracts/vocabularies";
 
 import type { BarModuleId } from "../scope";
@@ -23,9 +23,16 @@ export type LensChip =
   /** Opens the module's own search page on the query (Chat's days). */
   | { id: string; label: string; kind: "page" }
   /** A menu of values filtering the rows through this computer's copy (Tasks). */
-  | { id: TaskLensKey; label: string; kind: "menu" };
+  | { id: TaskLensKey; label: string; kind: "menu" }
+  /** A menu of values the server filters by (SN-15): `choices` names the filter whose
+   *  values `search_filter_choices` lists; a span chip offers fixed spans instead. */
+  | { id: ServerLensKey; label: string; kind: "server"; choices: string | null };
 
 export type TaskLensKey = "status" | "assignee" | "project" | "due";
+
+/** The server chips' keys. One lens holds one module's (it resets when the scope changes). */
+export type ServerLensKey =
+  "folder" | "tag" | "edited" | "calendar" | "date" | "company" | "contactStatus";
 
 export const LENS: Partial<Record<BarModuleId, readonly LensChip[]>> = {
   tasks: [
@@ -44,6 +51,20 @@ export const LENS: Partial<Record<BarModuleId, readonly LensChip[]>> = {
     { id: "from", label: "From", kind: "operator", token: "from:" },
     { id: "in", label: "In", kind: "operator", token: "in:" },
     { id: "date", label: "Date", kind: "page" },
+  ],
+  notes: [
+    { id: "folder", label: "Folder", kind: "server", choices: "folder" },
+    { id: "tag", label: "Tags", kind: "server", choices: "tag" },
+    { id: "edited", label: "Edited", kind: "server", choices: null },
+  ],
+  calendar: [
+    { id: "calendar", label: "Calendar", kind: "server", choices: "calendar" },
+    { id: "date", label: "Date", kind: "server", choices: null },
+  ],
+  contacts: [
+    { id: "company", label: "Company", kind: "server", choices: "company" },
+    { id: "tag", label: "Tag", kind: "server", choices: "tag" },
+    { id: "contactStatus", label: "Status", kind: "server", choices: "status" },
   ],
 };
 
@@ -98,6 +119,9 @@ export type TaskLens = {
   due?: DueChoice;
 };
 
+/** The scoped module's picks: Tasks' (filtered here) or a server module's (SN-15). */
+export type FindLens = TaskLens & Partial<Record<ServerLensKey, string>>;
+
 export const DUE_LABEL: Record<DueChoice, string> = {
   overdue: "Overdue",
   today: "Today",
@@ -113,7 +137,7 @@ export const STATUS_LABEL: Record<TaskStatusCategory, string> = {
   wont_do: "Won't do",
 };
 
-export function taskLensActive(lens: TaskLens): boolean {
+export function taskLensActive(lens: FindLens): boolean {
   return Object.values(lens).some((v) => v !== undefined);
 }
 
@@ -156,4 +180,109 @@ export function applyTaskLens(
     if (lens.due && !dueMatches(f.dueOn, lens.due, today)) return false;
     return true;
   });
+}
+
+// ── Notes, Calendar, Contacts: filtering on the server (SN-15) ──────────────
+
+export type EditedChoice = "today" | "week" | "month" | "older";
+export type DateChoice = "today" | "week" | "upcoming" | "past";
+
+export const EDITED_LABEL: Record<EditedChoice, string> = {
+  today: "Today",
+  week: "Past 7 days",
+  month: "Past 30 days",
+  older: "Older",
+};
+
+export const DATE_LABEL: Record<DateChoice, string> = {
+  today: "Today",
+  week: "Next 7 days",
+  upcoming: "Upcoming",
+  past: "Past",
+};
+
+/** Notes' folder words besides a page: the frame's Inbox and Pages. */
+export const FOLDER_SECTIONS = [
+  { value: "inbox", label: "Inbox" },
+  { value: "pages", label: "Pages" },
+] as const;
+
+/** Contacts' "No status" pick (the server reads it as ""). */
+export const NO_STATUS = "none";
+
+/** Local midnight `days` from today's, as an instant. */
+function dayStart(now: Date, days: number): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+  return d.toISOString();
+}
+
+function editedSpan(choice: string, now: Date): SearchSpan | undefined {
+  if (choice === "today") return { from: dayStart(now, 0) };
+  if (choice === "week") return { from: dayStart(now, -7) };
+  if (choice === "month") return { from: dayStart(now, -30) };
+  if (choice === "older") return { to: dayStart(now, -30) };
+  return undefined;
+}
+
+function dateSpan(choice: string, now: Date): SearchSpan | undefined {
+  if (choice === "today") return { from: dayStart(now, 0), to: dayStart(now, 1) };
+  if (choice === "week") return { from: dayStart(now, 0), to: dayStart(now, 8) };
+  if (choice === "upcoming") return { from: now.toISOString() };
+  if (choice === "past") return { to: now.toISOString() };
+  return undefined;
+}
+
+/** Drops unset keys, so an untouched module sends nothing. */
+function defined<T extends Record<string, unknown>>(part: T): T | undefined {
+  const kept = Object.fromEntries(Object.entries(part).filter(([, v]) => v !== undefined));
+  return Object.keys(kept).length > 0 ? (kept as T) : undefined;
+}
+
+/**
+ * The scoped module's picks as `search_all`'s filters (null when none is set). Spans are
+ * instants from this computer's day: Edited's Today starts at local midnight.
+ */
+export function serverFilters(
+  scope: BarModuleId,
+  lens: FindLens,
+  now: Date = new Date(),
+): SearchFilters | null {
+  if (scope === "notes") {
+    const notes = defined({
+      folder: lens.folder,
+      tag: lens.tag,
+      edited: lens.edited ? editedSpan(lens.edited, now) : undefined,
+    });
+    return notes ? { notes } : null;
+  }
+  if (scope === "calendar") {
+    const calendar = defined({
+      calendar: lens.calendar,
+      date: lens.date ? dateSpan(lens.date, now) : undefined,
+    });
+    return calendar ? { calendar } : null;
+  }
+  if (scope === "contacts") {
+    const status = lens.contactStatus;
+    const contacts = defined({
+      company: lens.company,
+      tag: lens.tag,
+      status: status === NO_STATUS ? "" : status,
+    });
+    return contacts ? { contacts } : null;
+  }
+  return null;
+}
+
+/**
+ * A stable key for the scoped module's server picks ("" when none is set), so a search
+ * re-runs when a pick changes, not on every draw; `serverFiltersOf` turns it back into
+ * filters when the request leaves, with the spans as instants from that moment.
+ */
+export function serverFiltersKey(scope: BarModuleId, lens: FindLens): string {
+  return serverFilters(scope, lens) ? JSON.stringify(lens) : "";
+}
+
+export function serverFiltersOf(scope: BarModuleId, key: string): SearchFilters | null {
+  return key ? serverFilters(scope, JSON.parse(key) as FindLens) : null;
 }
