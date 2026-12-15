@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { ModuoRuntime } from "@/lib/runtime.types";
 
+import { onContactsChanged } from "../contacts-changed";
 import type { ContactsModuleBundle } from "../model";
 
 export type DirectoryStatus = "loading" | "ready" | "error";
@@ -18,6 +19,8 @@ export function useContactsDirectory(runtime: ModuoRuntime | null, workspaceId: 
   const [tick, setTick] = useState(0);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  // A person or company made elsewhere (the bar's New, SN-10) shows here too.
+  useEffect(() => onContactsChanged(reload), [reload]);
 
   useEffect(() => {
     if (!runtime || !workspaceId) return;

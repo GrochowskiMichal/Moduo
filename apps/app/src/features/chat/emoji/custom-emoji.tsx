@@ -15,8 +15,10 @@ const SIZES = {
   inline: "size-5 align-text-bottom",
   /** An emoji-only message. */
   jumbo: "size-10 align-bottom",
-  /** In a reaction chip or the quick row. */
-  reaction: "size-4",
+  /** In a reaction chip or the quick row: a native emoji's 14 px. */
+  reaction: "size-3.5",
+  /** A reaction chip's hover card: a native emoji's 36 px there. */
+  preview: "size-9",
   /** A picker cell. */
   picker: "size-6",
   /** Settings' list. */
@@ -37,6 +39,7 @@ export function CustomEmojiGlyph({
   emoji,
   urlOf,
   size = "inline",
+  titled = true,
   className,
 }: {
   /** The name as written (drawn as `:name:` when there's no image). */
@@ -44,6 +47,8 @@ export function CustomEmojiGlyph({
   emoji: CustomEmoji | null | undefined;
   urlOf: (path: string) => string | null;
   size?: keyof typeof SIZES;
+  /** Its `:name:` as the browser's own tooltip; off where a richer one says it. */
+  titled?: boolean;
   className?: string;
 }) {
   const [hover, setHover] = useState(false);
@@ -59,7 +64,7 @@ export function CustomEmojiGlyph({
     <img
       src={src}
       alt={`:${emoji.name}:`}
-      title={`:${emoji.name}:`}
+      title={titled ? `:${emoji.name}:` : undefined}
       draggable={false}
       loading="lazy"
       decoding="async"
