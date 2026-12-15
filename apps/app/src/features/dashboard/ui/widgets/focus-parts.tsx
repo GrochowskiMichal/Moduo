@@ -441,9 +441,9 @@ export function focusIsEmpty(rows: readonly FocusRow[], size: WidgetSize): boole
   return size === "1x1" ? !rows.some((r) => !r.done) : rows.length === 0;
 }
 
-/** The empty state's words: "All done" on a tile under 200 px wide (the studio's). */
+/** The empty state's words: "All done" on a tile under 200 px wide (the studio's), once measured. */
 export function focusEmptyTitle(tileWidth: number): string {
-  return tileWidth < 200 ? "All done" : "Your queue is empty";
+  return tileWidth > 0 && tileWidth < 200 ? "All done" : "Your queue is empty";
 }
 
 /**

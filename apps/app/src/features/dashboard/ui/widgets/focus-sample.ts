@@ -9,13 +9,13 @@ import type { FocusActions } from "./focus-parts";
 type Sample = [title: string, project: string, color: string | null, when: string, est: string];
 
 export const FOCUS_SAMPLE: readonly Sample[] = [
-  ["Send Northwind the revised scope", "Northwind", "blue", "14:00", "45m"],
-  ["Review the Q1 hiring plan comments", "Operations", "green", "Today", "30m"],
+  ["Send Northwind the revised scope", "Northwind", "blue", "14:00", "45 min"],
+  ["Review the Q1 hiring plan comments", "Operations", "green", "Today", "30 min"],
   ["Book the offsite venue", "Operations", "green", "Today", ""],
-  ["Draft the January newsletter", "Moduo", "violet", "Today", "1h"],
-  ["Pay the Stripe invoice", "Admin", "amber", "Today", "5m"],
+  ["Draft the January newsletter", "Moduo", "violet", "Today", "1 h"],
+  ["Pay the Stripe invoice", "Admin", "amber", "Today", "5 min"],
   ["Call Paulina about the workshop contract", "Workshops", "red", "Tomorrow", ""],
-  ["Update the brand deck with the round-two logos", "Brand", "teal", "Fri", "2h"],
+  ["Update the brand deck with the round-two logos", "Brand", "teal", "Fri", "2 h"],
   ["Reply to the podcast invite", "Moduo", "violet", "Fri", ""],
 ];
 
@@ -25,7 +25,7 @@ export const SAMPLE_LONG: readonly Sample[] = [
     "Client onboarding and account setup",
     "blue",
     "Tomorrow",
-    "2h",
+    "2 h",
   ],
   [
     "Go through every open invoice from the autumn and chase the ones that are more than thirty days late",

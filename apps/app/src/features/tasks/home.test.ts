@@ -12,6 +12,7 @@ import {
   focusOrOpen,
   focusRows,
   loadLine,
+  spokenDuration,
   subtasksToFinish,
   teamLoad,
   type TeamPerson,
@@ -364,6 +365,16 @@ describe("filling the Upcoming widget (fitUpcoming)", () => {
 });
 
 describe("focus rows (HW-10, W09 Focus)", () => {
+  it("writes estimates as the studio does", () => {
+    expect([5, 45, 60, 90, 120].map(spokenDuration)).toEqual([
+      "5 min",
+      "45 min",
+      "1 h",
+      "1 h 30 min",
+      "2 h",
+    ]);
+  });
+
   const bucket = (id: string, name: string, color: string | null = null): Bucket => ({
     id,
     workspaceId: "w1",
@@ -403,7 +414,7 @@ describe("focus rows (HW-10, W09 Focus)", () => {
     const out = rows();
     expect(out.map((r) => r.task.id)).toEqual(["t1", "t2", "t3", "t5"]);
     expect(out[0]).toMatchObject({ project: "Northwind", projectColor: "blue", done: false });
-    expect(out[1]).toMatchObject({ when: "Today", estimate: "30m", late: false });
+    expect(out[1]).toMatchObject({ when: "Today", estimate: "30 min", late: false });
     expect(out[3].project).toBe("Private project");
   });
 

@@ -8,7 +8,6 @@
 
 import { isOpenTask, taskCategoryOf } from "@contracts/vocabularies";
 
-import { formatDuration } from "../../lib/time-format";
 import { focusLineup } from "./focus-screen";
 import { type TaskGroup, todayStr } from "./helpers";
 import {
@@ -92,12 +91,21 @@ export type FocusRow = {
   when: string | null;
   /** A due date that has passed on an open task (said in words, never a colour). */
   late: boolean;
-  /** Its estimate, "45m"; null without one. */
+  /** Its estimate as the studio writes it, "45 min", "1 h 30 min"; null without one. */
   estimate: string | null;
 };
 
 /** What Tasks' rows add to a passed due date; Home says "late" without the dot. */
 const LATE_SUFFIX = " · late";
+
+/** A length in minutes as Home's studio writes it: "45 min", "1 h", "1 h 30 min". */
+export function spokenDuration(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
 
 /**
  * W09 Focus (HW-10): my Focus line-up in Focus's own order (the task a
@@ -158,7 +166,7 @@ export function focusRows(input: {
       projectColor: bucket?.color ?? null,
       when: date ? (late ? date.label.slice(0, -LATE_SUFFIX.length) : date.label) : null,
       late,
-      estimate: minutes && minutes > 0 ? formatDuration(minutes) : null,
+      estimate: minutes && minutes > 0 ? spokenDuration(minutes) : null,
     };
   });
 }
