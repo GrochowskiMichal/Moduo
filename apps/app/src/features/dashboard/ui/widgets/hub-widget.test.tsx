@@ -165,6 +165,15 @@ describe("the live Hub", () => {
     expect(screen.queryByText("Northwind")).toBeNull();
   });
 
+  it("without Contacts access a picked client keeps its picked name, never stuck loading", () => {
+    const pick = { pinned: { type: "company", id: "co1", label: "Northwind" } };
+    const { container } = render(
+      <Live config={pick} hub={reads({ contacts: null, covered: ["company:co1"] })} />,
+    );
+    expect(screen.getAllByText("Northwind").length).toBeGreaterThan(0);
+    expect(container.querySelector('[data-state="loading"]')).toBeNull();
+  });
+
   it("a new pick waits for its own read, never 'deleted' from the last one", () => {
     const pick = { pinned: { type: "note", id: "n-new", label: "Fresh note" } };
     render(<Live config={pick} />);

@@ -29,6 +29,7 @@ import { useMinuteTick } from "@/features/calendar/ui/use-minute-tick";
 import { resolveEntityIcon } from "@/features/spine/icon-map";
 import type { FocusRow } from "@/features/tasks/home";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
+import { openExternalHttpUrl } from "@/lib/external-url";
 import { getRuntime } from "@/lib/runtime";
 import { formatDay, formatPastDay, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -123,7 +124,7 @@ export function openMeeting(m: HubMeeting) {
 }
 
 function joinMeeting(url: string) {
-  window.open(url, "_blank", "noopener,noreferrer");
+  openExternalHttpUrl(url);
 }
 
 /** Book a meeting: Calendar, to make one (agent's choice: there's no client-aware create yet). */
@@ -461,70 +462,86 @@ function titleOpen(view: HubFull): (() => void) | undefined {
   return open ? () => openEntity(open.type, open.id) : undefined;
 }
 
+/** The wide left column with a meeting: when, its title, time and place, who, Join. */
+function WideMeeting({ m, nowMs }: { m: HubMeeting; nowMs: number }) {
+  const cap = `Next meeting, ${startsIn(m, nowMs)}`;
+  return (
+    <>
+      <Eyebrow>
+        <Keep>{cap}</Keep>
+      </Eyebrow>
+      <button
+        type="button"
+        onClick={() => openMeeting(m)}
+        className="mt-2 line-clamp-3 text-left text-2xl font-normal text-foreground hover:underline"
+      >
+        {m.title}
+      </button>
+      <div className="mt-2 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
+        <Keep className="tabular-nums">{`${formatTime(m.startMs)} to ${formatTime(m.endMs)}`}</Keep>
+        {m.where ? <span className="truncate text-subtle-foreground">{m.where}</span> : null}
+      </div>
+      {m.people.length ? (
+        <div className="mt-2.5 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
+          <Faces people={m.people.map((name) => ({ id: name, name, avatarUrl: null }))} />
+          <span className="truncate">{peopleWords(m.people)}</span>
+        </div>
+      ) : null}
+      {m.joinUrl ? (
+        <div className="mt-4 flex gap-2">
+          <Button
+            {...ONE_STEP}
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-label={`Join ${m.title}`}
+            onClick={() => joinMeeting(m.joinUrl!)}
+          >
+            <Video />
+            <Keep>Join</Keep>
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** The wide left column with no meeting: the last touch and what it was, Book a meeting. */
+function WideQuiet({ view, nowMs }: { view: HubFull; nowMs: number }) {
+  const touched = view.lastTouchMs;
+  const what = touched !== null ? view.latest[0]?.title : undefined;
+  return (
+    <>
+      <Eyebrow>
+        <Keep>No meeting booked</Keep>
+      </Eyebrow>
+      <p className="mt-2 line-clamp-3 text-2xl font-normal text-foreground">
+        {touched !== null
+          ? `Last touch ${lastTouchWords(touched, new Date(nowMs))}`
+          : openLine(view.tasks.length, view.late, { word: true })}
+      </p>
+      {what ? <p className="mt-2 truncate text-xs text-muted-foreground">{what}</p> : null}
+      <div className="mt-4 flex gap-2">
+        <Button type="button" variant="secondary" size="sm" onClick={bookMeeting}>
+          <CalendarPlus />
+          <Keep>Book a meeting</Keep>
+        </Button>
+      </div>
+    </>
+  );
+}
+
 /** From 860 px inside: the next meeting large on the left with Join, the blocks as columns. */
 function WideHub({ view, nowMs, stale }: { view: HubFull; nowMs: number; stale?: ReactNode }) {
   const layout = useTileLayout();
   const height = layout.inner.height - (view.mailLeftOut ? WEB_LINE_H : 0) - (stale ? 20 : 0);
-  const m = view.meeting;
-  const now = new Date(nowMs);
-  const cap = m ? `Next meeting, ${startsIn(m, nowMs)}` : "No meeting booked";
   return (
     <Tile name={view.name} right={<Faces people={view.people} />} onTitleClick={titleOpen(view)}>
       <div className="flex shrink-0 flex-col" style={{ width: layout.leftWidth }}>
-        {m ? (
-          <>
-            <Eyebrow>
-              <Keep>{cap}</Keep>
-            </Eyebrow>
-            <button
-              type="button"
-              onClick={() => openMeeting(m)}
-              className="mt-2 line-clamp-3 text-left text-2xl font-normal text-foreground hover:underline"
-            >
-              {m.title}
-            </button>
-            <div className="mt-2 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
-              <Keep className="tabular-nums">{`${formatTime(m.startMs)} to ${formatTime(m.endMs)}`}</Keep>
-              {m.where ? <span className="truncate text-subtle-foreground">{m.where}</span> : null}
-            </div>
-            {m.people.length ? (
-              <div className="mt-2.5 flex items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
-                <span className="truncate">{peopleWords(m.people)}</span>
-              </div>
-            ) : null}
-            {m.joinUrl ? (
-              <div className="mt-4 flex gap-2">
-                <Button
-                  {...ONE_STEP}
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  aria-label={`Join ${m.title}`}
-                  onClick={() => joinMeeting(m.joinUrl!)}
-                >
-                  <Video />
-                  <Keep>Join</Keep>
-                </Button>
-              </div>
-            ) : null}
-          </>
+        {view.meeting ? (
+          <WideMeeting m={view.meeting} nowMs={nowMs} />
         ) : (
-          <>
-            <Eyebrow>
-              <Keep>No meeting booked</Keep>
-            </Eyebrow>
-            <p className="mt-2 line-clamp-3 text-2xl font-normal text-foreground">
-              {view.lastTouchMs !== null
-                ? `Last touch ${lastTouchWords(view.lastTouchMs, now)}`
-                : openLine(view.tasks.length, view.late, { word: true })}
-            </p>
-            <div className="mt-4 flex gap-2">
-              <Button type="button" variant="secondary" size="sm" onClick={bookMeeting}>
-                <CalendarPlus />
-                <Keep>Book a meeting</Keep>
-              </Button>
-            </div>
-          </>
+          <WideQuiet view={view} nowMs={nowMs} />
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -706,10 +723,10 @@ function peopleWords(names: readonly string[]): string {
   return names.join(" and ");
 }
 
-/** "today", "yesterday", else the short day ("Mon", "Dec 7"). */
+/** "today", "yesterday", else "on" the short day ("on Mon", "on Dec 7"), as the frame says it. */
 function lastTouchWords(ms: number, now: Date): string {
   const day = formatPastDay(ms, now);
-  return day === "Today" || day === "Yesterday" ? day.toLowerCase() : day;
+  return day === "Today" || day === "Yesterday" ? day.toLowerCase() : `on ${day}`;
 }
 
 // ── The body and the live tile ──────────────────────────────────────────────

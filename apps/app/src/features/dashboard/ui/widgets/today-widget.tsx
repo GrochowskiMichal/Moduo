@@ -35,6 +35,7 @@ import {
 } from "@/features/calendar/today";
 import { formatHourLabel, formatTimeOfDay } from "@/features/calendar/ui/time-format";
 import { useMinuteTick } from "@/features/calendar/ui/use-minute-tick";
+import { openExternalHttpUrl } from "@/lib/external-url";
 import { useAppHotkeys } from "@/lib/hotkeys";
 import { formatShortTime, formatWeekdayDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -131,7 +132,7 @@ const openCalendar = () => openModuleRoute("/calendar");
 
 /** Open a meeting's link in a new tab. */
 export function joinMeeting(url: string): void {
-  window.open(url, "_blank", "noopener,noreferrer");
+  openExternalHttpUrl(url);
 }
 
 /** "11:30 to 12:00"; a task due at a time is its time alone. */

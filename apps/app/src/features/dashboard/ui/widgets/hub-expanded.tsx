@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
+import { openExternalHttpUrl } from "@/lib/external-url";
 import { formatTime } from "@/lib/time-format";
 
 import { type HubFull, kindWord, meetingWhen, tasksLabel } from "../../hub";
@@ -70,7 +71,7 @@ function Overview({ view, nowMs, item }: { view: HubFull; nowMs: number; item?: 
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => window.open(m.joinUrl!, "_blank", "noopener,noreferrer")}
+            onClick={() => openExternalHttpUrl(m.joinUrl)}
           >
             <Video />
             <Keep>Join</Keep>
