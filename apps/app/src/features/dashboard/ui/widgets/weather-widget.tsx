@@ -192,8 +192,8 @@ export function WeatherWidget({ widget, size, updateConfig }: WidgetComponentPro
   return (
     <div className={cn("group relative grid h-full place-items-center px-3 text-center")}>
       {editButton}
-      <div className={cn("flex items-center", size === "S" ? "flex-col gap-0.5" : "gap-3")}>
-        <span className={size === "S" ? "text-4xl" : "text-5xl"} aria-hidden>
+      <div className={cn("flex items-center", size === "2x2" ? "flex-col gap-0.5" : "gap-3")}>
+        <span className={size === "2x2" ? "text-4xl" : "text-5xl"} aria-hidden>
           {weatherEmoji(cur.code, cur.isDay)}
         </span>
         <div className="flex flex-col items-center">

@@ -1,5 +1,5 @@
 // The dashboard grid's data model — the single source of truth for the bounded
-// 8×4 "Home" grid (spec: dashboard-rebuild.md, DB-1).
+// 8×4 "Home" grid (spec: dashboard-rebuild.md, DB-1; layout v2: home-widgets.md, HW-1).
 //
 // This file is pure declaration: constants, the widget-type vocabulary, and the
 // serialisable shapes that get stored in `dashboard_layouts.pages` (Supabase) and
@@ -11,19 +11,46 @@
 export const GRID_COLS = 8;
 export const GRID_ROWS = 4;
 
-/** The four sanctioned widget footprints (AC2). No other spans exist. */
-export type WidgetSize = "S" | "M" | "L" | "XL";
+/**
+ * The six widget footprints (HW-1, spec H1 c). No other spans exist. The id is
+ * the span itself ("columns x rows") so a stored size can never be confused with
+ * the v1 presets, whose letters meant other spans (v1 "S" was 2×2, today's Large).
+ */
+export const WIDGET_SIZES = ["1x1", "2x1", "2x2", "4x2", "4x4", "8x2"] as const;
 
-/** Cell span (columns × rows) for each size preset. */
+/** A widget footprint, in ascending order (gallery / picker ordering). */
+export type WidgetSize = (typeof WIDGET_SIZES)[number];
+
+/** Cell span (columns × rows) for each size. */
 export const SIZE_SPANS: Record<WidgetSize, { w: number; h: number }> = {
-  S: { w: 2, h: 2 },
-  M: { w: 4, h: 2 },
-  L: { w: 4, h: 4 },
-  XL: { w: 8, h: 2 },
+  "1x1": { w: 1, h: 1 },
+  "2x1": { w: 2, h: 1 },
+  "2x2": { w: 2, h: 2 },
+  "4x2": { w: 4, h: 2 },
+  "4x4": { w: 4, h: 4 },
+  "8x2": { w: 8, h: 2 },
 };
 
-/** All size presets, in ascending footprint order (gallery / picker ordering). */
-export const WIDGET_SIZES: readonly WidgetSize[] = ["S", "M", "L", "XL"];
+/** The name a person sees for each size (the spec's six names). */
+export const SIZE_LABELS: Record<WidgetSize, string> = {
+  "1x1": "Small",
+  "2x1": "Medium",
+  "2x2": "Large",
+  "4x2": "Extra large",
+  "4x4": "Big",
+  "8x2": "Wide",
+};
+
+/** Layout v1's four presets and the v2 size each one opens as (same span, new name). */
+export const V1_SIZE_MAP: Record<"S" | "M" | "L" | "XL", WidgetSize> = {
+  S: "2x2",
+  M: "4x2",
+  L: "4x4",
+  XL: "8x2",
+};
+
+/** The layout version this client writes. v1 converts on read; v2 is written on the first save. */
+export const LAYOUT_VERSION = 2;
 
 /**
  * The v1 widget catalogue (spec §Widget catalog). Declared as a runtime array so
@@ -63,29 +90,66 @@ export const WIDGET_TYPES = [
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];
 
+declare const unknownKind: unique symbol;
+
+/**
+ * A widget kind this client doesn't know: a newer client saved it. It stays in
+ * the layout untouched (never dropped, or last-write-wins would erase it) and
+ * draws a quiet "Update Moduo" tile. Branded so a plain string never passes as
+ * one: only the sanitizer makes them, and `isKnownKind` narrows them away.
+ */
+export type UnknownWidgetKind = string & { readonly [unknownKind]: true };
+
+/** What a placed widget's `type` holds: a kind this client knows, or one it keeps for a newer client. */
+export type WidgetKind = WidgetType | UnknownWidgetKind;
+
 /** One placed widget on a page. `config` is opaque to the engine — passed through untouched. */
 export interface WidgetInstance {
   id: string;
-  type: WidgetType;
+  type: WidgetKind;
   size: WidgetSize;
   /** Column of the top-left cell, 0…GRID_COLS-1. */
   x: number;
   /** Row of the top-left cell, 0…GRID_ROWS-1. */
   y: number;
   config: Record<string, unknown>;
+  /**
+   * Room for stacks (H9: several widgets cycling in one slot). Unused until
+   * stacks are built; kept through load and save so a newer client's stack survives.
+   */
+  stack?: Record<string, unknown>[];
 }
+
+/** What a page can be scoped to (H6 b). Scoped widgets follow it (HW-6). */
+export const PAGE_SCOPE_KINDS = ["project", "client", "person", "tag"] as const;
+export type PageScopeKind = (typeof PAGE_SCOPE_KINDS)[number];
+
+export interface PageScope {
+  kind: PageScopeKind;
+  id: string;
+}
+
+/**
+ * A page's "when" rule (H36 b: weekday mornings, evenings, focusing, in a
+ * meeting). Its shape is HW-6's to define; until then the layout only carries it.
+ */
+export type PageWhen = Record<string, unknown>;
 
 /** One page of the dashboard. A dashboard always has ≥1 page (edge case). */
 export interface DashboardPage {
   id: string;
-  /** Optional label — stored for later; v1 UI is dots-only. */
+  /** The page's name (H7 b: names on demand). */
   name?: string;
+  /** A project, client, person or tag the page follows (H6 b). */
+  scope?: PageScope;
+  /** When Home opens on this page (H36 b). */
+  when?: PageWhen;
   widgets: WidgetInstance[];
 }
 
-/** The whole persisted layout for one user+workspace. `version` gates future migrations. */
+/** The whole persisted layout for one user+workspace. `version` gates migrations (v1 converts on read). */
 export interface DashboardLayout {
-  version: 1;
+  version: typeof LAYOUT_VERSION;
   pages: DashboardPage[];
 }
 

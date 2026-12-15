@@ -36,7 +36,7 @@ import { type Selection, Stage, type StageSize } from "./stage";
 import { type SoundspaceActions, useSoundspaceScene } from "./use-soundspace-scene";
 
 export function SoundspaceWidget({ widget, size, canWrite, updateConfig }: WidgetComponentProps) {
-  const stageSize: StageSize = size === "S" || size === "L" ? size : "M";
+  const stageSize: StageSize = size === "2x2" ? "S" : size === "4x4" ? "L" : "M";
   const { scene, playing, solo, selected, setSelected, moved, actions } = useSoundspaceScene({
     widget,
     canWrite,

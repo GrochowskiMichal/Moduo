@@ -4,11 +4,11 @@ import { addPage, removePage, setPageWidgets } from "./grid-engine";
 import type { DashboardLayout, WidgetInstance } from "./types";
 
 function widget(id: string, x: number, y: number): WidgetInstance {
-  return { id, type: "clock", size: "S", x, y, config: {} };
+  return { id, type: "clock", size: "2x2", x, y, config: {} };
 }
 
 function layout(pages: DashboardLayout["pages"]): DashboardLayout {
-  return { version: 1, pages };
+  return { version: 2, pages };
 }
 
 describe("addPage", () => {

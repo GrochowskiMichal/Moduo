@@ -1,7 +1,7 @@
 // DB-5 — density-aware widget content (AC13). Widget bodies read the global
 // `data-density` axis (the same one the whole app uses; text-size was retired
 // into density per R7) and show MORE rows in the same cell as density tightens.
-// The geometry (8×4 + S/M/L/XL spans) is unaffected — only the content budget.
+// The geometry (8×4 + the six size spans) is unaffected — only the content budget.
 //
 // Pure so it's unit-testable; the `useDensity` hook (use-density.ts) supplies
 // the live value off the DOM.
@@ -14,9 +14,11 @@ export type WidgetDensity = "comfortable" | "compact" | "dense";
 export type WidgetVariant = "compact" | "standard" | "expanded";
 
 export function widgetVariant(size: WidgetSize): WidgetVariant {
-  if (size === "S") return "compact";
-  if (size === "L") return "expanded";
-  return "standard"; // M, XL — wide but short
+  // Small, Medium and Large are glances. No old kind offers the two smallest;
+  // the widget kit (HW-2) replaces these budgets with pixel-size layouts.
+  if (size === "1x1" || size === "2x1" || size === "2x2") return "compact";
+  if (size === "4x4") return "expanded";
+  return "standard"; // Extra large, Wide — wide but short
 }
 
 // Base rows a variant shows before "+N more", then a density bonus so a denser

@@ -9,13 +9,13 @@ function widget(
   id: string,
   x: number,
   y: number,
-  size: WidgetInstance["size"] = "S",
+  size: WidgetInstance["size"] = "2x2",
 ): WidgetInstance {
   return { id, type: "clock", size, x, y, config: {} };
 }
 
 function layout(widgets: WidgetInstance[]): DashboardLayout {
-  return { version: 1, pages: [{ id: "home", widgets }] };
+  return { version: 2, pages: [{ id: "home", widgets }] };
 }
 
 function stored(l: DashboardLayout, updatedAt: string): StoredDashboardLayout {
@@ -112,15 +112,15 @@ describe("resolveLoad", () => {
   it("sanitizes a corrupt winning blob into a legal grid (AC11)", () => {
     // Two overlapping + one out-of-bounds + one unknown-type widget.
     const corrupt = {
-      version: 1,
+      version: 2,
       pages: [
         {
           id: "home",
           widgets: [
-            { id: "a", type: "tasks", size: "L", x: 0, y: 0, config: {} },
-            { id: "b", type: "tasks", size: "L", x: 0, y: 0, config: {} }, // overlaps a
-            { id: "c", type: "clock", size: "S", x: 99, y: 99, config: {} }, // out of bounds
-            { id: "d", type: "not-a-real-widget", size: "S", x: 0, y: 0, config: {} }, // dropped
+            { id: "a", type: "tasks", size: "4x4", x: 0, y: 0, config: {} },
+            { id: "b", type: "tasks", size: "4x4", x: 0, y: 0, config: {} }, // overlaps a
+            { id: "c", type: "clock", size: "2x2", x: 99, y: 99, config: {} }, // out of bounds
+            { id: "d", type: "not-a-real-widget", size: "2x2", x: 0, y: 0, config: {} }, // dropped
           ],
         },
       ],

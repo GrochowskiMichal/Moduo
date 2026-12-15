@@ -17,8 +17,8 @@ afterEach(cleanup);
 // Two side by side, so dragging "a" two columns right swaps them (a lone
 // widget would compact straight back to its start, a no-op drop).
 const widgets: WidgetInstance[] = [
-  { id: "a", type: "clock", size: "S", x: 0, y: 0, config: {} },
-  { id: "b", type: "clock", size: "S", x: 2, y: 0, config: {} },
+  { id: "a", type: "clock", size: "2x2", x: 0, y: 0, config: {} },
+  { id: "b", type: "clock", size: "2x2", x: 2, y: 0, config: {} },
 ];
 
 /** An 800×400 grid: 100 px per column, 100 px per row, no gap (jsdom has no layout). */

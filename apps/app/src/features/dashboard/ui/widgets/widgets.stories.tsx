@@ -205,10 +205,12 @@ const MOCK_DATA: DashboardData = makeMockDashboardData({
 });
 
 const CELL: Record<WidgetSize, { width: number; height: number }> = {
-  S: { width: 200, height: 190 },
-  M: { width: 400, height: 190 },
-  L: { width: 400, height: 392 },
-  XL: { width: 812, height: 190 },
+  "1x1": { width: 96, height: 92 },
+  "2x1": { width: 200, height: 92 },
+  "2x2": { width: 200, height: 190 },
+  "4x2": { width: 400, height: 190 },
+  "4x4": { width: 400, height: 392 },
+  "8x2": { width: 812, height: 190 },
 };
 
 function frame(type: WidgetType, size: WidgetSize): WidgetInstance {
@@ -227,27 +229,27 @@ function Gallery({ density }: { density: WidgetDensity }) {
   }, [density]);
 
   const items: Array<[WidgetType, WidgetSize]> = [
-    ["tasks", "L"],
-    ["calendar", "M"],
-    ["needs-attention", "S"],
-    ["reconnect", "S"],
-    ["recently-linked", "M"],
-    ["activity", "M"],
-    ["notes", "M"],
-    ["email", "M"],
-    ["timetracking", "S"],
+    ["tasks", "4x4"],
+    ["calendar", "4x2"],
+    ["needs-attention", "2x2"],
+    ["reconnect", "2x2"],
+    ["recently-linked", "4x2"],
+    ["activity", "4x2"],
+    ["notes", "4x2"],
+    ["email", "4x2"],
+    ["timetracking", "2x2"],
     // TV-H1:
-    ["timetracking", "M"],
-    ["team", "M"],
-    ["upcoming", "M"],
+    ["timetracking", "4x2"],
+    ["team", "4x2"],
+    ["upcoming", "4x2"],
     // DB-6 / DB-7:
-    ["habits", "L"],
-    ["clock", "S"],
-    ["pomodoro", "S"],
-    ["countdown", "S"],
-    ["weather", "S"],
-    ["quick-capture", "S"],
-    ["pinned", "S"],
+    ["habits", "4x4"],
+    ["clock", "2x2"],
+    ["pomodoro", "2x2"],
+    ["countdown", "2x2"],
+    ["weather", "2x2"],
+    ["quick-capture", "2x2"],
+    ["pinned", "2x2"],
   ];
 
   return (

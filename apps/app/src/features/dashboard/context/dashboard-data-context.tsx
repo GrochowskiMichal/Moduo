@@ -50,6 +50,7 @@ import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
+import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
 
 /** Any module mutation can dispatch this to refresh every live widget. */
@@ -216,7 +217,10 @@ const sourceContexts = Object.fromEntries(
 function presentTypes(layout: DashboardLayout): Set<WidgetType> {
   const set = new Set<WidgetType>();
   for (const page of layout.pages) {
-    for (const widget of page.widgets) set.add(widget.type);
+    for (const widget of page.widgets) {
+      // A kind a newer client saved needs no source here.
+      if (isKnownKind(widget.type)) set.add(widget.type);
+    }
   }
   return set;
 }

@@ -102,8 +102,8 @@ function renderBoard(board: AnwBoard, anwEnabled = true) {
     <WorkspaceContext.Provider value={workspace}>
       <DashboardSources value={makeMockDashboardData({ anwBoard: loadedSource(board) })}>
         <BoardWidget
-          widget={{ id: "b1", type: "board", size: "L", x: 0, y: 0, config: {} }}
-          size="L"
+          widget={{ id: "b1", type: "board", size: "4x4", x: 0, y: 0, config: {} }}
+          size="4x4"
           canWrite
           updateConfig={() => {}}
         />

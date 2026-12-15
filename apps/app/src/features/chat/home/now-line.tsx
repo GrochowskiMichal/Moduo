@@ -41,7 +41,7 @@ export function ChatNowLine({ workspaceId, userId, size }: TeamNowLineProps) {
       data-team-now=""
       className={cn(
         "min-w-0 text-xs text-muted-foreground",
-        size === "S" ? "truncate" : "line-clamp-2",
+        size === "2x2" ? "truncate" : "line-clamp-2",
       )}
     >
       {text}

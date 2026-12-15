@@ -9,19 +9,15 @@ import { sceneFromMix, sceneToConfig } from "../model";
 // Soundspace in its Home frame at each size, empty and with a mix loaded.
 // Sound plays for real here: press play (or add a sound) with headphones on.
 
-const SIZE_BOX: Record<Exclude<WidgetSize, "XL">, string> = {
-  S: "h-83 w-77",
-  M: "h-83 w-155",
-  L: "h-168 w-155",
+type SoundspaceSize = Extract<WidgetSize, "2x2" | "4x2" | "4x4">;
+
+const SIZE_BOX: Record<SoundspaceSize, string> = {
+  "2x2": "h-83 w-77",
+  "4x2": "h-83 w-155",
+  "4x4": "h-168 w-155",
 };
 
-function Framed({
-  size,
-  config,
-}: {
-  size: Exclude<WidgetSize, "XL">;
-  config: Record<string, unknown>;
-}) {
+function Framed({ size, config }: { size: SoundspaceSize; config: Record<string, unknown> }) {
   const widget: WidgetInstance = {
     id: `story-${size}`,
     type: "soundspace",
@@ -50,9 +46,9 @@ type Story = StoryObj<typeof meta>;
 
 const RAINY = sceneToConfig(sceneFromMix("rainy", 0.7));
 
-export const MediumEmpty: Story = { args: { size: "M", config: {} } };
-export const MediumRainyStudy: Story = { args: { size: "M", config: RAINY } };
+export const MediumEmpty: Story = { args: { size: "4x2", config: {} } };
+export const MediumRainyStudy: Story = { args: { size: "4x2", config: RAINY } };
 export const Large: Story = {
-  args: { size: "L", config: sceneToConfig(sceneFromMix("cabin", 0.7)) },
+  args: { size: "4x4", config: sceneToConfig(sceneFromMix("cabin", 0.7)) },
 };
-export const Small: Story = { args: { size: "S", config: RAINY } };
+export const Small: Story = { args: { size: "2x2", config: RAINY } };
