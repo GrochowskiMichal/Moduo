@@ -166,7 +166,8 @@ function SmallNarrow({ queue, stale }: BodyProps) {
   const layout = useTileLayout();
   const next = queue[0];
   const staleH = stale ? 20 : 0;
-  const lines = Math.max(1, Math.min(3, Math.floor((layout.inner.height - 48 - staleH) / 19)));
+  // leading-5: 20 px a line.
+  const lines = Math.max(1, Math.min(3, Math.floor((layout.inner.height - 48 - staleH) / 20)));
   return (
     <Tile name="Focus">
       <Ring className="mb-2 size-5" />
@@ -209,10 +210,21 @@ function Split({ queue, stale }: BodyProps) {
             <Keep>Start</Keep>
           </Button>
         </div>
-        <div className="mt-auto flex items-end gap-2">
-          <BigNumber value={String(queue.length)} maxWidth={layout.leftWidth / 2} maxHeight={48} />
-          <span className="pb-1 text-xs text-subtle-foreground">in your queue</span>
-        </div>
+        {/* The count grows into a big number only where the column has room for it. */}
+        {layout.inner.height >= 320 ? (
+          <div className="mt-auto flex items-end gap-2">
+            <BigNumber
+              value={String(queue.length)}
+              maxWidth={layout.leftWidth / 2}
+              maxHeight={48}
+            />
+            <span className="pb-1 text-xs text-subtle-foreground">in your queue</span>
+          </div>
+        ) : (
+          <p className="mt-auto text-xs text-subtle-foreground tabular-nums">
+            <Keep>{`${queue.length} in your queue`}</Keep>
+          </p>
+        )}
       </div>
       <TileList>
         <div
@@ -240,7 +252,11 @@ function List({ queue, stale }: BodyProps) {
   const two: RowVariant = { lines: 2, height: rows.two };
   const wide = layout.inner.width >= 420;
   const variants = layout.inner.width < 300 ? [two] : wide ? [one] : [two, one];
-  const fit = fitRows(queue.length, layout.inner.height - (stale ? 20 : 0), variants);
+  const room = layout.inner.height - (stale ? 20 : 0);
+  let fit = fitRows(queue.length, room, variants);
+  // Not even one two-line row fits beside the more line: one-line rows instead.
+  if (fit.shown === 0) fit = fitRows(queue.length, room, [one]);
+  if (fit.shown === 0) return <SmallNarrow queue={queue} stale={stale} />;
   return (
     <Tile name="Focus">
       <TileList>
@@ -312,6 +328,7 @@ export const States: Story = {
               isEmpty={EMPTY_KEYS.includes(key)}
               empty={{ title: size === "1x1" ? "All done" : "Your queue is empty" }}
               errorTitle="Couldn't load your tasks"
+              now={new Date(NOW)}
             >
               {(stale) => <FocusProof size={size} queue={QUEUE} stale={stale} />}
             </SourceGate>

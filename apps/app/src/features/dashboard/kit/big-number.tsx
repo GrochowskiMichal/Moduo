@@ -94,8 +94,11 @@ export function BigNumber({ value, maxWidth, maxHeight, className }: BigNumberPr
         {value}
       </span>
       {step ? (
-        <span data-display-step={step} className={cn(BIG, DISPLAY_CLASS[step], className)}>
-          <Keep>{value}</Keep>
+        // The step class joins after cn: tailwind-merge reads text-display-* as a
+        // colour and would drop it for a face's text-foreground.
+        <span data-display-step={step} className={`${cn(BIG, className)} ${DISPLAY_CLASS[step]}`}>
+          {/* Block: an inline box at leading-none overhangs its line by the font's descent. */}
+          <Keep className="block">{value}</Keep>
         </span>
       ) : null}
     </span>

@@ -92,7 +92,7 @@ export {
   type TileStatus,
   tileStatus,
 } from "./source-gate";
-export { Stale, updatedLabel } from "./stale";
+export { Stale, updatedLabel, updatedWhen } from "./stale";
 export {
   Keep,
   MoreLine,

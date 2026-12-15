@@ -59,7 +59,9 @@ test.describe("Home widgets fit everywhere", () => {
           })),
         );
         expect(results.length, `${id} draws tiles`).toBeGreaterThan(0);
-        const bad = results.filter((r) => r.cut || r.small || r.loose || r.oneMore || r.keepCut);
+        const bad = results.filter(
+          (r) => r.cut || r.small || r.loose || r.oneMore || r.keepCut || r.blank,
+        );
         expect(bad, `${id}: tiles that don't fit`).toEqual([]);
         expect(errors, `${id}: page errors`).toEqual([]);
       }

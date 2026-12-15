@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 import { KIT_COPY } from "./copy";
 import { type IllustrationKey, illustrationWidth, LineIllustration } from "./illustrations";
-import { useTileBox } from "./tile-box";
+import { useTileLayout } from "./tile-box";
 
 export const WIDGET_STATE_KINDS = [
   "loading",
@@ -51,6 +51,8 @@ export interface WidgetStateProps {
   onRetry?: () => void;
   /** The retry's words, in the module's own ("Retry now"). */
   retryLabel?: string;
+  /** A retry is on its way: the button waits. */
+  retrying?: boolean;
   className?: string;
 }
 
@@ -59,6 +61,52 @@ function assertNoFullStop(text: string | undefined) {
   if (text.trim().endsWith(".")) {
     throw new Error(`Home states end without a full stop: "${text}" (specs/home-widgets.md AC5)`);
   }
+}
+
+/** How a state sits in its room: stacked or side by side, the drawing's width, and whether it fits. */
+export function stateLayout(box: { width: number; height: number }, hasButton: boolean) {
+  const unknown = box.width === 0;
+  const stacked = unknown || box.width < 200 || box.height >= 150;
+  const roomy = box.height >= 150 && box.width >= 200;
+  const drawingW = illustrationWidth(unknown ? { width: 200, height: 150 } : box);
+  // Stacked in a small tile, the drawing goes before anything clips: two
+  // lines of words (44 px), the gap (12) and the button (40) come first.
+  const needed = (drawingW * 3) / 4 + 12 + 44 + (hasButton ? 40 : 0);
+  const showDrawing = !stacked || box.height === 0 || box.height >= needed;
+  return { stacked, roomy, drawingW, showDrawing };
+}
+
+function LoadingState() {
+  // Quiet: nothing drawn while the first value is on its way (it usually
+  // comes from the session cache on the first paint).
+  return (
+    <div data-testid="widget-state" data-state="loading" aria-busy="true" className="h-full w-full">
+      <span className="sr-only">{KIT_COPY.loading}</span>
+    </div>
+  );
+}
+
+function RetryButton({
+  onRetry,
+  label,
+  retrying,
+}: {
+  onRetry: () => void;
+  label: string;
+  retrying: boolean;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      onClick={onRetry}
+      disabled={retrying}
+      aria-busy={retrying || undefined}
+    >
+      {label}
+    </Button>
+  );
 }
 
 /**
@@ -73,36 +121,21 @@ export function WidgetState({
   action,
   onRetry,
   retryLabel = KIT_COPY.retry,
+  retrying = false,
   className,
 }: WidgetStateProps) {
-  const box = useTileBox();
+  // The room the state has: the tile's inside, under its title row.
+  const box = useTileLayout().inner;
   assertNoFullStop(title);
+  assertNoFullStop(detail);
+  if (kind === "loading") return <LoadingState />;
 
-  if (kind === "loading") {
-    // Quiet: nothing drawn while the first value is on its way (it usually
-    // comes from the session cache on the first paint).
-    return (
-      <div
-        data-testid="widget-state"
-        data-state="loading"
-        aria-busy="true"
-        className="h-full w-full"
-      >
-        <span className="sr-only">{KIT_COPY.loading}</span>
-      </div>
-    );
-  }
-
-  const stacked = box.width === 0 || box.width < 200 || box.height >= 150;
-  const roomy = box.height >= 150 && box.width >= 200;
-  const words = title ?? DEFAULT_TITLE[kind];
-  const button =
-    action ??
-    (kind === "error" && onRetry ? (
-      <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-        {retryLabel}
-      </Button>
-    ) : null);
+  const retry =
+    kind === "error" && onRetry ? (
+      <RetryButton onRetry={onRetry} label={retryLabel} retrying={retrying} />
+    ) : null;
+  const button = action ?? retry;
+  const { stacked, roomy, drawingW, showDrawing } = stateLayout(box, Boolean(button));
 
   return (
     <div
@@ -115,14 +148,13 @@ export function WidgetState({
         className,
       )}
     >
-      <LineIllustration
-        drawing={illustration ?? DEFAULT_DRAWING[kind]}
-        width={illustrationWidth(box.width === 0 ? { width: 200, height: 150 } : box)}
-      />
+      {showDrawing ? (
+        <LineIllustration drawing={illustration ?? DEFAULT_DRAWING[kind]} width={drawingW} />
+      ) : null}
       <div
         className={cn("flex min-w-0 flex-col gap-0.5", stacked ? "items-center" : "items-start")}
       >
-        <p className="line-clamp-2 text-md text-muted-foreground">{words}</p>
+        <p className="line-clamp-2 text-md text-muted-foreground">{title ?? DEFAULT_TITLE[kind]}</p>
         {detail && roomy ? (
           <p className="line-clamp-2 max-w-sm text-sm text-pretty text-subtle-foreground">
             {detail}

@@ -2,7 +2,7 @@
 // failed source keeps its last value with "Updated <time>"; a first failure
 // shows the error state with a retry, never the cheerful empty state.
 
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { WidgetSource } from "../context/dashboard-data-context";
 import { Stale } from "./stale";
@@ -44,6 +44,8 @@ export interface SourceGateProps {
   /** The first-failure state's words ("Couldn't load your tasks"). */
   errorTitle?: string;
   retryLabel?: string;
+  /** "Now" for the stale line's time (stories pin it); the clock by default. */
+  now?: Date;
   /**
    * The widget's body. `stale` is the "Updated <time>" line when the value is
    * stale, else null: put it on its own line (P4), usually at the bottom.
@@ -64,11 +66,23 @@ export function SourceGate({
   empty,
   errorTitle,
   retryLabel,
+  now,
   children,
 }: SourceGateProps) {
+  const [retrying, setRetrying] = useState(false);
   const status = tileStatus(source, isEmpty);
   const staleLine =
-    status.stale && status.updatedAt !== null ? <Stale at={status.updatedAt} /> : null;
+    status.stale && status.updatedAt !== null ? <Stale at={status.updatedAt} now={now} /> : null;
+  // One retry at a time; a failed one is the error state again, not an
+  // unhandled rejection.
+  const retry = () => {
+    if (retrying) return;
+    setRetrying(true);
+    source
+      .reload()
+      .catch(() => {})
+      .finally(() => setRetrying(false));
+  };
   // One column inside the tile, even when a wide tile's body is a row (split).
   const frame = (node: ReactNode) => {
     const column = <div className="flex h-full min-h-0 w-full min-w-0 flex-col">{node}</div>;
@@ -81,8 +95,8 @@ export function SourceGate({
         kind="error"
         title={errorTitle}
         retryLabel={retryLabel}
-        // A failed retry is the error state again, not an unhandled rejection.
-        onRetry={() => void source.reload().catch(() => {})}
+        retrying={retrying}
+        onRetry={retry}
       />,
     );
   }

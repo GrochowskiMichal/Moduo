@@ -53,7 +53,10 @@ export function Tile({ name, icon, right, onTitleClick, children, bodyClassName 
       )}
     >
       {layout.title ? (
-        <div className="flex h-7.5 shrink-0 items-start justify-between gap-2 text-sm font-semibold text-foreground">
+        <div
+          data-tile-title=""
+          className="flex h-7.5 shrink-0 items-start justify-between gap-2 text-sm font-semibold text-foreground"
+        >
           {onTitleClick ? (
             <button
               type="button"
