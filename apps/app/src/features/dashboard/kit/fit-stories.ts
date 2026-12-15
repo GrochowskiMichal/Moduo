@@ -120,6 +120,17 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-20: Waiting on (W14).
+    name: "Waiting on",
+    stories: [
+      "home-fit-waiting-on--medium",
+      "home-fit-waiting-on--large",
+      "home-fit-waiting-on--extra-large",
+      "home-fit-waiting-on--edges",
+      "home-fit-waiting-on--states",
+    ],
+  },
+  {
     // HW-7: a renamed widget, the longest name in the title row and the more line.
     name: "Renamed",
     stories: [

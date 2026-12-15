@@ -96,6 +96,8 @@ export const WIDGET_TYPES = [
   "view",
   // HW-14: Deadlines (W05), the next due dates as days left; new, replaces nothing.
   "deadlines",
+  // HW-20: Waiting on (W14), where the ball is in someone else's court; new, replaces nothing.
+  "waiting-on",
   // HW-18: Inbox (W49), Mail's own rows; replaces "email".
   "inbox",
   // HW-13: Up next (W02), the next meeting or task; new, replaces nothing.
