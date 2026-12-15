@@ -136,6 +136,9 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/contacts",
+    // HW-22: merged with Reconnect into People to reach (a page with both
+    // keeps the first in reading order and frees the other's cells).
+    replacedBy: "people-to-reach",
   },
   reconnect: {
     type: "reconnect",
@@ -146,6 +149,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/contacts",
+    replacedBy: "people-to-reach",
+  },
+  // HW-22 (W21): Needs attention and Reconnect in one list, the reason first.
+  "people-to-reach": {
+    type: "people-to-reach",
+    label: "People to reach",
+    moduleLabel: "Contacts",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/contacts",
+    drawsOwnTitle: true,
   },
   // ── Utility + new widgets — bodies land in DB-6/DB-7; sizes declared now. ──
   // HW-40: four faces (features/dashboard/faces). A saved 4×2 fits to 2×2.
@@ -316,8 +332,7 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "inbox",
   "recently-linked",
   "activity",
-  "needs-attention",
-  "reconnect",
+  "people-to-reach",
   "chat",
   "team",
   "upcoming",
@@ -328,12 +343,20 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
  * the nearest size the successor offers that fits in place (`replaceKind`).
  * Run on every load, after `sanitizeLayout`; the first save keeps it. The same
  * layout object comes back when no tile needed it.
+ *
+ * Kinds with the same successor merge in one pass (HW-22: Needs attention and
+ * Reconnect → People to reach), so a page with one of each keeps one tile, the
+ * first in reading order, and frees the other's cells.
  */
 export function retireReplacedKinds(layout: DashboardLayout): DashboardLayout {
-  let out = layout;
+  const bySuccessor = new Map<WidgetType, WidgetType[]>();
   for (const type of WIDGET_TYPES) {
     const next = WIDGET_CATALOG[type].replacedBy;
-    if (next) out = replaceKind(out, type, next, WIDGET_CATALOG[next].sizes);
+    if (next) bySuccessor.set(next, [...(bySuccessor.get(next) ?? []), type]);
+  }
+  let out = layout;
+  for (const [next, from] of bySuccessor) {
+    out = replaceKind(out, from, next, WIDGET_CATALOG[next].sizes);
   }
   return out;
 }

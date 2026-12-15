@@ -30,6 +30,7 @@ import { useOnline } from "@/components/app/bar/new/use-online";
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import type { ChatChannel, ChatMessage, ChatPerson } from "@/features/chat/model";
 import type { NeedsAttentionItem } from "@/features/contacts/needs-attention";
+import type { ReachSignals } from "@/features/contacts/reach";
 import type { ReconnectItem } from "@/features/contacts/reconnect";
 import {
   EMPTY_MAIL_HOME,
@@ -121,6 +122,8 @@ export interface DashboardData {
   notifications: WidgetSource<NotificationItem[]>;
   needsAttention: WidgetSource<NeedsAttentionItem[]>;
   reconnect: WidgetSource<ReconnectItem[]>;
+  /** HW-22: contacts, company names and follow-ups due by today, for People to reach. */
+  peopleToReach: WidgetSource<ReachSignals>;
   habits: WidgetSource<HabitRow[]>;
   /** ANW-12: the Board widget's groups, read only while ANW is on. */
   anwBoard: WidgetSource<AnwBoard>;
@@ -171,6 +174,8 @@ const EMPTY_CALENDAR: CalendarModuleBundle = {
 const EMPTY_EMAIL: EmailModuleBundle = { accounts: [], refs: [], degraded: false, truncated: [] };
 const NO_VIEWS: TaskView[] = [];
 const EMPTY_VIEW_CHAT: ViewChatData = { people: [], messages: {}, failed: [] };
+/** HW-22: nobody to reach yet (`features/contacts/reach.ts` stays out of first load). */
+const EMPTY_REACH: ReachSignals = { contacts: [], companies: [], followUps: [] };
 /** A View shows at most this many messages (4×4, two columns, with room for "N more"). */
 const VIEW_CHAT_PAGE = 40;
 
@@ -295,6 +300,7 @@ const DEFAULT_DATA: DashboardData = {
   notifications: idleSource<NotificationItem[]>([]),
   needsAttention: idleSource<NeedsAttentionItem[]>([]),
   reconnect: idleSource<ReconnectItem[]>([]),
+  peopleToReach: idleSource<ReachSignals>(EMPTY_REACH),
   habits: idleSource<HabitRow[]>([]),
   anwBoard: idleSource(EMPTY_BOARD),
   weather: idleSource<WeatherReadings>({}),
@@ -541,6 +547,15 @@ export function DashboardDataProvider({
     [],
     (rt, ws) => rt.contacts.reconnect({ workspaceId: ws }),
   );
+  // HW-22: People to reach reads one source (Needs attention and Reconnect, merged).
+  const peopleToReach = useSource<ReachSignals>(
+    "people-to-reach",
+    has("people-to-reach"),
+    userId,
+    workspaceId,
+    EMPTY_REACH,
+    (rt, ws) => rt.contacts.reach({ workspaceId: ws }),
+  );
   const habits = useSource<HabitRow[]>("habits", has("habits"), userId, workspaceId, [], (rt, ws) =>
     rt.habits.list(ws),
   );
@@ -658,6 +673,7 @@ export function DashboardDataProvider({
       notifications,
       needsAttention,
       reconnect,
+      peopleToReach,
       habits,
       anwBoard,
       weather,
@@ -683,6 +699,7 @@ export function DashboardDataProvider({
       notifications,
       needsAttention,
       reconnect,
+      peopleToReach,
       habits,
       anwBoard,
       weather,

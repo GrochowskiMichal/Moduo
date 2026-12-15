@@ -2,8 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { useEffect } from "react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { NeedsAttentionItem } from "@/features/contacts/needs-attention";
-import type { ReconnectItem } from "@/features/contacts/reconnect";
+import type { ReachSignals } from "@/features/contacts/reach";
 import type { RecentNoteRow } from "@/features/notes/recent";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
@@ -45,28 +44,16 @@ const SAMPLE_LINKS = [
   },
 ] as unknown as RecentLinkItem[];
 
-const SAMPLE_NEEDS_ATTENTION = [
-  {
-    contactId: "c1",
-    name: "Jane Rivera",
-    status: "active",
-    reason: "overdue-followup",
-    detail: "2 days overdue",
-  },
-  {
-    contactId: "c2",
-    name: "Sam Okafor",
-    status: "lead",
-    reason: "stale-lead",
-    detail: "no touch 31 days",
-  },
-  { contactId: "c3", name: "Priya Patel", status: "active", reason: "no-touch", detail: "18 days" },
-] as unknown as NeedsAttentionItem[];
-
-const SAMPLE_RECONNECT: ReconnectItem[] = [
-  { contactId: "c4", name: "Diego Alvarez", lastTouchAt: ISO, daysSince: 42 },
-  { contactId: "c5", name: "Mina Lee", lastTouchAt: ISO, daysSince: 60 },
-];
+// HW-22: People to reach reads contacts and their follow-ups (Needs attention and Reconnect, merged).
+const SAMPLE_REACH: ReachSignals = {
+  contacts: [
+    { id: "c1", name: "Jane Rivera", status: "active", updatedAt: "2026-05-01T09:00:00.000Z" },
+    { id: "c2", name: "Sam Okafor", status: "lead", updatedAt: "2026-05-01T09:00:00.000Z" },
+    { id: "c3", name: "Priya Patel", status: "active", updatedAt: "2026-04-01T09:00:00.000Z" },
+  ].map((c) => ({ email: null, companyId: null, ...c })) as unknown as ReachSignals["contacts"],
+  companies: [],
+  followUps: [{ contactId: "c1", dueOn: "2026-07-07", title: "Send the proposal" }],
+};
 
 const SAMPLE_NOTES: RecentNoteRow[] = [
   {
@@ -196,8 +183,7 @@ const SAMPLE_TIME = [
 const MOCK_DATA: DashboardData = makeMockDashboardData({
   timeReport: loadedSource(SAMPLE_TIME),
   recentLinks: loadedSource(SAMPLE_LINKS),
-  needsAttention: loadedSource(SAMPLE_NEEDS_ATTENTION),
-  reconnect: loadedSource(SAMPLE_RECONNECT),
+  peopleToReach: loadedSource(SAMPLE_REACH),
   recentNotes: loadedSource(SAMPLE_NOTES),
   notifications: loadedSource(SAMPLE_NOTIFICATIONS),
   tasks: loadedSource(SAMPLE_TASKS),
@@ -231,8 +217,7 @@ function Gallery({ density }: { density: WidgetDensity }) {
   const items: Array<[WidgetType, WidgetSize]> = [
     ["focus", "4x2"],
     ["today", "4x2"],
-    ["needs-attention", "2x2"],
-    ["reconnect", "2x2"],
+    ["people-to-reach", "2x2"],
     ["recently-linked", "4x2"],
     ["activity", "4x2"],
     ["notes", "4x2"],
