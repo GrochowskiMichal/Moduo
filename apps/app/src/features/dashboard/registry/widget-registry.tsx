@@ -24,7 +24,7 @@ import { NotesWidget } from "../ui/widgets/notes-widget";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
 import { TeamWidget } from "../ui/widgets/team-widget";
-import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
+import { TimeWidgetLazy } from "../ui/widgets/time-lazy";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextWidgetLazy } from "../ui/widgets/up-next-widget-lazy";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
@@ -41,7 +41,9 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // HW-12: a saved calendar tile loads as Today; this only covers a blob read
   // before that (retireReplacedKinds).
   calendar: TodayWidgetLazy,
-  timetracking: TimetrackingWidget,
+  // HW-43: a saved timetracking tile loads as Time; this only covers a blob
+  // read before that (retireReplacedKinds).
+  timetracking: TimeWidgetLazy,
   // HW-18: a saved email tile loads as Inbox; this only covers a blob read
   // before that (retireReplacedKinds).
   email: InboxWidgetLazy,
@@ -99,6 +101,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "catch-up": CatchUpWidgetLazy,
   // HW-30 (its own chunk):
   hub: HubWidgetLazy,
+  // HW-43: W11 Time (its own chunk).
+  time: TimeWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

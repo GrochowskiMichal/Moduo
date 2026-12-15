@@ -72,9 +72,7 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/calendar",
     drawsOwnTitle: true,
   },
-  // TV-H1: your tracked task time this week (TV-D14's entries), on web and
-  // desktop. The type keeps its old id so placed widgets carry over; the
-  // desktop window tracker it used to read stays dormant (tasks-v2 §17).
+  // TV-H1's time widget (your tracked task time this week).
   timetracking: {
     type: "timetracking",
     label: "Time",
@@ -84,6 +82,21 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    // HW-43: every saved tile opens as Time, in place.
+    replacedBy: "time",
+  },
+  // HW-43 (W11): your tracked time over the last 7 days (H76 a), by project
+  // and day, from TV-D14's entries. It follows a page's scope.
+  time: {
+    type: "time",
+    label: "Time",
+    moduleLabel: "Tasks",
+    sizes: ["1x1", "2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
   },
   email: {
     type: "email",
@@ -411,7 +424,7 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "focus",
   "notes",
   "today",
-  "timetracking",
+  "time",
   "inbox",
   "activity",
   "people-to-reach",

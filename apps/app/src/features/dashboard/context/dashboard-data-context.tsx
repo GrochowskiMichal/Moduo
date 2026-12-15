@@ -50,8 +50,6 @@ import type {
   TaskWaitingEntry,
   TimeReportRow,
 } from "@/features/tasks/model";
-import { reportRange } from "@/features/tasks/time-report";
-import { useToday } from "@/features/tasks/use-today";
 import type { TaskView } from "@/features/tasks/views";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { sessionResources, useResource } from "@/lib/resource-cache";
@@ -62,7 +60,6 @@ import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import type { StoreSnapshot } from "@/lib/sync/store";
 import { syncedAtFor } from "@/lib/sync/synced-at";
-import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
 import type { CatchupChatData, MeetingNotesData } from "../close-day";
@@ -75,6 +72,7 @@ import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weat
 import { activityOnScopedPage } from "./activity-data";
 import { EMPTY_CATCHUP_CHAT, NO_MEETING_NOTES, useCloseDayData } from "./close-day-data";
 import { useHubSource } from "./hub-data";
+import { useTimeReport } from "./time-data";
 import { idleSource, useSource, type WidgetSource } from "./use-source";
 import { waitingMailOf } from "./waiting-mail";
 
@@ -290,6 +288,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "close-day",
   // HW-30:
   "hub",
+  // HW-43:
+  "time",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -407,44 +407,15 @@ export function DashboardDataProvider({
     }),
     [store, wantsSessions, snap.sessions, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  // The time widget: this week (Time & region's week and zone), read again
-  // when a tracked total in the store moves (a Focus save, Add time…, a
-  // teammate's save on a shared task) or Time & region changes.
-  const wantsTime = has("timetracking") && tasksVisible;
-  const region = useTimeRegion();
-  // A new day (a new week) reads again even when nothing was tracked: the
-  // saved zone's day, the one the report dates entries in (MOD-110).
-  const today = useToday(region.timeZone);
-  const trackedStamp = useMemo(() => {
-    if (!wantsTime || !store) return 0;
-    let sum = 0;
-    for (const t of snap.bundle.tasks) sum += t.timeSpentSeconds || 0;
-    return sum;
-  }, [wantsTime, store, snap.bundle.tasks]);
-  const timeReport = useSource<TimeReportRow[]>(
-    "time-report",
-    wantsTime,
+  // HW-43: Time, the last 7 days (context/time-data.ts). A saved
+  // timetracking tile loads as Time; both kinds read it.
+  const timeReport = useTimeReport({
+    enabled: hasAny("time", "timetracking") && tasksVisible,
     userId,
     workspaceId,
-    [],
-    async (rt, ws) => {
-      const range = reportRange(
-        "this_week",
-        new Date(),
-        region.weekStartsOn,
-        null,
-        region.timeZone,
-      );
-      const res = await rt.tasks.timeReport({
-        workspaceId: ws,
-        from: range.from,
-        to: range.to,
-        zone: region.timeZone,
-      });
-      return res.rows;
-    },
-    `${trackedStamp}:${today}:${region.weekStartsOn}:${region.timeZone}`,
-  );
+    // Without the store the snapshot has no tasks, so the stamp stays 0.
+    tasks: snap.bundle.tasks,
+  });
   // HW-16: Close the day asks which of today's meetings have no notes.
   const calendar = useSource(
     "calendar",

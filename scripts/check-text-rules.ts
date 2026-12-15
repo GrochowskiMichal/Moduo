@@ -109,6 +109,10 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Deadlines (HW-14): the word under the big number ("days", "day late",
   // "due today"), the app's own words from `deadlineUnit`.
   "src/features/dashboard/ui/widgets/deadlines-widget.tsx": ["deadlineUnit(deadline.daysLeft)"],
+  // Time (HW-43): the running timer's time ("0:42") and the expanded view's
+  // weekday names ("Mon"), the app's own words from `timeByProject`.
+  "src/features/dashboard/ui/widgets/time-widget.tsx": ["time"],
+  "src/features/dashboard/ui/widgets/time-expanded.tsx": ["d.label"],
   // Notes: tree sections ("Pinned", "Inbox", "Workspace", "Archive"); the
   // slash menu's command groups.
   "src/features/notes/editor/plugins/slash-menu-plugin.tsx": ["command.group"],

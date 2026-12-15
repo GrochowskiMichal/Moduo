@@ -15,13 +15,14 @@ import {
   fitUpcoming,
   focusOrOpen,
   focusRows,
+  lastSevenDays,
   loadLine,
   spokenDuration,
   subtasksToFinish,
   teamLoad,
   type TeamPerson,
+  timeByProject,
   upcomingForHome,
-  weekTime,
 } from "./home";
 import {
   keepGotIt,
@@ -164,55 +165,128 @@ function row(over: Partial<TimeReportRow>): TimeReportRow {
   };
 }
 
-describe("the time widget: your tracked task time this week", () => {
-  it("sums your own entries per task, most first, with today's share", () => {
-    const week = weekTime(
+// HW-43 (H76 a): the Time widget counts the last 7 days, by project and day.
+describe("week time: your tracked time over the last 7 days, by project", () => {
+  const DAYS = lastSevenDays("2026-10-14");
+
+  it("is the 7 days ending today, oldest first, across a month's end", () => {
+    expect(DAYS).toEqual([
+      "2026-10-08",
+      "2026-10-09",
+      "2026-10-10",
+      "2026-10-11",
+      "2026-10-12",
+      "2026-10-13",
+      "2026-10-14",
+    ]);
+    expect(lastSevenDays("2026-11-02")[0]).toBe("2026-10-27");
+  });
+
+  it("sums your own entries per project, most first, with each day's share", () => {
+    const week = timeByProject(
       [
         row({ taskId: "t1", seconds: 1800, day: "2026-10-12" }),
         row({ taskId: "t1", seconds: 600 }),
-        row({ taskId: "t2", taskTitle: "Logo", seconds: 3600, day: "2026-10-13" }),
+        row({ taskId: "t3", seconds: 600, day: "2026-10-08" }),
+        row({
+          taskId: "t2",
+          taskTitle: "Logo",
+          projectId: "b2",
+          projectName: "Northwind",
+          seconds: 3600,
+          day: "2026-10-13",
+        }),
       ],
-      "2026-10-14",
+      DAYS,
     );
-    expect(week.weekSeconds).toBe(6000);
-    expect(week.todaySeconds).toBe(600);
-    expect(week.lines.map((l) => [l.taskId, l.seconds])).toEqual([
-      ["t2", 3600],
-      ["t1", 2400],
+    expect(week.totalSeconds).toBe(6600);
+    expect(week.projects.map((p) => [p.name, p.seconds])).toEqual([
+      ["Northwind", 3600],
+      ["Acme", 3000],
     ]);
+    expect(week.projects[1].days).toEqual([600, 0, 0, 0, 1800, 0, 600]);
+    expect(week.days.map((d) => d.label)).toEqual([
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun",
+      "Mon",
+      "Tue",
+      "Wed",
+    ]);
+    expect(week.days.map((d) => d.seconds)).toEqual([600, 0, 0, 0, 1800, 3600, 600]);
   });
 
-  it("never shows a teammate's time, even to the owner who gets it in the report", () => {
-    const week = weekTime(
-      [row({ seconds: 600 }), row({ userId: MIKE, isMine: false, seconds: 7200 })],
-      "2026-10-14",
+  it("leaves out days outside the 7, and a teammate's time even for the owner", () => {
+    const week = timeByProject(
+      [
+        row({ seconds: 600 }),
+        row({ seconds: 900, day: "2026-10-07" }),
+        row({ userId: MIKE, isMine: false, seconds: 7200 }),
+      ],
+      DAYS,
     );
-    expect(week.weekSeconds).toBe(600);
+    expect(week.totalSeconds).toBe(600);
   });
 
-  it("nets a give-back out and never goes below zero", () => {
-    const week = weekTime(
+  it("nets a give-back out on its task's day, never below zero, and every sum agrees", () => {
+    const week = timeByProject(
       [
         row({ taskId: "t1", seconds: 600 }),
         row({ taskId: "t1", seconds: -900, kind: "adjustment", reason: "give_back" }),
+        row({ taskId: "t4", seconds: 1200 }),
         row({ taskId: "t2", seconds: 300, day: "2026-10-12" }),
       ],
-      "2026-10-14",
+      DAYS,
     );
-    expect(week.lines.map((l) => l.taskId)).toEqual(["t2"]);
-    expect(week.weekSeconds).toBe(300);
-    expect(week.todaySeconds).toBe(0);
+    // t1's day nets to zero and drops; t4's time that day is untouched by it.
+    expect(week.totalSeconds).toBe(1500);
+    expect(week.days.map((d) => d.seconds)).toEqual([0, 0, 0, 0, 300, 0, 1200]);
+    const byDays = week.days.reduce((s, d) => s + d.seconds, 0);
+    const byProjects = week.projects.reduce((s, p) => s + p.seconds, 0);
+    expect(byDays).toBe(week.totalSeconds);
+    expect(byProjects).toBe(week.totalSeconds);
   });
 
-  it("names the Inbox, and a project you can't see has no name", () => {
-    const week = weekTime(
+  it("nets a give-back dated the next day against its task, latest days first", () => {
+    const week = timeByProject(
       [
-        row({ taskId: "a", projectIsInbox: true, projectName: null }),
-        row({ taskId: "b", projectName: null }),
+        // A Focus run past midnight: its time on the 12th, its give-back on the 13th.
+        row({ taskId: "t5", seconds: 3000, day: "2026-10-12" }),
+        row({ taskId: "t5", seconds: -1200, day: "2026-10-13", kind: "adjustment" }),
+        // Owed 900: 600 from the 13th first, then 300 from the 10th.
+        row({ taskId: "t6", seconds: 600, day: "2026-10-10" }),
+        row({ taskId: "t6", seconds: 600, day: "2026-10-13" }),
+        row({ taskId: "t6", seconds: -900, day: "2026-10-14", kind: "adjustment" }),
       ],
-      "2026-10-14",
+      DAYS,
     );
-    expect(week.lines.map((l) => l.project).sort()).toEqual(["Inbox", null].sort());
+    expect(week.days.map((d) => d.seconds)).toEqual([0, 0, 300, 0, 1800, 0, 0]);
+    expect(week.totalSeconds).toBe(2100);
+  });
+
+  it("names the Inbox, and folds every project you can't see into one row (last on a tie)", () => {
+    const week = timeByProject(
+      [
+        row({ taskId: "a", projectId: "in", projectIsInbox: true, projectName: null }),
+        row({ taskId: "b", projectId: "h1", projectName: null }),
+        row({ taskId: "c", projectId: "h2", projectName: null }),
+        row({ taskId: "d", projectId: "b9", projectName: "Zeta", seconds: 1200 }),
+      ],
+      DAYS,
+    );
+    expect(week.projects.map((p) => [p.key, p.name, p.seconds])).toEqual([
+      ["b9", "Zeta", 1200],
+      ["private", null, 1200],
+      ["in", "Inbox", 600],
+    ]);
+  });
+
+  it("nothing tracked is no projects and a zero total", () => {
+    const week = timeByProject([], DAYS);
+    expect(week.projects).toEqual([]);
+    expect(week.totalSeconds).toBe(0);
+    expect(week.days).toHaveLength(7);
   });
 });
 

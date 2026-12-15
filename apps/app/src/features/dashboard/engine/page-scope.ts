@@ -47,6 +47,8 @@ export const FOLLOWS_SCOPE: ReadonlySet<WidgetType> = new Set<WidgetType>([
   "waiting-on",
   // HW-35: notices and links about a task in scope, or the scope itself.
   "activity",
+  // HW-43: the time tracked on the scope's tasks.
+  "time",
 ]);
 
 /** A scope this client follows: a known kind. */

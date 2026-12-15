@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · Time (HW-43): your tracked time over the last 7 days, by project; saved Time tracking tiles become Time
 - 2026-12-15 · Hub (HW-30): one client, project or person with its people, next meeting, open tasks and latest; Pinned item is its smallest size and saved Pinned tiles become Hubs
 - 2026-12-15 · Activity (HW-35): what happened, as sentences under their day, notices and links as one list; Recently linked opens as Activity
 - 2026-12-15 · Catch up (HW-25): what's waiting for you in Chat, the message itself under who and why, with Reply, Later and Done; the old chat tile opens as Catch up

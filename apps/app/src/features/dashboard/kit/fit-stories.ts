@@ -212,6 +212,18 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-43: Time (W11), the last 7 days.
+    name: "Time",
+    stories: [
+      "home-fit-time--small",
+      "home-fit-time--medium",
+      "home-fit-time--large",
+      "home-fit-time--running",
+      "home-fit-time--edges",
+      "home-fit-time--states",
+    ],
+  },
+  {
     // HW-35: Activity (W35).
     name: "Activity",
     stories: [
