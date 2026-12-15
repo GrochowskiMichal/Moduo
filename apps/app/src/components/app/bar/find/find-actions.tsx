@@ -37,6 +37,7 @@ export function FindActions({
       <CommandGroup aria-label={`Actions for ${title}`}>
         {actions.map((action) => {
           const key = itemActionKeyLabel(action, isMac);
+          const Icon = action.icon;
           return (
             <CommandItem
               key={action.id}
@@ -44,7 +45,7 @@ export function FindActions({
               onSelect={() => onRun(action)}
               aria-label={key ? `${action.label}, ${key}` : action.label}
             >
-              <action.icon aria-hidden />
+              {Icon ? <Icon aria-hidden /> : null}
               <span className="min-w-0 truncate">{action.label}</span>
               {key ? (
                 <span data-key-hint="" className="ml-auto flex shrink-0 items-center">

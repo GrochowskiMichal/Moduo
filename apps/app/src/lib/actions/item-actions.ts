@@ -25,62 +25,22 @@
 
 import type { ModulePermission } from "@contracts/vocabularies";
 import {
-  AlarmClock,
   Archive,
   ArrowUpRight,
-  AtSign,
-  Ban,
-  Calendar,
-  CalendarClock,
-  CalendarX,
-  Check,
-  CheckSquare,
   CircleCheck,
-  CircleDot,
   Clock,
   Copy,
   CopyPlus,
-  CornerUpLeft,
-  Crosshair,
-  Download,
-  FilePlus,
-  FileText,
-  Flag,
   FolderInput,
-  FolderTree,
-  Forward,
-  Globe,
-  Hash,
-  Hourglass,
-  Inbox,
-  Link2,
   ListTodo,
   type LucideIcon,
   Mail,
-  MessageSquare,
-  MessageSquareLock,
-  MoveHorizontal,
   PanelRight,
-  Pencil,
   Pin,
   Reply,
-  Rows3,
-  Share2,
-  SignalHigh,
-  SkipForward,
-  Smile,
-  SmilePlus,
-  Star,
   Target,
-  ThumbsDown,
-  ThumbsUp,
   Trash2,
-  Type,
-  Unlink,
-  Users,
   Video,
-  X,
-  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -258,7 +218,9 @@ export type ItemActionDef = {
   id: ItemActionId;
   /** The one name, sentence case, as every surface shows it. */
   label: string;
-  icon: LucideIcon;
+  /** The bar's icon for it. The modules' menus keep their own (SN-11), so an action only
+   *  they offer has none here: every icon this file imports loads with the first screen. */
+  icon?: LucideIcon;
   key?: ItemActionKey;
   /** Its name while the item is in another state ("on": Remove from Focus, Unpin). */
   states?: Readonly<Record<string, string>>;
@@ -338,7 +300,7 @@ const DELETE: ItemActionDef = { id: "delete", label: "Delete", icon: Trash2 };
  */
 export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> = {
   task: [
-    { id: "rename", label: "Rename", icon: Pencil },
+    { id: "rename", label: "Rename" },
     {
       id: "mark-done",
       label: "Mark done",
@@ -352,11 +314,11 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "status",
       label: "Status…",
-      icon: CircleDot,
+
       key: { fixed: "Shift+S" },
       variants: { row: { label: "Status" } },
     },
-    { id: "focus-on", label: "Focus on this", icon: Crosshair, key: { fixed: "Shift+F" } },
+    { id: "focus-on", label: "Focus on this", key: { fixed: "Shift+F" } },
     {
       id: "add-to-focus",
       label: "Add to Focus",
@@ -365,12 +327,12 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
       states: { on: "Remove from Focus" },
       variants: { selection: { label: "Focus" }, row: { label: "Focus" } },
     },
-    { id: "skip-occurrence", label: "Skip occurrence", icon: SkipForward },
-    { id: "schedule", label: "Schedule…", icon: CalendarClock, key: { fixed: "S" } },
+    { id: "skip-occurrence", label: "Skip occurrence" },
+    { id: "schedule", label: "Schedule…", key: { fixed: "S" } },
     {
       id: "set-due",
       label: "Set due date…",
-      icon: Calendar,
+
       key: { fixed: "D" },
       variants: { selection: { label: "Date…" }, row: { label: "Date" } },
     },
@@ -381,43 +343,43 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
       key: { fixed: "B" },
       variants: { selection: { label: "Move…" }, row: { label: "Move" } },
     },
-    { id: "detach", label: "Detach from parent", icon: Unlink },
+    { id: "detach", label: "Detach from parent" },
     {
       id: "assign",
       label: "Assign to",
-      icon: AtSign,
+
       key: { fixed: "Shift+2" },
       variants: { selection: { label: "Assign…" }, row: { label: "Assign" } },
     },
     {
       id: "tag",
       label: "Tag",
-      icon: Hash,
+
       key: { fixed: "Shift+3" },
       variants: { selection: { label: "Tag…" } },
     },
     {
       id: "section",
       label: "Section",
-      icon: Rows3,
+
       variants: { selection: { label: "Section…" } },
     },
     {
       id: "priority",
       label: "Priority",
-      icon: SignalHigh,
+
       key: { fixed: "P" },
       variants: { selection: { label: "Priority…" } },
     },
-    { id: "energy", label: "Energy", icon: Zap },
+    { id: "energy", label: "Energy" },
     {
       id: "waiting",
       label: "Waiting",
-      icon: Hourglass,
+
       variants: { selection: { label: "Waiting on…" } },
     },
-    { id: "team", label: "Team", icon: Users, variants: { selection: { label: "Team…" } } },
-    { id: "copy-text", label: "Copy as text", icon: Type },
+    { id: "team", label: "Team", variants: { selection: { label: "Team…" } } },
+    { id: "copy-text", label: "Copy as text" },
     {
       ...DELETE,
       // One task: ⌘⌫ (the List's key); several selected: ⌫ (TV-U12's bulk keys).
@@ -428,8 +390,8 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
       },
     },
     // The Inbox's triage row (inbox-triage.ts).
-    { id: "accept", label: "Accept", icon: ThumbsUp, key: { fixed: "1" } },
-    { id: "decline", label: "Decline", icon: ThumbsDown, key: { fixed: "2" } },
+    { id: "accept", label: "Accept", key: { fixed: "1" } },
+    { id: "decline", label: "Decline", key: { fixed: "2" } },
     { id: "mark-duplicate", label: "Duplicate", icon: CopyPlus, key: { fixed: "3" } },
     { id: "snooze", label: "Snooze", icon: Clock, key: { fixed: "H" } },
   ],
@@ -438,21 +400,21 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "favorite",
       label: "Add to favorites",
-      icon: Star,
+
       states: { on: "Remove from favorites" },
     },
-    { id: "subpage", label: "New subpage", icon: FilePlus },
+    { id: "subpage", label: "New subpage" },
     { id: "duplicate", label: "Duplicate", icon: CopyPlus },
     { id: "move-to", label: "Move to…", icon: FolderInput },
-    { id: "change-icon", label: "Change icon…", icon: Smile },
-    { id: "export", label: "Export .md", icon: Download },
-    { id: "export-tree", label: "Export with subpages (.zip)", icon: FolderTree },
-    { id: "share", label: "Share…", icon: Users },
-    { id: "publish", label: "Publish…", icon: Globe },
+    { id: "change-icon", label: "Change icon…" },
+    { id: "export", label: "Export .md" },
+    { id: "export-tree", label: "Export with subpages (.zip)" },
+    { id: "share", label: "Share…" },
+    { id: "publish", label: "Publish…" },
     {
       id: "full-width",
       label: "Full width",
-      icon: MoveHorizontal,
+
       states: { on: "Reading width" },
     },
     { id: "archive", label: "Archive", icon: Archive },
@@ -470,7 +432,7 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "private",
       label: "Make private",
-      icon: Ban,
+
       key: { command: "calendar.private" },
       states: { on: "Make public" },
     },
@@ -478,11 +440,11 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "link",
       label: "Link a person, note or task",
-      icon: Link2,
+
       key: { command: "calendar.link" },
     },
     { ...DELETE, key: { command: "calendar.delete", show: "Backspace" } },
-    { id: "release-holds", label: "Release holds", icon: CalendarX },
+    { id: "release-holds", label: "Release holds" },
   ],
   email: [
     { id: "done", label: "Done", icon: Archive, key: { command: "email.archive" } },
@@ -490,7 +452,7 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
     {
       id: "set-aside",
       label: "Set aside",
-      icon: Inbox,
+
       key: { command: "email.set-aside" },
       // On the Set aside page the same key takes it back.
       states: { on: "Back to Inbox" },
@@ -513,39 +475,39 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
       variants: { row: { label: "Mark read or unread" } },
     },
     { ...DELETE, key: { command: "email.delete", show: "Backspace" } },
-    { id: "spam", label: "Spam", icon: X },
+    { id: "spam", label: "Spam" },
   ],
   person: [
-    { id: "start-conversation", label: "Start a conversation", icon: MessageSquare },
-    { id: "share-vcard", label: "Share as vCard…", icon: Share2 },
+    { id: "start-conversation", label: "Start a conversation" },
+    { id: "share-vcard", label: "Share as vCard…" },
     { ...DELETE, label: "Delete contact" },
   ],
   company: [
-    { id: "start-conversation", label: "Start a conversation", icon: MessageSquare },
+    { id: "start-conversation", label: "Start a conversation" },
     { ...DELETE, label: "Delete company" },
   ],
   message: [
-    { id: "customize-reactions", label: "Customize…", icon: SmilePlus },
+    { id: "customize-reactions", label: "Customize…" },
     { id: "reply", label: "Reply", icon: Reply, key: { fixed: "R" } },
-    { id: "reply-privately", label: "Reply privately", icon: MessageSquareLock },
-    { id: "reply-to", label: "Reply to…", icon: CornerUpLeft },
-    { id: "wrap-up", label: "Wrap up", icon: Check },
+    { id: "reply-privately", label: "Reply privately" },
+    { id: "reply-to", label: "Reply to…" },
+    { id: "wrap-up", label: "Wrap up" },
     {
       id: "make-task",
       label: "Make a task",
-      icon: CheckSquare,
+
       key: { fixed: "T" },
       variants: { row: { label: "Task" } },
     },
-    { id: "make-note", label: "Make a note", icon: FileText, variants: { row: { label: "Note" } } },
+    { id: "make-note", label: "Make a note", variants: { row: { label: "Note" } } },
     {
       id: "decision",
       label: "Mark as decision",
-      icon: Flag,
+
       key: { fixed: "Shift+D" },
       states: { on: "Unmark decision" },
     },
-    { id: "remind", label: "Remind me…", icon: AlarmClock, key: { fixed: "H" } },
+    { id: "remind", label: "Remind me…", key: { fixed: "H" } },
     {
       id: "pin",
       label: "Pin to conversation",
@@ -562,9 +524,9 @@ export const ITEM_ACTIONS: Readonly<Record<ItemKind, readonly ItemActionDef[]>> 
       key: { fixed: "M" },
       variants: { row: { label: "Move" } },
     },
-    { id: "forward", label: "Forward to…", icon: Forward },
-    { id: "remove-preview", label: "Remove preview", icon: X },
-    { id: "edit", label: "Edit", icon: Pencil, key: { fixed: "E" } },
+    { id: "forward", label: "Forward to…" },
+    { id: "remove-preview", label: "Remove preview" },
+    { id: "edit", label: "Edit", key: { fixed: "E" } },
     {
       ...DELETE,
       // One message's menu: ⌘⌫; several selected: ⌫.
