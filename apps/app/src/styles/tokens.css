@@ -1281,6 +1281,8 @@
   --home-gallery-cats-w-wide: 11.5rem;  /* 184 — from 1280 */
   --home-gallery-list-w:      11.5rem;  /* 184 */
   --home-gallery-list-w-wide: 13.75rem; /* 220 — from 1280 */
+  /* The Page box above the dots (HW-6, H86 a): name, about, when. */
+  --home-page-box-w:          22.5rem;  /* 360 */
 
   --bp-sm: 640px;
   --bp-md: 768px;

@@ -16,13 +16,34 @@ export const DASHBOARD_PAGE_ACTION_EVENT = "moduo:dashboard:page-action";
 /** Chrome → Home: open the Add-widget gallery (the edit-mode "Add" control). */
 export const DASHBOARD_OPEN_GALLERY_EVENT = "moduo:dashboard:open-gallery";
 
+/** One page as the dots show it (HW-6). */
+export interface DashboardPagerPage {
+  /** Its name on demand: its own, its scope's, or "Page N" (H7 b). */
+  label: string;
+  /** It has a "when": its dot is a ring (H87 a). */
+  when: boolean;
+}
+
 export interface DashboardPagerInfo {
   count: number;
   activeIndex: number;
+  /** HW-6: each page's name and ring. Absent: plain dots. */
+  pages?: DashboardPagerPage[];
+  /**
+   * HW-6: the line by the dots for a moment: a page's name just after a switch,
+   * the name and the reason when a "when" picked it, or a gone scope (once).
+   */
+  flash?: string | null;
+  /** HW-6: the Page box is open (the page's name by the dots shows it pressed). */
+  pageBoxOpen?: boolean;
 }
 
 export type DashboardPageAction =
-  { type: "goto"; index: number } | { type: "add" } | { type: "remove" };
+  | { type: "goto"; index: number }
+  | { type: "add" }
+  | { type: "remove" }
+  /** HW-6: open or close the Page box (the page's name by the dots, in edit mode). */
+  | { type: "page-box" };
 
 export function dispatchDashboardEditChanged(editing: boolean): void {
   if (typeof window === "undefined") return;
