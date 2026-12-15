@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, rs } from "@rstest/core";
 import { cleanup, render } from "@testing-library/react";
 
-import type { WaitingOnItem } from "@/features/tasks/home-waiting";
+import { waitingOnForHome, type WaitingOnItem } from "@/features/tasks/home-waiting";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
 import { waitingMailOf } from "../../context/dashboard-data-context";
@@ -88,6 +88,21 @@ describe("Waiting on's mail (HW-20)", () => {
       thread({ threadId: "t2", subject: " " }),
     ]);
     expect(rows.map((r) => [r.threadId, r.subject])).toEqual([["t2", "(No subject)"]]);
+  });
+
+  it("at Any time shows a wait made this minute, even one a little ahead of our clock", () => {
+    const mail = waitingMailOf([thread({ lastDateMs: 10_000 })]);
+    const items = waitingOnForHome({
+      tasks: [],
+      waiting: [],
+      me: "u-me",
+      personName: () => null,
+      projectNames: new Map(),
+      mail,
+      minDays: 0,
+      nowMs: 9_000,
+    });
+    expect(items.map((i) => i.key)).toEqual(["mail:t1"]);
   });
 
   it("on a client's page shows only mail to the client's people; elsewhere none", () => {

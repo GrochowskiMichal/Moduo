@@ -146,9 +146,12 @@ export function waitingOnForHome(input: WaitingInput): WaitingOnItem[] {
   }
   if (input.include?.mail !== false) rows.push(...(input.mail ?? []).map(mailRow));
   const minMs = Math.max(0, input.minDays ?? 0) * DAY_MS;
-  return rows
-    .filter((r) => nowMs - r.sinceMs >= minMs)
-    .sort((a, b) => a.sinceMs - b.sinceMs || bytewise(a.what, b.what) || bytewise(a.key, b.key));
+  return (
+    rows
+      // "Any time" keeps everything, a wait from a clock a little ahead of ours too.
+      .filter((r) => minMs === 0 || nowMs - r.sinceMs >= minMs)
+      .sort((a, b) => a.sinceMs - b.sinceMs || bytewise(a.what, b.what) || bytewise(a.key, b.key))
+  );
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

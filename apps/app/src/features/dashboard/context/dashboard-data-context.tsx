@@ -650,11 +650,17 @@ export function DashboardDataProvider({
     async (rt) => {
       const engine = rt.email.engine;
       if (!engine) return NO_WAITING_MAIL;
-      const page = await engine.listThreads({
-        view: { kind: "followups" },
-        limit: WAITING_MAIL_PAGE,
-      });
-      return { rows: waitingMailOf(page.rows) };
+      try {
+        const page = await engine.listThreads({
+          view: { kind: "followups" },
+          limit: WAITING_MAIL_PAGE,
+        });
+        return { rows: waitingMailOf(page.rows) };
+      } catch (e) {
+        // The engine starts at sign-in; a read just before that is no mail yet, not a failure.
+        if (String(e).includes("mail_not_started")) return NO_WAITING_MAIL;
+        throw e;
+      }
     },
   );
 

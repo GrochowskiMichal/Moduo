@@ -13,7 +13,6 @@ import { toast } from "sonner";
 
 import {
   DAY_MS,
-  HOUR_MS,
   keepGotIt,
   waitingOnForHome,
   type WaitingOnInclude,
@@ -136,8 +135,7 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
   const buckets = tasks.data.buckets;
   const projectNames = useMemo(() => new Map(buckets.map((b) => [b.id, b.name])), [buckets]);
 
-  // "Waiting at least" re-checks each hour; the minute tick only redraws the ages.
-  const hourMs = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+  // Shaped again each minute: "Waiting at least" and the ages follow the clock.
   const items = useMemo(
     () =>
       waitingOnForHome({
@@ -149,9 +147,9 @@ export function useWaitingOn(widgetId: string, config: Record<string, unknown>, 
         mail: mail.data.rows,
         include: settings.include,
         minDays: settings.minDays,
-        nowMs: hourMs,
+        nowMs,
       }),
-    [tasks.data.tasks, waiting.data, userId, names, projectNames, mail.data.rows, settings, hourMs],
+    [tasks.data.tasks, waiting.data, userId, names, projectNames, mail.data.rows, settings, nowMs],
   );
   const rows = useMemo(
     () => keepGotIt(items, got, got.size > 0 ? (held.get(widgetId) ?? NO_HELD) : NO_HELD),
