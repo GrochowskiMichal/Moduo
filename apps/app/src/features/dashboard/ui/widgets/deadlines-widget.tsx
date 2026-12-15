@@ -21,6 +21,7 @@
 import { CircleAlert } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 
+import { normalizeLabelColor } from "@/components/tag-colors";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { type Deadline, deadlinesForHome, deadlineUnit, deadlineWhen } from "@/features/tasks/home";
 import { teamIdsOf } from "@/features/tasks/teams";
@@ -98,10 +99,19 @@ const openTask = (d: Deadline) => openEntity("task", d.taskId);
 /** The big number's face: the app font, light and tight (the studio's `.dg`). */
 const DIGITS = "font-light tracking-tight";
 
-/** The project's dot, neutral as in Focus's rows on Home. */
-function ProjectDot() {
+/** The project's dot in its label hue (the studio's `pdot`); neutral without one. */
+function ProjectDot({ color }: { color: string | null }) {
+  if (!color) {
+    return (
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-subtle-foreground" />
+    );
+  }
   return (
-    <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-subtle-foreground" />
+    <span
+      aria-hidden="true"
+      data-label={normalizeLabelColor(color)}
+      className="tag-dot size-1.5 shrink-0 rounded-full"
+    />
   );
 }
 
@@ -145,11 +155,11 @@ function Unit({ deadline, className }: { deadline: Deadline; className?: string 
 }
 
 /** The project's dot and name, on a meta line. */
-function Project({ name }: { name: string | null }) {
+function Project({ name, color }: { name: string | null; color: string | null }) {
   if (!name) return null;
   return (
     <>
-      <ProjectDot />
+      <ProjectDot color={color} />
       <span className="truncate">{name}</span>
     </>
   );
@@ -161,21 +171,32 @@ type RowProps = {
   onOpen: (d: Deadline) => void;
   /** The row the tile was clicked on (H26 a). */
   highlight?: boolean;
+  /** A "when" in this list is long ("23 days late"): every row's column is wider, so titles line up. */
+  wideWhen?: boolean;
 };
 
+/** The frame's "when" column holds "2 days late"; a longer one widens the whole list's. */
+const WHEN_LONG = "2 days late".length;
+
+/** Whether a list needs the wider "when" column. */
+export function needsWideWhen(deadlines: readonly Deadline[]): boolean {
+  return deadlines.some((d) => deadlineWhen(d.daysLeft).length > WHEN_LONG);
+}
+
 /** One deadline: when (late in words, with the alert), the title and its project. */
-export function DeadlineRow({ deadline, variant, onOpen, highlight }: RowProps) {
+export function DeadlineRow({ deadline, variant, onOpen, highlight, wideWhen }: RowProps) {
   const rowClick = useRowClick();
   const late = deadline.daysLeft < 0;
   const two = variant.lines !== 1;
   return (
     <TileRow
       height={variant.height}
-      label={deadline.title}
+      // The "when" is words too, for assistive tech (late is never colour alone).
+      label={`${deadline.title}, ${deadlineWhen(deadline.daysLeft)}`}
       onClick={rowClick(deadline.taskId, () => onOpen(deadline))}
       className={cn(highlight && "bg-state-active")}
     >
-      <span className={cn("min-w-20 shrink-0", two && "h-10")}>
+      <span className={cn(wideWhen ? "w-24" : "w-20", "shrink-0", two && "h-10")}>
         <span
           data-late={late || undefined}
           className={cn(
@@ -191,7 +212,7 @@ export function DeadlineRow({ deadline, variant, onOpen, highlight }: RowProps) 
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-md leading-5 text-foreground">{deadline.title}</span>
           <span className="flex h-5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <Project name={deadline.project} />
+            <Project name={deadline.project} color={deadline.projectColor} />
           </span>
         </span>
       ) : (
@@ -199,7 +220,7 @@ export function DeadlineRow({ deadline, variant, onOpen, highlight }: RowProps) 
           <span className="min-w-0 flex-1 truncate text-md text-foreground">{deadline.title}</span>
           {deadline.project ? (
             <span className="flex max-w-1/3 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <Project name={deadline.project} />
+              <Project name={deadline.project} color={deadline.projectColor} />
             </span>
           ) : null}
         </>
@@ -236,10 +257,18 @@ function Rows({
   // Not even one two-line row fits beside the more line: one-line rows instead.
   if (fit.shown === 0) fit = fitRows(deadlines.length, room, [one]);
   const shown = Math.max(1, fit.shown);
+  const visible = deadlines.slice(0, shown);
+  const wideWhen = needsWideWhen(visible);
   return (
     <TileList>
-      {deadlines.slice(0, shown).map((d) => (
-        <DeadlineRow key={d.taskId} deadline={d} variant={fit.variant} onOpen={onOpen} />
+      {visible.map((d) => (
+        <DeadlineRow
+          key={d.taskId}
+          deadline={d}
+          variant={fit.variant}
+          onOpen={onOpen}
+          wideWhen={wideWhen}
+        />
       ))}
       <StaleLine stale={stale} />
       <MoreLine count={fit.more} name={layout.title ? undefined : NAME} />
@@ -260,11 +289,15 @@ function SmallView({ deadlines, stale }: ViewProps) {
           maxHeight={layout.inner.height * 0.42}
         />
         <Unit deadline={first} className="mt-1" />
-        {stale ? (
-          <StaleLine stale={stale} />
-        ) : (
-          <p className="mt-auto line-clamp-2 text-md leading-5 text-foreground">{first.title}</p>
-        )}
+        <p
+          className={cn(
+            "mt-auto text-md leading-5 text-foreground",
+            stale ? "line-clamp-1" : "line-clamp-2",
+          )}
+        >
+          {first.title}
+        </p>
+        <StaleLine stale={stale} />
       </div>
     </Tile>
   );
@@ -280,7 +313,6 @@ function SplitView({ deadlines, stale, onOpen }: ViewProps) {
   return (
     <Tile name={NAME} bodyClassName="flex-row gap-8">
       <div
-        data-testid="deadlines-next"
         className="flex min-h-0 shrink-0 flex-col"
         // The column's width is geometry from the tile's layout.
         style={{ width: leftWidth }}
@@ -290,7 +322,7 @@ function SplitView({ deadlines, stale, onOpen }: ViewProps) {
         <p className="mt-auto line-clamp-2 text-md leading-5.25 text-foreground">{first.title}</p>
         {first.project ? (
           <p className="flex h-5 min-w-0 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <Project name={first.project} />
+            <Project name={first.project} color={first.projectColor} />
           </p>
         ) : null}
       </div>
@@ -390,6 +422,7 @@ export function useDeadlines() {
         coverage: { me: userId, myTeams: teamIdsOf(teamMembers ?? [], userId) },
         today,
         projectNames: new Map(buckets.map((b) => [b.id, b.name])),
+        projectColors: new Map(buckets.map((b) => [b.id, b.color ?? null])),
       }),
     [tasks.data.tasks, buckets, teamMembers, userId, today],
   );

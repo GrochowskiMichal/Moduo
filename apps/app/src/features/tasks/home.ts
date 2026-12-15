@@ -360,6 +360,8 @@ export type Deadline = {
   projectId: string;
   /** The project's name; null for one the reader can't see. */
   project: string | null;
+  /** The project's label hue (`Bucket.color`, read through `normalizeLabelColor`); null = neutral. */
+  projectColor: string | null;
   /** The due day, YYYY-MM-DD. */
   dueOn: string;
   /** Calendar days from today to the due day: negative when late, 0 when due today. */
@@ -386,6 +388,8 @@ type DeadlineInput = {
   coverage: UpcomingCoverage;
   today: string;
   projectNames: ReadonlyMap<string, string>;
+  /** Each project's label hue (`Bucket.color`); absent = neutral. */
+  projectColors?: ReadonlyMap<string, string | null>;
 };
 
 type DatedDeadline = { row: Deadline; dueTime: string | null };
@@ -430,6 +434,7 @@ export function deadlinesForHome(input: DeadlineInput): Deadline[] {
         title: task.title,
         projectId: task.bucketId,
         project: input.projectNames.get(task.bucketId) ?? null,
+        projectColor: input.projectColors?.get(task.bucketId) ?? null,
         ...due,
       },
       dueTime: task.dueTime ?? null,

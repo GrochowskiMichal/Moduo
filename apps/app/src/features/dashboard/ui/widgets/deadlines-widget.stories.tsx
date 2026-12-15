@@ -10,12 +10,24 @@ import { DeadlinesBody } from "./deadlines-widget";
 // deadlines (studio-group1.js `DL`, `DLOVER`). e2e/tests/visual/home-fit.spec.ts
 // runs the fit check over every tile here (FIT_STORIES).
 
+/** The studio's project hues (`PROJ`), as label colours. */
+const HUE: Record<string, string> = {
+  Acme: "pink",
+  Northwind: "blue",
+  Moduo: "violet",
+  Workshops: "red",
+  Operations: "green",
+  Brand: "teal",
+  Admin: "amber",
+};
+
 function d(daysLeft: number, title: string, project: string | null): Deadline {
   return {
     taskId: `${title}-${daysLeft}`,
     title,
     projectId: project ?? "hidden",
     project,
+    projectColor: project ? (HUE[project] ?? null) : null,
     dueOn: "2026-12-14",
     daysLeft,
   };
@@ -79,9 +91,7 @@ export const Late: Story = {
 export const Edges: Story = {
   render: () => (
     <FitPage>
-      <FitMatrix sizes={ALL} densities={["comfortable"]}>
-        {(s) => <DeadlinesBody size={s} deadlines={EDGES} />}
-      </FitMatrix>
+      <FitMatrix sizes={ALL}>{(s) => <DeadlinesBody size={s} deadlines={EDGES} />}</FitMatrix>
       <FitMatrix sizes={ALL} densities={["comfortable"]}>
         {(s) => <DeadlinesBody size={s} deadlines={EDGES.slice(1)} />}
       </FitMatrix>

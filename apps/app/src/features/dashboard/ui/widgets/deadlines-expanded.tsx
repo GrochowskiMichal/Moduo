@@ -10,7 +10,7 @@ import type { Deadline } from "@/features/tasks/home";
 import { SourceGate, TileBoxProvider, TileList, useRowHeights } from "../../kit";
 import type { ExpandedSlotProps } from "../../registry/widget-slots";
 import { openEntity } from "../../widget-nav";
-import { DeadlineRow, DeadlinesEmpty, useDeadlines } from "./deadlines-widget";
+import { DeadlineRow, DeadlinesEmpty, needsWideWhen, useDeadlines } from "./deadlines-widget";
 
 const openTask = (d: Deadline) => openEntity("task", d.taskId);
 
@@ -24,6 +24,7 @@ function All({
   stale: ReactNode;
 }) {
   const rows = useRowHeights();
+  const wideWhen = needsWideWhen(deadlines);
   return (
     <TileList>
       {deadlines.map((d) => (
@@ -33,6 +34,7 @@ function All({
           variant={{ lines: 2, height: rows.two }}
           onOpen={openTask}
           highlight={d.taskId === item}
+          wideWhen={wideWhen}
         />
       ))}
       {stale ? <div className="flex h-5 shrink-0 items-end">{stale}</div> : null}
