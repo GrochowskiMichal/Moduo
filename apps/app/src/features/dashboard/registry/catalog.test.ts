@@ -92,6 +92,15 @@ describe("widget catalog declarations (AC2)", () => {
     expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("deadlines");
   });
 
+  it("Waiting on offers exactly the sizes the studio drew, in the Tasks lane (HW-20, AC1)", () => {
+    expect(WIDGET_CATALOG["waiting-on"].sizes).toEqual(["2x1", "2x2", "4x2"]);
+    expect(WIDGET_CATALOG["waiting-on"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["waiting-on"].permissionModule).toBe("tasks");
+    expect(WIDGET_CATALOG["waiting-on"].openRoute).toBe("/tasks");
+    expect(WIDGET_CATALOG["waiting-on"].replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("waiting-on");
+  });
+
   it("Inbox offers exactly the sizes the studio drew and replaces the old email tile (HW-18, AC1, AC2)", () => {
     expect(WIDGET_CATALOG.inbox.sizes).toEqual(["4x2", "4x4"]);
     expect(WIDGET_CATALOG.inbox.defaultSize).toBe("4x2");

@@ -231,6 +231,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/tasks",
     drawsOwnTitle: true,
   },
+  // HW-20 (W14): tasks and mail waiting on someone else, oldest first. A new
+  // kind: it replaces nothing. Mail is desktop-only and left out on the web.
+  "waiting-on": {
+    type: "waiting-on",
+    label: "Waiting on",
+    moduleLabel: "Tasks",
+    sizes: ["2x1", "2x2", "4x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
+  },
   // HW-42 (W46): four faces (features/dashboard/faces). The kind stays; a saved
   // 2×2 fits to 2×1 in place.
   countdown: {

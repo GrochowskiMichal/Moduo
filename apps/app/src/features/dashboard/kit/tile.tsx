@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { moreLabel } from "./fit";
 import { ROW_FOCUS_RING } from "./focus-ring";
 import { useTileActions } from "./tile-actions";
-import { useTileLayout } from "./tile-box";
+import { useTileLayout, useTileName } from "./tile-box";
 
 /**
  * Text that must never be cut: numbers, times and button labels. The fit
@@ -43,8 +43,10 @@ export interface TileProps {
  * tall, and the widget's setting), and the body. The card around it (radius,
  * surface) is the frame's. Must sit inside a `TileBoxProvider`.
  */
-export function Tile({ name, icon, right, onTitleClick, children, bodyClassName }: TileProps) {
+export function Tile({ name: own, icon, right, onTitleClick, children, bodyClassName }: TileProps) {
   const layout = useTileLayout();
+  // A widget the person renamed shows their name (HW-7).
+  const name = useTileName(own);
   const { openModule } = useTileActions();
   const titleClick = onTitleClick ?? openModule ?? undefined;
   return (
@@ -178,28 +180,38 @@ export interface MoreLineProps {
 }
 
 /** The bottom line: "N more" and the widget's buttons, pinned to the tile's bottom edge. */
-export function MoreLine({ count, name, onClick, children }: MoreLineProps) {
+export function MoreLine({ count, name: own, onClick, children }: MoreLineProps) {
   const { expand, expanded } = useTileActions();
+  // The person's name for the widget (HW-7), where the body names it at all.
+  const shown = useTileName(own ?? "");
+  const name = own === undefined ? undefined : shown;
   const label = moreLabel(count, name);
   if (!label && !children) return null;
   // In the box the whole list is already there: "N more" is only a count.
   const quiet = expanded && !onClick;
+  // A long name gives way; the comma and the count are never cut.
+  const text = name ? (
+    <>
+      <span className="min-w-0 truncate">{name}</span>
+      <Keep>, {count} more</Keep>
+    </>
+  ) : (
+    <Keep>{label}</Keep>
+  );
   return (
     <div className="mt-auto flex h-8 shrink-0 items-end gap-2 text-xs">
       {label && quiet ? (
-        <span className="min-w-0 text-subtle-foreground tabular-nums">
-          <Keep>{label}</Keep>
-        </span>
+        <span className="flex min-w-0 text-subtle-foreground tabular-nums">{text}</span>
       ) : label ? (
         <button
           type="button"
           onClick={onClick ?? (() => expand())}
           className={cn(
-            "min-w-0 rounded-sm text-left text-subtle-foreground tabular-nums hover:text-foreground",
+            "flex min-w-0 rounded-sm text-left text-subtle-foreground tabular-nums hover:text-foreground",
             ROW_FOCUS_RING,
           )}
         >
-          <Keep>{label}</Keep>
+          {text}
         </button>
       ) : null}
       {children ? (
