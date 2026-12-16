@@ -94,6 +94,17 @@ describe("widget catalog declarations (AC2)", () => {
     expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("deadlines");
   });
 
+  it("On my plate offers exactly the sizes the studio drew, in the Tasks lane, open to Chat-only people (HW-21, AC1)", () => {
+    expect(WIDGET_CATALOG["on-my-plate"].sizes).toEqual(["2x1", "2x2", "4x2"]);
+    expect(WIDGET_CATALOG["on-my-plate"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["on-my-plate"].moduleLabel).toBe("Tasks");
+    // It reads Tasks and Chat: no one module's access gates the whole tile.
+    expect(WIDGET_CATALOG["on-my-plate"].permissionModule).toBeUndefined();
+    expect(WIDGET_CATALOG["on-my-plate"].openRoute).toBe("/tasks");
+    expect(WIDGET_CATALOG["on-my-plate"].replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("on-my-plate");
+  });
+
   it("Waiting on offers exactly the sizes the studio drew, in the Tasks lane (HW-20, AC1)", () => {
     expect(WIDGET_CATALOG["waiting-on"].sizes).toEqual(["2x1", "2x2", "4x2"]);
     expect(WIDGET_CATALOG["waiting-on"].drawsOwnTitle).toBe(true);
@@ -337,6 +348,18 @@ describe("widget catalog declarations (AC2)", () => {
     expect(WIDGET_CATALOG["getting-started"].drawsOwnTitle).toBe(true);
     expect(WIDGET_CATALOG["getting-started"].replacedBy).toBeUndefined();
     expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("getting-started");
+  });
+
+  it("Agenda offers 2×2 and 4×4, draws its own title, opens Calendar and replaces nothing (HW-51)", () => {
+    const meta = WIDGET_CATALOG.agenda;
+    expect(meta.sizes).toEqual(["2x2", "4x4"]);
+    expect(meta.defaultSize).toBe("2x2");
+    expect(meta.drawsOwnTitle).toBe(true);
+    expect(meta.moduleLabel).toBe("Calendar");
+    expect(meta.openRoute).toBe("/calendar");
+    expect(meta.replacedBy).toBeUndefined();
+    expect(Object.values(WIDGET_CATALOG).some((m) => m.replacedBy === "agenda")).toBe(false);
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("agenda");
   });
 
   it("Project progress offers 1×1, 2×1 and 2×2, and its title opens the picked project (HW-48)", () => {

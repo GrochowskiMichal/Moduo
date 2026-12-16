@@ -79,10 +79,10 @@ test("Catch up widget and the Team line", async ({ page }) => {
   await signInPage(page, room.owner, room.ws);
   await page.goto("/");
 
-  // The Team widget: Jana's now line sits above Tasks' load.
-  const jana = page.locator(`li[data-person="${room.member.user.id}"]`);
+  // Team now: Jana's now line sits beside Tasks' load (HW-23: no emoji on Home).
+  const jana = page.locator(`[data-person="${room.member.user.id}"]`);
   await expect(jana).toContainText(MEMBER.name, { timeout: 30_000 });
-  await expect(jana.locator("[data-team-now]")).toContainText("🌴 On vacation");
+  await expect(jana.locator("[data-team-now]")).toContainText("On vacation");
   await expect(jana.locator("[data-team-now] + [data-team-load]")).toHaveCount(1);
 
   // The saved "chat" tile opens as Catch up (HW-25) and lists the direct

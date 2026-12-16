@@ -12,7 +12,7 @@
 
 import { isOpenTask } from "@contracts/vocabularies";
 
-import { dayOffset, formatDate, formatTime } from "../../lib/time-format";
+import { dayOffset, formatDate, formatDayHeading, formatTime } from "../../lib/time-format";
 import { rowDateOf } from "./helpers";
 import { type FocusRow, homeTaskRow } from "./home";
 import type { Bucket, Task } from "./model";
@@ -40,8 +40,6 @@ export type UpcomingDay = {
   rows: FocusRow[];
 };
 
-const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-
 /** A day's key from its distance from today, `span` days named one by one. */
 function keyOf(offset: number, span: UpcomingSpan): string {
   if (offset < 0) return "earlier";
@@ -53,11 +51,8 @@ function keyOf(offset: number, span: UpcomingSpan): string {
 /** A day's label: "Earlier", "Today", "Tomorrow", "Wed 16 Dec" (the person's date order), "Later". */
 function labelOf(key: string, offset: number, now: Date): string {
   if (key === "earlier") return "Earlier";
-  if (key === "today") return "Today";
-  if (key === "tomorrow") return "Tomorrow";
   if (key === "later") return "Later";
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-  return `${WEEKDAY.format(day)} ${formatDate(day, now)}`;
+  return formatDayHeading(new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset), now);
 }
 
 /**

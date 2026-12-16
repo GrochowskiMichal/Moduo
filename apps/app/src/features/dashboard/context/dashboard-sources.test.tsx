@@ -52,12 +52,22 @@ describe("which tiles hold the workspace's task store", () => {
     }
   });
 
+  it("On my plate reads tasks, your Focus and their waits, so a page with only it loads them (HW-21)", () => {
+    expect(TASK_STORE_KINDS).toContain("on-my-plate");
+  });
+
   it("Waiting on reads tasks and their waits, so a page with only Waiting on loads them (HW-20)", () => {
     expect(TASK_STORE_KINDS).toContain("waiting-on");
   });
 
   it("Quick capture reads the projects, so its line and button name the page's project (HW-45)", () => {
     expect(TASK_STORE_KINDS).toContain("quick-capture");
+  });
+});
+
+describe("what Agenda reads (HW-51)", () => {
+  it("a page with only Agenda on it loads the task store, for its work sessions", () => {
+    expect(TASK_STORE_KINDS).toContain("agenda");
   });
 });
 

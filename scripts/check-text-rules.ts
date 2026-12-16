@@ -102,10 +102,17 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Month (HW-52): a day's label beside the month ("Today, Monday 14
   // December", "Wednesday 16 December"), the app's own words from `dayHeading`.
   "src/features/dashboard/ui/widgets/month-parts.tsx": ["label"],
+  // Agenda (HW-51): the day labels ("Today", "Tomorrow", "Wed 16 Dec"), the
+  // app's own words from `agendaDays`.
+  "src/features/dashboard/ui/widgets/agenda-widget.tsx": ["label"],
   "src/features/dashboard/ui/widgets/widget-primitives.tsx": ["children"],
-  // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
-  // ("Meetings", "Personal", "Your work"), all the app's own words.
-  "src/features/dashboard/ui/widgets/today-widget.tsx": ["startsInLabel(item, nowMs)", "l.name"],
+  // Today (HW-12): the countdown ("In 50 min", "Now", or Agenda's day name
+  // when today is done) and the 8×2 lane names ("Meetings", "Personal",
+  // "Your work"), all the app's own words.
+  "src/features/dashboard/ui/widgets/today-widget.tsx": [
+    "label ?? startsInLabel(item, nowMs)",
+    "l.name",
+  ],
   // Up next (HW-13): the countdown ("In 50 min", "Now, 18 min left", "Next
   // task"), the app's own words from `upNextLabel`.
   "src/features/dashboard/ui/widgets/up-next-widget.tsx": ["label"],
@@ -115,6 +122,9 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Deadlines (HW-14): the word under the big number ("days", "day late",
   // "due today"), the app's own words from `deadlineUnit`.
   "src/features/dashboard/ui/widgets/deadlines-widget.tsx": ["deadlineUnit(deadline.daysLeft)"],
+  // On my plate (HW-21): the lifted item's age ("2 days", "20 min"), the
+  // app's own words from `plateAge` (the studio's `.nx`).
+  "src/features/dashboard/ui/widgets/on-my-plate-widget.tsx": ["plateAge(item.sinceMs, nowMs)"],
   // Time (HW-43): the running timer's time ("0:42") and the expanded view's
   // weekday names ("Mon"), the app's own words from `timeByProject`.
   "src/features/dashboard/ui/widgets/time-widget.tsx": ["time"],

@@ -100,6 +100,8 @@ export const WIDGET_TYPES = [
   "waiting-on",
   // HW-18: Inbox (W49), Mail's own rows; replaces "email".
   "inbox",
+  // HW-21: On my plate (W15), what waits on you; new, replaces nothing.
+  "on-my-plate",
   // HW-16: Close the day (W53), what's still open at day's end; new, replaces nothing.
   "close-day",
   // HW-13: Up next (W02), the next meeting or task; new, replaces nothing.
@@ -120,6 +122,8 @@ export const WIDGET_TYPES = [
   "project-progress",
   // HW-52: Month (W04), this month with busy days marked; new, replaces nothing.
   "month",
+  // HW-51: Agenda (W03), the next seven days of your calendar; new, replaces nothing.
+  "agenda",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

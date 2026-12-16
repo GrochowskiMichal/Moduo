@@ -49,6 +49,8 @@ export const FOLLOWS_SCOPE: ReadonlySet<WidgetType> = new Set<WidgetType>([
   "activity",
   // HW-43: the time tracked on the scope's tasks.
   "time",
+  // HW-51: the events of the scope's tasks and a client's people, and its work sessions.
+  "agenda",
 ]);
 
 /** A scope this client follows: a known kind. */
