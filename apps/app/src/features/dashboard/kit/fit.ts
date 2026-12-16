@@ -108,11 +108,11 @@ export function fitRows<V extends RowVariant>(
 
 /**
  * The "more" line's words: "7 more", or "Focus, 7 more" when the title row is
- * hidden; with a `noun` (HW-44) "7 more sounds". Null for 0 or 1.
+ * hidden; with a `unit`, "3 more steps" (HW-47). Null for 0 or 1.
  */
-export function moreLabel(count: number, name?: string, noun?: string): string | null {
+export function moreLabel(count: number, name?: string, unit?: string): string | null {
   if (count < 2) return null;
-  const more = noun ? `${count} more ${noun}` : `${count} more`;
+  const more = unit ? `${count} more ${unit}` : `${count} more`;
   return name ? `${name}, ${more}` : more;
 }
 

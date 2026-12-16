@@ -473,7 +473,7 @@ export function SoundspaceView({
           {fit.more > 0 ? (
             <MoreLine
               count={fit.more}
-              noun="sounds"
+              unit="sounds"
               name={layout.title ? undefined : SOUNDSPACE_NAME}
             />
           ) : null}

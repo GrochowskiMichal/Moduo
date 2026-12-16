@@ -212,6 +212,18 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-43: Time (W11), the last 7 days.
+    name: "Time",
+    stories: [
+      "home-fit-time--small",
+      "home-fit-time--medium",
+      "home-fit-time--large",
+      "home-fit-time--running",
+      "home-fit-time--edges",
+      "home-fit-time--states",
+    ],
+  },
+  {
     // HW-35: Activity (W35).
     name: "Activity",
     stories: [
@@ -252,6 +264,45 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-soundspace--large",
       "home-fit-soundspace--edges",
       "home-fit-soundspace--states",
+    ],
+  },
+  {
+    // HW-45: Quick capture (W31).
+    name: "Quick capture",
+    stories: [
+      "home-fit-quick-capture--small",
+      "home-fit-quick-capture--medium",
+      "home-fit-quick-capture--states",
+    ],
+  },
+  {
+    // HW-47: Getting started (W51).
+    name: "Getting started",
+    stories: [
+      "home-fit-getting-started--medium",
+      "home-fit-getting-started--large",
+      "home-fit-getting-started--states",
+    ],
+  },
+  {
+    // HW-48: Project progress (W25), with its time-against-done face.
+    name: "Project progress",
+    stories: [
+      "home-fit-project-progress--small",
+      "home-fit-project-progress--medium",
+      "home-fit-project-progress--large",
+      "home-fit-project-progress--time-against-done",
+      "home-fit-project-progress--states",
+    ],
+  },
+  {
+    // HW-50: Upcoming (W48).
+    name: "Upcoming",
+    stories: [
+      "home-fit-upcoming--large",
+      "home-fit-upcoming--extra-large",
+      "home-fit-upcoming--big",
+      "home-fit-upcoming--states",
     ],
   },
 ];

@@ -50,8 +50,6 @@ import type {
   TaskWaitingEntry,
   TimeReportRow,
 } from "@/features/tasks/model";
-import { reportRange } from "@/features/tasks/time-report";
-import { useToday } from "@/features/tasks/use-today";
 import type { TaskView } from "@/features/tasks/views";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { sessionResources, useResource } from "@/lib/resource-cache";
@@ -62,7 +60,6 @@ import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import type { StoreSnapshot } from "@/lib/sync/store";
 import { syncedAtFor } from "@/lib/sync/synced-at";
-import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
 import type { CatchupChatData, MeetingNotesData } from "../close-day";
@@ -74,7 +71,14 @@ import { viewNeeds } from "../view-source";
 import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
 import { activityOnScopedPage } from "./activity-data";
 import { EMPTY_CATCHUP_CHAT, NO_MEETING_NOTES, useCloseDayData } from "./close-day-data";
+import {
+  type GettingStartedData,
+  NO_GETTING_STARTED,
+  useGettingStartedSource,
+} from "./getting-started-data";
 import { useHubSource } from "./hub-data";
+import { type ClientNames, NO_CLIENT_NAMES, useClientNamesSource } from "./project-progress-data";
+import { useTimeReport } from "./time-data";
 import { idleSource, useSource, type WidgetSource } from "./use-source";
 import { waitingMailOf } from "./waiting-mail";
 
@@ -135,6 +139,10 @@ export interface DashboardData {
   meetingNotes: WidgetSource<MeetingNotesData>;
   /** HW-30: what the Hubs are about (`context/hub-data.ts`). */
   hub: WidgetSource<HubReads>;
+  /** HW-47: the desktop app opened, and Home made yours (`context/getting-started-data.ts`). */
+  gettingStarted: WidgetSource<GettingStartedData>;
+  /** HW-48: client names for Project progress (`context/project-progress-data.ts`). */
+  clientNames: WidgetSource<ClientNames>;
 }
 
 /** What Waiting on reads of mail (HW-20): the engine's Follow-ups, desktop only (K10). */
@@ -251,6 +259,8 @@ const DEFAULT_DATA: DashboardData = {
   catchupChat: idleSource(EMPTY_CATCHUP_CHAT),
   meetingNotes: idleSource(NO_MEETING_NOTES),
   hub: idleSource(NO_HUB_READS),
+  gettingStarted: idleSource(NO_GETTING_STARTED),
+  clientNames: idleSource(NO_CLIENT_NAMES),
   // HW-42: every source key needs a default, or it gets no context.
   tasksComplete: false,
 };
@@ -290,6 +300,14 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "close-day",
   // HW-30:
   "hub",
+  // HW-43:
+  "time",
+  // HW-45: the projects, so the line and the button know the page's project.
+  "quick-capture",
+  // HW-47: "Capture a task" ticks on a task of your own.
+  "getting-started",
+  // HW-48:
+  "project-progress",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -407,48 +425,20 @@ export function DashboardDataProvider({
     }),
     [store, wantsSessions, snap.sessions, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  // The time widget: this week (Time & region's week and zone), read again
-  // when a tracked total in the store moves (a Focus save, Add time…, a
-  // teammate's save on a shared task) or Time & region changes.
-  const wantsTime = has("timetracking") && tasksVisible;
-  const region = useTimeRegion();
-  // A new day (a new week) reads again even when nothing was tracked: the
-  // saved zone's day, the one the report dates entries in (MOD-110).
-  const today = useToday(region.timeZone);
-  const trackedStamp = useMemo(() => {
-    if (!wantsTime || !store) return 0;
-    let sum = 0;
-    for (const t of snap.bundle.tasks) sum += t.timeSpentSeconds || 0;
-    return sum;
-  }, [wantsTime, store, snap.bundle.tasks]);
-  const timeReport = useSource<TimeReportRow[]>(
-    "time-report",
-    wantsTime,
+  // HW-43: Time, the last 7 days (context/time-data.ts). A saved
+  // timetracking tile loads as Time; both kinds read it.
+  const timeReport = useTimeReport({
+    enabled: hasAny("time", "timetracking") && tasksVisible,
     userId,
     workspaceId,
-    [],
-    async (rt, ws) => {
-      const range = reportRange(
-        "this_week",
-        new Date(),
-        region.weekStartsOn,
-        null,
-        region.timeZone,
-      );
-      const res = await rt.tasks.timeReport({
-        workspaceId: ws,
-        from: range.from,
-        to: range.to,
-        zone: region.timeZone,
-      });
-      return res.rows;
-    },
-    `${trackedStamp}:${today}:${region.weekStartsOn}:${region.timeZone}`,
-  );
+    // Without the store the snapshot has no tasks, so the stamp stays 0.
+    tasks: snap.bundle.tasks,
+  });
   // HW-16: Close the day asks which of today's meetings have no notes.
   const calendar = useSource(
     "calendar",
-    hasAny("calendar", "close-day") || wantsDay || countdownItems,
+    // HW-47: "Connect a calendar" ticks on a calendar login of your own.
+    hasAny("calendar", "close-day", "getting-started") || wantsDay || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
@@ -648,6 +638,18 @@ export function DashboardDataProvider({
   const hubs = useMemo(() => hubNeeds(layout), [layout]);
   const contactsVisible = useContext(WorkspaceContext)?.modulePermissions.contacts !== "none";
   const hub = useHubSource(hubs, userId, workspaceId, contactsVisible);
+  const clientNames = useClientNamesSource(
+    has("project-progress"),
+    contactsVisible,
+    userId,
+    workspaceId,
+  );
+  const gettingStarted = useGettingStartedSource(
+    has("getting-started"),
+    layout,
+    userId,
+    workspaceId,
+  );
 
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
@@ -690,6 +692,8 @@ export function DashboardDataProvider({
       catchupChat,
       meetingNotes,
       hub,
+      gettingStarted,
+      clientNames,
     }),
     [
       workspaceId,
@@ -720,6 +724,8 @@ export function DashboardDataProvider({
       catchupChat,
       meetingNotes,
       hub,
+      gettingStarted,
+      clientNames,
     ],
   );
 

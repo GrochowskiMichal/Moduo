@@ -35,9 +35,15 @@ import { HabitsExpandedLazy } from "../ui/widgets/habits-lazy";
 import { HubExpandedLazy, HubSettingsLazy } from "../ui/widgets/hub-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
+import {
+  ProjectProgressExpandedLazy,
+  ProjectProgressSettingsLazy,
+} from "../ui/widgets/project-progress-lazy";
 import { RecentNotesExpandedLazy } from "../ui/widgets/recent-notes-lazy";
+import { TimeExpandedLazy } from "../ui/widgets/time-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextExpandedLazy } from "../ui/widgets/up-next-widget-lazy";
+import { UpcomingExpandedLazy } from "../ui/widgets/upcoming-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
 import { WaitingOnExpandedLazy, WaitingOnSettingsLazy } from "../ui/widgets/waiting-on-lazy";
 import { WeatherExpandedLazy, WeatherSettingsLazy } from "../ui/widgets/weather-lazy";
@@ -107,6 +113,15 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   // HW-44:
   habits: { Expanded: HabitsExpandedLazy },
   soundspace: { Expanded: SoundspaceExpandedLazy },
+  // HW-43:
+  time: { Expanded: TimeExpandedLazy },
+  // HW-50:
+  upcoming: { Expanded: UpcomingExpandedLazy },
+  // HW-48:
+  "project-progress": {
+    Expanded: ProjectProgressExpandedLazy,
+    Settings: ProjectProgressSettingsLazy,
+  },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

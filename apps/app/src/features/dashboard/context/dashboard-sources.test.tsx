@@ -55,6 +55,10 @@ describe("which tiles hold the workspace's task store", () => {
   it("Waiting on reads tasks and their waits, so a page with only Waiting on loads them (HW-20)", () => {
     expect(TASK_STORE_KINDS).toContain("waiting-on");
   });
+
+  it("Quick capture reads the projects, so its line and button name the page's project (HW-45)", () => {
+    expect(TASK_STORE_KINDS).toContain("quick-capture");
+  });
 });
 
 describe("what Up next reads (HW-13)", () => {

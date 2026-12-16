@@ -7,6 +7,7 @@ import type { RecentNoteRow } from "@/features/notes/home";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
 import type { TasksModuleBundle, TimeReportRow } from "@/features/tasks/model";
+import { isoDay } from "@/features/tasks/time-entries";
 import type { HabitRow } from "@/lib/runtime.types";
 
 import {
@@ -162,7 +163,7 @@ const SAMPLE_HABITS: HabitRow[] = [
   },
 ];
 
-// TV-H1: the time widget's week (your own rows are what the widget shows).
+// HW-43: the Time widget's last 7 days (your own rows are what it shows); today, so they count.
 const SAMPLE_TIME = [
   { taskId: "t1", taskTitle: "Ship the dashboard", seconds: 5400 },
   { taskId: "t2", taskTitle: "Review the widget PR", seconds: 1800 },
@@ -173,7 +174,7 @@ const SAMPLE_TIME = [
   projectIsInbox: false,
   userId: "u1",
   isMine: true,
-  day: "2026-07-09",
+  day: isoDay(new Date()),
   kind: "manual",
   reason: null,
   note: null,
@@ -221,9 +222,10 @@ function Gallery({ density }: { density: WidgetDensity }) {
     ["activity", "4x4"],
     ["recent-notes", "2x2"],
     ["inbox", "4x2"],
-    ["timetracking", "2x2"],
+    // HW-43:
+    ["time", "2x2"],
+    ["time", "2x1"],
     // TV-H1:
-    ["timetracking", "4x2"],
     ["team", "4x2"],
     ["upcoming", "4x2"],
     // DB-6 / DB-7:
@@ -232,7 +234,7 @@ function Gallery({ density }: { density: WidgetDensity }) {
     ["focus-timer", "2x2"],
     ["countdown", "2x1"],
     ["weather", "2x1"],
-    ["quick-capture", "2x2"],
+    ["quick-capture", "2x1"],
     ["pinned", "2x2"],
   ];
 

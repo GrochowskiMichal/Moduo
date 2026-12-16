@@ -398,7 +398,7 @@ function SettingsBody({
             />
           </Suspense>
         ) : null}
-        {meta?.face ? null : (
+        {meta?.face || meta?.titleless ? null : (
           <div className="flex flex-col gap-2">
             <Eyebrow as="p">Title row</Eyebrow>
             <SegmentedControl

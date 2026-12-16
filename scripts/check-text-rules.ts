@@ -96,6 +96,9 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Activity (HW-35): the day labels ("Today", "Yesterday", "Earlier"), the
   // app's own words from `activityDay`.
   "src/features/dashboard/ui/widgets/activity-parts.tsx": ["day"],
+  // Upcoming (HW-50): the day labels ("Earlier", "Today", "Wed 16 Dec",
+  // "Later"), the app's own words from `upcomingDays`.
+  "src/features/dashboard/ui/widgets/upcoming-parts.tsx": ["label"],
   "src/features/dashboard/ui/widgets/widget-primitives.tsx": ["children"],
   // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
   // ("Meetings", "Personal", "Your work"), all the app's own words.
@@ -109,6 +112,10 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Deadlines (HW-14): the word under the big number ("days", "day late",
   // "due today"), the app's own words from `deadlineUnit`.
   "src/features/dashboard/ui/widgets/deadlines-widget.tsx": ["deadlineUnit(deadline.daysLeft)"],
+  // Time (HW-43): the running timer's time ("0:42") and the expanded view's
+  // weekday names ("Mon"), the app's own words from `timeByProject`.
+  "src/features/dashboard/ui/widgets/time-widget.tsx": ["time"],
+  "src/features/dashboard/ui/widgets/time-expanded.tsx": ["d.label"],
   // Notes: tree sections ("Pinned", "Inbox", "Workspace", "Archive"); the
   // slash menu's command groups.
   "src/features/notes/editor/plugins/slash-menu-plugin.tsx": ["command.group"],

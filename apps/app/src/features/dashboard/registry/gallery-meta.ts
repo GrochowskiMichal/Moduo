@@ -9,10 +9,12 @@ import {
   CalendarClock,
   CalendarDays,
   CheckSquare,
+  CircleCheck,
   Clock,
   CloudSun,
   FileText,
   Flag,
+  Folder,
   Hourglass,
   Inbox,
   Link2,
@@ -41,6 +43,8 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   },
   calendar: { icon: CalendarDays, description: "What's left on today's schedule." },
   timetracking: { icon: Timer, description: "Your tracked task time this week." },
+  // HW-43:
+  time: { icon: Timer, description: "Your tracked time over the last 7 days, by project." },
   email: { icon: Mail, description: "Unread + snoozed + follow-ups (desktop)." },
   "recently-linked": { icon: Link2, description: "The spine's most recent links." },
   activity: {
@@ -101,6 +105,16 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   "catch-up": {
     icon: Inbox,
     description: "What's waiting for you in Chat: mentions, replies, messages.",
+  },
+  // HW-47:
+  "getting-started": {
+    icon: CircleCheck,
+    description: "A few setup steps that tick themselves as you go, each opening its setup.",
+  },
+  // HW-48:
+  "project-progress": {
+    icon: Folder,
+    description: "One project's open work against its done, and what's due next.",
   },
   hub: {
     icon: Pin,

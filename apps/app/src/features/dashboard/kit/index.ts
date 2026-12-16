@@ -12,6 +12,9 @@
 //   fitRows(n, height, variants, { moreHeight?, columns? })  the richest row
 //     that fits every item, else whole rows and "N more"; never 1 more. Shown 0
 //     and more 0 means not even one row fits: draw another layout.
+//   fitGroups(sizes, height, variants)  rows under group labels (days, lists;
+//     HW-50): the same rule per group, a group starts only with its label and
+//     one row, stops at the first it can't finish (a label is GROUP_LABEL_H).
 //
 // Drawing
 //   <Tile name icon? right? onTitleClick?>  padding, title row, body column
@@ -110,6 +113,7 @@ export {
   tilePadding,
 } from "./fit";
 export { type FitProblems, fitCheck } from "./fit-check";
+export { fitGroups, GROUP_LABEL_H, type GroupFit } from "./fit-groups";
 export { FitMatrix, FitPage, FitTile } from "./fit-matrix";
 export { FIT_STORIES, FIT_STORY_PREFIX, type FitStoryEntry } from "./fit-stories";
 export { ROW_FOCUS_RING, TILE_FOCUS_RING } from "./focus-ring";

@@ -13,6 +13,7 @@ import type { ModulePermission } from "@/features/workspaces/types";
 
 import { isKnownKind, replaceKind } from "../engine/grid-engine";
 import { type DashboardLayout, WIDGET_TYPES, type WidgetType } from "../engine/types";
+import { progressLink } from "../project-progress-config";
 import { viewModuleLink } from "../view-source";
 import type {
   WidgetCaps,
@@ -86,9 +87,7 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/calendar",
     drawsOwnTitle: true,
   },
-  // TV-H1: your tracked task time this week (TV-D14's entries), on web and
-  // desktop. The type keeps its old id so placed widgets carry over; the
-  // desktop window tracker it used to read stays dormant (tasks-v2 §17).
+  // TV-H1's time widget (your tracked task time this week).
   timetracking: {
     type: "timetracking",
     label: "Time",
@@ -98,6 +97,21 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    // HW-43: every saved tile opens as Time, in place.
+    replacedBy: "time",
+  },
+  // HW-43 (W11): your tracked time over the last 7 days (H76 a), by project
+  // and day, from TV-D14's entries. It follows a page's scope.
+  time: {
+    type: "time",
+    label: "Time",
+    moduleLabel: "Tasks",
+    sizes: ["1x1", "2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
   },
   email: {
     type: "email",
@@ -303,14 +317,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     drawsOwnTitle: true,
     face: true,
   },
+  // HW-45 (W31): a button under 200 px wide, else the field; no title row. The
+  // kind stays; a saved 2×2 or 4×2 fits to 2×1 in place.
   "quick-capture": {
     type: "quick-capture",
     label: "Quick capture",
     moduleLabel: "Tasks",
-    sizes: ["2x2", "4x2"],
-    defaultSize: "2x2",
+    sizes: ["1x1", "2x1"],
+    defaultSize: "2x1",
     defaultConfig: {},
     permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
+    titleless: true,
   },
   // HW-44 (W47): redraw only, at 2×1 and 2×2; a saved 4×2 or 4×4 fits to 2×2
   // in place. Personal and parked as a module, so no lane and no module to open.
@@ -412,7 +431,35 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     needsAgents: true,
     drawsOwnTitle: true,
   },
-  // TV-H1: Upcoming's days (TV-U15), the ones with work in them.
+  // HW-47 (W51): the first Home's setup steps, each ticked by a real fact
+  // (features/dashboard/getting-started.ts). No module and no route: a step
+  // opens its own setup. It leaves Home once every step is done, or with ×.
+  "getting-started": {
+    type: "getting-started",
+    label: "Getting started",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    drawsOwnTitle: true,
+  },
+  // HW-48 (W25): one project's open against done and what's due next, with
+  // the time-against-done face. About the tile's pick, else its page's
+  // project (HW-6). The title opens the project. A new kind: it replaces nothing.
+  "project-progress": {
+    type: "project-progress",
+    label: "Project progress",
+    moduleLabel: "Tasks",
+    sizes: ["1x1", "2x1", "2x2"],
+    defaultSize: "2x1",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    linkFor: progressLink,
+    drawsOwnTitle: true,
+  },
+  // TV-H1: Upcoming's days (TV-U15), the ones with work in them. HW-50 (W48):
+  // redrawn on the kit at the studio's 2×2, 4×2 and 4×4; its title opens
+  // Tasks' Upcoming. It replaces nothing.
   upcoming: {
     type: "upcoming",
     label: "Upcoming",
@@ -422,6 +469,8 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    openSearch: { place: "upcoming" },
+    drawsOwnTitle: true,
   },
 };
 
@@ -430,7 +479,7 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "focus",
   "recent-notes",
   "today",
-  "timetracking",
+  "time",
   "inbox",
   "activity",
   "people-to-reach",
