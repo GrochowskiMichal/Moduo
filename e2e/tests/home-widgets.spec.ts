@@ -192,17 +192,19 @@ test("the Team widget shows each person's load, and nothing hidden or per-person
   await signInPage(page, lead, ws);
   await page.goto("/");
 
-  const milo = page.locator(`li[data-person="${mate.user.id}"]`);
-  const hana = page.locator(`li[data-person="${lead.user.id}"]`);
+  const milo = page.locator(`[data-person="${mate.user.id}"]`);
+  const hana = page.locator(`[data-person="${lead.user.id}"]`);
   await expect(milo).toContainText(MATE.name, { timeout: 30_000 });
   // Decision 12: ownership — Focus and its estimates, in progress, waiting, due.
   await expect(milo.locator("[data-team-load]")).toHaveText(
-    "Focus 2 · ~1h 30m · 1 in progress · 1 waiting · 1 due this week",
+    "Focus 2, about 1 h 30 min, 1 in progress, 1 waiting, 1 due this week",
   );
-  await expect(hana.locator("[data-team-load]")).toHaveText("Focus 1 · ~45m · 1 due this week");
+  await expect(hana.locator("[data-team-load]")).toHaveText(
+    "Focus 1, about 45 min, 1 due this week",
+  );
   // You first, as your name plus "(you)" (MOD-137); and no tracked time per
   // person (Hana's 30m today is only hers, in Time).
-  const people = page.locator("li[data-person]");
+  const people = page.locator("[data-person]");
   await expect(people.first()).toHaveAttribute("data-person", lead.user.id);
   await expect(hana).toContainText("(you)");
   await expect(milo).not.toContainText("(you)");

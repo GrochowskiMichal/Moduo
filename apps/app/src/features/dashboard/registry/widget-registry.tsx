@@ -4,11 +4,9 @@
 // DB-6/DB-7 replace their entries.
 
 import { LazyBoardWidget } from "@/features/anw/lazy";
-import { ChatNowLine } from "@/features/chat/home/now-line";
 import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget-lazy";
 
 import type { WidgetType } from "../engine/types";
-import { registerTeamNowLine } from "../team-now";
 import { ActivityWidgetLazy } from "../ui/widgets/activity-lazy";
 import { CatchUpWidgetLazy } from "../ui/widgets/catch-up-lazy";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
@@ -26,7 +24,7 @@ import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
 import { ProjectProgressWidgetLazy } from "../ui/widgets/project-progress-lazy";
 import { QuickCaptureWidgetLazy } from "../ui/widgets/quick-capture-lazy";
 import { RecentNotesWidgetLazy } from "../ui/widgets/recent-notes-lazy";
-import { TeamWidget } from "../ui/widgets/team-widget";
+import { TeamNowWidgetLazy } from "../ui/widgets/team-now-lazy";
 import { TimeWidgetLazy } from "../ui/widgets/time-lazy";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextWidgetLazy } from "../ui/widgets/up-next-widget-lazy";
@@ -80,8 +78,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // HW-25: a saved chat tile loads as Catch up; this only covers a blob read
   // before that (retireReplacedKinds).
   chat: CatchUpWidgetLazy,
-  // TV-H1:
-  team: TeamWidget,
+  // HW-23: W28 Team now keeps the `team` kind (its own chunk, with Chat's now line).
+  team: TeamNowWidgetLazy,
   // HW-50: W48 Upcoming (its own chunk).
   upcoming: UpcomingWidgetLazy,
   // HW-44: W12 Soundspace (its own chunk).
@@ -121,9 +119,6 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // HW-48: W25 Project progress (its own chunk).
   "project-progress": ProjectProgressWidgetLazy,
 };
-
-// Chat's "now" line in the Team widget (CV-22, CH70).
-registerTeamNowLine(ChatNowLine);
 
 export function getWidgetComponent(type: WidgetType): WidgetComponent {
   return WIDGET_COMPONENTS[type];

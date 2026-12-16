@@ -41,6 +41,7 @@ import {
   ProjectProgressSettingsLazy,
 } from "../ui/widgets/project-progress-lazy";
 import { RecentNotesExpandedLazy } from "../ui/widgets/recent-notes-lazy";
+import { TeamNowExpandedLazy, TeamNowSettingsLazy } from "../ui/widgets/team-now-lazy";
 import { TimeExpandedLazy } from "../ui/widgets/time-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextExpandedLazy } from "../ui/widgets/up-next-widget-lazy";
@@ -103,6 +104,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "up-next": { Expanded: UpNextExpandedLazy },
   // HW-22:
   "people-to-reach": { Expanded: PeopleToReachExpandedLazy },
+  // HW-23:
+  team: { Expanded: TeamNowExpandedLazy, Settings: TeamNowSettingsLazy },
   // HW-25:
   "catch-up": { Expanded: CatchUpExpandedLazy },
   // HW-24 (in the lazy ANW chunk):
