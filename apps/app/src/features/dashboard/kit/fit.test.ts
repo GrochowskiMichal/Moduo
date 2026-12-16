@@ -149,6 +149,12 @@ describe("fit rules", () => {
       expect(moreLabel(7, "Focus")).toBe("Focus, 7 more");
     });
 
+    it("names what it counts when given a unit (HW-47)", () => {
+      expect(moreLabel(3, undefined, "steps")).toBe("3 more steps");
+      expect(moreLabel(3, "Getting started", "steps")).toBe("Getting started, 3 more steps");
+      expect(moreLabel(1, undefined, "steps")).toBeNull();
+    });
+
     it("never says 1 more (nor 0)", () => {
       expect(moreLabel(1)).toBeNull();
       expect(moreLabel(0, "Focus")).toBeNull();

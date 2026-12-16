@@ -108,6 +108,18 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-13: Up next (W02).
+    name: "Up next",
+    stories: [
+      "home-fit-up-next--small",
+      "home-fit-up-next--medium",
+      "home-fit-up-next--live",
+      "home-fit-up-next--task",
+      "home-fit-up-next--edges",
+      "home-fit-up-next--states",
+    ],
+  },
+  {
     // HW-20: Waiting on (W14).
     name: "Waiting on",
     stories: [
@@ -116,6 +128,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-waiting-on--extra-large",
       "home-fit-waiting-on--edges",
       "home-fit-waiting-on--states",
+    ],
+  },
+  {
+    // HW-16: Close the day (W53).
+    name: "Close the day",
+    stories: [
+      "home-fit-close-the-day--medium",
+      "home-fit-close-the-day--large",
+      "home-fit-close-the-day--edges",
+      "home-fit-close-the-day--states",
     ],
   },
   {
@@ -151,6 +173,118 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-on-my-plate--quiet",
       "home-fit-on-my-plate--long",
       "home-fit-on-my-plate--states",
+    ],
+  },
+  {
+    // HW-22: People to reach (W21).
+    name: "People to reach",
+    stories: [
+      "home-fit-people-to-reach--medium",
+      "home-fit-people-to-reach--large",
+      "home-fit-people-to-reach--hover",
+      "home-fit-people-to-reach--edges",
+      "home-fit-people-to-reach--states",
+    ],
+  },
+  {
+    // HW-25: Catch up (W50).
+    name: "Catch up",
+    stories: [
+      "home-fit-catch-up--medium",
+      "home-fit-catch-up--large",
+      "home-fit-catch-up--hover",
+      "home-fit-catch-up--edges",
+      "home-fit-catch-up--states",
+    ],
+  },
+  {
+    // HW-24: Board (W52).
+    name: "Board",
+    stories: [
+      "home-fit-board--large",
+      "home-fit-board--extra-large",
+      "home-fit-board--hover",
+      "home-fit-board--edges",
+      "home-fit-board--states",
+    ],
+  },
+  {
+    // HW-30: Hub (W19), Pinned item its smallest size.
+    name: "Hub",
+    stories: [
+      "home-fit-hub--small",
+      "home-fit-hub--medium",
+      "home-fit-hub--large",
+      "home-fit-hub--extra-large",
+      "home-fit-hub--quiet",
+      "home-fit-hub--web",
+      "home-fit-hub--item",
+      "home-fit-hub--edges",
+      "home-fit-hub--states",
+    ],
+  },
+  {
+    // HW-43: Time (W11), the last 7 days.
+    name: "Time",
+    stories: [
+      "home-fit-time--small",
+      "home-fit-time--medium",
+      "home-fit-time--large",
+      "home-fit-time--running",
+      "home-fit-time--edges",
+      "home-fit-time--states",
+    ],
+  },
+  {
+    // HW-35: Activity (W35).
+    name: "Activity",
+    stories: [
+      "home-fit-activity--large",
+      "home-fit-activity--big",
+      "home-fit-activity--hover",
+      "home-fit-activity--scoped",
+      "home-fit-activity--edges",
+      "home-fit-activity--states",
+    ],
+  },
+  {
+    // HW-36: Recent notes (W33).
+    name: "Recent notes",
+    stories: [
+      "home-fit-recent-notes--medium",
+      "home-fit-recent-notes--large",
+      "home-fit-recent-notes--hover",
+      "home-fit-recent-notes--edges",
+      "home-fit-recent-notes--states",
+    ],
+  },
+  {
+    // HW-45: Quick capture (W31).
+    name: "Quick capture",
+    stories: [
+      "home-fit-quick-capture--small",
+      "home-fit-quick-capture--medium",
+      "home-fit-quick-capture--states",
+    ],
+  },
+  {
+    // HW-47: Getting started (W51).
+    name: "Getting started",
+    stories: [
+      "home-fit-getting-started--medium",
+      "home-fit-getting-started--large",
+      "home-fit-getting-started--states",
+    ],
+  },
+  {
+    // HW-48: Project progress (W25), with its time-against-done face.
+    name: "Project progress",
+    stories: [
+      "home-fit-project-progress--small",
+      "home-fit-project-progress--medium",
+      "home-fit-project-progress--large",
+      "home-fit-project-progress--time-against-done",
+      "home-fit-project-progress--states",
     ],
   },
 ];

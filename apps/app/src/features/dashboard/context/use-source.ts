@@ -1,7 +1,7 @@
-// The dashboard's one read primitive (DB-5), split out of
-// `dashboard-data-context.tsx` to keep that file under the size ratchet
-// (HW-21): a presence-gated, race-safe, session-cached read, plus On my
-// plate's chat source on top of it. The context re-exports what others import.
+// The dashboard's one kind of read (DB-5): presence-gated, race-safe, kept
+// for the session, read again on `moduo:data-refresh` and on re-focus. Split
+// out of dashboard-data-context.tsx (HW-16) so source hooks can live in their
+// own files.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -10,10 +10,13 @@ import { getRuntime } from "@/lib/runtime";
 import type { ModuoRuntime } from "@/lib/runtime.types";
 import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 
-import { EMPTY_PLATE_CHAT, type PlateChatData, readPlateChat } from "../plate-source";
-
 /** Any module mutation can dispatch this to refresh every live widget. */
 export const DASHBOARD_DATA_REFRESH_EVENT = "moduo:data-refresh";
+
+export function requestDashboardDataRefresh(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(DASHBOARD_DATA_REFRESH_EVENT));
+}
 
 export interface WidgetSource<T> {
   data: T;
@@ -27,6 +30,10 @@ export interface WidgetSource<T> {
   updatedAt?: number | null;
   /** Refetch now; resolves once the fresh data has been applied (awaitable). */
   reload: () => Promise<void>;
+}
+
+export function idleSource<T>(data: T): WidgetSource<T> {
+  return { data, loading: false, error: false, reload: () => Promise.resolve() };
 }
 
 /**
@@ -92,60 +99,5 @@ export function useSource<T>(
   return useMemo(
     () => ({ data, loading, error, updatedAt, reload: read }),
     [data, loading, error, updatedAt, read],
-  );
-}
-
-/** How long a burst of Catch up row changes settles before a re-read (Catch up's own wait). */
-const CATCHUP_SETTLE_MS = 400;
-
-/**
- * A count that goes up once a burst of your Catch up rows in this workspace
- * settles (or a gap may have been missed), through the chat port's live feed.
- * Idle while `userId` is null or the runtime has no live rows.
- */
-function useCatchupStamp(userId: string | null, workspaceId: string | null): number {
-  const [stamp, setStamp] = useState(0);
-  useEffect(() => {
-    const listen = getRuntime()?.chat?.onCatchupChange;
-    if (!userId || !listen || typeof window === "undefined") return;
-    let timer: number | null = null;
-    const stop = listen(userId, (ws) => {
-      if (ws !== null && ws !== workspaceId) return;
-      if (timer !== null) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        timer = null;
-        setStamp((n) => n + 1);
-      }, CATCHUP_SETTLE_MS);
-    });
-    return () => {
-      if (timer !== null) window.clearTimeout(timer);
-      stop();
-    };
-  }, [userId, workspaceId]);
-  return stamp;
-}
-
-/**
- * HW-21: On my plate's chat (your open Catch up items that ask something of
- * you): read on mount, when Home is back in front, and when your Catch up rows
- * move (an item answered in Chat leaves Home too). Only with an On my plate
- * tile and Chat to read.
- */
-export function usePlateChatSource(
-  wanted: boolean,
-  chatVisible: boolean,
-  userId: string | null,
-  workspaceId: string | null,
-): WidgetSource<PlateChatData> {
-  const on = wanted && chatVisible;
-  const stamp = useCatchupStamp(on ? userId : null, workspaceId);
-  return useSource<PlateChatData>(
-    "plate-chat",
-    on,
-    userId,
-    workspaceId,
-    EMPTY_PLATE_CHAT,
-    readPlateChat,
-    stamp,
   );
 }

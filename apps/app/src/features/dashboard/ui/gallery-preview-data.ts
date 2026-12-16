@@ -7,6 +7,8 @@
 // draws its quiet empty state in the preview. Each widget block may add rows
 // for its own source here.
 
+import { boardSample } from "@/features/anw/home/board-sample";
+import type { NotificationItem } from "@/features/spine/notifications";
 import type { Bucket, Task, TaskQueueEntry } from "@/features/tasks/model";
 import type { HabitRow } from "@/lib/runtime.types";
 
@@ -118,6 +120,32 @@ function note(id: string, title: string, bodyText: string, hoursAgo: number) {
   };
 }
 
+/** HW-35: Activity's preview, a few things that happened today. */
+function notice(
+  id: string,
+  op: string,
+  who: string,
+  title: string,
+  minutesAgo: number,
+  unread: boolean,
+): NotificationItem {
+  return {
+    id,
+    source: "spine",
+    workspaceId: WS,
+    targetType: "task",
+    targetId: `t-${id}`,
+    op,
+    payload: { title },
+    createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    readAt: unread ? null : new Date().toISOString(),
+    dismissedAt: null,
+    actorType: "user",
+    actorId: `u-${id}`,
+    actorLabel: who,
+  };
+}
+
 /** The sample sources every gallery preview reads. */
 export function galleryPreviewData(): DashboardData {
   return makeMockDashboardData({
@@ -144,5 +172,12 @@ export function galleryPreviewData(): DashboardData {
     ]),
     // HW-18: Inbox's preview, a few unread and one of each other part.
     mailHome: loadedSource(inboxSample({ nowMs: Date.now(), unread: 4, back: 1, wait: 1 })),
+    // HW-24: Board's preview, the studio's three agents (offered only while agents are on).
+    anwBoard: loadedSource(boardSample(Date.now())),
+    notifications: loadedSource([
+      notice("a1", "tasks.completed", "Ana Nowak", "Homepage illustrations", 22, true),
+      notice("a2", "tasks.assigned", "Kasia Mazur", "Approve the workshop agenda", 60, true),
+      notice("a3", "tasks.mentioned", "Jonas Schmidt", "Send the revised scope", 180, false),
+    ]),
   });
 }

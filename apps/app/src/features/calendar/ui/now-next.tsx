@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { openExternalHttpUrl } from "@/lib/external-url";
 import { cn } from "@/lib/utils";
 
 import { Kbd } from "../../../components/ui/kbd";
@@ -164,7 +165,7 @@ export function CalendarNowNext({ events, onOpen, waiting = NO_WAITING }: Props)
   useAppHotkeys({
     "calendar.join": () => {
       if (!joinUrl) return false;
-      window.open(joinUrl, "_blank", "noopener,noreferrer");
+      openExternalHttpUrl(joinUrl);
     },
   });
 

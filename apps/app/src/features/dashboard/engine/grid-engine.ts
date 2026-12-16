@@ -614,6 +614,12 @@ export function fitAllowedSizes(
 export interface ReplaceKindOptions {
   /** Id for the page added when no page has room. Default: the first unused "page-N". */
   newPageId?: () => string;
+  /**
+   * On a page with a tile of kind `from`, the tiles already of kind `to` merge
+   * too, and are kept first (HW-35: Recently linked folds into Activity, which
+   * keeps its kind, so a page with both keeps its Activity tile).
+   */
+  mergeExisting?: boolean;
 }
 
 /**
@@ -668,7 +674,7 @@ export function replaceKind(
 
   const homeless: Homeless[] = [];
   const pages = layout.pages.map((page) => {
-    const result = replaceOnPage(page, fromKinds, to, offeredSizes);
+    const result = replaceOnPage(page, fromKinds, to, offeredSizes, opts.mergeExisting ?? false);
     homeless.push(...result.homeless);
     return result.page;
   });
@@ -704,16 +710,19 @@ function replaceOnPage(
   fromKinds: ReadonlySet<string>,
   to: WidgetType,
   offeredSizes: readonly WidgetSize[],
+  mergeExisting: boolean,
 ): { page: DashboardPage; homeless: Homeless[] } {
-  const hits = page.widgets.filter((w) => fromKinds.has(w.type)).sort(byReadingOrder);
-  if (hits.length === 0) return { page, homeless: [] };
+  if (!page.widgets.some((w) => fromKinds.has(w.type))) return { page, homeless: [] };
+  const merging = (w: WidgetInstance) => fromKinds.has(w.type) || (mergeExisting && w.type === to);
+  // The successor's own tiles first (when they merge), then reading order.
+  const hits = page.widgets
+    .filter(merging)
+    .sort((a, b) => Number(a.type !== to) - Number(b.type !== to) || byReadingOrder(a, b));
   // Merging kinds: the page keeps as many tiles as its most-placed merged kind
   // had (the first ones in reading order) and frees the rest.
   const converting = hits.slice(0, mostOfOneKind(hits));
   const keep = new Set(converting.map((w) => w.id));
-  let widgets = page.widgets
-    .filter((w) => !fromKinds.has(w.type) || keep.has(w.id))
-    .map(cloneWidget);
+  let widgets = page.widgets.filter((w) => !merging(w) || keep.has(w.id)).map(cloneWidget);
   const homeless: Homeless[] = [];
 
   for (const old of converting) {

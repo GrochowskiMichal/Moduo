@@ -6,6 +6,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import type { RuntimeCapabilities } from "@/lib/runtime.types";
 
+import { fitAllowedSizes } from "../engine/grid-engine";
 import { WIDGET_SIZES, WIDGET_TYPES } from "../engine/types";
 import {
   allowedSizesFor,
@@ -17,6 +18,7 @@ import {
   retireReplacedKinds,
   shownOnHome,
   WIDGET_CATALOG,
+  widgetLink,
 } from "./catalog";
 
 const ALL_EDIT: LanePermissions = { tasks: "edit", notes: "edit" };
@@ -145,6 +147,277 @@ describe("widget catalog declarations (AC2)", () => {
     ]);
   });
 
+  it("Up next offers exactly the sizes the studio drew, under Calendar (HW-13, AC1)", () => {
+    expect(WIDGET_CATALOG["up-next"].sizes).toEqual(["1x1", "2x1"]);
+    expect(WIDGET_CATALOG["up-next"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["up-next"].moduleLabel).toBe("Calendar");
+    expect(WIDGET_CATALOG["up-next"].openRoute).toBe("/calendar");
+    expect(WIDGET_CATALOG["up-next"].replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("up-next");
+  });
+
+  it("Needs attention and Reconnect merge into one People to reach (HW-22, AC2)", () => {
+    expect(WIDGET_CATALOG["needs-attention"].replacedBy).toBe("people-to-reach");
+    expect(WIDGET_CATALOG.reconnect.replacedBy).toBe("people-to-reach");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("people-to-reach");
+    expect(gallery).not.toContain("needs-attention");
+    expect(gallery).not.toContain("reconnect");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            // A saved 4×2 takes the nearest offered size in place (2×2), its other cells freed.
+            { id: "w-needs", type: "needs-attention", size: "4x2", x: 0, y: 0, config: {} },
+            { id: "w-re", type: "reconnect", size: "2x2", x: 4, y: 0, config: {} },
+            { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+          ],
+        },
+        {
+          id: "two",
+          widgets: [{ id: "w-re2", type: "reconnect", size: "2x2", x: 0, y: 2, config: {} }],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-needs", type: "people-to-reach", size: "2x2", x: 0, y: 0, config: {} },
+      { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+    ]);
+    // Alone on its page, a Reconnect tile becomes People to reach too.
+    expect(layout.pages[1]!.widgets).toEqual([
+      { id: "w-re2", type: "people-to-reach", size: "2x2", x: 0, y: 2, config: {} },
+    ]);
+  });
+
+  it("Time offers the sizes the studio drew and replaces the old time tile, in place (HW-43, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG.time.sizes).toEqual(["1x1", "2x1", "2x2"]);
+    expect(WIDGET_CATALOG.time.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.time.permissionModule).toBe("tasks");
+    expect(WIDGET_CATALOG.time.openRoute).toBe("/tasks");
+    expect(WIDGET_CATALOG.timetracking.replacedBy).toBe("time");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("time");
+    expect(gallery).not.toContain("timetracking");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            // A saved 4×2 and 4×4 take the nearest offered size in place (2×2), their other cells freed.
+            { id: "w-time", type: "timetracking", size: "4x2", x: 0, y: 0, config: {} },
+            { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+          ],
+        },
+        {
+          id: "two",
+          widgets: [
+            { id: "w-time2", type: "timetracking", size: "4x4", x: 4, y: 0, config: {} },
+            { id: "w-time3", type: "timetracking", size: "2x2", x: 0, y: 2, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-time", type: "time", size: "2x2", x: 0, y: 0, config: {} },
+      { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+    ]);
+    // A second tile of the old kind becomes a second Time tile (no merge).
+    expect(layout.pages[1]!.widgets).toEqual([
+      { id: "w-time2", type: "time", size: "2x2", x: 4, y: 0, config: {} },
+      { id: "w-time3", type: "time", size: "2x2", x: 0, y: 2, config: {} },
+    ]);
+  });
+
+  it("Catch up offers the sizes the studio drew and replaces chat, in place (HW-25, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG["catch-up"].sizes).toEqual(["2x1", "2x2"]);
+    expect(WIDGET_CATALOG["catch-up"].drawsOwnTitle).toBe(true);
+    // The title and ⌘-click open Catch up, not plain Chat.
+    expect(WIDGET_CATALOG["catch-up"].openSearch).toEqual({ view: "catchup" });
+    expect(WIDGET_CATALOG.chat.replacedBy).toBe("catch-up");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("catch-up");
+    expect(gallery).not.toContain("chat");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            // A saved 4×2 takes the nearest offered size in place (2×2), its other cells freed.
+            { id: "w-chat", type: "chat", size: "4x2", x: 0, y: 0, config: {} },
+            { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-chat", type: "catch-up", size: "2x2", x: 0, y: 0, config: {} },
+      { id: "w-clock", type: "clock", size: "2x2", x: 6, y: 0, config: {} },
+    ]);
+  });
+
+  it("Activity offers the sizes the studio drew and Recently linked folds into it (HW-35, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG.activity.sizes).toEqual(["2x2", "4x4"]);
+    expect(WIDGET_CATALOG.activity.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.activity.replacedBy).toBeUndefined();
+    expect(WIDGET_CATALOG["recently-linked"].replacedBy).toBe("activity");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("activity");
+    expect(gallery).not.toContain("recently-linked");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          // Both on one page: the Activity tile stays, the other's cells are freed.
+          id: "home",
+          widgets: [
+            { id: "w-linked", type: "recently-linked", size: "2x2", x: 0, y: 0, config: {} },
+            { id: "w-act", type: "activity", size: "4x4", x: 4, y: 0, config: {} },
+          ],
+        },
+        {
+          // Alone, a saved 4×2 takes the nearest offered size in place (2×2).
+          id: "two",
+          widgets: [{ id: "w-l2", type: "recently-linked", size: "4x2", x: 0, y: 0, config: {} }],
+        },
+        {
+          // Two Activity tiles and no Recently linked: untouched.
+          id: "three",
+          widgets: [
+            { id: "w-a1", type: "activity", size: "2x2", x: 0, y: 0, config: {} },
+            { id: "w-a2", type: "activity", size: "2x2", x: 2, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-act", type: "activity", size: "4x4", x: 4, y: 0, config: {} },
+    ]);
+    expect(layout.pages[1]!.widgets).toEqual([
+      { id: "w-l2", type: "activity", size: "2x2", x: 0, y: 0, config: {} },
+    ]);
+    expect(layout.pages[2]!.widgets.map((w) => w.id)).toEqual(["w-a1", "w-a2"]);
+  });
+
+  it("only Activity merges with an old kind: a page with chat and Catch up keeps both (HW-35)", () => {
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            { id: "w-chat", type: "chat", size: "2x2", x: 0, y: 0, config: {} },
+            { id: "w-cu", type: "catch-up", size: "2x2", x: 2, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets.map((w) => [w.id, w.type])).toEqual([
+      ["w-chat", "catch-up"],
+      ["w-cu", "catch-up"],
+    ]);
+  });
+
+  it("a load with nothing to replace keeps the same layout object (HW-35)", () => {
+    const before = {
+      version: 2 as const,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            {
+              id: "w-act",
+              type: "activity" as const,
+              size: "2x2" as const,
+              x: 0,
+              y: 0,
+              config: {},
+            },
+          ],
+        },
+      ],
+    };
+    expect(retireReplacedKinds(before)).toBe(before);
+  });
+
+  it("Getting started offers 2×1 and 2×2, draws its own title and is in the gallery (HW-47)", () => {
+    expect(WIDGET_CATALOG["getting-started"].sizes).toEqual(["2x1", "2x2"]);
+    expect(WIDGET_CATALOG["getting-started"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["getting-started"].replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("getting-started");
+  });
+
+  it("Project progress offers 1×1, 2×1 and 2×2, and its title opens the picked project (HW-48)", () => {
+    const meta = WIDGET_CATALOG["project-progress"];
+    expect(meta.sizes).toEqual(["1x1", "2x1", "2x2"]);
+    expect(meta.drawsOwnTitle).toBe(true);
+    expect(meta.permissionModule).toBe("tasks");
+    expect(meta.replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("project-progress");
+    expect(widgetLink(meta, { projectId: "p1" })).toEqual({
+      route: "/tasks",
+      search: { place: "p1" },
+      module: "Tasks",
+    });
+    expect(widgetLink(meta, {})?.route).toBe("/tasks");
+  });
+
+  it("Recent notes offers the sizes the studio drew and replaces notes, in place (HW-36, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG["recent-notes"].sizes).toEqual(["2x1", "2x2"]);
+    expect(WIDGET_CATALOG["recent-notes"].drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG["recent-notes"].openRoute).toBe("/notes");
+    expect(WIDGET_CATALOG.notes.replacedBy).toBe("recent-notes");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("recent-notes");
+    expect(gallery).not.toContain("notes");
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            // Saved 4×2 and 4×4 tiles take the nearest offered size in place (2×2).
+            { id: "w-n1", type: "notes", size: "4x2", x: 0, y: 0, config: {} },
+            { id: "w-n2", type: "notes", size: "4x4", x: 4, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-n1", type: "recent-notes", size: "2x2", x: 0, y: 0, config: {} },
+      { id: "w-n2", type: "recent-notes", size: "2x2", x: 4, y: 0, config: {} },
+    ]);
+  });
+
+  it("Hub offers every size from 1×1 to 4×4 and a saved Pinned tile becomes one, its pick kept (HW-30, AC1, AC2)", () => {
+    expect(WIDGET_CATALOG.hub.sizes).toEqual(["1x1", "2x1", "2x2", "4x2", "4x4"]);
+    expect(WIDGET_CATALOG.hub.drawsOwnTitle).toBe(true);
+    expect(WIDGET_CATALOG.pinned.replacedBy).toBe("hub");
+    const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
+    expect(gallery).toContain("hub");
+    expect(gallery).not.toContain("pinned");
+    const pick = { pinned: { type: "company", id: "co1", label: "Northwind", icon: null } };
+    const layout = retireReplacedKinds({
+      version: 2,
+      pages: [
+        {
+          id: "home",
+          widgets: [
+            { id: "w-pin", type: "pinned", size: "4x2", x: 0, y: 0, config: pick },
+            { id: "w-pin2", type: "pinned", size: "2x2", x: 4, y: 0, config: {} },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0]!.widgets).toEqual([
+      { id: "w-pin", type: "hub", size: "4x2", x: 0, y: 0, config: pick },
+      { id: "w-pin2", type: "hub", size: "2x2", x: 4, y: 0, config: {} },
+    ]);
+  });
+
   it("a replaced kind names its successor and leaves the gallery (HW-12)", () => {
     expect(WIDGET_CATALOG.calendar.replacedBy).toBe("today");
     const gallery = galleryTypes(ALL_EDIT, DESKTOP_CAPS);
@@ -171,8 +444,8 @@ describe("permission + capability gating (AC8)", () => {
     expect(permissionFor("calendar", { tasks: "edit", notes: "none" })).toBe("edit");
   });
 
-  it("notes widget follows the notes permission", () => {
-    expect(permissionFor("notes", { tasks: "edit", notes: "view" })).toBe("view");
+  it("Recent notes follows the notes permission", () => {
+    expect(permissionFor("recent-notes", { tasks: "edit", notes: "view" })).toBe("view");
   });
 
   it("email is unavailable on web, available on desktop", () => {
@@ -198,14 +471,14 @@ describe("permission + capability gating (AC8)", () => {
     expect(gallery).not.toContain("focus");
     expect(gallery).not.toContain("needs-attention");
     expect(gallery).not.toContain("today");
-    expect(gallery).toContain("notes");
+    expect(gallery).toContain("recent-notes");
     expect(gallery).toContain("clock");
   });
 
   it("gallery hides platform-unavailable widgets (email on web)", () => {
     const gallery = galleryTypes(ALL_EDIT, WEB_CAPS);
     expect(gallery).not.toContain("email");
-    expect(gallery).toContain("timetracking");
+    expect(gallery).toContain("time");
     expect(gallery).toContain("focus");
   });
 
@@ -227,6 +500,32 @@ describe("ANW-12: the Board widget (AC18, AC1)", () => {
     expect(
       galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: true }).filter((t) => t !== "board"),
     ).toEqual(galleryTypes(ALL_EDIT, DESKTOP_CAPS));
+  });
+});
+
+describe("HW-24: Board at its drawn sizes (AC1, AC2)", () => {
+  it("offers 2×2 and 4×2; a saved 4×4 Board opens as 4×2 in place", () => {
+    expect(allowedSizesFor("board")).toEqual(["2x2", "4x2"]);
+    expect(WIDGET_CATALOG.board.drawsOwnTitle).toBe(true);
+    const layout = {
+      version: 2 as const,
+      pages: [
+        {
+          id: "p",
+          widgets: [
+            { id: "b", type: "board" as const, size: "4x4" as const, x: 4, y: 0, config: {} },
+          ],
+        },
+      ],
+    };
+    const out = fitAllowedSizes(layout, allowedSizesFor);
+    expect(out.pages[0]!.widgets[0]).toMatchObject({
+      id: "b",
+      type: "board",
+      size: "4x2",
+      x: 4,
+      y: 0,
+    });
   });
 });
 

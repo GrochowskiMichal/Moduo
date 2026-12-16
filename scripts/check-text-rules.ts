@@ -88,14 +88,21 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   "src/features/contacts/ui/contact-directory.tsx": ["letter"],
   "src/features/contacts/ui/linked-sections.tsx": ["label"],
   // Dashboard: entity types, relation kinds, widget sections.
-  "src/features/dashboard/ui/widgets/recently-linked-widget.tsx": [
-    "RELATION_KIND_LABELS[item.relationKind] ?? item.relationKind",
-  ],
-  "src/features/dashboard/ui/widgets/pinned-widget.tsx": ["pinned.type"],
+  // Hub (HW-30): a block's name ("Open tasks, 1 late", "Latest"), the meeting
+  // line ("Next meeting, in 50 min", "No meeting booked") and an item's kind
+  // ("Note", "File"), all the app's own words from `hub.ts`.
+  "src/features/dashboard/ui/widgets/hub-widget.tsx": ["label", "cap", "cap", "kind"],
+  "src/features/dashboard/ui/widgets/hub-expanded.tsx": ["label", "cap", "kind"],
+  // Activity (HW-35): the day labels ("Today", "Yesterday", "Earlier"), the
+  // app's own words from `activityDay`.
+  "src/features/dashboard/ui/widgets/activity-parts.tsx": ["day"],
   "src/features/dashboard/ui/widgets/widget-primitives.tsx": ["children"],
   // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
   // ("Meetings", "Personal", "Your work"), all the app's own words.
   "src/features/dashboard/ui/widgets/today-widget.tsx": ["startsInLabel(item, nowMs)", "l.name"],
+  // Up next (HW-13): the countdown ("In 50 min", "Now, 18 min left", "Next
+  // task"), the app's own words from `upNextLabel`.
+  "src/features/dashboard/ui/widgets/up-next-widget.tsx": ["label"],
   // Focus timer (HW-11): the run's state word ("Ready", "Focus", "Paused",
   // "Break", "Long break"), the app's own words from `focusTimerView`.
   "src/features/dashboard/ui/widgets/focus-timer-widget.tsx": ["view.word"],
@@ -105,6 +112,10 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // On my plate (HW-21): the lifted item's age ("2 days", "20 min"), the
   // app's own words from `plateAge` (the studio's `.nx`).
   "src/features/dashboard/ui/widgets/on-my-plate-widget.tsx": ["plateAge(item.sinceMs, nowMs)"],
+  // Time (HW-43): the running timer's time ("0:42") and the expanded view's
+  // weekday names ("Mon"), the app's own words from `timeByProject`.
+  "src/features/dashboard/ui/widgets/time-widget.tsx": ["time"],
+  "src/features/dashboard/ui/widgets/time-expanded.tsx": ["d.label"],
   // Notes: tree sections ("Pinned", "Inbox", "Workspace", "Archive"); the
   // slash menu's command groups.
   "src/features/notes/editor/plugins/slash-menu-plugin.tsx": ["command.group"],

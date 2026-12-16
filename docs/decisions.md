@@ -396,6 +396,18 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
 - 2026-12-15 · On my plate (HW-21): what waits on you, oldest first, from tasks handed or assigned to you, mentions and comments on tasks, and chat that asks something of you
+- 2026-12-16 · Project progress (HW-48): one project's open work against its done work and what's due next, with a time-against-done face; about the tile's pick, else its page's project
+- 2026-12-16 · Getting started (HW-47): five setup steps, each ticked by a real fact and each opening its own setup; the tile leaves Home with × or once every step is done
+- 2026-12-16 · Quick capture (HW-45): a button that opens the capture bar under 200 px wide, else a field; it captures into the page's scope and gives up ⌘N to the bar
+- 2026-12-15 · Time (HW-43): your tracked time over the last 7 days, by project; saved Time tracking tiles become Time
+- 2026-12-15 · Recent notes (HW-36): Notes' recently touched notes with their first line, fitted by height; the old Notes tile opens as Recent notes
+- 2026-12-15 · Hub (HW-30): one client, project or person with its people, next meeting, open tasks and latest; Pinned item is its smallest size and saved Pinned tiles become Hubs
+- 2026-12-15 · Activity (HW-35): what happened, as sentences under their day, notices and links as one list; Recently linked opens as Activity
+- 2026-12-15 · Catch up (HW-25): what's waiting for you in Chat, the message itself under who and why, with Reply, Later and Done; the old chat tile opens as Catch up
+- 2026-12-15 · Board (HW-24): agents drawn as people, what waits for you beside who's at work, what an agent holds in its row
+- 2026-12-15 · Close the day (HW-16): what's still open at day's end across modules, each with its one step; the button rolls your tasks to tomorrow
+- 2026-12-15 · Up next (HW-13): the next meeting as its start time with a countdown and Join, else the next task with Start
+- 2026-12-15 · People to reach (HW-22): Needs attention and Reconnect merged into one list, the reason first, with Write and Later; both old tiles open as one People to reach
 - 2026-12-15 · Waiting on (HW-20): tasks waiting on someone and mail waiting for a reply, oldest first, with Got it in place
 - 2026-12-15 · Rename a widget (HW-7): a Name field first in its settings; the name shows wherever the widget names itself
 - 2026-12-15 · Countdown (HW-42): four faces at 1×1 and 2×1 counting whole days to a date or an item; a passed day says so quietly, with Count up or Remove
@@ -598,7 +610,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-16 · CV-21 (agents and MCP tools) — the agent's choices; five are open calls for Maciej
 - 2026-10-16 · CV-20 (custom emoji) — the agent's choices (deferred to by Maciej)
 - 2026-10-16 · CV-14 (decisions) — the agent's choices (deferred to by Maciej)
-- 2026-10-16 · CV-22 (Home widgets, export and the shortcut sheet) — the agent's choices (deferred to by Maciej)
+- 2026-10-16 · CV-22 (Home widgets, export and the shortcut sheet) — the agent's choices (deferred to by Maciej) *(partly superseded)*
 - 2026-10-16 · CV-18 (quiet hours, pausing and holds) — the agent's choices beyond the pause table (deferred to by Maciej)
 - 2026-10-16 · CV-16 (moving messages and multi-select) — the agent's choices (deferred to by Maciej)
 - 2026-10-16 · Notice pauses live in an owner-only table (CV-18) — supersedes the spec's C2-27 column

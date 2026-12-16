@@ -1143,6 +1143,11 @@
   --text-display-64:  4rem;    /* 64  */
   --text-display-88:  5.5rem;  /* 88  */
   --text-display-120: 7.5rem;  /* 120 */
+  /* A big number's unit ("h 20m" after Time's hours, HW-43): about 0.3 of its
+     step, never under 12 px (13 17 21 28 36 across the five steps). calc, not
+     max(): the native token export reads calc() with em. Class
+     text-display-unit, inside the number's element. */
+  --text-display-unit: calc(0.25rem + 0.27em);
 
   --leading-tight:  1.2;
   --leading-snug:   1.35;
@@ -1614,6 +1619,8 @@
   --text-display-88--line-height: 1;
   --text-display-120: var(--text-display-120);
   --text-display-120--line-height: 1;
+  --text-display-unit: var(--text-display-unit);
+  --text-display-unit--line-height: 1;
 
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);

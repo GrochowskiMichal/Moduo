@@ -102,6 +102,24 @@ export const WIDGET_TYPES = [
   "inbox",
   // HW-21: On my plate (W15), what waits on you; new, replaces nothing.
   "on-my-plate",
+  // HW-16: Close the day (W53), what's still open at day's end; new, replaces nothing.
+  "close-day",
+  // HW-13: Up next (W02), the next meeting or task; new, replaces nothing.
+  "up-next",
+  // HW-22: People to reach (W21); "needs-attention" and "reconnect" merge into it.
+  "people-to-reach",
+  // HW-25: Catch up (W50), chat waiting for you; replaces "chat".
+  "catch-up",
+  // HW-36: Recent notes (W33), Notes' recently touched notes; replaces "notes".
+  "recent-notes",
+  // HW-30: Hub (W19), the heart of a scoped page; "pinned" is its smallest size.
+  "hub",
+  // HW-43: Time (W11), tracked time over the last 7 days; replaces "timetracking".
+  "time",
+  // HW-47: Getting started (W51), the first Home's setup steps; new, replaces nothing.
+  "getting-started",
+  // HW-48: Project progress (W25), one project's open against done; new, replaces nothing.
+  "project-progress",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

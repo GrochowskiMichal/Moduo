@@ -35,6 +35,7 @@ import {
 } from "@/features/calendar/today";
 import { formatHourLabel, formatTimeOfDay } from "@/features/calendar/ui/time-format";
 import { useMinuteTick } from "@/features/calendar/ui/use-minute-tick";
+import { openExternalHttpUrl } from "@/lib/external-url";
 import { useAppHotkeys } from "@/lib/hotkeys";
 import { formatShortTime, formatWeekdayDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -131,7 +132,7 @@ const openCalendar = () => openModuleRoute("/calendar");
 
 /** Open a meeting's link in a new tab. */
 export function joinMeeting(url: string): void {
-  window.open(url, "_blank", "noopener,noreferrer");
+  openExternalHttpUrl(url);
 }
 
 /** "11:30 to 12:00"; a task due at a time is its time alone. */
@@ -149,7 +150,7 @@ function TitleDate({ nowMs }: { nowMs: number }) {
   );
 }
 
-function JoinButton({ item }: { item: DayItem }) {
+function JoinButton({ item, shortcut = true }: { item: DayItem; shortcut?: boolean }) {
   const url = item.joinUrl;
   if (!url) return null;
   return (
@@ -158,7 +159,7 @@ function JoinButton({ item }: { item: DayItem }) {
       variant="secondary"
       size="sm"
       aria-label={`Join ${item.title}`}
-      aria-keyshortcuts="Meta+Shift+J"
+      aria-keyshortcuts={shortcut ? "Meta+Shift+J" : undefined}
       onClick={() => joinMeeting(url)}
     >
       <Video />
@@ -206,6 +207,8 @@ type RowProps = {
   dim?: boolean;
   /** The row the tile was clicked on (H26 a). */
   highlight?: boolean;
+  /** Join announces ⇧⌘J; off where Today's key isn't bound (Up next, HW-13). */
+  shortcut?: boolean;
 };
 
 /** The row's words: the title, and on two lines what's on or where it is. */
@@ -245,7 +248,7 @@ function RowText({ item, lines, nowMs }: { item: DayItem; lines: 1 | 2; nowMs: n
 }
 
 /** One item: its time, its calendar's bar, the title and, while it's on or soon, Join. */
-export function DayRow({ item, variant, nowMs, onOpen, dim, highlight }: RowProps) {
+export function DayRow({ item, variant, nowMs, onOpen, dim, highlight, shortcut }: RowProps) {
   const rowClick = useRowClick();
   const live = dayItemLive(item, nowMs);
   return (
@@ -268,7 +271,7 @@ export function DayRow({ item, variant, nowMs, onOpen, dim, highlight }: RowProp
       <RowText item={item} lines={variant.lines === 1 ? 1 : 2} nowMs={nowMs} />
       {canJoin(item, nowMs) ? (
         <TileRowControl>
-          <JoinButton item={item} />
+          <JoinButton item={item} shortcut={shortcut} />
         </TileRowControl>
       ) : null}
     </TileRow>

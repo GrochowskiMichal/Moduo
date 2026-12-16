@@ -13,7 +13,9 @@ import {
   FOLLOWS_SCOPE,
   type KnownScope,
   scopeCalendar,
+  scopeNotifications,
   type ScopePeople,
+  scopeRecentLinks,
   scopeTaskIds,
   scopeTaskRows,
   scopeTasks,
@@ -84,6 +86,9 @@ function FilteredSources({
   const timeReport = useDashboardSource("timeReport");
   const calendar = useDashboardSource("calendar");
   const waitingMail = useDashboardSource("waitingMail");
+  // HW-35: Activity's notices and links.
+  const notifications = useDashboardSource("notifications");
+  const recentLinks = useDashboardSource("recentLinks");
 
   const ids = useMemo(() => scopeTaskIds(tasks.data, scope), [tasks.data, scope]);
   const value = useMemo<Partial<DashboardData>>(
@@ -101,6 +106,8 @@ function FilteredSources({
         ...waitingMail.data,
         rows: scopeWaitingMail(waitingMail.data.rows, scope.kind === "client" ? people : null),
       }),
+      notifications: withData(notifications, scopeNotifications(notifications.data, ids, scope)),
+      recentLinks: withData(recentLinks, scopeRecentLinks(recentLinks.data, ids, scope)),
     }),
     [
       tasks,
@@ -110,8 +117,10 @@ function FilteredSources({
       timeReport,
       calendar,
       waitingMail,
+      notifications,
+      recentLinks,
       ids,
-      scope.kind,
+      scope,
       people,
     ],
   );

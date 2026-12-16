@@ -30,6 +30,7 @@ import { useOnline } from "@/components/app/bar/new/use-online";
 import type { CalendarModuleBundle } from "@/features/calendar/events";
 import type { ChatChannel, ChatMessage, ChatPerson } from "@/features/chat/model";
 import type { NeedsAttentionItem } from "@/features/contacts/needs-attention";
+import type { ReachSignals } from "@/features/contacts/reach";
 import type { ReconnectItem } from "@/features/contacts/reconnect";
 import {
   EMPTY_MAIL_HOME,
@@ -38,7 +39,7 @@ import {
 } from "@/features/email/home-source";
 import { mailStore } from "@/features/email/store/mail-store";
 import { useMailStore } from "@/features/email/store/use-mail-store";
-import type { RecentNoteRow } from "@/features/notes/recent";
+import type { RecentNoteRow } from "@/features/notes/home";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
 import type { WaitingMail } from "@/features/tasks/home-waiting";
@@ -49,40 +50,45 @@ import type {
   TaskWaitingEntry,
   TimeReportRow,
 } from "@/features/tasks/model";
-import { reportRange } from "@/features/tasks/time-report";
-import { useToday } from "@/features/tasks/use-today";
 import type { TaskView } from "@/features/tasks/views";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
-import { sessionResources } from "@/lib/resource-cache";
+import { sessionResources, useResource } from "@/lib/resource-cache";
 import { getRuntime } from "@/lib/runtime";
-import type { EmailModuleBundle, HabitRow } from "@/lib/runtime.types";
+import type { EmailModuleBundle, HabitRow, ModuoRuntime } from "@/lib/runtime.types";
 import type { AnwBoard } from "@/lib/runtime.types.anw";
-import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
+import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import type { StoreSnapshot } from "@/lib/sync/store";
 import { syncedAtFor } from "@/lib/sync/synced-at";
-import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
+import type { CatchupChatData, MeetingNotesData } from "../close-day";
 import { countdownNeedsItems } from "../countdown-needs";
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
+import { hubNeeds, type HubReads, NO_HUB_READS } from "../hub-subject";
 import { EMPTY_PLATE_CHAT, type PlateChatData } from "../plate-source";
 import { viewNeeds } from "../view-source";
 import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
+import { activityOnScopedPage } from "./activity-data";
+import { EMPTY_CATCHUP_CHAT, NO_MEETING_NOTES, useCloseDayData } from "./close-day-data";
 import {
+  type GettingStartedData,
+  NO_GETTING_STARTED,
+  useGettingStartedSource,
+} from "./getting-started-data";
+import { useHubSource } from "./hub-data";
+import { usePlateChatSource } from "./plate-chat-data";
+import { type ClientNames, NO_CLIENT_NAMES, useClientNamesSource } from "./project-progress-data";
+import { useTimeReport } from "./time-data";
+import { idleSource, useSource, type WidgetSource } from "./use-source";
+import { waitingMailOf } from "./waiting-mail";
+
+export {
   DASHBOARD_DATA_REFRESH_EVENT,
-  usePlateChatSource,
-  useSource,
+  requestDashboardDataRefresh,
   type WidgetSource,
 } from "./use-source";
-
-export { DASHBOARD_DATA_REFRESH_EVENT, type WidgetSource } from "./use-source";
-
-export function requestDashboardDataRefresh(): void {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(DASHBOARD_DATA_REFRESH_EVENT));
-}
 
 export interface DashboardData {
   workspaceId: string | null;
@@ -114,6 +120,8 @@ export interface DashboardData {
   notifications: WidgetSource<NotificationItem[]>;
   needsAttention: WidgetSource<NeedsAttentionItem[]>;
   reconnect: WidgetSource<ReconnectItem[]>;
+  /** HW-22: contacts, company names and follow-ups due by today, for People to reach. */
+  peopleToReach: WidgetSource<ReachSignals>;
   habits: WidgetSource<HabitRow[]>;
   /** ANW-12: the Board widget's groups, read only while ANW is on. */
   anwBoard: WidgetSource<AnwBoard>;
@@ -125,10 +133,20 @@ export interface DashboardData {
   viewChannels: WidgetSource<ChatChannel[]>;
   /** HW-15: the newest messages of each channel a View shows, and Chat's people. */
   viewChat: WidgetSource<ViewChatData>;
-  /** HW-21: your open Catch up items that ask something of you, for On my plate. */
-  plateChat: WidgetSource<PlateChatData>;
   /** HW-20: mail waiting for a reply ("Remind me if no reply"), from the desktop mail engine. */
   waitingMail: WidgetSource<WaitingMailData>;
+  /** HW-21: your open Catch up items that ask something of you, for On my plate. */
+  plateChat: WidgetSource<PlateChatData>;
+  /** HW-16: Catch up's open items and the messages they point at (chat asked of you). */
+  catchupChat: WidgetSource<CatchupChatData>;
+  /** HW-16: which of today's meetings have a linked note. */
+  meetingNotes: WidgetSource<MeetingNotesData>;
+  /** HW-30: what the Hubs are about (`context/hub-data.ts`). */
+  hub: WidgetSource<HubReads>;
+  /** HW-47: the desktop app opened, and Home made yours (`context/getting-started-data.ts`). */
+  gettingStarted: WidgetSource<GettingStartedData>;
+  /** HW-48: client names for Project progress (`context/project-progress-data.ts`). */
+  clientNames: WidgetSource<ClientNames>;
 }
 
 /** What Waiting on reads of mail (HW-20): the engine's Follow-ups, desktop only (K10). */
@@ -173,33 +191,13 @@ const EMPTY_CALENDAR: CalendarModuleBundle = {
 const EMPTY_EMAIL: EmailModuleBundle = { accounts: [], refs: [], degraded: false, truncated: [] };
 const NO_VIEWS: TaskView[] = [];
 const EMPTY_VIEW_CHAT: ViewChatData = { people: [], messages: {}, failed: [] };
+/** HW-22: nobody to reach yet (`features/contacts/reach.ts` stays out of first load). */
+const EMPTY_REACH: ReachSignals = { contacts: [], companies: [], followUps: [] };
 const NO_WAITING_MAIL: WaitingMailData = { rows: [] };
 /** Waiting on reads at most this many mail threads (a 4×2 shows far fewer; the box shows them all). */
 const WAITING_MAIL_PAGE = 100;
 
-/** The engine's Follow-ups rows as Waiting on's mail: whom you wrote to, and when. */
-export function waitingMailOf(
-  rows: readonly MailThreadRow[],
-  /** Your own addresses (lowercase): never the one you're waiting on. */
-  mine: ReadonlySet<string> = new Set(),
-): WaitingMail[] {
-  const out: WaitingMail[] = [];
-  const notMine = (a: { email: string }) => !mine.has(a.email.trim().toLowerCase());
-  for (const r of rows) {
-    if (r.followUpAtMs == null) continue;
-    // The desktop engine's rows carry no recipients yet: then the other side's last sender.
-    const to = r.to?.find(notMine) ?? r.senders.find(notMine) ?? null;
-    out.push({
-      threadId: r.threadId,
-      subject: r.subject.trim() || "(No subject)",
-      who: to?.name?.trim() || to?.email || "No reply yet",
-      whoEmail: to?.email ?? null,
-      sinceMs: r.lastDateMs,
-      dueMs: r.followUpAtMs,
-    });
-  }
-  return out;
-}
+export { waitingMailOf };
 /** A View shows at most this many messages (4×4, two columns, with room for "N more"). */
 const VIEW_CHAT_PAGE = 40;
 
@@ -226,16 +224,6 @@ export function storeSignals(
   const behind = snap.syncError !== null || snap.offline;
   return { loading: false, error: behind && syncedAt !== null, updatedAt: syncedAt };
 }
-
-function idleSource<T>(data: T): WidgetSource<T> {
-  return { data, loading: false, error: false, reload: () => Promise.resolve() };
-}
-
-/** The kinds that read your bell's notices (Activity; On my plate's task rows, HW-21). */
-const NOTICE_KINDS: readonly WidgetType[] = ["activity", "on-my-plate"];
-
-/** The kinds that read the tasks' waits (Team; Waiting on, HW-20; On my plate, HW-21). */
-const WAITING_KINDS: readonly WidgetType[] = ["team", "waiting-on", "on-my-plate"];
 
 /** A count that goes up every `ms` while `on` (a source's refresh stamp). */
 function useTicker(ms: number, on: boolean): number {
@@ -264,14 +252,20 @@ const DEFAULT_DATA: DashboardData = {
   notifications: idleSource<NotificationItem[]>([]),
   needsAttention: idleSource<NeedsAttentionItem[]>([]),
   reconnect: idleSource<ReconnectItem[]>([]),
+  peopleToReach: idleSource<ReachSignals>(EMPTY_REACH),
   habits: idleSource<HabitRow[]>([]),
   anwBoard: idleSource(EMPTY_BOARD),
   weather: idleSource<WeatherReadings>({}),
   taskViews: idleSource<TaskView[]>([]),
   viewChannels: idleSource<ChatChannel[]>([]),
   viewChat: idleSource(EMPTY_VIEW_CHAT),
-  plateChat: idleSource(EMPTY_PLATE_CHAT),
   waitingMail: idleSource(NO_WAITING_MAIL),
+  plateChat: idleSource(EMPTY_PLATE_CHAT),
+  catchupChat: idleSource(EMPTY_CATCHUP_CHAT),
+  meetingNotes: idleSource(NO_MEETING_NOTES),
+  hub: idleSource(NO_HUB_READS),
+  gettingStarted: idleSource(NO_GETTING_STARTED),
+  clientNames: idleSource(NO_CLIENT_NAMES),
   // HW-42: every source key needs a default, or it gets no context.
   tasksComplete: false,
 };
@@ -303,10 +297,24 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "timetracking",
   // HW-14:
   "deadlines",
-  // HW-21:
-  "on-my-plate",
+  // HW-13:
+  "up-next",
   // HW-20:
   "waiting-on",
+  // HW-21:
+  "on-my-plate",
+  // HW-16:
+  "close-day",
+  // HW-30:
+  "hub",
+  // HW-43:
+  "time",
+  // HW-45: the projects, so the line and the button know the page's project.
+  "quick-capture",
+  // HW-47: "Capture a task" ticks on a task of your own.
+  "getting-started",
+  // HW-48:
+  "project-progress",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -332,10 +340,17 @@ export function DashboardDataProvider({
 }) {
   const present = useMemo(() => presentTypes(layout), [layout]);
   const has = (type: WidgetType) => present.has(type);
+  const hasAny = (...types: WidgetType[]) => types.some(has);
+  // Today (HW-12) and Up next (HW-13) read your own day: the calendar, the
+  // shared calendars that leave it, and Focus sessions.
+  // HW-30: a Hub's next meeting reads your calendar the same way.
+  const wantsDay = hasAny("today", "up-next", "hub");
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
   // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.
   const countdownItems = useMemo(() => countdownNeedsItems(layout), [layout]);
+  // HW-35: Activity on a scoped page follows the scope's tasks.
+  const activityScoped = useMemo(() => activityOnScopedPage(layout), [layout]);
   const viewChatKey = views.chatChannelIds.join(",");
   const chatVisible = useContext(WorkspaceContext)?.modulePermissions.chat !== "none";
 
@@ -351,7 +366,7 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (TASK_STORE_KINDS.some(has) || views.any || countdownItems) && tasksVisible,
+    (TASK_STORE_KINDS.some(has) || views.any || countdownItems || activityScoped) && tasksVisible,
   );
   const snap = useStoreSnapshot(store);
   const reloadStore = useCallback(async () => {
@@ -382,14 +397,8 @@ export function DashboardDataProvider({
   // everyone's (only on tasks I can see: the queue's read policy asks the task's).
   // HW-11: the Focus timer starts on my Up next's head and skips to the next.
   // HW-15: a View's Filter may ask "In my Focus" and "Waiting on".
-  // HW-21: On my plate drops an assigned task once it's in your Focus.
-  const wantsQueue =
-    has("focus") ||
-    has("team") ||
-    has("focus-timer") ||
-    has("pomodoro") ||
-    has("on-my-plate") ||
-    views.tasks;
+  // HW-13: Up next falls back to my Up next's head when no meeting is left.
+  const wantsQueue = hasAny("focus", "team", "focus-timer", "pomodoro", "up-next") || views.tasks;
   const taskQueue = useMemo<WidgetSource<TaskQueueEntry[]>>(
     () => ({
       data: store && wantsQueue ? snap.queue : NO_QUEUE,
@@ -400,9 +409,8 @@ export function DashboardDataProvider({
     }),
     [store, wantsQueue, snap.queue, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  // HW-20: Waiting on lists the tasks that wait on someone; HW-21: a task
-  // handed to you is a wait that names you.
-  const wantsWaiting = WAITING_KINDS.some((kind) => present.has(kind)) || views.tasks;
+  // HW-20: Waiting on lists the tasks that wait on someone; HW-21: a task handed to you.
+  const wantsWaiting = hasAny("team", "waiting-on", "on-my-plate") || views.tasks;
   const taskWaiting = useMemo<WidgetSource<TaskWaitingEntry[]>>(
     () => ({
       data: store && wantsWaiting ? snap.waiting : NO_WAITING,
@@ -413,7 +421,7 @@ export function DashboardDataProvider({
     }),
     [store, wantsWaiting, snap.waiting, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  const wantsSessions = has("today");
+  const wantsSessions = wantsDay;
   const taskSessions = useMemo<WidgetSource<TaskSession[]>>(
     () => ({
       data: store && wantsSessions ? snap.sessions : NO_SESSIONS,
@@ -424,57 +432,30 @@ export function DashboardDataProvider({
     }),
     [store, wantsSessions, snap.sessions, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  // The time widget: this week (Time & region's week and zone), read again
-  // when a tracked total in the store moves (a Focus save, Add time…, a
-  // teammate's save on a shared task) or Time & region changes.
-  const wantsTime = has("timetracking") && tasksVisible;
-  const region = useTimeRegion();
-  // A new day (a new week) reads again even when nothing was tracked: the
-  // saved zone's day, the one the report dates entries in (MOD-110).
-  const today = useToday(region.timeZone);
-  const trackedStamp = useMemo(() => {
-    if (!wantsTime || !store) return 0;
-    let sum = 0;
-    for (const t of snap.bundle.tasks) sum += t.timeSpentSeconds || 0;
-    return sum;
-  }, [wantsTime, store, snap.bundle.tasks]);
-  const timeReport = useSource<TimeReportRow[]>(
-    "time-report",
-    wantsTime,
+  // HW-43: Time, the last 7 days (context/time-data.ts). A saved
+  // timetracking tile loads as Time; both kinds read it.
+  const timeReport = useTimeReport({
+    enabled: hasAny("time", "timetracking") && tasksVisible,
     userId,
     workspaceId,
-    [],
-    async (rt, ws) => {
-      const range = reportRange(
-        "this_week",
-        new Date(),
-        region.weekStartsOn,
-        null,
-        region.timeZone,
-      );
-      const res = await rt.tasks.timeReport({
-        workspaceId: ws,
-        from: range.from,
-        to: range.to,
-        zone: region.timeZone,
-      });
-      return res.rows;
-    },
-    `${trackedStamp}:${today}:${region.weekStartsOn}:${region.timeZone}`,
-  );
+    // Without the store the snapshot has no tasks, so the stamp stays 0.
+    tasks: snap.bundle.tasks,
+  });
+  // HW-16: Close the day asks which of today's meetings have no notes.
   const calendar = useSource(
     "calendar",
-    has("calendar") || has("today") || countdownItems,
+    // HW-47: "Connect a calendar" ticks on a calendar login of your own.
+    hasAny("calendar", "close-day", "getting-started") || wantsDay || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
   );
   // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
-  // So does Countdown's item picker (HW-42).
+  // So do Countdown's item picker (HW-42) and Up next (HW-13).
   const calendarShared = useSource<readonly { calendarId: string }[]>(
     "calendar-shared",
-    has("today") || countdownItems,
+    has("close-day") || wantsDay || countdownItems,
     userId,
     workspaceId,
     [],
@@ -484,26 +465,27 @@ export function DashboardDataProvider({
     rt.email.listModule(ws),
   );
   const mailHome = useMailHomeSource(has("inbox"), userId, workspaceId);
+  const plateChat = usePlateChatSource(has("on-my-plate"), chatVisible, userId, workspaceId);
   const recentNotes = useSource<RecentNoteRow[]>(
     "notes",
-    has("notes"),
+    // HW-36: Recent notes (a saved Notes tile opens as it).
+    hasAny("notes", "recent-notes"),
     userId,
     workspaceId,
     [],
-    (rt, ws) => rt.notesV2.recent({ workspaceId: ws, limit: 12 }),
+    (rt, ws) => rt.notesV2.recent({ workspaceId: ws, limit: 20 }),
   );
   const recentLinks = useSource<RecentLinkItem[]>(
     "recent-links",
-    has("recently-linked"),
+    hasAny("activity", "recently-linked"),
     userId,
     workspaceId,
     [],
     (rt, ws) => rt.spine.recentLinks({ workspaceId: ws, limit: 20 }),
   );
-  // HW-21: On my plate reads your bell's task notices (assigned, mentioned, comments).
   const notifications = useSource<NotificationItem[]>(
     "notifications",
-    NOTICE_KINDS.some((kind) => present.has(kind)),
+    hasAny("activity", "recently-linked", "on-my-plate"),
     userId,
     workspaceId,
     [],
@@ -524,6 +506,15 @@ export function DashboardDataProvider({
     workspaceId,
     [],
     (rt, ws) => rt.contacts.reconnect({ workspaceId: ws }),
+  );
+  // HW-22: People to reach reads one source (Needs attention and Reconnect, merged).
+  const peopleToReach = useSource<ReachSignals>(
+    "people-to-reach",
+    has("people-to-reach"),
+    userId,
+    workspaceId,
+    EMPTY_REACH,
+    (rt, ws) => rt.contacts.reach({ workspaceId: ws }),
   );
   const habits = useSource<HabitRow[]>("habits", has("habits"), userId, workspaceId, [], (rt, ws) =>
     rt.habits.list(ws),
@@ -612,12 +603,12 @@ export function DashboardDataProvider({
     viewChatKey,
   );
 
-  const plateChat = usePlateChatSource(has("on-my-plate"), chatVisible, userId, workspaceId);
   // HW-20: the mail Waiting on lists, from the desktop engine's Follow-ups (a
   // local read, no sync). On the web there's no engine: mail is left out (K10).
+  // HW-16: Close the day lists the ones whose reminder is due by tonight.
   const waitingMail = useSource<WaitingMailData>(
     "waiting-mail",
-    has("waiting-on"),
+    hasAny("waiting-on", "close-day"),
     userId,
     workspaceId,
     NO_WAITING_MAIL,
@@ -637,6 +628,35 @@ export function DashboardDataProvider({
         throw e;
       }
     },
+  );
+
+  // HW-16: Close the day's replies owed in chat and today's meetings with no notes.
+  const { catchupChat, meetingNotes } = useCloseDayData({
+    enabled: has("close-day"),
+    // HW-25: Catch up reads the same chat (a saved "chat" tile opens as it).
+    catchUp: hasAny("catch-up", "chat"),
+    chatVisible,
+    userId,
+    workspaceId,
+    calendar,
+    calendarShared,
+    waitingMail,
+  });
+
+  const hubs = useMemo(() => hubNeeds(layout), [layout]);
+  const contactsVisible = useContext(WorkspaceContext)?.modulePermissions.contacts !== "none";
+  const hub = useHubSource(hubs, userId, workspaceId, contactsVisible);
+  const clientNames = useClientNamesSource(
+    has("project-progress"),
+    contactsVisible,
+    userId,
+    workspaceId,
+  );
+  const gettingStarted = useGettingStartedSource(
+    has("getting-started"),
+    layout,
+    userId,
+    workspaceId,
   );
 
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
@@ -669,14 +689,20 @@ export function DashboardDataProvider({
       notifications,
       needsAttention,
       reconnect,
+      peopleToReach,
       habits,
       anwBoard,
       weather,
       taskViews,
       viewChannels,
       viewChat,
-      plateChat,
       waitingMail,
+      plateChat,
+      catchupChat,
+      meetingNotes,
+      hub,
+      gettingStarted,
+      clientNames,
     }),
     [
       workspaceId,
@@ -696,14 +722,20 @@ export function DashboardDataProvider({
       notifications,
       needsAttention,
       reconnect,
+      peopleToReach,
       habits,
       anwBoard,
       weather,
       taskViews,
       viewChannels,
       viewChat,
-      plateChat,
       waitingMail,
+      plateChat,
+      catchupChat,
+      meetingNotes,
+      hub,
+      gettingStarted,
+      clientNames,
     ],
   );
 

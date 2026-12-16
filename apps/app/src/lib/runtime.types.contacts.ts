@@ -15,6 +15,22 @@ import type { NeedsAttentionItem } from "../features/contacts/needs-attention";
 import type { ReconnectItem } from "../features/contacts/reconnect";
 import type { EntityLink, EntityRef, LinkOrigin, RelationKind } from "./entity-links";
 
+/** An open follow-up task linked to a contact (HW-22's People to reach). */
+export type ReachFollowUp = {
+  contactId: string;
+  /** The task's due day, YYYY-MM-DD in your own calendar. */
+  dueOn: string;
+  /** The task's title: what the follow-up is about. */
+  title: string;
+};
+
+/** What `contacts.reach` reads for People to reach; `features/contacts/reach.ts` shapes it. */
+export type ReachSignals = {
+  contacts: Contact[];
+  companies: Pick<Company, "id" | "name">[];
+  followUps: ReachFollowUp[];
+};
+
 /** Partial patch for `setContactDetails` — camelCase keys mirror the SQL op. */
 export type ContactDetailsPatch = Partial<{
   name: string;
@@ -137,6 +153,12 @@ export type ContactsRuntime = {
   needsAttention(input: { workspaceId: string }): Promise<NeedsAttentionItem[]>;
   /** Contacts you've gone quiet on (oldest last-touch first) — the Reconnect widget. */
   reconnect(input: { workspaceId: string }): Promise<ReconnectItem[]>;
+  /**
+   * People to reach on Home (HW-22): the workspace's contacts, its companies'
+   * names, and its open follow-ups with their due days and titles. The widget
+   * shapes them (`features/contacts/reach.ts`), so its words live in one place.
+   */
+  reach(input: { workspaceId: string }): Promise<ReachSignals>;
   /**
    * Apply a partial detail patch to a contact (the inline-edit card's save) —
    * any of name/title/notesInline/status/isFavorite/companyId + the labelled

@@ -440,6 +440,9 @@ export const webNotes: { notes: NotesRuntime; notesV2: NotesV2Runtime } = {
         .select("id, title, body_text, updated_at, is_archived, published_at, deleted_at")
         .eq("workspace_id", workspaceId)
         .is("deleted_at", null)
+        // HW-36: an archived note stays out of the window (archiving touches
+        // updated_at, so it would otherwise crowd out the live ones).
+        .eq("is_archived", false)
         .order("updated_at", { ascending: false })
         .limit(limit ?? 8);
       // Pre-migration the v2 columns 42703 — degrade to no rows (a widget must

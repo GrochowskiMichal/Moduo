@@ -87,10 +87,39 @@ describe("click model", () => {
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
-  it("a control inside the tile does its own thing and never expands", () => {
-    render(<Harness widgets={[NOTES]} />);
-    fireEvent.click(screen.getByRole("button", { name: /Kickoff notes/ }));
+  it("a control inside the tile does its own thing and never expands", async () => {
+    // Quick capture's button (a narrow tile, HW-45) is the tile's own control.
+    const capture: WidgetInstance = {
+      id: "q1",
+      type: "quick-capture",
+      size: "1x1",
+      x: 0,
+      y: 0,
+      config: {},
+    };
+    render(<Harness widgets={[capture]} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Capture a task/ }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a row expands on that row, and ⌘-click on it opens the item (H26 a, HW-36)", async () => {
+    render(<Harness widgets={[NOTES]} />);
+    const row = await screen.findByRole("button", { name: /Kickoff notes/ });
+    fireEvent.click(row, { metaKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(opened).toEqual([{ type: "note", id: "note-1" }]);
+    fireEvent.click(row);
+    expect(screen.getByRole("dialog", { name: "Notes" })).toBeTruthy();
+  });
+
+  it("Recent notes expands on the clicked note, highlighted; a click in the box opens it (HW-36)", async () => {
+    const recent: WidgetInstance = { ...NOTES, id: "rn1", type: "recent-notes" };
+    render(<Harness widgets={[recent]} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Kickoff notes/ }));
+    const box = screen.getByRole("dialog", { name: "Recent notes" });
+    const inBox = await within(box).findByRole("button", { name: /Kickoff notes/ });
+    expect(inBox.closest("[data-row]")?.className).toContain("bg-state-active");
+    fireEvent.click(inBox);
     expect(opened).toEqual([{ type: "note", id: "note-1" }]);
   });
 
@@ -204,6 +233,23 @@ describe("settings", () => {
     const box = screen.getByRole("dialog", { name: "Clock settings" });
     await waitFor(() => expect(within(box).getByRole("radiogroup", { name: "Size" })).toBeTruthy());
     expect(within(box).queryByRole("textbox", { name: "Name" })).toBeNull();
+  });
+
+  it("a titleless widget offers no Title row switch, and keeps its Name and sizes (HW-45)", async () => {
+    const capture: WidgetInstance = {
+      id: "q1",
+      type: "quick-capture",
+      size: "2x1",
+      x: 0,
+      y: 0,
+      config: {},
+    };
+    render(<Harness widgets={[capture]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Widget settings" }));
+    const box = screen.getByRole("dialog", { name: "Quick capture settings" });
+    await waitFor(() => expect(within(box).getByRole("radiogroup", { name: "Size" })).toBeTruthy());
+    expect(within(box).queryByRole("radiogroup", { name: "Title row" })).toBeNull();
+    expect(await within(box).findByRole("textbox", { name: "Name" })).toBeTruthy();
   });
 
   it("rename: a widget that draws its own title shows the name too", async () => {

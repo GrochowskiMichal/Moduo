@@ -118,11 +118,12 @@ describe("layout v2", () => {
     const loaded = await repo.load("ws");
     expect(loaded.origin).toBe("cloud");
     expect(loaded.layout.version).toBe(2);
-    // The saved Tasks tile opens as Focus (HW-10) and Calendar as Today (HW-12), in place.
+    // The saved Tasks tile opens as Focus (HW-10) and Calendar as Today (HW-12), in place;
+    // Quick capture fits to 2×1 (HW-45).
     expect(loaded.layout.pages[0]!.widgets.map((x) => [x.id, x.type, x.size, x.x, x.y])).toEqual([
       ["w-tasks", "focus", "4x2", 0, 0],
       ["w-cal", "today", "4x2", 4, 0],
-      ["w-qc", "quick-capture", "2x2", 4, 2],
+      ["w-qc", "quick-capture", "2x1", 4, 2],
       ["w-clock", "clock", "2x2", 6, 2],
     ]);
     await repo.flush();
