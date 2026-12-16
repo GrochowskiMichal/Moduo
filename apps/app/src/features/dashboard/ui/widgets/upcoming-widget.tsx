@@ -5,8 +5,9 @@
 // groups); the drawing is `upcoming-parts.tsx`. Check a task off with Undo:
 // it stays struck through in its day until you leave Home (H27 a), and
 // unticking it is the Undo. Hover a row for Start (the shared Focus run) and,
-// on a work session, Unschedule (with Undo). It follows a page's scope (HW-6):
-// the tasks source arrives filtered, and the title row names the scope.
+// on a work session, Unschedule (written when its Undo toast closes). It
+// follows a page's scope (HW-6): the tasks source arrives filtered, and the
+// title row names the scope.
 
 import { isOpenTask } from "@contracts/vocabularies";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -193,7 +194,7 @@ export function useUpcomingWidget(widgetId: string, canWrite: boolean, span: Upc
   return { days, actions, source };
 }
 
-/** What the title row says on a scoped page (HW-6), and whether rows drop their project. */
+/** What the title row says on a scoped page (HW-6), and whether one-line rows drop their project. */
 export function useUpcomingScope(): UpcomingScope | null {
   const { scope } = usePageScope();
   const buckets = useDashboardSource("tasks").data.buckets;

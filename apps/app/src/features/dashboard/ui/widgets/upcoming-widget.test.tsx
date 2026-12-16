@@ -1,6 +1,6 @@
 // HW-50 — the live Upcoming tile, drawn through the data context: the days
 // with work under their labels, Earlier's late rows, the empty state, a
-// project's page (its name in the title row, no project on the rows), a
+// project's page (its name in the title row, no project on one-line rows), a
 // "view" member, hover's Unschedule only for a work session, and the
 // expanded view's 14 days.
 import { afterEach, describe, expect, it } from "@rstest/core";

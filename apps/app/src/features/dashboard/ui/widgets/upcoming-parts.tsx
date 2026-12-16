@@ -14,8 +14,8 @@
 // Rows are Home's task row (Focus, View): the ring checks a task off in one
 // step and it stays struck through until you leave (H27 a); hover has Start
 // and, for a task on a work session, Unschedule. Earlier's "when" is in the
-// warning colour. On a project's page the rows drop the project (the title
-// row says it).
+// warning colour on one-line rows. On a project's page one-line rows drop the
+// project (the title row says it); two-line rows keep it, as drawn.
 
 import type { ReactNode } from "react";
 
@@ -54,12 +54,12 @@ const COLUMN_GAP = 24;
 /** Room under the rows for the stale line, px. */
 const STALE_H = 20;
 
-/** What the title row says on a scoped page, and whether the rows drop their project. */
+/** What the title row says on a scoped page, and whether one-line rows drop their project. */
 export interface UpcomingScope {
   label: string;
   /** The project's hue (a project's page), else null. */
   color: string | null;
-  /** The page is about one project: the rows leave it out. */
+  /** The page is about one project: one-line rows leave it out. */
   project: boolean;
 }
 
