@@ -85,15 +85,24 @@ test("Catch up widget and the Team line", async ({ page }) => {
   await expect(jana.locator("[data-team-now]")).toContainText("On vacation");
   await expect(jana.locator("[data-team-now] + [data-team-load]")).toHaveCount(1);
 
-  // The Catch up widget lists the direct message and opens Catch up.
-  const widget = page.locator("[data-catchup-widget]");
-  const waiting = widget.getByRole("button", {
-    name: new RegExp(`${MEMBER.name}.*sent you a message`),
+  // The saved "chat" tile opens as Catch up (HW-25) and lists the direct
+  // message. A click expands the tile on that row (HW-3).
+  const waiting = page.getByRole("button", {
+    name: new RegExp(`^${MEMBER.name} sent you a message`),
   });
   await expect(waiting).toBeVisible({ timeout: 30_000 });
-  // For comparing with frame 8 (kept with the run's results, not in the repo).
+  // For comparing with the studio's `catchW` frame (kept with the run's results, not in the repo).
   await page.screenshot({ path: test.info().outputPath("home.png") });
   await waiting.click();
+  const box = page.getByRole("dialog");
+  await expect(box).toBeVisible();
+  // In the box, a click on the row opens the message in its conversation.
+  await box.getByRole("button", { name: new RegExp(`^${MEMBER.name} sent you a message`) }).click();
+  await expect(page).toHaveURL(new RegExp(`/chat\\?.*c=${dm}`));
+
+  // The tile's title opens Catch up.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Catch up", exact: true }).click();
   await expect(page).toHaveURL(/\/chat\?.*view=catchup/);
   await expect(page.getByRole("heading", { name: "Catch up" })).toBeVisible({ timeout: 20_000 });
 });

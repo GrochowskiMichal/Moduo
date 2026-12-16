@@ -13,6 +13,7 @@ import type { ModulePermission } from "@/features/workspaces/types";
 
 import { isKnownKind, replaceKind } from "../engine/grid-engine";
 import { type DashboardLayout, WIDGET_TYPES, type WidgetType } from "../engine/types";
+import { progressLink } from "../project-progress-config";
 import { viewModuleLink } from "../view-source";
 import type {
   WidgetCaps,
@@ -47,6 +48,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "notes",
     openRoute: "/notes",
+    // HW-36: every saved tile opens as Recent notes (a 4×2 or 4×4 fits to 2×2 in place).
+    replacedBy: "recent-notes",
+  },
+  // HW-36 (W33): Notes' recently touched notes with their first line, fitted by height.
+  "recent-notes": {
+    type: "recent-notes",
+    label: "Recent notes",
+    moduleLabel: "Notes",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "notes",
+    openRoute: "/notes",
+    drawsOwnTitle: true,
   },
   calendar: {
     type: "calendar",
@@ -72,9 +87,7 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/calendar",
     drawsOwnTitle: true,
   },
-  // TV-H1: your tracked task time this week (TV-D14's entries), on web and
-  // desktop. The type keeps its old id so placed widgets carry over; the
-  // desktop window tracker it used to read stays dormant (tasks-v2 §17).
+  // TV-H1's time widget (your tracked task time this week).
   timetracking: {
     type: "timetracking",
     label: "Time",
@@ -84,6 +97,21 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    // HW-43: every saved tile opens as Time, in place.
+    replacedBy: "time",
+  },
+  // HW-43 (W11): your tracked time over the last 7 days (H76 a), by project
+  // and day, from TV-D14's entries. It follows a page's scope.
+  time: {
+    type: "time",
+    label: "Time",
+    moduleLabel: "Tasks",
+    sizes: ["1x1", "2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
   },
   email: {
     type: "email",
@@ -117,15 +145,22 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultSize: "2x2",
     defaultConfig: {},
     permissionModule: "tasks",
+    // HW-35 (H71 a): links are Activity's sentences now; a saved tile opens as
+    // Activity in place, and a page that has both keeps one.
+    replacedBy: "activity",
   },
+  // HW-35 (W35): what happened, in Activity's own sentences, under its day,
+  // newest first; recent links fold in. A saved 4×2 fits to 2×2 in place
+  // (`fitAllowedSizes`). It has no module page: "N more" opens the bell.
   activity: {
     type: "activity",
     label: "Activity",
     moduleLabel: "Tasks",
-    sizes: ["2x2", "4x2", "4x4"],
-    defaultSize: "4x2",
+    sizes: ["2x2", "4x4"],
+    defaultSize: "2x2",
     defaultConfig: {},
     permissionModule: "tasks",
+    drawsOwnTitle: true,
   },
   "needs-attention": {
     type: "needs-attention",
@@ -231,6 +266,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/tasks",
     drawsOwnTitle: true,
   },
+  // HW-13 (W02): the next meeting with its countdown and Join, else the next
+  // task with Start. A new kind: it replaces nothing.
+  "up-next": {
+    type: "up-next",
+    label: "Up next",
+    moduleLabel: "Calendar",
+    sizes: ["1x1", "2x1"],
+    defaultSize: "2x1",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/calendar",
+    drawsOwnTitle: true,
+  },
   // HW-20 (W14): tasks and mail waiting on someone else, oldest first. A new
   // kind: it replaces nothing. Mail is desktop-only and left out on the web.
   "waiting-on": {
@@ -238,6 +286,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     label: "Waiting on",
     moduleLabel: "Tasks",
     sizes: ["2x1", "2x2", "4x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
+  },
+  // HW-16 (W53): what's still open at the end of the day across modules, each
+  // with its one step; the button rolls your tasks to tomorrow. A new kind:
+  // it replaces nothing.
+  "close-day": {
+    type: "close-day",
+    label: "Close the day",
+    moduleLabel: "Tasks",
+    sizes: ["2x1", "2x2"],
     defaultSize: "2x2",
     defaultConfig: {},
     permissionModule: "tasks",
@@ -255,25 +317,31 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     drawsOwnTitle: true,
     face: true,
   },
+  // HW-45 (W31): a button under 200 px wide, else the field; no title row. The
+  // kind stays; a saved 2×2 or 4×2 fits to 2×1 in place.
   "quick-capture": {
     type: "quick-capture",
     label: "Quick capture",
     moduleLabel: "Tasks",
-    sizes: ["2x2", "4x2"],
-    defaultSize: "2x2",
+    sizes: ["1x1", "2x1"],
+    defaultSize: "2x1",
     defaultConfig: {},
     permissionModule: "tasks",
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
+    titleless: true,
   },
+  // HW-44 (W47): redraw only, at 2×1 and 2×2; a saved 4×2 or 4×4 fits to 2×2
+  // in place. Personal and parked as a module, so no lane and no module to open.
   habits: {
     type: "habits",
     label: "Habits",
-    sizes: ["2x2", "4x2", "4x4"],
-    defaultSize: "4x2",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
     defaultConfig: {},
+    drawsOwnTitle: true,
   },
-  // Chat's Catch up (chat v2 CV-22, CH35): what's waiting for you. It keeps
-  // v1's "Conversations" type id so saved dashboards keep their widget; a saved
-  // Big (4×4) instance is fitted to Extra large (4×2) when the layout loads (fitAllowedSizes). Reading works on a paused plan, so always offered.
+  // Chat's Catch up as CV-22 kept it under v1's "Conversations" type id.
   chat: {
     type: "chat",
     label: "Catch up",
@@ -282,6 +350,22 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultSize: "4x2",
     defaultConfig: {},
     openRoute: "/chat",
+    // HW-25: every saved tile opens as Catch up (W50), in place.
+    replacedBy: "catch-up",
+  },
+  // HW-25 (W50): chat waiting for you, in Catch up's words, newest first.
+  // Reading works on a paused plan, so it's always offered; with no access to
+  // Chat the tile says so. The title and ⌘-click open Catch up.
+  "catch-up": {
+    type: "catch-up",
+    label: "Catch up",
+    moduleLabel: "Chat",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    openRoute: "/chat",
+    openSearch: { view: "catchup" },
+    drawsOwnTitle: true,
   },
   pinned: {
     type: "pinned",
@@ -289,6 +373,24 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     sizes: ["2x2", "4x2"],
     defaultSize: "2x2",
     defaultConfig: {},
+    // HW-30: Pinned item is the Hub's smallest form; a saved tile opens as a
+    // Hub in place, its pick (`config.pinned`) kept.
+    replacedBy: "hub",
+  },
+  // HW-30 (W19): a client (or project, person) with its people, next meeting,
+  // open tasks and latest; at 1×1 and 2×1 it's Pinned item. About the tile's
+  // pick, else its page's scope (HW-6). Title and ⌘-click open what it's about.
+  hub: {
+    type: "hub",
+    label: "Hub",
+    moduleLabel: "Contacts",
+    sizes: ["1x1", "2x1", "2x2", "4x2", "4x4"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    // It reads the task store, like the other Contacts tiles.
+    permissionModule: "tasks",
+    openRoute: "/contacts",
+    drawsOwnTitle: true,
   },
   // TV-H1 (decision 12, CH70) → HW-23 W28 Team now: one row per person, Chat's
   // "now" line beside Tasks' load. `teamId` narrows it to one team (none =
@@ -305,27 +407,61 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     drawsOwnTitle: true,
   },
   // Soundspace: an ambient mix around your head. Its scene lives in the
-  // widget's config; it's personal, so no permission lane.
+  // widget's config; it's personal, so no permission lane. HW-44 (W12): 2×1
+  // and 2×2, as drawn; a saved 4×2 or 4×4 fits to 2×2 in place.
   soundspace: {
     type: "soundspace",
     label: "Soundspace",
-    sizes: ["2x2", "4x2", "4x4"],
-    defaultSize: "4x2",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
     defaultConfig: {},
+    drawsOwnTitle: true,
   },
   // ANW-12 (specs/anw-v1.md AC18): agents at work, leases, approvals and
   // questions waiting for me. Offered and shown only while agents are on; a
-  // placed tile keeps its cells while they're off (HW-5, AC12).
+  // placed tile keeps its cells while they're off (HW-5, AC12). HW-24 (W52):
+  // 2×2 and 4×2, as drawn; a saved 4×4 fits to 4×2 in place. Its title and
+  // "Open in Chat" go to Chat, where the agents' channel is.
   board: {
     type: "board",
     label: "Board",
-    moduleLabel: "D.I.",
-    sizes: ["4x2", "4x4"],
+    moduleLabel: "Chat",
+    sizes: ["2x2", "4x2"],
     defaultSize: "4x2",
     defaultConfig: {},
+    openRoute: "/chat",
     needsAgents: true,
+    drawsOwnTitle: true,
   },
-  // TV-H1: Upcoming's days (TV-U15), the ones with work in them.
+  // HW-47 (W51): the first Home's setup steps, each ticked by a real fact
+  // (features/dashboard/getting-started.ts). No module and no route: a step
+  // opens its own setup. It leaves Home once every step is done, or with ×.
+  "getting-started": {
+    type: "getting-started",
+    label: "Getting started",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    drawsOwnTitle: true,
+  },
+  // HW-48 (W25): one project's open against done and what's due next, with
+  // the time-against-done face. About the tile's pick, else its page's
+  // project (HW-6). The title opens the project. A new kind: it replaces nothing.
+  "project-progress": {
+    type: "project-progress",
+    label: "Project progress",
+    moduleLabel: "Tasks",
+    sizes: ["1x1", "2x1", "2x2"],
+    defaultSize: "2x1",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    linkFor: progressLink,
+    drawsOwnTitle: true,
+  },
+  // TV-H1: Upcoming's days (TV-U15), the ones with work in them. HW-50 (W48):
+  // redrawn on the kit at the studio's 2×2, 4×2 and 4×4; its title opens
+  // Tasks' Upcoming. It replaces nothing.
   upcoming: {
     type: "upcoming",
     label: "Upcoming",
@@ -335,23 +471,31 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    openSearch: { place: "upcoming" },
+    drawsOwnTitle: true,
   },
 };
 
 /** The widget types whose bodies exist in DB-5 (the rest are placeholders). */
 export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
   "focus",
-  "notes",
+  "recent-notes",
   "today",
-  "timetracking",
+  "time",
   "inbox",
-  "recently-linked",
   "activity",
   "people-to-reach",
-  "chat",
+  "catch-up",
   "team",
   "upcoming",
 ];
+
+/**
+ * Successors whose own tiles merge with a replaced kind's on the same page
+ * (HW-35, H71 a: a second Activity beside the first would repeat it). Every
+ * other successor keeps both, the old tile becoming a second successor tile.
+ */
+const MERGES_EXISTING: ReadonlySet<WidgetType> = new Set<WidgetType>(["activity"]);
 
 /**
  * Every saved tile of a replaced kind (`replacedBy`) becomes its successor, at
@@ -361,7 +505,9 @@ export const SHIPPED_WIDGET_TYPES: readonly WidgetType[] = [
  *
  * Kinds with the same successor merge in one pass (HW-22: Needs attention and
  * Reconnect → People to reach), so a page with one of each keeps one tile, the
- * first in reading order, and frees the other's cells.
+ * first in reading order, and frees the other's cells. For a successor in
+ * `MERGES_EXISTING` its own tiles on that page merge too, kept first: a page
+ * with Activity and Recently linked keeps its Activity tile.
  */
 export function retireReplacedKinds(layout: DashboardLayout): DashboardLayout {
   const bySuccessor = new Map<WidgetType, WidgetType[]>();
@@ -371,7 +517,9 @@ export function retireReplacedKinds(layout: DashboardLayout): DashboardLayout {
   }
   let out = layout;
   for (const [next, from] of bySuccessor) {
-    out = replaceKind(out, from, next, WIDGET_CATALOG[next].sizes);
+    out = replaceKind(out, from, next, WIDGET_CATALOG[next].sizes, {
+      mergeExisting: MERGES_EXISTING.has(next),
+    });
   }
   return out;
 }

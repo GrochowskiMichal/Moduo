@@ -4,6 +4,8 @@
 // as the room narrows: "then …" first, then the key, then "until", then the
 // whole pill. The Home Today widget (CALR-21) reads the same items.
 
+import { httpUrlOrNull } from "@/lib/external-url";
+
 import { type CalendarEventModel, eventChipsInRange } from "./events";
 import { localDayKey, startOfLocalDay, visibleRange } from "./lens";
 import { splitTeammateEvents } from "./teammates";
@@ -54,7 +56,7 @@ export function nowNextItems(events: readonly CalendarEventModel[], nowMs: numbe
     title: chip.title || "Untitled",
     startMs: chip.startMs,
     endMs: chip.endMs,
-    joinUrl: eventById.get(chip.eventId)?.conferenceUrl ?? null,
+    joinUrl: httpUrlOrNull(eventById.get(chip.eventId)?.conferenceUrl),
   }));
 }
 

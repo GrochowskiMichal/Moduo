@@ -26,7 +26,6 @@ export type GalleryCategory = (typeof GALLERY_CATEGORIES)[number];
 const PLACED: Partial<Record<WidgetType, GalleryCategory>> = {
   activity: "Chat",
   board: "Chat",
-  pinned: "Notes",
   soundspace: "Across modules",
 };
 

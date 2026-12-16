@@ -122,8 +122,8 @@ export function isMissedSession(task: Task, now: Date): boolean {
   return end < now.getTime();
 }
 
-/** The wall-clock moment a row's date stands for, when it has a time. */
-function timeOf(task: Task): number | null {
+/** The wall-clock moment a row's date stands for, when it has a time (Home's Upcoming too). */
+export function timeOf(task: Task): number | null {
   if (placedOnSession(task) && task.scheduledAt) return new Date(task.scheduledAt).getTime();
   if (task.dueTime && task.dueDate) {
     const [h, m] = task.dueTime.split(":").map(Number);

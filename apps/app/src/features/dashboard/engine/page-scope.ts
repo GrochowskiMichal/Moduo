@@ -41,8 +41,14 @@ export const FOLLOWS_SCOPE: ReadonlySet<WidgetType> = new Set<WidgetType>([
   "quick-capture",
   "deadlines",
   "view",
+  // HW-13:
+  "up-next",
   // HW-20: its tasks follow the scope; its mail follows a client's people.
   "waiting-on",
+  // HW-35: notices and links about a task in scope, or the scope itself.
+  "activity",
+  // HW-43: the time tracked on the scope's tasks.
+  "time",
 ]);
 
 /** A scope this client follows: a known kind. */
@@ -135,6 +141,51 @@ export function scopeWaitingMail<T extends { whoEmail: string | null }>(
 ): T[] {
   if (!people) return [];
   return rows.filter((r) => r.whoEmail !== null && emailMatches(r.whoEmail, people));
+}
+
+/** Whether an item (by type and id) belongs to the scope: a task in it, or the scope itself. */
+function itemInScope(
+  type: string | null,
+  id: string | null,
+  ids: ReadonlySet<string>,
+  scope: KnownScope,
+): boolean {
+  if (!type || !id) return false;
+  if (type === "task") return ids.has(id);
+  if (scope.kind === "project") return type === "bucket" && id === scope.id;
+  if (scope.kind === "client") return (type === "contact" || type === "company") && id === scope.id;
+  return false;
+}
+
+/**
+ * Activity's notices on a scoped page (HW-35): those about a task in scope
+ * (an Inbox notice by the task it names), or about the scope itself (a
+ * client's or a project's own notices). Mail, chat and the rest belong to no
+ * scope, so they leave.
+ */
+export function scopeNotifications<
+  T extends {
+    targetType: string | null;
+    targetId: string | null;
+    payload: Record<string, unknown>;
+  },
+>(items: readonly T[], ids: ReadonlySet<string>, scope: KnownScope): T[] {
+  return items.filter((n) => {
+    const taskId = n.payload.task_id;
+    if (typeof taskId === "string" && ids.has(taskId)) return true;
+    return itemInScope(n.targetType, n.targetId, ids, scope);
+  });
+}
+
+/** Activity's links on a scoped page (HW-35): a link with either end in scope. */
+export function scopeRecentLinks<
+  T extends { source: { type: string; id: string }; target: { type: string; id: string } },
+>(links: readonly T[], ids: ReadonlySet<string>, scope: KnownScope): T[] {
+  return links.filter(
+    (l) =>
+      itemInScope(l.source.type, l.source.id, ids, scope) ||
+      itemInScope(l.target.type, l.target.id, ids, scope),
+  );
 }
 
 /** Where Quick capture puts a task on a scoped page (H6 b: it adds there). */

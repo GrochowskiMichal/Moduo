@@ -189,7 +189,7 @@ Migration `20261017121000_chat_v2_decisions.sql`; see [the record](../archive/ch
 
 ## 2026-10-16 · CV-22 (Home widgets, export and the shortcut sheet) — the agent's choices (deferred to by Maciej)
 
-status: current
+status: current · by: dashboard 2026-12-15 "Catch up (HW-25)"
 
 Migration `20261017120000_chat_v2_home_export.sql`; see [the record](../archive/chat-v2/CV-22.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
 

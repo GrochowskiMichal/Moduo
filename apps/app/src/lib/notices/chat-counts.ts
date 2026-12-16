@@ -146,3 +146,12 @@ export function getChatCounts(): ChatCounts {
 export function useChatCounts(): ChatCounts {
   return useSyncExternalStore(subscribe, getChatCounts, getChatCounts);
 }
+
+/**
+ * One workspace's number (-1 before it has one), so a reader redraws only when
+ * that number moves (HW-25: Home re-reads Catch up on it).
+ */
+export function useChatCountFor(workspaceId: string | null): number {
+  const read = () => (workspaceId ? (snapshot.byWorkspace[workspaceId] ?? -1) : -1);
+  return useSyncExternalStore(subscribe, read, read);
+}

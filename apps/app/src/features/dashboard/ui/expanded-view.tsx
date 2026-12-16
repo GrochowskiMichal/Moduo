@@ -215,6 +215,12 @@ export function ExpandedView({
           e.preventDefault();
           (e.currentTarget as HTMLElement | null)?.focus();
         }}
+        // A field that owns Esc (HW-44: naming a habit) takes it to cancel its
+        // edit; the box stays open.
+        onEscapeKeyDown={(e) => {
+          const target = e.target as HTMLElement | null;
+          if (target?.closest?.("[data-own-escape]")) e.preventDefault();
+        }}
         onCloseAutoFocus={(e) => {
           if (!onReturnFocus) return;
           e.preventDefault();
@@ -392,7 +398,7 @@ function SettingsBody({
             />
           </Suspense>
         ) : null}
-        {meta?.face ? null : (
+        {meta?.face || meta?.titleless ? null : (
           <div className="flex flex-col gap-2">
             <Eyebrow as="p">Title row</Eyebrow>
             <SegmentedControl

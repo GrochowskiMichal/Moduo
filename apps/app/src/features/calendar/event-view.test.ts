@@ -69,6 +69,14 @@ describe("linkLines", () => {
   it("is no link without one", () => {
     expect(linkLines({ location: "The office" })).toBeNull();
   });
+
+  it("is no link, so no Join, unless it's http(s)", () => {
+    expect(linkLines({ conferenceUrl: "javascript:alert(1)" })).toBeNull();
+    expect(linkLines({ conferenceUrl: "data:text/html,<p>hi</p>" })).toBeNull();
+    expect(linkLines({ conferenceUrl: "http://example.com/room" })?.url).toBe(
+      "http://example.com/room",
+    );
+  });
 });
 
 describe("replyLabel", () => {

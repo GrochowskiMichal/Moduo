@@ -210,10 +210,12 @@ test("the Team widget shows each person's load, and nothing hidden or per-person
   await expect(milo).not.toContainText("(you)");
   await expect(hana).not.toContainText("30m");
 
-  // The time widget: your own tracked time this week.
-  await expect(page.getByText("this week · 30m today")).toBeVisible();
-  await expect(page.getByRole("button", { name: new RegExp(`Board deck ${tag}`) })).toBeVisible();
+  // Time (HW-43; the saved timetracking tile opens as Time): your own tracked
+  // time over the last 7 days, by project.
+  const time = page.locator('[data-widget-id="w-time"]');
+  await expect(time.getByRole("img", { name: "30m tracked" })).toBeVisible();
+  await expect(time.getByText(`Launch ${tag}`, { exact: true })).toBeVisible();
   // Upcoming: your coming days.
-  await expect(page.getByRole("button", { name: new RegExp(`Prep slides ${tag}`) })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Prep slides ${tag}`, exact: true })).toBeVisible();
   await expect(page.getByText(`Private errand ${tag}`)).toHaveCount(0);
 });

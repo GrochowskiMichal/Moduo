@@ -7,24 +7,27 @@ import { LazyBoardWidget } from "@/features/anw/lazy";
 import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget-lazy";
 
 import type { WidgetType } from "../engine/types";
-import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
-import { CatchupWidget } from "../ui/widgets/catchup-widget";
+import { ActivityWidgetLazy } from "../ui/widgets/activity-lazy";
+import { CatchUpWidgetLazy } from "../ui/widgets/catch-up-lazy";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
+import { CloseDayWidgetLazy } from "../ui/widgets/close-day-lazy";
 import { CountdownWidgetLazy } from "../ui/widgets/countdown-lazy";
 import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
-import { HabitsWidget } from "../ui/widgets/habits-widget";
+import { GettingStartedWidgetLazy } from "../ui/widgets/getting-started-lazy";
+import { HabitsWidgetLazy } from "../ui/widgets/habits-lazy";
+import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
-import { NotesWidget } from "../ui/widgets/notes-widget";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
-import { PinnedWidget } from "../ui/widgets/pinned-widget";
-import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
-import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
+import { ProjectProgressWidgetLazy } from "../ui/widgets/project-progress-lazy";
+import { QuickCaptureWidgetLazy } from "../ui/widgets/quick-capture-lazy";
+import { RecentNotesWidgetLazy } from "../ui/widgets/recent-notes-lazy";
 import { TeamNowWidgetLazy } from "../ui/widgets/team-now-lazy";
-import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
+import { TimeWidgetLazy } from "../ui/widgets/time-lazy";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
-import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
+import { UpNextWidgetLazy } from "../ui/widgets/up-next-widget-lazy";
+import { UpcomingWidgetLazy } from "../ui/widgets/upcoming-lazy";
 import { ViewWidgetLazy } from "../ui/widgets/view-widget-lazy";
 import { WaitingOnWidgetLazy } from "../ui/widgets/waiting-on-lazy";
 import { WeatherWidgetLazy } from "../ui/widgets/weather-lazy";
@@ -34,16 +37,23 @@ import type { WidgetComponent, WidgetDefinition } from "./types";
 const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // HW-10: W09 Focus (its own chunk).
   focus: FocusWidgetLazy,
-  notes: NotesWidget,
+  // HW-36: a saved Notes tile loads as Recent notes; this only covers a blob
+  // read before that (retireReplacedKinds).
+  notes: RecentNotesWidgetLazy,
   // HW-12: a saved calendar tile loads as Today; this only covers a blob read
   // before that (retireReplacedKinds).
   calendar: TodayWidgetLazy,
-  timetracking: TimetrackingWidget,
+  // HW-43: a saved timetracking tile loads as Time; this only covers a blob
+  // read before that (retireReplacedKinds).
+  timetracking: TimeWidgetLazy,
   // HW-18: a saved email tile loads as Inbox; this only covers a blob read
   // before that (retireReplacedKinds).
   email: InboxWidgetLazy,
-  "recently-linked": RecentlyLinkedWidget,
-  activity: ActivityFeedWidget,
+  // HW-35: a saved Recently linked tile loads as Activity; this only covers a
+  // blob read before that (retireReplacedKinds).
+  "recently-linked": ActivityWidgetLazy,
+  // HW-35: W35 Activity (its own chunk).
+  activity: ActivityWidgetLazy,
   // HW-22: saved Needs attention and Reconnect tiles load as People to reach;
   // this only covers a blob read before that (retireReplacedKinds).
   "needs-attention": PeopleToReachWidgetLazy,
@@ -57,15 +67,21 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   pomodoro: FocusTimerWidgetLazy,
   // HW-42: W46 Countdown (its own chunk).
   countdown: CountdownWidgetLazy,
-  "quick-capture": QuickCaptureWidget,
-  habits: HabitsWidget,
-  pinned: PinnedWidget,
-  // Chat v2 CV-22: Catch up keeps v1's type id, so saved dashboards keep it.
-  chat: CatchupWidget,
+  // HW-45: W31 Quick capture (its own chunk).
+  "quick-capture": QuickCaptureWidgetLazy,
+  // HW-44: W47 Habits (its own chunk).
+  habits: HabitsWidgetLazy,
+  // HW-30: a saved Pinned tile loads as a Hub; this only covers a blob read
+  // before that (retireReplacedKinds).
+  pinned: HubWidgetLazy,
+  // HW-25: a saved chat tile loads as Catch up; this only covers a blob read
+  // before that (retireReplacedKinds).
+  chat: CatchUpWidgetLazy,
   // HW-23: W28 Team now keeps the `team` kind (its own chunk, with Chat's now line).
   team: TeamNowWidgetLazy,
-  // TV-H1:
-  upcoming: UpcomingWidget,
+  // HW-50: W48 Upcoming (its own chunk).
+  upcoming: UpcomingWidgetLazy,
+  // HW-44: W12 Soundspace (its own chunk).
   soundspace: SoundspaceWidgetLazy,
   // ANW-12:
   board: LazyBoardWidget,
@@ -81,8 +97,24 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "waiting-on": WaitingOnWidgetLazy,
   // HW-18:
   inbox: InboxWidgetLazy,
+  // HW-16: W53 Close the day (its own chunk).
+  "close-day": CloseDayWidgetLazy,
+  // HW-13:
+  "up-next": UpNextWidgetLazy,
   // HW-22 (its own chunk):
   "people-to-reach": PeopleToReachWidgetLazy,
+  // HW-25: W50 Catch up (its own chunk).
+  "catch-up": CatchUpWidgetLazy,
+  // HW-36: W33 Recent notes (its own chunk).
+  "recent-notes": RecentNotesWidgetLazy,
+  // HW-30 (its own chunk):
+  hub: HubWidgetLazy,
+  // HW-43: W11 Time (its own chunk).
+  time: TimeWidgetLazy,
+  // HW-47: W51 Getting started (its own chunk).
+  "getting-started": GettingStartedWidgetLazy,
+  // HW-48: W25 Project progress (its own chunk).
+  "project-progress": ProjectProgressWidgetLazy,
 };
 
 export function getWidgetComponent(type: WidgetType): WidgetComponent {

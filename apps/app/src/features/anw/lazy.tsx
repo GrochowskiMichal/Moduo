@@ -5,7 +5,10 @@
 
 import { type ComponentProps, type ComponentType, lazy, type ReactNode, Suspense } from "react";
 
+import { Tile } from "../dashboard/kit/tile";
+import { useTileLayout, useTileName } from "../dashboard/kit/tile-box";
 import type { WidgetComponentProps } from "../dashboard/registry/types";
+import type { ExpandedSlotProps } from "../dashboard/registry/widget-slots";
 import type { ApprovalMessage } from "./approval-message";
 import type { LeaseLine } from "./lease-line";
 import type { QuestionCard } from "./question-message";
@@ -50,8 +53,41 @@ export const LazyWatchedItemWaitingLine = lazyPart<ComponentProps<typeof Watched
   () => import("./watched-waiting-line").then((m) => m.WatchedItemWaitingLine),
   true,
 );
-/** Home's Board widget (ANW-12). */
-export const LazyBoardWidget = lazyPart<WidgetComponentProps>(
-  () => import("../dashboard/ui/widgets/board-widget").then((m) => m.BoardWidget),
+const BoardPart = lazy(() =>
+  import("../dashboard/ui/widgets/board-widget").then((m) => ({ default: m.BoardWidget })),
+);
+
+/**
+ * A placed Board while agents are off (HW-5, AC12): hidden at rest, drawn in
+ * edit mode by its name alone, so it can be moved or removed. Its code never
+ * loads then.
+ */
+function BoardOff() {
+  const layout = useTileLayout();
+  const name = useTileName("Board");
+  return (
+    <Tile name="Board">
+      {/* With its title row hidden, the name goes in the body. */}
+      {layout.title ? null : (
+        <span className="truncate text-sm font-semibold text-foreground">{name}</span>
+      )}
+    </Tile>
+  );
+}
+
+/** Home's Board widget (ANW-12, HW-24). */
+export function LazyBoardWidget(props: WidgetComponentProps) {
+  const on = useAnw().enabled;
+  if (!on) return <BoardOff />;
+  return (
+    <Suspense fallback={null}>
+      <BoardPart {...props} />
+    </Suspense>
+  );
+}
+
+/** Board's expanded view (HW-24); nothing while agents are off. */
+export const LazyBoardExpanded = lazyPart<ExpandedSlotProps>(
+  () => import("../dashboard/ui/widgets/board-expanded").then((m) => m.BoardExpanded),
   true,
 );

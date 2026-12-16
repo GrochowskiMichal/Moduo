@@ -80,6 +80,7 @@ describe("resolveLoad", () => {
       "focus",
       "quick-capture",
       "today",
+      "up-next",
       "upcoming",
     ]);
   });

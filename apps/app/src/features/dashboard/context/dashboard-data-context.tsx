@@ -39,7 +39,7 @@ import {
 } from "@/features/email/home-source";
 import { mailStore } from "@/features/email/store/mail-store";
 import { useMailStore } from "@/features/email/store/use-mail-store";
-import type { RecentNoteRow } from "@/features/notes/recent";
+import type { RecentNoteRow } from "@/features/notes/home";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
 import type { WaitingMail } from "@/features/tasks/home-waiting";
@@ -50,8 +50,6 @@ import type {
   TaskWaitingEntry,
   TimeReportRow,
 } from "@/features/tasks/model";
-import { reportRange } from "@/features/tasks/time-report";
-import { useToday } from "@/features/tasks/use-today";
 import type { TaskView } from "@/features/tasks/views";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { sessionResources, useResource } from "@/lib/resource-cache";
@@ -62,37 +60,33 @@ import { onLifecycle } from "@/lib/sync/conductor/lifecycle";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import type { StoreSnapshot } from "@/lib/sync/store";
 import { syncedAtFor } from "@/lib/sync/synced-at";
-import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
+import type { CatchupChatData, MeetingNotesData } from "../close-day";
 import { countdownNeedsItems } from "../countdown-needs";
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
+import { hubNeeds, type HubReads, NO_HUB_READS } from "../hub-subject";
 import { viewNeeds } from "../view-source";
 import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
+import { activityOnScopedPage } from "./activity-data";
+import { EMPTY_CATCHUP_CHAT, NO_MEETING_NOTES, useCloseDayData } from "./close-day-data";
+import {
+  type GettingStartedData,
+  NO_GETTING_STARTED,
+  useGettingStartedSource,
+} from "./getting-started-data";
+import { useHubSource } from "./hub-data";
+import { type ClientNames, NO_CLIENT_NAMES, useClientNamesSource } from "./project-progress-data";
+import { useTimeReport } from "./time-data";
+import { idleSource, useSource, type WidgetSource } from "./use-source";
 import { waitingMailOf } from "./waiting-mail";
 
-/** Any module mutation can dispatch this to refresh every live widget. */
-export const DASHBOARD_DATA_REFRESH_EVENT = "moduo:data-refresh";
-
-export function requestDashboardDataRefresh(): void {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(DASHBOARD_DATA_REFRESH_EVENT));
-}
-
-export interface WidgetSource<T> {
-  data: T;
-  loading: boolean;
-  error: boolean;
-  /**
-   * When the last good value came (ms), for the kit's "Updated <time>" (HW-2,
-   * AC13): with `error`, the value shown is stale. Null or absent when there is
-   * no good value yet, so an error then is a first failure.
-   */
-  updatedAt?: number | null;
-  /** Refetch now; resolves once the fresh data has been applied (awaitable). */
-  reload: () => Promise<void>;
-}
+export {
+  DASHBOARD_DATA_REFRESH_EVENT,
+  requestDashboardDataRefresh,
+  type WidgetSource,
+} from "./use-source";
 
 export interface DashboardData {
   workspaceId: string | null;
@@ -139,6 +133,16 @@ export interface DashboardData {
   viewChat: WidgetSource<ViewChatData>;
   /** HW-20: mail waiting for a reply ("Remind me if no reply"), from the desktop mail engine. */
   waitingMail: WidgetSource<WaitingMailData>;
+  /** HW-16: Catch up's open items and the messages they point at (chat asked of you). */
+  catchupChat: WidgetSource<CatchupChatData>;
+  /** HW-16: which of today's meetings have a linked note. */
+  meetingNotes: WidgetSource<MeetingNotesData>;
+  /** HW-30: what the Hubs are about (`context/hub-data.ts`). */
+  hub: WidgetSource<HubReads>;
+  /** HW-47: the desktop app opened, and Home made yours (`context/getting-started-data.ts`). */
+  gettingStarted: WidgetSource<GettingStartedData>;
+  /** HW-48: client names for Project progress (`context/project-progress-data.ts`). */
+  clientNames: WidgetSource<ClientNames>;
 }
 
 /** What Waiting on reads of mail (HW-20): the engine's Follow-ups, desktop only (K10). */
@@ -217,76 +221,6 @@ export function storeSignals(
   return { loading: false, error: behind && syncedAt !== null, updatedAt: syncedAt };
 }
 
-function idleSource<T>(data: T): WidgetSource<T> {
-  return { data, loading: false, error: false, reload: () => Promise.resolve() };
-}
-
-/**
- * One presence-gated, race-safe read, kept for the session: its last good value
- * lives in the session cache (`lib/resource-cache.ts`), so coming back to Home
- * draws it on the first render and the refresh runs behind it (`loading` is
- * true only while there's no value yet). When `enabled` is false it stays idle
- * (never fetches). Reads again on mount, on `moduo:data-refresh`, on tab
- * re-focus and when `refreshKey` changes; the latest read wins; a failed read
- * keeps the last good value (or `empty`) and sets `error`.
- */
-function useSource<T>(
-  name: string,
-  enabled: boolean,
-  userId: string | null,
-  workspaceId: string | null,
-  empty: T,
-  fetcher: (runtime: ModuoRuntime, workspaceId: string) => Promise<T>,
-  /** Read again whenever this changes (a stamp of what the read depends on). */
-  refreshKey: string | number = 0,
-): WidgetSource<T> {
-  const key =
-    enabled && userId && workspaceId ? `dashboard:${name}:${userId}:${workspaceId}` : null;
-  const snap = useResource<T>(key);
-  const fetcherRef = useRef(fetcher);
-  // The first `empty` stays: array sources pass a fresh `[]` per render, and a
-  // new identity each render would redraw every reader.
-  const [emptyValue] = useState(empty);
-  useEffect(() => {
-    fetcherRef.current = fetcher;
-  });
-
-  const read = useCallback((): Promise<void> => {
-    const runtime = getRuntime();
-    if (!key || !workspaceId || !runtime) return Promise.resolve();
-    return sessionResources.fetch(key, () => fetcherRef.current(runtime, workspaceId));
-  }, [key, workspaceId]);
-
-  // On mount and on a new stamp, always a fresh read (the latest wins): reusing
-  // one still out from an earlier visit could miss an edit made since.
-  useEffect(() => {
-    void read();
-  }, [read, refreshKey]);
-
-  useEffect(() => {
-    if (!key || typeof window === "undefined") return;
-    const onRefresh = () => void read();
-    // Shown again: read again (from the app's one lifecycle source, DP-2).
-    const stopHearing = onLifecycle((event) => {
-      if (event === "visible") void read();
-    });
-    window.addEventListener(DASHBOARD_DATA_REFRESH_EVENT, onRefresh);
-    return () => {
-      window.removeEventListener(DASHBOARD_DATA_REFRESH_EVENT, onRefresh);
-      stopHearing();
-    };
-  }, [key, read]);
-
-  const data = key && snap.data !== undefined ? snap.data : emptyValue;
-  const loading = !!key && snap.loading;
-  const error = !!key && snap.error;
-  const updatedAt = key ? (snap.updatedAt ?? null) : null;
-  return useMemo(
-    () => ({ data, loading, error, updatedAt, reload: read }),
-    [data, loading, error, updatedAt, read],
-  );
-}
-
 /** A count that goes up every `ms` while `on` (a source's refresh stamp). */
 function useTicker(ms: number, on: boolean): number {
   const [tick, setTick] = useState(0);
@@ -322,6 +256,11 @@ const DEFAULT_DATA: DashboardData = {
   viewChannels: idleSource<ChatChannel[]>([]),
   viewChat: idleSource(EMPTY_VIEW_CHAT),
   waitingMail: idleSource(NO_WAITING_MAIL),
+  catchupChat: idleSource(EMPTY_CATCHUP_CHAT),
+  meetingNotes: idleSource(NO_MEETING_NOTES),
+  hub: idleSource(NO_HUB_READS),
+  gettingStarted: idleSource(NO_GETTING_STARTED),
+  clientNames: idleSource(NO_CLIENT_NAMES),
   // HW-42: every source key needs a default, or it gets no context.
   tasksComplete: false,
 };
@@ -353,8 +292,22 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "timetracking",
   // HW-14:
   "deadlines",
+  // HW-13:
+  "up-next",
   // HW-20:
   "waiting-on",
+  // HW-16:
+  "close-day",
+  // HW-30:
+  "hub",
+  // HW-43:
+  "time",
+  // HW-45: the projects, so the line and the button know the page's project.
+  "quick-capture",
+  // HW-47: "Capture a task" ticks on a task of your own.
+  "getting-started",
+  // HW-48:
+  "project-progress",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -380,10 +333,17 @@ export function DashboardDataProvider({
 }) {
   const present = useMemo(() => presentTypes(layout), [layout]);
   const has = (type: WidgetType) => present.has(type);
+  const hasAny = (...types: WidgetType[]) => types.some(has);
+  // Today (HW-12) and Up next (HW-13) read your own day: the calendar, the
+  // shared calendars that leave it, and Focus sessions.
+  // HW-30: a Hub's next meeting reads your calendar the same way.
+  const wantsDay = hasAny("today", "up-next", "hub");
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
   // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.
   const countdownItems = useMemo(() => countdownNeedsItems(layout), [layout]);
+  // HW-35: Activity on a scoped page follows the scope's tasks.
+  const activityScoped = useMemo(() => activityOnScopedPage(layout), [layout]);
   const viewChatKey = views.chatChannelIds.join(",");
   const chatVisible = useContext(WorkspaceContext)?.modulePermissions.chat !== "none";
 
@@ -399,7 +359,7 @@ export function DashboardDataProvider({
     getRuntime(),
     userId,
     workspaceId,
-    (TASK_STORE_KINDS.some(has) || views.any || countdownItems) && tasksVisible,
+    (TASK_STORE_KINDS.some(has) || views.any || countdownItems || activityScoped) && tasksVisible,
   );
   const snap = useStoreSnapshot(store);
   const reloadStore = useCallback(async () => {
@@ -430,8 +390,8 @@ export function DashboardDataProvider({
   // everyone's (only on tasks I can see: the queue's read policy asks the task's).
   // HW-11: the Focus timer starts on my Up next's head and skips to the next.
   // HW-15: a View's Filter may ask "In my Focus" and "Waiting on".
-  const wantsQueue =
-    has("focus") || has("team") || has("focus-timer") || has("pomodoro") || views.tasks;
+  // HW-13: Up next falls back to my Up next's head when no meeting is left.
+  const wantsQueue = hasAny("focus", "team", "focus-timer", "pomodoro", "up-next") || views.tasks;
   const taskQueue = useMemo<WidgetSource<TaskQueueEntry[]>>(
     () => ({
       data: store && wantsQueue ? snap.queue : NO_QUEUE,
@@ -454,7 +414,7 @@ export function DashboardDataProvider({
     }),
     [store, wantsWaiting, snap.waiting, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  const wantsSessions = has("today");
+  const wantsSessions = wantsDay;
   const taskSessions = useMemo<WidgetSource<TaskSession[]>>(
     () => ({
       data: store && wantsSessions ? snap.sessions : NO_SESSIONS,
@@ -465,57 +425,30 @@ export function DashboardDataProvider({
     }),
     [store, wantsSessions, snap.sessions, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  // The time widget: this week (Time & region's week and zone), read again
-  // when a tracked total in the store moves (a Focus save, Add time…, a
-  // teammate's save on a shared task) or Time & region changes.
-  const wantsTime = has("timetracking") && tasksVisible;
-  const region = useTimeRegion();
-  // A new day (a new week) reads again even when nothing was tracked: the
-  // saved zone's day, the one the report dates entries in (MOD-110).
-  const today = useToday(region.timeZone);
-  const trackedStamp = useMemo(() => {
-    if (!wantsTime || !store) return 0;
-    let sum = 0;
-    for (const t of snap.bundle.tasks) sum += t.timeSpentSeconds || 0;
-    return sum;
-  }, [wantsTime, store, snap.bundle.tasks]);
-  const timeReport = useSource<TimeReportRow[]>(
-    "time-report",
-    wantsTime,
+  // HW-43: Time, the last 7 days (context/time-data.ts). A saved
+  // timetracking tile loads as Time; both kinds read it.
+  const timeReport = useTimeReport({
+    enabled: hasAny("time", "timetracking") && tasksVisible,
     userId,
     workspaceId,
-    [],
-    async (rt, ws) => {
-      const range = reportRange(
-        "this_week",
-        new Date(),
-        region.weekStartsOn,
-        null,
-        region.timeZone,
-      );
-      const res = await rt.tasks.timeReport({
-        workspaceId: ws,
-        from: range.from,
-        to: range.to,
-        zone: region.timeZone,
-      });
-      return res.rows;
-    },
-    `${trackedStamp}:${today}:${region.weekStartsOn}:${region.timeZone}`,
-  );
+    // Without the store the snapshot has no tasks, so the stamp stays 0.
+    tasks: snap.bundle.tasks,
+  });
+  // HW-16: Close the day asks which of today's meetings have no notes.
   const calendar = useSource(
     "calendar",
-    has("calendar") || has("today") || countdownItems,
+    // HW-47: "Connect a calendar" ticks on a calendar login of your own.
+    hasAny("calendar", "close-day", "getting-started") || wantsDay || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
   );
   // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
-  // So does Countdown's item picker (HW-42).
+  // So do Countdown's item picker (HW-42) and Up next (HW-13).
   const calendarShared = useSource<readonly { calendarId: string }[]>(
     "calendar-shared",
-    has("today") || countdownItems,
+    has("close-day") || wantsDay || countdownItems,
     userId,
     workspaceId,
     [],
@@ -527,15 +460,16 @@ export function DashboardDataProvider({
   const mailHome = useMailHomeSource(has("inbox"), userId, workspaceId);
   const recentNotes = useSource<RecentNoteRow[]>(
     "notes",
-    has("notes"),
+    // HW-36: Recent notes (a saved Notes tile opens as it).
+    hasAny("notes", "recent-notes"),
     userId,
     workspaceId,
     [],
-    (rt, ws) => rt.notesV2.recent({ workspaceId: ws, limit: 12 }),
+    (rt, ws) => rt.notesV2.recent({ workspaceId: ws, limit: 20 }),
   );
   const recentLinks = useSource<RecentLinkItem[]>(
     "recent-links",
-    has("recently-linked"),
+    hasAny("activity", "recently-linked"),
     userId,
     workspaceId,
     [],
@@ -543,7 +477,7 @@ export function DashboardDataProvider({
   );
   const notifications = useSource<NotificationItem[]>(
     "notifications",
-    has("activity"),
+    hasAny("activity", "recently-linked"),
     userId,
     workspaceId,
     [],
@@ -663,9 +597,10 @@ export function DashboardDataProvider({
 
   // HW-20: the mail Waiting on lists, from the desktop engine's Follow-ups (a
   // local read, no sync). On the web there's no engine: mail is left out (K10).
+  // HW-16: Close the day lists the ones whose reminder is due by tonight.
   const waitingMail = useSource<WaitingMailData>(
     "waiting-mail",
-    has("waiting-on"),
+    hasAny("waiting-on", "close-day"),
     userId,
     workspaceId,
     NO_WAITING_MAIL,
@@ -685,6 +620,35 @@ export function DashboardDataProvider({
         throw e;
       }
     },
+  );
+
+  // HW-16: Close the day's replies owed in chat and today's meetings with no notes.
+  const { catchupChat, meetingNotes } = useCloseDayData({
+    enabled: has("close-day"),
+    // HW-25: Catch up reads the same chat (a saved "chat" tile opens as it).
+    catchUp: hasAny("catch-up", "chat"),
+    chatVisible,
+    userId,
+    workspaceId,
+    calendar,
+    calendarShared,
+    waitingMail,
+  });
+
+  const hubs = useMemo(() => hubNeeds(layout), [layout]);
+  const contactsVisible = useContext(WorkspaceContext)?.modulePermissions.contacts !== "none";
+  const hub = useHubSource(hubs, userId, workspaceId, contactsVisible);
+  const clientNames = useClientNamesSource(
+    has("project-progress"),
+    contactsVisible,
+    userId,
+    workspaceId,
+  );
+  const gettingStarted = useGettingStartedSource(
+    has("getting-started"),
+    layout,
+    userId,
+    workspaceId,
   );
 
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
@@ -725,6 +689,11 @@ export function DashboardDataProvider({
       viewChannels,
       viewChat,
       waitingMail,
+      catchupChat,
+      meetingNotes,
+      hub,
+      gettingStarted,
+      clientNames,
     }),
     [
       workspaceId,
@@ -752,6 +721,11 @@ export function DashboardDataProvider({
       viewChannels,
       viewChat,
       waitingMail,
+      catchupChat,
+      meetingNotes,
+      hub,
+      gettingStarted,
+      clientNames,
     ],
   );
 

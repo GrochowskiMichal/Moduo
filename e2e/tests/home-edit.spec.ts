@@ -81,8 +81,8 @@ test.afterAll(async () => {
 });
 
 /**
- *   notes notes .     .     pin   pin   timer timer
- *   notes notes .     .     pin   pin   timer timer
+ *   up    up    .     .     pin   pin   timer timer
+ *   up    up    .     .     pin   pin   timer timer
  *   .     .     .     .     .     .     .    .
  *   .     .     .     .     .     .     .    .
  */
@@ -101,7 +101,7 @@ async function seedHome(extra: Saved[] = []): Promise<void> {
           {
             id: "p1",
             widgets: [
-              { id: "w-notes", type: "notes", size: "2x2", x: 0, y: 0, config: {} },
+              { id: "w-upcoming", type: "upcoming", size: "2x2", x: 0, y: 0, config: {} },
               { id: "w-pin", type: "pinned", size: "2x2", x: 4, y: 0, config: {} },
               { id: "w-pomo", type: "focus-timer", size: "2x2", x: 6, y: 0, config: {} },
               ...extra.map((w) => ({ ...w, config: {} })),
@@ -158,9 +158,11 @@ async function openEditing(page: Page, extra: Saved[] = []): Promise<void> {
   await seedHome(extra);
   await signInPage(page, me, ws);
   await page.goto("/");
-  await expect(tile(page, "w-notes")).toBeVisible({ timeout: 30_000 });
+  await expect(tile(page, "w-upcoming")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Edit dashboard" }).click();
-  await expect(tile(page, "w-notes").getByRole("button", { name: "Remove widget" })).toBeVisible();
+  await expect(
+    tile(page, "w-upcoming").getByRole("button", { name: "Remove widget" }),
+  ).toBeVisible();
 }
 
 test("resize and gallery: the corner snaps to offered sizes, with no room it stays", async ({
@@ -169,8 +171,8 @@ test("resize and gallery: the corner snaps to offered sizes, with no room it sta
   await openEditing(page);
   const g = await grid(page);
 
-  // Notes offers 2×2, 4×2 and 4×4. Its corner, a little over one cell right: 4×2.
-  const corner = tile(page, "w-notes").locator("[data-resize-corner]");
+  // Upcoming offers 2×2, 4×2 and 4×4. Its corner, a little over one cell right: 4×2.
+  const corner = tile(page, "w-upcoming").locator("[data-resize-corner]");
   await expect(corner).toBeVisible();
   const start = await centreOf(corner);
   await page.mouse.move(start.x, start.y);
@@ -179,15 +181,15 @@ test("resize and gallery: the corner snaps to offered sizes, with no room it sta
   await page.mouse.move(start.x + g.stepX * 1.4, start.y + 4, { steps: 4 });
   // The tile redraws live at the size, and the size shows in the corner.
   await expect(page.locator("[data-resize-label]")).toHaveText("4×2");
-  await expect(tile(page, "w-notes")).toHaveAttribute("data-size", "4x2");
+  await expect(tile(page, "w-upcoming")).toHaveAttribute("data-size", "4x2");
   // Two rows further down: 4×4.
   await page.mouse.move(start.x + g.stepX * 1.4, start.y + g.stepY * 2.1, { steps: 6 });
   await expect(page.locator("[data-resize-label]")).toHaveText("4×4");
   await page.mouse.up();
   await expect(page.locator("[data-resize-label]")).toHaveCount(0);
-  await expect(tile(page, "w-notes")).toHaveAttribute("data-size", "4x4");
+  await expect(tile(page, "w-upcoming")).toHaveAttribute("data-size", "4x4");
   await expect
-    .poll(async () => (await savedWidgets()).find((w) => w.id === "w-notes")?.size)
+    .poll(async () => (await savedWidgets()).find((w) => w.id === "w-upcoming")?.size)
     .toBe("4x4");
 
   // Pinned (2×2, 4×2) can't grow into the Focus timer: No room, and nothing moves.
@@ -206,18 +208,20 @@ test("resize and gallery: the corner snaps to offered sizes, with no room it sta
   expect(saved.find((w) => w.id === "w-pomo")).toMatchObject({ size: "2x2", x: 6, y: 0 });
 
   // Escape mid-resize puts it back.
-  const notesCorner = await centreOf(corner);
-  await page.mouse.move(notesCorner.x, notesCorner.y);
+  const upcomingCorner = await centreOf(corner);
+  await page.mouse.move(upcomingCorner.x, upcomingCorner.y);
   await page.mouse.down();
-  await page.mouse.move(notesCorner.x - g.stepX * 1.6, notesCorner.y - g.stepY * 1.6, {
+  await page.mouse.move(upcomingCorner.x - g.stepX * 1.6, upcomingCorner.y - g.stepY * 1.6, {
     steps: 6,
   });
   await expect(page.locator("[data-resize-label]")).toHaveText("2×2");
   await page.keyboard.press("Escape");
   await page.mouse.up();
-  await expect(tile(page, "w-notes")).toHaveAttribute("data-size", "4x4");
+  await expect(tile(page, "w-upcoming")).toHaveAttribute("data-size", "4x4");
   // Escape cancelled the resize, not edit mode.
-  await expect(tile(page, "w-notes").getByRole("button", { name: "Remove widget" })).toBeVisible();
+  await expect(
+    tile(page, "w-upcoming").getByRole("button", { name: "Remove widget" }),
+  ).toBeVisible();
 });
 
 test("resize and gallery: the gallery places a widget by click and by drag", async ({ page }) => {
@@ -239,13 +243,13 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   await expect(preview).toBeVisible();
   // Layout sizes: edit mode eases the grid's tiles down a hair (a transform).
   const size = (l: Locator) => l.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
-  const [tw, th] = await size(tile(page, "w-notes"));
+  const [tw, th] = await size(tile(page, "w-upcoming"));
   const [pw, ph] = await size(preview);
   const rowGap = await page
     .locator("[data-home-grid]:not([inert] *)")
     .first()
     .evaluate((el) => Number.parseFloat(getComputedStyle(el).rowGap) || 0);
-  // As wide as the 2×2 Notes, one row of it high.
+  // As wide as the 2×2 Upcoming, one row of it high.
   expect(Math.abs((pw ?? 0) - (tw ?? 0))).toBeLessThan(2);
   expect(Math.abs((ph ?? 0) - ((th ?? 0) - rowGap) / 2)).toBeLessThan(2);
   await box.getByRole("button", { name: "Add to this page" }).click();
@@ -275,9 +279,10 @@ test("resize and gallery: the gallery places a widget by click and by drag", asy
   await expect(kind(page, "countdown")).toHaveCount(1);
   await expect(kind(page, "countdown").locator("..")).toHaveCSS("grid-column-start", "7");
   await expect(kind(page, "countdown").locator("..")).toHaveCSS("grid-row-start", "3");
+  // The saved Pinned tile is written back as Hub, its replacement (HW-30).
   await expect
     .poll(async () => (await savedWidgets()).map((w) => w.type).sort())
-    .toEqual(["countdown", "focus-timer", "notes", "pinned", "weather"]);
+    .toEqual(["countdown", "focus-timer", "hub", "upcoming", "weather"]);
 });
 
 test("resize and gallery: a widget that needs agents waits while they're off", async ({ page }) => {
@@ -295,12 +300,12 @@ test("resize and gallery: a widget that needs agents waits while they're off", a
 
   await page.getByRole("button", { name: "Done" }).click();
   await expect(tile(page, "w-board")).toHaveCount(0);
-  await expect(tile(page, "w-notes")).toBeVisible();
+  await expect(tile(page, "w-upcoming")).toBeVisible();
   // Its cells stay its own.
   expect((await savedWidgets()).map((w) => w.type).sort()).toEqual([
     "board",
     "focus-timer",
-    "notes",
     "pinned",
+    "upcoming",
   ]);
 });

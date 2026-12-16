@@ -51,7 +51,7 @@ describe("gallery search", () => {
   it("finds by name across categories, case and spacing aside", () => {
     const offered = WIDGET_TYPES.filter((t) => !WIDGET_CATALOG[t].replacedBy);
     const hits = searchGallery(offered, "  NOTE ");
-    expect(hits).toContain("notes");
+    expect(hits).toContain("recent-notes");
     for (const type of hits) {
       expect(WIDGET_CATALOG[type].label.toLowerCase()).toContain("note");
     }
