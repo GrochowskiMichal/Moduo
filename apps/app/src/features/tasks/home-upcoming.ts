@@ -20,7 +20,7 @@ import {
   inCoverage,
   inUpcoming,
   orderUpcoming,
-  placedOnSession,
+  timeOf,
   type UpcomingCoverage,
   upcomingGroupOf,
 } from "./upcoming";
@@ -60,17 +60,6 @@ function labelOf(key: string, offset: number, now: Date): string {
   return `${WEEKDAY.format(day)} ${formatDate(day, now)}`;
 }
 
-/** The moment a row's date stands for when it has a time: its session's start, else its due time. */
-function timeOf(task: Task): Date | null {
-  if (placedOnSession(task) && task.scheduledAt) return new Date(task.scheduledAt);
-  if (!task.dueDate || !task.dueTime) return null;
-  const [h, m] = task.dueTime.split(":").map(Number);
-  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
-  const d = new Date(task.dueDate);
-  d.setHours(h ?? 0, m ?? 0, 0, 0);
-  return d;
-}
-
 /**
  * A row's "when": inside a day the time ("14:00"), nothing when untimed;
  * in Earlier how late, "2 days" with `late` (drawn "2 days late"); in Later
@@ -88,7 +77,7 @@ function whenOf(
   }
   if (key === "later") return { when: formatDate(at, now), late: false };
   const time = timeOf(task);
-  return { when: time ? formatTime(time) : null, late: false };
+  return { when: time === null ? null : formatTime(new Date(time)), late: false };
 }
 
 /**

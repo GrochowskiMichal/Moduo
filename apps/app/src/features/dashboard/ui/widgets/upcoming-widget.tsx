@@ -23,6 +23,7 @@ import { patchOf } from "@/features/tasks/write-plan";
 import { useFocusPrefs } from "@/lib/focus-prefs";
 import { getRuntime } from "@/lib/runtime";
 import { findWorkspaceStore } from "@/lib/sync/store";
+import { undoToast } from "@/lib/undo-toast";
 import { useAuth } from "@/providers/auth-provider";
 
 import {
@@ -115,44 +116,32 @@ export function useUpcomingWidget(widgetId: string, canWrite: boolean, span: Upc
         { timer: prefs.timer },
       );
     };
-    /** Put a task's work session at `scheduledAt` (null: none); true once the server has it. */
-    const setSession = async (id: string, scheduledAt: string | null): Promise<boolean> => {
-      const found = storeOf();
-      if (!found) return false;
-      const { runtime, store, workspaceId: ws } = found;
-      const write = store.begin([patchOf(id, { scheduledAt })]);
-      try {
-        const saved = scheduledAt
-          ? await runtime.tasks.opReschedule({ workspaceId: ws, taskId: id, scheduledAt })
-          : await runtime.tasks.opUnschedule({ workspaceId: ws, taskId: id });
-        write.settle({ tasks: [saved] });
-        return true;
-      } catch {
-        write.fail();
-        return false;
-      } finally {
-        requestDashboardDataRefresh();
-      }
-    };
+    /**
+     * Unschedule: the row leaves at once, and the server write waits until
+     * the Undo toast closes, so Undo is only a local revert (a write that
+     * already landed can't be put back whole: the other sessions, the
+     * session's length and holder would change).
+     */
     const unschedule = (row: FocusRow) => {
-      const was = row.task.scheduledAt;
-      if (!canWrite || !was) return;
+      const found = storeOf();
+      if (!found || !canWrite || !row.task.scheduledAt) return;
+      const { runtime, store, workspaceId: ws } = found;
       const id = row.task.id;
-      void setSession(id, null).then((ok) => {
-        if (!ok) {
-          toast.error("Couldn't unschedule that task.");
-          return;
-        }
-        toast("Unscheduled", {
-          action: {
-            label: "Undo",
-            onClick: () => {
-              void setSession(id, was).then((back) => {
-                if (!back) toast.error("Couldn't put that back.");
-              });
-            },
-          },
-        });
+      const write = store.begin([patchOf(id, { scheduledAt: null })]);
+      undoToast("Unscheduled", {
+        onUndo: () => write.fail(),
+        onCommit: () => {
+          runtime.tasks
+            .opUnschedule({ workspaceId: ws, taskId: id })
+            .then(
+              (saved) => write.settle({ tasks: [saved] }),
+              () => {
+                write.fail();
+                toast.error("Couldn't unschedule that task.");
+              },
+            )
+            .finally(requestDashboardDataRefresh);
+        },
       });
     };
     return {

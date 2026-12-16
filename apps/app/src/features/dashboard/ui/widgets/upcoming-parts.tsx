@@ -135,7 +135,7 @@ function Days({ days, fit, width, props, indexOf, highlight }: DaysProps) {
                 variant={fit.variant}
                 showProject={width >= PROJECT_MIN}
                 hideProject={scope?.project ?? false}
-                lateTone={day.late && fit.variant.lines === 1}
+                lateTone={day.late}
                 whenSlot
                 canWrite={canWrite}
                 actions={actions}

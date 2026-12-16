@@ -169,9 +169,9 @@ interface RowProps {
   hoverActions?: boolean;
   /** The expanded view's highlighted row (H26 a). */
   highlight?: boolean;
-  /** No project at all, in either variant (Upcoming on its project's page, HW-50). */
+  /** One-line rows leave the project off (Upcoming on its project's page, HW-50). */
   hideProject?: boolean;
-  /** The "when" in the warning text colour (Upcoming's Earlier, HW-50). */
+  /** One-line rows draw the "when" in the warning colour (Upcoming's Earlier, HW-50). */
   lateTone?: boolean;
   /** Hover's controls' names, when they aren't Focus's. */
   hoverLabels?: HoverLabels;
@@ -254,8 +254,6 @@ function TwoLineRow({
   hover,
   hoverActions = true,
   highlight,
-  hideProject,
-  lateTone,
   hoverLabels,
 }: RowProps) {
   const open = useOpen(row, actions);
@@ -275,13 +273,9 @@ function TwoLineRow({
             row.done && "opacity-50",
           )}
         >
-          <When row={row} className={lateTone ? "text-warning-text" : undefined} />
-          {hideProject ? null : (
-            <>
-              <ProjectDot color={row.projectColor} />
-              <span className="truncate">{row.project}</span>
-            </>
-          )}
+          <When row={row} />
+          <ProjectDot color={row.projectColor} />
+          <span className="truncate">{row.project}</span>
           {row.estimate ? <Keep className="text-subtle-foreground">{row.estimate}</Keep> : null}
         </span>
       </span>

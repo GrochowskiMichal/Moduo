@@ -160,11 +160,22 @@ describe("the live Upcoming", () => {
     expect(screen.getByText("Nothing due in the next days")).toBeTruthy();
   });
 
-  it("on a project's page names it in the title row and leaves the project off the rows", () => {
-    const scoped = TASKS.filter((t) => t.bucketId === "p-nw");
-    render(<Live tasks={scoped} size="4x4" scope={{ kind: "project", id: "p-nw" }} />);
-    expect(screen.getAllByText("Northwind")).toHaveLength(1);
+  it("on a project's page names it in the title row and leaves it off one-line rows", () => {
+    const scope = { kind: "project" as const, id: "p-nw" };
+    const scoped = TASKS.filter((t) => t.bucketId === "p-nw" && t.statusCategory !== "done");
+    // Two-line rows keep the project, so their second line is never empty (as drawn).
+    const { unmount } = render(<Live tasks={scoped} size="4x4" scope={scope} />);
+    expect(screen.getAllByText("Northwind")).toHaveLength(1 + scoped.length);
     expect(screen.getByRole("button", { name: "Send the revised scope" })).toBeTruthy();
+    unmount();
+    // Too many for two lines: one-line rows, the project only in the title row.
+    const busy = [
+      ...scoped,
+      ...Array.from({ length: 10 }, (_, i) => task(`Filler ${i}`, { dueDate: dayAt(1) })),
+    ];
+    render(<Live tasks={busy} size="2x2" scope={scope} />);
+    expect(screen.getAllByText("Northwind")).toHaveLength(1);
+    expect(screen.getByText(/^[2-9]\d* more$|^\d{2,} more$/)).toBeTruthy();
   });
 
   it("offers Unschedule only on a work session, and nothing to a view member", () => {
