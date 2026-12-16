@@ -11,6 +11,7 @@ import type { WidgetInstance, WidgetSize } from "../../dashboard/engine/types";
 import { TileBoxProvider } from "../../dashboard/kit/tile-box";
 import { TILE_BOXES, tileBoxFor } from "../../dashboard/kit/tile-boxes";
 import { EMPTY_SCENE, sceneFromMix, sceneToConfig } from "../model";
+import { SoundspaceExpanded } from "./soundspace-expanded";
 import { SoundspaceWidget } from "./soundspace-widget";
 
 beforeAll(() => {
@@ -94,5 +95,41 @@ describe("the live Soundspace tile", () => {
     view.rerender(<Live config={sceneToConfig(sceneFromMix("cabin", 0.7))} />);
     expect(screen.getByText("Wind in pines")).toBeTruthy();
     expect(screen.queryByText("Rain on window")).toBeNull();
+  });
+});
+
+describe("Soundspace's expanded view", () => {
+  const box = (config: Record<string, unknown>, canWrite = true) => (
+    <TooltipProvider>
+      <SoundspaceExpanded
+        widget={widget(config)}
+        canWrite={canWrite}
+        updateConfig={() => {}}
+        item="fire"
+        close={() => {}}
+      />
+    </TooltipProvider>
+  );
+
+  it("has the mixes, the timer, every sound with Remove, and Add", () => {
+    render(box(RAINY));
+    expect(screen.getByRole("button", { name: "Cabin night" })).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Stop playing after" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Fireplace" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add a sound" })).toBeTruthy();
+  });
+
+  it("a reader gets no Remove, no Add, and the mixes can't be loaded", () => {
+    render(box(RAINY, false));
+    expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
+    expect(screen.queryByText("Add a sound")).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Cabin night" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("an empty space says so, quietly", () => {
+    render(box(sceneToConfig(EMPTY_SCENE)));
+    expect(screen.getByText("Nothing in the mix yet")).toBeTruthy();
   });
 });
