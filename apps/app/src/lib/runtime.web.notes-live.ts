@@ -206,6 +206,8 @@ function acquire(client: LiveClient, userId: string, listener: Listener, opts: O
         // nobody: every join catches up with a pull, and says it's here.
         if (status !== "SUBSCRIBED") return;
         for (const l of made.listeners) l.onRejoin();
+        // A fresh start: a note refused so far is re-asked quickly again.
+        for (const note of made.notes.values()) note.answers = 0;
         made.beat();
       });
 

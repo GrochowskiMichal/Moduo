@@ -324,7 +324,10 @@ export function createLeader(deps: LeaderDeps) {
   const heardRun = (m: Extract<Message, { t: "run" }>) => {
     if (m.tab !== tab || leading || inflight.has(m.key)) return;
     const spec = metaOf(m.key);
-    if (spec && (spec.background || !deps.hidden())) readHere(m.key);
+    // Hidden, it reads nothing, a background poll included (DP-5): a person's
+    // tabs in other workspaces would each stamp the same client every minute,
+    // and the leader stamps it already.
+    if (spec && !deps.hidden()) readHere(m.key);
   };
 
   /** One follower key: hold its clock when only followers have it. */

@@ -392,4 +392,24 @@ describe("one beat for all notes (DP-5, AC10)", () => {
     });
     b.close();
   });
+
+  it("a rejoin starts over: a note refused so far is re-asked quickly again", async () => {
+    rs.useFakeTimers();
+    const { client, rpcCalls, opened } = fakeClient([null]);
+    const live = joinNoteLive(
+      client,
+      { noteId: NOTE, selfUserId: "me", ...handlers().join },
+      { earlyRetryMs: 50, heartbeatMs: HEARTBEAT_MS },
+    );
+    await rs.advanceTimersByTimeAsync(1000);
+    // The quick tries are used up: the slow beat from here.
+    const before = beats(rpcCalls).length;
+    await rs.advanceTimersByTimeAsync(1000);
+    expect(beats(rpcCalls)).toHaveLength(before);
+
+    opened[0]!.channel.status?.("SUBSCRIBED");
+    await rs.advanceTimersByTimeAsync(1000);
+    expect(beats(rpcCalls)).toHaveLength(before * 2);
+    live.close();
+  });
 });
