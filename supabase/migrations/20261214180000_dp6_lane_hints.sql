@@ -21,6 +21,10 @@
 -- The supabase_realtime publication stays as is: older builds still listen
 -- with Postgres Changes until they update.
 
+-- 57 triggers on 19 busy tables, each locking out writes until this commits:
+-- give up rather than queue everyone behind one long writer.
+SET LOCAL lock_timeout = '5s';
+
 -- ── What a transaction changed, waiting for its commit ───────────────────────
 
 CREATE TABLE IF NOT EXISTS private.hint_pending (
