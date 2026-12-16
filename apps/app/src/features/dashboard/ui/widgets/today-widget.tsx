@@ -135,8 +135,12 @@ export function joinMeeting(url: string): void {
   openExternalHttpUrl(url);
 }
 
-/** "11:30 to 12:00"; a task due at a time is its time alone. */
+/** An all-day event's time (Agenda, HW-51). */
+const ALL_DAY = "All day";
+
+/** "11:30 to 12:00"; a task due at a time is its time alone; an all-day event "All day". */
 function timeRange(item: DayItem): string {
+  if (item.allDay) return ALL_DAY;
   const start = formatTimeOfDay(item.startMs);
   return item.endMs === null ? start : `${start} to ${formatTimeOfDay(item.endMs)}`;
 }
@@ -265,7 +269,7 @@ export function DayRow({ item, variant, nowMs, onOpen, dim, highlight, shortcut 
         )}
       >
         {/* The gutter drops AM / PM (the day reads in order); the time range has it. */}
-        <Keep>{formatShortTime(item.startMs)}</Keep>
+        <Keep>{item.allDay ? ALL_DAY : formatShortTime(item.startMs)}</Keep>
       </span>
       <CalendarBar item={item} />
       <RowText item={item} lines={variant.lines === 1 ? 1 : 2} nowMs={nowMs} />
@@ -278,8 +282,22 @@ export function DayRow({ item, variant, nowMs, onOpen, dim, highlight, shortcut 
   );
 }
 
-/** The next meeting, large on the left (H56 a): its countdown, time, place and Join. */
-function NextColumn({ item, nowMs }: { item: DayItem; nowMs: number }) {
+/**
+ * The next meeting, large on the left (H56 a): its countdown, time, place and
+ * Join. Agenda (HW-51) names a later day instead of the countdown (`label`),
+ * and its Join leaves ⇧⌘J to Today (`shortcut`).
+ */
+export function NextColumn({
+  item,
+  nowMs,
+  label,
+  shortcut = true,
+}: {
+  item: DayItem;
+  nowMs: number;
+  label?: string;
+  shortcut?: boolean;
+}) {
   const layout = useTileLayout();
   return (
     <div
@@ -289,7 +307,7 @@ function NextColumn({ item, nowMs }: { item: DayItem; nowMs: number }) {
       style={{ width: layout.leftWidth }}
     >
       <Eyebrow>
-        <Keep>{startsInLabel(item, nowMs)}</Keep>
+        <Keep>{label ?? startsInLabel(item, nowMs)}</Keep>
       </Eyebrow>
       <p className="mt-2 line-clamp-3 text-2xl text-foreground">{item.title}</p>
       <p className="mt-2 text-xs text-muted-foreground tabular-nums">
@@ -300,7 +318,7 @@ function NextColumn({ item, nowMs }: { item: DayItem; nowMs: number }) {
       ) : null}
       {item.joinUrl ? (
         <div className="mt-4 flex">
-          <JoinButton item={item} />
+          <JoinButton item={item} shortcut={shortcut} />
         </div>
       ) : null}
     </div>

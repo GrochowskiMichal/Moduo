@@ -102,7 +102,10 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   "src/features/dashboard/ui/widgets/widget-primitives.tsx": ["children"],
   // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
   // ("Meetings", "Personal", "Your work"), all the app's own words.
-  "src/features/dashboard/ui/widgets/today-widget.tsx": ["startsInLabel(item, nowMs)", "l.name"],
+  "src/features/dashboard/ui/widgets/today-widget.tsx": [
+    "label ?? startsInLabel(item, nowMs)",
+    "l.name",
+  ],
   // Up next (HW-13): the countdown ("In 50 min", "Now, 18 min left", "Next
   // task"), the app's own words from `upNextLabel`.
   "src/features/dashboard/ui/widgets/up-next-widget.tsx": ["label"],
