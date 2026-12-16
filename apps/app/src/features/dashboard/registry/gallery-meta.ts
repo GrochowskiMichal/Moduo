@@ -9,6 +9,7 @@ import {
   CalendarClock,
   CalendarDays,
   CheckSquare,
+  CircleCheck,
   Clock,
   CloudSun,
   FileText,
@@ -103,6 +104,11 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   "catch-up": {
     icon: Inbox,
     description: "What's waiting for you in Chat: mentions, replies, messages.",
+  },
+  // HW-47:
+  "getting-started": {
+    icon: CircleCheck,
+    description: "A few setup steps that tick themselves as you go, each opening its setup.",
   },
   hub: {
     icon: Pin,

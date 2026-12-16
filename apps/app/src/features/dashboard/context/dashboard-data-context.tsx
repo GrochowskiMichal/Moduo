@@ -71,6 +71,11 @@ import { viewNeeds } from "../view-source";
 import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
 import { activityOnScopedPage } from "./activity-data";
 import { EMPTY_CATCHUP_CHAT, NO_MEETING_NOTES, useCloseDayData } from "./close-day-data";
+import {
+  type GettingStartedData,
+  NO_GETTING_STARTED,
+  useGettingStartedSource,
+} from "./getting-started-data";
 import { useHubSource } from "./hub-data";
 import { useTimeReport } from "./time-data";
 import { idleSource, useSource, type WidgetSource } from "./use-source";
@@ -133,6 +138,8 @@ export interface DashboardData {
   meetingNotes: WidgetSource<MeetingNotesData>;
   /** HW-30: what the Hubs are about (`context/hub-data.ts`). */
   hub: WidgetSource<HubReads>;
+  /** HW-47: the desktop app opened, and Home made yours (`context/getting-started-data.ts`). */
+  gettingStarted: WidgetSource<GettingStartedData>;
 }
 
 /** What Waiting on reads of mail (HW-20): the engine's Follow-ups, desktop only (K10). */
@@ -249,6 +256,7 @@ const DEFAULT_DATA: DashboardData = {
   catchupChat: idleSource(EMPTY_CATCHUP_CHAT),
   meetingNotes: idleSource(NO_MEETING_NOTES),
   hub: idleSource(NO_HUB_READS),
+  gettingStarted: idleSource(NO_GETTING_STARTED),
   // HW-42: every source key needs a default, or it gets no context.
   tasksComplete: false,
 };
@@ -292,6 +300,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "time",
   // HW-45: the projects, so the line and the button know the page's project.
   "quick-capture",
+  // HW-47: "Capture a task" ticks on a task of your own.
+  "getting-started",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -421,7 +431,8 @@ export function DashboardDataProvider({
   // HW-16: Close the day asks which of today's meetings have no notes.
   const calendar = useSource(
     "calendar",
-    hasAny("calendar", "close-day") || wantsDay || countdownItems,
+    // HW-47: "Connect a calendar" ticks on a calendar login of your own.
+    hasAny("calendar", "close-day", "getting-started") || wantsDay || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
@@ -621,6 +632,12 @@ export function DashboardDataProvider({
   const hubs = useMemo(() => hubNeeds(layout), [layout]);
   const contactsVisible = useContext(WorkspaceContext)?.modulePermissions.contacts !== "none";
   const hub = useHubSource(hubs, userId, workspaceId, contactsVisible);
+  const gettingStarted = useGettingStartedSource(
+    has("getting-started"),
+    layout,
+    userId,
+    workspaceId,
+  );
 
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
@@ -663,6 +680,7 @@ export function DashboardDataProvider({
       catchupChat,
       meetingNotes,
       hub,
+      gettingStarted,
     }),
     [
       workspaceId,
@@ -693,6 +711,7 @@ export function DashboardDataProvider({
       catchupChat,
       meetingNotes,
       hub,
+      gettingStarted,
     ],
   );
 

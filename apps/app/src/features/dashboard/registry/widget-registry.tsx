@@ -17,6 +17,7 @@ import { CountdownWidgetLazy } from "../ui/widgets/countdown-lazy";
 import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
+import { GettingStartedWidgetLazy } from "../ui/widgets/getting-started-lazy";
 import { HabitsWidget } from "../ui/widgets/habits-widget";
 import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
@@ -108,6 +109,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   hub: HubWidgetLazy,
   // HW-43: W11 Time (its own chunk).
   time: TimeWidgetLazy,
+  // HW-47: W51 Getting started (its own chunk).
+  "getting-started": GettingStartedWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

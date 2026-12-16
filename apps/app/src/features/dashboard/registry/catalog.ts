@@ -425,6 +425,17 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     needsAgents: true,
     drawsOwnTitle: true,
   },
+  // HW-47 (W51): the first Home's setup steps, each ticked by a real fact
+  // (features/dashboard/getting-started.ts). No module and no route: a step
+  // opens its own setup. It leaves Home once every step is done, or with ×.
+  "getting-started": {
+    type: "getting-started",
+    label: "Getting started",
+    sizes: ["2x1", "2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    drawsOwnTitle: true,
+  },
   // TV-H1: Upcoming's days (TV-U15), the ones with work in them.
   upcoming: {
     type: "upcoming",

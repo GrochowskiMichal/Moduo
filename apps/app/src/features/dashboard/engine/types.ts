@@ -114,6 +114,8 @@ export const WIDGET_TYPES = [
   "hub",
   // HW-43: Time (W11), tracked time over the last 7 days; replaces "timetracking".
   "time",
+  // HW-47: Getting started (W51), the first Home's setup steps; new, replaces nothing.
+  "getting-started",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];
