@@ -65,6 +65,12 @@ describe("which tiles hold the workspace's task store", () => {
   });
 });
 
+describe("what Agenda reads (HW-51)", () => {
+  it("a page with only Agenda on it loads the task store, for its work sessions", () => {
+    expect(TASK_STORE_KINDS).toContain("agenda");
+  });
+});
+
 describe("what Up next reads (HW-13)", () => {
   it("a page with only Up next on it loads the task store", () => {
     expect(TASK_STORE_KINDS).toContain("up-next");

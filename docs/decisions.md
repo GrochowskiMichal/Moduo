@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-16 · Agenda (HW-51): the next seven days of your calendar from now, by day, in Today's rows; all-day events lead their day; the next meeting on the left from 860 px inside
 - 2026-12-16 · Team now (HW-23): the Team widget redrawn on the kit, each person with Chat's now line and Tasks' load line, commas, people only
 - 2026-12-15 · On my plate (HW-21): what waits on you, oldest first, from tasks handed or assigned to you, mentions and comments on tasks, and chat that asks something of you
 - 2026-12-16 · Soundspace and Habits (HW-44): both redrawn at 2×1 and 2×2 on the kit; the whole mixer and every habit's four weeks move into the expanded view

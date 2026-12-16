@@ -11,6 +11,7 @@ import { linkLines } from "./event-view";
 import {
   type CalendarAccountModel,
   type CalendarEventModel,
+  type EventChip,
   eventChipsInRange,
   eventHue,
 } from "./events";
@@ -22,6 +23,7 @@ import {
   localDayKey,
   startOfLocalDay,
   taskBlocks,
+  type VisibleRange,
   visibleRange,
 } from "./lens";
 import { oneChipPerMeeting } from "./one-meeting";
@@ -141,6 +143,11 @@ export type DayItem = {
   hue: CalendarHue | null;
   /** The meeting's link: Join opens it. */
   joinUrl: string | null;
+  /**
+   * An all-day event (Agenda, HW-51): it spans its day, leads it, and is never
+   * on now or joinable. Today's line has none.
+   */
+  allDay?: boolean;
 };
 
 /** The task fields the day line reads. */
@@ -192,101 +199,202 @@ function atClock(dayStart: Date, clock: string): number | null {
   return d.getTime();
 }
 
-type DayFrame = {
-  todayStart: Date;
-  todayKey: string;
-  range: ReturnType<typeof visibleRange>;
-  dayStartMs: number;
+/** The days shaped: each day's start, today first, and the range they cover. */
+type DaysFrame = {
+  days: readonly ShapedDay[];
+  range: VisibleRange;
 };
 
-type DayLineInput = {
+type ShapedDay = { key: string; startMs: number; start: Date };
+
+function frameFrom(now: Date, count: number): DaysFrame {
+  const first = startOfLocalDay(now);
+  const starts = Array.from({ length: Math.max(1, Math.floor(count)) }, (_, i) =>
+    addDays(first, i),
+  );
+  const last = starts[starts.length - 1] ?? first;
+  return {
+    days: starts.map((start) => ({ key: localDayKey(start), startMs: start.getTime(), start })),
+    range: {
+      view: "day",
+      days: starts,
+      startMs: first.getTime(),
+      endMs: addDays(last, 1).getTime(),
+    },
+  };
+}
+
+/** What a day line is shaped from (Today, Up next, Close the day, Agenda). */
+export type DayLineInput = {
   tasks: readonly DayLineTask[];
   events: readonly CalendarEventModel[];
   accounts: readonly CalendarAccountModel[];
   self: string | null;
   /** Teammates' calendars shown to you. */
   shared?: readonly { calendarId: string }[];
-  /** Work sessions (TV-D10): each of yours today is a block. */
+  /** Work sessions (TV-D10): each of yours is a block on its day. */
   sessions?: readonly LensSession[];
   /** Project (bucket) id → name, for "Task in Northwind". */
   projectNames?: ReadonlyMap<string, string>;
   now: Date;
 };
 
-/** Your own events today: a teammate's shown calendar leaves, offered holds stay out. */
+/** What a several-day line takes beyond Today's one day (HW-51, Agenda). */
+export type DayLinesOptions = {
+  /** How many days from today; 1 (today) by default. */
+  days?: number;
+  /** All-day events as items, leading their day; Today's line leaves them out. */
+  allDay?: boolean;
+  /** Tasks due at a time; on by default. Agenda leaves them out (events only). */
+  due?: boolean;
+};
+
+/** Items by day key. */
+type ByDay = Map<string, DayItem[]>;
+
+function addTo(into: ByDay, key: string, item: DayItem) {
+  const list = into.get(key);
+  if (list) list.push(item);
+  else into.set(key, [item]);
+}
+
+/**
+ * An item's key: the occurrence or block alone on the first day (as Today has
+ * always keyed them), with the day after it on later days, where an event
+ * that crosses midnight shows again.
+ */
+function keyOn(base: string, frame: DaysFrame, dayKey: string): string {
+  return dayKey === frame.days[0]?.key ? base : `${base}@${dayKey}`;
+}
+
+type Hues = ReturnType<typeof resolveAccountHues>;
+
+/** An all-day event on one of its days: the whole day, never on or joinable. */
+function allDayItem(
+  chip: EventChip,
+  event: CalendarEventModel,
+  hues: Hues,
+  day: ShapedDay,
+  frame: DaysFrame,
+): DayItem {
+  const link = linkLines(event);
+  return {
+    key: keyOn(chip.occurrenceKey, frame, day.key),
+    kind: eventKind(event, link?.url ?? null),
+    entityType: "event",
+    entityId: chip.eventId,
+    title: chip.title || "Untitled",
+    startMs: day.startMs,
+    endMs: addDays(day.start, 1).getTime(),
+    where: eventWhere(event, link),
+    hue: eventHue(chip, hues),
+    joinUrl: null,
+    allDay: true,
+  };
+}
+
+/** A timed event's piece on one day. */
+function timedItem(
+  chip: EventChip,
+  event: CalendarEventModel,
+  hues: Hues,
+  day: ShapedDay,
+  frame: DaysFrame,
+): DayItem {
+  const link = linkLines(event);
+  // A call's piece on a later day of the frame leaves Join to its first piece,
+  // so an overnight call never shows two Join buttons.
+  const continued = chip.startMs < day.startMs && day.key !== frame.days[0]?.key;
+  const url = event.kind === "focus" ? null : (link?.url ?? null);
+  const joinUrl = continued ? null : url;
+  return {
+    key: keyOn(chip.occurrenceKey, frame, day.key),
+    kind: eventKind(event, url),
+    entityType: "event",
+    entityId: chip.eventId,
+    title: chip.title || "Untitled",
+    // A piece from the day before starts at midnight; the end stays real (the copy reads it).
+    startMs: Math.max(chip.startMs, day.startMs),
+    endMs: chip.endMs,
+    where: eventWhere(event, link),
+    hue: chip.focus ? null : eventHue(chip, hues),
+    joinUrl,
+  };
+}
+
+/** Your own events by day: a teammate's shown calendar leaves, offered holds stay out. */
 function eventItems(
   input: DayLineInput,
   liveAccounts: CalendarAccountModel[],
-  day: DayFrame,
-): DayItem[] {
+  frame: DaysFrame,
+  withAllDay: boolean,
+): ByDay {
   const hues = resolveAccountHues(liveAccounts);
   const { mine } = splitTeammateEvents(input.events, input.shared ?? [], input.self);
   const own = oneChipPerMeeting(mine, input.accounts, input.self);
   const byId = new Map(own.map((e) => [e.id, e]));
-  const chips = eventChipsInRange(own, day.range).timed.get(day.todayKey) ?? [];
-  const items: DayItem[] = [];
-  for (const chip of chips) {
-    const event = byId.get(chip.eventId);
-    if (!event || chip.held) continue;
-    const link = linkLines(event);
-    const joinUrl = event.kind === "focus" ? null : (link?.url ?? null);
-    items.push({
-      key: chip.occurrenceKey,
-      kind: eventKind(event, joinUrl),
-      entityType: "event",
-      entityId: chip.eventId,
-      title: chip.title || "Untitled",
-      // A piece from yesterday starts at midnight; the end stays real (the copy reads it).
-      startMs: Math.max(chip.startMs, day.dayStartMs),
-      endMs: chip.endMs,
-      where: eventWhere(event, link),
-      hue: chip.focus ? null : eventHue(chip, hues),
-      joinUrl,
+  const { timed, allDay } = eventChipsInRange(own, frame.range);
+  const items: ByDay = new Map();
+  for (const day of frame.days) {
+    const wholeDay = withAllDay ? (allDay.get(day.key) ?? []) : [];
+    const nextMs = addDays(day.start, 1).getTime();
+    // Over several days (Agenda), a timed event's piece that fills its whole
+    // day reads as an all-day one: "All day", never on or joinable.
+    const fills = (c: EventChip) => withAllDay && c.startMs <= day.startMs && c.endMs >= nextMs;
+    for (const [chip, draw] of [
+      ...wholeDay.map((c) => [c, allDayItem] as const),
+      ...(timed.get(day.key) ?? []).map((c) => [c, fills(c) ? allDayItem : timedItem] as const),
+    ]) {
+      const event = byId.get(chip.eventId);
+      if (event && !chip.held) addTo(items, day.key, draw(chip, event, hues, day, frame));
+    }
+  }
+  return items;
+}
+
+/** Your work sessions by day (TV-D10), else a scheduled task's own block. */
+function blockItems(
+  yours: readonly DayLineTask[],
+  input: DayLineInput,
+  project: (t: DayLineTask) => string | null,
+  frame: DaysFrame,
+): ByDay {
+  const sessions = input.sessions ? { list: input.sessions, me: input.self } : undefined;
+  const byId = new Map(yours.map((t) => [t.id, t]));
+  const dayStart = new Map(frame.days.map((d) => [d.key, d.startMs]));
+  const items: ByDay = new Map();
+  for (const block of taskBlocks([...yours], frame.range, sessions)) {
+    const startOfDay = dayStart.get(block.dayKey);
+    if (startOfDay === undefined) continue;
+    const t = byId.get(block.taskId);
+    const name = t ? project(t) : null;
+    addTo(items, block.dayKey, {
+      key: keyOn(`task:${block.blockId}`, frame, block.dayKey),
+      kind: "block",
+      entityType: "task",
+      entityId: block.taskId,
+      title: block.title,
+      startMs: Math.max(block.startMs, startOfDay),
+      endMs: block.endMs,
+      where: name ? `Task in ${name}` : "Task",
+      hue: null,
+      joinUrl: null,
     });
   }
   return items;
 }
 
-/** Your work sessions today (TV-D10), else a scheduled task's own block. */
-function blockItems(
-  yours: readonly DayLineTask[],
-  input: DayLineInput,
-  project: (t: DayLineTask) => string | null,
-  day: DayFrame,
-): DayItem[] {
-  const sessions = input.sessions ? { list: input.sessions, me: input.self } : undefined;
-  const byId = new Map(yours.map((t) => [t.id, t]));
-  return taskBlocks([...yours], day.range, sessions)
-    .filter((block) => block.dayKey === day.todayKey)
-    .map((block): DayItem => {
-      const t = byId.get(block.taskId);
-      const name = t ? project(t) : null;
-      return {
-        key: `task:${block.blockId}`,
-        kind: "block",
-        entityType: "task",
-        entityId: block.taskId,
-        title: block.title,
-        startMs: Math.max(block.startMs, day.dayStartMs),
-        endMs: block.endMs,
-        where: name ? `Task in ${name}` : "Task",
-        hue: null,
-        joinUrl: null,
-      };
-    });
-}
-
-/** Tasks due today at a time, unless they're already on the line as a block. */
+/** Tasks due at a time on a day, unless they're already on that day's line as a block. */
 function dueItems(
   yours: readonly DayLineTask[],
   onLine: ReadonlySet<string>,
   project: (t: DayLineTask) => string | null,
-  day: DayFrame,
+  day: ShapedDay,
 ): DayItem[] {
   const items: DayItem[] = [];
   for (const t of yours) {
-    if (onLine.has(t.id) || t.dueOn !== day.todayKey || !t.dueTime) continue;
-    const startMs = atClock(day.todayStart, t.dueTime);
+    if (onLine.has(t.id) || t.dueOn !== day.key || !t.dueTime) continue;
+    const startMs = atClock(day.start, t.dueTime);
     if (startMs === null) continue;
     const name = project(t);
     items.push({
@@ -316,53 +424,88 @@ function yourTasks(tasks: readonly DayLineTask[], self: string | null): DayLineT
   );
 }
 
+/** All-day events lead their day; then by start, then by title. */
+function byStart(a: DayItem, b: DayItem): number {
+  return (
+    Number(b.allDay ?? false) - Number(a.allDay ?? false) ||
+    a.startMs - b.startMs ||
+    a.title.localeCompare(b.title)
+  );
+}
+
+/** One day of a several-day line. */
+export type DayLineDay = {
+  /** Its local date key, YYYY-MM-DD. */
+  key: string;
+  /** Its local midnight. */
+  startMs: number;
+  /** Its items, sorted (all-day first), what's over included. */
+  items: DayItem[];
+};
+
+export type DayLines = {
+  /** Today first, then each day after it, empty days included. */
+  days: DayLineDay[];
+  /** You've connected a calendar of your own (Google, Outlook, CalDAV, a feed). */
+  connected: boolean;
+};
+
 /**
- * Today's day line for `self`: your own events (a teammate's shown calendar
- * leaves it, one chip per meeting reached through two logins, no offered
- * holds), your work sessions and the timed due dates of open tasks that are
- * yours (`taskAttentionUserId`), sorted by start. An item keeps its real end
- * (a meeting past midnight ends tomorrow); the line clamps it.
+ * The day line for `self` over `days` days from today (HW-51: Agenda's week;
+ * Today's one day is `shapeDayLine`): your own events (a teammate's shown
+ * calendar leaves it, one chip per meeting reached through two logins, no
+ * offered holds), your work sessions and, unless `due` is off, the timed due
+ * dates of open tasks that are yours (`taskAttentionUserId`). With `allDay`,
+ * all-day events lead their day. An item keeps its real end: a meeting past
+ * midnight ends tomorrow, and shows again on that day from midnight.
  */
-export function shapeDayLine(input: DayLineInput): DayLine {
-  const todayStart = startOfLocalDay(input.now);
-  const day: DayFrame = {
-    todayStart,
-    todayKey: localDayKey(todayStart),
-    range: visibleRange("day", todayStart, { weekStartsOn: 1, showWeekends: true }),
-    dayStartMs: todayStart.getTime(),
-  };
+export function shapeDayLines(input: DayLineInput, opts: DayLinesOptions = {}): DayLines {
+  const frame = frameFrom(input.now, opts.days ?? 1);
   const liveAccounts = input.accounts.filter(
     (a) => !a.deletedAt && (input.self === null || !a.ownerId || a.ownerId === input.self),
   );
   const yours = yourTasks(input.tasks, input.self);
   const project = (t: DayLineTask) => input.projectNames?.get(t.bucketId) ?? null;
-  const blocks = blockItems(yours, input, project, day);
-  const onLine = new Set(blocks.map((b) => b.entityId));
-  const items = [
-    ...eventItems(input, liveAccounts, day),
-    ...blocks,
-    ...dueItems(yours, onLine, project, day),
-  ];
-  items.sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+  const events = eventItems(input, liveAccounts, frame, opts.allDay ?? false);
+  const blocks = blockItems(yours, input, project, frame);
+  const days = frame.days.map((day): DayLineDay => {
+    const dayBlocks = blocks.get(day.key) ?? [];
+    const onLine = new Set(dayBlocks.map((b) => b.entityId));
+    const due = opts.due === false ? [] : dueItems(yours, onLine, project, day);
+    const items = [...(events.get(day.key) ?? []), ...dayBlocks, ...due];
+    items.sort(byStart);
+    return { key: day.key, startMs: day.startMs, items };
+  });
   const connected = liveAccounts.some((a) => a.provider !== "moduo");
-  return { items, connected };
+  return { days, connected };
 }
 
-type Span = Pick<DayItem, "startMs" | "endMs">;
+/**
+ * Today's day line for `self`: `shapeDayLines` for today alone, with no
+ * all-day events (the line has no lane for them). An item keeps its real end
+ * (a meeting past midnight ends tomorrow); the line clamps it.
+ */
+export function shapeDayLine(input: DayLineInput): DayLine {
+  const { days, connected } = shapeDayLines(input);
+  return { items: days[0]?.items ?? [], connected };
+}
 
-/** Over: ended (a point is over the minute after). */
+type Span = Pick<DayItem, "startMs" | "endMs" | "allDay">;
+
+/** Over: ended (a point is over the minute after; an all-day event at its day's end). */
 export function dayItemOver(item: Span, nowMs: number): boolean {
   return (item.endMs ?? item.startMs + MINUTE) <= nowMs;
 }
 
-/** On now: started and not ended. A point is never "on". */
+/** On now: started and not ended. A point is never "on", nor is an all-day event. */
 export function dayItemLive(item: Span, nowMs: number): boolean {
+  if (item.allDay) return false;
   return item.endMs !== null && item.startMs <= nowMs && nowMs < item.endMs;
 }
 
 /** Join: a meeting with a link that's on, or starts within 15 minutes. */
 export function canJoin(item: DayItem, nowMs: number): boolean {
-  if (!item.joinUrl || item.endMs === null) return false;
+  if (!item.joinUrl || item.endMs === null || item.allDay) return false;
   return item.startMs - nowMs <= JOIN_LEAD_MS && nowMs < item.endMs;
 }
 

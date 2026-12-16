@@ -29,6 +29,7 @@ import {
   dayItemLive,
   dayItemOver,
   dayLineHours,
+  type DayLineInput,
   nextMeeting,
   shapeDayLine,
   startsInLabel,
@@ -135,8 +136,12 @@ export function joinMeeting(url: string): void {
   openExternalHttpUrl(url);
 }
 
-/** "11:30 to 12:00"; a task due at a time is its time alone. */
+/** An all-day event's time (Agenda, HW-51). */
+const ALL_DAY = "All day";
+
+/** "11:30 to 12:00"; a task due at a time is its time alone; an all-day event "All day". */
 function timeRange(item: DayItem): string {
+  if (item.allDay) return ALL_DAY;
   const start = formatTimeOfDay(item.startMs);
   return item.endMs === null ? start : `${start} to ${formatTimeOfDay(item.endMs)}`;
 }
@@ -265,7 +270,7 @@ export function DayRow({ item, variant, nowMs, onOpen, dim, highlight, shortcut 
         )}
       >
         {/* The gutter drops AM / PM (the day reads in order); the time range has it. */}
-        <Keep>{formatShortTime(item.startMs)}</Keep>
+        <Keep>{item.allDay ? ALL_DAY : formatShortTime(item.startMs)}</Keep>
       </span>
       <CalendarBar item={item} />
       <RowText item={item} lines={variant.lines === 1 ? 1 : 2} nowMs={nowMs} />
@@ -278,8 +283,22 @@ export function DayRow({ item, variant, nowMs, onOpen, dim, highlight, shortcut 
   );
 }
 
-/** The next meeting, large on the left (H56 a): its countdown, time, place and Join. */
-function NextColumn({ item, nowMs }: { item: DayItem; nowMs: number }) {
+/**
+ * The next meeting, large on the left (H56 a): its countdown, time, place and
+ * Join. Agenda (HW-51) names a later day instead of the countdown (`label`),
+ * and its Join leaves ⇧⌘J to Today (`shortcut`).
+ */
+export function NextColumn({
+  item,
+  nowMs,
+  label,
+  shortcut = true,
+}: {
+  item: DayItem;
+  nowMs: number;
+  label?: string;
+  shortcut?: boolean;
+}) {
   const layout = useTileLayout();
   return (
     <div
@@ -289,7 +308,7 @@ function NextColumn({ item, nowMs }: { item: DayItem; nowMs: number }) {
       style={{ width: layout.leftWidth }}
     >
       <Eyebrow>
-        <Keep>{startsInLabel(item, nowMs)}</Keep>
+        <Keep>{label ?? startsInLabel(item, nowMs)}</Keep>
       </Eyebrow>
       <p className="mt-2 line-clamp-3 text-2xl text-foreground">{item.title}</p>
       <p className="mt-2 text-xs text-muted-foreground tabular-nums">
@@ -300,7 +319,7 @@ function NextColumn({ item, nowMs }: { item: DayItem; nowMs: number }) {
       ) : null}
       {item.joinUrl ? (
         <div className="mt-4 flex">
-          <JoinButton item={item} />
+          <JoinButton item={item} shortcut={shortcut} />
         </div>
       ) : null}
     </div>
@@ -626,13 +645,22 @@ function StateTile({
   );
 }
 
-/** No calendar of your own and nothing on today: connect one. */
-export function TodayNotConnected({ onConnect = openCalendar }: { onConnect?: () => void }) {
+/**
+ * No calendar of your own and nothing on today: connect one. Agenda (HW-51)
+ * draws it without Today's line about tasks (`detail` empty).
+ */
+export function TodayNotConnected({
+  onConnect = openCalendar,
+  detail = "Meetings join your tasks on one line",
+}: {
+  onConnect?: () => void;
+  detail?: string;
+}) {
   return (
     <WidgetState
       kind="notConnected"
       title="Connect your calendar"
-      detail="Meetings join your tasks on one line"
+      detail={detail || undefined}
       illustration={CAL_CONNECT}
       action={
         <Button type="button" variant="secondary" size="sm" onClick={onConnect}>
@@ -698,30 +726,32 @@ export function TodayBody({
 
 // ── Data ────────────────────────────────────────────────────────────────────
 
-/** Today's line for the signed-in person, re-shaped when the data or the day changes. */
-export function useTodayLine() {
+/**
+ * What a day line is shaped from for the signed-in person, new when the data
+ * or the day changes (not the minute: "now" is asked of the shape per
+ * render). Today and Agenda (HW-51) shape it; `source` is the calendar's.
+ */
+export function useDayLineInput() {
   const tasks = useDashboardSource("tasks");
   const calendar = useDashboardSource("calendar");
   const shared = useDashboardSource("calendarShared");
   const sessions = useDashboardSource("taskSessions");
   const { userId } = useAuth();
   const nowMs = useMinuteTick();
-  // The shape depends on the day, not the minute: "now" is asked of it per render.
   const dayStart = startOfLocalDay(new Date(nowMs)).getTime();
   const buckets = tasks.data.buckets;
   const projectNames = useMemo(() => new Map(buckets.map((b) => [b.id, b.name])), [buckets]);
-  const line = useMemo(
-    () =>
-      shapeDayLine({
-        tasks: tasks.data.tasks,
-        events: calendar.data.events,
-        accounts: calendar.data.accounts,
-        self: userId,
-        shared: shared.data,
-        sessions: sessions.data,
-        projectNames,
-        now: new Date(dayStart),
-      }),
+  const input = useMemo<DayLineInput>(
+    () => ({
+      tasks: tasks.data.tasks,
+      events: calendar.data.events,
+      accounts: calendar.data.accounts,
+      self: userId,
+      shared: shared.data,
+      sessions: sessions.data,
+      projectNames,
+      now: new Date(dayStart),
+    }),
     [
       tasks.data.tasks,
       calendar.data.events,
@@ -738,6 +768,13 @@ export function useTodayLine() {
     () => ({ ...calendar, loading: calendar.loading || shared.loading }),
     [calendar, shared.loading],
   );
+  return { input, nowMs, source };
+}
+
+/** Today's line for the signed-in person, re-shaped when the data or the day changes. */
+export function useTodayLine() {
+  const { input, nowMs, source } = useDayLineInput();
+  const line = useMemo(() => shapeDayLine(input), [input]);
   return { line, nowMs, source };
 }
 
