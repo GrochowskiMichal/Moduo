@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-16 · Pinned note (HW-53): one note's content at 2×2 and 4×4, set in columns as Notes draws it, its checklist items ticked from the tile in one step; the expanded view opens the note in Notes' editor to type in
 - 2026-12-16 · Month (HW-52): this month at 2×2, busy days marked with up to three dots, titles in the days at 3440, today's events beside the month at 5120; a day expands Month on it, ⌘-click and the title open Calendar there
 - 2026-12-16 · Agenda (HW-51): the next seven days of your calendar from now, by day, in Today's rows; all-day events lead their day; the next meeting on the left from 860 px inside
 - 2026-12-16 · Team now (HW-23): the Team widget redrawn on the kit, each person with Chat's now line and Tasks' load line, commas, people only

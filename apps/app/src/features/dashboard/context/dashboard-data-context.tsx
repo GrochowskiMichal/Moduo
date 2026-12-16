@@ -39,7 +39,6 @@ import {
 } from "@/features/email/home-source";
 import { mailStore } from "@/features/email/store/mail-store";
 import { useMailStore } from "@/features/email/store/use-mail-store";
-import type { RecentNoteRow } from "@/features/notes/home";
 import type { NotificationItem } from "@/features/spine/notifications";
 import type { RecentLinkItem } from "@/features/spine/recent";
 import type { WaitingMail } from "@/features/tasks/home-waiting";
@@ -78,6 +77,13 @@ import {
   useGettingStartedSource,
 } from "./getting-started-data";
 import { useHubSource } from "./hub-data";
+import {
+  NO_PINNED_NOTES,
+  type PinnedNotesRead,
+  type RecentNoteRow,
+  usePinnedNotesSource,
+  useRecentNotesSource,
+} from "./notes-data";
 import { usePlateChatSource } from "./plate-chat-data";
 import { type ClientNames, NO_CLIENT_NAMES, useClientNamesSource } from "./project-progress-data";
 import { useTimeReport } from "./time-data";
@@ -147,6 +153,8 @@ export interface DashboardData {
   gettingStarted: WidgetSource<GettingStartedData>;
   /** HW-48: client names for Project progress (`context/project-progress-data.ts`). */
   clientNames: WidgetSource<ClientNames>;
+  /** HW-53 (`context/notes-data.ts`). */
+  pinnedNotes: WidgetSource<PinnedNotesRead>;
 }
 
 /** What Waiting on reads of mail (HW-20): the engine's Follow-ups, desktop only (K10). */
@@ -266,6 +274,7 @@ const DEFAULT_DATA: DashboardData = {
   hub: idleSource(NO_HUB_READS),
   gettingStarted: idleSource(NO_GETTING_STARTED),
   clientNames: idleSource(NO_CLIENT_NAMES),
+  pinnedNotes: idleSource(NO_PINNED_NOTES),
   // HW-42: every source key needs a default, or it gets no context.
   tasksComplete: false,
 };
@@ -468,15 +477,8 @@ export function DashboardDataProvider({
   );
   const mailHome = useMailHomeSource(has("inbox"), userId, workspaceId);
   const plateChat = usePlateChatSource(has("on-my-plate"), chatVisible, userId, workspaceId);
-  const recentNotes = useSource<RecentNoteRow[]>(
-    "notes",
-    // HW-36: Recent notes (a saved Notes tile opens as it).
-    hasAny("notes", "recent-notes"),
-    userId,
-    workspaceId,
-    [],
-    (rt, ws) => rt.notesV2.recent({ workspaceId: ws, limit: 20 }),
-  );
+  // HW-36: Recent notes (a saved Notes tile opens as it); `context/notes-data.ts`.
+  const recentNotes = useRecentNotesSource(hasAny("notes", "recent-notes"), userId, workspaceId);
   const recentLinks = useSource<RecentLinkItem[]>(
     "recent-links",
     hasAny("activity", "recently-linked"),
@@ -654,6 +656,7 @@ export function DashboardDataProvider({
     userId,
     workspaceId,
   );
+  const pinnedNotes = usePinnedNotesSource(layout, userId, workspaceId);
   const gettingStarted = useGettingStartedSource(
     has("getting-started"),
     layout,
@@ -705,6 +708,7 @@ export function DashboardDataProvider({
       hub,
       gettingStarted,
       clientNames,
+      pinnedNotes,
     }),
     [
       workspaceId,
@@ -738,6 +742,7 @@ export function DashboardDataProvider({
       hub,
       gettingStarted,
       clientNames,
+      pinnedNotes,
     ],
   );
 

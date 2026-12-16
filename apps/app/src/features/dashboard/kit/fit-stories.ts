@@ -331,6 +331,15 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-53: Pinned note (W32).
+    name: "Pinned note",
+    stories: [
+      "home-fit-pinned-note--large",
+      "home-fit-pinned-note--extra-large",
+      "home-fit-pinned-note--states",
+    ],
+  },
+  {
     // HW-52: Month (W04).
     name: "Month",
     stories: [

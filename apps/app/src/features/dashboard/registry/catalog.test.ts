@@ -377,6 +377,21 @@ describe("widget catalog declarations (AC2)", () => {
     expect(widgetLink(meta, {})?.route).toBe("/tasks");
   });
 
+  it("Pinned note offers 2×2 and 4×4, replaces nothing, and its title opens the note (HW-53)", () => {
+    const meta = WIDGET_CATALOG["pinned-note"];
+    expect(meta.sizes).toEqual(["2x2", "4x4"]);
+    expect(meta.drawsOwnTitle).toBe(true);
+    expect(meta.permissionModule).toBe("notes");
+    expect(meta.replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("pinned-note");
+    expect(widgetLink(meta, { noteId: "n1" })).toEqual({
+      route: "/notes",
+      search: { id: "n1" },
+      module: "Notes",
+    });
+    expect(widgetLink(meta, {})?.route).toBe("/notes");
+  });
+
   it("Recent notes offers the sizes the studio drew and replaces notes, in place (HW-36, AC1, AC2)", () => {
     expect(WIDGET_CATALOG["recent-notes"].sizes).toEqual(["2x1", "2x2"]);
     expect(WIDGET_CATALOG["recent-notes"].drawsOwnTitle).toBe(true);
