@@ -150,6 +150,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/email",
     drawsOwnTitle: true,
   },
+  // HW-21 (W15): what waits on you, tasks and chat, oldest first. A new kind:
+  // it replaces nothing. It reads Tasks and Chat, so no one module's access
+  // gates the tile (each part shows only what the reader can see); the studio
+  // files it under Tasks, whose title it opens.
+  "on-my-plate": {
+    type: "on-my-plate",
+    label: "On my plate",
+    moduleLabel: "Tasks",
+    sizes: ["2x1", "2x2", "4x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
+  },
   "recently-linked": {
     type: "recently-linked",
     label: "Recently linked",
@@ -405,17 +419,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/contacts",
     drawsOwnTitle: true,
   },
-  // TV-H1 (decision 12, CH70): one row per person, Chat's "now" line above
-  // Tasks' load. `teamId` narrows it to one team (none = everyone).
+  // TV-H1 (decision 12, CH70) → HW-23 W28 Team now: one row per person, Chat's
+  // "now" line beside Tasks' load. `teamId` narrows it to one team (none =
+  // everyone). Keeps its kind (spec assumption 12), so saved tiles stay put.
   team: {
     type: "team",
-    label: "Team",
+    label: "Team now",
     moduleLabel: "Tasks",
     sizes: ["2x2", "4x2", "4x4"],
     defaultSize: "4x2",
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    drawsOwnTitle: true,
   },
   // Soundspace: an ambient mix around your head. Its scene lives in the
   // widget's config; it's personal, so no permission lane. HW-44 (W12): 2×1

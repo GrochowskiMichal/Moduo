@@ -164,6 +164,18 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-21: On my plate (W15).
+    name: "On my plate",
+    stories: [
+      "home-fit-on-my-plate--medium",
+      "home-fit-on-my-plate--large",
+      "home-fit-on-my-plate--extra-large",
+      "home-fit-on-my-plate--quiet",
+      "home-fit-on-my-plate--long",
+      "home-fit-on-my-plate--states",
+    ],
+  },
+  {
     // HW-22: People to reach (W21).
     name: "People to reach",
     stories: [
@@ -172,6 +184,19 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-people-to-reach--hover",
       "home-fit-people-to-reach--edges",
       "home-fit-people-to-reach--states",
+    ],
+  },
+  {
+    // HW-23: Team now (W28).
+    name: "Team now",
+    stories: [
+      "home-fit-team-now--large",
+      "home-fit-team-now--extra-large",
+      "home-fit-team-now--big",
+      "home-fit-team-now--hover",
+      "home-fit-team-now--team",
+      "home-fit-team-now--edges",
+      "home-fit-team-now--states",
     ],
   },
   {
