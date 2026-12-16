@@ -29,7 +29,7 @@ import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimeWidgetLazy } from "../ui/widgets/time-lazy";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextWidgetLazy } from "../ui/widgets/up-next-widget-lazy";
-import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
+import { UpcomingWidgetLazy } from "../ui/widgets/upcoming-lazy";
 import { ViewWidgetLazy } from "../ui/widgets/view-widget-lazy";
 import { WaitingOnWidgetLazy } from "../ui/widgets/waiting-on-lazy";
 import { WeatherWidgetLazy } from "../ui/widgets/weather-lazy";
@@ -80,7 +80,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   chat: CatchUpWidgetLazy,
   // TV-H1:
   team: TeamWidget,
-  upcoming: UpcomingWidget,
+  // HW-50: W48 Upcoming (its own chunk).
+  upcoming: UpcomingWidgetLazy,
   soundspace: SoundspaceWidgetLazy,
   // ANW-12:
   board: LazyBoardWidget,

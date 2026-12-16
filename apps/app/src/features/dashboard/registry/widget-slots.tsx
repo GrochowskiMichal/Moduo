@@ -41,6 +41,7 @@ import { RecentNotesExpandedLazy } from "../ui/widgets/recent-notes-lazy";
 import { TimeExpandedLazy } from "../ui/widgets/time-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextExpandedLazy } from "../ui/widgets/up-next-widget-lazy";
+import { UpcomingExpandedLazy } from "../ui/widgets/upcoming-lazy";
 import { ViewExpandedLazy, ViewSettingsLazy } from "../ui/widgets/view-widget-lazy";
 import { WaitingOnExpandedLazy, WaitingOnSettingsLazy } from "../ui/widgets/waiting-on-lazy";
 import { WeatherExpandedLazy, WeatherSettingsLazy } from "../ui/widgets/weather-lazy";
@@ -109,6 +110,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "recent-notes": { Expanded: RecentNotesExpandedLazy },
   // HW-43:
   time: { Expanded: TimeExpandedLazy },
+  // HW-50:
+  upcoming: { Expanded: UpcomingExpandedLazy },
   // HW-48:
   "project-progress": {
     Expanded: ProjectProgressExpandedLazy,

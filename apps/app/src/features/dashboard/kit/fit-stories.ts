@@ -275,4 +275,14 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-project-progress--states",
     ],
   },
+  {
+    // HW-50: Upcoming (W48).
+    name: "Upcoming",
+    stories: [
+      "home-fit-upcoming--large",
+      "home-fit-upcoming--extra-large",
+      "home-fit-upcoming--big",
+      "home-fit-upcoming--states",
+    ],
+  },
 ];
