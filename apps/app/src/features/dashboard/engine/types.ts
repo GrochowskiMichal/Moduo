@@ -118,6 +118,8 @@ export const WIDGET_TYPES = [
   "getting-started",
   // HW-48: Project progress (W25), one project's open against done; new, replaces nothing.
   "project-progress",
+  // HW-52: Month (W04), this month with busy days marked; new, replaces nothing.
+  "month",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

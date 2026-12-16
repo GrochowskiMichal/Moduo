@@ -305,4 +305,14 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-upcoming--states",
     ],
   },
+  {
+    // HW-52: Month (W04).
+    name: "Month",
+    stories: [
+      "home-fit-month--large",
+      "home-fit-month--six-weeks",
+      "home-fit-month--hover",
+      "home-fit-month--states",
+    ],
+  },
 ];

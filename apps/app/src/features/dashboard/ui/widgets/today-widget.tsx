@@ -96,7 +96,7 @@ const CAL_EMPTY = (
 );
 
 /** The studio's `calConnect`: a calendar page with a plus. */
-const CAL_CONNECT = (
+export const CAL_CONNECT = (
   <>
     <g
       className="text-subtle-foreground"

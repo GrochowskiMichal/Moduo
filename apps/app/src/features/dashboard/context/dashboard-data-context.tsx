@@ -438,17 +438,17 @@ export function DashboardDataProvider({
   const calendar = useSource(
     "calendar",
     // HW-47: "Connect a calendar" ticks on a calendar login of your own.
-    hasAny("calendar", "close-day", "getting-started") || wantsDay || countdownItems,
+    hasAny("calendar", "close-day", "getting-started", "month") || wantsDay || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
   );
   // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
-  // So do Countdown's item picker (HW-42) and Up next (HW-13).
+  // So do Countdown's item picker (HW-42), Up next (HW-13) and Month (HW-52).
   const calendarShared = useSource<readonly { calendarId: string }[]>(
     "calendar-shared",
-    has("close-day") || wantsDay || countdownItems,
+    hasAny("close-day", "month") || wantsDay || countdownItems,
     userId,
     workspaceId,
     [],

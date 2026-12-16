@@ -116,6 +116,11 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
     icon: Folder,
     description: "One project's open work against its done, and what's due next.",
   },
+  // HW-52:
+  month: {
+    icon: CalendarDays,
+    description: "This month with your busy days marked; a day opens with its events.",
+  },
   hub: {
     icon: Pin,
     description: "One client, project or item: its people, next meeting, open tasks and latest.",
