@@ -100,13 +100,14 @@ describe("month weeks", () => {
     expect(weekdayHeads(false, "en-GB")).toEqual(["M", "T", "W", "T", "F", "S", "S"]);
   });
 
-  it("steps a month at a time within the calendar's first read (12 back, 24 on)", () => {
+  it("steps a month at a time, a month inside the calendar's first read (11 back, 23 on)", () => {
     expect(shiftMonth(DEC, 1)).toEqual({ year: 2027, month: 0 });
     expect(shiftMonth(DEC, -12)).toEqual({ year: 2025, month: 11 });
     expect(canStepMonth(DEC, DEC, -1)).toBe(true);
-    expect(canStepMonth(shiftMonth(DEC, -12), DEC, -1)).toBe(false);
-    expect(canStepMonth(shiftMonth(DEC, 24), DEC, 1)).toBe(false);
-    expect(canStepMonth(shiftMonth(DEC, 23), DEC, 1)).toBe(true);
+    expect(canStepMonth(shiftMonth(DEC, -11), DEC, -1)).toBe(false);
+    expect(canStepMonth(shiftMonth(DEC, -10), DEC, -1)).toBe(true);
+    expect(canStepMonth(shiftMonth(DEC, 23), DEC, 1)).toBe(false);
+    expect(canStepMonth(shiftMonth(DEC, 22), DEC, 1)).toBe(true);
   });
 
   it("the title opens Calendar on today in this month, else on the month's first day", () => {
@@ -216,6 +217,7 @@ describe("the ?day= deep link", () => {
   it("keeps a day key, drops anything else, beside ?event=", () => {
     expect(validateCalendarSearch({ day: "2026-12-16" })).toEqual({ day: "2026-12-16" });
     expect(validateCalendarSearch({ day: "tomorrow" })).toEqual({});
+    expect(validateCalendarSearch({ day: "2026-13-45" })).toEqual({});
     expect(validateCalendarSearch({ event: "e1", day: "2026-12-16" })).toEqual({
       event: "e1",
       day: "2026-12-16",

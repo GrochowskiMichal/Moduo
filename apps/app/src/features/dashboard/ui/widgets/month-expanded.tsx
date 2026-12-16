@@ -10,9 +10,17 @@
 import { Plus } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
-import { type MonthEvent, monthLabel, monthOfKey } from "@/features/calendar/month";
+import { monthAnchorKey, type MonthEvent, monthLabel, monthOfKey } from "@/features/calendar/month";
+import { cn } from "@/lib/utils";
 
-import { SourceGate, TileBoxProvider, TileList, useTileBox, wantsModule } from "../../kit";
+import {
+  ROW_FOCUS_RING,
+  SourceGate,
+  TileBoxProvider,
+  TileList,
+  useTileBox,
+  wantsModule,
+} from "../../kit";
 import type { ExpandedSlotProps } from "../../registry/widget-slots";
 import { ExpandedHeaderExtra } from "../expanded-view";
 import {
@@ -33,16 +41,17 @@ const STALE_H = 20;
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
 
-/** The day the box opens on: the clicked day, the day of the clicked event, else today. */
+/** The day the box opens on: the clicked day, the day of the clicked event,
+ * else `fallback` (today in the shown month, or that month's 1st). */
 export function openingDay(
   item: string | undefined,
   byDay: ReadonlyMap<string, MonthEvent[]>,
-  todayKey: string,
+  fallback: string,
 ): string {
-  if (!item) return todayKey;
+  if (!item) return fallback;
   if (monthOfKey(item)) return item;
   for (const [key, events] of byDay) if (events.some((e) => e.key === item)) return key;
-  return todayKey;
+  return fallback;
 }
 
 function NewEventRow({ dayKey }: { dayKey: string }) {
@@ -51,7 +60,10 @@ function NewEventRow({ dayKey }: { dayKey: string }) {
     <button
       type="button"
       onClick={() => openCalendarOn(dayKey)}
-      className="-mx-2 flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-state-hover hover:text-foreground"
+      className={cn(
+        "-mx-2 flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-state-hover hover:text-foreground",
+        ROW_FOCUS_RING,
+      )}
     >
       <Plus className="size-icon-sm" aria-hidden />
       <span>New event on {weekday.format(new Date(y, m - 1, d))}</span>
@@ -71,10 +83,13 @@ function MonthBox({
   stale: ReactNode;
 }) {
   const box = useTileBox();
-  const [selected, setSelected] = useState(() => openingDay(item, data.byDay, data.todayKey));
+  const [selected, setSelected] = useState(() =>
+    openingDay(item, data.byDay, monthAnchorKey(data.month, data.todayKey)),
+  );
   const { setMonth } = data;
-  // The box opens on the clicked day's month, once: the arrows move it after that.
-  const opened = useRef<string | null>(selected);
+  // The box opens on the clicked day's month, once: the arrows move it after
+  // that. Opened without a day (Enter, a blank spot) it keeps the shown month.
+  const opened = useRef<string | null>(item ? selected : null);
   useEffect(() => {
     const m = opened.current ? monthOfKey(opened.current) : null;
     opened.current = null;

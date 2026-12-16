@@ -330,6 +330,31 @@ describe("Month, live", () => {
     expect(screen.getAllByRole("button", { name: fifteenth })).toHaveLength(2);
   });
 
+  it("a box opened without a day keeps the month the tile was stepped to", async () => {
+    fake.state.events = [liveEvent({ id: "a" })];
+    const tile = mountLive(
+      "month",
+      <MonthWidget widget={WIDGET} size="2x2" canWrite updateConfig={() => {}} />,
+    );
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+    tile.unmount();
+    mountLive(
+      "month",
+      <>
+        <MonthWidget widget={WIDGET} size="2x2" canWrite updateConfig={() => {}} />
+        <MonthExpanded widget={WIDGET} canWrite updateConfig={() => {}} close={() => {}} />
+      </>,
+    );
+    await act(async () => {});
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const label = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+    expect(screen.getByText(label.format(next))).toBeTruthy();
+    // The box shows that month's 1st beside it, not today.
+    expect(screen.queryByText(/^Today, /)).toBeNull();
+  });
+
   it("without a Month tile nothing reads the calendar for it", async () => {
     mountLive("clock", <span />);
     await act(async () => {});

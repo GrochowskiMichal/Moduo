@@ -9,6 +9,7 @@
 // clears the param; the view (day, week, month) stays the person's.
 
 import type { CalendarEventModel } from "./events";
+import { localDayKey, parseDayKey } from "./lens";
 
 export type CalendarSearch = {
   event?: string;
@@ -18,10 +19,17 @@ export type CalendarSearch = {
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A real day: "2026-13-45" has the shape but would roll over to another date. */
+function isDayKey(value: string): boolean {
+  if (!DAY_KEY.test(value)) return false;
+  const day = parseDayKey(value);
+  return day !== null && localDayKey(day) === value;
+}
+
 export function validateCalendarSearch(search: Record<string, unknown>): CalendarSearch {
   const event =
     typeof search.event === "string" && search.event.length > 0 ? search.event : undefined;
-  const day = typeof search.day === "string" && DAY_KEY.test(search.day) ? search.day : undefined;
+  const day = typeof search.day === "string" && isDayKey(search.day) ? search.day : undefined;
   return { ...(event ? { event } : {}), ...(day ? { day } : {}) };
 }
 

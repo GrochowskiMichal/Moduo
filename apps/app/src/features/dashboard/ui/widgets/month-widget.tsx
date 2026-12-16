@@ -89,7 +89,8 @@ export function useMonthData(widgetId: string) {
     [calendar, shared.loading],
   );
   // No calendar of your own and no events at all: connect one.
-  const unconnected = !connected && calendar.data.events.length === 0;
+  // A failed read (degraded) is no proof of no calendar.
+  const unconnected = !connected && !calendar.data.degraded && calendar.data.events.length === 0;
   return {
     month,
     setMonth,

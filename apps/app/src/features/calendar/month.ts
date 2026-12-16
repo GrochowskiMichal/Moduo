@@ -47,10 +47,11 @@ export function monthOfKey(key: string): MonthKey | null {
 
 /**
  * How far Month steps from this month: the calendar's first read
- * (`defaultCalendarWindow`, 12 months back and 24 on). Past it the events
- * aren't loaded, so an empty month would lie.
+ * (`defaultCalendarWindow`, 12 months back and 24 on, from today, not the 1st),
+ * so its edge months are only part read: Month stops a month inside it. Past
+ * that the events aren't loaded, so an empty month would lie.
  */
-export const MONTH_STEPS = { back: 12, forward: 24 } as const;
+export const MONTH_STEPS = { back: 11, forward: 23 } as const;
 
 /** Whether the arrow that way still has a month to show. */
 export function canStepMonth(shown: MonthKey, current: MonthKey, dir: 1 | -1): boolean {
