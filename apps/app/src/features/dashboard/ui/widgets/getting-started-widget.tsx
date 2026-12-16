@@ -13,10 +13,12 @@
 // studio's note), as does the next step's button, the tile's one-step control.
 // × on the title row takes the tile off Home for good (call 30: the normal
 // widget remove). Once every step is done and every fact is read, the live
-// tile leaves Home by itself after "You're all set" has shown for a while.
+// tile leaves Home by itself after "You're all set"
+// has shown on screen for a while, if every step was already done when Home
+// opened (see `mayLeave`).
 
 import { Check, ChevronRight, X } from "lucide-react";
-import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -103,6 +105,8 @@ export interface GettingStartedBodyProps {
   onStep: (id: StepId) => void;
   /** × on the title row: take the tile off Home. Absent: no × (a preview, the box). */
   onDismiss?: () => void;
+  /** "You're all set", so the live tile can tell when it's on screen. */
+  stateRef?: Ref<HTMLDivElement>;
 }
 
 /** The title row's ×. */
@@ -164,7 +168,12 @@ function StepRow({
         <span className="sr-only">Done</span>
       ) : button ? (
         <TileRowControl>
-          <Button size="sm" {...ONE_STEP} onClick={() => onStep(step.id)}>
+          <Button
+            size="sm"
+            {...ONE_STEP}
+            aria-label={`${step.action}: ${step.title}`}
+            onClick={() => onStep(step.id)}
+          >
             <Keep>{step.action}</Keep>
           </Button>
         </TileRowControl>
@@ -236,23 +245,30 @@ function Steps({ model, onStep }: Pick<GettingStartedBodyProps, "model" | "onSte
 }
 
 /** Getting started's tile, drawn from its steps: pure, for stories and tests. */
-export function GettingStartedBody({ model, onStep, onDismiss }: GettingStartedBodyProps) {
+export function GettingStartedBody({
+  model,
+  onStep,
+  onDismiss,
+  stateRef,
+}: GettingStartedBodyProps) {
   const box = useTileBox();
-  const right = <Dismiss onDismiss={onDismiss} />;
   if (model.allDone) {
+    // No × here, as drawn: the tile leaves on its own.
     return (
-      <Tile name={GETTING_STARTED_NAME} right={right}>
-        <WidgetState
-          kind="empty"
-          title={ALL_SET_TITLE}
-          detail={box.width >= ALL_SET_DETAIL_MIN_W ? ALL_SET_DETAIL : undefined}
-          illustration={ALL_SET_DRAWING}
-        />
+      <Tile name={GETTING_STARTED_NAME}>
+        <div ref={stateRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <WidgetState
+            kind="empty"
+            title={ALL_SET_TITLE}
+            detail={box.width >= ALL_SET_DETAIL_MIN_W ? ALL_SET_DETAIL : undefined}
+            illustration={ALL_SET_DRAWING}
+          />
+        </div>
       </Tile>
     );
   }
   return (
-    <Tile name={GETTING_STARTED_NAME} right={right}>
+    <Tile name={GETTING_STARTED_NAME} right={<Dismiss onDismiss={onDismiss} />}>
       {/* One column at every width: the studio draws no split. */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Progress done={model.done} total={model.total} />
@@ -289,34 +305,61 @@ export function runStep(id: StepId): void {
   }
 }
 
-/** The page is on screen (a hidden tab doesn't count as "shown for a while"). */
-function usePageVisible(): boolean {
-  const read = () => typeof document === "undefined" || document.visibilityState !== "hidden";
-  const [visible, setVisible] = useState(read);
+/**
+ * "You're all set" is on screen: the tab showing, and the tile inside the
+ * window (not on another Home page, which the pager keeps off screen).
+ */
+const readTab = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+
+function useOnScreen(): { ref: (el: HTMLDivElement | null) => void; seen: boolean } {
+  const [tab, setTab] = useState(readTab);
+  const [inView, setInView] = useState(false);
+  const [el, ref] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    const onChange = () => setVisible(read());
+    const onChange = () => setTab(readTab());
     document.addEventListener("visibilitychange", onChange);
     return () => document.removeEventListener("visibilitychange", onChange);
   }, []);
-  return visible;
+  useEffect(() => {
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInView(false);
+      return;
+    }
+    const io = new IntersectionObserver(([entry]) => setInView(!!entry?.isIntersecting), {
+      threshold: 0.5,
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [el]);
+  return { ref, seen: tab && inView };
 }
 
 /**
- * Once `ready` (every step done, every fact read, the tile live on Home), the
- * tile leaves Home after "You're all set" has shown for ALL_SET_LEAVE_MS on a
- * visible page. Any change back (a fact unread, the page hidden) starts over.
+ * Whether every step was already done at the first full read after this tile
+ * opened (null until that read). See `mayLeave`'s `doneWhenOpened`.
  */
-function useLeaveWhenAllSet(ready: boolean, remove: (() => void) | undefined): void {
+function useDoneWhenOpened(settled: boolean, allDone: boolean): boolean {
+  const [opened, setOpened] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (opened === null && settled) setOpened(allDone);
+  }, [opened, settled, allDone]);
+  return opened === true;
+}
+
+/**
+ * Once `ready`, the tile leaves Home after ALL_SET_LEAVE_MS. Any change back
+ * (a fact unread, the tile off screen) starts the wait over. Never on unmount.
+ */
+function useLeaveWhenReady(ready: boolean, remove: (() => void) | undefined): void {
   const removeRef = useRef(remove);
   useEffect(() => {
     removeRef.current = remove;
   });
-  const visible = usePageVisible();
   useEffect(() => {
-    if (!ready || !visible) return;
+    if (!ready) return;
     const id = window.setTimeout(() => removeRef.current?.(), ALL_SET_LEAVE_MS);
     return () => window.clearTimeout(id);
-  }, [ready, visible]);
+  }, [ready]);
 }
 
 /** The facts behind the five steps, from the data context and the workspace. */
@@ -340,12 +383,15 @@ export function useGettingStarted(): { model: StepsModel; settled: boolean; load
   );
   const model = useMemo(() => shapeSteps(facts), [facts]);
   const sources = [tasks, calendar, extra];
+  // The members list holds you once it's read; empty means not read yet.
+  const peopleRead = !!workspace && !workspace.loading && (members?.length ?? 0) > 0;
   return {
     model,
     // Every fact read and none failed: only then can "every step done" be trusted.
-    settled: !!workspace && !workspace.loading && sources.every((s) => !s.loading && !s.error),
-    // Nothing read yet: draw nothing rather than five unticked steps.
-    loading: sources.every((s) => s.loading),
+    settled: peopleRead && sources.every((s) => !s.loading && !s.error),
+    // A fact still on its way: draw nothing rather than steps that tick one
+    // by one as their reads land (`loading` is only ever the first read).
+    loading: sources.some((s) => s.loading),
   };
 }
 
@@ -353,9 +399,22 @@ export function GettingStartedWidget(_props: WidgetComponentProps) {
   const { model, settled, loading } = useGettingStarted();
   // Only a live tile on Home can take itself off (not a preview, the box or edit mode).
   const { remove } = useTileActions();
-  useLeaveWhenAllSet(mayLeave({ allDone: model.allDone, settled, live: !!remove }), remove);
+  const doneWhenOpened = useDoneWhenOpened(settled, model.allDone);
+  const screen = useOnScreen();
+  useLeaveWhenReady(
+    mayLeave({
+      allDone: model.allDone,
+      settled,
+      live: !!remove,
+      doneWhenOpened,
+      seen: screen.seen,
+    }),
+    remove,
+  );
   if (loading) return <Loading />;
-  return <GettingStartedBody model={model} onStep={runStep} onDismiss={remove} />;
+  return (
+    <GettingStartedBody model={model} onStep={runStep} onDismiss={remove} stateRef={screen.ref} />
+  );
 }
 
 function Loading(): ReactNode {

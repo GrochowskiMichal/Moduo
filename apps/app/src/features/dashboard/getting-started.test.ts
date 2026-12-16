@@ -6,6 +6,7 @@ import { describe, expect, it } from "@rstest/core";
 import { teachingTaskTitles } from "@/features/tasks/onboarding";
 
 import { createDefaultLayout } from "./engine/default-layout";
+import { sanitizeLayout } from "./engine/grid-engine";
 import type { DashboardLayout } from "./engine/types";
 import {
   ALL_STEPS_MIN_H,
@@ -153,6 +154,8 @@ describe("Make it yours", () => {
 
   it("isn't done on the first Home as given", () => {
     expect(madeItYours(createDefaultLayout(), first)).toBe(false);
+    // As a person gets it: sanitized on load.
+    expect(madeItYours(sanitizeLayout(createDefaultLayout()), first)).toBe(false);
   });
 
   it("isn't done by Getting started itself, or a widget's own settings", () => {
@@ -200,12 +203,22 @@ describe("Make it yours", () => {
 });
 
 describe("leaving Home", () => {
-  it("waits for every step, every fact read, and a live tile", () => {
-    expect(mayLeave({ allDone: true, settled: true, live: true })).toBe(true);
-    expect(mayLeave({ allDone: false, settled: true, live: true })).toBe(false);
+  const ready = { allDone: true, settled: true, live: true, doneWhenOpened: true, seen: true };
+
+  it("waits for every step, every fact read, a live tile on screen", () => {
+    expect(mayLeave(ready)).toBe(true);
+    expect(mayLeave({ ...ready, allDone: false })).toBe(false);
     // A fact still loading or failed could be hiding a step that isn't done.
-    expect(mayLeave({ allDone: true, settled: false, live: true })).toBe(false);
+    expect(mayLeave({ ...ready, settled: false })).toBe(false);
     // A preview, the expanded box or edit mode never takes the tile off Home.
-    expect(mayLeave({ allDone: true, settled: true, live: false })).toBe(false);
+    expect(mayLeave({ ...ready, live: false })).toBe(false);
+    // On another Home page, or a hidden tab: "You're all set" hasn't been seen.
+    expect(mayLeave({ ...ready, seen: false })).toBe(false);
+  });
+
+  it("waits for the next opening when the last step is done while Home stays open", () => {
+    // The layout this tab holds may be older than the cloud's (arranged on
+    // the Mac app, say); taking the tile off would save it over the newer one.
+    expect(mayLeave({ ...ready, doneWhenOpened: false })).toBe(false);
   });
 });

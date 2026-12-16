@@ -15,6 +15,8 @@
 //              "when" (call 30). The first Home is `createDefaultLayout()`
 //              until HW-60's starter pages pass their own.
 
+import type { ClientSurface } from "@contracts/vocabularies";
+
 import type { CalendarAccountModel } from "@/features/calendar/events";
 import type { Task } from "@/features/tasks/model";
 import type { WorkspaceInvite, WorkspaceMember } from "@/features/workspaces/types";
@@ -22,6 +24,8 @@ import type { WorkspaceInvite, WorkspaceMember } from "@/features/workspaces/typ
 import type { DashboardLayout, DashboardPage, WidgetType } from "./engine/types";
 
 export const GETTING_STARTED_KIND: WidgetType = "getting-started";
+/** The `user_clients` surface the desktop app stamps (the contract's vocabulary). */
+const DESKTOP_SURFACE: ClientSurface = "desktop";
 export const GETTING_STARTED_NAME = "Getting started";
 /** Every step done (the studio's `zq("g4allSet", …)`). */
 export const ALL_SET_TITLE = "You're all set";
@@ -153,7 +157,7 @@ export function teamInvited(
 
 /** The desktop app: this is it, or your account has opened it on some device. */
 export function hasMacApp(isDesktop: boolean, surfaces: readonly string[]): boolean {
-  return isDesktop || surfaces.includes("desktop");
+  return isDesktop || surfaces.includes(DESKTOP_SURFACE);
 }
 
 /** A page counts as the person's own once it has a name, a scope or a "when". */
@@ -192,17 +196,30 @@ export function madeItYours(layout: DashboardLayout, firstHome: DashboardLayout)
 // ── Leaving Home ─────────────────────────────────────────────────────────────
 
 /**
- * How long "You're all set" shows on a live tile before the tile leaves Home
- * (ms): long enough to be read, and well past the layout's cloud read, so
- * taking the tile off never races a newer layout from another device.
+ * How long "You're all set" shows on screen before the tile leaves Home (ms):
+ * long enough to be read, and well past the layout's cloud read on opening.
  */
 export const ALL_SET_LEAVE_MS = 20_000;
 
-/**
- * Whether the tile may start counting down to leave Home: every step done,
- * every fact read (none still loading or failed), and the tile live on Home
- * (it can take itself off: not a preview, the expanded box or edit mode).
- */
-export function mayLeave(input: { allDone: boolean; settled: boolean; live: boolean }): boolean {
-  return input.allDone && input.settled && input.live;
+export interface LeaveInput {
+  /** Every step done. */
+  allDone: boolean;
+  /** Every fact read: none still loading or failed. */
+  settled: boolean;
+  /** The tile can take itself off Home: not a preview, the expanded box or edit mode. */
+  live: boolean;
+  /**
+   * Every step was already done at the first full read after Home opened. A
+   * step finished while Home stays open (on another device, say) waits for
+   * the next opening: the layout this tab holds may be older than the cloud's,
+   * and taking the tile off saves the whole layout.
+   */
+  doneWhenOpened: boolean;
+  /** The tile is on screen (its page showing, the tab visible). */
+  seen: boolean;
+}
+
+/** Whether the tile may count down to leave Home. */
+export function mayLeave(input: LeaveInput): boolean {
+  return input.allDone && input.settled && input.live && input.doneWhenOpened && input.seen;
 }

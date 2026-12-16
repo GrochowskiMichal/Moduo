@@ -38,12 +38,31 @@ const render = (ui: ReactElement) => rtlRender(<TooltipProvider>{ui}</TooltipPro
 
 rs.mock("@/providers/auth-provider", () => ({ useAuth: () => ({ userId: "user-me" }) }));
 
+// Whether the tile is in the window (the test DOM lays nothing out).
+const view = { inView: true };
+class FakeIntersectionObserver {
+  constructor(private readonly report: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    this.report(
+      [{ isIntersecting: view.inView, target } as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver,
+    );
+  }
+  disconnect() {}
+  unobserve() {}
+}
+const realObserver = globalThis.IntersectionObserver;
+
 afterEach(() => {
   cleanup();
   rs.useRealTimers();
+  globalThis.IntersectionObserver = realObserver;
 });
 beforeEach(() => {
   rs.useRealTimers();
+  view.inView = true;
+  globalThis.IntersectionObserver =
+    FakeIntersectionObserver as unknown as typeof IntersectionObserver;
 });
 
 const bundle = (titles: string[]) =>
@@ -178,7 +197,7 @@ describe("the live Getting started tile", () => {
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
     // At 2×2 every step shows; the next one (Capture) has its button.
     expect(screen.getByText("Connect a calendar")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Start" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start: Capture a task" })).toBeTruthy();
   });
 
   it("shows only the steps left on a 2×1", () => {
@@ -186,7 +205,7 @@ describe("the live Getting started tile", () => {
     expect(screen.getByText("2 of 5")).toBeTruthy();
     expect(screen.queryByText("Capture a task")).toBeNull();
     expect(screen.getByText("Get the Mac app for Mail")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Download" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download: Get the Mac app for Mail" })).toBeTruthy();
   });
 
   it("opens a step's setup from its row and from the next step's button", () => {
@@ -198,7 +217,7 @@ describe("the live Getting started tile", () => {
     window.addEventListener(SETTINGS_OPEN_EVENT, onSettings);
     try {
       render(<Live facts={{}} />);
-      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+      fireEvent.click(screen.getByRole("button", { name: "Start: Capture a task" }));
       fireEvent.click(screen.getByRole("button", { name: "Connect a calendar" }));
       fireEvent.click(screen.getByRole("button", { name: "Invite your team" }));
     } finally {
@@ -278,5 +297,60 @@ describe("the live Getting started tile", () => {
       rs.advanceTimersByTime(ALL_SET_LEAVE_MS * 2);
     });
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("never leaves from off screen (another Home page)", () => {
+    rs.useFakeTimers();
+    view.inView = false;
+    const remove = rs.fn();
+    render(<Live facts={ALL} remove={remove} />);
+    act(() => {
+      rs.advanceTimersByTime(ALL_SET_LEAVE_MS * 2);
+    });
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("finished while Home stays open: all set, but it leaves only on the next opening", () => {
+    rs.useFakeTimers();
+    const remove = rs.fn();
+    const { rerender } = render(<Live facts={{ ...ALL, mac: false }} remove={remove} />);
+    expect(screen.getByText("4 of 5")).toBeTruthy();
+    rerender(
+      <TooltipProvider>
+        <Live facts={ALL} remove={remove} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText("You're all set")).toBeTruthy();
+    // As drawn: no × once all set.
+    expect(screen.queryByRole("button", { name: "Remove Getting started from Home" })).toBeNull();
+    act(() => {
+      rs.advanceTimersByTime(ALL_SET_LEAVE_MS * 2);
+    });
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("draws nothing while a fact is still on its way, not steps ticking one by one", () => {
+    const loading = { ...loadedSource(calendar(false)), loading: true };
+    render(
+      <WorkspaceContext.Provider value={workspace(0)}>
+        <DashboardSources value={{ ...data({ tasks: ["My own task"] }), calendar: loading }}>
+          <TileBoxProvider box={tileBoxFor(TILE_BOXES[2], "2x2")}>
+            <GettingStartedWidget
+              widget={{ id: "w-gs", type: "getting-started", size: "2x2", x: 0, y: 0, config: {} }}
+              size="2x2"
+              canWrite
+              updateConfig={() => {}}
+            />
+          </TileBoxProvider>
+        </DashboardSources>
+      </WorkspaceContext.Provider>,
+    );
+    expect(screen.queryByText("1 of 5")).toBeNull();
+    expect(screen.getByTestId("widget-state").getAttribute("data-state")).toBe("loading");
+  });
+
+  it("gives the next step's button its step's name", () => {
+    render(<Live facts={{}} />);
+    expect(screen.getByRole("button", { name: "Start: Capture a task" })).toBeTruthy();
   });
 });
