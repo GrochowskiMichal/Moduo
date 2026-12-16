@@ -501,6 +501,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openSearch: { place: "upcoming" },
     drawsOwnTitle: true,
   },
+  // HW-52 (W04): this month, Monday first, busy days marked with up to three
+  // dots (H82 a). A day expands it with that day beside it; the title and
+  // ⌘-click open Calendar there. A new kind: it replaces nothing.
+  month: {
+    type: "month",
+    label: "Month",
+    moduleLabel: "Calendar",
+    sizes: ["2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/calendar",
+    drawsOwnTitle: true,
+  },
 };
 
 /** The widget types whose bodies exist in DB-5 (the rest are placeholders). */

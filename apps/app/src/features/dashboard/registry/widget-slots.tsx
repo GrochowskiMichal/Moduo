@@ -35,6 +35,7 @@ import {
 import { HabitsExpandedLazy } from "../ui/widgets/habits-lazy";
 import { HubExpandedLazy, HubSettingsLazy } from "../ui/widgets/hub-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
+import { MonthExpandedLazy } from "../ui/widgets/month-lazy";
 import { OnMyPlateExpandedLazy } from "../ui/widgets/on-my-plate-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
 import {
@@ -131,6 +132,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
     Expanded: ProjectProgressExpandedLazy,
     Settings: ProjectProgressSettingsLazy,
   },
+  // HW-52:
+  month: { Expanded: MonthExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

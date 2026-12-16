@@ -331,6 +331,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-52: Month (W04).
+    name: "Month",
+    stories: [
+      "home-fit-month--large",
+      "home-fit-month--six-weeks",
+      "home-fit-month--hover",
+      "home-fit-month--states",
+    ],
+  },
+  {
     // HW-51: Agenda (W03).
     name: "Agenda",
     stories: ["home-fit-agenda--large", "home-fit-agenda--big", "home-fit-agenda--states"],

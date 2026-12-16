@@ -82,7 +82,7 @@ import { useBookingPanel } from "./use-booking-panel";
 import { useCalendarAccountActions } from "./use-calendar-account-actions";
 import { useCalendarCompletionLoop } from "./use-calendar-completion-loop";
 import { useCalendarConnectReturn } from "./use-calendar-connect-return";
-import { useCalendarEventDeepLink } from "./use-calendar-event-deep-link";
+import { useCalendarDayDeepLink, useCalendarEventDeepLink } from "./use-calendar-event-deep-link";
 import { useCalendarFaults } from "./use-calendar-faults";
 import { useCalendarFocus } from "./use-calendar-focus";
 import { useCalendarHotkeys } from "./use-calendar-hotkeys";
@@ -107,6 +107,8 @@ type Props = {
   /** Called once the deep link has been applied (or found stale) so the page
    * can clear the URL param. */
   onConsumeEventDeepLink?: () => void;
+  /** Inbound `?day=` (HW-52): land on that day, then clear the param. */
+  dayLink?: { day: string | null; consume: () => void };
 };
 
 type EventPopoverState = { chip: EventChip; rect: DOMRect };
@@ -122,6 +124,7 @@ export function CalendarPageView({
   workspaceId,
   urlEventId = null,
   onConsumeEventDeepLink,
+  dayLink,
 }: Props) {
   // Tasks, read narrowly from the page's <TasksProvider> (A4).
   const commands = useTaskCommands();
@@ -350,7 +353,8 @@ export function CalendarPageView({
   });
   const { requestEventDelete, patchEvent, occurrenceStartOf } = occurrenceQuestion;
 
-  // ── inbound `?event=` deep link (DF-2)
+  // ── inbound `?day=` (HW-52) and `?event=` (DF-2) deep links
+  useCalendarDayDeepLink({ urlDay: dayLink?.day, onConsume: dayLink?.consume, goToDate });
   useCalendarEventDeepLink({
     urlEventId,
     onConsumeEventDeepLink,
