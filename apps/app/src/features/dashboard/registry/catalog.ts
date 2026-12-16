@@ -290,17 +290,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultSize: "2x2",
     defaultConfig: {},
   },
-  // TV-H1 (decision 12, CH70): one row per person, Chat's "now" line above
-  // Tasks' load. `teamId` narrows it to one team (none = everyone).
+  // TV-H1 (decision 12, CH70) → HW-23 W28 Team now: one row per person, Chat's
+  // "now" line beside Tasks' load. `teamId` narrows it to one team (none =
+  // everyone). Keeps its kind (spec assumption 12), so saved tiles stay put.
   team: {
     type: "team",
-    label: "Team",
+    label: "Team now",
     moduleLabel: "Tasks",
     sizes: ["2x2", "4x2", "4x4"],
     defaultSize: "4x2",
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    drawsOwnTitle: true,
   },
   // Soundspace: an ambient mix around your head. Its scene lives in the
   // widget's config; it's personal, so no permission lane.

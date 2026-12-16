@@ -4,11 +4,9 @@
 // DB-6/DB-7 replace their entries.
 
 import { LazyBoardWidget } from "@/features/anw/lazy";
-import { ChatNowLine } from "@/features/chat/home/now-line";
 import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget-lazy";
 
 import type { WidgetType } from "../engine/types";
-import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
@@ -23,7 +21,7 @@ import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
 import { PinnedWidget } from "../ui/widgets/pinned-widget";
 import { QuickCaptureWidget } from "../ui/widgets/quick-capture-widget";
 import { RecentlyLinkedWidget } from "../ui/widgets/recently-linked-widget";
-import { TeamWidget } from "../ui/widgets/team-widget";
+import { TeamNowWidgetLazy } from "../ui/widgets/team-now-lazy";
 import { TimetrackingWidget } from "../ui/widgets/timetracking-widget";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
@@ -64,8 +62,9 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   pinned: PinnedWidget,
   // Chat v2 CV-22: Catch up keeps v1's type id, so saved dashboards keep it.
   chat: CatchupWidget,
+  // HW-23: W28 Team now keeps the `team` kind (its own chunk, with Chat's now line).
+  team: TeamNowWidgetLazy,
   // TV-H1:
-  team: TeamWidget,
   upcoming: UpcomingWidget,
   soundspace: SoundspaceWidgetLazy,
   // ANW-12:
@@ -85,9 +84,6 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   // HW-22 (its own chunk):
   "people-to-reach": PeopleToReachWidgetLazy,
 };
-
-// Chat's "now" line in the Team widget (CV-22, CH70).
-registerTeamNowLine(ChatNowLine);
 
 export function getWidgetComponent(type: WidgetType): WidgetComponent {
   return WIDGET_COMPONENTS[type];

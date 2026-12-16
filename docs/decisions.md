@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-15 · Team now (HW-23): the Team widget redrawn on the kit, each person with Chat's now line and Tasks' load line, commas, people only
 - 2026-12-15 · People to reach (HW-22): Needs attention and Reconnect merged into one list, the reason first, with Write and Later; both old tiles open as one People to reach
 - 2026-12-15 · Waiting on (HW-20): tasks waiting on someone and mail waiting for a reply, oldest first, with Got it in place
 - 2026-12-15 · Rename a widget (HW-7): a Name field first in its settings; the name shows wherever the widget names itself

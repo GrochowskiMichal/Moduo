@@ -312,14 +312,16 @@ describe("the Team widget's load (AC4.5, decision 12)", () => {
     expect(teamLoad(base).unclaimed).toEqual([{ teamId: "design", count: 1 }]);
   });
 
-  it("reads as one quiet line, zeros left out", () => {
-    const fmt = (m: number) => `${m}m`;
+  it("team load: one quiet line with commas, zeros left out (HW-23)", () => {
     const mike = teamLoad(base).rows.find((r) => r.userId === MIKE);
+    const me = teamLoad(base).rows.find((r) => r.userId === ME);
     const ola = teamLoad(base).rows.find((r) => r.userId === OLA);
-    expect(mike && loadLine(mike, fmt)).toBe(
-      "Focus 2 · ~90m · 1 in progress · 1 waiting · 2 due this week",
+    expect(mike && loadLine(mike)).toBe(
+      "Focus 2, about 1 h 30 min, 1 in progress, 1 waiting, 2 due this week",
     );
-    expect(ola && loadLine(ola, fmt)).toBe("Nothing lined up");
+    expect(me && loadLine(me)).toBe("Focus 1, about 45 min");
+    expect(ola && loadLine(ola)).toBe("Nothing lined up");
+    expect(mike && loadLine(mike)).not.toContain("·");
   });
 });
 

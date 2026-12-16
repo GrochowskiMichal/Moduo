@@ -152,4 +152,17 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-people-to-reach--states",
     ],
   },
+  {
+    // HW-23: Team now (W28).
+    name: "Team now",
+    stories: [
+      "home-fit-team-now--large",
+      "home-fit-team-now--extra-large",
+      "home-fit-team-now--big",
+      "home-fit-team-now--hover",
+      "home-fit-team-now--team",
+      "home-fit-team-now--edges",
+      "home-fit-team-now--states",
+    ],
+  },
 ];
