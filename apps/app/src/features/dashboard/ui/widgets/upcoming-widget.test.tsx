@@ -141,10 +141,18 @@ describe("the live Upcoming", () => {
     expect(screen.queryByText("Tomorrow")).toBeNull();
   });
 
-  it("says how late an Earlier task is, in the warning colour", () => {
-    render(<Live size="4x4" />);
-    const late = screen.getByText("2 days late");
-    expect(late.closest(".text-warning-text")).toBeTruthy();
+  it("says how late an Earlier task is, in the warning colour on one-line rows", () => {
+    // All fit as two-line rows: the "when" stays quiet, as drawn.
+    const { unmount } = render(<Live size="4x4" />);
+    expect(screen.getByText("2 days late").closest(".text-warning-text")).toBeNull();
+    unmount();
+    // Too many for two lines: one-line rows, "2 days late" in the warning colour.
+    const busy = [
+      ...TASKS,
+      ...Array.from({ length: 10 }, (_, i) => task(`Filler ${i}`, { dueDate: dayAt(1) })),
+    ];
+    render(<Live tasks={busy} size="2x2" />);
+    expect(screen.getByText("2 days late").closest(".text-warning-text")).toBeTruthy();
   });
 
   it("is quiet when nothing is due", () => {

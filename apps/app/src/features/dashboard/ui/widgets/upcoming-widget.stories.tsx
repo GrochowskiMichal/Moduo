@@ -90,8 +90,8 @@ const STALE = { loading: false, error: true, updatedAt: NINE_MINUTES_AGO };
 
 /** The studio's states (AC5), each at every size and window. */
 const CASES: Record<string, Case> = {
-  // Hover on a row: Start and Unschedule.
-  hover: { days: upcomingSample(), hoverId: "u2" },
+  // Hover on a work session: Start and Unschedule.
+  hover: { days: upcomingSample(), hoverId: "u1" },
   // Just checked off: struck through until you leave Home (H27 a).
   done: { days: upcomingSample({ done: ["u1"] }) },
   // On Northwind's page (H6 b): only its tasks, the scope in the title row.

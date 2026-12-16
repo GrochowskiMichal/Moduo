@@ -13,7 +13,7 @@ const HUE: Record<string, string | null> = {
   Admin: "amber",
   Workshops: "red",
   Brand: "teal",
-  Acme: "orange",
+  Acme: "pink",
 };
 
 const s = (title: string, project: string, when = "", est = ""): Sample => [

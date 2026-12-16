@@ -175,6 +175,8 @@ interface RowProps {
   lateTone?: boolean;
   /** Hover's controls' names, when they aren't Focus's. */
   hoverLabels?: HoverLabels;
+  /** One-line rows keep the "when" column when a row has none, so projects line up (Upcoming). */
+  whenSlot?: boolean;
 }
 
 function useOpen(row: FocusRow, actions: FocusActions) {
@@ -195,9 +197,11 @@ function OneLineRow({
   hideProject,
   lateTone,
   hoverLabels,
+  whenSlot,
 }: RowProps) {
   const open = useOpen(row, actions);
   const acts = canWrite && !row.done && hoverActions;
+  const hideOnHover = acts && (hover ? "hidden" : "group-focus-within:hidden group-hover:hidden");
   return (
     <TileRow
       height={height}
@@ -225,12 +229,14 @@ function OneLineRow({
           className={cn(
             "min-w-10 shrink-0 text-right text-xs",
             lateTone ? "text-warning-text" : "text-muted-foreground",
-            acts && (hover ? "hidden" : "group-focus-within:hidden group-hover:hidden"),
+            hideOnHover,
             row.done && "opacity-50",
           )}
         >
           <When row={row} />
         </span>
+      ) : whenSlot ? (
+        <span aria-hidden="true" className={cn("min-w-10 shrink-0", hideOnHover)} />
       ) : null}
       {acts ? (
         <HoverActions row={row} actions={actions} forced={hover} labels={hoverLabels} />
