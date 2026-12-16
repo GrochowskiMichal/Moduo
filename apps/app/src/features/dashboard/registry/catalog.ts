@@ -9,6 +9,7 @@
 // their real components — but they still declare their catalog sizes here so
 // resize + the future gallery are correct from day one.
 
+import { pinnedNoteLink } from "@/features/notes/pinned";
 import type { ModulePermission } from "@/features/workspaces/types";
 
 import { isKnownKind, replaceKind } from "../engine/grid-engine";
@@ -484,6 +485,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     permissionModule: "tasks",
     openRoute: "/tasks",
     openSearch: { place: "upcoming" },
+    drawsOwnTitle: true,
+  },
+  // HW-53 (W32): one note's content, its checklists ticked from the tile.
+  // About the tile's pick; the title and ⌘-click open the note. Replaces nothing.
+  "pinned-note": {
+    type: "pinned-note",
+    label: "Pinned note",
+    moduleLabel: "Notes",
+    sizes: ["2x2", "4x4"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "notes",
+    openRoute: "/notes",
+    linkFor: pinnedNoteLink,
     drawsOwnTitle: true,
   },
 };

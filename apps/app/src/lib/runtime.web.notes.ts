@@ -461,6 +461,26 @@ export const webNotes: { notes: NotesRuntime; notesV2: NotesV2Runtime } = {
       }));
     },
 
+    async byIds({ workspaceId, ids }) {
+      if (ids.length === 0) return [];
+      const { data, error } = await supabaseClient
+        .from("notes")
+        .select("id, title, parent_id, is_archived, deleted_at")
+        .eq("workspace_id", workspaceId)
+        .in("id", ids);
+      if (error) {
+        if (error.code === "42703") return [];
+        throw new DbError(error);
+      }
+      return (Array.isArray(data) ? data : []).map((r: any) => ({
+        id: r.id as string,
+        title: (r.title as string) ?? "",
+        parentId: (r.parent_id as string | null) ?? null,
+        isArchived: Boolean(r.is_archived),
+        deletedAt: (r.deleted_at as string | null) ?? null,
+      }));
+    },
+
     async pushUpdates({ workspaceId, noteId, clientId, updates, bodyText, bodyMd }) {
       const data = jsonObject(
         await runRpc(

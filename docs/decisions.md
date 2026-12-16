@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-16 · Pinned note (HW-53): one note's content at 2×2 and 4×4, set in columns as Notes draws it, its checklist items ticked from the tile in one step; the expanded view opens the note in Notes' editor to type in
 - 2026-12-15 · On my plate (HW-21): what waits on you, oldest first, from tasks handed or assigned to you, mentions and comments on tasks, and chat that asks something of you
 - 2026-12-16 · Soundspace and Habits (HW-44): both redrawn at 2×1 and 2×2 on the kit; the whole mixer and every habit's four weeks move into the expanded view
 - 2026-12-16 · Upcoming (HW-50): your next days' tasks under day labels, two lines a task when all fit, a column per day from 860 px inside, Start and Unschedule on hover, a 7 or 14 day expanded view

@@ -23,6 +23,7 @@ import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
 import { OnMyPlateWidgetLazy } from "../ui/widgets/on-my-plate-widget-lazy";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
+import { PinnedNoteWidgetLazy } from "../ui/widgets/pinned-note-lazy";
 import { ProjectProgressWidgetLazy } from "../ui/widgets/project-progress-lazy";
 import { QuickCaptureWidgetLazy } from "../ui/widgets/quick-capture-lazy";
 import { RecentNotesWidgetLazy } from "../ui/widgets/recent-notes-lazy";
@@ -120,6 +121,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "getting-started": GettingStartedWidgetLazy,
   // HW-48: W25 Project progress (its own chunk).
   "project-progress": ProjectProgressWidgetLazy,
+  // HW-53: W32 Pinned note (its own chunk).
+  "pinned-note": PinnedNoteWidgetLazy,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

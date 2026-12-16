@@ -36,6 +36,7 @@ import { HubExpandedLazy, HubSettingsLazy } from "../ui/widgets/hub-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { OnMyPlateExpandedLazy } from "../ui/widgets/on-my-plate-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
+import { PinnedNoteExpandedLazy, PinnedNoteSettingsLazy } from "../ui/widgets/pinned-note-lazy";
 import {
   ProjectProgressExpandedLazy,
   ProjectProgressSettingsLazy,
@@ -125,6 +126,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
     Expanded: ProjectProgressExpandedLazy,
     Settings: ProjectProgressSettingsLazy,
   },
+  // HW-53:
+  "pinned-note": { Expanded: PinnedNoteExpandedLazy, Settings: PinnedNoteSettingsLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

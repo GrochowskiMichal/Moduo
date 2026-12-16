@@ -135,6 +135,18 @@ export type NotesV2Runtime = {
       publishedAt: string | null;
     }[]
   >;
+  /** HW-53: a few notes by id, for Home's Pinned note and its page's title. A
+   * trashed one comes back with `deletedAt`; one the caller can't see doesn't
+   * come back. Degrades to [] pre-migration. */
+  byIds(input: { workspaceId: string; ids: string[] }): Promise<
+    {
+      id: string;
+      title: string;
+      parentId: string | null;
+      isArchived: boolean;
+      deletedAt: string | null;
+    }[]
+  >;
   /** Idempotent outbox push (batched CRDT updates + optional derived body). */
   pushUpdates(input: {
     workspaceId: string;

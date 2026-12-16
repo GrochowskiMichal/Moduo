@@ -25,6 +25,7 @@ import {
   Moon,
   Pin,
   Repeat,
+  StickyNote,
   Timer,
   Type,
   UserRoundPlus,
@@ -120,6 +121,11 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   "project-progress": {
     icon: Folder,
     description: "One project's open work against its done, and what's due next.",
+  },
+  // HW-53:
+  "pinned-note": {
+    icon: StickyNote,
+    description: "One note's content, with checklists you can tick.",
   },
   hub: {
     icon: Pin,

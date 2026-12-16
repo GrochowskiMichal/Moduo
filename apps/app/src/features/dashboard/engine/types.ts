@@ -120,6 +120,8 @@ export const WIDGET_TYPES = [
   "getting-started",
   // HW-48: Project progress (W25), one project's open against done; new, replaces nothing.
   "project-progress",
+  // HW-53: Pinned note (W32), one note's content with tickable checklists; new.
+  "pinned-note",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];
