@@ -34,6 +34,7 @@ import {
 import { HabitsExpandedLazy } from "../ui/widgets/habits-lazy";
 import { HubExpandedLazy, HubSettingsLazy } from "../ui/widgets/hub-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
+import { OnMyPlateExpandedLazy } from "../ui/widgets/on-my-plate-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
 import {
   ProjectProgressExpandedLazy,
@@ -90,6 +91,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   inbox: { Expanded: InboxExpandedLazy, Settings: InboxSettingsLazy },
   // HW-41:
   weather: { Expanded: WeatherExpandedLazy, Settings: WeatherSettingsLazy },
+  // HW-21:
+  "on-my-plate": { Expanded: OnMyPlateExpandedLazy },
   // HW-20:
   "waiting-on": { Expanded: WaitingOnExpandedLazy, Settings: WaitingOnSettingsLazy },
   // HW-16:

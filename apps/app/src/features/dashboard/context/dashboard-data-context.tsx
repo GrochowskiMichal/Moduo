@@ -67,6 +67,7 @@ import { countdownNeedsItems } from "../countdown-needs";
 import { isKnownKind } from "../engine/grid-engine";
 import type { DashboardLayout, WidgetType } from "../engine/types";
 import { hubNeeds, type HubReads, NO_HUB_READS } from "../hub-subject";
+import { EMPTY_PLATE_CHAT, type PlateChatData } from "../plate-source";
 import { viewNeeds } from "../view-source";
 import { WEATHER_REFRESH_MS, weatherPlaces, type WeatherReadings } from "../weather";
 import { activityOnScopedPage } from "./activity-data";
@@ -77,6 +78,7 @@ import {
   useGettingStartedSource,
 } from "./getting-started-data";
 import { useHubSource } from "./hub-data";
+import { usePlateChatSource } from "./plate-chat-data";
 import { type ClientNames, NO_CLIENT_NAMES, useClientNamesSource } from "./project-progress-data";
 import { useTimeReport } from "./time-data";
 import { idleSource, useSource, type WidgetSource } from "./use-source";
@@ -133,6 +135,8 @@ export interface DashboardData {
   viewChat: WidgetSource<ViewChatData>;
   /** HW-20: mail waiting for a reply ("Remind me if no reply"), from the desktop mail engine. */
   waitingMail: WidgetSource<WaitingMailData>;
+  /** HW-21: your open Catch up items that ask something of you, for On my plate. */
+  plateChat: WidgetSource<PlateChatData>;
   /** HW-16: Catch up's open items and the messages they point at (chat asked of you). */
   catchupChat: WidgetSource<CatchupChatData>;
   /** HW-16: which of today's meetings have a linked note. */
@@ -256,6 +260,7 @@ const DEFAULT_DATA: DashboardData = {
   viewChannels: idleSource<ChatChannel[]>([]),
   viewChat: idleSource(EMPTY_VIEW_CHAT),
   waitingMail: idleSource(NO_WAITING_MAIL),
+  plateChat: idleSource(EMPTY_PLATE_CHAT),
   catchupChat: idleSource(EMPTY_CATCHUP_CHAT),
   meetingNotes: idleSource(NO_MEETING_NOTES),
   hub: idleSource(NO_HUB_READS),
@@ -296,6 +301,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "up-next",
   // HW-20:
   "waiting-on",
+  // HW-21:
+  "on-my-plate",
   // HW-16:
   "close-day",
   // HW-30:
@@ -402,8 +409,8 @@ export function DashboardDataProvider({
     }),
     [store, wantsQueue, snap.queue, storeLoading, storeError, storeUpdatedAt, reloadStore],
   );
-  // HW-20: Waiting on lists the tasks that wait on someone.
-  const wantsWaiting = has("team") || has("waiting-on") || views.tasks;
+  // HW-20: Waiting on lists the tasks that wait on someone; HW-21: a task handed to you.
+  const wantsWaiting = hasAny("team", "waiting-on", "on-my-plate") || views.tasks;
   const taskWaiting = useMemo<WidgetSource<TaskWaitingEntry[]>>(
     () => ({
       data: store && wantsWaiting ? snap.waiting : NO_WAITING,
@@ -458,6 +465,7 @@ export function DashboardDataProvider({
     rt.email.listModule(ws),
   );
   const mailHome = useMailHomeSource(has("inbox"), userId, workspaceId);
+  const plateChat = usePlateChatSource(has("on-my-plate"), chatVisible, userId, workspaceId);
   const recentNotes = useSource<RecentNoteRow[]>(
     "notes",
     // HW-36: Recent notes (a saved Notes tile opens as it).
@@ -477,7 +485,7 @@ export function DashboardDataProvider({
   );
   const notifications = useSource<NotificationItem[]>(
     "notifications",
-    hasAny("activity", "recently-linked"),
+    hasAny("activity", "recently-linked", "on-my-plate"),
     userId,
     workspaceId,
     [],
@@ -689,6 +697,7 @@ export function DashboardDataProvider({
       viewChannels,
       viewChat,
       waitingMail,
+      plateChat,
       catchupChat,
       meetingNotes,
       hub,
@@ -721,6 +730,7 @@ export function DashboardDataProvider({
       viewChannels,
       viewChat,
       waitingMail,
+      plateChat,
       catchupChat,
       meetingNotes,
       hub,

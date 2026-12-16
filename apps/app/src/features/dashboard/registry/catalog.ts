@@ -137,6 +137,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/email",
     drawsOwnTitle: true,
   },
+  // HW-21 (W15): what waits on you, tasks and chat, oldest first. A new kind:
+  // it replaces nothing. It reads Tasks and Chat, so no one module's access
+  // gates the tile (each part shows only what the reader can see); the studio
+  // files it under Tasks, whose title it opens.
+  "on-my-plate": {
+    type: "on-my-plate",
+    label: "On my plate",
+    moduleLabel: "Tasks",
+    sizes: ["2x1", "2x2", "4x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    openRoute: "/tasks",
+    drawsOwnTitle: true,
+  },
   "recently-linked": {
     type: "recently-linked",
     label: "Recently linked",

@@ -476,6 +476,13 @@ export type ChatRuntime = {
   /** Catch up's open items in this workspace (CV-11). */
   catchupOpen(workspaceId: string): Promise<ChatResult<ChatCatchupItem[]>>;
   /**
+   * Hear your Catch up rows change (the app's one feed per person, DP-0):
+   * `workspaceId` is the row's, or null when a gap may have been missed.
+   * Returns the stop. Optional: a runtime without live rows reads on focus.
+   * (HW-21: Home's On my plate.)
+   */
+  onCatchupChange?(userId: string, listener: (workspaceId: string | null) => void): () => void;
+  /**
    * Done: your items close (and their bell rows), each only while the message
    * it was shown on still covers it: a chain or line that moved past it stays
    * open. Up to 1,000 items.
