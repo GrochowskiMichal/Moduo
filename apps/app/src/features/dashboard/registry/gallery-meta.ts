@@ -12,6 +12,7 @@ import {
   CircleCheck,
   Clock,
   CloudSun,
+  CornerDownLeft,
   FileText,
   Flag,
   Folder,
@@ -93,6 +94,10 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   today: {
     icon: CalendarDays,
     description: "Your meetings and planned work today, with what's next.",
+  },
+  "on-my-plate": {
+    icon: CornerDownLeft,
+    description: "What waits on you: tasks handed or assigned to you, mentions and messages.",
   },
   inbox: {
     icon: Mail,

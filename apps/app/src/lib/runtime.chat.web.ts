@@ -7,6 +7,7 @@
 import type { ChatRuntime } from "../features/chat/model";
 import { readOnlyFetch } from "./min-build";
 import { chatRuntimeOn } from "./runtime.chat.supabase";
+import { listenCatchup } from "./runtime.web.catchup-live";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabaseClient } from "./runtime.web.client";
 
 // The session's token as the client last announced it. On the way out there
@@ -37,7 +38,15 @@ function markReadOnExit(marks: { channelId: string; messageId: string }[]): bool
   return true;
 }
 
+/** Your Catch up rows changing, from the one feed per person (HW-21: Home's On my plate). */
+const onCatchupChange: NonNullable<ChatRuntime["onCatchupChange"]> = (userId, listener) =>
+  listenCatchup(userId, (event) => {
+    if (event.type === "change") listener(event.workspaceId);
+    else if (event.type === "joined") listener(null);
+  });
+
 export const webChatRuntime: ChatRuntime = {
   ...chatRuntimeOn(() => supabaseClient),
   markReadOnExit,
+  onCatchupChange,
 };

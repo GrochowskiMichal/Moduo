@@ -19,6 +19,7 @@ import { GettingStartedWidgetLazy } from "../ui/widgets/getting-started-lazy";
 import { HabitsWidgetLazy } from "../ui/widgets/habits-lazy";
 import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
+import { OnMyPlateWidgetLazy } from "../ui/widgets/on-my-plate-widget-lazy";
 import { PeopleToReachWidgetLazy } from "../ui/widgets/people-to-reach-lazy";
 import { ProjectProgressWidgetLazy } from "../ui/widgets/project-progress-lazy";
 import { QuickCaptureWidgetLazy } from "../ui/widgets/quick-capture-lazy";
@@ -97,6 +98,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   "waiting-on": WaitingOnWidgetLazy,
   // HW-18:
   inbox: InboxWidgetLazy,
+  // HW-21:
+  "on-my-plate": OnMyPlateWidgetLazy,
   // HW-16: W53 Close the day (its own chunk).
   "close-day": CloseDayWidgetLazy,
   // HW-13:
