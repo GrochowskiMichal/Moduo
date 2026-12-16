@@ -409,6 +409,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Data layer, Supabase, contracts → [decisions/data.md](decisions/data.md)
 
+- 2026-12-17 · DP-5: client_tick and the notes beat as built: one tick per open workspace, a hidden leader's tick is the stamp alone, a failed tick still stamps, and the ANW switch is read every 60 s instead of 45 s
 - 2026-12-13 · DP-2: the leader tab as built: the focused (else a shown) tab leads, the client heartbeat is the one poll a hidden leader keeps, a poll over one tab's own state keeps a key per tab, and the lifecycle source is shut while nobody is signed in
 - 2026-12-13 · DP-3: sync_pull as built: the store batches the table reads it starts in one tick into one call, a call fails whole, and the server caps a lane at 5,000 rows and a call at 20,000
 - 2026-12-13 · DP-1: the Conductor's rules as built: a 4xx other than 401 is refused for good, an unreadable Retry-After waits 5 s, a rejoin is told apart by `via`, and a REST slot is held until the body arrives

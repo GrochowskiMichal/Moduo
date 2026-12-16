@@ -135,10 +135,15 @@ BEGIN
   IF NOT coalesce(p_shown, false) THEN
     RETURN v_out;
   END IF;
-  -- The person's own notices a running Focus holds (the client read them through RLS).
+  -- The person's own notices a running Focus holds. The client read them through
+  -- RLS, which a definer function skips: the same rules as notice_deliveries_own_read,
+  -- so a notice about a task or conversation they can't see isn't counted.
   v_out := v_out || jsonb_build_object('held', (
     SELECT count(*) FROM public.notice_deliveries d
-     WHERE d.user_id = v_user AND d.held_for_focus AND d.acked_at IS NULL));
+     WHERE d.user_id = v_user AND d.held_for_focus AND d.acked_at IS NULL
+       AND (d.task_id IS NULL OR public.tasks__visible(d.task_id))
+       AND ((d.channel_id IS NULL AND d.message_id IS NULL)
+            OR public.notice_deliveries__chat_visible(d.channel_id, d.message_id))));
   IF p_workspace_id IS NULL THEN
     RETURN v_out;
   END IF;

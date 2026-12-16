@@ -258,6 +258,44 @@ describe("client_tick (AC9)", () => {
     expect(h.ticks()).toHaveLength(1);
   });
 
+  it("a tick that fails still stamps the client, so it goes on ringing", async () => {
+    const h = harness((c) =>
+      c.fn === "client_tick"
+        ? { data: null, error: { message: "upstream timeout", code: "57014" } }
+        : { data: { latest: true }, error: null },
+    );
+    h.tick.setAttention(() => true);
+    const { got } = feedAll(h.tick, "W1");
+    await settle();
+    expect(h.calls.map((c) => c.fn)).toEqual(["client_tick", "user_op_client_seen"]);
+    expect(h.calls[1]?.args).toEqual({ p_client_id: "c1", p_surface: "web", p_active: true });
+    expect(got.anw).toEqual([]);
+    // The next minute tries the tick again.
+    await rs.advanceTimersByTimeAsync(TICK_MS);
+    expect(h.ticks()).toHaveLength(2);
+  });
+
+  it("shown while a hidden stamp is still out: reads everything once it lands", async () => {
+    let land = () => {};
+    const h = harness((c) =>
+      c.args.p_shown
+        ? { data: FULL(c.args.p_workspace_id), error: null }
+        : new Promise<Answer>((resolve) => {
+            land = () => resolve({ data: { seen: FULL(null).seen }, error: null });
+          }),
+    );
+    h.setHidden(true);
+    const { got } = feedAll(h.tick, "W1");
+    await settle();
+    h.setHidden(false);
+    await settle();
+    expect(h.ticks()).toHaveLength(1);
+    land();
+    await settle();
+    expect(h.ticks().map((c) => c.args.p_shown)).toEqual([false, true]);
+    expect(got.anw).toEqual([true]);
+  });
+
   it("the last consumer gone, the clock stops", async () => {
     const h = harness();
     const { stop } = feedAll(h.tick, "W1");

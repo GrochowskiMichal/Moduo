@@ -127,6 +127,7 @@ export function createLeader(deps: LeaderDeps) {
     if (!first) return;
     const at = Date.now();
     const who = user;
+    const wasHidden = deps.hidden();
     const token = {};
     inflight.set(key, token);
     // Called at once, not on a later tick: a read starts in the timer that asked for it.
@@ -147,6 +148,9 @@ export function createLeader(deps: LeaderDeps) {
       .finally(() => {
         if (inflight.get(key) !== token) return;
         inflight.delete(key);
+        // Shown while a hidden read was out: the return skipped this key, so
+        // read the whole answer now.
+        if (wasHidden && leading && !deps.hidden() && partial(key)) run(key);
         arm();
       });
   };

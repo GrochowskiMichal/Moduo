@@ -9,7 +9,7 @@ import { subscribeTick, TICK_MS } from "../../lib/notices/tick";
 import type { AnwRuntime } from "../../lib/runtime.types.anw";
 import { WorkspaceContext } from "../workspaces/workspace-context";
 
-/** How often the switch is re-read on its own (the leader's client_tick, DP-5), so a flip shows within a minute (AC2). */
+/** How often the switch is re-read on its own (the leader's client_tick, DP-5), so a flip shows about a minute later at most, plus the read (AC2). */
 export const ANW_REFRESH_MS = TICK_MS;
 
 /**

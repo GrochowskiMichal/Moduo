@@ -167,15 +167,17 @@ export function NoticeDeliveries({
   // The leading tab's client_tick stamps on the clock, hidden too (which
   // device rings depends on it), with its own attention: the focused tab leads
   // (DP-2). It rides the open workspace's tick, one request with the others.
+  // Attention has an effect of its own: a workspace switch must not reset it, or
+  // another subscriber's first read there would stamp this tab as idle.
   useEffect(() => {
     if (!userId) return;
     setTickAttention(hasAttention);
-    const stop = subscribeTick(selectedWorkspaceId, "latest", () => {});
-    return () => {
-      stop();
-      setTickAttention(() => false);
-    };
-  }, [userId, selectedWorkspaceId, hasAttention]);
+    return () => setTickAttention(() => false);
+  }, [userId, hasAttention]);
+  useEffect(() => {
+    if (!userId) return;
+    return subscribeTick(selectedWorkspaceId, "latest", () => {});
+  }, [userId, selectedWorkspaceId]);
 
   useEffect(() => {
     if (!userId) return;

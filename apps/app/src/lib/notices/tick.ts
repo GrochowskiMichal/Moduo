@@ -107,7 +107,12 @@ export function createTick(deps: TickDeps) {
         }),
       );
       if (!res.error) return { ...record(res.data), shown };
-      if (!FALLBACK.has(res.error.code ?? "")) throw new Error(res.error.message);
+      if (!FALLBACK.has(res.error.code ?? "")) {
+        // One read failing (or timing out) undoes the stamp sent with it, and a
+        // client unstamped for 3 minutes stops ringing: stamp it on its own.
+        if (shown) await oldCalls(null, false, active);
+        throw new Error(res.error.message);
+      }
       separate = true;
     }
     return oldCalls(ws, shown, active);

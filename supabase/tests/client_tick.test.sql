@@ -125,6 +125,35 @@ BEGIN
 END;
 $$;
 
+-- ── The held count follows the notices' read rules ──────────────────────────
+-- Focus also holds two notices A can no longer read: one about a task in a
+-- project only O sees, one about a private channel A isn't in.
+DO $$
+DECLARE
+  v text;
+BEGIN
+  INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system, position)
+  VALUES (test.id('PO'), test.id('W'), test.id('O'), 'O alone', false, '0002');
+  DELETE FROM public.resource_grants WHERE resource_type = 'bucket' AND resource_id = test.id('PO');
+  v := test.as_user('O', format($q$SELECT public.tasks_op_create(%L, %L::jsonb)$q$, test.id('W'),
+    jsonb_build_object('id', test.id('TO'), 'title', 'Board notes', 'bucket_id', test.id('PO'))));
+  PERFORM test.ok(v LIKE 'ok %', 'setup: O makes TO in a project of O''s own', v);
+  INSERT INTO public.chat_channels (id, workspace_id, kind, name, is_private, created_by)
+  VALUES (test.id('CO'), test.id('W'), 'channel', 'board-only', true, test.id('O'));
+  INSERT INTO public.notice_deliveries (id, user_id, workspace_id, kind, title, task_id, channel_id) VALUES
+    (test.id('nd5'), test.id('A'), test.id('W'), 'reminder', 'About TO', test.id('TO'), NULL),
+    (test.id('nd6'), test.id('A'), test.id('W'), 'chat_message', 'About CO', NULL, test.id('CO'));
+  UPDATE public.notice_deliveries SET held_for_focus = true WHERE id IN (test.id('nd5'), test.id('nd6'));
+  PERFORM test.ok(
+    (SELECT count(*) = 4 FROM public.notice_deliveries
+      WHERE user_id = test.id('A') AND held_for_focus AND acked_at IS NULL),
+    'setup: Focus holds four open notices of A''s, two about things A can''t see');
+  v := test.tick('A', 'cA', 'web', true, true, 'W');
+  PERFORM test.ok(v::jsonb -> 'held' = '2'::jsonb AND v::jsonb -> 'held' = test.alone('A', 'W', 'held'),
+    'held: a notice about a task or channel A can''t see isn''t counted, as RLS has it', v);
+END;
+$$;
+
 -- ── It records the client as seen, as user_op_client_seen does ──────────────
 DO $$
 DECLARE
