@@ -603,7 +603,7 @@ function StageHints({
         // Quiet corner text, never a pill over the dots it's about.
         <span className="pointer-events-none absolute bottom-2 left-2.5 flex items-center gap-1.5 whitespace-nowrap text-2xs text-muted-foreground motion-view">
           <Move aria-hidden className="size-icon-xs" />
-          {small ? "Drag to place" : "Drag a sound · nearer is louder"}
+          {small ? "Drag to place" : "Drag a sound, nearer is louder"}
         </span>
       ) : null}
       {showHeadphones ? (
@@ -645,7 +645,7 @@ function DragGuide({ voice, geo }: { voice: Voice; geo: Geo }) {
         className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-full bg-foreground px-2.5 py-1 text-2xs font-medium tabular-nums text-background shadow-md"
         style={{ left: cx + p.x, top: cy + p.y - geo.node / 2 - 8 }}
       >
-        {directionName(voice.angle)} · {distanceWord(voice.radius)} ·{" "}
+        {directionName(voice.angle)}, {distanceWord(voice.radius)},{" "}
         {formatMeters(metersFor(voice.radius))}
       </span>
     </>

@@ -119,6 +119,27 @@ export function useSoundspaceScene({
     saveTimer.current = setTimeout(flush, SAVE_DELAY_MS);
   }, [live]);
 
+  // HW-44: the tile and the expanded box (and the settings' live tile) are
+  // copies of one widget, each with this hook. When another copy saves an
+  // edit, this one takes the saved scene, unless it has an edit of its own
+  // waiting to save; so closing the box never leaves the tile on an old scene
+  // that its next edit would save over the box's.
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    if (pendingSave.current) return;
+    const saved = sceneFromConfig(widget.config);
+    const same =
+      JSON.stringify(sceneToConfig(saved)) === JSON.stringify(sceneToConfig(sceneRef.current));
+    if (same) return;
+    sceneRef.current = saved;
+    setScene(saved);
+    setSelected(null);
+  }, [widget.config]);
+
   const startIfQuiet = (next: Scene) => {
     if (!playing && voiceCount(next) > 0) playSoundspace(widget.id, next);
   };

@@ -157,7 +157,7 @@ export function VoiceCard({
     ? "Only this sound plays while Solo is on"
     : voice.wander
       ? "Drifts slowly around the spot you chose"
-      : `${distanceWord(voice.radius)} · drag it nearer your head to bring it closer`;
+      : `${distanceWord(voice.radius)}, drag it nearer your head to bring it closer`;
   return (
     <div className="flex flex-col gap-3">
       <CardHead
@@ -206,7 +206,7 @@ export function BinauralCard({
   const beat = binauralBeat(layer.id);
   return (
     <div className="flex flex-col gap-3">
-      <CardHead icon={Headphones} name={beat.name} sub="Inside your head · headphones" />
+      <CardHead icon={Headphones} name={beat.name} sub="Inside your head, headphones" />
       <VolumeRow
         value={layer.volume}
         label={`${beat.name} volume`}
@@ -230,7 +230,7 @@ export function BinauralCard({
         <Tile icon={Trash2} label="Remove" danger onClick={onRemove} />
       </div>
       <p className="text-center text-2xs text-subtle-foreground">
-        {beat.hint} · each ear hears its own tone
+        {beat.hint}, each ear hears its own tone
       </p>
     </div>
   );
