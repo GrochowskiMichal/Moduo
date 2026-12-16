@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { takeEntityOpenIntent } from "../../../lib/entity-open";
 import type { CalendarModuleApi } from "../hooks/use-calendar-module";
-import { startOfLocalDay } from "../lens";
+import { parseDayKey, startOfLocalDay } from "../lens";
 import { expandEventOccurrences } from "../recurrence-expand";
 import { resolveCalendarDeepLink } from "../search";
 
@@ -91,4 +91,32 @@ export function useCalendarEventDeepLink({
     openDetail,
     onConsumeEventDeepLink,
   ]);
+}
+
+/**
+ * The inbound `?day=` deep link (HW-52, Home's Month): move to that day in the
+ * person's own view (day, week or month), then clear the param. Consume-once,
+ * like `?event=`: the anchor day persists per device.
+ */
+export function useCalendarDayDeepLink({
+  urlDay,
+  onConsume,
+  goToDate,
+}: {
+  urlDay: string | null | undefined;
+  onConsume?: () => void;
+  goToDate: (day: Date) => void;
+}): void {
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (!urlDay) {
+      done.current = null;
+      return;
+    }
+    if (done.current === urlDay) return;
+    done.current = urlDay;
+    const day = parseDayKey(urlDay);
+    if (day) goToDate(day);
+    onConsume?.();
+  }, [urlDay, goToDate, onConsume]);
 }

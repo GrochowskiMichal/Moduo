@@ -34,6 +34,20 @@ export function CalendarPage() {
       },
     });
   }, [navigate]);
+  // `?day=` (HW-52, Home's Month): the same consume-once jump, to a day.
+  const urlDay = search.day ?? null;
+  const clearDayParam = useCallback(() => {
+    void navigate({
+      to: "/calendar",
+      replace: true,
+      search: (prev: Record<string, unknown>) => {
+        const next = { ...prev };
+        delete next.day;
+        return next;
+      },
+    });
+  }, [navigate]);
+  const dayLink = useMemo(() => ({ day: urlDay, consume: clearDayParam }), [urlDay, clearDayParam]);
 
   const canRender = useMemo(
     () =>
@@ -78,6 +92,7 @@ export function CalendarPage() {
         workspaceId={selectedWorkspaceId as string}
         urlEventId={urlEventId}
         onConsumeEventDeepLink={clearEventParam}
+        dayLink={dayLink}
       />
       {/* Its first-visit modal (AO-10), when opened from its tab or ⌘ number. */}
       <FirstVisit module="calendar" userId={userId} />

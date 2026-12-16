@@ -121,6 +121,20 @@ export function formatDate(value: DateInput, now: Date = new Date()): string {
   return monthDayText(d, d.getFullYear() !== now.getFullYear());
 }
 
+/**
+ * A day's heading in a list of coming days (Home's Upcoming and Agenda):
+ * "Today", "Tomorrow", else the weekday and the date, "Wed 16 Dec" (the
+ * person's date order). Empty for an invalid date.
+ */
+export function formatDayHeading(value: DateInput, now: Date = new Date()): string {
+  const d = toDate(value);
+  if (!d) return "";
+  const offset = dayOffset(d, now);
+  if (offset === 0) return "Today";
+  if (offset === 1) return "Tomorrow";
+  return `${formats().weekday.format(d)} ${formatDate(d, now)}`;
+}
+
 /** A clock time with its minutes: "3:00 PM" (or "15:00" on a 24-hour clock). */
 export function formatTime(value: DateInput): string {
   const d = toDate(value);

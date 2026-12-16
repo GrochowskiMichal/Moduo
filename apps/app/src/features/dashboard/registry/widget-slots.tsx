@@ -21,6 +21,7 @@ import { SoundspaceExpandedLazy } from "@/features/soundspace/ui/soundspace-widg
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
 import { ActivityExpandedLazy } from "../ui/widgets/activity-lazy";
+import { AgendaExpandedLazy } from "../ui/widgets/agenda-lazy";
 import { CatchUpExpandedLazy } from "../ui/widgets/catch-up-lazy";
 import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
 import { CloseDayExpandedLazy } from "../ui/widgets/close-day-lazy";
@@ -34,6 +35,7 @@ import {
 import { HabitsExpandedLazy } from "../ui/widgets/habits-lazy";
 import { HubExpandedLazy, HubSettingsLazy } from "../ui/widgets/hub-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
+import { MonthExpandedLazy } from "../ui/widgets/month-lazy";
 import { OnMyPlateExpandedLazy } from "../ui/widgets/on-my-plate-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
 import { PinnedNoteExpandedLazy, PinnedNoteSettingsLazy } from "../ui/widgets/pinned-note-lazy";
@@ -42,6 +44,7 @@ import {
   ProjectProgressSettingsLazy,
 } from "../ui/widgets/project-progress-lazy";
 import { RecentNotesExpandedLazy } from "../ui/widgets/recent-notes-lazy";
+import { TeamNowExpandedLazy, TeamNowSettingsLazy } from "../ui/widgets/team-now-lazy";
 import { TimeExpandedLazy } from "../ui/widgets/time-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextExpandedLazy } from "../ui/widgets/up-next-widget-lazy";
@@ -82,6 +85,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   focus: { Expanded: FocusExpandedLazy },
   // HW-12:
   today: { Expanded: TodayExpandedLazy },
+  // HW-51:
+  agenda: { Expanded: AgendaExpandedLazy },
   // HW-11:
   "focus-timer": { Expanded: FocusTimerExpandedLazy, Settings: FocusTimerSettingsLazy },
   // HW-15:
@@ -104,6 +109,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "up-next": { Expanded: UpNextExpandedLazy },
   // HW-22:
   "people-to-reach": { Expanded: PeopleToReachExpandedLazy },
+  // HW-23:
+  team: { Expanded: TeamNowExpandedLazy, Settings: TeamNowSettingsLazy },
   // HW-25:
   "catch-up": { Expanded: CatchUpExpandedLazy },
   // HW-24 (in the lazy ANW chunk):
@@ -128,6 +135,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   },
   // HW-53:
   "pinned-note": { Expanded: PinnedNoteExpandedLazy, Settings: PinnedNoteSettingsLazy },
+  // HW-52:
+  month: { Expanded: MonthExpandedLazy },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */

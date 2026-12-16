@@ -4,17 +4,33 @@
 // row, a linked chip, a notification). The param is a consume-once command,
 // not held selection — the anchor day persists per-device (view state), so
 // clearing `?event` on apply keeps the URL clean without losing the day.
+// HW-52: `?day=YYYY-MM-DD` is the same kind of command for a day (Home's
+// Month: its title and ⌘-click open Calendar there). The page moves to it and
+// clears the param; the view (day, week, month) stays the person's.
 
 import type { CalendarEventModel } from "./events";
+import { localDayKey, parseDayKey } from "./lens";
 
 export type CalendarSearch = {
   event?: string;
+  /** A day to land on, "2026-12-16" (HW-52). */
+  day?: string;
 };
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real day: "2026-13-45" has the shape but would roll over to another date. */
+function isDayKey(value: string): boolean {
+  if (!DAY_KEY.test(value)) return false;
+  const day = parseDayKey(value);
+  return day !== null && localDayKey(day) === value;
+}
 
 export function validateCalendarSearch(search: Record<string, unknown>): CalendarSearch {
   const event =
     typeof search.event === "string" && search.event.length > 0 ? search.event : undefined;
-  return event ? { event } : {};
+  const day = typeof search.day === "string" && isDayKey(search.day) ? search.day : undefined;
+  return { ...(event ? { event } : {}), ...(day ? { day } : {}) };
 }
 
 // ── inbound-target resolution ────────────────────────────────────────────────

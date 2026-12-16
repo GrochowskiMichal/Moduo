@@ -122,6 +122,10 @@ export const WIDGET_TYPES = [
   "project-progress",
   // HW-53: Pinned note (W32), one note's content with tickable checklists; new.
   "pinned-note",
+  // HW-52: Month (W04), this month with busy days marked; new, replaces nothing.
+  "month",
+  // HW-51: Agenda (W03), the next seven days of your calendar; new, replaces nothing.
+  "agenda",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

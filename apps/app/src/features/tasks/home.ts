@@ -469,20 +469,20 @@ export function teamLoad(input: {
 }
 
 /**
- * A person's load as one quiet line: "Focus 3 · ~2h · 1 in progress ·
- * 1 waiting · 2 due this week". Zeros drop out; nothing at all reads "Nothing
- * lined up".
+ * A person's load as one quiet line (HW-23, the studio's `teamW`): "Focus 3,
+ * about 2 h, 1 in progress, 1 waiting, 2 due this week". Commas, never a
+ * middle dot; zeros drop out; nothing at all reads "Nothing lined up".
  */
-export function loadLine(row: TeamLoadRow, formatMinutes: (m: number) => string): string {
+export function loadLine(row: TeamLoadRow): string {
   const parts: string[] = [];
   if (row.focus > 0) {
     parts.push(`Focus ${row.focus}`);
-    if (row.focusMinutes > 0) parts.push(`~${formatMinutes(row.focusMinutes)}`);
+    if (row.focusMinutes > 0) parts.push(`about ${spokenDuration(row.focusMinutes)}`);
   }
   if (row.inProgress > 0) parts.push(`${row.inProgress} in progress`);
   if (row.waiting > 0) parts.push(`${row.waiting} waiting`);
   if (row.dueThisWeek > 0) parts.push(`${row.dueThisWeek} due this week`);
-  return parts.length > 0 ? parts.join(" · ") : "Nothing lined up";
+  return parts.length > 0 ? parts.join(", ") : "Nothing lined up";
 }
 
 // The Upcoming widget's days (HW-50) live in `home-upcoming.ts`.

@@ -324,6 +324,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "getting-started",
   // HW-48:
   "project-progress",
+  // HW-51:
+  "agenda",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -352,8 +354,8 @@ export function DashboardDataProvider({
   const hasAny = (...types: WidgetType[]) => types.some(has);
   // Today (HW-12) and Up next (HW-13) read your own day: the calendar, the
   // shared calendars that leave it, and Focus sessions.
-  // HW-30: a Hub's next meeting reads your calendar the same way.
-  const wantsDay = hasAny("today", "up-next", "hub");
+  // HW-30: a Hub's next meeting reads your calendar the same way. HW-51: Agenda's week too.
+  const wantsDay = hasAny("today", "up-next", "hub", "agenda");
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
   // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.
@@ -454,17 +456,17 @@ export function DashboardDataProvider({
   const calendar = useSource(
     "calendar",
     // HW-47: "Connect a calendar" ticks on a calendar login of your own.
-    hasAny("calendar", "close-day", "getting-started") || wantsDay || countdownItems,
+    hasAny("calendar", "close-day", "getting-started", "month") || wantsDay || countdownItems,
     userId,
     workspaceId,
     EMPTY_CALENDAR,
     (rt, ws) => rt.calendar.listModule(ws),
   );
   // Today (HW-12) keeps your own day: teammates' calendars shown to you leave it.
-  // So do Countdown's item picker (HW-42) and Up next (HW-13).
+  // So do Countdown's item picker (HW-42), Up next (HW-13) and Month (HW-52).
   const calendarShared = useSource<readonly { calendarId: string }[]>(
     "calendar-shared",
-    has("close-day") || wantsDay || countdownItems,
+    hasAny("close-day", "month") || wantsDay || countdownItems,
     userId,
     workspaceId,
     [],

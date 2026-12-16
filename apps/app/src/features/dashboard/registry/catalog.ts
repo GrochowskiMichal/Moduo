@@ -76,6 +76,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     // HW-12: every saved tile opens as Today.
     replacedBy: "today",
   },
+  // HW-51 (W03): the next seven days of your calendar, from now, by day, in
+  // Today's rows. Its title opens Calendar. A new kind: it replaces nothing.
+  agenda: {
+    type: "agenda",
+    label: "Agenda",
+    moduleLabel: "Calendar",
+    sizes: ["2x2", "4x4"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/calendar",
+    drawsOwnTitle: true,
+  },
   // HW-12 (W01): one day line of meetings, scheduled work and what's next.
   today: {
     type: "today",
@@ -407,17 +420,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     openRoute: "/contacts",
     drawsOwnTitle: true,
   },
-  // TV-H1 (decision 12, CH70): one row per person, Chat's "now" line above
-  // Tasks' load. `teamId` narrows it to one team (none = everyone).
+  // TV-H1 (decision 12, CH70) → HW-23 W28 Team now: one row per person, Chat's
+  // "now" line beside Tasks' load. `teamId` narrows it to one team (none =
+  // everyone). Keeps its kind (spec assumption 12), so saved tiles stay put.
   team: {
     type: "team",
-    label: "Team",
+    label: "Team now",
     moduleLabel: "Tasks",
     sizes: ["2x2", "4x2", "4x4"],
     defaultSize: "4x2",
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    drawsOwnTitle: true,
   },
   // Soundspace: an ambient mix around your head. Its scene lives in the
   // widget's config; it's personal, so no permission lane. HW-44 (W12): 2×1
@@ -499,6 +514,20 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     permissionModule: "notes",
     openRoute: "/notes",
     linkFor: pinnedNoteLink,
+    drawsOwnTitle: true,
+  },
+  // HW-52 (W04): this month, Monday first, busy days marked with up to three
+  // dots (H82 a). A day expands it with that day beside it; the title and
+  // ⌘-click open Calendar there. A new kind: it replaces nothing.
+  month: {
+    type: "month",
+    label: "Month",
+    moduleLabel: "Calendar",
+    sizes: ["2x2"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/calendar",
     drawsOwnTitle: true,
   },
 };
