@@ -77,6 +77,7 @@ import {
   type SyncCache,
   withEntryBefore,
 } from "./cache";
+import { createHintPuller } from "./conductor/hints";
 import { isPersistentRefusal, RETRY_CAP_MS, RetryPolicy } from "./conductor/retry";
 import { createScheduler, type Scheduler } from "./conductor/scheduler";
 import { createSyncedCollection, type SyncedCollection } from "./kernel/collection";
@@ -86,10 +87,12 @@ import { personLifecycle, refcount, StoreRegistry, waitingEverywhere } from "./k
 import { isNewer, newestOf, stampMinus } from "./kernel/stamps";
 import { browserOffline, isNetworkError, waitedOfflineError } from "./network";
 import { pullBatch } from "./pull-batch";
+import { createReadQueue, type ReadKind } from "./read-queue";
 import { countAttachments, countComments } from "./row-counts";
 import { sameList, sameTruncations, shallowSame } from "./same";
 import { liveStatusOf, nextTurn, trackLiveStatus, wakeTurns } from "./status-order";
 import { StatusTurns, type Turn } from "./status-turns";
+import { hintedLanes, SYNC_TABLES } from "./sync-tables";
 import { type KernelMirror, mirrorKernel } from "./tanstack/kernel-mirror";
 import type { AccessChange, SyncReadResult, SyncRows, SyncTableName } from "./types";
 
@@ -248,45 +251,7 @@ export const EMPTY_SNAPSHOT: StoreSnapshot = {
 
 // ── Tables ──────────────────────────────────────────────────────────────────
 
-/**
- * Every table the store keeps, in read order. `delta`: read as changes since
- * a cursor; else read whole. `phase` 2 waits for the open tasks to show.
- * TV-D10's tables join here (areas, sections, sessions, reminders, waiting,
- * teams, team members): each has `workspace_id`, `updated_at`, `deleted_at`.
- */
-export const SYNC_TABLES: readonly { name: SyncTableName; delta: boolean; phase: 1 | 2 }[] = [
-  // Read whole every time: small, and what you can see of them changes with
-  // sharing, which bumps no stamp (a project shared with you, an area that
-  // shows because one of its projects does: TV-D10's `areas__visible`). A
-  // change in the projects you see runs the access check at once, which
-  // brings (or drops) the delta tables' rows of those projects.
-  { name: "buckets", delta: false, phase: 1 },
-  { name: "areas", delta: false, phase: 1 },
-  { name: "teams", delta: false, phase: 1 },
-  { name: "teamMembers", delta: false, phase: 1 },
-  // TV-U8: who may read a shared view moves with project sharing and
-  // membership, which bump no stamp; small, so read whole.
-  { name: "views", delta: false, phase: 1 },
-  // Hard deletes: stamped and tombstoned since TV-D11b's migration, so they
-  // delta too; a database without it answers whole (`whole`).
-  { name: "queue", delta: true, phase: 1 },
-  { name: "tagLinks", delta: true, phase: 1 },
-  { name: "relations", delta: true, phase: 1 },
-  // Deltas; the access check covers what sharing shows or hides.
-  { name: "statuses", delta: true, phase: 1 },
-  { name: "sections", delta: true, phase: 1 },
-  { name: "tasks", delta: true, phase: 1 },
-  { name: "tags", delta: true, phase: 1 },
-  { name: "completions", delta: true, phase: 2 },
-  { name: "comments", delta: true, phase: 2 },
-  { name: "sessions", delta: true, phase: 2 },
-  { name: "reminders", delta: true, phase: 2 },
-  { name: "waiting", delta: true, phase: 2 },
-  // TV-D16: the access check drops a session its person stops sharing.
-  { name: "agentSessions", delta: true, phase: 2 },
-  // AT-3: finished files (marks only), for the 📎 counts.
-  { name: "attachments", delta: true, phase: 2 },
-];
+export { SYNC_TABLES };
 
 /**
  * Tables whose live ids are checked against the server now and then: a row
@@ -454,11 +419,14 @@ export class WorkspaceStore {
     () => this.stop(),
   );
   private stopLive: (() => void) | null = null;
-  private syncing: Promise<void> | null = null;
-  /** A read that follows the running one (see `sync`). */
-  private again: Promise<void> | null = null;
-  private againReload = false;
+  /** One read at a time; one follow-up (see read-queue.ts). */
+  private readonly reads = createReadQueue<SyncTableName>({
+    run: (kind, lanes) => this.syncOnce(kind, lanes),
+    follows: (next) => !this.disposed && (this.holds.held() || next === "reload"),
+  });
   private catchups: Scheduler | null = null;
+  /** DP-6: lane hints, turned into lane pulls (at most one a second). */
+  private hints: ReturnType<typeof createHintPuller<SyncTableName>> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private flushing = false;
@@ -622,6 +590,7 @@ export class WorkspaceStore {
   private start(): void {
     if (this.disposed) return;
     this.stopLive = this.listen(this.workspaceId, this.userId, this.onLive);
+    this.hints = createHintPuller<SyncTableName>({ pull: (lanes) => this.sync("quiet", lanes) });
     this.catchups = createScheduler({
       run: async () => {
         if (!this.holds.held()) return;
@@ -656,6 +625,8 @@ export class WorkspaceStore {
     }
     this.catchups?.dispose();
     this.catchups = null;
+    this.hints?.dispose();
+    this.hints = null;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.accessTimer) clearTimeout(this.accessTimer);
     this.retryTimer = null;
@@ -824,36 +795,13 @@ export class WorkspaceStore {
   /** Read what changed now, quietly (after an op whose answer isn't the row it moved). */
   syncNow = (): Promise<void> => this.sync("quiet");
 
-  /**
-   * One read at a time. A read asked for while one runs follows it, once (a
-   * Retry among them makes the follow-up a reload), and resolves after it:
-   * the running read may have started before what the caller wants to see.
-   */
-  private sync(kind: "open" | "quiet" | "reload"): Promise<void> {
+  /** Read the server, one read at a time (`lanes`: only those tables, DP-6). */
+  private sync(kind: ReadKind, lanes?: readonly SyncTableName[]): Promise<void> {
     if (this.disposed) return Promise.resolve();
-    if (this.syncing) {
-      if (kind === "reload") this.againReload = true;
-      this.again ??= this.syncing.then(() => {
-        const next = this.againReload ? "reload" : "quiet";
-        this.again = null;
-        this.againReload = false;
-        if (this.disposed || (!this.holds.held() && next !== "reload")) return;
-        return this.sync(next);
-      });
-      return this.again;
-    }
-    const run = (async () => {
-      try {
-        await this.syncOnce(kind);
-      } finally {
-        this.syncing = null;
-      }
-    })();
-    this.syncing = run;
-    return run;
+    return this.reads(kind, lanes);
   }
 
-  private async syncOnce(kind: "open" | "quiet" | "reload"): Promise<void> {
+  private async syncOnce(kind: ReadKind, lanes?: readonly SyncTableName[]): Promise<void> {
     // The device copy goes in first: a read that lands before it would be
     // overwritten by an older copy's flags.
     this.hydrated ??= this.hydrate();
@@ -865,21 +813,22 @@ export class WorkspaceStore {
       this.table("tasks").cursor !== null &&
       this.restLoaded &&
       startedAt - this.fullReadAt < this.timing.fullReadMs;
+    // A lane pull (DP-6) reads only its lanes, skips the grant feed and isn't
+    // a catch-up. Before there is a delta cursor it is a normal read, and so it
+    // is while a failed read waits for its retry: a lane that worked would call
+    // the store caught up and cancel the read of the others.
+    const behind = this.offline || this.syncError !== null;
+    const laneOnly = delta && lanes !== undefined && !behind;
     try {
-      // The grant feed's starting point is taken before the tables are read,
-      // so a change made while they load is still seen by the next read.
-      const feed = this.accessCursor === null ? this.readAccessFeed() : null;
-      if (!this.runtime.tasks.syncRead) await this.readBundle();
-      else if (!delta) await this.readFirst();
-      else await this.readChanges();
-      await (feed ?? this.readAccessFeed());
+      if (laneOnly) await this.readChanges(lanes);
+      else await this.readAll(delta);
     } catch (e) {
       this.onReadFailed(e);
       return;
     }
     // Only a read that worked counts for the throttle: after a failure the
     // next cue (reconnect, return) reads at once.
-    this.catchups?.ran(startedAt);
+    if (!laneOnly) this.catchups?.ran(startedAt);
     const first = !this.reachedServer;
     this.reachedServer = true;
     this.fromCache = false;
@@ -905,6 +854,17 @@ export class WorkspaceStore {
     else if (projectsChanged || Date.now() - this.accessCheckedAt >= this.timing.accessCheckMs) {
       void this.checkAccess();
     }
+  }
+
+  /** A catch-up: every table (a first load, a delta or the old bundle) and the grant feed. */
+  private async readAll(delta: boolean): Promise<void> {
+    // The grant feed's starting point is taken before the tables are read,
+    // so a change made while they load is still seen by the next read.
+    const feed = this.accessCursor === null ? this.readAccessFeed() : null;
+    if (!this.runtime.tasks.syncRead) await this.readBundle();
+    else if (!delta) await this.readFirst();
+    else await this.readChanges();
+    await (feed ?? this.readAccessFeed());
   }
 
   /** The last whole read of projects added or dropped one. */
@@ -1085,11 +1045,11 @@ export class WorkspaceStore {
     this.fullReadAt = started;
   }
 
-  /** A later read: only what changed since each cursor (whole for stampless tables). */
-  private async readChanges(): Promise<void> {
+  /** A later read: only what changed since each cursor (whole for stampless tables); `only`: just those tables. */
+  private async readChanges(only?: readonly SyncTableName[]): Promise<void> {
     const started = Date.now();
     await Promise.all(
-      SYNC_TABLES.map(async (t) => {
+      SYNC_TABLES.filter((t) => !only || only.includes(t.name)).map(async (t) => {
         if (!t.delta) {
           const res = await this.read(t.name, null);
           const before = t.name === "buckets" ? new Set(this.table("buckets").rows.keys()) : null;
@@ -1500,6 +1460,12 @@ export class WorkspaceStore {
     this.table(name).forget(ids, readStartedAt);
   }
 
+  /** DP-6: pull the lanes of a hint this store holds (`hintedLanes`). */
+  private onHint(named: readonly string[]): void {
+    const lanes = hintedLanes(named);
+    if (lanes.length > 0) this.hints?.hint(lanes);
+  }
+
   private onLive = (event: TasksLiveEvent, via?: ResyncVia): void => {
     if (this.disposed) return;
     if (event.type === "resync") {
@@ -1508,6 +1474,10 @@ export class WorkspaceStore {
     }
     if (event.type === "access") {
       this.noteAccessChanges([event.change]);
+      return;
+    }
+    if (event.type === "hint") {
+      this.onHint(event.lanes);
       return;
     }
     const { change } = event;

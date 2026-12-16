@@ -2,7 +2,8 @@
 // Mounted once in the app shell, so every page, the bell and the panel share
 // one cache. It reads through `runtime.spine.previews` (RLS = can_access),
 // names assignees from the workspace's member list, and keeps tasks, projects
-// and tags live through the Tasks Realtime link (TV-D5), which it holds only
+// and tags live through the Tasks Realtime link (TV-D5; lane hints since
+// DP-6, which re-read the kinds a hint names), which it holds only
 // while such a reference is on screen. Notes, events, contacts and emails have
 // no Realtime feed yet: they refresh when the window comes back and when a
 // cached answer is a few minutes old.
@@ -16,6 +17,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { createHintPuller } from "../../../lib/sync/conductor/hints";
 import { onLifecycle } from "../../../lib/sync/conductor/lifecycle";
 import { useAuth } from "../../../providers/auth-provider";
 import { listenTasksLive } from "../../tasks/realtime";
@@ -122,6 +124,19 @@ export function ReferencesProvider({ children }: { children: ReactNode }) {
     if (!store || !needsLive || !selectedWorkspaceId || !userId) return;
     // A return fires focus and visibility together: one re-read per return.
     let lastResync = 0;
+    // A task's card shows its project, a project's card its progress: a
+    // change to either re-reads both.
+    const hints = createHintPuller<string>({
+      pull: async (lanes) => {
+        const kinds = new Set<string>();
+        if (lanes.includes("tasks") || lanes.includes("buckets")) {
+          kinds.add("task");
+          kinds.add("project");
+        }
+        if (lanes.includes("tags")) kinds.add("tag");
+        if (kinds.size > 0) store.invalidate((kind) => kinds.has(kind));
+      },
+    });
     const stop = listenTasksLive(selectedWorkspaceId, userId, (event) => {
       if (event.type === "resync") {
         const now = Date.now();
@@ -134,6 +149,12 @@ export function ReferencesProvider({ children }: { children: ReactNode }) {
       // reference may turn into "Private item", or back.
       if (event.type === "access") {
         store.invalidate((kind) => isLiveKind(kind));
+        return;
+      }
+      // DP-6: a hint names lanes, not rows: re-read the matching kinds, at
+      // most once a second however busy the workspace is.
+      if (event.type === "hint") {
+        hints.hint(event.lanes);
         return;
       }
       const { change } = event;
@@ -160,6 +181,7 @@ export function ReferencesProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       stop();
+      hints.dispose();
       // Nothing watches tasks, projects or tags until one is on screen again:
       // the cached ones are re-read when they next show (no catch-up on join).
       store.invalidate((kind) => isLiveKind(kind));
