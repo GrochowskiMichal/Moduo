@@ -76,7 +76,7 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   },
   countdown: { icon: Hourglass, description: "Counts down to a date, an event or a due date." },
   "quick-capture": { icon: Type, description: "Drop a task into the Inbox." },
-  habits: { icon: Repeat, description: "Daily checkboxes + streaks." },
+  habits: { icon: Repeat, description: "Tick off a daily habit and keep your streak." },
   pinned: { icon: Pin, description: "Pin any note, task, contact…" },
   chat: {
     icon: Inbox,
