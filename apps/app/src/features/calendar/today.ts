@@ -302,10 +302,14 @@ function timedItem(
   frame: DaysFrame,
 ): DayItem {
   const link = linkLines(event);
-  const joinUrl = event.kind === "focus" ? null : (link?.url ?? null);
+  // A call's piece on a later day of the frame leaves Join to its first piece,
+  // so an overnight call never shows two Join buttons.
+  const continued = chip.startMs < day.startMs && day.key !== frame.days[0]?.key;
+  const url = event.kind === "focus" ? null : (link?.url ?? null);
+  const joinUrl = continued ? null : url;
   return {
     key: keyOn(chip.occurrenceKey, frame, day.key),
-    kind: eventKind(event, joinUrl),
+    kind: eventKind(event, url),
     entityType: "event",
     entityId: chip.eventId,
     title: chip.title || "Untitled",
@@ -333,9 +337,13 @@ function eventItems(
   const items: ByDay = new Map();
   for (const day of frame.days) {
     const wholeDay = withAllDay ? (allDay.get(day.key) ?? []) : [];
+    const nextMs = addDays(day.start, 1).getTime();
+    // Over several days (Agenda), a timed event's piece that fills its whole
+    // day reads as an all-day one: "All day", never on or joinable.
+    const fills = (c: EventChip) => withAllDay && c.startMs <= day.startMs && c.endMs >= nextMs;
     for (const [chip, draw] of [
       ...wholeDay.map((c) => [c, allDayItem] as const),
-      ...(timed.get(day.key) ?? []).map((c) => [c, timedItem] as const),
+      ...(timed.get(day.key) ?? []).map((c) => [c, fills(c) ? allDayItem : timedItem] as const),
     ]) {
       const event = byId.get(chip.eventId);
       if (event && !chip.held) addTo(items, day.key, draw(chip, event, hues, day, frame));

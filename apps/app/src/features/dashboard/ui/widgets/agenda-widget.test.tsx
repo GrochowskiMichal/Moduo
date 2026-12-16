@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, rs } from "@rstest/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { agendaDays } from "@/features/calendar/agenda";
 import type { CalendarEventModel, CalendarModuleBundle } from "@/features/calendar/events";
 import type { DayLineDay } from "@/features/calendar/today";
 
@@ -26,7 +27,7 @@ import { TileBoxProvider } from "../../kit/tile-box";
 import { TILE_BOXES, tileBoxFor } from "../../kit/tile-boxes";
 import { AgendaExpanded } from "./agenda-expanded";
 import { AGENDA_NOW, agendaSample, emptyWeek } from "./agenda-sample";
-import { AgendaBody, AgendaWidget } from "./agenda-widget";
+import { AgendaBody, AgendaDays, AgendaWidget } from "./agenda-widget";
 
 afterEach(cleanup);
 
@@ -116,6 +117,29 @@ describe("the Agenda tile", () => {
     draw(BOX.large, { lines: emptyWeek(), connected: false });
     expect(screen.getByText("Connect your calendar")).toBeTruthy();
     expect(screen.queryByText(/tasks on one line/)).toBeNull();
+  });
+
+  it("the expanded list keeps today's past events, dimmed", () => {
+    const days = agendaDays(agendaSample(), AGENDA_NOW, { keepOver: true });
+    render(
+      <TileBoxProvider box={BOX.big}>
+        <AgendaDays
+          days={days}
+          fit={{
+            variant: { lines: 2, height: 54 },
+            shown: days.map((d) => d.items.length),
+            more: 0,
+          }}
+          nowMs={AGENDA_NOW}
+          onOpen={() => {}}
+          dimOver
+        />
+      </TileBoxProvider>,
+    );
+    const row = (name: string) =>
+      screen.getAllByRole("button", { name })[0]?.closest("[data-row]")?.className ?? "";
+    expect(row("Standup")).toContain("opacity-45");
+    expect(row("Northwind check-in")).not.toContain("opacity-45");
   });
 
   it("is quiet when nothing is left in the week", () => {

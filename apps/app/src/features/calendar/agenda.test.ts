@@ -23,7 +23,6 @@ import {
   dayItemOver,
   type DayLineTask,
   shapeDayLine,
-  shapeDayLines,
 } from "./today";
 
 const ME = "me";
@@ -173,14 +172,15 @@ describe("Agenda's week (shapeDayLines over seven days)", () => {
           title: "Ana away",
           allDay: true,
           location: "Out of office",
-          startsAt: "2026-12-16",
-          endsAt: "2026-12-17",
+          startsAt: DAY(16).toISOString(),
+          endsAt: DAY(17).toISOString(),
           ...MEET,
         }),
       ],
     });
     const wed = days[2];
     expect(ids(wed)).toEqual(["away", "standup"]);
+    expect(ids(days[3])).not.toContain("away");
     const away = wed?.items[0] as DayItem;
     expect(away).toMatchObject({
       allDay: true,
@@ -255,19 +255,97 @@ describe("Agenda's week (shapeDayLines over seven days)", () => {
           id: "away",
           title: "Away",
           allDay: true,
-          startsAt: "2026-12-14",
-          endsAt: "2026-12-15",
+          startsAt: DAY(14).toISOString(),
+          endsAt: DAY(15).toISOString(),
         }),
       ],
       accounts: [],
       self: ME,
       now: NOW,
     };
-    const today = shapeDayLine(input);
-    expect(today.items.map((i) => i.entityId)).toEqual(["standup", "send"]);
-    expect(today.items.map((i) => i.key)).toEqual(
-      shapeDayLines(input).days[0]?.items.map((i) => i.key),
-    );
+    // Today's own line (one day, the defaults) against Agenda's options on the same input.
+    expect(shapeDayLine(input).items.map((i) => i.entityId)).toEqual(["standup", "send"]);
+    expect(ids(shapeAgenda(input).days[0])).toEqual(["away", "standup"]);
+  });
+
+  it("an all-day event over several days shows on each of them and stops at its end", () => {
+    const { days } = week({
+      events: [
+        event({
+          id: "trip",
+          title: "Berlin trip",
+          allDay: true,
+          startsAt: DAY(15).toISOString(),
+          endsAt: DAY(18).toISOString(),
+        }),
+      ],
+    });
+    expect(days.map((d) => ids(d).includes("trip"))).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(new Set(days.flatMap((d) => d.items.map((i) => i.key))).size).toBe(3);
+  });
+
+  it("a timed event over several days reads All day on the days it fills", () => {
+    const { days } = week({
+      events: [
+        event({
+          id: "conf",
+          title: "Conference",
+          startsAt: DAY(14, 9).toISOString(),
+          endsAt: DAY(16, 17).toISOString(),
+          ...MEET,
+        }),
+      ],
+    });
+    expect(days[0]?.items[0]).toMatchObject({ startMs: at(14, 9), joinUrl: MEET.conferenceUrl });
+    expect(days[1]?.items[0]).toMatchObject({ allDay: true, startMs: at(15), joinUrl: null });
+    expect(days[2]?.items[0]).toMatchObject({ startMs: at(16), endMs: at(16, 17), joinUrl: null });
+    expect(days[2]?.items[0]?.allDay).toBeUndefined();
+  });
+
+  it("an overnight call offers Join on its first day only", () => {
+    const { days } = week({
+      events: [
+        event({
+          id: "late",
+          title: "Call with Tokyo",
+          startsAt: DAY(14, 23, 30).toISOString(),
+          endsAt: DAY(15, 1).toISOString(),
+          ...MEET,
+        }),
+      ],
+    });
+    const [mon, tue] = [days[0]?.items[0], days[1]?.items[0]];
+    expect(mon?.joinUrl).toBe(MEET.conferenceUrl);
+    expect(tue).toMatchObject({ entityId: "late", kind: "meeting", joinUrl: null });
+    expect(canJoin(mon as DayItem, at(14, 23, 50))).toBe(true);
+    expect(canJoin(tue as DayItem, at(14, 23, 50))).toBe(false);
+  });
+
+  it("Today keeps Join on a call that started last night", () => {
+    const today = shapeDayLine({
+      tasks: [],
+      events: [
+        event({
+          id: "late",
+          title: "Call with Tokyo",
+          startsAt: DAY(13, 23, 30).toISOString(),
+          endsAt: DAY(14, 1).toISOString(),
+          ...MEET,
+        }),
+      ],
+      accounts: [],
+      self: ME,
+      now: DAY(14, 0, 10),
+    });
+    expect(today.items[0]?.joinUrl).toBe(MEET.conferenceUrl);
   });
 });
 
@@ -345,11 +423,11 @@ describe("the wide tile's left column (agendaNext)", () => {
 
   it("picks today's next meeting that hasn't started, past what's on now", () => {
     const first = day([
-      item({ entityId: "on", startMs: at(10, 30), endMs: at(11, 30) }),
-      item({ entityId: "block", kind: "block", startMs: at(10, 45) }),
-      item({ entityId: "next", startMs: at(11, 30) }),
+      item({ entityId: "on", startMs: at(14, 10, 30), endMs: at(14, 11, 30) }),
+      item({ entityId: "block", kind: "block", startMs: at(14, 10, 45) }),
+      item({ entityId: "next", startMs: at(14, 11, 30) }),
     ]);
-    expect(agendaNext(first, at(10, 40))?.entityId).toBe("next");
+    expect(agendaNext(first, at(14, 10, 40))?.entityId).toBe("next");
   });
 
   it("on a later day, its first meeting; else its first timed item; else its first", () => {
