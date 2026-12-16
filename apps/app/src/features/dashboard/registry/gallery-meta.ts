@@ -14,6 +14,7 @@ import {
   CloudSun,
   FileText,
   Flag,
+  Folder,
   Hourglass,
   Inbox,
   Link2,
@@ -109,6 +110,11 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   "getting-started": {
     icon: CircleCheck,
     description: "A few setup steps that tick themselves as you go, each opening its setup.",
+  },
+  // HW-48:
+  "project-progress": {
+    icon: Folder,
+    description: "One project's open work against its done, and what's due next.",
   },
   hub: {
     icon: Pin,

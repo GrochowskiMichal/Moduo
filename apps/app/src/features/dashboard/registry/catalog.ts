@@ -13,6 +13,7 @@ import type { ModulePermission } from "@/features/workspaces/types";
 
 import { isKnownKind, replaceKind } from "../engine/grid-engine";
 import { type DashboardLayout, WIDGET_TYPES, type WidgetType } from "../engine/types";
+import { progressLink } from "../project-progress-config";
 import { viewModuleLink } from "../view-source";
 import type {
   WidgetCaps,
@@ -434,6 +435,21 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     sizes: ["2x1", "2x2"],
     defaultSize: "2x2",
     defaultConfig: {},
+    drawsOwnTitle: true,
+  },
+  // HW-48 (W25): one project's open against done and what's due next, with
+  // the time-against-done face. About the tile's pick, else its page's
+  // project (HW-6). The title opens the project. A new kind: it replaces nothing.
+  "project-progress": {
+    type: "project-progress",
+    label: "Project progress",
+    moduleLabel: "Tasks",
+    sizes: ["1x1", "2x1", "2x2"],
+    defaultSize: "2x1",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/tasks",
+    linkFor: progressLink,
     drawsOwnTitle: true,
   },
   // TV-H1: Upcoming's days (TV-U15), the ones with work in them.

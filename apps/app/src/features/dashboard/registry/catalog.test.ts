@@ -18,6 +18,7 @@ import {
   retireReplacedKinds,
   shownOnHome,
   WIDGET_CATALOG,
+  widgetLink,
 } from "./catalog";
 
 const ALL_EDIT: LanePermissions = { tasks: "edit", notes: "edit" };
@@ -336,6 +337,21 @@ describe("widget catalog declarations (AC2)", () => {
     expect(WIDGET_CATALOG["getting-started"].drawsOwnTitle).toBe(true);
     expect(WIDGET_CATALOG["getting-started"].replacedBy).toBeUndefined();
     expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("getting-started");
+  });
+
+  it("Project progress offers 1×1, 2×1 and 2×2, and its title opens the picked project (HW-48)", () => {
+    const meta = WIDGET_CATALOG["project-progress"];
+    expect(meta.sizes).toEqual(["1x1", "2x1", "2x2"]);
+    expect(meta.drawsOwnTitle).toBe(true);
+    expect(meta.permissionModule).toBe("tasks");
+    expect(meta.replacedBy).toBeUndefined();
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("project-progress");
+    expect(widgetLink(meta, { projectId: "p1" })).toEqual({
+      route: "/tasks",
+      search: { place: "p1" },
+      module: "Tasks",
+    });
+    expect(widgetLink(meta, {})?.route).toBe("/tasks");
   });
 
   it("Recent notes offers the sizes the studio drew and replaces notes, in place (HW-36, AC1, AC2)", () => {

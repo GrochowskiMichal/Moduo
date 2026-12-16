@@ -264,4 +264,15 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-getting-started--states",
     ],
   },
+  {
+    // HW-48: Project progress (W25), with its time-against-done face.
+    name: "Project progress",
+    stories: [
+      "home-fit-project-progress--small",
+      "home-fit-project-progress--medium",
+      "home-fit-project-progress--large",
+      "home-fit-project-progress--time-against-done",
+      "home-fit-project-progress--states",
+    ],
+  },
 ];

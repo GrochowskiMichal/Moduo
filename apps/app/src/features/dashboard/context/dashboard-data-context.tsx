@@ -77,6 +77,7 @@ import {
   useGettingStartedSource,
 } from "./getting-started-data";
 import { useHubSource } from "./hub-data";
+import { type ClientNames, NO_CLIENT_NAMES, useClientNamesSource } from "./project-progress-data";
 import { useTimeReport } from "./time-data";
 import { idleSource, useSource, type WidgetSource } from "./use-source";
 import { waitingMailOf } from "./waiting-mail";
@@ -140,6 +141,8 @@ export interface DashboardData {
   hub: WidgetSource<HubReads>;
   /** HW-47: the desktop app opened, and Home made yours (`context/getting-started-data.ts`). */
   gettingStarted: WidgetSource<GettingStartedData>;
+  /** HW-48: client names for Project progress (`context/project-progress-data.ts`). */
+  clientNames: WidgetSource<ClientNames>;
 }
 
 /** What Waiting on reads of mail (HW-20): the engine's Follow-ups, desktop only (K10). */
@@ -257,6 +260,7 @@ const DEFAULT_DATA: DashboardData = {
   meetingNotes: idleSource(NO_MEETING_NOTES),
   hub: idleSource(NO_HUB_READS),
   gettingStarted: idleSource(NO_GETTING_STARTED),
+  clientNames: idleSource(NO_CLIENT_NAMES),
   // HW-42: every source key needs a default, or it gets no context.
   tasksComplete: false,
 };
@@ -302,6 +306,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "quick-capture",
   // HW-47: "Capture a task" ticks on a task of your own.
   "getting-started",
+  // HW-48:
+  "project-progress",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -632,6 +638,12 @@ export function DashboardDataProvider({
   const hubs = useMemo(() => hubNeeds(layout), [layout]);
   const contactsVisible = useContext(WorkspaceContext)?.modulePermissions.contacts !== "none";
   const hub = useHubSource(hubs, userId, workspaceId, contactsVisible);
+  const clientNames = useClientNamesSource(
+    has("project-progress"),
+    contactsVisible,
+    userId,
+    workspaceId,
+  );
   const gettingStarted = useGettingStartedSource(
     has("getting-started"),
     layout,
@@ -681,6 +693,7 @@ export function DashboardDataProvider({
       meetingNotes,
       hub,
       gettingStarted,
+      clientNames,
     }),
     [
       workspaceId,
@@ -712,6 +725,7 @@ export function DashboardDataProvider({
       meetingNotes,
       hub,
       gettingStarted,
+      clientNames,
     ],
   );
 

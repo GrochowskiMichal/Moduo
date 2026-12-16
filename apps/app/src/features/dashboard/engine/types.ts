@@ -116,6 +116,8 @@ export const WIDGET_TYPES = [
   "time",
   // HW-47: Getting started (W51), the first Home's setup steps; new, replaces nothing.
   "getting-started",
+  // HW-48: Project progress (W25), one project's open against done; new, replaces nothing.
+  "project-progress",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

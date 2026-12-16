@@ -33,6 +33,10 @@ import {
 import { HubExpandedLazy, HubSettingsLazy } from "../ui/widgets/hub-lazy";
 import { InboxExpandedLazy, InboxSettingsLazy } from "../ui/widgets/inbox-widget-lazy";
 import { PeopleToReachExpandedLazy } from "../ui/widgets/people-to-reach-lazy";
+import {
+  ProjectProgressExpandedLazy,
+  ProjectProgressSettingsLazy,
+} from "../ui/widgets/project-progress-lazy";
 import { RecentNotesExpandedLazy } from "../ui/widgets/recent-notes-lazy";
 import { TimeExpandedLazy } from "../ui/widgets/time-lazy";
 import { TodayExpandedLazy } from "../ui/widgets/today-widget-lazy";
@@ -105,6 +109,11 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   "recent-notes": { Expanded: RecentNotesExpandedLazy },
   // HW-43:
   time: { Expanded: TimeExpandedLazy },
+  // HW-48:
+  "project-progress": {
+    Expanded: ProjectProgressExpandedLazy,
+    Settings: ProjectProgressSettingsLazy,
+  },
 };
 
 /** A kind's slots; a kind this client doesn't know has none. */
