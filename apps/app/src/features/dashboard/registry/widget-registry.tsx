@@ -10,6 +10,7 @@ import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget
 import type { WidgetType } from "../engine/types";
 import { registerTeamNowLine } from "../team-now";
 import { ActivityWidgetLazy } from "../ui/widgets/activity-lazy";
+import { AgendaWidgetLazy } from "../ui/widgets/agenda-lazy";
 import { CatchUpWidgetLazy } from "../ui/widgets/catch-up-lazy";
 import { ClockWidgetLazy } from "../ui/widgets/clock-lazy";
 import { CloseDayWidgetLazy } from "../ui/widgets/close-day-lazy";
@@ -89,6 +90,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   board: LazyBoardWidget,
   // HW-12:
   today: TodayWidgetLazy,
+  // HW-51: W03 Agenda (its own chunk).
+  agenda: AgendaWidgetLazy,
   // HW-11:
   "focus-timer": FocusTimerWidgetLazy,
   // HW-15:

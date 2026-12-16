@@ -75,6 +75,19 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     // HW-12: every saved tile opens as Today.
     replacedBy: "today",
   },
+  // HW-51 (W03): the next seven days of your calendar, from now, by day, in
+  // Today's rows. Its title opens Calendar. A new kind: it replaces nothing.
+  agenda: {
+    type: "agenda",
+    label: "Agenda",
+    moduleLabel: "Calendar",
+    sizes: ["2x2", "4x4"],
+    defaultSize: "2x2",
+    defaultConfig: {},
+    permissionModule: "tasks",
+    openRoute: "/calendar",
+    drawsOwnTitle: true,
+  },
   // HW-12 (W01): one day line of meetings, scheduled work and what's next.
   today: {
     type: "today",

@@ -29,6 +29,7 @@ import {
   dayItemLive,
   dayItemOver,
   dayLineHours,
+  type DayLineInput,
   nextMeeting,
   shapeDayLine,
   startsInLabel,
@@ -644,13 +645,22 @@ function StateTile({
   );
 }
 
-/** No calendar of your own and nothing on today: connect one. */
-export function TodayNotConnected({ onConnect = openCalendar }: { onConnect?: () => void }) {
+/**
+ * No calendar of your own and nothing on today: connect one. Agenda (HW-51)
+ * draws it without Today's line about tasks (`detail` empty).
+ */
+export function TodayNotConnected({
+  onConnect = openCalendar,
+  detail = "Meetings join your tasks on one line",
+}: {
+  onConnect?: () => void;
+  detail?: string;
+}) {
   return (
     <WidgetState
       kind="notConnected"
       title="Connect your calendar"
-      detail="Meetings join your tasks on one line"
+      detail={detail || undefined}
       illustration={CAL_CONNECT}
       action={
         <Button type="button" variant="secondary" size="sm" onClick={onConnect}>
@@ -716,30 +726,32 @@ export function TodayBody({
 
 // ── Data ────────────────────────────────────────────────────────────────────
 
-/** Today's line for the signed-in person, re-shaped when the data or the day changes. */
-export function useTodayLine() {
+/**
+ * What a day line is shaped from for the signed-in person, new when the data
+ * or the day changes (not the minute: "now" is asked of the shape per
+ * render). Today and Agenda (HW-51) shape it; `source` is the calendar's.
+ */
+export function useDayLineInput() {
   const tasks = useDashboardSource("tasks");
   const calendar = useDashboardSource("calendar");
   const shared = useDashboardSource("calendarShared");
   const sessions = useDashboardSource("taskSessions");
   const { userId } = useAuth();
   const nowMs = useMinuteTick();
-  // The shape depends on the day, not the minute: "now" is asked of it per render.
   const dayStart = startOfLocalDay(new Date(nowMs)).getTime();
   const buckets = tasks.data.buckets;
   const projectNames = useMemo(() => new Map(buckets.map((b) => [b.id, b.name])), [buckets]);
-  const line = useMemo(
-    () =>
-      shapeDayLine({
-        tasks: tasks.data.tasks,
-        events: calendar.data.events,
-        accounts: calendar.data.accounts,
-        self: userId,
-        shared: shared.data,
-        sessions: sessions.data,
-        projectNames,
-        now: new Date(dayStart),
-      }),
+  const input = useMemo<DayLineInput>(
+    () => ({
+      tasks: tasks.data.tasks,
+      events: calendar.data.events,
+      accounts: calendar.data.accounts,
+      self: userId,
+      shared: shared.data,
+      sessions: sessions.data,
+      projectNames,
+      now: new Date(dayStart),
+    }),
     [
       tasks.data.tasks,
       calendar.data.events,
@@ -756,6 +768,13 @@ export function useTodayLine() {
     () => ({ ...calendar, loading: calendar.loading || shared.loading }),
     [calendar, shared.loading],
   );
+  return { input, nowMs, source };
+}
+
+/** Today's line for the signed-in person, re-shaped when the data or the day changes. */
+export function useTodayLine() {
+  const { input, nowMs, source } = useDayLineInput();
+  const line = useMemo(() => shapeDayLine(input), [input]);
   return { line, nowMs, source };
 }
 

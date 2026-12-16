@@ -339,6 +339,18 @@ describe("widget catalog declarations (AC2)", () => {
     expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("getting-started");
   });
 
+  it("Agenda offers 2×2 and 4×4, draws its own title, opens Calendar and replaces nothing (HW-51)", () => {
+    const meta = WIDGET_CATALOG.agenda;
+    expect(meta.sizes).toEqual(["2x2", "4x4"]);
+    expect(meta.defaultSize).toBe("2x2");
+    expect(meta.drawsOwnTitle).toBe(true);
+    expect(meta.moduleLabel).toBe("Calendar");
+    expect(meta.openRoute).toBe("/calendar");
+    expect(meta.replacedBy).toBeUndefined();
+    expect(Object.values(WIDGET_CATALOG).some((m) => m.replacedBy === "agenda")).toBe(false);
+    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS)).toContain("agenda");
+  });
+
   it("Project progress offers 1×1, 2×1 and 2×2, and its title opens the picked project (HW-48)", () => {
     const meta = WIDGET_CATALOG["project-progress"];
     expect(meta.sizes).toEqual(["1x1", "2x1", "2x2"]);

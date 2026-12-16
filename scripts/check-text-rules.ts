@@ -99,9 +99,13 @@ const SMALL_CAPS_CHROME: Record<string, string[]> = {
   // Upcoming (HW-50): the day labels ("Earlier", "Today", "Wed 16 Dec",
   // "Later"), the app's own words from `upcomingDays`.
   "src/features/dashboard/ui/widgets/upcoming-parts.tsx": ["label"],
+  // Agenda (HW-51): the day labels ("Today", "Tomorrow", "Wed 16 Dec"), the
+  // app's own words from `agendaDays`.
+  "src/features/dashboard/ui/widgets/agenda-widget.tsx": ["label"],
   "src/features/dashboard/ui/widgets/widget-primitives.tsx": ["children"],
-  // Today (HW-12): the countdown ("In 50 min", "Now") and the 8×2 lane names
-  // ("Meetings", "Personal", "Your work"), all the app's own words.
+  // Today (HW-12): the countdown ("In 50 min", "Now", or Agenda's day name
+  // when today is done) and the 8×2 lane names ("Meetings", "Personal",
+  // "Your work"), all the app's own words.
   "src/features/dashboard/ui/widgets/today-widget.tsx": [
     "label ?? startsInLabel(item, nowMs)",
     "l.name",

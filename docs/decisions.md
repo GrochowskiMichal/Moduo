@@ -395,6 +395,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-12-16 · Agenda (HW-51): the next seven days of your calendar from now, by day, in Today's rows; all-day events lead their day; the next meeting on the left from 860 px inside
 - 2026-12-16 · Soundspace and Habits (HW-44): both redrawn at 2×1 and 2×2 on the kit; the whole mixer and every habit's four weeks move into the expanded view
 - 2026-12-16 · Upcoming (HW-50): your next days' tasks under day labels, two lines a task when all fit, a column per day from 860 px inside, Start and Unschedule on hover, a 7 or 14 day expanded view
 - 2026-12-16 · Project progress (HW-48): one project's open work against its done work and what's due next, with a time-against-done face; about the tile's pick, else its page's project

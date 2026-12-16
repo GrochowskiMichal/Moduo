@@ -118,6 +118,8 @@ export const WIDGET_TYPES = [
   "getting-started",
   // HW-48: Project progress (W25), one project's open against done; new, replaces nothing.
   "project-progress",
+  // HW-51: Agenda (W03), the next seven days of your calendar; new, replaces nothing.
+  "agenda",
 ] as const;
 
 export type WidgetType = (typeof WIDGET_TYPES)[number];

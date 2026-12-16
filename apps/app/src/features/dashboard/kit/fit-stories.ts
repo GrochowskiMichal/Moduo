@@ -305,4 +305,9 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-upcoming--states",
     ],
   },
+  {
+    // HW-51: Agenda (W03).
+    name: "Agenda",
+    stories: ["home-fit-agenda--large", "home-fit-agenda--big", "home-fit-agenda--states"],
+  },
 ];

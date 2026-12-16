@@ -21,6 +21,7 @@ import { SoundspaceExpandedLazy } from "@/features/soundspace/ui/soundspace-widg
 import { isKnownKind } from "../engine/grid-engine";
 import type { WidgetInstance, WidgetKind, WidgetType } from "../engine/types";
 import { ActivityExpandedLazy } from "../ui/widgets/activity-lazy";
+import { AgendaExpandedLazy } from "../ui/widgets/agenda-lazy";
 import { CatchUpExpandedLazy } from "../ui/widgets/catch-up-lazy";
 import { ClockExpandedLazy, ClockSettingsLazy } from "../ui/widgets/clock-lazy";
 import { CloseDayExpandedLazy } from "../ui/widgets/close-day-lazy";
@@ -80,6 +81,8 @@ const WIDGET_SLOTS: Partial<Record<WidgetType, WidgetSlots>> = {
   focus: { Expanded: FocusExpandedLazy },
   // HW-12:
   today: { Expanded: TodayExpandedLazy },
+  // HW-51:
+  agenda: { Expanded: AgendaExpandedLazy },
   // HW-11:
   "focus-timer": { Expanded: FocusTimerExpandedLazy, Settings: FocusTimerSettingsLazy },
   // HW-15:

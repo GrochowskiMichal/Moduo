@@ -308,6 +308,8 @@ export const TASK_STORE_KINDS: readonly WidgetType[] = [
   "getting-started",
   // HW-48:
   "project-progress",
+  // HW-51:
+  "agenda",
 ];
 
 /** The set of widget types placed anywhere in the layout (across all pages). */
@@ -336,8 +338,8 @@ export function DashboardDataProvider({
   const hasAny = (...types: WidgetType[]) => types.some(has);
   // Today (HW-12) and Up next (HW-13) read your own day: the calendar, the
   // shared calendars that leave it, and Focus sessions.
-  // HW-30: a Hub's next meeting reads your calendar the same way.
-  const wantsDay = hasAny("today", "up-next", "hub");
+  // HW-30: a Hub's next meeting reads your calendar the same way. HW-51: Agenda's week too.
+  const wantsDay = hasAny("today", "up-next", "hub", "agenda");
   // HW-15: what the placed View widgets' sources read (by each one's config).
   const views = useMemo(() => viewNeeds(layout), [layout]);
   // HW-42: a Countdown to an item (or picking one) reads Calendar and the task store.

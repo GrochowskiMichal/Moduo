@@ -8,6 +8,7 @@ import {
   AudioLines,
   CalendarClock,
   CalendarDays,
+  CalendarRange,
   CheckSquare,
   CircleCheck,
   Clock,
@@ -93,6 +94,11 @@ export const WIDGET_GALLERY_META: Record<WidgetType, { icon: LucideIcon; descrip
   today: {
     icon: CalendarDays,
     description: "Your meetings and planned work today, with what's next.",
+  },
+  // HW-51:
+  agenda: {
+    icon: CalendarRange,
+    description: "Your next seven days of meetings and events, from now, by day.",
   },
   inbox: {
     icon: Mail,

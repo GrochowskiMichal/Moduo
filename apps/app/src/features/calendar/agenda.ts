@@ -22,7 +22,11 @@ import {
 export const AGENDA_DAYS = 7;
 
 /** Agenda's shape of the day line: a week, all-day events in, due tasks out. */
-export const AGENDA_LINE: Readonly<DayLinesOptions> = { days: AGENDA_DAYS, allDay: true, due: false };
+export const AGENDA_LINE: Readonly<DayLinesOptions> = {
+  days: AGENDA_DAYS,
+  allDay: true,
+  due: false,
+};
 
 /** Agenda's week for `self`, what's over included (`agendaDays` drops it). */
 export function shapeAgenda(input: DayLineInput): DayLines {
