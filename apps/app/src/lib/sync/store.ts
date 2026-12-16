@@ -814,8 +814,11 @@ export class WorkspaceStore {
       this.restLoaded &&
       startedAt - this.fullReadAt < this.timing.fullReadMs;
     // A lane pull (DP-6) reads only its lanes, skips the grant feed and isn't
-    // a catch-up; before there is a delta cursor it is a normal read.
-    const laneOnly = delta && lanes !== undefined;
+    // a catch-up. Before there is a delta cursor it is a normal read, and so it
+    // is while a failed read waits for its retry: a lane that worked would call
+    // the store caught up and cancel the read of the others.
+    const behind = this.offline || this.syncError !== null;
+    const laneOnly = delta && lanes !== undefined && !behind;
     try {
       if (laneOnly) await this.readChanges(lanes);
       else await this.readAll(delta);
