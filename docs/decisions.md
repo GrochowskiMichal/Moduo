@@ -396,6 +396,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
 - 2026-12-15 · On my plate (HW-21): what waits on you, oldest first, from tasks handed or assigned to you, mentions and comments on tasks, and chat that asks something of you
+- 2026-12-16 · Soundspace and Habits (HW-44): both redrawn at 2×1 and 2×2 on the kit; the whole mixer and every habit's four weeks move into the expanded view
+- 2026-12-16 · Upcoming (HW-50): your next days' tasks under day labels, two lines a task when all fit, a column per day from 860 px inside, Start and Unschedule on hover, a 7 or 14 day expanded view
 - 2026-12-16 · Project progress (HW-48): one project's open work against its done work and what's due next, with a time-against-done face; about the tile's pick, else its page's project
 - 2026-12-16 · Getting started (HW-47): five setup steps, each ticked by a real fact and each opening its own setup; the tile leaves Home with × or once every step is done
 - 2026-12-16 · Quick capture (HW-45): a button that opens the capture bar under 200 px wide, else a field; it captures into the page's scope and gives up ⌘N to the bar

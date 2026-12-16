@@ -18,7 +18,7 @@ import { DeadlinesWidgetLazy } from "../ui/widgets/deadlines-widget-lazy";
 import { FocusWidgetLazy } from "../ui/widgets/focus-lazy";
 import { FocusTimerWidgetLazy } from "../ui/widgets/focus-timer-widget-lazy";
 import { GettingStartedWidgetLazy } from "../ui/widgets/getting-started-lazy";
-import { HabitsWidget } from "../ui/widgets/habits-widget";
+import { HabitsWidgetLazy } from "../ui/widgets/habits-lazy";
 import { HubWidgetLazy } from "../ui/widgets/hub-lazy";
 import { InboxWidgetLazy } from "../ui/widgets/inbox-widget-lazy";
 import { OnMyPlateWidgetLazy } from "../ui/widgets/on-my-plate-widget-lazy";
@@ -30,7 +30,7 @@ import { TeamWidget } from "../ui/widgets/team-widget";
 import { TimeWidgetLazy } from "../ui/widgets/time-lazy";
 import { TodayWidgetLazy } from "../ui/widgets/today-widget-lazy";
 import { UpNextWidgetLazy } from "../ui/widgets/up-next-widget-lazy";
-import { UpcomingWidget } from "../ui/widgets/upcoming-widget";
+import { UpcomingWidgetLazy } from "../ui/widgets/upcoming-lazy";
 import { ViewWidgetLazy } from "../ui/widgets/view-widget-lazy";
 import { WaitingOnWidgetLazy } from "../ui/widgets/waiting-on-lazy";
 import { WeatherWidgetLazy } from "../ui/widgets/weather-lazy";
@@ -72,7 +72,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   countdown: CountdownWidgetLazy,
   // HW-45: W31 Quick capture (its own chunk).
   "quick-capture": QuickCaptureWidgetLazy,
-  habits: HabitsWidget,
+  // HW-44: W47 Habits (its own chunk).
+  habits: HabitsWidgetLazy,
   // HW-30: a saved Pinned tile loads as a Hub; this only covers a blob read
   // before that (retireReplacedKinds).
   pinned: HubWidgetLazy,
@@ -81,7 +82,9 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   chat: CatchUpWidgetLazy,
   // TV-H1:
   team: TeamWidget,
-  upcoming: UpcomingWidget,
+  // HW-50: W48 Upcoming (its own chunk).
+  upcoming: UpcomingWidgetLazy,
+  // HW-44: W12 Soundspace (its own chunk).
   soundspace: SoundspaceWidgetLazy,
   // ANW-12:
   board: LazyBoardWidget,

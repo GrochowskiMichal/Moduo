@@ -121,22 +121,38 @@ function CheckRing({
   );
 }
 
+/**
+ * Hover's one-step controls' names: Focus's "Focus on this" and Remove, or a
+ * widget's own (Upcoming's Start and Unschedule, HW-50). `remove: null`
+ * leaves the second out for that row.
+ */
+export interface HoverLabels {
+  focus: string;
+  remove: string | null;
+}
+
+const FOCUS_HOVER: HoverLabels = { focus: "Focus on this", remove: "Remove from your queue" };
+
 /** Hover's two one-step controls: "Focus on this" and Remove. */
 function HoverActions({
   row,
   actions,
   forced,
+  labels = FOCUS_HOVER,
 }: {
   row: FocusRow;
   actions: FocusActions;
   forced: boolean;
+  labels?: HoverLabels;
 }) {
   return (
     <TileRowControl
       className={cn("gap-0.5", forced ? "flex" : "hidden group-focus-within:flex group-hover:flex")}
     >
-      <IconButton icon={Play} label="Focus on this" onClick={() => actions.focusOnThis(row)} />
-      <IconButton icon={X} label="Remove from your queue" onClick={() => actions.remove(row)} />
+      <IconButton icon={Play} label={labels.focus} onClick={() => actions.focusOnThis(row)} />
+      {labels.remove ? (
+        <IconButton icon={X} label={labels.remove} onClick={() => actions.remove(row)} />
+      ) : null}
     </TileRowControl>
   );
 }
@@ -153,6 +169,14 @@ interface RowProps {
   hoverActions?: boolean;
   /** The expanded view's highlighted row (H26 a). */
   highlight?: boolean;
+  /** One-line rows leave the project off (Upcoming on its project's page, HW-50). */
+  hideProject?: boolean;
+  /** One-line rows draw the "when" in the warning colour (Upcoming's Earlier, HW-50). */
+  lateTone?: boolean;
+  /** Hover's controls' names, when they aren't Focus's. */
+  hoverLabels?: HoverLabels;
+  /** One-line rows keep the "when" column when a row has none, so projects line up (Upcoming). */
+  whenSlot?: boolean;
 }
 
 function useOpen(row: FocusRow, actions: FocusActions) {
@@ -170,9 +194,14 @@ function OneLineRow({
   hover,
   hoverActions = true,
   highlight,
+  hideProject,
+  lateTone,
+  hoverLabels,
+  whenSlot,
 }: RowProps) {
   const open = useOpen(row, actions);
   const acts = canWrite && !row.done && hoverActions;
+  const hideOnHover = acts && (hover ? "hidden" : "group-focus-within:hidden group-hover:hidden");
   return (
     <TileRow
       height={height}
@@ -184,7 +213,7 @@ function OneLineRow({
       <span className={cn("min-w-0 flex-1 truncate", TITLE, row.done && DONE)}>
         {row.task.title}
       </span>
-      {showProject ? (
+      {showProject && !hideProject ? (
         <span
           className={cn(
             "flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground",
@@ -198,15 +227,20 @@ function OneLineRow({
       {row.when ? (
         <span
           className={cn(
-            "min-w-10 shrink-0 text-right text-xs text-muted-foreground",
-            acts && (hover ? "hidden" : "group-focus-within:hidden group-hover:hidden"),
+            "min-w-10 shrink-0 text-right text-xs",
+            lateTone ? "text-warning-text" : "text-muted-foreground",
+            hideOnHover,
             row.done && "opacity-50",
           )}
         >
           <When row={row} />
         </span>
+      ) : whenSlot ? (
+        <span aria-hidden="true" className={cn("min-w-10 shrink-0", hideOnHover)} />
       ) : null}
-      {acts ? <HoverActions row={row} actions={actions} forced={hover} /> : null}
+      {acts ? (
+        <HoverActions row={row} actions={actions} forced={hover} labels={hoverLabels} />
+      ) : null}
     </TileRow>
   );
 }
@@ -220,6 +254,7 @@ function TwoLineRow({
   hover,
   hoverActions = true,
   highlight,
+  hoverLabels,
 }: RowProps) {
   const open = useOpen(row, actions);
   return (
@@ -245,7 +280,7 @@ function TwoLineRow({
         </span>
       </span>
       {canWrite && !row.done && hoverActions ? (
-        <HoverActions row={row} actions={actions} forced={hover} />
+        <HoverActions row={row} actions={actions} forced={hover} labels={hoverLabels} />
       ) : null}
     </TileRow>
   );

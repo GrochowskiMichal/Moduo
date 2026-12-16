@@ -1,8 +1,8 @@
 // TV-H1 · Home's Tasks widgets (specs/tasks-v3.md §18, AC4.5; decision 12;
 // Chat's CH70): the Tasks widget's Focus/Open rows, call 87's subtask rule
 // shared with the module, the time widget's week, the Team widget's load
-// rows (ownership, never time or runs per person) and the Upcoming widget's
-// days.
+// rows (ownership, never time or runs per person). The Upcoming widget's days
+// (HW-50) are tested in home-upcoming.test.ts.
 
 import { describe, expect, it } from "@rstest/core";
 
@@ -12,7 +12,6 @@ import {
   deadlinesForHome,
   deadlineUnit,
   deadlineWhen,
-  fitUpcoming,
   focusOrOpen,
   focusRows,
   lastSevenDays,
@@ -22,7 +21,6 @@ import {
   teamLoad,
   type TeamPerson,
   timeByProject,
-  upcomingForHome,
 } from "./home";
 import {
   keepGotIt,
@@ -394,58 +392,6 @@ describe("the Team widget's load (AC4.5, decision 12)", () => {
       "Focus 2 · ~90m · 1 in progress · 1 waiting · 2 due this week",
     );
     expect(ola && loadLine(ola, fmt)).toBe("Nothing lined up");
-  });
-});
-
-describe("the Upcoming widget", () => {
-  it("is Upcoming's days with work in them, open tasks only", () => {
-    const tasks = [
-      task("late", { assigneeId: ME, dueDate: at(10) }),
-      task("thu", { assigneeId: ME, dueDate: at(15) }),
-      task("doneThu", { assigneeId: ME, dueDate: at(15), status: "done", statusCategory: "done" }),
-      task("mike", { assigneeId: MIKE, dueDate: at(15) }),
-    ];
-    const groups = upcomingForHome(tasks, { me: ME, myTeams: new Set() }, NOW, () => 0);
-    expect(groups.map((g) => [g.key, g.tasks.map((t) => t.id)])).toEqual([
-      ["earlier", ["late"]],
-      ["tomorrow", ["thu"]],
-    ]);
-  });
-});
-
-describe("filling the Upcoming widget (fitUpcoming)", () => {
-  const groups = [
-    { key: "tomorrow", label: "Tomorrow", tasks: [task("a")] },
-    { key: "thu", label: "Thu", tasks: [task("b")] },
-    { key: "later", label: "Later", tasks: [task("c"), task("d")] },
-  ];
-
-  it("shows every day when the cell holds them (no '+n more' over empty space)", () => {
-    // 3 headers + 4 tasks = 7 lines; the cell's 10 hold them all.
-    const fitted = fitUpcoming(groups, 10);
-    expect(fitted.hidden).toBe(0);
-    expect(fitted.shown.map((g) => [g.key, g.rows.map((t) => t.id)])).toEqual([
-      ["tomorrow", ["a"]],
-      ["thu", ["b"]],
-      ["later", ["c", "d"]],
-    ]);
-  });
-
-  it("cuts a day short, and starts a day only with its header and one task", () => {
-    const fitted = fitUpcoming(groups, 5);
-    // Tomorrow (2 lines) + Thu (2 lines); 1 line left can't start Later.
-    expect(fitted.shown.map((g) => g.key)).toEqual(["tomorrow", "thu"]);
-    expect(fitted.hidden).toBe(2);
-    const partly = fitUpcoming(groups, 6);
-    expect(partly.shown.at(-1)).toMatchObject({ key: "later", count: 2 });
-    expect(partly.shown.at(-1)?.rows.map((t) => t.id)).toEqual(["c"]);
-    expect(partly.hidden).toBe(1);
-  });
-
-  it("was the old three-row budget's '+2 more' (one task shown)", () => {
-    const fitted = fitUpcoming(groups, 3);
-    expect(fitted.shown.flatMap((g) => g.rows).map((t) => t.id)).toEqual(["a"]);
-    expect(fitted.hidden).toBe(3);
   });
 });
 

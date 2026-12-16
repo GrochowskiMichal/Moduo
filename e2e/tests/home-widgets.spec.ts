@@ -214,6 +214,6 @@ test("the Team widget shows each person's load, and nothing hidden or per-person
   await expect(time.getByRole("img", { name: "30m tracked" })).toBeVisible();
   await expect(time.getByText(`Launch ${tag}`, { exact: true })).toBeVisible();
   // Upcoming: your coming days.
-  await expect(page.getByRole("button", { name: new RegExp(`Prep slides ${tag}`) })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Prep slides ${tag}`, exact: true })).toBeVisible();
   await expect(page.getByText(`Private errand ${tag}`)).toHaveCount(0);
 });

@@ -9,6 +9,7 @@ import { useState } from "react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ENTITY_OPEN_EVENT } from "@/lib/entity-open";
+import type { HabitRow } from "@/lib/runtime.types";
 
 import {
   DashboardSources,
@@ -41,6 +42,17 @@ beforeEach(() => {
 });
 afterEach(() => window.removeEventListener(ENTITY_OPEN_EVENT, onOpen));
 
+const HABIT: HabitRow = {
+  id: "h1",
+  workspaceId: "ws",
+  name: "Stretch",
+  emoji: "",
+  position: "a",
+  checks: [],
+  createdAt: "2026-11-01T00:00:00Z",
+  updatedAt: "2026-11-01T00:00:00Z",
+};
+
 function Harness({ widgets, editing = false }: { widgets: WidgetInstance[]; editing?: boolean }) {
   const [layout, setLayout] = useState<DashboardLayout>({
     version: 2,
@@ -48,7 +60,12 @@ function Harness({ widgets, editing = false }: { widgets: WidgetInstance[]; edit
   });
   return (
     <TooltipProvider>
-      <DashboardSources value={makeMockDashboardData({ recentNotes: loadedSource([NOTE]) })}>
+      <DashboardSources
+        value={makeMockDashboardData({
+          recentNotes: loadedSource([NOTE]),
+          habits: loadedSource([HABIT]),
+        })}
+      >
         <WidgetHost
           layout={layout}
           updateConfig={(id, patch) => setLayout((l) => updateWidgetConfig(l, id, patch))}
@@ -295,5 +312,20 @@ describe("settings", () => {
     expect(setUp).toHaveLength(1);
     fireEvent.click(setUp[0]);
     expect(screen.getByRole("dialog", { name: "Weather settings" })).toBeTruthy();
+  });
+});
+
+describe("a field that owns Esc (HW-44)", () => {
+  it("Esc in the habit name field cancels the name and keeps the box open", async () => {
+    const HABITS: WidgetInstance = { id: "h", type: "habits", size: "2x2", x: 0, y: 0, config: {} };
+    const { container } = render(<Harness widgets={[HABITS]} />);
+    await screen.findByText("Stretch");
+    fireEvent.click(tile(container, "h"));
+    const box = screen.getByRole("dialog", { name: "Habits" });
+    fireEvent.click(await within(box).findByRole("button", { name: "Add a habit" }));
+    const field = within(box).getByRole("textbox", { name: "Name a habit" });
+    fireEvent.keyDown(field, { key: "Escape", code: "Escape" });
+    expect(screen.getByRole("dialog", { name: "Habits" })).toBeTruthy();
+    expect(within(box).queryByRole("textbox", { name: "Name a habit" })).toBeNull();
   });
 });

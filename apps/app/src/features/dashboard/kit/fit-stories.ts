@@ -259,6 +259,26 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
     ],
   },
   {
+    // HW-44: Habits (W47).
+    name: "Habits",
+    stories: [
+      "home-fit-habits--medium",
+      "home-fit-habits--large",
+      "home-fit-habits--edges",
+      "home-fit-habits--states",
+    ],
+  },
+  {
+    // HW-44: Soundspace (W12).
+    name: "Soundspace",
+    stories: [
+      "home-fit-soundspace--medium",
+      "home-fit-soundspace--large",
+      "home-fit-soundspace--edges",
+      "home-fit-soundspace--states",
+    ],
+  },
+  {
     // HW-45: Quick capture (W31).
     name: "Quick capture",
     stories: [
@@ -285,6 +305,16 @@ export const FIT_STORIES: readonly FitStoryEntry[] = [
       "home-fit-project-progress--large",
       "home-fit-project-progress--time-against-done",
       "home-fit-project-progress--states",
+    ],
+  },
+  {
+    // HW-50: Upcoming (W48).
+    name: "Upcoming",
+    stories: [
+      "home-fit-upcoming--large",
+      "home-fit-upcoming--extra-large",
+      "home-fit-upcoming--big",
+      "home-fit-upcoming--states",
     ],
   },
 ];

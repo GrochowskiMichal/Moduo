@@ -158,7 +158,7 @@ export function distanceWord(radius: number): string {
 }
 
 export function placeLabel(v: Pick<Voice, "angle" | "radius">): string {
-  return `${directionName(v.angle)} · ${formatMeters(metersFor(v.radius))}`;
+  return `${directionName(v.angle)}, ${formatMeters(metersFor(v.radius))}`;
 }
 
 /** Stage-relative x/y (y down) for a voice, given the stage radius in px. */
@@ -278,9 +278,9 @@ export function nextMixScene(scene: Scene): Scene {
 /** What a sound's row and card say under its name. */
 export function voiceSubtitle(v: Voice, soloId: PointSoundId | null): string {
   const tags = [!v.on ? "Paused" : null, soloId === v.id ? "Solo" : null].filter(Boolean);
-  return [...tags, placeLabel(v)].join(" · ");
+  return [...tags, placeLabel(v)].join(", ");
 }
 
 export function binauralSubtitle(b: BinauralLayer): string {
-  return `${b.on ? "" : "Paused · "}${binauralBeat(b.id).hint} · headphones`;
+  return `${b.on ? "" : "Paused, "}${binauralBeat(b.id).hint}, headphones`;
 }
