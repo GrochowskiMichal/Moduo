@@ -452,7 +452,9 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     linkFor: progressLink,
     drawsOwnTitle: true,
   },
-  // TV-H1: Upcoming's days (TV-U15), the ones with work in them.
+  // TV-H1: Upcoming's days (TV-U15), the ones with work in them. HW-50 (W48):
+  // redrawn on the kit at the studio's 2×2, 4×2 and 4×4; its title opens
+  // Tasks' Upcoming. It replaces nothing.
   upcoming: {
     type: "upcoming",
     label: "Upcoming",
@@ -462,6 +464,8 @@ export const WIDGET_CATALOG: Record<WidgetType, WidgetMeta> = {
     defaultConfig: {},
     permissionModule: "tasks",
     openRoute: "/tasks",
+    openSearch: { place: "upcoming" },
+    drawsOwnTitle: true,
   },
 };
 

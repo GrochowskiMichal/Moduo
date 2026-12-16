@@ -9,7 +9,7 @@
 import { isOpenTask, taskCategoryOf } from "@contracts/vocabularies";
 
 import { focusLineup } from "./focus-screen";
-import { type TaskGroup, todayStr } from "./helpers";
+import { todayStr } from "./helpers";
 import {
   type Bucket,
   estimateOf,
@@ -22,13 +22,7 @@ import { queueEntriesOf } from "./queue";
 import { rowDate } from "./row-layout";
 import { isOtherTeamsWork, isUnclaimed } from "./teams";
 import { dayToDate, isoDay } from "./time-entries";
-import {
-  inCoverage,
-  inUpcoming,
-  orderUpcoming,
-  type UpcomingCoverage,
-  upcomingGroups,
-} from "./upcoming";
+import { inCoverage, type UpcomingCoverage } from "./upcoming";
 
 const bytewise = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -491,51 +485,7 @@ export function loadLine(row: TeamLoadRow, formatMinutes: (m: number) => string)
   return parts.length > 0 ? parts.join(" · ") : "Nothing lined up";
 }
 
-// ── the Upcoming widget ─────────────────────────────────────────────────────
-
-/**
- * The Upcoming widget's groups: Upcoming's own coverage, order and day groups
- * (TV-U15), open tasks only, and only the days that hold work (a glance, not
- * a drop target).
- */
-export function upcomingForHome(
-  tasks: readonly Task[],
-  coverage: UpcomingCoverage,
-  now: Date,
-  projectRank: (bucketId: string) => number,
-): TaskGroup[] {
-  const scope = tasks.filter((t) => isOpenTask(t) && inUpcoming(t, coverage, now));
-  return upcomingGroups(orderUpcoming(scope, projectRank), now).filter((g) => g.tasks.length > 0);
-}
-
-/** The days the Upcoming widget draws, and how many tasks didn't fit. */
-export type FittedUpcoming = {
-  shown: Array<{ key: string; label: string; count: number; rows: Task[] }>;
-  hidden: number;
-};
-
-/**
- * Fill `rows` lines with the days in order: a day's header takes a line, and
- * a day starts only when its header and at least one task fit. What's left
- * over is the "+n more".
- */
-export function fitUpcoming(groups: readonly TaskGroup[], rows: number): FittedUpcoming {
-  let left = rows;
-  let hidden = 0;
-  const shown: FittedUpcoming["shown"] = [];
-  for (const g of groups) {
-    if (left <= 1) {
-      hidden += g.tasks.length;
-      continue;
-    }
-    left -= 1;
-    const taken = g.tasks.slice(0, left);
-    left -= taken.length;
-    hidden += g.tasks.length - taken.length;
-    shown.push({ key: g.key, label: g.label, count: g.tasks.length, rows: taken });
-  }
-  return { shown, hidden };
-}
+// The Upcoming widget's days (HW-50) live in `home-upcoming.ts`.
 
 // ── the Deadlines widget (HW-14, W05) ───────────────────────────────────────
 
