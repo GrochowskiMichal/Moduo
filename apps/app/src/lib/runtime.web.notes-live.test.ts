@@ -412,4 +412,49 @@ describe("one beat for all notes (DP-5, AC10)", () => {
     expect(beats(rpcCalls)).toHaveLength(before * 2);
     live.close();
   });
+
+  it("a call left hanging is given up, so the next beats still go out", async () => {
+    rs.useFakeTimers();
+    const { client, rpcCalls } = fakeClient(["me"]);
+    const answer = client.rpc;
+    let hang = true;
+    client.rpc = (fn: string, args: any) => {
+      if (!hang) return answer(fn, args);
+      hang = false;
+      return new Promise(() => {});
+    };
+    const { got, join } = handlers();
+    const live = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...join });
+    await rs.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    expect(beats(rpcCalls).length).toBeGreaterThan(0);
+    expect(got.viewers.at(-1)).toEqual(["me"]);
+    expect(got.pulls).toBe(1);
+    live.close();
+  });
+
+  it("a note closed and reopened during a beat catches up on its own beat's answer", async () => {
+    rs.useFakeTimers();
+    const { client } = fakeClient(["me"]);
+    const answer = client.rpc;
+    const waiting: Array<() => void> = [];
+    client.rpc = (fn: string, args: any) =>
+      new Promise((resolve) => waiting.push(() => resolve(answer(fn, args))));
+    const keep = joinNoteLive(client, { noteId: OTHER, selfUserId: "me", ...handlers().join });
+    const first = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...handlers().join });
+    await rs.advanceTimersByTimeAsync(0);
+    first.close();
+    const { got, join } = handlers();
+    const again = joinNoteLive(client, { noteId: NOTE, selfUserId: "me", ...join });
+    // The beat from before the close, then the goodbye: neither lets it in.
+    waiting.shift()!();
+    await rs.advanceTimersByTimeAsync(0);
+    waiting.shift()!();
+    await rs.advanceTimersByTimeAsync(0);
+    expect(got.pulls).toBe(0);
+    waiting.shift()!();
+    await rs.advanceTimersByTimeAsync(0);
+    expect(got.pulls).toBe(1);
+    again.close();
+    keep.close();
+  });
 });

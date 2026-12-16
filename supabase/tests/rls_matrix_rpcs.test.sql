@@ -67,6 +67,7 @@ INSERT INTO test.mx_unreached (fn) VALUES
   ('chat_op_set_prefs'),
   ('chat_op_typing'),
   ('chat_op_wrap_up'),
+  ('client_tick'),
   ('comments_op_add_anchored'),
   ('comments_op_react'),
   ('comments_op_resolve'),

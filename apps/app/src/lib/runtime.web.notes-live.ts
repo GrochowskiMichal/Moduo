@@ -31,6 +31,8 @@ export const HEARTBEAT_MS = 20_000;
  * race, not a refusal: re-ask quickly a few times first. */
 const EARLY_ATTEMPTS = 5;
 const EARLY_RETRY_MS = 1500;
+/** A call still out after this long is given up, so it never holds the next. */
+const CALL_TIMEOUT_MS = 10_000;
 /** A server without the batch: one `notes_live_here` per note, as before. */
 const NO_BATCH = new Set(["PGRST202", "42883"]);
 
@@ -68,6 +70,15 @@ function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
+/** The call's answer, or a rejection once it has been out too long (a fetch
+ * left hanging by a sleep or a network change). */
+function inTime<T>(call: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const late = setTimeout(() => reject(new Error("notes-live: timed out")), CALL_TIMEOUT_MS);
+    call.then(resolve, reject).finally(() => clearTimeout(late));
+  });
+}
+
 /** The beat for every open note of this person on this client. */
 function beater(client: LiveClient, made: Omit<Personal, "beat" | "bye">) {
   const { notes, opts } = made;
@@ -79,7 +90,7 @@ function beater(client: LiveClient, made: Omit<Personal, "beat" | "bye">) {
   // keeps one session for every note).
   let chain: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
-    const next = chain.then(fn);
+    const next = chain.then(() => inTime(fn()));
     chain = next.catch(() => {});
     return next;
   };
@@ -116,10 +127,14 @@ function beater(client: LiveClient, made: Omit<Personal, "beat" | "bye">) {
     const ids = [...notes.keys()];
     if (ids.length === 0) return;
     for (const id of ids) notes.get(id)!.sent = true;
+    const asked = ids.map((id) => notes.get(id)!);
     const answer = await inTurn(() => here(ids, false)).catch(
       () => ({}) as Record<string, unknown>,
     );
-    for (const id of ids) heard(id, answer[id]);
+    // A note closed and reopened meanwhile waits for its own beat's answer.
+    ids.forEach((id, i) => {
+      if (notes.get(id) === asked[i]) heard(id, answer[id]);
+    });
     schedule();
   }
 

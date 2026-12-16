@@ -19,7 +19,8 @@ export type PollSpec<T> = {
   returnMs?: number;
   /** The first read waits a whole interval: the module read at its start already. */
   wait?: boolean;
-  /** A cached answer this says isn't whole (a hidden leader's stamp) is read again on a return. */
+  /** A cached answer this says isn't whole (a hidden leader's stamp) never counts as
+   * fresh: it is read again as soon as a tab that shows wants it. */
   fresh?: (value: T) => boolean;
 };
 
@@ -57,8 +58,8 @@ type Meta = {
 type Message =
   | { t: "leader"; tab: string; hidden: boolean }
   | { t: "keys"; tab: string; keys: Meta[]; back?: boolean }
-  | { t: "result"; key: string; value: unknown; at: number }
-  | { t: "run"; tab: string; key: string };
+  | { t: "result"; key: string; value: unknown; at: number; part?: boolean }
+  | { t: "run"; tab: string; key: string; cover?: boolean };
 
 type Entry = { spec: PollSpec<unknown>; onResult: (value: unknown) => void };
 
@@ -75,7 +76,8 @@ export function createLeader(deps: LeaderDeps) {
   const local = new Map<string, Set<Entry>>();
   // Keys only followers hold: the leader keeps their clock and asks one holder to read.
   const remote = new Map<string, { meta: Meta; holders: Set<string> }>();
-  const cache = new Map<string, { value: unknown; at: number }>();
+  // `part`: not the whole answer (`fresh` said so in the tab that read it).
+  const cache = new Map<string, { value: unknown; at: number; part: boolean }>();
   // When each key was last read or asked for, so it isn't asked twice in one interval.
   const asked = new Map<string, { at: number; tab: string }>();
   // Reads still out, by key; a sign-out forgets them (their answers are dropped).
@@ -114,12 +116,12 @@ export function createLeader(deps: LeaderDeps) {
     }
   };
 
-  const publish = (key: string, value: unknown, at: number) => {
+  const publish = (key: string, value: unknown, at: number, part: boolean) => {
     const known = cache.get(key);
     if (known && known.at > at) return;
-    cache.set(key, { value, at });
+    cache.set(key, { value, at, part });
     deliver(key, value);
-    post({ t: "result", key, value, at });
+    post({ t: "result", key, value, at, part });
   };
 
   const readHere = (key: string) => {
@@ -141,7 +143,7 @@ export function createLeader(deps: LeaderDeps) {
       .then(
         (value) => {
           // A sign-out (or another person) while the read was out: drop it.
-          if (user === who) publish(key, value, at);
+          if (user === who) publish(key, value, at, first.spec.fresh?.(value) === false);
         },
         () => {},
       )
@@ -178,7 +180,10 @@ export function createLeader(deps: LeaderDeps) {
       return;
     }
     asked.set(key, { at: now, tab: holder });
-    post({ t: "run", tab: holder, key });
+    // With no background poll of its own (a page outside the app's shell), the
+    // leader stamps nothing: the holder answers hidden too.
+    const cover = ![...local.keys()].some((k) => metaOf(k)?.background);
+    post({ t: "run", tab: holder, key, cover });
   };
 
   const lastAt = (key: string) =>
@@ -225,11 +230,10 @@ export function createLeader(deps: LeaderDeps) {
     arm();
   }
 
-  /** A cached answer this tab's spec says isn't whole. */
+  /** The newest answer isn't whole, and nothing was asked since. */
   const partial = (key: string) => {
-    const fresh = local.get(key)?.values().next().value?.spec.fresh;
     const known = cache.get(key);
-    return !!fresh && !!known && !fresh(known.value);
+    return !!known?.part && (asked.get(key)?.at ?? Number.NEGATIVE_INFINITY) <= known.at;
   };
 
   /** A return: read whatever is older than its returnMs, or not whole. */
@@ -307,7 +311,7 @@ export function createLeader(deps: LeaderDeps) {
   const heard = (m: Extract<Message, { t: "result" }>) => {
     const known = cache.get(m.key);
     if (known && known.at >= m.at) return;
-    cache.set(m.key, { value: m.value, at: m.at });
+    cache.set(m.key, { value: m.value, at: m.at, part: m.part === true });
     deliver(m.key, m.value);
     if (leading) arm();
   };
@@ -330,8 +334,8 @@ export function createLeader(deps: LeaderDeps) {
     const spec = metaOf(m.key);
     // Hidden, it reads nothing, a background poll included (DP-5): a person's
     // tabs in other workspaces would each stamp the same client every minute,
-    // and the leader stamps it already.
-    if (spec && !deps.hidden()) readHere(m.key);
+    // and the leader stamps it already, unless it says it can't (`cover`).
+    if (spec && (!deps.hidden() || (spec.background && m.cover))) readHere(m.key);
   };
 
   /** One follower key: hold its clock when only followers have it. */
@@ -354,7 +358,8 @@ export function createLeader(deps: LeaderDeps) {
       holdKey(k, m.tab, now);
       const known = cache.get(k.key);
       const age = known ? now - known.at : Number.POSITIVE_INFINITY;
-      if (m.back && now - lastAt(k.key) >= k.returnMs && !deps.hidden()) run(k.key);
+      const stale = m.back && now - lastAt(k.key) >= k.returnMs;
+      if ((stale || partial(k.key)) && !deps.hidden()) run(k.key);
       else if (known && age < k.everyMs)
         post({ t: "result", key: k.key, value: known.value, at: known.at });
     }
@@ -451,6 +456,11 @@ export function createLeader(deps: LeaderDeps) {
       if (leading) {
         // A key with nothing fresh reads now, in the caller's turn.
         tick();
+        // Nor does a hidden leader's part of an answer count as fresh.
+        if (!deps.hidden() && !inflight.has(spec.key) && partial(spec.key)) {
+          run(spec.key);
+          arm();
+        }
       } else if (fresh) sendKeys();
       return () => {
         if (!set.delete(entry) || set.size > 0) return;
